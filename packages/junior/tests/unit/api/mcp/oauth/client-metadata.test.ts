@@ -25,12 +25,10 @@ describe("MCP redirect URI matching", () => {
   });
 
   it.each([
-    // Only loopback URIs may change the port.
     ["https://client.example.com:8443/callback"],
     ["https://client.example.com/callback/extra"],
     ["https://client.example.com/callback?next=1"],
     ["https://client.example.com/callback#fragment"],
-    // A loopback port match keeps the registered host and path.
     ["http://127.0.0.1:53682/other"],
     ["http://[::1]:53682/callback"],
     ["http://client.example.com/callback"],

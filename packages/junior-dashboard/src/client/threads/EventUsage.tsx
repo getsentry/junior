@@ -12,7 +12,6 @@ import {
 } from "../components/ui/table";
 import { cn } from "../styles";
 
-/** Align recorded token counts with their costs without adding overlapping counters. */
 export function EventUsage({ usage }: { usage?: ThreadUsage | undefined }) {
   const cost = summarizeCost(usage);
   const rows = [

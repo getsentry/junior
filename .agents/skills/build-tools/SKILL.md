@@ -80,7 +80,7 @@ Give each rule one home. Use the first one that works:
   (`param-missing-description`).
 - A tool description has at most 512 characters and names no input field.
   A param description has at most 256 (`tool-descriptions:check`).
-- Make a tool direct only when many Conversations use it or the system
+- Make a tool direct only when many Threads use it or the system
   prompt names it. Give other tools `exposure: "deferred"` and a `source`,
   so `searchTools` lists the source.
 

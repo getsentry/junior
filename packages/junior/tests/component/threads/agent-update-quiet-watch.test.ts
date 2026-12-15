@@ -19,8 +19,6 @@ const WATCHER_ID = "local:web:watcher";
 const TARGET_ID = "agent:watched";
 const NOW_MS = 1_800_000_000_000;
 
-// The watched Thread is in the watcher's tree, so the watcher may
-// read it.
 async function storeThreads() {
   await testApp()
     .sql.db()
@@ -58,9 +56,6 @@ function watchTarget(input: { events: string[]; quietEvents?: string[] }) {
   );
 }
 
-// createWatch refuses a Watch whose every event is quiet, and an agent sends
-// only agent.update. So this stored Watch also names an event that no agent
-// sends, which keeps agent.update quiet.
 function watchTargetQuietly() {
   return watchTarget({
     events: [AGENT_UPDATE_EVENT_TYPE, "agent.retired"],
@@ -132,8 +127,6 @@ describe("an agent update to a Watch that marks it quiet", () => {
   });
 
   describe("on core", () => {
-    // The agent update that a core Turn's end writes, with its outbox row's
-    // Watch, as `recordAgentUpdate` stores them.
     async function storeAgentUpdate() {
       const [event] = await testApp().stores.events.append(TARGET_ID, [
         {

@@ -3,7 +3,6 @@ import type { JuniorDatabase } from "@/db/db";
 import { juniorThreads } from "@/db/schema";
 import { latestUserMessageQuery } from "@/threads/sql/last-message";
 
-/** Read the latest true user message time for each selected conversation. */
 export async function readLastUserMessageAtByThread(
   db: JuniorDatabase,
   threadIds: string[],

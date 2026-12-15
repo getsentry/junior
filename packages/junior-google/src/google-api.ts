@@ -10,15 +10,11 @@ import { emailDomain } from "./config";
 import { GOOGLE_OPERATIONS, type GoogleOperation } from "./credentials";
 import { isEditableFile, type EditableFile } from "./drive/editable-file";
 
-/** Runtime capabilities the Google tools use. */
 export interface GoogleToolContext {
-  /** The Workspace account Junior acts as, in lowercase. */
   accountEmail: string;
   allowedDomains: string[];
-  /** Absent when the install cannot publish public images. */
   publicImages?: PluginPublicImages;
   egress: PluginEgress;
-  /** Holds full meeting records and slide thumbnails. */
   sandbox: Pick<
     PluginSandbox,
     "readFile" | "root" | "run" | "writeFile" | "writeFileStream"
@@ -44,7 +40,6 @@ export const timeZoneSchema = z
     "IANA time zone used to read and show times, such as America/Los_Angeles. Omit to use the requester's time zone.",
   );
 
-/** True when the runtime knows this IANA time zone. */
 export function isTimeZone(value: string): boolean {
   try {
     new Intl.DateTimeFormat("en-US", { timeZone: value });
@@ -54,7 +49,6 @@ export function isTimeZone(value: string): boolean {
   }
 }
 
-/** Reject people outside the domains Junior may look up or invite. */
 export function requireAllowedEmails(
   emails: string[],
   allowedDomains: string[],
@@ -70,17 +64,12 @@ export function requireAllowedEmails(
   }
 }
 
-/** Return the requester's email in lowercase, when Junior knows it. */
 export async function requesterEmail(
   ctx: GoogleToolContext,
 ): Promise<string | undefined> {
   return (await ctx.users.resolveActor())?.user?.email?.trim().toLowerCase();
 }
 
-/**
- * Add the requester's email when Junior knows it and it is in an allowed
- * domain. People rarely type their own address.
- */
 export async function withRequester(
   ctx: GoogleToolContext,
   emails: string[],
@@ -103,33 +92,20 @@ const googleErrorSchema = z.object({
     .optional(),
 });
 
-/**
- * Call one Google API operation through host-owned egress.
- *
- * A JSON response body is parsed. Other bodies, such as a Drive export, are
- * returned as text.
- */
 export async function googleApiRequest(
   ctx: Pick<GoogleToolContext, "egress">,
   input: {
     body?: unknown;
-    /** Required by operations that change an existing file. */
     editable?: EditableFile;
     headers?: Record<string, string>;
     operation: GoogleOperation;
     path: string;
-    /** A list value repeats the parameter, as Sheets `ranges` needs. */
     query?: Record<string, string | string[]>;
-    /** `stream` returns the body of a 200 response as a `ReadableStream`. */
     responseBody?: "stream";
   },
 ): Promise<{ body: unknown; status: number }> {
   const rule = GOOGLE_OPERATIONS[input.operation];
   const url = new URL(`https://${rule.host}${input.path}`);
-  // Junior's account can edit files that the requester cannot. Every change
-  // to an existing file must pass the file that `requireEditableFile`
-  // checked, and change only that file, so no tool can skip the requester
-  // check. The rule's path captures the changed file id.
   if (
     "writeCheck" in rule &&
     rule.writeCheck === "file-editor" &&
@@ -169,15 +145,12 @@ export async function googleApiRequest(
   return { body, status: response.status };
 }
 
-/** Turn a failed Google response into a tool error. */
 export function googleApiError(
   operation: GoogleOperation,
   response: { body: unknown; status: number },
 ): Error {
   const parsed = googleErrorSchema.safeParse(response.body);
   const error = parsed.success ? parsed.data.error : undefined;
-  // A grant made before a tool needed a scope lacks it. Only a new sign-in
-  // can add it.
   if (
     response.status === 403 &&
     error?.details?.some(
@@ -188,7 +161,6 @@ export function googleApiError(
       `Your own Google account does not have the permission that ${operation} needs. An admin must reconnect it on the dashboard Admin page or with \`junior google connect\`.`,
     );
   }
-  // Each Google API must be enabled in the Cloud project of the OAuth client.
   if (
     response.status === 403 &&
     error?.details?.some((detail) => detail.reason === "SERVICE_DISABLED")

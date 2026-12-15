@@ -1,10 +1,3 @@
-/**
- * Process-wide inputs that every eval suite keeps the same, because
- * recordings replay only equal requests: UTC time zone, `Math.random` seeded
- * per test, and the eval clock. `crypto.randomUUID` stays real on purpose:
- * Vercel Sandbox reuses a sandbox by name, so repeated UUIDs would share
- * sandboxes between runs. `roach.json` replaces UUIDs in requests instead.
- */
 import { relative } from "node:path";
 import { beforeEach } from "vitest";
 import { installTestClock } from "@sentry/junior-testing/clock";
@@ -14,10 +7,6 @@ process.env["TZ"] = "UTC";
 
 const evalClock = installTestClock();
 
-// Install one generator per worker and only reseed it per test. Code that a
-// test runs can make `Math.random` read-only, so a later assignment throws.
-// Setup files run again for each test file in a worker, so the generator
-// lives on `globalThis`.
 const SEEDED_RANDOM = Symbol.for("junior-evals.seeded-random");
 type SeededRandom = { seed(text: string): void };
 const globals = globalThis as { [SEEDED_RANDOM]?: SeededRandom };
@@ -30,10 +19,6 @@ beforeEach(({ task }) => {
   );
 });
 
-/**
- * Replace `Math.random` with a small fast generator (mulberry32). `seed()`
- * restarts it with a seed from the given text (FNV-1a).
- */
 function installSeededRandom(): SeededRandom {
   let state = 0;
   const seed = (text: string) => {

@@ -42,7 +42,6 @@ describe("conversation list API links", () => {
             "assistant",
             "Opened [the fix](https://github.com/getsentry/junior/pull/7). See https://example.com/a.",
           ],
-          // A channel message that did not mention Junior stays out.
           [publicId, "user", "Lunch? https://ambient.example/menu", false],
           [
             publicId,
@@ -71,8 +70,6 @@ describe("conversation list API links", () => {
         ]);
       }
 
-      // The current dashboard does not ask, so it gets none and pays no
-      // query for them.
       const plain = threadFeedSchema.parse(
         await (
           await createJuniorApi({ app: configured }).request(
@@ -92,8 +89,6 @@ describe("conversation list API links", () => {
           .threads.map((item) => [item.threadId, item]),
       );
 
-      // Newest message first, in text order within a message. Only a link
-      // to this Thread on this dashboard drops out.
       expect(threads.get(publicId)?.links).toEqual([
         "https://example.com/b",
         `https://other.example.com/conversations/${encodeURIComponent(publicId)}`,
@@ -102,8 +97,6 @@ describe("conversation list API links", () => {
       expect(threads.get(privateId)).toBeDefined();
       expect(threads.get(privateId)?.links).toBeUndefined();
 
-      // A transcript purge deletes where the messages use links, and marks
-      // the links for attachment garbage collection.
       await purgeThread(configured, publicId);
       expect(
         await fixture.sql.query(

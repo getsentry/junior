@@ -1,10 +1,3 @@
-/**
- * Storage format of the idle-period snapshot: the exact Pi context that each
- * idle warmup resends. Image data moves to keys named by its SHA-256, and the
- * snapshot keeps `sha256:<hash>` (base64 has no `:`). A missing image or
- * images over their limit load or store nothing: a changed request would miss
- * the cache. Deleting a snapshot keeps its images for the next one.
- */
 import { createHash } from "node:crypto";
 import { promisify } from "node:util";
 import {
@@ -22,41 +15,24 @@ import { mapBounded } from "@/fan-out";
 import { setStateValues } from "@/chat/state/adapter";
 import { KEY_PREFIX, type ConnectedState } from "./request";
 
-// Compress off the event loop, so a large snapshot does not delay other work.
 const zstdCompress = promisify(zstdCompressCallback);
 const zstdDecompress = promisify(zstdDecompressCallback);
-// Compute matters more than size here. On sample contexts, level 1 is the
-// fastest level that keeps the snapshot within about 10% of level 3's size.
-// Negative levels are no faster and much larger.
 const SNAPSHOT_ZSTD_PARAMS = {
   params: { [zlibConstants.ZSTD_c_compressionLevel]: 1 },
 };
-// The limit applies to the snapshot without its image data.
 const MAX_SNAPSHOT_BYTES = 1024 * 1024;
-// The limit of the base64 data of all images of one snapshot. It holds the
-// images of the largest real requests seen. A replay sends only what its
-// original request sent, so Anthropic's limits (10 MB per image, 128 MB per
-// request) also bound what a snapshot can hold.
 const MAX_SNAPSHOT_IMAGE_BYTES = 32 * 1024 * 1024;
 
 const IMAGE_REF_PREFIX = "sha256:";
-// Images are user content of the Thread, so their keys have the same
-// scope as its snapshot.
 const imageKey = (threadId: string, sha256: string) =>
   `${KEY_PREFIX}:image:${threadId}:${sha256}`;
 
-/** Sizes of one snapshot, for telemetry. */
 export interface SnapshotSize {
-  /** Compressed snapshot, as stored (base64). */
   bytes: number;
-  /** Distinct images stored under hash keys. */
   imageCount: number;
-  /** Base64 data of those images. */
   imageBytes: number;
 }
 
-// Pi keeps image data in `{ type: "image", data, mimeType }` parts of user
-// messages and tool results. Assistant messages have no images.
 function imageParts(message: Message): ImageContent[] {
   if (message.role === "assistant" || typeof message.content === "string") {
     return [];
@@ -68,8 +44,6 @@ function imageParts(message: Message): ImageContent[] {
   return images;
 }
 
-// Keep only the tool fields that Pi sends to the provider. `toRef` replaces
-// the data of each image part.
 function snapshotContext(
   context: Context,
   toRef: (part: TextContent | ImageContent) => TextContent | ImageContent,
@@ -98,14 +72,8 @@ function snapshotContext(
   };
 }
 
-/** Why a snapshot over a limit stored nothing. */
 export type SnapshotSkipReason = "snapshot_too_large" | "images_too_large";
 
-/**
- * Store the snapshot of a request context with its images under hash keys.
- * Stores nothing and returns a `skipReason` when the snapshot without its
- * images or the images are over their limit. Every key expires after `ttlMs`.
- */
 export async function saveSnapshot(
   state: ConnectedState,
   threadId: string,
@@ -114,15 +82,12 @@ export async function saveSnapshot(
   ttlMs: number,
 ): Promise<SnapshotSize & { skipReason?: SnapshotSkipReason }> {
   const images = new Map<string, string>();
-  // Spreading the part keeps `data` at its key position, so the loaded
-  // snapshot serializes the same way as the original context.
   const toRef = (part: TextContent | ImageContent) => {
     if (part.type !== "image") return part;
     const sha256 = createHash("sha256").update(part.data).digest("hex");
     images.set(sha256, part.data);
     return { ...part, data: `${IMAGE_REF_PREFIX}${sha256}` };
   };
-  // State values are JSON, so the compressed bytes are stored as base64.
   const snapshot = (
     await zstdCompress(
       JSON.stringify(snapshotContext(context, toRef)),
@@ -143,7 +108,6 @@ export async function saveSnapshot(
   if (size.imageBytes > MAX_SNAPSHOT_IMAGE_BYTES) {
     return { ...size, skipReason: "images_too_large" };
   }
-  // Write the images after the snapshot, so they expire after it.
   await state.set(key, snapshot, ttlMs);
   await setStateValues(
     state,
@@ -156,10 +120,6 @@ export async function saveSnapshot(
   return size;
 }
 
-/**
- * Load a stored snapshot with its image data. Returns `stopped` when the
- * snapshot is gone and `image_missing` when one of its images is gone.
- */
 export async function loadSnapshot(
   state: ConnectedState,
   threadId: string,

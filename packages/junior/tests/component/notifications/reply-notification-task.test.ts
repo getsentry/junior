@@ -47,7 +47,6 @@ import { useDatabase } from "../../fixtures/sql";
 useDatabase();
 
 let keys: ReturnType<typeof webPush.generateVAPIDKeys>;
-// Each test's app gets fresh web push keys.
 const testApp = useAppContext(() => {
   keys = webPush.generateVAPIDKeys();
   return {
@@ -64,7 +63,6 @@ const testApp = useAppContext(() => {
 
 const EMAIL = "alice@example.com";
 const PUSH_ORIGIN = "https://fcm.googleapis.com/fcm/send";
-/** A browser subscription with real P-256 keys, so Web Push can encrypt. */
 function browserSubscription(device: string) {
   const ecdh = createECDH("prime256v1");
   ecdh.generateKeys();
@@ -78,7 +76,6 @@ function browserSubscription(device: string) {
   };
 }
 
-// web-push encrypts with http_ece. The test reads the payload with it.
 const ece = createRequire(createRequire(import.meta.url).resolve("web-push"))(
   "http_ece",
 ) as {
@@ -88,7 +85,6 @@ const ece = createRequire(createRequire(import.meta.url).resolve("web-push"))(
   ): Buffer;
 };
 
-/** The Junior API as the signed-in dashboard user. */
 async function viewerApp() {
   const viewer = await resolveViewerUser(testApp(), EMAIL);
   const app = new Hono<{ Variables: JuniorApiVariables }>();
@@ -100,7 +96,6 @@ async function viewerApp() {
   return app;
 }
 
-/** The Thread routes as the viewer, with a test work queue. */
 async function viewerMessagesApp() {
   const viewer = await resolveViewerUser(testApp(), EMAIL);
   const app = new Hono<JuniorApiEnv>();
@@ -119,7 +114,6 @@ async function viewerMessagesApp() {
   return app;
 }
 
-/** Post a message as the viewer, as the dashboard composer does. */
 async function postFollowUp(threadId: string, idempotencyKey: string) {
   const response = await (
     await viewerMessagesApp()
@@ -134,7 +128,6 @@ async function postFollowUp(threadId: string, idempotencyKey: string) {
   expect(response.status).toBe(200);
 }
 
-/** Report the viewer's read position, as the dashboard does. */
 async function readThread(threadId: string, lastReadSeq: number) {
   const app = await viewerApp();
   const response = await app.request(
@@ -148,7 +141,6 @@ async function readThread(threadId: string, lastReadSeq: number) {
   expect(response.status).toBe(200);
 }
 
-/** The reply notices of one Thread, oldest first. */
 async function replyNotices(threadId: string) {
   const rows = await testApp()
     .sql.db()
@@ -166,7 +158,6 @@ async function replyNotices(threadId: string) {
   );
 }
 
-/** Add an open question for the starter, as the agent's card does. */
 async function addQuestion(threadId: string, userId: string) {
   const item = await insertInboxItem(testApp(), testApp().sql.db(), {
     subject: { id: randomUUID(), kind: "question" },
@@ -193,7 +184,6 @@ async function addQuestion(threadId: string, userId: string) {
   return item!.id;
 }
 
-/** Act on one Inbox item as the viewer, as the Inbox does. */
 async function actOnItem(id: string, action: "dismiss") {
   const viewer = await resolveViewerUser(testApp(), EMAIL);
   const app = new Hono<{ Variables: JuniorApiVariables }>();
@@ -219,7 +209,6 @@ async function actOnItem(id: string, action: "dismiss") {
   expect(response.status).toBe(200);
 }
 
-/** Call the notification API as the signed-in dashboard user. */
 async function viewerApi() {
   const app = await viewerApp();
   return async (method: string, path: string, body?: unknown, status = 200) => {
@@ -238,11 +227,6 @@ async function viewerApi() {
   };
 }
 
-/**
- * Store one completed dashboard Turn and run the tasks it schedules. `reply`
- * is the raw model text. `stored` is the Message that the Turn saved; a
- * no-reply Turn saves none.
- */
 async function completeDashboardTurn(
   app: AppContext,
   reply: string,
@@ -254,11 +238,9 @@ async function completeDashboardTurn(
     turnSource,
     turnId = "turn-1",
   }: {
-    /** Runs after the reply is stored, before its tasks run. */
     beforeTasks?: (threadId: string) => Promise<void>;
     conversationId?: string;
     earlierReplies?: string[];
-    /** What started the Turn. Unset is the starter's dashboard message. */
     turnSource?: Source;
     turnId?: string;
   } = {},
@@ -280,7 +262,6 @@ async function completeDashboardTurn(
     actor: webActorFromUser({ ...user, displayName: "Alice Example" }),
     conversationId,
     destination,
-    // A later Turn's history holds the Turns before it.
     piMessages: [...earlierReplies, reply].flatMap((text, index) => [
       {
         role: "user",
@@ -323,7 +304,6 @@ async function completeDashboardTurn(
     app,
     { conversationId, sessionId: turnId },
     async (message) => {
-      // The Thread metadata task is out of scope here.
       if (message.plugin === THREAD_METADATA_TASK.plugin) return;
       scheduled.push(`${message.plugin}.${message.name}`);
       await processPluginTask(message, { app: app });
@@ -394,7 +374,6 @@ describe("reply notification task", () => {
     const after = await api("GET", "/api/notifications");
     expect(after?.deviceCount).toBe(1);
 
-    // A Turn with no reply notifies nobody.
     await completeDashboardTurn(testApp(), "Nothing to send.", null);
     expect(pushes).toHaveLength(1);
   });
@@ -437,7 +416,6 @@ describe("reply notification task", () => {
     await completeDashboardTurn(testApp(), "The deploy started.", undefined, {
       conversationId: threadId,
     });
-    // The starter takes part in the private Thread, so they can read it.
     await recordThreadParticipant(testApp().sql, {
       actorIdentityId: (await resolveActorIdentityId(
         testApp(),
@@ -455,7 +433,6 @@ describe("reply notification task", () => {
       status: "open",
       subjectName: "Deploy status",
     });
-    // The dashboard reads the full reply from the notice's Turn.
     const read = await (
       await viewerApp()
     ).request(`http://localhost/api/inbox-items/${notice!.id}`);
@@ -472,7 +449,6 @@ describe("reply notification task", () => {
       },
     ]);
 
-    // The next reply replaces the notice's content and pushes again.
     await completeDashboardTurn(testApp(), "The deploy finished.", undefined, {
       conversationId: threadId,
       earlierReplies: ["The deploy started."],
@@ -490,7 +466,6 @@ describe("reply notification task", () => {
       tag: notice!.id,
     });
 
-    // A read that stops before the latest reply leaves the notice open.
     await readThread(threadId, 0);
     expect((await replyNotices(threadId))[0]?.status).toBe("open");
     await readThread(threadId, Number.MAX_SAFE_INTEGER);
@@ -499,7 +474,6 @@ describe("reply notification task", () => {
       status: "done",
     });
 
-    // A reply after the read is a new notice. Its push closes the old one.
     await completeDashboardTurn(
       testApp(),
       "The deploy rolled back.",
@@ -517,12 +491,9 @@ describe("reply notification task", () => {
       tag: notices[1]!.id,
     });
 
-    // A follow-up from the starter means they saw the reply.
     await postFollowUp(threadId, "follow-up");
     expect((await replyNotices(threadId))[1]?.status).toBe("done");
 
-    // A starter who reads the reply before its task runs gets no notice and
-    // no push.
     await completeDashboardTurn(testApp(), "A bad migration.", undefined, {
       beforeTasks: (id) => readThread(id, Number.MAX_SAFE_INTEGER),
       conversationId: threadId,
@@ -539,8 +510,6 @@ describe("reply notification task", () => {
     ]);
     expect(decrypted).toHaveLength(3);
 
-    // A follow-up that waits as pending, with no event yet, still means the
-    // starter saw the reply.
     await completeDashboardTurn(testApp(), "It ran twice.", undefined, {
       beforeTasks: (id) => postFollowUp(id, "follow-up-2"),
       conversationId: threadId,
@@ -590,8 +559,6 @@ describe("reply notification task", () => {
     expect(notice?.status).toBe("open");
     expect(pushes).toHaveLength(1);
 
-    // A provider Event's Turn, such as a review on the pull request, keeps
-    // the notice as it was and pushes nothing.
     await turn(
       "The review asks for a test.",
       createEventSource({
@@ -610,8 +577,6 @@ describe("reply notification task", () => {
     ]);
     expect(pushes).toHaveLength(1);
 
-    // A child agent's update is a core Event. Its reply can be the result
-    // that the starter waits for, so it updates the notice and pushes.
     await turn(
       "The child agent finished the fix.",
       createEventSource({
@@ -630,7 +595,6 @@ describe("reply notification task", () => {
     ]);
     expect(pushes).toHaveLength(2);
 
-    // The starter's dismiss of an item in the Thread closes the notice.
     await actOnItem(await addQuestion(threadId, user!.id), "dismiss");
     expect((await replyNotices(threadId))[0]).toMatchObject({
       closeReason: "Item handled",
@@ -642,8 +606,6 @@ describe("reply notification task", () => {
     expect(second?.status).toBe("open");
     expect(pushes).toHaveLength(3);
 
-    // A reply while a question waits on the starter adds no notice and no
-    // push, and closes the open notice: the question has their attention.
     await addQuestion(threadId, user!.id);
     await turn("Should I roll back?");
     expect(
@@ -717,8 +679,6 @@ describe("reply notification task", () => {
   });
 
   it("follows the linked Slack notification schedule by default and falls back to the hours", async () => {
-    // Slack answers are cached per user for one minute, so each step below
-    // starts in a new minute.
     vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 60_000 });
     const nextMinute = () => vi.setSystemTime(Date.now() + 60_000);
     const api = await viewerApi();
@@ -735,7 +695,6 @@ describe("reply notification task", () => {
     const hour = new Date().getUTCHours();
     const clock = (offset: number) =>
       `${String((hour + offset) % 24).padStart(2, "0")}:00`;
-    // A schedule without `followSlack` follows Slack.
     const anyTime = {
       workingHoursOnly: false,
       days: [],
@@ -759,7 +718,6 @@ describe("reply notification task", () => {
     expect(pushes).toHaveLength(1);
 
     nextMinute();
-    // Injected fault: the install has not granted `dnd:read` yet.
     queueSlackApiError("dnd.info", {
       error: "missing_scope",
       needed: "dnd:read",
@@ -768,7 +726,6 @@ describe("reply notification task", () => {
     expect(pushes).toHaveLength(2);
 
     nextMinute();
-    // Slack has no Do Not Disturb window, so it overrides the closed hours.
     const closedHours = {
       workingHoursOnly: true,
       days: [0, 1, 2, 3, 4, 5, 6],

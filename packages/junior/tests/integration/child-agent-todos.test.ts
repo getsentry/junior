@@ -40,7 +40,6 @@ describe("To-dos of child agents", () => {
       const childId = await spawnChild(harness, "parent-turn:call-1", {
         kind: "thread",
       });
-      // The Thread takes its task quietly, so its parent gets nothing.
       harness.onRun((run) => finishRun(testApp(), run));
       await harness.drain(childId);
       vi.setSystemTime(Date.now() + 1_000);
@@ -60,8 +59,6 @@ describe("To-dos of child agents", () => {
         nowMs: Date.now(),
       });
 
-      // A person's Turn in the Thread also reports to the parent, which
-      // leaves the To-do open.
       vi.setSystemTime(Date.now() + 1_000);
       await sendPersonMessage(testApp(), harness, childId, "person-1");
       harness.onRun(

@@ -1,4 +1,3 @@
-/** Extract the provider from canonical `mcp__<provider>__<tool>` names. */
 export function parseMcpProviderFromToolName(
   toolName: string,
 ): string | undefined {

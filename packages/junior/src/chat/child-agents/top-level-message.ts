@@ -1,10 +1,3 @@
-/**
- * Agent messages between top-level agents: root Threads that are not
- * in the same agent tree. A message wakes the target like any other Event.
- * The target runs it as the event system Actor, so the sender's Actor and
- * credentials never reach the target. The Event stores only who that Actor
- * is, so the dashboard can name them.
- */
 import type { AppContext } from "@/app/context-types";
 import type { StateAdapter } from "chat";
 import { canAccessThread, readThreadAccessFromSql } from "@/threads/access";
@@ -27,14 +20,6 @@ import { AgentMessageTargetError } from "./errors";
 import { TOP_LEVEL_AGENT_MESSAGE_EVENT_TYPE } from "./result-event-type";
 import { PARENT_AGENT_TARGET } from "./types";
 
-/**
- * Check that a top-level agent can message another top-level agent under
- * `policies/conversation-access.md`. Public agents can message each other.
- * A private agent can message only agents at its own Destination, such as
- * another thread in the same private Slack channel.
- * Every target that the sender cannot reach gets the same error, so the
- * error does not show that a private Thread exists.
- */
 async function requireTopLevelAgentAccess(
   app: Pick<AppContext, "sql" | "stores">,
   args: {
@@ -74,9 +59,6 @@ async function requireTopLevelAgentAccess(
   ) {
     throw notReachable;
   }
-  // A message writes the sender's data into the target. Private data never
-  // enters a public Thread. The target is public, so this error shows
-  // nothing private.
   if (receiver.visibility === "public" && sender.visibility !== "public") {
     throw new AgentMessageTargetError(
       `"${args.to}" is a public conversation and this conversation is private. A private conversation can message only conversations in its own channel or DM`,
@@ -84,8 +66,6 @@ async function requireTopLevelAgentAccess(
   }
 }
 
-// Another agent wrote the text, so it is escaped data. The lead sentence
-// says how to answer it, because the reply of this Turn never reaches it.
 function renderTopLevelMessageInput(args: {
   senderConversationId: string;
   text: string;
@@ -102,19 +82,15 @@ function renderTopLevelMessageInput(args: {
   );
 }
 
-/** One message from a top-level agent to another top-level agent. */
 type TopLevelAgentMessage = {
   messageKey: string;
   nowMs?: number;
-  /** The Actor of the sender's Turn. The target only names them. */
   senderActor: Actor;
   senderConversationId: string;
   text: string;
   to: string;
 };
 
-// The stored Identity of the person the sender's Turn acted for. The system
-// Identity names nobody.
 async function readSenderIdentityId(
   app: Pick<AppContext, "sql">,
   actor: Actor,
@@ -123,11 +99,6 @@ async function readSenderIdentityId(
   return id === SYSTEM_IDENTITY_ID ? undefined : id;
 }
 
-/**
- * The target's input for one message from a top-level agent to another
- * top-level agent. The access check runs on each call. Its id comes from
- * `messageKey`.
- */
 export async function topLevelAgentMessageInput(
   app: Pick<AppContext, "sql" | "stores">,
   args: TopLevelAgentMessage,
@@ -156,8 +127,6 @@ export async function topLevelAgentMessageInput(
     delivery: "defer",
     inboundMessageId,
     input: {
-      // One author per sender, so messages of one sender share a Turn and
-      // never join a Turn of watch Events.
       authorId: `agent-message:${args.senderConversationId}`,
       authorIdentityId: SYSTEM_IDENTITY_ID,
       metadata,
@@ -171,13 +140,6 @@ export async function topLevelAgentMessageInput(
   };
 }
 
-/**
- * Send one message from a top-level agent to another top-level agent and
- * wake the target. A target that holds automated input holds the message,
- * so once one of two agents reaches the automated-turn limit, they cannot
- * keep each other running. Repeat calls with the same `messageKey` are
- * safe.
- */
 export async function enqueueTopLevelAgentMessage(
   app: Pick<
     AppContext,

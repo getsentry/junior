@@ -2,7 +2,6 @@ import fs from "node:fs";
 import path from "node:path";
 import { parseAllDocuments } from "yaml";
 
-/** Return the workspace lockfile document. pnpm 12 writes a package-manager document before it. */
 export function parseLockfile(text) {
   const lockfile = parseAllDocuments(text)
     .map((document) => document.toJS())
@@ -18,7 +17,6 @@ function splitKey(key) {
   return { name: key.slice(0, at), version: key.slice(at + 1) };
 }
 
-// Snapshot keys and versions carry a peer suffix: `name@1.0.0(peer@2.0.0)`.
 function baseKey(key) {
   return key.replace(/\(.*$/, "");
 }
@@ -31,15 +29,6 @@ function scopeOf(name) {
   return name.startsWith("@") ? name.slice(0, name.indexOf("/") + 1) : null;
 }
 
-/**
- * Derive lockstep families from the lockfile. Packages in one npm scope that
- * depend on each other at their own exact version are released together, like
- * the Sentry SDK and the Pi packages. Only families with a catalog package
- * count: the catalog is where the workspace pins one version for every
- * importer. Third-party families outside the catalog (`@aws-sdk/*`,
- * `@img/*`) may keep their own copies. Snapshots that no importer reaches are
- * ignored: nothing installs them, and no importer can fix them.
- */
 function lockstepFamilies(lockfile, paths) {
   const versionsByName = new Map();
   const links = new Map();
@@ -98,11 +87,9 @@ function snapshotKey(lockfile, name, version) {
   if (version.startsWith("link:")) return null;
   const direct = `${name}@${version}`;
   if (lockfile.snapshots[direct]) return direct;
-  // Aliased dependencies (`npm:other@1.0.0`) record the target key as the version.
   return lockfile.snapshots[version] ? version : null;
 }
 
-// Map each `name@version` to the importers that reach it, with one shortest path per importer.
 function importerPaths(lockfile) {
   const paths = new Map();
   for (const [importer, entry] of Object.entries(lockfile.importers)) {
@@ -142,7 +129,6 @@ function importerPaths(lockfile) {
   return paths;
 }
 
-/** Report lockstep families that resolve to more than one version, with the importers that pull each one. */
 export function checkLockfileFamilies(lockfile) {
   const paths = importerPaths(lockfile);
   return lockstepFamilies(lockfile, paths).flatMap((family) => {
@@ -177,7 +163,6 @@ export function checkLockfileFamilies(lockfile) {
   });
 }
 
-/** Check that each lockstep package family resolves to one version. */
 export function run({ root }) {
   return checkLockfileFamilies(
     parseLockfile(fs.readFileSync(path.join(root, "pnpm-lock.yaml"), "utf8")),

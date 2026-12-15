@@ -10,13 +10,6 @@ import {
 import { readThreadAccessFromSql } from "@/threads/access";
 import type { CodeChangeStack } from "../schema/code";
 
-/**
- * Read the stack of each code change: the Automation that ran its first
- * Thread's root, or else that root. The first Thread is the
- * earliest created one, since `conversation_ids` is sorted by id. A change
- * whose root the viewer may not read has no stack, so its title stays
- * hidden.
- */
 export async function readCodeChangeStacks(
   db: JuniorDatabase,
   changes: readonly { conversationIds: readonly string[]; id: string }[],
@@ -93,7 +86,6 @@ export async function readCodeChangeStacks(
         ? {
             id: root.automationId,
             kind: "automation",
-            // Named as the Automations list names it.
             title: collectionRowTitle({
               kind: root.automationKind,
               task: root.automationTask,

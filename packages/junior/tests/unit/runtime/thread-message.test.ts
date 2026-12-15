@@ -130,8 +130,6 @@ describe("conversation message actor identity", () => {
 });
 
 describe("conversation message Inbox item change", () => {
-  // A Slack card click becomes Slack input. Its record must reach the saved
-  // Message, so the dashboard shows the click as a change.
   it("saves the record bound to a restored Slack input", () => {
     const message = createMessage();
     const record = { kind: "dismissed", reviewItemId: "item-1" } as const;

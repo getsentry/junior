@@ -1,12 +1,5 @@
 import { expect } from "vitest";
 
-/**
- * The most JSON chars of the largest item in each list of a response body,
- * by a dot path from the body, such as `conversations` or
- * `conversations.threads`. A path step into a list goes into each of its
- * items. An item leaves out a nested list that has its own entry, so each
- * entry budgets only the item's own fields.
- */
 export type ResponseBudget = Record<string, number>;
 
 function chars(value: unknown): number {
@@ -39,11 +32,6 @@ function biggestFields(fields: [string, unknown][]): string {
     .join(", ");
 }
 
-/**
- * Assert that the JSON body of `call` stays within a size budget. Set the
- * budget to the measured value. Lower it when a change sends less. Do not
- * raise it to pass. Returns the response with its body unread.
- */
 export async function expectResponseBudget(
   call: () => Response | Promise<Response>,
   budget: ResponseBudget,

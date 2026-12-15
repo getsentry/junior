@@ -12,24 +12,14 @@ import {
   readCodeWindows,
 } from "./overview";
 
-/** Most recent code changes listed on one repository page. */
 const REPOSITORY_CHANGE_LIMIT = 100;
 
-// A repository without changes joins one row with a null state, which
-// counts in no state. Counting rows, not ids, lets Postgres read the counts
-// from the repository and state index alone.
 function countState(state: CodeChangeState) {
   return sql<number>`count(*) filter (where ${juniorCodeChanges.state} = ${state})`.mapWith(
     Number,
   );
 }
 
-/**
- * Read code activity for one repository: windowed summary, activity buckets,
- * recent code changes, change counts by state, and the Workspaces that
- * include it. `state` limits the listed changes; the counts cover every
- * change.
- */
 export async function readCodeRepository(
   app: Pick<AppContext, "plugins">,
   db: JuniorDatabase,
@@ -37,8 +27,6 @@ export async function readCodeRepository(
   options: { nowMs?: number; state?: CodeChangeState } = {},
 ): Promise<CodeRepositoryReport | undefined> {
   const nowMs = options.nowMs ?? Date.now();
-  // The state counts ride on the repository lookup, so they add no round
-  // trip.
   const [row] = await db
     .select({
       closed: countState("closed"),

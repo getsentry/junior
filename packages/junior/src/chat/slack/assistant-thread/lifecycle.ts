@@ -37,7 +37,6 @@ async function syncAssistantThreadContext(
   ]);
 }
 
-/** Initialize a new Slack assistant thread, titled with the bot name. */
 export async function initializeAssistantThread(
   event: AssistantThreadLifecycleEvent & { assistantName: string },
 ): Promise<void> {
@@ -46,7 +45,6 @@ export async function initializeAssistantThread(
   });
 }
 
-/** Refresh Slack assistant thread context without resetting the thread title. */
 export async function refreshAssistantThreadContext(
   event: AssistantThreadLifecycleEvent,
 ): Promise<void> {

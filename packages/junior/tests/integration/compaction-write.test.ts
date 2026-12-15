@@ -16,12 +16,7 @@ import { useAppContext } from "../fixtures/app-context";
 
 const testApp = useAppContext();
 
-// A caller that commits a compaction itself, such as a core Turn, passes its
-// own write. It gets the plan that main would write, and nothing is written
-// until it commits that plan.
-
 const MODEL_ID = "openai/gpt-5.4";
-// Above the compaction threshold of the default 400k token window.
 const OVERSIZED_TEXT = "x".repeat(1_600_000);
 const SUMMARY = "The person asked for the deploy checksum of build 7421.";
 
@@ -90,7 +85,6 @@ function args(
   };
 }
 
-/** A write that keeps each plan and its source and writes nothing. */
 function keepingWrite() {
   const plans: CompactionPlan[] = [];
   const sources: CompactionSource[] = [];
@@ -151,7 +145,6 @@ describe("compaction with a caller's write", () => {
     expect(plan!.replacement.data.summary).toBe(SUMMARY);
     expect(await compactionEvents(threadId)).toHaveLength(0);
 
-    // Main's write commits the same plan as its next History version.
     const written = await writeCompactionPlan(testApp(), threadId, plan!);
     expect(written.compacted).toBe(true);
     const projection = await loadThreadProjection(testApp(), {
@@ -217,7 +210,6 @@ describe("compaction with a caller's write", () => {
     expect(summarize).toHaveBeenCalledWith(history, undefined);
     const messages = plans[0]!.entries.map((entry) => entry.message);
     expect(messages).not.toContainEqual(appended);
-    // The replacement's estimate is the request that follows it.
     expect(plans[0]!.replacement.data.details.replacementInputTokens).toBe(
       estimateReplacementTokens([...messages, appended], MODEL_ID),
     );
@@ -261,15 +253,12 @@ describe("compaction with a caller's write", () => {
       expect(plan!.replacement.data.details.replacementInputTokens).toBe(
         estimateReplacementTokens([...messages, instruction], MODEL_ID),
       );
-      // At Turn start, a new instruction keeps the earlier asks.
       expect(
         messages.some((message) =>
           JSON.stringify(message).includes("Find build 7421."),
         ),
       ).toBe(mode === "blocking");
 
-      // Main's History holds the instruction last at Turn start, and before
-      // the summary mid-Turn.
       await compat__writeCompactionPlan(compaction)(
         testApp(),
         threadId,
@@ -312,7 +301,6 @@ describe("compaction with a caller's write", () => {
       5,
     );
     const { plans, sources, write } = keepingWrite();
-    // Mid-Turn, as a swap puts the pending messages last in either mode.
     const compaction = args(threadId, history, {
       mode: "active",
       pendingMessages: [

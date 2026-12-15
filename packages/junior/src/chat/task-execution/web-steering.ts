@@ -25,7 +25,6 @@ async function steeringMessageFromWeb(
   actor: WebActor,
 ): Promise<AgentSteeringMessage> {
   const storedAttachments = readMessageAttachments(message.input.attachments);
-  // An answer steers in as its Inbox item tag.
   const inboxItemInput = await loadInboxItemInput(
     app,
     message.input.reviewItemChange,
@@ -40,13 +39,6 @@ async function steeringMessageFromWeb(
   };
 }
 
-/**
- * Drain steered web messages into the active web Turn.
- *
- * Only messages from the Turn Actor join. Steered messages from another
- * participant stay pending and start their own Turn next, so they never act
- * with this Actor's credentials.
- */
 export function createWebSteeringDrain(
   app: Pick<
     AppContext,
@@ -62,7 +54,6 @@ export function createWebSteeringDrain(
   >,
   args: {
     actor: WebActor;
-    /** Transcript author of the Turn Actor. */
     author: ThreadAuthor;
     context: ThreadWorkerContext;
     conversation: ThreadState;
@@ -84,8 +75,6 @@ export function createWebSteeringDrain(
       );
       if (joining.length === 0) return [];
 
-      // Save the transcript Message first. A failed write leaves the input
-      // pending instead of missing from the transcript.
       for (const message of joining) {
         upsertThreadMessage(conversation, webThreadMessage(message, author));
       }
@@ -94,8 +83,6 @@ export function createWebSteeringDrain(
         conversationId: context.conversationId,
       });
 
-      // An earlier drain can save the messages in the Turn and fail before
-      // the mailbox ack. Do not give them to the Turn again.
       const saved =
         (await getTurnRecord(app, context.conversationId, turnId))
           ?.piMessages ?? [];

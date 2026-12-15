@@ -8,12 +8,6 @@ import { mapBounded } from "@/fan-out";
 import type { ShowInboxItem } from "@/inbox/changes";
 import { closePluginInboxItems } from "@/inbox/plugin";
 
-/**
- * Apply one plugin's batch of Inbox item changes in one transaction, so
- * readers and the version token see all of it or none of it. Each entry
- * has the checks of its `forThread` call. The Slack cards and pushes
- * run after the commit, so they show the closed items.
- */
 export function createPluginThreadChanges(
   app: Pick<AppContext, "plugins" | "sql">,
   args: {

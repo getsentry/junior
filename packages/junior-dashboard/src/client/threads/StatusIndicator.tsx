@@ -3,10 +3,6 @@ import type { AnimationEvent } from "react";
 import { cn } from "../styles";
 import type { ThreadStatus } from "../types";
 
-/**
- * What a status indicator shows: an amber dot, a red dot, or a rippling ring.
- * A row with none shows nothing.
- */
 export const STATUS_INDICATOR_STATES = [
   "needs_input",
   "failed",
@@ -15,21 +11,12 @@ export const STATUS_INDICATOR_STATES = [
 
 type StatusIndicatorState = (typeof STATUS_INDICATOR_STATES)[number];
 
-/**
- * The status of a Thread, a child Thread, a child agent, or a Space. A row
- * with a tree shows its roll-up, `treeState`, and other rows their own
- * `status`.
- */
 type StatusIndicatorSource = {
   archivedAt?: string | null | undefined;
   status?: ThreadStatus | undefined;
   treeState?: ThreadStatus | undefined;
 };
 
-/**
- * Pick the indicator for a status. Every status indicator, sort, and filter
- * reads it. Idle, done, stopped, and archived rows show none.
- */
 export function statusIndicatorState(
   source: StatusIndicatorSource,
 ): StatusIndicatorState | undefined {
@@ -40,7 +27,6 @@ export function statusIndicatorState(
     : undefined;
 }
 
-/** Say whether an indicator asks for the viewer: amber or red. */
 export function needsViewer(state: StatusIndicatorState | undefined): boolean {
   return state === "needs_input" || state === "failed";
 }
@@ -51,15 +37,11 @@ const LABELS: Record<StatusIndicatorState, string> = {
   working: "Working",
 };
 
-// Amber and red are small solid dots.
 const DOT_CLASSES: Record<Exclude<StatusIndicatorState, "working">, string> = {
   failed: "bg-dashboard-failed",
   needs_input: "bg-dashboard-needs-you",
 };
 
-// A CSS animation starts when its element mounts, so rings that mount at
-// different times ripple out of step. As each ripple starts, it moves onto
-// the document timeline's clock, so every ring on the page ripples together.
 function alignRipple(event: AnimationEvent<Element>) {
   for (const animation of event.currentTarget.getAnimations({
     subtree: true,
@@ -68,10 +50,6 @@ function alignRipple(event: AnimationEvent<Element>) {
   }
 }
 
-// Working is a thin ring that sends a fainter ring out as it fades. Both are
-// circles on one center in one SVG, so the ripple stays on the ring at any
-// position and pixel ratio. Its stroke does not scale, so it stays a hairline
-// as it grows. Under reduced motion only the ring shows.
 function WorkingRing() {
   return (
     <svg
@@ -94,11 +72,6 @@ function WorkingRing() {
   );
 }
 
-/**
- * Show the status of a Thread, child Thread, child agent, or Space as one
- * dot or ring in a 0.875rem box, the size of the icons beside it. Hover
- * shows the label.
- */
 export function StatusIndicator(props: {
   className?: string;
   state: StatusIndicatorState | undefined;
@@ -115,8 +88,6 @@ export function StatusIndicator(props: {
       role="img"
       title={label}
     >
-      {/* Text ink sits above the middle of its line box, so the dot moves up
-          1px to line up with the text beside it. */}
       {props.state === "working" ? (
         <WorkingRing />
       ) : (

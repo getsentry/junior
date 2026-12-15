@@ -1,19 +1,8 @@
-/**
- * Read access to a Thread's durable event log for model-facing tools,
- * under `policies/conversation-access.md`. The current Thread tree is
- * always readable. Other Threads are readable when they are public, at
- * the same Destination as the current one, or in its private Space.
- */
 import { canReadThread } from "@/threads/access";
 import type { ThreadEvent } from "@/threads/history";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 
-/**
- * Throw a repairable tool error unless the active context may read the event
- * log of `conversationId`. "Not found" and "no access" get the same error, so
- * the error does not show that a private Thread exists.
- */
 export async function assertCanReadThreadEvents(
   context: ToolRuntimeContext,
   threadId: string,
@@ -35,7 +24,6 @@ export async function assertCanReadThreadEvents(
   }
 }
 
-/** Replace replacement history with its item count; the original events stay readable by seq. */
 export function stripReplacementHistory(
   data: ThreadEvent["data"],
 ): ThreadEvent["data"] | Record<string, unknown> {

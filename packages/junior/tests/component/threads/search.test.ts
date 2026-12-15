@@ -133,7 +133,6 @@ describe("Conversation search", () => {
         summary: "The browser launch decision is public.",
       });
       const updatedAt = new Date("2026-07-02T12:00:00.000Z");
-      // A purged public transcript keeps its summary searchable.
       await db
         .update(juniorThreads)
         .set({
@@ -160,13 +159,10 @@ describe("Conversation search", () => {
           query: "deployment decision",
         },
       });
-      // Public is public: another workspace matches; private, child, and
-      // current Threads do not.
       expect(
         deploymentMatches.map((match) => match.conversationId).sort(),
       ).toEqual([otherTenantId, targetThreadId].sort());
 
-      // A root whose first Turn has not completed has a title but no summary.
       const unsummarizedId = "slack:CTITLE:1700000000.600000";
       await threads.recordActivity({
         channelName: "ctitle-name",
@@ -192,7 +188,6 @@ describe("Conversation search", () => {
         ).map((match) => match.conversationId),
       ).toContain(unsummarizedId);
 
-      // Child agents match only when the search asks for them.
       const withChildren = await searchThreads(testApp(), db, {
         requesterConversationId: currentThreadId,
         search: {
@@ -210,7 +205,6 @@ describe("Conversation search", () => {
         }),
       );
 
-      // Auto-archive marks only the root. Its child agents are archived too.
       await db
         .update(juniorThreads)
         .set({ archivedAt: new Date("2026-07-04T12:00:00.000Z") })
@@ -255,7 +249,6 @@ describe("Conversation search", () => {
           channelName: "carchive-name",
           conversationId: targetThreadId,
           links: [
-            // No plugin reads the link, so its host is the label.
             { label: "example.com", url: "https://example.com/acme/widget/12" },
           ],
           providerDestinationId: "CARCHIVE",
@@ -331,8 +324,6 @@ describe("Conversation search", () => {
       const staleId = "slack:CSTALE:1700000000.500000";
       const rollout = "Roll the release out to production in stages";
       const query = "ship a new build to prod gradually";
-      // Fake model: one axis per topic. The query is close to the rollout
-      // summaries and far from the invoice summary.
       const vectors: Record<string, number[]> = {
         [rollout]: [1, 0, 0],
         [query]: [0.9, 0.2, 0],
@@ -340,7 +331,6 @@ describe("Conversation search", () => {
         "Stale rollout notes": [1, 0, 0],
         "Notes about lunch": [0, 0, 1],
       };
-      // A document is the title, then the summary on its last line.
       const embedder: PluginEmbedder = {
         model: "test-embedding",
         provider: "test",
@@ -381,8 +371,6 @@ describe("Conversation search", () => {
             summary,
             throughSeq: index + 1,
           });
-          // Only the first summary is embedded, so a later one makes the
-          // vector stale.
           if (index === 0) {
             await storeThreadEmbedding(db, embedder, {
               conversationId: args.conversationId,
@@ -428,9 +416,6 @@ describe("Conversation search", () => {
         rootsOnly: true,
       };
 
-      // The query shares no word with any summary, so only the vector of the
-      // public rollout summary matches. The invoice summary is under the floor,
-      // and private, own-tree, and stale vectors never count.
       await expect(
         searchThreads(testApp(), db, {
           embedder,
@@ -443,7 +428,6 @@ describe("Conversation search", () => {
           summary: rollout,
         }),
       ]);
-      // Without an embedder, search matches words only.
       await expect(
         searchThreads(testApp(), db, {
           requesterConversationId: requesterId,

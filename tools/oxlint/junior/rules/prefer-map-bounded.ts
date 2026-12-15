@@ -2,7 +2,6 @@ import { defineRule } from "@oxlint/plugins";
 
 import type { ESTree } from "@oxlint/plugins";
 
-/** Return the call that an arrow callback only returns, if it has one. */
 function returnedCall(
   callback: ESTree.ArrowFunctionExpression,
 ): ESTree.Node | null | undefined {
@@ -13,10 +12,6 @@ function returnedCall(
     : undefined;
 }
 
-/**
- * Return the `Promise.all(list.map(callback))` call when the limiter call is
- * the whole callback, as in `list.map((item) => limit(() => work(item)))`.
- */
 function wrappedMapAll(
   limiterCall: ESTree.CallExpression,
 ): ESTree.CallExpression | undefined {
@@ -56,12 +51,6 @@ function wrappedMapAll(
   return all;
 }
 
-/**
- * Flag a `p-limit` limiter that only wraps the callback of one
- * `Promise.all(list.map(...))`. `mapBounded` in core, or `pLimit(N).map` in a
- * plugin, says the same in one call. A limiter that several lists share, a
- * `Promise.allSettled`, and `limit.map` itself stay.
- */
 export const preferMapBoundedRule = defineRule({
   meta: {
     type: "suggestion",
@@ -94,13 +83,11 @@ export const preferMapBoundedRule = defineRule({
           return;
         }
         const parent = node.parent;
-        // `pLimit(N)(() => work(item))` inside the callback.
         if (parent?.type === "CallExpression" && parent.callee === node) {
           const all = wrappedMapAll(parent);
           if (all) context.report({ node: all, messageId: "preferMapBounded" });
           return;
         }
-        // `const limit = pLimit(N)` with one use that wraps the callback.
         if (parent?.type !== "VariableDeclarator" || parent.init !== node) {
           return;
         }

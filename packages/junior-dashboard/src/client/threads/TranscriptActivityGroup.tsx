@@ -23,25 +23,17 @@ function countLabel(count: number, singular: string, plural: string): string {
   return count === 1 ? singular : `${count} ${plural}`;
 }
 
-/**
- * True when an entry is activity that collapses between turns: tool calls,
- * reasoning, Event messages, and quiet replies. Messages from people and
- * agents, replies, and cards stay in view.
- */
 export function isCollapsibleActivityEntry(
   entry: RenderedTranscriptEntry,
 ): boolean {
   if (entry.kind === "failure") return false;
-  // Delivered files are human-facing media, not collapsible tool chrome.
   if (entry.kind === "attachments_delivered") return false;
-  // Thread cards and Task lines stay in the main view.
   if (entry.kind === "subagent") return false;
   if (entry.kind === "message") {
     const { message } = entry;
     if (message.role === "assistant") return message.quiet === true;
     return isEventMessage(message);
   }
-  // A message to another agent stays in view, like a message from one.
   return !(entry.kind === "tool" && isSentAgentMessage(entry.part));
 }
 
@@ -73,7 +65,6 @@ function activityGroupStartMs(
   return starts.length > 0 ? Math.min(...starts) : undefined;
 }
 
-/** Span one activity group from the earliest start to the latest end. */
 export function activityGroupDurationMs(
   entries: RenderedTranscriptEntry[],
 ): number | undefined {
@@ -99,17 +90,14 @@ export function activityGroupDurationMs(
   return endedAt - startedAt;
 }
 
-/** Build a uniform collapsed label for one activity group. */
 export function activityGroupLabel(entries: RenderedTranscriptEntry[]): string {
   const count = countLabel(entries.length, "1 event", "events");
-  // A run of Event messages only took time between deliveries, not work.
   if (entries.every((entry) => entry.kind === "message")) return count;
   const durationMs = activityGroupDurationMs(entries);
   if (typeof durationMs !== "number" || durationMs <= 0) return count;
   return `${count} · ${formatDuration(durationMs)}`;
 }
 
-/** Build a breakdown of what one collapsed activity group contains. */
 export function activityGroupSummary(
   entries: RenderedTranscriptEntry[],
 ): string {
@@ -165,25 +153,17 @@ function hasLiveActivity(entries: RenderedTranscriptEntry[]): boolean {
   );
 }
 
-/** Collapse completed non-message activity so chat messages stay primary. */
 export function TranscriptActivityGroup(props: {
   entries: RenderedTranscriptEntry[];
-  /**
-   * The activity of the running Turn. Closed, it also shows the latest step,
-   * so the reader can follow along without opening it.
-   */
   live?: boolean;
-  /** Keeps the group open while it unmounts outside the viewport. */
   openKey?: string;
   renderEntry: (entry: RenderedTranscriptEntry) => ReactNode;
 }) {
   const { active: searchActive } = useTranscriptSearch();
-  // Activity stays collapsed until the reader opens it.
   const [open, setOpen] = useTranscriptRowOpen(props.openKey);
   const rows = props.entries.map((entry) => (
     <Fragment key={entry.key}>{props.renderEntry(entry)}</Fragment>
   ));
-  // A running Turn counts its time up, like a stopwatch.
   const workingTime = useWorkingTime(
     props.live ? activityGroupStartMs(props.entries) : undefined,
   );
@@ -191,8 +171,6 @@ export function TranscriptActivityGroup(props: {
     ? `Working for ${workingTime}`
     : activityGroupLabel(props.entries);
   const summary = activityGroupSummary(props.entries);
-  // The running Turn's step line is the one thing that shimmers, so its
-  // "Working for" time stays still.
   const shimmer = !props.live && hasLiveActivity(props.entries);
 
   if (searchActive) {
@@ -235,7 +213,6 @@ export function TranscriptActivityGroup(props: {
       {props.live && !open ? (
         <LiveActivityStep entries={props.entries} />
       ) : null}
-      {/* Closed rows stay in the page, so browser find can open the group. */}
       <CollapsibleContent hiddenUntilFound>
         <TranscriptActivityNesting.Provider value>
           <div className="mt-1.5 grid min-w-0 gap-1">{rows}</div>

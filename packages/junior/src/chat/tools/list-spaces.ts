@@ -10,9 +10,7 @@ import type { AppContext } from "@/app/context-types";
 
 const spaceMatchSchema = z
   .object({
-    id: z
-      .string()
-      .describe("Pass it as the `space` of moveConversationToSpace."),
+    id: z.string().describe("Pass it as the `space` of updateThread."),
     name: z.string(),
     visibility: z.enum(["public", "private"]),
     member: z.boolean().describe("The person is a member of the Space."),
@@ -60,11 +58,6 @@ function spaceMatch(
   };
 }
 
-/**
- * Build the tool that lists the Spaces that the Turn's person can see. A
- * private Space's data stays with its members, so its name and ID reach
- * only a Thread in it (`policies/conversation-access.md`).
- */
 export function createListSpacesTool(
   context: Pick<ToolRuntimeContext, "app" | "resolveActorIdentity" | "spaceId">,
 ) {

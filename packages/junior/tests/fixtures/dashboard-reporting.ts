@@ -8,17 +8,12 @@ import type { PiMessage } from "@/core/model/pi-messages";
 import { readThreadDetail } from "@/threads/detail";
 import { slackIdFromText } from "./slack/factories/ids";
 
-/** Build a history replacement entry from a pi message. */
 export function replacement(message: PiMessage) {
   return {
     item: historyItemFromPiMessage(message, { authority: "context" }),
   };
 }
 
-/**
- * Insert an event that current code no longer writes, as an older release
- * stored it. `replacesHistory` starts a new History version, as a handoff did.
- */
 export async function insertLegacyEvent(
   app: AppContext,
   threadId: string,
@@ -56,7 +51,6 @@ export async function insertLegacyEvent(
     });
 }
 
-/** Record a root conversation for dashboard reporting tests. */
 export async function recordRoot(
   app: AppContext,
   threadId: string,
@@ -84,7 +78,6 @@ export async function recordRoot(
   });
 }
 
-/** Append a representative visible history stream for reporting assertions. */
 export async function appendVisibleHistory(
   app: AppContext,
   threadId: string,
@@ -271,12 +264,10 @@ export async function appendVisibleHistory(
   });
 }
 
-/** Create a child conversation under a recorded root for reporting tests. */
 export async function createChild(
   app: AppContext,
   args: {
     childConversationId: string;
-    /** Defaults to a Task. `thread` makes a Thread. */
     kind?: "task" | "thread";
     parentConversationId: string;
   },
@@ -299,7 +290,6 @@ export async function createChild(
       kind: args.kind ?? "task",
       parentConversationId: args.parentConversationId,
       rootConversationId: parent.rootConversationId,
-      // A child copies its root's visibility, as the store does.
       visibility: parent.visibility,
       createdAt: at,
       lastActivityAt: at,
@@ -328,14 +318,12 @@ export async function createChild(
   await appendVisibleHistory(app, args.childConversationId, "Child answer");
 }
 
-/** Load conversation detail or fail the test setup. */
 export async function requireDetail(app: AppContext, threadId: string) {
   const detail = await readThreadDetail(app, threadId);
   if (!detail) throw new Error(`Missing detail for ${threadId}`);
   return detail;
 }
 
-/** Wait until another application is blocked on a lock for the given query. */
 export async function waitUntilApplicationWaitsOnLock(
   observer: ReturnType<typeof createPostgresJuniorSqlExecutor>,
   applicationName: string,

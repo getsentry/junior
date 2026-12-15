@@ -48,7 +48,6 @@ export type MemoryDashboardData = z.output<typeof memoryDashboardSchema>;
 export type MemoryDay = MemoryDashboardData["days"][number];
 export type MemoryCostDay = MemoryDashboardData["extractionDays"][number];
 
-/** Load the viewer-scoped Memory dashboard summary. */
 export function useMemoryDashboardData() {
   return useQuery({
     queryFn: ({ signal }) =>

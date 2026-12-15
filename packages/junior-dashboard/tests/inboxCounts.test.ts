@@ -46,8 +46,6 @@ function ask(
 describe("inboxCounts", () => {
   it("keeps the Other asks that To do shows while later pages hold pull request questions", () => {
     const loaded = [ask("decision-1", "decision"), ask("resume-1", "other")];
-    // Two unloaded pull request questions: the server counts each as a
-    // code change and as a decision.
     const counts = inboxCounts({
       hasMore: true,
       known: loaded,
@@ -86,7 +84,6 @@ describe("inboxCounts", () => {
     const loaded = [
       ask("decision-1", "decision"),
       ask("pr-1", "pr"),
-      // A question that cites a pull request is a decision.
       ask("pr-question-1", "prQuestion"),
       ask("resume-1", "other"),
       ask("todo-1", "todo"),

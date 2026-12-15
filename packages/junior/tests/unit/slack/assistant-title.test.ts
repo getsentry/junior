@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { maybeSyncAssistantTitle } from "@/chat/slack/assistant-thread/title";
 
-/** A Slack adapter whose title call fails with each queued error first. */
 function titleAdapter(failures: unknown[] = []) {
   const titles: string[] = [];
   return {

@@ -68,7 +68,6 @@ describe("the requested reviewers of a Junior pull request", () => {
       slackUserId: person.userId,
     });
     const { fixture } = await prepareSlackParentThread(appContext);
-    // Pat requested the review from the Thread.
     const [pat] = await appDb(appContext)
       .select({ id: juniorIdentities.id })
       .from(juniorIdentities)
@@ -171,8 +170,6 @@ describe("the requested reviewers of a Junior pull request", () => {
       };
       const api = apiFor(await signedInViewer(configured, "pat@example.com"));
 
-      // Sam can see the public item, but a dismiss takes only the person who
-      // dismisses off it, so Sam has nothing to dismiss.
       await seedLinkedPerson(appContext, {
         email: "sam@example.com",
         slackUserId: "USAM",
@@ -214,13 +211,9 @@ describe("the requested reviewers of a Junior pull request", () => {
         )[0]?.status;
 
       expect((await dismiss()).status).toBe(200);
-      // Pat stays a requested reviewer on GitHub.
       expect(removed).toEqual([]);
-      // Pat was the only person on it, so the item closes.
       expect(await status()).toBe("dismissed");
 
-      // GitHub still asks Pat to review. A later sync gives Pat no new ask,
-      // so the item does not come back.
       await sendGitHubWebhook(app, "pull_request_review", {
         action: "submitted",
         pull_request: { number: 1592, user: { login: BOT } },
@@ -246,7 +239,6 @@ describe("the requested reviewers of a Junior pull request", () => {
       linked: { handle: "pat", provider: "github", subjectId: "2002" },
       slackUserId: person.userId,
     });
-    // Out is not in the pull request's Thread.
     await seedLinkedPerson(appContext, {
       email: "out@example.com",
       linked: { handle: "out", provider: "github", subjectId: "2004" },
@@ -297,14 +289,12 @@ describe("the requested reviewers of a Junior pull request", () => {
           "https://api.github.com/repos/getsentry/junior/collaborators/:login/permission",
           () => HttpResponse.json({ permission: "write" }),
         ),
-        // The branch has no rules, so no check must pass before a merge.
         http.get(
           "https://api.github.com/repos/getsentry/junior/rules/branches/main",
           () => HttpResponse.json([]),
         ),
         http.post("https://api.github.com/graphql", async ({ request }) => {
           const { query } = (await request.json()) as { query: string };
-          // The pull request's card, with the reviewers GitHub requests now.
           if (query.includes("PullRequestCards")) {
             return HttpResponse.json({
               data: {
@@ -384,8 +374,6 @@ describe("the requested reviewers of a Junior pull request", () => {
         action: "opened",
         pull_request: pullRequest(body, false, "2026-07-01T12:00:00.000Z"),
       });
-      // The only reviewer has no linked account, so the review gets no
-      // item. It is never up for grabs.
       await sendGitHubWebhook(app, "pull_request", {
         action: "review_requested",
         pull_request: pullRequest(body, false, "2026-07-01T12:01:00.000Z"),
@@ -405,9 +393,6 @@ describe("the requested reviewers of a Junior pull request", () => {
         status: "open",
       });
 
-      // Out sees the item and the pull request, but not the private
-      // Thread. A live read, such as the Inbox tools make, keeps the
-      // card, and the page reads only the caches.
       const viewer = await signedInViewer(configured, "out@example.com");
       await readLiveCards(configured, viewer, [PULL_URL]);
       const api = new Hono<JuniorApiEnv>();
@@ -430,7 +415,6 @@ describe("the requested reviewers of a Junior pull request", () => {
           url: PULL_URL,
         },
       });
-      // No root tells the dashboard that the viewer cannot see it.
       expect(card).not.toHaveProperty("rootConversationId");
 
       const dismissed = await api.request(
@@ -444,8 +428,6 @@ describe("the requested reviewers of a Junior pull request", () => {
       expect(dismissed.status).toBe(200);
       expect(removed).toEqual([]);
       expect(await reviewItem()).toMatchObject({ status: "dismissed" });
-      // Someone removes Out on GitHub. The next-action read of the sync
-      // that the webhook starts keeps the App on the card.
       github.reviewers = ["nolink"];
       await sendGitHubWebhook(app, "pull_request", {
         action: "review_request_removed",

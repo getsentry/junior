@@ -1,18 +1,11 @@
 import type { ThreadAccessReader } from "./access";
 
-/** Fork links of one Thread, as stored. */
 type ThreadForkLinks = {
-  /** Listed forks, oldest first, at most 50. */
   forkIds: string[];
-  /** The source of this fork, when it still exists. */
   forkedFrom?: { conversationId: string; title: string | null };
   forkable: boolean;
 };
 
-/**
- * Read fork state for the viewer: whether they can ask a Quick question, and
- * the source and fork links that they can open.
- */
 export async function readThreadForks(
   threadId: string,
   links: ThreadForkLinks,

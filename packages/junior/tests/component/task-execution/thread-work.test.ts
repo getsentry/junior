@@ -65,7 +65,6 @@ useDatabase();
 const testApp = useAppContext();
 const records = useLogRecords();
 
-/** Each log of `eventName`, with its level and the engine that logged it. */
 function logsNamed(eventName: string) {
   return records
     .filter((record) => record.eventName === eventName)
@@ -367,7 +366,6 @@ describe("conversation work execution", () => {
       }),
     ]);
 
-    // A later attachment-less twin must not downgrade the stored payload.
     await expect(
       appendInboundMessage(testApp(), {
         state: testApp().state,
@@ -678,7 +676,6 @@ describe("conversation work execution", () => {
       state,
     });
 
-    // Seed the residue of a failed Run that still has mailbox work.
     const raw = (await state.get(THREAD_WORK_STATE_KEY)) as {
       execution: { status: string; updatedAtMs: number };
     };
@@ -1531,9 +1528,6 @@ describe("conversation work execution", () => {
       nowMs: 1_000,
     });
 
-    // Deterministic pre-ack failure: the runner returns without durably
-    // handling the attempted message, which requeued forever before
-    // attempts were bounded.
     const runSlice = () =>
       processThreadWork(testApp(), threadQueueMessage(), {
         state: testApp().state,
@@ -1584,7 +1578,6 @@ describe("conversation work execution", () => {
       }),
     ).resolves.toEqual([]);
 
-    // Source retries of the consumed message stay duplicates.
     await expect(
       appendInboundMessage(testApp(), {
         state: testApp().state,
@@ -1701,7 +1694,6 @@ describe("conversation work execution", () => {
     expect(state?.needsRun).toBe(false);
     expect(state ? countPendingThreadMessages(state) : 0).toBe(0);
     expect(queue.sentRecords()).toHaveLength(4);
-    // The owner of the work ends what it owns, such as a dispatch.
     expect(beforeWorkStops).toHaveBeenCalledOnce();
     expect(beforeWorkStops).toHaveBeenCalledWith(THREAD_ID, ["m1"]);
   });
@@ -1811,7 +1803,6 @@ describe("conversation work execution", () => {
       }),
       nowMs: 3_100,
     });
-    // Each entry is the run number and the ids that run drained.
     const drained: string[] = [];
     let runs = 0;
     const drain = (context: ThreadWorkerContext) =>
@@ -1828,7 +1819,6 @@ describe("conversation work execution", () => {
         run: async (context) => {
           runs += 1;
           await drain(context);
-          // A queued message steered after the attempt started joins it.
           await steerWebPendingMessages({
             state: testApp().state,
             authorIds: ["dashboard:reader"],
@@ -1876,7 +1866,6 @@ describe("conversation work execution", () => {
       },
     });
 
-    // Neither message can show that it has the other's Actor.
     expect(attempts).toEqual([["n1"], ["n2"]]);
   });
 
@@ -1915,7 +1904,6 @@ describe("conversation work execution", () => {
         return { status: "yielded" };
       },
     });
-    // A dashboard send arrives as an interrupt after the Turn yields.
     await appendInboundMessage(testApp(), {
       state: testApp().state,
       message: inboundMessage("b2", {
@@ -1937,7 +1925,6 @@ describe("conversation work execution", () => {
       },
     });
 
-    // A second Turn must not start while the first waits to resume.
     expect(attempts).toEqual([["a1"], [], ["b1", "b2"]]);
   });
 
@@ -2219,8 +2206,6 @@ describe("conversation work execution", () => {
 
     await appendInboundMessage(testApp(), {
       message: inboundMessage("m3", {
-        // The append happens after the stop. Equal timestamps must not make
-        // this later message part of the stop request.
         createdAtMs: 2_000,
         receivedAtMs: 2_000,
       }),
@@ -2677,7 +2662,6 @@ describe("conversation work execution", () => {
       nowMs: 1_000,
       state,
     });
-    // A failed Run that left its active index entry behind.
     const raw = (await state.get(THREAD_WORK_STATE_KEY)) as {
       execution: Record<string, unknown>;
     };

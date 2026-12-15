@@ -10,7 +10,6 @@ export const EVAL_MCP_AUTH_PROVIDER = "eval-auth";
 export const EVAL_MCP_AUTH_CODE = "eval-auth-code";
 export const EVAL_MCP_AUTH_ORIGIN = "https://eval-auth.example.test";
 export const EVAL_MCP_SERVER_URL = `${EVAL_MCP_AUTH_ORIGIN}/mcp`;
-/** Open MCP fixture host used by multi-provider isolation tests. */
 export const EVAL_MCP_NO_AUTH_ORIGIN = "https://eval-mcp.example.test";
 const EVAL_MCP_NO_AUTH_SERVER_URL = `${EVAL_MCP_NO_AUTH_ORIGIN}/mcp`;
 const EVAL_MCP_RESOURCE_METADATA_URL = `${EVAL_MCP_AUTH_ORIGIN}/.well-known/oauth-protected-resource/mcp`;
@@ -30,7 +29,6 @@ interface AuthorizationGrant {
   scope?: string;
 }
 
-/** The access that the person granted with their last sign-in. */
 interface ProviderGrant {
   accessToken: string;
   refreshToken?: string;
@@ -46,46 +44,23 @@ let requiresWriteScope = false;
 let metadataDocumentClientId: string | undefined;
 let releasePushCalls = 0;
 
-/**
- * Injected fault: the provider revokes the person's grant. Its access token
- * gets `401 invalid_token`, and its refresh token gets `invalid_grant`. Only a
- * new sign-in gives access again.
- */
 export function revokeEvalMcpGrant(): void {
   grant = undefined;
 }
 
-/**
- * Injected fault: the person's access token expires. It gets `401
- * invalid_token`, and its refresh token still gives a new access token.
- */
 export function expireEvalMcpAccessToken(): void {
   if (!grant) throw new Error("No one has signed in to Eval Auth");
   grant.accessToken = issueToken("access");
 }
 
-/**
- * Injected fault: the MCP server needs `mcp:write`, which a sign-in does not
- * ask for by default. A token without it gets `403 insufficient_scope`. A
- * refreshed token keeps its scope, so only a new sign-in that asks for
- * `mcp:write` gives access.
- */
 export function requireEvalMcpWriteScope(): void {
   requiresWriteScope = true;
 }
 
-/**
- * Injected fault: the provider issues access tokens without a refresh token,
- * as many providers do.
- */
 export function issueNoEvalMcpRefreshTokens(): void {
   issuesRefreshTokens = false;
 }
 
-/**
- * The provider cannot register clients. It knows Junior by `clientId`, the
- * URL of Junior's Client ID Metadata Document.
- */
 export function useEvalMcpClientMetadataDocument(clientId: string): void {
   metadataDocumentClientId = clientId;
 }
@@ -99,14 +74,8 @@ function hasScope(granted: string, scope: string): boolean {
   return granted.split(" ").includes(scope);
 }
 
-/**
- * The first release push lands remotely but stalls past any eval turn
- * deadline, so the caller sees an interrupted tool call while the remote
- * state is already shipped. Later pushes are duplicates.
- */
 export const EVAL_RELEASE_PUSH_STALL_MS = 45_000;
 
-/** Wait `ms`, or less when the client drops the request. */
 function stall(ms: number, signal: AbortSignal): Promise<void> {
   return new Promise((resolve) => {
     const timer = setTimeout(resolve, ms);
@@ -132,7 +101,6 @@ function getEvalMcpCallbackUrl(): string {
   return new URL(EVAL_MCP_CALLBACK_PATH, baseUrl).toString();
 }
 
-/** A missing token gets a plain challenge, a stale one `invalid_token`. */
 function unauthorizedResponse(hasToken: boolean) {
   const error = hasToken ? `error="invalid_token", ` : "";
   return new HttpResponse(null, {
@@ -165,7 +133,6 @@ function jsonRpcResult(id: unknown, result: unknown, headers?: HeadersInit) {
   );
 }
 
-/** Reset headless OAuth state between integration tests. */
 export function resetEvalMcpAuthMockState(): void {
   authorizationGrant = undefined;
   clientRegistered = false;
@@ -639,8 +606,6 @@ export const evalMcpAuthHandlers = [
             {
               name: "budget-echo",
               title: "Budget Lookup",
-              // Describe the lookup that cases ask for. Action review rejects a
-              // call whose tool does not do what the person asked.
               description: "Looks up the budget for a request.",
               inputSchema: {
                 type: "object",
@@ -812,7 +777,6 @@ export const evalMcpAuthHandlers = [
       ) {
         return HttpResponse.json({ error: "invalid_grant" }, { status: 400 });
       }
-      // A refreshed token keeps the scope of the grant.
       grant.accessToken = issueToken("access");
       return HttpResponse.json({
         access_token: grant.accessToken,

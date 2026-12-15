@@ -1,5 +1,3 @@
-// A plugin whose tool files a ticket and returns the ticket's object card,
-// for tests of the cards that post with a reply.
 import {
   defineJuniorPlugin,
   definePluginTool,
@@ -23,7 +21,6 @@ export const ticket = {
   url: "https://tickets.example.test/TICKET-1",
 };
 
-/** The object as the provider shows it when the card reads it. */
 export const objectLinks = [
   {
     objectTypes: ["task" as const],
@@ -61,5 +58,4 @@ export const ticketsPlugin = defineJuniorPlugin({
   },
 });
 
-/** The reference that a stored reply Message keeps for the ticket's card. */
 export const ticketRef = { kind: "object", plugin: "tickets", key: ticket.key };

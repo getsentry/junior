@@ -7,11 +7,6 @@ import { blockEventAutomation } from "@/automations/events/store";
 import { logWarn } from "@/chat/logging";
 import { blockScheduledAutomation } from "@/automations/schedules/tasks";
 
-/**
- * Block the Automation of a run from a later Turn of the run, such as a Watch
- * Event or child result Turn. The dispatch Turn blocks through its dispatch
- * outcome. Its creator is told when the block is first stored.
- */
 export async function blockRunAutomation(
   app: Pick<AppContext, "config" | "plugins" | "sql">,
   threadId: string,

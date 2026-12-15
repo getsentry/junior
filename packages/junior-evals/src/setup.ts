@@ -12,8 +12,6 @@ process.env["JUNIOR_STATE_KEY_PREFIX"] = evalContext.stateKeyPrefix;
 process.env["REDIS_URL"] = evalContext.redisUrl;
 
 beforeEach(async () => {
-  // `stable-setup.ts` set the eval clock of this test. The main process uses
-  // the same time when it checks sandbox egress tokens and leases.
   const response = await fetch(evalContext.controlUrl, {
     method: "POST",
     headers: {
@@ -30,11 +28,6 @@ beforeEach(async () => {
 });
 
 beforeEach(async () => {
-  // Redis outlives the Postgres reset of each test, so delete the keys that
-  // point at rows of an earlier test. A cached email would point the viewer
-  // at a User that no longer exists. A Watch would deliver an Event to a
-  // Thread that no longer exists. Do not flush Redis: tests share the
-  // cached Sandbox snapshots in it.
   const [{ loadConfig }, adapter, cache, users, watches, timers] =
     await Promise.all([
       import("@/config"),

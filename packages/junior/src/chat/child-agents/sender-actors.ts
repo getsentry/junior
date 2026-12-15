@@ -17,16 +17,6 @@ import { readParentMessage } from "./parent-message-input";
 
 const senderActorMetadataSchema = z.object({ actor: actorSchema });
 
-/**
- * Return the Inbound message author id for results sent by one Actor.
- * `selectContiguousTurnBatch` in `task-execution/worker.ts` puts messages in
- * one attempt only when their author ids and sources match. Mid-Turn drains
- * take only `interrupt` messages, and results are `defer`. So results never
- * share a Turn and its credentials with another Actor or with watch Events.
- * Keep this id unique per Actor if either rule changes. The id is opaque.
- * It keeps the value that earlier releases wrote, because a queued result
- * from before a deploy is checked against it.
- */
 export function resultAuthorId(actor: Actor): string {
   switch (actor.platform) {
     case "system":
@@ -38,19 +28,11 @@ export function resultAuthorId(actor: Actor): string {
   }
 }
 
-/** Read the Actor of the child Turn that a reply or message carries. */
 function senderActorFromMetadata(metadata: unknown): Actor | undefined {
   const parsed = senderActorMetadataSchema.safeParse(metadata);
   return parsed.success ? parsed.data.actor : undefined;
 }
 
-/**
- * The Actor that a child's reply or message runs as in its parent: the Actor
- * of the child Turn that sent it, which the input carries, when the input
- * names a child of this Thread and has that Actor's author id. Other
- * child input runs as the Event system Actor. Undefined for input that no
- * child agent sent.
- */
 export async function childInputActor(
   app: Pick<AppContext, "sql" | "stores">,
   message: InboundMessage,
@@ -66,15 +48,6 @@ export async function childInputActor(
     : EVENT_SYSTEM_ACTOR;
 }
 
-/**
- * Run each child reply or message as the Actor of the child Turn that sent
- * it, which the input carries, so the parent never gets more authority than
- * that Turn. A parent message from the stored parent runs as the Actor of the
- * parent's Turn, with its grants and text. Input that a Turn with another
- * Actor sent, or that names no child of this Thread, runs as the Event
- * system Actor. Input that `isDroppedChildInput` drops is left out. Returns
- * undefined when no input is left.
- */
 export async function withSenderActors(
   app: Pick<AppContext, "sql" | "stores">,
   work: MailboxTurnWork,

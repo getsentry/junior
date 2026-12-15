@@ -2,10 +2,6 @@ import { createHash } from "node:crypto";
 import type { MiddlewareHandler } from "hono";
 import { CONTENT_VERSION_HEADER } from "./schema/response";
 
-/**
- * Hash a response body without its top-level `generatedAt`, the read time,
- * so two reads of unchanged content get the same token.
- */
 export function contentVersion(body: unknown): string {
   const content = JSON.stringify(body, function (key, value: unknown) {
     return this === body && key === "generatedAt" ? undefined : value;
@@ -13,7 +9,6 @@ export function contentVersion(body: unknown): string {
   return createHash("sha256").update(content).digest("base64url");
 }
 
-/** Headers of a revalidated read. The content is the viewer's own. */
 export function contentVersionHeaders(version: string) {
   return {
     "cache-control": "private, no-store",
@@ -21,12 +16,6 @@ export function contentVersionHeaders(version: string) {
   };
 }
 
-/**
- * Answer an unchanged JSON read with an empty 304, after the route built it.
- * This saves the download and the client parse, not the read, so a route
- * with a cheaper token, such as the detail version, sets its own. A response
- * that already carries `CONTENT_VERSION_HEADER` is left alone.
- */
 export const revalidateContent: MiddlewareHandler = async (context, next) => {
   await next();
   const response = context.res;
@@ -49,18 +38,11 @@ export const revalidateContent: MiddlewareHandler = async (context, next) => {
   });
 };
 
-/**
- * Polled dashboard reads with no stored version token. The versions poll or
- * a detail change reads them again, and most reads find them unchanged. The
- * dashboard sends their tokens back.
- */
 export const REVALIDATED_READ_PATHS = [
   "/api/threads/:threadId/agents",
   "/api/threads/:threadId/questions",
   "/api/threads/:threadId/todos",
   "/api/threads/:threadId/watches",
-  // The list. `/:id` also matches an item, `count`, and
-  // `waiting-threads`.
   "/api/inbox-items",
   "/api/inbox-items/:id",
   "/api/people/me/spend",

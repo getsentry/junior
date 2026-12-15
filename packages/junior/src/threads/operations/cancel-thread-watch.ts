@@ -3,7 +3,6 @@ import { defineOperation, writeAnnotations } from "@/api/operation";
 import { cancelThreadWatchForViewer } from "../watches";
 import { threadIdInput } from "./inputs";
 
-/** Stop one Watch of a Thread. */
 export const cancelThreadWatchOperation = defineOperation({
   name: "cancelThreadWatch",
   description: "Stop one watch of one of your conversations.",

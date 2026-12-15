@@ -13,16 +13,11 @@ const slackRun = {
 };
 
 describe("promptPlatform", () => {
-  // A child's final text goes to its parent, so a Delivery and a Slack
-  // Location do not give it the Slack prompt. A person's Turn keeps it.
   it("keeps a child Turn local when it has a Delivery and a Slack Location", () => {
     expect(promptPlatform(slackRun, "child_agent")).toBe("local");
     expect(promptPlatform(slackRun, "conversation")).toBe("slack");
   });
 
-  // Every Turn of a child Thread or an Automation run uses its Location's
-  // platform, also a Turn with no Delivery, so the Thread keeps one
-  // system prompt.
   it.each(["thread", "automation"] as const)(
     "gives every Turn of a %s its Location's platform",
     (mode) => {

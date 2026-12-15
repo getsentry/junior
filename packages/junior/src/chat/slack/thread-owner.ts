@@ -1,11 +1,6 @@
 import type { AppContext } from "@/app/context-types";
 import type { ThreadStore } from "@/threads/store";
 
-/**
- * Return the Thread bound to one Slack thread, such as an Automation
- * run that posted the thread. Slack input in a bound thread goes to that
- * Thread. An unbound thread belongs to `slack:<channel>:<threadTs>`.
- */
 export async function findSlackThreadOwnerId(
   app: Pick<AppContext, "stores">,
   args: {

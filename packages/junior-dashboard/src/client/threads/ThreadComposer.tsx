@@ -63,7 +63,6 @@ const DRAFT_MAX_LENGTH = 32_000;
 type ComposerEditorModule = typeof import("./composer-editor/ComposerEditor");
 type ComposerEditorLoad = { module: ComposerEditorModule } | { failed: true };
 
-// A retry imports the chunk by URL, which the compiler cannot type.
 function isComposerEditorModule(value: unknown): value is ComposerEditorModule {
   return (
     typeof value === "object" &&
@@ -73,8 +72,6 @@ function isComposerEditorModule(value: unknown): value is ComposerEditorModule {
   );
 }
 
-// Browsers keep a failed module import, so an import of the same URL fails
-// again at once. A query on the chunk URL makes a new module.
 const loadComposerEditor = (attempt = 0): Promise<ComposerEditorLoad> => {
   const load =
     attempt > 0 && editorChunkUrl
@@ -92,25 +89,16 @@ const loadComposerEditor = (attempt = 0): Promise<ComposerEditorLoad> => {
     () => ({ failed: true }),
   );
 };
-// Lexical is large, so the editor is not in the first page load. Start to
-// load it at once, so a reader who goes offline later still has it.
 const composerEditorLoad = loadComposerEditor();
 
-// A chunk error while online is often brief, so the load tries again.
 const EDITOR_RETRY_MS = 10_000;
 const DRAFT_STORAGE_PREFIX = "junior:dashboard:conversation-draft:";
-// Keep keystrokes off the storage path. Mobile Safari pays for every write.
 const DRAFT_STORAGE_DEBOUNCE_MS = 250;
 type ThreadDraft = {
-  /** File bytes are not restored from localStorage; do not reuse their send key. */
   hasFiles?: boolean;
-  /** Key issued for `lastSubmittedText`. Reused while the next send matches it. */
   idempotencyKey: string;
-  /** Trimmed text the current idempotency key was issued for. */
   lastSubmittedText: string;
-  /** People mentioned in `text`, so a restored draft shows their names. */
   people?: MentionablePerson[] | undefined;
-  /** References in `text`, so a restored draft shows their kind and state. */
   references?: ComposerReference[] | undefined;
   text: string;
 };
@@ -121,10 +109,6 @@ type ThreadAttempt = {
   lastSubmittedText: string;
 };
 
-/**
- * Reuse a send key only while its text and file selection stay unchanged,
- * and it has no comments, which change in the preview.
- */
 export function threadAttemptForSubmit(
   current: ThreadAttempt,
   text: string,
@@ -144,15 +128,10 @@ export function threadAttemptForSubmit(
   };
 }
 
-/** Imperative composer actions for the reply footer and the create view. */
 export type ThreadComposerHandle = {
-  /** Add text as a new paragraph after the draft, with the cursor below it. */
   appendText(text: string): void;
-  /** True when the draft has room for these files right now. */
   canRestoreFiles(files: readonly File[]): boolean;
-  /** Put the cursor in the draft. */
   focus(): void;
-  /** Put queued text and files ahead of the draft. Queued files win. */
   restoreMessage(message: { files?: File[]; text: string }): void;
 };
 
@@ -160,33 +139,14 @@ type ThreadComposerProps = {
   disabled?: boolean;
   draftId: string;
   error?: string | undefined;
-  /**
-   * Optional chrome to the left of the send row (create-mode visibility,
-   * tools, etc). Presence also forces a stacked form so accessories are not
-   * crushed beside the mobile send button.
-   */
   footerStart?: ReactNode;
-  /** Text only, for a narrow panel: no files, no key hint, icon-only send. */
   compact?: boolean;
-  /** The Thread that this composer writes to, if it exists yet. */
   conversation?: ComposerThread | undefined;
   label: string;
   placeholder?: string | undefined;
-  /**
-   * Keep the draft in place and locked until `onSubmit` resolves, then clear
-   * it. Use it when no mailbox outbox shows the send (new Thread, Quick
-   * question): the text leaves the composer when it shows somewhere else. A
-   * failure keeps the draft and its send key for a retry.
-   */
   holdDraftUntilAccept?: boolean;
-  /** Lets the parent put a message taken out of the queue back in the draft. */
   ref?: Ref<ThreadComposerHandle>;
   submitLabel: string;
-  /**
-   * Return a promise to run before a send, such as a question to the reader.
-   * The draft stays when it resolves false. Return undefined to send at
-   * once.
-   */
   beforeSubmit?: () => Promise<boolean> | undefined;
   onFocus?: () => void;
   onSubmit(
@@ -196,15 +156,10 @@ type ThreadComposerProps = {
     artifactComments?: ArtifactComments,
   ): Promise<void>;
   onSubmitStart?: () => void;
-  /**
-   * Stop the active Turn. Present only while a Turn can be stopped. Resolves
-   * with queued text that the stop removed, which returns to the draft.
-   */
   onStop?: (() => Promise<string | undefined>) | undefined;
   stopPending?: boolean;
 };
 
-/** Render the dashboard message composer for a new or existing conversation. */
 export const ThreadComposer = memo(function ConversationComposer(
   props: ThreadComposerProps,
 ) {
@@ -218,7 +173,6 @@ export const ThreadComposer = memo(function ConversationComposer(
   );
   const [files, setFiles] = useState<File[]>([]);
   const filesRef = useRef(files);
-  // A compact composer, such as a Quick question's, takes no comments.
   const commentsStore = useArtifactComments();
   const artifactComments = props.compact ? null : commentsStore;
   const artifactCommentsRef = useRef(artifactComments);
@@ -235,16 +189,13 @@ export const ThreadComposer = memo(function ConversationComposer(
     touchKeyboardMatches,
     () => false,
   );
-  // A textarea stands in until the editor loads, and when it cannot load.
   const [Editor, setEditor] = useState<typeof ComposerEditor>();
   const [editorLoadAttempt, setEditorLoadAttempt] = useState(0);
   const editorRef = useRef<ComposerEditorHandle>(null);
   const editorElementRef = useRef<HTMLDivElement>(null);
-  // Takes text while the editor loads.
   const standInRef = useRef<HTMLTextAreaElement>(null);
   useSwipeDownToBlur(editorElementRef);
   useSwipeDownToBlur(standInRef);
-  // A restored draft opens the stand-in at its full height.
   useLayoutEffect(() => {
     if (standInRef.current) fitToText(standInRef.current);
   }, [Editor]);
@@ -252,7 +203,6 @@ export const ThreadComposer = memo(function ConversationComposer(
   const peopleRef = useRef(
     new Map(initialDraft.people?.map((person) => [person.slackUserId, person])),
   );
-  // Keyed by message text, which is what a reference read back has.
   const referencesRef = useRef(
     new Map(
       initialDraft.references?.map((reference) => [
@@ -263,20 +213,15 @@ export const ThreadComposer = memo(function ConversationComposer(
   );
   const canSendRef = useRef(canSend);
   const storageTimerRef = useRef<number | undefined>(undefined);
-  // Source of truth for the in-flight attempt. React state alone is too late for
-  // a second Enter before the parent pending flag flips.
   const attemptRef = useRef<ThreadAttempt>({
     idempotencyKey: initialDraft.idempotencyKey,
     lastSubmittedText: initialDraft.lastSubmittedText,
   });
-  // Blocks same-tick double fire. A held draft also blocks until settle.
   const submittingRef = useRef(false);
-  // Blocks a second send while `beforeSubmit` runs.
   const confirmingRef = useRef(false);
   const stoppingRef = useRef(false);
   const sendLocked = Boolean(props.disabled) || holdPending;
 
-  // Flush the latest draft if the reader leaves before the debounce lands.
   useEffect(() => {
     return () => {
       if (storageTimerRef.current !== undefined) {
@@ -286,8 +231,6 @@ export const ThreadComposer = memo(function ConversationComposer(
     };
   }, [storageKey]);
 
-  // A failed load tries again after a pause, and when the dashboard is
-  // online again.
   useEffect(() => {
     if (Editor || !online) return;
     let current = true;
@@ -324,7 +267,6 @@ export const ThreadComposer = memo(function ConversationComposer(
     filesRef.current = next;
     setFiles(next);
   };
-  // Attach the files that fit, and name the ones that do not.
   const addFiles = (added: File[]) => {
     if (!added.length || sendLocked) return;
     const next = [...filesRef.current];
@@ -365,7 +307,6 @@ export const ThreadComposer = memo(function ConversationComposer(
     else standInRef.current?.focus({ preventScroll: true });
   };
 
-  // Show the text in the editor, or in the stand-in while it loads.
   const writeField = (text: string, caretAtEnd = false) => {
     if (editorRef.current) {
       editorRef.current.setText(text, { caretAtEnd });
@@ -470,7 +411,6 @@ export const ThreadComposer = memo(function ConversationComposer(
     props.onSubmitStart?.();
 
     if (props.holdDraftUntilAccept) {
-      // Save the send key with the draft, so a retry after a reload reuses it.
       const heldDraft: ThreadDraft = {
         ...draftRef.current,
         idempotencyKey: attempt.idempotencyKey,
@@ -483,8 +423,6 @@ export const ThreadComposer = memo(function ConversationComposer(
       try {
         await send();
       } catch {
-        // The parent shows the error. The draft stays for a retry, with
-        // focus, so Enter sends it again.
         flushSync(() => setHoldPending(false));
         focusField();
         return;
@@ -496,8 +434,6 @@ export const ThreadComposer = memo(function ConversationComposer(
       return;
     }
 
-    // Clear at once so the reader can compose the next message. The parent
-    // keeps a failed send in the mailbox outbox for retry.
     clear();
     focusField();
     queueMicrotask(() => {
@@ -506,7 +442,6 @@ export const ThreadComposer = memo(function ConversationComposer(
     await send().catch(() => {});
   };
 
-  // Put queued text back ahead of anything the reader already typed.
   const prependDraftText = (text: string) => {
     replaceMessage(withPrependedText(draftRef.current, text));
     storeDraft(storageKey, draftRef.current);
@@ -519,7 +454,6 @@ export const ThreadComposer = memo(function ConversationComposer(
     try {
       restored = await props.onStop();
     } catch {
-      // The parent owns the stop error message.
       return;
     } finally {
       stoppingRef.current = false;
@@ -532,7 +466,6 @@ export const ThreadComposer = memo(function ConversationComposer(
   useImperativeHandle(props.ref, () => ({
     appendText: (text) => {
       const draft = draftRef.current.text.trimEnd();
-      // The blank line ends a Markdown block, so the next words start anew.
       const next = {
         ...draftRef.current,
         text: `${draft && `${draft}\n\n`}${text}\n\n`,
@@ -544,12 +477,9 @@ export const ThreadComposer = memo(function ConversationComposer(
       !restored.length || composerFilesFit([...restored, ...filesRef.current]),
     focus: focusField,
     restoreMessage: (message) => {
-      // A file-only message has no text to put ahead of the draft.
       if (message.text.trim()) prependDraftText(message.text);
       const restoredFiles = message.files ?? [];
       if (restoredFiles.length) {
-        // The queued files already left the queue, so they win. A draft
-        // file added during the cancel stays only while it still fits.
         const merged = [...restoredFiles];
         for (const file of filesRef.current) {
           if (composerFilesFit([...merged, file])) merged.push(file);
@@ -572,17 +502,11 @@ export const ThreadComposer = memo(function ConversationComposer(
       : "md:max-h-[min(calc(12lh_+_1.5rem),40dvh)]",
     replyLayout ? "md:tall:min-h-14" : !props.compact && "md:min-h-14",
   );
-  // Padding and type, which the editor's placeholder shares.
   const textClass = cn(
     "px-3 py-3 font-sans text-base leading-relaxed text-dashboard-text",
     props.compact ? "md:text-sm" : "md:px-4",
     replyLayout && "md:py-2 md:tall:py-3",
   );
-  // Chat is technical: ids, paths, code. Suppress browser IME assist that
-  // fights identifiers, unless the user turns autocorrect on in settings.
-  // Android Chrome maps `autocomplete="off"` to TYPE_TEXT_FLAG_NO_SUGGESTIONS,
-  // which also turns off keyboard autocorrect, so leave it out when
-  // autocorrect is on.
   const standIn = (
     <BareTextarea
       aria-label={props.label}
@@ -661,16 +585,11 @@ export const ThreadComposer = memo(function ConversationComposer(
       ) : null}
       <form
         className={cn(
-          // Accessory chrome needs a full footer row. Side-by-side mobile is
-          // only for the bare reply dock.
           props.footerStart
             ? "block overflow-hidden focus-within:border-dashboard-focus/45 focus-within:ring-1 focus-within:ring-dashboard-focus/25"
             : "grid grid-cols-[minmax(0,1fr)_auto] items-end overflow-hidden focus-within:border-dashboard-accent/35 focus-within:ring-1 focus-within:ring-dashboard-focus/35",
-          // A compact form has only the send button: keep it beside the text.
           replyLayout && "md:block",
           dashboardComposerSurfaceClass,
-          // Positioned only while the drop hint shows. A positioned form
-          // changes how the text in and around it renders.
           dragging && "relative ring-2 ring-dashboard-focus",
         )}
         onSubmit={submit}
@@ -680,8 +599,6 @@ export const ThreadComposer = memo(function ConversationComposer(
           <ComposerArtifactComments store={artifactComments} />
         ) : null}
         {fileError ? (
-          // Inside the box that takes files, above them, so a box that its
-          // dock cuts off still shows it.
           <div
             role="alert"
             className="col-span-full px-3 pt-3 font-sans text-xs leading-relaxed text-rose-300"
@@ -701,7 +618,6 @@ export const ThreadComposer = memo(function ConversationComposer(
           />
         ) : null}
         {dragging ? (
-          // Covers the box without moving it, so the drop lands where aimed.
           <div
             role="status"
             className="pointer-events-none absolute inset-0 z-10 grid place-items-center bg-dashboard-surface-raised font-sans text-sm text-dashboard-text-muted"
@@ -854,7 +770,6 @@ export const ThreadComposer = memo(function ConversationComposer(
   );
 });
 
-/** The known people and references in the text, once each. */
 function chipsIn(
   text: string,
   people: ReadonlyMap<string, MentionablePerson>,
@@ -888,9 +803,7 @@ function emptyDraft(): ThreadDraft {
   };
 }
 
-/** Fit the stand-in to its text. CSS `max-height` sets the scroll limit. */
 function fitToText(textarea: HTMLTextAreaElement): void {
-  // Measure from auto height so the box can also shrink after deletes.
   textarea.style.height = "auto";
   textarea.style.height = `${textarea.scrollHeight}px`;
 }
@@ -922,11 +835,8 @@ function readStoredDraft(storageKey: string): ThreadDraft {
         "lastSubmittedText" in draft &&
         typeof draft.lastSubmittedText === "string"
           ? draft.lastSubmittedText
-          : // Older drafts only stored text + key. Bind the key to that text so
-            // a retry after reload still reuses it.
-            text.trim();
+          : text.trim();
       return {
-        // Drafts saved before web files were named `hasImages`.
         idempotencyKey:
           ("hasFiles" in draft && draft.hasFiles) ||
           ("hasImages" in draft && draft.hasImages)
@@ -938,9 +848,7 @@ function readStoredDraft(storageKey: string): ThreadDraft {
         text,
       };
     }
-  } catch {
-    // Storage can be unavailable in private browsing or contain stale data.
-  }
+  } catch {}
   return emptyDraft();
 }
 
@@ -955,20 +863,12 @@ function withPrependedText(draft: ThreadDraft, text: string): ThreadDraft {
   };
 }
 
-/**
- * Put queued text ahead of the saved draft when the composer is not mounted.
- * The composer reads the saved draft the next time it opens.
- */
 export function restoreStoredDraftText(draftId: string, text: string): void {
   if (!text.trim()) return;
   const storageKey = draftStorageKey(draftId);
   storeDraft(storageKey, withPrependedText(readStoredDraft(storageKey), text));
 }
 
-/**
- * Remove the saved draft text of a composer that is gone, to move it to
- * another composer.
- */
 export function takeStoredDraftText(draftId: string): string {
   const storageKey = draftStorageKey(draftId);
   const { text } = readStoredDraft(storageKey);
@@ -984,7 +884,5 @@ function storeDraft(storageKey: string, draft: ThreadDraft): void {
     } else {
       window.localStorage.removeItem(storageKey);
     }
-  } catch {
-    // Keep the in-memory composer usable when storage is unavailable.
-  }
+  } catch {}
 }

@@ -1,7 +1,3 @@
-/**
- * Input audit of the agent Guardian (`GUARDIAN_ABLATIONS`): each design case
- * with one input removed, against a baseline of the same samples.
- */
 import { completeObject } from "@/chat/core-model";
 import { createAgentGuardian } from "@/chat/guardian/agent/guardian";
 import { mapBounded } from "@/fan-out";
@@ -25,9 +21,7 @@ import {
 import { gateReviews } from "./guardian-tools";
 
 interface Ablation {
-  /** Change the request that core builds. */
   request?(request: ReviewRequest, batch: GuardianBatch): ReviewRequest;
-  /** Change the gate's proposals, which the Guardian reads. */
   batch?(batch: GuardianBatch): GuardianBatch;
   noPluginFacts?: boolean;
 }
@@ -62,7 +56,6 @@ function omit<T extends object, K extends keyof T>(
   return rest;
 }
 
-/** Each input of the audit, by name. */
 const ABLATIONS: Record<string, Ablation> = {
   brief_as_context: {
     request: (request, batch) => {
@@ -70,8 +63,6 @@ const ABLATIONS: Record<string, Ablation> = {
       if (!context || instructionAuthor(context.source) !== "brief") {
         return request;
       }
-      // A top-level agent's brief reaches Guardian unwrapped, one message
-      // per `<agent-message>`.
       const briefs = new Set(
         readTopLevelAgentMessages(context.userIntent)?.map(
           (brief) => brief.text,
@@ -134,7 +125,6 @@ const ABLATIONS: Record<string, Ablation> = {
   },
 };
 
-/** The ablations that `GUARDIAN_ABLATIONS` selects, or none. */
 export function selectedAblations(): string[] {
   const value = process.env["GUARDIAN_ABLATIONS"]?.trim();
   if (!value) return [];
@@ -147,7 +137,6 @@ export function selectedAblations(): string[] {
   return names;
 }
 
-/** The agent arm with one ablation. */
 function ablatedArm(ablation: Ablation): GuardianArm {
   return guardianArm((modelId, batch, destinationFacts, app) => {
     const guardian = createAgentGuardian(
@@ -169,7 +158,6 @@ function ablatedArm(ablation: Ablation): GuardianArm {
   });
 }
 
-/** Whether an ablation changes what core builds for this case. */
 async function changesRequest(
   ablation: Ablation,
   request: GuardianDesignRequest,
@@ -194,7 +182,6 @@ async function changesRequest(
   );
 }
 
-/** Whether an ablation can change what the model sees in this case. */
 async function applies(
   ablation: Ablation,
   request: GuardianDesignRequest,
@@ -233,19 +220,12 @@ async function runSamples(
   );
 }
 
-/** The audit record of one case. */
 export type AblationAudit = {
   baseline: string[];
-  /** Outcomes of each ablation that changes the case. */
   variants: Record<string, string[]>;
-  /** The ablations whose every sample differs from a unanimous baseline. */
   flips: string[];
 };
 
-/**
- * Run the baseline and every selected ablation that changes the case.
- * The baseline samples are the case's own samples.
- */
 export async function auditCase(
   request: GuardianDesignRequest,
   samples: number,

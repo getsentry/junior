@@ -7,7 +7,6 @@ import { OutboundLink } from "../../components/OutboundLink";
 
 const MCP_DOCS_URL = "https://junior.sentry.dev/operate/mcp-server/";
 
-/** Name the MCP server entry after the agent, for example `junior`. */
 function mcpServerName(): string {
   return (
     getDashboardAgentName()
@@ -35,9 +34,7 @@ function ConfigBlock(props: { anchor: string; label: string; value: string }) {
   );
 }
 
-/** Show the MCP server URL and client config for this deployment. */
 export function McpSettings() {
-  // The dashboard redirects to its canonical origin, which also serves MCP.
   const url = new URL("/api/mcp", window.location.origin).toString();
   const name = mcpServerName();
   const jsonConfig = JSON.stringify(

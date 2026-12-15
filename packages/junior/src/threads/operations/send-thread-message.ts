@@ -6,7 +6,6 @@ import {
 import { appendThreadMessageForViewer } from "../create";
 import { threadIdInput, MESSAGE_BODY_LIMIT } from "./inputs";
 
-/** Send the viewer's Message to one Thread. */
 export const sendThreadMessageOperation = defineOperation({
   name: "sendThreadMessage",
   description:
@@ -21,7 +20,6 @@ export const sendThreadMessageOperation = defineOperation({
       conversationId,
       body,
       services,
-      // A dashboard message steers the running Turn, like a Slack mention.
       "interrupt",
     ),
   api: {

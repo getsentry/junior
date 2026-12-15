@@ -6,7 +6,6 @@ import {
 import { startQuickQuestion } from "../quick-question";
 import { threadIdInput } from "./inputs";
 
-/** Start a Quick question about one reply of a Thread. */
 export const startQuickQuestionOperation = defineOperation({
   name: "startQuickQuestion",
   description:
@@ -19,7 +18,6 @@ export const startQuickQuestionOperation = defineOperation({
   api: {
     method: "POST",
     path: "/api/threads/:threadId/quick-questions",
-    // A quote is up to 4,000 characters.
     bodyLimit: 32_768,
   },
 });

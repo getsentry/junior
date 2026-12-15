@@ -50,7 +50,6 @@ describe("Guardian call facts", () => {
   }
 
   it("counts a pull request that this work's code records hold", async () => {
-    // A child of the Thread that opened it is the same work.
     await expect(isOwn(["agent:child-1", ROOT])).resolves.toBe(true);
   });
 

@@ -9,17 +9,8 @@ interface SlackUserLookupResult {
   userName?: string | undefined;
   fullName?: string | undefined;
   email?: string | undefined;
-  /**
-   * The photo that the person set. Slack's default photo is not included.
-   * Do not copy it onto the Actor.
-   */
   avatarUrl?: string;
-  /** Slack profile timezone. Do not copy it onto the Actor. */
   timezone?: string | undefined;
-  /**
-   * Whether the person is a Slack guest, who sees only the channels they
-   * are in. Unset when Slack did not say.
-   */
   isGuest?: boolean;
 }
 
@@ -42,7 +33,6 @@ const slackUserInfoSchema = z.object({
 });
 
 const USER_CACHE_TTL_MS = 5 * 60 * 1000;
-/** Slack profiles that an app looked up, by team and user id. */
 export type SlackUserCache = Map<
   string,
   { value: SlackUserLookupResult; expiresAt: number }
@@ -79,7 +69,6 @@ function writeToCache(
   });
 }
 
-/** Fetch Slack user profile info with in-memory TTL cache to avoid repeated API calls. */
 export async function lookupSlackUser(
   app: Pick<AppContext, "config" | "slackUsers">,
   teamId: string,
@@ -156,19 +145,12 @@ export async function lookupSlackUser(
   }
 }
 
-/** Names that the dashboard shows for a mentioned Slack user. */
 export interface SlackUserNames {
   fullName?: string | undefined;
   userName?: string | undefined;
 }
 
-// Most dashboard reads run on an instance that has never seen the user, so
-// the process cache above rarely hits. A shared state entry lets every
-// instance skip `users.info` for a day. Names change rarely. Only answers
-// from Slack are shared, so a failed lookup stays local to one request.
 const USER_NAMES_SHARED_TTL_MS = 24 * 60 * 60 * 1000;
-// Caps parallel `users.info` calls so a cold read with many mentions does
-// not burst past the Slack rate limit.
 const USER_NAMES_LOOKUP_CONCURRENCY = 5;
 
 const sharedUserNamesSchema = z.object({
@@ -180,10 +162,6 @@ function sharedUserNamesKey(teamId: string, userId: string): string {
   return `slack-user-names:${teamId}:${userId}`;
 }
 
-/**
- * Look up the names of Slack users in one workspace, shared across instances.
- * A user is missing from the result when Slack has no answer for them.
- */
 export async function lookupSlackUserNames(
   app: Pick<AppContext, "config" | "slackUsers" | "state">,
   teamId: string,

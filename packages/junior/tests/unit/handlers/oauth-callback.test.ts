@@ -10,7 +10,6 @@ import { queueSlackApiError } from "../../msw/handlers/slack-api";
 
 const BASE_URL = "https://example.com";
 const waitUntilCallbacks: Array<() => Promise<unknown> | void> = [];
-// The GitHub plugin's account hook. Each test sets the account it returns.
 const resolveOAuthAccount = vi.fn();
 
 const SENTRY_OAUTH_CONFIG = {
@@ -37,7 +36,6 @@ const GITHUB_OAUTH_CONFIG = {
   treatEmptyScopeAsUnreported: true,
 };
 
-// An OAuth provider plugin, as an app installs it from its manifest.
 function oauthPlugin(
   name: string,
   displayName: string,
@@ -98,7 +96,6 @@ const testApp = useAppContext({
       oauthPlugin("github", "GitHub", "api.github.com", GITHUB_OAUTH_CONFIG),
     ],
   },
-  // The catalog reads the manifest above. Hooks come from the registration.
   plugins: [
     defineJuniorPlugin({
       ...oauthPlugin("github", "GitHub", "api.github.com", GITHUB_OAUTH_CONFIG),
@@ -258,7 +255,7 @@ describe("oauth callback handler", () => {
     await putStoredState(stateKey, {
       userId: "U123",
       actor: { platform: "slack", teamId: "T123", userId: "U123" },
-      provider: "github", // mismatch with sentry
+      provider: "github",
     });
 
     const response = await GET(

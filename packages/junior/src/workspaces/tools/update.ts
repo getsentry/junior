@@ -16,7 +16,6 @@ import {
   type WorkspaceWriteInput,
 } from "../tool-support";
 
-/** Static definition of `updateWorkspace` for these repository providers. */
 export function updateWorkspaceToolDefinition(
   providers: [string, ...string[]],
 ) {
@@ -28,7 +27,6 @@ export function updateWorkspaceToolDefinition(
     approvalMode: "review",
     describeProposal: ({ id: _id, ...input }) =>
       describeWorkspaceWrite("Replace", input),
-    // Workspace recipes are read only by Junior in this organization.
     guardian: ({ id }) => ({
       target: { ref: `Workspace ${id}`, audience: "internal" },
     }),
@@ -57,7 +55,6 @@ export function updateWorkspaceToolDefinition(
   });
 }
 
-/** Build `updateWorkspace` for these repository providers. */
 export function createUpdateWorkspaceTool(
   app: Pick<
     AppContext,

@@ -1,7 +1,3 @@
-// Writes tests/fixtures/integration-durations.json from the Vitest JSON
-// reports of a CI run on main:
-//   gh run download <run> -R getsentry/junior -p 'vitest-report-*' -D reports
-//   node scripts/integration-durations.mjs reports/*/vitest-report.json
 import { readFileSync, writeFileSync } from "node:fs";
 
 const PACKAGE_DIR = "/packages/junior/";

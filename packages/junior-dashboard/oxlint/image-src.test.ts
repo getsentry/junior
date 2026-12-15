@@ -12,11 +12,9 @@ new RuleTester({
   languageOptions: { parserOptions: { lang: "tsx" } },
 }).run("no-raw-external-image-src", noRawExternalImageSrcRule, {
   valid: [
-    // A path from the API, such as an avatar or image route path.
     `const Photo = () => <img alt="" src={actor.avatarUrl} />;`,
     `const Logo = () => <img alt="" src="/junior-logo.svg" />;`,
     "const Thumb = () => <AvatarImage src={`/api/images/${id}?w=128`} />;",
-    // Links are not images.
     `const Link = () => <a href="https://example.com/photo.png">Photo</a>;`,
   ],
   invalid: [

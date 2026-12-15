@@ -24,7 +24,6 @@ describe("inboxItemIdFromToolCall", () => {
         status: "completed",
       }),
     ).toBe("item-1");
-    // Transcripts from before the renames have an old tool name.
     for (const name of ["addInboxItem", "addReviewItem"]) {
       expect(
         inboxItemIdFromToolCall({ name, output, status: "completed" }),
@@ -45,8 +44,6 @@ describe("inboxItemIdFromToolCall", () => {
         status: "completed",
       }),
     ).toEqual({ itemId: "item-1", questionId: "question-1" });
-    // A result from before items had subjects. Its question took the item's
-    // id.
     expect(
       inboxItemAskFromToolCall({
         name: "addInboxItem",

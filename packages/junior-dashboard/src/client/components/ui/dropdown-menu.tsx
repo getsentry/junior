@@ -9,10 +9,6 @@ import {
   PHONE_SHEET_POSITIONER_CLASS,
 } from "./phoneSheet";
 
-/**
- * Own a dropdown menu's open state. A phone shows it as a modal action
- * sheet, so a tap on the dimmed page only closes it.
- */
 function DropdownMenu(props: MenuPrimitive.Root.Props) {
   const mobile = useMobileLayout();
   return (
@@ -24,15 +20,10 @@ function DropdownMenu(props: MenuPrimitive.Root.Props) {
   );
 }
 
-/** Open the menu from the owning control. */
 function DropdownMenuTrigger({ ...props }: MenuPrimitive.Trigger.Props) {
   return <MenuPrimitive.Trigger data-slot="dropdown-menu-trigger" {...props} />;
 }
 
-/**
- * Place menu items beside the trigger on the popover surface. A phone shows
- * them as an action sheet on the bottom edge, with a Cancel row.
- */
 function DropdownMenuContent({
   align = "start",
   alignOffset = 0,
@@ -92,12 +83,9 @@ function DropdownMenuContent({
   );
 }
 
-// Same row as `ui/context-menu`, so the `⋯` menu and the sidebar row menu,
-// which show the same rows, look the same.
 const DROPDOWN_MENU_ITEM_CLASS =
   "group/dropdown-menu-item relative flex items-center gap-2 rounded-md px-2 py-1.5 text-sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground data-inset:pl-7 data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 data-[variant=destructive]:focus:text-destructive dark:data-[variant=destructive]:focus:bg-destructive/20 data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg]:text-muted-foreground [&_svg:not([class*='size-'])]:size-4 data-[variant=destructive]:[&_svg]:text-destructive";
 
-/** Run one menu action. */
 function DropdownMenuItem({
   className,
   inset,
@@ -118,10 +106,6 @@ function DropdownMenuItem({
   );
 }
 
-/**
- * Open one link from the menu. Pass `render={<Link />}` for app routes. The
- * menu closes on click, like other items; Base UI keeps it open by default.
- */
 function DropdownMenuLinkItem({
   className,
   closeOnClick = true,
@@ -137,7 +121,6 @@ function DropdownMenuLinkItem({
   );
 }
 
-/** Own the one checked value of a set of radio items. */
 function DropdownMenuRadioGroup({ ...props }: MenuPrimitive.RadioGroup.Props) {
   return (
     <MenuPrimitive.RadioGroup
@@ -147,17 +130,12 @@ function DropdownMenuRadioGroup({ ...props }: MenuPrimitive.RadioGroup.Props) {
   );
 }
 
-/**
- * Pick one value of a radio group. The caller gives the look, such as an
- * icon segment. The menu stays open on click, so the choice shows at once.
- */
 function DropdownMenuRadioItem({ ...props }: MenuPrimitive.RadioItem.Props) {
   return (
     <MenuPrimitive.RadioItem data-slot="dropdown-menu-radio-item" {...props} />
   );
 }
 
-/** Divide groups of menu items. */
 function DropdownMenuSeparator({
   className,
   ...props

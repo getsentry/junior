@@ -1,8 +1,3 @@
-// An in-memory Vercel Queues HTTP API for development and tests. Point
-// `QueueClient` at it with `resolveBaseUrl`. It implements only what
-// `QueueClient` uses, accepts any token, ignores `Vqs-Deployment-Id`, and
-// allows retention under 60 s so tests can check expiry. Keep it free of path
-// aliases and non-erasable TypeScript, so Node can run it in a dev process.
 import { randomUUID } from "node:crypto";
 import {
   createServer,
@@ -20,8 +15,6 @@ const MAX_RETENTION_SECONDS = 7 * 24 * 60 * 60;
 const DEFAULT_VISIBILITY_TIMEOUT_SECONDS = 60;
 const MAX_VISIBILITY_TIMEOUT_SECONDS = 60 * 60;
 const MAX_IDEMPOTENCY_KEY_LENGTH = 256;
-// Wait this long before pushing again when a push did not claim the message,
-// for example because the callback route failed before it received it.
 const PUSH_RETRY_MS = 1_000;
 
 const extendLeaseBodySchema = z
@@ -34,33 +27,21 @@ const extendLeaseBodySchema = z
   })
   .strict();
 
-/** One consumer group of one topic, and its push callback route. */
 export interface LocalVercelQueueConsumer {
   consumerGroup: string;
   topic: string;
-  /** The server POSTs a CloudEvent to this URL for each message. */
   url: string;
 }
 
-/** Options for {@link startLocalVercelQueueServer}. */
 export interface LocalVercelQueueServerOptions {
   consumers: LocalVercelQueueConsumer[];
-  /** Sends each push. Defaults to the global `fetch`. */
   fetch?: (request: Request) => Promise<Response>;
-  /**
-   * Shorten each lease to at most this many seconds. `@vercel/queue` asks for
-   * at least 30 seconds, so tests set this to see redelivery sooner.
-   */
   maxLeaseSeconds?: number;
-  /** Port on 127.0.0.1. Defaults to a free port. */
   port?: number;
 }
 
-/** A running local Vercel Queues server. */
 export interface LocalVercelQueueServer {
-  /** Base URL for `QueueClient`'s `resolveBaseUrl`. */
   readonly url: URL;
-  /** Stop pushes, wait for running pushes, and stop listening. */
   close(): Promise<void>;
 }
 
@@ -70,9 +51,7 @@ interface GroupState {
   deliveryCount: number;
   receiptHandle: string | undefined;
   timer: NodeJS.Timeout | undefined;
-  /** Set while a push runs and its callback has not claimed the message. */
   unclaimedPush: symbol | undefined;
-  /** The message is hidden from this group until this time (delay or lease). */
   visibleAt: number;
 }
 
@@ -137,7 +116,6 @@ async function readBody(request: IncomingMessage): Promise<Buffer> {
   return Buffer.concat(chunks);
 }
 
-/** Start a local Vercel Queues API server that pushes to `consumers`. */
 export async function startLocalVercelQueueServer(
   options: LocalVercelQueueServerOptions,
 ): Promise<LocalVercelQueueServer> {
@@ -163,7 +141,6 @@ export async function startLocalVercelQueueServer(
   const isLeased = (group: GroupState) =>
     group.receiptHandle !== undefined && group.visibleAt > Date.now();
 
-  // Push the message to the group's callback once it is visible.
   const schedule = (message: StoredMessage, group: GroupState) => {
     clearTimeout(group.timer);
     group.timer = undefined;
@@ -213,7 +190,6 @@ export async function startLocalVercelQueueServer(
       );
       await response.arrayBuffer();
     } catch {
-      // The callback route is down. Push again after PUSH_RETRY_MS.
     } finally {
       if (group.unclaimedPush === push) {
         group.unclaimedPush = undefined;
@@ -275,12 +251,10 @@ export async function startLocalVercelQueueServer(
       key === undefined
         ? undefined
         : messages.get(idempotencyKeys.get(key) ?? "");
-    // The expiry timer can fire late. An expired message no longer dedupes.
     if (original && Date.now() >= original.expiresAt) {
       clearTimeout(original.expiryTimer);
       expire(original);
     } else if (original) {
-      // Vercel accepts a duplicate with its own ID and drops it.
       original.duplicateIds.push(id);
       duplicates.set(id, original.id);
       return reply;
@@ -502,9 +476,6 @@ export async function startLocalVercelQueueServer(
   };
 
   const respond = (reply: Reply, response: ServerResponse) => {
-    // Tests restart this server on the same port. A client that kept an idle
-    // connection to the old server would write its next request into a
-    // socket that `close()` already destroyed.
     response.writeHead(reply.status, { ...reply.headers, connection: "close" });
     response.end(reply.body);
   };
@@ -513,7 +484,6 @@ export async function startLocalVercelQueueServer(
     route(request).then(
       (reply) => respond(reply, response),
       (failure: unknown) => {
-        // Keep exception text out of the response. Log it for the developer.
         console.error("Local Vercel Queues server request failed:", failure);
         respond(error(500, "Internal server error"), response);
       },
@@ -538,7 +508,6 @@ export async function startLocalVercelQueueServer(
           clearTimeout(group.timer);
         }
       }
-      // A running callback still calls this server to ack its message.
       await Promise.allSettled(runningPushes);
       await new Promise<void>((resolve, reject) => {
         server.close((failure) => (failure ? reject(failure) : resolve()));

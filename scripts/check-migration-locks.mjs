@@ -3,18 +3,6 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { loadModule, parse, parsePlPgSQL } from "libpg-query";
 
-/**
- * Migration checks that squawk (`.squawk.toml`) cannot do: lock checks, and
- * the release that a drop or rename must name.
- *
- * `junior upgrade` runs each pending migration in a transaction against the
- * live database. Squawk checks the statements that lock a whole table, but it
- * has no rule for row-locking backfills, and it does not read SQL inside DO
- * blocks (sbdchd/squawk#411). This check parses each migration with the
- * Postgres parser, including the SQL in DO blocks. Shipped migrations already
- * ran, so the baseline exempts them.
- */
-
 const BASELINE_PATH = "scripts/migration-locks-baseline.json";
 const BOUNDED_BACKFILL_MARKER = "-- junior:bounded-backfill:";
 const RULES = {
@@ -22,12 +10,6 @@ const RULES = {
   "ddl-in-do-block":
     "Squawk cannot check SQL inside a DO block. Put the statement at the top level of the migration.",
 };
-// `junior upgrade` runs in the deployment build, before the new deployment is
-// promoted, so the live release runs against the new schema for minutes. A
-// migration may drop or rename an object only after a release that no longer
-// uses it is live. Squawk flags these statements, and its ignore comment must
-// name that release: "-- squawk-ignore <rule> -- unused since <version>".
-// Squawk cannot require the reason, so this check does.
 const DROPS_BASELINE_PATH = "scripts/migration-drops-baseline.json";
 const DROP_RULES = new Set([
   "ban-drop-column",
@@ -40,7 +22,6 @@ const DROP_RULES = new Set([
   "renaming-table",
 ]);
 const SQUAWK_IGNORE = /--\s*squawk-ignore(?:-file)?\s+(.*)$/;
-// DO block statements that squawk has no lock rule for.
 const DO_BLOCK_STATEMENTS = new Set([
   "SelectStmt",
   "InsertStmt",
@@ -50,7 +31,6 @@ const DO_BLOCK_STATEMENTS = new Set([
 
 const loaded = loadModule();
 
-/** Line number (1-based) of a byte offset in the UTF-8 source. */
 function lineAt(bytes, offset) {
   let line = 1;
   for (let index = 0; index < offset; index += 1) {
@@ -83,10 +63,6 @@ function collectExecSql(node, found) {
   }
 }
 
-/**
- * Parse a migration into its statements with their source lines, including
- * the SQL statements inside DO blocks.
- */
 async function parsedStatements(sql) {
   await loaded;
   const bytes = Buffer.from(sql);
@@ -100,7 +76,6 @@ async function parsedStatements(sql) {
     }
     const end = raw.stmt_len ? start + raw.stmt_len : bytes.length;
     const text = bytes.subarray(start, end).toString();
-    // PL/pgSQL line 1 is the line that opens the body with $$, $tag$, or a quote.
     const bodyLine =
       line + text.slice(0, text.search(/\$\w*\$|'/)).split("\n").length - 1;
     const embedded = [];
@@ -118,11 +93,9 @@ async function parsedStatements(sql) {
   return statements;
 }
 
-/** Return the lock rule ids that a migration's SQL breaks. */
 export async function migrationLockViolations(sql) {
   const lines = sql.split("\n");
   const statements = await parsedStatements(sql);
-  // IF NOT EXISTS can keep an existing table with all its rows.
   const newTables = new Set(
     statements
       .map(({ node }) => node.CreateStmt)
@@ -153,10 +126,6 @@ export async function migrationLockViolations(sql) {
   return [...violations];
 }
 
-/**
- * Report lock rule violations in migration files. A baseline file may break
- * rules because it already ran; it must still break at least one.
- */
 export async function checkMigrationLocks(files, baseline) {
   const errors = [];
   const exempt = new Set(baseline);
@@ -192,19 +161,12 @@ export async function checkMigrationLocks(files, baseline) {
 
 const versionParts = (version) => version.split(".").map(Number);
 
-/** Whether release `a` is the same as or older than release `b`. */
 function notNewer(a, b) {
   const [left, right] = [versionParts(a), versionParts(b)];
   const index = left.findIndex((part, at) => part !== right[at]);
   return index === -1 || left[index] < right[index];
 }
 
-/**
- * Report squawk warnings (its JSON report) and drop ignore comments that break
- * the drop rules. A squawk ignore comment for a drop rule must name a release
- * that is out: one no newer than `released`. A baseline file already ran, so
- * squawk may flag its drops; it must still have one.
- */
 export function checkDrops(files, warnings, baseline, released) {
   const exempt = new Set(baseline);
   const flagged = new Set();
@@ -279,7 +241,6 @@ async function migrationFiles(root) {
   return files;
 }
 
-/** Check migrations with this script, then with squawk. */
 export async function run({ root }) {
   const [files, baselineText, dropsBaselineText, packageText] =
     await Promise.all([

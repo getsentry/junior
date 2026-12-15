@@ -18,7 +18,6 @@ useDatabase();
 
 const testApp = useAppContext();
 
-/** The watches that the tools stored for `conversationId`. */
 const storedWatches = (threadId = "slack:C123:1712345.0001") =>
   listWatches(testApp(), { conversationId: threadId });
 
@@ -188,7 +187,6 @@ describe("event tools", () => {
     });
 
     await expect(
-      // "events" names nothing in the catalog; the other terms still match.
       searchEventTypes.execute!({ query: "review changes events" }, {}),
     ).resolves.toMatchObject({
       namespace: null,
@@ -202,11 +200,9 @@ describe("event tools", () => {
             "pull_request.review.changes_requested",
           ],
           suggested_events: ["pull_request.checks.failed"],
-          // The agent needs `events` to pick events that the filter matches.
           match_fields: { authors },
         },
       ],
-      // The reach of each event is given once for its namespace.
       namespaces: [
         {
           namespace: "github",

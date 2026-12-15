@@ -1,8 +1,3 @@
-/**
- * Process-local web sends for mock reporting. The composer and Quick
- * questions can then be checked visually without running an agent: each send
- * shows a working Turn, then a fixed reply.
- */
 import { createHash } from "node:crypto";
 import type {
   ActorIdentity,
@@ -11,7 +6,6 @@ import type {
   ThreadReportEvent,
 } from "@sentry/junior/api/schema";
 
-/** Time before the reply shows, so the working state can be seen. */
 const MOCK_REPLY_DELAY_MS = 2_000;
 
 type MockSend = {
@@ -22,7 +16,6 @@ type MockSend = {
   text: string;
 };
 
-/** A Quick question: a hidden fork of a source Thread at one reply. */
 type MockFork = {
   messageId: string;
   sourceConversationId: string;
@@ -33,7 +26,6 @@ type MockCreatedThread = {
   threadId: string;
   createdAtMs: number;
   fork?: MockFork;
-  /** A Lead's Space and its first events. Lists leave a Lead out. */
   lead?: { events: ThreadReportEvent[]; spaceId: string };
   title?: string;
   visibility?: "private" | "public";
@@ -42,7 +34,6 @@ type MockCreatedThread = {
 const createdThreads = new Map<string, MockCreatedThread>();
 const sendsByThreadId = new Map<string, MockSend[]>();
 
-/** Clear mock sends so tests sharing a worker do not leak them. */
 export function resetMockSends(): void {
   createdThreads.clear();
   sendsByThreadId.clear();
@@ -63,7 +54,6 @@ function titleFromMessage(text: string): string {
   return line.length > 80 ? `${line.slice(0, 79)}…` : line;
 }
 
-/** Start one mock web Thread. A retry with the same key finds it. */
 export function createMockThread(args: {
   actorIdentity: ActorIdentity;
   idempotencyKey: string;
@@ -86,15 +76,10 @@ export function createMockThread(args: {
   return threadId;
 }
 
-/** The id of a Space's mock Lead. */
 export function mockLeadId(spaceId: string): string {
   return mockThreadId("lead", spaceId);
 }
 
-/**
- * Find or make the mock Lead of one Space. It is public and has the Space's
- * name, as in the API.
- */
 export function createMockLead(args: {
   actorIdentity: ActorIdentity;
   events: ThreadReportEvent[];
@@ -115,12 +100,10 @@ export function createMockLead(args: {
   return threadId;
 }
 
-/** The Space of a mock Lead, or undefined for another Thread. */
 export function mockLeadSpaceId(threadId: string): string | undefined {
   return createdThreads.get(threadId)?.lead?.spaceId;
 }
 
-/** Start a mock Quick question at a reply. A retry with the same key finds it. */
 export function forkMockThread(args: {
   actorIdentity: ActorIdentity;
   idempotencyKey: string;
@@ -146,7 +129,6 @@ export function forkMockThread(args: {
   return threadId;
 }
 
-/** Add one web message to a mock Thread. */
 export function recordMockSend(
   threadId: string,
   send: Omit<MockSend, "sentAtMs">,
@@ -159,7 +141,6 @@ export function recordMockSend(
   return "accepted";
 }
 
-/** Return whether lists hide this Thread: a Lead or a Quick question. */
 export function isUnlistedMockThread(threadId: string): boolean {
   const created = createdThreads.get(threadId);
   return Boolean(created?.lead || created?.fork);
@@ -282,8 +263,6 @@ function createdThread(
     ({ data }) => data.type === "message" && data.messageId === messageId,
   );
   if (!source || !reply) return undefined;
-  // Like a real fork, also copy the end of each copied Turn, so the fork
-  // has no open Turn.
   const copiedTurnIds = new Set(
     source.events.flatMap(({ data, seq }) =>
       seq <= reply.seq && data.type === "turn_lifecycle" ? [data.turnId] : [],
@@ -306,10 +285,6 @@ function createdThread(
   };
 }
 
-/**
- * Add mock sends to fixture Threads, and add the Threads that
- * mock sends started.
- */
 export function withMockSends<T extends ThreadDetailReport>(
   fixtures: T[],
 ): (T | ThreadDetailReport)[] {
@@ -317,7 +292,6 @@ export function withMockSends<T extends ThreadDetailReport>(
   const conversations = new Map<string, T | ThreadDetailReport>(
     fixtures.map((fixture) => [fixture.threadId, withSends(fixture, nowMs)]),
   );
-  // Insertion order puts each fork source before its forks.
   for (const created of createdThreads.values()) {
     const conversation = createdThread(created, conversations);
     if (conversation) {

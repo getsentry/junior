@@ -32,13 +32,7 @@ import {
   type ThreadMenuItem,
 } from "./threadMenuItems";
 
-/**
- * Render the conversation `⋯` menu rows, with search and details there on
- * mobile too. A toggle or a row whose label shows its result keeps the menu
- * open. Every other row closes it.
- */
 export function ThreadHeaderActions(props: {
-  /** Turn every row off, such as before the Thread exists. */
   disabled?: boolean | undefined;
   menu: ThreadMenu;
   onDetailsClick(): void;
@@ -48,8 +42,6 @@ export function ThreadHeaderActions(props: {
 }) {
   const groups = useThreadMenuItems(props.menu);
   const mobile = props.placement === "mobile";
-  // Search, details, and the app menu need the page, so the sidebar row menu
-  // does not show them. Every other row comes from `useThreadMenuItems`.
   return (
     <>
       {mobile && !props.menu.eventLogOpen ? (
@@ -95,7 +87,6 @@ function ThreadMenuRow(props: {
   item: ThreadMenuItem;
 }) {
   const { item } = props;
-  // A link row needs the loaded detail, so `disabled` never applies to it.
   if (item.href) {
     return (
       <DropdownMenuLinkItem render={<OutboundLink href={item.href} />}>
@@ -123,7 +114,6 @@ function ThreadMenuRow(props: {
   );
 }
 
-/** Switch between the conversation and event log. */
 export function TranscriptViewToggle(props: {
   onChange(value: TranscriptViewMode): void;
   value: TranscriptViewMode;
@@ -170,10 +160,6 @@ function ViewModeItem(props: {
   );
 }
 
-/**
- * Shared icon control used by conversation and subagent transcript headers.
- * Other props go to the button, so a menu trigger can render it.
- */
 export function HeaderIconButton({
   children,
   className,
@@ -190,16 +176,12 @@ export function HeaderIconButton({
   children: ReactNode;
   controls?: string;
   expanded?: boolean;
-  /** `aria-keyshortcuts` value for the shortcut. */
   keyShortcuts?: string | undefined;
   label: string;
   pressed?: boolean;
   ref?: Ref<HTMLButtonElement>;
-  /** Shortcut text shown in the tooltip, such as `⌘F`. */
   shortcut?: string | undefined;
-  /** Tooltip text when the label alone does not say enough. */
   tooltip?: ReactNode;
-  /** Hide the tooltip, such as while the menu this button opens covers it. */
   tooltipDisabled?: boolean;
 }) {
   return (
@@ -240,7 +222,6 @@ export function HeaderIconButton({
   );
 }
 
-/** Toggle transcript search with the header icon control or ⌘F / Ctrl+F. */
 export function TranscriptSearchToggle(props: {
   inputRef: RefObject<HTMLInputElement | null>;
   onClick(): void;

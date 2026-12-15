@@ -10,10 +10,6 @@ import { useInboxItemTurnMessage } from "./InboxItemTurnMessage";
 import { LOOK_CLASSES, type ButtonLook } from "./RowDismissButton";
 import { onLinkOpen } from "./rowClick";
 
-/**
- * What the row's Open action opens: an item row's owner, such as its
- * Automation, or the row's Thread.
- */
 export type RowOpenTarget = {
   automation: boolean;
   label: string;
@@ -21,17 +17,10 @@ export type RowOpenTarget = {
   path: string;
 };
 
-/**
- * The open row's link to its owner. It names where it goes, and its icon is
- * the one the Threads or Automations page uses, so it does not read
- * as a link that leaves the dashboard, like a card's main action.
- */
 export function RowOwnerLink(props: {
   look?: ButtonLook | undefined;
-  /** The link is the card's main action. */
   main?: boolean;
   open: RowOpenTarget;
-  /** Where it opens in place of `open.path`. */
   path?: string | undefined;
 }) {
   const OwnerIcon = props.open.automation ? Zap : MessagesSquare;
@@ -51,11 +40,6 @@ export function RowOwnerLink(props: {
   );
 }
 
-/**
- * A reply notice's main action: its Thread at the reply, once the
- * card's read of the notice's Turn finds the reply. Until then, or when the
- * read fails, it opens what the row opens.
- */
 export function ReplyNoticeLink(props: {
   item: InboxItemPayload;
   open: RowOpenTarget;
@@ -64,7 +48,6 @@ export function ReplyNoticeLink(props: {
   const threadId = itemThreadId(props.item);
   return (
     <RowOwnerLink
-      // As tall as a code change card's main action on a phone.
       look="tall"
       main
       open={props.open}

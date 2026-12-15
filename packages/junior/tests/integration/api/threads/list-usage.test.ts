@@ -44,7 +44,6 @@ describe("conversation list API usage rollup", () => {
           executionStatus: "idle",
           usage: { outputTokens: 5 },
         });
-      // A parent link to the root with another root is not part of its tree.
       await fixture.sql
         .db()
         .insert(juniorThreads)
@@ -118,8 +117,6 @@ describe("conversation list API usage rollup", () => {
         ],
       });
 
-      // Later reads add only events after the cached seqs, including the
-      // events of a child agent that started after the first read.
       const laterChildAt = new Date(5_000);
       await fixture.sql.db().insert(juniorThreads).values({
         conversationId: "advisor:later-child",
@@ -180,9 +177,6 @@ describe("conversation list API usage rollup", () => {
         ],
       });
 
-      // A purged root gets new events under the same id, with seq starting
-      // again at 0. Its totals start again, even when its last seq is the
-      // cached one again.
       await fixture.sql
         .db()
         .delete(juniorThreadEvents)

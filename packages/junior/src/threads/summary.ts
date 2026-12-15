@@ -79,7 +79,6 @@ function surfaceFromSource(
     source === "web" ||
     source === "scheduler"
   ) {
-    // Dashboard Threads share the product api surface label.
     return source === "web" ? "api" : source;
   }
   return surfaceFromThreadId(threadId);
@@ -148,17 +147,14 @@ function titleFromThread(args: {
   return (
     privateLabel ??
     args.conversation.title ??
-    // Read-time fallback while a run's own title is unset. Nothing is stored.
     args.automationTitle ??
     slackStatsLocationLabel({
       channel: slackThread?.channelId,
       channelName: effectiveChannelName,
     }) ??
-    // Dispatched runs, such as automation runs, are not internal machinery.
     (args.conversation.source === "plugin"
       ? "Automation run"
-      : // Read-time fallback while title generation runs. Nothing is stored.
-        fallbackShortTitle(
+      : fallbackShortTitle(
           args.firstHumanMessageText ?? "",
           surfaceFallbackLabel(args.surface),
         ))
@@ -200,7 +196,6 @@ function channelNameRedactedFromThread(
   return !canViewPrivateContent;
 }
 
-/** Describe whether a viewer can read one conversation's retained events. */
 export function threadEventHistory(args: {
   canExposePayload: boolean;
   transcriptPurgedAtMs?: number;
@@ -216,23 +211,18 @@ export function threadEventHistory(args: {
     : { status: "redacted", reason: "non_public_conversation" };
 }
 
-/** Project one durable conversation and its SQL metrics into the REST summary. */
 export function threadSummaryFromStoredThread(args: {
   access?: ThreadAccess | undefined;
-  /** Name of the Automation that started this conversation, when known. */
   automationTitle?: string | undefined;
   auxiliaryCosts?: ThreadSummaryReport["auxiliaryCosts"] | undefined;
   childAgentTotals?: ThreadSummaryReport["childAgentTotals"];
   conversation: ThreadProjectionSource;
   durationMs: number;
-  /** First human message text, used as the title until one is stored. */
   firstHumanMessageText?: string | undefined;
   locationId?: string;
   pinnedAtMs?: number | undefined;
   pinPosition?: number;
-  /** The Space of the root, or null for a one-off. Feed rows and the detail. */
   space?: SpaceRef | null;
-  /** The stored status, read with the row. */
   status: ThreadReportStatus;
   teamDomainByTeamId?: ReadonlyMap<string, string>;
   usage?: ThreadUsage | undefined;
@@ -280,7 +270,6 @@ export function threadSummaryFromStoredThread(args: {
       visibility,
     }),
     kind: conversation.kind,
-    // The summary holds private content, like the title.
     ...(canViewPrivateContent && conversation.summary
       ? { summary: conversation.summary }
       : undefined),
@@ -324,8 +313,6 @@ export function threadSummaryFromStoredThread(args: {
     ...(args.locationId && !channelNameRedacted
       ? { locationId: args.locationId }
       : undefined),
-    // What the Thread menu offers, so a row's menu opens with all of
-    // its rows and none appears later.
     ...(canContinueInSlack(conversation, args.access)
       ? { canContinueInSlack: true as const }
       : undefined),

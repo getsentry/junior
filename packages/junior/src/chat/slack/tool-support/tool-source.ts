@@ -1,4 +1,3 @@
-/** Deferred tool catalog source for less common Slack actions. */
 export const SLACK_TOOL_SOURCE = {
   id: "slack",
   description:

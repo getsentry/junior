@@ -8,12 +8,6 @@ import { readThreadAuxiliaryCostsFromSql } from "./auxiliary-costs";
 import { readThreadTreeStates } from "./tree-state";
 import { childAgentTotalsReport, readThreadTreeMetricsFromSql } from "./usage";
 
-/**
- * Load the direct child agents of one Thread, or throw a standard API
- * not-found error. Viewers who cannot see private content get only the status,
- * time, and usage of each child agent. Archived children stay in the report,
- * so the dashboard can show and restore them.
- */
 export async function requireThreadChildAgents(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
   threadId: string,
@@ -31,8 +25,6 @@ export async function requireThreadChildAgents(
   ]);
   const canExposePayload =
     accessByConversation.get(threadId)?.canViewPrivateContent ?? false;
-  // Match the child Thread detail: count the child and its own child
-  // agents at any depth.
   const childIds = children.map((agent) => agent.childConversationId);
   const [metricsByChild, auxiliaryCostsByChild, treeByChild] =
     await Promise.all([

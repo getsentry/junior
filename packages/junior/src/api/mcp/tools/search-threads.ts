@@ -18,7 +18,6 @@ const searchRowSchema = mcpThreadSchema.extend({
     ),
 });
 
-/** Register `searchThreads`, which searches the Threads of the user. */
 export function registerSearchThreadsTool(
   server: McpServer,
   { app, user }: McpToolContext,
@@ -39,7 +38,6 @@ export function registerSearchThreadsTool(
           "Return threads that are not archived (default) or that are archived. A search ignores this filter.",
         ),
       },
-      // The SDK checks `structuredContent` against this schema.
       outputSchema: { threads: z.array(searchRowSchema) },
       annotations: {
         destructiveHint: false,

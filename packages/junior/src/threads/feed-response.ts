@@ -10,19 +10,10 @@ function countThreads(rows: readonly ThreadFeedItem[]): number {
   return count;
 }
 
-/**
- * Serialize a parsed feed to JSON, and report how many chars the large row
- * fields take. Top-level rows only: `threads` holds the nested Threads with
- * all their fields. `waitingRows` counts the rows from outside the page.
- * The same sizes go to span attributes and to metrics.
- */
 export function serializeThreadFeed(
   feed: ThreadFeed,
   waitingRows: number,
 ): SerializedResponse {
-  // Row fields that can fill a response. Each is serialized on its own and
-  // spliced into its row, so the response is serialized once and each
-  // field's size is known.
   const measured = [
     "activityPreview",
     "participants",
@@ -53,11 +44,8 @@ export function serializeThreadFeed(
     return `${json}}`;
   });
   const { threads: _threads, ...meta } = feed;
-  // `meta` always has `source` and `generatedAt`, so it is never `{}`.
   const body = `{"threads":[${rows.join(",")}],${JSON.stringify(meta).slice(1)}`;
   const threads = countThreads(feed.threads);
-  // Spans are sampled. These metrics show the size of every feed response,
-  // so the fields that fill large responses show in aggregate.
   metrics.distribution("conversation_feed.response.chars", body.length);
   for (const [field, value] of [
     ["activity_preview", chars.activityPreview],

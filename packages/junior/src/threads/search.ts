@@ -1,10 +1,3 @@
-/**
- * Search the Threads that one requester may find: Threads whose
- * root is public, of any surface, and Threads whose root is at the
- * Destination of the requester's root. No other private Thread is
- * returned, so no result leaks private data into the requester. See
- * `policies/conversation-access.md`.
- */
 import type { AppContext } from "@/app/context-types";
 import {
   and,
@@ -51,50 +44,31 @@ import { listedKind } from "@/threads/sql/listed";
 import type { ListedThreadKind } from "@/threads/kind-behavior";
 
 const MAX_LINKS = 5;
-// Lowest cosine similarity that admits a Thread with no word match.
-// Not tuned yet. Memory recall admits short memories at 0.55 with the same
-// default model (`openai/text-embedding-3-small`). A summary is a longer
-// document, so a short query scores lower against it. Retune it when the
-// embedding model changes.
 const MIN_VECTOR_SIMILARITY = 0.4;
 
-/** One linked resource of a search result. */
 export interface ThreadSearchLink {
   label: string;
   url: string;
 }
 
-/** One Thread that the requester may find. */
 export interface ThreadSearchResult {
-  /** The Thread is archived, for everyone. */
   archived: boolean;
-  /** Provider display name of the Destination, such as a Slack channel name. */
   channelName?: string;
   conversationId: string;
-  /** Matching title or summary text for a query. */
   excerpt?: string;
   kind?: ListedThreadKind;
-  /** Top linked resources, such as pull requests, of the Thread tree. */
   links: ThreadSearchLink[];
-  /** Provider Destination id, such as a Slack channel id. */
   providerDestinationId?: string;
   rootConversationId: string;
   status: StoredThreadStatus;
-  /** A new Thread has none until its first Turn completes. */
   summary?: string;
   title?: string;
-  /** Its transcript is purged. Only the summary and title remain. */
   transcriptPurged: boolean;
   updatedAtMs: number;
 }
 
-/** Provider-owned channel filter and match details for Thread search. */
 export interface ThreadSearchChannelPort {
   channelFilterSchema: z.ZodString;
-  /**
-   * Describe the provider channel of a match. `includeUrl` asks for the
-   * provider thread link, for when there is no dashboard link.
-   */
   describeMatch(
     match: ThreadSearchResult,
     options: { includeUrl: boolean },
@@ -106,56 +80,26 @@ export interface ThreadSearchChannelPort {
   resolveChannel(input: string): Promise<string>;
 }
 
-/** Filters for one Thread search. All are optional. */
 export interface ThreadSearch {
-  /** Only Threads with activity at or after this time. */
   afterMs?: number;
-  /** Only Threads whose root is a run of this Automation. */
   automationId?: string;
-  /** Only Threads with an Annotation of these objects. */
   annotation?: AnnotationFilter;
-  /**
-   * Match `annotation` only on the Thread itself. Without it, a root
-   * also matches when one of its child agents has the Annotation.
-   */
   annotationOnSelf?: boolean;
-  /** Only Threads with activity before this time. */
   beforeMs?: number;
-  /** Provider Destination id of the root, such as a Slack channel id. */
   channelId?: string;
   conversationIds?: readonly string[];
-  /** Include archived Threads. */
   includeArchived: boolean;
   limit: number;
-  /** Words or meaning to match in the title or summary. */
   query?: string;
-  /**
-   * Return only root Threads, not their child agents. With `team`,
-   * the requester's own tree still returns its child agents.
-   */
   rootsOnly: boolean;
-  /**
-   * Also search the requester's own tree, except the requester, and rank
-   * it first. Then rank the Threads where this person is a
-   * Participant.
-   */
   team?: {
-    /** Also rank the other runs of this Automation with the team. */
     automationId?: string | undefined;
     personUserId?: string | undefined;
   };
-  /** Only Threads whose root has this User as a Participant. */
   participantUserId?: string;
-  /** Only Threads with one of these statuses. */
   statuses?: readonly StoredThreadStatus[];
 }
 
-/**
- * Search the Threads, outside the requester's own tree unless
- * `team` is set, that the requester may find. Newest activity first, or best match for a query.
- * With an embedder, a query also matches by the meaning of the Thread
- * metadata, and a match by meaning alone needs `MIN_VECTOR_SIMILARITY`.
- */
 export async function searchThreads(
   app: Pick<AppContext, "config" | "plugins" | "state">,
   db: JuniorDatabase,
@@ -173,12 +117,9 @@ export async function searchThreads(
   const query = search.query?.trim() || undefined;
   const queryVector =
     query && embedder ? await embedThreadQuery(embedder, query) : undefined;
-  // SQL null for a stale vector or a vector of another model.
   const similarity = queryVector ? threadSimilarity(queryVector) : undefined;
   const tsquery = sql`websearch_to_tsquery('english', ${query ?? ""})`;
   const searchVector = threadSearchVector;
-  // A child requester searches with the access of its root, and its own
-  // tree is never a result.
   const [requester] = await db
     .select({ rootId: threads.rootConversationId })
     .from(threads)
@@ -211,7 +152,6 @@ export async function searchThreads(
     );
   const { team } = search;
   const conditions: (SQL | undefined)[] = [
-    // Lists hide an unlisted root and its children.
     listedKind(roots),
     search.rootsOnly
       ? or(
@@ -224,7 +164,6 @@ export async function searchThreads(
       : ne(threads.rootConversationId, requesterRootId),
     or(
       isPublicThread(threads),
-      // Threads share a Destination only when they share an audience.
       eq(
         roots.destinationId,
         db
@@ -235,8 +174,6 @@ export async function searchThreads(
     ),
     search.annotation
       ? or(
-          // A root matches when any Thread in its tree has the
-          // Annotation.
           search.annotationOnSelf
             ? undefined
             : treeHasMatchingAnnotation(
@@ -254,7 +191,6 @@ export async function searchThreads(
     search.conversationIds
       ? inArray(threads.conversationId, [...search.conversationIds])
       : undefined,
-    // Auto-archive marks only the root, so a child agent is archived with it.
     search.includeArchived
       ? undefined
       : and(isNull(threads.archivedAt), isNull(roots.archivedAt)),
@@ -279,8 +215,6 @@ export async function searchThreads(
   ];
 
   const newestFirst = desc(threads.lastActivityAt);
-  // Normalization 32 maps the word rank to [0, 1), next to the similarity,
-  // so a Thread that matches both ways ranks first.
   const wordRank = sql`coalesce(ts_rank_cd(${searchVector}, ${tsquery}, 32), 0)`;
   const teamRank = team
     ? [
@@ -325,7 +259,6 @@ export async function searchThreads(
       juniorDestinations,
       eq(juniorDestinations.id, roots.destinationId),
     )
-    // Only the vector of the current metadata counts.
     .leftJoin(
       embeddings,
       and(

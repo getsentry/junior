@@ -96,7 +96,6 @@ describe("web fetch content conversion", () => {
     );
 
     expect(Buffer.byteLength(html)).toBeGreaterThan(256_000);
-    // The tool pipeline cuts long content for the model, not the tool.
     expect(result.content.length).toBeGreaterThan(400_000);
     expect(result.source_bytes).toBe(Buffer.byteLength(html));
     expect(result.truncated).toBe(false);

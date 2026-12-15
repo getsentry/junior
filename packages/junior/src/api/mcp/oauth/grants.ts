@@ -1,9 +1,3 @@
-/**
- * Own OAuth grants for MCP and the REST API: authorization codes, access
- * tokens, and refresh tokens. Every secret is random, opaque, and stored
- * only as a SHA-256 hash in shared state with a TTL. A grant ends
- * `GRANT_MAX_AGE_MS` after consent, and refresh does not extend it.
- */
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import * as z from "zod";
 import { logWarn } from "@/chat/logging";
@@ -14,7 +8,6 @@ const CODE_TTL_MS = 60 * 1000;
 const ACCESS_TOKEN_TTL_MS = 60 * 60 * 1000;
 const GRANT_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 const REFRESH_REUSE_GRACE_MS = 60 * 1000;
-// Prefixes let secret scanners find leaked tokens. They carry no authority.
 const ACCESS_TOKEN_PREFIX = "jr_mcp_at_";
 const REFRESH_TOKEN_PREFIX = "jr_mcp_rt_";
 const CODE_VERIFIER_PATTERN = /^[A-Za-z0-9._~-]{43,128}$/;
@@ -23,9 +16,7 @@ const authorizationCodeSchema = z
   .object({
     clientId: z.string().min(1),
     codeChallenge: z.string().min(1),
-    /** Verified email of the user who approved consent. */
     email: z.string().min(1),
-    /** Grant that this code creates. Reuse of the code revokes it. */
     grantId: z.string().uuid(),
     redirectUri: z.string().min(1),
     resource: z.string().min(1),
@@ -37,14 +28,12 @@ const grantSchema = z
   .object({
     clientId: z.string().min(1),
     email: z.string().min(1),
-    /** Absolute end of the grant. Refresh never moves it. */
     expiresAtMs: z.number().int().positive(),
     resource: z.string().min(1),
     scope: grantScopeValueSchema,
   })
   .strict();
 
-// An access or refresh token record. Its state TTL ends the token.
 const tokenSchema = z.object({ grantId: z.string().uuid() }).strict();
 
 type AuthorizationCode = z.output<typeof authorizationCodeSchema>;
@@ -58,7 +47,6 @@ type McpTokens = {
   token_type: "Bearer";
 };
 
-/** Result of one token request, with a standard OAuth error code on failure. */
 export type McpTokenResult =
   | { ok: true; tokens: McpTokens }
   | {
@@ -91,14 +79,12 @@ function invalidGrant(description: string): McpTokenResult {
   return { description, error: "invalid_grant", ok: false };
 }
 
-/** Issue a single-use authorization code for one approved consent. */
 export async function issueAuthorizationCode(args: {
   clientId: string;
   codeChallenge: string;
   email: string;
   redirectUri: string;
   resource: string;
-  /** Approved scopes as a stored scope value. */
   scope: string;
   state: McpState;
 }): Promise<string> {
@@ -116,11 +102,6 @@ export async function issueAuthorizationCode(args: {
   return code;
 }
 
-/**
- * Revoke a grant after a reused code or refresh token. The marker lives for
- * `GRANT_MAX_AGE_MS`, and no grant or token lives longer, so a racing request
- * that saves the grant again cannot bring it back.
- */
 async function revokeGrant(args: {
   clientId: string;
   grantId: string;
@@ -135,7 +116,6 @@ async function revokeGrant(args: {
   });
 }
 
-/** Read a grant that is not revoked and has not ended. */
 async function readGrant(
   state: McpState,
   grantId: string,
@@ -145,7 +125,6 @@ async function readGrant(
   return grant && grant.expiresAtMs > Date.now() ? grant : undefined;
 }
 
-/** Return true when the RFC 7636 S256 verifier matches the challenge. */
 function verifierMatches(verifier: string, challenge: string): boolean {
   return (
     CODE_VERIFIER_PATTERN.test(verifier) &&
@@ -153,10 +132,6 @@ function verifierMatches(verifier: string, challenge: string): boolean {
   );
 }
 
-/**
- * Save a grant and issue a new access and refresh token pair for it. No
- * record outlives the grant.
- */
 async function issueTokens(
   state: McpState,
   grantId: string,
@@ -182,11 +157,6 @@ async function issueTokens(
   };
 }
 
-/**
- * Exchange one authorization code for tokens. The code stays stored until it
- * expires. A second valid use of the code revokes the grant that the first
- * use created (RFC 6749 section 4.1.2).
- */
 export async function exchangeAuthorizationCode(args: {
   clientId: string;
   code: string;
@@ -224,12 +194,6 @@ export async function exchangeAuthorizationCode(args: {
   });
 }
 
-/**
- * Rotate a refresh token. Each refresh token works once. A second use of a
- * rotated token within `REFRESH_REUSE_GRACE_MS` fails. A later second use
- * revokes the whole grant, so a stolen token stops working for both the
- * thief and the client.
- */
 export async function refreshGrant(args: {
   clientId: string;
   refreshToken: string;
@@ -251,7 +215,6 @@ export async function refreshGrant(args: {
   ) {
     return invalidGrant("The refresh token is not valid.");
   }
-  // Refresh cannot narrow or widen a grant. Connect again for other scopes.
   if (
     args.scope !== undefined &&
     (parseMcpScopes(args.scope)?.join(" ") ?? args.scope) !==
@@ -289,14 +252,8 @@ export async function refreshGrant(args: {
   return await issueTokens(args.state, token.grantId, grant);
 }
 
-/** The user and scopes of one valid MCP access token. */
 export type McpAccessGrant = { email: string; scopes: McpScope[] };
 
-/**
- * Return the grant of one access token for one resource. Personal tokens
- * and other bearer values never match, because only this module stores
- * OAuth access tokens.
- */
 async function readAccessGrant(args: {
   resource: string;
   state: McpState;
@@ -313,20 +270,17 @@ async function readAccessGrant(args: {
   return grant?.resource === args.resource ? grant : undefined;
 }
 
-/** Return the user email and scopes of one MCP access token. */
 export async function authenticateMcpAccessToken(args: {
   resource: string;
   state: McpState;
   token: string;
 }): Promise<McpAccessGrant | undefined> {
   const grant = await readAccessGrant(args);
-  // The resource check means that the stored scope names MCP scopes.
   return (
     grant && { email: grant.email, scopes: parseMcpScopes(grant.scope) ?? [] }
   );
 }
 
-/** Return the user email of one REST API access token. */
 export async function authenticateApiAccessToken(args: {
   resource: string;
   state: McpState;

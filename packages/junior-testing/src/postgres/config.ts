@@ -43,7 +43,6 @@ function databaseUrl(
   return parsed.toString();
 }
 
-/** Return a run-scoped Postgres test harness configuration. */
 export function createPostgresHarnessConfig(
   options: PostgresHarnessOptions,
 ): PostgresHarnessConfig {
@@ -73,7 +72,6 @@ export function createPostgresHarnessConfig(
   };
 }
 
-/** Return a copy of a connection URL with a different database name. */
 export function createPostgresDatabaseUrl(
   connectionString: string,
   databaseName: string,
@@ -81,7 +79,6 @@ export function createPostgresDatabaseUrl(
   return databaseUrl(connectionString, databaseName);
 }
 
-/** Refuse a test database URL that does not point at this machine. */
 export function assertLocalPostgresUrl(databaseUrl: string): void {
   const { hostname } = new URL(databaseUrl);
   if (hostname !== "localhost" && hostname !== "127.0.0.1") {
@@ -91,7 +88,6 @@ export function assertLocalPostgresUrl(databaseUrl: string): void {
   }
 }
 
-/** Parse serialized Vitest worker config before using database privileges. */
 export function parsePostgresHarnessConfig(
   value: unknown,
 ): PostgresHarnessConfig {

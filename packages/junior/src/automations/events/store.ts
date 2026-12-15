@@ -30,18 +30,11 @@ import {
 
 type AutomationRow = typeof juniorAutomations.$inferSelect;
 
-/** Live event automation plus retained SQL status for history after delete. */
 export type StoredEventAutomation = EventAutomation & {
   status: EventAutomationStatus;
-  /** Why a run blocked this automation, until its creator resumes it. */
   statusReason?: string | undefined;
 };
 
-/**
- * Validate an event automation and split it into its SQL columns, with the
- * id of its channel's Destination row. Lifecycle columns are written
- * separately.
- */
 async function eventAutomationColumns(
   db: JuniorDatabase,
   task: EventAutomation | StoredEventAutomation,
@@ -81,7 +74,6 @@ function eventAutomationRowInput(row: AutomationRow) {
   };
 }
 
-/** Decode an event Automation row with its SQL-backed fields. */
 export function parseEventAutomationRow(
   row: AutomationRow,
 ): StoredEventAutomation {
@@ -91,10 +83,6 @@ export function parseEventAutomationRow(
   );
 }
 
-/**
- * Decode a row for Event matching. Log and skip a row that does not parse,
- * so one bad row cannot stop matching for its whole namespace.
- */
 function readMatchableEventAutomationRow(
   row: AutomationRow,
 ): StoredEventAutomation | undefined {
@@ -115,7 +103,6 @@ function withRowFields(
   const title = row.title?.trim();
   return {
     ...task,
-    // The trigger check rejects "completed" for event rows.
     status: row.status as EventAutomationStatus,
     ...(row.statusReason ? { statusReason: row.statusReason } : undefined),
     ...(title ? { title } : undefined),
@@ -133,7 +120,6 @@ function activeEventAutomationWhere() {
   );
 }
 
-/** Read one event automation by id, including deleted rows when present. */
 export async function getEventAutomation(
   db: JuniorDatabase,
   id: string,
@@ -146,15 +132,12 @@ export async function getEventAutomation(
   return rows[0] ? parseEventAutomationRow(rows[0]) : undefined;
 }
 
-/** Create one retry-stable event automation, or revive a deleted row with the new payload. */
 export async function createEventAutomation(
   app: Pick<AppContext, "config" | "plugins" | "state">,
   db: JuniorDatabase,
   task: EventAutomation,
 ): Promise<StoredEventAutomation> {
   const columns = await eventAutomationColumns(db, task);
-  // A revived row starts with a new run-limit window. Clear while the row is
-  // still deleted and cannot match Events. Live retries keep their count.
   if ((await getEventAutomation(db, task.id))?.status === "deleted") {
     await clearEventAutomationRuns(app, task.id);
   }
@@ -182,7 +165,6 @@ export async function createEventAutomation(
         `Automation ${task.id} already exists with another kind.`,
       );
     }
-    // Live retries keep the original row. Deleted rows reactivate with the new payload.
     if (existing.status !== "deleted") {
       return existing;
     }
@@ -191,7 +173,6 @@ export async function createEventAutomation(
       .set({
         ...columns,
         status: "active",
-        // A reason from before the delete must not block the new row.
         statusReason: null,
       })
       .where(
@@ -211,10 +192,6 @@ export async function createEventAutomation(
   });
 }
 
-/**
- * Replace an existing non-deleted event automation under a row lock.
- * Pass `editedBy` when a person changes the definition so its version names them.
- */
 export async function saveEventAutomation(
   app: Pick<AppContext, "config" | "plugins">,
   db: JuniorDatabase,
@@ -245,7 +222,6 @@ export async function saveEventAutomation(
   });
 }
 
-/** Mark one existing event automation deleted while retaining the row for history. */
 export async function deleteEventAutomation(
   app: Pick<AppContext, "config" | "plugins">,
   db: JuniorDatabase,
@@ -261,10 +237,6 @@ export async function deleteEventAutomation(
   return parseEventAutomationRow(rows[0]);
 }
 
-/**
- * List deleted event automations created by one user, newest first.
- * Used only to keep historical runs after the live automation list drops the row.
- */
 export async function listDeletedEventAutomationsCreatedBy(
   db: JuniorDatabase,
   user: User,
@@ -287,11 +259,6 @@ export async function listDeletedEventAutomationsCreatedBy(
   return rows.map(parseEventAutomationRow);
 }
 
-/**
- * Select live rows whose identifier is one of these, and rows with no
- * identifier. A row with no identifier runs for every resource of its
- * namespace, so it gets every copy of an Event.
- */
 function eventIdentifierWhere(identifiers: readonly string[]) {
   return or(
     isNull(juniorAutomations.identifier),
@@ -301,7 +268,6 @@ function eventIdentifierWhere(identifiers: readonly string[]) {
   );
 }
 
-/** SQL for rows whose trigger selects any of these event types. */
 function eventTypesWhere(eventTypes: readonly string[]) {
   return or(
     ...eventTypes.map(
@@ -311,15 +277,6 @@ function eventTypesWhere(eventTypes: readonly string[]) {
   );
 }
 
-/**
- * Return why a row must not run for an Event with one of these identifiers,
- * or nothing when it may.
- *
- * The identifier column and the saved trigger must agree. A row with no
- * identifier must also have a trigger that the enabled `catalog` accepts. A
- * plugin can later require a filter or stop letting an event run for every
- * resource, and the row must not stay broad.
- */
 function eventAutomationGateProblem(
   row: AutomationRow,
   task: StoredEventAutomation,
@@ -341,12 +298,6 @@ function eventAutomationGateProblem(
     : undefined;
 }
 
-/**
- * Read the rows that can match an Event: live rows of one team and
- * namespace whose identifier is one of these, or that have no identifier,
- * and that select one of these event types. Skip and log a row that does
- * not parse or that the gate rejects.
- */
 async function readGatedEventAutomations(
   db: JuniorDatabase,
   input: {
@@ -391,7 +342,6 @@ async function readGatedEventAutomations(
   });
 }
 
-/** The filters of a match whose keys are in this data. */
 function knownMatch(
   match: EventMatch | undefined,
   data: EventData,
@@ -402,13 +352,6 @@ function knownMatch(
   ) as EventMatch;
 }
 
-/**
- * Collect match keys from live event automations for these identifiers and
- * event types, and from automations with no identifier. Does not evaluate
- * match values, except for automations with no identifier: one whose
- * filters on the keys in `data` fail adds no keys. So a broad trigger for
- * one repository does not make every repository load its lazy data.
- */
 export async function collectEventAutomationMatchKeys(
   db: JuniorDatabase,
   input: {
@@ -445,7 +388,6 @@ export async function collectEventAutomationMatchKeys(
     ) {
       continue;
     }
-    // Exclude keys load early too, so an excluded event skips the rest.
     for (const key of Object.keys({
       ...task.trigger.match,
       ...task.trigger.exclude,
@@ -456,14 +398,6 @@ export async function collectEventAutomationMatchKeys(
   return [...keys].sort();
 }
 
-/**
- * Find every live task matching each normalized event, with one read for all
- * of them: tasks for its exact identifier, and tasks with no identifier whose
- * filters match. Returns one list per event, in order. The events must share
- * one namespace. The gate skips a row whose trigger and identifier column
- * disagree, and a row with no identifier whose trigger the enabled `catalog`
- * rejects.
- */
 export async function findMatchingEventAutomations(
   db: JuniorDatabase,
   events: readonly Event[],
@@ -482,8 +416,6 @@ export async function findMatchingEventAutomations(
     namespace,
     teamId,
   });
-  // The read holds rows for every identifier in `events`, so keep only the
-  // rows for this event's identifier.
   return events.map((event) =>
     tasks.filter(
       (task) =>
@@ -496,12 +428,6 @@ export async function findMatchingEventAutomations(
   );
 }
 
-/**
- * Change lifecycle under the same row lock as edits, without changing
- * credentials. A pause keeps an unresolved block reason, so resuming a paused
- * blocked automation returns it to blocked. Resume a blocked automation to
- * clear the reason. A resume also clears the run-limit count first.
- */
 export async function setEventAutomationStatus(
   app: Pick<AppContext, "config" | "plugins" | "state">,
   db: JuniorDatabase,
@@ -509,8 +435,6 @@ export async function setEventAutomationStatus(
   status: "active" | "paused",
   revision: string,
 ): Promise<StoredEventAutomation> {
-  // Clear before activation, while the row does not match Events. An already
-  // active row keeps its count.
   if (
     status === "active" &&
     (await getEventAutomation(db, id))?.status !== "active"
@@ -547,14 +471,6 @@ export async function setEventAutomationStatus(
   });
 }
 
-/**
- * Stop an event automation after a run reports a problem that only its
- * creator can fix. An active automation becomes blocked. A paused automation
- * stays paused and keeps the reason, so resume returns it to blocked.
- * Deleted automations do not change. Returns true only when this call set
- * the automation to blocked, so the creator notice goes once and never for
- * an automation that the dashboard shows as paused.
- */
 export async function blockEventAutomation(
   app: Pick<AppContext, "config" | "plugins">,
   db: JuniorDatabase,

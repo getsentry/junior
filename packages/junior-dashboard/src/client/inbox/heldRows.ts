@@ -1,26 +1,13 @@
 import type { ThreadRow } from "./inboxData";
 
-/**
- * Where each Inbox row showed, by Thread, when the pointer came onto
- * the list, and the time that placed it in its section.
- */
 export type RowPlaces = ReadonlyMap<string, { index: number; time: string }>;
 
-/** Note where each row shows now, to hold it there. */
 export function rowPlaces(rows: readonly ThreadRow[]): RowPlaces {
   return new Map(
     rows.map((row, index) => [row.threadId, { index, time: row.time }]),
   );
 }
 
-/**
- * Keep rows where the reader saw them while the pointer is on the list, as
- * `useHeldListOrder` does for `ThreadSectionList`, so a feed refresh
- * that re-sorts them moves no row under the pointer. A held row keeps its
- * place and its time, so it stays in its section, with fresh content. A row
- * that the refresh adds takes its own place among them, and a row that it
- * removes goes.
- */
 export function heldRows(
   rows: readonly ThreadRow[],
   held: RowPlaces | undefined,
@@ -33,8 +20,6 @@ export function heldRows(
       return at ? [{ at, row: { ...row, time: at.time } }] : [];
     })
     .sort((left, right) => left.at.index - right.at.index);
-  // The held rows fill the places that held rows take now, in the order
-  // the reader saw them.
   let next = 0;
   return rows.map((row) => (place(row) ? seen[next++]!.row : row));
 }

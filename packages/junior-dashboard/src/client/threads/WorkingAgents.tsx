@@ -18,13 +18,7 @@ import { StatusIndicator } from "./StatusIndicator";
 import { useWorkingTime } from "./TranscriptLiveStep";
 import { useWorkingAgentsSetting } from "./workingAgentsSetting";
 
-/**
- * Show the direct child agents that work now above the message box: a pill
- * with their count, and a menu that opens each one. It shows nothing while
- * none works, or when this browser turned it off.
- */
 export function WorkingAgents(props: {
-  /** The Thread has child agents, so their list is worth a read. */
   hasChildAgents: boolean;
   onOpenTask(target: ThreadDrawerTarget): void;
   threadId: string;
@@ -33,7 +27,6 @@ export function WorkingAgents(props: {
   const agents =
     useThreadChildAgents(props.threadId, shown && props.hasChildAgents).data
       ?.agents ?? [];
-  // Like the details panel, a child counts while its own children work.
   const working = agents.filter(
     (agent) => childState(agent, false) === "running",
   );
@@ -67,7 +60,6 @@ export function WorkingAgents(props: {
   );
 }
 
-/** One working child agent: its kind, name, title, and time at work. */
 function WorkingAgentItem(props: {
   agent: ThreadChildAgent;
   onOpenTask(target: ThreadDrawerTarget): void;
@@ -79,7 +71,6 @@ function WorkingAgentItem(props: {
     agent.workingSince ? Date.parse(agent.workingSince) : undefined,
   );
   const Icon = agent.kind === "thread" ? MessagesSquare : Bot;
-  // The name leads only when the title is something else.
   const name = agent.name && agent.name !== title ? agent.name : undefined;
   const content = (
     <>

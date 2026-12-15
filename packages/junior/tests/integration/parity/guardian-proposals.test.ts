@@ -1,7 +1,3 @@
-// What Guardian reads about a reviewed call, on each engine: the exact call
-// with the facts that Junior's code sets, the Run's earlier calls, and the
-// messages of the work, whose lines carry their real authors. What Guardian
-// decides from them is the Guardian evals' job.
 import {
   defineJuniorPlugin,
   definePluginTool,
@@ -52,7 +48,6 @@ const ciPlugin = defineJuniorPlugin({
 const EVENT_ROUTE = "/parity/guardian-deploy-events";
 const DEPLOY = "deploy-77";
 const WATCH_INTENT = "Write each finished deploy to the ledger.";
-// A provider plugin whose route publishes a deploy Event, as a webhook does.
 const deployPlugin = defineJuniorPlugin({
   manifest: {
     name: "parity-guardian-deploys",
@@ -105,10 +100,6 @@ const askToWrite = () =>
     },
   });
 
-/**
- * The Slack person asks, the Turn asks its question, and the person with
- * `email` answers it in the Inbox, so the next Turn writes the notes.
- */
 async function answeredInInbox(fixture: Fixture, email: string) {
   fixture.model.reply(
     askToWrite(),
@@ -139,7 +130,6 @@ async function answeredInInbox(fixture: Fixture, email: string) {
   return item!.id;
 }
 
-/** The person asked to watch the deploy, and its Event comes. */
 async function deployFinished(fixture: Fixture) {
   fixture.model.reply("Watching.", writeEntries(DEPLOY), DONE);
   await fixture.mention({ text: "Watch the deploy.", ts: THREAD_TS });
@@ -255,9 +245,6 @@ describe.each(ENGINES)(
         ]);
       });
 
-      // Plugins get the same tool Destination in their invocation context
-      // (chat/plugins/hooks/tools.ts:271-314), from the channel that main's
-      // Slack Turn sets (chat/providers/slack/turn.ts:1055).
       it("gives a plugin the channel of a thread reply as its Destination", async () => {
         mockGuardianModel(["allow"]);
         const seen: unknown[] = [];
@@ -342,7 +329,6 @@ describe.each(ENGINES)(
 
         await fixture.mention({ text: ASK, ts: THREAD_TS });
         await fixture.drain();
-        // Past both engines' worker leases, so the heartbeat takes it over.
         await fixture.advanceTime(601);
         await fixture.heartbeat();
         await fixture.drain();
@@ -422,7 +408,6 @@ describe.each(ENGINES)(
         const itemId = await answeredInInbox(fixture, WRITER);
 
         expect(ledger.written).toEqual(["notes"]);
-        // The Turn's own input, the answer for the agent, follows them.
         expect(reviews.map((review) => review.messages.slice(0, 4))).toEqual([
           [
             `[instruction] ${ASK}`,
@@ -501,9 +486,6 @@ describe.each(ENGINES)(
         const child = reviews.find(
           (review) => review.action["tool"] === LEDGER_WRITE,
         );
-        // Main's stored message wraps the task in <parent-agent-task>
-        // (chat/child-agents/parent-message.ts:235-247), and core's keeps
-        // the task's own text; each line is an instruction on both.
         expect(child?.messages).toContain(`[instruction] ${TASK}`);
         expect(
           child?.messages.filter((line) => !line.startsWith("[instruction] ")),

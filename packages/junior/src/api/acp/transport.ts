@@ -1,9 +1,3 @@
-/**
- * Short-lived ACP transport state.
- *
- * Shared state records replace process-local connection maps and stream
- * buffers. Session history and Turn results remain in the Thread log.
- */
 import { createHash, randomUUID } from "node:crypto";
 import * as acp from "@agentclientprotocol/sdk";
 import { userSchema, type User } from "@sentry/junior-plugin-api";
@@ -15,13 +9,11 @@ import { sleep } from "./sleep";
 import { fenceLock, MUTATION_LOCK_TTL_MS, withLock } from "@/chat/state/locks";
 import type { AcpLock, AcpState } from "./state";
 
-// Transport records can expire because the Thread log owns durable history.
 export const ACP_STATE_TTL_MS = 24 * 60 * 60 * 1000;
 const ACP_SSE_LEASE_TTL_MS = 60_000;
 const ACP_SSE_LEASE_RENEW_INTERVAL_MS = 20_000;
 const EVENT_POLL_INTERVAL_MS = 100;
 const LOCK_WAIT_MS = 5_000;
-// Bound undelivered transport output without truncating Thread history.
 const MAX_STREAM_ITEMS = 1_024;
 const MUTATION_LOCK_OPTIONS = {
   keepAlive: true,
@@ -175,7 +167,6 @@ async function connectionIsLive(
   return Boolean(await readAcpConnection(state, connectionId));
 }
 
-/** Create one unauthenticated ACP transport connection. */
 export async function createAcpConnection(
   state: AcpState,
   credentialHash: string,
@@ -189,7 +180,6 @@ export async function createAcpConnection(
   return { connection, connectionId };
 }
 
-/** Read one live ACP transport connection. */
 export async function readAcpConnection(
   state: AcpState,
   connectionId: string,
@@ -200,7 +190,6 @@ export async function readAcpConnection(
     : acpConnectionSchema.parse(value);
 }
 
-/** Remove one ACP connection so all of its live streams terminate. */
 export async function deleteAcpConnection(
   state: AcpState,
   connectionId: string,
@@ -221,7 +210,6 @@ export async function deleteAcpConnection(
   }
 }
 
-/** Bind one live ACP connection to the canonical authorized user. */
 export async function bindAcpConnectionUser(args: {
   connectionId: string;
   credentialHash: string;
@@ -260,7 +248,6 @@ interface PreparedStreamAppend {
   retainedIds: Set<string>;
 }
 
-/** Admit a receipt without reordering outputs that remain queued. */
 async function prepareStreamAppend(args: {
   ids: readonly string[];
   lock: AcpLock;
@@ -281,8 +268,6 @@ async function prepareStreamAppend(args: {
     if (existing.some(matches)) presentIds.add(id);
     if (pending.some(matches)) pendingIds.add(id);
   }
-  // A retry must not append consumed siblings behind outputs from the same
-  // receipt that are still queued. Fully consumed receipts remain retryable.
   const retainedIds = pendingIds.size === 0 ? new Set<string>() : presentIds;
   const missingCount = args.ids.length - retainedIds.size;
   if (missingCount > MAX_STREAM_ITEMS) throw new AcpStreamFullError();
@@ -305,7 +290,6 @@ async function prepareStreamAppend(args: {
   return { existingIds: new Set(), retainedIds: new Set() };
 }
 
-/** Append one pre-admitted output while holding its stream mutation lock. */
 async function appendStreamOutputWithLock(args: {
   existingIds: Set<string>;
   id: string;
@@ -341,7 +325,6 @@ class AcpStreamFullError extends Error {
 
 type EmitAcpMessage = (message: acp.AnyMessage) => Promise<boolean>;
 
-/** Replay durable Thread Messages as ACP session updates. */
 async function streamSessionReplay(args: {
   conversations: AcpThreads;
   emit: EmitAcpMessage;
@@ -372,7 +355,6 @@ async function streamSessionReplay(args: {
   return true;
 }
 
-/** Queue one request receipt on its connection or session stream. */
 async function queueReceipt(args: {
   connectionId: string;
   receipt: AcpRequestReceipt;
@@ -426,7 +408,6 @@ async function queueReceipt(args: {
   }
 }
 
-/** Replace one pending request receipt and queue its final output once. */
 export async function completeAcpRequest(args: {
   connectionId: string;
   receipt: AcpRequestReceipt;
@@ -469,7 +450,6 @@ export async function completeAcpRequest(args: {
   }
 }
 
-/** Store a receipt once and reserve output before side-effecting creation. */
 export async function acceptAcpRequest(args: {
   connectionId: string;
   createReceipt: () => Promise<AcpRequestReceipt>;
@@ -581,7 +561,6 @@ function errorMessage(
   };
 }
 
-/** Emit assistant Messages and the final response for one durable Turn. */
 async function streamPrompt(args: {
   conversations: AcpThreads;
   connectionId: string;
@@ -661,7 +640,6 @@ function serializeSseKeepAlive(): Uint8Array {
   return new TextEncoder().encode(":\n\n");
 }
 
-/** Open one connection or session SSE reader backed by shared state. */
 export async function openAcpSse(args: {
   conversations: AcpThreads;
   maintain?: () => Promise<void>;
@@ -689,7 +667,6 @@ export async function openAcpSse(args: {
   });
 }
 
-/** Keep one SSE body alive while it consumes durable stream items in order. */
 function createSseBody(args: {
   conversations: AcpThreads;
   lock: AcpLock;
@@ -759,9 +736,7 @@ function createSseBody(args: {
       closeBody = () => {
         try {
           controller.close();
-        } catch {
-          // The response stream may already be closed or cancelled.
-        }
+        } catch {}
       };
       const fail = (error: unknown): void => {
         if (cleaned) return;
@@ -776,9 +751,7 @@ function createSseBody(args: {
         abort.abort(failure);
         try {
           controller.error(failure);
-        } catch {
-          // The response stream may already be closed or cancelled.
-        }
+        } catch {}
         void cleanup();
       };
 
@@ -846,8 +819,6 @@ function createSseBody(args: {
 
           for (const item of pending) {
             if (abort.signal.aborted) return;
-            // ACP v1 does not replay in-flight transport output. Advance before
-            // emission so a lost lease cannot duplicate a delivered message.
             await retainLease();
             await args.state.set(
               streamCursorKey(args.route),

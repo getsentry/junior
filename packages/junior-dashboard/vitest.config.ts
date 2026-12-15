@@ -9,8 +9,6 @@ loadJuniorTestEnvFiles({
   packageRoots: [import.meta.dirname],
   workspaceRoot,
 });
-// Each app gets its own empty state, as in Junior's tests. Shared state would
-// keep cached Users that an emptied database no longer has.
 process.env["JUNIOR_STATE_ADAPTER"] = "memory";
 
 export default defineConfig({
@@ -53,15 +51,9 @@ export default defineConfig({
     include: ["tests/**/*.{test,spec}.{ts,tsx}", "visual/**/*.test.ts"],
     server: {
       deps: {
-        // `dashboard-output` imports the server that Nitro built, with all of
-        // Junior in one file. Node loads it as it is. Through Vite, it blocks
-        // the main process for about 7s, and the module loads of every other
-        // test file wait.
         external: [/\/\.vercel\/output\/functions\//],
       },
     },
-    // Junior's Postgres harness, so route tests read and write real state.
-    // A test that sends SQL calls `useDatabase()`.
     globalSetup: [
       path.resolve(
         import.meta.dirname,

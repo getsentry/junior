@@ -1,8 +1,3 @@
-/**
- * Own the operations that let a person publish an artifact from its dev
- * preview: its unpublished draft, or a saved version. They can also
- * unpublish it.
- */
 import * as z from "zod";
 import { throwApiError } from "@/api/http";
 import {
@@ -46,7 +41,6 @@ import {
 
 const slugSchema = z.string().min(1);
 
-// The versions are for the people who work on the artifact in its Thread.
 async function requireVisibleArtifact(
   app: Pick<AppContext, "sql">,
   viewerId: string,
@@ -56,12 +50,10 @@ async function requireVisibleArtifact(
     readVisibleArtifactPreview(app.sql, slug, viewerId),
     readArtifact(app.sql, slug),
   ]);
-  // A viewer who cannot read its Thread gets the same 404 as a missing one.
   if (!preview || !artifact) throwApiError(404, "Artifact not found.");
   return { artifact, preview };
 }
 
-// Publishing a draft acts in the Thread, as a message there would.
 async function canPublishIn(
   app: Pick<AppContext, "sql">,
   viewer: User,
@@ -81,7 +73,6 @@ function draftPublishOutput(
   return { ...publish, updatedAt: publish.updatedAt.toISOString() };
 }
 
-/** Read the saved versions of an artifact. */
 export const listArtifactVersionsOperation = defineOperation({
   name: "listArtifactVersions",
   description: "Read the saved versions of an artifact, newest first.",
@@ -109,6 +100,9 @@ export const listArtifactVersionsOperation = defineOperation({
     return {
       canPublish,
       canUnpublish: artifact.ownerUserId === viewer.id,
+      draftBuildUrl: preview.draftBuildTree
+        ? artifactVersionUrl(config.domain, slug, preview.draftBuildTree)
+        : null,
       draftSavedAt: draftSavedAt?.toISOString() ?? null,
       publish: publish ? draftPublishOutput(publish) : null,
       versions: versions.map((version) => ({
@@ -116,8 +110,6 @@ export const listArtifactVersionsOperation = defineOperation({
         createdAt: version.createdAt.toISOString(),
         message: version.message,
         published: version.published,
-        // The published version serves from the published host, where the
-        // CDN keeps its files. Version hosts are never cached.
         url: version.published
           ? artifactUrl(config.domain, slug)
           : artifactVersionUrl(config.domain, slug, version.commitSha),
@@ -127,7 +119,6 @@ export const listArtifactVersionsOperation = defineOperation({
   api: { method: "GET", path: "/api/artifacts/:slug/versions" },
 });
 
-/** Make a saved version of an artifact the published one. */
 export const publishArtifactVersionOperation = defineOperation({
   name: "publishArtifactVersion",
   description: "Make a saved version of an artifact the published one.",
@@ -158,10 +149,6 @@ export const publishArtifactVersionOperation = defineOperation({
   },
 });
 
-/**
- * Publish an artifact's unpublished draft as the viewer, in a job of its
- * own. A publish already in progress stays the one that runs.
- */
 export const publishArtifactDraftOperation = defineOperation({
   name: "publishArtifactDraft",
   description:
@@ -208,7 +195,6 @@ export const publishArtifactDraftOperation = defineOperation({
   api: { method: "POST", path: "/api/artifacts/:slug/publish" },
 });
 
-/** Stop serving an artifact. Only its owner can. */
 export const unpublishArtifactOperation = defineOperation({
   name: "unpublishArtifact",
   description: "Stop serving an artifact. Only its owner can.",
@@ -230,7 +216,6 @@ export const unpublishArtifactOperation = defineOperation({
   api: { method: "POST", path: "/api/artifacts/:slug/unpublish" },
 });
 
-/** Every artifact version operation. */
 export const artifactVersionOperations: readonly SignedInOperation[] = [
   listArtifactVersionsOperation,
   publishArtifactDraftOperation,

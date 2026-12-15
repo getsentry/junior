@@ -32,8 +32,6 @@ async function runOrThrow(
   throw new Error(`${label} failed: ${detail}`);
 }
 
-// Ubuntu's own `gh` trails the CLI's releases by years, so install it from
-// the GitHub CLI apt repository. https://github.com/cli/cli/blob/trunk/docs/install_linux.md
 const GH_APT_KEYRING = "/etc/apt/keyrings/githubcli-archive-keyring.gpg";
 const ADD_GH_APT_REPOSITORY = [
   "set -eu",
@@ -91,9 +89,7 @@ function filePath(url: string, sha256: string): string {
     if (candidate) {
       basename = candidate;
     }
-  } catch {
-    // Manifest parsing validates URL shape; retain a safe fallback for callers.
-  }
+  } catch {}
 
   const sanitized = basename.replace(/[^a-zA-Z0-9._-]/g, "_");
   return `/tmp/junior-runtime-${sha256.slice(0, 12)}-${sanitized}`;
@@ -148,7 +144,6 @@ async function installUrl(
   );
 }
 
-/** Install declared system and npm dependencies into a snapshot sandbox. */
 export async function dependencies(
   sandbox: SandboxSession,
   values: PluginRuntimeDependency[],
@@ -178,7 +173,6 @@ export async function dependencies(
         "app.sandbox.snapshot.install.system_count": system.length,
       },
       async () => {
-        // Vercel images ship without apt package lists.
         await aptGet(sandbox, ["update"], "apt-get update", signal, timeoutMs);
         for (const dependency of system) {
           signal?.throwIfAborted();
@@ -232,7 +226,6 @@ export async function dependencies(
   }
 }
 
-/** Run declared postinstall commands after dependency binaries are available. */
 export async function postinstall(
   sandbox: SandboxSession,
   commands: PluginRuntimePostinstallCommand[],

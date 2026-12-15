@@ -28,10 +28,6 @@ type LinkedIdentity = { provider: string; handle: string };
 type UserLookupProfile =
   | SlackUserProfile
   | Pick<SlackUserProfile, "id" | "name">;
-/**
- * One person, as their Slack profile. `has_user` is true when Junior knows
- * them as a User, so their linked accounts are verified.
- */
 type UserLookupMatch = UserLookupProfile & {
   provider: "slack";
   has_user: boolean;
@@ -46,7 +42,6 @@ type UserLookupSearchMeta = {
   truncated: boolean;
 };
 
-/** Merged candidates of one person search, for any surface that shows them. */
 export type UserLookupResult = {
   provider?: string;
   query: string;
@@ -58,7 +53,6 @@ export type UserLookupResult = {
   accounts?: UnlinkedAccount[];
 } & Partial<UserLookupSearchMeta>;
 
-/** A provider account that matched, which no known person has linked. */
 type UnlinkedAccount = {
   provider: string;
   has_user: false;
@@ -68,7 +62,6 @@ type UnlinkedAccount = {
   url?: string | undefined;
 };
 
-/** The people that one identity provider matched, as Slack profiles. */
 type ProviderMatches = {
   provider: string;
   users: UserLookupProfile[];
@@ -77,7 +70,6 @@ type ProviderMatches = {
 
 const MAX_LOOKUP_USERS = 10;
 
-/** Return true when Slack says the user ID belongs to nobody. */
 export function isSlackUserNotFound(error: unknown): boolean {
   return (
     error instanceof SlackActionError &&
@@ -137,12 +129,6 @@ async function storedSlackUserByEmail(
   return identities[0] ? slackProfileFromIdentity(identities[0]) : undefined;
 }
 
-/**
- * Read the handles of other provider accounts that each Slack user linked to
- * Junior, so a reply or a GitHub write can mention them on that provider.
- * Only account-linking flows write these identities, so the handles are
- * provider-verified. A Slack profile field is not.
- */
 async function linkedIdentitiesBySlackUser(
   app: Pick<AppContext, "config" | "sql">,
   teamId: SlackTeamId,
@@ -187,7 +173,6 @@ async function linkedIdentitiesBySlackUser(
   return linked;
 }
 
-/** Return the Slack user IDs in a workspace that belong to a Junior User. */
 async function slackUserIdsWithUser(
   app: Pick<AppContext, "config" | "sql">,
   teamId: SlackTeamId,
@@ -210,13 +195,10 @@ async function slackUserIdsWithUser(
   return new Set(rows.map((row) => row.slackUserId));
 }
 
-/** Return true when a query is an email address. */
 export function looksLikeEmail(query: string): boolean {
-  // Require local@domain so bare @handles stay name searches.
   return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(query);
 }
 
-/** Read a Slack user ID from a bare ID or a `<@U…>` mention. */
 function slackUserIdFromQuery(query: string) {
   return (
     parseSlackUserId(query) ??
@@ -261,10 +243,6 @@ async function findSlackUsers(
   };
 }
 
-/**
- * Find people by the identities that account-linking flows stored for other
- * providers, matching a subject ID, a handle, or a verified email.
- */
 async function findStoredUsers(
   app: Pick<AppContext, "config" | "sql">,
   teamId: SlackTeamId,
@@ -315,11 +293,6 @@ async function findStoredUsers(
   }));
 }
 
-/**
- * Ask provider plugins for accounts that match, then link each account to
- * the Slack user of the person who connected it. Return accounts that no
- * known person connected on their own.
- */
 async function findPluginUsers(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   teamId: SlackTeamId,
@@ -392,11 +365,6 @@ async function findPluginUsers(
   };
 }
 
-/**
- * Merge each provider's matches into one candidate per person, with the
- * providers that matched and the person's linked accounts. Exact matches
- * come before Slack name hits, so the cap never drops them.
- */
 async function lookupResult(
   app: Pick<AppContext, "config" | "sql">,
   args: {
@@ -412,8 +380,6 @@ async function lookupResult(
   const exactUserIds = new Set<string>();
   for (const { provider, search, users } of args.matches) {
     for (const user of users) {
-      // Only the Slack name search is fuzzy. An ID, handle, or email match
-      // must not lose its place to name hits.
       if (!search) exactUserIds.add(user.id);
       const existing = byUserId.get(user.id);
       if (existing) {
@@ -462,7 +428,6 @@ async function lookupResult(
   };
 }
 
-/** Run the search of one provider, or of every enabled provider. */
 async function findMatches(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   teamId: SlackTeamId,
@@ -483,7 +448,6 @@ async function findMatches(
   const [slack, stored, plugin] = await Promise.all([
     !provider && providers.includes("slack")
       ? findSlackUsers(app, teamId, query).catch((error: unknown) => {
-          // An ID that is not a Slack user can still match another provider.
           if (isSlackUserNotFound(error)) {
             return { provider: "slack", users: [] };
           }
@@ -499,11 +463,6 @@ async function findMatches(
   };
 }
 
-/**
- * Find people by an ID, handle, email, mention, or name: in one identity
- * provider, or in Slack, stored accounts, and plugin searches at once. The
- * `userLookup` tool and later API and MCP surfaces share this result.
- */
 export async function lookupUsers(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   input: {
@@ -524,12 +483,6 @@ export async function lookupUsers(
   });
 }
 
-/**
- * Return the linked `provider` handle of the one person that `query` names,
- * so a plugin tool can turn an email, mention, or name into a verified
- * account. A found handle is cached, so a repeat lookup needs no Slack call
- * and still works while Slack fails.
- */
 export async function findLinkedHandle(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   input: {

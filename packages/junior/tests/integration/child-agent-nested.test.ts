@@ -15,7 +15,6 @@ const testApp = useAppContext();
 
 const actor = slackSpawnInput.actor;
 
-/** Spawn a child agent of `parentThreadId` as `startAgent` does. */
 async function spawn(
   harness: Harness,
   idempotencyKey: string,
@@ -31,7 +30,6 @@ async function spawn(
   });
 }
 
-/** Run the child's queued task to its end with no final text. */
 async function finishTask(harness: Harness, threadId: string) {
   harness.onRun((run) => finishRun(testApp(), run));
   await harness.drain(threadId);
@@ -55,9 +53,7 @@ describe("nested child agents", () => {
   it("sends each nested child's reply up to its parent as the Actor that started the tree", async () => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
     const harness = await createHarness(testApp());
-    // The child that replies runs the result of its own child first.
     const replyAfterResult = async (threadId: string, text: string) => {
-      // The result waits out its batch window.
       vi.setSystemTime(Date.now() + 60_000);
       harness.onRun(
         async (run) => await finishRun(testApp(), run, { finalText: text }),
@@ -70,9 +66,6 @@ describe("nested child agents", () => {
       const child = await spawn(harness, "nested-child");
       const helper = await spawn(harness, "nested-helper", child);
       const grandHelper = await spawn(harness, "nested-grand-helper", helper);
-      // Each child's own child agent still works. These Turns end with no
-      // reply, and the child's update still reaches its parent as a
-      // message.
       for (const threadId of [child, helper]) {
         await finishTask(harness, threadId);
       }
@@ -84,8 +77,6 @@ describe("nested child agents", () => {
       );
       await harness.drain(grandHelper);
 
-      // The result runs on the helper as the Actor that started the tree,
-      // with the root Location.
       const helperRun = await replyAfterResult(helper, "Helper fact: 42.");
       expect(helperRun).toMatchObject({
         actor,
@@ -98,8 +89,6 @@ describe("nested child agents", () => {
       });
       expect(helperRun.instruction.text).toContain("Grand helper fact: 42.");
 
-      // Each child reports from the Turn that read the result of its own
-      // child.
       const childRun = await replyAfterResult(child, "Final answer: 42.");
       expect(childRun).toMatchObject({ actor, conversationId: child });
       expect(childRun.instruction.text).toContain("Helper fact: 42.");
@@ -147,8 +136,6 @@ describe("nested child agents", () => {
       const child = await spawn(harness, "talking-child");
       const helper = await spawn(harness, "talking-helper", child);
 
-      // A reply while the helper runs is a message: the parent can tell
-      // that the child still works.
       await sendReply(child, slackParentThreadId, "Started a helper.");
       expect(await lastText(slackParentThreadId)).toMatch(
         /^<agent-message [^>]*source="child_agent"/,
@@ -159,15 +146,11 @@ describe("nested child agents", () => {
         turnId: `turn_${child}`,
       });
 
-      // A helper reply that waits in the child's mailbox starts another
-      // child Turn, so the child still works.
       await finishTask(harness, helper);
       await sendReply(helper, child, "CEDAR-9");
       await sendReply(child, slackParentThreadId, "Still waiting.");
       expect(await lastText(slackParentThreadId)).toMatch(/^<agent-message /);
 
-      // With no open work left, the reply is the child's result. The
-      // helper's result runs on the child first.
       const done = await spawn(harness, "done-child");
       const doneHelper = await spawn(harness, "done-helper", done);
       await finishTask(harness, doneHelper);
@@ -203,8 +186,6 @@ describe("nested child agents", () => {
     try {
       const child = await spawn(harness, "quiet-child");
       const helper = await spawn(harness, "quiet-helper", child);
-      // The child replies while its helper works, so the parent reads a
-      // message, not the child's result.
       await endWith(child, { finalText: "Partial findings." });
       await endWith(helper, { finalText: "Helper found nothing." });
       await expect(texts(child)).resolves.toEqual([
@@ -213,7 +194,6 @@ describe("nested child agents", () => {
         ),
       ]);
 
-      // The helper's result waits out its batch window.
       vi.setSystemTime(Date.now() + 60_000);
       await endWith(child, { finalText: "The findings stand." });
       await expect(texts(slackParentThreadId)).resolves.toEqual([

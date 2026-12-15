@@ -24,7 +24,6 @@ import { useAppContext } from "../fixtures/app-context";
 
 const testApp = useAppContext();
 
-// The `s3` service in compose.yaml and in CI runs versitygw on this port.
 const S3_ENDPOINT = "http://localhost:7072";
 const S3_ACCESS_KEY_ID = "junior";
 const S3_SECRET_ACCESS_KEY = "junior-secret";
@@ -72,9 +71,6 @@ function s3Storage(secretAccessKey = S3_SECRET_ACCESS_KEY) {
   );
 }
 
-// The S3 server checks a presigned URL's `X-Amz-Date` and `X-Amz-Expires`
-// against the real time. The test clock starts at the real minute, so it can
-// run almost a minute behind and sign a URL that expires before it is sent.
 function signAtRealTime(): void {
   const clock = installTestClock();
   clock.set(clock.realNow());
@@ -100,8 +96,6 @@ describe("S3 attachment storage", () => {
     await sendBucketRequest("DELETE");
   });
 
-  // Higher-level tests use memory storage. Keep it in step with a real
-  // S3-compatible server for the behavior those tests depend on.
   it.each([
     ["memory", () => createAttachmentStorage({ provider: "memory" })],
     ["s3", () => s3Storage()],
@@ -112,7 +106,6 @@ describe("S3 attachment storage", () => {
       const key = `contract/${Date.now()}/file.bin`;
       const body = Buffer.from([0, 1, 2, 255]);
 
-      // Two chunks: the body streams to storage, it is not one buffer.
       await storage.put({
         body: chunkedBody([body.subarray(0, 2), body.subarray(2)]),
         bytes: body.byteLength,
@@ -198,7 +191,6 @@ describe("S3 attachment storage", () => {
     tamperedUrl.searchParams.set("X-Amz-Expires", "3600");
     expect((await read(tamperedUrl.toString())).status).toBe(403);
 
-    // Sign two minutes in the past, so the URL expired a minute ago.
     vi.useFakeTimers({ now: Date.now() - 120_000, toFake: ["Date"] });
     const expiredUrl = await storage.createDownloadUrl!({
       expiresAtMs: Date.now() + 60_000,
@@ -219,7 +211,6 @@ describe("S3 attachment storage", () => {
       db,
       file: {
         data: Buffer.from("hello image"),
-        // Storage keys hold the filename. Symbols must round-trip through S3.
         filename: "chart (final) #1+ü.png",
         mimeType: "image/png",
       },
@@ -287,9 +278,6 @@ describe("S3 attachment storage", () => {
     const body = await storage.get(record!.storageKey!);
     expect(await new Response(body).text()).toBe("deploy failed");
 
-    // A body shorter or longer than its declared size fails the write, and
-    // no row is kept. S3 refuses the short body like a dropped upload, so
-    // the store tries it again with a fresh body. A long body fails once.
     await expect(
       storeAttachment({
         conversationId: threadId,
@@ -322,7 +310,6 @@ describe("S3 attachment storage", () => {
       async put(input) {
         puts += 1;
         if (puts === 1) {
-          // Read part of the body, then fail like a dropped connection.
           await input.body.getReader().read();
           throw new Error("S3 put failed with status 503");
         }
@@ -397,7 +384,6 @@ describe("S3 attachment storage", () => {
       db,
     });
 
-    // After the retention period, GC deletes the one object and both rows.
     await expect(
       collectAttachmentGarbage({
         db,

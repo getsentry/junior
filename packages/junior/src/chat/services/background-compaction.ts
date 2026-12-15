@@ -1,16 +1,3 @@
-/**
- * Background compaction: prepare a summary before the history is full.
- *
- * After each model request at or above the mark, also in the middle of a
- * Turn, the Turn appends `compaction_requested` and sends a job. The job
- * asks the agent model for a summary of the history up to the marked event
- * and appends `compaction_prepared`. Turns keep the full history until a later
- * change swaps the summary in. Blocking compaction stays the fallback.
- *
- * The summary request repeats the system prompt and tools of the last agent
- * request, so the provider can read its cached prompt prefix. The job runs in
- * another request, so the Turn stores them in the State adapter.
- */
 import type { AppContext } from "@/app/context-types";
 import {
   Agent,
@@ -56,23 +43,10 @@ import {
   type BackgroundCompactionQueue,
 } from "./background-compaction-queue";
 
-/**
- * Failed attempts for one History version before background tries stop.
- */
 const MAX_FAILED_ATTEMPTS = 2;
-/**
- * A request without a prepared result after this long counts as a failed
- * attempt, so a later Turn can request again. This covers a lost job.
- */
 const REQUEST_TIMEOUT_MS = 10 * 60 * 1000;
-/** The queue drops a message after this long, so the snapshot can go too. */
 export const SNAPSHOT_TTL_MS = QUEUE_SIGNATURE_MAX_AGE_MS;
 
-/**
- * The prefix of the Turn's last model request, which the job repeats. The
- * system prompt is the base one, before saved system messages are folded
- * in: the job folds them again from the projection.
- */
 export interface BackgroundRequestPrefix {
   systemPrompt: string;
   thinkingLevel: ThinkingLevel;
@@ -82,10 +56,8 @@ export interface BackgroundRequestPrefix {
   >;
 }
 
-/** What the job needs from the Turn to repeat its request prefix. */
 interface RequestSnapshot extends BackgroundRequestPrefix {
   conversationPrivacy: ThreadPrivacy;
-  /** Provider-reported input of the last model request. */
   inputSize: number;
   modelId: string;
 }
@@ -94,7 +66,6 @@ function snapshotKey(message: BackgroundCompactionMessage): string {
   return `${backgroundCompactionId(message)}:snapshot`;
 }
 
-/** Provider-reported input of the last model request, cache included. */
 export function lastRequestInputSize(
   messages: AgentMessage[],
 ): number | undefined {
@@ -108,20 +79,16 @@ export function lastRequestInputSize(
   return undefined;
 }
 
-/** The prefix of the agent's last model request. */
 export function agentRequestPrefix(agent: Agent): BackgroundRequestPrefix {
   const { messages, thinkingLevel, tools } = agent.state;
-  // Not `agent.state.systemPrompt`: it also folds in saved system messages.
   const leading = getInitialSystemMessage(messages);
   return {
     systemPrompt: leading ? getSystemMessageText(leading) : "",
     thinkingLevel,
-    // The provider request reads only these fields of a tool.
     tools: tools.map((tool) => ({
       name: tool.name,
       label: tool.label,
       description: tool.description,
-      // pi-ai types tool parameters with a generic that defaults to `any`.
       // oxlint-disable-next-line typescript/no-unsafe-assignment
       parameters: tool.parameters,
       ...(tool.constrainedSampling === undefined
@@ -131,11 +98,6 @@ export function agentRequestPrefix(agent: Agent): BackgroundRequestPrefix {
   };
 }
 
-/**
- * Return whether a Turn may request a background summary for this History
- * version. It may not while a request is pending, while a ready summary
- * waits for the compaction threshold, or after the attempt limit.
- */
 function mayRequest(
   events: ThreadEvent[],
   historyVersion: number,
@@ -171,11 +133,6 @@ function mayRequest(
   return failed < MAX_FAILED_ATTEMPTS;
 }
 
-/**
- * Find the newest background compaction fact of the current History version.
- * Facts of earlier versions belong to history that a replacement already
- * removed.
- */
 export async function loadLatestBackgroundCompaction(
   app: Pick<AppContext, "stores">,
   threadId: string,
@@ -194,11 +151,6 @@ export async function loadLatestBackgroundCompaction(
     : undefined;
 }
 
-/**
- * Return whether the newest fact is a pending request or a ready summary.
- * Then `mayRequest` is false too, so a Turn can skip the other reads.
- * Only one request is pending at a time, so the newest fact decides it.
- */
 function waitsForUse(event: ThreadEvent, nowMs: number): boolean {
   if (event.data.type === "compaction_requested") {
     return nowMs - event.createdAtMs < REQUEST_TIMEOUT_MS;
@@ -208,16 +160,6 @@ function waitsForUse(event: ThreadEvent, nowMs: number): boolean {
   );
 }
 
-/**
- * Request a background summary when the model request that just ended was at
- * or above the mark.
- *
- * The agent runs it after each model request, so a long Turn gets a summary
- * before the compaction threshold. Without a queue or below the mark, it does
- * nothing. A failure here leaves blocking compaction as the fallback, so it
- * is logged and does not fail the Turn. When the send fails after the request
- * is written, the request times out and counts as a failed attempt.
- */
 export async function requestBackgroundCompaction(
   app: Pick<AppContext, "state" | "stores" | "gatewayProviderCopies">,
   args: {
@@ -226,12 +168,7 @@ export async function requestBackgroundCompaction(
     modelId: string;
     contextWindowTokens: number;
     queue: BackgroundCompactionQueue | undefined;
-    /** The agent history, whose last reply reports the request's input. */
     history: AgentMessage[];
-    /**
-     * Read only when a request is written. Undefined writes no snapshot, so
-     * the job records a failed attempt, as when a snapshot expires.
-     */
     prefix: () => BackgroundRequestPrefix | undefined;
   },
 ): Promise<void> {
@@ -271,10 +208,6 @@ async function requestAboveMark(
 ): Promise<void> {
   const nowMs = Date.now();
   const eventStore = app.stores.events;
-  // Each later model request of a large Turn checks again. Read only the
-  // newest fact while a request waits, and only background compaction facts
-  // to count failed attempts. Without a fact of this History version, no
-  // attempt exists yet.
   const latest = await loadLatestBackgroundCompaction(app, args.conversationId);
   if (latest) {
     if (waitsForUse(latest.event, nowMs)) {
@@ -288,9 +221,6 @@ async function requestAboveMark(
       return;
     }
   }
-  // Load the full history only to write a request: the mark comes from its
-  // projection. Check again on it, because another Turn or a replacement
-  // can write between the reads.
   const events = await eventStore.loadCurrentHistory(args.conversationId);
   const historyVersion = events[0]?.historyVersion;
   if (
@@ -300,9 +230,6 @@ async function requestAboveMark(
     return;
   }
   const projection = projectThreadEvents(events);
-  // Messages of a replacement carry the seqs of their source events, which
-  // are older than the replacement event. The job reads events up to the
-  // mark, so the mark must not fall before the replacement.
   const markSeq = Math.max(
     projection.seqs.at(-1) ?? -1,
     projection.replacementSeq ?? -1,
@@ -320,13 +247,10 @@ async function requestAboveMark(
   if (prefix) {
     const snapshot: RequestSnapshot = {
       ...prefix,
-      // Unknown privacy is private, as in the Turn.
       conversationPrivacy: args.conversationPrivacy ?? "private",
       inputSize: args.inputSize,
       modelId: args.modelId,
     };
-    // Write the snapshot first: the job can run as soon as the request
-    // exists.
     await app.state.set(
       snapshotKey(message),
       JSON.parse(JSON.stringify(snapshot)),
@@ -349,14 +273,12 @@ async function requestAboveMark(
     ],
     { activity: "preserve" },
   );
-  // Another Turn wrote the same request and sent its job.
   if (appended.length === 0) {
     return;
   }
   await args.queue.send(message);
 }
 
-/** A fixed label for a failed summary. Never raw exception text. */
 function failureLabel(error: unknown, signal: AbortSignal): string {
   if (signal.aborted) {
     return "timeout";
@@ -371,21 +293,8 @@ function failureLabel(error: unknown, signal: AbortSignal): string {
   return providerError ? `provider_${providerError.kind}` : "summary_error";
 }
 
-/**
- * `app.compaction.outcome` of a job. `stale`: the History was replaced before
- * the job ran. `duplicate`: the request already has a result. Both write
- * nothing. A `failed` job sets `error.type` to its failure label.
- */
 type JobOutcome = "ready" | "failed" | "stale" | "duplicate";
 
-/**
- * Run one background compaction job.
- *
- * It writes `compaction_prepared` once for the request, with a summary or a
- * fixed failure label. It writes nothing when the request is no longer in
- * the current History version, because no Turn could use the summary.
- * `streamFn` replaces the model stream, for tests.
- */
 export async function processBackgroundCompaction(
   app: Pick<
     AppContext,
@@ -435,7 +344,6 @@ async function prepareSummary(
     (event) =>
       isThisRequest(event) && event.data.type === "compaction_requested",
   );
-  // The history was replaced since the request.
   if (request?.data.type !== "compaction_requested") {
     await state.delete(snapshotKey(message));
     return "stale";
@@ -450,10 +358,6 @@ async function prepareSummary(
     return "duplicate";
   }
 
-  // Write the result once. The history can be replaced while the summary
-  // call runs, so check the History version again first. A replacement
-  // between this check and the append is still possible; readers match
-  // `historyVersion`, so that event is never used.
   const writePrepared = async (
     result:
       | { outcome: "ready"; summary: string; costUsd?: number }
@@ -527,8 +431,6 @@ async function prepareSummary(
             throw new Error("Background compaction does not run tools");
           },
         }));
-        // The live agent sets only these request options. Keep them equal,
-        // or the request prefix differs and the provider cache misses.
         const agent = new Agent({
           getApiKey: () => getGatewayApiKey(app.config.aiGateway.apiKey),
           sessionId: message.conversationId,

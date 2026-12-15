@@ -13,14 +13,9 @@ const exactStringSchema = z
 
 export const agentNameSchema = exactStringSchema.max(64);
 
-/**
- * Kind of a child agent, stored as its Thread kind. A `thread` is a
- * child that people can message; a Task is one that only its parent messages.
- */
 export const CHILD_AGENT_KINDS = ["thread", "task"] as const;
 export type ChildAgentKind = (typeof CHILD_AGENT_KINDS)[number];
 
-/** `messageAgent` target for the parent of a child agent. */
 export const PARENT_AGENT_TARGET = "parent";
 
 export const agentBindingSchema = z
@@ -31,7 +26,6 @@ export const agentBindingSchema = z
   })
   .strict();
 
-/** Input of one `startAgent` call that starts a child agent. */
 export const spawnChildAgentInputSchema = z
   .object({
     actor: actorSchema,
@@ -50,32 +44,24 @@ export const spawnChildAgentInputSchema = z
   .strict();
 
 export type AgentBinding = z.output<typeof agentBindingSchema>;
-/** The child agent that sent one reply or message to its parent. */
 export type ChildAgentSender = {
   agentName?: string;
   childConversationId: string;
   parentConversationId: string;
-  /** The parent is a root, so its Turn can end with `noReply`. */
   parentIsRoot?: true;
   title?: string;
 };
 export type SpawnChildAgentInput = z.input<typeof spawnChildAgentInputSchema>;
 
-/** Current state of one child agent, read from its Turns and mailbox. */
 export type ChildAgent = {
   agentName?: string;
-  /** Set while the child Thread is archived. */
   archivedAtMs?: number;
   childConversationId: string;
   kind: ChildAgentKind;
-  /** How the newest Turn that finished without a stop ended. */
   lastResult?: (typeof CHILD_AGENT_RESULTS)[number];
-  /** It has open work that will answer its parent. */
   running: boolean;
   status: StoredThreadStatus;
-  /** Short title of the latest task that the parent gave the child. */
   title?: string;
   updatedAtMs: number;
-  /** While `working`: when its oldest queued or running Turn started. */
   workingSinceMs?: number;
 };

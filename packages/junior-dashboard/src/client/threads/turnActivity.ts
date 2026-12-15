@@ -1,11 +1,5 @@
 type TurnReport = { turnActive: boolean };
 
-/**
- * Whether a Turn of the Thread is queued or running. Live views poll,
- * show thinking or a running spinner, and offer Stop on it, not on `status`:
- * an open action item reads `needs_input` while a Turn runs. The detail is fresher than a feed
- * row, so it wins when both are loaded.
- */
 export function threadTurnIsActive(
   detail: TurnReport | null | undefined,
   conversation?: TurnReport | null,

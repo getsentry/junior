@@ -51,8 +51,6 @@ describe("Slack Message Delivery", () => {
       }),
     );
 
-    // Progress updates are optional for a task this short. The contract is
-    // a grounded answer in one reply, without visible narration.
     expect(completedToolCalls("systemTime", conversation)).not.toHaveLength(0);
     expect(conversation.replies).toHaveLength(1);
   });
@@ -60,13 +58,10 @@ describe("Slack Message Delivery", () => {
   test("when asked to show an image, attach it without process chatter", async ({
     run,
   }) => {
-    // The default 1x1 stub looks blank, so the agent may not send it.
     mockGeneratedImage(redPandaPng());
     const conversation = await run(
       slackMention("show me an image of a red panda"),
     );
-    // Junior can send the image with no text. The judge reads text only, so
-    // it has nothing to score then.
     if (conversation.replies.length > 0) {
       await expect(conversation).toSatisfyJudge(
         RubricJudge,
@@ -91,7 +86,6 @@ describe("Slack Message Delivery", () => {
       ],
     });
     expect(conversation.files).toHaveLength(1);
-    // The image is a separate Slack upload; limit acknowledgements, not files.
     expect(conversation.replies.length).toBeLessThanOrEqual(1);
   });
 
@@ -103,7 +97,6 @@ describe("Slack Message Delivery", () => {
       slackMention("Pick a random four-digit number and tell me only that."),
     );
 
-    // Junior stores no reply for the turn. The person sees a failure notice.
     expect(conversation.turns.map((turn) => turn.status)).toEqual(["failed"]);
     expect(conversation.turns[0]!.replies).toEqual([]);
     expect(conversation.replies.map((reply) => reply.text)).toEqual([

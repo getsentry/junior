@@ -8,10 +8,12 @@ export type JuniorDestinationVisibility =
   | "public"
   | "unknown";
 
-// TODO(dcramer): Rename this legacy destination table and its provider fields
-// to Location terms after the SQL migration and deployed reader cutover.
-// Threads share a row only when they have the same audience. Access
-// between Threads depends on this (policies/conversation-access.md).
+/*
+ * TODO(dcramer): Rename this legacy destination table and its provider fields
+ * to Location terms after the SQL migration and deployed reader cutover.
+ * Threads share a row only when they have the same audience. Access between
+ * Threads depends on this (policies/thread-access.md).
+ */
 export const juniorDestinations = pgTable(
   "junior_destinations",
   {

@@ -1,8 +1,3 @@
-// What a core Turn's end leaves to do for the sign-ins it asked for and
-// that were never completed, such as after its wait expired, a stop, or a
-// newer Turn's wait of the same person. Main posts nothing for these ends
-// (`chat/task-execution/turn-cancel.ts`, `supersede-turns.ts`,
-// `abandonReplacedPendingAuth`), so this posts nothing either.
 import {
   deleteWebAuthorization,
   getWebAuthorization,
@@ -14,12 +9,6 @@ import type { TurnEndedMessage } from "@/core/turn/ended";
 import { findTurn } from "@/core/turn/state";
 import type { HostEngineContext } from "./engine-context";
 
-/**
- * After a core Turn ended with a sign-in request still open: closes the web
- * sign-in prompt of each person who asked, unless the prompt now holds
- * another Turn's link, and moves a cancelled Turn's Thread off
- * `needs_input` when no sign-in wait is left.
- */
 export async function endOpenSignIns(
   ctx: Pick<HostEngineContext, "executor" | "state">,
   { conversationId, turnId }: TurnEndedMessage,
@@ -32,8 +21,6 @@ export async function endOpenSignIns(
     closeWebPrompt(ctx, { actorId, conversationId, turnId }),
   );
   if (turn.state === "cancelled") {
-    // A cancelled Turn's end sets no status. Without it, a wait that ended
-    // with no sign-in would show `needs_input` until the next event.
     await setThreadStatus(ctx.executor.db(), [conversationId], {
       status: "idle",
       replaces: "needs_input",
@@ -42,7 +29,6 @@ export async function endOpenSignIns(
   }
 }
 
-// The people with a request of this Turn that no completion came after.
 async function openRequestUsers(
   { executor, state }: Pick<HostEngineContext, "executor" | "state">,
   threadId: string,
@@ -72,10 +58,6 @@ async function openRequestUsers(
   return users;
 }
 
-// The prompt is one per person and holds their newest link. A newer Turn of
-// theirs may have replaced it before it parks, also before a redelivered end
-// of this Turn, so the prompt closes only while it holds this Turn's link.
-// The newer Turn's own end closes its prompt.
 async function closeWebPrompt(
   ctx: Pick<HostEngineContext, "state">,
   args: {

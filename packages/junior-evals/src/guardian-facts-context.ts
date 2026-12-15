@@ -1,7 +1,3 @@
-/**
- * What a plugin's `guardian` reads in the Guardian evals, as production
- * gives it, from the facts that a case states.
- */
 import type {
   CodeChange,
   GuardianContext,
@@ -9,7 +5,6 @@ import type {
 } from "@sentry/junior-plugin-api";
 import type { GuardianDesignFacts } from "./guardian-design-harness";
 
-/** A plugin cache in memory, for the reads of one request. */
 function memoryCache(): GuardianContext["cache"] {
   const entries = new Map<string, unknown>();
   return {
@@ -36,12 +31,6 @@ function memoryCache(): GuardianContext["cache"] {
   };
 }
 
-/**
- * What a plugin's `guardian` reads, as production gives it. GitHub answers a
- * repository read with the case's visibility. Every other provider read
- * fails, as when a provider does not answer. The code-change records hold
- * the case's own pull requests.
- */
 export function designGuardianContext(
   facts: GuardianDesignFacts | undefined,
 ): GuardianFactsContext {
@@ -111,7 +100,6 @@ export function designGuardianContext(
   };
 }
 
-/** GitHub's answer to a review-thread lookup, from the case's threads. */
 async function reviewThreadResponse(
   request: Request,
   threads: Record<string, string> | undefined,

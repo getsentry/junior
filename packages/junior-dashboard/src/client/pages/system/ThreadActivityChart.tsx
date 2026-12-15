@@ -22,7 +22,6 @@ const chartConfig = {
   conversations: { color: "var(--color-cyan-400)", label: "Threads" },
 };
 
-/** Plot root conversations with recorded activity each day or hour. */
 export function ThreadActivityChart(props: {
   bucketUnit?: TimeRangeBucketUnit;
   days: ThreadMetricDay[];

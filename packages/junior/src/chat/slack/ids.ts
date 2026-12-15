@@ -1,9 +1,6 @@
 import * as z from "zod";
 import { parseSlackMessageTs } from "@/chat/slack/timestamp";
 
-// Slack-owned runtime boundaries parse raw strings into branded IDs here.
-// Exact ID parsers reject Junior reference strings; reference parsing stays
-// explicit for persisted `slack:<channel>` and `slack:<channel>:<ts>` values.
 export const slackChannelIdSchema = z
   .string()
   .regex(/^[CDG][A-Z0-9]+$/)
@@ -47,7 +44,6 @@ function slackChannelReferenceCandidate(value: string): string {
   return "";
 }
 
-/** Parse an exact Slack channel/conversation ID from untrusted input. */
 export function parseSlackChannelId(
   value: unknown,
 ): SlackChannelId | undefined {
@@ -56,13 +52,6 @@ export function parseSlackChannelId(
   return parsed.success ? parsed.data : undefined;
 }
 
-/**
- * Parse a channel id from common tool/model reference forms.
- *
- * Accepts exact ids (`C123`), Slack mentions (`<#C123>` / `<#C123|name>`),
- * and Junior slack references (`slack:C123`, `slack:C123:ts`). Plain channel
- * names are not ids and are rejected here.
- */
 export function parseSlackChannelReferenceId(
   value: unknown,
 ): SlackChannelId | undefined {
@@ -75,21 +64,18 @@ export function parseSlackChannelReferenceId(
   return parseSlackChannelId(slackChannelReferenceCandidate(trimmed));
 }
 
-/** Parse a Slack workspace/team ID from untrusted metadata. */
 export function parseSlackTeamId(value: unknown): SlackTeamId | undefined {
   if (typeof value !== "string") return undefined;
   const parsed = slackTeamIdSchema.safeParse(value.trim());
   return parsed.success ? parsed.data : undefined;
 }
 
-/** Parse a Slack user ID from untrusted metadata. */
 export function parseSlackUserId(value: unknown): SlackUserId | undefined {
   if (typeof value !== "string") return undefined;
   const parsed = slackUserIdSchema.safeParse(value.trim());
   return parsed.success ? parsed.data : undefined;
 }
 
-/** Return true when a value is exactly a Slack workspace/team id. */
 export function isSlackTeamId(value: string): value is SlackTeamId {
   return value === value.trim() && slackTeamIdSchema.safeParse(value).success;
 }

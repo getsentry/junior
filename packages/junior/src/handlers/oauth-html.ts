@@ -1,10 +1,5 @@
 import { escapeHtml } from "@/api/html";
 
-/**
- * Build pre-escaped callback HTML with the shared response security policy,
- * branded with `botName`. A `returnUrl` replaces the footer text with a link
- * back, since an installed web app has no tab to close.
- */
 export function htmlCallbackResponse(
   title: string,
   message: string,

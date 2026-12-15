@@ -8,11 +8,6 @@ import {
   AlertDialogTitle,
 } from "../components/ui/alert-dialog";
 
-/**
- * Confirm a child archive. It applies to everyone, and the dashboard always
- * archives the child's own children with it. It names no count, because some
- * children can already be archived.
- */
 export function ArchiveChildDialog(props: {
   hasChildren: boolean;
   onClose(): void;

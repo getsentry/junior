@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 
 import { tableMarkdown } from "../src/client/display-text/tableMarkdown";
 
-// Mirror the position Markdown parsers give a table that starts at `table`.
 function tableIn(source: string, table: string) {
   const start = source.indexOf(table);
   const lineStart = source.lastIndexOf("\n", start) + 1;

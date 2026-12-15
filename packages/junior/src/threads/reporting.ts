@@ -29,7 +29,6 @@ export type ReportingThreadRow = {
   usage: (typeof juniorThreads.$inferSelect)["usage"];
 };
 
-/** Return the dashboard label for a conversation surface. */
 export function surfaceLabel(surface: ThreadSurface): string {
   if (surface === "scheduler") return "Scheduler";
   if (surface === "api") return "API";
@@ -37,7 +36,6 @@ export function surfaceLabel(surface: ThreadSurface): string {
   return "Thread";
 }
 
-/** Return the dashboard-safe Slack location label for a conversation. */
 export function slackLocationLabel(args: {
   channel?: string | undefined;
   channelName?: string | undefined;
@@ -70,7 +68,6 @@ function actorFromRow(row: ReportingThreadRow): StoredSlackActor | undefined {
   return Object.keys(actor).length ? actor : undefined;
 }
 
-/** Project one SQL conversation row into a privacy-safe API summary. */
 export function summaryFromRow(
   row: ReportingThreadRow,
   options: {

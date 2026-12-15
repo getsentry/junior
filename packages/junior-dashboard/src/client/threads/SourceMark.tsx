@@ -7,7 +7,6 @@ const SOURCE_MARKS = {
   slack: { label: "Slack", Mark: SlackMark },
 } satisfies Record<SourceProvider, unknown>;
 
-/** Render the provider mark next to transcript message metadata. */
 export function SourceMark(props: { provider: SourceProvider }) {
   const { label, Mark } = SOURCE_MARKS[props.provider];
   return (
