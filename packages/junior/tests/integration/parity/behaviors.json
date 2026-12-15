@@ -15683,7 +15683,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/agent/sandbox.test.ts",
-        "line": 175,
+        "line": 178,
         "name": "handles jr-rpc commands without touching the provider sandbox",
         "path": "main-only"
       }
