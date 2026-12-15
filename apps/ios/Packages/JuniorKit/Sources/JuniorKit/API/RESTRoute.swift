@@ -33,6 +33,8 @@ struct RESTRoute: Sendable {
     "countInboxItems": RESTRoute("GET", "/api/inbox-items/count"),
     "getInboxItem": RESTRoute("GET", "/api/inbox-items/:id", resultKey: "item"),
     "searchAutomations": RESTRoute("GET", "/api/automations"),
+    "getAutomation": RESTRoute("GET", "/api/automations/:id"),
+    "listAutomationExecutions": RESTRoute("GET", "/api/automations/:id/executions"),
   ]
 
   /// The request of one call. Path arguments fill the path. A GET sends the
