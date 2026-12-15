@@ -86,7 +86,7 @@ describe("conversation list API links", () => {
         "http://localhost/api/threads?include=links",
       );
       expect(response.status).toBe(200);
-      const conversations = new Map(
+      const threads = new Map(
         threadFeedSchema
           .parse(await response.json())
           .threads.map((item) => [item.threadId, item]),
@@ -94,13 +94,13 @@ describe("conversation list API links", () => {
 
       // Newest message first, in text order within a message. Only a link
       // to this Conversation on this dashboard drops out.
-      expect(conversations.get(publicId)?.links).toEqual([
+      expect(threads.get(publicId)?.links).toEqual([
         "https://example.com/b",
         `https://other.example.com/conversations/${encodeURIComponent(publicId)}`,
         "https://example.com/a",
       ]);
-      expect(conversations.get(privateId)).toBeDefined();
-      expect(conversations.get(privateId)?.links).toBeUndefined();
+      expect(threads.get(privateId)).toBeDefined();
+      expect(threads.get(privateId)?.links).toBeUndefined();
 
       // A transcript purge deletes where the messages use links, and marks
       // the links for attachment garbage collection.

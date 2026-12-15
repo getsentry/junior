@@ -496,10 +496,10 @@ describe("loadAttachment tool", () => {
   it("loads an attachment of its parent Conversation", async () => {
     const storage = createMemoryAttachmentStorage();
     const db = testApp().sql;
-    const parentConversationId = "slack:D-load-attachment:parent";
-    const childConversationId = "slack:D-load-attachment:parent:child";
+    const parentThreadId = "slack:D-load-attachment:parent";
+    const childThreadId = "slack:D-load-attachment:parent:child";
     await testApp().stores.conversations.recordActivity({
-      conversationId: parentConversationId,
+      conversationId: parentThreadId,
       destination: { channelId: "DLOAD", platform: "slack", teamId: "TLOAD" },
       nowMs: 1,
       source: "slack",
@@ -507,13 +507,13 @@ describe("loadAttachment tool", () => {
       visibility: "private",
     });
     await testApp().stores.conversations.createChild({
-      childConversationId,
+      childConversationId: childThreadId,
       kind: "thread",
       nowMs: 2,
-      parentConversationId,
+      parentConversationId: parentThreadId,
     });
     const stored = await storeAttachment({
-      conversationId: parentConversationId,
+      conversationId: parentThreadId,
       db,
       file: {
         data: Buffer.from("parent clip"),
@@ -523,7 +523,7 @@ describe("loadAttachment tool", () => {
       storage,
     });
     const tool = createLoadAttachmentTool({
-      conversationId: childConversationId,
+      conversationId: childThreadId,
       db,
       storage,
       workspace: localWorkspace(root),
@@ -543,9 +543,9 @@ describe("loadAttachment tool", () => {
     const db = testApp().sql;
     await recordThread();
     // Private, in another tree and at another Destination.
-    const otherConversationId = "slack:D-load-attachment:other";
+    const otherThreadId = "slack:D-load-attachment:other";
     await testApp().stores.conversations.recordActivity({
-      conversationId: otherConversationId,
+      conversationId: otherThreadId,
       destination: { channelId: "DOTHER", platform: "slack", teamId: "TLOAD" },
       nowMs: 1,
       source: "slack",
@@ -553,7 +553,7 @@ describe("loadAttachment tool", () => {
       visibility: "private",
     });
     const elsewhere = await recordLargeSlackFile({
-      conversationId: otherConversationId,
+      conversationId: otherThreadId,
       db,
       fileId: "F0ELSEWHERE",
       storage,

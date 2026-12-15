@@ -191,15 +191,15 @@ async function readMcpAuthorizationAttempt(
       },
     );
   }
-  const conversationId = mcpThreadId(authSession);
-  if (!conversationId) {
+  const threadId = mcpThreadId(authSession);
+  if (!threadId) {
     return "expired";
   }
 
-  const currentState = await getPersistedThreadState(app, conversationId);
-  const conversation = coerceThreadState(currentState);
+  const currentState = await getPersistedThreadState(app, threadId);
+  const thread = coerceThreadState(currentState);
   const pendingAuth = getThreadPendingAuth({
-    conversation,
+    conversation: thread,
     kind: "mcp",
     provider,
     actorId: authSession.userId,
@@ -248,17 +248,17 @@ async function runCurrentMcpCredentialMutation<T>(
   mutation: () => Promise<T>,
   engineCtx: HostEngineContext | undefined,
 ): Promise<T> {
-  const conversationId = mcpThreadId(authSession);
-  if (!conversationId) {
+  const threadId = mcpThreadId(authSession);
+  if (!threadId) {
     throw new McpOAuthAttemptExpiredError();
   }
 
   const stateAdapter = app.state;
   await stateAdapter.connect();
-  const lock = await acquireActiveLock(stateAdapter, conversationId);
+  const lock = await acquireActiveLock(stateAdapter, threadId);
   if (!lock) {
     throw new Error(
-      `Could not acquire MCP OAuth callback lock for ${conversationId}`,
+      `Could not acquire MCP OAuth callback lock for ${threadId}`,
     );
   }
   try {

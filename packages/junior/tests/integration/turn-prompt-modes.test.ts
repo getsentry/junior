@@ -30,11 +30,11 @@ const AUTOMATION_RUN = {
 } as const;
 
 /** A parent message from `parentThreadId`. */
-const parentMessage = (parentConversationId: string) =>
+const parentMessage = (parentThreadId: string) =>
   ({
     source: {
       kind: "parent_message",
-      parentConversationId,
+      parentConversationId: parentThreadId,
     } satisfies Source,
     actor: { platform: "system", name: "parent" },
   }) as const;

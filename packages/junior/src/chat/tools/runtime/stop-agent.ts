@@ -44,6 +44,7 @@ export const stopAgentToolDefinition = zodToolDefinition({
 export function createStopAgentTool(
   app: Pick<
     AppContext,
+    | "attachmentStorage"
     | "catalog"
     | "config"
     | "conversationTitles"

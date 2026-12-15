@@ -44,9 +44,9 @@ function createRuntime(
 }
 
 /** Turn options; an unowned Slack thread's Conversation id is its thread id. */
-function opts(thread: TestSlackThread, conversationId = thread.id) {
+function opts(thread: TestSlackThread, threadId = thread.id) {
   return {
-    conversationId,
+    conversationId: threadId,
     destination: createTestDestination(thread),
   };
 }
@@ -276,8 +276,8 @@ describe("Slack behavior: subscribed messages", () => {
       id: "slack:C0BEHAVIOR:1700002002.500",
     });
     // An Automation run owns this thread; its Conversation id differs.
-    const conversationId = "agent-dispatch:stop-thread-owner";
-    const turn = opts(thread, conversationId);
+    const threadId = "agent-dispatch:stop-thread-owner";
+    const turn = opts(thread, threadId);
 
     await slackRuntime.handleNewMention(
       thread,
@@ -299,7 +299,7 @@ describe("Slack behavior: subscribed messages", () => {
     }
     const expiresAtMs = Date.now() + 60_000;
     await createWatch(testApp(), {
-      conversationId,
+      conversationId: threadId,
       events: ["pull_request.checks.failed"],
       expiresAtMs,
       intent: "Watch CI for this thread.",
@@ -309,7 +309,7 @@ describe("Slack behavior: subscribed messages", () => {
       resourceType: "pull_request",
     });
     await createWatch(testApp(), {
-      conversationId,
+      conversationId: threadId,
       events: ["issue.closed"],
       expiresAtMs,
       intent: "Watch the issue for this thread.",
@@ -334,7 +334,9 @@ describe("Slack behavior: subscribed messages", () => {
     expect(classifierCalled).toBe(false);
     expect(replyCalls).toHaveLength(1);
     expect(thread.subscribed).toBe(false);
-    expect(await listWatches(testApp(), { conversationId })).toEqual([]);
+    expect(await listWatches(testApp(), { conversationId: threadId })).toEqual(
+      [],
+    );
     expect(toPostedText(thread.posts[1])).toContain(
       "I'll stay out of this thread unless someone @mentions me again.",
     );

@@ -64,9 +64,9 @@ const withObjectCards = z.object({
 
 // Each assistant Message in the history of each of its runs.
 async function runReplyMessages(fixture: Fixture, automationId: string) {
-  const conversations = await fixture.automationRunConversations(automationId);
+  const threads = await fixture.automationRunConversations(automationId);
   const events = (
-    await Promise.all(conversations.map((id) => fixture.events(id)))
+    await Promise.all(threads.map((id) => fixture.events(id)))
   ).flat();
   return events.flatMap((event) =>
     event.type === "message" && event.payload["role"] === "assistant"

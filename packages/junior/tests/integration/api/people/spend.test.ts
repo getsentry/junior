@@ -212,7 +212,7 @@ describe("personal spend API", () => {
 
     try {
       await seedPeople(testApp(), fixture);
-      const webConversationId = createThreadId({
+      const webThreadId = createThreadId({
         actorEmail: "alice@example.com",
         idempotencyKey: "web-spend",
       });
@@ -224,7 +224,7 @@ describe("personal spend API", () => {
       } satisfies WebActor;
       await recordWebThreadActivity(testApp(), {
         actor: webAlice,
-        conversationId: webConversationId,
+        conversationId: webThreadId,
         conversationStore: store,
         nowMs: Date.parse("2026-06-14T09:00:00.000Z"),
       });
@@ -234,7 +234,7 @@ describe("personal spend API", () => {
           fixture.sql,
           webAlice,
         ),
-        conversationId: webConversationId,
+        conversationId: webThreadId,
         costUsd: 0.05,
         atMs: Date.parse("2026-06-14T09:00:00.000Z"),
       });

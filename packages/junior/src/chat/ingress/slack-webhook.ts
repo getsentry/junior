@@ -191,6 +191,7 @@ function shouldPersistBeforeAck(body: SlackEventEnvelope): boolean {
 async function routeParsedMessage(
   app: Pick<
     AppContext,
+    | "attachmentStorage"
     | "catalog"
     | "config"
     | "conversationTitles"

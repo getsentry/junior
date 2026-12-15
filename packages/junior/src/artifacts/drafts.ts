@@ -21,7 +21,7 @@ import { artifactToolConfig } from "./tool-support";
  */
 export async function saveArtifactDrafts(
   app: Pick<AppContext, "config" | "sql">,
-  conversationId: string,
+  threadId: string,
   sandbox: Pick<AgentSandbox, "runActorCommand" | "sandboxRef" | "workspace">,
 ): Promise<void> {
   const sandboxId = sandbox.sandboxRef()?.id;
@@ -35,7 +35,7 @@ export async function saveArtifactDrafts(
     .from(juniorArtifactPreviews)
     .where(
       and(
-        eq(juniorArtifactPreviews.conversationId, conversationId),
+        eq(juniorArtifactPreviews.conversationId, threadId),
         eq(juniorArtifactPreviews.sandboxId, sandboxId),
       ),
     );

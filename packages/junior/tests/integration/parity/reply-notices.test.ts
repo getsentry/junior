@@ -30,11 +30,11 @@ describe.each(ENGINES)("Reply notices on %s", { timeout: 60_000 }, (engine) => {
     it("gives the starter one reply notice that holds the latest reply", async () => {
       const fixture = await createEngineFixture({ engine });
       fixture.model.reply("The deploy started.", "The deploy finished.");
-      const conversationId = await fixture.webMessage({
+      const threadId = await fixture.webMessage({
         text: "check the deploy",
       });
       await fixture.drain();
-      await fixture.webMessage({ text: "and now?", conversationId });
+      await fixture.webMessage({ text: "and now?", conversationId: threadId });
       await fixture.drain();
 
       expect(await inbox(fixture)).toEqual([
@@ -43,7 +43,7 @@ describe.each(ENGINES)("Reply notices on %s", { timeout: 60_000 }, (engine) => {
           body: "The deploy finished.",
           kind: "notice",
           status: "open",
-          subject: { id: conversationId, kind: "reply" },
+          subject: { id: threadId, kind: "reply" },
         }),
       ]);
     });
@@ -53,9 +53,12 @@ describe.each(ENGINES)("Reply notices on %s", { timeout: 60_000 }, (engine) => {
       fixture.model.reply("Deploy is green.", "The canary is green.");
       await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
       await fixture.drain();
-      const conversationId = fixture.conversationId(THREAD_TS);
-      await fixture.webJoin(conversationId);
-      await fixture.webMessage({ text: "and the canary?", conversationId });
+      const threadId = fixture.conversationId(THREAD_TS);
+      await fixture.webJoin(threadId);
+      await fixture.webMessage({
+        text: "and the canary?",
+        conversationId: threadId,
+      });
       await fixture.drain();
 
       expect(await inbox(fixture)).toEqual([]);

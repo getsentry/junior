@@ -119,6 +119,7 @@ export interface PausedTurnRunOptions {
 async function persistCompletedReplyState(
   app: Pick<
     AppContext,
+    | "attachmentStorage"
     | "catalog"
     | "config"
     | "conversationTitles"
@@ -186,6 +187,7 @@ async function failTurnBestEffort(
 async function persistFailedReplyState(
   app: Pick<
     AppContext,
+    | "attachmentStorage"
     | "catalog"
     | "config"
     | "conversationTitles"
@@ -227,6 +229,7 @@ async function persistFailedReplyState(
 async function persistStoppedTurnState(
   app: Pick<
     AppContext,
+    | "attachmentStorage"
     | "catalog"
     | "config"
     | "conversationTitles"
@@ -271,6 +274,7 @@ async function persistStoppedTurnState(
 async function failPausedTurnStart(
   app: Pick<
     AppContext,
+    | "attachmentStorage"
     | "catalog"
     | "config"
     | "conversationTitles"
@@ -703,6 +707,7 @@ async function runPausedTurnInContext(
 async function failStrandedTurnWithFallback(
   app: Pick<
     AppContext,
+    | "attachmentStorage"
     | "catalog"
     | "config"
     | "conversationTitles"

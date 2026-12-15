@@ -73,8 +73,8 @@ const ASK_SUBJECT_PREFIX = "askUserQuestion:";
  * not promise unique call ids, so the id also names the Conversation that
  * asked. A retry of the call in that Conversation finds the same question.
  */
-export function askQuestionId(conversationId: string, toolCallId: string) {
-  return `${ASK_SUBJECT_PREFIX}${conversationId}:${toolCallId}`;
+export function askQuestionId(threadId: string, toolCallId: string) {
+  return `${ASK_SUBJECT_PREFIX}${threadId}:${toolCallId}`;
 }
 
 /**
@@ -84,9 +84,9 @@ export function askQuestionId(conversationId: string, toolCallId: string) {
  */
 export function askToolCallId(
   questionId: string,
-  conversationId: string,
+  threadId: string,
 ): string | undefined {
-  const prefix = askQuestionId(conversationId, "");
+  const prefix = askQuestionId(threadId, "");
   return questionId.startsWith(prefix) && questionId.length > prefix.length
     ? questionId.slice(prefix.length)
     : undefined;

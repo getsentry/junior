@@ -609,10 +609,10 @@ it("reads each delivered card once with the access of the person who started the
     });
     // Alice starts the Conversation. She sees the repository on GitHub.
     await linkGitHubMember(appContext);
-    const conversationId = "slack:CALICE:1712345.0038";
+    const threadId = "slack:CALICE:1712345.0038";
     await appContext.stores.conversations.recordActivity({
       actor: { platform: "slack", slackUserId: "UALICE", teamId: "T123" },
-      conversationId,
+      conversationId: threadId,
       destination: { channelId: "CALICE", platform: "slack", teamId: "T123" },
       nowMs: Date.now(),
       source: "slack",
@@ -626,12 +626,12 @@ it("reads each delivered card once with the access of the person who started the
       url: `${GITHUB_REPO}/pull/38`,
     };
     await createPluginAnnotations({
-      conversationId,
+      conversationId: threadId,
       plugin: "github",
       db: appContext.sql.db(),
     }).upsert(saved);
     // The Turn that opened the pull request selected its card.
-    await appContext.stores.events.append(conversationId, [
+    await appContext.stores.events.append(threadId, [
       {
         createdAtMs: Date.now(),
         data: {
@@ -656,13 +656,13 @@ it("reads each delivered card once with the access of the person who started the
     // GitHub is down, so the card posts the title, GitHub's label, and the
     // link that Junior saved.
     await expect(
-      loadPendingMessageCards(appContext, conversationId),
+      loadPendingMessageCards(appContext, threadId),
     ).resolves.toEqual([
       { ...saved, label: "getsentry/junior#38", plugin: "github" },
     ]);
     githubUp = true;
     await expect(
-      loadPendingMessageCards(appContext, conversationId),
+      loadPendingMessageCards(appContext, threadId),
     ).resolves.toEqual([
       expect.objectContaining({
         key: saved.key,
@@ -685,19 +685,19 @@ it("reads each delivered card once with the access of the person who started the
     await expect(
       setThreadSpace(
         appContext,
-        conversationId,
+        threadId,
         { rootConversationId: lead.conversationId, spaceId: space.id },
         null,
       ),
     ).resolves.toBeUndefined();
     await expect(
-      loadPendingMessageCards(appContext, conversationId),
+      loadPendingMessageCards(appContext, threadId),
     ).resolves.toEqual([
       expect.objectContaining({ status: "merged", title: "Retry uploads" }),
     ]);
     // Delivery stores nothing: the Annotation keeps what the tool saved.
     await expect(
-      listThreadAnnotations(appContext.sql.db(), conversationId),
+      listThreadAnnotations(appContext.sql.db(), threadId),
     ).resolves.toMatchObject([{ title: saved.title }]);
   } finally {
     vi.unstubAllEnvs();

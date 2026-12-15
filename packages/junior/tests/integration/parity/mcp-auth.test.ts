@@ -170,11 +170,11 @@ describe.each(ENGINES)("MCP sign-in on %s", { timeout: 60_000 }, (engine) => {
       expect(fixture.model.agentPrompts()).toHaveLength(1);
       expect(fixture.slackPosts(THREAD_TS)).not.toContain(DONE);
       // The heartbeat indexes the parked Turn's events.
-      const conversationId = fixture.conversationId(THREAD_TS);
-      expect(await fixture.unindexedEvents(conversationId)).not.toEqual([]);
+      const threadId = fixture.conversationId(THREAD_TS);
+      expect(await fixture.unindexedEvents(threadId)).not.toEqual([]);
       await fixture.heartbeat();
       await fixture.drain();
-      expect(await fixture.unindexedEvents(conversationId)).toEqual([]);
+      expect(await fixture.unindexedEvents(threadId)).toEqual([]);
 
       await approveLatest();
 

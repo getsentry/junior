@@ -21,7 +21,7 @@ export const MINUTE = 60_000;
 export const threadId = "local:test:cache-warming-segments";
 // Only this Conversation has plugin work, so the other cases keep `none`.
 export const workThreadId = "local:test:cache-warming-segments-work";
-export const childConversationId = `${workThreadId}:child`;
+export const childThreadId = `${workThreadId}:child`;
 export const openWorkThreadId = "local:test:cache-warming-segments-open";
 // Only these Conversations have a timer or a child agent.
 export const timerThreadId = "local:test:cache-warming-segments-timer";

@@ -77,7 +77,7 @@ describe("locations API", () => {
 
       const now = new Date(nowMs);
       const aggregateNow = new Date(nowMs - 1_000);
-      const aggregateConversations = Array.from({ length: 5_000 }, (_, index) =>
+      const aggregateThreads = Array.from({ length: 5_000 }, (_, index) =>
         buildJuniorSqlThread({
           conversationId: `slack:C1:aggregate:${index}`,
           destinationId: destination?.id,
@@ -89,15 +89,11 @@ describe("locations API", () => {
           usage: { totalTokens: 3 },
         }),
       );
-      for (
-        let index = 0;
-        index < aggregateConversations.length;
-        index += 1_000
-      ) {
+      for (let index = 0; index < aggregateThreads.length; index += 1_000) {
         await fixture.sql
           .db()
           .insert(juniorThreads)
-          .values(aggregateConversations.slice(index, index + 1_000));
+          .values(aggregateThreads.slice(index, index + 1_000));
       }
       await fixture.sql
         .db()

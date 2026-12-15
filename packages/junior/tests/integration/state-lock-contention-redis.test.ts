@@ -40,14 +40,14 @@ afterAll(() => {
 
 describe("Redis lock contention", () => {
   it("creates Watches and a timer in parallel in one Conversation", async () => {
-    const conversationId = `conversation-${randomUUID()}`;
+    const threadId = `conversation-${randomUUID()}`;
     const expiresAtMs = Date.now() + 60 * 60 * 1000;
 
     // One agent step can call watchEvents and watchTimer at the same time.
     await Promise.all([
       ...Array.from({ length: 6 }, (_, index) =>
         createWatch(testApp(), {
-          conversationId,
+          conversationId: threadId,
           events: ["pull_request.merged"],
           expiresAtMs,
           identifier: `getsentry/junior#${index}`,
@@ -59,14 +59,14 @@ describe("Redis lock contention", () => {
       ),
       createTimerWatch(testApp(), {
         afterMs: 60_000,
-        conversationId,
+        conversationId: threadId,
         intent: "Check back.",
         toolCallId: "tool-timer",
       }),
     ]);
 
     await expect(
-      listWatches(testApp(), { conversationId }),
+      listWatches(testApp(), { conversationId: threadId }),
     ).resolves.toHaveLength(7);
   });
 

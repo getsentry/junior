@@ -139,8 +139,8 @@ function emptyStatusDay(date: string): AutomationExecutionStatusDay {
  * dispatch can end before it creates its Conversation, and the run's
  * `conversation_id` is a foreign key.
  */
-export function existingThreadId(conversationId: string): SQL {
-  return sql`(select ${juniorThreads.conversationId} from ${juniorThreads} where ${juniorThreads.conversationId} = ${conversationId})`;
+export function existingThreadId(threadId: string): SQL {
+  return sql`(select ${juniorThreads.conversationId} from ${juniorThreads} where ${juniorThreads.conversationId} = ${threadId})`;
 }
 
 /**
@@ -442,14 +442,14 @@ export async function readAutomationExecutionByThreadId(
  */
 export async function readAutomationTitlesByThreadId(
   app: Pick<AppContext, "sql">,
-  conversations: ReadonlyArray<{
+  threads: ReadonlyArray<{
     conversationId: string;
     title?: string | null | undefined;
   }>,
 ): Promise<Map<string, string>> {
   const titles = new Map<string, string>();
-  const untitledIds = conversations.flatMap((conversation) =>
-    conversation.title ? [] : [conversation.conversationId],
+  const untitledIds = threads.flatMap((thread) =>
+    thread.title ? [] : [thread.conversationId],
   );
   if (untitledIds.length === 0) return titles;
   const rows = await app.sql

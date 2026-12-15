@@ -119,16 +119,16 @@ export function renderInboxItemMessage(
 
 async function openThreadIds(
   app: Pick<AppContext, "sql">,
-  conversationIds: readonly string[],
+  threadIds: readonly string[],
 ): Promise<string[]> {
-  if (conversationIds.length === 0) return [];
+  if (threadIds.length === 0) return [];
   const rows = await app.sql
     .db()
     .select({ conversationId: juniorThreads.conversationId })
     .from(juniorThreads)
     .where(
       and(
-        inArray(juniorThreads.conversationId, [...conversationIds]),
+        inArray(juniorThreads.conversationId, [...threadIds]),
         isNull(juniorThreads.transcriptPurgedAt),
       ),
     );
@@ -332,7 +332,7 @@ export async function sendInboxItemMessages(
     queue: ThreadWorkQueue;
   },
 ): Promise<void> {
-  const conversationIds = (
+  const threadIds = (
     await openThreadIds(app, args.item.conversationIds)
   ).filter((id) => id !== args.exceptConversationId);
   const text = renderInboxItemMessage(app, args.item, args.change);
@@ -350,9 +350,14 @@ export async function sendInboxItemMessages(
       : undefined;
   const limit = pLimit(FAN_OUT_CONCURRENCY);
   const results = await Promise.allSettled(
-    conversationIds.map((conversationId) =>
+    threadIds.map((threadId) =>
       limit(() =>
-        sendOne(app, { ...args, authorIdentityId, conversationId, text }),
+        sendOne(app, {
+          ...args,
+          authorIdentityId,
+          conversationId: threadId,
+          text,
+        }),
       ),
     ),
   );
@@ -364,7 +369,7 @@ export async function sendInboxItemMessages(
       logWarn("inbox_item.message.failed", {
         "app.inbox_item.id": args.item.id,
         "app.inbox_item.change": args.change.kind,
-        "gen_ai.conversation.id": conversationIds[index],
+        "gen_ai.conversation.id": threadIds[index],
       });
     }
   }

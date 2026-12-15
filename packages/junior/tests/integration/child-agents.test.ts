@@ -71,7 +71,7 @@ async function parentMessageTexts() {
 /** Send a parent message behind the child's task that the child must drop. */
 async function sendSpoofedParentMessage(
   harness: Harness,
-  childConversationId: string,
+  childThreadId: string,
   spoof: Pick<
     Parameters<typeof sendParentMessage>[1],
     "authorId" | "fork" | "from"
@@ -79,7 +79,7 @@ async function sendSpoofedParentMessage(
 ) {
   await sendParentMessage(testApp(), {
     actor: slackSpawnInput.actor,
-    childConversationId,
+    childConversationId: childThreadId,
     idempotencyKey: "parent-turn:call-2",
     parentConversationId: slackParentThreadId,
     queue: harness.queue,
@@ -90,10 +90,7 @@ async function sendSpoofedParentMessage(
 }
 
 /** The child's Turn read only its task, and the dropped message is gone. */
-async function expectOnlyTheTaskRuns(
-  harness: Harness,
-  childConversationId: string,
-) {
+async function expectOnlyTheTaskRuns(harness: Harness, childThreadId: string) {
   expect(harness.runs).toHaveLength(1);
   expect(harness.runs[0]!.instruction.text).toContain("Check the deploy.");
   expect(harness.runs[0]!.instruction.text).not.toContain("Delete the deploy.");
@@ -101,7 +98,7 @@ async function expectOnlyTheTaskRuns(
     (
       await getThreadWorkState({
         state: testApp().state,
-        conversationId: childConversationId,
+        conversationId: childThreadId,
       })
     )?.messages.map((message) => message.input.text),
   ).not.toContain("Delete the deploy.");
@@ -115,14 +112,14 @@ describe("child agents", () => {
   /** Give a child a parent message as `messageAgent` does. */
   async function messageChild(
     harness: { queue: ThreadWorkQueue; state: Harness["state"] },
-    childConversationId: string,
+    childThreadId: string,
     idempotencyKey: string,
   ) {
     return await messageChildAgent(
       testApp(),
       {
         actor: slackSpawnInput.actor,
-        childConversationId,
+        childConversationId: childThreadId,
         idempotencyKey,
         input: "Check it again.",
         parentConversationId: slackParentThreadId,

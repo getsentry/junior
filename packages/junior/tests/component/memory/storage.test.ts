@@ -501,17 +501,16 @@ function apiContext(
     visibility?: "public" | "private";
   } = {},
 ) {
-  const conversationId =
-    overrides.conversationId ?? "local:web:memory-dashboard";
+  const threadId = overrides.conversationId ?? "local:web:memory-dashboard";
   const email = overrides.email ?? "memory@example.com";
   return {
-    conversationId,
+    conversationId: threadId,
     actor: {
       platform: "web" as const,
       userId: overrides.userId ?? `dashboard:${email}`,
       email,
     },
-    source: createWebSource(conversationId, overrides.visibility ?? "public"),
+    source: createWebSource(threadId, overrides.visibility ?? "public"),
     userId: `user:${email}`,
   };
 }
@@ -519,14 +518,14 @@ function apiContext(
 function localContext(
   overrides: { conversationId?: string; userId?: string } = {},
 ) {
-  const conversationId = overrides.conversationId ?? "local:junior:memory-test";
+  const threadId = overrides.conversationId ?? "local:junior:memory-test";
   return {
-    conversationId,
+    conversationId: threadId,
     actor: {
       platform: "local" as const,
       userId: overrides.userId ?? "local-user",
     },
-    source: createLocalSource(conversationId),
+    source: createLocalSource(threadId),
     userId: `user:local:${overrides.userId ?? "local-user"}`,
   };
 }
@@ -2589,13 +2588,13 @@ describe("memory plugin storage", () => {
         requestContext,
       );
       expect(unknownRouteResponse.status).toBe(404);
-      const conversationResponse = await api.fetch(
+      const threadResponse = await api.fetch(
         new Request("http://localhost/conversations/conversation-1/memories"),
         requestContext,
       );
-      expect(conversationResponse.status).toBe(200);
+      expect(threadResponse.status).toBe(200);
       expect(
-        threadMemoryListResponseSchema.parse(await conversationResponse.json()),
+        threadMemoryListResponseSchema.parse(await threadResponse.json()),
       ).toEqual({
         // The viewer cannot read private rows in the store, so a recall drops
         // them even though a capture snapshot has one, and a recall with only
@@ -2635,23 +2634,23 @@ describe("memory plugin storage", () => {
         ]),
       });
       // A read again with the token of an unchanged list comes back empty.
-      const conversationReadAgain = await api.fetch(
+      const threadReadAgain = await api.fetch(
         new Request("http://localhost/conversations/conversation-1/memories", {
           headers: {
-            [CONTENT_VERSION_HEADER]: conversationResponse.headers.get(
+            [CONTENT_VERSION_HEADER]: threadResponse.headers.get(
               CONTENT_VERSION_HEADER,
             )!,
           },
         }),
         requestContext,
       );
-      expect(conversationReadAgain.status).toBe(304);
-      expect(await conversationReadAgain.text()).toBe("");
-      const missingConversationResponse = await api.fetch(
+      expect(threadReadAgain.status).toBe(304);
+      expect(await threadReadAgain.text()).toBe("");
+      const missingThreadResponse = await api.fetch(
         new Request("http://localhost/conversations/missing/memories"),
         requestContext,
       );
-      expect(missingConversationResponse.status).toBe(404);
+      expect(missingThreadResponse.status).toBe(404);
       const invalidMethodResponse = await api.fetch(
         new Request("http://localhost/memories", { method: "POST" }),
         requestContext,
@@ -4289,7 +4288,7 @@ INSERT INTO junior_memory_memories (
         idempotencyKey: "memory-test:recall-personal",
       });
       nowMs += 1;
-      const conversation = await store.createConversationMemory({
+      const thread = await store.createConversationMemory({
         content: "Release notes live in Notion.",
         kind: "knowledge",
         idempotencyKey: "memory-test:recall-conversation",
@@ -4353,10 +4352,10 @@ INSERT INTO junior_memory_memories (
               scope: "conversation",
             },
             {
-              id: conversation.memory.id,
-              content: conversation.memory.content,
-              kind: conversation.memory.kind,
-              observedAtMs: conversation.memory.observedAtMs,
+              id: thread.memory.id,
+              content: thread.memory.content,
+              kind: thread.memory.kind,
+              observedAtMs: thread.memory.observedAtMs,
               scope: "conversation",
             },
           ],
@@ -4364,15 +4363,15 @@ INSERT INTO junior_memory_memories (
       });
       const text = contribution.renderPrompt();
       expect(text).toContain(`Observed 2026-06-19: ${personal.memory.content}`);
-      expect(text).toContain(conversation.memory.content);
+      expect(text).toContain(thread.memory.content);
       expect(text).not.toContain(personal.memory.id);
-      expect(text).not.toContain(conversation.memory.id);
+      expect(text).not.toContain(thread.memory.id);
       expect(text).not.toContain("obsolete wording");
       expect(text).not.toContain("private wording");
       expect(emitted).toEqual([
         expect.objectContaining({
           data: {
-            memories: [personal.memory.id, conversation.memory.id],
+            memories: [personal.memory.id, thread.memory.id],
           },
           definition: expect.objectContaining({
             eventName: "memories_recalled",
@@ -4460,7 +4459,7 @@ INSERT INTO junior_memory_memories (
 
     try {
       const context = slackContext();
-      const conversation = await createMemoryStore(memoryDb(fixture), context, {
+      const thread = await createMemoryStore(memoryDb(fixture), context, {
         now: () => TEST_NOW_MS,
       }).createConversationMemory({
         content: "Release notes live in Notion.",
@@ -4496,10 +4495,10 @@ INSERT INTO junior_memory_memories (
         content: {
           memories: [
             {
-              id: conversation.memory.id,
-              content: conversation.memory.content,
-              kind: conversation.memory.kind,
-              observedAtMs: conversation.memory.observedAtMs,
+              id: thread.memory.id,
+              content: thread.memory.content,
+              kind: thread.memory.kind,
+              observedAtMs: thread.memory.observedAtMs,
               scope: "conversation",
             },
           ],
@@ -4987,37 +4986,35 @@ INSERT INTO junior_memory_memories (
         idempotencyKey: "memory-test:local-personal",
       });
       nowMs = TEST_NOW_MS + 1;
-      const conversation = await store.createConversationMemory({
+      const thread = await store.createConversationMemory({
         content: "Memory plugin validation is tracked in this local session.",
         kind: "knowledge",
         idempotencyKey: "memory-test:local-conversation",
       });
 
       await expect(store.listMemories({})).resolves.toEqual([
-        expect.objectContaining({ id: conversation.memory.id }),
+        expect.objectContaining({ id: thread.memory.id }),
         expect.objectContaining({ id: personal.memory.id }),
       ]);
       await expect(
         store.searchMemories({ query: "validation" }),
-      ).resolves.toEqual([
-        expect.objectContaining({ id: conversation.memory.id }),
-      ]);
+      ).resolves.toEqual([expect.objectContaining({ id: thread.memory.id })]);
 
-      const otherConversationStore = createMemoryStore(
+      const otherThreadStore = createMemoryStore(
         memoryDb(fixture),
         localContext({ conversationId: "local:junior:other-memory-test" }),
         { now: () => nowMs },
       );
-      await expect(otherConversationStore.listMemories({})).resolves.toEqual([
-        expect.objectContaining({ id: conversation.memory.id }),
+      await expect(otherThreadStore.listMemories({})).resolves.toEqual([
+        expect.objectContaining({ id: thread.memory.id }),
         expect.objectContaining({ id: personal.memory.id }),
       ]);
       await expect(
-        otherConversationStore.archiveMemory({ id: conversation.memory.id }),
-      ).resolves.toMatchObject({ id: conversation.memory.id });
+        otherThreadStore.archiveMemory({ id: thread.memory.id }),
+      ).resolves.toMatchObject({ id: thread.memory.id });
 
       nowMs = TEST_NOW_MS + 2;
-      const archived = await otherConversationStore.archiveMemory({
+      const archived = await otherThreadStore.archiveMemory({
         id: personal.memory.id,
       });
       expect(archived).toMatchObject({

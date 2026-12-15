@@ -57,10 +57,10 @@ describe("Automations API", () => {
   test("lists owned and public automations and denies private deletes", async () => {
     const fixture = createConfiguredJuniorSqlFixture(testApp());
     const app = testApp();
-    const conversationStore = createSqlStore(fixture.sql, app.state);
+    const threadStore = createSqlStore(fixture.sql, app.state);
     try {
       await migrateSchema(fixture.sql);
-      await conversationStore.recordActivity({
+      await threadStore.recordActivity({
         conversationId: "slack:C123:tasks-api",
         actor: {
           email: "viewer@example.com",
@@ -77,7 +77,7 @@ describe("Automations API", () => {
         title: "Automations API fixture",
         visibility: "public",
       });
-      await conversationStore.recordActivity({
+      await threadStore.recordActivity({
         conversationId: "slack:C456:tasks-api",
         actor: {
           email: "aisha@example.com",
@@ -284,13 +284,13 @@ describe("Automations API", () => {
         },
       });
 
-      for (const conversationId of [
+      for (const threadId of [
         "agent-dispatch:sched-run-1",
         "agent-dispatch:sched-run-2",
         "agent-dispatch:event-run-1",
       ]) {
-        await conversationStore.recordActivity({
-          conversationId,
+        await threadStore.recordActivity({
+          conversationId: threadId,
           actor: {
             email: "viewer@example.com",
             platform: "slack",
@@ -307,7 +307,7 @@ describe("Automations API", () => {
         });
       }
       // Public runs from another workspace must stay out of the viewer Runs list.
-      await conversationStore.recordActivity({
+      await threadStore.recordActivity({
         conversationId: "agent-dispatch:foreign-public-run",
         actor: {
           email: "foreign@example.com",
@@ -865,7 +865,7 @@ describe("Automations API", () => {
         { method: "DELETE" },
       );
 
-      await conversationStore.recordActivity({
+      await threadStore.recordActivity({
         conversationId: "slack:C456:tasks-api-private",
         actor: {
           email: "aisha@example.com",

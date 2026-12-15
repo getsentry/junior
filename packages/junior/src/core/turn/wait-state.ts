@@ -146,9 +146,9 @@ export async function resumeTurns(
 }
 
 /** A waiting Turn past its `wait_until`, of one Conversation if set. */
-export function waitExpired(conversationId?: string): SQL {
+export function waitExpired(threadId?: string): SQL {
   return and(
-    conversationId ? eq(juniorTurns.conversationId, conversationId) : undefined,
+    threadId ? eq(juniorTurns.conversationId, threadId) : undefined,
     eq(juniorTurns.state, "waiting"),
     lte(juniorTurns.waitUntil, sql`now()`),
   )!;
@@ -161,11 +161,11 @@ export function waitExpired(conversationId?: string): SQL {
  */
 export async function endExpiredWaits(
   { executor }: Pick<EngineContext, "executor">,
-  conversationId: string,
+  threadId: string,
 ): Promise<string[]> {
   const ended = await endTurns(
     { executor },
-    waitExpired(conversationId),
+    waitExpired(threadId),
     { state: "cancelled", endReason: "wait_expired" },
     {
       waitReasons: null,

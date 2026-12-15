@@ -170,11 +170,11 @@ describe("child agent spawn and result delivery", () => {
         queue,
         state,
       });
-      const spawnFrom = (conversationId: string, toolCallId: string) => {
+      const spawnFrom = (threadId: string, toolCallId: string) => {
         const spawnAgent = bindSpawnAgent(
           testApp(),
           {
-            conversationId,
+            conversationId: threadId,
             turnId: "parent-turn",
             actor: { platform: "local", userId: "local-user" },
             credentialContext: {
@@ -183,7 +183,7 @@ describe("child agent spawn and result delivery", () => {
           },
           { conversationStore, maxAgentDepth: 1, queue, state },
         );
-        const tool = createStartAgentTool(testApp(), spawnAgent!, {
+        const tool = createStartAgentTool(testApp(), threadId, spawnAgent!, {
           cost: { owner: "none" },
           modelId: testApp().config.bot.fastModelId,
         });

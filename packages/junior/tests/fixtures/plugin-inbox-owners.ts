@@ -22,13 +22,13 @@ export const TEST_PLUGIN_INBOX_OWNER: PluginInboxSubjectOwner = {
 export async function ownTestPluginSubject(
   app: AppContext,
   subjectId: string,
-  conversationId: string,
+  threadId: string,
 ): Promise<void> {
   // The test template has the table (`postgres/global-setup.ts`).
   await app.sql
     .db()
     .execute(
-      sql`insert into test_plugin_inbox_owners (subject_id, conversation_id) values (${subjectId}, ${conversationId}) on conflict (subject_id) do update set conversation_id = excluded.conversation_id`,
+      sql`insert into test_plugin_inbox_owners (subject_id, conversation_id) values (${subjectId}, ${threadId}) on conflict (subject_id) do update set conversation_id = excluded.conversation_id`,
     );
 }
 

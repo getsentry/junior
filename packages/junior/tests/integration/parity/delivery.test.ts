@@ -69,18 +69,21 @@ describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
       fixture.model.reply("I'll check the deploy in an hour.");
       await fixture.mention({ text: "check the deploy later", ts: THREAD_TS });
       await fixture.drain();
-      const conversationId = fixture.conversationId(THREAD_TS);
-      await pauseThreadDelivery(testApp(), conversationId);
+      const threadId = fixture.conversationId(THREAD_TS);
+      await pauseThreadDelivery(testApp(), threadId);
 
       fixture.model.reply("The deploy finished.");
-      await fixture.timerFires({ conversationId, intent: "Check the deploy." });
+      await fixture.timerFires({
+        conversationId: threadId,
+        intent: "Check the deploy.",
+      });
       await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
       await fixture.drain();
 
       expect(fixture.slackPosts(THREAD_TS)).toEqual([
         "I'll check the deploy in an hour.",
       ]);
-      const replies = (await fixture.events(conversationId)).flatMap((event) =>
+      const replies = (await fixture.events(threadId)).flatMap((event) =>
         event.type === "message" && event.payload["role"] === "assistant"
           ? [event.payload["text"]]
           : [],
@@ -448,15 +451,18 @@ describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
       tools.failures = Infinity;
 
       fixture.model.reply("The deploy finished.");
-      const conversationId = fixture.conversationId(THREAD_TS);
-      await fixture.timerFires({ conversationId, intent: "Check the deploy." });
+      const threadId = fixture.conversationId(THREAD_TS);
+      await fixture.timerFires({
+        conversationId: threadId,
+        intent: "Check the deploy.",
+      });
       await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
       await fixture.drain();
 
       expect(fixture.slackPosts(THREAD_TS)).toEqual([
         "I'll check the deploy in an hour.",
       ]);
-      const events = await fixture.events(conversationId);
+      const events = await fixture.events(threadId);
       expect(
         assistantMessages(events).map((event) => event.payload["text"]),
       ).toEqual(["I'll check the deploy in an hour."]);
@@ -474,12 +480,12 @@ describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
       });
       fixture.model.reply("The deploy finished.");
 
-      const conversationId = await fixture.webMessage({
+      const threadId = await fixture.webMessage({
         text: "is the deploy done?",
       });
       await fixture.drain();
 
-      const events = await fixture.events(conversationId);
+      const events = await fixture.events(threadId);
       expect(assistantMessages(events)).toEqual([]);
       expect(events.filter((event) => event.type === "turn_failed")).toEqual([
         expect.objectContaining({

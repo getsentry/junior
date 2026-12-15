@@ -49,11 +49,12 @@ const testApp = useAppContext();
 
 /** List the event types of the child agent input in a parent mailbox. */
 async function parentMailboxEventTypes(
-  conversationId: string,
+  threadId: string,
   state: ThreadFixture["state"],
 ): Promise<string[]> {
   const messages =
-    (await getThreadWorkState({ conversationId, state }))?.messages ?? [];
+    (await getThreadWorkState({ conversationId: threadId, state }))?.messages ??
+    [];
   return messages.flatMap((message) => {
     const metadata = message.input.metadata;
     return isEventMailboxMetadata(metadata) ? [metadata.event.eventType] : [];
@@ -279,7 +280,7 @@ describe("conversation stop API", () => {
       queue,
       state,
     });
-    const conversations = createAcpThreads(testApp(), {
+    const threads = createAcpThreads(testApp(), {
       sql: testApp().sql,
       conversationStore,
       eventStore: testApp().stores.events,
@@ -288,7 +289,7 @@ describe("conversation stop API", () => {
     });
 
     await expect(
-      conversations.cancel({
+      threads.cancel({
         conversationId: created.threadId,
         user: await signedInViewer(testApp(), actor.email),
       }),
@@ -387,13 +388,13 @@ describe("conversation stop API", () => {
       getThreadStoppedAtMs(testApp(), created.threadId),
     ).resolves.toBe(rootStopAtMs);
     await resumeThreadTree(testApp(), created.threadId, rootStopAtMs + 1);
-    for (const conversationId of [
+    for (const threadId of [
       child.childConversationId,
       helper.childConversationId,
     ]) {
-      await expect(
-        getThreadStoppedAtMs(testApp(), conversationId),
-      ).resolves.toBe(childStoppedAtMs);
+      await expect(getThreadStoppedAtMs(testApp(), threadId)).resolves.toBe(
+        childStoppedAtMs,
+      );
     }
   });
 

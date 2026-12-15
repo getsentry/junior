@@ -115,6 +115,7 @@ export async function supersedeTurns(
 export async function supersedeTurnForInput(
   app: Pick<
     AppContext,
+    | "attachmentStorage"
     | "catalog"
     | "config"
     | "conversationTitles"

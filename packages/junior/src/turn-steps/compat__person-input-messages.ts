@@ -21,7 +21,7 @@ import {
  * Slack one. Other inputs drop out.
  */
 export function compat__personInputMessages(
-  conversationId: string,
+  threadId: string,
   inputs: readonly SourcedUnreadInput[],
 ): InboundMessage[] {
   return inputs.flatMap((input) => {
@@ -36,7 +36,7 @@ export function compat__personInputMessages(
         ? slackInputPayloadSchema.parse(input.payload).compat__slackText
         : text;
     const message: InboundMessage = {
-      conversationId,
+      conversationId: threadId,
       createdAtMs: input.sentAt.getTime(),
       // Main has no `steer`: its web interrupt steers only its author's Turn.
       delivery: input.delivery === "steer" ? "interrupt" : input.delivery,

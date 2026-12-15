@@ -32,11 +32,11 @@ export async function user(app: AppContext, email: string): Promise<User> {
 /** Record a Slack root Conversation. */
 export async function thread(
   app: AppContext,
-  conversationId: string,
+  threadId: string,
   visibility: "private" | "public",
 ): Promise<void> {
   await app.stores.conversations.recordActivity({
-    conversationId,
+    conversationId: threadId,
     destination: { platform: "slack", teamId: "T123", channelId: "CSNOOZE" },
     nowMs: NOW_MS,
     source: "slack",
@@ -51,19 +51,19 @@ export async function thread(
  */
 export async function addItem(
   app: AppContext,
-  conversationId: string,
+  threadId: string,
   assignees: User[],
   title: string,
-  ownerConversationId = conversationId,
-  linkedConversationIds: string[] = [],
+  ownerThreadId = threadId,
+  linkedThreadIds: string[] = [],
 ): Promise<string> {
   const item = await insertInboxItem(app, app.sql.db(), {
     subject: { id: title, kind: "question" },
-    owner: { id: ownerConversationId, kind: "conversation" },
+    owner: { id: ownerThreadId, kind: "conversation" },
     assignedToEveryone: false,
     assigneeUserIds: assignees.map((assignee) => assignee.id),
     body: title,
-    conversationIds: [conversationId, ...linkedConversationIds],
+    conversationIds: [threadId, ...linkedThreadIds],
     kind: "action",
     nowMs: Date.now(),
     request: {
@@ -154,17 +154,17 @@ export function useGitHubRepository(readers: string[]): void {
  */
 export async function addPullRequestItem(
   app: AppContext,
-  conversationId: string,
+  threadId: string,
   assignees: User[],
   title: string,
   url = PULL_REQUEST.url,
 ): Promise<string> {
   const item = await insertInboxItem(app, app.sql.db(), {
-    owner: { id: conversationId, kind: "conversation" },
+    owner: { id: threadId, kind: "conversation" },
     assignedToEveryone: false,
     assigneeUserIds: assignees.map((assignee) => assignee.id),
     body: title,
-    conversationIds: [conversationId],
+    conversationIds: [threadId],
     kind: "action",
     nowMs: Date.now(),
     request: {
@@ -189,16 +189,16 @@ export async function addPullRequestItem(
 /** Add an open action item for Everyone. Anyone in the workspace can act. */
 export async function addEveryoneItem(
   app: AppContext,
-  conversationId: string,
+  threadId: string,
   title: string,
 ): Promise<string> {
   const item = await insertInboxItem(app, app.sql.db(), {
     subject: { id: title, kind: "question" },
-    owner: { id: conversationId, kind: "conversation" },
+    owner: { id: threadId, kind: "conversation" },
     assignedToEveryone: true,
     assigneeUserIds: [],
     body: title,
-    conversationIds: [conversationId],
+    conversationIds: [threadId],
     kind: "action",
     nowMs: Date.now(),
     request: {
@@ -220,17 +220,17 @@ export async function addEveryoneItem(
 /** Add an open notice for these Users. A notice waits on nobody. */
 export async function addNotice(
   app: AppContext,
-  conversationId: string,
+  threadId: string,
   assignees: User[],
   title: string,
 ): Promise<string> {
   const item = await insertInboxItem(app, app.sql.db(), {
     subject: { id: title, kind: "question" },
-    owner: { id: conversationId, kind: "conversation" },
+    owner: { id: threadId, kind: "conversation" },
     assignedToEveryone: false,
     assigneeUserIds: assignees.map((assignee) => assignee.id),
     body: title,
-    conversationIds: [conversationId],
+    conversationIds: [threadId],
     kind: "notice",
     nowMs: Date.now(),
     title,

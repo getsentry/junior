@@ -376,8 +376,8 @@ export function turnModelSettings({
 /** Gives a Conversation's privacy from its root's stored visibility. */
 export async function threadPrivacy(
   executor: EngineContext["executor"],
-  conversationId: string,
+  threadId: string,
 ): Promise<ThreadPrivacy> {
-  const { visibility } = await resolveRootVisibility(executor, conversationId);
+  const { visibility } = await resolveRootVisibility(executor, threadId);
   return resolveThreadPrivacy({ visibility: visibility ?? undefined });
 }

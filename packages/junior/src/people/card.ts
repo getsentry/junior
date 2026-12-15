@@ -120,7 +120,7 @@ async function readPersonActivity(
     recentRows.map((row) => row.conversationId),
     viewer,
   );
-  const recentConversations = recentRows
+  const recentThreads = recentRows
     .flatMap(({ lastTurnAt, ...row }) => {
       const rowAccess = access.get(row.conversationId);
       if (!rowAccess?.canViewPrivateContent) return [];
@@ -150,7 +150,7 @@ async function readPersonActivity(
     ...(lastActiveAt
       ? { lastActiveAt: lastActiveAt.toISOString() }
       : undefined),
-    recentThreads: recentConversations,
+    recentThreads: recentThreads,
   };
 }
 

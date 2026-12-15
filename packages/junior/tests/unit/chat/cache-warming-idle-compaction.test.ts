@@ -104,12 +104,12 @@ const history: PiMessage[] = [
 // Commit the Turn's history, and the background summary fact that the Turn
 // left: a ready summary, or a request that still runs.
 async function commitTurn(
-  conversationId: string,
+  threadId: string,
   summary: "ready" | "running",
   summaryText = SUMMARY,
 ) {
   const committed = await commitMessages(testApp(), {
-    conversationId,
+    conversationId: threadId,
     messages: history,
   });
   const fact = {
@@ -117,7 +117,7 @@ async function commitTurn(
     historyVersion: committed.historyVersion,
     modelId: model.id,
   };
-  await testApp().stores.events.append(conversationId, [
+  await testApp().stores.events.append(threadId, [
     {
       createdAtMs: Date.now(),
       data:
@@ -135,10 +135,10 @@ async function commitTurn(
 
 // End the Turn with a model call whose cached prefix is at the mark, like
 // one agent run does.
-async function endTurn(conversationId: string, requestContext = context) {
+async function endTurn(threadId: string, requestContext = context) {
   const recorder = createCacheWarmingRecorder(
     testApp(),
-    conversationId,
+    threadId,
     {
       userActor: true,
       idleNeedsPendingWork: turnBehavior({
@@ -185,7 +185,7 @@ const scheduledWarmups = () =>
 // Run the first warmup of an idle period at the end of a Turn with a ready
 // summary, and return the warmup requests that it sent.
 async function runFirstWarmup(
-  conversationId: string,
+  threadId: string,
   summaryText: string,
   requestContext = context,
 ) {
@@ -194,18 +194,19 @@ async function runFirstWarmup(
     cacheReadTokens: markTokens(),
     onRequest: (request) => warmupRequests.push(request),
   });
-  await commitTurn(conversationId, "ready", summaryText);
+  await commitTurn(threadId, "ready", summaryText);
   vi.useFakeTimers({ toFake: ["Date"] });
-  await endTurn(conversationId, requestContext);
+  await endTurn(threadId, requestContext);
   const warmup = scheduledWarmup(testApp());
   vi.setSystemTime(warmup.cacheExpiresAtMs - WARMUP_MARGIN_MS);
   await runCacheWarmup(testApp(), warmup);
   return warmupRequests;
 }
 
-const historyText = async (conversationId: string) =>
+const historyText = async (threadId: string) =>
   JSON.stringify(
-    (await loadThreadProjection(testApp(), { conversationId })).messages,
+    (await loadThreadProjection(testApp(), { conversationId: threadId }))
+      .messages,
   );
 
 describe("cache warming compaction on idle", () => {
@@ -217,15 +218,15 @@ describe("cache warming compaction on idle", () => {
   });
 
   it("swaps a ready background summary in when the cache is about to expire, and sends no warmup", async () => {
-    const conversationId = "local:test:idle-compaction-ready";
+    const threadId = "local:test:idle-compaction-ready";
     // People in this segment reply after 30 minutes: many warmups of the
     // full prefix cost more than one write of the summary.
     await recordGaps(30 * MINUTE);
 
-    const warmupRequests = await runFirstWarmup(conversationId, SUMMARY);
+    const warmupRequests = await runFirstWarmup(threadId, SUMMARY);
 
     // The person who returns reads the summary, not the full tool result.
-    const text = await historyText(conversationId);
+    const text = await historyText(threadId);
     expect(text).toContain(SUMMARY);
     expect(text).not.toContain(OVERSIZED_TEXT.slice(0, 100));
     expect(warmupRequests).toEqual([]);
@@ -234,91 +235,83 @@ describe("cache warming compaction on idle", () => {
   });
 
   it("warms the full prefix and keeps the history when a return before the next warmup is likely", async () => {
-    const conversationId = "local:test:idle-compaction-deferred";
+    const threadId = "local:test:idle-compaction-deferred";
     await recordGaps(6 * MINUTE);
 
-    const warmupRequests = await runFirstWarmup(conversationId, longSummary());
+    const warmupRequests = await runFirstWarmup(threadId, longSummary());
 
     expect(warmupRequests).toHaveLength(1);
-    expect(await historyText(conversationId)).toContain(
-      OVERSIZED_TEXT.slice(0, 100),
-    );
+    expect(await historyText(threadId)).toContain(OVERSIZED_TEXT.slice(0, 100));
     // The next warmup chooses again.
     expect(scheduledWarmups()).toHaveLength(2);
   });
 
   it("stops with no warmup and no swap when the return likely reads the current cache", async () => {
-    const conversationId = "local:test:idle-compaction-stopped";
+    const threadId = "local:test:idle-compaction-stopped";
     // Returns land before the current cache expires.
     await recordGaps(4.5 * MINUTE);
 
-    const warmupRequests = await runFirstWarmup(conversationId, longSummary());
+    const warmupRequests = await runFirstWarmup(threadId, longSummary());
 
     expect(warmupRequests).toEqual([]);
-    expect(await historyText(conversationId)).toContain(
-      OVERSIZED_TEXT.slice(0, 100),
-    );
+    expect(await historyText(threadId)).toContain(OVERSIZED_TEXT.slice(0, 100));
     expect(scheduledWarmups()).toHaveLength(1);
   });
 
   it("compacts on idle when the request snapshot is too large to store", async () => {
-    const conversationId = "local:test:idle-compaction-unstored";
+    const threadId = "local:test:idle-compaction-unstored";
     // Returns likely come before the next warmup, but no warmup can be sent.
     await recordGaps(6 * MINUTE);
 
     const warmupRequests = await runFirstWarmup(
-      conversationId,
+      threadId,
       longSummary(),
       unstorableContext,
     );
 
-    expect(await historyText(conversationId)).toContain(SUMMARY);
+    expect(await historyText(threadId)).toContain(SUMMARY);
     expect(warmupRequests).toEqual([]);
     expect(scheduledWarmups()).toHaveLength(1);
   });
 
   it("stops with no warmup when the request snapshot is too large to store and no summary is ready", async () => {
-    const conversationId = "local:test:idle-compaction-unstored-running";
+    const threadId = "local:test:idle-compaction-unstored-running";
     await recordGaps(30 * MINUTE);
     const warmupRequests: unknown[] = [];
     mockTitleModel("", {
       cacheReadTokens: markTokens(),
       onRequest: (request) => warmupRequests.push(request),
     });
-    await commitTurn(conversationId, "running");
+    await commitTurn(threadId, "running");
     vi.useFakeTimers({ toFake: ["Date"] });
-    await endTurn(conversationId, unstorableContext);
+    await endTurn(threadId, unstorableContext);
     const warmup = scheduledWarmup(testApp());
 
     vi.setSystemTime(warmup.cacheExpiresAtMs - WARMUP_MARGIN_MS);
     await runCacheWarmup(testApp(), warmup);
 
     expect(warmupRequests).toEqual([]);
-    expect(await historyText(conversationId)).toContain(
-      OVERSIZED_TEXT.slice(0, 100),
-    );
+    expect(await historyText(threadId)).toContain(OVERSIZED_TEXT.slice(0, 100));
     expect(scheduledWarmups()).toHaveLength(1);
   });
 
   it("warms the full prefix while the background summary still runs", async () => {
-    const conversationId = "local:test:idle-compaction-running";
+    const threadId = "local:test:idle-compaction-running";
     await recordGaps(8 * MINUTE);
     const warmupRequests: unknown[] = [];
     mockTitleModel("", {
       cacheReadTokens: markTokens(),
       onRequest: (request) => warmupRequests.push(request),
     });
-    await commitTurn(conversationId, "running");
+    await commitTurn(threadId, "running");
     vi.useFakeTimers({ toFake: ["Date"] });
-    await endTurn(conversationId);
+    await endTurn(threadId);
     const warmup = scheduledWarmup(testApp());
 
     vi.setSystemTime(warmup.cacheExpiresAtMs - WARMUP_MARGIN_MS);
     await runCacheWarmup(testApp(), warmup);
 
     expect(warmupRequests).toHaveLength(1);
-    expect(await historyText(conversationId)).toContain(
-      OVERSIZED_TEXT.slice(0, 100),
-    );
+    expect(await historyText(threadId)).toContain(OVERSIZED_TEXT.slice(0, 100));
   });
 });

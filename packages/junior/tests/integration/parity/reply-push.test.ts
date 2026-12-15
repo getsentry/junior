@@ -105,18 +105,18 @@ describe.each(ENGINES)("Reply pushes on %s", { timeout: 60_000 }, (engine) => {
     it("pushes a dashboard reply to the starter's phone", async () => {
       const fixture = await subscribed();
       fixture.model.reply("The deploy finished.");
-      const conversationId = await fixture.webMessage({
+      const threadId = await fixture.webMessage({
         text: "check the deploy",
       });
       await fixture.drain();
 
-      const title = (await fixture.conversationMetadata(conversationId))?.title;
+      const title = (await fixture.conversationMetadata(threadId))?.title;
       expect(title).toBeTruthy();
       expect(pushes).toEqual([
         expect.objectContaining({
           body: "The deploy finished.",
           title,
-          url: `${DASHBOARD_URL}/conversations/${encodeURIComponent(conversationId)}`,
+          url: `${DASHBOARD_URL}/conversations/${encodeURIComponent(threadId)}`,
         }),
       ]);
     });
@@ -126,9 +126,12 @@ describe.each(ENGINES)("Reply pushes on %s", { timeout: 60_000 }, (engine) => {
     it("pushes a new ask once to its assignee, and clears it once answered", async () => {
       const fixture = await subscribed();
       fixture.model.reply(ASK, NO_REPLY, "Again.");
-      const conversationId = await fixture.webMessage({ text: "can we ship" });
+      const threadId = await fixture.webMessage({ text: "can we ship" });
       await fixture.drain();
-      await fixture.webMessage({ text: "still there?", conversationId });
+      await fixture.webMessage({
+        text: "still there?",
+        conversationId: threadId,
+      });
       await fixture.drain();
 
       // The person's typed reply answered the ask, so the next push clears

@@ -39,7 +39,7 @@ async function createHarness() {
         { conversationStore, queue: work.queue, state: work.state },
       )
     ).childConversationId;
-  const childConversationId = await spawn("Echo");
+  const childThreadId = await spawn("Echo");
   const { findMentionedUserId } = createSlackInboxItemToolServices(
     testApp(),
     () => work.queue,
@@ -50,7 +50,7 @@ async function createHarness() {
     findMentionedUserId,
   );
   const childContext = {
-    conversationId: childConversationId,
+    conversationId: childThreadId,
     parentConversationId: parentThreadId,
   };
   const childListAgents = createListAgentsTool(testApp(), childContext);
@@ -64,14 +64,14 @@ async function createHarness() {
     state: work.state,
   });
   return {
-    childConversationId,
+    childConversationId: childThreadId,
     spawn,
     work,
     /** Sends one child Turn's result to the parent, as its loop does. */
-    send: async (conversationId: string, update: AgentUpdate) =>
+    send: async (threadId: string, update: AgentUpdate) =>
       await publishChildTurn({
         actor: spawnInput.actor,
-        conversationId,
+        conversationId: threadId,
         turnId: "turn_child",
         update,
       }),

@@ -392,12 +392,12 @@ async function replaceLinks(
       .insert(juniorInboxItemAssignees)
       .values(userIds.map((userId) => ({ itemId, userId })));
   }
-  const conversationIds = [...new Set(content.conversationIds)];
-  if (conversationIds.length > 0) {
+  const threadIds = [...new Set(content.conversationIds)];
+  if (threadIds.length > 0) {
     await db
       .insert(juniorInboxItemThreads)
       .values(
-        conversationIds.map((conversationId) => ({ itemId, conversationId })),
+        threadIds.map((threadId) => ({ itemId, conversationId: threadId })),
       );
   }
 }
@@ -466,11 +466,11 @@ export async function isInboxItemOpen(
  */
 export async function listReplyActionItems(
   db: JuniorDatabase,
-  conversationId: string,
+  threadId: string,
 ): Promise<InboxItem[]> {
   const rows = await selectItemRows(db).where(
     and(
-      inboxItemOwnedByThread(conversationId),
+      inboxItemOwnedByThread(threadId),
       eq(juniorInboxItems.kind, "action"),
       eq(juniorInboxItems.subjectKind, INBOX_SUBJECT_KINDS.question),
       or(

@@ -197,15 +197,15 @@ async function turnUpdate(
   turn: TurnRecord,
 ): Promise<Omit<AgentUpdateContent, "actor" | "stillWorks">> {
   if (turn.failureReason === WORKER_LOST_FAILURE_REASON) {
-    const conversation = await app.stores.conversations.get({
+    const thread = await app.stores.conversations.get({
       conversationId: turn.conversationId,
     });
-    if (!conversation) {
+    if (!thread) {
       throw new Error(`No Conversation for Turn ${turn.turnId}`);
     }
     return {
       status: "failed",
-      text: workerLostTurnUpdate(conversation.kind).text,
+      text: workerLostTurnUpdate(thread.kind).text,
     };
   }
   if (turn.state === "failed") {

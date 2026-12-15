@@ -106,7 +106,7 @@ export function turnEndedConsumer(
     | "state"
     | "stores"
   >,
-  conversationWorkQueue: ThreadWorkQueue,
+  threadWorkQueue: ThreadWorkQueue,
 ): QueueConsumer {
   const bot = app.config.bot;
   return retryWhileRepliesPending(
@@ -123,7 +123,7 @@ export function turnEndedConsumer(
             message.conversationId,
             delivery,
             bot.name,
-            conversationWorkQueue,
+            threadWorkQueue,
           );
           await noticeAutomatedTurnLimit(app, engineCtx, message.turnId);
           noticed = true;
@@ -159,7 +159,7 @@ export function turnEndedConsumer(
         await recordRunBlock(app, engineCtx, message);
         await endOpenSignIns(engineCtx, message);
         // Compat: main work that waited for this Turn runs after its replies.
-        await compat__afterCoreTurnEnds(app, conversationWorkQueue, message);
+        await compat__afterCoreTurnEnds(app, threadWorkQueue, message);
         if (failed) {
           throw failed.error;
         }

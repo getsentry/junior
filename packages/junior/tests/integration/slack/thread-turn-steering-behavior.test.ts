@@ -129,13 +129,13 @@ function failNextExecutionWrite(store: ThreadStore) {
 
 function ingress(
   state: StateAdapter = testApp().state,
-  conversationStore?: ThreadStore,
+  threadStore?: ThreadStore,
 ) {
   const adapter = createSlackAdapterFixture();
   const queue = createThreadWorkQueueTestAdapter();
   const services = {
     app: testApp(),
-    conversationStore,
+    conversationStore: threadStore,
     getSlackAdapter: () => adapter,
     queue,
     runtime: createSlackRuntime({

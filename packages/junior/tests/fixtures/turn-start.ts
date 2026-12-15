@@ -7,11 +7,11 @@ import { createTurnLifecycle } from "@/threads/turn-lifecycle";
  */
 export async function recordTurnStart(
   app: AppContext,
-  conversationId: string,
+  threadId: string,
   turnId: string,
 ): Promise<void> {
   await createTurnLifecycle(app).start({
-    conversationId,
+    conversationId: threadId,
     createdAtMs: 0,
     inputMessageIds: [`${turnId}:input`],
     surface: "internal",
@@ -25,13 +25,13 @@ export async function recordTurnStart(
  */
 async function recordTurnEnd(
   app: AppContext,
-  conversationId: string,
+  threadId: string,
   turnId: string,
   data:
     | { type: "turn_completed"; outcome: "no_reply" }
     | { type: "turn_failed"; failureCode: "model_execution_failed" },
 ): Promise<void> {
-  await app.stores.events.append(conversationId, [
+  await app.stores.events.append(threadId, [
     {
       createdAtMs: 0,
       data: { ...data, turnId },
@@ -43,10 +43,10 @@ async function recordTurnEnd(
 /** Record the `turn_completed` event of a Turn that posted no reply. */
 export async function recordTurnCompletion(
   app: AppContext,
-  conversationId: string,
+  threadId: string,
   turnId: string,
 ): Promise<void> {
-  await recordTurnEnd(app, conversationId, turnId, {
+  await recordTurnEnd(app, threadId, turnId, {
     type: "turn_completed",
     outcome: "no_reply",
   });
@@ -55,10 +55,10 @@ export async function recordTurnCompletion(
 /** Record the `turn_failed` event of a Turn, as its owner does on a failure. */
 export async function recordTurnFailure(
   app: AppContext,
-  conversationId: string,
+  threadId: string,
   turnId: string,
 ): Promise<void> {
-  await recordTurnEnd(app, conversationId, turnId, {
+  await recordTurnEnd(app, threadId, turnId, {
     type: "turn_failed",
     failureCode: "model_execution_failed",
   });

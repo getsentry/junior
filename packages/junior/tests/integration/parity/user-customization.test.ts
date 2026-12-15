@@ -32,12 +32,12 @@ describe.each(ENGINES)(
         expect((await save(OTHERS, OTHER_VIEWER)).status).toBe(200);
         fixture.model.reply("First.", "Second.");
 
-        const conversationId = await fixture.webMessage({ text: "first" });
+        const threadId = await fixture.webMessage({ text: "first" });
         await fixture.drain();
-        await fixture.webJoin(conversationId, OTHER_VIEWER);
+        await fixture.webJoin(threadId, OTHER_VIEWER);
         await fixture.webMessage({
           text: "second",
-          conversationId,
+          conversationId: threadId,
           viewerEmail: OTHER_VIEWER,
         });
         await fixture.drain();
@@ -51,7 +51,7 @@ describe.each(ENGINES)(
         expect(customizationOf(0)).toContain(OWN);
         expect(customizationOf(1)).toContain(OTHERS);
         expect(customizationOf(1)).not.toContain(OWN);
-        const stored = (await fixture.events(conversationId)).flatMap(
+        const stored = (await fixture.events(threadId)).flatMap(
           ({ type, payload }) =>
             type === "turn_context" && payload["kind"] === "user_customization"
               ? [payload["content"]]

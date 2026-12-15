@@ -54,7 +54,7 @@ export class InboxRowNotFoundError extends Error {}
 
 async function rootThreadId(
   app: ObjectLinkApp,
-  conversationId: string,
+  threadId: string,
 ): Promise<string | undefined> {
   const [row] = await app.sql
     .db()
@@ -63,7 +63,7 @@ async function rootThreadId(
       rootConversationId: juniorThreads.rootConversationId,
     })
     .from(juniorThreads)
-    .where(eq(juniorThreads.conversationId, conversationId))
+    .where(eq(juniorThreads.conversationId, threadId))
     .limit(1);
   return row ? (row.rootConversationId ?? row.conversationId) : undefined;
 }
@@ -71,9 +71,9 @@ async function rootThreadId(
 /** The root Conversations of these Conversations, in one read. */
 async function rootThreadIds(
   app: ObjectLinkApp,
-  conversationIds: string[],
+  threadIds: string[],
 ): Promise<string[]> {
-  if (conversationIds.length === 0) return [];
+  if (threadIds.length === 0) return [];
   const rows = await app.sql
     .db()
     .select({
@@ -81,7 +81,7 @@ async function rootThreadIds(
       rootConversationId: juniorThreads.rootConversationId,
     })
     .from(juniorThreads)
-    .where(inArray(juniorThreads.conversationId, conversationIds));
+    .where(inArray(juniorThreads.conversationId, threadIds));
   return rows.map((row) => row.rootConversationId ?? row.conversationId);
 }
 
