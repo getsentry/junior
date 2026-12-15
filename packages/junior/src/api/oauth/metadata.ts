@@ -23,11 +23,6 @@ export const OAUTH_AUTHORIZATION_SERVER_METADATA_PATH =
   "/.well-known/oauth-authorization-server";
 export const OAUTH_AUTHORIZE_PATH = "/api/oauth/authorize";
 export const OAUTH_TOKEN_PATH = "/api/oauth/token";
-/**
- * The token path before the OAuth server moved out of MCP. Released iOS
- * builds refresh tokens here without reading the metadata.
- */
-export const LEGACY_OAUTH_TOKEN_PATH = "/api/mcp/oauth/token";
 /** Dashboard-authenticated consent page for one pending authorization. */
 export const OAUTH_CONSENT_PATH = "/_junior/oauth/authorize/:authorizationId";
 

@@ -9,7 +9,6 @@ import { handleOAuthAuthorize } from "./authorization";
 import { handleOAuthConsentPage } from "./consent-page";
 import {
   API_RESOURCE_METADATA_PATH,
-  LEGACY_OAUTH_TOKEN_PATH,
   OAUTH_AUTHORIZATION_SERVER_METADATA_PATH,
   OAUTH_AUTHORIZE_PATH,
   OAUTH_CONSENT_PATH,
@@ -27,7 +26,6 @@ export const OAUTH_ROUTE_PATHS = [
   OAUTH_AUTHORIZATION_SERVER_METADATA_PATH,
   OAUTH_AUTHORIZE_PATH,
   OAUTH_TOKEN_PATH,
-  LEGACY_OAUTH_TOKEN_PATH,
 ];
 
 // The fetch handler for every path in `OAUTH_ROUTE_PATHS`.
@@ -52,11 +50,9 @@ function createOAuthHttpHandler(options: {
       urls: urls(c.req.raw),
     }),
   );
-  for (const path of [OAUTH_TOKEN_PATH, LEGACY_OAUTH_TOKEN_PATH]) {
-    app.post(path, oauthTokenBodyLimit, (c) =>
-      handleOAuthToken({ request: c.req.raw, state: options.state }),
-    );
-  }
+  app.post(OAUTH_TOKEN_PATH, oauthTokenBodyLimit, (c) =>
+    handleOAuthToken({ request: c.req.raw, state: options.state }),
+  );
   return app.fetch;
 }
 
