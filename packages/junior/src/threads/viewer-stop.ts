@@ -11,7 +11,7 @@ import type { StopThreadTurnResponse } from "./schema/stop";
 import { readThreadAccessFromSql } from "./access";
 
 /**
- * Stop one Conversation for a participant: its active Turn, its session, and
+ * Stop one Thread for a participant: its active Turn, its session, and
  * every child agent below it.
  *
  * The stop also removes the human messages queued before it. The viewer's own
@@ -21,6 +21,7 @@ import { readThreadAccessFromSql } from "./access";
 export async function stopThreadTurnForViewer(
   app: Pick<
     AppContext,
+    | "attachmentStorage"
     | "catalog"
     | "config"
     | "conversationTitles"
@@ -34,34 +35,34 @@ export async function stopThreadTurnForViewer(
     | "stores"
   >,
   viewer: User,
-  conversationId: string,
+  threadId: string,
   services: { queue: ThreadWorkQueue },
 ): Promise<StopThreadTurnResponse> {
-  const conversationStore = app.stores.conversations;
-  const conversation = await conversationStore.get({ conversationId });
-  if (!conversation) {
-    throwApiError(404, "Conversation not found.");
+  const threadStore = app.stores.conversations;
+  const thread = await threadStore.get({ conversationId: threadId });
+  if (!thread) {
+    throwApiError(404, "Thread not found.");
   }
 
   const access = await readThreadAccessFromSql(
     app.sql.db(),
-    [conversationId],
+    [threadId],
     viewer,
   );
-  // A non-participant learns nothing, not even that the Conversation exists.
-  if (!access.get(conversationId)?.isParticipant) {
-    throwApiError(404, "Conversation not found.");
+  // A non-participant learns nothing, not even that the Thread exists.
+  if (!access.get(threadId)?.isParticipant) {
+    throwApiError(404, "Thread not found.");
   }
 
   try {
     const result = await stopThread(app, {
-      conversationId,
-      conversationStore,
+      conversationId: threadId,
+      conversationStore: threadStore,
       queue: services.queue,
     });
     if (result.status !== "requested") {
       return {
-        threadId: conversationId,
+        threadId,
         status: "no_work",
         stoppedInboundMessageIds: [],
         stoppedMessages: [],
@@ -73,7 +74,7 @@ export async function stopThreadTurnForViewer(
       messages: result.pendingMessages,
     });
     return {
-      threadId: conversationId,
+      threadId,
       status: "requested",
       stoppedInboundMessageIds: result.pendingMessages.map(
         (message) => message.inboundMessageId,

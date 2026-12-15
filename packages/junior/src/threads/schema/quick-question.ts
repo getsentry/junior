@@ -11,7 +11,7 @@ export const startQuickQuestionBodySchema = z
   })
   .strict();
 
-/** The Conversation of the Quick question. */
+/** The Thread of the Quick question. */
 export const startQuickQuestionResponseSchema = z
   .object({
     threadId: z.string(),

@@ -66,7 +66,7 @@ async function recordEmbeddingCost(
 /**
  * Embed typed search text, and reuse the vector of the same text for a few
  * minutes, so a person who types it again makes no model call. A search has
- * no Conversation to bill, so each call adds its cost to a daily
+ * no Thread to bill, so each call adds its cost to a daily
  * `junior_stats` counter. The write runs with the vector query; `settled`
  * waits for it.
  */

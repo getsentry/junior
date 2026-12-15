@@ -103,7 +103,7 @@ interface SlackInboxTurnRuntime {
 export interface CreateSlackThreadWorkerOptions {
   getSlackAdapter: () => SlackAdapter;
   runNextPausedTurn: (
-    conversationId: string,
+    threadId: string,
     options: {
       checkIn: () => Promise<boolean>;
       drainSteeringMessages: (
@@ -182,7 +182,7 @@ function routeForRecords(records: InboundMessage[]): SlackMessageRoute {
   return records.some((record) => {
     const metadata = parseSlackMetadata(record.input.metadata);
     if (!metadata) {
-      throw new Error("Conversation mailbox record is not Slack metadata");
+      throw new Error("Thread mailbox record is not Slack metadata");
     }
     return metadata.route === "mention";
   })
@@ -200,7 +200,7 @@ function restoreMessage(
 ): Message {
   const metadata = parseSlackMetadata(args.record.input.metadata);
   if (!metadata) {
-    throw new Error("Conversation mailbox record is not a Slack message");
+    throw new Error("Thread mailbox record is not a Slack message");
   }
 
   // Only the run of the message opens its token, for main's search tool.
@@ -311,6 +311,7 @@ function getPendingRecords(
 export function createSlackThreadWorker(
   app: Pick<
     AppContext,
+    | "attachmentStorage"
     | "catalog"
     | "config"
     | "conversationTitles"
@@ -446,7 +447,7 @@ export function createSlackThreadWorker(
             initialMessagesAcked = true;
           } catch {
             throw new TurnInputCommitLostError(
-              `Conversation work lease lost before Slack inbox ack for ${context.conversationId}`,
+              `Thread work lease lost before Slack inbox ack for ${context.conversationId}`,
             );
           }
         };
@@ -535,7 +536,7 @@ export function createSlackThreadWorker(
   };
 }
 
-/** Return the mailbox id of one Slack message or event in a Conversation. */
+/** Return the mailbox id of one Slack message or event in a Thread. */
 export function slackInboundMessageId(args: {
   conversationId: string;
   installation?: SlackInstallationContext | undefined;

@@ -26,7 +26,7 @@ function personName(person: ActorIdentity): string | undefined {
 }
 
 /**
- * Build the card of one Conversation that the viewer may read. Give
+ * Build the card of one Thread that the viewer may read. Give
  * `description` only when the viewer may see private content.
  */
 export function threadObjectCard(args: {

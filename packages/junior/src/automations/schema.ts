@@ -40,7 +40,7 @@ export const automationRunWindowsSchema = z
   })
   .strict();
 
-/** Linked Conversation cost in USD for each dashboard range. */
+/** Linked Thread cost in USD for each dashboard range. */
 export const automationCostWindowsSchema = z
   .object({
     1: z.number().finite().nonnegative(),
@@ -85,7 +85,7 @@ const automationSummaryBaseSchema = z.object({
   outcomes: z.array(taskOutcomeSchema).max(5),
   /** Short display title; falls back from the task when unset. */
   title: z.string().min(1),
-  /** Linked Conversation cost of every run, since the Automation was created. */
+  /** Linked Thread cost of every run, since the Automation was created. */
   totalCostUsd: z.number().finite().nonnegative(),
   totalRuns: z.number().int().nonnegative(),
 });
@@ -257,7 +257,7 @@ export const automationExecutionStatusDaySchema = z
   .object({
     blocked: z.number().int().nonnegative(),
     completed: z.number().int().nonnegative(),
-    /** Linked Conversation cost of the runs in this bucket. */
+    /** Linked Thread cost of the runs in this bucket. */
     costUsd: z.number().finite().nonnegative(),
     date: automationMetricBucketSchema,
     failed: z.number().int().nonnegative(),

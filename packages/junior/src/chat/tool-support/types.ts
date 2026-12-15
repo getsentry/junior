@@ -102,9 +102,9 @@ interface BaseToolRuntimeContext {
    * disabled. Omitted means `turnTools`.
    */
   listedTools?: TurnBehavior["tools"];
-  /** Parent Conversation. Unset for a root. Use it only as the tree edge. */
+  /** Parent Thread. Unset for a root. Use it only as the tree edge. */
   parentConversationId?: string;
-  /** Location associated with this Conversation. */
+  /** Location associated with this Thread. */
   location?: Location;
   /**
    * The source's Slack Location when a web fork, such as a Quick question,
@@ -116,9 +116,9 @@ interface BaseToolRuntimeContext {
   // Location directly.
   /** Legacy Location identity used by memory and plugin contexts. */
   locationId?: string;
-  /** Stored Conversation visibility used by tools. */
+  /** Stored Thread visibility used by tools. */
   conversationPrivacy?: ThreadPrivacy | undefined;
-  /** The Space of the Conversation's root, read when the Turn starts. */
+  /** The Space of the Thread's root, read when the Turn starts. */
   spaceId?: string | undefined;
 
   /** Runtime-owned default outbound destination for this invocation. */

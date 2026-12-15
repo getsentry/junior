@@ -242,7 +242,7 @@ async function canViewSentryIssueLink(
   const link = parseSentryIssueLink(url);
   if (!link) return false;
   // A page load shows the stored card to anyone who can read the
-  // Conversation, so it checks no viewer access.
+  // Thread, so it checks no viewer access.
   if (ctx.cacheOnly) return true;
   const origin = await sentryRegionOrigin(ctx, link.org);
   return origin ? viewerCanSeeIssue(ctx, origin, link) : false;

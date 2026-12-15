@@ -48,7 +48,7 @@ const assigneeSchema = z
   .min(1)
   .max(320)
   .describe(
-    "Who does the To-do: `self`, the name or conversation_id of a child agent, or a person's email or mention such as `<@U123>`. Null or omitted on a new To-do means `self`.",
+    "Who does the To-do: `self`, the name or thread_id of a child agent, or a person's email or mention such as `<@U123>`. Null or omitted on a new To-do means `self`.",
   );
 
 const titleSchema = z
@@ -156,11 +156,11 @@ async function resolveTodoAssignee(
   ) {
     return { conversationId: context.conversationId };
   }
-  const childConversationId = await findChildAgentThreadId(app, {
+  const childThreadId = await findChildAgentThreadId(app, {
     parentConversationId: context.conversationId,
     target: text,
   });
-  if (childConversationId) return { conversationId: childConversationId };
+  if (childThreadId) return { conversationId: childThreadId };
   // An email or a mention. Its errors say how to fix a person who has no
   // Junior User.
   if (text.includes("@")) {
@@ -178,7 +178,7 @@ async function resolveTodoAssignee(
     if ("userId" in person) return { userId: person.userId };
   }
   throw new ToolInputError(
-    `Unknown assignee ${JSON.stringify(text)}. Use ${SELF_TODO_ASSIGNEE}, the name or conversation_id of a child agent from listAgents, or the email or mention of one person.`,
+    `Unknown assignee ${JSON.stringify(text)}. Use ${SELF_TODO_ASSIGNEE}, the name or thread_id of a child agent from listAgents, or the email or mention of one person.`,
   );
 }
 
@@ -208,12 +208,12 @@ function closedStatus(update: TodoUpdateInput): ClosedTodoStatus {
  */
 async function splitParentUpdates(
   app: Pick<AppContext, "sql">,
-  conversationId: string,
+  threadId: string,
   update: TodoUpdateInput[],
 ) {
   const parent = new Map<number, ClosedTodoStatus>();
   if (update.length === 0) return { own: update, parent };
-  const parentIds = await listParentTodoIds(app.sql, conversationId);
+  const parentIds = await listParentTodoIds(app.sql, threadId);
   const own: TodoUpdateInput[] = [];
   for (const entry of update) {
     const id = parseTodoRef(entry.id);
@@ -333,7 +333,7 @@ export function createUpdateTodosTool(
     exposure: "direct",
     inputSchema: updateTodosInputSchema,
     // To-dos are the agent's own upkeep, and their effects stay in this
-    // Conversation, so no person confirms a change (`review-by-default`).
+    // Thread, so no person confirms a change (`review-by-default`).
     approvalMode: "approve",
     outputSchema: updateTodosOutputSchema,
     // A caller that binds `context` passes no Turn context.
@@ -342,15 +342,15 @@ export function createUpdateTodosTool(
       _options,
       ctx: ToolRegistrationHookContext | void,
     ) => {
-      const conversationId = context?.conversationId ?? ctx?.threadId;
-      if (!conversationId) {
+      const threadId = context?.conversationId ?? ctx?.threadId;
+      if (!threadId) {
         throw new PluginToolInputError(
           "This Turn has no conversation, so it has no To-dos.",
         );
       }
       return await updateTodos(
         app,
-        { conversationId },
+        { conversationId: threadId },
         findMentionedUserId,
         input,
       );

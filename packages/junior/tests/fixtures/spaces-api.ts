@@ -66,7 +66,7 @@ export async function createSpace(app: Hono<JuniorApiEnv>, name: string) {
   );
 }
 
-/** Start a Conversation and return its id. */
+/** Start a Thread and return its id. */
 export async function startRootThread(
   app: Hono<JuniorApiEnv>,
   key: string,
@@ -97,16 +97,16 @@ export async function spaceFeed(
   return threadFeedSchema.parse(await response.json()).threads;
 }
 
-/** Start a Thread below a Conversation and return its id. */
+/** Start a child Thread below a Thread and return its id. */
 export async function startThread(
   app: AppContext,
-  parentConversationId: string,
+  parentThreadId: string,
   id: string,
 ) {
   await app.stores.conversations.createChild({
     childConversationId: id,
     kind: "thread",
-    parentConversationId,
+    parentConversationId: parentThreadId,
   });
   return id;
 }

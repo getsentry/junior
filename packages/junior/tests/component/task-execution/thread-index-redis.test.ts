@@ -6,8 +6,8 @@ import {
   createAppState,
 } from "@/chat/state/adapter";
 import {
-  CONVERSATION_ACTIVE_INDEX_KEY,
-  CONVERSATION_BY_ACTIVITY_INDEX_KEY,
+  THREAD_ACTIVE_INDEX_KEY,
+  THREAD_BY_ACTIVITY_INDEX_KEY,
   listActiveThreadIds,
   listThreadsByActivity,
   requestThreadWork,
@@ -65,8 +65,8 @@ describe("conversation index Redis storage", () => {
       }),
     );
 
-    const byActivityKey = `${keyPrefix}:${CONVERSATION_BY_ACTIVITY_INDEX_KEY}`;
-    const activeKey = `${keyPrefix}:${CONVERSATION_ACTIVE_INDEX_KEY}`;
+    const byActivityKey = `${keyPrefix}:${THREAD_BY_ACTIVITY_INDEX_KEY}`;
+    const activeKey = `${keyPrefix}:${THREAD_ACTIVE_INDEX_KEY}`;
     expect(commands).toContainEqual(
       expect.stringMatching(
         new RegExp(
@@ -79,9 +79,7 @@ describe("conversation index Redis storage", () => {
     expect(commands).toContainEqual(
       expect.stringMatching(new RegExp(`^PEXPIRE ${activeKey} \\d+$`)),
     );
-    await expect(
-      redisState.get(CONVERSATION_ACTIVE_INDEX_KEY),
-    ).resolves.toBeNull();
+    await expect(redisState.get(THREAD_ACTIVE_INDEX_KEY)).resolves.toBeNull();
   });
 
   it("reads conversation indexes with Redis sorted set commands", async () => {
@@ -112,10 +110,10 @@ describe("conversation index Redis storage", () => {
       ],
     });
     expect(commands).toContainEqual(
-      `ZRANGEBYSCORE ${keyPrefix}:${CONVERSATION_ACTIVE_INDEX_KEY} -inf 2000 WITHSCORES LIMIT 0 5`,
+      `ZRANGEBYSCORE ${keyPrefix}:${THREAD_ACTIVE_INDEX_KEY} -inf 2000 WITHSCORES LIMIT 0 5`,
     );
     expect(commands).toContainEqual(
-      `ZREVRANGE ${keyPrefix}:${CONVERSATION_BY_ACTIVITY_INDEX_KEY} 0 4 WITHSCORES`,
+      `ZREVRANGE ${keyPrefix}:${THREAD_BY_ACTIVITY_INDEX_KEY} 0 4 WITHSCORES`,
     );
   });
 });

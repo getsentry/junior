@@ -206,7 +206,7 @@ describe("agent dispatch worker contract", () => {
     "resumes durable %s work instead of starting another turn",
     async (sessionState) => {
       const dispatch = await createDispatch(`resume-${sessionState}`);
-      const conversationId = getDispatchThreadId(dispatch);
+      const threadId = getDispatchThreadId(dispatch);
       const turnId = getDispatchTurnId(dispatch.id);
       if (sessionState === "awaiting_resume") {
         await markDispatchAwaitingResume(testApp(), dispatch.id);
@@ -216,7 +216,7 @@ describe("agent dispatch worker contract", () => {
       if (sessionState === "awaiting_resume") {
         await recordTurnSummary(testApp(), {
           actor: dispatch.actor,
-          conversationId,
+          conversationId: threadId,
           destination: dispatch.destination,
           destinationVisibility: dispatch.destinationVisibility,
           dispatchId: dispatch.id,
@@ -233,7 +233,7 @@ describe("agent dispatch worker contract", () => {
       const resumeTurn = vi.fn(async () => {
         await recordTurnSummary(testApp(), {
           actor: dispatch.actor,
-          conversationId,
+          conversationId: threadId,
           destination: dispatch.destination,
           destinationVisibility: dispatch.destinationVisibility,
           dispatchId: dispatch.id,

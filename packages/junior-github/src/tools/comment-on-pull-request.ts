@@ -124,7 +124,7 @@ async function askRequester(
       })
     ).get(target.number);
     // Only the opener row of a pull request that Junior opened has a
-    // Conversation, which is where its Inbox item goes. Only that person, in
+    // Thread, which is where its Inbox item goes. Only that person, in
     // their own work, is asked.
     const login =
       opener?.conversationId && owner?.identity?.id === opener.identityId

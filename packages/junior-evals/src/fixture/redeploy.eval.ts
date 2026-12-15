@@ -1,5 +1,5 @@
 /**
- * A redeploy changes the app's options between calls, and a Conversation
+ * A redeploy changes the app's options between calls, and a Thread
  * continues on the new app with its history.
  */
 import { describe, expect } from "vitest";

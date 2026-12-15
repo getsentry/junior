@@ -15,7 +15,7 @@ async function openThread(page: Page, baseURL: string) {
 }
 
 /**
- * Reload the Conversation, and wait for the outline that each visit reads.
+ * Reload the Thread, and wait for the outline that each visit reads.
  */
 async function reloadThread(page: Page) {
   const outlineRead = waitForOutlineRead(page, THREE_QUESTIONS_ID);

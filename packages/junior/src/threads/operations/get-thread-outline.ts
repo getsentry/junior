@@ -4,7 +4,7 @@ import { throwApiError } from "@/api/http";
 import { readThreadOutline } from "../outline";
 import { threadIdOnly } from "./inputs";
 
-/** Read the outline of one Conversation. */
+/** Read the outline of one Thread. */
 export const getThreadOutlineOperation = defineOperation({
   name: "getThreadOutline",
   description: "Read the outline of a conversation that you can read.",
@@ -15,7 +15,7 @@ export const getThreadOutlineOperation = defineOperation({
     const outline = await readThreadOutline(services.app, conversationId, {
       viewer,
     });
-    if (!outline) throwApiError(404, "Conversation not found.");
+    if (!outline) throwApiError(404, "Thread not found.");
     return outline;
   },
   api: { method: "GET", path: "/api/threads/:threadId/outline" },

@@ -29,7 +29,7 @@ const threadMessageSearchOutputSchema = juniorToolOutputSchema.extend({
       .object({
         channel_id: z.string().min(1),
         channel_name: z.string().min(1).optional(),
-        conversation_id: z.string().min(1),
+        thread_id: z.string().min(1),
         excerpt: z.string(),
         message_id: z.string().min(1),
         message_role: z.enum(["assistant", "user"]),
@@ -160,12 +160,12 @@ export const searchThreadMessagesToolDefinition = zodToolDefinition({
 
 /**
  * Create a tool that searches retained messages of public Slack
- * Conversations. `teamId` resolves the `channel_id` filter.
+ * Threads. `teamId` resolves the `channel_id` filter.
  */
 export function createSlackThreadMessageSearchTool(
   app: Pick<AppContext, "config" | "stores">,
   teamId: SlackTeamId,
-  currentConversationId: string,
+  currentThreadId: string,
 ) {
   return zodTool({
     ...searchThreadMessagesToolDefinition,
@@ -173,7 +173,7 @@ export function createSlackThreadMessageSearchTool(
       const filters = await resolveSearchFilters(app, { ...input, teamId });
       const store = app.stores.search;
       const matches = await store.search({
-        currentConversationId,
+        currentConversationId: currentThreadId,
         filters,
         limit: input.limit ?? DEFAULT_LIMIT,
       });
@@ -198,7 +198,7 @@ export function createSlackThreadMessageSearchTool(
               messageTs: reference.threadTs,
             }));
           return {
-            conversation_id: match.conversationId,
+            thread_id: match.conversationId,
             thread_ts: reference.threadTs,
             message_id: match.messageId,
             message_role: match.role,

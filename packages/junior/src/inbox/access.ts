@@ -35,17 +35,17 @@ import { subqueries } from "@/db/subqueries";
 /**
  * Who reads Inbox items. An item is visible when it is public and its
  * tenant is one of the reader's tenants, when the reader is an assigned
- * User, when it is linked to the reader's Conversation or added by the
+ * User, when it is linked to the reader's Thread or added by the
  * reader's Automation, or when it is a public question linked to the public
- * Conversation that the reader views.
+ * Thread that the reader views.
  */
 export interface InboxItemReader {
   automationId?: string;
   conversationId?: string;
   /**
-   * A public Conversation that a person views but does not take part in.
+   * A public Thread that a person views but does not take part in.
    * Only its public questions (`action` items) are visible: a private item
-   * stays private when its Conversation becomes public, and a notice is for
+   * stays private when its Thread becomes public, and a notice is for
    * its assignees.
    */
   publicConversationId?: string;
@@ -100,7 +100,7 @@ const assignedOwner = alias(juniorThreads, "assigned_owner");
 /**
  * SQL: the Inbox item has this assigned User and one of `statuses`, the
  * statuses that the outer query reads. A To-do's item counts only while
- * the User can see its Conversation's private content. The set has no
+ * the User can see its Thread's private content. The set has no
  * outer reference, so Postgres reads it once.
  */
 export function inboxItemAssignedTo(
@@ -197,8 +197,8 @@ export function inboxItemForUser(
 
 /**
  * SQL: the private Inbox item is for Everyone, and the User can see its
- * owner Conversation. Everyone means the people who can see the item's
- * owner, so the members of a private Conversation see its items for
+ * owner Thread. Everyone means the people who can see the item's
+ * owner, so the members of a private Thread see its items for
  * Everyone. A public item reaches Everyone through its tenant (`publicIn`),
  * which keeps it in the owner's workspace. A To-do's item is only for its
  * assignee.
@@ -216,14 +216,14 @@ function inboxItemForEveryoneOfOwner(userId: string): SQL {
   )!;
 }
 
-/** SQL: the Inbox item links this Conversation. */
-export function inboxItemLinkedTo(conversationId: string): SQL {
-  return sql`exists (select 1 from ${juniorInboxItemThreads} where ${juniorInboxItemThreads.itemId} = ${juniorInboxItems.id} and ${juniorInboxItemThreads.conversationId} = ${conversationId})`;
+/** SQL: the Inbox item links this Thread. */
+export function inboxItemLinkedTo(threadId: string): SQL {
+  return sql`exists (select 1 from ${juniorInboxItemThreads} where ${juniorInboxItemThreads.itemId} = ${juniorInboxItems.id} and ${juniorInboxItemThreads.conversationId} = ${threadId})`;
 }
 
 /**
  * SQL: a run of this Automation added the Inbox item, so later runs can
- * read and change it. The run's Conversation owns the item. A deleted run,
+ * read and change it. The run's Thread owns the item. A deleted run,
  * such as when its Automation row goes, no longer counts.
  */
 export function inboxItemAddedByAutomation(automationId: string): SQL {
@@ -303,12 +303,12 @@ export function canReadInboxItem(
 
 /**
  * Return whether a person can read one Inbox item: by the reader rule,
- * because they take part in a Conversation that the item links, or because
- * it is a public question that links a public Conversation, which every
+ * because they take part in a Thread that the item links, or because
+ * it is a public question that links a public Thread, which every
  * signed-in person can view. The second part is the person rule of
- * `policies/conversation-access.md`; it lets the Conversation view show its
- * items. Viewing a public Conversation is not enough for a private item: it
- * stays private when its Conversation becomes public.
+ * `policies/conversation-access.md`; it lets the Thread view show its
+ * items. Viewing a public Thread is not enough for a private item: it
+ * stays private when its Thread becomes public.
  */
 export async function canUserReadInboxItem(
   app: Pick<AppContext, "sql">,
@@ -318,7 +318,7 @@ export async function canUserReadInboxItem(
   const todo = subjectTodo(item.subject);
   if (todo) {
     // Only its assignee reads a To-do's item, while they can see the
-    // Conversation (`inboxItemAssignedTo`).
+    // Thread (`inboxItemAssignedTo`).
     if (!item.assignees.some((assignee) => assignee.userId === user.id)) {
       return false;
     }
@@ -343,39 +343,35 @@ export async function canUserReadInboxItem(
   );
   if (ownerId && access.get(ownerId)?.canViewPrivateContent) return true;
   return item.conversationIds.some((id) => {
-    const conversation = access.get(id);
+    const thread = access.get(id);
     return (
-      conversation?.isParticipant === true ||
-      (isPublicQuestion(item) && conversation?.visibility === "public")
+      thread?.isParticipant === true ||
+      (isPublicQuestion(item) && thread?.visibility === "public")
     );
   });
 }
 
 /**
- * The reader for one person who looks at one Conversation: the person's
- * reader, plus the items linked to the Conversation when they take part in
+ * The reader for one person who looks at one Thread: the person's
+ * reader, plus the items linked to the Thread when they take part in
  * it, or only its public questions when it is public. It is the list form of
  * `canUserReadInboxItem`.
  */
 export async function inboxItemReaderForUserInThread(
   app: Pick<AppContext, "sql">,
   user: User,
-  conversationId: string,
+  threadId: string,
 ): Promise<InboxItemReader> {
   const reader = inboxItemReaderForUser(user);
-  const access = await readThreadAccessFromSql(
-    app.sql.db(),
-    [conversationId],
-    user,
-  );
-  const conversation = access.get(conversationId);
-  if (conversation?.isParticipant) return { ...reader, conversationId };
-  return conversation?.visibility === "public"
-    ? { ...reader, publicConversationId: conversationId }
+  const access = await readThreadAccessFromSql(app.sql.db(), [threadId], user);
+  const thread = access.get(threadId);
+  if (thread?.isParticipant) return { ...reader, conversationId: threadId };
+  return thread?.visibility === "public"
+    ? { ...reader, publicConversationId: threadId }
     : reader;
 }
 
-/** What an agent can see and change, from the Conversation it runs in. */
+/** What an agent can see and change, from the Thread it runs in. */
 export interface InboxItemAgentScope {
   /**
    * Whether the Actor of the Turn is a person. A system Actor, such as the
@@ -384,18 +380,18 @@ export interface InboxItemAgentScope {
   actorIsPerson: boolean;
   /** User of an app Actor. An app is not a person, so it gets no item. */
   appUserId?: string;
-  /** Whether the current Conversation is not public. */
+  /** Whether the current Thread is not public. */
   inPrivateConversation: boolean;
   reader: InboxItemReader;
-  /** Provider tenant of the current Conversation. */
+  /** Provider tenant of the current Thread. */
   tenant?: ProviderTenant;
   user?: User;
 }
 
 /**
- * Read the scope of an agent. The agent reads as its Conversation and
+ * Read the scope of an agent. The agent reads as its Thread and
  * Automation, not as its Actor: an assignment lets a person see the item on
- * the Inbox, not let an agent read it into another Conversation.
+ * the Inbox, not let an agent read it into another Thread.
  */
 export async function readInboxItemAgentScope(
   app: Pick<AppContext, "sql">,
@@ -458,8 +454,8 @@ export function questionSubject(id: string): InboxItemSubject {
 /**
  * Whether an agent can change an item. Only an agent in the tenant of the
  * item can change it. A public item changes only from a public
- * Conversation, so private content never reaches its readers. A private
- * item changes only from the Conversation or Automation that added it. An
+ * Thread, so private content never reaches its readers. A private
+ * item changes only from the Thread or Automation that added it. An
  * agent never changes an item that a plugin added, or an item that another
  * owner kind, such as an Automation, owns, or a reply notice: only items
  * of the `question` kind.
@@ -480,10 +476,10 @@ export function canAgentChangeInboxItem(
 }
 
 /**
- * Check the Conversations that an agent links. Every link must be in the
- * tenant of the item. `allowedIds` (the current Conversation and the links
+ * Check the Threads that an agent links. Every link must be in the
+ * tenant of the item. `allowedIds` (the current Thread and the links
  * that the item already has) always pass. A private item gets no other
- * links. A public item can get other links only to public Conversations.
+ * links. A public item can get other links only to public Threads.
  */
 export async function requireInboxItemLinks(
   app: Pick<AppContext, "sql">,
@@ -500,24 +496,24 @@ export async function requireInboxItemLinks(
     args.conversationIds,
     args.scope.user,
   );
-  for (const conversationId of args.conversationIds) {
-    const conversation = access.get(conversationId);
-    if (!conversation || !isSameTenant(conversation.tenant, args.tenant)) {
+  for (const threadId of args.conversationIds) {
+    const thread = access.get(threadId);
+    if (!thread || !isSameTenant(thread.tenant, args.tenant)) {
       throw new ToolInputError(
-        `Conversation ${conversationId} is not found. Check conversation_ids, or search Conversations to find the id.`,
+        `Thread ${threadId} is not found. Check thread_ids, or search Threads to find the id.`,
       );
     }
-    if (args.allowedIds.has(conversationId)) continue;
+    if (args.allowedIds.has(threadId)) continue;
     if (args.visibility === "private") {
       throw new ToolInputError(
-        "A private item links only to the Conversation that added it. Remove the other ids from `conversation_ids`.",
+        "A private item links only to the Thread that added it. Remove the other ids from `thread_ids`.",
       );
     }
-    if (conversation.visibility !== "public") {
+    if (thread.visibility !== "public") {
       throw new ToolInputError(
-        conversation.canViewPrivateContent
-          ? `Conversation ${conversationId} is private. Only public Conversations can be linked.`
-          : `Conversation ${conversationId} is not found. Check conversation_ids, or search Conversations to find the id.`,
+        thread.canViewPrivateContent
+          ? `Thread ${threadId} is private. Only public Threads can be linked.`
+          : `Thread ${threadId} is not found. Check thread_ids, or search Threads to find the id.`,
       );
     }
   }
@@ -545,21 +541,42 @@ export function canActOnInboxItem(item: InboxItem, userId: string): boolean {
 }
 
 /**
- * Return whether a User can answer or dismiss an open item. Anyone who can
- * act on it can (`canActOnInboxItem`). A public question that an agent
- * asked in a Conversation is open to anyone who can see it, such as a
- * member of its public Slack channel. Other items, and Take, keep the
- * assignee rule. The caller checks that the User can see the item.
+ * Return whether the item's assignees hold roles on its object: its plugin
+ * registered the subject kind with `assigneeRoles`. A role puts a person on
+ * the item outside the owner Thread, and a dismiss removes only them.
  */
-export function canAnswerInboxItem(item: InboxItem, userId: string): boolean {
+export function hasAssigneeRoles(
+  app: Pick<AppContext, "plugins">,
+  item: Pick<InboxItem, "subject">,
+): boolean {
+  const pluginName = inboxItemPlugin(item);
+  if (!pluginName) return false;
+  const own = item.subject.kind.slice(pluginName.length + 1);
+  return Boolean(
+    app.plugins
+      .find((plugin) => plugin.manifest.name === pluginName)
+      ?.inboxSubjects?.find((subject) => subject.kind === own)?.assigneeRoles,
+  );
+}
+
+/**
+ * Return whether a User can answer, dismiss, or take the action of an open
+ * item. Anyone who can act on it can (`canActOnInboxItem`), and so can
+ * anyone who can see an item that a Thread owns. A To-do, an
+ * Automation alert, a role item, whose dismiss removes only the person who
+ * dismisses it, and Take keep the assignee rule. The caller checks visibility.
+ */
+export function canAnswerInboxItem(
+  app: Pick<AppContext, "plugins">,
+  item: InboxItem,
+  userId: string,
+): boolean {
   if (canActOnInboxItem(item, userId)) return true;
   return (
     item.status === "open" &&
-    isPublicQuestion(item) &&
-    item.request !== undefined &&
     item.owner.kind === "conversation" &&
-    !isPluginInboxItem(item) &&
-    item.subject.kind !== INBOX_SUBJECT_KINDS.todo
+    item.subject.kind !== INBOX_SUBJECT_KINDS.todo &&
+    !hasAssigneeRoles(app, item)
   );
 }
 

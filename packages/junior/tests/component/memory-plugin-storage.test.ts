@@ -75,8 +75,8 @@ async function recordPrivateThread(args: {
   nowMs: number;
   userId: string;
 }) {
-  const conversations = testApp().stores.conversations;
-  await conversations.recordActivity({
+  const threads = testApp().stores.conversations;
+  await threads.recordActivity({
     actor: {
       email: args.email,
       platform: "slack",
@@ -95,10 +95,10 @@ async function recordPrivateThread(args: {
   });
   const [user, conversation] = await Promise.all([
     resolveViewerUser(testApp(), args.email),
-    conversations.get({ conversationId: args.conversationId }),
+    threads.get({ conversationId: args.conversationId }),
   ]);
   if (!user || !conversation?.location) {
-    throw new Error("Test Conversation did not resolve its User and Location");
+    throw new Error("Test Thread did not resolve its User and Location");
   }
   return { locationId: conversation.location.id, user };
 }
@@ -352,10 +352,10 @@ describe("memory host wiring", () => {
   it("reads only public memory in every Conversation", async () => {
     const sql = testApp().sql;
     const db = sql.db() as MemoryDb;
-    const viewerConversationId = "slack:D123:1718800001.000000";
+    const viewerThreadId = "slack:D123:1718800001.000000";
     const viewer = await recordPrivateThread({
       channelId: "D123",
-      conversationId: viewerConversationId,
+      conversationId: viewerThreadId,
       email: "memory-viewer@example.com",
       nowMs: Date.parse("2026-08-21T12:00:00.000Z"),
       userId: "U123",
@@ -418,13 +418,13 @@ describe("memory host wiring", () => {
       email: "memory-viewer@example.com",
       id: viewer.user.id,
     });
-    const webConversationId = createThreadId({
+    const webThreadId = createThreadId({
       actorEmail: "memory-viewer@example.com",
       idempotencyKey: "web-memory",
     });
     await recordWebThreadActivity(testApp(), {
       actor: webActor,
-      conversationId: webConversationId,
+      conversationId: webThreadId,
       conversationStore: testApp().stores.conversations,
       nowMs: Date.parse("2026-08-21T12:00:00.000Z"),
       rootVisibility: "private",
@@ -442,15 +442,15 @@ describe("memory host wiring", () => {
       app: testApp(),
       turnTools: rootTurnTools,
       actor: webActor,
-      conversationId: webConversationId,
-      destination: { platform: "local", conversationId: webConversationId },
+      conversationId: webThreadId,
+      destination: { platform: "local", conversationId: webThreadId },
       egress: {
         async fetch() {
           return new Response("ok");
         },
       },
       resolveActorIdentity: () => readActorIdentity(testApp(), webActor),
-      source: createWebSource(webConversationId, "private"),
+      source: createWebSource(webThreadId, "private"),
       userText: "what do you remember about me?",
       workspace: {} as Parameters<typeof getPluginTools>[0]["workspace"],
     });
@@ -465,7 +465,7 @@ describe("memory host wiring", () => {
     // At $0.02 per million tokens, one query embedding costs $0.0001.
     mockEmbeddings(() => [1], { tokensPerText: 5_000 });
     const sql = testApp().sql;
-    const conversationId = "slack:C123:1718800000.000000";
+    const threadId = "slack:C123:1718800000.000000";
     const actor = {
       platform: "slack" as const,
       teamId: "T123",
@@ -481,13 +481,13 @@ describe("memory host wiring", () => {
     });
     const userContext = await recordPrivateThread({
       channelId: "C123",
-      conversationId,
+      conversationId: threadId,
       email: "tool-viewer@example.com",
       nowMs: Date.parse("2026-08-21T12:00:00.000Z"),
       userId: actor.userId,
     });
     const store = createMemoryStore(sql.db() as MemoryDb, {
-      conversationId,
+      conversationId: threadId,
       locationId: userContext.locationId,
       actor,
       source,
@@ -505,7 +505,7 @@ describe("memory host wiring", () => {
     });
 
     const turnContext = {
-      conversationId,
+      conversationId: threadId,
       locationId: userContext.locationId,
       destination: {
         platform: "slack" as const,
@@ -557,12 +557,12 @@ describe("memory host wiring", () => {
     // Junior records the query embedding cost. Memory does not report it.
     await expect(
       readThreadAuxiliaryCostsFromSql(testApp(), testApp().sql.db(), [
-        conversationId,
+        threadId,
       ]),
     ).resolves.toEqual(
       new Map([
         [
-          conversationId,
+          threadId,
           {
             total: {
               costUsd: 0.0001,
@@ -589,7 +589,7 @@ describe("memory host wiring", () => {
       ),
     ).rejects.toThrow(PluginToolInputError);
 
-    // An event Turn in the same Conversation has no Source visibility. It
+    // An event Turn in the same Thread has no Source visibility. It
     // gets the same tool list, so the cached prompt stays valid, but it
     // cannot write memory.
     const eventTools = getPluginTools({
@@ -633,7 +633,7 @@ describe("memory host wiring", () => {
         arguments: { content: "I prefer event-written memory." },
       }),
     ).rejects.toThrow(
-      "memory_createMemory is disabled in this Turn. Only a person's message in a public Conversation can write memory.",
+      "memory_createMemory is disabled in this Turn. Only a person's message in a public Thread can write memory.",
     );
     await expect(
       eventTools["memory_listMemories"]!.execute!({}, {}),

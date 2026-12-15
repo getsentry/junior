@@ -137,7 +137,7 @@ export const searchInboxItemsOperation = defineOperation({
       ? decodeCursor(input.cursor, filters)
       : undefined;
     const db = app.sql.db();
-    // A person in the Conversation sees every item linked to it.
+    // A person in the Thread sees every item linked to it.
     const reader = filters.conversationId
       ? await inboxItemReaderForUserInThread(
           app,
@@ -171,7 +171,7 @@ export const searchInboxItemsOperation = defineOperation({
       searchInboxItems(db, reader, {
         ...filters,
         // The viewer's Inbox hides the rows they snoozed until they wake. A
-        // Conversation's own list and a search still show them.
+        // Thread's own list and a search still show them.
         ...(input.for === "viewer" &&
         !filters.conversationId &&
         !filters.query &&

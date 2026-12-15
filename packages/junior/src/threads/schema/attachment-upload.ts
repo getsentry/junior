@@ -4,7 +4,7 @@ import { idempotencyKeySchema } from "./create";
 
 /**
  * Ask to upload one file for a Message. `conversationId` names an existing
- * Conversation; without it, the file is for the Conversation that the first
+ * Thread; without it, the file is for the Thread that the first
  * Message with this idempotency key creates.
  */
 export const createAttachmentUploadBodySchema = inputFileSchema
@@ -14,7 +14,7 @@ export const createAttachmentUploadBodySchema = inputFileSchema
       .min(1)
       .optional()
       .describe(
-        "Conversation that the message goes to. Omit it for the first message of a new conversation.",
+        "Thread that the message goes to. Omit it for the first message of a new conversation.",
       ),
     idempotencyKey: idempotencyKeySchema.describe(
       "`idempotencyKey` of the message that attaches the file. Send the message with the same key.",

@@ -32,10 +32,10 @@ describe("conversation cancel pending messages API", () => {
   it("clears a queued Slack receipt when a participant cancels it", async () => {
     const { actor, conversationStore } = await createThreadFixture(testApp());
     const harness = await createThreadWorkSlackHarness(testApp());
-    const conversationId = THREAD_ID;
+    const threadId = THREAD_ID;
     await conversationStore.recordActivity({
       actor: { email: actor.email },
-      conversationId,
+      conversationId: threadId,
       destination: SLACK_DESTINATION,
       nowMs: Date.now(),
       source: "slack",
@@ -46,7 +46,7 @@ describe("conversation cancel pending messages API", () => {
     const result = await cancelThreadPendingMessagesForViewer(
       testApp(),
       await signedInViewer(testApp(), "alice@example.com"),
-      conversationId,
+      threadId,
     );
     expect(result.cancelledCount).toBe(1);
     expect(slackApiOutbox.reactionRemovals()[0]?.params).toMatchObject({

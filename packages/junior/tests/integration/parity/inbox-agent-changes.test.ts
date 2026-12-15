@@ -1,5 +1,5 @@
 // What an agent may change in the Inbox, on each engine: a private item of
-// another Conversation and an Automation alert are refused, and a replay of
+// another Thread and an Automation alert are refused, and a replay of
 // an askUserQuestion call after its worker died adds no second item.
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";

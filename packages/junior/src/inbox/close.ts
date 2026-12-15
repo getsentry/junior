@@ -28,7 +28,7 @@ export interface InboxItemClose {
  * Close one open Inbox item. Return false when the item was already closed,
  * so only the first close wins. One statement closes the item and its
  * question, clears its sent pushes, and moves the detail version of its
- * owner Conversation, so all of them commit together.
+ * owner Thread, so all of them commit together.
  */
 export async function closeInboxItem(
   db: JuniorDatabase,

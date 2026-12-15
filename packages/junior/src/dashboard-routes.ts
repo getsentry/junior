@@ -22,7 +22,7 @@ export interface JuniorDashboardOptions {
   baseURL?: string;
   /** Disable dashboard route mounting while preserving serializable config shape. */
   disabled?: boolean;
-  /** Replace Conversation route responses with dashboard visual-QA fixtures. */
+  /** Replace Thread route responses with dashboard visual-QA fixtures. */
   mockConversations?: boolean;
   /** Browser session lifetime in seconds. */
   sessionMaxAgeSeconds?: number;
@@ -180,15 +180,15 @@ function dashboardHostRoutePaths(
   const authPath = normalizeDashboardPath(dashboard.authPath, "/api/auth");
   const pagePath = (suffix: string) =>
     basePath === "/" ? `/${suffix}` : `${basePath}/${suffix}`;
-  const conversationsPath = pagePath("conversations");
+  const threadsPath = pagePath("conversations");
   const peoplePath = pagePath("people");
   const pagePaths = [
     basePath,
     pagePath("admin"),
     pagePath("code"),
     `${pagePath("code")}/*`,
-    conversationsPath,
-    `${conversationsPath}/*`,
+    threadsPath,
+    `${threadsPath}/*`,
     pagePath("locations"),
     `${pagePath("locations")}/*`,
     pagePath("inbox"),

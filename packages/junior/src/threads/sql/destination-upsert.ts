@@ -20,14 +20,12 @@ export interface DestinationUpsert {
   visibility: JuniorDestinationVisibility;
 }
 
-function localWorkspaceFromThreadId(
-  conversationId: string,
-): string | undefined {
-  const match = /^local:([^:]+):/.exec(conversationId);
+function localWorkspaceFromThreadId(threadId: string): string | undefined {
+  const match = /^local:([^:]+):/.exec(threadId);
   return match?.[1];
 }
 
-/** Build the Destination row of a Conversation's Destination, if it has one. */
+/** Build the Destination row of a Thread's Destination, if it has one. */
 export function destinationUpsertFromDestination(args: {
   channelName?: string | undefined;
   conversationId?: string;

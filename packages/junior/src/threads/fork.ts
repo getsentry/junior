@@ -21,13 +21,13 @@ const FORK_NOTE_KEY = "fork:note";
 
 // What every fork at a reply tells the model before its own instructions.
 const FORK_NOTE =
-  "This Conversation is a fork: the earlier messages come from another Conversation. Its Sandbox files, active work, approvals, credentials, Watches, Automations, and delivery location do not carry over, and earlier file paths and runtime context belong to it. Verify files in the current Sandbox before you use them.";
+  "This Thread is a fork: the earlier messages come from another Thread. Its Sandbox files, active work, approvals, credentials, Watches, Automations, and delivery location do not carry over, and earlier file paths and runtime context belong to it. Verify files in the current Sandbox before you use them.";
 
 /** An expected fork failure, such as a reply without saved history. */
 export class ThreadForkError extends Error {}
 
 /**
- * Fork a root Conversation at one completed assistant reply: a new web root
+ * Fork a root Thread at one completed assistant reply: a new web root
  * that reads the source's history through it, through a History base, then
  * one note. It keeps any Turn's prompt, tools, and model, so it reads the
  * source's prompt cache. A retry with the same `conversationId` returns it.

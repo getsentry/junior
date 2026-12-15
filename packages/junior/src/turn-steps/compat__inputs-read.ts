@@ -98,7 +98,7 @@ export async function compat__writeTurnStarted(
 // that its first Turn runs as, such as the root's person. Set once.
 async function compat__setChildActor(
   { executor }: Pick<EngineContext, "executor">,
-  conversationId: string,
+  threadId: string,
   input: Pick<UnreadInput, "actorIdentityId"> | undefined,
 ): Promise<void> {
   if (!input?.actorIdentityId) {
@@ -113,7 +113,7 @@ async function compat__setChildActor(
     })
     .where(
       and(
-        eq(juniorThreads.conversationId, conversationId),
+        eq(juniorThreads.conversationId, threadId),
         isNotNull(juniorThreads.parentConversationId),
         isNull(juniorThreads.actorIdentityId),
       ),
@@ -202,7 +202,7 @@ function compat__parentMessageText(payload: TurnInputPayload): string {
 // Message at intake, before that, and any other input's in the Turn, after.
 async function threadContextCursor(
   { executor, state }: Pick<HostEngineContext, "executor" | "state">,
-  conversationId: string,
+  threadId: string,
   inputs: UnreadInput[],
 ): Promise<{ threadContextThroughSeq?: number }> {
   const later = new Set(
@@ -213,7 +213,7 @@ async function threadContextCursor(
   const history = await createSqlThreadEventStore(
     executor,
     state,
-  ).loadMessageHistory(conversationId);
+  ).loadMessageHistory(threadId);
   const seq = latestThreadMessageSeq({
     messages: projectThreadMessages(history).filter(
       (message) => !later.has(message.id),

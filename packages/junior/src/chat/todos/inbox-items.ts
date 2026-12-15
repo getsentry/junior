@@ -1,13 +1,13 @@
 /**
  * A To-do for a person shows in that person's Inbox as an action item that
  * core owns, the way an Automation alert does. The To-do is the record; the
- * item follows it. Each To-do change syncs the items of its Conversation in
+ * item follows it. Each To-do change syncs the items of its Thread in
  * the same transaction, so the Inbox never shows a To-do that closed.
  *
- * The item is private and links no Conversation, so only its assignee sees
- * it: no other person, no agent, and no Slack thread. The Conversation owns
- * it, so it stacks under the Conversation's root. A To-do does not change
- * the status. An assignee who cannot see the Conversation's content gets no
+ * The item is private and links no Thread, so only its assignee sees
+ * it: no other person, no agent, and no Slack thread. The Thread owns
+ * it, so it stacks under the Thread's root. A To-do does not change
+ * the status. An assignee who cannot see the Thread's content gets no
  * item.
  */
 import type { AppContext } from "@/app/context-types";
@@ -38,8 +38,8 @@ import { isOpenTodoStatus } from "./types";
  * The subject id of the Inbox item of one To-do, which is also its dedupe
  * key: `<conversationId>:<todoId>`.
  */
-function todoSubjectId(conversationId: string, todoId: number): string {
-  return `${conversationId}:${todoId}`;
+function todoSubjectId(threadId: string, todoId: number): string {
+  return `${threadId}:${todoId}`;
 }
 
 type TodoRow = Pick<
@@ -56,9 +56,9 @@ function closeReason(todo: TodoRow | undefined): string | undefined {
 }
 
 /**
- * Add, change, or close the Inbox items of one Conversation's To-dos, to
+ * Add, change, or close the Inbox items of one Thread's To-dos, to
  * match the To-dos now. Each open To-do for a person who can see the
- * Conversation has one open item. Call it inside the transaction of each
+ * Thread has one open item. Call it inside the transaction of each
  * To-do change, under the To-do lock. It writes nothing when the items are
  * already right. Return the ids of the open items that it added or changed,
  * so the caller can push them after the transaction commits.
@@ -116,7 +116,7 @@ export async function syncTodoInboxItems(
     todos.map((todo) => [todoSubjectId(conversationId, todo.id), todo]),
   );
 
-  // Each person's access to the Conversation, read once.
+  // Each person's access to the Thread, read once.
   const people = [
     ...new Set(
       todos.flatMap((todo) =>

@@ -241,7 +241,7 @@ interface ToolWiringArgs {
   authorization?: OAuthAuthorization | undefined;
   generatedFiles: FileUpload[];
   invokedSkillNames: readonly string[];
-  /** Manual-only skills that `loadSkill` loaded earlier in the Conversation. */
+  /** Manual-only skills that `loadSkill` loaded earlier in the Thread. */
   conversationSkillNames: readonly string[];
   onEvent?: ((event: AgentEvent) => void | Promise<void>) | undefined;
   onFatalToolError(error: Error): void;
@@ -576,7 +576,7 @@ export async function wireAgentTools(
       source: runSource,
       userIntent: args.currentUserIntent,
       evidence: () => buildToolActionEvidence(args.currentAgentMessages()),
-      // The Run's Conversation labels each message with its real author, so
+      // The Run's Thread labels each message with its real author, so
       // the requester's earlier messages can authorize. The requester is the
       // Actor of the Run's instructions, or nothing when an agent writes
       // them. An event Turn keeps only the unlabeled evidence, unless its
@@ -673,7 +673,7 @@ export async function wireAgentTools(
       ? args.state.pendingAuth.provider
       : undefined;
 
-  // Conversation history records prior capability use, not authority for the
+  // Thread history records prior capability use, not authority for the
   // current turn. Restore only providers this credential subject connected.
   // Shared Pi history mixes people and must not grant provider authority.
   // Intentional use still connects on demand through searchMcpTools under the

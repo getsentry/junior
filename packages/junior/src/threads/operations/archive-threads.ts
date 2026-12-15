@@ -5,7 +5,7 @@ import {
 } from "../schema/archive";
 import { archiveThreads } from "../archive";
 
-/** Archive or restore Conversations, or archive every done one. */
+/** Archive or restore Threads, or archive every done one. */
 export const archiveThreadsOperation = defineOperation({
   name: "archiveThreads",
   description:

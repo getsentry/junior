@@ -1,9 +1,9 @@
 /**
- * Load Location, Destination, and session Source from the Conversation record.
+ * Load Location, Destination, and session Source from the Thread record.
  *
- * Destination is set once on the root Conversation. A Conversation with a
+ * Destination is set once on the root Thread. A Thread with a
  * parent reads through that relation. Later Turns and mailbox wakes use the
- * same Destination so tools stay consistent for the whole Conversation.
+ * same Destination so tools stay consistent for the whole Thread.
  */
 import type { AppContext } from "@/app/context-types";
 import type {
@@ -20,8 +20,8 @@ import type { Location } from "@/threads/location";
 import type { SessionSource } from "@/chat/source";
 
 // TODO(dcramer): Remove TurnSessionRouting and this module after every resume
-// reads Source from its Turn and Location from its Conversation, and no caller
-// uses Destination as the Conversation place.
+// reads Source from its Turn and Location from its Thread, and no caller
+// uses Destination as the Thread place.
 export interface TurnSessionRouting {
   destination: Destination;
   location?: Location;
@@ -29,29 +29,29 @@ export interface TurnSessionRouting {
   source?: SessionSource;
 }
 
-/** Conversation data with a required Destination and Source. */
+/** Thread data with a required Destination and Source. */
 export type RequiredTurnSessionRouting = TurnSessionRouting & {
   source: SessionSource;
 };
 
 async function loadThreadChain(
-  conversationId: string,
-  conversationStore: ThreadStore,
+  threadId: string,
+  threadStore: ThreadStore,
 ): Promise<Thread[]> {
   const chain: Thread[] = [];
   const seen = new Set<string>();
-  let cursor: string | undefined = conversationId;
-  /* oxlint-disable no-await-in-loop -- Each step reads the parent of the Conversation before. */
+  let cursor: string | undefined = threadId;
+  /* oxlint-disable no-await-in-loop -- Each step reads the parent of the Thread before. */
   while (cursor && !seen.has(cursor)) {
     seen.add(cursor);
-    const conversation = await conversationStore.get({
+    const thread = await threadStore.get({
       conversationId: cursor,
     });
-    if (!conversation) {
+    if (!thread) {
       break;
     }
-    chain.push(conversation);
-    cursor = conversation.parentConversationId;
+    chain.push(thread);
+    cursor = thread.parentConversationId;
   }
   /* oxlint-enable no-await-in-loop */
   return chain;
@@ -84,9 +84,9 @@ function slackSourceForDestination(args: {
 }
 
 /**
- * Resolve the Conversation Location, Destination, and session Source.
+ * Resolve the Thread Location, Destination, and session Source.
  *
- * Reads parent Conversations when this Conversation has no Destination.
+ * Reads parent Threads when this Thread has no Destination.
  */
 export async function resolveThreadRouting(
   app: Pick<AppContext, "stores">,
@@ -95,17 +95,17 @@ export async function resolveThreadRouting(
     conversationStore?: ThreadStore | undefined;
   },
 ): Promise<TurnSessionRouting | undefined> {
-  const conversationStore = args.conversationStore ?? app.stores.conversations;
-  const chain = await loadThreadChain(args.conversationId, conversationStore);
+  const threadStore = args.conversationStore ?? app.stores.conversations;
+  const chain = await loadThreadChain(args.conversationId, threadStore);
 
   let destination: Destination | undefined;
   let source: SessionSource | undefined;
   let location: Thread["location"];
 
-  for (const conversation of chain) {
-    destination ??= conversation.destination;
-    source ??= conversation.sessionSource;
-    location ??= conversation.location;
+  for (const thread of chain) {
+    destination ??= thread.destination;
+    source ??= thread.sessionSource;
+    location ??= thread.location;
     if (destination && source) {
       break;
     }
@@ -131,7 +131,7 @@ export async function resolveThreadRouting(
   };
 }
 
-/** Require the Conversation Destination and Source from SQL. */
+/** Require the Thread Destination and Source from SQL. */
 export async function resolveTurnSessionRouting(
   app: Pick<AppContext, "stores">,
   args: {
@@ -142,7 +142,7 @@ export async function resolveTurnSessionRouting(
   const routing = await resolveThreadRouting(app, args);
   if (!routing?.destination || !routing.source) {
     throw new Error(
-      `Conversation ${args.conversationId} is missing durable routing metadata`,
+      `Thread ${args.conversationId} is missing durable routing metadata`,
     );
   }
   return {
@@ -162,7 +162,7 @@ export interface TurnResumeRouting {
 /**
  * Require the Destination and Source to resume a Turn.
  *
- * A dispatch Conversation stores the dispatch Source, which has no session
+ * A dispatch Thread stores the dispatch Source, which has no session
  * Source. Its dispatch record owns the Destination and Source.
  */
 export async function resolveTurnResumeRouting(
@@ -180,10 +180,10 @@ export async function resolveTurnResumeRouting(
   if (!dispatch) {
     throw new Error(`Dispatch record is missing for ${args.dispatchId}`);
   }
-  const dispatchConversationId = getDispatchThreadId(dispatch);
-  if (dispatchConversationId !== args.conversationId) {
+  const dispatchThreadId = getDispatchThreadId(dispatch);
+  if (dispatchThreadId !== args.conversationId) {
     throw new Error(
-      `Dispatch ${dispatch.id} belongs to ${dispatchConversationId}, not ${args.conversationId}`,
+      `Dispatch ${dispatch.id} belongs to ${dispatchThreadId}, not ${args.conversationId}`,
     );
   }
   const location = (await resolveThreadRouting(app, args))?.location;

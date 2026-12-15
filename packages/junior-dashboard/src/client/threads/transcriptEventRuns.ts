@@ -1,7 +1,7 @@
 /**
- * Hold the events that transcript reads bring for one Conversation, so the
+ * Hold the events that transcript reads bring for one Thread, so the
  * client reads each event once and builds a fuller picture of the
- * Conversation as the reader moves through it.
+ * Thread as the reader moves through it.
  *
  * The events sit in runs: pages with no gap inside, sorted by seq and apart
  * from each other. A read that overlaps or touches a run, or continues it
@@ -15,7 +15,7 @@ import type {
   ThreadReportEvent,
 } from "@sentry/junior/api/schema";
 
-/** Runs of one Conversation, sorted by seq. */
+/** Runs of one Thread, sorted by seq. */
 export type EventRuns = readonly ThreadEventPage[];
 
 /**
@@ -43,12 +43,12 @@ export type EventRead = {
   query: Record<string, string>;
 };
 
-/** Cache key of the runs of one Conversation. */
+/** Cache key of the runs of one Thread. */
 export function eventRunsKey(threadId: string) {
   return ["conversation", threadId, "event-runs"] as const;
 }
 
-/** The runs of one Conversation in the cache. */
+/** The runs of one Thread in the cache. */
 export function readEventRuns(
   queryClient: QueryClient,
   threadId: string,

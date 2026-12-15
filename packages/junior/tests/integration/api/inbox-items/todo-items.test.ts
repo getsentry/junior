@@ -55,11 +55,11 @@ describe("To-dos for a person in the Inbox", () => {
     vi.unstubAllEnvs();
   });
 
-  /** The `updateTodos` tool of the agent in one Conversation. */
-  function agentTodos(conversationId: string) {
+  /** The `updateTodos` tool of the agent in one Thread. */
+  function agentTodos(threadId: string) {
     const tool = createUpdateTodosTool(
       appContext,
-      { conversationId },
+      { conversationId: threadId },
       createSlackInboxItemToolServices(appContext, () => fixture.queue)
         .findMentionedUserId,
     );
@@ -120,7 +120,7 @@ describe("To-dos for a person in the Inbox", () => {
     );
     expect(await asAna.items()).toHaveLength(1);
     // It counts as Needs you, as a To-do, and in the tab count, and the
-    // Conversation waits on Ana.
+    // Thread waits on Ana.
     expect(await asAna.count()).toEqual(
       expect.objectContaining({
         decisions: 0,
@@ -141,7 +141,7 @@ describe("To-dos for a person in the Inbox", () => {
       expect.objectContaining({ id: item!.id }),
     ]);
 
-    // The Conversation is public, but the To-do is Ana's alone.
+    // The Thread is public, but the To-do is Ana's alone.
     expect(await asBob.items()).toEqual([]);
     expect(await asBob.items(`q=rollback`)).toEqual([]);
     expect(await asBob.items(`threadId=${ROOT}`)).toEqual([]);
@@ -150,7 +150,7 @@ describe("To-dos for a person in the Inbox", () => {
     expect(await asBob.count()).toEqual(
       expect.objectContaining({ needsViewer: 0 }),
     );
-    // A To-do is not a status, so the Conversation looks the same to both.
+    // A To-do is not a status, so the Thread looks the same to both.
     const statuses = async (viewer: typeof asAna) => {
       const { status, treeState } = await (
         await viewer.request(`/threads/${ROOT}`)
@@ -397,7 +397,7 @@ describe("To-dos for a person in the Inbox", () => {
     expect(await asAna.items()).toHaveLength(1);
 
     // The stack, with a To-do of a child agent in it.
-    await conversationThread();
+    await threadThread();
     await updateTodosFor(THREAD, "Approve the copy");
     expect(await asAna.items()).toHaveLength(2);
     expect(
@@ -444,7 +444,7 @@ describe("To-dos for a person in the Inbox", () => {
       expect.objectContaining({ needsViewer: 1 }),
     );
 
-    // When Ana leaves the Conversation, the item leaves her Inbox too.
+    // When Ana leaves the Thread, the item leaves her Inbox too.
     await appContext.sql
       .db()
       .delete(juniorThreadParticipants)
@@ -532,7 +532,7 @@ describe("To-dos for a person in the Inbox", () => {
     };
   }
 
-  /** A To-do of `ROOT`, as the Conversation's To-do list shows it. */
+  /** A To-do of `ROOT`, as the Thread's To-do list shows it. */
   async function todoState(ref: string) {
     const { todos } = (await (
       await api(
@@ -546,13 +546,13 @@ describe("To-dos for a person in the Inbox", () => {
     return todos.find((todo) => `TODO-${todo.id}` === ref);
   }
 
-  async function updateTodosFor(conversationId: string, title: string) {
-    await agentTodos(conversationId)({
+  async function updateTodosFor(threadId: string, title: string) {
+    await agentTodos(threadId)({
       add: [{ title, assignee: "ana@example.com" }],
     });
   }
 
-  async function conversationThread() {
+  async function threadThread() {
     await appContext.stores.conversations.createChild({
       childConversationId: THREAD,
       kind: "thread",

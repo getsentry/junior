@@ -21,16 +21,16 @@ const ACTIVE_EXECUTION_STATUSES = [
 ];
 
 /**
- * SQL: main's mailbox runs work for the Conversation. Only main writes
+ * SQL: main's mailbox runs work for the Thread. Only main writes
  * `execution_status`, and core's compat for a held Slack thread message
  * (src/chat/ingress/compat__passive-held-status.ts), so only main's own
  * writers read it alone. Readers use `threadIsActiveSql`, which sees
  * both engines.
  */
 export function mainExecutionIsActiveSql(
-  conversation: Pick<ThreadStatusColumns, "executionStatus">,
+  thread: Pick<ThreadStatusColumns, "executionStatus">,
 ): SQL<boolean> {
-  return sql<boolean>`${conversation.executionStatus} in (${sql.raw(
+  return sql<boolean>`${thread.executionStatus} in (${sql.raw(
     ACTIVE_EXECUTION_STATUSES.map((status) => `'${status}'`).join(", "),
   )})`;
 }
@@ -38,24 +38,24 @@ export function mainExecutionIsActiveSql(
 // A core Turn that waits for a sign-in is not active, as main's auth pause
 // leaves `execution_status` idle.
 function coreTurnInStateSql(
-  conversation: Pick<ThreadStatusColumns, "conversationId">,
+  thread: Pick<ThreadStatusColumns, "conversationId">,
   states: TurnState[],
 ): SQL<boolean> {
   return sql<boolean>`exists (select 1 from ${juniorTurns} where ${and(
-    eq(juniorTurns.conversationId, conversation.conversationId),
+    eq(juniorTurns.conversationId, thread.conversationId),
     inArray(juniorTurns.state, states),
   )})`;
 }
 
 /**
- * Condition on `junior_turn_inbox`: an input of the Conversation waits for a
+ * Condition on `junior_turn_inbox`: an input of the Thread waits for a
  * core Turn, as no Turn took it and no rule dropped it.
  */
 export function coreInputWaitsWhere(
-  conversationId: AnyPgColumn | string,
+  threadId: AnyPgColumn | string,
 ): SQL | undefined {
   return and(
-    eq(juniorTurnInbox.conversationId, conversationId),
+    eq(juniorTurnInbox.conversationId, threadId),
     isNull(juniorTurnInbox.turnId),
     isNull(juniorTurnInbox.droppedAt),
   );
@@ -65,20 +65,18 @@ export function coreInputWaitsWhere(
 // Event keeps it pending until its delayed wake. Core's input waits in the
 // inbox until placement, so it counts as a queued Turn.
 function coreInputWaitsSql(
-  conversation: Pick<ThreadStatusColumns, "conversationId">,
+  thread: Pick<ThreadStatusColumns, "conversationId">,
 ): SQL<boolean> {
-  return sql<boolean>`exists (select 1 from ${juniorTurnInbox} where ${coreInputWaitsWhere(conversation.conversationId)})`;
+  return sql<boolean>`exists (select 1 from ${juniorTurnInbox} where ${coreInputWaitsWhere(thread.conversationId)})`;
 }
 
 /**
- * SQL: a Turn of the Conversation is queued or running, on either engine:
+ * SQL: a Turn of the Thread is queued or running, on either engine:
  * main's execution is active, a core Turn is queued or running, or a core
  * input waits for its Turn.
  */
-export function threadIsActiveSql(
-  conversation: ThreadStatusColumns,
-): SQL<boolean> {
-  return sql<boolean>`(${mainExecutionIsActiveSql(conversation)} or ${coreTurnInStateSql(conversation, ["queued", "running"])} or ${coreInputWaitsSql(conversation)})`;
+export function threadIsActiveSql(thread: ThreadStatusColumns): SQL<boolean> {
+  return sql<boolean>`(${mainExecutionIsActiveSql(thread)} or ${coreTurnInStateSql(thread, ["queued", "running"])} or ${coreInputWaitsSql(thread)})`;
 }
 
 /**
@@ -88,14 +86,14 @@ export function threadIsActiveSql(
  * `threadIsActiveSql`.
  */
 export function threadExecutionStatusSql(
-  conversation: ThreadStatusColumns,
+  thread: ThreadStatusColumns,
 ): SQL<ThreadExecutionStatus> {
   return sql<ThreadExecutionStatus>`case
-    when ${mainExecutionIsActiveSql(conversation)} then ${conversation.executionStatus}
-    when ${coreTurnInStateSql(conversation, ["running"])} then 'running'
-    when ${coreTurnInStateSql(conversation, ["queued"])} then 'pending'
-    when ${coreInputWaitsSql(conversation)} then 'pending'
-    else ${conversation.executionStatus}
+    when ${mainExecutionIsActiveSql(thread)} then ${thread.executionStatus}
+    when ${coreTurnInStateSql(thread, ["running"])} then 'running'
+    when ${coreTurnInStateSql(thread, ["queued"])} then 'pending'
+    when ${coreInputWaitsSql(thread)} then 'pending'
+    else ${thread.executionStatus}
   end`;
 }
 
@@ -109,18 +107,18 @@ export function executionIsActive(executionStatus: string): boolean {
 }
 
 /**
- * SQL: how the Conversation's newest finished Turn that was not stopped
+ * SQL: how the Thread's newest finished Turn that was not stopped
  * ended: the `turn_completed` outcome, or `failed` for `turn_failed`. A
  * stop is not a result, so a cancelled Turn is skipped. Null when no Turn
  * finished. A later Turn does not clear a failure until it finishes.
  */
 export function threadLastTurnOutcomeSql(
-  conversation: Pick<ThreadStatusColumns, "conversationId">,
+  thread: Pick<ThreadStatusColumns, "conversationId">,
 ): SQL<EndedTurn["outcome"] | "failed" | null> {
   return sql<
     EndedTurn["outcome"] | "failed" | null
   >`(select case when ${juniorThreadEvents.type} = 'turn_failed' then 'failed' else ${juniorThreadEvents.payload}->>'outcome' end from ${juniorThreadEvents} where ${and(
-    eq(juniorThreadEvents.conversationId, conversation.conversationId),
+    eq(juniorThreadEvents.conversationId, thread.conversationId),
     inArray(juniorThreadEvents.type, ["turn_completed", "turn_failed"]),
   )} and coalesce(${juniorThreadEvents.payload}->>'outcome', '') <> 'cancelled' order by ${juniorThreadEvents.seq} desc limit 1)`;
 }

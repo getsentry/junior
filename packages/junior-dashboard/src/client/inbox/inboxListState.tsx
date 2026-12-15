@@ -45,9 +45,9 @@ type InboxListValue = {
     LinkedItems,
     (update: (current: LinkedItems) => LinkedItems) => void,
   ];
-  /** The Inbox view that opened the Conversation that shows, if any. */
+  /** The Inbox view that opened the Thread that shows, if any. */
   origin: ThreadOrigin | undefined;
-  /** The Space page that opened the Conversation that shows, if any. */
+  /** The Space page that opened the Thread that shows, if any. */
   originSpacePath: string | undefined;
   /** Mark that the composer shows; true the first time this session. */
   showComposer(): boolean;
@@ -68,7 +68,7 @@ const NEW_PLACE: ListPlace = { expandedKey: "", loaded: INBOX_PAGE_SIZE };
 /**
  * Keep the place of each Inbox list for the session: its entry, scroll
  * position, expanded row, how many rows it shows, the older feed pages it
- * loaded, and the items that links added. Opening a Conversation replaces the list, and Back brings it
+ * loaded, and the items that links added. Opening a Thread replaces the list, and Back brings it
  * back as it was. The pane's In flight list stays expanded the same way.
  */
 export function InboxListProvider(props: { children: ReactNode }) {
@@ -214,10 +214,10 @@ export function useInboxListState(ready: boolean) {
 }
 
 /**
- * The list that Back from a Conversation or the composer returns to: the
+ * The list that Back from a Thread or the composer returns to: the
  * Inbox view or Code page that opened it, as the pane marks it, where the
  * reader left that list, or the Space page that opened it. Without an
- * origin, such as a direct link, it is Conversations.
+ * origin, such as a direct link, it is Threads.
  */
 export function useInboxReturnPath(): string {
   const { origin, originSpacePath, returnPath } = useInboxListContext();
@@ -230,14 +230,14 @@ export function useInboxReturnPath(): string {
     : inboxViewPath(view);
 }
 
-/** The list that opened the Conversation that shows, if any. */
+/** The list that opened the Thread that shows, if any. */
 export function useInboxThreadOrigin(): ThreadOrigin | undefined {
   return useInboxListContext().origin;
 }
 
 /**
  * While the caller shows, make `path` where Back returns from a
- * Conversation or the composer. Without a path, it leaves Back alone.
+ * Thread or the composer. Without a path, it leaves Back alone.
  */
 export function useInboxReturnHere(path: string | undefined) {
   const { setReturnPath } = useInboxListContext();
@@ -255,8 +255,8 @@ export function useLinkedInboxItems() {
 }
 
 /**
- * Whether the pane lists every in-flight Conversation, for the session. The
- * pane remounts when a row opens its Conversation, and the list stays open.
+ * Whether the pane lists every in-flight Thread, for the session. The
+ * pane remounts when a row opens its Thread, and the list stays open.
  */
 export function useInFlightExpanded() {
   return useInboxListContext().inFlightExpanded;

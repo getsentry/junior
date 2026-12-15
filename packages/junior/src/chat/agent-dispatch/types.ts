@@ -64,7 +64,7 @@ export interface DispatchRecord {
   /** Skill that the run invokes, from an Automation in skill mode. */
   skill?: string;
   status: DispatchStatus;
-  /** Title of the dispatch Conversation, saved when it is created. */
+  /** Title of the dispatch Thread, saved when it is created. */
   title?: string;
   updatedAtMs: number;
 }

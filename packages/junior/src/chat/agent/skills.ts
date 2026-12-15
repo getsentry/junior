@@ -22,7 +22,7 @@ let startupDiscoveryLogged = false;
 /**
  * Return the skills that the model can load with `loadSkill`. A manual-only
  * skill is loadable only when the Turn's message invokes it, when `loadSkill`
- * loaded it earlier in the Conversation, or when a loadable skill references
+ * loaded it earlier in the Thread, or when a loadable skill references
  * it as `$name` in its SKILL.md instructions. The model can load any loadable
  * skill at any time, so the list is fixed for the Turn. No other text, such
  * as memory, thread messages, or tool results, unlocks one.
@@ -52,17 +52,17 @@ export function loadableSkills(
 
 /**
  * Record a skill that `loadSkill` loaded: a manual-only one stays loadable
- * for the rest of the Conversation, and the load counts in the skill stats.
+ * for the rest of the Thread, and the load counts in the skill stats.
  * A failed stat does not fail the load.
  */
 export async function recordLoadedSkill(
   app: Pick<AppContext, "sql" | "stores">,
-  conversationId: string,
+  threadId: string,
   skill: SkillMetadata,
 ): Promise<void> {
   if (skill.disableModelInvocation) {
     await recordSkillLoaded(app, {
-      conversationId,
+      conversationId: threadId,
       skillName: skill.name,
     });
   }

@@ -11,6 +11,9 @@ in Linked work, as a Message card, and in search.
 - People see the current state of the object, not the state when Junior
   last wrote it.
 - An object keeps its Annotations when its provider renames or moves it.
+- Linked work asks a person to act only for a step that they still must
+  take. A person's own action on an object, such as marking a pull request
+  ready for review, never asks them to act on that object.
 
 ## Rules
 
@@ -36,6 +39,10 @@ in Linked work, as a Message card, and in search.
 - An Annotation never gives access to the object.
 - A card that Junior posted in Slack keeps the facts that it had then. Its
   details read the object live.
+- A Slack card for linked work shows one line: the object's title, which
+  links to the object, then the card's actions. The Inbox shows the details.
+- When a person takes a step on an object at its provider, the ask for that
+  step closes, and their action opens no new ask for them.
 
 ## Gaps
 

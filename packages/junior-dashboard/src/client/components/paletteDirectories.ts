@@ -106,7 +106,7 @@ export function pluginPageGroupForPath(
 /**
  * Rows from the dashboard's directories: People, Locations, Repositories,
  * the open repository's Changes, Memories, Runs, each generic plugin page,
- * and the open Conversation's Events. A directory reads only while there
+ * and the open Thread's Events. A directory reads only while there
  * is typed text or its page shows. Typed text finds Memories in `searched`,
  * the palette's `/api/search` read; the others filter the list they load,
  * as their pages did. `fetching` is true while any directory read is in
@@ -318,7 +318,7 @@ export function useDirectoryPaletteItems(input: {
 }
 
 /**
- * Events of the open Conversation that match the debounced text, from the
+ * Events of the open Thread that match the debounced text, from the
  * events it has loaded. Picking one opens it in the event log. The rows
  * build once per loaded history, and only while there is text, because
  * matching reads every event's data.

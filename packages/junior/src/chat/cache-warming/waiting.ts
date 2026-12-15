@@ -11,7 +11,7 @@ import type { WaitingOn } from "./model";
 import { ASK_TOOL_NAMES } from "@/inbox/request";
 
 /**
- * Idle time at which the earliest timer Watch of the Conversation is due,
+ * Idle time at which the earliest timer Watch of the Thread is due,
  * when it is due by `maxDueIdleMs` (`timerFloorMaxDueIdleMs`). A later timer
  * changes nothing, so the idle period warms as without a timer.
  */
@@ -47,7 +47,7 @@ function askedInboxItem(
 }
 
 /**
- * The active Watches of the Conversation, and what else its idle period
+ * The active Watches of the Thread, and what else its idle period
  * waits on. Watches include timers and the event Watches that tools such as
  * `createPullRequest` add. A child agent that still runs comes first: its
  * result starts a Turn without a person. When `idleNeedsPendingWork`, as in
@@ -56,14 +56,14 @@ function askedInboxItem(
  */
 export async function readPendingWork(
   app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
-  conversationId: string,
+  threadId: string,
   messages: Context["messages"],
   final: AssistantMessage,
   idleNeedsPendingWork: boolean,
 ): Promise<{ watches: Watch[]; waitingOn?: WaitingOn }> {
   const [watches, children] = await Promise.all([
-    listWatches(app, { conversationId }),
-    listChildAgents(app, conversationId),
+    listWatches(app, { conversationId: threadId }),
+    listChildAgents(app, threadId),
   ]);
   if (children.some((child) => child.running)) {
     return { watches, waitingOn: "child" };

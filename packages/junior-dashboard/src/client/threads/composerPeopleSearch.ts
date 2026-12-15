@@ -10,7 +10,7 @@ type PeopleSearchRow = {
 
 /**
  * Rank people from the search API the way the command palette ranks
- * Conversations: by a quick-open match on the shown name. The API also
+ * Threads: by a quick-open match on the shown name. The API also
  * finds a person by Slack handle, which the menu does not show, so those
  * rows follow, in the API's order.
  */

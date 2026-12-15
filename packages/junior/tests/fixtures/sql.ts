@@ -154,8 +154,7 @@ export function buildJuniorSqlThread(
   overrides: Partial<JuniorSqlThreadInsert> = {},
 ): JuniorSqlThreadInsert {
   const now = new Date("2026-06-11T12:00:00.000Z");
-  const conversationId =
-    overrides.conversationId ?? "slack:C123:1718123456.000000";
+  const threadId = overrides.conversationId ?? "slack:C123:1718123456.000000";
   if (
     overrides.parentConversationId &&
     overrides.rootConversationId === undefined
@@ -164,8 +163,8 @@ export function buildJuniorSqlThread(
   }
 
   return {
-    conversationId,
-    rootConversationId: conversationId,
+    conversationId: threadId,
+    rootConversationId: threadId,
     source: "slack",
     destination: {
       channelId: "C123",

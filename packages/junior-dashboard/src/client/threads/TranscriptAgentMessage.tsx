@@ -61,7 +61,7 @@ const deliveryMarks: Record<
 
 /**
  * Show one message between two agents as a compact row: which way it went,
- * the person a received one was sent for, the other Conversation linked by
+ * the person a received one was sent for, the other Thread linked by
  * its title, what happened to a sent one and why a refused one did not go,
  * and the text, clamped when long. A sent and a
  * received message share it, so they read as a pair.
@@ -161,7 +161,7 @@ function ThreadLink(props: { id: string; title: string }) {
 }
 
 /**
- * The other Conversation's own title when the feed lists it, as the sidebar
+ * The other Thread's own title when the feed lists it, as the sidebar
  * does. Otherwise the name that this transcript recorded for it.
  */
 function useAgentMessageThreadTitle(

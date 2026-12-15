@@ -21,7 +21,10 @@ import {
 } from "../inbox-subjects.js";
 import type { GitHubReviewAskReason } from "../pull-request-review-again.js";
 import type { GitHubPullRequestMergeState } from "./pull-request-merge-state.js";
-import { mergeAskEndedReason } from "./pull-request-next-action.js";
+import {
+  mergeAskEndedReason,
+  PULL_REQUEST_ASKS,
+} from "./pull-request-next-action.js";
 
 type CloseReason = { reason: string; status: "done" | "dismissed" };
 
@@ -55,24 +58,25 @@ const REVIEW_AGAIN_TEXT: Record<GitHubReviewAskReason, string> = {
   question: "A comment asks you a question.",
 };
 
-/** The item text that gives the requester their action. */
+/**
+ * The item text that gives the requester their action. Undefined when the
+ * item's ask, such as "Ready to merge", already says all of it.
+ */
 function requesterText(
   action: GitHubPullRequestAction,
   number: number,
   reason: GitHubReviewAskReason | undefined,
   state: GitHubPullRequestMergeState,
-): string {
+): string | undefined {
   if (action === "merge") {
     // The text stays true when someone approves later, because the item
     // changes only when the action changes.
     return state.reviewOutcome === "approved"
-      ? `#${number} is approved, and GitHub says that it can merge.`
+      ? undefined
       : `GitHub says that #${number} can merge with no review. Review it, then merge it.`;
   }
   const asked = reason ? REVIEW_AGAIN_TEXT[reason] : undefined;
-  if (action === "review") {
-    return asked ?? `GitHub asks you to review #${number}.`;
-  }
+  if (action === "review") return asked;
   if (action === "mark_ready") {
     return `You approved #${number}. Mark it ready for review.`;
   }
@@ -128,15 +132,19 @@ export async function showPullRequestItem(
     return;
   }
   // The URL stands alone, so the dashboard shows the pull request as one
-  // card that carries its title. The text names it by number only. The
-  // Inbox hides the review and merge text under a row head that says it,
-  // so keep it in step with `textRepeatsHead` there.
-  const review = `GitHub asks you to review #${number}.`;
+  // card that carries its title. The text names it by number only, and
+  // leaves out what the item's ask says, so a Slack card of a plain review
+  // request is one line.
+  const ask = action
+    ? PULL_REQUEST_ASKS.labels[action]
+    : PULL_REQUEST_ASKS.defaultLabel;
   const requesterLine =
     action && requesterText(action, number, args.reason, state);
   const lines = [
     ...(requesterLine ? [requesterLine] : []),
-    ...(reviewers.length > 0 && requesterLine !== review ? [review] : []),
+    ...(reviewers.length > 0 && ask !== PULL_REQUEST_ASKS.labels.review
+      ? [`GitHub asks you to review #${number}.`]
+      : []),
   ];
   await items.upsert({
     askedIdentityIds: [
@@ -148,7 +156,7 @@ export async function showPullRequestItem(
       ),
     ],
     assigneeIdentityIds: assignees,
-    body: `${lines.join("\n\n")}\n\n${state.url}`,
+    body: [...lines, state.url].join("\n\n"),
     subject,
     waitsOnAssignees: true,
   });

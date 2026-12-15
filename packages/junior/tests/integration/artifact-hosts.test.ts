@@ -412,12 +412,12 @@ describe("artifact hosts", () => {
       `/_a/${slug}/assets/index-1a2b.js`,
     );
     expect(await versionScript.text()).toBe("console.log(1)");
-    // Only the Conversation's readers may see a saved version, so the CDN
+    // Only the Thread's readers may see a saved version, so the CDN
     // never keeps its files.
     expect(versionScript.headers.get("cdn-cache-control")).toBeNull();
     expect((await get(`ccccccc--${slug}.${DOMAIN}`, "/")).status).toBe(404);
 
-    // Unpublished, a version still serves only in its Conversation.
+    // Unpublished, a version still serves only in its Thread.
     await db
       .update(juniorArtifactVersions)
       .set({ published: false })
@@ -433,7 +433,7 @@ describe("artifact hosts", () => {
   it("proxies a dev host to the dev server of a preview whose Conversation the viewer can read", async () => {
     const sandbox = createLocalSandboxProvider();
     onTestFinished(() => sandbox.close());
-    // The Conversation's sandbox, where the dev server runs.
+    // The Thread's sandbox, where the dev server runs.
     const session = await sandbox.createSession({
       name: "sbx-1",
       timeoutMs: 60_000,
@@ -505,7 +505,7 @@ describe("artifact hosts", () => {
     );
     expect(sent.get("cookie")).toBeNull();
 
-    // A preview in a Conversation that Ada cannot read is not found.
+    // A preview in a Thread that Ada cannot read is not found.
     await db
       .update(juniorArtifactPreviews)
       .set({ conversationId: "c-grace" })

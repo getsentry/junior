@@ -7,7 +7,7 @@ import {
 import { catchUpOnThread } from "../catch-up";
 import { threadIdInput } from "./inputs";
 
-/** Summarize a range of one Conversation for the viewer. */
+/** Summarize a range of one Thread for the viewer. */
 export const catchUpOnThreadOperation = defineOperation({
   name: "catchUpOnThread",
   description:

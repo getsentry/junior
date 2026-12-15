@@ -8,7 +8,7 @@ import { cn } from "../styles";
 // unlike the page's `geometricPrecision`, so the title would change width.
 const titleTextRendering = "[text-rendering:inherit]";
 
-/** The title edit that a Conversation header shares with its page. */
+/** The title edit that a Thread header shares with its page. */
 export type ThreadTitleEdit = {
   editing: boolean;
   /** The longest title that saves, such as a Space name's limit. */
@@ -18,8 +18,8 @@ export type ThreadTitleEdit = {
 };
 
 /**
- * Show a Conversation title, or a text field while `editing` is set. The
- * title itself is not a control: Rename in the Conversation menu sets
+ * Show a Thread title, or a text field while `editing` is set. The
+ * title itself is not a control: Rename in the Thread menu sets
  * `editing`. Enter or leaving the field saves a changed title. Escape
  * cancels. The header can show it twice, for desktop and for phones; only
  * the visible copy takes focus.

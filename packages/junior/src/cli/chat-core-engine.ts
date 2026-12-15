@@ -106,12 +106,12 @@ async function waitForInputTurnEnd(
 
 async function lastAssistantText(
   { executor, state }: Pick<HostEngineContext, "executor" | "state">,
-  conversationId: string,
+  threadId: string,
 ): Promise<string> {
   const events = await createSqlThreadEventStore(
     executor,
     state,
-  ).loadCurrentHistory(conversationId);
+  ).loadCurrentHistory(threadId);
   const reply = projectThreadEvents(events)
     .messages.filter((message) => message.role === "assistant")
     .at(-1);
@@ -121,7 +121,7 @@ async function lastAssistantText(
 }
 
 /**
- * Sends one message to a new local Conversation through the core Turn
+ * Sends one message to a new local Thread through the core Turn
  * engine, and returns the reply when its Turn ends.
  */
 export async function runCoreEnginePrompt(
@@ -240,7 +240,7 @@ export async function runCoreEnginePrompt(
       payload,
       sentAt: new Date(),
       source,
-      // The CLI reads the Conversation history, so that is the answer.
+      // The CLI reads the Thread history, so that is the answer.
       destination: null,
       destinationKey: null,
       delivery: "defer",

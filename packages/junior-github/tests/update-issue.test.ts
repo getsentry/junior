@@ -158,7 +158,7 @@ describe("updateIssue", () => {
     // A new requester joins the requesters already on GitHub.
     expect(body.body).toContain("via @lcian, **David Cramer**.");
     expect(body.body).toContain("[View Session](https://example.com/session)");
-    // The Conversation that wrote the body before stays in the footer, so a
+    // The Thread that wrote the body before stays in the footer, so a
     // close still reaches its card.
     expect(githubConversationIds(body.body)).toEqual([
       "slack:C123:123.456",

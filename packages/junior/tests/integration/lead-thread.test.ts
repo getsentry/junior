@@ -56,17 +56,13 @@ async function spaceLead(
 }
 
 /** A Turn of `conversationId` that `person` started on the web. */
-function personRun(
-  conversationId: string,
-  person: User,
-  turnId: string,
-): AgentRun {
+function personRun(threadId: string, person: User, turnId: string): AgentRun {
   return {
     actor: webActorFromUser(person),
-    conversationId,
-    destination: { platform: "local", conversationId },
+    conversationId: threadId,
+    destination: { platform: "local", conversationId: threadId },
     instruction: { text: "Check the deploy." },
-    source: createWebSource(conversationId, "public"),
+    source: createWebSource(threadId, "public"),
     turnId,
   };
 }
@@ -100,8 +96,8 @@ async function startAgent(
   return childConversationId;
 }
 
-/** The stored tree columns of some Conversations, by id. */
-async function treeRows(conversationIds: string[]) {
+/** The stored tree columns of some Threads, by id. */
+async function treeRows(threadIds: string[]) {
   const rows = await testApp()
     .sql.db()
     .select({
@@ -114,7 +110,7 @@ async function treeRows(conversationIds: string[]) {
       location: juniorThreads.location,
     })
     .from(juniorThreads)
-    .where(inArray(juniorThreads.conversationId, conversationIds));
+    .where(inArray(juniorThreads.conversationId, threadIds));
   return Object.fromEntries(rows.map((row) => [row.conversationId, row]));
 }
 
@@ -273,7 +269,7 @@ describe("Lead", () => {
       spaceId: space.id,
       viewer: ana,
     });
-    expect(feed.threads.map((conversation) => conversation.threadId)).toEqual([
+    expect(feed.threads.map((thread) => thread.threadId)).toEqual([
       conversationId,
     ]);
 
@@ -281,7 +277,7 @@ describe("Lead", () => {
     // children.
     expect(
       (await readThreadFeed(testApp(), { viewer: ana })).threads.map(
-        (conversation) => conversation.threadId,
+        (thread) => thread.threadId,
       ),
     ).not.toContain(conversationId);
   });
@@ -592,7 +588,7 @@ describe("Lead", () => {
           spaceId: space.id,
           viewer,
         })
-      ).threads.map((conversation) => conversation.threadId);
+      ).threads.map((thread) => thread.threadId);
     expect(await listed(ana)).toEqual([started]);
     expect(await listed(bo)).toEqual([]);
   });
@@ -638,14 +634,14 @@ describe("Lead", () => {
 
     // Any child of the Lead, whoever started it.
     await expect(send(boInSpace, "call-space")).resolves.toMatchObject({
-      conversation_id: boInSpace,
+      thread_id: boInSpace,
     });
     // Outside the Space, any public root, as from any public root.
     await expect(send(anaOutside, "call-ana")).resolves.toMatchObject({
-      conversation_id: anaOutside,
+      thread_id: anaOutside,
     });
     await expect(send(boOutside, "call-bo")).resolves.toMatchObject({
-      conversation_id: boOutside,
+      thread_id: boOutside,
     });
   });
 });

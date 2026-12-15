@@ -61,8 +61,8 @@ describe.each(ENGINES)(
           [
             "<runtime>",
             "- sandbox.workspace_root: /vercel/sandbox",
-            "- slack.conversation.type: public_channel",
-            "- slack.conversation.name: #deploys",
+            "- slack.channel.type: public_channel",
+            "- slack.channel.name: #deploys",
             "- slack.bot_user_id: U0BOT",
             "</runtime>",
           ].join("\n"),
@@ -97,7 +97,7 @@ describe.each(ENGINES)(
         const { prompt } = await mentionPrompts(engine);
 
         expect(blocks(prompt, "runtime").join()).toContain(
-          "- slack.conversation.type: private_channel\n- slack.conversation.name: #infra",
+          "- slack.channel.type: private_channel\n- slack.channel.name: #infra",
         );
       });
 
@@ -107,8 +107,8 @@ describe.each(ENGINES)(
         const { prompt } = await mentionPrompts(engine);
 
         const [runtime] = blocks(prompt, "runtime");
-        expect(runtime).toContain("- slack.conversation.type: direct_message");
-        expect(runtime).not.toContain("slack.conversation.name");
+        expect(runtime).toContain("- slack.channel.type: direct_message");
+        expect(runtime).not.toContain("slack.channel.name");
       });
 
       it("gives the facts to the thread's first Turn only", async () => {

@@ -578,7 +578,7 @@ function planPromptReplay(args: PromptReplayArgs) {
 
 /**
  * Load the Turn context for a new prompt: plugin prompt hooks, such as
- * memory recall, Conversation notes, and the user customization.
+ * memory recall, Thread notes, and the user customization.
  *
  * It needs no tool wiring, so the caller can run it while sandbox setup
  * runs.
@@ -644,7 +644,7 @@ export function promptPlatform(
   // child Turn is local, also on a path that has a Delivery, and its system
   // prompt stays the same on every path.
   if (promptMode === "child_agent") return "local";
-  // Every Turn of a Thread, an Automation Conversation, or a Lead has one
+  // Every Turn of a child Thread, an Automation run, or a Lead has one
   // system prompt, so its Location picks the platform. A person's Turn in a
   // Slack-located one keeps the Slack rules that it had. The other Turns have
   // no Delivery: an agent's Turn on a parent message, and an Automation
@@ -682,7 +682,7 @@ export async function assemblePrompt(
     configurationValues: Record<string, unknown>;
     contextContentParts: UserContentPart[];
     conversationPrivacy?: ThreadPrivacy | undefined;
-    /** The Space that the Conversation is in. */
+    /** The Space that the Thread is in. */
     space?: ThreadSpace | undefined;
     existingSessionPiMessages?: PiMessage[] | undefined;
     existingTurnMessages: PiMessage[];

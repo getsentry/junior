@@ -66,14 +66,14 @@ function fileOperationInput(files: SandboxFileUpload[]) {
   }));
 }
 
-/** Conversation storage for sent files. */
+/** Thread storage for sent files. */
 export type FileAttachments = {
   conversationId: string;
   db: JuniorSqlDatabase;
   storage: AttachmentStorage;
 };
 
-/** Delivery of sent files to the Location of the Conversation. */
+/** Delivery of sent files to the Location of the Thread. */
 export type FileDelivery = {
   key: string;
   send: (files: SandboxFileUpload[]) => Promise<void>;
@@ -90,7 +90,7 @@ export const sendFilesInputSchema = z.object({
 });
 
 /**
- * Store files in the active Conversation and optionally deliver them to its
+ * Store files in the active Thread and optionally deliver them to its
  * Location. A retried tool call does not store or deliver the files again.
  */
 export async function sendFiles(

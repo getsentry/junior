@@ -1,6 +1,6 @@
 // The replies of a Turn: its steps' assistant messages that deliver text.
 // Each step event's idempotency key names its Turn, so a Turn's replies are
-// found without reading the rest of the Conversation history.
+// found without reading the rest of the Thread history.
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import { markdownNodes, parseMarkdown } from "@sentry/junior-plugin-api";
 import { and, asc, eq, like } from "drizzle-orm";
@@ -13,7 +13,7 @@ type EventRow = typeof juniorThreadEvents.$inferSelect;
 
 // History from before the `noReply` tool ends some Turns with these markers,
 // and a model that reads it can copy one as its whole reply. Remove them when
-// no Conversation has such history left.
+// no Thread has such history left.
 const LEGACY_NO_REPLY_MARKERS: readonly string[] = [
   "[[NO_REPLY]]",
   "[[QUIET]]",
@@ -148,7 +148,7 @@ export function replyText(row: EventRow): string | undefined {
 /** Finds the reply events of a Turn, in history order. */
 export async function findTurnReplies(
   { executor }: Pick<EngineContext, "executor">,
-  conversationId: string,
+  threadId: string,
   turnId: string,
 ): Promise<EventRow[]> {
   const events = await executor
@@ -157,7 +157,7 @@ export async function findTurnReplies(
     .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorThreadEvents.conversationId, conversationId),
+        eq(juniorThreadEvents.conversationId, threadId),
         eq(juniorThreadEvents.type, "assistant_message"),
         like(
           juniorThreadEvents.idempotencyKey,

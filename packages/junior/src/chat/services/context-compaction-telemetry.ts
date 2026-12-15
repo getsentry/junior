@@ -16,7 +16,7 @@ import { withSpan, type SetSpanAttributes } from "@/chat/logging";
 /**
  * Where a compaction runs: `blocking` at Turn start, `active` between model
  * calls in a Turn, `background` in a job after a Turn, `idle` in a cache
- * warmup job while no Run holds the Conversation.
+ * warmup job while no Run holds the Thread.
  */
 export type CompactionMode = "blocking" | "active" | "background" | "idle";
 

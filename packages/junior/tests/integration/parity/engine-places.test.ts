@@ -1,5 +1,5 @@
 // A Slack channel or a Space sets `turn.engine` to the engine that the
-// install does not run. Each input runs on the engine of its Conversation's
+// install does not run. Each input runs on the engine of its Thread's
 // root, read again for each input, and both engines' queues run.
 import { eq } from "drizzle-orm";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
@@ -59,7 +59,7 @@ const searchBudget = {
   ],
 };
 
-/** The web viewer creates a Space, and starts a Conversation in it. */
+/** The web viewer creates a Space, and starts a Thread in it. */
 async function startInSpace(fixture: Fixture, message: string) {
   const space = spaceSchema.parse(
     await (
@@ -310,22 +310,19 @@ describe.each(ENGINES)(
       it("runs a Watch Event on the engine that its Conversation's channel now sets", async () => {
         const fixture = await createEngineFixture({ engine, flippable: true });
         fixture.model.reply("Watching.", "CHECKED");
-        const conversationId = fixture.conversationId(THREAD_TS);
+        const threadId = fixture.conversationId(THREAD_TS);
         await fixture.mention({ text: "Watch the deploy.", ts: THREAD_TS });
         await fixture.drain();
 
         await setChannelEngine(testApp(), TEST_CHANNEL_ID, other);
         await fixture.timerFires({
-          conversationId,
+          conversationId: threadId,
           intent: "Check the deploy.",
         });
         await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
         await fixture.drain();
 
-        expect(await turnEngines(testApp(), conversationId)).toEqual([
-          engine,
-          other,
-        ]);
+        expect(await turnEngines(testApp(), threadId)).toEqual([engine, other]);
       });
     });
   },

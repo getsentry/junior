@@ -50,7 +50,7 @@ export interface VercelThreadWorkCallbackOptions extends ProcessThreadQueueMessa
 function parseThreadQueueMessage(message: unknown): ThreadQueueMessage {
   const parsed = threadQueueMessageSchema.safeParse(message);
   if (!parsed.success) {
-    throw new Error("Conversation queue message is malformed");
+    throw new Error("Thread queue message is malformed");
   }
   return parsed.data;
 }
@@ -182,10 +182,10 @@ function logThreadQueueMessageRejected(
   metadata: QueueMessageMetadata,
   error?: unknown,
 ): void {
-  const conversationId = isThreadQueueMessageRejectedError(error)
+  const threadId = isThreadQueueMessageRejectedError(error)
     ? error.conversationId
     : undefined;
-  withLogContext({ conversationId }, () => {
+  withLogContext({ conversationId: threadId }, () => {
     logWarn("conversation.queue.message.rejected", {
       "app.queue.consumer_group": metadata.consumerGroup,
       "app.queue.delivery_count": metadata.deliveryCount,
@@ -211,7 +211,7 @@ function threadWorkCallback(
   options: VercelThreadWorkCallbackOptions,
 ) {
   return queueCallback<ThreadQueueMessage>(app, {
-    // Conversation work stores and limits failed attempts in durable state.
+    // Thread work stores and limits failed attempts in durable state.
     maxDeliveries: null,
     onRejected: logThreadQueueMessageRejected,
     permanentError: (error) =>

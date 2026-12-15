@@ -33,8 +33,8 @@ const UnsentAnswersContext = createContext<UnsentAnswers | undefined>(
 );
 
 /**
- * Track the answer forms in one Conversation that have unsent answers. A
- * message in the Conversation closes some open action items, and the
+ * Track the answer forms in one Thread that have unsent answers. A
+ * message in the Thread closes some open action items, and the
  * answers on those forms are then lost. The reply footer reads this to ask
  * first.
  */
@@ -57,8 +57,8 @@ export function UnsentAnswersProvider(props: {
  * Report that the answer form of an item has unsent answers. It counts only
  * when a message from the viewer closes the item. This follows
  * `closeInboxItemsAnsweredByReply`: an open action item that the agent
- * added in this Conversation, not assigned to Everyone, that the viewer can
- * act on. Outside a Conversation it does nothing.
+ * added in this Thread, not assigned to Everyone, that the viewer can
+ * act on. Outside a Thread it does nothing.
  */
 export function useReportUnsentAnswer(item: InboxItemPayload, unsent: boolean) {
   const context = useContext(UnsentAnswersContext);

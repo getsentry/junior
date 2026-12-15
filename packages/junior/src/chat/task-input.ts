@@ -25,18 +25,18 @@ import type { EventAuthorText } from "@/chat/identities/trust";
 
 /**
  * Shared closing lines. Automations pass outcomes and end with an answer
- * tool. Watches follow the Conversation's reply rules. A Watch reply goes
- * only to the Conversation, so a question asked in the provider must also get
+ * tool. Watches follow the Thread's reply rules. A Watch reply goes
+ * only to the Thread, so a question asked in the provider must also get
  * its answer there. Watch instructions often say to stay silent, so this rule
  * sits in the contract, not in plugin guidance.
  */
 function replyContractLines(outcomes: TaskOutcome[] | undefined): string[] {
   if (!outcomes) {
     return [
-      "Your reply goes to this Conversation. Give a report that the instructions ask for in your reply, not as a comment in the provider.",
+      "Your reply goes to this Thread. Give a report that the instructions ask for in your reply, not as a comment in the provider.",
       "When an Event asks you a question, answer it where it was asked, with that provider's tool. Then reply with the answer and a link to it.",
       "When you reply, follow any reply format in the instructions.",
-      `When the outcome needs nobody's attention, such as a routine fix that worked or feedback that you handled, end the Turn with \`${NO_REPLY_TOOL_NAME}\` and put the outcome in its \`note\`. The note stays in the Conversation but notifies nobody. Do not use it when the instructions say to notify, mention, or report to a person, when the reply asks a question, when a person must decide or act, or when something failed.`,
+      `When the outcome needs nobody's attention, such as a routine fix that worked or feedback that you handled, end the Turn with \`${NO_REPLY_TOOL_NAME}\` and put the outcome in its \`note\`. The note stays in the Thread but notifies nobody. Do not use it when the instructions say to notify, mention, or report to a person, when the reply asks a question, when a person must decide or act, or when something failed.`,
     ];
   }
   return [
@@ -254,7 +254,7 @@ export function renderTaskInput(args: {
   instructions?: string | undefined;
   /** Skill that an Automation in skill mode runs. The run loads it from the dispatch. */
   skill?: string;
-  /** Stored automation outcomes. Watches omit this and reply in the Conversation. */
+  /** Stored automation outcomes. Watches omit this and reply in the Thread. */
   outcomes?: TaskOutcome[];
   /** Human label for the matched resource, when present. */
   about?: string | undefined;

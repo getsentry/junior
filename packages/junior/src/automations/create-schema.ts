@@ -8,7 +8,7 @@ import { automationTaskSchema } from "./task";
 // only the server reads, lives here.
 /**
  * A new Automation. It delivers to a public Slack channel that the request
- * names, because an API request has no Conversation to deliver to.
+ * names, because an API request has no Thread to deliver to.
  * `idempotencyKey` stands in for the tool-call identity of the agent tool.
  */
 export const automationCreateSchema = z

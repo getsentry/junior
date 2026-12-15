@@ -2,12 +2,12 @@ import type { AppContext } from "@/app/context-types";
 import type { User } from "@sentry/junior-plugin-api";
 import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import { readThreadAccessFromSql } from "@/threads/access";
-import { hasAssigneeRoles } from "@/inbox/plugin-dismiss";
+import { hasAssigneeRoles } from "@/inbox/access";
 import { ownerThreadId, type InboxItem } from "@/inbox/store";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorAgentBindings, juniorThreads } from "@/db/schema";
 
-/** Where an item sits in its Conversation tree, for the Inbox's stacks. */
+/** Where an item sits in its Thread tree, for the Inbox's stacks. */
 type ItemRoot = { label: string; rootConversationId: string };
 
 /** Name a child with no title by its kind: "Thread" or "Task". */
@@ -16,13 +16,13 @@ function kindLabel(kind: string | null): string {
 }
 
 /**
- * Read the root of each Conversation that owns an item, at any depth, from
- * the root that each Conversation stores, with a label for a child, such as
+ * Read the root of each Thread that owns an item, at any depth, from
+ * the root that each Thread stores, with a label for a child, such as
  * its Thread title. A root needs no read. A child is left out when the
  * viewer cannot see its root's content, so the viewer learns no root,
  * title, or name of a tree they cannot see
  * (`policies/conversation-access.md`, rule for people). The payload then
- * names the owner Conversation as its root.
+ * names the owner Thread as its root.
  */
 export async function readItemRoots(
   db: JuniorDatabase,
@@ -34,12 +34,12 @@ export async function readItemRoots(
   const ids = [
     ...new Set(
       items.flatMap((item) => {
-        const conversationId = ownerThreadId(item);
-        return !conversationId ||
+        const threadId = ownerThreadId(item);
+        return !threadId ||
           item.ownerRootConversationId === null ||
-          item.ownerRootConversationId === conversationId
+          item.ownerRootConversationId === threadId
           ? []
-          : [conversationId];
+          : [threadId];
       }),
     ),
   ];
@@ -68,20 +68,25 @@ export async function readItemRoots(
   return new Map(
     children.flatMap((child) => {
       const childAccess = access.get(child.conversationId);
-      const rootConversationId = childAccess?.rootConversationId;
-      if (!rootConversationId || !childAccess.canViewPrivateContent) return [];
+      const rootThreadId = childAccess?.rootConversationId;
+      if (!rootThreadId || !childAccess.canViewPrivateContent) return [];
       const label = child.title ?? child.bindingName ?? kindLabel(child.kind);
-      return [[child.conversationId, { label, rootConversationId }] as const];
+      return [
+        [
+          child.conversationId,
+          { label, rootConversationId: rootThreadId },
+        ] as const,
+      ];
     }),
   );
 }
 
 /**
- * Read the owner Conversations of a page of items that the viewer cannot
+ * Read the owner Threads of a page of items that the viewer cannot
  * see. Only a role on a plugin item's object (`assigneeRoles`) puts a
- * person on an item outside its Conversation, so only those owners are
+ * person on an item outside its Thread, so only those owners are
  * read. Their card then shows the item and its subject, and no
- * Conversation.
+ * Thread.
  */
 export async function readHiddenOwners(
   app: Pick<AppContext, "plugins">,

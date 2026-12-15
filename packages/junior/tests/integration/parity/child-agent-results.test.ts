@@ -1,6 +1,6 @@
 // What a child agent's Turns send to its parent: blocked and failed results,
 // results from nested and parallel children, the Actor of the parent's Turn,
-// and what stays in the child's own Conversation, on each engine.
+// and what stays in the child's own Thread, on each engine.
 import { describe, expect, it } from "vitest";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import {
@@ -390,14 +390,14 @@ describe.each(ENGINES)(
         await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
         await fixture.drain();
 
-        const childId = JSON.parse(rootResults(prompts, 1)[0]!).conversation_id;
+        const childId = JSON.parse(rootResults(prompts, 1)[0]!).thread_id;
         expect(JSON.stringify(fixture.slackMessages())).not.toContain(
           "CHILD-FINAL-TEXT",
         );
         const childEvents = await fixture.events(childId);
         expect(JSON.stringify(childEvents)).toContain("CHILD-FINAL-TEXT");
         // The child keeps its root's Slack Location for the read tools. Its
-        // files stay in its own Conversation, and its parent decides whether
+        // files stay in its own Thread, and its parent decides whether
         // to post them.
         expect(
           promptWith(prompts, "TASK-QUIET")!.tools.map(({ name }) => name),
@@ -438,7 +438,7 @@ describe.each(ENGINES)(
         await fixture.drain();
 
         const [thread, task] = rootResults(prompts, 1).map(
-          (result) => JSON.parse(result).conversation_id,
+          (result) => JSON.parse(result).thread_id,
         );
         await expect(fixture.conversationMetadata(thread)).resolves.toEqual(
           expect.objectContaining({ summary: expect.any(String) }),

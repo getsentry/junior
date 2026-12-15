@@ -83,7 +83,7 @@ export function inputProvenance(input: {
 export type SourcedTurnInput = {
   /** Null when the input's author has no Identity. */
   actorIdentityId: string | null;
-  /** The input's key in its Conversation, which binds its sealed fields. */
+  /** The input's key in its Thread, which binds its sealed fields. */
   idempotencyKey: string;
   payload: TurnInputPayload;
   source: Source;
@@ -102,16 +102,16 @@ export type TurnRequester = {
 };
 
 // A timer's subject is checked again at each step, as main checks it again
-// at each resume. It comes from this Conversation's own inputs, never an
+// at each resume. It comes from this Thread's own inputs, never an
 // ancestor's. A dispatch's subject is used as stored, as main's dispatch run
 // uses its record.
 async function verifiedSubject(
   app: Pick<AppContext, "config" | "sql">,
-  conversationId: string,
+  threadId: string,
   subject: CredentialSubject | undefined,
 ): Promise<CredentialSubject | undefined> {
   return subject?.allowedWhen === "timer-watch"
-    ? await verifiedTimerWatchSubject(app, conversationId, subject, false)
+    ? await verifiedTimerWatchSubject(app, threadId, subject, false)
     : subject;
 }
 
@@ -119,13 +119,13 @@ async function verifiedSubject(
 // input carries a valid one for the same user. A person acts as themselves.
 async function delegatedSubject(
   app: Pick<AppContext, "config" | "sql">,
-  conversationId: string,
+  threadId: string,
   inputs: SourcedTurnInput[],
   requester: SourcedTurnInput,
 ): Promise<CredentialSubject | undefined> {
   if (requester.payload.actor.platform !== "system") return undefined;
   const subjects = await mapBounded(inputs, ({ payload }) =>
-    verifiedSubject(app, conversationId, payload.credentialSubject),
+    verifiedSubject(app, threadId, payload.credentialSubject),
   );
   const subject = subjects[inputs.indexOf(requester)];
   return subject && subjects.every((each) => each?.userId === subject.userId)

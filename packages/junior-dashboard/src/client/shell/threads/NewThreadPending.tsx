@@ -48,7 +48,7 @@ const detailsTitle = (
 // The page shows the server's title when it opens.
 const PENDING_TITLE = "New thread";
 
-// The header is inert until the Conversation exists.
+// The header is inert until the Thread exists.
 const PENDING_MENU_ACTIONS = {
   archive: noop,
   continueInSlack: noop,
@@ -68,16 +68,16 @@ const PENDING_MENU_STATE = {
 };
 
 /**
- * The draft of the reply box shown while a new Conversation is created. The
- * Conversation page takes it when it opens.
+ * The draft of the reply box shown while a new Thread is created. The
+ * Thread page takes it when it opens.
  */
 export function newThreadDraftId(idempotencyKey: string): string {
   return `pending:${idempotencyKey}`;
 }
 
 /**
- * Show a new Conversation as soon as its first message is sent, laid out
- * like the Conversation page: the message, Junior at work, and the reply
+ * Show a new Thread as soon as its first message is sent, laid out
+ * like the Thread page: the message, Junior at work, and the reply
  * dock. The page replaces it when the create is accepted.
  */
 export function NewThreadPending(props: {
@@ -128,11 +128,11 @@ export function NewThreadPending(props: {
   // Open details when the page will, so the transcript does not move when
   // the page replaces this view. Its content fills in on the page. The
   // header actions and panel are inert until then: they need a
-  // Conversation, and a details choice made here would not carry over to
+  // Thread, and a details choice made here would not carry over to
   // the page.
   const showDetails = useDetailsStartOpen();
   const searchMatch = useTranscriptSearchMatch("");
-  // The composer page has no Conversation chrome. Show the page's, so
+  // The composer page has no Thread chrome. Show the page's, so
   // mobile does not flash the composer header before the route changes.
   // Back waits, like the header actions: the composer holds the sent text
   // until the create is accepted.
@@ -198,7 +198,7 @@ export function NewThreadPending(props: {
             </TranscriptColumn>
           }
           dock={
-            // Sends wait until the Conversation exists. Typed text moves to
+            // Sends wait until the Thread exists. Typed text moves to
             // the page's reply box.
             <ComposerDock>
               <ThreadComposer

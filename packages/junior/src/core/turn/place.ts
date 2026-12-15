@@ -1,4 +1,4 @@
-// Decides where a Conversation's waiting inputs go, with no writes, so the
+// Decides where a Thread's waiting inputs go, with no writes, so the
 // order rules have unit tests. The host's rules say which inputs wait, drop
 // or run, and core owns the order and which Turn takes each input. Within one
 // rank, sent order is strict: when A1 B1 A2 wait and B1 must wait for A1's
@@ -31,7 +31,7 @@ export type WaitingInput = {
 /**
  * What the host's rules decide for one waiting input. `place` lets it take
  * a Turn now, after the inputs of a lower `rank`. `hold` keeps it waiting
- * and wakes the Conversation at `until`, which each placement must give
+ * and wakes the Thread at `until`, which each placement must give
  * again for the same hold: the wake's key is that time. `drop` ends it.
  */
 export type PlacementDecision =
@@ -41,12 +41,12 @@ export type PlacementDecision =
 
 /**
  * Facts that only the host knows, as rules for waiting inputs. Core calls
- * `decide` under the Conversation lock with every waiting input in sent
+ * `decide` under the Thread lock with every waiting input in sent
  * order, the database's time, and the executor of that lock's transaction.
  */
 export type PlacementRules = {
   decide(
-    conversationId: string,
+    threadId: string,
     inputs: WaitingInput[],
     context: Pick<EngineContext, "executor"> & { nowMs: number },
   ): Promise<{ decisions: Map<string, PlacementDecision> }>;
@@ -56,7 +56,7 @@ export type PlacementRules = {
    * placed ones in writes that the placement's rollback must not leave.
    */
   committed(
-    conversationId: string,
+    threadId: string,
     placement: {
       dropped: Pick<TurnInput, "payload" | "source">[];
       placed: Pick<WaitingInput, "source">[];

@@ -1,4 +1,4 @@
-// Watches on a child agent's updates: another Conversation that watches the
+// Watches on a child agent's updates: another Thread that watches the
 // child hears when the child's Turns end or wait on a person, on each engine.
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { describe, expect, it } from "vitest";
@@ -151,7 +151,7 @@ async function watchedChild(
   await settle();
   const childId: string = JSON.parse(
     resultsIn(fixture.model.agentPrompts(), PERSON_TEXT)[0]!,
-  ).conversation_id;
+  ).thread_id;
   await fixture.watch({
     conversationId: fixture.conversationId(WATCHER_TS),
     events: [AGENT_UPDATE_EVENT_TYPE],
@@ -223,7 +223,7 @@ describe.each(ENGINES)(
         expect(results).toHaveLength(1);
         expect(results[0]).toMatch(
           new RegExp(
-            `^<agent-result conversation_id="${childId}"[^>]* source="watch" status="done"`,
+            `^<agent-result thread_id="${childId}"[^>]* source="watch" status="done"`,
           ),
         );
         expect(results[0]).toContain("SECOND-DONE");
@@ -290,7 +290,7 @@ describe.each(ENGINES)(
         expect(results).toHaveLength(1);
         expect(results[0]).toMatch(
           new RegExp(
-            `^<agent-result conversation_id="${childId}"[^>]* source="watch" status="stopped"`,
+            `^<agent-result thread_id="${childId}"[^>]* source="watch" status="stopped"`,
           ),
         );
       });

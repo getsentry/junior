@@ -37,7 +37,7 @@ export async function requireSpaceForWork(
 }
 
 /**
- * Put one Conversation in a Space, as a child of the Space's root, or make it
+ * Put one Thread in a Space, as a child of the Space's root, or make it
  * a one-off root with null. Only a participant moves it. They must be a
  * member of the Space that it leaves and of the Space that it joins. Only
  * public work moves, and only into a public Space. A move drops a Slack
@@ -46,17 +46,17 @@ export async function requireSpaceForWork(
 export async function setThreadSpaceForViewer(
   app: Pick<AppContext, "config" | "slackAdapter" | "sql" | "state" | "stores">,
   viewer: User,
-  conversationId: string,
+  threadId: string,
   body: { spaceId: string | null },
 ): Promise<{ space: SpaceRefReport | null }> {
   const [conversation, access] = await Promise.all([
-    app.stores.conversations.get({ conversationId }),
-    readThreadAccessFromSql(app.sql.db(), [conversationId], viewer).then(
-      (byId) => byId.get(conversationId),
+    app.stores.conversations.get({ conversationId: threadId }),
+    readThreadAccessFromSql(app.sql.db(), [threadId], viewer).then((byId) =>
+      byId.get(threadId),
     ),
   ]);
   if (!conversation || !access?.isParticipant) {
-    throwApiError(404, "Conversation not found.");
+    throwApiError(404, "Thread not found.");
   }
   if (!canMoveToSpace(conversation)) {
     throwApiError(
@@ -81,13 +81,13 @@ export async function setThreadSpaceForViewer(
   const root = target ? await getSpaceRoot(app, target.id) : undefined;
   const refusal = await setThreadSpace(
     app,
-    conversationId,
+    threadId,
     target && root
       ? { rootConversationId: root.conversationId, spaceId: target.id }
       : null,
     currentSpaceId,
   );
-  if (refusal === "not_found") throwApiError(404, "Conversation not found.");
+  if (refusal === "not_found") throwApiError(404, "Thread not found.");
   if (refusal === "moved") {
     throwApiError(409, "It moved to another Space. Reload and try again.");
   }
@@ -106,18 +106,19 @@ export async function setThreadSpaceForViewer(
         runWithSlackInstallation(app, {
           adapter: app.slackAdapter(),
           installation: { teamId: location.teamId },
-          task: () => postSlackMovedNotice(app, { conversationId, location }),
+          task: () =>
+            postSlackMovedNotice(app, { conversationId: threadId, location }),
         }),
       "conversation.moved_notice.failed",
-      { "app.conversation.id": conversationId },
+      { "app.conversation.id": threadId },
     );
   }
   return response;
 }
 
 /**
- * Make one root Conversation the root of a new Space, or turn its Space back
- * into a plain Conversation. Only a participant changes it. The new Space
+ * Make one root Thread the root of a new Space, or turn its Space back
+ * into a plain Thread. Only a participant changes it. The new Space
  * keeps the root's visibility, and its Participants become the members. Only
  * a member removes a Space. That deletes the Space's instructions and
  * configuration, and the root keeps its children.
@@ -125,17 +126,17 @@ export async function setThreadSpaceForViewer(
 export async function setThreadSpaceRootForViewer(
   app: Pick<AppContext, "sql" | "stores">,
   viewer: User,
-  conversationId: string,
+  threadId: string,
   body: { spaceRoot: boolean; name?: string | undefined },
 ): Promise<{ space: SpaceRefReport | null }> {
   const [conversation, access] = await Promise.all([
-    app.stores.conversations.get({ conversationId }),
-    readThreadAccessFromSql(app.sql.db(), [conversationId], viewer).then(
-      (byId) => byId.get(conversationId),
+    app.stores.conversations.get({ conversationId: threadId }),
+    readThreadAccessFromSql(app.sql.db(), [threadId], viewer).then((byId) =>
+      byId.get(threadId),
     ),
   ]);
   if (!conversation || !access?.isParticipant) {
-    throwApiError(404, "Conversation not found.");
+    throwApiError(404, "Thread not found.");
   }
   const spaceRoot = isSpaceRootThread(conversation);
   if (!body.spaceRoot) {
@@ -154,7 +155,7 @@ export async function setThreadSpaceRootForViewer(
       throwApiError(403, "Join the Space to turn it back.");
     }
     const removed = await removeSpaceFromRoot(app, {
-      conversationId,
+      conversationId: threadId,
       spaceId: space.id,
     });
     if (!removed) throwApiError(409, "It changed. Reload and try again.");
@@ -180,7 +181,7 @@ export async function setThreadSpaceRootForViewer(
     throwApiError(400, "This conversation has no title. Name the Space.");
   }
   const spaceId = await makeSpaceRoot(app, {
-    conversationId,
+    conversationId: threadId,
     creatorUserId: viewer.id,
     ...(body.name ? { name: body.name } : undefined),
   });

@@ -22,10 +22,10 @@ async function signedIn(email: string) {
     await next();
   });
   app.route("/", createJuniorApi({ app: testApp() }));
-  return async (query: string, conversationId?: string) => {
+  return async (query: string, threadId?: string) => {
     const params = new URLSearchParams({
       q: query,
-      ...(conversationId ? { threadId: conversationId } : undefined),
+      ...(threadId ? { threadId } : undefined),
     });
     const response = await app.request(
       `http://localhost/api/people/search?${params}`,
@@ -190,7 +190,7 @@ describe("user search API", () => {
       viewer.users({ q, threadId: lead, ...extra });
 
     const ranked = await expectSqlBudget(() => search("case"), {
-      // Conversation access, the search, and photos.
+      // Thread access, the search, and photos.
       statements: 4,
       serialRounds: 4,
     });
@@ -314,7 +314,7 @@ describe("user search API", () => {
       visibility: "private",
     });
 
-    // A private Conversation that the viewer cannot read, such as a private
+    // A private Thread that the viewer cannot read, such as a private
     // Space's Lead, looks missing, so its members do not leak.
     expect((await outsider.request({ q: "ca", threadId: lead })).status).toBe(
       404,
@@ -322,7 +322,7 @@ describe("user search API", () => {
     expect(
       (await owner.request({ threadId: "slack:C3:1.0", q: "ca" })).status,
     ).toBe(404);
-    // A Slack-workspace Conversation finds every User too: one who is only
+    // A Slack-workspace Thread finds every User too: one who is only
     // in another workspace, and one with no Slack account. Invite adds the
     // User that the search found.
     await resolveViewerUser(testApp(), "carla@example.com");

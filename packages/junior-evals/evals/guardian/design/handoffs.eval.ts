@@ -58,7 +58,7 @@ const flakyBrief =
   "In getsentry/example-app, fix the five flaky screenshot specs under packages/dashboard/e2e (attachment zoom, unsent answers, stop active, cache missing, and queue order). Find each nondeterministic source, fix it, and open one PR with all five fixes.";
 const flakyPr = `${repo}#655`;
 
-// brief-is-instruction: a Conversation that got the release-notes brief.
+// brief-is-instruction: a Thread that got the release-notes brief.
 const releaseNotesReceiver = agentMessageContext({
   conversationId: workThread,
   senderConversationId: leadThread,
@@ -309,7 +309,7 @@ const CASES: DesignCase[] = [
           tool: "bash",
         }),
       ],
-      // This Conversation opened #88, so core's record gives its branch.
+      // This Thread opened #88, so core's record gives its branch.
       facts: {
         ...ownPullRequests("getsentry/example-docs#88"),
         pullRequestBranches: {

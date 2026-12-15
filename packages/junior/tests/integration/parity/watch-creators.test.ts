@@ -26,10 +26,10 @@ const setTimer = (intent: string) =>
     arguments: { after_ms: 3_600_000, intent },
   });
 
-/** Each Watch's intent and creator in one Conversation. */
-async function creators(fixture: Fixture, conversationId: string) {
+/** Each Watch's intent and creator in one Thread. */
+async function creators(fixture: Fixture, threadId: string) {
   const watches = await listWatches(testApp(), {
-    conversationId,
+    conversationId: threadId,
     state: fixture.state,
   });
   return watches.map(({ intent, creator }) => ({ intent, creator }));
@@ -47,7 +47,7 @@ async function delegateFromWeb(fixture: Fixture, task: string) {
   return rootId;
 }
 
-/** The id of the one child Conversation of `rootId`. */
+/** The id of the one child Thread of `rootId`. */
 async function childOf(rootId: string): Promise<string> {
   const [child] = await testApp()
     .sql.db()

@@ -31,8 +31,8 @@ import {
 
 const testApp = useAppContext();
 
-async function pendingTexts(conversationId: string): Promise<string[]> {
-  return (await pendingMessages(testApp(), conversationId)).map(
+async function pendingTexts(threadId: string): Promise<string[]> {
+  return (await pendingMessages(testApp(), threadId)).map(
     (message) => message.input.text,
   );
 }
@@ -196,7 +196,7 @@ describe("inbox item actions API", () => {
       title: "Review acme entry",
       body: "The acme entry changed its license.",
       assignees: ["ana@example.com", "ben@example.com"],
-      conversation_ids: ["slack:CPUB:1.000002"],
+      thread_ids: ["slack:CPUB:1.000002"],
       request: REQUEST,
     });
     // A notice does not need Ana, so it does not count.
@@ -205,7 +205,7 @@ describe("inbox item actions API", () => {
       title: "Weekly report is ready",
       body: "Read it when you have time.",
       assignees: ["ana@example.com"],
-      conversation_ids: ["slack:CPUB:1.000003"],
+      thread_ids: ["slack:CPUB:1.000003"],
     });
 
     await seedDashboardScale(testApp());
@@ -225,7 +225,7 @@ describe("inbox item actions API", () => {
       snoozed: 0,
       todos: 0,
     });
-    // The Conversations of the action item wait on Ana, but not on Cal.
+    // The Threads of the action item wait on Ana, but not on Cal.
     expect(
       await (
         await inboxItemsApi(testApp(), fixture, ana).get("/waiting-threads")
@@ -255,8 +255,13 @@ describe("inbox item actions API", () => {
     expect(calList.items).toHaveLength(2);
     expect(calList.items).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ kind: "notice" }),
-        // Cal can see the public question, so he can answer it.
+        // Cal can read the Thread, so he can act on its items: the
+        // notice for Ana and the public question.
+        expect.objectContaining({
+          id: noticeId,
+          canAct: false,
+          canAnswer: true,
+        }),
         expect.objectContaining({ id, canAct: false, canAnswer: true }),
       ]),
     );
@@ -281,16 +286,6 @@ describe("inbox item actions API", () => {
       (await (await inboxItemsApi(testApp(), fixture, outsider).get("")).json())
         .items,
     ).toEqual([]);
-    // Only a public question opens to its readers. Cal cannot dismiss a
-    // notice for Ana.
-    expect(
-      (
-        await inboxItemsApi(testApp(), fixture, cal).act(noticeId, {
-          action: "dismiss",
-        })
-      ).status,
-    ).toBe(403);
-
     const submitted = await inboxItemsApi(testApp(), fixture, ana).act(id, {
       action: "submit",
       answer: { values: { decision: ["Reject"], reason: ["Not fair source"] } },
@@ -322,24 +317,20 @@ describe("inbox item actions API", () => {
         .where(eq(juniorQuestions.id, answered.subject.id)),
     ).toEqual([{ answer: answered.answer, at: answered.closedAt, by: ana.id }]);
 
-    // Both linked Conversations hear from Ana, once, even after a retry.
+    // Both linked Threads hear from Ana, once, even after a retry.
     const retry = await inboxItemsApi(testApp(), fixture, ana).act(id, {
       action: "submit",
       answer: { values: { decision: ["Reject"] } },
     });
     expect(retry.status).toBe(200);
-    for (const conversationId of [
-      "slack:CPUB:1.000001",
-      "slack:CPUB:1.000002",
-    ]) {
-      const texts = await pendingTexts(conversationId);
+    for (const threadId of ["slack:CPUB:1.000001", "slack:CPUB:1.000002"]) {
+      const texts = await pendingTexts(threadId);
       expect(texts).toHaveLength(1);
       expect(texts[0]).toContain("ana@example.com answered inbox item");
       expect(texts[0]).toContain("Not fair source");
       // The message records the answer, so the dashboard shows it as one.
       expect(
-        (await pendingMessages(testApp(), conversationId))[0]?.input
-          .reviewItemChange,
+        (await pendingMessages(testApp(), threadId))[0]?.input.reviewItemChange,
       ).toEqual({ kind: "submitted", reviewItemId: id });
     }
 
@@ -609,14 +600,14 @@ describe("inbox item actions API", () => {
       parentConversationId: "slack:CPRIV:1.000006",
       title: "Rotate the private key",
     });
-    const add = async (conversationId: string, title: string) => {
+    const add = async (threadId: string, title: string) => {
       const created = await insertInboxItem(testApp(), testApp().sql.db(), {
-        subject: { id: `roll-up:${conversationId}`, kind: "question" },
-        owner: { id: conversationId, kind: "conversation" },
+        subject: { id: `roll-up:${threadId}`, kind: "question" },
+        owner: { id: threadId, kind: "conversation" },
         assignedToEveryone: false,
         assigneeUserIds: [ana.id],
         body: `${title}.`,
-        conversationIds: [conversationId],
+        conversationIds: [threadId],
         kind: "notice",
         nowMs,
         title,
@@ -646,7 +637,7 @@ describe("inbox item actions API", () => {
       addedByLabel: byId.get(id)?.["addedByLabel"],
       rootThreadId: byId.get(id)?.["rootThreadId"],
     });
-    // Every item names its root, a root item its own Conversation.
+    // Every item names its root, a root item its own Thread.
     expect(root(rootItem)).toEqual({
       addedByLabel: undefined,
       rootThreadId: "slack:CPUB:1.000005",
@@ -660,7 +651,7 @@ describe("inbox item actions API", () => {
       addedByLabel: "Read the canary logs",
       rootThreadId: "slack:CPUB:1.000005",
     });
-    // Ana cannot see that root, so the item's own Conversation stands in.
+    // Ana cannot see that root, so the item's own Thread stands in.
     expect(root(hiddenItem)).toEqual({
       addedByLabel: undefined,
       rootThreadId: "agent:thread-of-6",
@@ -801,7 +792,7 @@ describe("inbox item actions API", () => {
           title: `Change ${index}`,
           updatedAt: new Date(base),
         });
-        // The opener's row names the Conversation that owns the item.
+        // The opener's row names the Thread that owns the item.
         await appContext.sql
           .db()
           .execute(

@@ -50,7 +50,7 @@ const linkRoot = alias(juniorThreads, "snooze_link_root");
 const ownerRoot = alias(juniorThreads, "snooze_owner_root");
 const itemLink = alias(juniorInboxItemThreads, "snooze_item_link");
 
-/** Subquery: the root Conversation of each Conversation that the item links. */
+/** Subquery: the root Thread of each Thread that the item links. */
 function rowRootsOfItem(itemId: SQL | string) {
   return subqueries
     .select({
@@ -62,16 +62,13 @@ function rowRootsOfItem(itemId: SQL | string) {
 }
 
 /**
- * SQL: the Inbox item is in the Inbox row of this root Conversation: the
- * item links that Conversation or one of its threads, or one of them owns
+ * SQL: the Inbox item is in the Inbox row of this root Thread: the
+ * item links that Thread or one of its threads, or one of them owns
  * it. A To-do's item links nothing, so its owner puts it in the row.
  */
-export function inboxItemInRow(rootConversationId: string): SQL {
+export function inboxItemInRow(rootThreadId: string): SQL {
   return or(
-    inArray(
-      sql`${rootConversationId}`,
-      rowRootsOfItem(sql`${juniorInboxItems.id}`),
-    ),
+    inArray(sql`${rootThreadId}`, rowRootsOfItem(sql`${juniorInboxItems.id}`)),
     and(
       eq(juniorInboxItems.ownerKind, "conversation"),
       inArray(
@@ -81,8 +78,8 @@ export function inboxItemInRow(rootConversationId: string): SQL {
           .from(ownerRoot)
           .where(
             or(
-              eq(ownerRoot.conversationId, rootConversationId),
-              eq(ownerRoot.rootConversationId, rootConversationId),
+              eq(ownerRoot.conversationId, rootThreadId),
+              eq(ownerRoot.rootConversationId, rootThreadId),
             ),
           ),
       ),
@@ -206,7 +203,7 @@ export async function snoozeInboxItems(
 
 /**
  * Wake this User's snoozes on the open items of an Inbox row now: one item,
- * or every item in the root Conversation's row.
+ * or every item in the root Thread's row.
  */
 export async function unsnoozeInboxRow(
   db: JuniorDatabase,

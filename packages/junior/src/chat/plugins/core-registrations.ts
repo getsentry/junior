@@ -25,7 +25,7 @@ import {
 } from "@/chat/notifications/task";
 import { readWebPushConfig } from "@/chat/notifications/web-push";
 import {
-  RELATED_CONVERSATIONS_REGISTRATION_NAME,
+  RELATED_THREADS_REGISTRATION_NAME,
   relatedThreadsRegistration,
 } from "@/chat/related-threads/registration";
 import {
@@ -41,7 +41,7 @@ const CORE_REGISTRATION_NAMES: ReadonlySet<string> = new Set([
   MEMORY_REGISTRATION_NAME,
   MENTIONED_PEOPLE_REGISTRATION_NAME,
   NOTIFICATIONS_REGISTRATION_NAME,
-  RELATED_CONVERSATIONS_REGISTRATION_NAME,
+  RELATED_THREADS_REGISTRATION_NAME,
   SPACE_INSTRUCTIONS_REGISTRATION_NAME,
   TODOS_REGISTRATION_NAME,
 ]);
@@ -69,7 +69,7 @@ export function apiRoutePrefix(name: string): string {
 
 /**
  * Return enabled core registrations: event search, Memory, mentioned
- * people, related Conversations, Space instructions, To-dos, and reply
+ * people, related Threads, Space instructions, To-dos, and reply
  * notifications. Event search always stores lexemes, which cost no
  * provider call. It embeds events only when event embeddings are enabled.
  */

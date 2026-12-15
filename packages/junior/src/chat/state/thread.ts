@@ -38,7 +38,7 @@ export interface ThreadMessageMeta {
   eventType?: string;
   /** Namespace of the first Event, such as `github`. */
   eventNamespace?: string;
-  /** Resource identifier of the first Event, such as a Conversation id. */
+  /** Resource identifier of the first Event, such as a Thread id. */
   eventIdentifier?: string;
   eventObjectType?: ObjectType | undefined;
   /** What the first Event says happened, when it is an agent update. */
@@ -207,7 +207,7 @@ export function coerceThreadState(value: unknown): ThreadState {
 
   return {
     schemaVersion: 1,
-    // Conversation history lives in SQL. The operator upgrade reads any old
+    // Thread history lives in SQL. The operator upgrade reads any old
     // thread-state history; live code starts empty and hydrates canonical events.
     messages: [],
     processing,
@@ -224,13 +224,13 @@ export function coerceThreadState(value: unknown): ThreadState {
  * Visible history lives in SQL. Image summaries use a separate disposable
  * cache, so thread scratch does not retain them.
  */
-export function buildThreadStatePatch(conversation: ThreadState): {
+export function buildThreadStatePatch(thread: ThreadState): {
   conversation: Pick<ThreadState, "schemaVersion" | "processing">;
 } {
   return {
     conversation: {
       schemaVersion: 1,
-      processing: { ...conversation.processing },
+      processing: { ...thread.processing },
     },
   };
 }

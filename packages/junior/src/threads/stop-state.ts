@@ -1,4 +1,4 @@
-// The stop state of a Conversation: when it stopped, the end of a stop, and
+// The stop state of a Thread: when it stopped, the end of a stop, and
 // the hold at the automated-turn limit. It imports only the database, so
 // code that reads the stop, such as core intake, does not load the Turn and
 // prompt modules.
@@ -10,7 +10,7 @@ import { threadSubtree, threadSubtreeColumns } from "@/threads/sql/subtree";
 import { withThreadEventLock } from "@/thread-events/lock";
 import { juniorThreads } from "@/db/schema";
 
-async function readHolds(app: Pick<AppContext, "sql">, conversationId: string) {
+async function readHolds(app: Pick<AppContext, "sql">, threadId: string) {
   const [row] = await app.sql
     .db()
     .select({
@@ -18,28 +18,28 @@ async function readHolds(app: Pick<AppContext, "sql">, conversationId: string) {
       stoppedAt: juniorThreads.stoppedAt,
     })
     .from(juniorThreads)
-    .where(eq(juniorThreads.conversationId, conversationId))
+    .where(eq(juniorThreads.conversationId, threadId))
     .limit(1);
   return row;
 }
 
-/** Return when a Conversation stopped, or undefined when it is not stopped. */
+/** Return when a Thread stopped, or undefined when it is not stopped. */
 export async function getThreadStoppedAtMs(
   app: Pick<AppContext, "sql">,
-  conversationId: string,
+  threadId: string,
 ): Promise<number | undefined> {
-  return (await readHolds(app, conversationId))?.stoppedAt?.getTime();
+  return (await readHolds(app, threadId))?.stoppedAt?.getTime();
 }
 
 /**
- * Return when a Conversation stopped, and whether it holds automated input
+ * Return when a Thread stopped, and whether it holds automated input
  * at the automated-turn limit.
  */
 export async function getThreadHolds(
   app: Pick<AppContext, "sql">,
-  conversationId: string,
+  threadId: string,
 ): Promise<{ stoppedAtMs: number | undefined; atTurnLimit: boolean }> {
-  const row = await readHolds(app, conversationId);
+  const row = await readHolds(app, threadId);
   return {
     stoppedAtMs: row?.stoppedAt?.getTime(),
     atTurnLimit: Boolean(row?.automatedTurnLimitAt),
@@ -47,24 +47,24 @@ export async function getThreadHolds(
 }
 
 /**
- * Return whether a Conversation holds automated input: it is stopped, or it
+ * Return whether a Thread holds automated input: it is stopped, or it
  * reached the automated-turn limit. Status and failure do not hold input.
  */
 export async function isHoldingAutomatedInput(
   app: Pick<AppContext, "sql">,
-  conversationId: string,
+  threadId: string,
 ): Promise<boolean> {
-  const row = await readHolds(app, conversationId);
+  const row = await readHolds(app, threadId);
   return Boolean(row?.stoppedAt || row?.automatedTurnLimitAt);
 }
 
 /**
- * Hold a Conversation's automated input at the limit, from `at`, and set
+ * Hold a Thread's automated input at the limit, from `at`, and set
  * `needs_input`. Core's placement reads the hold too.
  */
 export async function setAutomatedTurnLimit(
   app: Pick<AppContext, "sql">,
-  conversationId: string,
+  threadId: string,
   at: Date | SQL,
 ): Promise<void> {
   await app.sql.transaction(async () => {
@@ -74,30 +74,30 @@ export async function setAutomatedTurnLimit(
     await tx
       .update(juniorThreads)
       .set({ automatedTurnLimitAt: at, detailVersion: nextDetailVersion })
-      .where(eq(juniorThreads.conversationId, conversationId));
-    await setThreadStatus(tx, [conversationId], {
+      .where(eq(juniorThreads.conversationId, threadId));
+    await setThreadStatus(tx, [threadId], {
       status: "needs_input",
     });
   });
 }
 
 /**
- * End the stop of a Conversation and of the child agents below it, and its
+ * End the stop of a Thread and of the child agents below it, and its
  * own automated-turn limit hold, for new work sent at `sentAtMs`: a
  * person's input, or new work from its parent. A stop ends only for work
- * sent after it, and only for Conversations that stopped no later than
+ * sent after it, and only for Threads that stopped no later than
  * this one, so dropped input and a later stop of one child agent stay.
  */
 export async function resumeThreadTree(
   app: Pick<AppContext, "sql">,
-  conversationId: string,
+  threadId: string,
   sentAtMs: number,
 ): Promise<void> {
-  const subtree = sql`(select ${threadSubtreeColumns.conversationId} from ${threadSubtree([conversationId])})`;
+  const subtree = sql`(select ${threadSubtreeColumns.conversationId} from ${threadSubtree([threadId])})`;
   const executor = app.sql;
-  // The Conversation lock comes before the rows, as for every writer under
+  // The Thread lock comes before the rows, as for every writer under
   // that lock, such as an Event append. Rows first could deadlock with them.
-  await withThreadEventLock(executor, conversationId, () =>
+  await withThreadEventLock(executor, threadId, () =>
     executor.transaction(async () => {
       // The executor's transaction nests as a savepoint inside a caller's
       // lock. A Drizzle transaction would commit the caller's.
@@ -112,14 +112,14 @@ export async function resumeThreadTree(
         .where(inArray(juniorThreads.conversationId, subtree))
         .orderBy(asc(juniorThreads.conversationId))
         .for("update");
-      const own = rows.find((row) => row.conversationId === conversationId);
+      const own = rows.find((row) => row.conversationId === threadId);
       if (own?.automatedTurnLimitAt) {
         // Before the status write below, so it does not read the hold. The
         // Turn of the new work sets the status.
         await tx
           .update(juniorThreads)
           .set({ automatedTurnLimitAt: null, detailVersion: nextDetailVersion })
-          .where(eq(juniorThreads.conversationId, conversationId));
+          .where(eq(juniorThreads.conversationId, threadId));
       }
       const stoppedAt = own?.stoppedAt;
       if (!stoppedAt || sentAtMs <= stoppedAt.getTime()) {

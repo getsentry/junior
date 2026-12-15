@@ -205,10 +205,10 @@ export function createMcpAuthOrchestration(
     }
 
     const authSessionId = authSessionIdsByProvider.get(provider);
-    const conversationId = input.conversationId;
+    const threadId = input.conversationId;
     const sessionId = input.sessionId;
     const actorId = input.actorId;
-    if (!authSessionId || !conversationId || !sessionId || !actorId) {
+    if (!authSessionId || !threadId || !sessionId || !actorId) {
       throw new Error(
         `Missing MCP auth session context for plugin "${provider}"`,
       );
@@ -293,7 +293,7 @@ export function createMcpAuthOrchestration(
         );
       }
       await abandonReplacedPendingAuth(app, {
-        conversationId,
+        conversationId: threadId,
         previousPendingAuth: pendingAuth,
         nextPendingAuth,
       });
@@ -302,7 +302,7 @@ export function createMcpAuthOrchestration(
       await recordPendingAuth(nextPendingAuth);
     }
     await recordAuthorizationRequested(app, {
-      conversationId,
+      conversationId: threadId,
       kind: "mcp",
       provider,
       actorId,

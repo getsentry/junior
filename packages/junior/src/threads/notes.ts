@@ -1,5 +1,5 @@
 /**
- * Conversation notes: short facts that core attaches to a Conversation without
+ * Thread notes: short facts that core attaches to a Thread without
  * starting a Turn. The next Turn shows them to the model in its runtime turn
  * context. A failed Turn also becomes a note for the next Turn. A note is
  * context, never user intent, and only core adds one.
@@ -35,8 +35,8 @@ function failedTurnNote(
 const MAX_THREAD_NOTES_PER_TURN = 20;
 
 /**
- * Attach a core-written note to a Conversation. It does not start a Turn or
- * change Conversation activity. The key makes a retry add nothing. Long text
+ * Attach a core-written note to a Thread. It does not start a Turn or
+ * change Thread activity. The key makes a retry add nothing. Long text
  * is cut at the end. The events store can be one on a caller's transaction.
  */
 export async function addThreadNote(

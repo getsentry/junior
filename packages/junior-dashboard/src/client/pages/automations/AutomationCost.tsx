@@ -15,7 +15,7 @@ const COST_DAYS = 30;
 /**
  * What the Automation costs: a 30-day daily spend strip, the total since it
  * was created, and the 30-day averages per day and per run. Cost is the
- * linked Conversation spend, so blocked runs count as free.
+ * linked Thread spend, so blocked runs count as free.
  */
 export function AutomationCost(props: {
   automation: AutomationSummary;

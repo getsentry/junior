@@ -1,5 +1,5 @@
 /**
- * Hourly GitHub GraphQL budgets for Sandbox requests: each Conversation gets a
+ * Hourly GitHub GraphQL budgets for Sandbox requests: each Thread gets a
  * share of the installation's points, and a reserve stays for host calls.
  * Spend is the rise in `x-ratelimit-used`, so unseen spend overcharges, never
  * undercharges. Few requests fly at once, since spend is known only on
@@ -11,13 +11,13 @@ import {
   type EgressResponseHookContext,
 } from "@sentry/junior-plugin-api";
 
-/** Points that one Conversation's Sandbox may spend in one clock hour. */
+/** Points that one Thread's Sandbox may spend in one clock hour. */
 const GITHUB_SANDBOX_GRAPHQL_CONVERSATION_BUDGET = 2_000;
 
 /** Installation points that Sandbox requests leave for host calls. */
 const GITHUB_GRAPHQL_HOST_RESERVE = 2_000;
 
-/** Sandbox GraphQL requests that one Conversation may have in flight. */
+/** Sandbox GraphQL requests that one Thread may have in flight. */
 const GITHUB_SANDBOX_GRAPHQL_IN_FLIGHT_LIMIT = 2;
 
 /**
@@ -76,7 +76,7 @@ async function takeInFlightSlot(
     return;
   }
   throw new EgressPolicyDenied(
-    `GitHub GraphQL request denied: this Conversation already has ${GITHUB_SANDBOX_GRAPHQL_IN_FLIGHT_LIMIT} Sandbox GraphQL requests in flight. Wait for them to finish, and send GraphQL requests one after another, not in parallel.`,
+    `GitHub GraphQL request denied: this Thread already has ${GITHUB_SANDBOX_GRAPHQL_IN_FLIGHT_LIMIT} Sandbox GraphQL requests in flight. Wait for them to finish, and send GraphQL requests one after another, not in parallel.`,
   );
 }
 
@@ -91,7 +91,7 @@ function spendsSandboxBudget(request: {
 }
 
 /**
- * Deny a Sandbox GitHub GraphQL request when its Conversation has spent its
+ * Deny a Sandbox GitHub GraphQL request when its Thread has spent its
  * hourly budget, or when the installation has only the host reserve left.
  */
 export async function assertGitHubSandboxGraphqlBudgetLeft(
@@ -126,14 +126,14 @@ export async function assertGitHubSandboxGraphqlBudgetLeft(
     return;
   }
   throw new EgressPolicyDenied(
-    `GitHub GraphQL request denied: this Conversation has used ${spent} of its ${GITHUB_SANDBOX_GRAPHQL_CONVERSATION_BUDGET} Sandbox GraphQL points for this hour. The budget resets at ${resetText(hourStartMs + HOUR_MS, nowMs)}. Use REST endpoints such as \`gh api repos/{owner}/{repo}/pulls/{number}\` until then.`,
+    `GitHub GraphQL request denied: this Thread has used ${spent} of its ${GITHUB_SANDBOX_GRAPHQL_CONVERSATION_BUDGET} Sandbox GraphQL points for this hour. The budget resets at ${resetText(hourStartMs + HOUR_MS, nowMs)}. Use REST endpoints such as \`gh api repos/{owner}/{repo}/pulls/{number}\` until then.`,
   );
 }
 
 /**
  * Keep the installation's GraphQL rate limit from a GraphQL response's
  * headers. When the response answers a Sandbox request, free its in-flight
- * slot and charge what it cost to its Conversation's hourly budget.
+ * slot and charge what it cost to its Thread's hourly budget.
  */
 export async function recordGitHubGraphqlSpend(
   ctx: EgressResponseHookContext,

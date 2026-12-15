@@ -83,7 +83,7 @@ export function requireAutomationCreator(
 export interface NewAutomation {
   creator: AutomationCreator;
   destination: AutomationDestination;
-  /** Visibility of the Destination, not of the requesting Conversation. */
+  /** Visibility of the Destination, not of the requesting Thread. */
   visibility: "public" | "private" | undefined;
   /**
    * Names one create request. A retry with the same key, creator, and

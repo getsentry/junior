@@ -1,4 +1,4 @@
-// An Inbox answer to a question that a child Conversation asked, on each
+// An Inbox answer to a question that a child Thread asked, on each
 // engine: a person's Turn in a Thread asks, and the answer starts a Turn in
 // that Thread, tied to the ask.
 import { eq } from "drizzle-orm";
@@ -65,7 +65,7 @@ describe.each(ENGINES)(
         await settle();
         const threadId: string = JSON.parse(
           rootResults(fixture.model.agentPrompts(), 1)[0]!,
-        ).conversation_id;
+        ).thread_id;
 
         await fixture.webMessage({
           text: "PERSON-ASKS",

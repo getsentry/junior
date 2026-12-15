@@ -114,7 +114,7 @@ export function wakeMockRow(
 }
 
 /**
- * The root Conversation whose stack shows the seed: a child's parent. An
+ * The root Thread whose stack shows the seed: a child's parent. An
  * alert has none.
  */
 function rootOf(seed: MockItemSeed): string | undefined {
@@ -127,7 +127,7 @@ function isOpen(seed: MockItemSeed): boolean {
 
 /**
  * The related work of an open item, like the API: other open items with
- * the same subject, or added in one of its linked Conversations.
+ * the same subject, or added in one of its linked Threads.
  */
 function related(seed: MockItemSeed, all: readonly MockItemSeed[]) {
   if (!isOpen(seed)) return undefined;
@@ -255,7 +255,7 @@ function payload(
     canAct: item.status === "open",
     canAnswer: item.status === "open",
     canTake: false,
-    // A To-do's item links no Conversation, like the API.
+    // A To-do's item links no Thread, like the API.
     threadIds:
       seed.todoId === undefined
         ? [...(threadId ? [threadId] : []), ...linkedConversationIds]
@@ -355,7 +355,7 @@ export function actOnMockInboxItem(
 }
 
 /**
- * Read the asked questions of one mock Conversation by id, newest first,
+ * Read the asked questions of one mock Thread by id, newest first,
  * like `GET /api/threads/:id/questions`. A mock question has its
  * item's id, so the mock tool results name no subject.
  */
@@ -415,7 +415,7 @@ export function readMockThreadQuestions(
 }
 
 /**
- * Close the oldest open question in a Conversation with a typed message as
+ * Close the oldest open question in a Thread with a typed message as
  * its answer. It stands in for the model that decides which questions a
  * reply answers.
  */
@@ -439,7 +439,7 @@ export function answerMockInboxItemByReply(
 }
 
 /**
- * Count the open items that need the viewer and list the Conversations that
+ * Count the open items that need the viewer and list the Threads that
  * wait on them. Like the API, notices and items for Everyone do not count.
  */
 export function readMockWaitingThreads(nowMs: number) {
@@ -451,7 +451,7 @@ export function readMockWaitingThreads(nowMs: number) {
   const open = mockItemsNeedingViewer(nowMs);
   const byConversation = new Map<string, InboxItemPayload[]>();
   // Like the API, a child's items wait in its root. An alert waits in no
-  // Conversation.
+  // Thread.
   for (const item of open) {
     const id = item.rootThreadId;
     if (id) byConversation.set(id, [...(byConversation.get(id) ?? []), item]);

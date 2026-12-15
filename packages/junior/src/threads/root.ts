@@ -4,13 +4,13 @@ import { alias } from "drizzle-orm/pg-core";
 import { juniorThreads } from "@/db/schema";
 
 /**
- * Read the root Conversation of a Conversation tree and its root Actor
+ * Read the root Thread of a Thread tree and its root Actor
  * Identity id. A root is its own root. A child stores no root Actor of its
  * own that counts, so this reads the root row.
  */
 export async function readThreadRoot(
   app: Pick<AppContext, "sql">,
-  conversationId: string,
+  threadId: string,
 ): Promise<
   | {
       conversationId: string;
@@ -33,7 +33,7 @@ export async function readThreadRoot(
         sql`coalesce(${juniorThreads.rootConversationId}, ${juniorThreads.conversationId})`,
       ),
     )
-    .where(eq(juniorThreads.conversationId, conversationId))
+    .where(eq(juniorThreads.conversationId, threadId))
     .limit(1);
   if (!row) return undefined;
   return {

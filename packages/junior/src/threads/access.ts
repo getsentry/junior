@@ -17,7 +17,7 @@ export interface ThreadAccess {
   destinationId?: string;
   /** Whether the viewer is a Participant of the root. */
   isParticipant: boolean;
-  /** Root of the Conversation tree. Missing when the stored tree is invalid. */
+  /** Root of the Thread tree. Missing when the stored tree is invalid. */
   rootConversationId?: string | undefined;
   /** Provider tenant of the tree's Destination, such as a Slack workspace. */
   tenant?: ProviderTenant;
@@ -34,22 +34,22 @@ export interface ProviderTenant {
 /** Resolve viewer access for a bounded set of persisted conversations. */
 export async function readThreadAccessFromSql(
   db: JuniorDatabase,
-  conversationIds: readonly string[],
+  threadIds: readonly string[],
   viewer?: User,
 ): Promise<Map<string, ThreadAccess>> {
-  const rows = await readThreadAccessRows(db, conversationIds);
-  const membershipConversationIds = new Set<string>();
+  const rows = await readThreadAccessRows(db, threadIds);
+  const membershipThreadIds = new Set<string>();
   for (const row of rows) {
-    membershipConversationIds.add(row.conversationId);
+    membershipThreadIds.add(row.conversationId);
     if (row.rootConversationId) {
-      membershipConversationIds.add(row.rootConversationId);
+      membershipThreadIds.add(row.rootConversationId);
     }
   }
   const participantRootIds =
     viewer !== undefined
       ? await threadIdsWithParticipantUser(
           db,
-          [...membershipConversationIds],
+          [...membershipThreadIds],
           viewer.id,
         )
       : new Set<string>();
@@ -67,9 +67,9 @@ type ThreadAccessRow = Awaited<ReturnType<typeof readThreadAccessRows>>[number];
  */
 export async function readThreadAccessRows(
   db: JuniorDatabase,
-  conversationIds: readonly string[],
+  threadIds: readonly string[],
 ) {
-  if (conversationIds.length === 0) return [];
+  if (threadIds.length === 0) return [];
   return await db
     .select({
       conversationId: juniorThreads.conversationId,
@@ -85,7 +85,7 @@ export async function readThreadAccessRows(
       juniorDestinations,
       eq(juniorDestinations.id, juniorThreads.destinationId),
     )
-    .where(inArray(juniorThreads.conversationId, [...conversationIds]));
+    .where(inArray(juniorThreads.conversationId, [...threadIds]));
 }
 
 /**
@@ -100,26 +100,26 @@ export function threadAccessFromRows(
   return new Map(
     rows.map((row) => {
       // A root stores itself as its root, and a child stores another row.
-      const validRootConversationId =
+      const validRootThreadId =
         row.rootConversationId !== null &&
         (row.parentConversationId === null) ===
           (row.rootConversationId === row.conversationId)
           ? row.rootConversationId
           : undefined;
       const visibility =
-        validRootConversationId === undefined ? null : row.visibility;
+        validRootThreadId === undefined ? null : row.visibility;
       // Participant rows belong to roots, so a row with a parent never
       // matches its own id. That keeps a forged cycle from granting access.
       // A Space's members are the Participants of its root, the root of
-      // every Conversation in it, so this covers Spaces too.
+      // every Thread in it, so this covers Spaces too.
       const isParticipant =
         (row.parentConversationId === null &&
           participantRootIds.has(row.conversationId)) ||
-        (validRootConversationId !== undefined &&
-          participantRootIds.has(validRootConversationId));
+        (validRootThreadId !== undefined &&
+          participantRootIds.has(validRootThreadId));
       const canViewPrivateContent =
         isParticipant ||
-        (validRootConversationId !== undefined &&
+        (validRootThreadId !== undefined &&
           canExposeThreadPayload({
             visibility: visibility ?? undefined,
           }));
@@ -127,15 +127,15 @@ export function threadAccessFromRows(
         row.conversationId,
         {
           canViewPrivateContent,
-          ...(validRootConversationId !== undefined && row.destinationId
+          ...(validRootThreadId !== undefined && row.destinationId
             ? { destinationId: row.destinationId }
             : undefined),
           isParticipant,
-          ...(validRootConversationId !== undefined
-            ? { rootConversationId: validRootConversationId }
+          ...(validRootThreadId !== undefined
+            ? { rootConversationId: validRootThreadId }
             : undefined),
           visibility,
-          ...(validRootConversationId !== undefined &&
+          ...(validRootThreadId !== undefined &&
           row.provider !== null &&
           row.providerTenantId
             ? {
@@ -152,8 +152,8 @@ export function threadAccessFromRows(
 }
 
 /**
- * Whether the viewer may add a Message to a Conversation. Only its
- * Participants act on a Conversation. A person who can read a public root
+ * Whether the viewer may add a Message to a Thread. Only its
+ * Participants act on a Thread. A person who can read a public root
  * Joins it first.
  */
 export function canAddThreadMessages(
@@ -163,10 +163,10 @@ export function canAddThreadMessages(
 }
 
 /**
- * Whether the viewer may add a person to a Conversation's Participants. Only
+ * Whether the viewer may add a person to a Thread's Participants. Only
  * a Participant may. In a public one it grants no access. In a private one
- * it shares the Conversation, except that a Slack-backed private
- * Conversation follows its Slack channel, so it takes no Invites.
+ * it shares the Thread, except that a Slack-backed private
+ * Thread follows its Slack channel, so it takes no Invites.
  */
 export function canInviteToThread(access: ThreadAccess | undefined): boolean {
   if (!access?.rootConversationId || !access.isParticipant) return false;
@@ -175,9 +175,9 @@ export function canInviteToThread(access: ThreadAccess | undefined): boolean {
 
 /**
  * Whether Leave ends the viewer's access: it removes their own Participant
- * row. Only a private Conversation with an explicit Participant list has
+ * row. Only a private Thread with an explicit Participant list has
  * one. Elsewhere Leave only takes it out of their feed, because the
- * Conversation is public, or a Slack channel decides who reads it.
+ * Thread is public, or a Slack channel decides who reads it.
  */
 export function leaveEndsAccess(access: ThreadAccess | undefined): boolean {
   return Boolean(
@@ -193,7 +193,7 @@ function isSlackBacked(access: ThreadAccess): boolean {
 }
 
 /**
- * The Slack workspace of a Conversation that the viewer can read. A mention
+ * The Slack workspace of a Thread that the viewer can read. A mention
  * in it must name a Slack user of that workspace.
  */
 export function readableSlackTeamId(
@@ -204,22 +204,22 @@ export function readableSlackTeamId(
     : undefined;
 }
 
-/** Read viewer access for a bounded set of Conversations. */
+/** Read viewer access for a bounded set of Threads. */
 export type ThreadAccessReader = (
-  conversationIds: readonly string[],
+  threadIds: readonly string[],
 ) => Promise<Map<string, ThreadAccess>>;
 
 /**
  * Read access for one request. Each id is read at most once, so the parts of
- * one response that need the same Conversation share a query.
+ * one response that need the same Thread share a query.
  */
 export function createThreadAccessReader(
   db: JuniorDatabase,
   viewer?: User,
 ): ThreadAccessReader {
   const byId = new Map<string, Promise<ThreadAccess | undefined>>();
-  return async (conversationIds) => {
-    const missing = [...new Set(conversationIds)].filter((id) => !byId.has(id));
+  return async (threadIds) => {
+    const missing = [...new Set(threadIds)].filter((id) => !byId.has(id));
     if (missing.length > 0) {
       const read = readThreadAccessFromSql(db, missing, viewer);
       for (const id of missing) {
@@ -231,7 +231,7 @@ export function createThreadAccessReader(
     }
     const entries = await Promise.all(
       // oxlint-disable-next-line junior/bounded-fan-out -- It waits on the reads above and starts no query.
-      conversationIds.map(async (id) => [id, await byId.get(id)] as const),
+      threadIds.map(async (id) => [id, await byId.get(id)] as const),
     );
     return new Map(
       entries.flatMap(([id, access]) => (access ? [[id, access]] : [])),
@@ -239,7 +239,7 @@ export function createThreadAccessReader(
   };
 }
 
-/** The fields of a Conversation that decide access from another one. */
+/** The fields of a Thread that decide access from another one. */
 export type ThreadReach = Pick<
   ThreadAccess,
   "destinationId" | "rootConversationId" | "visibility"
@@ -247,11 +247,11 @@ export type ThreadReach = Pick<
 
 /**
  * Apply `policies/conversation-access.md`: whether work in the `requester`
- * Conversation may read or find the data of the `target` Conversation. The
- * person of the Turn does not change the result. A public Conversation is
- * reachable from any Conversation, on any surface and in any provider tenant.
- * A private Conversation is reachable only from its own tree and from
- * Conversations with the same audience: the same Destination. A Space's root
+ * Thread may read or find the data of the `target` Thread. The
+ * person of the Turn does not change the result. A public Thread is
+ * reachable from any Thread, on any surface and in any provider tenant.
+ * A private Thread is reachable only from its own tree and from
+ * Threads with the same audience: the same Destination. A Space's root
  * is the root of all of its work, so the tree covers the whole Space.
  */
 export function canAccessThread(args: {
@@ -265,7 +265,7 @@ export function canAccessThread(args: {
   ) {
     return true;
   }
-  // Conversations share a Destination only when they have the same
+  // Threads share a Destination only when they have the same
   // audience. No provider check belongs here.
   if (
     requester.destinationId !== undefined &&
@@ -284,18 +284,18 @@ export function canAccessThread(args: {
  */
 export async function canReadThread(
   db: JuniorDatabase,
-  requesterConversationId: string,
-  conversationId: string,
+  requesterThreadId: string,
+  threadId: string,
 ): Promise<boolean> {
   const access = await readThreadAccessFromSql(db, [
-    requesterConversationId,
-    conversationId,
+    requesterThreadId,
+    threadId,
   ]);
-  const target = access.get(conversationId);
+  const target = access.get(threadId);
   return (
     target !== undefined &&
     canAccessThread({
-      requester: access.get(requesterConversationId) ?? { visibility: null },
+      requester: access.get(requesterThreadId) ?? { visibility: null },
       target,
     })
   );

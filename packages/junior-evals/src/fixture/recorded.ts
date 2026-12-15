@@ -1,9 +1,9 @@
 /**
- * Recorded conversations: JSON event rows exported from a real Conversation.
+ * Recorded conversations: JSON event rows exported from a real Thread.
  *
  * The export drops the event types that hold actor state and replaces user
  * ids, emails, team ids, and names. The loader inserts the rows as they are,
- * so a test can continue a real Conversation.
+ * so a test can continue a real Thread.
  */
 import type { AppContext } from "@/app/context";
 import { readThreadEventRows } from "@/threads/sql/history";
@@ -20,7 +20,7 @@ const DROPPED_EVENT_TYPES: ReadonlySet<string> = new Set([
   "compaction_prepared",
   "compaction_requested",
   "guardian_action_reviewed",
-  // Its source Conversation is not in the recording.
+  // Its source Thread is not in the recording.
   "history_base",
   "mcp_provider_connected",
   "mcp_provider_connected_unowned",
@@ -28,7 +28,7 @@ const DROPPED_EVENT_TYPES: ReadonlySet<string> = new Set([
   "unknown",
 ]);
 
-/** One stored event row, without its Conversation and actor identity. */
+/** One stored event row, without its Thread and actor identity. */
 export interface RecordedEventRow {
   createdAtMs: number;
   historyVersion: number;
@@ -40,7 +40,7 @@ export interface RecordedEventRow {
 }
 
 export interface RecordedThread {
-  /** Where the Conversation ran. Slack recordings continue in a Slack thread. */
+  /** Where the Thread ran. Slack recordings continue in a Slack thread. */
   surface: "slack" | "web";
   events: RecordedEventRow[];
   version: 1;
@@ -164,7 +164,7 @@ function createSanitizer(
   return (value) => sanitize(value);
 }
 
-/** Export a Conversation's event rows as a sanitized recording. */
+/** Export a Thread's event rows as a sanitized recording. */
 export async function exportRecordedThread(
   app: AppContext,
   conversationId: string,
@@ -209,7 +209,7 @@ export function sanitizeRecordedEvents(
     }));
 }
 
-/** Insert a recording's rows into a Conversation whose root exists. */
+/** Insert a recording's rows into a Thread whose root exists. */
 export async function insertRecordedEvents(
   app: AppContext,
   conversationId: string,

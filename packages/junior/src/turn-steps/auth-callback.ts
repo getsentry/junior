@@ -78,7 +78,7 @@ export async function resumeSignInTurn(
     });
   });
   // The reason names this person, so the clear reaches every open Turn of
-  // the Conversation: a waiter queues, and a step in flight that asks to
+  // the Thread: a waiter queues, and a step in flight that asks to
   // wait on it queues instead.
   await clearWait(ctx, { conversationId: link.conversationId, reason });
   return targets.length > 0;
@@ -125,7 +125,7 @@ async function readSignIn(
 // or running, such as in the step that asked for the sign-in.
 async function signInTurns(
   ctx: HostEngineContext,
-  conversationId: string,
+  threadId: string,
   reason: string,
   requestTurnIds: string[],
 ): Promise<string[]> {
@@ -135,7 +135,7 @@ async function signInTurns(
     .from(juniorTurns)
     .where(
       and(
-        eq(juniorTurns.conversationId, conversationId),
+        eq(juniorTurns.conversationId, threadId),
         inArray(juniorTurns.id, requestTurnIds),
         or(
           and(

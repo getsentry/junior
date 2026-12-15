@@ -25,7 +25,7 @@ import { agentTurnCostUsd, extractGenAiUsageSummary } from "@/usage";
 // `guardian_action_reviewed` and `passive_reply_routed`.
 type CallerRecordedOperation = "guardian_action_review" | "passive_reply_route";
 
-// The name of the cost event in the `junior` namespace. Conversation cost
+// The name of the cost event in the `junior` namespace. Thread cost
 // and the dashboard usage breakdown read these events.
 type ThreadRecordedOperation =
   | "cache_warmup"
@@ -44,11 +44,11 @@ type ThreadRecordedOperation =
   | "vision_summary"
   | "web_search";
 
-/** No Conversation exists, such as an eval. The cost stays on the span. */
+/** No Thread exists, such as an eval. The cost stays on the span. */
 type NoThread = { owner: "none" };
 
 /**
- * The Conversation that pays for a call. The host appends one cost event to
+ * The Thread that pays for a call. The host appends one cost event to
  * it for each priced call.
  */
 export type ThreadModelCost =
@@ -112,10 +112,10 @@ async function recordCost(
 }
 
 /**
- * Run a model call in the privacy of the Conversation it names, so no call
- * site has to bind a scope. The Conversation's stored visibility decides; an
+ * Run a model call in the privacy of the Thread it names, so no call
+ * site has to bind a scope. The Thread's stored visibility decides; an
  * enclosing private scope can only narrow it. A call that names no
- * Conversation keeps the enclosing scope, else private.
+ * Thread keeps the enclosing scope, else private.
  */
 async function withCallPrivacy<T>(
   app: Pick<AppContext, "stores">,

@@ -104,7 +104,7 @@ export function RepositoryPage(props: { tab: CodeRepositoryTab }) {
   );
 }
 
-/** Overview, Conversations, and Changes of one repository. */
+/** Overview, Threads, and Changes of one repository. */
 function RepositoryTabsNav(props: {
   repositoryId: string;
   tab: CodeRepositoryTab;

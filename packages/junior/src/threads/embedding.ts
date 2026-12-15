@@ -1,6 +1,6 @@
 /**
- * One embedding per Conversation: a derived index for semantic Conversation
- * search. Its text is the Conversation metadata: the title and summary.
+ * One embedding per Thread: a derived index for semantic Thread
+ * search. Its text is the Thread metadata: the title and summary.
  * A search compares only vectors of the same provider, model, and size as
  * its query. The metadata task stores the vector of each new summary. The
  * heartbeat backfill stores the vectors that a model change or a failed
@@ -98,11 +98,11 @@ function metadataText(title: string | null | undefined, summary: string) {
  * the same or newer metadata, so an older Turn never replaces a newer vector,
  * and a backfill can replace a vector of another model.
  *
- * A vector is stored only while its Conversation still has that or newer
- * metadata. The share lock on the Conversation row holds until the insert
+ * A vector is stored only while its Thread still has that or newer
+ * metadata. The share lock on the Thread row holds until the insert
  * commits. Purge clears the metadata with an update before it deletes the
  * embeddings, so it either waits for this insert and then deletes it, or
- * runs first and this write skips the Conversation. Each Conversation gets
+ * runs first and this write skips the Thread. Each Thread gets
  * its own transaction, so a write holds one row lock and cannot deadlock with
  * a purge that locks a tree's rows in another order.
  */
@@ -172,8 +172,8 @@ function hasCurrentVector(
 }
 
 /**
- * Store the Conversation embedding of stored Conversation metadata. Skip it
- * when the Conversation already has a vector of the embedder's model for this
+ * Store the Thread embedding of stored Thread metadata. Skip it
+ * when the Thread already has a vector of the embedder's model for this
  * or newer metadata, so a task retry embeds once.
  */
 export async function storeThreadEmbedding(
@@ -219,16 +219,16 @@ export async function storeThreadEmbedding(
 }
 
 /**
- * Embed the metadata of each Conversation that has no vector of the
- * embedder's model for it, in Conversation id order. Return whether no such
- * Conversation was left, and how many it embedded.
+ * Embed the metadata of each Thread that has no vector of the
+ * embedder's model for it, in Thread id order. Return whether no such
+ * Thread was left, and how many it embedded.
  */
 export async function backfillThreadEmbeddings(args: {
   db: JuniorDatabase;
   deadlineMs: number;
   embedder: PluginEmbedder;
 }) {
-  const conversations = juniorThreads;
+  const threads = juniorThreads;
   const embeddings = juniorThreadEmbeddings;
   return await refreshEmbeddings<MetadataItem>({
     batchSize: BACKFILL_BATCH_SIZE,
@@ -237,30 +237,30 @@ export async function backfillThreadEmbeddings(args: {
     listMissing: async ({ after, limit }) => {
       const rows = await args.db
         .select({
-          conversationId: conversations.conversationId,
-          summary: conversations.summary,
-          throughSeq: conversations.metadataThroughSeq,
-          title: conversations.title,
+          conversationId: threads.conversationId,
+          summary: threads.summary,
+          throughSeq: threads.metadataThroughSeq,
+          title: threads.title,
         })
-        .from(conversations)
+        .from(threads)
         .leftJoin(
           embeddings,
           and(
-            eq(embeddings.conversationId, conversations.conversationId),
-            hasCurrentVector(args.embedder, conversations.metadataThroughSeq),
+            eq(embeddings.conversationId, threads.conversationId),
+            hasCurrentVector(args.embedder, threads.metadataThroughSeq),
           ),
         )
         .where(
           and(
-            isNotNull(conversations.summary),
-            isNotNull(conversations.metadataThroughSeq),
+            isNotNull(threads.summary),
+            isNotNull(threads.metadataThroughSeq),
             isNull(embeddings.conversationId),
             after
-              ? gt(conversations.conversationId, after.conversationId)
+              ? gt(threads.conversationId, after.conversationId)
               : undefined,
           ),
         )
-        .orderBy(asc(conversations.conversationId))
+        .orderBy(asc(threads.conversationId))
         .limit(limit);
       return rows.flatMap((row) =>
         row.summary && row.throughSeq !== null

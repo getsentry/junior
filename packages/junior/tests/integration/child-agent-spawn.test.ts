@@ -143,7 +143,7 @@ describe("child agent spawn and result delivery", () => {
         parentConversationId: slackParentThreadId,
         source: "internal",
       });
-      // A child stores its parent's Destination row, like every Conversation.
+      // A child stores its parent's Destination row, like every Thread.
       expect(child?.destination).toEqual(slackDestination);
     } finally {
       await harness.close();
@@ -170,11 +170,11 @@ describe("child agent spawn and result delivery", () => {
         queue,
         state,
       });
-      const spawnFrom = (conversationId: string, toolCallId: string) => {
+      const spawnFrom = (threadId: string, toolCallId: string) => {
         const spawnAgent = bindSpawnAgent(
           testApp(),
           {
-            conversationId,
+            conversationId: threadId,
             turnId: "parent-turn",
             actor: { platform: "local", userId: "local-user" },
             credentialContext: {
@@ -183,7 +183,7 @@ describe("child agent spawn and result delivery", () => {
           },
           { conversationStore, maxAgentDepth: 1, queue, state },
         );
-        const tool = createStartAgentTool(testApp(), spawnAgent!, {
+        const tool = createStartAgentTool(testApp(), threadId, spawnAgent!, {
           cost: { owner: "none" },
           modelId: testApp().config.bot.fastModelId,
         });
@@ -205,13 +205,13 @@ describe("child agent spawn and result delivery", () => {
       // child cannot.
       await expect(
         spawnFrom(child.childConversationId, "call-child"),
-      ).resolves.toMatchObject({ conversation_id: expect.any(String) });
+      ).resolves.toMatchObject({ thread_id: expect.any(String) });
       await expect(
         spawnFrom(grandchild.childConversationId, "call-grandchild"),
       ).rejects.toMatchObject(refusal);
 
       // Bad data: no writer can link a root to its own descendant. The chain
-      // then has no root, so no Conversation in it can spawn.
+      // then has no root, so no Thread in it can spawn.
       await testApp()
         .sql.db()
         .update(juniorThreads)

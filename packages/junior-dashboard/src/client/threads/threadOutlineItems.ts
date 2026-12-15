@@ -50,7 +50,7 @@ export function threadOutlineItems(
 }
 
 /**
- * Join the outline of the whole Conversation with the items of the loaded
+ * Join the outline of the whole Thread with the items of the loaded
  * rows, in seq order. A loaded item wins: it has the whole message. When its
  * reply is not loaded, such as at a page boundary, it keeps the outline's
  * reply. Loaded items also add messages newer than the outline, because the

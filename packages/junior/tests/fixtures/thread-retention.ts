@@ -33,7 +33,7 @@ export async function seedDestination(
   return id;
 }
 
-/** Add one Conversation, with one message event unless `withContent` is false. */
+/** Add one Thread, with one message event unless `withContent` is false. */
 export async function seedThread(
   executor: JuniorSqlDatabase,
   args: {

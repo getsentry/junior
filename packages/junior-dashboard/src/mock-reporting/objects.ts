@@ -646,7 +646,7 @@ function mockObject(href: string): ObjectLinksReport["objects"][number][] {
   }
   const threadId = pageSegment(url, "conversations");
   const detail = threadId ? readMockThreadDetail(threadId) : undefined;
-  // Match the API: a private Conversation resolves only for a participant.
+  // Match the API: a private Thread resolves only for a participant.
   if (detail && (detail.visibility !== "private" || detail.isParticipant)) {
     const object = threadObjectCard({
       description: detail.summary,
@@ -697,8 +697,8 @@ export function readMockPersonCard(
       (a, b) => Date.parse(b.mergedAt ?? "") - Date.parse(a.mergedAt ?? ""),
     );
   return {
-    // Last active covers every Conversation, like the API. Mocks have one
-    // viewer, who may read a private Conversation only as a participant.
+    // Last active covers every Thread, like the API. Mocks have one
+    // viewer, who may read a private Thread only as a participant.
     activity: {
       ...(recent[0] ? { lastActiveAt: recent[0].lastSeenAt } : undefined),
       recentThreads: recent

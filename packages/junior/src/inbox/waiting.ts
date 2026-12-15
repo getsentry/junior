@@ -22,17 +22,17 @@ import {
 } from "./subject-heads";
 import { INBOX_SUBJECT_KINDS, subjectKindPlugin } from "./subjects";
 
-/** One open Inbox item that a Conversation waits on a User for. */
+/** One open Inbox item that a Thread waits on a User for. */
 type WaitingItem = {
   /** The plugin that added the item, such as `github`. Unset for an agent. */
   plugin?: string;
   title: string;
 };
 
-/** One Conversation that waits on a User, with its open Inbox items. */
+/** One Thread that waits on a User, with its open Inbox items. */
 export type WaitingThread = {
   threadId: string;
-  /** Open Inbox items on this Conversation that need the User, newest first. */
+  /** Open Inbox items on this Thread that need the User, newest first. */
   items: WaitingItem[];
   /** When the oldest of those items was added: when the wait began. */
   waitingSince: string;
@@ -108,15 +108,15 @@ export function inboxItemsNeedingUserVersionQuery(
     .where(inboxItemNeedsUserNow(userId));
 }
 
-// The root of a linked Conversation. An item that a child agent adds links
+// The root of a linked Thread. An item that a child agent adds links
 // the child, and the feed lists only roots.
 const waitingRootId =
   sql<string>`coalesce(${juniorThreads.rootConversationId}, ${juniorInboxItemThreads.conversationId})`.as(
     "waiting_root_id",
   );
 
-// The root of the Conversation that owns a To-do's item. The item links no
-// Conversation, so it waits on the person in its owner's tree.
+// The root of the Thread that owns a To-do's item. The item links no
+// Thread, so it waits on the person in its owner's tree.
 function waitingTodoRootId() {
   return sql<string>`coalesce(${juniorThreads.rootConversationId}, ${juniorInboxItems.ownerId})`.as(
     "waiting_root_id",
@@ -192,25 +192,25 @@ function waitingRootIdsQuery(db: JuniorDatabase, userId: string) {
 }
 
 /**
- * Return whether a root Conversation waits on a User, as
+ * Return whether a root Thread waits on a User, as
  * `listWaitingThreads` decides it.
  */
 export async function isThreadWaitingOnUser(
   db: JuniorDatabase,
-  conversationId: string,
+  threadId: string,
   userId: string,
 ): Promise<boolean> {
   const items = waitingRootIdsQuery(db, userId).as("waiting_items");
   const rows = await db
     .select({ conversationId: items.conversationId })
     .from(items)
-    .where(eq(items.conversationId, conversationId))
+    .where(eq(items.conversationId, threadId))
     .limit(1);
   return rows.length > 0;
 }
 
 /**
- * List the root Conversations that wait on a User: each root or one of its
+ * List the root Threads that wait on a User: each root or one of its
  * child conversations is linked to, or owns a To-do's, open item that needs
  * the User now (`inboxItemNeedsUserNow`), so a snoozed item leaves it out.
  */

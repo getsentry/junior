@@ -30,12 +30,12 @@ type AgentFixtureOptions = {
   previousTurns?: PreviousTurn[];
   responses?: string[];
   modelStream?: AgentRequestStreamFn;
-  /** Send the first prompt to this existing Conversation. */
+  /** Send the first prompt to this existing Thread. */
   conversationId?: string;
 };
 
 /**
- * Create an Agent fixture through the production Conversation path.
+ * Create an Agent fixture through the production Thread path.
  *
  * `previousTurns` runs before this function returns. This gives tests durable
  * agent history without bypassing Turn execution or SQL history.
@@ -58,41 +58,42 @@ export async function createAgent(
         responses.map((text) => ({ type: "text" as const, text })),
       ),
   );
-  const conversation = await createThreadWebHarness(app, model);
-  let conversationId = options.conversationId;
+  const thread = await createThreadWebHarness(app, model);
+  let threadId = options.conversationId;
   let turn = 0;
 
   const agent: AgentFixture = {
     async agentHistory() {
-      if (!conversationId) throw new Error("No conversation to inspect");
-      return (await loadThreadProjection(app, { conversationId })).messages;
+      if (!threadId) throw new Error("No conversation to inspect");
+      return (await loadThreadProjection(app, { conversationId: threadId }))
+        .messages;
     },
     conversationId() {
-      if (!conversationId) throw new Error("No conversation to inspect");
-      return conversationId;
+      if (!threadId) throw new Error("No conversation to inspect");
+      return threadId;
     },
     async historyEvents() {
-      if (!conversationId) throw new Error("No conversation to inspect");
-      return await app.stores.events.loadHistory(conversationId);
+      if (!threadId) throw new Error("No conversation to inspect");
+      return await app.stores.events.loadHistory(threadId);
     },
     async run(prompt) {
       turn += 1;
       // TODO(dcramer): Remove this web start/continue choice when the shared
-      // Conversation fixture can run consecutive prompts directly.
-      if (conversationId) {
-        await conversation.continue({
-          conversationId,
+      // Thread fixture can run consecutive prompts directly.
+      if (threadId) {
+        await thread.continue({
+          conversationId: threadId,
           idempotencyKey: `turn-${turn}`,
           message: prompt,
         });
       } else {
-        const started = await conversation.start({
+        const started = await thread.start({
           idempotencyKey: `turn-${turn}`,
           message: prompt,
         });
-        conversationId = started.conversationId;
+        threadId = started.conversationId;
       }
-      await conversation.drain();
+      await thread.drain();
     },
     snapshot() {
       const context = model.mock.lastCall?.[1];

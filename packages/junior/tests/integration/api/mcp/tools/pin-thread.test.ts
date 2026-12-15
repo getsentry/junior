@@ -52,7 +52,7 @@ describe("pinThread MCP tool", () => {
 
     expect(result).toMatchObject({
       isError: true,
-      content: [{ type: "text", text: "Conversation not found." }],
+      content: [{ type: "text", text: "Thread not found." }],
     });
   });
 });

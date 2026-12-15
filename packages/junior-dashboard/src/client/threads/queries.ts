@@ -16,7 +16,7 @@ import type {
 } from "@sentry/junior/api/schema";
 import {
   THREAD_DETAIL_VERSION_HEADER,
-  CONVERSATION_VERSION_HEADER,
+  THREAD_VERSION_HEADER,
   webMessageId,
   cancelThreadPendingMessagesResponseSchema,
   threadDetailReportSchema,
@@ -96,7 +96,7 @@ export type ThreadSnapshot = ThreadDetailReport & {
 };
 
 // A hover prefetch this recent is the open fetch of the next visit. The
-// reader has not opened the Conversation since, so its read position and
+// reader has not opened the Thread since, so its read position and
 // unread page are still the ones that the open would get.
 const PREFETCH_OPEN_WINDOW_MS = 30_000;
 
@@ -174,7 +174,7 @@ export function threadDetailQueryOptions(
       );
     },
     // While idle, the versions poll refreshes every mounted detail.
-    // oxlint-disable-next-line query-invalidation/no-refetch-interval -- The open Conversation polls fast while a reply streams in.
+    // oxlint-disable-next-line query-invalidation/no-refetch-interval -- The open Thread polls fast while a reply streams in.
     refetchInterval: (query) =>
       options?.fastPollUntilMs && Date.now() < options.fastPollUntilMs
         ? FAST_POLL_INTERVAL_MS
@@ -227,7 +227,7 @@ export function useCreateThread() {
             ...threadOutboxMessageForSubmit({
               ...args,
               actorIdentity: outboxActorIdentity(queryClient),
-              // A new Conversation has no Turn or queue yet.
+              // A new Thread has no Turn or queue yet.
               inline: true,
               messageId: accepted.messageId,
             }),
@@ -457,7 +457,7 @@ export function useStopThreadTurn(threadId: string) {
   });
 }
 
-/** The open Conversation's data, from `useThreadData`. */
+/** The open Thread's data, from `useThreadData`. */
 export type ThreadData = ReturnType<typeof useThreadData>;
 
 /** Fetch a bounded conversation snapshot and older pages on demand. */
@@ -472,7 +472,7 @@ export function useThreadData(
   },
 ) {
   const queryClient = useQueryClient();
-  // The shell keeps one hook across Conversations, so a new Conversation
+  // The shell keeps one hook across Threads, so a new Thread
   // starts a new visit. A recent hover prefetch is the open fetch of the visit.
   const startVisit = () => {
     const prefetched = isOpenPrefetch(
@@ -526,7 +526,7 @@ export function useThreadData(
       unreadPage: Boolean(options?.unreadPageAtOpen) && !fetchedAtOpen,
     }),
   });
-  // A reopened Conversation shows the cached copy at once, but it can miss
+  // A reopened Thread shows the cached copy at once, but it can miss
   // messages that arrived while the reader was away. Fetch it once at the
   // start of each visit, even when the cached copy is still fresh. A fetch
   // that is already running counts, such as a hover prefetch. After a done
@@ -544,8 +544,8 @@ export function useThreadData(
   // Defer the whole server snapshot, not history alone. Queue removal and the
   // matching transcript must paint together while composer input stays urgent.
   const deferredDetail = useDeferredValue(detail.data);
-  // Defer refreshes only within this Conversation. First load and navigation
-  // must use the current query, never an empty or different Conversation snapshot.
+  // Defer refreshes only within this Thread. First load and navigation
+  // must use the current query, never an empty or different Thread snapshot.
   const detailData =
     deferredDetail && deferredDetail.threadId === threadId
       ? deferredDetail
@@ -567,7 +567,7 @@ export function useThreadData(
     );
   }, [threadId, detailData, mailbox, outbox.data, queryClient]);
   // The title is generated after the first message, and only the open
-  // Conversation polls. Copy a newer title into loaded feeds, such as the
+  // Thread polls. Copy a newer title into loaded feeds, such as the
   // sidebar and the home list, so they do not keep the old one.
   const displayTitle = detail.data?.displayTitle;
   const detailUpdatedAt = detail.dataUpdatedAt;
@@ -781,7 +781,7 @@ export async function readThreadData(
     async (response, detailEtag) => {
       const tokens = {
         conversationVersion:
-          response.headers.get(CONVERSATION_VERSION_HEADER) ?? undefined,
+          response.headers.get(THREAD_VERSION_HEADER) ?? undefined,
         detailEtag,
       };
       if (!options?.mailbox) {

@@ -21,7 +21,7 @@ type AgentsEventContent = {
 
 async function loadAgentsEvent(
   app: Pick<AppContext, "stores">,
-  conversationId: string,
+  threadId: string,
 ): Promise<
   | {
       content: AgentsEventContent;
@@ -30,7 +30,7 @@ async function loadAgentsEvent(
   | undefined
 > {
   const event = await app.stores.events.loadLatestStructuredEvent(
-    conversationId,
+    threadId,
     JUNIOR_NATIVE_EVENT_NAMESPACE,
     agentsInstructionsUpdatedEvent.eventName,
   );

@@ -239,7 +239,7 @@ test.describe("new UI", () => {
     });
     expect(page.url()).toBe(inbox);
     const outlineRead = waitForOutlineRead(page, "internal:dashboard-qa");
-    // The link names the row's ask. The Conversation drops that param once
+    // The link names the row's ask. The Thread drops that param once
     // it shows the ask, sometimes before a poll of the URL sees it, so
     // watch for the navigation from the start.
     const link = new URL(path, dashboard.baseURL);

@@ -15,7 +15,7 @@ function cleanUrl(match: string): string | undefined {
 }
 
 /**
- * Match the API feed: up to three distinct web links from a Conversation's
+ * Match the API feed: up to three distinct web links from a Thread's
  * messages, newest first, leaving out its own Annotations and links back to
  * itself.
  */

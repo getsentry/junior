@@ -5,8 +5,8 @@ import { nextDetailVersion } from "./detail-version";
 import { withThreadMutationLock } from "./store";
 
 /**
- * Replace one Conversation's title. Returns the stored title, or undefined
- * when the Conversation does not exist.
+ * Replace one Thread's title. Returns the stored title, or undefined
+ * when the Thread does not exist.
  *
  * recordActivity reads the title and writes it back under the mutation lock,
  * so this write takes the same lock. A concurrent Turn cannot restore the old
@@ -14,15 +14,15 @@ import { withThreadMutationLock } from "./store";
  */
 export async function setThreadTitle(
   executor: JuniorSqlDatabase,
-  conversationId: string,
+  threadId: string,
   title: string,
 ): Promise<string | undefined> {
-  return await withThreadMutationLock(executor, conversationId, async () => {
+  return await withThreadMutationLock(executor, threadId, async () => {
     const [row] = await executor
       .db()
       .update(juniorThreads)
       .set({ detailVersion: nextDetailVersion, title })
-      .where(eq(juniorThreads.conversationId, conversationId))
+      .where(eq(juniorThreads.conversationId, threadId))
       .returning({ title: juniorThreads.title });
     return row?.title ?? undefined;
   });

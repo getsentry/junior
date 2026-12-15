@@ -1,4 +1,5 @@
 import type { AppContext } from "@/app/context-types";
+import { hasAssigneeRoles } from "./access";
 import { and, eq, or, sql } from "drizzle-orm";
 import { publishAgentUpdate } from "@/threads/watch-events";
 import { createVercelThreadWorkQueue } from "@/chat/task-execution/vercel-queue";
@@ -27,7 +28,6 @@ import {
 import { closeInboxItem } from "./close";
 import { leaveInboxItem, resetInboxItemPushes } from "./deliveries";
 import { InboxItemOwnerMismatchError } from "./owner";
-import { hasAssigneeRoles } from "./plugin-dismiss";
 import {
   pluginSubjectKind,
   subjectKindActions,
@@ -37,16 +37,16 @@ import {
 
 /**
  * Resolve the Users to assign. A plugin notice goes only to people in its
- * Conversation, public or private, unless its subject kind has
+ * Thread, public or private, unless its subject kind has
  * `assigneeRoles`: then a person's role on the object puts them on it.
  * Junior leaves out an Identity without a User, and otherwise a User who
- * is not in the Conversation.
+ * is not in the Thread.
  */
 async function assigneeUsers(
   app: Pick<AppContext, "state">,
   db: JuniorDatabase,
   identityIds: readonly string[],
-  conversationId: string,
+  threadId: string,
   roles: boolean,
 ): Promise<Array<{ identityId: string; userId: string }>> {
   const users = await mapBounded(
@@ -55,9 +55,9 @@ async function assigneeUsers(
       const user = (await readIdentityByIdFromSql(app, db, identityId))?.user;
       if (!user) return [];
       if (roles) return [{ identityId, userId: user.id }];
-      const access = (
-        await readThreadAccessFromSql(db, [conversationId], user)
-      ).get(conversationId);
+      const access = (await readThreadAccessFromSql(db, [threadId], user)).get(
+        threadId,
+      );
       return access?.isParticipant ? [{ identityId, userId: user.id }] : [];
     },
   );
@@ -106,19 +106,19 @@ function pluginItemSubject(plugin: string, subject: PluginInboxItemSubject) {
   return { id: subject.id, kind: pluginSubjectKind(plugin, subject.kind) };
 }
 
-/** Throw when the plugin's owner table gives the item another Conversation. */
+/** Throw when the plugin's owner table gives the item another Thread. */
 function requireOwner(
   item: Pick<InboxItem, "id" | "owner">,
-  conversationId: string,
+  threadId: string,
 ): void {
-  if (ownerThreadId(item) !== conversationId) {
+  if (ownerThreadId(item) !== threadId) {
     throw new PluginInboxItemOwnerError(
-      `Inbox item ${item.id} belongs to another Conversation than ${conversationId}`,
+      `Inbox item ${item.id} belongs to another Thread than ${threadId}`,
     );
   }
 }
 
-/** The close of the open item of a plugin's subject in one Conversation. */
+/** The close of the open item of a plugin's subject in one Thread. */
 interface PluginInboxItemClose {
   conversationId: string;
   reason: string;
@@ -128,7 +128,7 @@ interface PluginInboxItemClose {
 
 /**
  * Close the open items of a plugin's subjects, each of which belongs to its
- * Conversation, with one read of the open items. Return the ids of the
+ * Thread, with one read of the open items. Return the ids of the
  * items that closed; a subject with no open item closes nothing. Pass a
  * transaction to save the closes together. The caller shows the items after
  * the write.
@@ -163,7 +163,7 @@ export async function closePluginInboxItems(
         eq(juniorInboxItems.status, "open"),
       ),
     );
-  // An item whose owner row is gone, such as a purged Conversation's, has
+  // An item whose owner row is gone, such as a purged Thread's, has
   // nobody to show it to, so it stays as it is.
   const open = new Map(
     rows.flatMap(({ owner, ...row }) =>
@@ -200,7 +200,7 @@ export async function closePluginInboxItems(
 
 /**
  * Close the open item of a plugin's subject, which belongs to the
- * Conversation. Return the id of the item that closed, or undefined when no
+ * Thread. Return the id of the item that closed, or undefined when no
  * item was open.
  */
 export async function closePluginInboxItem(
@@ -212,11 +212,11 @@ export async function closePluginInboxItem(
 }
 
 /**
- * Connect a plugin to the Inbox for one Conversation. Each item has one of
+ * Connect a plugin to the Inbox for one Thread. Each item has one of
  * the plugin's registered subject kinds, stored as `<plugin>:<kind>`, so a
  * plugin changes only its own items, and agents cannot change them. A
- * change sends no message to the Conversation. It only shows the new state
- * through `show`. The plugin's owner table names the Conversation that owns
+ * change sends no message to the Thread. It only shows the new state
+ * through `show`. The plugin's owner table names the Thread that owns
  * each item, and its Destination sets who can see the item.
  */
 export function createPluginInboxItems(
@@ -233,7 +233,7 @@ export function createPluginInboxItems(
   const { conversationId, show } = args;
   /**
    * Write one notice, and return the item it changed and whether the
-   * Conversation now waits on it.
+   * Thread now waits on it.
    */
   const write = async (
     db: JuniorDatabase,
@@ -298,7 +298,7 @@ export function createPluginInboxItems(
     }
     let itemId: string;
     // False when the item closed after the read above. A closed item does
-    // not make the Conversation wait.
+    // not make the Thread wait.
     let open = true;
     if (existing) {
       open = await updateInboxItemContent(db, {
@@ -336,7 +336,7 @@ export function createPluginInboxItems(
       if (!item) return undefined;
       itemId = item.id;
     }
-    // An action item means the Conversation waits on a person, also when
+    // An action item means the Thread waits on a person, also when
     // an update makes a notice an action.
     return open && content.kind === "action"
       ? { itemId, waitText: content.body }

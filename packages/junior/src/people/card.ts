@@ -24,18 +24,18 @@ import {
 } from "./schema/person";
 import { normalizeEmail, verifiedActorWhere } from "./person-report";
 
-// The card finds the last Turn and the recent Conversations in the last
+// The card finds the last Turn and the recent Threads in the last
 // month. It reads a bounded range of the (actor Identity, time) index of the
 // metric rows.
 const RECENT_DAYS = 30;
-// Some recent Conversations can be private to the viewer, so read a few
+// Some recent Threads can be private to the viewer, so read a few
 // more than the card lists.
 const RECENT_CANDIDATES = 10;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const CARD_TTL_MS = 60_000;
 
 // One row per Turn of a verified person since `since`, with its root
-// Conversation. Every Run has one `duration_ms` row.
+// Thread. Every Run has one `duration_ms` row.
 function personCardTurns(db: JuniorDatabase, email: string, since: Date) {
   return db
     .select({
@@ -113,14 +113,14 @@ async function readPersonActivity(
     )
     .orderBy(desc(lastTurns.lastTurnAt), asc(juniorThreads.conversationId))
     .limit(RECENT_CANDIDATES);
-  // The card names only Conversations that the viewer may read: public
+  // The card names only Threads that the viewer may read: public
   // ones, and private ones that they take part in.
   const access = await readThreadAccessFromSql(
     db,
     recentRows.map((row) => row.conversationId),
     viewer,
   );
-  const recentConversations = recentRows
+  const recentThreads = recentRows
     .flatMap(({ lastTurnAt, ...row }) => {
       const rowAccess = access.get(row.conversationId);
       if (!rowAccess?.canViewPrivateContent) return [];
@@ -150,7 +150,7 @@ async function readPersonActivity(
     ...(lastActiveAt
       ? { lastActiveAt: lastActiveAt.toISOString() }
       : undefined),
-    recentThreads: recentConversations,
+    recentThreads: recentThreads,
   };
 }
 

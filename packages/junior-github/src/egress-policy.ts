@@ -181,7 +181,8 @@ const GITHUB_ERROR_BODY_LIMIT_BYTES = 4 * 1024;
 // GitHub also returns 403 for requests it refuses for other reasons, such as
 // a run that cannot be retried or a secondary rate limit. Only this message
 // means that the App or user token lacks access.
-const GITHUB_ACCESS_DENIED_MESSAGE = "Resource not accessible by integration";
+export const GITHUB_ACCESS_DENIED_MESSAGE =
+  "Resource not accessible by integration";
 
 // GitHub sends this header on most responses. It lists the permissions that
 // the endpoint accepts. It does not say which permission is missing.

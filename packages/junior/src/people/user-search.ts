@@ -9,10 +9,10 @@ import {
 } from "./user-search.query";
 
 /**
- * Find Users to add to a Conversation, such as a Space's root. The viewer
+ * Find Users to add to a Thread, such as a Space's root. The viewer
  * must be able to read it, so who is a Participant does not leak;
  * otherwise it looks missing. The Users are those of this install, which is
- * the tenant of every dashboard Conversation, with or without a Slack
+ * the tenant of every dashboard Thread, with or without a Slack
  * account. Whether the viewer may add them stays with the route that adds
  * them.
  */
@@ -38,7 +38,7 @@ async function readUserSearchTarget(
     await readThreadAccessFromSql(db, [conversationId], viewer)
   ).get(conversationId);
   if (!access?.canViewPrivateContent || !access.rootConversationId) {
-    throwApiError(404, "Conversation not found.");
+    throwApiError(404, "Thread not found.");
   }
   return { rootConversationId: access.rootConversationId };
 }

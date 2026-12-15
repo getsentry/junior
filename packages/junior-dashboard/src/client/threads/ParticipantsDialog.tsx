@@ -22,7 +22,7 @@ import { cn } from "../styles";
 import { threadDetailQueryKey } from "./queries";
 
 /**
- * Say who can read the Conversation. Only Participants read a private one,
+ * Say who can read the Thread. Only Participants read a private one,
  * and the API refuses their Invite only when its Slack channel decides.
  */
 function accessText(detail: ThreadDetailReport): string {
@@ -33,7 +33,7 @@ function accessText(detail: ThreadDetailReport): string {
 }
 
 /**
- * Show who can read a Conversation and everyone in it. With `invitable`, the
+ * Show who can read a Thread and everyone in it. With `invitable`, the
  * search at the top Invites each person as they are chosen, and the list
  * shows them.
  */

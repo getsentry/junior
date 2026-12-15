@@ -1,5 +1,5 @@
 // A plugin that starts work for a linked person's Identity, on each engine:
-// one public Conversation that runs a Turn on the person's request.
+// one public Thread that runs a Turn on the person's request.
 import {
   defineJuniorPlugin,
   type RouteRegistrationHookContext,

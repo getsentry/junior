@@ -41,14 +41,14 @@ export function useMemberSpacesData(enabled: boolean) {
 
 /**
  * Refresh the pane's Spaces, whose rows roll up the state of their
- * Conversations.
+ * Threads.
  */
 export function invalidateMemberSpaces(queryClient: QueryClient) {
   return queryClient.invalidateQueries({ queryKey: memberSpacesKey });
 }
 
 /**
- * Read again the cached details of each Conversation in one Space. Returns
+ * Read again the cached details of each Thread in one Space. Returns
  * one read per detail, for the caller's `Promise.all`.
  */
 function invalidateSpaceDetails(queryClient: QueryClient, spaceId: string) {
@@ -100,7 +100,7 @@ export function useCreateSpace() {
 }
 
 /**
- * Rename a Space or change its instructions. Conversation rows and details
+ * Rename a Space or change its instructions. Thread rows and details
  * show the Space's name, and its Lead has the same name, so they read again.
  */
 export function useUpdateSpace() {
@@ -170,7 +170,7 @@ export function useLeaveSpace() {
 
 /**
  * Archive or restore one Space. Archive also archives and stops its
- * Conversations, the Lead included, so the feeds and their details refresh
+ * Threads, the Lead included, so the feeds and their details refresh
  * too.
  */
 export function useArchiveSpace() {
@@ -192,7 +192,7 @@ export function useArchiveSpace() {
   });
 }
 
-/** Put one top-level Conversation in a Space, or in none with null. */
+/** Put one top-level Thread in a Space, or in none with null. */
 export function useMoveThreadToSpace(threadId: string) {
   const queryClient = useQueryClient();
   return useMutation({

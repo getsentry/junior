@@ -1,4 +1,4 @@
-/** Bind ACP sessions to Junior's existing Conversation runtime. */
+/** Bind ACP sessions to Junior's existing Thread runtime. */
 import type { AppContext } from "@/app/context-types";
 import type { JuniorDatabase, JuniorSqlExecutor } from "@/db/db";
 import type { StateAdapter } from "chat";
@@ -54,7 +54,7 @@ type TurnPage = {
   terminal?: TurnTerminal;
 };
 
-/** ACP operations backed by Junior Conversations. */
+/** ACP operations backed by Junior Threads. */
 export type AcpThreads = {
   cancel(args: {
     conversationId: string;
@@ -68,7 +68,7 @@ export type AcpThreads = {
     text: string;
     user: User;
   }): Promise<PromptResult>;
-  readMessages(conversationId: string): Promise<ThreadMessage[]>;
+  readMessages(threadId: string): Promise<ThreadMessage[]>;
   readTurn(args: {
     afterCursor: number;
     conversationId: string;
@@ -79,7 +79,7 @@ export type AcpThreads = {
 
 interface ThreadOptions {
   conversationStore?: ThreadStore | undefined;
-  /** Set when core Turns run the Conversations. */
+  /** Set when core Turns run the Threads. */
   coreTurns?: Pick<EngineContext, "executor"> | undefined;
   eventStore: ThreadEventStore;
   queue: ThreadWorkQueue;
@@ -89,20 +89,18 @@ interface ThreadOptions {
 
 async function readAccess(
   db: JuniorDatabase,
-  conversationId: string,
+  threadId: string,
   user: User,
 ): Promise<ThreadAccess | undefined> {
-  return (await readThreadAccessFromSql(db, [conversationId], user)).get(
-    conversationId,
-  );
+  return (await readThreadAccessFromSql(db, [threadId], user)).get(threadId);
 }
 
 async function hasThreadAccess(
   db: JuniorDatabase,
-  conversationId: string,
+  threadId: string,
   user: User,
 ): Promise<boolean> {
-  return Boolean((await readAccess(db, conversationId, user))?.isParticipant);
+  return Boolean((await readAccess(db, threadId, user))?.isParticipant);
 }
 
 /** Return whether one Turn can return its terminal result without racing cleanup. */
@@ -114,18 +112,18 @@ async function turnTerminalIsReady(args: {
   terminalSeq: number;
   turnId: string;
 }): Promise<boolean> {
-  const conversation = await getThread({
+  const thread = await getThread({
     conversationId: args.conversationId,
     state: args.state,
   });
   if (
-    conversation?.execution.pendingMessages.some(
+    thread?.execution.pendingMessages.some(
       (message) => message.inboundMessageId === args.messageId,
     )
   ) {
     return false;
   }
-  if (!conversation || !hasRunnableThreadWork(conversation)) {
+  if (!thread || !hasRunnableThreadWork(thread)) {
     return true;
   }
 
@@ -142,16 +140,17 @@ async function turnTerminalIsReady(args: {
 
 async function latestEventCursor(
   eventStore: ThreadEventStore,
-  conversationId: string,
+  threadId: string,
 ): Promise<number> {
-  const page = await eventStore.query(conversationId, { limit: 1 });
+  const page = await eventStore.query(threadId, { limit: 1 });
   return page.events.at(-1)?.seq ?? 0;
 }
 
-/** Create the ACP view of Junior's Conversation runtime. */
+/** Create the ACP view of Junior's Thread runtime. */
 export function createAcpThreads(
   app: Pick<
     AppContext,
+    | "attachmentStorage"
     | "catalog"
     | "config"
     | "conversationTitles"
@@ -202,7 +201,7 @@ export function createAcpThreads(
     },
 
     async prompt({ conversationId, idempotencyKey, text, user }) {
-      // ACP acts only in the person's own Conversations.
+      // ACP acts only in the person's own Threads.
       const access = await readAccess(options.sql.db(), conversationId, user);
       if (!canAddThreadMessages(access)) {
         return { status: "not_found" };
@@ -239,9 +238,8 @@ export function createAcpThreads(
       };
     },
 
-    async readMessages(conversationId) {
-      const history =
-        await options.eventStore.loadMessageHistory(conversationId);
+    async readMessages(threadId) {
+      const history = await options.eventStore.loadMessageHistory(threadId);
       return projectThreadMessages(history)
         .filter(
           (

@@ -15,13 +15,13 @@ import { recordArtifactDraft } from "./publish-store";
 import { artifactToolConfig } from "./tool-support";
 
 /**
- * Save the drafts of the artifacts that the Conversation previews in this
+ * Save the drafts of the artifacts that the Thread previews in this
  * sandbox. Runs when a Turn ends with a text reply. A failure is logged, and
  * the Turn goes on: the changes stay in the sandbox for the next Turn.
  */
 export async function saveArtifactDrafts(
   app: Pick<AppContext, "config" | "sql">,
-  conversationId: string,
+  threadId: string,
   sandbox: Pick<AgentSandbox, "runActorCommand" | "sandboxRef" | "workspace">,
 ): Promise<void> {
   const sandboxId = sandbox.sandboxRef()?.id;
@@ -35,7 +35,7 @@ export async function saveArtifactDrafts(
     .from(juniorArtifactPreviews)
     .where(
       and(
-        eq(juniorArtifactPreviews.conversationId, conversationId),
+        eq(juniorArtifactPreviews.conversationId, threadId),
         eq(juniorArtifactPreviews.sandboxId, sandboxId),
       ),
     );

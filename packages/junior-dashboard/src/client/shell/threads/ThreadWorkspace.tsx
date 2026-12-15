@@ -64,11 +64,11 @@ import { useNewThreadShortcutText } from "../../threads/newThreadShortcut";
 
 /**
  * The Inbox: its entries in the pane, and in the main area the list of the
- * selected entry, one Conversation, or the composer that "+" opens. Phones show one of these at a time: the entries, a list, then a
- * Conversation.
+ * selected entry, one Thread, or the composer that "+" opens. Phones show one of these at a time: the entries, a list, then a
+ * Thread.
  */
 export function ThreadWorkspace(props: {
-  /** The selected Conversation's data, from the shell. */
+  /** The selected Thread's data, from the shell. */
   detail: ThreadData;
 }) {
   // Home reports an archive that started on a conversation page. Do it here,
@@ -91,7 +91,7 @@ export function ThreadWorkspace(props: {
   const offerPushNotifications = usePushNotificationsTip();
   const [pendingCreate, setPendingCreate] = useState<PendingNewThread>();
   // A pending create shows only on home. Leaving home ends it, whether the
-  // route opened its Conversation or the reader went elsewhere.
+  // route opened its Thread or the reader went elsewhere.
   if (!home && pendingCreate) setPendingCreate(undefined);
   const queryClient = useQueryClient();
   const createComposer = useRef<ThreadComposerHandle>(null);
@@ -169,7 +169,7 @@ export function ThreadWorkspace(props: {
       onSubmit={async (message, idempotencyKey, visibility, files) => {
         const visit = homeVisit.current;
         const pendingDraftId = newThreadDraftId(idempotencyKey);
-        // Show the Conversation at once. The create view stays mounted but
+        // Show the Thread at once. The create view stays mounted but
         // hidden, so a failed create comes back with the draft and its key.
         setPendingCreate({
           createdAt: new Date().toISOString(),
@@ -189,7 +189,7 @@ export function ThreadWorkspace(props: {
         } catch (error) {
           // Show home before the composer takes the failure, so it can
           // focus the draft for a retry. A reply typed meanwhile has no
-          // Conversation to go to.
+          // Thread to go to.
           flushSync(() => setPendingCreate(undefined));
           takeStoredDraftText(pendingDraftId);
           throw error;
@@ -199,14 +199,14 @@ export function ThreadWorkspace(props: {
         await prefetchThreadDetail(queryClient, accepted.threadId);
         const left = visit?.aborted;
         if (left && selectedIdRef.current !== accepted.threadId) {
-          // The reply typed meanwhile waits in the new Conversation.
+          // The reply typed meanwhile waits in the new Thread.
           restoreStoredDraftText(
             accepted.threadId,
             takeStoredDraftText(pendingDraftId),
           );
           return;
         }
-        // The reader may have opened the new Conversation already. Its
+        // The reader may have opened the new Thread already. Its
         // reply box is mounted then, so pass the draft through the route.
         await navigate(threadPath(accepted.threadId), {
           flushSync: true,

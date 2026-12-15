@@ -68,11 +68,11 @@ function resolveDashboardPath(
 /** Build the dashboard conversation URL when the core dashboard is enabled. */
 export function getDashboardThreadLink(
   app: Pick<AppContext, "config">,
-  conversationId: string,
+  threadId: string,
 ): string | undefined {
   return resolveDashboardPath(
     app,
-    `/conversations/${encodeURIComponent(conversationId)}`,
+    `/conversations/${encodeURIComponent(threadId)}`,
   );
 }
 
@@ -128,7 +128,7 @@ function parseDashboardPageLink(
   }
 }
 
-/** Return the Conversation id in a dashboard conversation URL, if it is one. */
+/** Return the Thread id in a dashboard conversation URL, if it is one. */
 export function parseDashboardThreadLink(
   app: Pick<AppContext, "config">,
   url: string,

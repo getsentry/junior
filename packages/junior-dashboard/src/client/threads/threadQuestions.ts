@@ -34,9 +34,9 @@ export function transcriptAsks(
 }
 
 /**
- * Read the questions of the asks in a Conversation's loaded events. It reads
+ * Read the questions of the asks in a Thread's loaded events. It reads
  * only those questions, up to the newest `THREAD_QUESTIONS_MAX_IDS`,
- * so a long Conversation reads no more. Callers with the same events share
+ * so a long Thread reads no more. Callers with the same events share
  * one read, and a detail change refreshes it.
  */
 export function useThreadQuestions(
@@ -72,7 +72,7 @@ export function useThreadQuestions(
 }
 
 /**
- * Read the question of the item that a loaded tool call of the Conversation
+ * Read the question of the item that a loaded tool call of the Thread
  * added. In the transcript it reads the loaded events; elsewhere, such as
  * the queue above the composer, the cached detail. `unavailable` is true
  * when no loaded tool call added the item, or the viewer cannot read its

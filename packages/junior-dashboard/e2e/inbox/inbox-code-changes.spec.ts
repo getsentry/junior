@@ -172,7 +172,7 @@ test.describe("new UI", () => {
     ).toHaveAttribute("href", breakingReview.subject.url);
     // A click still expands the row. Its main action opens the pull
     // request in a new tab, at the end of the line: Dismiss, Snooze, the
-    // Conversation, then Review.
+    // Thread, then Review.
     await review.locator("[data-inbox-head]").click();
     await expect(review).toHaveAttribute("data-expanded", "true");
     const open = review.getByRole("link", { name: "Review on GitHub" });

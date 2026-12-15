@@ -55,7 +55,7 @@ function invokedSkillNames(
 /**
  * Finds the skills of one step of a core Turn: a manual-only skill is
  * loadable when a person's input invokes it, an Automation in skill mode
- * names it, or `loadSkill` loaded it earlier in the Conversation. Each step
+ * names it, or `loadSkill` loaded it earlier in the Thread. Each step
  * reads the inputs again, so a `$name` in an input that arrives while the
  * Turn runs unlocks its skill from the next step on.
  */

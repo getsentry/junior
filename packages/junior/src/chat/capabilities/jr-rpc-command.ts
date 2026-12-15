@@ -7,7 +7,7 @@ import { readThreadSpaceConfiguration } from "@/spaces/configuration";
 
 type JrRpcDeps = {
   locationConfiguration?: LocationConfigurationService | undefined;
-  /** The Conversation whose Space configuration the reads include. */
+  /** The Thread whose Space configuration the reads include. */
   conversationId?: string | undefined;
 };
 
@@ -39,7 +39,7 @@ type ConfigRow = {
 };
 
 /**
- * Read the configuration that the Conversation sets: its Slack channel's
+ * Read the configuration that the Thread sets: its Slack channel's
  * and its Space's. A key that both set lists twice, and the Space's value
  * wins, the same as when a Turn resolves its configuration.
  */

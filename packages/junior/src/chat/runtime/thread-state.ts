@@ -94,12 +94,12 @@ export function getPersistedSandboxState(
 /** Persist only the Redis-backed runtime scratch in a thread-state patch. */
 export async function persistThreadRuntimeState(
   app: { state: StateAdapter },
-  conversationId: string,
+  threadId: string,
   patch: ThreadStatePatch,
 ): Promise<void> {
   await mergePersistedState(
     app,
-    threadStateKey(conversationId),
+    threadStateKey(threadId),
     buildThreadStatePayload(patch),
   );
 }
@@ -122,6 +122,7 @@ export async function getPersistedThreadState(
 export async function persistThreadStateById(
   app: Pick<
     AppContext,
+    | "attachmentStorage"
     | "catalog"
     | "config"
     | "conversationTitles"

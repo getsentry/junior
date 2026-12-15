@@ -26,7 +26,7 @@ import {
 } from "../tool-context";
 
 /**
- * Register `sendMessage`, which adds the user's message to a Conversation.
+ * Register `sendMessage`, which adds the user's message to a Thread.
  * Junior reads it in a new Turn, or after the running Turn.
  */
 export function registerSendMessageTool(

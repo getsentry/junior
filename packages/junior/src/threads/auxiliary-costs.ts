@@ -40,7 +40,7 @@ function eventCost(): SQL<number | null> {
   END`;
 }
 
-/** Additive event costs of one Conversation and all its child agents. */
+/** Additive event costs of one Thread and all its child agents. */
 export interface ThreadTreeAuxiliaryCosts {
   total: ThreadAuxiliaryCosts;
   /** Part of the total that child agents spent, at any depth. */
@@ -65,7 +65,7 @@ const operationSumsSchema = z.object({
 });
 type OperationSums = z.infer<typeof operationSumsSchema>;
 
-// One entry per Conversation, not per subtree. A list, a detail, and a child
+// One entry per Thread, not per subtree. A list, a detail, and a child
 // agent row then reuse the same entries.
 const auxiliaryCostCacheSchema = z.object({
   seq: z.number().int(),
@@ -74,13 +74,13 @@ const auxiliaryCostCacheSchema = z.object({
 });
 type AuxiliaryCostCache = z.infer<typeof auxiliaryCostCacheSchema>;
 // A read writes the entry only when events changed. A miss after this TTL
-// costs one full recompute, which is cheap for a Conversation that is idle.
+// costs one full recompute, which is cheap for a Thread that is idle.
 const AUXILIARY_COST_CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 // Change the version when the set of counted events changes. An entry that an
 // older reader wrote can cover events that it did not count.
-function auxiliaryCostCacheKey(conversationId: string): string {
-  return `conversation-auxiliary-costs:v2:${conversationId}`;
+function auxiliaryCostCacheKey(threadId: string): string {
+  return `conversation-auxiliary-costs:v2:${threadId}`;
 }
 
 function operationKey(operation: OperationSums): string {
@@ -108,7 +108,7 @@ function mergeOperations(
   return merged;
 }
 
-/** Sum additive event costs by operation, in the seq range of each Conversation. */
+/** Sum additive event costs by operation, in the seq range of each Thread. */
 async function sumOperationCosts(
   db: JuniorDatabase,
   ranges: readonly SeqRange[],
@@ -154,7 +154,7 @@ async function sumOperationCosts(
 }
 
 /**
- * Read the cost operations of each Conversation, from its cache entry plus
+ * Read the cost operations of each Thread, from its cache entry plus
  * the events after the cached seq. The entry is correct for the same reasons
  * as the model usage cache in `readThreadModelUsageFromSql`: events
  * are append-only and appends commit in seq order, and a fork commits its
@@ -173,7 +173,7 @@ async function readOperationsByThread(
   }
   const state = app.state;
   const watermarkEntries = [...latest];
-  // One batched read for the whole list, not one per Conversation.
+  // One batched read for the whole list, not one per Thread.
   const cachedValues = await getStateValues(
     state,
     watermarkEntries.map(([conversationId]) =>
@@ -182,7 +182,7 @@ async function readOperationsByThread(
   );
   const entries = watermarkEntries.map(([conversationId, watermark], index) => {
     const cached = auxiliaryCostCacheSchema.safeParse(cachedValues[index]).data;
-    // A purged Conversation starts again at seq 0 with a new first event.
+    // A purged Thread starts again at seq 0 with a new first event.
     const base =
       cached &&
       cached.seq <= watermark.seq &&
@@ -225,7 +225,7 @@ async function readOperationsByThread(
 
 /**
  * Aggregate additive event costs by namespaced operation. The total for each
- * selected Conversation includes itself and all its child agents at any depth.
+ * selected Thread includes itself and all its child agents at any depth.
  */
 export async function readThreadAuxiliaryCostsFromSql(
   app: Pick<AppContext, "config" | "state">,
@@ -235,11 +235,7 @@ export async function readThreadAuxiliaryCostsFromSql(
   if (isEmptySubtreeScope(scope)) return new Map();
 
   const watermarks = await readSubtreeEventWatermarks(db, scope);
-  const operationsByConversation = await readOperationsByThread(
-    app,
-    db,
-    watermarks,
-  );
+  const operationsByThread = await readOperationsByThread(app, db, watermarks);
   const membersByScope = new Map<string, string[]>();
   for (const { scopeConversationId, conversationId } of watermarks) {
     const members = membersByScope.get(scopeConversationId) ?? [];
@@ -252,13 +248,13 @@ export async function readThreadAuxiliaryCostsFromSql(
     let childAgentCostUsd = 0;
     for (const member of members) {
       if (member === scopeConversationId) continue;
-      for (const operation of operationsByConversation.get(member) ?? []) {
+      for (const operation of operationsByThread.get(member) ?? []) {
         childAgentCostUsd = addCostUsd(childAgentCostUsd, operation.costUsd);
       }
     }
     const operations = [
       ...mergeOperations(
-        members.flatMap((member) => operationsByConversation.get(member) ?? []),
+        members.flatMap((member) => operationsByThread.get(member) ?? []),
       ).values(),
     ].sort(
       (left, right) =>

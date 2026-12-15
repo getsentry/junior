@@ -49,16 +49,16 @@ type SpawnInput = ReturnType<typeof spawnChildAgentInputSchema.parse>;
 
 /**
  * A stopped child agent cannot start or give work to child agents until its
- * parent gives it new work, which ends the stop. A root Conversation has no
+ * parent gives it new work, which ends the stop. A root Thread has no
  * agent config, so it always passes.
  */
 async function assertCanGiveChildWork(
   app: Pick<AppContext, "sql">,
-  parentConversationId: string,
+  parentThreadId: string,
 ): Promise<void> {
   if (
-    (await readAgentConfig(app, parentConversationId)) !== undefined &&
-    (await getThreadStoppedAtMs(app, parentConversationId)) !== undefined
+    (await readAgentConfig(app, parentThreadId)) !== undefined &&
+    (await getThreadStoppedAtMs(app, parentThreadId)) !== undefined
   ) {
     throw new AgentStoppedError();
   }
@@ -74,10 +74,10 @@ async function assertCanGiveChildWork(
  */
 function assertChildAgentCapacity(
   active: readonly string[],
-  childConversationId: string,
+  childThreadId: string,
 ): void {
   if (
-    active.includes(childConversationId) ||
+    active.includes(childThreadId) ||
     active.length < MAX_ACTIVE_CHILD_AGENTS
   ) {
     return;
@@ -86,7 +86,7 @@ function assertChildAgentCapacity(
 }
 
 /**
- * Create the Conversation of one new child agent and bind its name, after
+ * Create the Thread of one new child agent and bind its name, after
  * the checks that every new child passes: its parent can give work, the name
  * is free, and the parent has room. Call it under the parent lock, in the
  * same transaction, so no other create can take this name or room first.
@@ -94,7 +94,7 @@ function assertChildAgentCapacity(
 async function createChildAgentThread(
   app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
   input: SpawnInput,
-  childConversationId: string,
+  childThreadId: string,
   nowMs: number,
 ): Promise<void> {
   await assertCanGiveChildWork(app, input.parentConversationId);
@@ -109,10 +109,10 @@ async function createChildAgentThread(
   }
   assertChildAgentCapacity(
     await listOpenChildAgents(app, input.parentConversationId),
-    childConversationId,
+    childThreadId,
   );
   await app.stores.conversations.createChild({
-    childConversationId,
+    childConversationId: childThreadId,
     kind: input.kind,
     parentConversationId: input.parentConversationId,
     nowMs,
@@ -122,7 +122,7 @@ async function createChildAgentThread(
   });
   if (input.agentName) {
     await app.sql.db().insert(juniorAgentBindings).values({
-      childConversationId,
+      childConversationId: childThreadId,
       name: input.agentName,
       parentConversationId: input.parentConversationId,
     });
@@ -154,7 +154,7 @@ type ChildAgentWorkOptions = ChildAgentDelivery & {
  * a spawn replay or leaves a note, the parent's `subagent_started` marker
  * and the parent message are written. The message reaches the mailbox under
  * the lock, so the next spawn counts the child as active. The wake runs
- * after the lock commits, so the child's worker reads the new Conversation;
+ * after the lock commits, so the child's worker reads the new Thread;
  * a lost wake is recovered like any other stranded mailbox input.
  */
 async function giveChildAgentWork<T>(
@@ -232,7 +232,7 @@ function spawnAgentConfig(input: SpawnInput): AgentConfig {
 }
 
 /**
- * Return whether a Conversation's current Turn is stopped: its run has a stop
+ * Return whether a Thread's current Turn is stopped: its run has a stop
  * request, or the stop came after the Turn started. A stop's time is when its
  * message was sent, so a Turn that started before the stop arrived still has
  * the stop request. Any other stop from before the Turn does not count: a
@@ -244,15 +244,18 @@ async function isStoppedInTurn(
     AppContext,
     "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
   >,
-  conversationId: string,
+  threadId: string,
   turnId: string,
   state: StateAdapter,
 ): Promise<boolean> {
   // A stop request on the current run stops it even after a person resumed
-  // the Conversation.
-  const runId = (await getThreadWorkState({ conversationId, state }))?.execution
-    .runId;
-  if (runId && (await hasThreadStop({ conversationId, runId, state }))) {
+  // the Thread.
+  const runId = (await getThreadWorkState({ conversationId: threadId, state }))
+    ?.execution.runId;
+  if (
+    runId &&
+    (await hasThreadStop({ conversationId: threadId, runId, state }))
+  ) {
     return true;
   }
   // A stop of a core Turn writes no run stop request. It cancels the Turn.
@@ -263,11 +266,11 @@ async function isStoppedInTurn(
   ) {
     return true;
   }
-  const stoppedAtMs = await getThreadStoppedAtMs(app, conversationId);
+  const stoppedAtMs = await getThreadStoppedAtMs(app, threadId);
   if (stoppedAtMs === undefined) {
     return false;
   }
-  const start = await loadTurnStart(app, conversationId, turnId);
+  const start = await loadTurnStart(app, threadId, turnId);
   return start === undefined || stoppedAtMs >= start.startedAtMs;
 }
 
@@ -301,9 +304,9 @@ async function assertSameSpawn(
 }
 
 /**
- * Create or replay one child agent: its Conversation, its binding, its agent
+ * Create or replay one child agent: its Thread, its binding, its agent
  * config, and its task as a parent message. The spawn's idempotency key
- * names the child Conversation, so a replay finds it in SQL and sends
+ * names the child Thread, so a replay finds it in SQL and sends
  * nothing. The child exists in SQL only when its task reached its mailbox in
  * the same transaction.
  */
@@ -318,7 +321,7 @@ export async function spawnChildAgent(
 ): Promise<{ childConversationId: string }> {
   const { parentTurnId, ...spawnInput } = rawInput;
   const input = spawnChildAgentInputSchema.parse(spawnInput);
-  const childConversationId = getSpawnedChildThreadId(
+  const childThreadId = getSpawnedChildThreadId(
     input.parentConversationId,
     input.idempotencyKey,
   );
@@ -326,14 +329,14 @@ export async function spawnChildAgent(
     app,
     {
       ...input,
-      childConversationId,
+      childConversationId: childThreadId,
       nowMs,
       text: input.input,
     },
     options,
     async () => {
       const child = await app.stores.conversations.get({
-        conversationId: childConversationId,
+        conversationId: childThreadId,
       });
       if (child) {
         await assertSameSpawn(app, input, child);
@@ -351,7 +354,7 @@ export async function spawnChildAgent(
       ) {
         throw new AgentStoppedError();
       }
-      await createChildAgentThread(app, input, childConversationId, nowMs);
+      await createChildAgentThread(app, input, childThreadId, nowMs);
       await app.sql
         .db()
         .update(juniorThreads)
@@ -359,10 +362,10 @@ export async function spawnChildAgent(
           agentConfig: spawnAgentConfig(input),
           detailVersion: nextDetailVersion,
         })
-        .where(eq(juniorThreads.conversationId, childConversationId));
+        .where(eq(juniorThreads.conversationId, childThreadId));
       if (input.fork) {
         await commitForkHistory(app, {
-          childConversationId,
+          childConversationId: childThreadId,
           parentConversationId: input.parentConversationId,
           parentToolCallId: input.parentToolCallId,
         });
@@ -370,14 +373,14 @@ export async function spawnChildAgent(
       return { delivery: "new_child", value: undefined };
     },
   );
-  return { childConversationId };
+  return { childConversationId: childThreadId };
 }
 
 /**
  * Give one `messageAgent` message to a child agent, as a parent message. `findChildAgentThreadId` must have found
  * the child under this parent. `queued` means the child already has open
  * work, so it reads the message after that work. While the parent is
- * stopped, the message becomes a Conversation note on the child instead: it
+ * stopped, the message becomes a Thread note on the child instead: it
  * starts no work and ends no stop, and the child's next Turn shows it.
  */
 export async function messageChildAgent(

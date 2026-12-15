@@ -22,15 +22,15 @@ const OTHER_THREAD = "slack:COTHER:1.000003";
 const CONVERTED_THREAD = "slack:CCONV:1.000004";
 
 async function thread(
-  conversationId: string,
+  threadId: string,
   visibility: InboxItemVisibility,
 ): Promise<void> {
   await testApp().stores.conversations.recordActivity({
-    conversationId,
+    conversationId: threadId,
     destination: {
       platform: "slack",
       teamId: "T123",
-      channelId: conversationId.split(":")[1]!,
+      channelId: threadId.split(":")[1]!,
     },
     nowMs: Date.parse("2026-10-01T12:00:00.000Z"),
     source: "slack",
@@ -39,15 +39,15 @@ async function thread(
 }
 
 /** A Task under `parentThreadId`, which owns items of its own. */
-async function childTask(parentConversationId: string): Promise<string> {
-  const childConversationId = `${parentConversationId}:task`;
+async function childTask(parentThreadId: string): Promise<string> {
+  const childThreadId = `${parentThreadId}:task`;
   await testApp().stores.conversations.createChild({
-    childConversationId,
+    childConversationId: childThreadId,
     kind: "task",
-    parentConversationId,
+    parentConversationId: parentThreadId,
     nowMs: Date.parse("2026-10-01T12:00:00.000Z"),
   });
-  return childConversationId;
+  return childThreadId;
 }
 
 async function userId(email: string): Promise<string> {
@@ -68,7 +68,7 @@ async function addItem(input: {
   kind?: "action" | "notice";
   visibility: InboxItemVisibility;
 }): Promise<string> {
-  // A run of an Automation adds its item from the run's own Conversation.
+  // A run of an Automation adds its item from the run's own Thread.
   let ownerId = input.conversationId;
   if (input.automationId) {
     // Each run has its own channel, so it keeps its own visibility.
@@ -109,7 +109,7 @@ describe("inbox item access", () => {
     await thread(PRIVATE_THREAD, "private");
     await thread(OTHER_THREAD, "public");
     // The private channel became public. Its Destination follows, but the
-    // Conversation stays private.
+    // Thread stays private.
     await thread(CONVERTED_THREAD, "private");
     await thread(CONVERTED_THREAD, "public");
     // A child reads its own row, which holds its root's visibility and

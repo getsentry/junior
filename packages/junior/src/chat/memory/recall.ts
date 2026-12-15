@@ -89,13 +89,13 @@ type RecalledMemory = z.output<typeof recalledMemorySchema>;
 /**
  * Return a check for memories that the replayed model history already
  * holds: each memory that an earlier recall in this history injected, until
- * its content changes, and each memory captured from this Conversation since
+ * its content changes, and each memory captured from this Thread since
  * this history started, because the history holds the facts that it came
  * from.
  */
 function inHistoryCheck(
   history: PromptHistory,
-  conversationId: string | undefined,
+  threadId: string | undefined,
 ): (memory: MemoryRecord) => boolean {
   const injected = new Map<string, string>();
   for (const context of history.contexts) {
@@ -113,8 +113,8 @@ function inHistoryCheck(
   return (memory) =>
     injected.get(memory.id) ===
       trimContent(memory.content, MAX_MEMORY_LINE_CHARS) ||
-    (conversationId !== undefined &&
-      memory.conversationId === conversationId &&
+    (threadId !== undefined &&
+      memory.conversationId === threadId &&
       memory.createdAtMs > (history.startedAtMs ?? -Infinity));
 }
 

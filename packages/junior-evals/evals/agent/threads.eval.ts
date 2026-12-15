@@ -14,7 +14,7 @@ function spawnInput(call: ToolCall): SpawnInput {
 }
 
 function childId(call: ToolCall): string {
-  return (toolOutput(call) as { conversation_id: string }).conversation_id;
+  return (toolOutput(call) as { thread_id: string }).thread_id;
 }
 
 // The pick cases never name a kind. These cases measure whether Junior picks a

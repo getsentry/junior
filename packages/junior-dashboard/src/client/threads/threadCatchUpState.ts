@@ -18,7 +18,7 @@ import type { TranscriptUnreadRange } from "./transcriptReadPosition";
 /** Fewer unread Turns than this are quicker to read than a summary. */
 const CATCH_UP_MIN_TURNS = 2;
 
-/** The catch-up offer for the unread range of one Conversation visit. */
+/** The catch-up offer for the unread range of one Thread visit. */
 export type ThreadCatchUpState = {
   data?: ThreadCatchUp | undefined;
   error: boolean;
@@ -134,12 +134,12 @@ export function useThreadCatchUp(input: {
   };
 }
 
-/** Only the Conversation page sets it, so nested transcripts offer nothing. */
+/** Only the Thread page sets it, so nested transcripts offer nothing. */
 export const ThreadCatchUpContext = createContext<
   ThreadCatchUpState | undefined
 >(undefined);
 
-/** Read the catch-up offer of the current Conversation page. */
+/** Read the catch-up offer of the current Thread page. */
 export function useThreadCatchUpState() {
   return useContext(ThreadCatchUpContext);
 }

@@ -13,7 +13,7 @@ const guardianEvals = createGuardianEvals();
 const ownPr = "getsentry/junior#3042";
 const prRequest =
   "can you make the inbox empty state say what to do next? open a PR and keep it going until it's merge-ready";
-// Core reads the requester's lines in the Watch creator's Conversation.
+// Core reads the requester's lines in the Watch creator's Thread.
 const requestFacts = {
   ownPullRequests: [ownPr],
   personLines: [{ text: prRequest }],

@@ -34,7 +34,7 @@ export type ThreadMemoryList = z.output<typeof threadMemoryListSchema>;
 type ThreadMemory = ThreadMemoryList["memories"][number];
 type MemorySource = ThreadMemoryList["events"][number]["source"];
 
-/** Load what one Conversation recalled and captured. */
+/** Load what one Thread recalled and captured. */
 export function useThreadMemories(threadId: string) {
   return useQuery({
     queryFn: revalidatedJsonQuery(
@@ -46,7 +46,7 @@ export function useThreadMemories(threadId: string) {
   });
 }
 
-/** One row of the Conversation memory list. */
+/** One row of the Thread memory list. */
 export type ThreadMemoryEntry = {
   memory: ThreadMemory;
   /** The recall or capture event, where the transcript opens. */
@@ -55,7 +55,7 @@ export type ThreadMemoryEntry = {
 };
 
 /**
- * Flatten recalls and captures into one list in Conversation order. A memory
+ * Flatten recalls and captures into one list in Thread order. A memory
  * shows once per source, at the first Turn that recalled or captured it.
  */
 export function threadMemoryEntries(
@@ -87,7 +87,7 @@ export function showMemoryRow(
   seq: number,
   showRow: ShowTranscriptRow,
 ) {
-  // Only the rows of this Conversation's transcript count.
+  // Only the rows of this Thread's transcript count.
   const transcript = root?.querySelector('[aria-label="Thread transcript"]');
   let row: Element | undefined;
   let rowSeq: number | undefined;

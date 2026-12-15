@@ -1,6 +1,6 @@
 /**
  * Builds the static system prompt, with no request, actor, time, or
- * Conversation data, and the per-Turn context message before the instruction:
+ * Thread data, and the per-Turn context message before the instruction:
  * `<runtime-turn-context>`, `AGENTS.md`, and `<thread-context>`, a part each.
  * Runtime context stays out of durable history. A Turn adds `AGENTS.md` only
  * when it differs from history, and a later change as a new message at the end.
@@ -409,10 +409,10 @@ function buildRuntimeSection(params: {
       ? `- gen_ai.conversation.id: ${escapeTagTextAndQuotes(params.conversationId)}`
       : "",
     params.slackChannel?.type
-      ? `- slack.conversation.type: ${escapeTagTextAndQuotes(params.slackChannel.type)}`
+      ? `- slack.channel.type: ${escapeTagTextAndQuotes(params.slackChannel.type)}`
       : "",
     params.slackChannel?.name
-      ? `- slack.conversation.name: ${escapeTagTextAndQuotes(params.slackChannel.name)}`
+      ? `- slack.channel.name: ${escapeTagTextAndQuotes(params.slackChannel.name)}`
       : "",
     params.slackChannel?.botUserId
       ? `- slack.bot_user_id: ${escapeTagTextAndQuotes(params.slackChannel.botUserId)}`
@@ -451,9 +451,9 @@ function buildSlackChannelDetailsSection(
 }
 
 /**
- * Session context: the name of the Conversation's Space. Space members write
+ * Session context: the name of the Thread's Space. Space members write
  * it, so it renders as untrusted data. The Space's instructions reach the
- * Conversation through the `space-instructions` registration.
+ * Thread through the `space-instructions` registration.
  */
 function buildSpaceDetailsSection(
   space: { name: string } | undefined,
@@ -473,7 +473,7 @@ function formatSourceLines(source: Source): string[] {
     case "local":
       return [
         `- source.kind: ${source.kind}`,
-        `- source.conversation_id: ${escapeTagTextAndQuotes(source.conversationId)}`,
+        `- source.thread_id: ${escapeTagTextAndQuotes(source.conversationId)}`,
       ];
     case "slack":
       return [
@@ -506,7 +506,7 @@ function formatDestinationLines(destination: Destination): string[] {
   if (destination.platform === "local") {
     return [
       "- destination.platform: local",
-      `- destination.conversation_id: ${escapeTagTextAndQuotes(destination.conversationId)}`,
+      `- destination.thread_id: ${escapeTagTextAndQuotes(destination.conversationId)}`,
     ];
   }
 
@@ -624,11 +624,11 @@ function buildContextSection(params: {
   return renderTagBlock("context", body);
 }
 
-// A web fork of a Slack Conversation, such as a Quick question, keeps its
+// A web fork of a Slack Thread, such as a Quick question, keeps its
 // source's Slack system prompt and cached prompt prefix. This section
 // corrects the rules that the prompt gets wrong for it.
 const REPLIES_ON_WEB =
-  "This Conversation replies on the web, not in Slack, so you are a helper assistant here, not a Slack-based one. `<slack-actions>` and the Slack-flavored Markdown rules in `<output>` do not apply: use concise Markdown for web output, with GFM tables when a grid is clearer than bullets.";
+  "This Thread replies on the web, not in Slack, so you are a helper assistant here, not a Slack-based one. `<slack-actions>` and the Slack-flavored Markdown rules in `<output>` do not apply: use concise Markdown for web output, with GFM tables when a grid is clearer than bullets.";
 
 /**
  * Capability sections: the skills, MCP catalogs, tool guidance, Workspaces,
@@ -834,7 +834,7 @@ type TurnContextPromptInput = {
   configuration?: Record<string, unknown>;
   /** The app's reference files, from `listReferenceFiles`. */
   referenceFiles?: readonly string[];
-  /** The Space that the Conversation is in. Its members wrote its name. */
+  /** The Space that the Thread is in. Its members wrote its name. */
   space?: { name: string } | undefined;
 };
 
@@ -872,7 +872,7 @@ export function buildTurnContextPrompt(
   const pluginPromptContributions = renderPluginContextSection(
     params.pluginPromptContributions,
   );
-  const conversationNotes = buildThreadNotesSection(params.conversationNotes);
+  const threadNotes = buildThreadNotesSection(params.conversationNotes);
   const userCustomization = buildUserCustomizationSection(
     params.userCustomization,
   );
@@ -889,7 +889,7 @@ export function buildTurnContextPrompt(
   if (
     !includeSessionContext &&
     !pluginPromptContributions &&
-    !conversationNotes &&
+    !threadNotes &&
     !userCustomization &&
     !askerTimezone &&
     !turnInput
@@ -899,7 +899,7 @@ export function buildTurnContextPrompt(
 
   const runtimeSections = [
     pluginPromptContributions,
-    conversationNotes,
+    threadNotes,
     userCustomization,
     askerTimezone,
     turnInput,

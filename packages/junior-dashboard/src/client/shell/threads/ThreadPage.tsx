@@ -146,7 +146,7 @@ export function ThreadPage(props: {
   threadId: string;
   data?: { conversations: ThreadFeed } | undefined;
   /**
-   * This Conversation's data. The shell fetches it, so a direct load does
+   * This Thread's data. The shell fetches it, so a direct load does
    * not wait for the dashboard core reads, and each visit fetches it once.
    */
   detail: ThreadData;
@@ -189,7 +189,7 @@ export function ThreadPage(props: {
   const [askReveal, setAskReveal] = useState<
     TranscriptAskReveal & { turnId?: string | undefined }
   >();
-  // The page stays mounted across Conversations. Reveal state belongs to one.
+  // The page stays mounted across Threads. Reveal state belongs to one.
   const [revealConversationId, setRevealConversationId] = useState(
     props.threadId,
   );
@@ -251,7 +251,7 @@ export function ThreadPage(props: {
   const threadId = props.threadId;
   const summaries = props.data?.conversations.threads ?? [];
   const conversations = buildThreads(summaries);
-  // The page keeps the start preference from when the Conversation opened.
+  // The page keeps the start preference from when the Thread opened.
   const [startAtUnread] = useState(
     () => readThreadStartPosition() === "unread",
   );
@@ -356,7 +356,7 @@ export function ThreadPage(props: {
         : undefined),
   });
   // The transcript on screen, so it can stay while the next one loads. The
-  // page is keyed by Conversation, so at open this is the cached copy.
+  // page is keyed by Thread, so at open this is the cached copy.
   const shownRef = useRef(detail.data);
   // A reader far behind sees the events from their read position, and a
   // link shows the events around its row. Others see the latest page and
@@ -485,13 +485,13 @@ export function ThreadPage(props: {
       if (value !== "raw" && eventOpen) {
         setSelectedEventSeq(undefined);
       }
-      // Turn context belongs to a message in the Conversation view.
+      // Turn context belongs to a message in the Thread view.
       setTurnContext(undefined);
       setView(value);
     },
     [eventOpen, setSelectedEventSeq],
   );
-  // The event log sits inside its Conversation, so mobile back leaves it.
+  // The event log sits inside its Thread, so mobile back leaves it.
   useRegisterMobileHeaderBack(
     view === "raw" ? "Back to thread" : undefined,
     () => onViewChange("rich"),
@@ -537,7 +537,7 @@ export function ThreadPage(props: {
   const showAskLink = useEffectEvent((item: InboxItemPayload) => {
     showQuestion({
       itemId: item.id,
-      // A child Conversation can add an item to this one. Its Turn is not
+      // A child Thread can add an item to this one. Its Turn is not
       // in this transcript.
       turnId: itemThreadId(item) === threadId ? item.addedByTurnId : undefined,
     });
@@ -644,7 +644,7 @@ export function ThreadPage(props: {
             onOpenSubagent={subagent.open}
             onEditSpace={spaceActions.edit}
             onSelectMemory={(entry) => {
-              // Memory rows show only in the Conversation view, and search
+              // Memory rows show only in the Thread view, and search
               // can hide them.
               if (view !== "rich") onViewChange("rich");
               setSearch("");
@@ -741,7 +741,7 @@ export function ThreadPage(props: {
               }}
               icon={
                 // A Space's root shows the icon that its Space shows
-                // elsewhere. No other Conversation shows its icon yet.
+                // elsewhere. No other Thread shows its icon yet.
                 spaceRoot && detail.data ? (
                   <ThreadIcon
                     iconId={threadIconId(detail.data)}

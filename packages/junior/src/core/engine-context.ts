@@ -73,9 +73,9 @@ export interface EngineContext {
   reportTurnEnded?: ReportTurnEnded;
   /**
    * Records the host's facts of a Turn that completed or failed. It runs
-   * inside the transaction that ends the Turn, under its Conversation lock,
+   * inside the transaction that ends the Turn, under its Thread lock,
    * after the Turn's history and replies. It may write only to the ending
-   * Conversation, and a throw fails that commit.
+   * Thread, and a throw fails that commit.
    */
   recordTurnEnd: RecordTurnEnd;
   /** Signs and checks queue messages. Unset means they cannot be signed. */

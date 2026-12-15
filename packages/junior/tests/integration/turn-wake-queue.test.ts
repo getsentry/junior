@@ -51,7 +51,7 @@ type Run = {
   atMs: number;
 };
 
-// The topic is fixed, so each test uses its own Conversation id and reads
+// The topic is fixed, so each test uses its own Thread id and reads
 // only the runs of that id. A message left by another test or run does not
 // count.
 let threadId: string;
@@ -161,7 +161,7 @@ async function stopConsumer(): Promise<void> {
 
 const carriedPayloadSchema = z.looseObject({ conversationId: z.string() });
 
-/** Returns the payload when it is a wake of this test's Conversation. */
+/** Returns the payload when it is a wake of this test's Thread. */
 function thisThreadPayload(payload: unknown) {
   const parsed = carriedPayloadSchema.safeParse(payload);
   return parsed.success && parsed.data.conversationId === threadId
@@ -169,7 +169,7 @@ function thisThreadPayload(payload: unknown) {
     : undefined;
 }
 
-/** Records the payload of each wake of this test's Conversation. */
+/** Records the payload of each wake of this test's Thread. */
 async function recordPayloads(): Promise<Record<string, unknown>[]> {
   const payloads: Record<string, unknown>[] = [];
   await startConsumer({
@@ -309,19 +309,19 @@ describe("turn wake queue on the local Vercel Queues server", () => {
     await stopConsumer();
     await startConsumer(turnWake);
 
-    // Change the signed Conversation id, then send the real message after it.
-    const otherConversationId = `slack:C123:${randomUUID()}`;
+    // Change the signed Thread id, then send the real message after it.
+    const otherThreadId = `slack:C123:${randomUUID()}`;
     await queue.send(TURN_WAKE_TOPIC, {
       ...payloads[0],
-      conversationId: otherConversationId,
+      conversationId: otherThreadId,
     });
     await queue.send(TURN_WAKE_TOPIC, payloads[0]);
     await waitFor(() => runsOfThisThread().length > 0);
     await new Promise((resolve) => setTimeout(resolve, 500));
 
-    expect(
-      runs.filter((run) => run.conversationId === otherConversationId),
-    ).toEqual([]);
+    expect(runs.filter((run) => run.conversationId === otherThreadId)).toEqual(
+      [],
+    );
     expect(runsOfThisThread()).toHaveLength(1);
   });
 

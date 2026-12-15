@@ -587,7 +587,7 @@ describe("dashboard canonical-event components", () => {
     );
     const completeTranscriptHtml = renderTranscript(thread(events));
 
-    // Conversation header no longer shows turn or tool totals.
+    // Thread header no longer shows turn or tool totals.
     expect(partialHtml).not.toContain("1 turn");
     expect(completeHtml).not.toContain("1 turn");
     expect(partialHtml).not.toContain("1 tool call");
@@ -783,7 +783,7 @@ describe("dashboard canonical-event components", () => {
     expect(slackHtml.match(/aria-label="GitHub"/g)).toHaveLength(2);
     expect(slackHtml).toContain("Replied somewhere without a mark.");
     expect(dashboardRootHtml).not.toContain("Dashboard");
-    // A dashboard Conversation continued in Slack marks its Slack messages.
+    // A dashboard Thread continued in Slack marks its Slack messages.
     expect(dashboardRootHtml.match(/aria-label="Slack"/g)).toHaveLength(1);
   });
 

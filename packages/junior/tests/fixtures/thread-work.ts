@@ -38,7 +38,7 @@ import type {
   ThreadWorkQueue,
 } from "@/chat/task-execution/queue";
 import {
-  CONVERSATION_BY_ACTIVITY_INDEX_KEY,
+  THREAD_BY_ACTIVITY_INDEX_KEY,
   THREAD_WORK_LEASE_TTL_MS,
   type InboundMessage,
 } from "@/chat/task-execution/store";
@@ -176,15 +176,13 @@ export class ThreadWorkQueueTestAdapter implements ThreadWorkQueue {
     return entry.message;
   }
 
-  /** Deliver the next payload for one Conversation and keep the others queued. */
-  takeMessageFor(conversationId: string): ThreadQueueMessage {
+  /** Deliver the next payload for one Thread and keep the others queued. */
+  takeMessageFor(threadId: string): ThreadQueueMessage {
     const index = this.#queuedMessages.findIndex(
-      (entry) => entry.message.conversationId === conversationId,
+      (entry) => entry.message.conversationId === threadId,
     );
     if (index === -1) {
-      throw new Error(
-        `Expected queued conversation work for ${conversationId}`,
-      );
+      throw new Error(`Expected queued conversation work for ${threadId}`);
     }
     return this.#queuedMessages.splice(index, 1)[0]!.message;
   }
@@ -293,7 +291,7 @@ export function threadQueueMessage(
 /** Delay the global work index lock once so retry behavior is observable. */
 export function delayIndexLockOnce(state: StateAdapter): StateAdapter {
   let blocked = false;
-  const indexLockKey = `${CONVERSATION_BY_ACTIVITY_INDEX_KEY}:lock`;
+  const indexLockKey = `${THREAD_BY_ACTIVITY_INDEX_KEY}:lock`;
   return new Proxy(state, {
     get(target, prop) {
       if (prop === "acquireLock") {
@@ -490,7 +488,7 @@ export async function createThreadWorkHarness(
   await state.connect();
   const queue = createThreadWorkQueueTestAdapter();
   const adapter = createSlackAdapterFixture();
-  const conversationStore = app.stores.conversations;
+  const threadStore = app.stores.conversations;
   let killNextRun: ((run: AgentRun) => Promise<void>) | undefined;
   const work = createThreadWork({
     app: app,
@@ -504,7 +502,7 @@ export async function createThreadWorkHarness(
         return await new Promise<never>(() => {});
       },
     },
-    conversationStore,
+    conversationStore: threadStore,
     getSlackAdapter: () => adapter,
     queue,
     sendPluginTask: createVercelPluginTaskSender(app),
@@ -516,7 +514,7 @@ export async function createThreadWorkHarness(
   ) =>
     await processThreadQueueMessage(app, message, {
       beforeWorkStops: work.beforeWorkStops,
-      conversationStore,
+      conversationStore: threadStore,
       queue,
       run: work.run,
       ...processOptions,

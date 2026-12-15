@@ -229,7 +229,7 @@ export const LEASE_ENDED = {
   activeMs: sql`${juniorTurns.activeMs} + coalesce((extract(epoch from now() - ${juniorTurns.stepStartedAt}) * 1000)::bigint, 0)`,
 };
 
-// Writers take the Conversation lock before the Turn row, in that order, so
+// Writers take the Thread lock before the Turn row, in that order, so
 // they cannot deadlock, and a claim cannot start a Turn while `placeInputs`
 // decides where an input goes. Lease times use the database clock, so hosts
 // agree on expiry.
@@ -348,12 +348,12 @@ async function discardedUsageUpdate(
 }
 
 /**
- * Finds the Turn of a Conversation that has not ended: the running Turn, else
+ * Finds the Turn of a Thread that has not ended: the running Turn, else
  * the next queued Turn by priority and age.
  */
 export async function findOpenTurn(
   { executor }: Pick<EngineContext, "executor">,
-  conversationId: string,
+  threadId: string,
 ): Promise<Turn | undefined> {
   const [turn] = await executor
     .db()
@@ -361,7 +361,7 @@ export async function findOpenTurn(
     .from(juniorTurns)
     .where(
       and(
-        eq(juniorTurns.conversationId, conversationId),
+        eq(juniorTurns.conversationId, threadId),
         inArray(juniorTurns.state, ["queued", "running"]),
       ),
     )
@@ -384,13 +384,13 @@ export type OpenTurn = Turn & {
 };
 
 /**
- * Finds the Turns of a Conversation that can still take inputs, in run order:
+ * Finds the Turns of a Thread that can still take inputs, in run order:
  * those that have not ended, less a running Turn that another Turn
  * supersedes. A waiting Turn is in it, so an input of its group can join it.
  */
 export async function findOpenTurns(
   { executor }: Pick<EngineContext, "executor">,
-  conversationId: string,
+  threadId: string,
 ): Promise<OpenTurn[]> {
   // Grouping by group key gives one row per Turn, because a database
   // constraint keeps the inputs of a Turn on one group key.
@@ -410,7 +410,7 @@ export async function findOpenTurns(
     .innerJoin(juniorTurnInbox, eq(juniorTurnInbox.turnId, juniorTurns.id))
     .where(
       and(
-        eq(juniorTurns.conversationId, conversationId),
+        eq(juniorTurns.conversationId, threadId),
         or(
           inArray(juniorTurns.state, ["queued", "waiting"]),
           and(
@@ -444,7 +444,7 @@ async function isSuperseded(
 
 /**
  * Makes way for a Turn that supersedes this one. Call it under the
- * Conversation lock. A queued Turn has no step in flight, so it ends now and
+ * Thread lock. A queued Turn has no step in flight, so it ends now and
  * moves `lease_epoch`. A running Turn moves behind the new Turn, and
  * `commitStep` or `releaseTurn` ends it, so the step's work is kept, unless
  * its last tool calls ask to wait. True when the Turn ended now.
@@ -469,11 +469,11 @@ export async function supersedeTurn(
 }
 
 /**
- * Claims a Turn to run its next step: the Conversation's next queued Turn
+ * Claims a Turn to run its next step: the Thread's next queued Turn
  * past its `not_before`, or a running Turn whose lease expired, so a wake
- * after a crash resumes it. Any other Turn gets undefined, so a Conversation
+ * after a crash resumes it. Any other Turn gets undefined, so a Thread
  * runs one Turn at a time, in order. Each claim moves `lease_epoch` and
- * `attempts` under the Conversation lock. Its lease ends `leaseMs` later.
+ * `attempts` under the Thread lock. Its lease ends `leaseMs` later.
  */
 export async function claimTurn(
   {
@@ -717,7 +717,7 @@ export async function commitStep(
 /**
  * A completed step ends the Turn, and a waiting step makes it wait, only when
  * the commit reads every unread input. The scheduler can add an input after
- * the step read them, and the Conversation lock keeps more out until the
+ * the step read them, and the Thread lock keeps more out until the
  * commit ends. A step that missed one continues, so the next step answers it.
  */
 async function commitOutcome(

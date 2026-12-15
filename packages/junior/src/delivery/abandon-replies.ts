@@ -53,7 +53,7 @@ function pendingRows(turn: { turnId: string }, destinationKey?: string) {
   );
 }
 
-// Rows to another Conversation or a Watch are written in one transaction
+// Rows to another Thread or a Watch are written in one transaction
 // and never sent late, so only a provider's rows are failed.
 async function abandonStream(
   { executor, state }: Pick<HostEngineContext, "executor" | "state">,

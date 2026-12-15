@@ -89,7 +89,7 @@ function RowsLoading() {
  * The list of one Inbox sidebar entry, in the main area, like Google Inbox.
  * The Inbox leads with To do, the asks that wait on the viewer; it
  * collapses, and stays collapsed. Today, This week, and Earlier follow. A
- * click on a row opens its Conversation here; Back brings the list back as
+ * click on a row opens its Thread here; Back brings the list back as
  * it was. `?item=` expands the row that holds that item once.
  */
 export function InboxList(props: {
@@ -161,7 +161,7 @@ export function InboxList(props: {
   // `?type=` shows the Inbox asks of one type, and `?pinned=1` only the
   // rows of the viewer's pins, in their places. The feed's first page holds
   // every pin, so Pinned reads no more of it. `?state=` shows the
-  // Conversations in one viewer state.
+  // Threads in one viewer state.
   const [params] = useSearchParams();
   const { conversationState, pinnedOnly, type } = listFiltersOf(
     params,
@@ -178,7 +178,7 @@ export function InboxList(props: {
       : { fyi: data.fyiRows, grabs: data.grabRows, todo: data.todoRows };
   // While the pointer is on the list, a feed refresh moves no row under it.
   const [held, setHeld] = useState<RowPlaces>();
-  // Only Conversations lists Conversations. The Inbox holds what needs the
+  // Only Threads lists Threads. The Inbox holds what needs the
   // viewer, and In flight in the pane holds what runs or is pinned.
   const latestStreamRows =
     view === "conversations"
@@ -443,11 +443,11 @@ export function InboxList(props: {
       <InboxRow
         bundle={row}
         cardActions={cardActions(acted, options)}
-        // Conversations rows keep their Pin and Archive.
+        // Threads rows keep their Pin and Archive.
         itemActions={view !== "conversations"}
         conversation={
-          // An item row is one item, with no Conversation actions. A
-          // stack's title names its Conversation.
+          // An item row is one item, with no Thread actions. A
+          // stack's title names its Thread.
           options.stacked || options.itemRow
             ? undefined
             : (options.conversation ?? conversationOf(row.threadId))
@@ -506,7 +506,7 @@ export function InboxList(props: {
       />
     );
   };
-  // Each item shows its own row. A root Conversation with more than one
+  // Each item shows its own row. A root Thread with more than one
   // item shows them as a stack, under the root's title.
   // A section counts its item rows, not its stacks.
   const rowCount = (

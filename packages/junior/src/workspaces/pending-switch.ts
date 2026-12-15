@@ -39,14 +39,14 @@ type PendingSwitchApp = Pick<
   | "state"
 >;
 
-const latestRequestKey = (conversationId: string) =>
-  `junior:workspace_switch_request:v1:${conversationId}`;
+const latestRequestKey = (threadId: string) =>
+  `junior:workspace_switch_request:v1:${threadId}`;
 
 async function latestRequestWatchId(
   app: Pick<AppContext, "state">,
-  conversationId: string,
+  threadId: string,
 ): Promise<string | undefined> {
-  const value = await app.state.get(latestRequestKey(conversationId));
+  const value = await app.state.get(latestRequestKey(threadId));
   return z.string().safeParse(value).data;
 }
 
@@ -88,7 +88,7 @@ export async function watchPendingSwitch(
   return created;
 }
 
-/** Cancel the Conversation's pending switches to every other Workspace. */
+/** Cancel the Thread's pending switches to every other Workspace. */
 export async function cancelOtherPendingSwitches(
   app: Pick<AppContext, "config" | "state">,
   input: { conversationId: string; workspaceId: string },
@@ -149,7 +149,7 @@ export type SnapshotReadyEvent = {
 };
 
 /**
- * Switch the sandbox for each ready Event whose Watch is this Conversation's
+ * Switch the sandbox for each ready Event whose Watch is this Thread's
  * latest switch request. Both engines call it once the Turn has its
  * sandbox. Returns, by input id, the task facts that the model reads in
  * place of the saved ones, with the outcome of the switch.

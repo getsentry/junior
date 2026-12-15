@@ -40,11 +40,11 @@ const show = async (itemId: string) => {
 
 async function thread(
   app: AppContext,
-  conversationId: string,
+  threadId: string,
   visibility: "public" | "private",
 ): Promise<void> {
   await app.stores.conversations.recordActivity({
-    conversationId,
+    conversationId: threadId,
     destination: { platform: "slack", teamId: "T123", channelId: "C1" },
     nowMs: Date.parse("2026-10-01T12:00:00.000Z"),
     source: "slack",
@@ -76,10 +76,10 @@ async function person(
   return { identityId, user };
 }
 
-/** Add a User as a person in a root Conversation. */
+/** Add a User as a person in a root Thread. */
 async function participant(
   app: AppContext,
-  rootConversationId: string,
+  rootThreadId: string,
   user: User,
 ): Promise<void> {
   await app.sql
@@ -87,7 +87,7 @@ async function participant(
     .insert(juniorThreadParticipants)
     .values({
       lastMessageAt: new Date(1),
-      rootConversationId,
+      rootConversationId: rootThreadId,
       userId: user.id,
     });
 }
@@ -236,7 +236,7 @@ describe("plugin inbox items", () => {
       }),
     ).toMatchObject({ id: added!.id, body: "Still ready to merge." });
 
-    // An agent in another public Conversation of the tenant cannot change
+    // An agent in another public Thread of the tenant cannot change
     // the plugin notice. Its own dedupe keys are in another namespace.
     await thread(appContext, "slack:C1:1.000002", "public");
     const agent = {
@@ -299,7 +299,7 @@ describe("plugin inbox items", () => {
     await thread(appContext, "slack:C1:1.000001", "public");
     const ana = await person(appContext, "ana@example.com");
     const bo = await person(appContext, "bo@example.com");
-    // Cy is not in the Conversation, so Junior cannot assign him.
+    // Cy is not in the Thread, so Junior cannot assign him.
     const cy = await person(appContext, "cy@example.com");
     await participant(appContext, "slack:C1:1.000001", ana.user);
     await participant(appContext, "slack:C1:1.000001", bo.user);
@@ -395,10 +395,10 @@ describe("plugin inbox items", () => {
   });
 
   it("saves the item closes of a batch together or not at all", async () => {
-    const conversationId = "slack:C1:1.000001";
-    await thread(appContext, conversationId, "public");
+    const threadId = "slack:C1:1.000001";
+    await thread(appContext, threadId, "public");
     const items = ownedPluginInboxItems(appContext, {
-      conversationId,
+      conversationId: threadId,
       plugin: "github",
       show,
     });
@@ -420,9 +420,9 @@ describe("plugin inbox items", () => {
       reason: "The pull request merged.",
       status: "done",
     } as const;
-    const merged = { inboxItems: [{ close, threadId: conversationId }] };
+    const merged = { inboxItems: [{ close, threadId }] };
 
-    // The close of the item from a Conversation that does not own it
+    // The close of the item from a Thread that does not own it
     // fails the batch, so the item stays open.
     await expect(
       changes.apply({
@@ -431,7 +431,7 @@ describe("plugin inbox items", () => {
           ...merged.inboxItems,
         ],
       }),
-    ).rejects.toThrow("belongs to another Conversation than slack:C1:9.000009");
+    ).rejects.toThrow("belongs to another Thread than slack:C1:9.000009");
     expect(await getInboxItem(appContext.sql.db(), item!.id)).toMatchObject({
       status: "open",
     });
@@ -453,7 +453,7 @@ describe("plugin inbox items", () => {
           id: `https://github.com/getsentry/junior/pull/${number}`,
         },
       },
-      threadId: conversationId,
+      threadId,
     });
     const one = await measureSql(() =>
       changes.apply({ inboxItems: [unopened(947)] }),
@@ -473,7 +473,7 @@ describe("plugin inbox items", () => {
   });
 
   it.each(["public", "private"] as const)(
-    "assigns a %s notice only to people in its Conversation",
+    "assigns a %s notice only to people in its Thread",
     async (visibility) => {
       await thread(appContext, "slack:D1:1.000001", visibility);
       const ana = await person(appContext, "ana@example.com");
@@ -485,7 +485,7 @@ describe("plugin inbox items", () => {
         show,
       });
 
-      // Ben is not in the Conversation, so the notice leaves him out.
+      // Ben is not in the Thread, so the notice leaves him out.
       await items.upsert({
         ...NOTICE,
         askedIdentityIds: [ben.identityId, ana.identityId],

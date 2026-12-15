@@ -102,9 +102,9 @@ export function startActiveTurn(args: {
   args.conversation.processing.activeTurnId = args.nextTurnId;
 }
 
-function clearActiveTurn(conversation: ThreadState, sessionId?: string): void {
-  if (!sessionId || conversation.processing.activeTurnId === sessionId) {
-    conversation.processing.activeTurnId = undefined;
+function clearActiveTurn(thread: ThreadState, sessionId?: string): void {
+  if (!sessionId || thread.processing.activeTurnId === sessionId) {
+    thread.processing.activeTurnId = undefined;
   }
 }
 
@@ -145,7 +145,7 @@ export function markTurnFailed(args: {
   sessionId?: string;
   userMessageId?: string | undefined;
   markConversationMessage: (
-    conversation: ThreadState,
+    thread: ThreadState,
     messageId: string | undefined,
     patch: { replied?: boolean; skippedReason?: string },
   ) => void;

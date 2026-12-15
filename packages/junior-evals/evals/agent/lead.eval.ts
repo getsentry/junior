@@ -21,7 +21,7 @@ function input(call: ToolCall): Record<string, unknown> {
 
 describe("Lead", () => {
   // The Lead could write a short draft in its own reply. The case measures
-  // whether it hands the work to a child Conversation instead.
+  // whether it hands the work to a child Thread instead.
   test("when a person asks their Lead for work, it starts a child Conversation for it and does not do it itself", async ({
     run,
   }) => {
@@ -98,7 +98,7 @@ describe("Lead", () => {
     expect(conversation.replies.at(-1)?.text).toMatch(/Ledger team out\.?\s*$/);
   });
 
-  // Before the Lead could move Conversations, it started a Conversation to
+  // Before the Lead could move Threads, it started a Thread to
   // do the move. The case measures whether it moves the work itself.
   test("when a person asks their Lead to move work into its Space, it moves the Conversation", async ({
     agent,

@@ -1,7 +1,7 @@
 import * as z from "zod";
 
-// A Conversation's row has `conversationId`, and one item in it adds
-// `inboxItemId`. An item whose owner is not a Conversation, such as an
+// A Thread's row has `conversationId`, and one item in it adds
+// `inboxItemId`. An item whose owner is not a Thread, such as an
 // Automation alert, has a row of its own with `inboxItemId` alone.
 const rowFields = {
   conversationId: z.string().min(1).optional(),
@@ -15,7 +15,7 @@ function namesRow(row: { conversationId?: string; inboxItemId?: string }) {
 const rowMessage = { message: "Set conversationId, inboxItemId, or both." };
 
 /**
- * The Inbox row of a snooze: one Conversation, one item in it, or one
+ * The Inbox row of a snooze: one Thread, one item in it, or one
  * item on its own.
  */
 export const inboxSnoozeSubjectSchema = z

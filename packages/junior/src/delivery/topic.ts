@@ -3,6 +3,6 @@
 
 /**
  * Queue topic of the messages that try one Destination's pending replies of a
- * Conversation again, after a retry wait or a held lock.
+ * Thread again, after a retry wait or a held lock.
  */
 export const DELIVERY_RETRY_TOPIC = "junior_delivery_retry";

@@ -54,8 +54,8 @@ export const updateSpaceOperation = defineOperation({
       }
       return user;
     },
-    // The tool changes only this Conversation's Space, so no Space's data
-    // reaches a Conversation outside it (`policies/conversation-access.md`).
+    // The tool changes only this Thread's Space, so no Space's data
+    // reaches a Thread outside it (`policies/conversation-access.md`).
     input: {
       schema: z
         .object({
@@ -110,7 +110,7 @@ export const updateSpaceOperation = defineOperation({
     },
     // A Space is in this organization, so the change shows only to its people.
     guardian: () => ({
-      target: { ref: "Space of this Conversation", audience: "internal" },
+      target: { ref: "Space of this Thread", audience: "internal" },
     }),
   },
 });

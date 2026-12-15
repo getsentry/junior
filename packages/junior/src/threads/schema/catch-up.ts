@@ -2,7 +2,7 @@ import * as z from "zod";
 
 /**
  * The unread rows to summarize: every event after `afterSeq`, through
- * `throughSeq`. The dashboard sends the range from when the Conversation
+ * `throughSeq`. The dashboard sends the range from when the Thread
  * opened, so rows that arrive later do not change the summary.
  */
 export const threadCatchUpBodySchema = z

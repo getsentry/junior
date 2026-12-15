@@ -307,7 +307,7 @@ async function platformPromptLayouts(
  * Builds the host's prompt layouts once, one for each platform and Prompt
  * mode: main's deployment system prompt, then after the history the changed
  * capability sections, the Turn context and the unread inputs. Every Turn of
- * a Conversation gets the same system prompt, as on main.
+ * a Thread gets the same system prompt, as on main.
  */
 export async function buildTurnPromptLayouts(
   deps: TurnContextDeps,
@@ -353,7 +353,7 @@ export function turnPromptLayout(
 /**
  * Gives the model settings of a claimed Turn: `bot`'s model, the child
  * agent's own reasoning level when it has one, recording
- * content only for a public Conversation. It reads `bot` at each step, so a
+ * content only for a public Thread. It reads `bot` at each step, so a
  * later change applies.
  */
 export function turnModelSettings({
@@ -373,11 +373,11 @@ export function turnModelSettings({
   });
 }
 
-/** Gives a Conversation's privacy from its root's stored visibility. */
+/** Gives a Thread's privacy from its root's stored visibility. */
 export async function threadPrivacy(
   executor: EngineContext["executor"],
-  conversationId: string,
+  threadId: string,
 ): Promise<ThreadPrivacy> {
-  const { visibility } = await resolveRootVisibility(executor, conversationId);
+  const { visibility } = await resolveRootVisibility(executor, threadId);
   return resolveThreadPrivacy({ visibility: visibility ?? undefined });
 }

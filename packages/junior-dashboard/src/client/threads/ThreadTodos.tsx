@@ -12,7 +12,7 @@ import { threadSideReadQueryKey } from "./threadSideReads";
 import { DetailsGroups, DetailsRow, DetailsRowLine } from "./DetailsList";
 import { todoStatusIcons } from "./todoStatusIcons";
 
-/** Load the open To-dos of one Conversation, then every closed one. */
+/** Load the open To-dos of one Thread, then every closed one. */
 export function useThreadTodos(threadId: string) {
   return useQuery({
     queryFn: revalidatedJsonQuery(
@@ -50,7 +50,7 @@ export function useListedTodos(threadId: string): ThreadTodo[] {
 }
 
 /**
- * List every To-do of one Conversation, grouped by status, each with its
+ * List every To-do of one Thread, grouped by status, each with its
  * owner and notes. The agent changes them with its tools, so the list only
  * informs.
  */

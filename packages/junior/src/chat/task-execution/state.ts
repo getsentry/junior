@@ -29,7 +29,7 @@ import {
   type InboundMessageSenders,
 } from "./message-sender";
 
-const CONVERSATION_PREFIX = "junior:conversation:v2";
+const THREAD_PREFIX = "junior:conversation:v2";
 const THREAD_SCHEMA_VERSION = 2;
 const THREAD_ACTIVITY_INDEX_MAX_LENGTH = 10_000;
 const THREAD_INDEX_LOCK_TTL_MS = 10_000;
@@ -40,8 +40,8 @@ const THREAD_MUTATION_WAIT_MS = 10_000;
 const THREAD_MUTATION_RETRY_MS = 25;
 
 class InvalidThreadRecordError extends Error {
-  constructor(conversationId: string) {
-    super(`Conversation record is invalid for ${conversationId}`);
+  constructor(threadId: string) {
+    super(`Thread record is invalid for ${threadId}`);
     this.name = "InvalidConversationRecordError";
   }
 }
@@ -54,16 +54,14 @@ export function isInvalidThreadRecordError(
 }
 
 class ThreadMutationFencedError extends Error {
-  constructor(conversationId: string) {
-    super(
-      `Conversation mutation lock was lost before write for ${conversationId}`,
-    );
+  constructor(threadId: string) {
+    super(`Thread mutation lock was lost before write for ${threadId}`);
     this.name = "ConversationMutationFencedError";
   }
 }
 
-export const CONVERSATION_BY_ACTIVITY_INDEX_KEY = `${CONVERSATION_PREFIX}:by-activity`;
-export const CONVERSATION_ACTIVE_INDEX_KEY = `${CONVERSATION_PREFIX}:active`;
+export const THREAD_BY_ACTIVITY_INDEX_KEY = `${THREAD_PREFIX}:by-activity`;
+export const THREAD_ACTIVE_INDEX_KEY = `${THREAD_PREFIX}:active`;
 export const THREAD_WORK_LEASE_TTL_MS = 90_000;
 export const THREAD_WORK_CHECK_IN_INTERVAL_MS = 15_000;
 export const THREAD_WORK_STALE_ENQUEUE_MS = 60_000;
@@ -164,7 +162,7 @@ export interface Lease {
   token: string;
 }
 
-/** Durable request to stop one Conversation run. */
+/** Durable request to stop one Thread run. */
 export interface ThreadStop {
   inboundMessageIds: string[];
   runId: string;
@@ -191,7 +189,7 @@ export interface ThreadExecution {
   updatedAtMs?: number | undefined;
 }
 
-/** Redis execution state. SQL owns the durable Conversation. */
+/** Redis execution state. SQL owns the durable Thread. */
 export interface ThreadExecutionState {
   channelName?: string | undefined;
   conversationId: string;
@@ -240,7 +238,7 @@ export interface StartThreadWorkNoWork {
   status: "no_work";
 }
 
-/** The other Turn engine runs a Turn on the Conversation, so main waits. */
+/** The other Turn engine runs a Turn on the Thread, so main waits. */
 export interface StartThreadWorkDeferred {
   status: "deferred";
 }
@@ -253,7 +251,7 @@ export type StartThreadWorkResult =
 
 /**
  * Write the lease only while the other Turn engine runs no Turn on the
- * Conversation, under the lock that both engines start work under. False
+ * Thread, under the lock that both engines start work under. False
  * when it skipped the write. `waiting` is the input that waits for the Run.
  */
 export type WriteWhileOtherEngineIdle = (
@@ -271,7 +269,7 @@ export interface AppendAndEnqueueInboundMessageResult extends AppendInboundMessa
   queueMessageId?: string | undefined;
 }
 
-/** Result of requesting that the current Conversation run stop. */
+/** Result of requesting that the current Thread run stop. */
 export type StopThreadWorkResult =
   | { status: "no_work" }
   | { runId: string; status: "requested"; pendingMessages: InboundMessage[] };
@@ -287,7 +285,7 @@ export interface CompleteThreadStopResult {
   removedInboundMessageIds: string[];
 }
 
-/** Result of an append that rejects new work while a Conversation is runnable. */
+/** Result of an append that rejects new work while a Thread is runnable. */
 export type AppendExclusiveInboundMessageResult =
   | AppendInboundMessageResult
   | { status: "active" };
@@ -326,31 +324,31 @@ type RedisCommandClient = {
   sendCommand<T = unknown>(args: readonly string[]): Promise<T>;
 };
 
-function threadKey(conversationId: string): string {
-  return `${CONVERSATION_PREFIX}:${conversationId}`;
+function threadKey(threadId: string): string {
+  return `${THREAD_PREFIX}:${threadId}`;
 }
 
 // Compat: the inbound message ids that core saved as inputs, so a Slack
 // retry that reaches main after a flip is saved once. Delete it with main's
 // mailbox.
-function compat__coreSavedKey(conversationId: string): string {
-  return `${CONVERSATION_PREFIX}:core-saved:${conversationId}`;
+function compat__coreSavedKey(threadId: string): string {
+  return `${THREAD_PREFIX}:core-saved:${threadId}`;
 }
 
-function threadStopKey(conversationId: string): string {
-  return `${CONVERSATION_PREFIX}:stop:${conversationId}`;
+function threadStopKey(threadId: string): string {
+  return `${THREAD_PREFIX}:stop:${threadId}`;
 }
 
-function deferredMoveKey(conversationId: string): string {
-  return `${CONVERSATION_PREFIX}:deferred-move:${conversationId}`;
+function deferredMoveKey(threadId: string): string {
+  return `${THREAD_PREFIX}:deferred-move:${threadId}`;
 }
 
 function indexLockKey(indexKey: string): string {
   return `${indexKey}:lock`;
 }
 
-function mutationLockKey(conversationId: string): string {
-  return `${CONVERSATION_PREFIX}:mutation:${conversationId}`;
+function mutationLockKey(threadId: string): string {
+  return `${THREAD_PREFIX}:mutation:${threadId}`;
 }
 
 function now(): number {
@@ -534,7 +532,7 @@ const storedExecutionSchema = z.object({
 
 /** Decode stored execution state. */
 function normalizeExecution(
-  conversationId: string,
+  threadId: string,
   value: unknown,
 ): ThreadExecution | undefined {
   const parsed = storedExecutionSchema.safeParse(value);
@@ -549,7 +547,7 @@ function normalizeExecution(
   const pendingMessages: InboundMessage[] = [];
   for (const rawMessage of stored.pendingMessages) {
     const message = normalizeMessage(rawMessage);
-    if (!message || message.conversationId !== conversationId) {
+    if (!message || message.conversationId !== threadId) {
       return undefined;
     }
     pendingMessages.push(message);
@@ -605,7 +603,7 @@ const storedThreadSchema = z.object({
 
 /** Decode current conversation records. */
 function normalizeThread(
-  conversationId: string,
+  threadId: string,
   value: unknown,
 ): ThreadExecutionState | undefined {
   const parsed = storedThreadSchema.safeParse(value);
@@ -613,13 +611,13 @@ function normalizeThread(
     return undefined;
   }
   const stored = parsed.data;
-  const execution = normalizeExecution(conversationId, stored.execution);
+  const execution = normalizeExecution(threadId, stored.execution);
   const destination =
     stored.destination === undefined
       ? undefined
       : parseDestination(stored.destination);
   if (
-    stored.conversationId !== conversationId ||
+    stored.conversationId !== threadId ||
     !execution ||
     (stored.destination !== undefined && !destination)
   ) {
@@ -640,7 +638,7 @@ function normalizeThread(
   }
   return {
     schemaVersion: THREAD_SCHEMA_VERSION,
-    conversationId,
+    conversationId: threadId,
     createdAtMs: stored.createdAtMs,
     lastActivityAtMs: stored.lastActivityAtMs,
     updatedAtMs: stored.updatedAtMs,
@@ -685,39 +683,39 @@ function isLeaseActive(lease: Lease | undefined, nowMs: number): boolean {
   return Boolean(lease && lease.expiresAtMs > nowMs);
 }
 
-function pendingMessages(conversation: ThreadExecutionState): InboundMessage[] {
-  return [...conversation.execution.pendingMessages].sort(compareMessages);
+function pendingMessages(thread: ThreadExecutionState): InboundMessage[] {
+  return [...thread.execution.pendingMessages].sort(compareMessages);
 }
 
 /**
- * The one runnable check: a worker must start or resume this Conversation.
+ * The one runnable check: a worker must start or resume this Thread.
  * A `failed` execution is runnable only while new input waits.
  */
-function hasRunnableWork(conversation: ThreadExecutionState): boolean {
-  const { status } = conversation.execution;
+function hasRunnableWork(thread: ThreadExecutionState): boolean {
+  const { status } = thread.execution;
   return (
     (status !== "failed" && status !== "idle") ||
-    conversation.execution.pendingMessages.length > 0
+    thread.execution.pendingMessages.length > 0
   );
 }
 
 /**
  * Reject an execution that no transition may write. Only a Run holds the
- * lease, and an `idle` Conversation has no input that waits.
+ * lease, and an `idle` Thread has no input that waits.
  */
 function assertLegalExecution(
-  conversationId: string,
+  threadId: string,
   execution: ThreadExecution,
 ): void {
   const { lease, pendingMessages, status } = execution;
   if (lease && status !== "running" && status !== "paused") {
     throw new Error(
-      `Conversation execution ${status} cannot hold a lease for ${conversationId}`,
+      `Thread execution ${status} cannot hold a lease for ${threadId}`,
     );
   }
   if (status === "idle" && pendingMessages.length > 0) {
     throw new Error(
-      `Conversation execution idle cannot have pending messages for ${conversationId}`,
+      `Thread execution idle cannot have pending messages for ${threadId}`,
     );
   }
 }
@@ -744,12 +742,12 @@ function executionWithPendingMessages(
 }
 
 function withExecutionUpdate(
-  conversation: ThreadExecutionState,
+  thread: ThreadExecutionState,
   execution: ThreadExecution,
   nowMs: number,
 ): ThreadExecutionState {
   return {
-    ...conversation,
+    ...thread,
     updatedAtMs: nowMs,
     execution: {
       ...executionWithPendingMessages(execution, execution.pendingMessages),
@@ -833,12 +831,12 @@ function retainedIndexEntries(
   indexKey: string,
   entries: ThreadIndexEntry[],
 ): ThreadIndexEntry[] {
-  if (indexKey === CONVERSATION_BY_ACTIVITY_INDEX_KEY) {
+  if (indexKey === THREAD_BY_ACTIVITY_INDEX_KEY) {
     return entries
       .sort(compareIndexDescending)
       .slice(0, THREAD_ACTIVITY_INDEX_MAX_LENGTH);
   }
-  if (indexKey === CONVERSATION_ACTIVE_INDEX_KEY) {
+  if (indexKey === THREAD_ACTIVE_INDEX_KEY) {
     return entries.sort(compareIndexAscending);
   }
   throw new Error(`Unknown conversation index ${indexKey}`);
@@ -857,13 +855,13 @@ function parseRedisIndexEntries(values: unknown): ThreadIndexEntry[] {
   }
   const entries: ThreadIndexEntry[] = [];
   for (let index = 0; index < values.length; index += 2) {
-    const conversationId = toOptionalString(values[index]);
+    const threadId = toOptionalString(values[index]);
     const rawScore: unknown = values[index + 1];
     const score = typeof rawScore === "number" ? rawScore : Number(rawScore);
-    if (!conversationId || !Number.isFinite(score)) {
+    if (!threadId || !Number.isFinite(score)) {
       continue;
     }
-    entries.push({ conversationId, score });
+    entries.push({ conversationId: threadId, score });
   }
   return entries;
 }
@@ -922,7 +920,7 @@ function redisThreadIndexStore(
     },
     async upsert(args) {
       const key = redisIndexKey(keyPrefix, args.indexKey);
-      if (args.indexKey === CONVERSATION_BY_ACTIVITY_INDEX_KEY) {
+      if (args.indexKey === THREAD_BY_ACTIVITY_INDEX_KEY) {
         await client.sendCommand([
           "EVAL",
           upsertBoundedActivityScript,
@@ -935,7 +933,7 @@ function redisThreadIndexStore(
         ]);
         return;
       }
-      if (args.indexKey === CONVERSATION_ACTIVE_INDEX_KEY) {
+      if (args.indexKey === THREAD_ACTIVE_INDEX_KEY) {
         await client.sendCommand([
           "ZADD",
           key,
@@ -1046,13 +1044,13 @@ async function removeIndexEntry(args: {
 
 async function acquireMutationLock(
   state: StateAdapter,
-  conversationId: string,
+  threadId: string,
 ): Promise<Lock> {
   const startedAtMs = now();
   while (true) {
     // oxlint-disable-next-line no-await-in-loop -- Poll until the mutation lock is free.
     const lock = await state.acquireLock(
-      mutationLockKey(conversationId),
+      mutationLockKey(threadId),
       THREAD_MUTATION_LOCK_TTL_MS,
     );
     if (lock) {
@@ -1060,7 +1058,7 @@ async function acquireMutationLock(
     }
     if (now() - startedAtMs >= THREAD_MUTATION_WAIT_MS) {
       throw new Error(
-        `Could not acquire conversation mutation lock for ${conversationId}`,
+        `Could not acquire conversation mutation lock for ${threadId}`,
       );
     }
     // oxlint-disable-next-line no-await-in-loop -- Wait before the next lock try.
@@ -1086,32 +1084,29 @@ async function withThreadMutation<T>(
 
 async function readThread(
   state: StateAdapter,
-  conversationId: string,
+  threadId: string,
 ): Promise<ThreadExecutionState | undefined> {
-  return threadFromValue(
-    conversationId,
-    await state.get(threadKey(conversationId)),
-  );
+  return threadFromValue(threadId, await state.get(threadKey(threadId)));
 }
 
 function threadFromValue(
-  conversationId: string,
+  threadId: string,
   raw: unknown,
 ): ThreadExecutionState | undefined {
   if (raw == null) {
     return undefined;
   }
-  const conversation = normalizeThread(conversationId, raw);
-  if (!conversation) {
-    throw new InvalidThreadRecordError(conversationId);
+  const thread = normalizeThread(threadId, raw);
+  if (!thread) {
+    throw new InvalidThreadRecordError(threadId);
   }
-  return conversation;
+  return thread;
 }
 
 /**
  * Persist a conversation and refresh its reporting and active-recovery indexes.
  *
- * Conversation writes are lock-serialized blind whole-record writes, so the
+ * Thread writes are lock-serialized blind whole-record writes, so the
  * mutation lock is re-validated (and extended) immediately before the write:
  * a stalled mutator that lost its lock must fail loudly instead of clobbering
  * a newer record with a stale copy.
@@ -1119,15 +1114,15 @@ function threadFromValue(
 async function writeThread(
   state: StateAdapter,
   lock: Lock,
-  conversation: ThreadExecutionState,
+  thread: ThreadExecutionState,
 ): Promise<void> {
   const execution = executionWithPendingMessages(
-    conversation.execution,
-    conversation.execution.pendingMessages,
+    thread.execution,
+    thread.execution.pendingMessages,
   );
-  assertLegalExecution(conversation.conversationId, execution);
+  assertLegalExecution(thread.conversationId, execution);
   const next: ThreadExecutionState = {
-    ...conversation,
+    ...thread,
     execution,
   };
   await fenceThreadMutation(state, lock, next.conversationId);
@@ -1158,21 +1153,21 @@ async function writeThread(
   );
   await upsertIndexEntry({
     state,
-    indexKey: CONVERSATION_BY_ACTIVITY_INDEX_KEY,
+    indexKey: THREAD_BY_ACTIVITY_INDEX_KEY,
     conversationId: next.conversationId,
     score: next.lastActivityAtMs,
   });
   if (!hasRunnableWork(next)) {
     await removeIndexEntry({
       state,
-      indexKey: CONVERSATION_ACTIVE_INDEX_KEY,
+      indexKey: THREAD_ACTIVE_INDEX_KEY,
       conversationId: next.conversationId,
     });
     return;
   }
   await upsertIndexEntry({
     state,
-    indexKey: CONVERSATION_ACTIVE_INDEX_KEY,
+    indexKey: THREAD_ACTIVE_INDEX_KEY,
     conversationId: next.conversationId,
     score: next.execution.updatedAtMs ?? next.updatedAtMs,
   });
@@ -1186,9 +1181,7 @@ function assertSameThreadDestination(args: {
   if (!args.current || sameDestination(args.current, args.next)) {
     return;
   }
-  throw new Error(
-    `Conversation destination changed for ${args.conversationId}`,
-  );
+  throw new Error(`Thread destination changed for ${args.conversationId}`);
 }
 
 function assertSameOptionalThreadDestination(args: {
@@ -1204,16 +1197,14 @@ function assertSameOptionalThreadDestination(args: {
   if (sameDestination(args.current, args.next)) {
     return;
   }
-  throw new Error(
-    `Conversation destination changed for ${args.conversationId}`,
-  );
+  throw new Error(`Thread destination changed for ${args.conversationId}`);
 }
 
-function threadWorkState(conversation: ThreadExecutionState): ThreadWorkState {
-  const lease = conversation.execution.lease;
+function threadWorkState(thread: ThreadExecutionState): ThreadWorkState {
+  const lease = thread.execution.lease;
   return {
-    ...conversation,
-    lastEnqueuedAtMs: conversation.execution.lastEnqueuedAtMs,
+    ...thread,
+    lastEnqueuedAtMs: thread.execution.lastEnqueuedAtMs,
     ...(lease
       ? {
           lease: {
@@ -1224,8 +1215,8 @@ function threadWorkState(conversation: ThreadExecutionState): ThreadWorkState {
           },
         }
       : undefined),
-    messages: pendingMessages(conversation),
-    needsRun: hasRunnableWork(conversation),
+    messages: pendingMessages(thread),
+    needsRun: hasRunnableWork(thread),
     runningInboundMessageIds: isLeaseActive(lease, now())
       ? [...(lease?.attemptInboundMessageIds ?? [])]
       : [],
@@ -1242,7 +1233,7 @@ export async function getThread(args: {
 }
 
 /**
- * Run `callback` under a Conversation's mailbox lock with the inbound
+ * Run `callback` under a Thread's mailbox lock with the inbound
  * message ids that its mailbox saved. Every append writes them under it.
  */
 export async function withSavedInboundMessageIds<T>(
@@ -1273,10 +1264,10 @@ export async function withSavedInboundMessageIds<T>(
 
 async function readCoreSavedIds(
   state: StateAdapter,
-  conversationId: string,
+  threadId: string,
 ): Promise<string[]> {
   return storedIdListSchema
-    .parse(await state.get(compat__coreSavedKey(conversationId)))
+    .parse(await state.get(compat__coreSavedKey(threadId)))
     .filter((id): id is string => typeof id === "string");
 }
 
@@ -1285,25 +1276,25 @@ export async function getThreadWorkState(args: {
   conversationId: string;
   state: StateAdapter;
 }): Promise<ThreadWorkState | undefined> {
-  const conversation = await getThread(args);
-  return conversation ? threadWorkState(conversation) : undefined;
+  const thread = await getThread(args);
+  return thread ? threadWorkState(thread) : undefined;
 }
 
 /**
- * Return the persisted work records of several Conversations in one state
- * read. A Conversation with no record has no entry.
+ * Return the persisted work records of several Threads in one state
+ * read. A Thread with no record has no entry.
  */
 export async function getThreadWorkStates(
   app: Pick<AppContext, "config" | "state">,
-  conversationIds: readonly string[],
+  threadIds: readonly string[],
 ): Promise<Map<string, ThreadWorkState>> {
   const state = await getConnectedState(app.state);
-  const values = await getStateValues(state, conversationIds.map(threadKey));
+  const values = await getStateValues(state, threadIds.map(threadKey));
   const workStates = new Map<string, ThreadWorkState>();
-  for (const [index, conversationId] of conversationIds.entries()) {
-    const conversation = threadFromValue(conversationId, values[index]);
-    if (conversation) {
-      workStates.set(conversationId, threadWorkState(conversation));
+  for (const [index, conversationId] of threadIds.entries()) {
+    const thread = threadFromValue(conversationId, values[index]);
+    if (thread) {
+      workStates.set(conversationId, threadWorkState(thread));
     }
   }
   return workStates;
@@ -1311,25 +1302,23 @@ export async function getThreadWorkStates(
 
 /** Count mailbox messages that have not yet reached the conversation event log. */
 export function countPendingThreadMessages(
-  conversation: ThreadExecutionState,
+  thread: ThreadExecutionState,
 ): number {
-  return pendingMessages(conversation).length;
+  return pendingMessages(thread).length;
 }
 
 /** Return whether a conversation has pending or resumable execution work. */
-export function hasRunnableThreadWork(
-  conversation: ThreadExecutionState,
-): boolean {
-  return hasRunnableWork(conversation);
+export function hasRunnableThreadWork(thread: ThreadExecutionState): boolean {
+  return hasRunnableWork(thread);
 }
 
-/** The fields that claim an inbound message id for its Conversation. */
+/** The fields that claim an inbound message id for its Thread. */
 export type InboundMessageClaim = Pick<
   InboundMessage,
   "conversationId" | "destination" | "inboundMessageId" | "source"
 >;
 
-/** Read the Conversation of an inbound message, or a new one for it. */
+/** Read the Thread of an inbound message, or a new one for it. */
 async function readInboundThread(
   state: StateAdapter,
   message: InboundMessageClaim,
@@ -1504,7 +1493,7 @@ async function appendNewInboundMessage(
  * under the conversation lock, before the stop is written.
  */
 export type BeforeWorkStops = (
-  conversationId: string,
+  threadId: string,
   inboundMessageIds: readonly string[],
 ) => Promise<void>;
 
@@ -1646,7 +1635,7 @@ export async function releaseInboundMessage(args: {
   }
 }
 
-/** Append only when the Conversation has no other runnable work. */
+/** Append only when the Thread has no other runnable work. */
 export async function appendExclusiveInboundMessage(args: {
   message: InboundMessage;
   nowMs?: number;
@@ -1761,7 +1750,7 @@ export async function recordThreadActivity(args: {
 }
 
 /**
- * Move a Conversation that has no active Run to a new Destination.
+ * Move a Thread that has no active Run to a new Destination.
  *
  * `move` commits the durable change while this holds the mutation lock, so
  * no inbound Message can join with the old Destination in between. Pending
@@ -1798,10 +1787,10 @@ export async function moveIdleThreadDestination(args: {
 }
 
 /**
- * Run `work` while no Run holds the Conversation and no work waits for one.
+ * Run `work` while no Run holds the Thread and no work waits for one.
  * A Run takes its lease under the same mutation lock, so none can start until
  * `work` ends. Returns `busy` without calling `work` when a Run holds the
- * Conversation or work waits, such as a pending mailbox message: that Run
+ * Thread or work waits, such as a pending mailbox message: that Run
  * reads the history next, so `work` must not change it first. `work` calls
  * `fence` right before its durable write; it throws when the lock expired.
  */
@@ -1820,17 +1809,17 @@ export async function withIdleThread<T>(
   });
 }
 
-/** True while a Run holds the Conversation: a lease, or running or paused. */
-export function isHeldByRun(conversation: ThreadExecutionState): boolean {
+/** True while a Run holds the Thread: a lease, or running or paused. */
+export function isHeldByRun(thread: ThreadExecutionState): boolean {
   return (
-    conversation.execution.lease !== undefined ||
-    conversation.execution.status === "running" ||
-    conversation.execution.status === "paused"
+    thread.execution.lease !== undefined ||
+    thread.execution.status === "running" ||
+    thread.execution.status === "paused"
   );
 }
 
 /**
- * Store one Destination move until the Run that holds the Conversation ends,
+ * Store one Destination move until the Run that holds the Thread ends,
  * or the other Turn engine's Turn.
  *
  * The first stored move wins: a later call gets it back. With no Run, this
@@ -1839,7 +1828,7 @@ export function isHeldByRun(conversation: ThreadExecutionState): boolean {
 export async function deferThreadMove(args: {
   conversationId: string;
   move: unknown;
-  /** True while the other Turn engine runs a Turn on the Conversation. */
+  /** True while the other Turn engine runs a Turn on the Thread. */
   otherEngineHolds: () => Promise<boolean>;
   state: StateAdapter;
 }): Promise<{ status: "idle" } | { move: unknown; status: "deferred" }> {
@@ -1862,12 +1851,12 @@ export async function deferThreadMove(args: {
 
 /**
  * Remove and return the deferred move once no Run of either Turn engine holds
- * the Conversation.
+ * the Thread.
  * The caller runs it, and defers it again when a new Run started first.
  */
 export async function takeDeferredThreadMove(args: {
   conversationId: string;
-  /** True while the other Turn engine runs a Turn on the Conversation. */
+  /** True while the other Turn engine runs a Turn on the Thread. */
   otherEngineHolds: () => Promise<boolean>;
   state: StateAdapter;
 }): Promise<unknown> {
@@ -1977,7 +1966,7 @@ export async function startThreadWork(args: {
       expiresAtMs: nowMs + THREAD_WORK_LEASE_TTL_MS,
     };
     const startsNewRun = current.execution.runId === undefined;
-    // This is the only write that takes a Conversation that no Run holds.
+    // This is the only write that takes a Thread that no Run holds.
     // Every later write of a Run needs its lease token.
     const written = await args.whileOtherEngineIdle(
       () =>
@@ -2061,9 +2050,7 @@ export async function drainThreadMailbox(args: {
   const pending = await withThreadMutation(args, async (state) => {
     const current = await readThread(state, args.conversationId);
     if (!current || current.execution.lease?.token !== args.leaseToken) {
-      throw new Error(
-        `Conversation lease is not held for ${args.conversationId}`,
-      );
+      throw new Error(`Thread lease is not held for ${args.conversationId}`);
     }
     return pendingMessages(current);
   });
@@ -2081,7 +2068,7 @@ export async function drainThreadMailbox(args: {
   for (const inboundMessageId of acknowledgedIds) {
     if (!pendingIds.has(inboundMessageId)) {
       throw new Error(
-        `Conversation mailbox drain result is not pending for ${args.conversationId}`,
+        `Thread mailbox drain result is not pending for ${args.conversationId}`,
       );
     }
   }
@@ -2092,9 +2079,7 @@ export async function drainThreadMailbox(args: {
   await withThreadMutation(args, async (state, lock) => {
     const current = await readThread(state, args.conversationId);
     if (!current || current.execution.lease?.token !== args.leaseToken) {
-      throw new Error(
-        `Conversation lease is not held for ${args.conversationId}`,
-      );
+      throw new Error(`Thread lease is not held for ${args.conversationId}`);
     }
     const pendingMessages = current.execution.pendingMessages.filter(
       (message) => !acknowledgedIds.has(message.inboundMessageId),
@@ -2173,22 +2158,22 @@ export async function ackMessages(args: {
 
 async function readThreadStop(
   state: StateAdapter,
-  conversationId: string,
+  threadId: string,
 ): Promise<ThreadStop | undefined> {
-  return normalizeStop(await state.get(threadStopKey(conversationId)));
+  return normalizeStop(await state.get(threadStopKey(threadId)));
 }
 
 async function fenceThreadMutation(
   state: StateAdapter,
   lock: Lock,
-  conversationId: string,
+  threadId: string,
 ): Promise<void> {
   if (!(await state.extendLock(lock, THREAD_MUTATION_LOCK_TTL_MS))) {
-    throw new ThreadMutationFencedError(conversationId);
+    throw new ThreadMutationFencedError(threadId);
   }
 }
 
-/** Return whether one Conversation run has a durable stop request. */
+/** Return whether one Thread run has a durable stop request. */
 export async function hasThreadStop(args: {
   conversationId: string;
   runId: string;
@@ -2437,7 +2422,7 @@ export async function claimThreadAttempt(args: {
 }
 
 /**
- * Remove the pending Event input of a Conversation and return it, so a stop
+ * Remove the pending Event input of a Thread and return it, so a stop
  * can hold input that reached the mailbox before it. The input of a running
  * attempt stays and is marked held: that Turn saves it, or the next claim
  * holds it.
@@ -2990,12 +2975,12 @@ export async function deleteThreadState(args: {
     await state.delete(threadStopKey(args.conversationId));
     await removeIndexEntry({
       state,
-      indexKey: CONVERSATION_ACTIVE_INDEX_KEY,
+      indexKey: THREAD_ACTIVE_INDEX_KEY,
       conversationId: args.conversationId,
     });
     await removeIndexEntry({
       state,
-      indexKey: CONVERSATION_BY_ACTIVITY_INDEX_KEY,
+      indexKey: THREAD_BY_ACTIVITY_INDEX_KEY,
       conversationId: args.conversationId,
     });
   });
@@ -3031,7 +3016,7 @@ export async function pruneActiveThread(args: {
     }
     await removeIndexEntry({
       state,
-      indexKey: CONVERSATION_ACTIVE_INDEX_KEY,
+      indexKey: THREAD_ACTIVE_INDEX_KEY,
       conversationId: args.conversationId,
     });
   });
@@ -3046,7 +3031,7 @@ export async function listActiveThreadIds(args: {
   const state = await getConnectedState(args.state);
   const index = await getThreadIndexStore(state);
   const entries = await index.list({
-    indexKey: CONVERSATION_ACTIVE_INDEX_KEY,
+    indexKey: THREAD_ACTIVE_INDEX_KEY,
     limit: args.limit,
     order: "asc",
     scoreMax: args.staleBeforeMs,
@@ -3063,7 +3048,7 @@ export async function listThreadsByActivity(args: {
   const state = await getConnectedState(args.state);
   const index = await getThreadIndexStore(state);
   const entries = await index.list({
-    indexKey: CONVERSATION_BY_ACTIVITY_INDEX_KEY,
+    indexKey: THREAD_BY_ACTIVITY_INDEX_KEY,
     limit: args.limit ?? THREAD_ACTIVITY_INDEX_MAX_LENGTH,
     offset: args.offset,
     order: "desc",
@@ -3081,18 +3066,18 @@ export async function listThreadsByActivity(args: {
       return { conversation: undefined, entry, invalid: true };
     }
   });
-  const conversations: ThreadExecutionState[] = [];
+  const threads: ThreadExecutionState[] = [];
   for (const read of reads) {
     if (read.conversation) {
-      conversations.push(read.conversation);
+      threads.push(read.conversation);
     } else if ("invalid" in read) {
       // oxlint-disable-next-line no-await-in-loop -- Each removal takes the shared index lock.
       await removeIndexEntry({
         state,
-        indexKey: CONVERSATION_BY_ACTIVITY_INDEX_KEY,
+        indexKey: THREAD_BY_ACTIVITY_INDEX_KEY,
         conversationId: read.entry.conversationId,
       });
     }
   }
-  return conversations;
+  return threads;
 }

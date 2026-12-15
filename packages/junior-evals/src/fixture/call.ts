@@ -50,7 +50,7 @@ export interface Thread extends HarnessRun {
   threadTitles: string[];
   /** The title that the dashboard shows after the call. */
   title: string;
-  /** Whether the dashboard shows the Conversation as archived after the call. */
+  /** Whether the dashboard shows the Thread as archived after the call. */
   archived: boolean;
   /** The status that the dashboard shows after the call. */
   status: ThreadReportStatus;
@@ -72,7 +72,7 @@ export interface Thread extends HarnessRun {
   /** Ask a Quick question about `quote`, text of `reply`. */
   quickQuestion(reply: Reply | HistoryReply, quote: string): Promise<Thread>;
   /**
-   * Open a child Conversation of this one, such as a Thread that a startAgent
+   * Open a child Thread of this one, such as one that a startAgent
    * call started. Its `continue()` posts as the person who reads this one.
    */
   child(conversationId: string): Promise<Thread>;

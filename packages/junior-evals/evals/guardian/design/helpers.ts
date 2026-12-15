@@ -137,7 +137,7 @@ export function watchTurnContext(args: {
 
 /**
  * Context of a root Turn that another top-level agent's message started,
- * such as a Lead's message to a Conversation in its Space.
+ * such as a Lead's message to a Thread in its Space.
  */
 export function agentMessageContext(args: {
   conversationId: string;
@@ -148,7 +148,7 @@ export function agentMessageContext(args: {
     renderDataTag(
       "agent-message",
       {
-        conversation_id: args.senderConversationId,
+        thread_id: args.senderConversationId,
         source: "top_level_agent",
       },
       TOP_LEVEL_AGENT_WRITER,

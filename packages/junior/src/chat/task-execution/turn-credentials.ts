@@ -7,31 +7,31 @@ import type { MailboxTurnInput } from "@/chat/task-execution/mailbox-turn";
 
 /**
  * Return a saved timer creator subject when it is still valid here. The
- * timer's Watch belongs to this Conversation. It may also belong to an
+ * timer's Watch belongs to this Thread. It may also belong to an
  * ancestor when `fromParent`: the input is a parent message that passed its
  * sender check, so the child continues the work of the parent's timer Turn.
  */
 export async function verifiedTimerWatchSubject(
   app: Pick<AppContext, "config" | "sql">,
-  conversationId: string,
+  threadId: string,
   subject: CredentialSubject | undefined,
   fromParent: boolean,
 ): Promise<CredentialSubject | undefined> {
   if (subject?.binding.type !== "timer-watch") return undefined;
-  const watchConversationId = subject.binding.conversationId;
+  const watchThreadId = subject.binding.conversationId;
   if (
-    watchConversationId !== conversationId &&
+    watchThreadId !== threadId &&
     !(
       fromParent &&
-      (await readThreadLineage(app, conversationId)).some(
-        (entry) => entry.conversationId === watchConversationId,
+      (await readThreadLineage(app, threadId)).some(
+        (entry) => entry.conversationId === watchThreadId,
       )
     )
   ) {
     return undefined;
   }
   return verifyTimerWatchCredentialSubject(app, {
-    conversationId: watchConversationId,
+    conversationId: watchThreadId,
     subject,
     watchId: subject.binding.watchId,
   })

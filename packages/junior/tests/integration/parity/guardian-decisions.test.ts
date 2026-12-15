@@ -1,7 +1,7 @@
 // What each Guardian decision does to a reviewed call, on each engine: an
 // allow runs it, an ask or a deny does not and tells the model what to do
 // instead, an Automation run keeps an ask, the calls of a step are reviewed
-// at the same time and each runs after its own review, and the Conversation
+// at the same time and each runs after its own review, and the Thread
 // pays for each review.
 import { describe, expect, it } from "vitest";
 import { threadDetailReportSchema } from "@/api/schema";
@@ -173,18 +173,18 @@ describe.each(ENGINES)(
         });
         fixture.model.reply(writeEntries("standup notes"), DONE);
 
-        const conversationId = await fixture.webMessage({ text: ASK });
+        const threadId = await fixture.webMessage({ text: ASK });
         await fixture.drain();
 
         const detail = threadDetailReportSchema.parse(
           await (
             await fixture.webRequest(
-              `/api/threads/${encodeURIComponent(conversationId)}`,
+              `/api/threads/${encodeURIComponent(threadId)}`,
               {},
             )
           ).json(),
         );
-        const reviewed = (await fixture.events(conversationId)).filter(
+        const reviewed = (await fixture.events(threadId)).filter(
           (event) => event.type === "guardian_action_reviewed",
         );
         expect(reviewed).toEqual([
@@ -196,8 +196,9 @@ describe.each(ENGINES)(
         ]);
         const costUsd = Number(reviewed[0]!.payload["costUsd"]);
         expect(costUsd).toBeGreaterThan(0);
+        // Usage totals are stored as whole micro-USD, so the float can differ.
         expect(detail.auxiliaryCosts?.operations).toContainEqual({
-          costUsd,
+          costUsd: expect.closeTo(costUsd, 9),
           events: 1,
           name: "guardian_action_reviewed",
           namespace: "junior",

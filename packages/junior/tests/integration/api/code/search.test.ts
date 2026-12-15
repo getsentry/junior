@@ -38,19 +38,19 @@ async function signedIn(app: AppContext, email: string) {
 
 async function thread(
   app: AppContext,
-  conversationId: string,
+  threadId: string,
   visibility: "public" | "private",
 ) {
   await app.stores.conversations.recordActivity({
-    conversationId,
+    conversationId: threadId,
     destination: {
-      channelId: conversationId.split(":")[1]!,
+      channelId: threadId.split(":")[1]!,
       platform: "slack",
       teamId: "T1",
     },
     nowMs: Date.parse("2026-08-20T12:00:00.000Z"),
     source: "internal",
-    title: conversationId,
+    title: threadId,
     visibility,
   });
 }
@@ -133,7 +133,7 @@ describe("code change search API", () => {
       serialRounds: 4,
     });
     // An exact number comes first, then newest activity. A change linked
-    // only to another person's private Conversation never shows.
+    // only to another person's private Thread never shows.
     expect(byNumber.map((change) => change.number)).toEqual([12, 1250, 1234]);
     expect(byNumber[0]).toEqual({
       number: 12,
@@ -166,7 +166,7 @@ describe("code change search API", () => {
         title: `Ship step ${number}`,
       });
     }
-    // Other Conversations, so a visibility check that reads every root for
+    // Other Threads, so a visibility check that reads every root for
     // each matching change costs that read once per change.
     const [root] = await app.sql
       .db()

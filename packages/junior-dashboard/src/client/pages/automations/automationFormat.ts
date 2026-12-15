@@ -42,7 +42,7 @@ export function automationRunStatusTone(
   return "success";
 }
 
-/** Name a run by its Conversation title, else by its Automation. */
+/** Name a run by its Thread title, else by its Automation. */
 export function automationRunTitle(
   run: AutomationExecution,
   automationTitle: string,

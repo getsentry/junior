@@ -1,7 +1,7 @@
 // The last resort for Turns, inputs and Turn-ended messages that nothing
 // else will reach. Every change writes first and publishes after, so a crash
 // between the two leaves the work waiting forever. The sweep wakes the
-// Conversation again, or sends the message, once. A false find costs one
+// Thread again, or sends the message, once. A false find costs one
 // message. Each find is a warning: a publish or a redelivery is failing.
 import { and, eq, lt, notExists, or, sql } from "drizzle-orm";
 import type { EngineContext } from "@/core/engine-context";
@@ -31,7 +31,7 @@ type Stalled = {
 };
 
 /**
- * Wakes, once each, the Conversations of Turns that no message will reach
+ * Wakes, once each, the Threads of Turns that no message will reach
  * and of inputs that no placement will reach, ends expired waits, and sends
  * the Turn-ended messages that are not sent, or whose work has not finished.
  */
@@ -57,9 +57,9 @@ export async function sweepTurns(
       // A wait too long for a queue delay ends here. The heartbeat runs the
       // sweep each minute.
       let ended = 0;
-      for (const conversationId of expired) {
-        // oxlint-disable-next-line no-await-in-loop -- Each takes its Conversation's lock, one at a time.
-        ended += (await expireWaits(ctx, conversationId)).length;
+      for (const threadId of expired) {
+        // oxlint-disable-next-line no-await-in-loop -- Each takes its Thread's lock, one at a time.
+        ended += (await expireWaits(ctx, threadId)).length;
       }
       const published = new Set<string>();
       for (const found of unpublished) {
@@ -79,22 +79,22 @@ export async function sweepTurns(
         });
         reportRequeued(ctx, { ...found, reason: "end_unhandled" });
       }
-      const byConversation = new Map<string, Stalled>();
+      const byThread = new Map<string, Stalled>();
       for (const found of [
         ...turns,
-        ...unplaced.map((conversation) => ({
-          ...conversation,
+        ...unplaced.map((thread) => ({
+          ...thread,
           reason: "input_unplaced",
         })),
       ]) {
-        if (!byConversation.has(found.conversationId)) {
-          byConversation.set(found.conversationId, found);
+        if (!byThread.has(found.conversationId)) {
+          byThread.set(found.conversationId, found);
         }
       }
       // One wake each time the stall grows by `STALE_MS`, not one each
       // minute: an input that a hold keeps waiting stays unplaced, and the
       // hold already wakes it.
-      for (const found of byConversation.values()) {
+      for (const found of byThread.values()) {
         // oxlint-disable-next-line no-await-in-loop -- The sweep stops at the first failed send, so a down queue fails it once.
         await publishWake(ctx, found.conversationId, {
           idempotencyKey: `sweep:${found.conversationId}:${Math.floor(found.stalledMs / STALE_MS)}`,
@@ -102,7 +102,7 @@ export async function sweepTurns(
         reportRequeued(ctx, found);
       }
       span.setAttributes({
-        "app.turn.sweep.requeued": byConversation.size,
+        "app.turn.sweep.requeued": byThread.size,
         "app.turn.sweep.wait_expired": ended,
         "app.turn.sweep.batch_full":
           turns.length === BATCH ||
@@ -141,7 +141,7 @@ type StalledTurn = {
 
 /**
  * Finds Turns that a claim could take now but that no wake is likely to
- * reach: the next queued Turn of its Conversation, unchanged for `staleMs`
+ * reach: the next queued Turn of its Thread, unchanged for `staleMs`
  * and past its `not_before`, and running Turns whose lease expired `staleMs`
  * ago. The queue redelivers a dead invocation's wake soon after its lease
  * expires, so only a Turn that missed that redelivery is stalled.

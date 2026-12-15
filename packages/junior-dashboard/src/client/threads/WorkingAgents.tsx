@@ -24,7 +24,7 @@ import { useWorkingAgentsSetting } from "./workingAgentsSetting";
  * none works, or when this browser turned it off.
  */
 export function WorkingAgents(props: {
-  /** The Conversation has child agents, so their list is worth a read. */
+  /** The Thread has child agents, so their list is worth a read. */
   hasChildAgents: boolean;
   onOpenTask(target: ThreadDrawerTarget): void;
   threadId: string;

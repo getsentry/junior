@@ -7,7 +7,7 @@ import {
 } from "@/db/schema";
 
 /**
- * Return a query for the newest Message in the outer Conversation that
+ * Return a query for the newest Message in the outer Thread that
  * matches the filter. It walks the message role index from the newest
  * Message.
  */
@@ -28,7 +28,7 @@ function latestMessageAtQuery(db: JuniorDatabase, filter: SQL) {
 
 /**
  * Return a query for the latest Message that a person sent to the outer
- * Conversation. It reads the transcript only: an agent history item is what
+ * Thread. It reads the transcript only: an agent history item is what
  * the model saw, so it does not say that a person spoke.
  */
 export function latestUserMessageQuery(db: JuniorDatabase) {
@@ -48,7 +48,7 @@ export function latestUserMessageQuery(db: JuniorDatabase) {
 }
 
 /**
- * Return SQL for when the outer Conversation last got a Message that a
+ * Return SQL for when the outer Thread last got a Message that a
  * reader would notice: a true user message or a Junior reply that the
  * transcript shows. Tools, status, Events, quiet replies, and progress acks
  * (`meta.progress`) do not count. It is null when there is no such Message.
@@ -67,18 +67,18 @@ export function lastMessageAtSql(db: JuniorDatabase): SQL<Date | null> {
 }
 
 /**
- * Store `lastMessageAtSql` on the Conversation row. Event appends call this
+ * Store `lastMessageAtSql` on the Thread row. Event appends call this
  * in their transaction when they add a Message, so feed reads take the time
  * from the row.
  */
 export async function refreshLastMessageAt(
   executor: JuniorSqlDatabase,
-  conversationId: string,
+  threadId: string,
 ): Promise<void> {
   const db = executor.db();
   // oxlint-disable-next-line junior/touch-conversation-detail -- the caller bumps in the same transaction.
   await db
     .update(juniorThreads)
     .set({ lastMessageAt: lastMessageAtSql(db) })
-    .where(eq(juniorThreads.conversationId, conversationId));
+    .where(eq(juniorThreads.conversationId, threadId));
 }

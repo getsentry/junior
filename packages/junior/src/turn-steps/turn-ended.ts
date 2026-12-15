@@ -89,7 +89,7 @@ const TURN_ENDED_MAX_ATTEMPTS =
  * The queue consumer of the messages that a Turn ended. It sends the Turn's
  * replies and notices, blocks the Automation of a blocked run, then sends
  * the Turn-settled message. Each step is safe to rerun, so it retries until
- * the replies are sent, and the Conversation's next Turn waits for it. The
+ * the replies are sent, and the Thread's next Turn waits for it. The
  * app's bot authors the replies.
  */
 export function turnEndedConsumer(
@@ -106,7 +106,7 @@ export function turnEndedConsumer(
     | "state"
     | "stores"
   >,
-  conversationWorkQueue: ThreadWorkQueue,
+  threadWorkQueue: ThreadWorkQueue,
 ): QueueConsumer {
   const bot = app.config.bot;
   return retryWhileRepliesPending(
@@ -123,7 +123,7 @@ export function turnEndedConsumer(
             message.conversationId,
             delivery,
             bot.name,
-            conversationWorkQueue,
+            threadWorkQueue,
           );
           await noticeAutomatedTurnLimit(app, engineCtx, message.turnId);
           noticed = true;
@@ -159,7 +159,7 @@ export function turnEndedConsumer(
         await recordRunBlock(app, engineCtx, message);
         await endOpenSignIns(engineCtx, message);
         // Compat: main work that waited for this Turn runs after its replies.
-        await compat__afterCoreTurnEnds(app, conversationWorkQueue, message);
+        await compat__afterCoreTurnEnds(app, threadWorkQueue, message);
         if (failed) {
           throw failed.error;
         }

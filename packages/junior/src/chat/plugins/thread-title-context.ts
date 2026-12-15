@@ -20,7 +20,7 @@ const THREAD_TITLE_SYSTEM_ACTOR = {
 
 /**
  * Collect plugin facts, such as linked issue titles, for one new
- * Conversation title. `configuration` holds config values by full key.
+ * Thread title. `configuration` holds config values by full key.
  * Fails open: a failed plugin adds no facts.
  */
 export async function getPluginThreadTitleContext(

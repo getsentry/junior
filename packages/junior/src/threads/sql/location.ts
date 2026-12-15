@@ -11,9 +11,9 @@ import { nextDetailVersion } from "./detail-version";
 
 type LocationRow = typeof juniorDestinations.$inferSelect;
 
-/** Build the complete Location for one Conversation SQL write. */
+/** Build the complete Location for one Thread SQL write. */
 // TODO(dcramer): Remove Destination and SessionSource inputs after every
-// Conversation writer supplies Location directly.
+// Thread writer supplies Location directly.
 export function locationForWrite(args: {
   destination: Destination | undefined;
   destinationId: string | undefined;
@@ -37,7 +37,7 @@ export function locationForWrite(args: {
         (location.teamId !== source.teamId ||
           location.channelId !== source.channelId))
     ) {
-      throw new Error("Conversation Location changed");
+      throw new Error("Thread Location changed");
     }
     const threadTs =
       location.threadTs ?? destination?.threadTs ?? source?.threadTs;
@@ -51,7 +51,7 @@ export function locationForWrite(args: {
     (destination.teamId !== source.teamId ||
       destination.channelId !== source.channelId)
   ) {
-    throw new Error("Conversation Location does not match its session Source");
+    throw new Error("Thread Location does not match its session Source");
   }
   if (!destination || !args.destinationId) {
     return undefined;
@@ -92,7 +92,7 @@ export function locationFromRow(
     return undefined;
   }
   if (row.provider !== "slack") {
-    throw new Error("Conversation Location provider is not supported");
+    throw new Error("Thread Location provider is not supported");
   }
   const slackSource =
     sessionSource?.kind === "slack" &&
@@ -110,10 +110,10 @@ export function locationFromRow(
 }
 
 /**
- * Give a root Conversation with no Location its first one, in the caller's
+ * Give a root Thread with no Location its first one, in the caller's
  * SQL scope. The Location row becomes the Destination of the whole tree, and a
  * tree with no visibility yet takes its visibility. Returns false when the
- * Conversation already has a Location.
+ * Thread already has a Location.
  */
 export async function setFirstThreadLocation(
   executor: JuniorSqlDatabase,

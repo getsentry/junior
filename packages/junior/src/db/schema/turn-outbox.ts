@@ -37,7 +37,7 @@ export const juniorTurnOutbox = pgTable(
     // message goes to each place once. Core copies it and never reads it.
     destinationKey: text("destination_key").notNull(),
     // Core inserts `pending`; delivery sets the rest. `skipped`: never sent,
-    // because the person detached the Conversation.
+    // because the person detached the Thread.
     state: text("state")
       .$type<"pending" | "sent" | "failed" | "skipped">()
       .notNull(),

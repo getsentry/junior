@@ -16,7 +16,7 @@ import { reportParentAgentInput } from "./events";
 const payload = juniorThreadEvents.payload;
 
 /**
- * List the person messages of a whole Conversation, each with its author and
+ * List the person messages of a whole Thread, each with its author and
  * the start of Junior's reply, for the dashboard outline. The dashboard transcript loads
  * only the latest pages, so the outline cannot build its items from the
  * loaded rows alone.
@@ -27,25 +27,25 @@ const payload = juniorThreadEvents.payload;
  */
 export async function readThreadOutline(
   app: Pick<AppContext, "config" | "slackUsers" | "sql" | "state">,
-  conversationId: string,
+  threadId: string,
   options: { viewer?: User } = {},
 ): Promise<ThreadOutline | undefined> {
   const db = app.sql.db();
   const access = (
-    await readThreadAccessFromSql(db, [conversationId], options.viewer)
-  ).get(conversationId);
+    await readThreadAccessFromSql(db, [threadId], options.viewer)
+  ).get(threadId);
   if (!access) return undefined;
   if (!access.canViewPrivateContent) return { items: [] };
 
   const [rows, replies] = await Promise.all([
     readMessages(
       db,
-      conversationId,
+      threadId,
       "user",
       sql`${payload}->'meta'->>'eventType' is null`,
       sql`coalesce(${payload}->'meta'->>'explicitMention', 'true') <> 'false'`,
     ),
-    readMessages(db, conversationId, "assistant"),
+    readMessages(db, threadId, "assistant"),
   ]);
   const items: ThreadOutline["items"] = rows.flatMap((row) => {
     const text = withoutCutToken(row.text).trim();
@@ -75,9 +75,9 @@ export async function readThreadOutline(
     if (itemIndex >= 0 && text) items[itemIndex]!.reply = text;
   }
 
-  const tenantId = (
-    await loadThreadSlackTenantIds(app.sql, [conversationId])
-  ).get(conversationId);
+  const tenantId = (await loadThreadSlackTenantIds(app.sql, [threadId])).get(
+    threadId,
+  );
   const mentions = await resolveMentions(
     app,
     app.sql,
@@ -98,7 +98,7 @@ export async function readThreadOutline(
  */
 function readMessages(
   db: JuniorDatabase,
-  conversationId: string,
+  threadId: string,
   role: "assistant" | "user",
   ...filters: SQL[]
 ) {
@@ -119,7 +119,7 @@ function readMessages(
     .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorThreadEvents.conversationId, conversationId),
+        eq(juniorThreadEvents.conversationId, threadId),
         // A literal, not a parameter: a generic plan can use the partial
         // index only when the query states its predicate.
         sql`${juniorThreadEvents.type} = 'message'`,

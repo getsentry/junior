@@ -219,7 +219,7 @@ describe("scheduled automation heartbeat", () => {
       status: "running",
       dispatchId: expect.any(String),
     });
-    // The run links its Conversation when it is dispatched.
+    // The run links its Thread when it is dispatched.
     expect(running?.conversationId).toBe(
       getDispatchThreadId({ id: running!.dispatchId! }),
     );
@@ -399,8 +399,8 @@ describe("scheduled automation heartbeat", () => {
     const db = scheduledAutomationDb(appContext);
     const task = createTask();
     await saveScheduledAutomation(appContext, db, task);
-    // The dispatch links the run to its Conversation, then the queue fails.
-    // Work that the Conversation already holds still belongs to the run.
+    // The dispatch links the run to its Thread, then the queue fails.
+    // Work that the Thread already holds still belongs to the run.
     threadWorkQueue.rejectSends();
     await runAuthorizedHeartbeat(appContext);
 

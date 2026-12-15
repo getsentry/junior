@@ -217,9 +217,9 @@ export function getPluginRoutes(options: {
       httpCache: createPluginHttpCache(options.app, pluginName),
       state: createPluginState(options.app, pluginName),
       inboxItems: {
-        forThread: (conversationId) =>
+        forThread: (threadId) =>
           createPluginInboxItems(options.app, {
-            conversationId,
+            conversationId: threadId,
             plugin: pluginName,
             show: options.showInboxItem ?? (async () => {}),
           }),
@@ -357,7 +357,7 @@ function trustedSlackFooterUrl(
 /** Resolve the first plugin footer URL for finalized Slack replies. */
 export function getPluginSlackFooterLink(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
-  conversationId: string,
+  threadId: string,
 ): SlackFooterLink | undefined {
   for (const plugin of app.plugins) {
     const pluginName = plugin.manifest.name;
@@ -367,7 +367,7 @@ export function getPluginSlackFooterLink(
     }
     const link = hook({
       ...basePluginContext(app, plugin),
-      threadId: conversationId,
+      threadId,
     });
     const url = trustedSlackFooterUrl(pluginName, link);
     if (url) {

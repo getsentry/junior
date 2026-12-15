@@ -21,7 +21,7 @@ import {
 
 /**
  * Write a pull request outcome as a code change in Junior's code index. It
- * names no Conversations, so the linked ones stay.
+ * names no Threads, so the linked ones stay.
  */
 export function githubCodeChange(
   outcome: GitHubPullRequestOutcomeInput,

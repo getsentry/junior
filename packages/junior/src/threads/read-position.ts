@@ -15,7 +15,7 @@ import { readThreadAccessFromSql } from "./access";
 import { subqueries } from "@/db/subqueries";
 
 /**
- * Read how far the viewer has read one Conversation, if they have read it.
+ * Read how far the viewer has read one Thread, if they have read it.
  *
  * The viewer saw every Message up to one they wrote, also one sent from
  * Slack, so the position is at least their latest Message.
@@ -23,9 +23,9 @@ import { subqueries } from "@/db/subqueries";
 export async function readThreadReadPosition(
   db: JuniorDatabase,
   viewer: User,
-  conversationId: string,
+  threadId: string,
 ): Promise<ThreadReadPosition | undefined> {
-  const [row] = await threadReadPositionQuery(db, viewer, conversationId);
+  const [row] = await threadReadPositionQuery(db, viewer, threadId);
   return row;
 }
 
@@ -33,17 +33,17 @@ export async function readThreadReadPosition(
 export function threadReadPositionQuery(
   db: JuniorDatabase,
   viewer: User,
-  conversationId: string,
+  threadId: string,
 ) {
   return db
     .select({
-      lastReadSeq: sql<number>`greatest(${juniorThreadReadPositions.lastReadSeq}, (${latestViewerMessageSeq(viewer, conversationId)}))`,
+      lastReadSeq: sql<number>`greatest(${juniorThreadReadPositions.lastReadSeq}, (${latestViewerMessageSeq(viewer, threadId)}))`,
     })
     .from(juniorThreadReadPositions)
     .where(
       and(
         eq(juniorThreadReadPositions.userId, viewer.id),
-        eq(juniorThreadReadPositions.conversationId, conversationId),
+        eq(juniorThreadReadPositions.conversationId, threadId),
       ),
     )
     .limit(1);
@@ -54,15 +54,15 @@ export function threadReadPositionQuery(
  * The detail state reads it on every poll. Each Identity reads its own
  * newest Message from the end of an index on author and seq. A `max()`
  * over a join with Identities reads every event that a person wrote in
- * the Conversation instead.
+ * the Thread instead.
  */
-function latestViewerMessageSeq(viewer: User, conversationId: string) {
+function latestViewerMessageSeq(viewer: User, threadId: string) {
   const newestOwnMessage = subqueries
     .select({ seq: juniorThreadEvents.seq })
     .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorThreadEvents.conversationId, conversationId),
+        eq(juniorThreadEvents.conversationId, threadId),
         eq(juniorThreadEvents.actorIdentityId, juniorIdentities.id),
         eq(juniorThreadEvents.type, "message"),
       ),
@@ -77,7 +77,7 @@ function latestViewerMessageSeq(viewer: User, conversationId: string) {
 
 /**
  * Move the viewer's read position forward. A read that reaches the latest
- * reply closes the viewer's reply notice of the Conversation.
+ * reply closes the viewer's reply notice of the Thread.
  *
  * The stored value never goes back, so devices can report in any order. A
  * value past the last event is cut to the last event, so a bad client cannot
@@ -86,26 +86,26 @@ function latestViewerMessageSeq(viewer: User, conversationId: string) {
 export async function markThreadRead(
   db: JuniorDatabase,
   viewer: User,
-  conversationId: string,
+  threadId: string,
   body: ThreadReadPosition,
 ): Promise<ThreadReadPosition> {
   // A scalar max() reads the last seq from the end of the index. Under a
-  // join and GROUP BY, Postgres reads every event of the Conversation.
+  // join and GROUP BY, Postgres reads every event of the Thread.
   const lastSeq = db
     .select({ seq: max(juniorThreadEvents.seq) })
     .from(juniorThreadEvents)
-    .where(eq(juniorThreadEvents.conversationId, conversationId));
+    .where(eq(juniorThreadEvents.conversationId, threadId));
   const [conversation] = await db
     .select({ lastSeq: sql<number | null>`(${lastSeq})` })
     .from(juniorThreads)
-    .where(eq(juniorThreads.conversationId, conversationId));
-  if (!conversation) throwApiError(404, "Conversation not found.");
+    .where(eq(juniorThreads.conversationId, threadId));
+  if (!conversation) throwApiError(404, "Thread not found.");
 
   await db.transaction(async (tx) => {
     await tx
       .insert(juniorThreadReadPositions)
       .values({
-        conversationId,
+        conversationId: threadId,
         lastReadSeq: Math.min(body.lastReadSeq, conversation.lastSeq ?? 0),
         updatedAt: new Date(),
         userId: viewer.id,
@@ -121,32 +121,32 @@ export async function markThreadRead(
         },
       });
     await closeReadReplyNotice(tx, {
-      conversationId,
+      conversationId: threadId,
       nowMs: Date.now(),
       userId: viewer.id,
     });
   });
   // Return what detail reads, so the cached detail opens at the same place.
-  return (await readThreadReadPosition(db, viewer, conversationId))!;
+  return (await readThreadReadPosition(db, viewer, threadId))!;
 }
 
 /**
  * Store a read report from the dashboard.
  *
  * Only a viewer who may read the transcript can report: a participant, or
- * anyone for a public Conversation. Others get the same 404 as a missing
- * Conversation.
+ * anyone for a public Thread. Others get the same 404 as a missing
+ * Thread.
  */
 export async function reportThreadRead(
   app: Pick<AppContext, "plugins" | "sql">,
   viewer: User,
-  conversationId: string,
+  threadId: string,
   body: ThreadReadPosition,
 ): Promise<ThreadReadPosition> {
   const db = app.sql.db();
-  const access = await readThreadAccessFromSql(db, [conversationId], viewer);
-  if (!access.get(conversationId)?.canViewPrivateContent) {
-    throwApiError(404, "Conversation not found.");
+  const access = await readThreadAccessFromSql(db, [threadId], viewer);
+  if (!access.get(threadId)?.canViewPrivateContent) {
+    throwApiError(404, "Thread not found.");
   }
-  return markThreadRead(db, viewer, conversationId, body);
+  return markThreadRead(db, viewer, threadId, body);
 }

@@ -34,7 +34,7 @@ const PAYLOAD_ATTRIBUTE_KEYS = new Set([
   "gen_ai.tool.call.arguments",
   "gen_ai.tool.call.result",
   // The SDK's `piAiIntegration` records the tools that each request offers.
-  // MCP and plugin tools describe what a private Conversation connected.
+  // MCP and plugin tools describe what a private Thread connected.
   "gen_ai.tool.definitions",
 ]);
 const URL_ATTRIBUTE_KEYS = new Set([

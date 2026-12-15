@@ -44,7 +44,7 @@ import { fadeOverflowClass, fadeWhenOverflowing } from "../textFade";
 import { SpacesNav } from "../spaces/SpacesNav";
 
 /**
- * Where an In flight Conversation started, when that is not the dashboard:
+ * Where an In flight Thread started, when that is not the dashboard:
  * an Automation, scheduled or event, or Slack.
  */
 function OriginMark(props: { conversation: Thread }) {
@@ -95,7 +95,7 @@ function InFlightRow(props: {
             paneEntryClass(props.selected ? "page" : undefined, props.phone),
             // Phones always show the `⋯`, so the title stops before it.
             "max-sm:pr-10",
-            // The row shows which Conversation its open menu acts on. The
+            // The row shows which Thread its open menu acts on. The
             // row stays lit while the pointer is on its pin or `⋯`, which
             // sit beside the link, not in it.
             !props.selected &&
@@ -166,7 +166,7 @@ function InFlightRow(props: {
 /**
  * The pin that leads an In flight row. A pointer on it shows Unpin, and a
  * click unpins. A touch passes through to the row, so a tap opens the
- * Conversation and does not unpin by accident; the row menu unpins there.
+ * Thread and does not unpin by accident; the row menu unpins there.
  */
 function UnpinButton(props: {
   disabled: boolean;
@@ -196,9 +196,9 @@ function UnpinButton(props: {
 }
 
 /**
- * The pane, like Google Inbox: no list of Conversations, only the
+ * The pane, like Google Inbox: no list of Threads, only the
  * destinations that open a list in the main area, then the viewer's
- * Spaces, then the Conversations in flight, running or pinned, each one
+ * Spaces, then the Threads in flight, running or pinned, each one
  * click away. Pins drag into a new order here. Every page with destinations
  * shows it.
  */
@@ -206,7 +206,7 @@ export function InboxNav(props: {
   /** On a phone the entries are a page, and each opens its list page. */
   phone?: boolean;
   selectedConversationId?: string;
-  /** The Space of the selected Conversation. A child is in its root's. */
+  /** The Space of the selected Thread. A child is in its root's. */
   selectedSpaceId?: string;
 }) {
   const data = useInboxData();

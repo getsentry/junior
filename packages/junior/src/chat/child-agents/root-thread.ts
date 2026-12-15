@@ -1,6 +1,6 @@
 /**
  * Reads the authority of an action from the `message` events of the Run's
- * own Conversation, never one above it; compaction never rewrites them. A
+ * own Thread, never one above it; compaction never rewrites them. A
  * message is the user's only when its stored author Identity belongs to the
  * person behind the Run's Actor or, in a Run that an agent started, when the
  * parent agent sent it. Others are context (`design/guardian.md`).
@@ -150,7 +150,7 @@ function truncate(text: string, maxChars: number): string {
 }
 
 /**
- * Read the opening message of a Conversation: the oldest message, which
+ * Read the opening message of a Thread: the oldest message, which
  * usually holds the original request or task. `seq` is set only when the
  * message is older than the read page.
  */
@@ -176,7 +176,7 @@ async function readOpeningMessage(
 }
 
 /**
- * Read a bounded projection of the Run's own Conversation for Guardian review
+ * Read a bounded projection of the Run's own Thread for Guardian review
  * of one action. `actor` is the requester: the Actor whose instructions the
  * Run follows, or nothing when an agent writes them. Any person's messages
  * are labeled as authority. For a Run that an agent started, the requester's

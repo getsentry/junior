@@ -127,7 +127,7 @@ export function captureSlackPostWarning(
       ...getLogContextAttributes(),
       ...attributes,
       ...diagnostics,
-      // Apply the same bounded allowlist in every Conversation, including DMs.
+      // Apply the same bounded allowlist in every Thread, including DMs.
       "app.slack.response_diagnostics": {
         warnings: warnings.slice(0, 20).map(summarizeDiagnostic),
         messages: messages.slice(0, 20).map(summarizeDiagnostic),

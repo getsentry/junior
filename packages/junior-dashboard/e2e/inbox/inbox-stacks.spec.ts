@@ -13,7 +13,7 @@ import {
   rollout,
 } from "./inbox-fixture";
 
-// Child agents of the rollout Conversation each add an ask. They roll up
+// Child agents of the rollout Thread each add an ask. They roll up
 // under the root's stack, after the root's own ask.
 const childOf = (thread: string, label: string) => ({
   owner: { id: `slack:CQA123:1770003600.${thread}`, kind: "conversation" },
@@ -40,11 +40,11 @@ const childAsks = [1, 2, 3].map((n) => ({
   id: `item-child-ask-${n}`,
   title: `Check license entry ${n}`,
 }));
-// Another Conversation's newer ask: a row of its own, after the stack.
+// Another Thread's newer ask: a row of its own, after the stack.
 const other = { ...audit, createdAt: "2026-08-07T12:00:00.000Z" };
 
 const stackOf = (page: Page) =>
-  // A stack's key ends with its Conversation, after its section, as `todo:`.
+  // A stack's key ends with its Thread, after its section, as `todo:`.
   page.locator(`li[data-inbox-stack$="${threadId}"]`);
 const rowOf = (page: Page, item: { id: string }) =>
   page.locator(`li[data-inbox-row="todo:${item.id}"]`);
@@ -81,14 +81,14 @@ test.describe("new UI", () => {
       "href",
       `/conversations/${encodeURIComponent(threadId)}`,
     );
-    // A Conversation with one ask shows that ask's own row, with no stack.
+    // A Thread with one ask shows that ask's own row, with no stack.
     const lone = rowOf(page, other);
     await expect(lone).toHaveCount(1);
     await expect(
       lone.locator("xpath=ancestor::li[@data-inbox-stack]"),
     ).toHaveCount(0);
     // It is an item row: a click opens it in place, and it has no
-    // Conversation actions.
+    // Thread actions.
     await lone.hover();
     await expect(lone.getByRole("button", { name: /^Archive / })).toHaveCount(
       0,
@@ -153,7 +153,7 @@ test.describe("new UI", () => {
     await expect(asks).toBeVisible();
     await asks.click({ button: "right" });
     await expect(menu.getByRole("menuitem", { name: "Rename" })).toBeVisible();
-    // A lone item row, out of any stack, has no Conversation menu.
+    // A lone item row, out of any stack, has no Thread menu.
     await page.keyboard.press("Escape");
     await rowOf(page, other)
       .locator("[data-inbox-head]")

@@ -48,7 +48,7 @@ export interface AgentSandboxOptions {
   conversationId?: string;
   credentialEgress?: CredentialContext | undefined;
   credentialAuditSource?: CredentialAuditSource;
-  /** Saves and restores the Conversation's files. Unset without attachment storage. */
+  /** Saves and restores the Thread's files. Unset without attachment storage. */
   files?: FileSync | undefined;
   locationConfiguration?: LocationConfigurationService | undefined;
   prepareSandbox(workspace: SandboxWorkspace): void | Promise<void>;

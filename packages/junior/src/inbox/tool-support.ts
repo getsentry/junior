@@ -27,7 +27,7 @@ export const INBOX_TOOL_SOURCE = {
   description: "Update and search Inbox items: work that needs a person.",
 } as const;
 
-/** Conversations that an Inbox item links to. */
+/** Threads that an Inbox item links to. */
 export const threadIdsSchema = z
   .array(z.string().trim().min(1).max(500))
   .max(10);
@@ -58,10 +58,10 @@ export function inboxItemDelivery(
   return { queue: services.queue(), show: services.show };
 }
 
-/** The owner Conversation of an item, as a list of Conversations to check. */
+/** The owner Thread of an item, as a list of Threads to check. */
 export function ownerLinks(item: InboxItem | undefined): string[] {
-  const conversationId = item ? ownerThreadId(item) : undefined;
-  return conversationId ? [conversationId] : [];
+  const threadId = item ? ownerThreadId(item) : undefined;
+  return threadId ? [threadId] : [];
 }
 
 /** Read an Inbox item that the agent may read, or fail with a tool input error. */
@@ -93,7 +93,7 @@ export function itemResult(app: Pick<AppContext, "config">, item: InboxItem) {
       ...(item.assignedToEveryone ? [EVERYONE_ASSIGNEE] : []),
       ...item.assignees.map((assignee) => assignee.email),
     ],
-    conversation_ids: item.conversationIds,
+    thread_ids: item.conversationIds,
     visibility: item.visibility,
     updated_at: item.updatedAt.toISOString(),
     subject: item.subject,
@@ -124,9 +124,7 @@ function requestResult({
       ? {
           related: related.map(({ conversationId, ...entry }) => ({
             ...entry,
-            ...(conversationId
-              ? { conversation_id: conversationId }
-              : undefined),
+            ...(conversationId ? { thread_id: conversationId } : undefined),
           })),
         }
       : undefined),

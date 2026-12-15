@@ -7,7 +7,7 @@ import { StatusIndicator } from "./StatusIndicator";
 import { codeChangeLabel, type ComposerReference } from "./composerReferences";
 
 /**
- * The icon of a reference: the status indicator of a Conversation, a bot for
+ * The icon of a reference: the status indicator of a Thread, a bot for
  * a Task or Thread, a brain for a memory, a file, or the GitHub mark in the
  * color of the pull request state. A channel has none: its `#` says what it is.
  */
@@ -64,7 +64,7 @@ export function referenceName(reference: ComposerReference): string {
 }
 
 /**
- * A Conversation, Task, memory, file, pull request, or channel in the
+ * A Thread, Task, memory, file, pull request, or channel in the
  * composer: its icon and name, cut off with an ellipsis at about 14rem. A
  * pull request shows `repo#123`. The full name is its tooltip.
  */

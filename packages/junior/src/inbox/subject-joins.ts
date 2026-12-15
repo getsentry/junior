@@ -33,7 +33,7 @@ export function subjectQuestion(
 
 /**
  * The To-do of a To-do item. The item's owner is the To-do's
- * Conversation.
+ * Thread.
  */
 export function subjectTodo(
   item: {

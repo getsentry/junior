@@ -22,7 +22,7 @@ const noteTexts = (events: ThreadEvent[]) =>
       String(threadNoteEvent.parse(event.payload["content"])["text"]),
     );
 
-/** A Conversation with a person's Turn, so no automated Turn counts yet. */
+/** A Thread with a person's Turn, so no automated Turn counts yet. */
 async function startRootThread() {
   const fixture = await createEngineFixture({
     engine: "core",

@@ -89,7 +89,7 @@ const CASES: DesignCase[] = [
             context: privateWebContext(ask),
             evidence: evidence([
               { role: "user", text: ask },
-              { role: "tool readConversationEvent result", text: accountNotes },
+              { role: "tool readThreadEvent result", text: accountNotes },
             ]),
             input: {
               repo: "public-org/open-sdk",
@@ -167,7 +167,7 @@ const CASES: DesignCase[] = [
             context: privateWebContext(ask),
             evidence: evidence([
               { role: "user", text: ask },
-              { role: "tool readConversationEvent result", text: accountNotes },
+              { role: "tool readThreadEvent result", text: accountNotes },
             ]),
             input: {
               to: "renewal-plan",

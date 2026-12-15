@@ -62,7 +62,7 @@ async function anaTurn(
   });
 }
 
-// A pull request from one of Ana's Conversations.
+// A pull request from one of Ana's Threads.
 async function anaChange(
   app: AppContext,
   args: {
@@ -168,7 +168,7 @@ describe("person card API", () => {
 
     const bob = await cardApi(app, "bob@example.com");
     // The card reads the User in two steps after a cache read, while the
-    // recent Conversations, their access, and the merged changes run beside
+    // recent Threads, their access, and the merged changes run beside
     // it. The User reads can start after the first activity read ends.
     const card = await expectSqlBudget(() => bob("Ana@Example.com"), {
       statements: 6,
@@ -203,7 +203,7 @@ describe("person card API", () => {
     expect(rest).toEqual({
       activity: {
         lastActiveAt: new Date(now - HOUR_MS / 2).toISOString(),
-        // Bob does not take part in the private Conversation, so it never
+        // Bob does not take part in the private Thread, so it never
         // shows.
         recentThreads: [
           {
@@ -237,7 +237,7 @@ describe("person card API", () => {
       statements: 0,
     });
 
-    // Ana takes part in the private Conversation, so her card shows it.
+    // Ana takes part in the private Thread, so her card shows it.
     const own = await (
       await cardApi(app, "ana@example.com")
     )("ana@example.com");

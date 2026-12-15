@@ -19,7 +19,7 @@ import {
 import { safeLinkUrl } from "@/net/link-url";
 import type { AppContext } from "@/app/context-types";
 
-// A row reads the newest uses of links in its Conversation, keeps each link
+// A row reads the newest uses of links in its Thread, keeps each link
 // once, and looks up only the newest few. The row drops links it already
 // shows (its Annotations and a link back to itself) after, so it reads a
 // few more than it shows.
@@ -41,7 +41,7 @@ export function annotationUrls(
 /** The links a feed row shows, from its `feedLinksSql` candidates. */
 export function pickFeedLinks(
   app: Pick<AppContext, "config">,
-  conversationId: string,
+  threadId: string,
   urls: readonly string[],
   shown: ReadonlySet<string>,
 ): string[] {
@@ -52,8 +52,8 @@ export function pickFeedLinks(
       !href ||
       links.includes(href) ||
       shown.has(href) ||
-      // A dashboard link back to the same Conversation names nothing new.
-      parseDashboardThreadLink(app, href) === conversationId
+      // A dashboard link back to the same Thread names nothing new.
+      parseDashboardThreadLink(app, href) === threadId
     ) {
       continue;
     }
@@ -64,7 +64,7 @@ export function pickFeedLinks(
 }
 
 /**
- * A feed row column with the newest distinct links of its Conversation,
+ * A feed row column with the newest distinct links of its Thread,
  * newest message first and in text order within a message, or null. It is
  * a scalar subquery on the row read, so links cost no round trip of their
  * own. Links are private content: show them only where the viewer sees

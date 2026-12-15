@@ -7,7 +7,7 @@ import { createJudge, createJudgeHarness } from "vitest-evals";
 import type { JsonValue, NormalizedSession } from "vitest-evals/harness";
 // oxlint-disable-next-line no-restricted-imports -- The eval judge calls the model outside any Junior app.
 import { streamSimple } from "@earendil-works/pi-ai/compat";
-// oxlint-disable-next-line no-restricted-imports -- The eval judge is eval spend, not Conversation spend.
+// oxlint-disable-next-line no-restricted-imports -- The eval judge is eval spend, not Thread spend.
 import { completeText } from "@/chat/pi/client";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import { runEvalWork } from "../eval-work";
@@ -196,7 +196,7 @@ function visibleMessages(session: NormalizedSession): VisibleMessage[] {
 /**
  * Scores the replies of one call against a rubric:
  * `await expect(conversation).toSatisfyJudge(RubricJudge, rubric({ pass, fail }))`.
- * The judge reads the earlier messages of the Conversation as context only.
+ * The judge reads the earlier messages of the Thread as context only.
  */
 export const RubricJudge = createJudge<unknown, JsonValue | undefined, Rubric>({
   name: "RubricJudge",

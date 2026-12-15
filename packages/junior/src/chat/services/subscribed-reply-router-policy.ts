@@ -25,7 +25,7 @@ Assess conversation floor ownership and whether the latest message continues wor
 - Judge continuity by material semantics, not exact wording or an explicit name mention.
 - Urgency does not increase the duty to reply.
 
-# Conversation Floor
+# Thread Floor
 - Floor means who the latest message is aimed at: ${assistantName}, another person, or the room in general.
 - If ${assistantName} was the last speaker, the floor often remains with ${assistantName} until humans clearly take the conversation elsewhere.
 - If one or more humans spoke after ${assistantName}, the floor is human-to-human unless the latest message turns back to ${assistantName} or clearly continues work ${assistantName} was already handling.

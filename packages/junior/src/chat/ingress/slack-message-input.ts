@@ -1,4 +1,4 @@
-// Persisting one Slack message: its Conversation, its mailbox input, and
+// Persisting one Slack message: its Thread, its mailbox input, and
 // its processing reaction, or the hold of core's reply decision.
 import type { SlackAdapter } from "@chat-adapter/slack";
 import {
@@ -92,13 +92,13 @@ export async function resolveThreadIdForSlackThread(
 ): Promise<string> {
   // ast-grep-ignore: no-slack-thread-from-conversation-id -- inbound Thread.id
   const providerSlackThread = parseSlackThreadId(args.canonicalSlackThreadId);
-  const conversationStore = args.conversationStore ?? app.stores.conversations;
+  const threadStore = args.conversationStore ?? app.stores.conversations;
   if (!providerSlackThread) {
     return args.canonicalSlackThreadId;
   }
   const ownerId = await findSlackThreadOwnerId(app, {
     channelId: providerSlackThread.channelId,
-    conversationStore,
+    conversationStore: threadStore,
     teamId: args.installation.teamId ?? "",
     threadTs: providerSlackThread.threadTs,
   });
@@ -109,9 +109,9 @@ export async function resolveThreadIdForSlackThread(
     return args.canonicalSlackThreadId;
   }
   // Claim the thread now, not at the first reply. Otherwise another
-  // Conversation that posts here first takes the thread, and later replies
+  // Thread that posts here first takes the thread, and later replies
   // split between the two.
-  return await conversationStore.claimProviderConversation({
+  return await threadStore.claimProviderConversation({
     atMs: args.claimAtMs,
     conversationId: args.canonicalSlackThreadId,
     provider: "slack",
@@ -159,7 +159,7 @@ export type PersistApp = Parameters<typeof appendAndEnqueueInboundMessage>[0] &
   Parameters<typeof writeThreadTitle>[0];
 
 /**
- * Appends one Slack message to its Conversation's mailbox with its
+ * Appends one Slack message to its Thread's mailbox with its
  * processing reaction, or holds it for core's reply decision.
  */
 export async function persistSlackMessage(
@@ -181,7 +181,7 @@ export async function persistSlackMessage(
     args.message.threadId,
     args.message,
   );
-  const conversationId =
+  const threadId =
     args.conversationId ??
     (await resolveThreadIdForSlackThread(app, {
       canonicalSlackThreadId,
@@ -193,12 +193,12 @@ export async function persistSlackMessage(
     }));
   const { inbound, slackThread: thread } = await buildSlackInput(app, {
     ...args,
-    conversationId,
+    conversationId: threadId,
   });
   // On core, Junior decides after Slack's ack whether to answer a thread
   // message with no mention, as main's worker does.
   // A `!!` reply while a Turn runs steers instead, with main's receipt.
-  const turnEngine = await compat__engineFor(app, conversationId, {
+  const turnEngine = await compat__engineFor(app, threadId, {
     destination: inbound.destination,
   });
   const coreSubscribed = args.route === "subscribed" && turnEngine === "core";
@@ -208,7 +208,7 @@ export async function persistSlackMessage(
   }
   const isSaved = () =>
     isInboundMessageSaved(app, {
-      conversationId,
+      conversationId: threadId,
       inboundMessageId: inbound.inboundMessageId,
       messageId: args.message.id,
       state: args.state,
@@ -244,6 +244,6 @@ export async function persistSlackMessage(
   // As main's Slack Turn, a request that ingress answered with no Turn
   // starts the title once its Messages are stored.
   if (appended.answered) {
-    await writeThreadTitle(app, conversationId);
+    await writeThreadTitle(app, threadId);
   }
 }

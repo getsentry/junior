@@ -12,7 +12,7 @@ import { createPortal } from "react-dom";
 
 /**
  * Replaces the mobile header back link while a page shows a nested view, or
- * a Conversation that has no route yet. `title` names it when the route
+ * a Thread that has no route yet. `title` names it when the route
  * cannot. Without `onClick`, back shows but waits.
  */
 type MobileHeaderBack = {
@@ -195,8 +195,8 @@ export function useMobileHeaderBack(): MobileHeaderBack | null {
 
 /**
  * Point the mobile header back control at `onClick` while `label` is set,
- * such as from the event log back to its Conversation. `title` names a
- * Conversation that has no route yet.
+ * such as from the event log back to its Thread. `title` names a
+ * Thread that has no route yet.
  */
 export function useRegisterMobileHeaderBack(
   label: string | undefined,

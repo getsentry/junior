@@ -54,18 +54,16 @@ describe("conversation list sidebar annotations", () => {
               threadSidebar(ctx) {
                 return {
                   annotationsByThreadId: Object.fromEntries(
-                    Object.keys(ctx.annotationsByThreadId).map(
-                      (conversationId) => [
-                        conversationId,
-                        [
-                          {
-                            icon: "circle-dot",
-                            key: "github",
-                            label: "junior",
-                          },
-                        ],
+                    Object.keys(ctx.annotationsByThreadId).map((threadId) => [
+                      threadId,
+                      [
+                        {
+                          icon: "circle-dot",
+                          key: "github",
+                          label: "junior",
+                        },
                       ],
-                    ),
+                    ]),
                   ),
                 };
               },
@@ -98,9 +96,9 @@ describe("conversation list sidebar annotations", () => {
         title: "Private annotated conversation",
         visibility: "private",
       });
-      for (const conversationId of [publicId, privateId]) {
+      for (const threadId of [publicId, privateId]) {
         const annotations = createPluginAnnotations({
-          conversationId,
+          conversationId: threadId,
           db: fixture.sql.db(),
           plugin: "github",
         });
@@ -218,9 +216,9 @@ describe("conversation list sidebar annotations", () => {
         title: "Shard the uploads table",
         url: "https://github.com/getsentry/snuba/pull/5",
       });
-      for (const conversationId of [childId, privateId]) {
+      for (const threadId of [childId, privateId]) {
         await createPluginAnnotations({
-          conversationId,
+          conversationId: threadId,
           db: fixture.sql.db(),
           plugin: "github",
         }).upsert({
@@ -248,7 +246,7 @@ describe("conversation list sidebar annotations", () => {
 
       const ids = async (q: string) =>
         (await readThreadFeedFromSql(appContext, { q })).threads.map(
-          (conversation) => conversation.threadId,
+          (thread) => thread.threadId,
         );
       await expect(ids("roach")).resolves.toEqual([publicId]);
       await expect(ids("getsentry/roach#12")).resolves.toEqual([publicId]);
@@ -263,7 +261,7 @@ describe("conversation list sidebar annotations", () => {
         ids("https://github.com/getsentry/roach/pull/12"),
       ).resolves.toEqual([publicId]);
       await expect(ids("getsentry/cockroach#13")).resolves.toEqual([]);
-      // A word of every link matches no Conversation.
+      // A word of every link matches no Thread.
       await expect(ids("pull")).resolves.toEqual([]);
       await expect(ids("sentry/relay")).resolves.toEqual([]);
     } finally {
@@ -372,7 +370,7 @@ describe("conversation list sidebar annotations", () => {
       ];
       await expect(chips(alice)).resolves.toEqual(stored);
       // A reader who cannot see the repository but can read the
-      // Conversation sees the stored object too.
+      // Thread sees the stored object too.
       await expect(chips(bob)).resolves.toEqual(stored);
       // A pull request at its issue URL shows from the pulls cache too.
       const [atIssueUrl] = await resolveObjectLinks(

@@ -48,26 +48,26 @@ const spaceRoot = alias(juniorThreads, "detail_space_root");
  * viewer's access covers it. This keeps the recursive lineage read out of
  * every poll.
  */
-function agentTreeRootLabel(db: JuniorDatabase, rootConversationId: SQL) {
+function agentTreeRootLabel(db: JuniorDatabase, rootThreadId: SQL) {
   return db
     .select({
       label: sql<string>`row(${agentTreeRoot.title}, ${agentTreeRoot.channelName})::text`,
     })
     .from(agentTreeRoot)
-    .where(eq(agentTreeRoot.conversationId, rootConversationId));
+    .where(eq(agentTreeRoot.conversationId, rootThreadId));
 }
 
 const SUBTREE = "detail_subtree";
 
 /**
- * Sum the detail versions of each Conversation and its child agents, one
- * row per Conversation found, in one pass over all their trees. Child
+ * Sum the detail versions of each Thread and its child agents, one
+ * row per Thread found, in one pass over all their trees. Child
  * writes bump only their own row, and the row count changes when a child
  * starts, so the parent needs no bump of its own.
  */
 function subtreeDetailVersions(
   db: JuniorDatabase,
-  conversationIds: readonly string[],
+  threadIds: readonly string[],
 ) {
   return db
     .select({
@@ -86,7 +86,7 @@ function subtreeDetailVersions(
     })
     .from(juniorThreads)
     .innerJoin(
-      threadSubtree(conversationIds),
+      threadSubtree(threadIds),
       eq(threadSubtreeColumns.conversationId, juniorThreads.conversationId),
     )
     .groupBy(threadSubtreeColumns.scopeConversationId)
@@ -110,7 +110,7 @@ const versionUser = alias(juniorUsers, "version_user");
  */
 function viewerStateVersion(
   db: JuniorDatabase,
-  conversationId: SQLWrapper,
+  threadId: SQLWrapper,
   viewerId: string,
 ) {
   const root = db
@@ -118,7 +118,7 @@ function viewerStateVersion(
       id: sql<string>`coalesce(${versionThread.rootConversationId}, ${versionThread.conversationId})`,
     })
     .from(versionThread)
-    .where(eq(versionThread.conversationId, conversationId));
+    .where(eq(versionThread.conversationId, threadId));
   const participant = db
     .select({
       state: sql<string>`row(${versionParticipant.pinnedAt}, ${versionParticipant.pinPosition}, ${versionParticipant.autoArchive}, ${versionParticipant.leftAt})::text`,
@@ -141,7 +141,7 @@ function viewerStateVersion(
     .from(versionFork)
     .where(
       and(
-        eq(versionFork.forkedFromConversationId, conversationId),
+        eq(versionFork.forkedFromConversationId, threadId),
         listedKind(versionFork),
       ),
     );
@@ -151,7 +151,7 @@ function viewerStateVersion(
     coalesce((${participant}), ''),
     coalesce((${autoArchiveDefault})::text, ''),
     coalesce((${forks}), ''),
-    (${slackAttachmentsVersionQuery(db, conversationId)})
+    (${slackAttachmentsVersionQuery(db, threadId)})
   ))`;
 }
 
@@ -163,7 +163,7 @@ const versionSpaceRoot = alias(juniorThreads, "version_space_root");
  * title is the Space's name, so a child's token reads both through
  * its root.
  */
-function rootSpaceVersion(db: JuniorDatabase, conversationId: SQLWrapper) {
+function rootSpaceVersion(db: JuniorDatabase, threadId: SQLWrapper) {
   const space = db
     .select({
       state: sql<string>`md5(concat_ws(':', ${versionSpaceRoot.spaceId}, ${versionSpaceRoot.title}))`,
@@ -176,36 +176,36 @@ function rootSpaceVersion(db: JuniorDatabase, conversationId: SQLWrapper) {
         sql`coalesce(${versionSpaceThread.rootConversationId}, ${versionSpaceThread.conversationId})`,
       ),
     )
-    .where(eq(versionSpaceThread.conversationId, conversationId));
+    .where(eq(versionSpaceThread.conversationId, threadId));
   return sql<string>`coalesce((${space}), '')`;
 }
 
 /**
- * Return a query for the change token of each Conversation and its child
- * agents, as the viewer sees it, one row per Conversation found. A missing
+ * Return a query for the change token of each Thread and its child
+ * agents, as the viewer sees it, one row per Thread found. A missing
  * one has no row. The detail report sends the same token, so the dashboard
  * can find a stale detail without asking for the report. All ids share
  * one plan, so a longer list adds no subquery per id.
  */
 export function threadVersionsQuery(
   db: JuniorDatabase,
-  conversationIds: readonly string[],
+  threadIds: readonly string[],
   viewerId: string | undefined,
 ) {
-  const subtree = subtreeDetailVersions(db, conversationIds);
+  const subtree = subtreeDetailVersions(db, threadIds);
   // Drizzle leaves the columns of a lone subquery unqualified, and each
   // lookup in the viewer state reads a table with its own
   // `conversation_id`. So the row's id names its table.
-  const rowConversationId = sql`${sql.identifier(SUBTREE)}.${sql.identifier("conversation_id")}`;
+  const rowThreadId = sql`${sql.identifier(SUBTREE)}.${sql.identifier("conversation_id")}`;
   const viewerState = viewerId
-    ? viewerStateVersion(db, rowConversationId, viewerId)
+    ? viewerStateVersion(db, rowThreadId, viewerId)
     : sql`null`;
   return db
     .select({
       conversationId: subtree.conversationId,
       memberIds: subtree.memberIds,
       version:
-        sql<string>`concat_ws(':', ${subtree.conversations}, ${subtree.version}, ${rootSpaceVersion(db, rowConversationId)}, ${viewerState})`.as(
+        sql<string>`concat_ws(':', ${subtree.conversations}, ${subtree.version}, ${rootSpaceVersion(db, rowThreadId)}, ${viewerState})`.as(
           "version",
         ),
     })
@@ -218,53 +218,49 @@ export function threadVersionsQuery(
  * separate reads would each hold a pool connection and add rounds. One
  * statement also reads one snapshot, so the record is never older than the
  * version token that the ETag hashes, or than the subtree members that the
- * report's tree reads join. Returns undefined for a missing Conversation.
+ * report's tree reads join. Returns undefined for a missing Thread.
  */
 async function readDetailStateRow(
   db: JuniorDatabase,
-  conversationId: string,
+  threadId: string,
   viewer?: User,
 ) {
-  const rootConversationId = sql<string>`coalesce(${juniorThreads.rootConversationId}, ${juniorThreads.conversationId})`;
+  const rootThreadId = sql<string>`coalesce(${juniorThreads.rootConversationId}, ${juniorThreads.conversationId})`;
   const forkIds = db
     .select({ conversationId: fork.conversationId })
     .from(fork)
-    .where(
-      and(eq(fork.forkedFromConversationId, conversationId), listedKind(fork)),
-    )
+    .where(and(eq(fork.forkedFromConversationId, threadId), listedKind(fork)))
     .orderBy(asc(fork.createdAt))
     .limit(50);
   // Marks and the auto-archive choice live on the root.
   const viewerParticipant = viewer
     ? and(
         eq(juniorThreadParticipants.userId, viewer.id),
-        eq(juniorThreadParticipants.rootConversationId, rootConversationId),
+        eq(juniorThreadParticipants.rootConversationId, rootThreadId),
       )
     : sql`false`;
-  const token = threadVersionsQuery(db, [conversationId], viewer?.id).as(
+  const token = threadVersionsQuery(db, [threadId], viewer?.id).as(
     "detail_token",
   );
   const [row] = await db
     .select({
       ...threadRecordColumns(),
-      // A root Conversation has no agent tree.
+      // A root Thread has no agent tree.
       agentTreeRootLabel: sql<
         string | null
-      >`case when ${juniorThreads.parentConversationId} is null then null else (${agentTreeRootLabel(db, rootConversationId)}) end`,
-      attachmentsVersion: sql<string>`(${slackAttachmentsVersionQuery(db, conversationId)})`,
+      >`case when ${juniorThreads.parentConversationId} is null then null else (${agentTreeRootLabel(db, rootThreadId)}) end`,
+      attachmentsVersion: sql<string>`(${slackAttachmentsVersionQuery(db, threadId)})`,
       autoArchive: juniorThreadParticipants.autoArchive,
       autoArchiveDefault: detailViewer.autoArchiveDefault,
       forkIds: sql<string[]>`array${forkIds}`,
       forkSourceId: forkSource.conversationId,
       forkSourceTitle: forkSource.title,
       lastReadSeq: viewer
-        ? sql<
-            number | null
-          >`(${threadReadPositionQuery(db, viewer, conversationId)})`
+        ? sql<number | null>`(${threadReadPositionQuery(db, viewer, threadId)})`
         : sql<null>`null`,
       pinnedAt: juniorThreadParticipants.pinnedAt,
       pinPosition: juniorThreadParticipants.pinPosition,
-      rootConversationId,
+      rootConversationId: rootThreadId,
       // A child is in the Space of its root.
       spaceId: spaceRoot.spaceId,
       // A Space's name is its root's title.
@@ -281,20 +277,20 @@ async function readDetailStateRow(
       forkSource,
       eq(forkSource.conversationId, juniorThreads.forkedFromConversationId),
     )
-    .leftJoin(spaceRoot, eq(spaceRoot.conversationId, rootConversationId))
+    .leftJoin(spaceRoot, eq(spaceRoot.conversationId, rootThreadId))
     .leftJoin(juniorThreadParticipants, viewerParticipant)
     .leftJoin(
       detailViewer,
       viewer ? eq(detailViewer.id, viewer.id) : sql`false`,
     )
     .leftJoin(token, sql`true`)
-    .where(eq(juniorThreads.conversationId, conversationId));
+    .where(eq(juniorThreads.conversationId, threadId));
   return row;
 }
 
 /**
  * Viewer state (access, marks, read position, auto-archive choice) and data
- * that other Conversations own (forks).
+ * that other Threads own (forks).
  */
 export type ThreadDetailState = {
   access?: ThreadAccess | undefined;
@@ -303,7 +299,7 @@ export type ThreadDetailState = {
   readPosition?: ThreadReadPosition;
   /**
    * The Space of the root, or null. A move writes only the root, so the
-   * ETag hashes it for each Conversation in the tree.
+   * ETag hashes it for each Thread in the tree.
    */
   space: SpaceRef | null;
   /** The viewer has joined the root and not left it. */
@@ -318,7 +314,7 @@ export type ThreadDetailState = {
 
 async function readDetailState(
   db: JuniorDatabase,
-  conversationId: string,
+  threadId: string,
   viewer: User | undefined,
   readAccess: ThreadAccessReader,
 ): Promise<
@@ -329,13 +325,13 @@ async function readDetailState(
     version: string | undefined;
   }
 > {
-  const rowRead = readDetailStateRow(db, conversationId, viewer);
+  const rowRead = readDetailStateRow(db, threadId, viewer);
   const [accessById, row, forks] = await Promise.all([
-    readAccess([conversationId]),
+    readAccess([threadId]),
     rowRead,
     rowRead.then((stored) =>
       readThreadForks(
-        conversationId,
+        threadId,
         {
           forkIds: stored?.forkIds ?? [],
           ...(stored?.forkSourceId
@@ -352,7 +348,7 @@ async function readDetailState(
       ),
     ),
   ]);
-  const access = accessById.get(conversationId);
+  const access = accessById.get(threadId);
   // Stored events only grow. Their projection changes with the viewer's
   // access, the projection code, and the Slack files matched to messages.
   // Mentions and names are not covered: they refresh with a reload.
@@ -389,7 +385,7 @@ async function readDetailState(
       ...(viewerMarks ? { viewerMarks } : undefined),
     },
     subtree: row?.subtreeMemberIds
-      ? { conversationId, memberIds: row.subtreeMemberIds }
+      ? { conversationId: threadId, memberIds: row.subtreeMemberIds }
       : undefined,
     version: row?.version ?? undefined,
   };
@@ -397,7 +393,7 @@ async function readDetailState(
 
 /** The detail state and the record from the same read. */
 export type DetailStateRead = {
-  /** Undefined for a missing Conversation. */
+  /** Undefined for a missing Thread. */
   record: ThreadRecord | undefined;
   state: ThreadDetailState;
   /** The subtree that the version token covers. Undefined when missing. */
@@ -406,17 +402,17 @@ export type DetailStateRead = {
 
 /**
  * Read the detail state that the ETag hashes and the report shows, with the
- * Conversation record.
+ * Thread record.
  */
 export async function readThreadDetailState(
   db: JuniorDatabase,
-  conversationId: string,
+  threadId: string,
   viewer: User | undefined,
   readAccess: ThreadAccessReader,
 ): Promise<DetailStateRead> {
   const { record, state, subtree } = await readDetailState(
     db,
-    conversationId,
+    threadId,
     viewer,
     readAccess,
   );
@@ -425,7 +421,7 @@ export async function readThreadDetailState(
 
 /**
  * Return the detail ETag without building the report, or undefined for a
- * missing Conversation. The state and record come back too, so the report
+ * missing Thread. The state and record come back too, so the report
  * reuses them and matches the ETag.
  *
  * Shared content is covered by `detail_version`. The detail state is cheap,
@@ -440,7 +436,7 @@ export async function readThreadDetailState(
  */
 export async function readThreadDetailEtag(
   db: JuniorDatabase,
-  conversationId: string,
+  threadId: string,
   options: {
     limit?: number | undefined;
     readAccess: ThreadAccessReader;
@@ -455,12 +451,7 @@ export async function readThreadDetailEtag(
   | undefined
 > {
   const { agentTreeRootLabel, record, state, subtree, version } =
-    await readDetailState(
-      db,
-      conversationId,
-      options.viewer,
-      options.readAccess,
-    );
+    await readDetailState(db, threadId, options.viewer, options.readAccess);
   if (!version) return undefined;
   const basis = JSON.stringify({
     // The report reads the agent tree itself. Its access is in `access`.

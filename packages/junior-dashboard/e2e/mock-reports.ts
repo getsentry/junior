@@ -56,9 +56,9 @@ export async function mockFeedPage(
 type MockThreadDetail = ThreadDetailReport & { mailbox?: unknown };
 
 /**
- * The detail that the mock API answers for a Conversation, with the mailbox
+ * The detail that the mock API answers for a Thread, with the mailbox
  * when the route's request asks for it, or undefined when the mock API has no
- * such Conversation. `threadId` defaults to the one that the request
+ * such Thread. `threadId` defaults to the one that the request
  * names.
  */
 export async function findMockThreadDetail(
@@ -78,7 +78,7 @@ export async function findMockThreadDetail(
   return report.mailbox ? { ...detail, mailbox: report.mailbox } : detail;
 }
 
-/** Like `findMockThreadDetail`, for a Conversation that must exist. */
+/** Like `findMockThreadDetail`, for a Thread that must exist. */
 export async function mockThreadDetail(
   route: Route,
   threadId?: string,
@@ -139,7 +139,7 @@ export async function mockNotificationSettings() {
   return (await mockReports()).notificationSettings();
 }
 
-/** The outline that the mock API answers for a Conversation. */
+/** The outline that the mock API answers for a Thread. */
 export async function mockThreadOutline(threadId: string) {
   const outline = (await mockReports()).conversationOutline(threadId);
   if (!outline) throw new Error(`No mock Conversation ${threadId}`);

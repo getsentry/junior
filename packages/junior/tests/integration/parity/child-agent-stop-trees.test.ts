@@ -61,8 +61,8 @@ const settle = async (fixture: Fixture) => {
   await fixture.drain();
 };
 
-async function status(fixture: Fixture, conversationId: string) {
-  const response = await fixture.webRequest(threadPath(conversationId), {});
+async function status(fixture: Fixture, threadId: string) {
+  const response = await fixture.webRequest(threadPath(threadId), {});
   return ((await response.json()) as { status: unknown }).status;
 }
 
@@ -127,7 +127,7 @@ async function rootWithThread(fixture: Fixture, scriptPerson: () => void) {
   const rootId = await fixture.webMessage({ text: PERSON_TEXT });
   await settle(fixture);
   const threadId = JSON.parse(rootResults(fixture.model.agentPrompts(), 1)[0]!)
-    .conversation_id as string;
+    .thread_id as string;
   return { rootId, threadId };
 }
 
@@ -176,10 +176,10 @@ describe.each(ENGINES)(
 
         const prompts = fixture.model.agentPrompts();
         const childId = JSON.parse(rootResults(prompts, 1)[0]!)
-          .conversation_id as string;
+          .thread_id as string;
         const grandchildId = JSON.parse(
           resultsIn(prompts, "TASK-TREE-CHILD")[0]!,
-        ).conversation_id as string;
+        ).thread_id as string;
         // Neither stopped Turn takes another step.
         expect(requestsWith(prompts, "TASK-TREE-CHILD")).toBe(2);
         expect(requestsWith(prompts, "TASK-TREE-GRANDCHILD")).toBe(1);
@@ -260,7 +260,7 @@ describe.each(ENGINES)(
         await settle(fixture);
         const childId = JSON.parse(
           rootResults(fixture.model.agentPrompts(), 1)[0]!,
-        ).conversation_id as string;
+        ).thread_id as string;
         const childRequests = requestsWith(
           fixture.model.agentPrompts(),
           "TASK-NOTED",
@@ -405,7 +405,7 @@ describe.each(ENGINES)(
           calls(messageAgent("helper", "SKIPPED-HELPER")),
         );
         const leadSent = heldReply("Lead done.");
-        // Earlier routes win, and later requests of a Conversation hold its
+        // Earlier routes win, and later requests of a Thread hold its
         // earlier texts.
         fixture.model.replyIn("NEWER-HELPER", "Newer done.", ...SPARE_STEPS);
         fixture.model.replyIn(

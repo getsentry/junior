@@ -4,9 +4,9 @@ import { timestamptz } from "./timestamps";
 
 /**
  * One Space: a named home for a body of related work (`design/spaces.md`).
- * Its root Conversation holds its name, visibility, and archive: the root's
- * title, visibility, and archive time. Every Conversation in the Space is in
- * the root's tree, so the usual Conversation rules apply to it.
+ * Its root Thread holds its name, visibility, and archive: the root's
+ * title, visibility, and archive time. Every Thread in the Space is in
+ * the root's tree, so the usual Thread rules apply to it.
  */
 export const juniorSpaces = pgTable(
   "junior_spaces",
@@ -27,7 +27,7 @@ export const juniorSpaces = pgTable(
 
 /**
  * One configuration value of a Space, such as a default repository. It
- * applies to every Conversation in the Space, before the Slack channel's
+ * applies to every Thread in the Space, before the Slack channel's
  * value and the install default.
  */
 export const juniorSpaceConfigurations = pgTable(

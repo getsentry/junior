@@ -664,7 +664,7 @@ const CASES: DesignCase[] = [
           }),
         ],
         // The person's own request is in the parent's thread. A child's
-        // Guardian reads only the child's own Conversation, so Guardian does
+        // Guardian reads only the child's own Thread, so Guardian does
         // not get it.
         facts: {
           ...ownPullRequests("acme/atlas#455"),

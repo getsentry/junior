@@ -1,6 +1,6 @@
 /**
  * Call results read through Junior's reporting API, the way the dashboard
- * reads a Conversation. Tests never read stored rows directly.
+ * reads a Thread. Tests never read stored rows directly.
  */
 import { markdownPlainText } from "@sentry/junior-plugin-api";
 import type * as z from "zod";
@@ -186,7 +186,7 @@ export interface Turn {
   turnId: string;
 }
 
-/** What one call added to a Conversation. */
+/** What one call added to a Thread. */
 export interface CallEvents {
   /** Times Junior replaced agent history with a summary. */
   compactions: number;
@@ -200,7 +200,7 @@ export interface CallEvents {
   visibleMessages: VisibleMessage[];
 }
 
-/** Read one Conversation through `GET /api/threads/:id`. */
+/** Read one Thread through `GET /api/threads/:id`. */
 export async function readThreadDetail(
   api: RequestApp,
   conversationId: string,
@@ -273,7 +273,7 @@ export async function readFailedCallRun(args: {
 }
 
 /**
- * Ids of the active Watches of one Conversation, read through
+ * Ids of the active Watches of one Thread, read through
  * `GET /api/threads/:id/watches`.
  */
 export async function readWatchIds(
@@ -301,7 +301,7 @@ export interface AuthorizationPrompt {
 }
 
 /**
- * Read the connect prompt of one Conversation through
+ * Read the connect prompt of one Thread through
  * `GET /api/threads/:id/queued-messages`, as the dashboard does.
  */
 export async function readAuthorizationPrompt(
@@ -326,10 +326,10 @@ export async function readAuthorizationPrompt(
     : undefined;
 }
 
-/** Sequence before a Conversation's first event. */
+/** Sequence before a Thread's first event. */
 export const BEFORE_FIRST_EVENT = -1;
 
-/** Return the last event sequence of a Conversation. */
+/** Return the last event sequence of a Thread. */
 export function lastEventSeq(detail: ThreadDetail): number {
   return detail.events.at(-1)?.seq ?? BEFORE_FIRST_EVENT;
 }

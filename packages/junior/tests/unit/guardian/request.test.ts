@@ -10,7 +10,7 @@ import {
 const agentMessage = (text: string) =>
   renderDataTag(
     "agent-message",
-    { conversation_id: "conv-lead", source: "top_level_agent" },
+    { thread_id: "conv-lead", source: "top_level_agent" },
     TOP_LEVEL_AGENT_WRITER,
     text,
     TOP_LEVEL_AGENT_USE,
@@ -61,7 +61,7 @@ describe("guardianMessages", () => {
     expect(guardianMessages(proposal(agentMessage(text)))).toEqual([
       {
         from: "context",
-        text: "[The agent of Conversation conv-lead sent this brief:]",
+        text: "[The agent of Thread conv-lead sent this brief:]",
       },
       { from: "instruction", text, brief: true },
     ]);

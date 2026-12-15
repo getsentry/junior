@@ -271,10 +271,10 @@ function messageExistedAtRunCompletion(
 /**
  * Project bounded public-thread context into the run transcript.
  *
- * Prior public Slack messages from the current Conversation are durable
+ * Prior public Slack messages from the current Thread are durable
  * evidence a completed run may have acted on, so passive consumers can cite
  * them. They are always context authority (never instruction), and private or
- * local Conversations add nothing here.
+ * local Threads add nothing here.
  */
 async function loadThreadContextTranscriptEntries(
   app: Pick<AppContext, "state" | "stores">,
@@ -287,13 +287,13 @@ async function loadThreadContextTranscriptEntries(
     return [];
   }
   const state = await getPersistedThreadState(app, record.conversationId);
-  const conversation = coerceThreadState(state);
+  const thread = coerceThreadState(state);
   await hydrateThreadMessages(app, {
-    conversation,
+    conversation: thread,
     conversationId: record.conversationId,
   });
   const entries: PluginRunTranscriptEntry[] = [];
-  for (const message of conversation.messages) {
+  for (const message of thread.messages) {
     if (message.role !== "user") {
       continue;
     }
@@ -357,14 +357,14 @@ async function loadPluginRun(
   if (!record) {
     throw new Error("Completed plugin task session record is not completed");
   }
-  const conversationStore = app.stores.conversations;
+  const threadStore = app.stores.conversations;
   const routing = await resolveThreadRouting(app, {
     conversationId: params.conversationId,
-    conversationStore,
+    conversationStore: threadStore,
   });
   if (!routing) {
     throw new Error(
-      `Conversation ${params.conversationId} is missing durable routing metadata`,
+      `Thread ${params.conversationId} is missing durable routing metadata`,
     );
   }
   // TODO(dcramer): Remove the session Source fallback after every deployed
@@ -373,7 +373,7 @@ async function loadPluginRun(
   if (!source) {
     throw new Error("Completed plugin task session record is missing Source");
   }
-  const conversation = await conversationStore.get({
+  const thread = await threadStore.get({
     conversationId: params.conversationId,
   });
   // The Turn Actor owns the run.
@@ -402,8 +402,8 @@ async function loadPluginRun(
     await loadThreadContextTranscriptEntries(
       app,
       record,
-      conversation?.location,
-      conversation?.visibility,
+      thread?.location,
+      thread?.visibility,
       runActor,
     )
   ).filter(
@@ -500,7 +500,7 @@ function findPluginTask(
 }
 
 /**
- * Schedule the Conversation metadata task and all plugin tasks interested in
+ * Schedule the Thread metadata task and all plugin tasks interested in
  * a completed agent-run session.
  */
 export async function scheduleSessionCompletedPluginTasks(

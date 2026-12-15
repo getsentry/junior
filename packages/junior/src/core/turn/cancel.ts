@@ -1,4 +1,4 @@
-// A stop's end of a Conversation's open Turns, whatever their state.
+// A stop's end of a Thread's open Turns, whatever their state.
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { EngineContext } from "@/core/engine-context";
 import { runOrder } from "@/core/turn/run-order";
@@ -6,12 +6,12 @@ import { endTurns, LEASE_ENDED, type Turn } from "@/core/turn/state";
 import { juniorTurns } from "@/db/schema/turns";
 
 /**
- * Finds every queued, running and waiting Turn of a Conversation, in run
+ * Finds every queued, running and waiting Turn of a Thread, in run
  * order, for a stop to cancel.
  */
 export async function findStoppableTurns(
   { executor }: Pick<EngineContext, "executor">,
-  conversationId: string,
+  threadId: string,
 ): Promise<Turn[]> {
   return await executor
     .db()
@@ -19,7 +19,7 @@ export async function findStoppableTurns(
     .from(juniorTurns)
     .where(
       and(
-        eq(juniorTurns.conversationId, conversationId),
+        eq(juniorTurns.conversationId, threadId),
         inArray(juniorTurns.state, ["queued", "running", "waiting"]),
       ),
     )
@@ -28,7 +28,7 @@ export async function findStoppableTurns(
 
 /**
  * Cancels the Turns that `findStoppableTurns` found, with no lease. Call
- * both under the Conversation lock, as `stopTurns` does. Moving each
+ * both under the Thread lock, as `stopTurns` does. Moving each
  * `lease_epoch` keeps a running step from committing. `handedBack` names the
  * inputs that the stop returns to wait.
  */

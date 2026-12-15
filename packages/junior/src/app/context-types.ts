@@ -90,7 +90,7 @@ export interface AppContext {
   skillDiscovery: SkillDiscoveryCache;
   /** Local copies of the enabled gateway providers that model calls read. */
   gatewayProviderCopies: GatewayProviderCopies;
-  /** Title generation in flight, by Conversation id. */
+  /** Title generation in flight, by Thread id. */
   conversationTitles: Map<string, Promise<string | undefined>>;
   /**
    * The tool plan of each core Turn step, by its claim, so the step's prompt

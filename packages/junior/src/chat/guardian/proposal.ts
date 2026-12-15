@@ -35,11 +35,11 @@ export interface ToolActionEvidence {
   omittedEntries: number;
 }
 
-/** One root Conversation message, labeled with its real author. */
+/** One root Thread message, labeled with its real author. */
 export interface RootThreadMessage {
   /**
    * `user` is a message from the Run's own Actor, and `other person` one from
-   * any other person in the Conversation. Both can authorize an action. Each
+   * any other person in the Thread. Both can authorize an action. Each
    * other label is context: `agent` for a bot or a parent agent, and
    * `untrusted person` for an author who failed the allowed-domain check.
    */
@@ -55,7 +55,7 @@ export interface RootThreadMessage {
 }
 
 /**
- * Bounded projection of the Run's own Conversation, read by core when
+ * Bounded projection of the Run's own Thread, read by core when
  * Guardian reviews one action.
  */
 export interface RootThread {
@@ -97,7 +97,7 @@ export interface ToolActionProposal {
   };
   evidence?: ToolActionEvidence;
   input: Record<string, unknown>;
-  /** The root Conversation, with each message labeled by its real author. */
+  /** The root Thread, with each message labeled by its real author. */
   rootConversation?: RootThread;
   /** Set when a Code Mode script made the call. */
   script?: ToolActionScript;

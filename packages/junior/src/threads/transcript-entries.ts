@@ -1,7 +1,7 @@
 import type { ThreadReportEvent } from "@/threads/schema/thread";
 import { isEventAuthorId } from "@/chat/events/actor";
 
-/** One transcript row, as model input for Conversation metadata and catch-up. */
+/** One transcript row, as model input for Thread metadata and catch-up. */
 export type TranscriptEntry = {
   /** The event seq of the row. */
   index: number;

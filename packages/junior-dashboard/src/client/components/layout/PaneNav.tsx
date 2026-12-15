@@ -90,7 +90,7 @@ type PaneNavValue = {
 };
 
 /**
- * Zen mode hides the pane, and Conversation details where a page has them,
+ * Zen mode hides the pane, and Thread details where a page has them,
  * so the page fills the window. It overlays the pane and details choices
  * without changing them, so leaving it restores both. It lasts for the
  * session and exists on every desktop page.

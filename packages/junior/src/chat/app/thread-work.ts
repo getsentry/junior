@@ -79,9 +79,9 @@ export function createThreadWork(
   const runtime = options.wrapRuntime?.(baseRuntime) ?? baseRuntime;
   const slackWorker = createSlackThreadWorker(options.app, {
     getSlackAdapter: options.getSlackAdapter,
-    runNextPausedTurn: async (conversationId, runOptions) =>
+    runNextPausedTurn: async (threadId, runOptions) =>
       await runNextPausedTurn(
-        conversationId,
+        threadId,
         {
           agentRunner: options.agentRunner,
           app: options.app,
@@ -110,7 +110,7 @@ export function createThreadWork(
     },
     runTurn: runtime.runDispatchTurn,
   });
-  const conversationTurnWorker = createThreadTurnWorker(
+  const threadTurnWorker = createThreadTurnWorker(
     options.app,
     options.agentRunner,
     createSlackSystemTurnDelivery(options.app, {
@@ -148,7 +148,7 @@ export function createThreadWork(
         {
           destinations: { slack: slackWorker },
           runDispatch: dispatchWorker,
-          runTurn: conversationTurnWorker,
+          runTurn: threadTurnWorker,
           state: options.app.state,
         },
       );
@@ -175,23 +175,22 @@ export function createThreadWork(
       context.conversationId,
       context.attempt.messages,
     );
-    const conversation = await options.conversationStore.get({
+    const thread = await options.conversationStore.get({
       conversationId: context.conversationId,
     });
-    const topLevel = !conversation || isTopLevel(conversation);
+    const topLevel = !thread || isTopLevel(thread);
     // Bind the tree root once, so spans of child agents count by root.
     return await withLogContext(
       {
         rootConversationId:
-          conversation?.rootConversationId ??
+          thread?.rootConversationId ??
           (topLevel ? context.conversationId : undefined),
       },
       () => runWithStopCascade(context),
     );
   };
   return {
-    beforeWorkStops: (conversationId) =>
-      failStoppedDispatch(options.app, conversationId),
+    beforeWorkStops: (threadId) => failStoppedDispatch(options.app, threadId),
     conversationStore: options.conversationStore,
     getSlackAdapter: options.getSlackAdapter,
     queue: options.queue,

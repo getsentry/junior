@@ -2,7 +2,7 @@
 // I/O, once per needed loader per step. Fragments are pure (no I/O, clock, or
 // random value), so the same inputs give the same prompt. Message fragments
 // only append, and only for a step that sends a model request. The system
-// prompt holds no Conversation data, so the provider can cache it.
+// prompt holds no Thread data, so the provider can cache it.
 import type { Message, UserMessage } from "@earendil-works/pi-ai";
 import type { MessageProvenance } from "@/core/history/items";
 import type { HostEvent } from "@/core/history/write";
@@ -12,7 +12,7 @@ import type { ClaimedTurn } from "@/core/turn/state";
 /** What a loader or a fragment knows about the step that it builds for. */
 export type PromptBuildContext = {
   turn: ClaimedTurn;
-  /** The Conversation history before this step's new messages. */
+  /** The Thread history before this step's new messages. */
   history: Message[];
   /** The Turn's inputs that the history has not read, oldest first. */
   inputs: UnreadInput[];

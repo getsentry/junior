@@ -191,7 +191,7 @@ export async function createViewerAutomation(
     credentialMode: input.credentialMode ?? "system",
     outcomes: input.outcomes,
     title: input.title,
-    // An API request has no Conversation to pay for a generated title, so
+    // An API request has no Thread to pay for a generated title, so
     // its cost stays on the span.
     titleCost: { owner: "none" },
     titleModelId: app.config.bot.fastModelId,

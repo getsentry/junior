@@ -114,13 +114,13 @@ export type TranscriptViewTurnContext = {
 };
 
 export type TranscriptViewMessage = {
-  /** The other Conversation of each agent message, resolved by the API. */
+  /** The other Thread of each agent message, resolved by the API. */
   agentMessagePeers?: AgentMessagePeer[];
   cards?: MessageCard[];
   actorIdentity?: ActorIdentity;
   /** Set on input that a parent agent wrote, not a person. */
   fromParentAgent?: true;
-  /** Identity id of the author. Conversation `authors` maps it to the person. */
+  /** Identity id of the author. Thread `authors` maps it to the person. */
   actorIdentityId?: string;
   contexts?: TranscriptViewTurnContext[];
   /** Mailbox delivery mode while the message is still pending history commit. */
@@ -128,7 +128,7 @@ export type TranscriptViewMessage = {
   eventType?: string;
   /** Namespace of the first Event, such as `github`. */
   eventNamespace?: string;
-  /** Resource identifier of the first Event, such as a Conversation id. */
+  /** Resource identifier of the first Event, such as a Thread id. */
   eventIdentifier?: string;
   eventObjectType?: ObjectType | undefined;
   /** What the first Event says happened, when it is an agent update. */
@@ -210,9 +210,9 @@ export type Thread = {
   sentryTraceUrl?: string | undefined;
   startedAt: string;
   status: ThreadStatus;
-  /** The roll-up status of the Conversation and its child Conversations. */
+  /** The roll-up status of the Thread and its child Threads. */
   treeState?: ThreadSummaryReport["treeState"] | undefined;
-  /** A Conversation in the tree watches for an Event or a Timer. */
+  /** A Thread in the tree watches for an Event or a Timer. */
   watching?: boolean | undefined;
   /** A Turn is queued or running. Read it with `threadTurnIsActive`. */
   turnActive: boolean;
@@ -246,7 +246,7 @@ export type SystemPluginsData = {
   skills: SkillReport[];
 };
 
-/** The status of one Conversation's own work, as the API derives it. */
+/** The status of one Thread's own work, as the API derives it. */
 export type ThreadStatus = ThreadSummaryReport["status"];
 
 export type CodeBlock = {

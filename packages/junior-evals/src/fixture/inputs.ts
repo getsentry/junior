@@ -53,7 +53,7 @@ export interface MentionInput {
   author?: SlackAuthor;
   /** The channel for a new thread. Defaults to a new channel. */
   channel?: MentionChannel;
-  /** `im` starts a direct message Conversation. */
+  /** `im` starts a direct message Thread. */
   channelType?: "channel" | "im";
   /** Files that the person uploaded with the message. */
   files?: FileInput[];
@@ -98,7 +98,7 @@ export interface WebMessageInput {
 /**
  * A person's answer or dismiss in the Inbox, through
  * `POST /api/inbox-items/:id/actions`. The fixture first links `item` to the
- * web Conversation and assigns it to the person, as `askUserQuestion` would.
+ * web Thread and assigns it to the person, as `askUserQuestion` would.
  */
 export interface InboxItemActionInput {
   kind: "inbox_item_action";
@@ -161,7 +161,7 @@ export interface CompleteAuthInput {
 /** A message from a person. History items use the same inputs. */
 export type MessageInput = MentionInput | ThreadMessageInput | WebMessageInput;
 
-/** An input that starts a Conversation from an automation. */
+/** An input that starts a Thread from an automation. */
 export type AutomationInput = HeartbeatInput | GitHubWebhookInput;
 
 export type Input =
@@ -278,7 +278,7 @@ export function unavailableFile(name: string, mimeType: string): FileInput {
 }
 
 /**
- * Call the heartbeat route. `run(heartbeat())` returns the Conversation that
+ * Call the heartbeat route. `run(heartbeat())` returns the Thread that
  * the due automation started.
  */
 export function heartbeat(): HeartbeatInput {
@@ -287,9 +287,9 @@ export function heartbeat(): HeartbeatInput {
 
 /**
  * Deliver a GitHub webhook. The agent needs the GitHub plugin.
- * `run(githubWebhook(...))` returns the Conversation that the matching event
+ * `run(githubWebhook(...))` returns the Thread that the matching event
  * automation started. `conversation.continue(githubWebhook(...))` returns
- * what the matching watches of that Conversation did.
+ * what the matching watches of that Thread did.
  */
 export function githubWebhook(
   event: string,

@@ -101,13 +101,13 @@ export async function matchSlackAttachments(args: {
 
 /**
  * Fingerprint the live Slack attachments that `matchSlackAttachments` can
- * return for a Conversation. It changes when one is recorded, stored, or
+ * return for a Thread. It changes when one is recorded, stored, or
  * deleted, so a reader can tell that stored messages may now show other
  * files, or a file that is no longer pending.
  */
 export function slackAttachmentsVersionQuery(
   db: JuniorDatabase,
-  conversationId: string | SQLWrapper,
+  threadId: string | SQLWrapper,
 ) {
   return db
     .select({
@@ -116,7 +116,7 @@ export function slackAttachmentsVersionQuery(
     .from(juniorAttachments)
     .where(
       and(
-        eq(juniorAttachments.conversationId, conversationId),
+        eq(juniorAttachments.conversationId, threadId),
         eq(juniorAttachments.provider, "slack"),
         isNull(juniorAttachments.deleteRequestedAt),
       ),

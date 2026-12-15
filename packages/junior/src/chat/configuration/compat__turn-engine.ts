@@ -1,6 +1,6 @@
 // Compat: delete with main's mailbox. A Space or a Slack channel can run on
 // the other Turn engine than the install, through `turn.engine`. Each input
-// reads it again, and the exclusivity check hands the Conversation to the
+// reads it again, and the exclusivity check hands the Thread to the
 // new engine as the old engine's Turns end (`compat__whileCoreIdle`,
 // `compat__holdWhileMainRuns`).
 import type { Destination } from "@sentry/junior-plugin-api";
@@ -30,14 +30,14 @@ type TurnEngineSource = "space" | "channel" | "default" | "env";
 const engineRoot = alias(juniorThreads, "turn_engine_root");
 
 /**
- * The Turn engine of a Conversation's next input, from the first layer that
+ * The Turn engine of a Thread's next input, from the first layer that
  * sets `turn.engine`: the root's Space, the root's Slack channel, the
  * install defaults, then `JUNIOR_TURN_ENGINE`. Every child follows its root.
  * `destination` names the channel of a root that stores none yet.
  */
 export async function compat__engineFor(
   app: Pick<AppContext, "config" | "sql">,
-  conversationId: string,
+  threadId: string,
   options: { destination?: Destination | undefined } = {},
 ): Promise<TurnEngine> {
   const [row] = await app.sql
@@ -70,7 +70,7 @@ export async function compat__engineFor(
         eq(juniorLocationConfigurations.key, compat__TURN_ENGINE_KEY),
       ),
     )
-    .where(eq(juniorThreads.conversationId, conversationId))
+    .where(eq(juniorThreads.conversationId, threadId))
     .limit(1);
   const channel =
     row?.destinationId || options.destination?.platform !== "slack"
@@ -94,7 +94,7 @@ export async function compat__engineFor(
     }
     logWarn("turn.engine.config_invalid", {
       "app.turn.engine_source": source,
-      "gen_ai.conversation.id": conversationId,
+      "gen_ai.conversation.id": threadId,
     });
   }
   setSpanAttributes({

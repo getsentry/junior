@@ -128,7 +128,7 @@ async function refreshCards(
  * Do one person action from a Slack card. The thread of the card gets an
  * answer as Slack input from the person, like a typed reply. A dismiss, or
  * an answer or action on a plugin item, starts no Turn, so the thread gets
- * the same recorded Message as the other linked Conversations, from
+ * the same recorded Message as the other linked Threads, from
  * `actOnInboxItem`. An expected failure goes to the person as an ephemeral
  * message, except a conflict on a closed item: its refreshed card shows that.
  */
@@ -162,7 +162,7 @@ async function act(
   const { services, target } = args;
   const actor = await resolveActingUser(app, services, args.payload, target);
   if (!actor) return;
-  const conversationId = await resolveSlackInboxItemCardThreadId(app, {
+  const threadId = await resolveSlackInboxItemCardThreadId(app, {
     channelId: target.channelId,
     teamId: actor.teamId,
     threadTs: target.threadTs,
@@ -183,7 +183,7 @@ async function act(
     recordOnly ||= pluginAnswer;
     item = await actOnInboxItem(app, {
       action: args.action,
-      ...(recordOnly ? undefined : { exceptConversationId: conversationId }),
+      ...(recordOnly ? undefined : { exceptConversationId: threadId }),
       // Two clicks can both see an open item. Only the click that closes it
       // adds the input to this thread, so one action adds one Turn. A plugin
       // action adds no input, so a retry of it after a failed plugin hook
@@ -214,7 +214,7 @@ async function act(
     }
     return;
   }
-  if (recordOnly || !item.conversationIds.includes(conversationId)) return;
+  if (recordOnly || !item.conversationIds.includes(threadId)) return;
   const change = reviewItemChange(args.action, actor.user);
   try {
     await services.persistMessage(
@@ -285,7 +285,7 @@ async function openAnswerForm(
     await tellPerson(app, target, actor.slackUserId, error.message);
     return;
   }
-  if (!canAnswerInboxItem(item, actor.user.id)) {
+  if (!canAnswerInboxItem(app, item, actor.user.id)) {
     // The refreshed card of a closed item shows who closed it and how.
     if (item.status === "open") {
       await tellPerson(

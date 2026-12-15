@@ -22,7 +22,7 @@ import {
 import {
   apiErrorSchema,
   THREAD_DETAIL_VERSION_HEADER,
-  CONVERSATION_VERSION_HEADER,
+  THREAD_VERSION_HEADER,
 } from "@sentry/junior/api/schema";
 import {
   getBrowserSentryConfig,
@@ -114,7 +114,7 @@ const THREAD_OPEN_DETAIL_TIMEOUT_MS = 10_000;
 // The headers of a detail response that the client reads.
 const THREAD_OPEN_DETAIL_HEADERS = [
   THREAD_DETAIL_VERSION_HEADER,
-  CONVERSATION_VERSION_HEADER,
+  THREAD_VERSION_HEADER,
   DASHBOARD_BUILD_HEADER,
 ];
 /** Process-local profile settings for mock reporting only. */
@@ -678,7 +678,7 @@ export function createDashboardApp(
       return undefined;
     }
   };
-  // The first detail read of a Conversation page starts with the page, and
+  // The first detail read of a Thread page starts with the page, and
   // its response ends the streamed document (`threadOpenScript`). It
   // goes through this app with the page's cookie, so it gets the auth, access
   // check, and headers of the client's own read. Any other answer than 200 is

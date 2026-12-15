@@ -2,7 +2,7 @@
  * Durable conversation files.
  *
  * Every file under the Sandbox `files/` directory belongs to its
- * Conversation and outlives the Sandbox. After a tool call that can change
+ * Thread and outlives the Sandbox. After a tool call that can change
  * files, the save step copies new and changed files to attachment storage
  * and records one row per path. When a Sandbox is prepared, the restore step
  * writes the live rows back. Nothing here reads outside `files/`, so
@@ -52,7 +52,7 @@ interface ListedFile extends FileStat {
   path: string;
 }
 
-/** Run-scoped save and restore for one Conversation's files. */
+/** Run-scoped save and restore for one Thread's files. */
 export interface FileSync {
   /**
    * Save changed files after a tool call. Returns a note for the agent when
@@ -62,7 +62,7 @@ export interface FileSync {
     toolName: string,
     workspace: SandboxWorkspace,
   ): Promise<string | undefined>;
-  /** Write the Conversation's live files into a new or resumed Sandbox. */
+  /** Write the Thread's live files into a new or resumed Sandbox. */
   restore(workspace: SandboxWorkspace): Promise<void>;
 }
 
@@ -87,9 +87,9 @@ function sandboxPath(relativePath: string): string {
   return `${FILES_DIR}/${relativePath}`;
 }
 
-function storageKey(conversationId: string, sha256: string): string {
+function storageKey(threadId: string, sha256: string): string {
   // Stored keys keep the prefix from before the rename.
-  return `conversations/${conversationId}/artifacts/${sha256}`;
+  return `conversations/${threadId}/artifacts/${sha256}`;
 }
 
 async function runChecked(

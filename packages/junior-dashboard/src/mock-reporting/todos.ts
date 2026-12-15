@@ -24,7 +24,7 @@ export function resetMockTodos(): void {
   mockTodoStatuses.clear();
 }
 
-// The dashboard QA Conversation has one To-do of each shape: its own agent, a
+// The dashboard QA Thread has one To-do of each shape: its own agent, a
 // child agent, a person, a private To-do, and each status.
 const MOCK_TODOS: Record<string, () => ThreadTodo[]> = {
   [ACTIVE_THREAD_ID]: () => [
@@ -117,7 +117,7 @@ const MOCK_TODOS: Record<string, () => ThreadTodo[]> = {
   ],
 };
 
-/** Return the To-dos of one mock Conversation. */
+/** Return the To-dos of one mock Thread. */
 export function readMockThreadTodos(
   threadId: string,
 ): ThreadTodosReport | undefined {

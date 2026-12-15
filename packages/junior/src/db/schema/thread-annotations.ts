@@ -61,7 +61,7 @@ export const juniorThreadAnnotations = pgTable(
       columns: [table.conversationId],
       foreignColumns: [juniorThreads.conversationId],
     }).onDelete("cascade"),
-    // Finds the Conversations that point to one object, oldest first, such
+    // Finds the Threads that point to one object, oldest first, such
     // as the owner of an Inbox item about the object.
     index("junior_conversation_annotations_subject_idx")
       .on(table.subjectKind, table.subjectId, table.createdAt)

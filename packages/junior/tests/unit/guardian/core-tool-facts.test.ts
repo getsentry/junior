@@ -22,12 +22,12 @@ describe("core tool Guardian facts", () => {
     [
       "moveConversationToSpace",
       moveThreadToSpaceToolDefinition.guardian?.({ space: "s1" }),
-      { ref: "Space of this Conversation", audience: "internal" },
+      { ref: "Space of this Thread", audience: "internal" },
     ],
     [
       "setConversationSpaceRoot",
       setThreadSpaceRootToolDefinition.guardian?.({ space_root: true }),
-      { ref: "Space of this Conversation", audience: "internal" },
+      { ref: "Space of this Thread", audience: "internal" },
     ],
     [
       "setConfiguration",

@@ -28,7 +28,7 @@ test.describe("new UI", () => {
     await page.goto(`${dashboard.baseURL}/inbox`);
 
     const primary = page.getByRole("navigation", { name: "Primary" });
-    // One list of labelled rows: the Inbox views, Conversations, Code, and
+    // One list of labelled rows: the Inbox views, Threads, Code, and
     // Automations. The Inbox filters its asks by type, so the pane has no
     // rows for them. No tab bar sits above them.
     await expect(page.getByRole("tablist")).toHaveCount(0);
@@ -196,7 +196,7 @@ test.describe("new UI", () => {
     await page.goto(`${dashboard.baseURL}/inbox`);
     const primary = page.getByRole("navigation", { name: "Primary" });
     const automations = primary.getByRole("link", { name: /^Automations/ });
-    // The row sits with Conversations, and its count is the Inbox's To do
+    // The row sits with Threads, and its count is the Inbox's To do
     // Automations, which its page lists first.
     await expect(automations).toHaveAccessibleName("Automations, 1 waiting");
     await automations.click();
@@ -452,7 +452,7 @@ test.describe("new UI", () => {
     });
     const backToInbox = page.getByRole("link", { name: "Back to Inbox" });
 
-    // A direct link has no origin, so Conversations owns the page, and
+    // A direct link has no origin, so Threads owns the page, and
     // Back goes there. The view is the list the page is in, not the page.
     await page.goto(conversationUrl);
     await expect(title).toBeVisible();
@@ -468,7 +468,7 @@ test.describe("new UI", () => {
     );
     await expect(conversations).toHaveAttribute("aria-current", "page");
 
-    // Opened from Conversations, it stays there after a reload, Back, and
+    // Opened from Threads, it stays there after a reload, Back, and
     // Forward.
     await openRow(
       page
@@ -519,7 +519,7 @@ test.describe("new UI", () => {
     page,
     dashboard,
   }) => {
-    // An ask from a Conversation that is not in flight.
+    // An ask from a Thread that is not in flight.
     const triage = "slack:CQA123:1770000000.000100";
     await mockInboxItems(page, {
       open: [

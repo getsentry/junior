@@ -1,6 +1,7 @@
 // Side-effect tools that run twice for one request, on each engine: a create
 // call that runs again after its worker died, and a call that a later step
 // of the Turn repeats with the same input.
+import { createHash } from "node:crypto";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { describe, expect, it } from "vitest";
 import { juniorAutomations } from "@/db/schema/automations";
@@ -174,6 +175,39 @@ describe.each(ENGINES)("tool replays on %s", { timeout: 60_000 }, (engine) => {
       expect(second).toEqual({ ...first, deduplicated: true });
       expect(getCapturedSlackApiCalls("canvases.create")).toHaveLength(1);
       expect(getCapturedSlackApiCalls("canvases.access.set")).toHaveLength(1);
+    });
+
+    it("creates a canvas once when a later step repeats a create with a body larger than an index row", async () => {
+      mockGuardianModel(["allow", "allow"]);
+      const fixture = await createEngineFixture({ engine });
+      queueSlackApiResponse("canvases.create", {
+        body: canvasesCreateOk({ canvasId: "F_CANVAS_1" }),
+      });
+      queueSlackApiResponse("canvases.access.set", {
+        body: canvasesAccessSetOk(),
+      });
+      queueSlackApiResponse("files.info", {
+        body: filesInfoOk({
+          fileId: "F_CANVAS_1",
+          permalink: "https://example.invalid/F_CANVAS_1",
+        }),
+      });
+      // Postgres compresses a long key in an index row, so the body must not
+      // repeat for its key to stay past the 2,704-byte row limit.
+      const markdown = Array.from({ length: 120 }, (_, line) =>
+        createHash("sha256").update(String(line)).digest("hex"),
+      ).join("\n");
+      const create = call("slackCanvasCreate", { title: "Report", markdown });
+      fixture.model.reply(create, create, "Done.");
+      await fixture.mention({ text: "Make a report canvas.", ts: THREAD_TS });
+      await fixture.drain();
+
+      const [first, second] = toolResults(fixture.model.agentPrompts()).map(
+        (result) => JSON.parse(result) as Record<string, unknown>,
+      );
+      expect(first).toMatchObject({ canvas_id: "F_CANVAS_1" });
+      expect(second).toEqual({ ...first, deduplicated: true });
+      expect(getCapturedSlackApiCalls("canvases.create")).toHaveLength(1);
     });
 
     it("adds list items once when a later step repeats the add", async () => {

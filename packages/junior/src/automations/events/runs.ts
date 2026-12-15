@@ -18,7 +18,7 @@ import { mapBounded } from "@/fan-out";
 
 /**
  * Record an event automation run with the Automation version it runs, before
- * its dispatch, so the dispatch can link the run's Conversation as soon as it
+ * its dispatch, so the dispatch can link the run's Thread as soon as it
  * exists. A retry of the same Event keeps the row it has. A run whose
  * dispatch is never stored fails when the heartbeat settles it.
  */
@@ -26,16 +26,16 @@ export async function recordEventAutomationRunStarted(
   db: JuniorDatabase,
   args: { automation: EventAutomation; dispatchId: string; nowMs: number },
 ): Promise<void> {
-  const conversationId = getDispatchThreadId({ id: args.dispatchId });
+  const threadId = getDispatchThreadId({ id: args.dispatchId });
   await db
     .insert(juniorAutomationRuns)
     .values({
       id: args.dispatchId,
       automationId: args.automation.id,
       automationVersion: automationVersionOf(args.automation),
-      conversationId: existingThreadId(conversationId),
+      conversationId: existingThreadId(threadId),
       // The dispatch can write usage before this row exists.
-      costMicroUsd: threadCostOf(conversationId),
+      costMicroUsd: threadCostOf(threadId),
       startedAtMs: args.nowMs,
       status: "running",
     })

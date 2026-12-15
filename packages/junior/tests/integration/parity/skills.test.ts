@@ -1,5 +1,5 @@
 // Skills on each engine: which skills a Turn lists and can load, what
-// loadSkill returns, and the skill copies in the Conversation's Sandbox.
+// loadSkill returns, and the skill copies in the Thread's Sandbox.
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import {

@@ -14,7 +14,7 @@ import {
 } from "./inbox-fixture";
 
 test.describe("new UI", () => {
-  // To do asks, each in its own Conversation, in To do's order, oldest
+  // To do asks, each in its own Thread, in To do's order, oldest
   // first: a button question, two forms, and an ask with Dismiss only.
   const asks = [
     { ...rollout, createdAt: "2026-08-07T08:00:00.000Z" },
@@ -228,7 +228,7 @@ test.describe("new UI", () => {
           ? route.fulfill({ json: { error: "Failed" }, status: 500 })
           : route.fallback(),
     );
-    // Item rows have no Pin: the Conversations view pins a Conversation.
+    // Item rows have no Pin: the Threads view pins a Thread.
     await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
     const conversationRow = page.locator(
       `li[data-inbox-row="conversation:${threadId}"]`,

@@ -36,8 +36,8 @@ interface ToolDestination {
 }
 
 /**
- * Return the Slack workspace of a new Destination. A Conversation with no
- * Slack Location, such as a web Conversation, binds no workspace token, so
+ * Return the Slack workspace of a new Destination. A Thread with no
+ * Slack Location, such as a web Thread, binds no workspace token, so
  * Slack calls use the single bot token. It can reach only that token's
  * workspace, and only for a caller with a linked Slack account there.
  */
@@ -50,7 +50,7 @@ async function requireDestinationTeamId(
     const teamId = parseSlackTeamId(context.destination.teamId);
     if (!teamId) {
       throw new ToolInputError(
-        'The Slack workspace of this Conversation is unknown. Set destination to "current_conversation", or ask from the Slack channel where the automation should deliver.',
+        'The Slack workspace of this Thread is unknown. Set destination to "current_conversation", or ask from the Slack channel where the automation should deliver.',
       );
     }
     return teamId;
@@ -75,15 +75,15 @@ async function requireDestinationTeamId(
 
 /**
  * Resolve where a new or moved Automation delivers. "current_conversation"
- * is the channel or DM of this Conversation. A channel reference must name a
+ * is the channel or DM of this Thread. A channel reference must name a
  * public Slack channel that Junior is already in. Junior does not join a
  * channel to deliver an Automation there.
  * A private channel or DM can be a Destination only from there, so a web
- * Conversation can name only a public channel.
+ * Thread can name only a public channel.
  */
 export async function resolveToolDestination(
   app: Pick<AppContext, "config" | "slackBotTeamIds" | "stores">,
-  /** The requesting Conversation. An API request has none. */
+  /** The requesting Thread. An API request has none. */
   context: Pick<AutomationToolContext, "destination" | "visibility">,
   caller: Pick<AutomationToolCaller, "viewer">,
   value: z.output<typeof automationDestinationParam>,
@@ -138,7 +138,7 @@ export async function resolveToolDestination(
 
 /**
  * Where an Automation delivers and who can read it, for Guardian
- * (`audience`). A Slack channel or DM, also this Conversation's own, is
+ * (`audience`). A Slack channel or DM, also this Thread's own, is
  * `world` when it is shared with another organization or Slack cannot
  * answer. A channel can be shared after the Automation is created.
  */
@@ -156,10 +156,10 @@ export async function automationDeliveryTarget(
       : { ref: `Slack channel ${value}`, audience: "world" };
   }
   if (!context.destination) {
-    return { ref: "this Conversation", audience: "internal" };
+    return { ref: "this Thread", audience: "internal" };
   }
   const target = await slackChannelTarget(app, context.destination.channelId);
-  return { ...target, ref: `this Conversation's ${target.ref}` };
+  return { ...target, ref: `this Thread's ${target.ref}` };
 }
 
 /**

@@ -390,7 +390,7 @@ function WorkChipLine(props: { annotations: Annotation[] }) {
 /**
  * Linked work as one line of quiet links, newest first, each with its
  * short name in its status color and its title on hover. Those that do not fit
- * become +N, so a Conversation with many pull requests keeps one line.
+ * become +N, so a Thread with many pull requests keeps one line.
  */
 export function InboxLinkedWorkChips(props: { annotations: Annotation[] }) {
   if (props.annotations.length === 0) return null;
@@ -421,7 +421,7 @@ function LinkCard(props: { main: string | undefined; url: string }) {
   );
 }
 
-/** Lines for the web links in a Conversation's recent messages. */
+/** Lines for the web links in a Thread's recent messages. */
 export function InboxLinkCards(props: {
   links: string[];
   main: string | undefined;

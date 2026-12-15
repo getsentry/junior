@@ -3,7 +3,7 @@ import { desktop, mobile, screenshot } from "./screenshot";
 import { expect, test } from "./test";
 import { mockObjectLinks } from "./mock-reports";
 
-// A mock Conversation where the viewer wrote, answered a question, and
+// A mock Thread where the viewer wrote, answered a question, and
 // Junior mentions Avery Chen as `<@U789>`.
 const THREAD_ID = "internal:question-qa";
 
@@ -155,7 +155,7 @@ test("a Slack mention shows the photo and name, and opens the person card", asyn
   await expect(card).toBeHidden();
   await mention.locator('[aria-hidden="true"]').first().hover();
   await expect(card).toBeVisible();
-  // Avery's one Conversation is a private one the viewer is not in: it
+  // Avery's one Thread is a private one the viewer is not in: it
   // sets "Last active", but it does not show.
   const activity = card.getByRole("region", { name: "Recent activity" });
   await expect(activity).toContainText("Last active");
@@ -298,7 +298,7 @@ test("person references in a transcript", async ({ dashboard, page }) => {
       target: ask,
       view: view.name,
     });
-    // The viewer's own card has Conversations they may read.
+    // The viewer's own card has Threads they may read.
     await page
       .getByRole("article")
       .getByRole("link", { name: "Dashboard User", exact: true })

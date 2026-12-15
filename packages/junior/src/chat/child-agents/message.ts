@@ -99,11 +99,11 @@ export function bindMessageAgent(
         delivery: "queued",
       };
     }
-    const childConversationId = await findChildAgentThreadId(app, {
+    const childThreadId = await findChildAgentThreadId(app, {
       parentConversationId: run.conversationId,
       target: input.to,
     });
-    if (!childConversationId) {
+    if (!childThreadId) {
       const message = {
         messageKey: `${run.turnId}:${call.toolCallId}`,
         senderActor: actor,
@@ -127,7 +127,7 @@ export function bindMessageAgent(
       app,
       {
         actor,
-        childConversationId,
+        childConversationId: childThreadId,
         ...(run.credentialContext
           ? { credentialContext: run.credentialContext }
           : undefined),
@@ -141,6 +141,6 @@ export function bindMessageAgent(
         ? { ...options, queue: undefined, turnInbox: options.turnInbox }
         : { ...options, queue, turnInbox: undefined },
     );
-    return { conversationId: childConversationId, delivery };
+    return { conversationId: childThreadId, delivery };
   };
 }

@@ -64,18 +64,18 @@ function chunkedDownload(count: number): ReadableStream<Uint8Array> {
   });
 }
 
-/** Record a Slack Conversation that can own stored attachments. */
+/** Record a Slack Thread that can own stored attachments. */
 async function recordSlackThread(threadTs: string): Promise<string> {
-  const conversationId = `slack:C0BEHAVIOR:${threadTs}`;
+  const threadId = `slack:C0BEHAVIOR:${threadTs}`;
   await testApp().stores.conversations.recordActivity({
-    conversationId,
+    conversationId: threadId,
     destination: { channelId: "C0BEHAVIOR", platform: "slack", teamId: "T0" },
     nowMs: 1,
     source: "slack",
     title: "Attachment conversation",
     visibility: "public",
   });
-  return conversationId;
+  return threadId;
 }
 
 /** Memory storage that records the size of each chunk that `put` reads. */
@@ -260,7 +260,7 @@ describe("Slack behavior: mixed attachment media", () => {
     const { resolveUserAttachments } = createJuniorRuntimeServices(testApp(), {
       visionContext: { attachmentStorage: storage },
     }).visionContext;
-    const conversationId = await recordSlackThread("1700004013.000");
+    const threadId = await recordSlackThread("1700004013.000");
     // The adapter's fetchData buffers the whole file. A streamed file must
     // not use it.
     const fetchData = vi.fn(async () => Buffer.alloc(0));
@@ -277,7 +277,9 @@ describe("Slack behavior: mixed attachment media", () => {
       headers: { "content-type": "video/mp4" },
     });
 
-    const [first] = await resolveUserAttachments([video], { conversationId });
+    const [first] = await resolveUserAttachments([video], {
+      conversationId: threadId,
+    });
 
     expect(fetchData).not.toHaveBeenCalled();
     expect(getCapturedSlackFileDownloadCalls()).toEqual([
@@ -300,7 +302,9 @@ describe("Slack behavior: mixed attachment media", () => {
 
     // The Slack file id names the stored copy, so the same file again is
     // not downloaded twice.
-    const [again] = await resolveUserAttachments([video], { conversationId });
+    const [again] = await resolveUserAttachments([video], {
+      conversationId: threadId,
+    });
 
     expect(getCapturedSlackFileDownloadCalls()).toHaveLength(1);
     expect(again?.attachmentId).toBe(first?.attachmentId);
@@ -311,7 +315,7 @@ describe("Slack behavior: mixed attachment media", () => {
     const { resolveUserAttachments } = createJuniorRuntimeServices(testApp(), {
       visionContext: { attachmentStorage: storage },
     }).visionContext;
-    const conversationId = await recordSlackThread("1700004015.000");
+    const threadId = await recordSlackThread("1700004015.000");
     const fetchData = vi.fn(async () => Buffer.alloc(0));
     const recording = {
       type: "video",
@@ -323,11 +327,11 @@ describe("Slack behavior: mixed attachment media", () => {
     } as Message["attachments"][number];
 
     const [first] = await resolveUserAttachments([recording], {
-      conversationId,
+      conversationId: threadId,
     });
     // The same file in a later message maps to the same row.
     const [again] = await resolveUserAttachments([recording], {
-      conversationId,
+      conversationId: threadId,
     });
 
     expect(fetchData).not.toHaveBeenCalled();
@@ -345,7 +349,7 @@ describe("Slack behavior: mixed attachment media", () => {
         storageKey: juniorAttachments.storageKey,
       })
       .from(juniorAttachments)
-      .where(eq(juniorAttachments.conversationId, conversationId));
+      .where(eq(juniorAttachments.conversationId, threadId));
     expect(rows).toEqual([
       {
         bytes: MAX_EAGER_SLACK_FILE_BYTES + 1,
@@ -360,7 +364,7 @@ describe("Slack behavior: mixed attachment media", () => {
     const { resolveUserAttachments } = createJuniorRuntimeServices(testApp(), {
       visionContext: { attachmentStorage: storage },
     }).visionContext;
-    const conversationId = await recordSlackThread("1700004014.000");
+    const threadId = await recordSlackThread("1700004014.000");
     const fetchData = vi.fn(async () => Buffer.alloc(0));
 
     // More files than the image cap: each one still gets a note.
@@ -373,7 +377,7 @@ describe("Slack behavior: mixed attachment media", () => {
         url: `https://files.slack.com/files-pri/T0TEST-F0HUGE${index}/capture-${index}.pcap`,
         fetchData,
       })),
-      { conversationId },
+      { conversationId: threadId },
     );
 
     expect(fetchData).not.toHaveBeenCalled();

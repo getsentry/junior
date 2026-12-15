@@ -4,7 +4,7 @@ import type { ThreadDetailReport } from "@sentry/junior/api/schema";
 import { readThreadData, readThreadEvents } from "../threads/queries";
 import type { Thread } from "../types";
 
-/** One stored file of a Conversation, as the feed names it. */
+/** One stored file of a Thread, as the feed names it. */
 export type ThreadMedia = NonNullable<Thread["media"]>[number];
 
 /**
@@ -37,8 +37,8 @@ function pageImages(events: ThreadDetailReport["events"]): ThreadMedia[] {
 }
 
 /**
- * The images of one Conversation past the feed's newest few, newest first.
- * It reads the Conversation's history only once `enabled`: the newest page,
+ * The images of one Thread past the feed's newest few, newest first.
+ * It reads the Thread's history only once `enabled`: the newest page,
  * then older pages on `loadMore`, each cursor once. The key sits outside the feed's
  * `["dashboard", "conversations"]` prefix, which only holds feeds.
  */
@@ -54,7 +54,7 @@ export function useThreadImages(threadId: string, enabled: boolean) {
         previousCursor: page.previousCursor,
       };
     },
-    // "" reads the newest page, from the Conversation's detail.
+    // "" reads the newest page, from the Thread's detail.
     initialPageParam: "",
     getNextPageParam: (page) => page.previousCursor,
     enabled,

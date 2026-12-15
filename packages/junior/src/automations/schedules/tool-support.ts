@@ -47,7 +47,7 @@ export const compactTaskResultSchema = z
 
 /**
  * Return the access class of a Destination. A DM is direct and a group DM is
- * a group. A channel keeps the visibility of the Conversation.
+ * a group. A channel keeps the visibility of the Thread.
  */
 export function getThreadAccess(
   destination: AutomationDestination,
@@ -112,14 +112,14 @@ export function compactTask(
 /** Build the result of a tool that changed one scheduled automation, with its card. */
 export async function scheduleAutomationToolResult(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
-  conversationId: string,
+  threadId: string,
   task: ScheduledAutomation,
   isCreator: boolean,
   action: AnnotatedObject["action"],
 ) {
   return saveAutomationCardResult(
     app,
-    conversationId,
+    threadId,
     compactTask(app, task, isCreator),
     { task: task.task, fallbackTitle: "Scheduled automation" },
     action,

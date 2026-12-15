@@ -27,7 +27,7 @@ function toolError(error: unknown): unknown {
 
 /**
  * Create a tool that restores one attachment to the sandbox: one of this
- * Conversation's, or one of a Conversation that it can read.
+ * Thread's, or one of a Thread that it can read.
  *
  * The first load of a large Slack file streams it from Slack into storage
  * through the host. The sandbox never gets a Slack URL or token.
@@ -63,7 +63,7 @@ export function createLoadAttachmentTool(args: {
       });
       if (!attachment || attachment.storageProvider !== args.storage.provider) {
         throw new ToolInputError(
-          "Attachment not found. Use an attachment_id from the attachment context, a Slack read result, or a Conversation that this one can read.",
+          "Attachment not found. Use an attachment_id from the attachment context, a Slack read result, or a Thread that this one can read.",
         );
       }
       if (attachment.bytes > MAX_ATTACHMENT_BYTES) {

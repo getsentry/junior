@@ -21,6 +21,7 @@ import type { PlacementDecision, WaitingInput } from "@/core/turn/place";
 /** What main's supersede of its open Turns reads and writes. */
 export type MainTurnsApp = Pick<
   AppContext,
+  | "attachmentStorage"
   | "catalog"
   | "config"
   | "conversationTitles"
@@ -35,31 +36,31 @@ export type MainTurnsApp = Pick<
 
 /**
  * Holds each Turn that core would place while a main Run holds the
- * Conversation, as main's worker waits while a lease is active. `decide` runs
+ * Thread, as main's worker waits while a lease is active. `decide` runs
  * under the lock that main writes its lease under (`compat__whileCoreIdle`),
  * so the two engines never both start. Each hold reads main's state again;
  * main's Run end wakes core sooner (`compat__wakeCoreAfterMainRun`).
  */
 export async function compat__holdWhileMainRuns(
   app: Pick<AppContext, "state">,
-  conversationId: string,
+  threadId: string,
   decisions: Map<string, PlacementDecision>,
   nowMs: number,
 ): Promise<Map<string, PlacementDecision>> {
   if (![...decisions.values()].some((decision) => decision.kind === "place")) {
     return decisions;
   }
-  const main = await getThread({ conversationId, state: app.state });
+  const main = await getThread({ conversationId: threadId, state: app.state });
   if (!main || !isHeldByRun(main)) return decisions;
   // The next point on a fixed grid, so every placement in the same window
   // gives the same `until`, and core's keyed wake keeps one wake per
-  // Conversation, however many wakes arrive while main's Run lasts.
+  // Thread, however many wakes arrive while main's Run lasts.
   const until =
     (Math.floor(nowMs / THREAD_WORK_DEFER_DELAY_MS) + 1) *
     THREAD_WORK_DEFER_DELAY_MS;
   // Core waits on the other engine.
   logWarn("turn.placement.held_for_main", {
-    "gen_ai.conversation.id": conversationId,
+    "gen_ai.conversation.id": threadId,
     "app.turn.engine": "core",
   });
   return new Map(
@@ -79,32 +80,39 @@ export async function compat__holdWhileMainRuns(
  */
 export async function compat__endMainWaitsForPlaced(
   app: MainTurnsApp,
-  conversationId: string,
+  threadId: string,
   placed: readonly Pick<WaitingInput, "source">[],
 ): Promise<void> {
   if (!placed.some((input) => isPersonInput(input.source.kind))) return;
   // Most placements find none, so only those that do take the lock.
-  if ((await openMainTurns(app, conversationId)).length === 0) return;
-  await withThreadEventLock(app.sql, conversationId, async () => {
-    const turns = await openMainTurns(app, conversationId);
+  if ((await openMainTurns(app, threadId)).length === 0) return;
+  await withThreadEventLock(app.sql, threadId, async () => {
+    const turns = await openMainTurns(app, threadId);
     if (turns.length === 0) return;
-    const conversation = coerceThreadState(
-      await getPersistedThreadState(app, conversationId),
+    const thread = coerceThreadState(
+      await getPersistedThreadState(app, threadId),
     );
-    await hydrateThreadMessages(app, { conversation, conversationId });
-    await supersedeTurns(app, { conversation, conversationId, turns });
-    await persistThreadStateById(app, conversationId, { conversation });
+    await hydrateThreadMessages(app, {
+      conversation: thread,
+      conversationId: threadId,
+    });
+    await supersedeTurns(app, {
+      conversation: thread,
+      conversationId: threadId,
+      turns,
+    });
+    await persistThreadStateById(app, threadId, { conversation: thread });
   });
 }
 
-// Main's open mailbox Turns while no main Run holds the Conversation.
+// Main's open mailbox Turns while no main Run holds the Thread.
 async function openMainTurns(
   app: MainTurnsApp,
-  conversationId: string,
+  threadId: string,
 ): Promise<TurnRecord[]> {
-  const main = await getThread({ conversationId, state: app.state });
+  const main = await getThread({ conversationId: threadId, state: app.state });
   if (!main || isHeldByRun(main)) return [];
-  return await listActiveMailboxTurns(app, conversationId);
+  return await listActiveMailboxTurns(app, threadId);
 }
 
 /**

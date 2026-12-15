@@ -54,9 +54,9 @@ export function threadIconColor(iconId: string): string {
 }
 
 /**
- * The ID that picks a Conversation's icon color: its own ID, or for a Space's
+ * The ID that picks a Thread's icon color: its own ID, or for a Space's
  * root, its Space's ID. Space icons used the Space ID before every
- * Conversation had an icon, so a Space and its root keep that color.
+ * Thread had an icon, so a Space and its root keep that color.
  */
 export function threadIconId(conversation: {
   threadId: string;

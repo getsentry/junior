@@ -2,7 +2,7 @@ import type { StateAdapter } from "chat";
 /**
  * Resolve runtime Actors to the Identity rows that Junior stores for them.
  *
- * The Conversation store, OAuth, the viewer, and message events use this
+ * The Thread store, OAuth, the viewer, and message events use this
  * module, so they agree on one Identity per person. The key for each Actor
  * stays private here, so it can change without changing callers.
  */

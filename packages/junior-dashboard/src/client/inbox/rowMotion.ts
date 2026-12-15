@@ -127,7 +127,7 @@ function listRows(scroller: HTMLElement): HTMLElement[] {
  * next row opens in its place at once, or the row before it at the end of
  * the list, so the reader keeps going. In a stack, a row of the same stack
  * opens first, also past its fold. The row leaves with its height, then
- * `release` lets it go. A row that stays after `release`, as a Conversation
+ * `release` lets it go. A row that stays after `release`, as a Thread
  * row without its asks, shows its card again. A stack's key puts the whole
  * stack away the same way, and the next row after it opens. Returns the key
  * of the row that opened, if one did.

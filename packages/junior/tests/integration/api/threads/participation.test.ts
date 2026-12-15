@@ -5,7 +5,7 @@ import { createLocalSource, type Identity } from "@sentry/junior-plugin-api";
 import { createJuniorApi } from "@/api";
 import type { JuniorApiEnv } from "@/api/route";
 import {
-  CONVERSATION_VERSION_HEADER,
+  THREAD_VERSION_HEADER,
   threadDetailReportSchema,
   threadFeedSchema,
 } from "@/api/schema";
@@ -73,7 +73,7 @@ async function person(name: string, teamId = "T1") {
   return {
     identityId: identityId!,
     viewer,
-    /** Call the Conversations API as this person. */
+    /** Call the Threads API as this person. */
     api,
     async feedRows(query = "") {
       const response = await api(query);
@@ -81,9 +81,7 @@ async function person(name: string, teamId = "T1") {
       return threadFeedSchema.parse(await response.json()).threads;
     },
     async feed(query = "") {
-      return (await this.feedRows(query)).map(
-        (conversation) => conversation.threadId,
-      );
+      return (await this.feedRows(query)).map((thread) => thread.threadId);
     },
     async open() {
       const response = await api(`/${THREAD_ID}`);
@@ -147,7 +145,7 @@ async function person(name: string, teamId = "T1") {
 
 type Person = Awaited<ReturnType<typeof person>>;
 
-/** Call an agent tool in a Turn that `actor` started in this Conversation. */
+/** Call an agent tool in a Turn that `actor` started in this Thread. */
 async function agentJoinsOrLeaves(actor: Person, joined: boolean) {
   const identity: Identity = {
     id: actor.identityId,
@@ -417,7 +415,7 @@ describe("conversation Join and Leave", () => {
   });
 });
 
-/** Ana starts a private dashboard Conversation and is its only Participant. */
+/** Ana starts a private dashboard Thread and is its only Participant. */
 async function privateDashboardThread() {
   const ana = await person("ana");
   const response = await ana.api("", {
@@ -450,8 +448,8 @@ async function privateDashboardThread() {
     },
     /** The version token that this person's detail polls compare. */
     version: async () =>
-      (await someone.api(path)).headers.get(CONVERSATION_VERSION_HEADER),
-    /** Whether this person can read the Conversation's private content. */
+      (await someone.api(path)).headers.get(THREAD_VERSION_HEADER),
+    /** Whether this person can read the Thread's private content. */
     reads: async () => {
       const detail = await as(someone).open();
       return detail.eventHistory.status !== "redacted";

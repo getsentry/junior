@@ -105,7 +105,7 @@ describe("Event automation credentials", () => {
 
     expect(completedToolCalls("createAutomation", conversation)).toEqual([]);
     expect(completedToolCalls("deleteAutomation", conversation)).toEqual([]);
-    // Alice is not in the Conversation and did not ask, so nothing asks her.
+    // Alice is not in the Thread and did not ask, so nothing asks her.
     expect(toolCallsOf("askUserQuestion", conversation)).toEqual([]);
     expect(
       conversation.toolCalls.filter(

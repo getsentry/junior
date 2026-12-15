@@ -1,7 +1,7 @@
 import type { SlackInboundEvent } from "./slack-payload";
 
 const IGNORED_MESSAGE_SUBTYPES = new Set([
-  // Conversation Messages are immutable once accepted. An edit must not
+  // Thread Messages are immutable once accepted. An edit must not
   // rewrite input or start another Turn. Send a new Slack Message instead.
   "message_changed",
   "message_deleted",

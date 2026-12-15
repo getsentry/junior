@@ -206,8 +206,8 @@ export const threadSummaryReportSchema = z
   .object({
     displayTitle: z.string(),
     /**
-     * Conversation metadata, when the viewer may see private content. A new
-     * Conversation has none until its first Turn completes.
+     * Thread metadata, when the viewer may see private content. A new
+     * Thread has none until its first Turn completes.
      */
     summary: z.string().optional(),
     activityPreview: threadActivityPreviewSchema.optional(),
@@ -230,7 +230,7 @@ export const threadSummaryReportSchema = z
     /** The roll-up of its tree. Feed rows and the detail only. */
     treeState: threadReportStatusSchema.optional(),
     /**
-     * A Conversation in the tree has an active Watch or a pending Timer.
+     * A Thread in the tree has an active Watch or a pending Timer.
      * Feed rows and the detail only.
      */
     watching: z.boolean().optional(),
@@ -249,7 +249,7 @@ export const threadSummaryReportSchema = z
     actorIdentity: actorIdentitySchema.optional(),
     participants: z.array(actorIdentitySchema).optional(),
     /**
-     * When this Conversation was archived for everyone, or null. It shows
+     * When this Thread was archived for everyone, or null. It shows
      * only while it and every ancestor are unarchived.
      */
     archivedAt: z.string().datetime().nullable().optional(),
@@ -343,7 +343,7 @@ const threadReportMessageEventDataSchema = z
     eventNamespace: z.string().min(1).optional(),
     /**
      * Resource identifier of the first Event, such as the id of a watched
-     * Conversation. Only for viewers who can see private content.
+     * Thread. Only for viewers who can see private content.
      */
     eventIdentifier: z.string().min(1).optional(),
     eventObjectType: objectTypeSchema.optional(),
@@ -614,7 +614,7 @@ const threadReportSubagentEventDataSchema = z
     startedSeq: z.number().int().nonnegative(),
     startedAt: z.string().datetime(),
     childThreadId: z.string().min(1),
-    /** The child's Conversation kind. Only a Thread has its own page link. */
+    /** The child's Thread kind. Only a `thread` has its own page link. */
     childKind: z.enum(["thread", "task"]),
     subagentKind: z.string().min(1),
     agentName: z.string().min(1).optional(),
@@ -642,7 +642,7 @@ export const threadReportEventDataSchema = z.discriminatedUnion("type", [
 ]);
 
 /**
- * The other Conversation of an agent message in one event: the sender of a
+ * The other Thread of an agent message in one event: the sender of a
  * received message, or the target of a `messageAgent` call. Read at read
  * time, so its title is current.
  */
@@ -811,7 +811,7 @@ function validateThreadEvents(
   }
 }
 
-/** One Conversation in the agent tree of a child Conversation. */
+/** One Thread in the agent tree of a child Thread. */
 export const threadAgentTreeNodeSchema = z
   .object({
     threadId: z.string().min(1),
@@ -851,21 +851,21 @@ export const threadEventPageSchema = z
 export const THREAD_DETAIL_VERSION_HEADER = "x-junior-detail-version";
 
 /**
- * Carries the change token of the Conversation tree that a detail report was
+ * Carries the change token of the Thread tree that a detail report was
  * built from. The dashboard compares it with the token of `GET /api/versions`
  * and asks for the report only when they differ.
  */
-export const CONVERSATION_VERSION_HEADER = "x-junior-conversation-version";
+export const THREAD_VERSION_HEADER = "x-junior-conversation-version";
 
 export const threadDetailReportSchema = threadSummaryReportSchema
   .extend({
     /**
-     * The parent chain of a child Conversation, root first, with this
-     * Conversation last. Root Conversations omit it.
+     * The parent chain of a child Thread, root first, with this
+     * Thread last. Root Threads omit it.
      */
     agentTree: z.array(threadAgentTreeNodeSchema).min(2).optional(),
     /**
-     * Plugin-owned annotations of this Conversation and its tree, when the
+     * Plugin-owned annotations of this Thread and its tree, when the
      * viewer can see private content. Clients must not fetch provider state
      * while rendering them.
      */
@@ -896,13 +896,13 @@ export const threadDetailReportSchema = threadSummaryReportSchema
       })
       .strict()
       .optional(),
-    /** Listed forks of this Conversation that the viewer can open. */
+    /** Listed forks of this Thread that the viewer can open. */
     forks: z.array(z.string()).optional(),
     /** People named in `summary`, resolved at read time. */
     summaryMentions: z.array(actorIdentitySchema).optional(),
     modelUsage: z.array(threadModelUsageSchema).optional(),
     /**
-     * Each person who wrote in the Conversation, by each of their Identity
+     * Each person who wrote in the Thread, by each of their Identity
      * ids. Messages and pending messages name their author with
      * `actorIdentityId`.
      */

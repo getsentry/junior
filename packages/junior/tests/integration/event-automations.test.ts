@@ -111,14 +111,14 @@ describe("event automations", () => {
   });
 
   it("delivers the current automation card and retains its reference in web history", async () => {
-    const conversationId = "local:automation-card";
+    const threadId = "local:automation-card";
     mockTitleModel("Review fixes.");
     const configured = patchConfig(appContext, {
       dashboard: {
         baseURL: "https://junior.example.com",
       },
     });
-    // The creator starts the Conversation, so its cards read the
+    // The creator starts the Thread, so its cards read the
     // Automation with the creator's access.
     await seedLinkedPerson(configured, {
       email: "creator@example.com",
@@ -127,13 +127,13 @@ describe("event automations", () => {
     });
     await configured.stores.conversations.recordActivity({
       actor: { platform: "slack", slackUserId: "U123", teamId },
-      conversationId,
-      destination: { platform: "local", conversationId },
+      conversationId: threadId,
+      destination: { platform: "local", conversationId: threadId },
       source: "internal",
       nowMs: 1,
       visibility: "public",
     });
-    const taskContext = { ...context(configured), conversationId };
+    const taskContext = { ...context(configured), conversationId: threadId };
     const created = await createTask(
       configured,
       "Review fixes.",
@@ -161,7 +161,7 @@ describe("event automations", () => {
       },
     );
     const store = configured.stores.events;
-    await store.append(conversationId, [
+    await store.append(threadId, [
       {
         createdAtMs: 1,
         data: {
@@ -181,7 +181,7 @@ describe("event automations", () => {
         },
       },
     ]);
-    const cards = await loadPendingMessageCards(configured, conversationId);
+    const cards = await loadPendingMessageCards(configured, threadId);
     expect(cards).toEqual([
       expect.objectContaining({
         kind: "object",
@@ -199,7 +199,7 @@ describe("event automations", () => {
     );
     await sendSlackReply(configured, {
       channelId: "C123",
-      conversationId,
+      conversationId: threadId,
       text: "Updated the trigger.",
       cards,
     });
@@ -238,16 +238,16 @@ describe("event automations", () => {
       assistantName: configured.config.bot.name,
       cards,
       conversation: coerceThreadState({}),
-      conversationId,
+      conversationId: threadId,
       sessionId: "turn-card",
       text: "Updated the trigger.",
       userMessageId: "user-card",
     });
     await expect(
-      loadPendingMessageCards(configured, conversationId),
+      loadPendingMessageCards(configured, threadId),
     ).resolves.toEqual([]);
     const response = await createJuniorApi({ app: configured }).request(
-      `http://localhost/api/threads/${encodeURIComponent(conversationId)}`,
+      `http://localhost/api/threads/${encodeURIComponent(threadId)}`,
     );
     const report = threadDetailReportSchema.parse(await response.json());
     expect(report.events).toEqual(
@@ -287,23 +287,23 @@ describe("event automations", () => {
       },
       { nowMs: Date.now(), queue, teamId },
     );
-    // The run's row names its Conversation before the run's agent acts.
+    // The run's row names its Thread before the run's agent acts.
     const [record] = queue.sentRecords();
-    const runConversationId = record!.conversationId;
+    const runThreadId = record!.conversationId;
     expect(await db.select().from(juniorAutomationRuns)).toEqual([
       expect.objectContaining({
-        conversationId: runConversationId,
+        conversationId: runThreadId,
         status: "running",
       }),
     ]);
     // The run asks a person something, then its Automation is deleted
     // while the run still goes.
     const item = await insertInboxItem(testApp(), db, {
-      owner: { id: runConversationId, kind: "conversation" },
+      owner: { id: runThreadId, kind: "conversation" },
       assignedToEveryone: false,
       assigneeUserIds: [],
       body: "Two review comments need an answer.",
-      conversationIds: [runConversationId],
+      conversationIds: [runThreadId],
       kind: "notice",
       nowMs: Date.now(),
       subject: { id: "review:1174", kind: "question" },
@@ -451,7 +451,7 @@ describe("event automations", () => {
         automationRunId: dispatch!.id,
       });
     }
-    // Each dispatch starts one run that links its Conversation.
+    // Each dispatch starts one run that links its Thread.
     const readRuns = () =>
       db
         .select()

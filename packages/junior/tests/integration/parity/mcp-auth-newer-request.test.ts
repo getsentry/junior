@@ -53,7 +53,7 @@ const listIssues = call("evalOauth_issues", {});
 
 type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
 
-/** How many events of `type` the Conversation has. */
+/** How many events of `type` the Thread has. */
 async function countEvents(fixture: Fixture, id: string, type: string) {
   return (await fixture.events(id)).filter((event) => event.type === type)
     .length;
@@ -62,7 +62,7 @@ async function countEvents(fixture: Fixture, id: string, type: string) {
 /** The sign-in links that the person got, oldest first. */
 const links = () => slackApiOutbox.authorizationLinks(TEST_USER_ID);
 
-/** The dashboard's connect prompt of the Conversation, if any. */
+/** The dashboard's connect prompt of the Thread, if any. */
 async function readAuthorization(fixture: Fixture, id: string) {
   return threadPendingMessagesReportSchema.parse(
     await (
@@ -74,7 +74,7 @@ async function readAuthorization(fixture: Fixture, id: string) {
   ).authorization;
 }
 
-/** A public dashboard Conversation whose Turn waits for a sign-in. */
+/** A public dashboard Thread whose Turn waits for a sign-in. */
 async function waitingWebThread(fixture: Fixture) {
   const accepted = await fixture.webRequest("/api/threads", {
     method: "POST",

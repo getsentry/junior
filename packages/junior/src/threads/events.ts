@@ -597,9 +597,9 @@ function reportSubagentLabel(
 // a Task: only a Thread links to a page of its own.
 function childKind(
   threadIds: ReadonlySet<string> | undefined,
-  conversationId: string,
+  threadId: string,
 ): "thread" | "task" {
-  return threadIds?.has(conversationId) ? "thread" : "task";
+  return threadIds?.has(threadId) ? "thread" : "task";
 }
 
 /**
@@ -614,10 +614,10 @@ export function projectThreadReportEventPage(args: {
     "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
   >;
   canExposePayload: boolean;
-  /** Child Conversations that subagent events name and that are Threads. */
+  /** Child Threads that subagent events name and that are kind `thread`. */
   threadIds?: ReadonlySet<string>;
   events: ThreadEvent[];
-  /** The Conversation's first event. */
+  /** The Thread's first event. */
   firstEvent?: ThreadEvent;
   subagentStartEvents?: ThreadEvent[];
   toolStartEvents?: ThreadEvent[];

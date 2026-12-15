@@ -27,8 +27,8 @@ import { readParentMessage, type ParentMessage } from "./parent-message-input";
  * no other input, so a parent message never shares a Turn with another
  * sender's input.
  */
-function parentMessageAuthorId(parentConversationId: string): string {
-  return `${PARENT_MESSAGE_AUTHOR_PREFIX}${parentConversationId}`;
+function parentMessageAuthorId(parentThreadId: string): string {
+  return `${PARENT_MESSAGE_AUTHOR_PREFIX}${parentThreadId}`;
 }
 
 const PARENT_MESSAGE_AUTHOR_PREFIX = "parent-agent:";
@@ -108,10 +108,10 @@ export async function appendParentMessage(
     state?: StateAdapter | undefined;
   },
 ): Promise<void> {
-  const conversationId = message.conversationId;
+  const threadId = message.conversationId;
   const state = options.state ?? app.state;
   const work = await getThreadWorkState({
-    conversationId,
+    conversationId: threadId,
     state,
   });
   // A task that a rolled-back spawn left still waits, so this append
@@ -143,7 +143,7 @@ export async function appendParentMessage(
     if (status === "duplicate" && !waiting) {
       // A worker took the stale id between the release and this append.
       throw new Error(
-        `Task of new child ${conversationId} was taken before it was appended`,
+        `Task of new child ${threadId} was taken before it was appended`,
       );
     }
   }
@@ -160,17 +160,17 @@ async function endStopForParentMessage(
 }
 
 /**
- * Drop every parent message that waits in a Conversation's mailbox. A stop
+ * Drop every parent message that waits in a Thread's mailbox. A stop
  * calls this before it saves its stop request: no task from before the stop
- * runs, and an idle Conversation gets no stop request that could cancel its
+ * runs, and an idle Thread gets no stop request that could cancel its
  * next Turn after the stop ends.
  */
 export async function dropWaitingParentMessages(
   app: Pick<AppContext, "config" | "stores">,
-  conversationId: string,
+  threadId: string,
   state: StateAdapter,
 ): Promise<void> {
-  const work = await getThreadWorkState({ conversationId, state });
+  const work = await getThreadWorkState({ conversationId: threadId, state });
   const waiting = (work?.messages ?? []).flatMap((message) => {
     const parentMessage = readParentMessage(message);
     return parentMessage ? [{ message, parentMessage }] : [];
@@ -179,7 +179,7 @@ export async function dropWaitingParentMessages(
     return;
   }
   await dropPendingMessages(app, {
-    conversationId,
+    conversationId: threadId,
     inboundMessageIds: waiting.map(({ message }) => message.inboundMessageId),
     state,
   });
@@ -252,11 +252,11 @@ export async function parentMessageText(
 }
 
 /** Saved transcript author of every parent message from one parent. */
-export function parentMessageAuthor(parentConversationId: string) {
+export function parentMessageAuthor(parentThreadId: string) {
   return {
     fullName: "Parent agent",
     isBot: true,
-    userId: parentMessageAuthorId(parentConversationId),
+    userId: parentMessageAuthorId(parentThreadId),
   } as const;
 }
 
@@ -277,7 +277,7 @@ export function isParentMessageAuthor(
  * Apply the agent config of a child agent to one of its Turns on the root
  * Turn code. Every Turn keeps the reasoning level. A parent message is the
  * child's instruction, also when its Turn resumes (`fromParent`). A reply or
- * message from the Conversation's own child agent is context with the Turn's
+ * message from the Thread's own child agent is context with the Turn's
  * Actor (`fromChildAgent`): it is data, not that person's instruction, and
  * the person's earlier messages keep their authority.
  */

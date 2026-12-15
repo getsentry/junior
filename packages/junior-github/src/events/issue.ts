@@ -139,7 +139,7 @@ const GITHUB_ISSUE_WATCH = {
 
 /**
  * Watch an issue that a tool created or updated, for the current
- * Conversation. The Watch id depends on the Conversation, resource, and
+ * Thread. The Watch id depends on the Thread, resource, and
  * events, so a repeat call replaces the same Watch. A failed subscribe still
  * returns the issue: the write already happened.
  */

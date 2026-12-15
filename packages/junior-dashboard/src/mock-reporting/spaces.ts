@@ -39,7 +39,7 @@ type MockMember = {
 };
 
 type MockSpace = {
-  /** Conversations that the Space's archive archived, for its restore. */
+  /** Threads that the Space's archive archived, for its restore. */
   archived: string[];
   archivedAt: string | null;
   createdAt: string;
@@ -148,13 +148,13 @@ const SEEDED_THREAD_SPACES = [
   ["internal:history-4", MOCK_SPACE_IDS.docs],
 ] as const;
 
-// Only a public Conversation can join a Space, so the seeded ones are public.
+// Only a public Thread can join a Space, so the seeded ones are public.
 const SEEDED_PUBLIC_IDS = new Set<string>(
   SEEDED_THREAD_SPACES.map(([threadId]) => threadId),
 );
 
 const mockSpaces = new Map<string, MockSpace>();
-/** The Space of each root, by Conversation id. */
+/** The Space of each root, by Thread id. */
 const mockThreadSpaces = new Map<string, string>();
 
 /** A root in a private Space is private, as the API makes it. */
@@ -265,7 +265,7 @@ export function withMockSpace<T extends ThreadDetailReport>(detail: T): T {
     ...(leadSpace
       ? { archivedAt: leadSpace.archivedAt, displayTitle: leadSpace.name }
       : undefined),
-    // A Conversation moved into a Space is a child of its root, as in the API.
+    // A Thread moved into a Space is a child of its root, as in the API.
     ...(movedSpace
       ? {
           agentTree: [
@@ -322,7 +322,7 @@ function leadParticipation(
 
 /**
  * Add a person to a mock Lead's Participants, the members of its Space.
- * Returns undefined for a Conversation that is not a Lead.
+ * Returns undefined for a Thread that is not a Lead.
  */
 export function addMockLeadParticipant(
   threadId: string,
@@ -394,8 +394,7 @@ export function addMockThreadSpaceRoutes(
       ? mockSpaces.get(mockLeadSpaceId(params.data.threadId) ?? "")
       : undefined;
     if (!space) return next();
-    if (!space.viewerMember)
-      return errorResponse("Conversation not found.", 404);
+    if (!space.viewerMember) return errorResponse("Thread not found.", 404);
     space.viewerMember = false;
     if (space.visibility === "private") space.viewerParticipant = false;
     return jsonResponse(threadLeaveResponseSchema, { archivedAt: null });
@@ -408,7 +407,7 @@ export function addMockThreadSpaceRoutes(
     if (!space) return next();
     // Match the API: only a public Lead takes a Join from a non-Participant.
     if (!space.viewerParticipant && space.visibility === "private")
-      return errorResponse("Conversation not found.", 404);
+      return errorResponse("Thread not found.", 404);
     space.viewerMember = true;
     space.viewerParticipant = true;
     return jsonResponse(threadJoinResponseSchema, { archivedAt: null });
@@ -416,7 +415,7 @@ export function addMockThreadSpaceRoutes(
 }
 
 /**
- * Put one mock top-level Conversation in a Space, or in none with null, as
+ * Put one mock top-level Thread in a Space, or in none with null, as
  * `updateThread` does with `spaceId`.
  */
 export function moveMockThreadToSpace(
@@ -427,7 +426,7 @@ export function moveMockThreadToSpace(
   | { error: string; status: 403 | 404 | 409 } {
   const conversation = readMockThreadDetail(threadId, 1);
   if (!conversation?.isParticipant)
-    return { error: "Conversation not found.", status: 404 };
+    return { error: "Thread not found.", status: 404 };
   if (
     (conversation.kind !== "thread" && conversation.kind !== "automation") ||
     conversation.parentThreadId ||
@@ -583,7 +582,7 @@ function view(space: MockSpace): SpaceReport {
 }
 
 /**
- * Archive or restore a mock Space with its Conversations, as the API does.
+ * Archive or restore a mock Space with its Threads, as the API does.
  * The archive skips a root that is already archived, so the restore leaves
  * it archived.
  */

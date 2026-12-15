@@ -12,7 +12,7 @@ import { onLinkOpen } from "./rowClick";
 
 /**
  * What the row's Open action opens: an item row's owner, such as its
- * Automation, or the row's Conversation.
+ * Automation, or the row's Thread.
  */
 export type RowOpenTarget = {
   automation: boolean;
@@ -23,7 +23,7 @@ export type RowOpenTarget = {
 
 /**
  * The open row's link to its owner. It names where it goes, and its icon is
- * the one the Conversations or Automations page uses, so it does not read
+ * the one the Threads or Automations page uses, so it does not read
  * as a link that leaves the dashboard, like a card's main action.
  */
 export function RowOwnerLink(props: {
@@ -52,7 +52,7 @@ export function RowOwnerLink(props: {
 }
 
 /**
- * A reply notice's main action: its Conversation at the reply, once the
+ * A reply notice's main action: its Thread at the reply, once the
  * card's read of the notice's Turn finds the reply. Until then, or when the
  * read fails, it opens what the row opens.
  */

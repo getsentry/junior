@@ -35,9 +35,9 @@ interface SlackThreadReadAttachmentDeps {
 }
 
 /**
- * Find stored Conversations for a Slack thread.
+ * Find stored Threads for a Slack thread.
  *
- * A thread that an automation run started is bound to the run's Conversation.
+ * A thread that an automation run started is bound to the run's Thread.
  * Other threads use `slack:<channel>:<threadTs>`. Return both when both exist.
  */
 async function findThreadIdsForSlackThread(
@@ -68,7 +68,7 @@ async function findThreadIdsForSlackThread(
 
 export const slackThreadReadToolDefinition = zodToolDefinition({
   description:
-    "Read a Slack thread, including message reaction users, from a shared archive URL or explicit channel + timestamp. Works for the current conversation and public channels. Returns `conversation_ids` when you took part in the thread; pass one to `searchConversationEvents`.",
+    "Read a Slack thread, including message reaction users, from a shared archive URL or explicit channel + timestamp. Works for the current conversation and public channels. Returns `thread_ids` when you took part in the thread; pass one to `searchThreadEvents`.",
   annotations: {
     destructiveHint: false,
     idempotentHint: true,
@@ -258,7 +258,7 @@ export function createSlackThreadReadTool(
       const messages = replies.map((reply) =>
         slackMessageFields(reply, attachmentIdsBySlackFileId),
       );
-      const conversationIds = await findThreadIdsForSlackThread(app, {
+      const threadIds = await findThreadIdsForSlackThread(app, {
         channelId,
         teamId: context.teamId,
         threadTs: resolvedThreadTs,
@@ -270,9 +270,7 @@ export function createSlackThreadReadTool(
         ...(joined ? { joined_channel: true } : undefined),
         target_message_ts: messageTs,
         thread_ts: resolvedThreadTs,
-        ...(conversationIds.length > 0
-          ? { conversation_ids: conversationIds }
-          : undefined),
+        ...(threadIds.length > 0 ? { thread_ids: threadIds } : undefined),
         count: messages.length,
         messages,
       };

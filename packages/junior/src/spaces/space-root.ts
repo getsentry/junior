@@ -1,5 +1,5 @@
 /**
- * Make a root Conversation the root of a new Space, or turn a Space back into
+ * Make a root Thread the root of a new Space, or turn a Space back into
  * its root alone (`design/spaces.md`). A Space is its root and a Space row, so
  * both directions write only the row and the root's stored Space. The tree,
  * its Participants, and its visibility do not change.
@@ -17,7 +17,7 @@ import type { SpaceKind } from "./schema/space";
  * Make one unarchived root `thread` with no Space the root of a new Space,
  * and give it `name` as its title when set. `kind` changes the root's kind,
  * such as to a Lead. Every new Space starts here.
- * Returns the new Space's id, or undefined when the Conversation is no
+ * Returns the new Space's id, or undefined when the Thread is no
  * longer such a root.
  */
 export async function makeSpaceRoot(
@@ -77,7 +77,7 @@ export async function makeSpaceRoot(
 /**
  * Take a Space from its root and delete the Space row with its configuration.
  * The root and its children stay as they are. Returns false when the
- * Conversation is no longer that Space's root.
+ * Thread is no longer that Space's root.
  */
 export async function removeSpaceFromRoot(
   app: Pick<AppContext, "sql">,

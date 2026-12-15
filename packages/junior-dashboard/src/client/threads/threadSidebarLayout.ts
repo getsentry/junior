@@ -152,8 +152,8 @@ export function useSidebarFits(): boolean {
 const DETAILS_DEFAULT_OPEN_QUERY = "(min-width: 90rem)";
 
 /**
- * Report whether a Conversation opens with its details panel. The pending
- * view of a new Conversation and the page that replaces it both use this,
+ * Report whether a Thread opens with its details panel. The pending
+ * view of a new Thread and the page that replaces it both use this,
  * so details do not open and then close when the page loads.
  */
 export function useDetailsStartOpen(): boolean {

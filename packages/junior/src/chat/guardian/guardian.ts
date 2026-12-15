@@ -13,7 +13,7 @@ export type Audience = "internal" | "world";
 /** One message of the work, labeled by code from who wrote it. */
 export interface Message {
   /**
-   * `instruction`: a person in the Conversation, or the allowed brief.
+   * `instruction`: a person in the Thread, or the allowed brief.
    * `context`: neither, such as Events, notes, and the agent's question
    * that the person's next line answers.
    */
@@ -67,6 +67,8 @@ export interface ReviewRequest {
   sandbox?: {
     /** Credential placeholders and the domains each one is sent to. */
     placeholders: { env: string; domains: string[] }[];
+    /** Plugin domains whose plugin gives their audience. */
+    hosts: { domains: string[]; audience: Audience }[];
   };
 }
 
@@ -89,6 +91,8 @@ export interface Review {
    * decided, it starts with that decision and its reason.
    */
   reason: string;
+  /** What the action changes, as the review model judged it. */
+  effect?: "read" | "sandbox" | "outside";
   /** Model cost of this review. */
   costUsd?: number;
 }

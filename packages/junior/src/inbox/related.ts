@@ -22,7 +22,7 @@ import { subjectKindPlugin } from "./subjects";
 // Each item keeps at most this many related items, newest first.
 const RELATED_ITEM_LIMIT = 10;
 // The reads keep this many of the newest candidates for each object and
-// linked Conversation, so a busy object cannot crowd out
+// linked Thread, so a busy object cannot crowd out
 // the other items on the page. One more than the item limit, because an
 // item can be a candidate for its own object.
 const RELATED_CANDIDATE_LIMIT = RELATED_ITEM_LIMIT + 1;
@@ -30,7 +30,7 @@ const RELATED_CANDIDATE_LIMIT = RELATED_ITEM_LIMIT + 1;
 /** Other open work on the same object or linked work as one item. */
 export interface RelatedReviewWork {
   /**
-   * The item's linked Conversations other than the one that added it, that
+   * The item's linked Threads other than the one that added it, that
    * the viewer can see.
    */
   threadIds: string[];
@@ -55,7 +55,7 @@ function candidate<T extends Candidate>(
   };
 }
 
-/** The linked Conversations of an item that point to other work. */
+/** The linked Threads of an item that point to other work. */
 function linkedWork(item: InboxItem): string[] {
   return item.conversationIds.filter((id) => id !== ownerThreadId(item));
 }
@@ -91,8 +91,8 @@ function relatedObjects(item: InboxItem): string[] {
 /**
  * Read the related work of each open item in a page: the other open plugin
  * items that the reader can see about the same object
- * (`relatedObjects`), or in one of the Conversations that the item links,
- * and the linked Conversations when the viewer can see them. The reads
+ * (`relatedObjects`), or in one of the Threads that the item links,
+ * and the linked Threads when the viewer can see them. The reads
  * cover the whole page at once, so the query count does not grow with the
  * page.
  */

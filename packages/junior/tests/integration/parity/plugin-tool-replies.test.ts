@@ -84,7 +84,7 @@ describe.each(ENGINES)(
         });
         fixture.model.reply(COMMENT, COMMENT, "Commented.");
 
-        const conversationId = await fixture.webMessage({
+        const threadId = await fixture.webMessage({
           text: "Comment on the PR.",
         });
         await fixture.drain();
@@ -94,7 +94,7 @@ describe.each(ENGINES)(
 
         // The call ran again after the worker died.
         expect(forge.runs.count).toBeGreaterThanOrEqual(2);
-        const posted = (await fixture.events(conversationId)).filter(
+        const posted = (await fixture.events(threadId)).filter(
           (event) => event.type === "reply_posted",
         );
         expect(posted.map((event) => event.payload)).toEqual([

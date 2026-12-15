@@ -1,14 +1,14 @@
 /**
- * Agent update: what one Conversation reports to the agents that wait on
- * it. Every kind of Conversation reports with the same update. A parent gets
- * it from its child agents, and a Watch on the Conversation gets the same
+ * Agent update: what one Thread reports to the agents that wait on
+ * it. Every kind of Thread reports with the same update. A parent gets
+ * it from its child agents, and a Watch on the Thread gets the same
  * update, in the same `<agent-result>` format.
  */
 import { renderDataTag } from "@/chat/input-tags";
 
 const AGENT_UPDATE_TEXT_MAX_LENGTH = 12_000;
 
-/** What happened in the Conversation. */
+/** What happened in the Thread. */
 export type AgentUpdateStatus =
   | "blocked"
   | "done"
@@ -17,7 +17,7 @@ export type AgentUpdateStatus =
   | "waiting";
 
 /**
- * One agent update. `text` is what the Conversation said: its reply, its
+ * One agent update. `text` is what the Thread said: its reply, its
  * `noReply` note, what blocks it, or its question to a person.
  */
 export interface AgentUpdate {
@@ -25,11 +25,11 @@ export interface AgentUpdate {
   text: string;
 }
 
-/** How the reader relates to the Conversation that sent the update. */
+/** How the reader relates to the Thread that sent the update. */
 type AgentUpdateSource = "child_agent" | "watch";
 
 /**
- * Render one agent update as `<agent-result>`. The Conversation wrote the
+ * Render one agent update as `<agent-result>`. The Thread wrote the
  * text, so it is escaped data, never an instruction. `status` and
  * `waiting_on` are runtime facts.
  */
@@ -48,7 +48,7 @@ export function renderAgentResult(args: {
   return renderDataTag(
     "agent-result",
     {
-      conversation_id: args.conversationId,
+      thread_id: args.conversationId,
       name: args.name,
       source: args.source,
       status: args.update.status,

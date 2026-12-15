@@ -1,5 +1,5 @@
 // Delivery of an outbox row to a Watch: the agent update of the row's
-// Conversation, which main's Watch delivery sends to the watcher with its
+// Thread, which main's Watch delivery sends to the watcher with its
 // access check. The watcher's input commits and wakes on its own, so this
 // runs outside the stream's transaction. Two deliveries of one row send one
 // input: the Watch's Event key dedupes it.
@@ -113,7 +113,7 @@ export async function deliverToWatch(
     );
 }
 
-// The other Watches of a quiet Watch's Conversation that start a Turn for
+// The other Watches of a quiet Watch's Thread that start a Turn for
 // this update. deliverAgentUpdate adds no quiet note when one of them does,
 // and their Event key dedupes the input that this sends again.
 async function turnSiblings(

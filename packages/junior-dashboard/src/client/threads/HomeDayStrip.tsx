@@ -17,7 +17,7 @@ import { SidebarAnnotationIcon } from "./ThreadMeta";
 import { HomeMergeDelta } from "./HomeMergeDelta";
 import { formatTime } from "../time";
 
-// Section order in the tooltip. Icons match the PR states in Conversations.
+// Section order in the tooltip. Icons match the PR states in Threads.
 // `count` names the day field that holds the full count for the kind.
 const ACTIVITY_KINDS = [
   { count: "merged", icon: "git-merge", kind: "merged", label: "Merged" },

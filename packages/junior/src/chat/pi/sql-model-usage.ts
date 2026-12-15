@@ -144,7 +144,7 @@ function usageFromRow(row: ModelUsageSums): AgentTurnUsage | undefined {
     : undefined;
 }
 
-/** Sum assistant calls by Conversation and model id within each seq range. */
+/** Sum assistant calls by Thread and model id within each seq range. */
 async function sumModelUsage(
   executor: JuniorSqlDatabase,
   ranges: readonly SeqRange[],
@@ -206,7 +206,7 @@ async function sumModelUsage(
     .groupBy(juniorThreadEvents.conversationId, modelId);
 }
 
-// One entry per Conversation, not per subtree, with its own watermark. A
+// One entry per Thread, not per subtree, with its own watermark. A
 // root and its child agents then reuse the same entries.
 const modelUsageCacheSchema = z.object({
   seq: z.number().int(),
@@ -215,12 +215,12 @@ const modelUsageCacheSchema = z.object({
 });
 type ModelUsageCache = z.infer<typeof modelUsageCacheSchema>;
 // A read writes an entry only when its events changed. A miss after this TTL
-// costs one full recompute, which is cheap for a Conversation that is idle.
+// costs one full recompute, which is cheap for a Thread that is idle.
 const MODEL_USAGE_CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
-// v2 holds one Conversation. v1 held a whole subtree.
-function modelUsageCacheKey(conversationId: string): string {
-  return `conversation-model-usage:v2:${conversationId}`;
+// v2 holds one Thread. v1 held a whole subtree.
+function modelUsageCacheKey(threadId: string): string {
+  return `conversation-model-usage:v2:${threadId}`;
 }
 
 function addSums(
@@ -258,8 +258,8 @@ function mergeModels(
 }
 
 /**
- * Sum real assistant calls, not replays, by model for a Conversation and its
- * children. Each Conversation's cache watermark (last seq, `originMs`) limits a
+ * Sum real assistant calls, not replays, by model for a Thread and its
+ * children. Each Thread's cache watermark (last seq, `originMs`) limits a
  * read to later events. Counted rows never change: appends commit under the
  * event lock, and a fork commits its copies with its note. A purge resets the
  * watermark. Racing reads each write a correct entry, so the last one wins.
@@ -277,7 +277,7 @@ export async function readThreadModelUsageFromSql(
       : [{ conversationId, seq, originMs }],
   );
   const state = app.state;
-  // One batched read for the whole subtree, not one per Conversation.
+  // One batched read for the whole subtree, not one per Thread.
   const cachedValues = await getStateValues(
     state,
     watermarks.map(({ conversationId }) => modelUsageCacheKey(conversationId)),

@@ -471,7 +471,7 @@ describe("automatic memory retirement", () => {
       };
 
       // A plain statement of the current fact does not look across
-      // Conversations, so the old memory stays.
+      // Threads, so the old memory stays.
       const plain = memoryModel(extraction(false), supersede);
       await processMemorySession(
         taskContext({

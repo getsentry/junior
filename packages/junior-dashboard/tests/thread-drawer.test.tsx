@@ -29,7 +29,7 @@ import { renderInDocument, waitForElement } from "./render-in-document";
 
 const client = new QueryClient();
 
-// The dashboard API. An open drawer reads its Conversation again, and the
+// The dashboard API. An open drawer reads its Thread again, and the
 // shell reads the viewer and config, which these drawers do not need.
 const server = setupServer(
   http.get("*/api/me", () => new HttpResponse(null, { status: 503 })),
@@ -43,7 +43,7 @@ afterEach(() => {
 });
 afterAll(() => server.close());
 
-/** Answer a Conversation read with the status the test names. */
+/** Answer a Thread read with the status the test names. */
 function serveThread(threadId: string, status: 304 | 503): void {
   server.use(
     http.get(

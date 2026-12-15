@@ -387,7 +387,7 @@ export function usePinnedTranscriptBottom(input: {
   endsAtLatestRef.current = input.endsAtLatest ?? true;
   const followingRef = useRef(false);
   const initializedRef = useRef(false);
-  // The Conversation and start that the transcript opened with. A link at
+  // The Thread and start that the transcript opened with. A link at
   // open that fails becomes a normal start, so the transcript opens again.
   const startedRef = useRef<string | null>(null);
   const previousScrollTopRef = useRef<number | null>(null);

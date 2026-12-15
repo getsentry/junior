@@ -200,7 +200,7 @@ describe("Automation alerts", () => {
       statusReason: "GitHub access expired.",
     });
     await saveScheduledAutomation(testApp(), testApp().sql.db(), task);
-    // An item that a Conversation owns is not an Automation alert.
+    // An item that a Thread owns is not an Automation alert.
     await addItem(testApp(), ROOT, [creator], "Approve the digest rollout");
 
     const [blocked] = await asCreator.alerts(task.id);

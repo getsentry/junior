@@ -6,7 +6,7 @@ import { seedDashboardScale } from "../../fixtures/dashboard-scale";
 import { createJuniorApi } from "@/api";
 import type { JuniorApiEnv } from "@/api/route";
 import {
-  CONVERSATION_VERSION_HEADER,
+  THREAD_VERSION_HEADER,
   type Versions,
   VERSIONS_THREAD_LIMIT,
   versionsSchema,
@@ -49,22 +49,22 @@ async function authenticatedApi() {
 }
 
 /** Record a child agent Turn: an Event and its running execution. */
-async function childAgentTurn(conversationId: string, atMs: number) {
-  await testApp().stores.events.append(conversationId, [
+async function childAgentTurn(threadId: string, atMs: number) {
+  await testApp().stores.events.append(threadId, [
     {
       data: {
         type: "tool_execution_started",
-        toolCallId: `${conversationId}:tool-${atMs}`,
+        toolCallId: `${threadId}:tool-${atMs}`,
         toolName: "search",
       },
       createdAtMs: atMs,
     },
   ]);
   await testApp().stores.conversations.recordExecution({
-    conversationId,
+    conversationId: threadId,
     createdAtMs: atMs,
     execution: {
-      runId: `${conversationId}:run`,
+      runId: `${threadId}:run`,
       status: "running",
       updatedAtMs: atMs,
     },
@@ -77,12 +77,12 @@ async function childAgentTurn(conversationId: string, atMs: number) {
 
 async function readVersions(
   app: Awaited<ReturnType<typeof authenticatedApi>>["app"],
-  conversationIds: string[],
+  threadIds: string[],
 ) {
   return versionsSchema.parse(
     await (
       await app.request(
-        `http://localhost/api/versions?${new URLSearchParams({ threadIds: conversationIds.join(",") })}`,
+        `http://localhost/api/versions?${new URLSearchParams({ threadIds: threadIds.join(",") })}`,
       )
     ).json(),
   );
@@ -116,7 +116,7 @@ describe("versions API", () => {
     const { app, viewer } = await authenticatedApi();
     await recordRoot(testApp(), OWN, "private", SLACK_ACTOR);
     await recordRoot(testApp(), OTHER, "private");
-    // The one Conversation's token reads as `conversation`, so each step
+    // The one Thread's token reads as `conversation`, so each step
     // names the tokens that moved.
     const read = async (conversationId = OWN) => {
       const { threadDetails: conversationDetails, ...tokens } =
@@ -125,7 +125,7 @@ describe("versions API", () => {
     };
     const detailVersion = async () =>
       (await app.request(`http://localhost/api/threads/${OWN}`)).headers.get(
-        CONVERSATION_VERSION_HEADER,
+        THREAD_VERSION_HEADER,
       );
 
     const detail = await detailVersion();
@@ -136,12 +136,12 @@ describe("versions API", () => {
     });
     expect(await read()).toEqual(first);
     expect(detail).toBe(first.conversation);
-    // A Conversation that does not exist has no token.
+    // A Thread that does not exist has no token.
     expect(
       (await read("slack:CVERSIONS:missing")).conversation,
     ).toBeUndefined();
 
-    // Another person's Conversation is outside the viewer's feed.
+    // Another person's Thread is outside the viewer's feed.
     await appendVisibleHistory(testApp(), OTHER);
     expect(await read()).toEqual(first);
 
@@ -168,7 +168,7 @@ describe("versions API", () => {
     expect(feedMoved(withChild, withChildTurn)).toEqual(["threads"]);
     expect(await detailVersion()).toBe(withChildTurn.conversation);
 
-    // Input that waits in the mailbox of an idle Conversation is part of its
+    // Input that waits in the mailbox of an idle Thread is part of its
     // detail, so it moves the tree token.
     await appendInboundMessage(testApp(), {
       state: testApp().state,
@@ -435,7 +435,7 @@ describe("versions API", () => {
     const taskRunning = await taskTurn("running", nowMs + 300_000);
     expect(feedMoved(threadEnded, taskRunning)).toEqual(["threads"]);
     // A take changes whom a running Task's item up for grabs waits on. The
-    // Conversation is private, so the item has no assignees: it cannot name
+    // Thread is private, so the item has no assignees: it cannot name
     // Everyone yet.
     const everyone = await insertInboxItem(testApp(), testApp().sql.db(), {
       owner: { id: `${OWN}:child`, kind: "conversation" },
@@ -529,12 +529,12 @@ describe("versions API", () => {
       .set({ lastActivityAt: new Date(nowMs - 60 * 60_000) })
       .where(eq(juniorThreads.conversationId, OWN));
     for (let index = 0; index < 50; index += 1) {
-      const conversationId = `slack:CVERSIONS:newer-${index}`;
-      await recordRoot(testApp(), conversationId, "private", SLACK_ACTOR);
+      const threadId = `slack:CVERSIONS:newer-${index}`;
+      await recordRoot(testApp(), threadId, "private", SLACK_ACTOR);
       await db
         .update(juniorThreads)
         .set({ lastActivityAt: new Date(nowMs - index * 60_000) })
-        .where(eq(juniorThreads.conversationId, conversationId));
+        .where(eq(juniorThreads.conversationId, threadId));
     }
     const taskId = `${OWN}:child`;
     await createChild(testApp(), {
@@ -563,26 +563,26 @@ describe("versions API", () => {
         (_, index) => `slack:CVERSIONS:absent-${index}`,
       ),
     ];
-    const detailVersion = async (conversationId: string) =>
+    const detailVersion = async (threadId: string) =>
       (
         await app.request(
-          `http://localhost/api/threads/${encodeURIComponent(conversationId)}`,
+          `http://localhost/api/threads/${encodeURIComponent(threadId)}`,
         )
-      ).headers.get(CONVERSATION_VERSION_HEADER);
+      ).headers.get(THREAD_VERSION_HEADER);
 
     await seedDashboardScale(testApp());
     const first = await expectSqlBudget(() => readVersions(app, onScreen), {
       statements: 1,
       serialRounds: 1,
     });
-    // Each token is the one that the detail report sends. A Conversation
+    // Each token is the one that the detail report sends. A Thread
     // that does not exist has no entry.
     expect(first.threadDetails).toEqual({
       [OTHER]: await detailVersion(OTHER),
       [OWN]: await detailVersion(OWN),
     });
 
-    // A change to one Conversation moves only its token.
+    // A change to one Thread moves only its token.
     await appendVisibleHistory(testApp(), OTHER);
     const next = await readVersions(app, onScreen);
     expect(next.threadDetails[OWN]).toBe(first.threadDetails[OWN]);

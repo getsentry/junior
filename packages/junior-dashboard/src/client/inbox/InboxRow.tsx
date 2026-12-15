@@ -106,10 +106,10 @@ const NO_NOTICES: readonly InboxItemPayload[] = [];
 
 /**
  * Where the row opens. A row for one item, as in a stack, opens the item's
- * owner: the Conversation that added it, also a child's, at the ask's
+ * owner: the Thread that added it, also a child's, at the ask's
  * record, or its Automation. So does the row of an owner that is not a
- * Conversation. A row for a Conversation opens it, at its newest ask when
- * that Conversation added it.
+ * Thread. A row for a Thread opens it, at its newest ask when
+ * that Thread added it.
  */
 function rowOpenTarget(props: InboxRowProps): RowOpenTarget {
   const newest = props.bundle?.newest;
@@ -139,8 +139,8 @@ type InboxRowProps = {
   itemActions?: boolean;
   conversation?: Thread;
   /**
-   * The row's root Conversation. Undefined for the stack of an owner that
-   * is not a Conversation, which always has a `bundle`.
+   * The row's root Thread. Undefined for the stack of an owner that
+   * is not a Thread, which always has a `bundle`.
    */
   threadId: string | undefined;
   expanded: boolean;
@@ -166,7 +166,7 @@ type InboxRowProps = {
   onToggle(): void;
   /** Set on a snoozed row: it wakes instead of snoozing. */
   onWake?(): void;
-  /** Runs when the row opens what it names, such as its Conversation. */
+  /** Runs when the row opens what it names, such as its Thread. */
   onOpen?(): void;
   rowKey: string;
   selected: boolean;
@@ -186,12 +186,12 @@ type InboxRowProps = {
 };
 
 /**
- * One Inbox row: a Conversation, with what it asks of the viewer. A click
- * or Enter on the row opens the Conversation. Its ask pills expand it in
+ * One Inbox row: a Thread, with what it asks of the viewer. A click
+ * or Enter on the row opens the Thread. Its ask pills expand it in
  * place, where each ask has its answer controls, then Open, Done, pin, and
- * snooze. A row for one item names the item, not the Conversation, so a
- * click on it expands it instead. A row of a loaded Conversation also has
- * the Conversation's context menu, Open, pin and archive on hover, and its
+ * snooze. A row for one item names the item, not the Thread, so a
+ * click on it expands it instead. A row of a loaded Thread also has
+ * the Thread's context menu, Open, pin and archive on hover, and its
  * Threads.
  */
 export function InboxRow(rowProps: InboxRowProps) {
@@ -430,12 +430,12 @@ function InboxRowBody(
     sheetOpen: boolean | undefined;
     /** Whether the row lists its Threads under the head. */
     threadsShown?: boolean;
-    /** The Conversation menu that an open row's title opens. */
+    /** The Thread menu that an open row's title opens. */
     titleMenu?: TitleMenu;
   },
 ) {
   const { bundle, conversation } = props;
-  // A row that names its Conversation opens it. A row for one item names
+  // A row that names its Thread opens it. A row for one item names
   // the item, and expands to show its answer controls.
   const opens = !props.itemTitle;
   const { path } = rowOpenTarget(props);
@@ -497,7 +497,7 @@ function InboxRowBody(
   );
   const images = imageWork.length > 0 || media.some(isImageMedia);
   const regionId = rowRegionId(props.rowKey);
-  // An open Conversation row's cards each say why their item woke.
+  // An open Thread row's cards each say why their item woke.
   const wake = props.expanded && !props.itemTitle ? undefined : props.wake;
   // A muted line under the title: why the item woke, or in Snoozed, what
   // ends its snooze.
@@ -890,7 +890,7 @@ function rowActions(
         : undefined)}
       onSnoozeMenu={props.onSnoozeMenu}
       onWake={props.onWake}
-      // A viewer who cannot see the Conversation gets no link to it.
+      // A viewer who cannot see the Thread gets no link to it.
       open={
         owner && !(props.bundle && itemThreadHidden(props.bundle.newest))
           ? rowOpenTarget(props)

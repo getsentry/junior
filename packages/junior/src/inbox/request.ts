@@ -3,8 +3,8 @@ import { savedUserInputRequestSchema } from "@/inbox/user-input-request";
 
 /**
  * One related link that an agent adds to an Inbox item: a link or a
- * Conversation, with a short label and an optional one-line note. A link
- * points outside Junior; a Conversation reference points to work in Junior.
+ * Thread, with a short label and an optional one-line note. A link
+ * points outside Junior; a Thread reference points to work in Junior.
  * The question stores the list, and its card shows it beside the answer
  * choices.
  */
@@ -70,23 +70,23 @@ const ASK_SUBJECT_PREFIX = "askUserQuestion:";
 
 /**
  * Return the question id of an `askUserQuestion` call. Model providers do
- * not promise unique call ids, so the id also names the Conversation that
- * asked. A retry of the call in that Conversation finds the same question.
+ * not promise unique call ids, so the id also names the Thread that
+ * asked. A retry of the call in that Thread finds the same question.
  */
-export function askQuestionId(conversationId: string, toolCallId: string) {
-  return `${ASK_SUBJECT_PREFIX}${conversationId}:${toolCallId}`;
+export function askQuestionId(threadId: string, toolCallId: string) {
+  return `${ASK_SUBJECT_PREFIX}${threadId}:${toolCallId}`;
 }
 
 /**
- * Return the `askUserQuestion` call id of a question that the Conversation
+ * Return the `askUserQuestion` call id of a question that the Thread
  * asked, or undefined. An older `ask:` question came from another tool, or
  * from a migration, so its id names no `askUserQuestion` call.
  */
 export function askToolCallId(
   questionId: string,
-  conversationId: string,
+  threadId: string,
 ): string | undefined {
-  const prefix = askQuestionId(conversationId, "");
+  const prefix = askQuestionId(threadId, "");
   return questionId.startsWith(prefix) && questionId.length > prefix.length
     ? questionId.slice(prefix.length)
     : undefined;

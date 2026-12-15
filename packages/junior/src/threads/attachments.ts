@@ -213,12 +213,12 @@ export async function threadAttachmentResponse(
 
 async function requireAttachmentAccess(
   db: JuniorDatabase,
-  conversationId: string,
+  threadId: string,
   viewer: User | undefined,
 ): Promise<ThreadAccess> {
-  const access = (
-    await readThreadAccessFromSql(db, [conversationId], viewer)
-  ).get(conversationId);
+  const access = (await readThreadAccessFromSql(db, [threadId], viewer)).get(
+    threadId,
+  );
   if (!access?.canViewPrivateContent) notFound();
   return access;
 }

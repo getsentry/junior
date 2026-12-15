@@ -4,7 +4,7 @@ import { openThreadInApp } from "./harness";
 import { desktop } from "./screenshot";
 import { expect, test } from "./test";
 
-// The mock Conversation's last reply holds this dev preview card.
+// The mock Thread's last reply holds this dev preview card.
 const THREAD_ID = "internal:object-cards-qa";
 const PREVIEW_TITLE = "Ingest latency";
 const PREVIEW_ORIGIN = "https://dev--ingest-latency-a1b2.junior-artifacts.dev";

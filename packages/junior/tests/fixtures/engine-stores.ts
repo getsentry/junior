@@ -1,4 +1,4 @@
-// The engine fixture's reads and writes of stored Conversation state.
+// The engine fixture's reads and writes of stored Thread state.
 import { asc, eq } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
 import type { CompactionReplacement } from "@/chat/services/compaction-event";
@@ -10,8 +10,8 @@ import { readUnindexedEventTypes } from "./event-search";
 /** The stored-state helpers of an engine fixture's deployed app. */
 export function engineStores(app: AppContext) {
   return {
-    /** A Conversation's core Turn inputs, oldest first. */
-    turnInputs: async (conversationId: string) =>
+    /** A Thread's core Turn inputs, oldest first. */
+    turnInputs: async (threadId: string) =>
       await app.sql
         .db()
         .select({
@@ -21,13 +21,13 @@ export function engineStores(app: AppContext) {
           turnId: juniorTurnInbox.turnId,
         })
         .from(juniorTurnInbox)
-        .where(eq(juniorTurnInbox.conversationId, conversationId))
+        .where(eq(juniorTurnInbox.conversationId, threadId))
         .orderBy(asc(juniorTurnInbox.createdAt)),
-    /** A Conversation's stored title and summary. */
-    conversationMetadata: async (conversationId: string) =>
-      await readThreadMetadata(app.sql.db(), conversationId),
-    /** The stored events of a Conversation, oldest first. */
-    events: async (conversationId: string): Promise<ThreadEvent[]> =>
+    /** A Thread's stored title and summary. */
+    conversationMetadata: async (threadId: string) =>
+      await readThreadMetadata(app.sql.db(), threadId),
+    /** The stored events of a Thread, oldest first. */
+    events: async (threadId: string): Promise<ThreadEvent[]> =>
       await app.sql
         .db()
         .select({
@@ -35,15 +35,13 @@ export function engineStores(app: AppContext) {
           payload: juniorThreadEvents.payload,
         })
         .from(juniorThreadEvents)
-        .where(eq(juniorThreadEvents.conversationId, conversationId))
+        .where(eq(juniorThreadEvents.conversationId, threadId))
         .orderBy(asc(juniorThreadEvents.seq)),
-    /** Types of a Conversation's searchable events that have no lexemes. */
-    unindexedEvents: (conversationId: string) =>
-      readUnindexedEventTypes(app.sql.db(), conversationId),
-    /** Replaces an idle Conversation's History, as idle compaction does. */
-    replaceHistory: (
-      conversationId: string,
-      replacement: CompactionReplacement,
-    ) => app.stores.events.replaceHistory(conversationId, replacement),
+    /** Types of a Thread's searchable events that have no lexemes. */
+    unindexedEvents: (threadId: string) =>
+      readUnindexedEventTypes(app.sql.db(), threadId),
+    /** Replaces an idle Thread's History, as idle compaction does. */
+    replaceHistory: (threadId: string, replacement: CompactionReplacement) =>
+      app.stores.events.replaceHistory(threadId, replacement),
   };
 }

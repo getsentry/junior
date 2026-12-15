@@ -108,12 +108,12 @@ export async function findReplyFailure(
 }
 
 /**
- * The seqs of the Conversation's replies that a Destination refused, which
+ * The seqs of the Thread's replies that a Destination refused, which
  * later prompts leave out, as main never records a reply it did not post.
  */
 export async function findRefusedReplySeqs(
   { executor }: Pick<HostEngineContext, "executor">,
-  conversationId: string,
+  threadId: string,
 ): Promise<Set<number>> {
   const rows = await executor
     .db()
@@ -122,7 +122,7 @@ export async function findRefusedReplySeqs(
       payload: juniorThreadEvents.payload,
     })
     .from(juniorThreadEvents)
-    .where(and(...replyFailedConditions(conversationId)));
+    .where(and(...replyFailedConditions(threadId)));
   return new Set(
     rows.flatMap((row) => {
       const failure = readReplyFailure(row);
@@ -131,9 +131,9 @@ export async function findRefusedReplySeqs(
   );
 }
 
-function replyFailedConditions(conversationId: string) {
+function replyFailedConditions(threadId: string) {
   return [
-    eq(juniorThreadEvents.conversationId, conversationId),
+    eq(juniorThreadEvents.conversationId, threadId),
     eq(juniorThreadEvents.type, "structured_event"),
     eq(
       sql`${juniorThreadEvents.payload}->>'namespace'`,

@@ -51,7 +51,7 @@ test.describe("new UI", () => {
       target: inFlight,
       view: "desktop",
     });
-    // A right-click on an In flight row opens its Conversation menu.
+    // A right-click on an In flight row opens its Thread menu.
     const menu = page.getByRole("menu");
     await pinned.click({ button: "right" });
     await expect(menu.getByRole("menuitem", { name: "Unpin" })).toBeVisible();
@@ -73,7 +73,7 @@ test.describe("new UI", () => {
     await expect(menu).toHaveCount(0);
 
     // The Inbox lists what needs the viewer. A pinned or running
-    // Conversation shows only in In flight.
+    // Thread shows only in In flight.
     await page
       .getByRole("navigation", { name: "Primary" })
       .getByRole("link", { name: /^Inbox/ })
@@ -237,7 +237,7 @@ test.describe("new UI", () => {
       ),
     });
 
-    // The list stays expanded when a row opens its Conversation.
+    // The list stays expanded when a row opens its Thread.
     await inFlight
       .getByRole("link", { name: /Older idle conversation/ })
       .click();

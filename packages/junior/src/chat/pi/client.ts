@@ -163,7 +163,7 @@ export async function completeText(params: {
   messages: Message[];
   /** Tool definitions to send. They are part of the cached prompt prefix. */
   tools?: Tool[];
-  /** `metadata` drops content even in a public Conversation. */
+  /** `metadata` drops content even in a public Thread. */
   messageAttributeMode?: "metadata";
   cacheRetention?: CacheRetention;
   thinkingLevel?: ThinkingLevel;
@@ -171,7 +171,7 @@ export async function completeText(params: {
   signal?: AbortSignal | undefined;
   metadata?: Record<string, unknown>;
   promptName?: string;
-  /** AI Gateway session ID. Pass the Conversation ID to share its session. */
+  /** AI Gateway session ID. Pass the Thread ID to share its session. */
   sessionId?: string;
   /** The model stream of the app that makes the call. */
   stream: (
@@ -190,7 +190,7 @@ export async function completeText(params: {
             attributes: {
               "gen_ai.prompt.name": params.promptName,
               // A named side call, such as a Guardian review, is not the
-              // Conversation's agent. Without its own name, Sentry gives it
+              // Thread's agent. Without its own name, Sentry gives it
               // the name of the agent span above it.
               "gen_ai.agent.name": params.promptName,
               "gen_ai.provider.auth_mode": credential.mode,
@@ -245,12 +245,12 @@ function logContextFromMetadata(
   modelId: string,
   metadata: Record<string, unknown> | undefined,
 ): LogContext {
-  const conversationId =
+  const threadId =
     typeof metadata?.["conversationId"] === "string" &&
     metadata["conversationId"]
       ? metadata["conversationId"]
       : undefined;
-  const messageConversationId =
+  const messageThreadId =
     typeof metadata?.["threadId"] === "string"
       ? metadata["threadId"]
       : undefined;
@@ -263,8 +263,10 @@ function logContextFromMetadata(
 
   return {
     modelId,
-    ...(conversationId ? { conversationId } : undefined),
-    ...(messageConversationId ? { messageConversationId } : undefined),
+    ...(threadId ? { conversationId: threadId } : undefined),
+    ...(messageThreadId
+      ? { messageConversationId: messageThreadId }
+      : undefined),
     ...(destinationName ? { destinationName } : undefined),
     ...(runId ? { runId } : undefined),
   };

@@ -156,7 +156,7 @@ function otherYear(
 /**
  * Format a transcript message time for its author row. Messages from today
  * show the time; older ones add the date, and the year when it differs, so
- * the rows of an old Conversation do not all read "3 months ago".
+ * the rows of an old Thread do not all read "3 months ago".
  */
 export function formatTranscriptMessageTime(
   value: number | undefined,

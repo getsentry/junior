@@ -21,7 +21,7 @@ import { $createComposerReferenceNode } from "./ComposerReferenceNode";
 
 /** What the composer knows about the people and references in its text. */
 export type ComposerLookup = {
-  /** The origin of the dashboard, whose Conversation links are references. */
+  /** The origin of the dashboard, whose Thread links are references. */
   origin: string;
   /** A person that the composer knows by Slack id. */
   person(slackUserId: string): ComposerMentionPerson | undefined;

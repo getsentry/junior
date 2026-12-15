@@ -50,7 +50,7 @@ type McpHttpHandlerOptions = {
   attachmentStorage: AttachmentStorage;
   /** Configured public origin. Unset allows only loopback request origins. */
   baseURL?: string | undefined;
-  /** Conversation work queue. Stopping a Turn clears its queued work. */
+  /** Thread work queue. Stopping a Turn clears its queued work. */
   queue: ThreadWorkQueue;
   state: McpState;
 };

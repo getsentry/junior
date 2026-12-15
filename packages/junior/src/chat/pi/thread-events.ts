@@ -1,7 +1,7 @@
 /**
  * Pi adapter for Junior conversation events.
  *
- * Conversation storage owns the ordered event log. This module turns its
+ * Thread storage owns the ordered event log. This module turns its
  * stored messages into the active Pi context.
  */
 import {

@@ -40,14 +40,14 @@ const ASKED_NEXT_STEP = `The questions were sent. There is no answer yet. The an
 
 /**
  * Pick who is asked: the Actor's User, else the Automation's creator, else
- * the Conversation's active Participants. A Slack
+ * the Thread's active Participants. A Slack
  * Actor without a Junior User gets no assignees, so the agent can still ask
  * and any person in the thread can answer on the card.
  */
 async function defaultAssignees(
   app: Pick<AppContext, "sql">,
   scope: InboxItemAgentScope,
-  conversationId: string,
+  threadId: string,
 ): Promise<string[]> {
   const userId =
     scope.user?.id ??
@@ -56,10 +56,7 @@ async function defaultAssignees(
       : undefined);
   if (userId) return [userId];
   if (scope.actorIsPerson) return [];
-  const participants = await activeParticipantUserIds(
-    app.sql.db(),
-    conversationId,
-  );
+  const participants = await activeParticipantUserIds(app.sql.db(), threadId);
   return participants.filter((id) => id !== scope.appUserId);
 }
 
@@ -99,14 +96,14 @@ export function createAskUserQuestionTool(
           ? askQuestionId(context.conversationId, options.toolCallId)
           : `question:${randomUUID()}`,
       );
-      // The item is as private as the Conversation that asks it.
+      // The item is as private as the Thread that asks it.
       const visibility: InboxItemVisibility = scope.inPrivateConversation
         ? "private"
         : "public";
-      const conversationIds = [context.conversationId];
+      const threadIds = [context.conversationId];
       await requireInboxItemLinks(context.app, {
-        allowedIds: new Set(conversationIds),
-        conversationIds,
+        allowedIds: new Set(threadIds),
+        conversationIds: threadIds,
         scope,
         tenant: scope.tenant,
         visibility,
@@ -131,7 +128,7 @@ export function createAskUserQuestionTool(
           assignedToEveryone: false,
           assigneeUserIds: assignees,
           body: content.body,
-          conversationIds,
+          conversationIds: threadIds,
           kind: "action",
           subject,
           title: content.title,
@@ -161,7 +158,7 @@ export function createAskUserQuestionTool(
 }
 
 /**
- * Report that the Conversation that asked waits on a person. The Event key
+ * Report that the Thread that asked waits on a person. The Event key
  * is the item, so it reports each item once.
  */
 async function publishWaiting(
@@ -170,12 +167,12 @@ async function publishWaiting(
     "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
   >,
   services: InboxItemToolServices,
-  conversationId: string,
+  threadId: string,
   item: Pick<InboxItem, "body" | "id">,
 ): Promise<void> {
   await publishAgentUpdate(
     app,
-    conversationId,
+    threadId,
     { type: "waiting", inboxItemId: item.id },
     {
       queue: services.queue(),

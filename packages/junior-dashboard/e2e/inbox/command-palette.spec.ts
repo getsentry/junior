@@ -57,7 +57,7 @@ test.describe("new UI", () => {
   };
 
   /**
-   * Make the viewer a participant, so the Conversation has a reply box. With
+   * Make the viewer a participant, so the Thread has a reply box. With
    * `inboxItemId`, Junior added that Inbox item last.
    */
   async function routeAsParticipant(
@@ -111,7 +111,7 @@ test.describe("new UI", () => {
     const palette = page.getByRole("dialog", { name: "Go to thread" });
     const input = palette.getByRole("combobox");
     await expect(input).toBeFocused();
-    // The Conversations tab shows, so its recent rows lead under its name.
+    // The Threads tab shows, so its recent rows lead under its name.
     await expect(palette.getByRole("group").first()).toHaveAccessibleName(
       "Threads",
     );
@@ -293,7 +293,7 @@ test.describe("new UI", () => {
     const palette = page.getByRole("dialog", { name: "Go to thread" });
     for (const [path, group] of [
       ["/automations", "Automations"],
-      // The Inbox tab ranks its Conversations first.
+      // The Inbox tab ranks its Threads first.
       ["/", "Threads"],
     ] as const) {
       await page.goto(`${dashboard.baseURL}${path}`);
@@ -553,7 +553,7 @@ test.describe("new UI", () => {
       /Review the initech license entry/,
       /Read the review feedback/,
     ]);
-    // Conversations lead the list, so show the server-matched groups.
+    // Threads lead the list, so show the server-matched groups.
     // A resize resets the scroll, so each size gets its own shot.
     const shot = async (view: typeof desktop | typeof mobile) => {
       await page.setViewportSize({ height: view.height, width: view.width });
@@ -676,7 +676,7 @@ test.describe("new UI", () => {
 
     await page.keyboard.press("ControlOrMeta+k");
     const palette = page.getByRole("dialog", { name: "Go to thread" });
-    // "Deployment investigation failed" is a Conversation match too.
+    // "Deployment investigation failed" is a Thread match too.
     await palette.getByRole("combobox").fill("deploy");
     const first = palette.getByRole("group").first();
     await expect(first).toHaveAccessibleName("Checklists");

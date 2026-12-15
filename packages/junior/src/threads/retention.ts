@@ -68,7 +68,7 @@ export async function runRetentionPurge(
   });
   let purged = 0;
   let failed = 0;
-  let conversations = 0;
+  let threads = 0;
   /* oxlint-disable no-await-in-loop -- Purge one tree at a time to bound database load. */
   for (const root of roots) {
     await withLogContext({ conversationId: root.conversationId }, async () => {
@@ -83,7 +83,7 @@ export async function runRetentionPurge(
         });
         if (result.purged) {
           purged += 1;
-          conversations += result.conversations;
+          threads += result.conversations;
         }
       } catch (error) {
         failed += 1;
@@ -117,14 +117,14 @@ export async function runRetentionPurge(
     "app.retention.scanned": roots.length,
     "app.retention.purged": purged,
     "app.retention.failed": failed,
-    "app.retention.conversations": conversations,
+    "app.retention.conversations": threads,
     "app.retention.duration_ms": Date.now() - startedAtMs,
   });
   return {
     scanned: roots.length,
     purged,
     failed,
-    conversations,
+    conversations: threads,
     attachments: attachmentResult.deleted,
   };
 }
@@ -140,11 +140,11 @@ export async function purgeThread(
     AppContext,
     "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
   >,
-  conversationId: string,
+  threadId: string,
   opts: { nowMs?: number } = {},
 ): Promise<void> {
   await purgeThreadTree(app, {
-    rootConversationId: conversationId,
+    rootConversationId: threadId,
     scrubMetadataFromRootVisibility: true,
     nowMs: opts.nowMs ?? Date.now(),
   });

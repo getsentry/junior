@@ -61,12 +61,12 @@ export async function settledTurnReplies(
 }
 
 /**
- * Throws `TurnRepliesPendingError` while a reply of the Conversation waits to
+ * Throws `TurnRepliesPendingError` while a reply of the Thread waits to
  * send, so a consumer wrapped in `retryWhileRepliesPending` checks back.
  */
 export async function assertRepliesSettled(
   { executor }: Pick<EngineContext, "executor">,
-  conversationId: string,
+  threadId: string,
 ): Promise<void> {
   const [row] = await executor
     .db()
@@ -74,7 +74,7 @@ export async function assertRepliesSettled(
     .from(juniorTurnOutbox)
     .where(
       and(
-        eq(juniorTurnOutbox.conversationId, conversationId),
+        eq(juniorTurnOutbox.conversationId, threadId),
         eq(juniorTurnOutbox.state, "pending"),
       ),
     )

@@ -12,7 +12,7 @@ export const VERCEL_SUBJECT_KINDS = {
 
 /** The registered kinds and labels, for the plugin registration. */
 export const vercelInboxSubjectKinds: PluginInboxSubjectKind[] = [
-  // An item about a deployment belongs to the Conversation that created it.
+  // An item about a deployment belongs to the Thread that created it.
   {
     kind: VERCEL_SUBJECT_KINDS.deployment,
     label: "Deployment",

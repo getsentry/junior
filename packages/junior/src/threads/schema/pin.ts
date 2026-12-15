@@ -1,6 +1,6 @@
 import * as z from "zod";
 
-/** Pin or unpin one Conversation for the signed-in viewer. */
+/** Pin or unpin one Thread for the signed-in viewer. */
 export const pinThreadBodySchema = z
   .object({
     pinned: z
@@ -35,12 +35,12 @@ export const reorderPinnedThreadsBodySchema = z
       .min(1)
       .max(500)
       .refine((ids) => new Set(ids).size === ids.length, {
-        message: "Each Conversation can appear once.",
+        message: "Each Thread can appear once.",
       }),
   })
   .strict();
 
-/** The pinned Conversations that got a new place, in order. */
+/** The pinned Threads that got a new place, in order. */
 export const reorderPinnedThreadsResponseSchema = z
   .object({
     threadIds: z.array(z.string()),

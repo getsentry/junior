@@ -81,7 +81,7 @@ function recordQueueRequests() {
   return { topics, acks: () => acks };
 }
 
-/** Sends one wake of the Conversation, as the engine's ingress does. */
+/** Sends one wake of the Thread, as the engine's ingress does. */
 async function sendWake(engine: Engine, app: AppContext): Promise<void> {
   if (engine === "main") {
     await createVercelThreadWorkQueue(app).send({

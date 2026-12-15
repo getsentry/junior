@@ -9,9 +9,9 @@ export function isLegacyResultEventType(eventType: string): boolean {
 }
 
 /**
- * Event type of an agent update: what a Conversation reports when a Turn
+ * Event type of an agent update: what a Thread reports when a Turn
  * ends, it waits on a person, or it stops. A parent gets it from its child
- * agents, and a Watch on the Conversation gets the same Event.
+ * agents, and a Watch on the Thread gets the same Event.
  */
 export const AGENT_UPDATE_EVENT_TYPE = "agent.update";
 

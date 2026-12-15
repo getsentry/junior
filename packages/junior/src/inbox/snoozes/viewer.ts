@@ -38,7 +38,7 @@ import {
 import { scheduleInboxSnoozeTimer } from "./triggers";
 
 /**
- * The Inbox row of a snooze: a root Conversation, one item in it, or one
+ * The Inbox row of a snooze: a root Thread, one item in it, or one
  * item on its own.
  */
 export interface InboxSnoozeSubject {
@@ -54,7 +54,7 @@ export class InboxRowNotFoundError extends Error {}
 
 async function rootThreadId(
   app: ObjectLinkApp,
-  conversationId: string,
+  threadId: string,
 ): Promise<string | undefined> {
   const [row] = await app.sql
     .db()
@@ -63,17 +63,17 @@ async function rootThreadId(
       rootConversationId: juniorThreads.rootConversationId,
     })
     .from(juniorThreads)
-    .where(eq(juniorThreads.conversationId, conversationId))
+    .where(eq(juniorThreads.conversationId, threadId))
     .limit(1);
   return row ? (row.rootConversationId ?? row.conversationId) : undefined;
 }
 
-/** The root Conversations of these Conversations, in one read. */
+/** The root Threads of these Threads, in one read. */
 async function rootThreadIds(
   app: ObjectLinkApp,
-  conversationIds: string[],
+  threadIds: string[],
 ): Promise<string[]> {
-  if (conversationIds.length === 0) return [];
+  if (threadIds.length === 0) return [];
   const rows = await app.sql
     .db()
     .select({
@@ -81,7 +81,7 @@ async function rootThreadIds(
       rootConversationId: juniorThreads.rootConversationId,
     })
     .from(juniorThreads)
-    .where(inArray(juniorThreads.conversationId, conversationIds));
+    .where(inArray(juniorThreads.conversationId, threadIds));
   return rows.map((row) => row.rootConversationId ?? row.conversationId);
 }
 
@@ -99,8 +99,8 @@ interface RowItem {
 
 /**
  * Return the open Inbox items of the row that the viewer can see: the one
- * item, in the root Conversation's row when a root is given, or every item
- * in the root Conversation's row. A missing row and a hidden row look the
+ * item, in the root Thread's row when a root is given, or every item
+ * in the root Thread's row. A missing row and a hidden row look the
  * same.
  */
 async function visibleRowItems(
@@ -372,7 +372,7 @@ export async function unsnoozeViewerRow(
   user: User,
   subject: InboxSnoozeSubject,
 ): Promise<void> {
-  // One item wakes by its id alone. A root Conversation's row wakes as a
+  // One item wakes by its id alone. A root Thread's row wakes as a
   // whole.
   const { conversationId, inboxItemId } = subject;
   if (inboxItemId) {
@@ -389,7 +389,7 @@ export async function unsnoozeViewerRow(
 
 /**
  * Count the open items that the viewer snoozed. Snoozed shows a card for
- * each, as a root Conversation's stack does.
+ * each, as a root Thread's stack does.
  */
 export async function countViewerSnoozes(
   app: ObjectLinkApp,

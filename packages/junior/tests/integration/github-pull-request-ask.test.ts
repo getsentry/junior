@@ -21,6 +21,7 @@ import {
 import { seedLinkedPerson } from "../fixtures/slack-user";
 import { slackApiOutbox } from "../fixtures/slack-api-outbox";
 import { signedInViewer } from "../fixtures/user";
+import { blocksOf } from "../fixtures/slack/inbox-item-cards";
 import { mswServer } from "../msw/server";
 import {
   API,
@@ -70,7 +71,7 @@ describe("the ask of a Junior pull request", () => {
       slackUserId: person.userId,
     });
     const { fixture } = await prepareSlackParentThread(appContext);
-    // The footer that links the pull request to its Conversation needs a
+    // The footer that links the pull request to its Thread needs a
     // dashboard link.
     const configured = patchConfig(appContext, { dashboard: DASHBOARD });
     try {
@@ -328,13 +329,17 @@ describe("the ask of a Junior pull request", () => {
       await tasks.deliver({ name: "syncPullRequestAction" });
 
       // The item stores no link, and its Slack card title still links to
-      // the pull request, from the code change records.
+      // the pull request, from the code change records. The ask says the
+      // rest, so the card's text is that one line.
+      const card = [
+        ...slackApiOutbox.calls("chat.postMessage"),
+        ...slackApiOutbox.calls("chat.update"),
+      ].at(-1);
       expect(
-        JSON.stringify([
-          ...slackApiOutbox.calls("chat.postMessage"),
-          ...slackApiOutbox.calls("chat.update"),
-        ]),
-      ).toContain(`](${PULL_URL})**`);
+        blocksOf(card).find((block) => block.type === "markdown")?.text,
+      ).toBe(
+        `**[Ready to merge · getsentry/junior#1592 fix: Check](${PULL_URL})**`,
+      );
       // The subject names one item, so the merge ask is the same item.
       expect(
         await appDb(configured)
@@ -384,7 +389,7 @@ describe("the ask of a Junior pull request", () => {
           title: "Ready to merge · getsentry/junior#1592 fix: Check",
         },
       ]);
-      // The Conversation that waits on the viewer names the item the same
+      // The Thread that waits on the viewer names the item the same
       // way.
       expect(
         await (

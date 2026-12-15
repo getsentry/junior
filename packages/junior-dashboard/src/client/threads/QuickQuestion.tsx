@@ -318,13 +318,13 @@ function useAskQuickQuestion() {
 }
 
 /**
- * Own one Quick question thread for a Conversation page. The page keeps it,
+ * Own one Quick question thread for a Thread page. The page keeps it,
  * so an answer that arrives while another panel shows is not lost. Closing
  * leaves the hidden fork unlisted, so the question is gone for the reader.
  */
 export function useQuickQuestionThread(threadId: string) {
   const [saved, setThread] = useState<QuickQuestionThread>();
-  // The page stays mounted across Conversations. A thread belongs to one.
+  // The page stays mounted across Threads. A thread belongs to one.
   const thread = saved?.threadId === threadId ? saved : undefined;
   const ask = useAskQuickQuestion();
   const { mutateAsync, reset } = ask;
@@ -347,7 +347,7 @@ export function useQuickQuestionThread(threadId: string) {
     setHighlight(undefined);
     setThread(undefined);
   }, [reset]);
-  // Leaving the Conversation discards its thread.
+  // Leaving the Thread discards its thread.
   useEffect(
     () => () => {
       setHighlight(undefined);
@@ -589,7 +589,7 @@ export function QuickQuestionPanel(props: {
         <div className="grid gap-1.5 px-3 pt-2 pb-2" ref={footerRef}>
           <ThreadComposer
             compact
-            // Mentions find people of this Conversation's workspace.
+            // Mentions find people of this Thread's workspace.
             conversation={quickQuestionConversation}
             disabled={busy}
             draftId={`quick-question:${props.threadId}`}

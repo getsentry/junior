@@ -4,7 +4,7 @@
 // Only the edges outside Junior are fakes: the AI emulator answers the model
 // requests, MSW captures the Slack API calls, and an in-process queue holds
 // each message until the test delivers it. Postgres is real. Each harness has
-// its own Conversation, Actor and queue, so the ids keep tests apart in the
+// its own Thread, Actor and queue, so the ids keep tests apart in the
 // shared database.
 import { engineQueue } from "@/core/engine-context";
 import { randomInt, randomUUID } from "node:crypto";
@@ -127,7 +127,7 @@ export function turnContext(...sections: string[]) {
 
 /**
  * Matches the stored system message of main's capability sections, with the
- * discovered skills, which the first step of a Conversation adds before its
+ * discovered skills, which the first step of a Thread adds before its
  * Turn context.
  */
 export function capabilitySections() {
@@ -180,10 +180,10 @@ type HarnessInput = {
   slackReceiptTs?: string;
 };
 
-/** One Conversation on the real Turn engine path, and its queue. */
+/** One Thread on the real Turn engine path, and its queue. */
 export type TurnHarness = {
   conversationId: string;
-  /** The Slack thread that the Conversation delivers to. */
+  /** The Slack thread that the Thread delivers to. */
   location: SlackLocation;
   /** The context that core runs with: the test database and this queue. */
   engineCtx: HostEngineContext;
@@ -218,21 +218,21 @@ export type TurnHarness = {
   runUntilIdle: () => Promise<void>;
   /**
    * Moves time forward by `seconds` for the queue's delays and for the
-   * Conversation's retry backoffs (`not_before`), waits (`wait_until`) and
+   * Thread's retry backoffs (`not_before`), waits (`wait_until`) and
    * reply retry waits (`next_attempt_at`), which use the database clock.
    */
   advanceTime: (seconds: number) => Promise<void>;
   turn: (turnId: string) => Promise<typeof juniorTurns.$inferSelect>;
-  /** The stored history events of the Conversation, oldest first. */
+  /** The stored history events of the Thread, oldest first. */
   events: () => ReturnType<
     ReturnType<typeof createSqlThreadEventStore>["loadCurrentHistory"]
   >;
-  /** The Conversation history as the model reads it. */
+  /** The Thread history as the model reads it. */
   history: () => Promise<ReturnType<typeof projectThreadEvents>["messages"]>;
   /** Stores another person's Identity, whose inputs take their own Turns. */
   addActor: () => Promise<string>;
   /**
-   * Stores a root Conversation as the Conversation's parent, so it is a
+   * Stores a root Thread as the Thread's parent, so it is a
    * child agent, and returns the parent's id.
    */
   addParent: () => Promise<string>;
@@ -251,11 +251,11 @@ export type TurnHarness = {
 };
 
 /**
- * Creates a root Slack Conversation and its queue for one test. The host's
+ * Creates a root Slack Thread and its queue for one test. The host's
  * Turn steps give the model `tools`: the same list at every step, or what a
  * tools builder, such as the host's own, gives each step. `leaseMs` is the
  * function duration that each wake has. `conversationId` replaces the
- * thread's own, such as for an Automation run's Conversation.
+ * thread's own, such as for an Automation run's Thread.
  */
 export async function createTurnHarness(
   app: AppContext,
@@ -274,7 +274,7 @@ export async function createTurnHarness(
   const fixture = await createJuniorSqlFixture();
   const db = fixture.sql.db();
   const threadTs = `${randomInt(1e9, 2e9)}.${randomInt(1e5, 1e6)}`;
-  const conversationId = givenConversationId ?? `slack:C123:${threadTs}`;
+  const threadId = givenConversationId ?? `slack:C123:${threadTs}`;
   const location: SlackLocation = {
     id: "location:slack:T123:C123",
     provider: "slack",
@@ -296,10 +296,10 @@ export async function createTurnHarness(
     return id;
   }
   async function addParent() {
-    const parentConversationId = `parent:${randomUUID()}`;
+    const parentThreadId = `parent:${randomUUID()}`;
     await db.insert(juniorThreads).values(
       buildJuniorSqlThread({
-        conversationId: parentConversationId,
+        conversationId: parentThreadId,
         kind: "thread",
         destination: null,
         actor: null,
@@ -307,9 +307,12 @@ export async function createTurnHarness(
     );
     await db
       .update(juniorThreads)
-      .set({ parentConversationId, rootConversationId: parentConversationId })
-      .where(eq(juniorThreads.conversationId, conversationId));
-    return parentConversationId;
+      .set({
+        parentConversationId: parentThreadId,
+        rootConversationId: parentThreadId,
+      })
+      .where(eq(juniorThreads.conversationId, threadId));
+    return parentThreadId;
   }
   const actorIdentityId = await addActor();
   // The Location's Destination row, so a Slack input's step saves the same
@@ -329,10 +332,10 @@ export async function createTurnHarness(
     })
     .onConflictDoNothing();
   await db.insert(juniorThreads).values(
-    // No legacy destination or actor, as main's Conversation store writes
+    // No legacy destination or actor, as main's Thread store writes
     // a row, so its reads, such as Guardian's, accept it.
     buildJuniorSqlThread({
-      conversationId,
+      conversationId: threadId,
       location,
       kind: "thread",
       destination: null,
@@ -441,7 +444,7 @@ export async function createTurnHarness(
     const destination =
       input.destination === undefined ? slackDestination : input.destination;
     await appendInput(engineCtx, {
-      conversationId,
+      conversationId: threadId,
       actorIdentityId: actor,
       groupKey: turnGroupKey(actor, source),
       payload,
@@ -461,7 +464,7 @@ export async function createTurnHarness(
 
   async function inputTurn(input: AppendedInput) {
     const turn = await findInputTurn(engineCtx, {
-      conversationId,
+      conversationId: threadId,
       idempotencyKey: input.idempotencyKey,
     });
     return turn?.turnId;
@@ -469,7 +472,7 @@ export async function createTurnHarness(
 
   async function send(input: HarnessInput): Promise<SentInput> {
     const appended = await append(input);
-    await placeInputs(engineCtx, conversationId, createTurnPlacementRules(app));
+    await placeInputs(engineCtx, threadId, createTurnPlacementRules(app));
     const turnId = await inputTurn(appended);
     if (!turnId) {
       throw new Error(`Input ${appended.inputId} still waits for a Turn`);
@@ -498,7 +501,7 @@ export async function createTurnHarness(
       })
       .where(
         and(
-          eq(juniorTurns.conversationId, conversationId),
+          eq(juniorTurns.conversationId, threadId),
           or(
             isNotNull(juniorTurns.notBefore),
             isNotNull(juniorTurns.waitUntil),
@@ -510,7 +513,7 @@ export async function createTurnHarness(
       .set({ nextAttemptAt: sql`${juniorTurnOutbox.nextAttemptAt} - ${back}` })
       .where(
         and(
-          eq(juniorTurnOutbox.conversationId, conversationId),
+          eq(juniorTurnOutbox.conversationId, threadId),
           isNotNull(juniorTurnOutbox.nextAttemptAt),
         ),
       );
@@ -542,11 +545,11 @@ export async function createTurnHarness(
 
   const events = () =>
     createSqlThreadEventStore(fixture.sql, app.state).loadCurrentHistory(
-      conversationId,
+      threadId,
     );
 
   return {
-    conversationId,
+    conversationId: threadId,
     location,
     engineCtx,
     queue,

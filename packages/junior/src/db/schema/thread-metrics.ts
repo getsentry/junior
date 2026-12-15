@@ -26,7 +26,7 @@ export const THREAD_METRICS = [
 export type ThreadMetric = (typeof THREAD_METRICS)[number];
 
 /**
- * One metric value for one Conversation Run. A Run is one Turn, so People
+ * One metric value for one Thread Run. A Run is one Turn, so People
  * spend reads the Identity of the Turn Actor from these rows.
  */
 export const juniorThreadMetrics = pgTable(

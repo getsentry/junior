@@ -24,7 +24,7 @@ export const ARTIFACTS_TOOL_SOURCE = {
 /** What the artifact tools need from their run. */
 export interface ArtifactToolArgs {
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state">;
-  /** The Conversation that the tools annotate. */
+  /** The Thread that the tools annotate. */
   conversationId: string;
   /** Domain whose subdomains serve artifacts. */
   domain: string;
@@ -113,7 +113,7 @@ export async function requireArtifact(
 }
 
 /**
- * Record that the Conversation published an artifact, by its slug, so it
+ * Record that the Thread published an artifact, by its slug, so it
  * shows as a card and in Linked work. Returns the cards for the result.
  */
 export async function annotateArtifact(

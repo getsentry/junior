@@ -62,7 +62,7 @@ async function heartbeat(): Promise<number> {
   return await tasks.deliver();
 }
 
-/** Add a public Conversation. */
+/** Add a public Thread. */
 async function thread(app: AppContext, id: string): Promise<string> {
   await app.stores.conversations.recordActivity({
     conversationId: id,
@@ -80,7 +80,7 @@ async function thread(app: AppContext, id: string): Promise<string> {
  */
 async function saveLegacyAnnotation(
   app: AppContext,
-  conversationId: string,
+  threadId: string,
   row: {
     key: string;
     kind: "object" | "resource_link";
@@ -95,7 +95,7 @@ async function saveLegacyAnnotation(
     .insert(juniorThreadAnnotations)
     .values({
       annotation: { key: row.key, kind: row.kind, objectType: row.objectType },
-      conversationId,
+      conversationId: threadId,
       createdAt: new Date(1_000),
       key: row.key,
       kind: row.kind,
@@ -109,7 +109,7 @@ async function saveLegacyAnnotation(
     });
 }
 
-async function annotationsOf(app: AppContext, conversationId: string) {
+async function annotationsOf(app: AppContext, threadId: string) {
   return await app.sql
     .db()
     .select({
@@ -120,7 +120,7 @@ async function annotationsOf(app: AppContext, conversationId: string) {
       url: juniorThreadAnnotations.url,
     })
     .from(juniorThreadAnnotations)
-    .where(eq(juniorThreadAnnotations.conversationId, conversationId))
+    .where(eq(juniorThreadAnnotations.conversationId, threadId))
     .orderBy(asc(juniorThreadAnnotations.key));
 }
 
@@ -541,7 +541,7 @@ describe("a GitHub issue of a renamed repository", () => {
 
   /** Create issue #4254 of `getsentry/junior` from the person's Turn. */
   async function createIssue(app: AppContext): Promise<AppContext> {
-    // The footer that links the issue to its Conversation needs a link.
+    // The footer that links the issue to its Thread needs a link.
     const configured = patchConfig(app, {
       dashboard: { baseURL: "https://junior.example.com" },
     });

@@ -42,29 +42,29 @@ function api(fixture: ThreadFixture, viewer: User) {
       }),
     get: (path: string) =>
       app.request(`http://localhost/api/inbox-items${path}`),
-    questions: (conversationId: string, ids: readonly string[]) =>
+    questions: (threadId: string, ids: readonly string[]) =>
       app.request(
-        `http://localhost/api/threads/${conversationId}/questions?ids=${ids.join(",")}`,
+        `http://localhost/api/threads/${threadId}/questions?ids=${ids.join(",")}`,
       ),
   };
 }
 
-async function pendingMessages(conversationId: string) {
-  const conversation = await getThread({
+async function pendingMessages(threadId: string) {
+  const thread = await getThread({
     state: testApp().state,
-    conversationId,
+    conversationId: threadId,
   });
-  return conversation?.execution.pendingMessages ?? [];
+  return thread?.execution.pendingMessages ?? [];
 }
 
-// Who sees and answers the items of one Conversation on the dashboard.
+// Who sees and answers the items of one Thread on the dashboard.
 describe("inbox items of a Conversation", () => {
   it("shows a Conversation's items to the people in it", async () => {
     const fixture = await createThreadFixture(testApp());
     const ana = await user(testApp(), "ana@example.com");
     const cal = await user(testApp(), "cal@example.com");
     const ben = await user(testApp(), "ben@example.com");
-    // A public dashboard Conversation that Ben started. Ana joined and then
+    // A public dashboard Thread that Ben started. Ana joined and then
     // left, so she is an inactive Participant.
     await testApp().stores.conversations.recordActivity({
       actor: { email: "ben@example.com" },
@@ -115,13 +115,13 @@ describe("inbox items of a Conversation", () => {
       );
 
     // Ana is not assigned, so the item is not in her Inbox. She is
-    // still a Participant, so the Conversation view shows it.
+    // still a Participant, so the Thread view shows it.
     expect(await ids(ana, "")).toEqual([]);
     expect(await ids(ana, "?threadId=local:web:shared")).toEqual(
       expect.arrayContaining([item.id, other.id]),
     );
     expect((await api(fixture, ana).get(`/${item.id}`)).status).toBe(200);
-    // Cal can view the public Conversation but does not take part in it.
+    // Cal can view the public Thread but does not take part in it.
     // He sees its public questions and can answer or dismiss them, like an
     // assignee. They still do not wait on him, and only an assignee takes.
     const calView = await (
@@ -182,7 +182,7 @@ describe("inbox items of a Conversation", () => {
       status: "done",
     });
     // The transcript reads the asked questions and their answers from the
-    // Conversation alone, newest first. It sends no SQL to the Inbox.
+    // Thread alone, newest first. It sends no SQL to the Inbox.
     await testApp()
       .sql.db()
       .update(juniorQuestions)
@@ -240,7 +240,7 @@ describe("inbox items of a Conversation", () => {
         ])
       ).status,
     ).toBe(404);
-    // The answer reaches the Conversation as Cal's own message, so his
+    // The answer reaches the Thread as Cal's own message, so his
     // Turn runs as him.
     const [message] = await pendingMessages("local:web:shared");
     expect(message?.input.text).toContain("cal@example.com answered");
@@ -286,7 +286,7 @@ describe("inbox items of a Conversation", () => {
         .questions.map((question) => question.id),
     ).toEqual([item.subject.id]);
     // Ana does not take part, so the read looks like a missing
-    // Conversation.
+    // Thread.
     expect((await read(ana)).status).toBe(404);
   });
 });

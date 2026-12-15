@@ -63,7 +63,7 @@ describe("code API", () => {
         updatedAt: new Date("2026-08-22T12:00:00.000Z"),
       } satisfies CodeChangeInput;
       await recordCodeChange(fixture.sql.db(), "github", codeChange);
-      // A change costs its whole linked tree, child Conversations included.
+      // A change costs its whole linked tree, child Threads included.
       await fixture.sql
         .db()
         .insert(juniorThreads)
@@ -412,16 +412,16 @@ describe("code API", () => {
         { id: "workspace-1", name: "junior" },
       ]);
 
-      const conversations = threadFeedSchema.parse(
+      const threads = threadFeedSchema.parse(
         await (
           await api.request(
             `http://localhost/api/threads?codeRepositoryId=${repository!.id}`,
           )
         ).json(),
       );
-      expect(
-        conversations.threads.map((conversation) => conversation.threadId),
-      ).toEqual(["slack:C123:linked"]);
+      expect(threads.threads.map((thread) => thread.threadId)).toEqual([
+        "slack:C123:linked",
+      ]);
 
       const missing = await api.request(
         "http://localhost/api/code/repositories/00000000-0000-4000-8000-000000000000",

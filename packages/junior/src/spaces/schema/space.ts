@@ -5,7 +5,7 @@ import { threadReportStatusSchema } from "@/threads/schema/status";
 export const SPACE_NAME_MAX_CHARS = 80;
 /**
  * The longest Space instructions. They stay in the context of every
- * Conversation in the Space, so they stay short.
+ * Thread in the Space, so they stay short.
  */
 export const SPACE_INSTRUCTIONS_MAX_CHARS = 2000;
 
@@ -25,7 +25,7 @@ const spaceInstructionsSchema = z
 /** Who can read a Space. Only members read a private Space. */
 export const spaceVisibilitySchema = z.enum(["public", "private"]);
 
-/** The kinds of Space, which are the kinds of its root Conversation. */
+/** The kinds of Space, which are the kinds of its root Thread. */
 export const spaceKindSchema = z.enum(["thread", "lead"]);
 
 /** The `:spaceId` route param, which an operation input extends. */
@@ -89,7 +89,7 @@ export const archiveSpaceBodySchema = z
   .object({ archived: z.boolean() })
   .strict();
 
-/** The id and name that label the Space of a Conversation. */
+/** The id and name that label the Space of a Thread. */
 export const spaceRefSchema = z
   .object({ id: z.string().uuid(), name: z.string().min(1) })
   .strict();
@@ -109,7 +109,7 @@ export const spaceSchema = z
     archivedAt: z.iso.datetime().nullable(),
     memberCount: z.number().int().nonnegative(),
     viewerIsMember: z.boolean(),
-    /** The Space's root Conversation. */
+    /** The Space's root Thread. */
     rootThreadId: z.string().min(1),
     /** The roll-up of the root's tree. List rows only. */
     treeState: threadReportStatusSchema.optional(),

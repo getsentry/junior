@@ -18,16 +18,14 @@ export async function appendPluginCompactionContext(
     "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
   >,
   summaryText: string,
-  conversationId: string,
+  threadId: string,
 ): Promise<string> {
   const outcomes = await runPluginHooksAtOnce(
     getRegistrations(app),
     (plugin) => {
       const hook = plugin.hooks?.compactionContext;
       return (
-        hook &&
-        (() =>
-          hook({ ...basePluginContext(app, plugin), threadId: conversationId }))
+        hook && (() => hook({ ...basePluginContext(app, plugin), threadId }))
       );
     },
   );

@@ -135,7 +135,7 @@ export function stepInputsLoader(
   );
 
   // As main's Slack worker: restore each file's fetcher, resolve the files
-  // with the Conversation's cached image summaries, and add main's notice
+  // with the Thread's cached image summaries, and add main's notice
   // when the model reads no images.
   async function slackFileParts(
     input: UnreadInput,
@@ -153,13 +153,10 @@ export function stepInputsLoader(
     rehydrateAttachmentFetchers(app, { attachments });
     const source = inputSource(input.source);
     const slack = source.kind === "slack" ? source : undefined;
-    const conversation = coerceThreadState(undefined);
-    conversation.vision = await loadThreadVisionCache(
-      app,
-      context.conversationId,
-    );
+    const thread = coerceThreadState(undefined);
+    thread.vision = await loadThreadVisionCache(app, context.conversationId);
     await hydrateThreadMessages(app, {
-      conversation,
+      conversation: thread,
       conversationId: context.conversationId,
     });
     const userAttachments: AgentAttachment[] = (
@@ -167,7 +164,7 @@ export function stepInputsLoader(
         conversationId: context.conversationId,
         ...(context.actorId ? { actorId: context.actorId } : undefined),
         runId: context.turnId,
-        conversation,
+        conversation: thread,
         modelImages: context.modelImages,
         ...(slack
           ? {

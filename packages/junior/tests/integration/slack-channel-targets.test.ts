@@ -67,7 +67,7 @@ describe("Slack channel targets", () => {
     } as never);
 
     expect(described?.target).toEqual({
-      ref: "this Conversation's Slack channel #partner-room",
+      ref: "this Thread's Slack channel #partner-room",
       audience: "world",
     });
   });

@@ -271,11 +271,11 @@ describe("people list API", () => {
         slackUserId: "UBEN",
         teamId: "T1",
       } as const;
-      const conversationId = "slack:C1:shared";
-      // Ana starts the Conversation. Ben runs a later Turn in it.
+      const threadId = "slack:C1:shared";
+      // Ana starts the Thread. Ben runs a later Turn in it.
       await store.recordActivity({
         actor: ana,
-        conversationId,
+        conversationId: threadId,
         destination: { channelId: "C1", platform: "slack", teamId: "T1" },
         nowMs: Date.parse("2026-06-14T10:00:00.000Z"),
         source: "slack",
@@ -286,7 +286,7 @@ describe("people list API", () => {
       ] as const) {
         await store.recordExecution({
           actorIdentityId: await turnActorIdentityId(testApp(), fixture, actor),
-          conversationId,
+          conversationId: threadId,
           createdAtMs: atMs,
           execution: { runId: turnId, status: "idle", updatedAtMs: atMs },
           lastActivityAtMs: atMs,
@@ -301,13 +301,13 @@ describe("people list API", () => {
       expect(person("ana@example.com")).toMatchObject({
         windows: { 7: { threads: 1, costUsd: 0.1, durationMs: 1_000 } },
       });
-      // Ben did not start the Conversation, but his Turn counts it for him.
+      // Ben did not start the Thread, but his Turn counts it for him.
       expect(person("ben@example.com")).toMatchObject({
         actor: { fullName: "Ben Example" },
         lastSeenAt: "2026-06-14T11:00:00.000Z",
         windows: { 7: { threads: 1, costUsd: 0.3, durationMs: 1_000 } },
       });
-      // Ana ran two Turns on two days in her own Conversation. It failed.
+      // Ana ran two Turns on two days in her own Thread. It failed.
       for (const [turnId, at, status] of [
         ["ana-own-1", "2026-06-13T10:00:00.000Z", "idle"],
         ["ana-own-2", "2026-06-14T10:30:00.000Z", "failed"],
@@ -332,7 +332,7 @@ describe("people list API", () => {
       // Recent order follows Ana's own last Turn, not Ben's later activity.
       expect(profile.recentThreads.map((item) => item.threadId)).toEqual([
         "slack:C1:ana-own",
-        conversationId,
+        threadId,
       ]);
       // The failure counts once, on the day of her last Turn in it.
       const day = (date: string) =>
@@ -352,7 +352,7 @@ describe("people list API", () => {
           totals: totals.failed,
         };
       };
-      await recordTurnFailure(testApp(), conversationId, "shared-failed");
+      await recordTurnFailure(testApp(), threadId, "shared-failed");
       await expect(failed("ana@example.com")).resolves.toEqual({
         day: 2,
         locations: [2],
@@ -363,7 +363,7 @@ describe("people list API", () => {
         locations: [1],
         totals: 1,
       });
-      await recordTurnStart(testApp(), conversationId, "shared-retry");
+      await recordTurnStart(testApp(), threadId, "shared-retry");
       await expect(failed("ana@example.com")).resolves.toEqual({
         day: 1,
         locations: [1],

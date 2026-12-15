@@ -9,7 +9,7 @@ import {
 } from "../schema/space";
 
 /**
- * Archive or restore a Space. A Space is its root Conversation, so this
+ * Archive or restore a Space. A Space is its root Thread, so this
  * archives or restores the root's tree, and an archive stops the tree's
  * running work.
  */

@@ -23,7 +23,7 @@ import { readThreadPendingMessages } from "@/threads/pending-messages";
 import { threadPendingMessageDeliverySchema } from "@/threads/schema/pending-messages";
 import { MCP_AVATAR_PATH_PREFIX } from "./oauth/metadata";
 
-/** MCP view of one Conversation. It omits dashboard-only fields. */
+/** MCP view of one Thread. It omits dashboard-only fields. */
 export const mcpThreadSchema = z
   .object({
     threadId: z.string(),
@@ -73,7 +73,7 @@ export const mcpThreadSchema = z
 
 type McpThread = z.output<typeof mcpThreadSchema>;
 
-/** Map a Conversation summary to its MCP view. */
+/** Map a Thread summary to its MCP view. */
 export function mcpThread(
   app: Pick<AppContext, "config">,
   summary: ThreadSummaryReport,
@@ -98,7 +98,7 @@ export function mcpThread(
   };
 }
 
-/** The outside work that one Conversation links to, such as pull requests. */
+/** The outside work that one Thread links to, such as pull requests. */
 export const mcpLinkedWorkSchema = z
   .array(
     z
@@ -123,7 +123,7 @@ export const mcpLinkedWorkSchema = z
   .describe("Outside work that the thread created or changed, newest first.");
 
 /**
- * Map the Annotations of a Conversation detail to its linked work. An
+ * Map the Annotations of a Thread detail to its linked work. An
  * Annotation without a link is left out. A link saved without an object type
  * takes the type of its sidebar Annotation, as the dashboard does.
  */
@@ -187,7 +187,7 @@ function mcpAttachments(
     : undefined;
 }
 
-/** The people who wrote in one Conversation, by Identity id. */
+/** The people who wrote in one Thread, by Identity id. */
 export type McpAuthors = Readonly<Record<string, ActorIdentity>>;
 
 // The name and photo of the person who wrote one Message. As in the
@@ -386,14 +386,14 @@ type McpPendingWork = {
 export async function readMcpPendingWork(
   app: Pick<AppContext, "config" | "slackUsers" | "sql" | "state">,
   user: User,
-  conversationId: string,
+  threadId: string,
 ): Promise<McpPendingWork> {
-  const report = await readThreadPendingMessages(app, conversationId, {
+  const report = await readThreadPendingMessages(app, threadId, {
     viewer: user,
   });
   const messages = report?.messages ?? [];
   const authors = messages.some((message) => message.actorIdentityId)
-    ? (await readThreadAuthors(app.sql.db(), conversationId)).authors
+    ? (await readThreadAuthors(app.sql.db(), threadId)).authors
     : {};
   const pendingMessages = messages.flatMap((message) => {
     if (message.text === undefined) return [];
@@ -431,13 +431,13 @@ export async function readMcpPendingWork(
 export async function readMcpPendingWorkAfterSend(
   app: Pick<AppContext, "config" | "slackUsers" | "sql" | "state">,
   user: User,
-  conversationId: string,
+  threadId: string,
 ): Promise<Partial<McpPendingWork>> {
   try {
-    return await readMcpPendingWork(app, user, conversationId);
+    return await readMcpPendingWork(app, user, threadId);
   } catch (error) {
     logException(error, "mcp.pending_work.read.failed", {
-      "gen_ai.conversation.id": conversationId,
+      "gen_ai.conversation.id": threadId,
     });
     return {};
   }

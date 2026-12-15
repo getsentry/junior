@@ -543,7 +543,7 @@ async function loadRetainedUserMessages(
 }
 
 const COMPACTION_READ_BACK_NOTE =
-  "The summary replaced earlier messages and tool results and leaves out most of their details. Before you call a detail unknown or ask for it, search for it with a searchConversationEvents query, then read the full text with readConversationEvent.";
+  "The summary replaced earlier messages and tool results and leaves out most of their details. Before you call a detail unknown or ask for it, search for it with a searchThreadEvents query, then read the full text with readThreadEvent.";
 
 /**
  * Keep generated text inside the existing evidence-only prompt boundary. The
@@ -561,9 +561,9 @@ export function renderCompactionSummary(summary: string): string {
 
 async function loadLastInstruction(
   app: Pick<AppContext, "stores">,
-  conversationId: string,
+  threadId: string,
 ) {
-  const event = await app.stores.events.loadLatestInstruction(conversationId);
+  const event = await app.stores.events.loadLatestInstruction(threadId);
   if (!event) return undefined;
   if (event.data.type === "user_message") {
     const provenance = historyItemProvenance(event.data);

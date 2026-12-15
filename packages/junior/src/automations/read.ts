@@ -444,7 +444,7 @@ function deliversToViewerLocation(
  * access rule for the dashboard and the agent tools. The viewer can use an
  * Automation that they created, an Automation with a public Destination in
  * their Slack workspace, or an Automation that delivers to the Location of the
- * Conversation where they ask. `viewerAutomationCollection` applies the same rule in SQL.
+ * Thread where they ask. `viewerAutomationCollection` applies the same rule in SQL.
  * Creator-only fields and credential rules are in `edit-rules.ts`.
  */
 export async function resolveViewerTaskCandidate(

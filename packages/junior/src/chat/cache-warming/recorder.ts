@@ -59,7 +59,7 @@ export function createCacheWarmingRecorder(
     | "state"
     | "stores"
   >,
-  conversationId: string,
+  threadId: string,
   turn: CacheWarmingTurn,
   definitionsKey: ToolDefinitionsKey,
 ): CacheWarmingRecorder {
@@ -73,11 +73,11 @@ export function createCacheWarmingRecorder(
   // calls have nothing to record. This keeps them free of state reads.
   let idleEnded = false;
   let warmupsStopped: Promise<void> | undefined;
-  const toolWait = createToolWaitWarmer(app, conversationId, turn.engine);
+  const toolWait = createToolWaitWarmer(app, threadId, turn.engine);
   return {
     wrap: (base) => (model, context, options) => {
       if (!warmupsStopped && app.config.cacheWarmingEnabled) {
-        warmupsStopped = stopIdleWarmups(app, conversationId);
+        warmupsStopped = stopIdleWarmups(app, threadId);
       }
       // The tools returned, so this request reads the cache.
       toolWait.stop();
@@ -125,7 +125,7 @@ export function createCacheWarmingRecorder(
       try {
         await recordModelCall(
           app,
-          conversationId,
+          threadId,
           turn,
           definitionsKey,
           request,
@@ -158,7 +158,7 @@ export function createCacheWarmingRecorder(
       try {
         await recordModelCall(
           app,
-          conversationId,
+          threadId,
           turn,
           definitionsKey,
           lastCall.request,

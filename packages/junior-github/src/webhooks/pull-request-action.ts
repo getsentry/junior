@@ -3,7 +3,7 @@
  * Inbox item; `design/github.md` owns the ask rules. Each webhook that can
  * change it reads GitHub again; the saved action shows when it changes. A
  * person joins only with the event that asks them, and only in the requesting
- * Conversation, mapped from GitHub only by linked accounts.
+ * Thread, mapped from GitHub only by linked accounts.
  */
 import type {
   ThreadInboxItemChange,
@@ -390,7 +390,7 @@ interface PullRequestActionSyncContext {
     | undefined;
   log?: Pick<PluginLogger, "error" | "warn"> | undefined;
   inboxItems: PluginThreadInboxItems;
-  /** Marks the Conversations that annotate a changed pull request. */
+  /** Marks the Threads that annotate a changed pull request. */
   objectChanged(subject: ObjectSubject): Promise<void>;
   /** Holds the review asks that wait for the required checks. */
   state: PluginState;
@@ -450,7 +450,7 @@ async function syncOne(
     })
   ).get(target.number);
   // Only a pull request that a person asked Junior to open has a requester
-  // and a Conversation for the item.
+  // and a Thread for the item.
   if (!opener?.conversationId) return;
   const items = args.inboxItems.forThread(opener.conversationId);
   const requesterLogin = await args.loadGitHubLogin?.(opener.identityId);
@@ -525,6 +525,7 @@ async function syncOne(
       askedAgain: asked !== undefined && reason !== undefined,
       feedback: requesterFeedback(state, activity),
       login: requesterLogin,
+      readiedLast: timeOf(activity.readiedAt) > timeOf(activity.askedAt),
     };
     const decide = (mergeAccess: boolean) =>
       nextAction(state, { ...requester, mergeAccess }, previous);

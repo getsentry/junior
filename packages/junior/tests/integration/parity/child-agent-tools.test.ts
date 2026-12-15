@@ -29,10 +29,10 @@ type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
 const updateTodos = (args: Parameters<typeof calls>[0]["arguments"]) =>
   calls({ name: "todos_updateTodos", arguments: args });
 
-async function todosOf(fixture: Fixture, conversationId: string) {
+async function todosOf(fixture: Fixture, threadId: string) {
   const body = (await (
     await fixture.webRequest(
-      `/api/threads/${encodeURIComponent(conversationId)}/todos`,
+      `/api/threads/${encodeURIComponent(threadId)}/todos`,
       {},
     )
   ).json()) as {
@@ -111,7 +111,7 @@ describe.each(ENGINES)(
           ],
         });
         expect(rootResults(prompts, 3)).toEqual([
-          'Unknown assignee "nobody-at-all". Use self, the name or conversation_id of a child agent from listAgents, or the email or mention of one person.',
+          'Unknown assignee "nobody-at-all". Use self, the name or thread_id of a child agent from listAgents, or the email or mention of one person.',
         ]);
         expect(todos).toEqual([
           expect.objectContaining({
@@ -198,7 +198,7 @@ describe.each(ENGINES)(
         await fixture.drain();
         const childId = JSON.parse(
           rootResults(fixture.model.agentPrompts(), 1)[0]!,
-        ).conversation_id;
+        ).thread_id;
         expect(await todosOf(fixture, rootId)).toEqual([
           expect.objectContaining({ status: "open" }),
         ]);
