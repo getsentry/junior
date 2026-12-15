@@ -73,7 +73,7 @@ consistent.
 - Do not repeat a status or kind in text when an icon or title already shows
   it.
 
-### Conversation mobile geometry
+### Thread mobile geometry
 
 - `layout/VisualViewportShell` owns the fixed shell, visualViewport CSS
   variables, and body scroll lock.
