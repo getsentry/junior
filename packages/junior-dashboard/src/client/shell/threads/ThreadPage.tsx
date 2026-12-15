@@ -625,6 +625,7 @@ export function ThreadPage(props: {
         conversationId={threadId}
         editing={editing}
         onClose={() => setPreview(undefined)}
+        lastEventSeq={props.detail.data?.events.at(-1)?.seq}
         onEditingChange={setEditing}
         working={conversation?.status === "working"}
       />

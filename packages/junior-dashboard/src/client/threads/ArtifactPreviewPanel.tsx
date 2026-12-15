@@ -61,9 +61,11 @@ export function isArtifactPreviewCard(
 }
 
 /**
- * Show an artifact beside its Thread: its live version, or its dev
- * preview to edit. Editing starts the dev preview, so only a person's Edit,
- * a reply that posts the card, or an artifact with no live version starts it.
+ * Show an artifact beside its Thread: its live version, or its draft to
+ * edit. The draft shows its newest draft build, which Junior builds after
+ * each edit and serves with no sandbox. Only an artifact with no draft build
+ * starts the dev preview, so only a person's Edit, a reply that posts the
+ * card, or an artifact with no live version starts it.
  */
 export function ArtifactPreviewPanel(props: {
   card: ArtifactPreviewCard;
@@ -71,6 +73,11 @@ export function ArtifactPreviewPanel(props: {
   editing: boolean;
   onClose(): void;
   onEditingChange(editing: boolean): void;
+  /**
+   * The seq of the Thread's newest event. A Turn's next event comes after
+   * the draft builds of its step, so a new one rereads the draft build.
+   */
+  lastEventSeq: number | undefined;
   /** Junior is working in the Thread, so it may still be editing. */
   working: boolean;
 }) {
@@ -80,20 +87,26 @@ export function ArtifactPreviewPanel(props: {
   const [confirming, setConfirming] = useState(false);
   const live = versions.versions.find((version) => version.published);
   const editing = props.editing || (versions.loaded && !live);
+  const { draftBuildUrl, refresh } = versions;
+  useEffect(() => {
+    if (editing && props.working) refresh();
+  }, [editing, props.working, props.lastEventSeq, refresh]);
   const opening = useArtifactPreviewOpening(
     props.conversationId,
     slug,
-    editing,
+    editing && versions.loaded && !draftBuildUrl,
   );
   const [selectedSha, setSelectedSha] = useState<string>();
   const shown = editing
     ? undefined
     : (versions.versions.find((version) => version.commitSha === selectedSha) ??
       live);
-  const href = editing ? props.card.url : shown?.url;
+  const href = editing ? (draftBuildUrl ?? props.card.url) : shown?.url;
   const url = href ? new URL(href) : undefined;
-  // A saved version serves whether or not the dev preview runs.
-  const running = editing ? opening.state === "running" : url !== undefined;
+  // A saved version or draft build serves whether or not the dev preview
+  // runs.
+  const running =
+    editing && !draftBuildUrl ? opening.state === "running" : url !== undefined;
   const frameRef = useRef<HTMLIFrameElement>(null);
   const [blockedHref, setBlockedHref] = useState<string>();
   const blocked = url !== undefined && blockedHref === url.href;
@@ -126,9 +139,11 @@ export function ArtifactPreviewPanel(props: {
   }, [running, frameKey, frameHref, frameOrigin]);
   const connect = comments?.connect;
   useEffect(() => {
-    if (!running || !frameRef.current || !connect) return undefined;
-    return connect(frameRef.current);
-  }, [connect, running, frameKey]);
+    if (!running || !frameRef.current || !connect || !frameOrigin) {
+      return undefined;
+    }
+    return connect(frameRef.current, frameOrigin);
+  }, [connect, running, frameKey, frameOrigin]);
   const edit = () => {
     setSelectedSha(undefined);
     props.onEditingChange(true);

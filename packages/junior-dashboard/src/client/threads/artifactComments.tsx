@@ -100,8 +100,8 @@ export type ArtifactCommentsStore = {
   clear(): void;
   /** What a send carries, or undefined when there are no comments. */
   message(): ArtifactComments | undefined;
-  /** Talk to the preview frame. Returns the cleanup. */
-  connect(frame: HTMLIFrameElement): () => void;
+  /** Talk to the preview frame, whose page has `origin`. Returns cleanup. */
+  connect(frame: HTMLIFrameElement, origin: string): () => void;
 };
 
 /** The open preview's comments. Null when no preview is open. */
@@ -124,13 +124,14 @@ export function useArtifactCommentsStore(
   const [comments, setComments] = useState<readonly PageComment[]>([]);
   const [selecting, setSelectingState] = useState(false);
   const [ready, setReady] = useState(false);
-  const frameRef = useRef<HTMLIFrameElement | null>(null);
+  const frameRef = useRef<{ frame: HTMLIFrameElement; origin: string }>(
+    undefined,
+  );
   // A page that loads again reads them from here.
   const commentsRef = useRef(comments);
   useEffect(() => {
     commentsRef.current = comments;
   }, [comments]);
-  const origin = card ? new URL(card.url).origin : undefined;
   const slug = card?.subject?.id;
   const key = slug ? storageKey(conversationId, slug) : undefined;
   useEffect(() => {
@@ -145,12 +146,10 @@ export function useArtifactCommentsStore(
     },
     [key],
   );
-  const post = useCallback(
-    (message: DashboardMessage) => {
-      if (origin) frameRef.current?.contentWindow?.postMessage(message, origin);
-    },
-    [origin],
-  );
+  const post = useCallback((message: DashboardMessage) => {
+    const connected = frameRef.current;
+    connected?.frame.contentWindow?.postMessage(message, connected.origin);
+  }, []);
   const setSelecting = useCallback(
     (on: boolean) => {
       setSelectingState(on);
@@ -159,10 +158,11 @@ export function useArtifactCommentsStore(
     [post],
   );
   const connect = useCallback(
-    (frame: HTMLIFrameElement) => {
-      frameRef.current = frame;
+    (frame: HTMLIFrameElement, origin: string) => {
+      const connected = { frame, origin };
+      frameRef.current = connected;
       const onMessage = (event: MessageEvent) => {
-        // Only the preview frame, from the preview's origin.
+        // Only the preview frame, from its page's origin.
         if (event.source !== frame.contentWindow || event.origin !== origin) {
           return;
         }
@@ -187,12 +187,12 @@ export function useArtifactCommentsStore(
       window.addEventListener("message", onMessage);
       return () => {
         window.removeEventListener("message", onMessage);
-        if (frameRef.current === frame) frameRef.current = null;
+        if (frameRef.current === connected) frameRef.current = undefined;
         setReady(false);
         setSelectingState(false);
       };
     },
-    [origin, post, save],
+    [post, save],
   );
   const store = useMemo<ArtifactCommentsStore>(
     () => ({
