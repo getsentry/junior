@@ -76,6 +76,24 @@ let tokens = #"{"access_token":"a2","token_type":"Bearer","expires_in":3600,"ref
     #expect(await client.serverVersion == "0.320.0")
   }
 
+  @Test func callsAToolsRESTRoute() async throws {
+    let session = StubServer.serve { _ in (200, #"{"email":"a@example.com","name":"Ada"}"#) }
+    let client = JuniorClient(server: server, store: MemoryStore(credentials(api: .rest)), session: session)
+    let user = try await client.call("getCurrentUser", as: CurrentUser.self)
+    #expect(user == CurrentUser(email: "a@example.com", name: "Ada"))
+    let request = try #require(StubServer.requests.first)
+    #expect(request.url.absoluteString == "https://junior.example.com/api/people/me")
+    #expect(request.headers["Authorization"] == "Bearer a1")
+  }
+
+  @Test func restRefusalsCarryTheirMessage() async {
+    let session = StubServer.serve { _ in (404, #"{"error":"Thread not found."}"#) }
+    let client = JuniorClient(server: server, store: MemoryStore(credentials(api: .rest)), session: session)
+    await #expect(throws: JuniorAPIError.tool("Thread not found.")) {
+      try await client.call("getCurrentUser", as: CurrentUser.self)
+    }
+  }
+
   @Test func toolErrorsCarryTheirMessage() async {
     let session = StubServer.serve { _ in (200, notFound) }
     let client = JuniorClient(server: server, store: MemoryStore(credentials()), session: session)
