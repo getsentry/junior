@@ -84,6 +84,24 @@ const MCP_PROVIDER = {
   error: "MCP provider connect failed",
 };
 
+// The tool result the model gets. On core, a sandbox command keeps its own
+// output, with the error after it: egress cannot tell which command of the
+// step needed the sign-in.
+function modelResult(
+  engine: (typeof ENGINES)[number],
+  { via, error }: { via: string; error: string },
+): string {
+  if (engine !== "core" || via !== SANDBOX_COMMAND.via) return error;
+  const output = JSON.stringify({
+    cwd: "/vercel/sandbox",
+    exit_code: 0,
+    stderr: "",
+    stdout:
+      "junior-auth-required provider=eval-oauth grant=default access=read 401 unauthorized\nNo eval-oauth credentials available.",
+  });
+  return `${output}\n${error}`;
+}
+
 describe.each(ENGINES)(
   "sign-ins without a person on %s",
   { timeout: 60_000 },
@@ -97,7 +115,8 @@ describe.each(ENGINES)(
     describe("tools-guardian:auth-disabled-turn-continues", () => {
       it.each([PLUGIN_TOOL, SANDBOX_COMMAND, MCP_PROVIDER])(
         "gives an Automation run on system credentials main's error from $via, and posts its answer",
-        async ({ plugin, step, error }) => {
+        async (path) => {
+          const { plugin, step } = path;
           const fixture = await createEngineFixture({
             engine,
             plugins: [plugin],
@@ -111,7 +130,9 @@ describe.each(ENGINES)(
           await fixture.heartbeat();
           await fixture.drain();
 
-          expect(toolResults(fixture.model.agentPrompts()[1])).toEqual([error]);
+          expect(toolResults(fixture.model.agentPrompts()[1])).toEqual([
+            modelResult(engine, path),
+          ]);
           expect(await fixture.automationRuns(automationId)).toEqual([
             {
               status: "completed",
@@ -133,7 +154,8 @@ describe.each(ENGINES)(
     describe("tools-guardian:auth-disabled-bot-plugin-answers", () => {
       it.each([PLUGIN_TOOL, SANDBOX_COMMAND])(
         "gives another app's bot main's error from $via, and posts the answer",
-        async ({ plugin, step, error }) => {
+        async (path) => {
+          const { plugin, step } = path;
           const fixture = await createEngineFixture({
             engine,
             plugins: [plugin],
@@ -166,7 +188,9 @@ describe.each(ENGINES)(
           });
           await fixture.drain();
 
-          expect(toolResults(fixture.model.agentPrompts()[1])).toEqual([error]);
+          expect(toolResults(fixture.model.agentPrompts()[1])).toEqual([
+            modelResult(engine, path),
+          ]);
           expect(fixture.slackPosts(THREAD_TS)).toEqual([ANSWER]);
           expect(slackApiOutbox.calls("chat.postEphemeral")).toEqual([]);
         },

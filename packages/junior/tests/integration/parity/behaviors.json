@@ -14180,7 +14180,7 @@
         "path": "main-only"
       }
     ],
-    "note": "Parity case: parity/sign-in-without-person.test.ts, a bot's Turn through a plugin tool and a sandbox command, with shared asserts on both engines. Main's silent end (src/chat/providers/slack/runtime.ts:850-852, 1239-1241) runs only when AuthorizationFlowDisabledError ends the Turn, and the error reaches the model as the tool's result, so it is not reached. The MCP case is tools-guardian:auth-disabled-no-prompt."
+    "note": "Parity case: parity/sign-in-without-person.test.ts, a bot's Turn through a plugin tool and a sandbox command, with shared asserts on both engines. On core, the sandbox command's result keeps its own output before the error. Main's silent end (src/chat/providers/slack/runtime.ts:850-852, 1239-1241) runs only when AuthorizationFlowDisabledError ends the Turn, and the error reaches the model as the tool's result, so it is not reached. The MCP case is tools-guardian:auth-disabled-no-prompt."
   },
   {
     "id": "tools-guardian:auth-disabled-no-prompt",
@@ -14251,7 +14251,7 @@
         "path": "main-only"
       }
     ],
-    "note": "Parity case: parity/sign-in-without-person.test.ts, an Automation run on system credentials through a plugin tool, a sandbox command (through the local Sandbox's egress fixture), and an MCP provider, with shared asserts on both engines. Main's AuthorizationFlowDisabledError reaches Pi as the tool's error, so main's dispatch block (src/chat/agent-dispatch/work.ts:416-457) is not reached. Main gives '<provider> credentials are required. Please connect your <provider> account and try again.' (plugin-auth-orchestration.test.ts:433) only with interactive auth on and no actor, and every Turn that cannot wait turns interactive auth off (agent-dispatch/types.ts:107, providers/slack/turn.ts:1176, task-execution/conversation-turn.ts:390-392)."
+    "note": "Parity case: parity/sign-in-without-person.test.ts, an Automation run on system credentials through a plugin tool, a sandbox command (through the local Sandbox's egress fixture), and an MCP provider, with shared asserts on both engines. On core, the sandbox command's result keeps its own output before the error. Main's AuthorizationFlowDisabledError reaches Pi as the tool's error, so main's dispatch block (src/chat/agent-dispatch/work.ts:416-457) is not reached. Main gives '<provider> credentials are required. Please connect your <provider> account and try again.' (plugin-auth-orchestration.test.ts:433) only with interactive auth on and no actor, and every Turn that cannot wait turns interactive auth off (agent-dispatch/types.ts:107, providers/slack/turn.ts:1176, task-execution/conversation-turn.ts:390-392)."
   },
   {
     "id": "tools-guardian:auto-select-skill",
