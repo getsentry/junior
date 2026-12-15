@@ -1,28 +1,10 @@
-import { withSentryConfig as withSentryNitroConfig } from "@sentry/nitro";
+import { sentryNitro } from "@sentry/node/nitro";
 import type { Nitro } from "nitro/types";
 import { startDevQueue } from "@/build/dev-queue";
 import { setupJuniorNitro } from "@/build/nitro-setup";
 import { getDeploymentServiceVersion } from "@/deployment";
 import type { JuniorPluginSet } from "./plugins";
 import type { JuniorDashboardOptions } from "./app";
-
-type SentryNitroConfig = Parameters<typeof withSentryNitroConfig>[0];
-type SentryNitroOptions = NonNullable<
-  Parameters<typeof withSentryNitroConfig>[1]
->;
-
-export function withSentryConfig(
-  config: SentryNitroConfig,
-  options: SentryNitroOptions = {},
-): SentryNitroConfig {
-  return withSentryNitroConfig(config, {
-    ...options,
-    release: {
-      name: getDeploymentServiceVersion(process.env),
-      ...options.release,
-    },
-  });
-}
 
 export type JuniorNitroDashboardOptions = JuniorDashboardOptions;
 
@@ -44,6 +26,13 @@ export interface JuniorNitroOptions {
   maxDuration?: number;
   plugins?: JuniorNitroPluginSource;
   includeFiles?: string[];
+}
+
+function setupSentryNitro(nitro: Nitro): void {
+  sentryNitro({
+    serverConfigFile: false,
+    release: { name: getDeploymentServiceVersion(process.env) },
+  }).setup(nitro);
 }
 
 function shareDevEnv(nitro: Nitro, name: string, value: string): void {
@@ -69,6 +58,7 @@ export function juniorNitro(options: JuniorNitroOptions = {}): {
           options,
           process.env,
         );
+        setupSentryNitro(nitro);
         if (!nitro.options.dev) {
           return undefined;
         }

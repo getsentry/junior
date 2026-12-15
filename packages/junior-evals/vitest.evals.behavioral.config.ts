@@ -61,7 +61,7 @@ const resolve = {
 
 const projectTest = {
   environment: "node",
-  execArgv: ["--import", import.meta.resolve("@sentry/nitro/import")],
+  execArgv: ["--import", import.meta.resolve("@sentry/node/import")],
   provide: { liveAiGateway: true },
   sequence: { setupFiles: "list", hooks: "stack" },
   setupFiles: [
