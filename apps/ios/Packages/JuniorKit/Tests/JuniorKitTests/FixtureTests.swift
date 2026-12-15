@@ -45,6 +45,20 @@ func fixture<T: Decodable>(_ name: String, as type: T.Type = T.self) throws -> T
     #expect(!automation.automation.task.text.isEmpty)
   }
 
+  @Test func decodesARESTFeedRow() throws {
+    let feed = #"""
+      {"threads":[{"displayTitle":"Fix the deploy","threadId":"t1","kind":"thread","isParticipant":true,
+      "status":"done","treeState":"done","turnActive":false,"startedAt":"2026-01-01T00:00:00.000Z",
+      "lastSeenAt":"2026-01-02T00:00:00.000Z","lastProgressAt":"2026-01-02T00:00:00.000Z","surface":"slack",
+      "cumulativeDurationMs":0,"archivedAt":null,"pinnedAt":null,"channelName":"private-channel",
+      "channelNameRedacted":true,"threads":[]}],"source":"live","generatedAt":"2026-01-02T00:00:00.000Z"}
+      """#
+    let list = try JSONDecoder.junior.decode(ConversationList.self, from: Data(feed.utf8))
+    let row = try #require(list.conversations.first)
+    #expect(row.conversationId == "t1" && row.title == "Fix the deploy")
+    #expect(row.archivedAt == nil && row.channelName == nil && row.locationLabel == "Slack")
+  }
+
   @Test func leadsLinkedWorkWithWorkThatCanNeedTheReader() throws {
     func link(_ json: String) throws -> LinkedWork {
       try JSONDecoder.junior.decode(LinkedWork.self, from: Data(json.utf8))
