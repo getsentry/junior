@@ -102,7 +102,7 @@ export function createPkce(): { challenge: string; verifier: string } {
 
 /** Build an MCP authorization request URL with valid defaults. */
 export function mcpAuthorizeUrl(params: Record<string, string>): string {
-  const url = new URL(`${MCP_TEST_ORIGIN}/api/mcp/oauth/authorize`);
+  const url = new URL(`${MCP_TEST_ORIGIN}/api/oauth/authorize`);
   for (const [name, value] of Object.entries({
     response_type: "code",
     code_challenge_method: "S256",
@@ -184,12 +184,12 @@ export async function readMcpCallback(response: Response): Promise<URL> {
   return new URL(target.replaceAll("&amp;", "&"));
 }
 
-/** POST one form-encoded request to the MCP token endpoint. */
+/** POST one form-encoded request to the OAuth token endpoint. */
 export async function requestMcpTokens(
   app: Hono,
   params: Record<string, string>,
 ): Promise<Response> {
-  return await app.request(`${MCP_TEST_ORIGIN}/api/mcp/oauth/token`, {
+  return await app.request(`${MCP_TEST_ORIGIN}/api/oauth/token`, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams(params),

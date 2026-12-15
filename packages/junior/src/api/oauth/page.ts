@@ -4,7 +4,7 @@ import { escapeHtml, renderHtmlPage } from "@/api/html";
  * Render one MCP sign-in page. It loads no resources and sends no referrer to
  * other origins.
  */
-export function renderMcpPage(page: {
+export function renderOAuthPage(page: {
   /** HTML that follows the message. Callers escape every value in it. */
   bodyHtml?: string;
   /**

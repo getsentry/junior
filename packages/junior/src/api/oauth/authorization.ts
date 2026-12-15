@@ -13,15 +13,15 @@ import {
   redirectUriMatches,
   resolveMcpClient,
 } from "./client-metadata";
-import type { McpUrls } from "./metadata";
-import { renderMcpPage } from "./page";
+import type { OAuthUrls } from "./metadata";
+import { renderOAuthPage } from "./page";
 import {
   API_SCOPE,
   grantScopeValueSchema,
   MCP_ALL_SCOPES,
   parseMcpScopes,
 } from "./scopes";
-import { mcpStateKey, readRecord, sha256Hex, type McpState } from "./state";
+import { oauthStateKey, readRecord, sha256Hex, type OAuthState } from "./state";
 
 const AUTHORIZATION_TTL_MS = 10 * 60 * 1000;
 const STATE_MAX_LENGTH = 1_000;
@@ -56,7 +56,7 @@ const mcpConsentSchema = z
 type McpConsent = z.output<typeof mcpConsentSchema>;
 
 function authorizationKey(authorizationId: string): string {
-  return mcpStateKey("authorization", authorizationId);
+  return oauthStateKey("authorization", authorizationId);
 }
 
 function consentKey(authorizationId: string): string {
@@ -72,7 +72,7 @@ function claimedKey(authorizationId: string): string {
  * ended requests, and claimed requests read as missing.
  */
 export async function readMcpAuthorization(
-  state: McpState,
+  state: OAuthState,
   authorizationId: string,
 ): Promise<
   | { authorization: McpAuthorization; consent?: McpConsent | undefined }
@@ -106,7 +106,7 @@ export async function readMcpAuthorization(
 export async function bindMcpConsent(args: {
   authorization: McpAuthorization;
   authorizationId: string;
-  state: McpState;
+  state: OAuthState;
   userId: string;
 }): Promise<string | undefined> {
   const ttlMs = args.authorization.expiresAtMs - Date.now();
@@ -131,7 +131,7 @@ export async function bindMcpConsent(args: {
  * can claim it, so one consent cannot issue two codes.
  */
 export async function claimMcpAuthorization(
-  state: McpState,
+  state: OAuthState,
   authorizationId: string,
 ): Promise<boolean> {
   const claimed = await state.setIfNotExists(
@@ -178,18 +178,18 @@ export function authorizationRedirect(args: AuthorizationResponse): Response {
 }
 
 function invalidClientPage(message: string): Response {
-  return renderMcpPage({
+  return renderOAuthPage({
     message,
     status: 400,
     title: "This app cannot connect",
   });
 }
 
-/** Handle `GET /api/mcp/oauth/authorize` and hand off to the consent page. */
-export async function handleMcpAuthorize(args: {
+/** Handle `GET /api/oauth/authorize` and hand off to the consent page. */
+export async function handleOAuthAuthorize(args: {
   request: Request;
-  state: McpState;
-  urls: McpUrls;
+  state: OAuthState;
+  urls: OAuthUrls;
 }): Promise<Response> {
   const params = new URL(args.request.url).searchParams;
   const clientId = params.get("client_id") ?? "";

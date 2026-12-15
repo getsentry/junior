@@ -126,9 +126,12 @@ import { receiveLocalOAuthCredential } from "@/chat/local/credential-sync";
 import type { StateAdapter } from "chat";
 import { createAcpThreads } from "@/api/acp/threads";
 import { createAcpHttpHandler } from "@/api/acp/route";
-import { handleMcpConsentPage } from "@/api/mcp/oauth/consent-page";
-import { MCP_CONSENT_PATH } from "@/api/mcp/oauth/metadata";
 import { createMcpHttpHandler, MCP_ROUTE_PATHS } from "@/api/mcp/route";
+import {
+  mountOAuthRoutes,
+  OAUTH_ROUTE_PATHS,
+  oauthConsentRoute,
+} from "@/api/oauth/route";
 import {
   ACP_AUTHORIZATION_PATH,
   handleAcpAuthorizationPage,
@@ -674,18 +677,11 @@ async function mountApp({
     return acpRuntime;
   };
   const mcpEnabled = dashboardRequiresSignIn(context, dashboard);
-  const mcpConsentRoute: AuthenticatedRoute = {
-    handler: (request, user) =>
-      handleMcpConsentPage({
-        agentName: config.bot.name,
-        baseURL: context.config.deployment.baseUrl,
-        request,
-        state: context.state,
-        user,
-      }),
-    method: ["GET", "POST"],
-    path: MCP_CONSENT_PATH,
-  };
+  const consentRoute = oauthConsentRoute({
+    agentName: config.bot.name,
+    baseURL: context.config.deployment.baseUrl,
+    state: context.state,
+  });
   // Artifact hosts sign in through the dashboard at the public base URL, so
   // they need both, and that host must not look like an artifact host.
   const artifactsBaseUrl = config.deployment.baseUrl;
@@ -716,7 +712,7 @@ async function mountApp({
             method: ["GET", "POST"],
             path: ACP_AUTHORIZATION_PATH,
           },
-          ...(mcpEnabled ? [mcpConsentRoute] : []),
+          ...(mcpEnabled ? [consentRoute] : []),
           ...(artifactsDomain && signInConfig
             ? [
                 createArtifactOpenRoute(
@@ -730,7 +726,9 @@ async function mountApp({
       : [];
   validateDashboardRouteOwnership({
     authenticatedRoutes,
-    coreRoutePaths: mcpEnabled ? MCP_ROUTE_PATHS : [],
+    coreRoutePaths: mcpEnabled
+      ? [...MCP_ROUTE_PATHS, ...OAUTH_ROUTE_PATHS]
+      : [],
     dashboard,
     routes: pluginRoutes,
   });
@@ -807,6 +805,10 @@ async function mountApp({
         state: context.state,
       });
       return handleMcpRequest(c.req.raw);
+    });
+    mountOAuthRoutes(app, {
+      baseURL: context.config.deployment.baseUrl,
+      state: context.state,
     });
   }
   mountRoutes(app, pluginRoutes);

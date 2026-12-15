@@ -8,7 +8,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import * as z from "zod";
 import { logWarn } from "@/chat/logging";
 import { grantScopeValueSchema, parseMcpScopes, type McpScope } from "./scopes";
-import { mcpStateKey, readRecord, sha256Hex, type McpState } from "./state";
+import { oauthStateKey, readRecord, sha256Hex, type OAuthState } from "./state";
 
 const CODE_TTL_MS = 60 * 1000;
 const ACCESS_TOKEN_TTL_MS = 60 * 60 * 1000;
@@ -68,11 +68,11 @@ export type McpTokenResult =
     };
 
 function codeKey(code: string): string {
-  return mcpStateKey("code", sha256Hex(code));
+  return oauthStateKey("code", sha256Hex(code));
 }
 
 function grantKey(grantId: string): string {
-  return mcpStateKey("grant", grantId);
+  return oauthStateKey("grant", grantId);
 }
 
 function revokedGrantKey(grantId: string): string {
@@ -80,11 +80,11 @@ function revokedGrantKey(grantId: string): string {
 }
 
 function accessTokenKey(token: string): string {
-  return mcpStateKey("access", sha256Hex(token));
+  return oauthStateKey("access", sha256Hex(token));
 }
 
 function refreshTokenKey(token: string): string {
-  return mcpStateKey("refresh", sha256Hex(token));
+  return oauthStateKey("refresh", sha256Hex(token));
 }
 
 function invalidGrant(description: string): McpTokenResult {
@@ -100,7 +100,7 @@ export async function issueAuthorizationCode(args: {
   resource: string;
   /** Approved scopes as a stored scope value. */
   scope: string;
-  state: McpState;
+  state: OAuthState;
 }): Promise<string> {
   const code = randomBytes(32).toString("base64url");
   const record: AuthorizationCode = {
@@ -125,7 +125,7 @@ async function revokeGrant(args: {
   clientId: string;
   grantId: string;
   reason: "authorization_code_reused" | "refresh_token_reused";
-  state: McpState;
+  state: OAuthState;
 }): Promise<void> {
   await args.state.set(revokedGrantKey(args.grantId), true, GRANT_MAX_AGE_MS);
   await args.state.delete(grantKey(args.grantId));
@@ -137,7 +137,7 @@ async function revokeGrant(args: {
 
 /** Read a grant that is not revoked and has not ended. */
 async function readGrant(
-  state: McpState,
+  state: OAuthState,
   grantId: string,
 ): Promise<Grant | undefined> {
   if ((await state.get(revokedGrantKey(grantId))) !== null) return undefined;
@@ -158,7 +158,7 @@ function verifierMatches(verifier: string, challenge: string): boolean {
  * record outlives the grant.
  */
 async function issueTokens(
-  state: McpState,
+  state: OAuthState,
   grantId: string,
   grant: Grant,
 ): Promise<McpTokenResult> {
@@ -193,7 +193,7 @@ export async function exchangeAuthorizationCode(args: {
   codeVerifier: string;
   redirectUri: string;
   resource?: string | undefined;
-  state: McpState;
+  state: OAuthState;
 }): Promise<McpTokenResult> {
   const key = codeKey(args.code);
   const code = await readRecord(args.state, key, authorizationCodeSchema);
@@ -235,7 +235,7 @@ export async function refreshGrant(args: {
   refreshToken: string;
   resource?: string | undefined;
   scope?: string | undefined;
-  state: McpState;
+  state: OAuthState;
 }): Promise<McpTokenResult> {
   if (!args.refreshToken.startsWith(REFRESH_TOKEN_PREFIX)) {
     return invalidGrant("The refresh token is not valid.");
@@ -299,7 +299,7 @@ export type McpAccessGrant = { email: string; scopes: McpScope[] };
  */
 async function readAccessGrant(args: {
   resource: string;
-  state: McpState;
+  state: OAuthState;
   token: string;
 }): Promise<Grant | undefined> {
   if (!args.token.startsWith(ACCESS_TOKEN_PREFIX)) return undefined;
@@ -316,7 +316,7 @@ async function readAccessGrant(args: {
 /** Return the user email and scopes of one MCP access token. */
 export async function authenticateMcpAccessToken(args: {
   resource: string;
-  state: McpState;
+  state: OAuthState;
   token: string;
 }): Promise<McpAccessGrant | undefined> {
   const grant = await readAccessGrant(args);
@@ -329,7 +329,7 @@ export async function authenticateMcpAccessToken(args: {
 /** Return the user email of one REST API access token. */
 export async function authenticateApiAccessToken(args: {
   resource: string;
-  state: McpState;
+  state: OAuthState;
   token: string;
 }): Promise<string | undefined> {
   return (await readAccessGrant(args))?.email;

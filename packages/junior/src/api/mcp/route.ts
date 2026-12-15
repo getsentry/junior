@@ -1,6 +1,7 @@
 /**
- * Own the remote MCP HTTP edge: discovery metadata, OAuth endpoints, and the
- * Streamable HTTP route at `/api/mcp`.
+ * Own the remote MCP HTTP edge: its resource metadata and the Streamable HTTP
+ * route at `/api/mcp`. Junior's OAuth server (`@/api/oauth`) issues its
+ * tokens.
  */
 import type { AppContext } from "@/app/context-types";
 import { Hono } from "hono";
@@ -13,35 +14,21 @@ import { resolveViewerUser } from "@/chat/plugins/viewer";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import { isAllowedDomain, parseEmail } from "@/chat/identities/trust";
-import { handleMcpAuthorize } from "./oauth/authorization";
-import { authenticateMcpAccessToken } from "./oauth/grants";
+import { authenticateMcpAccessToken } from "@/api/oauth/grants";
 import {
-  API_RESOURCE_METADATA_PATH,
-  MCP_AUTHORIZATION_SERVER_METADATA_PATH,
-  MCP_AUTHORIZE_PATH,
-  MCP_AVATAR_PATH,
-  MCP_PATH,
-  MCP_TOKEN_PATH,
-  MCP_RESOURCE_METADATA_PATH,
-  apiProtectedResourceMetadata,
-  authorizationServerMetadata,
   protectedResourceMetadata,
-  resolveMcpUrls,
-  type McpUrls,
-} from "./oauth/metadata";
-import { MCP_ALL_SCOPES, type McpScope } from "./oauth/scopes";
+  resolveOAuthUrls,
+  type OAuthUrls,
+} from "@/api/oauth/metadata";
+import { MCP_AVATAR_PATH, MCP_PATH, MCP_RESOURCE_METADATA_PATH } from "./paths";
+import { MCP_ALL_SCOPES, type McpScope } from "@/api/oauth/scopes";
 import { handleMcpServerRequest } from "./server";
-import type { McpState } from "./oauth/state";
-import { handleMcpToken, mcpTokenBodyLimit } from "./oauth/token";
+import type { OAuthState } from "@/api/oauth/state";
 
 /** Host paths that the app forwards to the MCP handler. */
 export const MCP_ROUTE_PATHS = [
   MCP_PATH,
   MCP_RESOURCE_METADATA_PATH,
-  API_RESOURCE_METADATA_PATH,
-  MCP_AUTHORIZATION_SERVER_METADATA_PATH,
-  MCP_AUTHORIZE_PATH,
-  MCP_TOKEN_PATH,
   MCP_AVATAR_PATH,
 ];
 
@@ -55,14 +42,14 @@ type McpHttpHandlerOptions = {
   baseURL?: string | undefined;
   /** Conversation work queue. Stopping a Turn clears its queued work. */
   queue: ThreadWorkQueue;
-  state: McpState;
+  state: OAuthState;
 };
 
 /**
  * Return the RFC 6750 challenge that points clients to resource metadata.
  * A request that sent a token also gets `invalid_token`.
  */
-function unauthorized(urls: McpUrls, sentToken: boolean): Response {
+function unauthorized(urls: OAuthUrls, sentToken: boolean): Response {
   const error = sentToken ? 'error="invalid_token", ' : "";
   return new Response(null, {
     status: 401,
@@ -85,26 +72,10 @@ export function createMcpHttpHandler(
   options: McpHttpHandlerOptions,
 ): (request: Request) => Response | Promise<Response> {
   const app = new Hono();
-  const urls = (request: Request) => resolveMcpUrls(request, options.baseURL);
+  const urls = (request: Request) => resolveOAuthUrls(request, options.baseURL);
 
   app.get(MCP_RESOURCE_METADATA_PATH, (c) =>
     Response.json(protectedResourceMetadata(urls(c.req.raw))),
-  );
-  app.get(API_RESOURCE_METADATA_PATH, (c) =>
-    Response.json(apiProtectedResourceMetadata(urls(c.req.raw))),
-  );
-  app.get(MCP_AUTHORIZATION_SERVER_METADATA_PATH, (c) =>
-    Response.json(authorizationServerMetadata(urls(c.req.raw))),
-  );
-  app.get(MCP_AUTHORIZE_PATH, (c) =>
-    handleMcpAuthorize({
-      request: c.req.raw,
-      state: options.state,
-      urls: urls(c.req.raw),
-    }),
-  );
-  app.post(MCP_TOKEN_PATH, mcpTokenBodyLimit, (c) =>
-    handleMcpToken({ request: c.req.raw, state: options.state }),
   );
   // Personal tokens and dashboard sessions do not pass, because an MCP grant
   // is a separate consent.

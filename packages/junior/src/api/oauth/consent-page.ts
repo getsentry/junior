@@ -18,18 +18,18 @@ import {
   type McpAuthorization,
 } from "./authorization";
 import { issueAuthorizationCode } from "./grants";
-import { resolveMcpUrls } from "./metadata";
-import { renderMcpPage } from "./page";
+import { resolveOAuthUrls } from "./metadata";
+import { renderOAuthPage } from "./page";
 import {
   API_SCOPE,
   API_SCOPE_DESCRIPTION,
   MCP_SCOPE_DESCRIPTIONS,
   parseMcpScopes,
 } from "./scopes";
-import { sha256Hex, type McpState } from "./state";
+import { sha256Hex, type OAuthState } from "./state";
 
 function expiredPage(): Response {
-  return renderMcpPage({
+  return renderOAuthPage({
     message: "Return to your MCP client and connect again.",
     status: 410,
     title: "This sign-in request expired",
@@ -37,7 +37,7 @@ function expiredPage(): Response {
 }
 
 function blockedPage(): Response {
-  return renderMcpPage({
+  return renderOAuthPage({
     message: "Return to your MCP client and connect again.",
     status: 403,
     title: "Request blocked",
@@ -102,7 +102,7 @@ function consentPage(args: {
         `<li>${escapeHtml(description)}<code>${escapeHtml(scope)}</code></li>`,
     )
     .join("");
-  return renderMcpPage({
+  return renderOAuthPage({
     bodyHtml: `    <p>The app is published at <strong>${escapeHtml(clientHost)}</strong>.</p>
     <h2>In ${escapeHtml(args.agentName)}, it can:</h2>
     <ul class="list">${scopeItems}</ul>
@@ -143,11 +143,11 @@ async function readForm(
 }
 
 /** Show or complete MCP consent for one dashboard-authenticated user. */
-export async function handleMcpConsentPage(args: {
+export async function handleOAuthConsentPage(args: {
   agentName: string;
   baseURL?: string | undefined;
   request: Request;
-  state: McpState;
+  state: OAuthState;
   user: User;
 }): Promise<Response> {
   const authorizationId =
@@ -181,7 +181,7 @@ export async function handleMcpConsentPage(args: {
     return expiredPage();
   }
 
-  const { issuer } = resolveMcpUrls(args.request, args.baseURL);
+  const { issuer } = resolveOAuthUrls(args.request, args.baseURL);
   if (form.action === "deny") {
     return authorizationResponse({
       issuer,

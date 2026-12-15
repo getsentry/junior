@@ -11,7 +11,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { JUNIOR_VERSION } from "@/version";
 import { operations } from "../operations";
-import type { McpScope } from "./oauth/scopes";
+import type { McpScope } from "@/api/oauth/scopes";
 import type { McpToolContext } from "./tool-context";
 import { registerMcpOperationTool } from "./tools/operation";
 import { registerCreateThreadTool } from "./tools/create-thread";

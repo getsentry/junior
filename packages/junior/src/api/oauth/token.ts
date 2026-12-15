@@ -9,7 +9,7 @@ import {
   refreshGrant,
   type McpTokenResult,
 } from "./grants";
-import type { McpState } from "./state";
+import type { OAuthState } from "./state";
 
 const TOKEN_HEADERS = { "cache-control": "no-store", pragma: "no-cache" };
 
@@ -25,7 +25,7 @@ function tokenError(
 }
 
 /** Limit token request bodies. A token request is a few short form fields. */
-export const mcpTokenBodyLimit = bodyLimit({
+export const oauthTokenBodyLimit = bodyLimit({
   maxSize: 8 * 1024,
   onError: () =>
     tokenError("invalid_request", "The request body is too large.", 413),
@@ -37,10 +37,10 @@ function tokenResponse(result: McpTokenResult): Response {
     : tokenError(result.error, result.description);
 }
 
-/** Handle `POST /api/mcp/oauth/token` for code exchange and refresh. */
-export async function handleMcpToken(args: {
+/** Handle `POST /api/oauth/token` for code exchange and refresh. */
+export async function handleOAuthToken(args: {
   request: Request;
-  state: McpState;
+  state: OAuthState;
 }): Promise<Response> {
   const contentType = args.request.headers.get("content-type") ?? "";
   if (!contentType.startsWith("application/x-www-form-urlencoded")) {

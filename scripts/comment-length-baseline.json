@@ -187,7 +187,7 @@
     "packages/junior/src/threads/threads.ts": 1,
     "packages/junior/src/inbox/item-roots.ts": 2,
     "packages/junior/src/inbox/operations/search-inbox-items.ts": 4,
-    "packages/junior/src/api/mcp/oauth/scopes.ts": 1,
+    "packages/junior/src/api/oauth/scopes.ts": 1,
     "packages/junior/src/api/mcp/server.ts": 1,
     "packages/junior/src/people/list.query.ts": 2,
     "packages/junior/src/people/search.query.ts": 1,

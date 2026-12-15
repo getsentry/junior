@@ -47,9 +47,9 @@ routes:
 
 - `GET /.well-known/oauth-protected-resource/api/mcp`
 - `GET /.well-known/oauth-authorization-server`
-- `GET /api/mcp/oauth/authorize`
-- `POST /api/mcp/oauth/token`
-- `GET` and `POST /_junior/mcp/authorize/:authorizationId` (dashboard consent page)
+- `GET /api/oauth/authorize`
+- `POST /api/oauth/token` (also at `POST /api/mcp/oauth/token` for released iOS builds)
+- `GET` and `POST /_junior/oauth/authorize/:authorizationId` (dashboard consent page)
 
 Personal tokens do not grant MCP access. See [MCP Server](/operate/mcp-server/).
 

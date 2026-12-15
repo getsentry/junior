@@ -22,7 +22,7 @@ import {
   jsonResponse,
   throwApiError,
 } from "./http";
-import type { McpScope } from "./mcp/oauth/scopes";
+import type { McpScope } from "./oauth/scopes";
 import type { AuthenticatedApiEnv, JuniorApiEnv } from "./route";
 import { requireViewer, type Viewer } from "./viewer";
 

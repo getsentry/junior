@@ -24,7 +24,7 @@ import { readThreadMessageEventSeq } from "@/threads/event-page";
 import { readThreadPendingMessages } from "@/threads/pending-messages";
 import type { AcceptedThreadMessage } from "@/threads/schema/create";
 import { threadPendingMessageDeliverySchema } from "@/threads/schema/pending-messages";
-import { MCP_AVATAR_PATH_PREFIX } from "./oauth/metadata";
+import { MCP_AVATAR_PATH_PREFIX } from "./paths";
 
 /** MCP view of one Conversation. It omits dashboard-only fields. */
 export const mcpThreadSchema = z
