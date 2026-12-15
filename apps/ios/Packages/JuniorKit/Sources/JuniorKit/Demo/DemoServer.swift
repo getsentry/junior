@@ -27,7 +27,7 @@ public actor DemoServer {
     self.now = now
   }
 
-  /// A transport for `MCPClient` that answers from this server.
+  /// A transport for `JuniorClient` that answers from this server.
   public nonisolated var transport: HTTPTransport {
     { request in try await self.respond(to: request) }
   }

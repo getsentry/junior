@@ -5,15 +5,15 @@ import {
   redirectUriMatches,
   resolveMcpClient,
 } from "./client-metadata";
-import type { McpUrls } from "./metadata";
-import { renderMcpPage } from "./page";
+import type { OAuthUrls } from "./metadata";
+import { renderOAuthPage } from "./page";
 import {
   API_SCOPE,
   grantScopeValueSchema,
   MCP_ALL_SCOPES,
   parseMcpScopes,
 } from "./scopes";
-import { mcpStateKey, readRecord, sha256Hex, type McpState } from "./state";
+import { oauthStateKey, readRecord, sha256Hex, type OAuthState } from "./state";
 
 const AUTHORIZATION_TTL_MS = 10 * 60 * 1000;
 const STATE_MAX_LENGTH = 1_000;
@@ -45,7 +45,7 @@ const mcpConsentSchema = z
 type McpConsent = z.output<typeof mcpConsentSchema>;
 
 function authorizationKey(authorizationId: string): string {
-  return mcpStateKey("authorization", authorizationId);
+  return oauthStateKey("authorization", authorizationId);
 }
 
 function consentKey(authorizationId: string): string {
@@ -57,7 +57,7 @@ function claimedKey(authorizationId: string): string {
 }
 
 export async function readMcpAuthorization(
-  state: McpState,
+  state: OAuthState,
   authorizationId: string,
 ): Promise<
   | { authorization: McpAuthorization; consent?: McpConsent | undefined }
@@ -84,7 +84,7 @@ export async function readMcpAuthorization(
 export async function bindMcpConsent(args: {
   authorization: McpAuthorization;
   authorizationId: string;
-  state: McpState;
+  state: OAuthState;
   userId: string;
 }): Promise<string | undefined> {
   const ttlMs = args.authorization.expiresAtMs - Date.now();
@@ -103,7 +103,7 @@ export async function bindMcpConsent(args: {
 }
 
 export async function claimMcpAuthorization(
-  state: McpState,
+  state: OAuthState,
   authorizationId: string,
 ): Promise<boolean> {
   const claimed = await state.setIfNotExists(
@@ -146,17 +146,17 @@ export function authorizationRedirect(args: AuthorizationResponse): Response {
 }
 
 function invalidClientPage(message: string): Response {
-  return renderMcpPage({
+  return renderOAuthPage({
     message,
     status: 400,
     title: "This app cannot connect",
   });
 }
 
-export async function handleMcpAuthorize(args: {
+export async function handleOAuthAuthorize(args: {
   request: Request;
-  state: McpState;
-  urls: McpUrls;
+  state: OAuthState;
+  urls: OAuthUrls;
 }): Promise<Response> {
   const params = new URL(args.request.url).searchParams;
   const clientId = params.get("client_id") ?? "";
@@ -196,26 +196,27 @@ export async function handleMcpAuthorize(args: {
   }
   const resource = params.get("resource");
   const requestedScope = params.get("scope")?.trim();
+  if (resource !== args.urls.resource) {
+    return fail(
+      "invalid_target",
+      `The resource must be ${args.urls.resource}.`,
+    );
+  }
   let scope: string;
-  if (
-    resource === args.urls.apiResource &&
-    client.clientId === JUNIOR_IOS_CLIENT.clientId
-  ) {
+  if (args.urls.server === "api") {
+    if (client.clientId !== JUNIOR_IOS_CLIENT.clientId) {
+      return fail("unauthorized_client", "Only the iOS app can use this API.");
+    }
     if (requestedScope && requestedScope !== API_SCOPE) {
       return fail("invalid_scope", `Use the scope ${API_SCOPE}.`);
     }
     scope = API_SCOPE;
-  } else if (resource === args.urls.resource) {
+  } else {
     const scopes = parseMcpScopes(requestedScope || MCP_ALL_SCOPES);
     if (!scopes) {
       return fail("invalid_scope", `Use only these scopes: ${MCP_ALL_SCOPES}.`);
     }
     scope = scopes.join(" ");
-  } else {
-    return fail(
-      "invalid_target",
-      `The resource must be ${args.urls.resource}.`,
-    );
   }
 
   const authorizationId = randomBytes(32).toString("base64url");

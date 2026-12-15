@@ -1,6 +1,6 @@
 import { escapeHtml, renderHtmlPage } from "@/api/html";
 
-export function renderMcpPage(page: {
+export function renderOAuthPage(page: {
   bodyHtml?: string;
   formActionSource?: string;
   message: string;

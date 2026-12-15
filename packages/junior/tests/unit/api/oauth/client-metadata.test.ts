@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   JUNIOR_IOS_CLIENT,
   redirectUriMatches,
-} from "@/api/mcp/oauth/client-metadata";
+} from "@/api/oauth/client-metadata";
 
 const CLIENT_ID = "https://client.example.com/client.json";
 

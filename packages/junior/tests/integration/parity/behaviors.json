@@ -5985,7 +5985,7 @@
     "behavior": "The public MCP server at /api/mcp takes only OAuth grants (CIMD client or the iOS app). It rejects personal tokens and tokens for a domain that is no longer allowed, and lists only the tools the granted scopes allow.",
     "sources": [
       "packages/junior/src/api/mcp/route.ts",
-      "packages/junior/src/api/mcp/oauth/",
+      "packages/junior/src/api/oauth/",
       "packages/docs/src/content/docs/operate/mcp-server.md"
     ],
     "entryPoints": ["/api/mcp"],
@@ -6000,14 +6000,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/mcp/route.test.ts",
-        "line": 388,
+        "line": 430,
         "name": "rejects a personal token and a token for a domain that is no longer allowed",
         "path": "engine-neutral"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/mcp/route.test.ts",
-        "line": 513,
+        "line": 555,
         "name": "shows the requested scopes and lists only their tools",
         "path": "engine-neutral"
       },

@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import type { StateAdapter } from "chat";
 import type * as z from "zod";
 
-export type McpState = Pick<
+export type OAuthState = Pick<
   StateAdapter,
   "delete" | "get" | "set" | "setIfNotExists"
 >;
@@ -11,12 +11,12 @@ export function sha256Hex(value: string): string {
   return createHash("sha256").update(value, "utf8").digest("hex");
 }
 
-export function mcpStateKey(kind: string, id: string): string {
+export function oauthStateKey(kind: string, id: string): string {
   return `junior:mcp:v1:${kind}:${id}`;
 }
 
 export async function readRecord<T>(
-  state: McpState,
+  state: OAuthState,
   key: string,
   schema: z.ZodType<T>,
 ): Promise<T | undefined> {

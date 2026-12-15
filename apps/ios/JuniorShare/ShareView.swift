@@ -13,10 +13,10 @@ struct ShareView: View {
 
   /// Nil when the app is signed out, or signed in to the demo, which takes
   /// no uploads.
-  @State private var client: MCPClient? = {
+  @State private var client: JuniorClient? = {
     let store = KeychainCredentialStore()
     guard let credentials = store.load(), !credentials.server.isDemo else { return nil }
-    return MCPClient(server: credentials.server, store: store, reportError: reportToSentry, traceCall: traceInSentry)
+    return JuniorClient(server: credentials.server, store: store, reportError: reportToSentry, traceCall: traceInSentry)
   }()
   @State private var images: [SharedImage] = []
   @State private var loading = true

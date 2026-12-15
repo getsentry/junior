@@ -1,6 +1,6 @@
 import Foundation
 
-extension MCPClient {
+extension JuniorClient {
   /// Start a Conversation with its first message (`createThread`),
   /// after the upload of its `files`.
   public func startConversation(

@@ -1,7 +1,7 @@
 import type { Hono } from "hono";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { authenticateApiBearerToken } from "@/api/mcp/oauth/api-token";
-import { JUNIOR_IOS_CLIENT } from "@/api/mcp/oauth/client-metadata";
+import { authenticateApiBearerToken } from "@/api/oauth/api-token";
+import { JUNIOR_IOS_CLIENT } from "@/api/oauth/client-metadata";
 import { createPersonalToken } from "@/personal-tokens/store";
 import { JUNIOR_VERSION } from "@/version";
 import {
@@ -292,13 +292,16 @@ describe("remote MCP HTTP", () => {
     const apiResource = `${MCP_TEST_ORIGIN}/api`;
 
     const authorize = await app.request(
-      mcpAuthorizeUrl({
-        client_id: JUNIOR_IOS_CLIENT.clientId,
-        code_challenge: pkce.challenge,
-        redirect_uri: redirectUri ?? "",
-        resource: apiResource,
-        scope: "api",
-      }),
+      mcpAuthorizeUrl(
+        {
+          client_id: JUNIOR_IOS_CLIENT.clientId,
+          code_challenge: pkce.challenge,
+          redirect_uri: redirectUri ?? "",
+          resource: apiResource,
+          scope: "api",
+        },
+        "/api/oauth/authorize",
+      ),
     );
     const consentUrl = authorize.headers.get("location") ?? "";
     const page = await openMcpConsentPage(app, consentUrl, MCP_TEST_VIEWER);
@@ -308,33 +311,72 @@ describe("remote MCP HTTP", () => {
       email: MCP_TEST_VIEWER,
       referrerPolicy: page.referrerPolicy,
     });
-    const issued = await requestMcpTokens(app, {
-      client_id: JUNIOR_IOS_CLIENT.clientId,
-      code: (await readMcpCallback(approved)).searchParams.get("code") ?? "",
-      code_verifier: pkce.verifier,
-      grant_type: "authorization_code",
-      redirect_uri: redirectUri ?? "",
-      resource: apiResource,
-    });
+    const issued = await requestMcpTokens(
+      app,
+      {
+        client_id: JUNIOR_IOS_CLIENT.clientId,
+        code: (await readMcpCallback(approved)).searchParams.get("code") ?? "",
+        code_verifier: pkce.verifier,
+        grant_type: "authorization_code",
+        redirect_uri: redirectUri ?? "",
+        resource: apiResource,
+      },
+      "/api/oauth/token",
+    );
     const tokens = (await issued.json()) as McpTokenBody;
-    const refreshed = await requestMcpTokens(app, {
+    const refreshed = await requestMcpTokens(
+      app,
+      {
+        client_id: JUNIOR_IOS_CLIENT.clientId,
+        grant_type: "refresh_token",
+        refresh_token: tokens.refresh_token,
+        resource: apiResource,
+      },
+      "/api/oauth/token",
+    );
+    const mcpRefresh = await requestMcpTokens(app, {
       client_id: JUNIOR_IOS_CLIENT.clientId,
       grant_type: "refresh_token",
       refresh_token: tokens.refresh_token,
-      resource: apiResource,
     });
     const { access_token: accessToken } =
       (await refreshed.json()) as McpTokenBody;
     const request = new Request(`${MCP_TEST_ORIGIN}/api/threads`);
     const otherClient = await app.request(
+      mcpAuthorizeUrl(
+        {
+          client_id: MCP_CLIENT_ID,
+          code_challenge: pkce.challenge,
+          redirect_uri: MCP_TEST_REDIRECT_URI,
+          resource: apiResource,
+          scope: "api",
+        },
+        "/api/oauth/authorize",
+      ),
+    );
+    const apiAtMcp = await app.request(
       mcpAuthorizeUrl({
-        client_id: MCP_CLIENT_ID,
+        client_id: JUNIOR_IOS_CLIENT.clientId,
         code_challenge: pkce.challenge,
-        redirect_uri: MCP_TEST_REDIRECT_URI,
+        redirect_uri: redirectUri ?? "",
         resource: apiResource,
         scope: "api",
       }),
     );
+    const metadata = await app.request(
+      `${MCP_TEST_ORIGIN}/.well-known/oauth-authorization-server/api/oauth`,
+    );
+
+    expect(await metadata.json()).toMatchObject({
+      issuer: `${MCP_TEST_ORIGIN}/api/oauth`,
+      authorization_endpoint: `${MCP_TEST_ORIGIN}/api/oauth/authorize`,
+      token_endpoint: `${MCP_TEST_ORIGIN}/api/oauth/token`,
+      scopes_supported: ["api"],
+    });
+    expect(mcpRefresh.status).toBe(400);
+    expect(
+      new URL(apiAtMcp.headers.get("location") ?? "").searchParams.get("error"),
+    ).toBe("invalid_target");
 
     expect(page.html).toContain("with the same access as the dashboard");
     expect(tokens.scope).toBe("api");
@@ -346,7 +388,7 @@ describe("remote MCP HTTP", () => {
       new URL(otherClient.headers.get("location") ?? "").searchParams.get(
         "error",
       ),
-    ).toBe("invalid_target");
+    ).toBe("unauthorized_client");
   });
 
   it("sends a denial to the client callback through the redirect page", async () => {

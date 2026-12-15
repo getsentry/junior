@@ -18,7 +18,7 @@ let notFound =
 
 let tokens = #"{"access_token":"a2","token_type":"Bearer","expires_in":3600,"refresh_token":"r2"}"#
 
-@Suite(.serialized) struct MCPClientTests {
+@Suite(.serialized) struct JuniorClientTests {
   @Test func pkceChallengeMatchesRFC7636() {
     #expect(
       codeChallenge("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk") == "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM")
@@ -26,7 +26,7 @@ let tokens = #"{"access_token":"a2","token_type":"Bearer","expires_in":3600,"ref
 
   @Test func callsATool() async throws {
     let session = StubServer.serve { _ in (200, emptyFeed) }
-    let client = MCPClient(server: server, store: MemoryStore(credentials()), session: session)
+    let client = JuniorClient(server: server, store: MemoryStore(credentials()), session: session)
     let list = try await client.call("searchThreads", ["status": "archived"], as: ConversationList.self)
     #expect(list.conversations.isEmpty)
     let request = try #require(StubServer.requests.first)
@@ -42,7 +42,7 @@ let tokens = #"{"access_token":"a2","token_type":"Bearer","expires_in":3600,"ref
   @Test func keepsTheServerVersionFromTheLastResponse() async throws {
     // Keyed by JSON-RPC id, which counts up from 1.
     let versions: [Int: String] = [1: "0.314.0", 3: "0.315.0"]
-    let client = MCPClient(
+    let client = JuniorClient(
       server: server, store: MemoryStore(credentials()),
       transport: { request in
         let body = try JSONDecoder().decode(JSONValue.self, from: request.httpBody ?? Data())
@@ -63,7 +63,7 @@ let tokens = #"{"access_token":"a2","token_type":"Bearer","expires_in":3600,"ref
 
   @Test func toolErrorsCarryTheirMessage() async {
     let session = StubServer.serve { _ in (200, notFound) }
-    let client = MCPClient(server: server, store: MemoryStore(credentials()), session: session)
+    let client = JuniorClient(server: server, store: MemoryStore(credentials()), session: session)
     await #expect(throws: JuniorAPIError.tool("Conversation not found.")) {
       try await client.call("getThread", ["threadId": "x"], as: ConversationState.self)
     }
@@ -71,7 +71,7 @@ let tokens = #"{"access_token":"a2","token_type":"Bearer","expires_in":3600,"ref
 
   @Test func sendsTheTokenOnlyForAPhotoOnThisServer() async throws {
     let session = StubServer.serve { _ in (200, "photo") }
-    let client = MCPClient(server: server, store: MemoryStore(credentials()), session: session)
+    let client = JuniorClient(server: server, store: MemoryStore(credentials()), session: session)
     let photo = try await client.photo("/api/mcp/avatars/U1?v=abc")
     #expect(photo == Data("photo".utf8))
     let request = try #require(StubServer.requests.first)
@@ -89,7 +89,7 @@ let tokens = #"{"access_token":"a2","token_type":"Bearer","expires_in":3600,"ref
     let session = StubServer.serve { request in
       request.url.host == "blob.example.com" ? (200, "") : (200, reserved)
     }
-    let client = MCPClient(server: server, store: MemoryStore(credentials()), session: session)
+    let client = JuniorClient(server: server, store: MemoryStore(credentials()), session: session)
     let file = AttachmentFile(data: Data("jpeg".utf8), filename: "image-1.jpg", contentType: "image/jpeg")
     let id = try await client.upload(file, conversationId: "c1", idempotencyKey: "k1")
     #expect(id == "u1")
@@ -113,7 +113,7 @@ let tokens = #"{"access_token":"a2","token_type":"Bearer","expires_in":3600,"ref
         : (200, #"{"jsonrpc":"2.0","id":1,"result":{"content":[],"structuredContent":{}}}"#)
     }
     let reports = Reports()
-    let client = MCPClient(
+    let client = JuniorClient(
       server: server, store: MemoryStore(credentials()), session: session,
       reportError: { error, call in reports.append(error, call: call) })
     _ = try? await client.call("getThread", ["threadId": "x"], as: ConversationState.self)
@@ -128,7 +128,7 @@ let tokens = #"{"access_token":"a2","token_type":"Bearer","expires_in":3600,"ref
       return request.headers["Authorization"] == "Bearer a2" ? (200, emptyFeed) : (401, "")
     }
     let store = MemoryStore(credentials())
-    let client = MCPClient(server: server, store: store, session: session)
+    let client = JuniorClient(server: server, store: store, session: session)
     _ = try await client.call("searchThreads", as: ConversationList.self)
     let refresh = try #require(StubServer.requests.first { $0.url.path == "/api/mcp/oauth/token" })
     #expect(refresh.form["grant_type"] == "refresh_token")
@@ -144,7 +144,7 @@ let tokens = #"{"access_token":"a2","token_type":"Bearer","expires_in":3600,"ref
       return request.headers["Authorization"] == "Bearer a3" ? (200, emptyFeed) : (401, "")
     }
     let store = MemoryStore(credentials())
-    let client = MCPClient(server: server, store: store, session: session)
+    let client = JuniorClient(server: server, store: store, session: session)
     // The share extension refreshed, so r1 is spent.
     store.save(credentials(access: "a3", refresh: "r3"))
     _ = try await client.call("searchThreads", as: ConversationList.self)
@@ -156,7 +156,7 @@ let tokens = #"{"access_token":"a2","token_type":"Bearer","expires_in":3600,"ref
     let session = StubServer.serve { request in
       request.url.path == "/api/mcp/oauth/token" ? (200, tokens) : (200, emptyFeed)
     }
-    let client = MCPClient(server: server, store: MemoryStore(credentials(expiresIn: 10)), session: session)
+    let client = JuniorClient(server: server, store: MemoryStore(credentials(expiresIn: 10)), session: session)
     try await withThrowingTaskGroup(of: Void.self) { group in
       for _ in 0..<5 {
         group.addTask { _ = try await client.call("searchThreads", as: ConversationList.self) }
@@ -175,7 +175,7 @@ let tokens = #"{"access_token":"a2","token_type":"Bearer","expires_in":3600,"ref
         ? (400, #"{"error":"invalid_grant","error_description":"Expired."}"#) : (401, "")
     }
     let store = MemoryStore(credentials())
-    let client = MCPClient(server: server, store: store, session: session)
+    let client = JuniorClient(server: server, store: store, session: session)
     await #expect(throws: JuniorAPIError.signedOut) {
       try await client.call("searchThreads", as: ConversationList.self)
     }
@@ -213,9 +213,64 @@ let tokens = #"{"access_token":"a2","token_type":"Bearer","expires_in":3600,"ref
     #expect(exchange.form["code_verifier"].map(codeChallenge) == value("code_challenge"))
     #expect(exchange.form["redirect_uri"] == "http://127.0.0.1:5555/callback")
   }
+
+  @Test func signsInToTheRESTAPIWhenTheServerDescribesIt() async throws {
+    let resource =
+      #"{"resource":"https://junior.example.com/api","authorization_servers":["https://junior.example.com/api/oauth"]}"#
+    let metadata =
+      #"{"issuer":"https://junior.example.com/api/oauth","authorization_endpoint":"https://junior.example.com/api/oauth/authorize","token_endpoint":"https://junior.example.com/api/oauth/token"}"#
+    let session = StubServer.serve { request in
+      switch request.url.path {
+      case "/.well-known/oauth-protected-resource/api": (200, resource)
+      case "/.well-known/oauth-authorization-server/api/oauth": (200, metadata)
+      default: (200, tokens)
+      }
+    }
+    let oauth = OAuthClient(server: server, clientID: "https://example.com/client.json", session: session)
+    let signIn = try await oauth.begin(redirectURI: "http://127.0.0.1:5555/callback")
+    let query = URLComponents(url: signIn.authorizeURL, resolvingAgainstBaseURL: false)!.queryItems!
+    func value(_ name: String) -> String? { query.first { $0.name == name }?.value }
+    #expect(value("resource") == "https://junior.example.com/api")
+    #expect(value("scope") == "api")
+    let signedIn = try await oauth.finish(
+      signIn,
+      callback: URL(
+        string:
+          "http://127.0.0.1:5555/callback?code=c&state=\(value("state")!)&iss=https%3A%2F%2Fjunior.example.com%2Fapi%2Foauth")!)
+    #expect(signedIn.api == .rest)
+    #expect(signedIn.tokenEndpoint.absoluteString == "https://junior.example.com/api/oauth/token")
+    let exchange = try #require(StubServer.requests.last)
+    #expect(exchange.url.path == "/api/oauth/token")
+    #expect(exchange.form["resource"] == "https://junior.example.com/api")
+  }
+
+  @Test func readsSignInsSavedBeforeTheRESTAPIAsMCP() throws {
+    let saved = try JSONEncoder().encode(credentials())
+    var object = try JSONDecoder().decode([String: JSONValue].self, from: saved)
+    object["api"] = nil
+    let old = try JSONDecoder().decode(OAuthCredentials.self, from: JSONEncoder().encode(object))
+    #expect(old.api == .mcp)
+  }
+
+  @Test func restRequestsFillThePathAndSendTheRest() throws {
+    let base = URL(string: "https://junior.example.com")!
+    let read = try RESTRoute("GET", "/api/threads/:threadId/state").request(
+      base: base, arguments: ["threadId": "t 1", "after": "a+b", "includeReasoning": true, "limit": 30])
+    #expect(read.httpMethod == "GET")
+    #expect(
+      read.url?.absoluteString
+        == "https://junior.example.com/api/threads/t%201/state?after=a%2Bb&includeReasoning=true&limit=30")
+    #expect(read.httpBody == nil)
+    let write = try RESTRoute("PATCH", "/api/threads/:threadId").request(
+      base: base, arguments: ["threadId": "t1", "title": "Hi"])
+    #expect(write.url?.absoluteString == "https://junior.example.com/api/threads/t1")
+    #expect(write.value(forHTTPHeaderField: "Content-Type") == "application/json")
+    let body = try JSONDecoder().decode(JSONValue.self, from: write.httpBody ?? Data())
+    #expect(body == .object(["title": "Hi"]))
+  }
 }
 
-/// The calls that an `MCPClient` reported.
+/// The calls that an `JuniorClient` reported.
 final class Reports: @unchecked Sendable {
   private let lock = NSLock()
   private var recorded: [String] = []
