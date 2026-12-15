@@ -4,7 +4,12 @@ import { decodeThreadCursor, encodeThreadCursor } from "@/threads/cursor";
 import { readThreadEventPage } from "@/threads/event-page";
 import { readThreadAuthors } from "@/threads/participants";
 import { readThreadRecordFromSql } from "@/threads/record";
-import { mcpThreadIdSchema, mcpMessages, mcpMessageSchema } from "../thread";
+import {
+  mcpThreadIdSchema,
+  mcpMessages,
+  mcpMessageSchema,
+  withMcpReactions,
+} from "../thread";
 import {
   isThreadParticipant,
   mcpToolError,
@@ -83,7 +88,11 @@ export function registerListThreadMessagesTool(
         page.events,
         (await readThreadAuthors(app.sql.db(), threadId)).authors,
       );
-      const messages = scanned.slice(-limit);
+      const messages = await withMcpReactions(
+        app.sql.db(),
+        threadId,
+        scanned.slice(-limit),
+      );
       const olderSeq =
         scanned.length > messages.length ? messages[0]?.seq : page.previousSeq;
       return mcpToolResult({
