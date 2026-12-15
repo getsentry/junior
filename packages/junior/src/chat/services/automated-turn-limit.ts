@@ -1,37 +1,39 @@
-/**
- * Counts automated Turns in a row with no user Turn. At the limit, the
- * Turn that reached it holds the Conversation's automated input
- * (`conversations/automated-turn-limit.ts`).
- *
- * Counts on the Conversation only. A finished user Turn clears the count.
- */
 import type { AppContext } from "@/app/context-types";
 import type { Source } from "@sentry/junior-plugin-api";
 import type { Lock, StateAdapter } from "chat";
 import * as z from "zod";
 import { JUNIOR_THREAD_STATE_TTL_MS } from "@/chat/state/ttl";
 
+export interface AutomatedTurnLimit {
+  maxTurns: number;
+  windowMs: number;
+}
+
 const AUTOMATED_TURN_LIMIT_PREFIX = "junior:automated_turn_limit:v1";
 const AUTOMATED_TURN_LIMIT_LOCK_TTL_MS = 5_000;
 const AUTOMATED_TURN_LIMIT_LOCK_WAIT_MS = 2_000;
 const AUTOMATED_TURN_LIMIT_LOCK_RETRY_MS = 25;
 
-/**
- * Stored consecutive automated-turn count for one Conversation. Parsing
- * strips the fields of the old pause, so its count still applies.
- */
-const automatedTurnLimitStateSchema = z.object({
-  consecutiveAutomatedTurns: z.number().int().nonnegative(),
-  updatedAtMs: z.number().finite().nonnegative(),
-});
+const timeMsSchema = z.number().finite().nonnegative();
 
-export type AutomatedTurnLimitState = z.output<
-  typeof automatedTurnLimitStateSchema
->;
+const automatedTurnLimitStateSchema = z.union([
+  z.object({ turnEndedAtMs: z.array(timeMsSchema) }),
+  z
+    .object({
+      consecutiveAutomatedTurns: z.number().int().nonnegative(),
+      updatedAtMs: timeMsSchema,
+    })
+    .transform((old) => ({
+      turnEndedAtMs: Array.from<number>({
+        length: old.consecutiveAutomatedTurns,
+      }).fill(old.updatedAtMs),
+    })),
+]);
+
+type AutomatedTurnLimitState = z.output<typeof automatedTurnLimitStateSchema>;
 
 export type AutomatedTurnLimitUpdate = {
-  consecutiveAutomatedTurns: number;
-  /** True when this Turn reached or passed the limit. */
+  automatedTurns: number;
   reached: boolean;
 };
 
@@ -42,8 +44,8 @@ function sleep(ms: number): Promise<void> {
   });
 }
 
-function conversationKey(conversationId: string): string {
-  return `${AUTOMATED_TURN_LIMIT_PREFIX}:conversation:${conversationId}`;
+function threadKey(threadId: string): string {
+  return `${AUTOMATED_TURN_LIMIT_PREFIX}:conversation:${threadId}`;
 }
 
 function lockKey(key: string): string {
@@ -55,7 +57,7 @@ function parseState(value: unknown): AutomatedTurnLimitState | undefined {
   return parsed.success ? parsed.data : undefined;
 }
 
-async function acquireConversationLock(
+async function acquireThreadLock(
   state: StateAdapter,
   key: string,
   waitDeadlineMs = Date.now() + AUTOMATED_TURN_LIMIT_LOCK_WAIT_MS,
@@ -77,12 +79,12 @@ async function acquireConversationLock(
   /* oxlint-enable no-await-in-loop */
 }
 
-async function withConversationLock<T>(
+async function withThreadLock<T>(
   state: StateAdapter,
   key: string,
   callback: () => Promise<T>,
 ): Promise<T> {
-  const lock = await acquireConversationLock(state, key);
+  const lock = await acquireThreadLock(state, key);
   try {
     return await callback();
   } finally {
@@ -90,17 +92,6 @@ async function withConversationLock<T>(
   }
 }
 
-function emptyState(nowMs: number): AutomatedTurnLimitState {
-  return {
-    consecutiveAutomatedTurns: 0,
-    updatedAtMs: nowMs,
-  };
-}
-
-/**
- * True when this Source starts an automated Turn rather than a user Turn. A
- * parent agent's task clears the count, as a person's Message does.
- */
 export function isAutomatedTurnSource(source: Source | undefined): boolean {
   if (!source) {
     return false;
@@ -113,59 +104,51 @@ export function isAutomatedTurnSource(source: Source | undefined): boolean {
   );
 }
 
-/** Read the consecutive automated-turn count for one Conversation. */
 export async function getAutomatedTurnLimitState(
   app: Pick<AppContext, "state">,
   args: {
     conversationId: string;
-    nowMs?: number;
     state?: StateAdapter;
   },
-): Promise<AutomatedTurnLimitState> {
+): Promise<{ automatedTurns: number }> {
   const state = args.state ?? app.state;
   await state.connect();
-  const nowMs = args.nowMs ?? Date.now();
-  return (
-    parseState(await state.get(conversationKey(args.conversationId))) ??
-    emptyState(nowMs)
-  );
+  const stored = parseState(await state.get(threadKey(args.conversationId)));
+  return { automatedTurns: stored?.turnEndedAtMs.length ?? 0 };
 }
 
-/** Count one finished automated Turn toward the consecutive-turn limit. */
 export async function countAutomatedTurn(
   app: Pick<AppContext, "state">,
   args: {
     conversationId: string;
-    maxTurns: number;
+    limit: AutomatedTurnLimit;
     nowMs?: number;
     state?: StateAdapter | undefined;
   },
 ): Promise<AutomatedTurnLimitUpdate> {
-  if (args.maxTurns < 1) {
+  const { maxTurns, windowMs } = args.limit;
+  if (maxTurns < 1) {
     throw new Error("Automated turn limit must be at least 1");
   }
   const state = args.state ?? app.state;
   await state.connect();
   const nowMs = args.nowMs ?? Date.now();
-  const key = conversationKey(args.conversationId);
-  return await withConversationLock(state, key, async () => {
-    const current = parseState(await state.get(key)) ?? emptyState(nowMs);
-    const consecutiveAutomatedTurns = current.consecutiveAutomatedTurns + 1;
-    await state.set(
-      key,
-      { consecutiveAutomatedTurns, updatedAtMs: nowMs },
-      JUNIOR_THREAD_STATE_TTL_MS,
-    );
+  const key = threadKey(args.conversationId);
+  return await withThreadLock(state, key, async () => {
+    const earlier = parseState(await state.get(key))?.turnEndedAtMs ?? [];
+    const turnEndedAtMs = [
+      ...earlier.filter((endedAtMs) => nowMs - endedAtMs < windowMs),
+      nowMs,
+    ].slice(-maxTurns);
+    const stored: AutomatedTurnLimitState = { turnEndedAtMs };
+    await state.set(key, stored, JUNIOR_THREAD_STATE_TTL_MS);
     return {
-      consecutiveAutomatedTurns,
-      // A count from before a person's input can already exceed the limit.
-      // Each Turn past it holds again, as the Turn that reached it did.
-      reached: consecutiveAutomatedTurns >= args.maxTurns,
+      automatedTurns: turnEndedAtMs.length,
+      reached: turnEndedAtMs.length >= maxTurns,
     };
   });
 }
 
-/** Clear the consecutive automated-turn count after a user-owned Turn. */
 export async function resetAutomatedTurnLimit(
   app: Pick<AppContext, "state">,
   args: {
@@ -176,22 +159,16 @@ export async function resetAutomatedTurnLimit(
 ): Promise<void> {
   const state = args.state ?? app.state;
   await state.connect();
-  const key = conversationKey(args.conversationId);
-  await withConversationLock(state, key, async () => {
+  const key = threadKey(args.conversationId);
+  await withThreadLock(state, key, async () => {
     await state.delete(key);
   });
 }
 
-/**
- * Update consecutive automated-turn counts after one finished Turn.
- *
- * Automated Turns count on the Conversation. User Turns clear that count.
- */
 export async function recordFinishedTurnForAutomatedLimit(
-  app: Pick<AppContext, "state">,
+  app: Pick<AppContext, "config" | "state">,
   args: {
     conversationId: string;
-    maxTurns: number;
     nowMs?: number;
     source?: Source;
     state?: StateAdapter;
@@ -201,7 +178,7 @@ export async function recordFinishedTurnForAutomatedLimit(
   if (isAutomatedTurnSource(args.source)) {
     return await countAutomatedTurn(app, {
       conversationId: args.conversationId,
-      maxTurns: args.maxTurns,
+      limit: app.config.bot.automatedTurnLimit,
       nowMs,
       state: args.state,
     });

@@ -16,14 +16,14 @@ files:
 ignores:
   - packages/junior/src/chat/agent-dispatch/heartbeat.ts
   - packages/junior/src/chat/plugins/compaction-context.ts
-  - packages/junior/src/chat/plugins/conversation-events.ts
+  - packages/junior/src/chat/plugins/thread-events.ts
   - packages/junior/src/chat/plugins/hooks/registry.ts
   - packages/junior/src/chat/plugins/hooks/reports.ts
   - packages/junior/src/chat/plugins/hooks/routes.ts
   - packages/junior/src/chat/plugins/hooks/runner.ts
   - packages/junior/src/chat/plugins/hooks/tools.ts
   - packages/junior/src/chat/plugins/parent-agent-fields.ts
-  - packages/junior/src/chat/plugins/purge-conversations.ts
+  - packages/junior/src/chat/plugins/purge-threads.ts
   - packages/junior/src/chat/plugins/started-task-runner.ts
   - packages/junior/src/chat/plugins/task-runner.ts
   - packages/junior/src/chat/plugins/user-pages.ts
@@ -34,14 +34,14 @@ metadata:
   baseline:
     packages/junior/src/chat/agent-dispatch/heartbeat.ts: 2
     packages/junior/src/chat/plugins/compaction-context.ts: 2
-    packages/junior/src/chat/plugins/conversation-events.ts: 2
+    packages/junior/src/chat/plugins/thread-events.ts: 2
     packages/junior/src/chat/plugins/hooks/registry.ts: 1
     packages/junior/src/chat/plugins/hooks/reports.ts: 3
     packages/junior/src/chat/plugins/hooks/routes.ts: 2
     packages/junior/src/chat/plugins/hooks/runner.ts: 2
     packages/junior/src/chat/plugins/hooks/tools.ts: 3
     packages/junior/src/chat/plugins/parent-agent-fields.ts: 2
-    packages/junior/src/chat/plugins/purge-conversations.ts: 2
+    packages/junior/src/chat/plugins/purge-threads.ts: 2
     packages/junior/src/chat/plugins/started-task-runner.ts: 2
     packages/junior/src/chat/plugins/task-runner.ts: 3
     packages/junior/src/chat/plugins/user-pages.ts: 3

@@ -12,12 +12,12 @@ import {
   type SQL,
 } from "drizzle-orm";
 import { getNextRunAtMs } from "./cadence";
-import { getDispatchConversationId } from "@/chat/agent-dispatch/store";
+import { getDispatchThreadId } from "@/chat/agent-dispatch/store";
 import {
-  existingConversationId,
+  existingThreadId,
   refreshAutomationLastRun,
 } from "@/automations/execution-stats";
-import { conversationCostOf } from "@/automations/run-cost";
+import { threadCostOf } from "@/automations/run-cost";
 import { automationVersionOf } from "@/automations/versions";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorAutomationRuns } from "@/db/schema/automation-runs";
@@ -47,7 +47,6 @@ type SkippedRunTelemetry = {
   task: ScheduledAutomation;
 };
 
-/** Decode a Scheduled automation run row. Returns undefined for an invalid row. */
 function parseScheduledRunRow(
   row: typeof juniorAutomationRuns.$inferSelect,
 ): ScheduledRun | undefined {
@@ -83,10 +82,6 @@ async function readRun(
   return rows[0] ? parseScheduledRunRow(rows[0]) : undefined;
 }
 
-/**
- * Save a Scheduled automation run. Pass `automationVersion` only when the run
- * is dispatched. Later writes keep the stored version.
- */
 async function writeRun(
   app: Pick<AppContext, "config" | "plugins">,
   db: JuniorDatabase,
@@ -94,8 +89,8 @@ async function writeRun(
   automationVersion?: SQL,
 ): Promise<void> {
   const stored = scheduledRunSchema.parse(run);
-  const dispatchConversationId = stored.dispatchId
-    ? getDispatchConversationId({ id: stored.dispatchId })
+  const dispatchThreadId = stored.dispatchId
+    ? getDispatchThreadId({ id: stored.dispatchId })
     : undefined;
   const columns = {
     ...(automationVersion ? { automationVersion } : undefined),
@@ -103,14 +98,10 @@ async function writeRun(
     automationId: stored.taskId,
     claimedAtMs: stored.claimedAtMs,
     completedAtMs: stored.completedAtMs ?? null,
-    // The dispatch links the run before it enqueues the run's work, so a
-    // run that fails after that keeps the link to the work it started.
-    ...(dispatchConversationId
-      ? { conversationId: existingConversationId(dispatchConversationId) }
+    ...(dispatchThreadId
+      ? { conversationId: existingThreadId(dispatchThreadId) }
       : undefined),
-    costMicroUsd: dispatchConversationId
-      ? conversationCostOf(dispatchConversationId)
-      : null,
+    costMicroUsd: dispatchThreadId ? threadCostOf(dispatchThreadId) : null,
     dispatchId: stored.dispatchId ?? null,
     errorMessage: stored.errorMessage ?? null,
     resultMessageTs: stored.resultMessageTs ?? null,
@@ -127,11 +118,6 @@ async function writeRun(
   }
 }
 
-/**
- * List incomplete Scheduled automation runs, optionally for one automation.
- * Deleted automations are included: a run that was already dispatched when
- * its automation was deleted must still settle.
- */
 export async function listIncompleteScheduledRuns(
   db: JuniorDatabase,
   automationId?: string,
@@ -310,7 +296,6 @@ async function skipMissedRun(
   return { errorMessage, run: skipped, task: current };
 }
 
-/** Claim one due scheduler run under the deployed global claim lock. */
 export async function claimDueScheduledRun(
   app: Pick<AppContext, "config" | "plugins">,
   db: JuniorDatabase,
@@ -376,8 +361,6 @@ export async function claimDueScheduledRun(
           }
           const finishedRun = await readRun(taskTx, runId);
           if (finishedRun) {
-            // The run finished, but the advance after it was not saved. A
-            // crash or an old worker during the #2176 deploy can cause this.
             if (
               finishedRun.status === "blocked" ||
               finishedRun.status === "completed" ||
@@ -453,10 +436,6 @@ function canFinishRun(
   return run.status === "running" && run.startedAtMs === startedAtMs;
 }
 
-/**
- * Mark a pending run dispatched only for the active claim, and store the
- * version of `task` that the dispatch ran.
- */
 export async function markScheduledRunDispatched(
   app: Pick<AppContext, "config" | "plugins">,
   db: JuniorDatabase,
@@ -485,7 +464,6 @@ export async function markScheduledRunDispatched(
   );
 }
 
-/** Complete a run only for its active start timestamp. */
 export async function markScheduledRunCompleted(
   app: Pick<AppContext, "config" | "plugins">,
   db: JuniorDatabase,
@@ -508,7 +486,6 @@ export async function markScheduledRunCompleted(
   );
 }
 
-/** Fail a claimed or running run only for its active transition guard. */
 export async function markScheduledRunFailed(
   app: Pick<AppContext, "config" | "plugins">,
   db: JuniorDatabase,
@@ -531,7 +508,6 @@ export async function markScheduledRunFailed(
   );
 }
 
-/** Block a claimed or running run only for its active transition guard. */
 export async function markScheduledRunBlocked(
   app: Pick<AppContext, "config" | "plugins">,
   db: JuniorDatabase,
@@ -554,7 +530,6 @@ export async function markScheduledRunBlocked(
   );
 }
 
-/** Skip a pending run only before dispatch begins. */
 export async function markScheduledRunSkipped(
   app: Pick<AppContext, "config" | "plugins">,
   db: JuniorDatabase,
@@ -572,12 +547,6 @@ export async function markScheduledRunSkipped(
   );
 }
 
-/**
- * Advance a scheduled automation after a terminal run under its task lock.
- * Returns true only when this call set the automation to blocked, so the
- * caller can tell the creator once and only when the dashboard agrees. A
- * paused automation keeps the reason and stays paused.
- */
 export async function advanceScheduledAutomationAfterRun(
   app: Pick<AppContext, "config" | "plugins">,
   db: JuniorDatabase,
@@ -612,8 +581,6 @@ export async function advanceScheduledAutomationAfterRun(
         },
         current,
       );
-      // It stays paused. Resume returns it to blocked, and its creator sees
-      // the reason then.
       return false;
     }
     const isRunNow = current.runNowAtMs === args.run.scheduledForMs;

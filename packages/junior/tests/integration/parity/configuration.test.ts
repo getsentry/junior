@@ -1,20 +1,15 @@
-// A Slack channel or DM, or a Space, has a configuration that
-// setConfiguration changes, on each engine. The Turn reads it from its Space,
-// else from the Slack Destination, as main does.
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { messageTexts, type AgentPrompt } from "../../fixtures/ai-gateway";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
 import { spaceSchema } from "@/spaces/schema/space";
 
-/** The tool results in the prompt's last message. */
 function toolResults(prompt: AgentPrompt) {
   const last = prompt.messages.at(-1);
   if (!last || typeof last.content === "string") return [];
   return last.content.filter((block) => block["type"] === "tool_result");
 }
 
-/** A catalog tool's call, through executeTool. */
 function call(name: string, args: Record<string, unknown>) {
   return {
     text: "",
@@ -116,9 +111,8 @@ describe.each(ENGINES)("configuration on %s", { timeout: 30_000 }, (engine) => {
           })
         ).json(),
       );
-      // The dashboard starts each Conversation in the Space.
       const startInSpace = async (message: string) =>
-        await fixture.webRequest("/api/conversations", {
+        await fixture.webRequest("/api/threads", {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({

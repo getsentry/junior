@@ -1,6 +1,6 @@
 import {
   type ObjectSubject,
-  type PluginConversationToolContext,
+  type PluginThreadToolContext,
   type PluginEgress,
   definePluginTool,
   PluginToolInputError,
@@ -62,18 +62,15 @@ const checksSchema = z.object({
 });
 type Checks = z.output<typeof checksSchema>;
 const relatedConversationSchema = z.object({
-  conversation_id: z.string(),
-  root_conversation_id: z
-    .string()
-    .optional()
-    .describe("Root of a child agent."),
+  thread_id: z.string(),
+  root_thread_id: z.string().optional().describe("Root of a child agent."),
   status: z
     .enum(["working", "needs_input", "failed", "stopped", "idle", "done"])
     .describe(
       "What its work needs now. working: a Turn is queued or runs. needs_input: it waits on a person. failed: its latest Turn failed. stopped: it was stopped. idle: its latest Turn ended, and its work is not known to be done. done: its work is done.",
     ),
   title: z.string().optional(),
-  summary: z.string().optional().describe("Conversation summary."),
+  summary: z.string().optional().describe("Thread summary."),
   updated_at: z.string().describe("Time of the latest activity."),
 });
 type RelatedConversation = z.output<typeof relatedConversationSchema>;
@@ -89,7 +86,7 @@ const pullRequestSchema = z.object({
     .array(relatedConversationSchema)
     .optional()
     .describe(
-      "Other conversations about this pull request, working ones first. While one is working, do not push to or comment on the pull request; first messageAgent its root (root_conversation_id, else conversation_id).",
+      "Other conversations about this pull request, working ones first. While one is working, do not push to or comment on the pull request; first messageAgent its root (root_thread_id, else thread_id).",
     ),
   state: z.string(),
   subscribable: subscribableResourceSchema.optional(),
@@ -149,7 +146,6 @@ const checksResponseSchema = z.object({
   }),
 });
 
-/** Read the required checks and merge state of one pull request. */
 async function readPullRequestChecks(
   egress: PluginEgress,
   repo: { name: string; owner: string },
@@ -205,12 +201,8 @@ function truncate(text: string, maxLength: number): string {
   return text.length > maxLength ? `${text.slice(0, maxLength)}…` : text;
 }
 
-/**
- * Other Conversations that touched one pull request: working ones first,
- * then newest activity.
- */
 async function readRelatedConversations(
-  conversations: PluginConversationToolContext | undefined,
+  conversations: PluginThreadToolContext | undefined,
   subject: ObjectSubject,
   url: string,
 ): Promise<RelatedConversation[]> {
@@ -221,9 +213,9 @@ async function readRelatedConversations(
     url,
   });
   return matches.map((match) => ({
-    conversation_id: match.conversationId,
-    ...(match.rootConversationId
-      ? { root_conversation_id: match.rootConversationId }
+    thread_id: match.threadId,
+    ...(match.rootThreadId
+      ? { root_thread_id: match.rootThreadId }
       : undefined),
     status: match.status,
     ...(match.title ? { title: match.title } : undefined),
@@ -234,7 +226,6 @@ async function readRelatedConversations(
   }));
 }
 
-/** Read one PR and expose its stable subscription identity when webhooks are enabled. */
 export const gitHubGetPullRequestTool = definePluginTool({
   annotations: {
     destructiveHint: false,
@@ -244,13 +235,14 @@ export const gitHubGetPullRequestTool = definePluginTool({
   },
   description:
     "Get a GitHub pull request with its required checks, merge state, and related conversations. Use this when an existing PR may need event monitoring; the result includes a subscribable hint when GitHub webhooks are configured.",
+  exposure: "direct",
   inputSchema,
   outputSchema,
   async execute(
     input,
     _options,
     ctx: {
-      conversations?: PluginConversationToolContext;
+      threads?: PluginThreadToolContext;
       egress: PluginEgress;
       events: { canSubscribe: boolean };
     },
@@ -262,7 +254,6 @@ export const gitHubGetPullRequestTool = definePluginTool({
     });
     if (!response.ok) {
       const message = `GitHub pull request lookup failed with HTTP ${response.status}`;
-      // Missing PR/repo is model-repairable. Auth, rate limit, and 5xx stay system errors.
       if (response.status === 404) {
         throw new PluginToolInputError(
           `${message}. Check repo and pull_request. If they are correct, the GitHub App cannot see the repository.`,
@@ -276,8 +267,6 @@ export const gitHubGetPullRequestTool = definePluginTool({
         draft: z.boolean(),
         head: z.object({ ref: z.string(), sha: commitShaSchema }),
         html_url: z.string(),
-        // GitHub's id of the pull request (`databaseId`), which a rename
-        // keeps.
         id: z.number().int(),
         merged: z.boolean().optional().default(false),
         number: z.number(),
@@ -288,7 +277,7 @@ export const gitHubGetPullRequestTool = definePluginTool({
     const [checks, relatedConversations] = await Promise.all([
       readPullRequestChecks(ctx.egress, repo, providerResult.number),
       readRelatedConversations(
-        ctx.conversations,
+        ctx.threads,
         pullRequestSubject(
           GITHUB_INBOX_SUBJECTS.pullRequest,
           String(providerResult.id),

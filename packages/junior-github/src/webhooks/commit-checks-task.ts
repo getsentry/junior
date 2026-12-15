@@ -1,9 +1,3 @@
-/**
- * Commit check events for a burst of check suites. The suite webhooks of one
- * commit in one window (`task-windows.ts`) share one read of its suites, so
- * each suite of the window shows as finished. A suite that GitHub
- * still shows running publishes nothing here: its own webhook starts a task.
- */
 import type {
   PluginStartedTaskDefinition,
   PluginTaskStarter,
@@ -12,10 +6,14 @@ import * as z from "zod";
 import { issueInstallationToken } from "../credential-support.js";
 import { gitHubDbSchema } from "../db/database.js";
 import { gitHubTaskWindow } from "../task-windows.js";
-import type { GitHubCheckSuitePullRequestFacts } from "./check-suite-pull-requests.js";
+import {
+  checkSuitePullRequestFactsNeed,
+  loadCheckSuitePullRequestFacts,
+} from "./check-suite-pull-requests.js";
 import {
   checkSuiteWebhookSchema,
   normalizeCommitCheckEvents,
+  parseCheckSuiteFactsTarget,
 } from "./check-suite.js";
 import { loadFinishedCheckSuites } from "./commit-check-suites.js";
 import {
@@ -30,39 +28,21 @@ import {
   shareCommitPages,
 } from "./pull-request-people.js";
 
-/** Plugin task that publishes the commit check events of one commit. */
 export const GITHUB_COMMIT_CHECKS_TASK = "publishCommitChecks";
 
 const payloadSchema = z
   .object({
-    /** The webhook of the first suite in the window. */
     body: checkSuiteWebhookSchema,
     deliveryId: z.string().min(1),
-    /** The keys that the webhook read for the suite's events. */
     matchKeys: z.array(z.string()),
-    /** Pull request match fields that the webhook loaded, by number. */
-    pullRequestFactsByNumber: z
-      .record(
-        z.string(),
-        z.object({
-          isDraft: z.boolean().exactOptional(),
-          openerEmail: z.string().exactOptional(),
-          openerUsername: z.string().exactOptional(),
-        }),
-      )
-      .optional(),
   })
   .strict();
 
-/** Start the commit check task of one check suite webhook. */
 export async function startGitHubCommitChecks(args: {
   body: unknown;
   deliveryId: string;
   matchKeys: readonly string[];
   nowMs: number;
-  pullRequestFactsByNumber:
-    | Record<number, GitHubCheckSuitePullRequestFacts>
-    | undefined;
   tasks: PluginTaskStarter;
 }): Promise<void> {
   const parsed = checkSuiteWebhookSchema.safeParse(args.body);
@@ -76,7 +56,6 @@ export async function startGitHubCommitChecks(args: {
     ),
     name: GITHUB_COMMIT_CHECKS_TASK,
     payload: {
-      // The queue message keeps only what the events read.
       body: {
         action,
         check_suite: suite,
@@ -89,19 +68,10 @@ export async function startGitHubCommitChecks(args: {
       },
       deliveryId: args.deliveryId,
       matchKeys: [...args.matchKeys],
-      ...(args.pullRequestFactsByNumber && {
-        pullRequestFactsByNumber: args.pullRequestFactsByNumber,
-      }),
     },
   });
 }
 
-/**
- * Read the check suites of the commit and publish its commit check events.
- * The events name the suite that GitHub lists as the last to finish, which
- * can be a later suite of the window than the one that started the task. A
- * failed read throws, and the queue runs the task again.
- */
 export function githubCommitChecksTask(options: {
   botEmail: () => string | undefined;
   env: Omit<GitHubInstallationEnv, "responses" | "tokens">;
@@ -109,14 +79,12 @@ export function githubCommitChecksTask(options: {
   return {
     payload: payloadSchema,
     async run(ctx) {
-      const { body, deliveryId, matchKeys, pullRequestFactsByNumber } =
-        ctx.payload;
+      const { body, deliveryId, matchKeys } = ctx.payload;
       const suite = body.check_suite;
       const repository = body.repository;
       if (!suite.head_sha || suite.id === undefined || !suite.conclusion) {
         return;
       }
-      // A started task has no HTTP cache, so reads go to GitHub.
       const env = { ...options.env, tokens: new Map() };
       const token = await issueInstallationToken({
         ...env,
@@ -145,6 +113,26 @@ export function githubCommitChecksTask(options: {
             },
           }
         : body;
+      const need = checkSuitePullRequestFactsNeed(matchKeys);
+      const pullRequests = need
+        ? parseCheckSuiteFactsTarget(finishedBody, {
+            loadPullRequestFacts: true,
+          })
+        : undefined;
+      const pullRequestFactsByNumber =
+        need && pullRequests?.loadPullRequestFacts
+          ? await loadCheckSuitePullRequestFacts({
+              ...env,
+              cache: ctx.cache,
+              checkSuiteId: pullRequests.checkSuiteId,
+              log: ctx.log,
+              need,
+              owner: pullRequests.owner,
+              pullRequestNumbers: pullRequests.pullRequestNumbers,
+              repoName: pullRequests.repoName,
+              repositoryFullName: pullRequests.repositoryFullName,
+            })
+          : undefined;
       const commitPages = shareCommitPages(
         async (pullRequest) =>
           await loadPullRequestCommitPages(env, pullRequest),

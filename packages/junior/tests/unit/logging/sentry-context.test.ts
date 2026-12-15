@@ -11,7 +11,6 @@ import { useSentryCapture } from "../../fixtures/sentry";
 
 const sentry = useSentryCapture();
 
-/** Capture a probe error and return the event that Sentry would send. */
 function capturedEvent() {
   Sentry.captureException(new Error("probe"));
   return sentry.events.at(-1);
@@ -47,7 +46,6 @@ describe("Sentry context", () => {
       runId: "run_123",
       assistantUserName: "junior",
       modelId: "openai/gpt-5.4",
-      httpMethod: "POST",
     });
 
     const event = capturedEvent();
@@ -61,7 +59,6 @@ describe("Sentry context", () => {
       expect.objectContaining({
         "gen_ai.agent.name": "junior",
         "gen_ai.request.model": "openai/gpt-5.4",
-        "http.request.method": "POST",
         "messaging.system": "slack",
       }),
     );

@@ -33,18 +33,16 @@ function removeExampleOnlyServerConfig(source: string): string {
   return normalizeText(
     source
       .replace(
-        /  \{ exampleDashboardAuthRequired, exampleDashboardMockConversations \},\n/,
+        /  \{ exampleDashboardAuthRequired, exampleDashboardMockThreads \},\n/,
         "",
       )
       .replace('  import("./dashboard.ts"),\n', "")
-      // Only the example app can show live data in a Preview.
       .replace("  { withExampleLivePreview },\n", "")
       .replace('  import("./live-preview.ts"),\n', "")
       .replace(
         "export default withExampleLivePreview(app);",
         "export default app;",
       )
-      // The example deployment allows Sentry; the scaffold uses a placeholder.
       .replace(
         'allowedDomains: ["sentry.io"]',
         'allowedDomains: ["example.com"]',
@@ -58,7 +56,7 @@ function removeExampleDashboardNitroConfig(source: string): string {
   return normalizeText(
     source
       .replace(
-        /import \{\n  exampleDashboardAuthRequired,\n  exampleDashboardMockConversations,\n\} from "\.\/dashboard\.ts";\n/,
+        /import \{\n  exampleDashboardAuthRequired,\n  exampleDashboardMockThreads,\n\} from "\.\/dashboard\.ts";\n/,
         "",
       )
       .replace(
@@ -181,7 +179,6 @@ describe("init cli", () => {
     ) as PnpmWorkspace;
     expect(pnpmWorkspace.minimumReleaseAge).toBe(1440);
     expect(pnpmWorkspace.minimumReleaseAgeExclude).toEqual(["@sentry/*"]);
-    // Build script decisions match the ones this repo made.
     const repoWorkspace = parseYaml(
       fs.readFileSync(path.join(repoRoot, "pnpm-workspace.yaml"), "utf8"),
     ) as PnpmWorkspace;
@@ -278,16 +275,12 @@ describe("init cli", () => {
       examplePackage.devDependencies,
     );
     expect(scaffoldPackage.engines).toEqual(examplePackage.engines);
-    // The scaffold pins the pnpm release that this repo uses.
     const rootPackage = readJsonFile<{ packageManager: string }>(
       path.join(repoRoot, "package.json"),
     );
     expect(scaffoldPackage.packageManager).toBe(
       rootPackage.packageManager.split("+")[0],
     );
-
-    // tests/unit/vercel.test.ts checks the example Vercel config, which must
-    // build workspace packages before the scaffold build command.
 
     const scaffoldNitroConfig = fs.readFileSync(
       path.join(target, "nitro.config.ts"),

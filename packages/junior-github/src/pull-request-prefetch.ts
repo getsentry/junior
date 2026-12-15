@@ -1,10 +1,3 @@
-/**
- * Load the cards of a page of pull request links by repository and number,
- * at most 25 pull requests per GraphQL query, before each card reads its
- * cache entry. Only pull requests with no fresh entry are read. A link that
- * this skips reads its entry as usual, unless the page's time ran out for
- * it.
- */
 import type { ObjectLinkContext } from "@sentry/junior-plugin-api";
 import pLimit, { type LimitFunction } from "p-limit";
 import { pullRequestCards } from "./graphql-documents.js";
@@ -24,26 +17,16 @@ import {
 import { viewerCanSeeRepository } from "./repository-access.js";
 import { githubApi } from "./tool-support/github-api.js";
 
-// Cache and access reads, and card queries, that one prefetch runs at once.
 const PREFETCH_CONCURRENCY = 10;
 
-// GitHub fails a GraphQL query after about 10 s. The page waits for this
-// read before its cards, so a hung request stops at the same time, and its
-// chunk splits.
 const QUERY_TIMEOUT_MS = 10_000;
 
-// How long one page waits for all of its card queries. After that, nothing
-// splits, and each card that is left shows its stale entry, or no card yet.
 const PAGE_BUDGET_MS = 20_000;
 
 function cacheKey(ref: PullRequestRef): string {
   return githubObjectCacheKey("pulls", `${ref.owner}/${ref.name}`, ref.number);
 }
 
-// Whether a fresh entry still needs a read: an open pull request whose
-// review decision is not read yet, or any pull request whose approvers are
-// not. Webhooks and REST reads have neither, and a review webhook clears
-// the decision (`webhooks/object-cache.ts`).
 function needsReview(entry: unknown): boolean {
   const fields = githubPullRequestFieldsSchema.safeParse(entry);
   return (
@@ -53,8 +36,6 @@ function needsReview(entry: unknown): boolean {
   );
 }
 
-// The cache entries that are not fresh, or have no review read, of
-// repositories the viewer sees.
 async function missingRefs(
   ctx: ObjectLinkContext,
   refs: PullRequestRef[],
@@ -108,9 +89,6 @@ async function loadChunk(
   });
 }
 
-// Run `load` on `items`. A failed run splits in halves, and the halves are
-// its retry, while `canSplit` allows it. A run that cannot split goes to
-// `failed`.
 async function loadInHalves<T>(args: {
   canSplit(): boolean;
   failed(items: T[], error: unknown): Promise<void>;
@@ -133,10 +111,6 @@ async function loadInHalves<T>(args: {
   }
 }
 
-// A chunk that fails splits in halves, and the halves are its retry. A pull
-// request that fails alone is skipped: its card reads on its own, and keeps
-// its stale entry when that read fails too. A chunk that fails after the
-// page's time goes to `outOfTime`, so its cards do not read GitHub again.
 async function loadRefs(
   ctx: ObjectLinkContext,
   limit: LimitFunction,
@@ -165,17 +139,12 @@ async function loadRefs(
   });
 }
 
-/**
- * Load the missing cards of the pull requests that `refs` name. Returns
- * the ones that the page's time ran out for.
- */
 export async function prefetchGitHubPullRequests(
   ctx: ObjectLinkContext,
   refs: PullRequestRef[],
 ): Promise<PullRequestRef[]> {
   const deadlineMs = Date.now() + PAGE_BUDGET_MS;
   const chunks = pullRequestChunks(await missingRefs(ctx, refs));
-  // The queries of every chunk and of its halves share one limit.
   const queries = pLimit(PREFETCH_CONCURRENCY);
   const outOfTime: PullRequestRef[] = [];
   await pLimit(PREFETCH_CONCURRENCY).map(chunks, (chunk) =>

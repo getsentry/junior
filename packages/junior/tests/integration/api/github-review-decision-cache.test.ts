@@ -45,8 +45,6 @@ describe("GitHub pull request review decision cache", () => {
     const start = Date.parse(T0);
     vi.setSystemTime(start);
 
-    // No entry has the head commit of the check, so its patch stores the
-    // whole card.
     await sendGitHubWebhook(app, "check_run", {
       action: "completed",
       check_run: {
@@ -67,7 +65,6 @@ describe("GitHub pull request review decision cache", () => {
       title: "Renamed 34",
     });
 
-    // A review clears the decision, and its patch reads it again.
     vi.setSystemTime(start + 120_000);
     await sendGitHubWebhook(app, "pull_request_review", {
       action: "submitted",
@@ -79,7 +76,6 @@ describe("GitHub pull request review decision cache", () => {
     expect((await read(url)).objects.get(url)?.facts).toMatchObject({
       review: "approved",
     });
-    // The page reads asked GitHub nothing.
     expect(queries).toEqual([
       { numbers: [34], operationName: "PullRequestCards" },
       { numbers: [34], operationName: "PullRequestHeadFacts" },
@@ -99,8 +95,6 @@ describe("GitHub pull request review decision cache", () => {
     const url = `${GITHUB_REPO}/pull/34`;
     await read(url);
 
-    // GitHub delivers a review request late, after the card read stored a
-    // newer pull request.
     await sendGitHubWebhook(app, "pull_request", {
       action: "review_requested",
       pull_request: pullRequest(34, {

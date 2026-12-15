@@ -32,7 +32,7 @@ import {
 } from "@/chat/slack/inbox-item-card";
 import { createInboxItemShow } from "@/chat/notifications/inbox-item-show";
 import {
-  resolveSlackInboxItemCardConversationId,
+  resolveSlackInboxItemCardThreadId,
   syncInboxItemSlackCards,
 } from "@/chat/slack/inbox-item-card-sync";
 import {
@@ -41,7 +41,7 @@ import {
   type SlackMessageTs,
 } from "@/chat/slack/timestamp";
 import { parseSlackUserInputSubmission } from "@/chat/slack/user-input";
-import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
+import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import {
   buttonUserInputField,
   type UserInputAnswer,
@@ -54,17 +54,15 @@ import {
 import type { SlackInteractivePayload } from "./slack-payload";
 import { inboxItemQuestion } from "@/inbox/request";
 
-/** What an Inbox item interaction handler needs from Slack ingress. */
 export interface SlackInboxItemServices {
   adapter: SlackAdapter;
-  /** The bot's `userName`, for notes to the person who clicked. */
   botName: string;
   isAuthorAllowed: (userId: string) => Promise<boolean>;
   persistMessage: (
     message: Message,
     facts?: SlackInteractionInputFacts,
   ) => Promise<void>;
-  queue: ConversationWorkQueue;
+  queue: ThreadWorkQueue;
   state: StateAdapter;
 }
 
@@ -103,10 +101,6 @@ function resolveActingUser(
   });
 }
 
-/**
- * Show the current state of an item, such as after a click on a stale card.
- * Return the item, or undefined when the User cannot read it.
- */
 async function refreshCards(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
   services: SlackInboxItemServices,
@@ -124,14 +118,6 @@ async function refreshCards(
   return item;
 }
 
-/**
- * Do one person action from a Slack card. The thread of the card gets an
- * answer as Slack input from the person, like a typed reply. A dismiss, or
- * an answer or action on a plugin item, starts no Turn, so the thread gets
- * the same recorded Message as the other linked Conversations, from
- * `actOnInboxItem`. An expected failure goes to the person as an ephemeral
- * message, except a conflict on a closed item: its refreshed card shows that.
- */
 async function act(
   app: Pick<
     AppContext,
@@ -162,7 +148,7 @@ async function act(
   const { services, target } = args;
   const actor = await resolveActingUser(app, services, args.payload, target);
   if (!actor) return;
-  const conversationId = await resolveSlackInboxItemCardConversationId(app, {
+  const threadId = await resolveSlackInboxItemCardThreadId(app, {
     channelId: target.channelId,
     teamId: actor.teamId,
     threadTs: target.threadTs,
@@ -175,19 +161,13 @@ async function act(
   let item: InboxItem;
   try {
     const current = await readInboxItemForUser(app, actor.user, args.itemId);
-    // The plugin that added an item does the work of its action, so the
-    // thread gets the recorded Message, not input that starts a Turn.
     const pluginAnswer =
       (args.action === "submit" || args.action === "done") &&
       isPluginInboxItem(current);
     recordOnly ||= pluginAnswer;
     item = await actOnInboxItem(app, {
       action: args.action,
-      ...(recordOnly ? undefined : { exceptConversationId: conversationId }),
-      // Two clicks can both see an open item. Only the click that closes it
-      // adds the input to this thread, so one action adds one Turn. A plugin
-      // action adds no input, so a retry of it after a failed plugin hook
-      // calls the plugin again.
+      ...(recordOnly ? undefined : { exceptConversationId: threadId }),
       firstCloseOnly: !pluginAnswer,
       delivery,
       id: current.id,
@@ -203,8 +183,6 @@ async function act(
       actor.user,
       args.itemId,
     );
-    // A step that fails after the close, such as an Automation alert's
-    // Run again, is not a conflict, so it still gets a note.
     if (
       error.code !== "conflict" ||
       !refreshed ||
@@ -214,7 +192,7 @@ async function act(
     }
     return;
   }
-  if (recordOnly || !item.conversationIds.includes(conversationId)) return;
+  if (recordOnly || !item.conversationIds.includes(threadId)) return;
   const change = reviewItemChange(args.action, actor.user);
   try {
     await services.persistMessage(
@@ -232,8 +210,6 @@ async function act(
       { reviewItemChange: inboxItemChangeRecord(item, change) },
     );
   } catch (error) {
-    // The item is already closed, so the thread must still learn about it.
-    // Each message has an idempotency key, so only this thread gets one.
     logException(error, "inbox_item.slack_input.persist.failed", {
       "app.inbox_item.id": item.id,
     });
@@ -285,8 +261,7 @@ async function openAnswerForm(
     await tellPerson(app, target, actor.slackUserId, error.message);
     return;
   }
-  if (!canAnswerInboxItem(item, actor.user.id)) {
-    // The refreshed card of a closed item shows who closed it and how.
+  if (!canAnswerInboxItem(app, item, actor.user.id)) {
     if (item.status === "open") {
       await tellPerson(
         app,
@@ -306,7 +281,6 @@ async function openAnswerForm(
   await openSlackModal(app, { triggerId, view });
 }
 
-/** Handle one click on an Inbox item card. */
 export async function handleSlackInboxItemClick(
   app: Pick<
     AppContext,
@@ -363,8 +337,6 @@ export async function handleSlackInboxItemClick(
   await act(app, {
     ...common,
     action: "submit",
-    // A card can be stale. Accept the clicked label only while the item
-    // still offers it.
     answer: (item) => {
       const request = inboxItemQuestion(item.request);
       const field = request && buttonUserInputField(request);
@@ -379,7 +351,6 @@ export async function handleSlackInboxItemClick(
   });
 }
 
-/** Submit the answer of an Inbox item form. */
 export async function handleSlackInboxItemSubmission(
   app: Pick<
     AppContext,
@@ -410,7 +381,6 @@ export async function handleSlackInboxItemSubmission(
   }
   await act(app, {
     action: "submit",
-    // `actOnInboxItem` rejects an answer to an item without a request.
     answer: (item) => {
       const request = inboxItemQuestion(item.request);
       return request

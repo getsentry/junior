@@ -23,8 +23,6 @@ import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { SlackToolContext } from "@/chat/slack/tool-support/context";
 import { slackMessageFields } from "@/chat/slack/tool-support/message-fields";
 
-// Raw history messages averaged about 1k chars each, so 100 messages filled
-// the tool result cap about half of the time. `next_cursor` pages further.
 const DEFAULT_LIMIT = 25;
 
 const booleanInput = (description: string) =>
@@ -35,10 +33,6 @@ const booleanInput = (description: string) =>
     )
     .describe(description);
 
-/**
- * Accept numeric Slack ts bounds and recover matching
- * `slack:<channel>:<ts>` references before Slack API calls.
- */
 function normalizeRangeTimestamp(
   field: "oldest" | "latest",
   value: number | string | undefined,
@@ -132,7 +126,6 @@ export const slackChannelListMessagesToolDefinition = zodToolDefinition({
   outputSchema: juniorToolOutputSchema,
 });
 
-/** Create the channel history tool with optional cross-channel targets. */
 export function createSlackChannelListMessagesTool(
   app: Pick<AppContext, "config" | "stores">,
   context: SlackToolContext,

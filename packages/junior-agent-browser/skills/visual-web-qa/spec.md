@@ -57,7 +57,7 @@ The agent SHALL attach safe screenshots to the pull request when the QA is for a
 #### Scenario: Visual QA for a pull request
 
 - **WHEN** a user asks for visual QA of a frontend change in a pull request
-- **THEN** the agent checks each screenshot for sensitive data, publishes only safe screenshots with `publishImage`, and embeds the URLs in the pull request body or a comment
+- **THEN** the agent checks each screenshot for sensitive data, and embeds only safe screenshots by their sandbox paths in the pull request body or a comment
 
 ## Constraints
 

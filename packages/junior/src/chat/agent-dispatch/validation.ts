@@ -116,7 +116,6 @@ function dispatchOptionsErrorMessage(
   return "Dispatch options are invalid";
 }
 
-/** Validate plugin-provided dispatch options before core persists them. */
 export function validateDispatchOptions(
   options: unknown,
 ): asserts options is SlackDispatchOptions {
@@ -141,7 +140,6 @@ export function validateDispatchOptions(
   }
 }
 
-/** Verify runtime-owned access requirements for delegated dispatch credentials. */
 export async function verifyDispatchCredentialSubjectAccess(
   app: Pick<AppContext, "config">,
   options: Pick<BoundDispatchOptions, "credentialSubject" | "destination">,

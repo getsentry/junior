@@ -1,8 +1,7 @@
-// The work after a Turn ends, on each engine: the Conversation's title, the
-// plugin session tasks and the Conversation's metadata.
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
+import { modelCalls } from "../../fixtures/ai-emulator";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
 import { useSentryCapture } from "../../fixtures/sentry";
 import { sessionTaskPlugin } from "../../fixtures/session-task-plugin";
@@ -10,7 +9,6 @@ import { sessionTaskPlugin } from "../../fixtures/session-task-plugin";
 const THREAD_TS = "1712345.000900";
 const sentry = useSentryCapture();
 
-/** The attributes of the span that wrote the Conversation title. */
 function titleSpan() {
   return sentry.spans.find(
     (span) =>
@@ -33,10 +31,10 @@ describe.each(ENGINES)(
         await fixture.mention({ text: "is the deploy done?", ts: THREAD_TS });
         await fixture.drain();
 
-        const conversationId = fixture.conversationId(THREAD_TS);
+        const threadId = fixture.conversationId(THREAD_TS);
         expect(runs).toHaveLength(1);
         expect(runs[0]).toMatchObject({
-          conversationId,
+          threadId,
           actor: { platform: "slack", userName: "testuser" },
           source: { kind: "slack", threadTs: fixture.slackTs(THREAD_TS) },
           transcript: [
@@ -49,10 +47,8 @@ describe.each(ENGINES)(
             { role: "assistant", text: "The deploy finished." },
           ],
         });
-        const metadata = await fixture.conversationMetadata(conversationId);
+        const metadata = await fixture.conversationMetadata(threadId);
         expect(metadata?.summary).toBeTruthy();
-        // Each step after the Turn runs once its input is written, so none
-        // is handed back to the queue to try again.
         expect(fixture.coreQueueRetries()).toBe(0);
       });
     });
@@ -93,9 +89,9 @@ describe.each(ENGINES)(
         await fixture.mention({ text: "is the deploy done?", ts: THREAD_TS });
         await fixture.drain();
 
-        const conversationId = fixture.conversationId(THREAD_TS);
+        const threadId = fixture.conversationId(THREAD_TS);
         expect([...ran].sort()).toEqual(["checks", "records"]);
-        const metadata = await fixture.conversationMetadata(conversationId);
+        const metadata = await fixture.conversationMetadata(threadId);
         expect(metadata?.summary).toBeTruthy();
       });
     });
@@ -106,8 +102,8 @@ describe.each(ENGINES)(
         fixture.model.reply("The deploy finished.", "The canary is green.");
         await fixture.mention({ text: "is the deploy done?", ts: THREAD_TS });
         await fixture.drain();
-        const conversationId = fixture.conversationId(THREAD_TS);
-        const first = await fixture.conversationMetadata(conversationId);
+        const threadId = fixture.conversationId(THREAD_TS);
+        const first = await fixture.conversationMetadata(threadId);
 
         await fixture.threadMessage({
           text: "and the canary?",
@@ -117,14 +113,43 @@ describe.each(ENGINES)(
         await fixture.drain();
 
         expect(first?.title).toBeTruthy();
-        expect(
-          (await fixture.conversationMetadata(conversationId))?.title,
-        ).toBe(first?.title);
-        // A public Conversation's title span records content.
+        expect((await fixture.conversationMetadata(threadId))?.title).toBe(
+          first?.title,
+        );
         expect(titleSpan()).toMatchObject({
           "app.conversation.privacy": "public",
           "gen_ai.input.messages": expect.any(String),
         });
+      });
+
+      it("titles a web Conversation from a paste that went in as a file", async () => {
+        const fixture = await createEngineFixture({ engine });
+        fixture.model.reply("Done.");
+        const threadId = await fixture.webMessage({
+          text: "",
+          files: [
+            {
+              filename: "pasted-text.txt",
+              contentType: "text/plain",
+              body: "\nRename the deploy queue topic\nsecond line",
+            },
+          ],
+        });
+        await fixture.drain();
+
+        expect(
+          (await fixture.conversationMetadata(threadId))?.title,
+        ).toBeTruthy();
+        const prompts = (await modelCalls()).flatMap((call) =>
+          call.messages.flatMap((message) =>
+            message.parts.map((part) => part.text ?? ""),
+          ),
+        );
+        expect(prompts).toContainEqual(
+          expect.stringContaining(
+            "First user message: Rename the deploy queue topic\nsecond line",
+          ),
+        );
       });
 
       it("keeps a private Conversation's title span free of content", async () => {

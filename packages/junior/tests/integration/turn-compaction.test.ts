@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   contextProvenance,
   instructionProvenanceFor,
-} from "@/conversations/provenance";
+} from "@/threads/provenance";
 import type { PiMessage } from "@/core/model/pi-messages";
 import { processBackgroundCompaction } from "@/chat/services/background-compaction";
 import {
@@ -31,11 +31,7 @@ import { TurnFailedError } from "@/core/turn/failure";
 import type { TurnEndReport } from "@/core/turn/end-report";
 import { appendInput, placeInputs } from "@/core/turn/schedule";
 import { TURN_ENDED_TOPIC } from "@/core/turn/topic";
-import {
-  juniorConversationEvents,
-  juniorIdentities,
-  juniorTurns,
-} from "@/db/schema";
+import { juniorThreadEvents, juniorIdentities, juniorTurns } from "@/db/schema";
 import { requestAfterTurnEnded } from "@/turn-steps/background-compaction";
 import { turnCompaction } from "@/turn-steps/compaction";
 import { turnGroupKey } from "@/turn-steps/group-key";
@@ -44,7 +40,7 @@ import { compat__turnFailureLabels } from "@/turn-steps/compat__turn-failure";
 import { useAppContext } from "../fixtures/app-context";
 import { ACTOR } from "../fixtures/turn-harness";
 import {
-  CONVERSATION_ID,
+  THREAD_ID,
   MODEL,
   PLACE_EVERY_INPUT,
   sendCallReply,
@@ -58,18 +54,10 @@ import {
   waitTool,
 } from "../fixtures/turn-engine";
 
-// A core Turn compacts with main's policy, summary request and replacement,
-// through the host's `beforeModelCall` hook. Each test sizes the context
-// window from its own history, so the estimate lands where the test needs
-// it: between the compaction threshold (90%) and the input limit (95%), or
-// past the limit.
-
 const testApp = useAppContext();
 let engine: TurnEngine;
 
 beforeEach(async () => {
-  // Main's compaction reads the app's event store, so the Turn engine uses
-  // the same database.
   engine = await startTurnEngine(testApp(), { appDatabase: true });
 });
 
@@ -99,7 +87,6 @@ const summaryReply = (summary: string) => text(`<summary>${summary}</summary>`);
 const isSummaryRequest = (request: Context) =>
   JSON.stringify(request.messages.at(-1)).includes(SUMMARY_ASK);
 
-/** A context window where `messages` estimate at `ratio` of it. */
 function windowAt(
   ratio: number,
   messages: PiMessage[],
@@ -111,10 +98,7 @@ function windowAt(
   return Math.round(tokens / ratio);
 }
 
-/** Two earlier Turns: each ask, a short reply and then a long one. */
-async function commitEarlierTurns(
-  conversationId = CONVERSATION_ID,
-): Promise<PiMessage[]> {
+async function commitEarlierTurns(threadId = THREAD_ID): Promise<PiMessage[]> {
   const now = Date.now();
   const messages: PiMessage[] = [
     user(FIRST_ASK, now - 4_000),
@@ -123,7 +107,7 @@ async function commitEarlierTurns(
     { ...text(LONG_TEXT), timestamp: now - 1_000 } as PiMessage,
   ];
   await testApp().stores.events.append(
-    conversationId,
+    threadId,
     messages.map((message, index) => ({
       data: historyItemFromPiMessage(
         message,
@@ -138,10 +122,6 @@ async function commitEarlierTurns(
   return messages;
 }
 
-/**
- * A step that compacts with `contextWindowTokens`, whose model gives
- * `replies` in order, and that records each request's context.
- */
 function compactingStep(
   contextWindowTokens: number,
   replies: AssistantMessage[],
@@ -173,9 +153,9 @@ async function compactionEvents() {
   return await engine.fixture.sql
     .db()
     .select()
-    .from(juniorConversationEvents)
-    .where(eq(juniorConversationEvents.conversationId, CONVERSATION_ID))
-    .orderBy(desc(juniorConversationEvents.seq))
+    .from(juniorThreadEvents)
+    .where(eq(juniorThreadEvents.conversationId, THREAD_ID))
+    .orderBy(desc(juniorThreadEvents.seq))
     .then((rows) => rows.filter((row) => row.type === "compaction"));
 }
 
@@ -194,7 +174,6 @@ describe("core Turn compaction", () => {
     );
 
     expect(requests).toHaveLength(2);
-    // The summary request is the history alone, plus the summary ask.
     expect(requests[0]).toMatchObject({
       systemPrompt: SYSTEM_PROMPT,
       messages: [
@@ -205,14 +184,12 @@ describe("core Turn compaction", () => {
         userText(expect.stringContaining(SUMMARY_ASK)),
       ],
     });
-    // Main keeps the earlier asks at Turn start, not only the last one.
     expect(requests[1]!.messages).toEqual([
       userText(FIRST_ASK),
       userText(EARLIER_ASK),
       userText(expect.stringContaining("Earlier work on the checksum.")),
       userText(ASK),
     ]);
-    // Core commits the replacement as the step's, not the hook.
     expect(await compactionEvents()).toEqual([
       expect.objectContaining({ turnId: engine.turnId }),
     ]);
@@ -320,7 +297,6 @@ describe("core Turn compaction", () => {
       failureCode: "model_execution_failed",
       failureReason: "unknown",
     });
-    // The failure comes before the save, so the end commit keeps the ask.
     const history = await engine.loadHistory();
     expect(history.at(-1)).toEqual(userText(ASK));
     expect(
@@ -332,10 +308,10 @@ describe("core Turn compaction", () => {
     const earlier = await commitEarlierTurns();
     const history = await loadAgentHistory(
       { executor: engine.fixture.sql },
-      CONVERSATION_ID,
+      THREAD_ID,
       new Set(),
     );
-    await testApp().stores.events.append(CONVERSATION_ID, [
+    await testApp().stores.events.append(THREAD_ID, [
       {
         createdAtMs: Date.now(),
         data: {
@@ -372,13 +348,11 @@ describe("core Turn compaction", () => {
   });
 
   it("does not compact a History that is only a replacement, even above the threshold", async () => {
-    // A replacement can keep a long reply, so it alone can be above the
-    // threshold.
     const kept = [
       user(FIRST_ASK, Date.now()),
       { ...text(LONG_TEXT), timestamp: Date.now() } as PiMessage,
     ];
-    await testApp().stores.events.replaceHistory(CONVERSATION_ID, {
+    await testApp().stores.events.replaceHistory(THREAD_ID, {
       createdAtMs: Date.now(),
       data: {
         type: "compaction",
@@ -417,8 +391,6 @@ describe("core Turn compaction", () => {
       summaryReply("Earlier work on the checksum."),
       text("Done."),
     ]);
-    // Each cost is finite, but their sum is not, so the row's costUsd is
-    // Infinity, which the stored schema rejects.
     const client: ModelClient = {
       complete: async (request, signal) => {
         requests.push(request.context);
@@ -449,7 +421,6 @@ describe("core Turn compaction", () => {
       }),
     });
 
-    // The summary request ran, and the Turn's request never did.
     expect(requests).toHaveLength(1);
     expect(isSummaryRequest(requests[0]!)).toBe(true);
     expect(await compactionEvents()).toEqual([]);
@@ -457,19 +428,17 @@ describe("core Turn compaction", () => {
   });
 
   it("compacts a fork's inherited History, and not the replacement on the next step", async () => {
-    // The source's agent history is the fork's History base: its entries
-    // have no Turn and no replacement before them.
     const earlier = await commitEarlierTurns(SOURCE_ID);
     const [last] = await testApp()
       .sql.db()
-      .select({ seq: juniorConversationEvents.seq })
-      .from(juniorConversationEvents)
-      .where(eq(juniorConversationEvents.conversationId, SOURCE_ID))
-      .orderBy(desc(juniorConversationEvents.seq))
+      .select({ seq: juniorThreadEvents.seq })
+      .from(juniorThreadEvents)
+      .where(eq(juniorThreadEvents.conversationId, SOURCE_ID))
+      .orderBy(desc(juniorThreadEvents.seq))
       .limit(1);
     await appendHistoryBase(
       engine.fixture.sql,
-      CONVERSATION_ID,
+      THREAD_ID,
       {
         sourceConversationId: SOURCE_ID,
         historyVersion: 0,
@@ -526,7 +495,6 @@ describe("core Turn background summary request", () => {
   beforeEach(() => {
     sent = [];
     reports = [];
-    // The host's report, as `createEngineContext` wires it.
     engine.engineCtx.reportTurnEnded = async (report) => {
       reports.push(report);
       await requestAfterTurnEnded(deps(), engine.engineCtx, report);
@@ -537,11 +505,6 @@ describe("core Turn background summary request", () => {
     vi.restoreAllMocks();
   });
 
-  /**
-   * A step whose model reports each request's input at the background mark,
-   * and that records each request's context. Its compaction saves each
-   * request's prefix only when `withQueue(true)` builds it.
-   */
   function step(replies: AssistantMessage[], tools: ToolDefinition[] = []) {
     const base = stepWith(testApp(), replies, tools);
     const requests: Context[] = [];
@@ -579,9 +542,9 @@ describe("core Turn background summary request", () => {
     const events = await engine.fixture.sql
       .db()
       .select()
-      .from(juniorConversationEvents)
-      .where(eq(juniorConversationEvents.conversationId, CONVERSATION_ID))
-      .orderBy(asc(juniorConversationEvents.seq));
+      .from(juniorThreadEvents)
+      .where(eq(juniorThreadEvents.conversationId, THREAD_ID))
+      .orderBy(asc(juniorThreadEvents.seq));
     return events.filter(
       (event) =>
         event.type === "compaction_requested" ||
@@ -610,7 +573,6 @@ describe("core Turn background summary request", () => {
     expect((await engine.readTurn()).state).toBe("completed");
     expect(sent).toEqual([]);
 
-    // The next wake sends the Turn-ended message and reports the Turn.
     await engine.wake(withQueue(true));
     expect(reports).toEqual([
       expect.objectContaining({ turnId: engine.turnId, outcome: "completed" }),
@@ -625,7 +587,6 @@ describe("core Turn background summary request", () => {
       systemPrompt: requests[0]!.systemPrompt,
     });
 
-    // A second report of the Turn writes no second request.
     await requestAfterTurnEnded(deps(), engine.engineCtx, reports[0]!);
     expect(sent).toHaveLength(1);
     expect((await backgroundFacts()).map((event) => event.type)).toEqual([
@@ -667,7 +628,6 @@ describe("core Turn background summary request", () => {
     expect(sent).toHaveLength(1);
   });
 
-  /** Tools for each step in order, as the host builds them per step. */
   function toolsPerStep(
     ...steps: Array<Omit<StepTools, "client">>
   ): TestToolsBuilder {
@@ -687,8 +647,6 @@ describe("core Turn background summary request", () => {
     await engine.addTestInput(ASK);
     const { withQueue } = step([text("Not yet.")]);
 
-    // The text reply does not end the Turn, and the next step fails
-    // before its model request.
     await engine.wake({
       ...withQueue(true),
       tools: toolsPerStep({
@@ -724,10 +682,6 @@ describe("core Turn background summary request", () => {
     expect(sent).toEqual([]);
   });
 
-  /**
-   * A read call whose result, with the reply's input at the mark, brings
-   * the next request between the compaction threshold and the input limit.
-   */
   function oversizedRead() {
     const trigger = getAgentContextCompactionTriggerTokens(
       MODEL.id,
@@ -780,8 +734,6 @@ describe("core Turn background summary request", () => {
     await engine.addTestInput(ASK);
     const { withQueue } = step([call, summaryReply("Read the deploy log.")]);
 
-    // The model call, the tool call and the compaction each take a step.
-    // Then the step after the replacement fails before its model request.
     await engine.wake({
       ...withQueue(true),
       tools: toolsPerStep(tools, tools, tools),
@@ -861,7 +813,7 @@ describe("core Turn background summary request", () => {
       client: {
         complete: async (request, signal) => {
           await appendInput(engine.engineCtx, {
-            conversationId: CONVERSATION_ID,
+            conversationId: THREAD_ID,
             actorIdentityId: OTHER,
             groupKey: turnGroupKey(OTHER, source),
             payload: { text: "Something else." },
@@ -872,11 +824,7 @@ describe("core Turn background summary request", () => {
             destinationKey: null,
             delivery: "interrupt",
           });
-          await placeInputs(
-            engine.engineCtx,
-            CONVERSATION_ID,
-            PLACE_EVERY_INPUT,
-          );
+          await placeInputs(engine.engineCtx, THREAD_ID, PLACE_EVERY_INPUT);
           return await superseding.client!.complete(request, signal);
         },
       },

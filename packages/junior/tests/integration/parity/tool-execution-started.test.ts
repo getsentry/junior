@@ -1,13 +1,10 @@
-// The start of each tool call, on each engine: the host writes it before the
-// call's result, so the dashboard shows the running call. A failed write does
-// not stop the Turn.
 import { describe, expect, it } from "vitest";
 import { useAppContext } from "../../fixtures/app-context";
 import { failFirstEventInsert } from "../../fixtures/event-insert-fault";
 import {
   createEngineFixture,
   ENGINES,
-  type ConversationEvent,
+  type ThreadEvent,
 } from "../../fixtures/engine";
 
 const testApp = useAppContext();
@@ -18,8 +15,7 @@ const CHECK_TIME = {
   toolCalls: [{ name: "systemTime", arguments: {} }],
 };
 
-/** The tool starts and tool results, as `type:toolName`, in event order. */
-function toolEvents(events: ConversationEvent[]) {
+function toolEvents(events: ThreadEvent[]) {
   return events.flatMap((event) =>
     event.type === "tool_execution_started" || event.type === "tool_result"
       ? [`${event.type}:${String(event.payload["toolName"])}`]
@@ -62,7 +58,6 @@ describe.each(ENGINES)("tool starts on %s", { timeout: 60_000 }, (engine) => {
       const events = toolEvents(
         await fixture.events(fixture.conversationId(THREAD_TS)),
       );
-      // Core finishes a parallel batch's calls in any order.
       expect(events.slice(0, 2).sort()).toEqual([
         "tool_execution_started:noReply",
         "tool_execution_started:systemTime",
@@ -94,7 +89,6 @@ describe.each(ENGINES)("tool starts on %s", { timeout: 60_000 }, (engine) => {
     it("writes a start and a result for each call, also one that the checks refuse", async () => {
       const fixture = await createEngineFixture({ engine });
       fixture.model.reply(
-        // Not in the tool list, then arguments that do not match the schema.
         { text: "", toolCalls: [{ name: "listSpaces", arguments: {} }] },
         CHECK_TIME,
         {

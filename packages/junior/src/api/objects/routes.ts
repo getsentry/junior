@@ -10,7 +10,6 @@ import { validateRequest } from "../validation";
 import { requireViewer } from "../viewer";
 import { OBJECT_LINK_TTL_MS, resolveObjectLinks } from "./resolve";
 
-/** Create the viewer-scoped route that resolves links to object cards. */
 export function createObjectRoutes(options: {
   app: AppContext;
 }): Hono<JuniorApiEnv> {
@@ -29,9 +28,6 @@ export function createObjectRoutes(options: {
             context.req.valid("query").url,
           ),
         },
-        // Each card holds only what this viewer may read. Only this browser
-        // keeps it, as long as the server cache does, and not for a session
-        // of another viewer.
         {
           headers: {
             "cache-control": `private, max-age=${OBJECT_LINK_TTL_MS / 1000}`,

@@ -83,7 +83,6 @@ describe("searchMcpTools", () => {
       available_providers: result.available_providers,
       tools: result.tools,
     });
-    // The provider output schema and annotations stay out of the result.
     expect(result.tools).toEqual([
       {
         tool_name: "mcp__demo__create_issue",
@@ -141,7 +140,6 @@ describe("searchMcpTools", () => {
   it("lists active provider tools without a query as previews", async () => {
     const manager = buildManager();
     const searchMcpTools = createSearchMcpToolsTool(manager, createToolState());
-    // The description reads the catalog once; the search itself must not.
     manager.getAvailableProviderCatalog.mockClear();
 
     const result = (await searchMcpTools.execute!(
@@ -207,7 +205,6 @@ describe("searchMcpTools", () => {
     manager.getActiveToolCatalog.mockReturnValue([]);
     const searchMcpTools = createSearchMcpToolsTool(manager, createToolState());
 
-    // A display name finds the provider whose name or description has it.
     await expect(
       searchMcpTools.execute!({ provider: "Linear issues" }, {}),
     ).resolves.toMatchObject({
@@ -216,7 +213,6 @@ describe("searchMcpTools", () => {
       ],
       tools: [],
     });
-    // A name that matches nothing gets every configured provider.
     await expect(
       searchMcpTools.execute!({ provider: "tracker" }, {}),
     ).resolves.toMatchObject({
@@ -225,7 +221,6 @@ describe("searchMcpTools", () => {
         expect.objectContaining({ provider: "linear" }),
       ],
     });
-    // A configured provider with no tools gets no suggestions.
     await expect(
       searchMcpTools.execute!({ provider: "linear" }, {}),
     ).resolves.toMatchObject({ available_providers: [] });

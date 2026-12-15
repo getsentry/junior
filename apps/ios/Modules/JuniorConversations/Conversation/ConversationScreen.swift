@@ -18,6 +18,8 @@ public struct ConversationScreen: View {
   /// The row at the top of the transcript, so loading earlier rows keeps it in place.
   @State private var topRow: Int?
   @State private var width: CGFloat = 0
+  /// Counts the viewer's sends; each one shows the end of the transcript.
+  @State private var sends = 0
 
   public init(conversationId: String) {
     _model = State(initialValue: ConversationModel(conversationId: conversationId))
@@ -28,7 +30,7 @@ public struct ConversationScreen: View {
       header
       transcript
       // Sized before the transcript, so the composer can grow over it.
-      ConversationComposer(model: model).layoutPriority(1)
+      ConversationComposer(model: model) { sends += 1 }.layoutPriority(1)
     }
     .background(Tokens.bg)
     .inspector(isPresented: Binding(get: { showDetails && detailsBeside }, set: { showDetails = $0 })) {
@@ -69,7 +71,7 @@ public struct ConversationScreen: View {
     }
     .onChange(of: app.savedTitleVersion) { model.state = model.state?.applying(app.savedTitle) }
     .renameAlert($renaming) { _, title in
-      Task { await model.write("updateConversation", ["title": .string(title)], as: RenameResult.self, app: app) }
+      Task { await model.write("updateThread", ["title": .string(title)], as: RenameResult.self, app: app) }
     }
   }
 
@@ -109,13 +111,13 @@ public struct ConversationScreen: View {
         let pinned = conversation.pinnedAt != nil
         if conversation.archivedAt == nil {
           Button(pinned ? "Unpin" : "Pin", systemImage: pinned ? "pin.slash" : "pin") {
-            Task { await model.write("pinConversation", ["pinned": .bool(!pinned)], as: PinResult.self, app: app) }
+            Task { await model.write("pinThread", ["pinned": .bool(!pinned)], as: PinResult.self, app: app) }
           }
         }
         Button("Rename", systemImage: "pencil") { renaming = conversation }
         Button("Leave", systemImage: "rectangle.portrait.and.arrow.right") {
           Task {
-            if await model.write("leaveConversation", [:], as: LeaveResult.self, app: app) {
+            if await model.write("leaveThread", [:], as: LeaveResult.self, app: app) {
               window.path.removeLast()
             }
           }
@@ -125,7 +127,7 @@ public struct ConversationScreen: View {
           Task {
             // `lastSeenAt` is the exact value the viewer saw; newer activity wins.
             await model.write(
-              "archiveConversations",
+              "archiveThreads",
               ArchiveResult.arguments(
                 conversationId: model.conversationId, archived: !archived,
                 lastSeenAt: conversation.lastSeenAt),
@@ -178,6 +180,8 @@ public struct ConversationScreen: View {
           // Follow new messages only for a reader at the end, not one reading back.
           if old == nil || atBottom { scrollToBottom(proxy, animated: old != nil) }
         }
+        // As on the web: a reader who sends wants to see the message and the reply.
+        .onChange(of: sends) { scrollToBottom(proxy, animated: true) }
         .onChange(of: model.state?.reasoning) {
           // New reasoning grows the working row; keep a reader at the end there.
           if atBottom { scrollToBottom(proxy, animated: true) }

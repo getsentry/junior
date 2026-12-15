@@ -1,0 +1,17 @@
+import { defineOperation, writeAnnotations } from "@/api/operation";
+import {
+  reorderPinnedThreadsBodySchema,
+  reorderPinnedThreadsResponseSchema,
+} from "../schema/pin";
+import { reorderPinnedThreads } from "../pin";
+
+export const reorderPinnedThreadsOperation = defineOperation({
+  name: "reorderPinnedThreads",
+  description: "Set the order of your pinned conversations.",
+  input: reorderPinnedThreadsBodySchema,
+  output: reorderPinnedThreadsResponseSchema,
+  annotations: writeAnnotations,
+  run: (viewer, body, services) =>
+    reorderPinnedThreads(services.app, viewer, body),
+  api: { method: "PUT", path: "/api/threads/pin-order" },
+});

@@ -55,7 +55,6 @@ describe("home paths", () => {
     await fs.writeFile(path.join(appDir, "ABOUT.md"), "legacy", "utf8");
     await fs.writeFile(path.join(appDir, "runbooks.md"), "runbooks", "utf8");
     await fs.writeFile(path.join(appDir, "api-surface.md"), "api docs", "utf8");
-    // Directories with .md names should be ignored.
     await fs.mkdir(path.join(appDir, "skills"), { recursive: true });
 
     expect(listReferenceFiles(resolveHomeDir(tempRoot))).toEqual([

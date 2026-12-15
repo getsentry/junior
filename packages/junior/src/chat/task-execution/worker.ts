@@ -1,5 +1,5 @@
 import type { AppContext } from "@/app/context-types";
-import { isTopLevel } from "@/conversations/kind-behavior";
+import { isTopLevel } from "@/threads/kind-behavior";
 import type { SlackAdapter } from "@chat-adapter/slack";
 import type { StateAdapter } from "chat";
 import type { Destination } from "@sentry/junior-plugin-api";
@@ -10,68 +10,62 @@ import {
   setSpanAttributes,
   withLogContext,
 } from "@/chat/logging";
-import { holdPendingInput, saveHeldInput } from "@/conversations/session-stop";
+import { holdPendingInput, saveHeldInput } from "@/threads/session-stop";
 import {
-  getConversationStoppedAtMs,
+  getThreadStoppedAtMs,
   isHoldingAutomatedInput,
-} from "@/conversations/stop-state";
-import type { ConversationStore } from "@/conversations/store";
+} from "@/threads/stop-state";
+import type { ThreadStore } from "@/threads/store";
 import { isProviderRetryError } from "@/chat/services/provider-error";
 import { getTurnRequestDeadline } from "@/chat/runtime/request-deadline";
 import {
-  ConversationQueueMessageRejectedError,
+  ThreadQueueMessageRejectedError,
   nudgeIdempotencyKey,
-  type ConversationQueueMessage,
-  type ConversationWorkQueue,
+  type ThreadQueueMessage,
+  type ThreadWorkQueue,
 } from "./queue";
 import { requestLostLeaseRecovery } from "./lost-lease";
 import {
   ackMessages,
-  beginConversationResume,
-  checkInConversationWork,
-  claimConversationAttempt,
-  clearConsumedConversationWake,
-  completeConversationStop,
-  completeConversationWork,
-  CONVERSATION_WORK_CHECK_IN_INTERVAL_MS,
-  CONVERSATION_WORK_MAX_RETRIES,
-  countPendingConversationMessages,
+  beginThreadResume,
+  checkInThreadWork,
+  claimThreadAttempt,
+  clearConsumedThreadWake,
+  completeThreadStop,
+  completeThreadWork,
+  THREAD_WORK_CHECK_IN_INTERVAL_MS,
+  THREAD_WORK_MAX_RETRIES,
+  countPendingThreadMessages,
   deadLetterAttempt,
-  drainConversationMailbox,
-  ensureConversationWake,
-  getConversationWorkState,
-  hasConversationStop,
+  drainThreadMailbox,
+  ensureThreadWake,
+  getThreadWorkState,
+  hasThreadStop,
   isFinalAttempt,
-  isInvalidConversationRecordError,
+  isInvalidThreadRecordError,
   recordAttemptFailure,
-  recordConversationRetry,
-  releaseConversationWork,
+  recordThreadRetry,
+  releaseThreadWork,
   requestAnotherSlice,
-  startConversationWork,
+  startThreadWork,
   type AttemptFailure,
   type BeforeWorkStops,
-  type ConversationWorkState,
+  type ThreadWorkState,
   type InboundMessage,
 } from "./store";
 import { isAttemptInterrupt, selectAttemptMessages } from "./attempt-selection";
 import { compat__wakeCoreAfterMainRun } from "./compat__core-exclusion";
 
-export const CONVERSATION_WORK_DEFER_DELAY_MS = 15_000;
-const CONVERSATION_STOP_CHECK_INTERVAL_MS = 500;
+export const THREAD_WORK_DEFER_DELAY_MS = 15_000;
+const THREAD_STOP_CHECK_INTERVAL_MS = 500;
 
-export interface ConversationWorkerContext {
+export interface ThreadWorkerContext {
   attempt: InboxAttempt;
   checkIn(): Promise<boolean>;
   conversationId: string;
   destination?: Destination | undefined;
-  /** True when the current execution slice must stop at its next safe boundary. */
   shouldYield(): boolean;
-  /** Return an AbortSignal backed by the durable Conversation stop request. */
   stopSignal?(): AbortSignal;
-  /**
-   * Read the stored stop of the Conversation once, and abort `stopSignal`
-   * when it stopped during this attempt. A Run calls it at each step.
-   */
   checkStop?(): Promise<void>;
 }
 
@@ -79,32 +73,20 @@ export interface InboxAttempt {
   ack(): Promise<void>;
   conversationId: string;
   destination?: Destination | undefined;
-  /**
-   * Give pending mailbox messages to the active Turn. By default only
-   * `interrupt` messages for this attempt are offered. With `deferred`, every
-   * pending message is offered, and the handler owns Actor and Source scoping.
-   */
   drain(
     handle: (messages: InboundMessage[]) => Promise<readonly string[] | void>,
     options?: { deferred?: boolean },
   ): Promise<InboundMessage[]>;
-  /**
-   * True when a failure of this attempt can end the work: the worker gives up
-   * and drops the mailbox. The adapter must record its own failure first.
-   * Resume attempts, which have no messages, can also be final.
-   */
   isFinalAttempt: boolean;
   messages: InboundMessage[];
 }
 
-export interface ConversationWorkerResult {
-  /** `paused` waits for an external wake but must resume if a stop raced it. */
+export interface ThreadWorkerResult {
   status: "completed" | "deferred" | "lost_lease" | "paused" | "yielded";
-  /** Wait before the next wake attempt. Only meaningful when `status` is `deferred`. */
   delayMs?: number;
 }
 
-export interface ConversationWorkProcessResult {
+export interface ThreadWorkProcessResult {
   status:
     | "active"
     | "completed"
@@ -115,29 +97,22 @@ export interface ConversationWorkProcessResult {
     | "yielded";
 }
 
-export interface ProcessConversationWorkOptions {
+export interface ProcessThreadWorkOptions {
   beforeWorkStops?: BeforeWorkStops | undefined;
   checkInIntervalMs?: number | undefined;
-  conversationStore?: ConversationStore | undefined;
-  /** Slack installation lookup for work that runs after the Run ends. */
+  conversationStore?: ThreadStore | undefined;
   getSlackAdapter?: (() => SlackAdapter) | undefined;
   nowMs?: (() => number) | undefined;
-  queue: ConversationWorkQueue;
-  run(context: ConversationWorkerContext): Promise<ConversationWorkerResult>;
+  queue: ThreadWorkQueue;
+  run(context: ThreadWorkerContext): Promise<ThreadWorkerResult>;
   softYieldAfterMs?: number | undefined;
   state: StateAdapter;
 }
 
-function now(options: ProcessConversationWorkOptions): number {
+function now(options: ProcessThreadWorkOptions): number {
   return options.nowMs?.() ?? Date.now();
 }
 
-/**
- * Record one failed delivery attempt and surface dead-lettered messages.
- *
- * Consumption is logged here so every dead-lettered message leaves a
- * `conversation.work.dead_lettered` trail with its terminal attempt count.
- */
 async function recordFailedDeliveryAttempt(
   app: Pick<AppContext, "config" | "stores">,
   args: {
@@ -145,7 +120,7 @@ async function recordFailedDeliveryAttempt(
     leaseToken: string;
     nowMs: number;
     messageIds: string[];
-    options: ProcessConversationWorkOptions;
+    options: ProcessThreadWorkOptions;
   },
 ): Promise<AttemptFailure> {
   const failure = await recordAttemptFailure(app, {
@@ -167,7 +142,6 @@ async function recordFailedDeliveryAttempt(
   return failure;
 }
 
-/** True only when this attempt dead-lettered messages and left no further pending work. */
 function isTerminalFailure(failure: AttemptFailure): boolean {
   return (
     failure.status === "recorded" &&
@@ -176,17 +150,12 @@ function isTerminalFailure(failure: AttemptFailure): boolean {
   );
 }
 
-/**
- * Return whether a failure of this attempt can end the conversation work. The
- * retry limit applies to every attempt, also one with no messages, such as a
- * resume. A message also ends it at its own delivery limit.
- */
-function isLastConversationAttempt(
-  work: ConversationWorkState,
+function isLastThreadAttempt(
+  work: ThreadWorkState,
   messages: readonly InboundMessage[],
 ): boolean {
   return (
-    (work.execution.retryCount ?? 0) + 1 >= CONVERSATION_WORK_MAX_RETRIES ||
+    (work.execution.retryCount ?? 0) + 1 >= THREAD_WORK_MAX_RETRIES ||
     messages.some((message) => isFinalAttempt(message))
   );
 }
@@ -194,7 +163,7 @@ function isLastConversationAttempt(
 function logRetryExhausted(args: {
   error: unknown;
   retryCount: number;
-  work: ConversationWorkState;
+  work: ThreadWorkState;
 }): void {
   logException(args.error, "conversation.work.retry.exhausted", {
     "app.run.id": args.work.execution.runId ?? "unknown",
@@ -208,11 +177,11 @@ function startLeaseCheckIn(args: {
   conversationId: string;
   leaseToken: string;
   onLostLease: () => void;
-  options: ProcessConversationWorkOptions;
+  options: ProcessThreadWorkOptions;
 }): ReturnType<typeof setInterval> {
   const timer = setInterval(() => {
     const nowMs = now(args.options);
-    void checkInConversationWork({
+    void checkInThreadWork({
       conversationId: args.conversationId,
       leaseToken: args.leaseToken,
       nowMs,
@@ -228,22 +197,17 @@ function startLeaseCheckIn(args: {
         logException(error, "conversation.work.check_in.failed");
       },
     );
-  }, args.options.checkInIntervalMs ?? CONVERSATION_WORK_CHECK_IN_INTERVAL_MS);
+  }, args.options.checkInIntervalMs ?? THREAD_WORK_CHECK_IN_INTERVAL_MS);
   (timer as { unref?: () => void }).unref?.();
   return timer;
 }
 
-/**
- * Poll the run-scoped stop marker only when an adapter observes remote stops.
- * The stored stop time of the Conversation is the source of truth. The stop
- * marker only makes a running model call end sooner.
- */
-function createConversationStopSignal(
+function createThreadStopSignal(
   app: Pick<AppContext, "sql">,
   args: {
     conversationId: string;
     initiallyStopped: boolean;
-    options: ProcessConversationWorkOptions;
+    options: ProcessThreadWorkOptions;
     runId: string;
     startedAtMs: number;
   },
@@ -256,7 +220,7 @@ function createConversationStopSignal(
 
   const requestStop = (): void => {
     if (!controller.signal.aborted) {
-      controller.abort(new Error("Conversation work stopped"));
+      controller.abort(new Error("Thread work stopped"));
     }
   };
   if (args.initiallyStopped) requestStop();
@@ -265,7 +229,7 @@ function createConversationStopSignal(
     if (checking || controller.signal.aborted) return;
     checking = true;
     try {
-      const stopped = await hasConversationStop({
+      const stopped = await hasThreadStop({
         conversationId: args.conversationId,
         runId: args.runId,
         state: args.options.state,
@@ -284,10 +248,7 @@ function createConversationStopSignal(
   return {
     async checkStored(): Promise<void> {
       if (controller.signal.aborted) return;
-      const stoppedAtMs = await getConversationStoppedAtMs(
-        app,
-        args.conversationId,
-      );
+      const stoppedAtMs = await getThreadStoppedAtMs(app, args.conversationId);
       if (stoppedAtMs !== undefined && stoppedAtMs >= args.startedAtMs) {
         requestStop();
       }
@@ -304,10 +265,7 @@ function createConversationStopSignal(
     signal(): AbortSignal {
       listening = true;
       if (!timer && !controller.signal.aborted) {
-        timer = setInterval(
-          () => void check(),
-          CONVERSATION_STOP_CHECK_INTERVAL_MS,
-        );
+        timer = setInterval(() => void check(), THREAD_STOP_CHECK_INTERVAL_MS);
         timer.unref?.();
       }
       return controller.signal;
@@ -315,53 +273,50 @@ function createConversationStopSignal(
   };
 }
 
-/** Process one queue wake-up for a conversation. */
-export async function processConversationWork(
+export async function processThreadWork(
   app: Pick<
     AppContext,
     "config" | "plugins" | "queue" | "sql" | "state" | "stores"
   >,
-  message: ConversationQueueMessage,
-  options: ProcessConversationWorkOptions,
-): Promise<ConversationWorkProcessResult> {
+  message: ThreadQueueMessage,
+  options: ProcessThreadWorkOptions,
+): Promise<ThreadWorkProcessResult> {
   return withLogContext({ conversationId: message.conversationId }, () =>
-    processConversationWorkInContext(app, message, options),
+    processThreadWorkInContext(app, message, options),
   );
 }
 
-async function processConversationWorkInContext(
+async function processThreadWorkInContext(
   app: Pick<
     AppContext,
     "config" | "plugins" | "queue" | "sql" | "state" | "stores"
   >,
-  message: ConversationQueueMessage,
-  options: ProcessConversationWorkOptions,
-): Promise<ConversationWorkProcessResult> {
-  const conversationId = message.conversationId;
-  let initial: ConversationWorkState | undefined;
+  message: ThreadQueueMessage,
+  options: ProcessThreadWorkOptions,
+): Promise<ThreadWorkProcessResult> {
+  const threadId = message.conversationId;
+  let initial: ThreadWorkState | undefined;
   try {
-    initial = await getConversationWorkState({
-      conversationId,
+    initial = await getThreadWorkState({
+      conversationId: threadId,
       state: options.state,
     });
   } catch (error) {
-    // Redelivery cannot repair a permanently invalid record, so the delivery
-    // is acknowledged as rejected instead of retried until retention expiry.
-    if (isInvalidConversationRecordError(error)) {
-      throw new ConversationQueueMessageRejectedError(
+    if (isInvalidThreadRecordError(error)) {
+      throw new ThreadQueueMessageRejectedError(
         "invalid_record",
-        `Conversation record failed validation for ${conversationId}`,
-        { conversationId },
+        `Thread record failed validation for ${threadId}`,
+        { conversationId: threadId },
       );
     }
     throw error;
   }
-  const pendingCount = initial ? countPendingConversationMessages(initial) : 0;
+  const pendingCount = initial ? countPendingThreadMessages(initial) : 0;
   setSpanAttributes({ "app.worker.pending_count": pendingCount });
   if (!initial?.needsRun) {
     if (initial) {
-      await clearConsumedConversationWake(app, {
-        conversationId,
+      await clearConsumedThreadWake(app, {
+        conversationId: threadId,
         conversationStore: options.conversationStore,
         nowMs: now(options),
         state: options.state,
@@ -369,45 +324,38 @@ async function processConversationWorkInContext(
     }
     return { status: "no_work" };
   }
-  // Mailbox wakes may omit Destination. Read it only from a root. A child
-  // stores its root's Destination, but its work keeps none, so invocation
-  // and dispatch workers stay free of provider Destinations.
   let destination = initial.destination;
   if (!destination && options.conversationStore) {
-    const stored = await options.conversationStore.get({ conversationId });
+    const stored = await options.conversationStore.get({
+      conversationId: threadId,
+    });
     if (stored && isTopLevel(stored)) {
       destination = stored.destination;
     }
   }
 
-  const lease = await startConversationWork(app, {
-    conversationId,
+  const lease = await startThreadWork(app, {
+    conversationId: threadId,
     conversationStore: options.conversationStore,
     nowMs: now(options),
     state: options.state,
   });
   if (lease.status === "no_work") {
-    await clearConsumedConversationWake(app, {
-      conversationId,
+    await clearConsumedThreadWake(app, {
+      conversationId: threadId,
       conversationStore: options.conversationStore,
       nowMs: now(options),
       state: options.state,
     });
     return { status: "no_work" };
   }
-  // Compat: `deferred` is a core Turn that holds the Conversation. Main
-  // waits for it as for its own Run, and the Turn's end wakes it sooner.
   if (lease.status === "active" || lease.status === "deferred") {
     const nudgeNowMs = now(options);
-    await ensureConversationWake(app, {
-      conversationId,
+    await ensureThreadWake(app, {
+      conversationId: threadId,
       conversationStore: options.conversationStore,
-      delayMs: CONVERSATION_WORK_DEFER_DELAY_MS,
-      idempotencyKey: nudgeIdempotencyKey(
-        lease.status,
-        conversationId,
-        nudgeNowMs,
-      ),
+      delayMs: THREAD_WORK_DEFER_DELAY_MS,
+      idempotencyKey: nudgeIdempotencyKey(lease.status, threadId, nudgeNowMs),
       nowMs: nudgeNowMs,
       queue: options.queue,
       replaceExistingWake: true,
@@ -418,7 +366,6 @@ async function processConversationWorkInContext(
         "app.lease.expires_at_ms": lease.leaseExpiresAtMs,
       });
     } else {
-      // Main waits on the other engine.
       logWarn("conversation.work.nudge.deferred", {
         "app.lease.held_by": "core",
       });
@@ -439,7 +386,7 @@ async function processConversationWorkInContext(
     leaseLost = true;
   };
   const timer = startLeaseCheckIn({
-    conversationId,
+    conversationId: threadId,
     leaseToken: lease.leaseToken,
     onLostLease: markLeaseLost,
     options,
@@ -453,15 +400,11 @@ async function processConversationWorkInContext(
     handle: (messages: InboundMessage[]) => Promise<readonly string[] | void>,
     drainOptions?: { deferred?: boolean },
   ) =>
-    drainConversationMailbox(app, {
-      conversationId,
+    drainThreadMailbox(app, {
+      conversationId: threadId,
       leaseToken: lease.leaseToken,
       conversationStore: options.conversationStore,
       handle: async (messages) => {
-        // Interrupts that were pending but not selected when the attempt
-        // started belong to a later actor-scoped attempt. Selected, newly
-        // arrived, and newly steered interrupts remain eligible for this
-        // attempt's drain. A `deferred` drain scopes the messages itself.
         const candidates = drainOptions?.deferred
           ? messages
           : messages.filter(
@@ -484,16 +427,12 @@ async function processConversationWorkInContext(
 
   const requestDeadlineAtMs = getTurnRequestDeadline()?.deadlineAtMs;
   const shouldYield = (): boolean =>
-    // Lease ownership is no longer confirmed, so this worker must stop.
     leaseLost ||
-    // The worker soft limit reserves time to persist state and release the lease.
     now(options) >= softYieldDeadlineMs ||
-    // Nested work can inherit an older host request deadline. Stop after that
-    // absolute deadline, even if this worker acquired its lease later.
     (requestDeadlineAtMs !== undefined && Date.now() >= requestDeadlineAtMs);
   const checkIn = async (): Promise<boolean> => {
-    const checkedIn = await checkInConversationWork({
-      conversationId,
+    const checkedIn = await checkInThreadWork({
+      conversationId: threadId,
       leaseToken: lease.leaseToken,
       nowMs: now(options),
       state: options.state,
@@ -503,19 +442,19 @@ async function processConversationWorkInContext(
     }
     return checkedIn;
   };
-  const yieldWork = async (): Promise<ConversationWorkProcessResult> => {
+  const yieldWork = async (): Promise<ThreadWorkProcessResult> => {
     const yieldNowMs = now(options);
-    await ensureConversationWake(app, {
-      conversationId,
+    await ensureThreadWake(app, {
+      conversationId: threadId,
       conversationStore: options.conversationStore,
-      idempotencyKey: nudgeIdempotencyKey("yield", conversationId, yieldNowMs),
+      idempotencyKey: nudgeIdempotencyKey("yield", threadId, yieldNowMs),
       nowMs: yieldNowMs,
       queue: options.queue,
       replaceExistingWake: true,
       state: options.state,
     });
-    const released = await releaseConversationWork(app, {
-      conversationId,
+    const released = await releaseThreadWork(app, {
+      conversationId: threadId,
       leaseToken: lease.leaseToken,
       conversationStore: options.conversationStore,
       nowMs: yieldNowMs,
@@ -537,8 +476,8 @@ async function processConversationWorkInContext(
     /* oxlint-disable no-await-in-loop -- Each slice reads the work state that the slice before it left. */
     while (true) {
       attemptMessageIds = [];
-      const leasedWork = await getConversationWorkState({
-        conversationId,
+      const leasedWork = await getThreadWorkState({
+        conversationId: threadId,
         state: options.state,
       });
       if (
@@ -548,7 +487,7 @@ async function processConversationWorkInContext(
       ) {
         markLeaseLost();
         await requestLostLeaseRecovery(app, {
-          conversationId,
+          conversationId: threadId,
           destination,
           leaseToken: lease.leaseToken,
           nowMs: now(options),
@@ -561,7 +500,7 @@ async function processConversationWorkInContext(
       const attemptMessages = selectAttemptMessages(leasedWork);
       const runId = leasedWork.execution.runId;
       if (!runId) {
-        throw new Error(`Conversation run is missing for ${conversationId}`);
+        throw new Error(`Thread run is missing for ${threadId}`);
       }
       attemptStartInterruptIds = new Set(
         leasedWork.messages
@@ -577,8 +516,8 @@ async function processConversationWorkInContext(
       }
 
       if (resumePending && attemptMessages.length === 0) {
-        const resumeStarted = await beginConversationResume(app, {
-          conversationId,
+        const resumeStarted = await beginThreadResume(app, {
+          conversationId: threadId,
           leaseToken: lease.leaseToken,
           conversationStore: options.conversationStore,
           nowMs: now(options),
@@ -587,7 +526,7 @@ async function processConversationWorkInContext(
         if (!resumeStarted) {
           markLeaseLost();
           await requestLostLeaseRecovery(app, {
-            conversationId,
+            conversationId: threadId,
             destination,
             leaseToken: lease.leaseToken,
             nowMs: now(options),
@@ -600,31 +539,26 @@ async function processConversationWorkInContext(
       attemptMessageIds = attemptMessages.map(
         (message) => message.inboundMessageId,
       );
-      // A stop can take Event input between this read and the claim. Then
-      // select again, so the Turn never runs input that the stop held.
       if (attemptMessageIds.length > 0) {
-        // A stop saves its hold before it takes the mailbox lock, so this
-        // claim can win that lock first. Hold the Events here then: the
-        // claim below sees them gone or held and starts no Turn on them.
         if (
           attemptMessages.some((message) => message.source === "event") &&
-          (await isHoldingAutomatedInput(app, conversationId))
+          (await isHoldingAutomatedInput(app, threadId))
         ) {
-          await holdPendingInput(app, conversationId, {
+          await holdPendingInput(app, threadId, {
             conversationStore: options.conversationStore,
             nowMs: now(options),
             state: options.state,
           });
         }
-        const claim = await claimConversationAttempt({
-          conversationId,
+        const claim = await claimThreadAttempt({
+          conversationId: threadId,
           inboundMessageIds: attemptMessageIds,
           leaseToken: lease.leaseToken,
           nowMs: now(options),
           state: options.state,
         });
         if (claim.status === "held") {
-          await saveHeldInput(app, conversationId, claim.messages);
+          await saveHeldInput(app, threadId, claim.messages);
           if (claim.pendingCount === 0 && !resumePending) {
             break;
           }
@@ -636,7 +570,7 @@ async function processConversationWorkInContext(
       attemptSelectedMessageIds = new Set(attemptMessageIds);
       const ack = async (): Promise<void> => {
         const acknowledged = await ackMessages(app, {
-          conversationId,
+          conversationId: threadId,
           inboundMessageIds: attemptMessageIds,
           leaseToken: lease.leaseToken,
           conversationStore: options.conversationStore,
@@ -646,14 +580,14 @@ async function processConversationWorkInContext(
         if (!acknowledged) {
           markLeaseLost();
           throw new Error(
-            `Conversation work lease lost before inbox ack for ${conversationId}`,
+            `Thread work lease lost before inbox ack for ${threadId}`,
           );
         }
       };
-      const stop = createConversationStopSignal(app, {
-        conversationId,
-        initiallyStopped: await hasConversationStop({
-          conversationId,
+      const stop = createThreadStopSignal(app, {
+        conversationId: threadId,
+        initiallyStopped: await hasThreadStop({
+          conversationId: threadId,
           runId,
           state: options.state,
         }),
@@ -661,19 +595,16 @@ async function processConversationWorkInContext(
         runId,
         startedAtMs: now(options),
       });
-      const workerContext: ConversationWorkerContext = {
+      const workerContext: ThreadWorkerContext = {
         attempt: {
           ack,
-          conversationId,
+          conversationId: threadId,
           destination,
           drain,
-          isFinalAttempt: isLastConversationAttempt(
-            leasedWork,
-            attemptMessages,
-          ),
+          isFinalAttempt: isLastThreadAttempt(leasedWork, attemptMessages),
           messages: attemptMessages,
         },
-        conversationId,
+        conversationId: threadId,
         destination,
         shouldYield,
         stopSignal: stop.signal,
@@ -681,7 +612,7 @@ async function processConversationWorkInContext(
         checkIn,
       };
 
-      let result: ConversationWorkerResult;
+      let result: ThreadWorkerResult;
       try {
         result = await options.run(workerContext);
       } finally {
@@ -691,7 +622,7 @@ async function processConversationWorkInContext(
       hasRun = true;
       if (result.status === "lost_lease") {
         await requestLostLeaseRecovery(app, {
-          conversationId,
+          conversationId: threadId,
           destination,
           leaseToken: lease.leaseToken,
           nowMs: now(options),
@@ -701,7 +632,7 @@ async function processConversationWorkInContext(
       }
       if (leaseLost) {
         await requestLostLeaseRecovery(app, {
-          conversationId,
+          conversationId: threadId,
           destination,
           leaseToken: lease.leaseToken,
           nowMs: now(options),
@@ -710,8 +641,8 @@ async function processConversationWorkInContext(
         return { status: "lost_lease" };
       }
       if (result.status === "completed" && stop.wasObserved()) {
-        const stopped = await completeConversationStop(app, {
-          conversationId,
+        const stopped = await completeThreadStop(app, {
+          conversationId: threadId,
           conversationStore: options.conversationStore,
           leaseToken: lease.leaseToken,
           nowMs: now(options),
@@ -721,7 +652,7 @@ async function processConversationWorkInContext(
         if (stopped.status === "lost_lease") {
           markLeaseLost();
           await requestLostLeaseRecovery(app, {
-            conversationId,
+            conversationId: threadId,
             destination,
             leaseToken: lease.leaseToken,
             nowMs: now(options),
@@ -732,7 +663,7 @@ async function processConversationWorkInContext(
       }
       if (result.status === "yielded") {
         const sliceRequested = await requestAnotherSlice(app, {
-          conversationId,
+          conversationId: threadId,
           destination,
           leaseToken: lease.leaseToken,
           conversationStore: options.conversationStore,
@@ -747,8 +678,8 @@ async function processConversationWorkInContext(
 
       if (result.status === "deferred") {
         const deferredNowMs = now(options);
-        const released = await releaseConversationWork(app, {
-          conversationId,
+        const released = await releaseThreadWork(app, {
+          conversationId: threadId,
           leaseToken: lease.leaseToken,
           conversationStore: options.conversationStore,
           nowMs: deferredNowMs,
@@ -757,13 +688,13 @@ async function processConversationWorkInContext(
         if (!released) {
           return { status: "lost_lease" };
         }
-        const wake = await ensureConversationWake(app, {
-          conversationId,
+        const wake = await ensureThreadWake(app, {
+          conversationId: threadId,
           conversationStore: options.conversationStore,
           delayMs: result.delayMs,
           idempotencyKey: nudgeIdempotencyKey(
             "deferred",
-            conversationId,
+            threadId,
             deferredNowMs,
           ),
           nowMs: deferredNowMs,
@@ -775,28 +706,26 @@ async function processConversationWorkInContext(
           : { status: "completed" };
       }
 
-      // A run that returns without durably handling any attempted message is a
-      // failed delivery attempt, even when the runner swallowed its error.
       if (attemptMessageIds.length > 0) {
         const failure = await recordFailedDeliveryAttempt(app, {
-          conversationId,
+          conversationId: threadId,
           leaseToken: lease.leaseToken,
           nowMs: now(options),
           messageIds: attemptMessageIds,
           options,
         });
         if (isTerminalFailure(failure)) {
-          if (failure.retryCount >= CONVERSATION_WORK_MAX_RETRIES) {
+          if (failure.retryCount >= THREAD_WORK_MAX_RETRIES) {
             logRetryExhausted({
               error: new Error(
-                "Conversation work stopped after repeated failed attempts",
+                "Thread work stopped after repeated failed attempts",
               ),
               retryCount: failure.retryCount,
               work: leasedWork,
             });
           }
           await deadLetterAttempt(app, {
-            conversationId,
+            conversationId: threadId,
             leaseToken: lease.leaseToken,
             conversationStore: options.conversationStore,
             nowMs: now(options),
@@ -817,8 +746,8 @@ async function processConversationWorkInContext(
         break;
       }
 
-      const next = await getConversationWorkState({
-        conversationId,
+      const next = await getThreadWorkState({
+        conversationId: threadId,
         state: options.state,
       });
       if (!next || next.lease?.leaseToken !== lease.leaseToken) {
@@ -826,18 +755,17 @@ async function processConversationWorkInContext(
       }
       if (
         next.execution.status !== "paused" &&
-        countPendingConversationMessages(next) === 0
+        countPendingThreadMessages(next) === 0
       ) {
         break;
       }
     }
     /* oxlint-enable no-await-in-loop */
 
-    const completion = await completeConversationWork(app, {
-      conversationId,
+    const completion = await completeThreadWork(app, {
+      conversationId: threadId,
       leaseToken: lease.leaseToken,
       madeProgress: !failedWithoutProgress,
-      // A stop that raced an external pause must reach the paused Turn.
       resumeIfStopped,
       conversationStore: options.conversationStore,
       getSlackAdapter: options.getSlackAdapter,
@@ -849,14 +777,10 @@ async function processConversationWorkInContext(
     }
     if (completion === "pending") {
       const nudgeNowMs = now(options);
-      const wake = await ensureConversationWake(app, {
-        conversationId,
+      const wake = await ensureThreadWake(app, {
+        conversationId: threadId,
         conversationStore: options.conversationStore,
-        idempotencyKey: nudgeIdempotencyKey(
-          "pending",
-          conversationId,
-          nudgeNowMs,
-        ),
+        idempotencyKey: nudgeIdempotencyKey("pending", threadId, nudgeNowMs),
         nowMs: nudgeNowMs,
         queue: options.queue,
         state: options.state,
@@ -866,23 +790,19 @@ async function processConversationWorkInContext(
         : { status: "completed" };
     }
 
-    await compat__wakeCoreAfterMainRun(app, conversationId, now(options));
+    await compat__wakeCoreAfterMainRun(app, threadId, now(options));
     logInfo("conversation.work.completed", {
       "app.worker.elapsed_ms": now(options) - startedAtMs,
     });
     return { status: "completed" };
   } catch (error) {
     const errorNowMs = now(options);
-    // A failed run must not both NACK the queue delivery and schedule a
-    // recovery nudge. Once durable recovery state is recorded and one nudge is
-    // sent, the delivery is acknowledged; only when recording recovery state
-    // itself fails is the error rethrown so plain redelivery retries it.
     let recoveryRecorded = false;
     try {
       const failure =
         attemptMessageIds.length > 0
           ? await recordFailedDeliveryAttempt(app, {
-              conversationId,
+              conversationId: threadId,
               leaseToken: lease.leaseToken,
               nowMs: errorNowMs,
               messageIds: attemptMessageIds,
@@ -890,7 +810,7 @@ async function processConversationWorkInContext(
             })
           : undefined;
       if (failure && isTerminalFailure(failure)) {
-        if (failure.retryCount >= CONVERSATION_WORK_MAX_RETRIES) {
+        if (failure.retryCount >= THREAD_WORK_MAX_RETRIES) {
           logRetryExhausted({
             error,
             retryCount: failure.retryCount,
@@ -898,28 +818,24 @@ async function processConversationWorkInContext(
           });
         }
         await deadLetterAttempt(app, {
-          conversationId,
+          conversationId: threadId,
           leaseToken: lease.leaseToken,
           conversationStore: options.conversationStore,
           nowMs: errorNowMs,
           state: options.state,
         });
       } else if (failure?.status === "recorded") {
-        await releaseConversationWork(app, {
-          conversationId,
+        await releaseThreadWork(app, {
+          conversationId: threadId,
           leaseToken: lease.leaseToken,
           conversationStore: options.conversationStore,
           nowMs: errorNowMs,
           state: options.state,
         });
-        await ensureConversationWake(app, {
-          conversationId,
+        await ensureThreadWake(app, {
+          conversationId: threadId,
           conversationStore: options.conversationStore,
-          idempotencyKey: nudgeIdempotencyKey(
-            "error",
-            conversationId,
-            errorNowMs,
-          ),
+          idempotencyKey: nudgeIdempotencyKey("error", threadId, errorNowMs),
           nowMs: errorNowMs,
           queue: options.queue,
           replaceExistingWake: true,
@@ -928,9 +844,9 @@ async function processConversationWorkInContext(
       } else {
         const retry = failure
           ? failure.status
-          : await recordConversationRetry(app, {
+          : await recordThreadRetry(app, {
               beforeWorkStops: options.beforeWorkStops,
-              conversationId,
+              conversationId: threadId,
               leaseToken: lease.leaseToken,
               conversationStore: options.conversationStore,
               nowMs: errorNowMs,
@@ -948,7 +864,7 @@ async function processConversationWorkInContext(
           return { status: "failed" };
         }
         const sliceRequested = await requestAnotherSlice(app, {
-          conversationId,
+          conversationId: threadId,
           destination,
           leaseToken: lease.leaseToken,
           conversationStore: options.conversationStore,
@@ -956,22 +872,18 @@ async function processConversationWorkInContext(
           state: options.state,
         });
         if (sliceRequested) {
-          await ensureConversationWake(app, {
-            conversationId,
+          await ensureThreadWake(app, {
+            conversationId: threadId,
             conversationStore: options.conversationStore,
-            idempotencyKey: nudgeIdempotencyKey(
-              "error",
-              conversationId,
-              errorNowMs,
-            ),
+            idempotencyKey: nudgeIdempotencyKey("error", threadId, errorNowMs),
             nowMs: errorNowMs,
             queue: options.queue,
             replaceExistingWake: true,
             state: options.state,
           });
         }
-        await releaseConversationWork(app, {
-          conversationId,
+        await releaseThreadWork(app, {
+          conversationId: threadId,
           leaseToken: lease.leaseToken,
           conversationStore: options.conversationStore,
           nowMs: errorNowMs,

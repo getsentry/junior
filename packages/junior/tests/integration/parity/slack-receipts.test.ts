@@ -1,12 +1,9 @@
-// The Slack receipt of a Turn: ingress adds the processing reaction to the
-// person's message, and the Turn's end settles it. Each test reads the
-// reactions that are left on the message.
 import { describe, expect, it } from "vitest";
 import { heldReply, messageTexts } from "../../fixtures/ai-gateway";
 import {
   createEngineFixture,
   ENGINES,
-  type ConversationEvent,
+  type ThreadEvent,
   type Engine,
 } from "../../fixtures/engine";
 import { queueSlackApiError } from "../../msw/handlers/slack-api";
@@ -18,7 +15,6 @@ const PROCESSING_EMOJI = "eyes";
 const PROCESSING = [PROCESSING_EMOJI];
 const COMPLETED = ["white_check_mark"];
 
-// The model's own reaction with the processing emoji.
 const ADD_PROCESSING_REACTION = {
   text: "",
   toolCalls: [
@@ -31,7 +27,6 @@ const ADD_PROCESSING_REACTION = {
     },
   ],
 };
-// The same reaction from a codemode script.
 const SCRIPT_PROCESSING_REACTION = {
   text: "",
   toolCalls: [
@@ -52,12 +47,11 @@ const MODEL_FAILS = {
   error: { status: 400, message: "Invalid request" },
 };
 
-const turnOutcomes = (events: ConversationEvent[]) =>
+const turnOutcomes = (events: ThreadEvent[]) =>
   events
     .filter((event) => event.type === "turn_completed")
     .map((event) => event.payload["outcome"]);
 
-/** Start a Turn whose model reply waits until the Turn stops. */
 async function startRunningTurn(engine: Engine) {
   const fixture = await createEngineFixture({ engine });
   const reply = heldReply("Done.");
@@ -96,8 +90,6 @@ describe.each(ENGINES)(
     });
 
     describe("delivery:slack-processing-reaction-removed-on-failure-or-stop", () => {
-      // Main's model run returns with the error reply, so the receipt gets
-      // the completed reaction even though the Turn failed.
       it("shows the completed reaction after the error reply to a rejected model request", async () => {
         const fixture = await createEngineFixture({ engine });
         fixture.model.reply(MODEL_FAILS);
@@ -178,7 +170,6 @@ describe.each(ENGINES)(
         await fixture.mention({ text: "just ack this", ts: THREAD_TS });
         await reaction.requested;
 
-        // The receipt is on, so Slack refuses only the Turn's own reaction.
         queueSlackApiError("reactions.add", { error: "invalid_name" });
         reaction.release();
         await fixture.drain();
@@ -261,7 +252,6 @@ describe.each(ENGINES)(
         await fixture.drain();
 
         expect(fixture.slackPosts(THREAD_TS)).toEqual(["Done.", "Also done."]);
-        // The newer input steers into the same Turn, after the first reply.
         expect(
           turnOutcomes(await fixture.events(fixture.conversationId(THREAD_TS))),
         ).toEqual(["success"]);
@@ -306,7 +296,6 @@ describe.each(ENGINES)(
           turnOutcomes(await fixture.events(fixture.conversationId(THREAD_TS))),
         ).toEqual(["cancelled"]);
         expect(fixture.model.agentRequests()).toBe(1);
-        // Each message got its removal call, though Slack refused one.
         expect(fixture.slackReactionsShown(THREAD_TS)).toEqual([]);
         expect(fixture.slackReactionsShown(LATER_TS)).toEqual([]);
       });
@@ -327,14 +316,10 @@ describe.each(ENGINES)(
       });
     });
 
-    // Intended difference: a stop applies by sent time on core, so core drops
-    // a mention sent before the stop that arrives after it, and clears its
-    // receipt. Main runs it.
     describe("turn-lifecycle:stop-sent-before-received-after", () => {
       describe("turn-lifecycle:stop-dropped-input-clears-receipt", () => {
         it("runs a mention sent before the stop on main, and drops it with its receipt on core", async () => {
           const fixture = await startRunningTurn(engine);
-          // The late mention is sent now, before the stop.
           fixture.slackTs(LAST_TS);
           await fixture.stopButton({ eventTs: LATER_TS, threadTs: THREAD_TS });
           await fixture.drain();

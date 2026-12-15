@@ -3,18 +3,16 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import { CLAIM_MS } from "@/chat/events/timer-index";
 import { SLACK_STOP_ACK } from "@/chat/ingress/slack-stop";
+import { callEach, toolResults } from "../../fixtures/agent-teams";
 import { heldReply, messageTexts } from "../../fixtures/ai-gateway";
 import {
   createEngineFixture,
   ENGINES,
-  type ConversationEvent,
+  type ThreadEvent,
   type Engine,
 } from "../../fixtures/engine";
 import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
-import {
-  conversationsInfoOk,
-  usersInfoOk,
-} from "../../fixtures/slack/factories/api";
+import { threadsInfoOk, usersInfoOk } from "../../fixtures/slack/factories/api";
 import {
   TEST_BOT_USER_ID,
   TEST_CHANNEL_ID,
@@ -30,28 +28,25 @@ const THREAD_TS = "1712345.000100";
 const LATER_TS = "1712345.000200";
 const REPLY = "The deploy looks fine.";
 
-const personMessages = (events: ConversationEvent[]) =>
+const personMessages = (events: ThreadEvent[]) =>
   events.filter(
     (event) => event.type === "message" && event.payload["role"] === "user",
   );
 
-// A 1x1 PNG. The model gets an image's bytes, so a Turn that reads them
-// from another store than the upload went to fails.
 const PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
   "base64",
 );
 
-const completedTurns = (events: ConversationEvent[]) =>
+const completedTurns = (events: ThreadEvent[]) =>
   events.filter((event) => event.type === "turn_completed");
 
-// As the Turn context escapes it.
 const MEMORY_WRITE_REFUSAL =
-  "Only a person&apos;s message in a public Conversation can write memory.";
+  "memory_createMemory is disabled in this Turn. Only a person's message in a public Thread can write memory.";
+const MEMORY_PROBE = callEach([], ["memory_createMemory"]);
 
 type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
 
-/** `user` mentions Junior at the top of the channel, as `app_mention`. */
 const mentionFrom = async (
   fixture: Fixture,
   args: { user: string; ts: string; channelType?: string },
@@ -66,13 +61,11 @@ const mentionFrom = async (
     ...(args.channelType ? { channel_type: args.channelType } : undefined),
   });
 
-/** The memory write tools are disabled in the Turn's model request. */
 const memoryWritesDisabled = (fixture: Fixture) =>
-  JSON.stringify(fixture.model.agentPrompts().at(-1)?.messages).includes(
-    MEMORY_WRITE_REFUSAL,
+  toolResults(fixture.model.agentPrompts().at(-1)).some((result) =>
+    result.startsWith(MEMORY_WRITE_REFUSAL),
   );
 
-/** Start a Turn whose model reply waits until the Turn stops. */
 async function startRunningTurn(engine: Engine) {
   const fixture = await createEngineFixture({ engine });
   const reply = heldReply("Done.");
@@ -91,23 +84,19 @@ const statusClears = (fixture: Fixture) =>
         call.params["status"] === "",
     );
 
-const turnOutcomes = (events: ConversationEvent[]) =>
+const turnOutcomes = (events: ThreadEvent[]) =>
   completedTurns(events).map((event) => event.payload["outcome"]);
 
 describe.each(ENGINES)("Intake on %s", { timeout: 30_000 }, (engine) => {
   describe("intake:slack-redelivery-dedupe", () => {
-    // The input id is not visible, so the test shows what it keys on: one
-    // Slack message ts is one input, whatever event type or retry brings it.
     it("takes a Slack message that arrives three times as one input", async () => {
       const fixture = await createEngineFixture({ engine });
       fixture.model.reply(REPLY);
 
-      // Slack sends the mention as `app_mention` and as `message`.
       const mention = await fixture.mention({
         text: "check the deploy",
         ts: THREAD_TS,
       });
-      // Slack retries the `app_mention` when the first ack is late.
       await fixture.retry(mention.event, mention.eventId);
       await fixture.drain();
 
@@ -326,14 +315,17 @@ describe.each(ENGINES)("Intake on %s", { timeout: 30_000 }, (engine) => {
       await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
       await fixture.drain();
 
-      const conversationId = fixture.conversationId(THREAD_TS);
-      await fixture.webJoin(conversationId);
-      await fixture.webMessage({ text: "and the canary?", conversationId });
+      const threadId = fixture.conversationId(THREAD_TS);
+      await fixture.webJoin(threadId);
+      await fixture.webMessage({
+        text: "and the canary?",
+        conversationId: threadId,
+      });
       await fixture.drain();
 
       expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY]);
       expect(
-        (await fixture.events(conversationId)).flatMap((event) =>
+        (await fixture.events(threadId)).flatMap((event) =>
           event.type === "message" && event.payload["role"] === "assistant"
             ? [event.payload["text"]]
             : [],
@@ -347,7 +339,7 @@ describe.each(ENGINES)("Intake on %s", { timeout: 30_000 }, (engine) => {
       const fixture = await createEngineFixture({ engine });
       fixture.model.reply(REPLY);
 
-      const conversationId = await fixture.webMessage({
+      const threadId = await fixture.webMessage({
         text: "",
         files: [
           { filename: "notes.txt", contentType: "text/plain", body: "ship it" },
@@ -359,16 +351,14 @@ describe.each(ENGINES)("Intake on %s", { timeout: 30_000 }, (engine) => {
       expect(prompt && messageTexts(prompt).join("\n")).toContain(
         "filename: notes.txt",
       );
-      expect(completedTurns(await fixture.events(conversationId))).toHaveLength(
-        1,
-      );
+      expect(completedTurns(await fixture.events(threadId))).toHaveLength(1);
     });
   });
 
   describe("intake:slack-source-visibility", () => {
     it("runs a mention in a public channel as public", async () => {
       const fixture = await createEngineFixture({ engine });
-      fixture.model.reply(REPLY);
+      fixture.model.reply(MEMORY_PROBE, REPLY);
 
       await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
       await fixture.drain();
@@ -379,9 +369,9 @@ describe.each(ENGINES)("Intake on %s", { timeout: 30_000 }, (engine) => {
 
     it("runs a mention in a private channel as private", async () => {
       const fixture = await createEngineFixture({ engine });
-      fixture.model.reply(REPLY);
+      fixture.model.reply(MEMORY_PROBE, REPLY);
       queueSlackApiResponse("conversations.info", {
-        body: conversationsInfoOk({ isPrivate: true, isGroup: true }),
+        body: threadsInfoOk({ isPrivate: true, isGroup: true }),
       });
 
       await mentionFrom(fixture, {
@@ -397,12 +387,12 @@ describe.each(ENGINES)("Intake on %s", { timeout: 30_000 }, (engine) => {
 
     it("runs a direct message as private", async () => {
       const fixture = await createEngineFixture({ engine });
-      fixture.model.reply(REPLY);
+      fixture.model.reply(MEMORY_PROBE, REPLY);
 
       await fixture.directMessage({ text: "check the deploy", ts: THREAD_TS });
       await fixture.drain();
 
-      expect(fixture.model.agentRequests()).toBe(1);
+      expect(fixture.model.agentRequests()).toBe(2);
       expect(memoryWritesDisabled(fixture)).toBe(true);
     });
   });
@@ -478,7 +468,6 @@ describe.each(ENGINES)("Intake on %s", { timeout: 30_000 }, (engine) => {
         allowedDomains: ["example.com"],
       });
       fixture.model.reply(REPLY);
-      // Bot profiles have no email.
       mswServer.use(
         http.post("https://slack.com/api/users.info", async ({ request }) => {
           const user = new URLSearchParams(await request.text()).get("user")!;
@@ -592,7 +581,6 @@ describe.each(ENGINES)("Intake on %s", { timeout: 30_000 }, (engine) => {
 
       fixture.failNextWake();
       await timerFires(fixture);
-      // The next heartbeat takes the timer again once its claim ends.
       await fixture.advanceTime(CLAIM_MS / 1000);
       await fixture.heartbeat();
       await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);

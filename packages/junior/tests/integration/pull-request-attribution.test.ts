@@ -6,11 +6,11 @@ import {
   createSlackSource,
 } from "@sentry/junior-plugin-api";
 import { defineJuniorPlugins } from "@/app";
-import { getDispatchConversationId } from "@/chat/agent-dispatch/store";
+import { getDispatchThreadId } from "@/chat/agent-dispatch/store";
 import { bindMessageAgent } from "@/chat/child-agents/message";
 import { bindSpawnAgent } from "@/chat/child-agents/spawn";
 import type { AgentRun } from "@/chat/agent/types";
-import { turnBehavior } from "@/conversations/kind-behavior";
+import { turnBehavior } from "@/threads/kind-behavior";
 import { credentialContextForActor } from "@/chat/credentials/context";
 import { juniorAutomationRuns, juniorAutomations } from "@/db/schema";
 import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
@@ -19,13 +19,13 @@ import { getPluginTools } from "@/chat/plugins/hooks/tools";
 import { migratePluginSchemas } from "@/chat/plugins/migrations";
 import { readActorIdentity } from "@/chat/plugins/viewer";
 import { createAgentDispatchTestRecord } from "../fixtures/agent-dispatch";
-import { createConversationWorkHarness } from "../fixtures/conversation-work";
+import { createThreadWorkHarness } from "../fixtures/thread-work";
 import {
   destination,
-  prepareSlackParentConversation,
+  prepareSlackParentThread,
   slackDestination,
   slackSpawnInput,
-  slackParentConversationId,
+  slackParentThreadId,
 } from "../fixtures/child-agents";
 import { createTestApp } from "../fixtures/test-app";
 import { automationDestinationId } from "@/automations/destination-id";
@@ -38,27 +38,19 @@ const checksFailedSource = createEventSource({
   namespace: "github",
 });
 
-/** A Turn that a system Actor runs on one Conversation, such as a Watch Event. */
-function systemRun(conversationId: string, turnId: string): AgentRun {
+function systemRun(threadId: string, turnId: string): AgentRun {
   return {
     actor: EVENT_SYSTEM_ACTOR,
-    conversationId,
+    conversationId: threadId,
     credentialContext: credentialContextForActor(EVENT_SYSTEM_ACTOR),
     destination:
-      conversationId === slackParentConversationId
-        ? slackDestination
-        : destination,
+      threadId === slackParentThreadId ? slackDestination : destination,
     instruction: { text: "Checks failed." },
     source: checksFailedSource,
     turnId,
   };
 }
 
-/**
- * Start the GitHub plugin and a Slack root that a person started.
- * Integration tests do not run the agent, so the runner reads each Run and
- * stops it.
- */
 async function prepare() {
   const { context: app } = await createTestApp({
     plugins: defineJuniorPlugins([githubPlugin()]),
@@ -70,7 +62,7 @@ async function prepare() {
     providerSubjectId: person.userId,
     providerTenantId: person.teamId,
   });
-  const { fixture } = await prepareSlackParentConversation(app);
+  const { fixture } = await prepareSlackParentThread(app);
   await migratePluginSchemas(fixture.sql, [
     {
       dir: path.resolve(process.cwd(), "../junior-github/migrations"),
@@ -83,21 +75,21 @@ async function prepare() {
       slackUserId: person.userId,
       teamId: person.teamId,
     },
-    conversationId: slackParentConversationId,
+    conversationId: slackParentThreadId,
     destination: slackDestination,
     nowMs: 2_000,
     source: "slack",
   });
   const runs: AgentRun[] = [];
-  const harness = await createConversationWorkHarness(app, {
+  const harness = await createThreadWorkHarness(app, {
     run: async (run: AgentRun): Promise<never> => {
       runs.push(run);
       throw new Error("stop after reading the run");
     },
   });
   const { queue, state } = harness;
-  const runOf = async (conversationId: string) => {
-    await harness.process(queue.takeMessageFor(conversationId));
+  const runOf = async (threadId: string) => {
+    await harness.process(queue.takeMessageFor(threadId));
     return runs.at(-1)!;
   };
   const spawn = async (run: AgentRun, toolCallId: string, name?: string) =>
@@ -122,7 +114,6 @@ async function prepare() {
   };
 
   const opened: Array<{ body: string }> = [];
-  /** Open a pull request from one Run through the GitHub plugin. */
   const createPullRequest = async (run: AgentRun) =>
     await getPluginTools({
       app,
@@ -166,15 +157,13 @@ async function prepare() {
 }
 
 describe("pull request attribution", () => {
-  // Credentials stay with the Turn Actor. A pull request from a system Turn
-  // names the person who started the root Conversation.
   it("names the root Actor when a system Turn gives a child agent work", async () => {
     const { createPullRequest, fixture, message, opened, spawn } =
       await prepare();
     try {
       const personRun: AgentRun = {
         actor: person,
-        conversationId: slackParentConversationId,
+        conversationId: slackParentThreadId,
         credentialContext: credentialContextForActor(person),
         destination: slackDestination,
         instruction: { text: "Fix the check." },
@@ -187,10 +176,9 @@ describe("pull request attribution", () => {
         turnId: "person-turn",
       };
       await spawn(personRun, "call-spawn-person", "builder");
-      const systemParent = systemRun(slackParentConversationId, "system-turn");
+      const systemParent = systemRun(slackParentThreadId, "system-turn");
       const messaged = await message(systemParent, "builder", "call-fix");
       const spawned = await spawn(systemParent, "call-spawn-system");
-      // A child that a system Turn starts runs as that Turn's Actor.
       expect(spawned.actor).toEqual(EVENT_SYSTEM_ACTOR);
 
       await createPullRequest(messaged);
@@ -199,8 +187,6 @@ describe("pull request attribution", () => {
         Array(2).fill(expect.stringContaining("via **Pat Requester**.")),
       );
 
-      // A person who runs the Turn is never replaced by the root Actor, also
-      // when Junior cannot name them.
       const unnamed = {
         platform: "slack",
         teamId: "T123",
@@ -220,8 +206,6 @@ describe("pull request attribution", () => {
     }
   });
 
-  // Every Turn of an Automation run, and every child agent below it at any
-  // depth, does the run's work, so its pull requests name the run.
   it("names the Automation run of the root", async () => {
     const {
       createPullRequest,
@@ -241,15 +225,13 @@ describe("pull request attribution", () => {
           automationRunId: "run_1",
         },
       );
-      const conversationId = getDispatchConversationId(dispatch);
+      const threadId = getDispatchThreadId(dispatch);
       await appContext.stores.conversations.recordActivity({
-        conversationId,
+        conversationId: threadId,
         destination,
         nowMs: 1_000,
         source: "scheduler",
       });
-      // The run writer links the run to its Conversation before the run's
-      // agent acts.
       const creator = await upsertIdentity(appContext, appContext.sql, {
         kind: "user",
         provider: "slack",
@@ -278,11 +260,11 @@ describe("pull request attribution", () => {
         });
       await appContext.sql.db().insert(juniorAutomationRuns).values({
         automationId: "sched_1",
-        conversationId,
+        conversationId: threadId,
         id: "run_1",
         status: "running",
       });
-      const watchTurn = systemRun(conversationId, "automation-watch-turn");
+      const watchTurn = systemRun(threadId, "automation-watch-turn");
       const child = await spawn(watchTurn, "call-spawn", "builder");
       const grandchild = await spawn(child, "call-spawn-nested");
 
@@ -298,8 +280,6 @@ describe("pull request attribution", () => {
     }
   });
 
-  // A root that the system started with no Automation run, such as a plugin
-  // dispatch, has nobody to name.
   it("rejects a pull request when nobody asked for the work", async () => {
     const {
       createPullRequest,
@@ -315,15 +295,15 @@ describe("pull request attribution", () => {
         undefined,
         { kind: "plugin_dispatch" },
       );
-      const conversationId = getDispatchConversationId(dispatch);
+      const threadId = getDispatchThreadId(dispatch);
       await appContext.stores.conversations.recordActivity({
-        conversationId,
+        conversationId: threadId,
         destination,
         nowMs: 1_000,
         source: "scheduler",
       });
       const child = await spawn(
-        systemRun(conversationId, "dispatch-turn"),
+        systemRun(threadId, "dispatch-turn"),
         "call-spawn-dispatch",
       );
 

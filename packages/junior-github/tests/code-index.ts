@@ -13,22 +13,12 @@ import type { GitHubFixture } from "./github-db";
 
 type StoredChange = CodeChange & { updatedAt: Date };
 
-/**
- * Junior's code index in memory, for the GitHub plugin. Core owns the real
- * one (`packages/junior/src/chat/code/store.ts`). This keeps the rules that
- * the plugin relies on: an older update does not move a code change back,
- * Conversation links and requesters only grow, requesters need a recorded
- * code change, and a read matches the repository name in
- * any case. Reads list the oldest update first, then by provider id, so
- * tests see one order.
- */
 export function memoryCodeIndex() {
   const changes = new Map<string, StoredChange>();
-  /** Every code change that the plugin recorded, in order. */
   const recorded: CodeChangeInput[] = [];
   const link = (stored: StoredChange, conversationIds: string[]) => {
-    stored.conversationIds = [
-      ...new Set([...stored.conversationIds, ...conversationIds]),
+    stored.threadIds = [
+      ...new Set([...stored.threadIds, ...conversationIds]),
     ].sort();
   };
   const store = (input: CodeChangeInput) => {
@@ -37,7 +27,7 @@ export function memoryCodeIndex() {
     if (stored && stored.updatedAt > change.updatedAt) return;
     const next: StoredChange = {
       closedAt: change.closedAt,
-      conversationIds: stored?.conversationIds ?? [],
+      threadIds: stored?.threadIds ?? [],
       mergedAt: change.mergedAt,
       number: change.number,
       providerId: change.providerId,
@@ -48,15 +38,14 @@ export function memoryCodeIndex() {
       state: change.state,
       updatedAt: change.updatedAt,
     };
-    link(next, change.conversationIds);
+    link(next, change.threadIds);
     changes.set(change.providerId, next);
   };
-  /** Requester identity ids of each code change, by provider id. */
   const requesters = new Map<string, string[]>();
   const codeChanges: PluginCodeChanges = {
-    async associateConversations(input) {
+    async associateThreads(input) {
       const stored = changes.get(input.providerId);
-      if (stored) link(stored, input.conversationIds);
+      if (stored) link(stored, input.threadIds);
     },
     async associateRequesters(input) {
       if (!changes.has(input.providerId)) return;
@@ -72,13 +61,13 @@ export function memoryCodeIndex() {
     },
     async list(input) {
       const filter = codeChangeFilterSchema.parse(input);
-      const conversationIds = new Set(filter.conversationIds);
+      const conversationIds = new Set(filter.threadIds);
       const providerIds = new Set(filter.providerIds);
       return [...changes.values()]
         .filter(
           (change) =>
-            (!filter.conversationIds ||
-              change.conversationIds.some((id) => conversationIds.has(id))) &&
+            (!filter.threadIds ||
+              change.threadIds.some((id) => conversationIds.has(id))) &&
             (!filter.providerIds || providerIds.has(change.providerId)) &&
             (!filter.repository ||
               (change.repository.name.toLowerCase() ===
@@ -110,24 +99,17 @@ export function memoryCodeIndex() {
   };
   return {
     codeChanges,
-    /** The code changes in the index now, oldest update first. */
     async changes(): Promise<CodeChange[]> {
       return await codeChanges.list({});
     },
     recorded,
-    /** The requesters that the index credits on one code change. */
     requesters: (providerId: string) => requesters.get(providerId) ?? [],
-    /** Add a code change that the plugin recorded before the test. */
     seed: store,
   };
 }
 
 export type MemoryCodeIndex = ReturnType<typeof memoryCodeIndex>;
 
-/**
- * Seed one Junior pull request that GitHub opened before the test: the
- * plugin's row and the code change in Junior's code index.
- */
 export async function recordJuniorPullRequest(
   fixture: GitHubFixture,
   input: Partial<typeof juniorGitHubPullRequests.$inferInsert> & {
@@ -158,7 +140,7 @@ export async function recordJuniorPullRequest(
     .values({ ...row, pullRequestId });
   fixture.codeIndex.seed({
     closedAt: state === "open" ? undefined : finishedAt,
-    conversationIds,
+    threadIds: conversationIds,
     mergedAt: state === "merged" ? finishedAt : undefined,
     number,
     openedAt,

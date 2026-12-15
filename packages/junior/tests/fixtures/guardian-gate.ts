@@ -1,7 +1,6 @@
-/** Shared setup of the Guardian gate unit tests. */
 import { vi } from "vitest";
 import type { AppContext } from "@/app/context";
-import { readAncestorAndDescendantIds } from "@/conversations/sql/conversation-tree";
+import { readAncestorAndDescendantIds } from "@/threads/sql/thread-tree";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
 import { mapBounded } from "@/fan-out";
 import {
@@ -14,12 +13,10 @@ import {
 import type { Guardian, Review, Rule } from "@/chat/guardian/guardian";
 import type { ToolActionProposal } from "@/chat/guardian/proposal";
 
-/** A scripted decision for one proposal. `none` names no rule. */
 export interface ProposalReview extends Omit<Review, "rule"> {
   rule?: Rule | "none";
 }
 
-/** A fake Guardian model that decides one proposal at a time. */
 export interface ProposalReviewer {
   review(
     proposal: ToolActionProposal,
@@ -27,10 +24,6 @@ export interface ProposalReviewer {
   ): Promise<ProposalReview>;
 }
 
-/**
- * A Guardian that sends each action's proposal to `reviewer`, so a test
- * scripts decisions from the proposal that the gate built.
- */
 export function proposalGuardian(
   reviewer: ProposalReviewer,
   batch: GuardianBatch,
@@ -64,7 +57,6 @@ export const LOCAL_DESTINATION = {
   conversationId: "local:approval-test",
 } as const;
 
-/** A gate review of a scheduled run, with the given reviewer. */
 export function reviewContext(
   app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
   reviewer: ProposalReviewer,
@@ -112,7 +104,6 @@ export function reviewContext(
   });
 }
 
-/** Review a batch of one action, as the tool adapter does. */
 export async function reviewToolAction(
   toolCallId: string,
   toolName: string,
@@ -131,7 +122,6 @@ export async function reviewToolAction(
   return result.decision;
 }
 
-/** A plain tool definition with the given fields. */
 export function definition(
   overrides: Partial<AnyToolDefinition> = {},
 ): AnyToolDefinition {
@@ -143,15 +133,14 @@ export function definition(
   };
 }
 
-/** The plugins and Conversation tree that the gate reads, as in the app. */
 export function guardianAppDeps(
   app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
-  conversationId: string,
+  threadId: string,
 ): Pick<ToolActionReviewContext, "app" | "conversationIds" | "plugins"> {
   return {
     app,
     conversationIds: async () =>
-      await readAncestorAndDescendantIds(app.sql.db(), conversationId),
+      await readAncestorAndDescendantIds(app.sql.db(), threadId),
     plugins: { registrations: app.plugins, catalog: app.catalog },
   };
 }

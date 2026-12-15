@@ -8,11 +8,6 @@ import { useToastManager } from "../../components/ui/toast";
 import { fetchDashboardJson, post } from "../../http";
 import { refreshChangedAutomation } from "../../inbox/inboxQueries";
 
-/**
- * Pause or resume one Automation, then refresh every Automation list. It
- * re-reads the revision first, so it never applies the opposite action
- * after another surface changed the lifecycle.
- */
 export function useAutomationLifecycle(
   automation: AutomationListItem,
   action: "pause" | "resume",
@@ -38,8 +33,6 @@ export function useAutomationLifecycle(
     },
     onSuccess: async (updated) => {
       await refreshChangedAutomation(queryClient, updated);
-      // The new state shows on the page. Only a resume that did not take
-      // needs saying.
       if (updated.status === "blocked")
         toast.add({
           title: "Automation is still blocked",

@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { resolveConversationWorkVisibilityTimeoutSeconds } from "@/chat/task-execution/vercel-callback";
+import { resolveThreadWorkVisibilityTimeoutSeconds } from "@/chat/task-execution/vercel-callback";
 import { juniorVercelConfig } from "@/vercel";
 import { useAppContext } from "../fixtures/app-context";
 
@@ -46,8 +46,6 @@ describe("juniorVercelConfig", () => {
       ),
     );
 
-    // Install does not build workspace packages, so the example runs its
-    // `prebuild` before the scaffold command runs the `junior` CLI.
     expect(config).toEqual(
       juniorVercelConfig({
         buildCommand: `pnpm run prebuild && ${juniorVercelConfig()["buildCommand"]}`,
@@ -64,8 +62,6 @@ describe("juniorVercelConfig", () => {
 
 describe("resolveConversationWorkVisibilityTimeoutSeconds", () => {
   it("keeps queue redelivery past the function timeout boundary", () => {
-    expect(
-      resolveConversationWorkVisibilityTimeoutSeconds(testApp(), 300),
-    ).toBe(330);
+    expect(resolveThreadWorkVisibilityTimeoutSeconds(testApp(), 300)).toBe(330);
   });
 });

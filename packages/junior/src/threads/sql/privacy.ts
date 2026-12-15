@@ -1,0 +1,114 @@
+import { and, eq, isNull, type SQL } from "drizzle-orm";
+import { alias, type AnyPgColumn } from "drizzle-orm/pg-core";
+import type { ThreadPrivacy } from "@/chat/thread-privacy";
+import type { JuniorSqlDatabase } from "@/db/db";
+import { juniorThreads, juniorDestinations } from "@/db/schema";
+import { nextDetailVersion } from "./detail-version";
+
+const privacyRoot = alias(juniorThreads, "privacy_root");
+
+export interface RootThreadVisibility {
+  rootConversationId: string;
+  visibility: ThreadPrivacy | null;
+}
+
+interface PrivacyRoot {
+  destinationId: string | null;
+  rootConversationId: string;
+}
+
+async function readRoot(
+  executor: Pick<JuniorSqlDatabase, "db">,
+  threadId: string,
+): Promise<PrivacyRoot | undefined> {
+  const rows = await executor
+    .db()
+    .select({
+      requestedConversationId: juniorThreads.conversationId,
+      requestedParentConversationId: juniorThreads.parentConversationId,
+      requestedRootConversationId: juniorThreads.rootConversationId,
+      rootConversationId: privacyRoot.conversationId,
+      rootDestinationId: privacyRoot.destinationId,
+      rootParentConversationId: privacyRoot.parentConversationId,
+      rootRootConversationId: privacyRoot.rootConversationId,
+    })
+    .from(juniorThreads)
+    .leftJoin(
+      privacyRoot,
+      eq(privacyRoot.conversationId, juniorThreads.rootConversationId),
+    )
+    .where(eq(juniorThreads.conversationId, threadId));
+  const row = rows[0];
+  return row !== undefined &&
+    row.requestedRootConversationId !== null &&
+    (row.requestedParentConversationId !== null ||
+      row.requestedRootConversationId === row.requestedConversationId) &&
+    row.rootConversationId === row.requestedRootConversationId &&
+    row.rootRootConversationId === row.rootConversationId &&
+    row.rootParentConversationId === null
+    ? {
+        destinationId: row.rootDestinationId,
+        rootConversationId: row.rootConversationId,
+      }
+    : undefined;
+}
+
+export async function resolveRootVisibility(
+  executor: Pick<JuniorSqlDatabase, "db">,
+  threadId: string,
+): Promise<RootThreadVisibility> {
+  const root = await readRoot(executor, threadId);
+  if (!root) {
+    return { rootConversationId: threadId, visibility: null };
+  }
+  await lockRootDestination(executor, root.destinationId, "share");
+  const [locked] = await executor
+    .db()
+    .select({ visibility: juniorThreads.visibility })
+    .from(juniorThreads)
+    .where(eq(juniorThreads.conversationId, root.rootConversationId));
+  return {
+    rootConversationId: root.rootConversationId,
+    visibility: locked?.visibility ?? null,
+  };
+}
+
+export function isPublicThread(table: { visibility: AnyPgColumn }): SQL {
+  return eq(table.visibility, "public");
+}
+
+export async function fillMissingTreeVisibility(
+  executor: Pick<JuniorSqlDatabase, "db">,
+  rootThreadId: string,
+  visibility: ThreadPrivacy,
+): Promise<void> {
+  const db = executor.db();
+  const [root] = await db
+    .select({ destinationId: juniorThreads.destinationId })
+    .from(juniorThreads)
+    .where(eq(juniorThreads.conversationId, rootThreadId));
+  await lockRootDestination(executor, root?.destinationId ?? null, "update");
+  await db
+    .update(juniorThreads)
+    .set({ visibility, detailVersion: nextDetailVersion })
+    .where(
+      and(
+        eq(juniorThreads.rootConversationId, rootThreadId),
+        isNull(juniorThreads.visibility),
+      ),
+    );
+}
+
+async function lockRootDestination(
+  executor: Pick<JuniorSqlDatabase, "db">,
+  destinationId: string | null,
+  strength: "share" | "update",
+): Promise<void> {
+  if (!destinationId) return;
+  await executor
+    .db()
+    .select({ id: juniorDestinations.id })
+    .from(juniorDestinations)
+    .where(eq(juniorDestinations.id, destinationId))
+    .for(strength);
+}

@@ -2,46 +2,46 @@ import { createVercelPluginTaskSender } from "@/chat/plugins/task-queue";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { fauxAssistantMessage } from "@earendil-works/pi-ai/providers/faux";
 import { createSlackSource } from "@sentry/junior-plugin-api";
-import { createConversationWork } from "@/chat/app/conversation-work";
+import { createThreadWork } from "@/chat/app/thread-work";
 import { SLACK_STOP_ACK } from "@/chat/ingress/slack-stop";
-import { getConversationStoppedAtMs } from "@/conversations/stop-state";
+import { getThreadStoppedAtMs } from "@/threads/stop-state";
 import {
   commitAcceptedReply,
-  loadConversationProjection,
-} from "@/conversations/projection";
+  loadThreadProjection,
+} from "@/threads/projection";
 import { runWithTurnRequestDeadline } from "@/chat/runtime/request-deadline";
 import {
   getPersistedThreadState,
   persistThreadStateById,
 } from "@/chat/runtime/thread-state";
 import type { PiMessage } from "@/core/model/pi-messages";
-import { coerceThreadConversationState } from "@/chat/state/conversation";
-import { hydrateConversationMessages } from "@/conversations/messages";
-import { recoverConversationWork } from "@/chat/task-execution/heartbeat";
+import { coerceThreadState } from "@/chat/state/thread";
+import { hydrateThreadMessages } from "@/threads/messages";
+import { recoverThreadWork } from "@/chat/task-execution/heartbeat";
 import {
   appendAndEnqueueInboundMessage,
-  CONVERSATION_WORK_LEASE_TTL_MS,
-  getConversationWorkState,
-  requestConversationWork,
-  startConversationWork,
+  THREAD_WORK_LEASE_TTL_MS,
+  getThreadWorkState,
+  requestThreadWork,
+  startThreadWork,
 } from "@/chat/task-execution/store";
 import {
   getTurnRecord,
   LOST_WORKER_RESUME_MESSAGE,
   saveTurnCheckpoint,
 } from "@/chat/task-execution/checkpoint";
-import { processConversationQueueMessage } from "@/chat/task-execution/vercel-callback";
+import { processThreadQueueMessage } from "@/chat/task-execution/vercel-callback";
 import {
-  CONVERSATION_ID,
+  THREAD_ID,
   SLACK_DESTINATION,
-  createConversationWorkQueueTestAdapter,
+  createThreadWorkQueueTestAdapter,
   SLACK_BOT_USER_ID,
   createSlackAdapterFixture,
   deferred,
   handleSlackWebhookAndFlush,
   slackEnvelope,
   slackWebhookRequest,
-} from "../fixtures/conversation-work";
+} from "../fixtures/thread-work";
 import {
   almostSpentStartedAtMs,
   expectAnotherPersonsTurn,
@@ -54,7 +54,7 @@ import {
 } from "../fixtures/durable-queue";
 import {
   chatPostMessageOk,
-  conversationsRepliesPage,
+  threadsRepliesPage,
 } from "../fixtures/slack/factories/api";
 import { slackApiOutbox } from "../fixtures/slack-api-outbox";
 import {
@@ -64,38 +64,23 @@ import {
 import { createModelStream } from "../fixtures/model-stream";
 import { createModelAgentRunner } from "../fixtures/agent-runner";
 import { createEventInboundMessage } from "@/chat/events/notification";
-import { conversationTurnIdForMessage } from "@/conversations/web-input";
+import { threadTurnIdForMessage } from "@/threads/web-input";
 import type { AgentRequestStreamFn } from "@/chat/pi/agent-history";
 import { useAppContext } from "../fixtures/app-context";
 
 const testApp = useAppContext();
 
-/**
- * Turn-lifecycle product outcomes for one conversation under the durable queue.
- * See https://github.com/getsentry/junior/issues/1398
- *
- * Drive live Slack ingress → worker → real agent. Fake only the model stream and
- * Slack HTTP. Assert user-visible replies, turn terminal state, SQL history, and
- * that a later mention still works.
- */
-
-/**
- * Compose the same ingress, runtime, worker, resume, SQL, and delivery path used
- * in production. These tests must not replace Junior-owned runtime behavior.
- * They may fake only model generation at the agent stream boundary and Slack
- * I/O at the adapter boundary.
- */
 async function slack(options: { modelStream?: AgentRequestStreamFn } = {}) {
   const app = testApp();
   const state = app.state;
   await state.connect();
-  const wakes = createConversationWorkQueueTestAdapter();
+  const wakes = createThreadWorkQueueTestAdapter();
   const adapter = createSlackAdapterFixture();
   const modelStream =
     options.modelStream ??
     createModelStream([{ type: "text", text: "Deploy checked." }]);
   const agentRunner = createModelAgentRunner(app, modelStream);
-  const work = createConversationWork({
+  const work = createThreadWork({
     app: app,
     agentRunner,
     conversationStore: app.stores.conversations,
@@ -114,9 +99,8 @@ async function slack(options: { modelStream?: AgentRequestStreamFn } = {}) {
         .map((call) => call.params["text"])
         .filter((text): text is string => typeof text === "string"),
     next: async (requestStartedAtMs?: number) => {
-      // Use production worker shouldYield (lease + host request deadline).
       const process = async () =>
-        await processConversationQueueMessage(app, wakes.takeMessage(), {
+        await processThreadQueueMessage(app, wakes.takeMessage(), {
           queue: wakes,
           run: work.run,
         });
@@ -151,10 +135,6 @@ async function slack(options: { modelStream?: AgentRequestStreamFn } = {}) {
   };
 }
 
-/**
- * Seed only the residue a dead prior worker leaves behind. Product paths that
- * the live ingress can create must not use this helper.
- */
 async function seedDeadWorkerResidue(
   mode: "paused" | "running",
   options: {
@@ -191,7 +171,7 @@ async function seedDeadWorkerResidue(
     },
   ];
   const checkpoint = {
-    conversationId: CONVERSATION_ID,
+    conversationId: THREAD_ID,
     turnId,
     sliceId: 1,
     modelId: "test-model",
@@ -212,7 +192,7 @@ async function seedDeadWorkerResidue(
   } else {
     await saveTurnCheckpoint(testApp(), { ...checkpoint, mode });
   }
-  await persistThreadStateById(testApp(), CONVERSATION_ID, {
+  await persistThreadStateById(testApp(), THREAD_ID, {
     conversation: {
       schemaVersion: 1,
       messages: [
@@ -242,7 +222,6 @@ describe("durable queue contract", () => {
   describe("happy path", () => {
     it("runs one mention to one reply and leaves the conversation free", async () => {
       const q = await slack({
-        // Second reply is for the later user mention in expectNextTurn.
         modelStream: createModelStream([
           { type: "text", text: "Deploy checked." },
           { type: "text", text: "Deploy checked." },
@@ -260,8 +239,7 @@ describe("durable queue contract", () => {
     });
 
     it("publishes a resource wake from a channel-level Slack Location", async () => {
-      // Watch Conversations have their own id, not a Slack thread id.
-      const watchConversationId = "agent-dispatch:watch-1";
+      const watchThreadId = "agent-dispatch:watch-1";
       const q = await slack({
         modelStream: createModelStream([
           { type: "text", text: "The subscribed check failed." },
@@ -275,7 +253,7 @@ describe("durable queue contract", () => {
       });
       const store = q.app.stores.conversations;
       await store.recordActivity({
-        conversationId: watchConversationId,
+        conversationId: watchThreadId,
         destination: SLACK_DESTINATION,
         nowMs: 1_000,
         sessionSource: createSlackSource({
@@ -297,7 +275,7 @@ describe("durable queue contract", () => {
         },
         receivedAtMs: 1_100,
         subscription: {
-          conversationId: watchConversationId,
+          conversationId: watchThreadId,
           id: "resource-subscription-channel-1",
         },
         text: "The subscribed check failed.",
@@ -312,7 +290,7 @@ describe("durable queue contract", () => {
       });
 
       await expect(q.next()).resolves.toEqual({ status: "completed" });
-      const turnId = conversationTurnIdForMessage(message.inboundMessageId);
+      const turnId = threadTurnIdForMessage(message.inboundMessageId);
       const posts = slackApiOutbox.messages();
       expect(posts).toHaveLength(1);
       expect(posts[0]?.params).toMatchObject({
@@ -321,7 +299,7 @@ describe("durable queue contract", () => {
       });
       expect(posts[0]?.params).not.toHaveProperty("thread_ts");
       await expect(
-        getTurnRecord(q.app, watchConversationId, turnId),
+        getTurnRecord(q.app, watchThreadId, turnId),
       ).resolves.toMatchObject({
         actors: [{ platform: "system", name: "event" }],
         state: "completed",
@@ -334,15 +312,15 @@ describe("durable queue contract", () => {
           providerTenantId: SLACK_DESTINATION.teamId,
           providerConversationId: "1712345.0042",
         }),
-      ).resolves.toBe(watchConversationId);
-      const conversation = coerceThreadConversationState(
-        await getPersistedThreadState(q.app, watchConversationId),
+      ).resolves.toBe(watchThreadId);
+      const thread = coerceThreadState(
+        await getPersistedThreadState(q.app, watchThreadId),
       );
-      await hydrateConversationMessages(q.app, {
-        conversation,
-        conversationId: watchConversationId,
+      await hydrateThreadMessages(q.app, {
+        conversation: thread,
+        conversationId: watchThreadId,
       });
-      expect(conversation.messages).toEqual(
+      expect(thread.messages).toEqual(
         expect.arrayContaining([
           expect.objectContaining({
             role: "assistant",
@@ -356,7 +334,6 @@ describe("durable queue contract", () => {
         ]),
       );
 
-      // Later Watch Turns reply in the thread the first Message started.
       const followUp = createEventInboundMessage({
         event: {
           eventKey: "checks-recovered-1",
@@ -368,7 +345,7 @@ describe("durable queue contract", () => {
         },
         receivedAtMs: 200_000,
         subscription: {
-          conversationId: watchConversationId,
+          conversationId: watchThreadId,
           id: "resource-subscription-channel-1",
         },
         text: "The subscribed check recovered.",
@@ -390,8 +367,6 @@ describe("durable queue contract", () => {
         thread_ts: "1712345.0042",
       });
 
-      // JUNIOR-9D: a human reply in that thread runs in the Watch Conversation.
-      // Its resume must find the reply and answer in the same thread.
       await q.send({ threadTs: "1712345.0042", ts: "1712345.0050" });
       await expect(
         q.next(almostSpentStartedAtMs(q.app, 2_500)),
@@ -400,7 +375,7 @@ describe("durable queue contract", () => {
       });
       const replyTurnId = "turn_1712345_0050";
       await expect(
-        getTurnRecord(q.app, watchConversationId, replyTurnId),
+        getTurnRecord(q.app, watchThreadId, replyTurnId),
       ).resolves.toMatchObject({ state: "paused", resumeReason: "timeout" });
 
       queueSlackApiResponse("chat.postMessage", {
@@ -408,7 +383,7 @@ describe("durable queue contract", () => {
       });
       await expect(q.next()).resolves.toEqual({ status: "completed" });
       await expect(
-        getTurnRecord(q.app, watchConversationId, replyTurnId),
+        getTurnRecord(q.app, watchThreadId, replyTurnId),
       ).resolves.toMatchObject({ state: "completed" });
       const replyPosts = slackApiOutbox.messages();
       expect(replyPosts).toHaveLength(3);
@@ -418,8 +393,6 @@ describe("durable queue contract", () => {
         thread_ts: "1712345.0042",
       });
 
-      // A later reply yields, and its resumed worker dies before it saves.
-      // The failure notice must reach the same thread with the footer.
       await q.send({ threadTs: "1712345.0042", ts: "1712345.0060" });
       await expect(
         q.next(almostSpentStartedAtMs(q.app, 2_500)),
@@ -427,15 +400,11 @@ describe("durable queue contract", () => {
         status: "yielded",
       });
       const lostTurnId = "turn_1712345_0060";
-      const lostTurn = await getTurnRecord(
-        q.app,
-        watchConversationId,
-        lostTurnId,
-      );
+      const lostTurn = await getTurnRecord(q.app, watchThreadId, lostTurnId);
       if (lostTurn?.state !== "paused") throw new Error("expected paused turn");
       await saveTurnCheckpoint(q.app, {
         maxSlicesPerTurn: q.app.config.bot.maxSlicesPerTurn,
-        conversationId: watchConversationId,
+        conversationId: watchThreadId,
         errorMessage: LOST_WORKER_RESUME_MESSAGE,
         lostWorkerResumeCount: 1,
         messages: lostTurn.piMessages,
@@ -448,7 +417,7 @@ describe("durable queue contract", () => {
 
       await expect(q.next()).resolves.toEqual({ status: "completed" });
       await expect(
-        getTurnRecord(q.app, watchConversationId, lostTurnId),
+        getTurnRecord(q.app, watchThreadId, lostTurnId),
       ).resolves.toMatchObject({ state: "failed" });
       const failurePosts = slackApiOutbox.messages();
       expect(failurePosts).toHaveLength(4);
@@ -458,14 +427,13 @@ describe("durable queue contract", () => {
         thread_ts: "1712345.0042",
       });
       expect(JSON.stringify(failurePosts[3]?.params["blocks"])).toContain(
-        watchConversationId,
+        watchThreadId,
       );
     }, 30_000);
   });
 
   describe("long turn survives host limit", () => {
     it("re-parks when a later attempt times out before any new work is saved", async () => {
-      // JUNIOR-7G: a second timeout must preserve the saved tool work.
       const q = await slack({
         modelStream: createModelStream([
           { type: "toolCall", name: "systemTime", arguments: {} },
@@ -485,14 +453,14 @@ describe("durable queue contract", () => {
 
       const turnId = "turn_1712345_0001";
       await expect(
-        getTurnRecord(q.app, CONVERSATION_ID, turnId),
+        getTurnRecord(q.app, THREAD_ID, turnId),
       ).resolves.toMatchObject({
         state: "paused",
         resumeReason: "timeout",
         turnId,
       });
-      const afterYield = await getConversationWorkState({
-        conversationId: CONVERSATION_ID,
+      const afterYield = await getThreadWorkState({
+        conversationId: THREAD_ID,
         state: q.state,
       });
       expect(afterYield).toMatchObject({
@@ -509,7 +477,7 @@ describe("durable queue contract", () => {
         status: "yielded",
       });
       await expect(
-        getTurnRecord(q.app, CONVERSATION_ID, turnId),
+        getTurnRecord(q.app, THREAD_ID, turnId),
       ).resolves.toMatchObject({
         state: "paused",
         resumeReason: "timeout",
@@ -531,10 +499,6 @@ describe("durable queue contract", () => {
 
   describe("another person's mention", () => {
     it("starts its own Turn after the execution slice times out instead of steering that Turn", async () => {
-      // The mention waits while the first person's Turn runs, until the
-      // execution slice times out. The next Run must start the mention's own
-      // Turn, not steer it into a Turn that runs with another person's
-      // credentials.
       const q = await slack();
       await expect(q.send()).resolves.toMatchObject({ status: 200 });
       const otherText = "can you check my deploy too?";
@@ -546,14 +510,12 @@ describe("durable queue contract", () => {
           user: "U0OTHER",
         }),
       ).resolves.toMatchObject({ status: 200 });
-      // Fault: the host deadline is spent, so the execution slice times out
-      // while its model request is in flight.
       await expect(q.next(almostSpentStartedAtMs(q.app, 0))).resolves.toEqual({
         status: "yielded",
       });
       const turnId = "turn_1712345_0001";
       await expect(
-        getTurnRecord(q.app, CONVERSATION_ID, turnId),
+        getTurnRecord(q.app, THREAD_ID, turnId),
       ).resolves.toMatchObject({
         actor: expect.objectContaining({ userId: "U123" }),
         state: "paused",
@@ -568,8 +530,6 @@ describe("durable queue contract", () => {
     }, 30_000);
 
     it("steers the author's own mention into the Turn after the execution slice times out", async () => {
-      // The Turn's author mentions Junior again while the Turn waits for its
-      // next Run. The mention joins that Turn.
       const q = await slack();
       await q.send();
       await expect(q.next(almostSpentStartedAtMs(q.app, 0))).resolves.toEqual({
@@ -591,9 +551,6 @@ describe("durable queue contract", () => {
     }, 30_000);
 
     it("ends a running Turn at its next step and starts the other person's Turn", async () => {
-      // Another person mentions Junior while a multi-step Turn waits on its
-      // model. The Turn ends at its next step, before its execution slice
-      // ends, and the mention starts its own Turn as its author.
       const requested = deferred();
       const release = deferred();
       const q = await slack({
@@ -615,10 +572,8 @@ describe("durable queue contract", () => {
         ts: "1712345.0002",
         user: "U0OTHER",
       };
-      // Turn preparation backfills the thread from Slack, which already has
-      // the other person's mention.
       queueSlackApiResponse("conversations.replies", {
-        body: conversationsRepliesPage({
+        body: threadsRepliesPage({
           threadTs: "1712345.0001",
           messages: [
             {
@@ -640,10 +595,9 @@ describe("durable queue contract", () => {
       release.resolve();
       await expect(run).resolves.toEqual({ status: "yielded" });
 
-      // The Turn yields at its next step, not at a timeout.
       const turnId = "turn_1712345_0001";
       await expect(
-        getTurnRecord(q.app, CONVERSATION_ID, turnId),
+        getTurnRecord(q.app, THREAD_ID, turnId),
       ).resolves.toMatchObject({ state: "paused", resumeReason: "yield" });
 
       while (q.wakes.hasQueuedMessages()) {
@@ -655,9 +609,6 @@ describe("durable queue contract", () => {
 
   describe("stop", () => {
     it("stops a paused turn before its next run can reply", async () => {
-      // The first run yields at the host deadline. The person says `stop`
-      // before the turn continues. The next run must see the stop and end
-      // the turn without the reply.
       const q = await slack();
       await expect(q.send()).resolves.toMatchObject({ status: 200 });
       await expect(q.next(almostSpentStartedAtMs(q.app, 0))).resolves.toEqual({
@@ -665,7 +616,7 @@ describe("durable queue contract", () => {
       });
       const turnId = "turn_1712345_0001";
       await expect(
-        getTurnRecord(q.app, CONVERSATION_ID, turnId),
+        getTurnRecord(q.app, THREAD_ID, turnId),
       ).resolves.toMatchObject({ state: "paused" });
 
       const stop = {
@@ -678,15 +629,10 @@ describe("durable queue contract", () => {
       await expect(q.next()).resolves.toEqual({ status: "completed" });
 
       await expect(
-        getTurnRecord(q.app, CONVERSATION_ID, turnId),
+        getTurnRecord(q.app, THREAD_ID, turnId),
       ).resolves.toMatchObject({ state: "abandoned" });
-      // Only the stop acknowledgment posts. The paused turn never replies.
       expect(q.replies()).toEqual([SLACK_STOP_ACK]);
-      // The stop queued its own wake. It finds no work left.
       await expect(q.next()).resolves.toEqual({ status: "no_work" });
-      // A mention sent before the stop but delivered after it runs, but it
-      // does not end the stop: only input sent after the stop does. A Slack
-      // retry of the old stop does not stop the Turn that the mention starts.
       await expect(
         q.send({
           text: `<@${SLACK_BOT_USER_ID}> check the deploy`,
@@ -700,11 +646,10 @@ describe("durable queue contract", () => {
       await expect(q.send(stop)).resolves.toMatchObject({ status: 200 });
       await expect(q.next()).resolves.toEqual({ status: "completed" });
       expect(q.replies()).toEqual([SLACK_STOP_ACK, "Deploy checked."]);
-      await expect(
-        getConversationStoppedAtMs(q.app, CONVERSATION_ID),
-      ).resolves.toBe(1_712_345_010);
+      await expect(getThreadStoppedAtMs(q.app, THREAD_ID)).resolves.toBe(
+        1_712_345_010,
+      );
 
-      // A later mention ends the stop.
       await expect(
         q.send({
           text: `<@${SLACK_BOT_USER_ID}> check the next deploy`,
@@ -716,15 +661,13 @@ describe("durable queue contract", () => {
         status: "yielded",
       });
       await expect(
-        getConversationStoppedAtMs(q.app, CONVERSATION_ID),
+        getThreadStoppedAtMs(q.app, THREAD_ID),
       ).resolves.toBeUndefined();
     }, 30_000);
   });
 
   describe("accepted reply is terminal", () => {
     it("completes once when the host deadline hits during Slack accept", async () => {
-      // JUNIOR-7Y: mention → model reply → Slack accept dual-writes SQL → host
-      // deadline expires during that accept → turn completes once, no second post.
       const slackSeen = deferred();
       const releaseSlack = deferred();
       queueSlackApiResponse("chat.postMessage", {
@@ -760,12 +703,10 @@ describe("durable queue contract", () => {
     });
 
     it("completes seeded dead-worker residue after an accepted reply", async () => {
-      // Seeded residue only: a live process cannot leave this state in-process.
-      // Recovery must complete without a failure fallback or a second Slack post.
       const turnId = await seedDeadWorkerResidue("running");
       await commitAcceptedReply(testApp(), {
         agentMessage: fauxAssistantMessage("Deploy checked."),
-        conversationId: CONVERSATION_ID,
+        conversationId: THREAD_ID,
         conversationMessageId: `${turnId}:assistant:1`,
         conversation: {
           schemaVersion: 1,
@@ -792,19 +733,19 @@ describe("durable queue contract", () => {
         },
       });
       const q = await slack();
-      await requestConversationWork(q.app, {
-        conversationId: CONVERSATION_ID,
+      await requestThreadWork(q.app, {
+        conversationId: THREAD_ID,
         destination: SLACK_DESTINATION,
         nowMs: 1_000,
         state: q.state,
       });
-      await startConversationWork(q.app, {
-        conversationId: CONVERSATION_ID,
+      await startThreadWork(q.app, {
+        conversationId: THREAD_ID,
         nowMs: 1_000,
         state: q.state,
       });
-      await recoverConversationWork(q.app, {
-        nowMs: 1_000 + CONVERSATION_WORK_LEASE_TTL_MS,
+      await recoverThreadWork(q.app, {
+        nowMs: 1_000 + THREAD_WORK_LEASE_TTL_MS,
         queue: q.wakes,
       });
 
@@ -820,8 +761,6 @@ describe("durable queue contract", () => {
 
   describe("worker dies mid-run", () => {
     it("resumes from the last save when the worker stops checking in", async () => {
-      // A blocked event loop and a dead process both leave this residue. The
-      // next wake resumes the turn and replies once, without an error reply.
       const turnId = await seedDeadWorkerResidue("running");
       const q = await slack();
       await expireDeadWorkerLease(q);
@@ -836,8 +775,6 @@ describe("durable queue contract", () => {
     });
 
     it("fails once when the resumed turn loses its worker again", async () => {
-      // A second loss fails the turn once, keeps committed history, and
-      // leaves the conversation free.
       const turnId = await seedDeadWorkerResidue("running", {
         lostWorkerResumeCount: 1,
       });
@@ -853,9 +790,8 @@ describe("durable queue contract", () => {
         error: "lost its worker",
       });
       await expectNextTurn(q, "1712345.0006");
-      // The next turn was told that this one failed.
-      const next = await loadConversationProjection(q.app, {
-        conversationId: CONVERSATION_ID,
+      const next = await loadThreadProjection(q.app, {
+        conversationId: THREAD_ID,
       });
       expect(JSON.stringify(next.messages)).toContain(
         "Your previous turn failed before it finished.",
@@ -863,8 +799,6 @@ describe("durable queue contract", () => {
     });
 
     it("fails once when the resumed turn stops before its first save", async () => {
-      // Recovery runs the resumed turn right away. A worker that stops before
-      // its first save leaves the resume message on the paused turn.
       const turnId = await seedDeadWorkerResidue("paused", {
         errorMessage: LOST_WORKER_RESUME_MESSAGE,
         lostWorkerResumeCount: 1,
@@ -883,14 +817,6 @@ describe("durable queue contract", () => {
       await expectNextTurn(q, "1712345.0006");
     });
 
-    /**
-     * Fault: hold a worker inside a model request until its lease expires.
-     * In JUNIOR-G1 a synchronous webFetch conversion blocked one instance's
-     * event loop for 201s. Its workers missed every check-in, another worker
-     * took over the Turn, and the first worker came back with an answer. The
-     * test runs inside one check-in interval, so the held worker also sends
-     * no check-in.
-     */
     function stall(stalled: { resolve(): void }, release: Promise<void>) {
       return { onRequest: () => stalled.resolve(), waitFor: release };
     }
@@ -901,7 +827,6 @@ describe("durable queue contract", () => {
       const q = await slack({
         modelStream: createModelStream([
           { type: "toolCall", name: "systemTime", arguments: {} },
-          // The held worker gets its answer only after recovery replied.
           {
             type: "text",
             text: "Stale answer.",
@@ -916,7 +841,7 @@ describe("durable queue contract", () => {
       const stalledWorker = q.next();
       await stalled.promise;
 
-      await expireLiveWorkerLease(q, CONVERSATION_WORK_LEASE_TTL_MS);
+      await expireLiveWorkerLease(q, THREAD_WORK_LEASE_TTL_MS);
       await expect(q.next()).resolves.toEqual({ status: "completed" });
       release.resolve();
       await stalledWorker;
@@ -930,7 +855,6 @@ describe("durable queue contract", () => {
     }, 30_000);
 
     it("keeps a failed Turn failed when its stalled worker comes back", async () => {
-      // Both workers stall, so recovery fails the Turn on the second loss.
       const firstStalled = deferred();
       const firstRelease = deferred();
       const secondStalled = deferred();
@@ -957,10 +881,10 @@ describe("durable queue contract", () => {
       await expect(q.send()).resolves.toMatchObject({ status: 200 });
       const firstWorker = q.next();
       await firstStalled.promise;
-      await expireLiveWorkerLease(q, CONVERSATION_WORK_LEASE_TTL_MS);
+      await expireLiveWorkerLease(q, THREAD_WORK_LEASE_TTL_MS);
       const secondWorker = q.next();
       await secondStalled.promise;
-      await expireLiveWorkerLease(q, 2 * CONVERSATION_WORK_LEASE_TTL_MS);
+      await expireLiveWorkerLease(q, 2 * THREAD_WORK_LEASE_TTL_MS);
       await expect(q.next()).resolves.toEqual({ status: "completed" });
 
       secondRelease.resolve();

@@ -129,6 +129,16 @@ jobs:
           SENTRY_AUTH_TOKEN: ${{ secrets.IOS_SENTRY_AUTH_TOKEN }}
           SENTRY_ORG: sentry
           SENTRY_PROJECT: junior-ios
+          TESTFLIGHT_EXTERNAL_NOTES: ${{ runner.temp }}/external-notes.txt
+
+      # Junior reads it to promote the build (apps/ios/TestFlight.md).
+      - name: Keep the notes for External Testers
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: testflight-notes-${{ steps.upload.outputs.build }}
+          path: ${{ runner.temp }}/external-notes.txt
+          if-no-files-found: error
+          retention-days: 90
 
       - name: Upload build logs
         if: failure()

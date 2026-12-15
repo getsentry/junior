@@ -11,23 +11,19 @@ import { createUpdateTodosTool } from "@/chat/todos/tools/update";
 import { neverRunAgentRunner } from "../fixtures/agent-runner";
 import {
   spawnInput,
-  parentConversationId,
-  prepareParentConversation,
+  parentThreadId,
+  prepareParentThread,
   createPublishChildTurn,
 } from "../fixtures/child-agents";
-import { createConversationWorkHarness } from "../fixtures/conversation-work";
+import { createThreadWorkHarness } from "../fixtures/thread-work";
 import { signedInViewer } from "../fixtures/user";
 import { useAppContext } from "../fixtures/app-context";
 
 const testApp = useAppContext();
 
 async function createHarness() {
-  const { conversationStore, fixture } =
-    await prepareParentConversation(testApp());
-  const work = await createConversationWorkHarness(
-    testApp(),
-    neverRunAgentRunner(),
-  );
+  const { conversationStore, fixture } = await prepareParentThread(testApp());
+  const work = await createThreadWorkHarness(testApp(), neverRunAgentRunner());
   const spawn = async (agentName: string) =>
     (
       await spawnChildAgent(
@@ -43,19 +39,19 @@ async function createHarness() {
         { conversationStore, queue: work.queue, state: work.state },
       )
     ).childConversationId;
-  const childConversationId = await spawn("Echo");
+  const childThreadId = await spawn("Echo");
   const { findMentionedUserId } = createSlackInboxItemToolServices(
     testApp(),
     () => work.queue,
   );
   const tool = createUpdateTodosTool(
     testApp(),
-    { conversationId: parentConversationId },
+    { conversationId: parentThreadId },
     findMentionedUserId,
   );
   const childContext = {
-    conversationId: childConversationId,
-    parentConversationId,
+    conversationId: childThreadId,
+    parentConversationId: parentThreadId,
   };
   const childListAgents = createListAgentsTool(testApp(), childContext);
   const childUpdateTodos = createUpdateTodosTool(
@@ -68,14 +64,13 @@ async function createHarness() {
     state: work.state,
   });
   return {
-    childConversationId,
+    childConversationId: childThreadId,
     spawn,
     work,
-    /** Sends one child Turn's result to the parent, as its loop does. */
-    send: async (conversationId: string, update: AgentUpdate) =>
+    send: async (threadId: string, update: AgentUpdate) =>
       await publishChildTurn({
         actor: spawnInput.actor,
-        conversationId,
+        conversationId: threadId,
         turnId: "turn_child",
         update,
       }),
@@ -102,7 +97,6 @@ describe("updateTodos", () => {
     try {
       const reviewer = await signedInViewer(testApp(), "reviewer@example.com");
       const added = await harness.updateTodos({
-        // One assignee can have more than one To-do in progress.
         add: [
           { title: "Write the brief", status: "in_progress" },
           {
@@ -137,7 +131,6 @@ describe("updateTodos", () => {
         { title: "Port the old theme", status: "dropped", assignee: "self" },
       ]);
 
-      // The child is the assignee by name or by conversation_id.
       await expect(
         harness.updateTodos({
           update: [
@@ -164,7 +157,6 @@ describe("updateTodos", () => {
         removed_ids: [mistake!.id],
       });
 
-      // A call with no changes lists only the open To-dos.
       await expect(harness.updateTodos({})).resolves.toEqual({
         todos: [
           {
@@ -177,12 +169,10 @@ describe("updateTodos", () => {
         ],
       });
 
-      // The child reads the parent's open To-dos, with assignees from its own
-      // view, but its updateTodos changes only its own To-dos.
       const { agents } = await harness.childListAgents();
       expect(agents.find((agent) => agent.relation === "parent")).toMatchObject(
         {
-          conversation_id: parentConversationId,
+          thread_id: parentThreadId,
           todos: [
             { id: review!.id, status: "in_progress", assignee: "self" },
             { ...approval },
@@ -198,10 +188,8 @@ describe("updateTodos", () => {
         todos: [],
       });
 
-      // A person's status that the agent replaces shows in the result, since
-      // no later To-do delta can show it.
       await setTodoStatusByUser(testApp(), testApp().sql, {
-        conversationId: parentConversationId,
+        conversationId: parentThreadId,
         id: parseTodoRef(approval!.id),
         nowMs: Date.now(),
         status: "done",
@@ -244,13 +232,11 @@ describe("updateTodos", () => {
           remove: [todos[0]!.id],
         }),
       ).rejects.toThrow(/once per call/);
-      // The old Plan statuses are gone.
       await expect(
         harness.updateTodos({
           update: [{ id: todos[1]!.id, status: "blocked" }],
         }),
       ).rejects.toThrow(/open.*in_progress.*done.*dropped/s);
-      // Ids are `TODO-<n>`, so a reply cannot pass one off as a GitHub `#12`.
       expect(todos[0]!.id).toMatch(/^TODO-\d+$/);
       await expect(harness.updateTodos({ remove: ["#12"] })).rejects.toThrow(
         /TODO-12/,
@@ -274,9 +260,9 @@ describe("updateTodos", () => {
       await expect(harness.updateTodos({ add: big })).rejects.toThrow(
         /^The open To-dos would take \d+ characters, over the limit of 8000\. Close, remove, or shorten To-dos, then try again\.$/,
       );
-      expect(
-        await listTodos(testApp(), testApp().sql, parentConversationId),
-      ).toEqual([]);
+      expect(await listTodos(testApp(), testApp().sql, parentThreadId)).toEqual(
+        [],
+      );
 
       const { todos } = await harness.updateTodos({ add: big.slice(0, 4) });
       await expect(
@@ -302,9 +288,9 @@ describe("updateTodos", () => {
       });
       const [draft, tests, brief] = todos;
       const seen = Math.max(
-        ...(
-          await listTodos(testApp(), testApp().sql, parentConversationId)
-        ).map((todo) => todo.version),
+        ...(await listTodos(testApp(), testApp().sql, parentThreadId)).map(
+          (todo) => todo.version,
+        ),
       );
 
       await expect(
@@ -314,7 +300,6 @@ describe("updateTodos", () => {
       ).resolves.toEqual({
         todos: [{ ...draft, status: "done", assignee: "self" }],
       });
-      // A child only closes its own: no other field, and no other status.
       await expect(
         harness.childUpdateTodos({
           update: [{ id: tests!.id, status: "done", title: "Renamed" }],
@@ -331,11 +316,10 @@ describe("updateTodos", () => {
         }),
       ).rejects.toThrow(ToolInputError);
 
-      // The parent sees the child's change in its next To-do delta.
       const parentTodos = await listTodos(
         testApp(),
         testApp().sql,
-        parentConversationId,
+        parentThreadId,
       );
       expect(parentTodos.map((todo) => [todo.title, todo.status])).toEqual([
         ["Review the draft", "done"],
@@ -389,7 +373,6 @@ describe("updateTodos", () => {
           text: `Child ${kind}.`,
         });
       }
-      // A retry of the same result leaves To-dos assigned after it open.
       tick();
       await harness.updateTodos({
         add: [
@@ -407,7 +390,7 @@ describe("updateTodos", () => {
       const parentTodos = await listTodos(
         testApp(),
         testApp().sql,
-        parentConversationId,
+        parentThreadId,
       );
       expect(
         parentTodos.map((todo) => [

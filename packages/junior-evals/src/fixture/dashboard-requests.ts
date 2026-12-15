@@ -1,14 +1,11 @@
-/**
- * Requests that the fixture sends to the dashboard API as a signed-in person.
- */
 import { Hono } from "hono";
 import type { AppContext } from "@/app/context";
 import { createJuniorApi } from "@/api";
 import type { JuniorApiEnv } from "@/api/route";
 import {
-  acceptedConversationMessageSchema,
+  acceptedThreadMessageSchema,
   attachmentUploadSchema,
-  conversationDetailReportSchema,
+  threadDetailReportSchema,
   spaceSchema,
 } from "@/api/schema";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
@@ -17,11 +14,6 @@ import { WEB_VIEWER_EMAIL } from "./history";
 import type { FileInput, WebMessageInput } from "./inputs";
 import { VIEWER_HEADER } from "./results";
 
-/**
- * The API that the dashboard mounts after sign-in, on one deployment's
- * context. Each request signs in as the person in `x-fixture-viewer`, or as
- * the web person by default.
- */
 export function createViewerApi(
   app: AppContext,
   queue: InProcessWorkQueue,
@@ -38,10 +30,6 @@ export function createViewerApi(
   return api;
 }
 
-/**
- * Upload files as the dashboard does before a send, and return the upload
- * ids for the message.
- */
 async function uploadWebFiles(
   api: Hono<JuniorApiEnv>,
   message: {
@@ -76,8 +64,6 @@ async function uploadWebFiles(
       await response.json(),
     );
     const body = new Uint8Array(file.content);
-    // Storage that signs browser writes returns its own URL. Other storage
-    // takes the bytes through the API.
     const write = target.url.startsWith("/")
       ? await api.request(target.url, {
           body,
@@ -96,7 +82,6 @@ async function uploadWebFiles(
   return ids;
 }
 
-/** A JSON POST signed in as `viewerEmail`. */
 export function jsonRequest(viewerEmail: string, body: unknown): RequestInit {
   return {
     method: "POST",
@@ -108,21 +93,15 @@ export function jsonRequest(viewerEmail: string, body: unknown): RequestInit {
   };
 }
 
-/** Read the accepted message of a web message post, or fail the test. */
 async function expectAccepted(response: Response) {
   if (response.status !== 200) {
     throw new Error(
       `Web message returned ${response.status}: ${await response.text()}`,
     );
   }
-  return acceptedConversationMessageSchema.parse(await response.json());
+  return acceptedThreadMessageSchema.parse(await response.json());
 }
 
-/**
-/**
- * Send one message as the dashboard composer does: upload its files and
- * post it. With no `conversationId`, the post creates the Conversation.
- */
 export async function postWebMessage(
   api: Hono<JuniorApiEnv>,
   message: {
@@ -144,8 +123,8 @@ export async function postWebMessage(
   await expectAccepted(
     await api.request(
       conversationId
-        ? `/api/conversations/${encodeURIComponent(conversationId)}/messages`
-        : "/api/conversations",
+        ? `/api/threads/${encodeURIComponent(conversationId)}/messages`
+        : "/api/threads",
       jsonRequest(viewerEmail, {
         idempotencyKey,
         message: input.text,
@@ -155,13 +134,12 @@ export async function postWebMessage(
   );
 }
 
-/** Create a public Space as `viewerEmail`, as the Spaces page does. */
 export async function createSpace(
   api: Hono<JuniorApiEnv>,
   viewerEmail: string,
   name: string,
   instructions?: string,
-): Promise<{ id: string; rootConversationId: string }> {
+): Promise<{ id: string; rootThreadId: string }> {
   const created = await api.request(
     "/api/spaces",
     jsonRequest(viewerEmail, { name, instructions }),
@@ -174,17 +152,13 @@ export async function createSpace(
   return spaceSchema.parse(await created.json());
 }
 
-/**
- * Read the Space of a Conversation as `viewerEmail` sees it on its page, or
- * null when it is in no Space.
- */
-export async function readConversationSpace(
+export async function readThreadSpace(
   api: Hono<JuniorApiEnv>,
   viewerEmail: string,
   conversationId: string,
 ): Promise<{ id: string; name: string } | null> {
   const response = await api.request(
-    `/api/conversations/${encodeURIComponent(conversationId)}`,
+    `/api/threads/${encodeURIComponent(conversationId)}`,
     { headers: { [VIEWER_HEADER]: viewerEmail } },
   );
   if (response.status !== 200) {
@@ -192,25 +166,18 @@ export async function readConversationSpace(
       `Conversation returned ${response.status}: ${await response.text()}`,
     );
   }
-  return (
-    conversationDetailReportSchema.parse(await response.json()).space ?? null
-  );
+  return threadDetailReportSchema.parse(await response.json()).space ?? null;
 }
 
-/** Create a Space as `viewerEmail` and return its Lead. */
-export async function createLeadConversation(
+export async function createLeadThread(
   api: Hono<JuniorApiEnv>,
   viewerEmail: string,
   instructions?: string,
 ): Promise<string> {
   return (await createSpace(api, viewerEmail, "Eval work", instructions))
-    .rootConversationId;
+    .rootThreadId;
 }
 
-/**
- * Answer or dismiss one Inbox item as the person in the Inbox does.
- * Junior tells each linked Conversation about the change.
- */
 export async function actOnInboxItem(
   api: Hono<JuniorApiEnv>,
   args: {

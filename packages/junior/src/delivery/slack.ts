@@ -1,7 +1,3 @@
-// The Slack sender of core Turn replies. It posts a reply to its Slack
-// Destination as main's system Turns do: one installation per workspace,
-// plugin formatting from the Location defaults, and long text split into
-// more posts.
 import type { AppContext } from "@/app/context-types";
 import type { SlackAdapter } from "@chat-adapter/slack";
 import type { SlackDestination } from "@sentry/junior-plugin-api";
@@ -13,7 +9,7 @@ import {
   getSlackErrorObservabilityAttributes,
   isRetryableSlackPostError,
 } from "@/chat/slack/errors";
-import type { MessageCard } from "@/conversations/cards";
+import type { MessageCard } from "@/threads/cards";
 import type { ReplyAttribution } from "@sentry/junior-plugin-api";
 import { sendSlackReply } from "@/chat/slack/reply";
 import {
@@ -21,10 +17,6 @@ import {
   DeliveryRetryableError,
 } from "@/delivery/deliver";
 
-/**
- * Creates the sender of replies to Slack Destinations. A Slack failure that a
- * later try can fix throws `DeliveryRetryableError`.
- */
 export function createSlackSender(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   args: {
@@ -71,13 +63,11 @@ export function createSlackSender(
           cause: error,
         });
       }
-      // Main's event, as a warning: `turn.delivery.failed` reports it.
       logWarn("slack.thread.post.failed", {
         "gen_ai.conversation.id": reply.conversationId,
         "app.slack.reply_stage": "thread_reply",
         ...getSlackErrorObservabilityAttributes(error),
       });
-      // As main, a read-only channel gets no failure notice either.
       if (
         error instanceof SlackActionError &&
         error.code === "read_only_channel"
@@ -90,8 +80,6 @@ export function createSlackSender(
       throw error;
     }
     const providerMessageId = messageIds.at(-1);
-    // Only a reply with no thread starts one, at its first post. Main binds
-    // only those posts, so a reply in an existing thread returns none.
     const providerConversationId = threadTs ? undefined : messageIds[0];
     return {
       ...(providerMessageId ? { providerMessageId } : undefined),

@@ -42,7 +42,6 @@ describe("Linear plugin package", () => {
       "/plugins/linear",
     );
 
-    // The host's own text reaches Guardian unchanged.
     expect(manifest.reviewContext).toBe(
       "Issues in the Linear team PY are public.",
     );
@@ -52,7 +51,6 @@ describe("Linear plugin package", () => {
     await expect(
       guardian("save_comment", { issueId: "WEB-12" }),
     ).resolves.toEqual({ target: "Linear team WEB", audience: "internal" });
-    // A team name or a UUID could be a public team.
     await expect(
       guardian("save_issue", { team: "Python SDK", title: "x" }),
     ).resolves.toEqual({ target: "Linear Python SDK", audience: "world" });
@@ -60,11 +58,9 @@ describe("Linear plugin package", () => {
       target: "Linear 6f1c-uuid",
       audience: "world",
     });
-    // A move gets the audience of the team it lands on.
     await expect(
       guardian("save_issue", { id: "WEB-12", team: "PY" }),
     ).resolves.toEqual({ target: "Linear team PY", audience: "world" });
-    // A read has no entry, so it keeps the manifest default.
     expect(Object.keys(tools)).toEqual(["save_issue", "save_comment"]);
   });
 
@@ -87,8 +83,6 @@ describe("Linear plugin package", () => {
       registration.hooks!.afterMcpTool!({
         cache,
         tool: { name: "get_issue", arguments: { id: issue.uuid } },
-        // Hosted MCP returns the issue as JSON text, without a URL when
-        // the call asks for some fields.
         result: { content: [{ type: "text", text: JSON.stringify(issue) }] },
       } as never);
     const comment = (issueId: string) =>
@@ -110,13 +104,11 @@ describe("Linear plugin package", () => {
       target: "Linear team PY",
       audience: "world",
     });
-    // An issue that Junior did not read could be in any team.
     const unread = "2fc32f18-ed2c-44cf-881b-9c57cbba04b6";
     await expect(comment(unread)).resolves.toEqual({
       target: `Linear ${unread}`,
       audience: "world",
     });
-    // A result without its key names no team, so Junior learns none.
     const keyless = "6a108f80-65eb-4c91-be9a-426b7c10ec17";
     await read({ uuid: keyless });
     await expect(comment(keyless)).resolves.toEqual({

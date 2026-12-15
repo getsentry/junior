@@ -1,9 +1,5 @@
 import { http, HttpResponse } from "msw";
 
-// Fake token endpoints for workload identity federation: the Vercel OIDC
-// audience exchange, Google STS, Google IAM Credentials, and Microsoft Entra
-// ID. Tests read captured requests and can make one step fail.
-
 export type WorkloadIdentityMockStep =
   | "gcp-sts"
   | "gcp-iam-credentials"
@@ -16,8 +12,6 @@ export interface WorkloadIdentityMockRequest {
   url: string;
 }
 
-// Far-future expiry keeps the subject token stable, so the in-process cache in
-// `@vercel/oidc` cannot change what later tests see.
 const SUBJECT_TOKEN_EXPIRY_S = 4_102_444_800;
 const VERCEL_OIDC_SUBJECT = "owner:acme:project:junior:environment:production";
 
@@ -29,34 +23,29 @@ export const AZURE_ACCESS_TOKEN = "azure-access-token";
 const requests: WorkloadIdentityMockRequest[] = [];
 const failures = new Map<WorkloadIdentityMockStep, number>();
 
-/** Build an unsigned JWT with the given claims. */
 export function unsignedJwt(claims: Record<string, unknown>): string {
   const encode = (value: unknown) =>
     Buffer.from(JSON.stringify(value)).toString("base64url");
   return `${encode({ alg: "none", typ: "JWT" })}.${encode(claims)}.`;
 }
 
-/** Return the claims of a JWT without checking its signature. */
 export function jwtClaims(token: string): Record<string, unknown> {
   return JSON.parse(
     Buffer.from(token.split(".")[1] ?? "", "base64url").toString("utf8"),
   ) as Record<string, unknown>;
 }
 
-/** A deployment OIDC token for `VERCEL_OIDC_TOKEN`. */
 export const VERCEL_DEPLOYMENT_OIDC_TOKEN = unsignedJwt({
   aud: "https://vercel.com/acme",
   exp: SUBJECT_TOKEN_EXPIRY_S,
   sub: VERCEL_OIDC_SUBJECT,
 });
 
-/** Clear captured requests and injected failures between tests. */
 export function resetWorkloadIdentityMockState(): void {
   requests.length = 0;
   failures.clear();
 }
 
-/** Make every request to one token endpoint fail with an HTTP status. */
 export function failWorkloadIdentityStep(
   step: WorkloadIdentityMockStep,
   status: number,
@@ -64,7 +53,6 @@ export function failWorkloadIdentityStep(
   failures.set(step, status);
 }
 
-/** Return the requests that reached the fake token endpoints. */
 export function workloadIdentityRequests(): WorkloadIdentityMockRequest[] {
   return requests.map((request) => ({ ...request }));
 }

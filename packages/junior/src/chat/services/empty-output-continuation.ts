@@ -2,7 +2,7 @@ import type { AssistantMessage } from "@earendil-works/pi-ai";
 import type { PiMessage } from "@/core/model/pi-messages";
 import { isContinuablePiBoundary } from "@/chat/pi/transcript";
 import { decideReply } from "@/chat/services/assistant-reply";
-import { hasCompactedConversationContext } from "@/chat/services/context-compaction-marker";
+import { hasCompactedThreadContext } from "@/chat/services/context-compaction-marker";
 
 type EmptyOutputContinuation =
   | { kind: "none" }
@@ -12,16 +12,12 @@ type EmptyOutputContinuation =
     }
   | { kind: "exhausted" };
 
-/**
- * Decide whether empty assistant output gets one continuation after a
- * history replacement.
- */
 export function nextEmptyOutputContinuation(args: {
   attempt: number;
   lastAssistant?: AssistantMessage | undefined;
   messages: PiMessage[];
 }): EmptyOutputContinuation {
-  if (!hasCompactedConversationContext(args.messages)) {
+  if (!hasCompactedThreadContext(args.messages)) {
     return { kind: "none" };
   }
   if (
@@ -50,8 +46,6 @@ export function nextEmptyOutputContinuation(args: {
   if (args.messages.at(-1) !== args.lastAssistant) {
     return { kind: "exhausted" };
   }
-  // Earlier assistant messages may already be delivered. Remove only the
-  // empty message, then continue only if the remaining tail is safe.
   const messages = args.messages.slice(0, -1);
   return isContinuablePiBoundary(messages)
     ? { kind: "retry", messages }

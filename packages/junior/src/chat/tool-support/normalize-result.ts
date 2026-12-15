@@ -83,7 +83,6 @@ function replaceGeneratedTextContent(
   ];
 }
 
-/** Any non-array object; tool details are read field by field. */
 const objectSchema = z.looseObject({});
 
 const continuationDetailsSchema = z.looseObject({
@@ -228,7 +227,6 @@ function normalizeDetails(
   };
 }
 
-/** Normalize raw tool output into Pi content and structured details. */
 export function normalizeToolResult(
   result: unknown,
   options: { requireStructuredResult?: boolean; toolName?: string } = {},

@@ -26,7 +26,6 @@ function docTools(responses: Response[], requester: string | null = REQUESTER) {
     const tool = tools[name];
     return tool.execute(tool.prepareArguments!(input), { toolCallId: name });
   };
-  /** Operation and JSON body of each Google request, in order. */
   const calls = async () =>
     Promise.all(
       fetch.mock.calls.map(async ([call]) => ({
@@ -52,7 +51,6 @@ function permissions(...items: Array<Record<string, string>>) {
   return Response.json({ permissions: items });
 }
 
-/** A Docs body: a section break, then one paragraph per text. */
 function docBody(...paragraphs: string[]) {
   let index = 1;
   const content: unknown[] = [{ endIndex: 1 }];
@@ -115,13 +113,10 @@ describe("Google Docs Markdown", () => {
       { code: true, end: at("npm") + 3, start: at("npm") },
       { code: true, end: at("a *b*") + 5, start: at("a *b*") },
     ]);
-    // A numbered item continues the open list block; the first item sets it.
     expect(converted.lists).toEqual([
       { end: at("Three") + 5, ordered: false, start: at("One") },
     ]);
 
-    // Empty blocks at either end add no leading or final newline. Inside the
-    // text, an empty code line stays.
     expect(
       convertMarkdown(
         ["# ", "```", "", "a", "", "b", "", "```", "- "].join("\n"),
@@ -195,8 +190,6 @@ describe("Google Docs write tools", () => {
     expect(list.url.pathname).toBe(`/drive/v3/files/${DOC_ID}/permissions`);
     expect(update.url.host).toBe("docs.googleapis.com");
     expect(update.url.pathname).toBe(`/v1/documents/${DOC_ID}:batchUpdate`);
-    // "Intro\n" ends at index 7. The text goes before its final newline, after
-    // a newline that ends "Intro".
     expect(update.body).toEqual({
       requests: [
         {
@@ -301,7 +294,6 @@ describe("Google Docs write tools", () => {
       }),
     ).rejects.toThrow('"Rethinking" starts with a table');
 
-    // The image paragraph is not empty, so the text goes after a new line.
     expect((await calls())[3].body.requests[0]).toEqual({
       insertText: { location: { index: 2 }, text: "\nHi" },
     });
@@ -385,14 +377,12 @@ describe("Google Docs write tools", () => {
       "https://docs.googleapis.com/v1/documents",
     );
     expect(create.body).toEqual({ title: "Plan" });
-    // Content goes in while Junior's account can still edit.
     expect(update.body.requests[0]).toEqual({
       insertText: { location: { index: 1 }, text: "Hello" },
     });
     expect(update.body.writeControl).toEqual({ requiredRevisionId: "rev-0" });
     expect(transfer.operation).toBe("google.drive.permission.create");
     expect(transfer.url.searchParams.get("transferOwnership")).toBe("true");
-    // Google refuses an ownership transfer without the email.
     expect(transfer.url.searchParams.has("sendNotificationEmail")).toBe(false);
     expect(transfer.body).toEqual({
       emailAddress: REQUESTER,
@@ -418,8 +408,6 @@ describe("Google Docs write tools", () => {
     const forbidden = () =>
       Response.json({ error: { message: "Denied" } }, { status: 403 });
 
-    // A Doc that was not handed over is deleted, so it never stays readable
-    // through the shared account.
     const transferFailed = docTools([
       created(),
       forbidden(),
@@ -485,7 +473,6 @@ describe("Google Docs write tools", () => {
     await expect(run("replaceGoogleDocText", input)).rejects.toThrow(
       `${REQUESTER} is not an editor`,
     );
-    // The Doc is at rev-1 now, so an edit planned from rev-0 is refused.
     await expect(
       run("replaceGoogleDocContent", {
         content: "New",

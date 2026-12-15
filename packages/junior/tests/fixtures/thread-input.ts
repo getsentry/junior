@@ -11,42 +11,33 @@ import {
 import { buildTurnResult } from "@/chat/services/turn-result";
 import type { PiMessage } from "@/core/model/pi-messages";
 import type { TurnAnswer } from "@/chat/turn-answer";
-import { appendAndEnqueueWebMessage } from "@/conversations/web-input";
-import { openConversationProjection } from "@/conversations/projection";
+import { appendAndEnqueueWebMessage } from "@/threads/web-input";
+import { openThreadProjection } from "@/threads/projection";
 import { persistThreadStateById } from "@/chat/runtime/thread-state";
-import { coerceThreadConversationState } from "@/chat/state/conversation";
+import { coerceThreadState } from "@/chat/state/thread";
 import { buildDeterministicTurnId } from "@/chat/state/turn-id";
 import {
   listTurnSummaries,
   saveTurnCheckpoint,
 } from "@/chat/task-execution/checkpoint";
 import {
-  prepareSlackParentConversation,
+  prepareSlackParentThread,
   slackDestination,
   slackSpawnInput,
-  slackParentConversationId,
+  slackParentThreadId,
 } from "./child-agents";
-import { webTestActor } from "./conversation";
-import { createConversationWorkHarness } from "./conversation-work";
-import { createWebAuthorization } from "@/conversations/web-authorization";
-import type { ConversationPendingAuthState } from "@/chat/state/conversation";
+import { webTestActor } from "./thread";
+import { createThreadWorkHarness } from "./thread-work";
+import { createWebAuthorization } from "@/threads/web-authorization";
+import type { ThreadPendingAuthState } from "@/chat/state/thread";
 
-/** Compose production Conversation work with a Slack root. */
 export async function createHarness(app: AppContext) {
-  const { conversationStore, fixture } =
-    await prepareSlackParentConversation(app);
-  // The name keys the Thread's Conversation id. Work that an earlier test
-  // left running can still write that Conversation, so each test has its own.
+  const { conversationStore, fixture } = await prepareSlackParentThread(app);
   const agentName = `researcher-${randomUUID().slice(0, 8)}`;
-  // Integration tests do not run the agent. The runner checks each run as
-  // the agent does first, reads it, and stops it, unless the test ends its
-  // runs with `onRun`.
   const runs: AgentRun[] = [];
-  // A Conversation has one open Turn. Any other open Turn seen when a run
-  // starts lands here.
   const otherOpenTurns: string[] = [];
   let onRun: ((run: AgentRun) => Promise<AgentRunOutcome>) | undefined;
-  const work = await createConversationWorkHarness(app, {
+  const work = await createThreadWorkHarness(app, {
     run: async (run) => {
       const stored = await conversationStore.get({
         conversationId: run.conversationId,
@@ -74,42 +65,32 @@ export async function createHarness(app: AppContext) {
       throw new Error("stop after reading the run");
     },
   });
-  /** Run the next queued wake of one Conversation. */
-  const process = async (conversationId: string) =>
-    await work.process(work.queue.takeMessageFor(conversationId));
+  const process = async (threadId: string) =>
+    await work.process(work.queue.takeMessageFor(threadId));
   return {
     agentName,
     close: async () => await fixture.close(),
     conversationStore,
-    /** Run every queued wake of one Conversation, as the queue does. */
-    drain: async (conversationId: string) => {
+    drain: async (threadId: string) => {
       while (
         work.queue
           .queuedMessages()
-          .some((message) => message.conversationId === conversationId)
+          .some((message) => message.conversationId === threadId)
       ) {
-        await process(conversationId);
+        await process(threadId);
       }
     },
-    /**
-     * Run the queued wakes of one Conversation until the agent runs. A run
-     * that the runner stops retries, so this stops at the first run.
-     */
-    processUntilRun: async (conversationId: string) => {
+    processUntilRun: async (threadId: string) => {
       const runCount = runs.length;
       while (
         runs.length === runCount &&
         work.queue
           .queuedMessages()
-          .some((message) => message.conversationId === conversationId)
+          .some((message) => message.conversationId === threadId)
       ) {
-        await process(conversationId);
+        await process(threadId);
       }
     },
-    /**
-     * Run `fn` in each later run. The run ends as `fn` returns or throws.
-     * Undefined restores the default runner.
-     */
     onRun: (fn: ((run: AgentRun) => Promise<AgentRunOutcome>) | undefined) => {
       onRun = fn;
     },
@@ -123,8 +104,6 @@ export async function createHarness(app: AppContext) {
 
 export type Harness = Awaited<ReturnType<typeof createHarness>>;
 
-// The checkpoint fields of a run's input: its history, then its instruction.
-/** The first checkpoint of a run's Turn, as the agent saves it. */
 export function runInputCheckpoint(run: AgentRun) {
   const history = run.history?.messages ?? [];
   return {
@@ -141,7 +120,6 @@ export function runInputCheckpoint(run: AgentRun) {
     sliceId: 1,
     source: run.source!,
     surface: run.surface,
-    // As the agent does, the input keeps its author, such as a parent agent.
     ...(run.instruction.provenance
       ? { trailingMessageProvenance: [run.instruction.provenance] }
       : undefined),
@@ -149,11 +127,6 @@ export function runInputCheckpoint(run: AgentRun) {
   };
 }
 
-/**
- * Take a run's input as the agent does before its first model call: save it
- * as the Turn's first checkpoint, then commit it. The Turn then has a stored
- * record, as a real run's Turn does.
- */
 export async function commitRunInput(
   app: AppContext,
   run: AgentRun,
@@ -165,7 +138,6 @@ export async function commitRunInput(
   await run.durability?.onInputCommitted?.();
 }
 
-/** Pause a run's Turn at a yield, as the agent does between slices. */
 export async function yieldRun(
   app: AppContext,
   run: AgentRun,
@@ -186,12 +158,6 @@ export async function yieldRun(
   };
 }
 
-/**
- * End a run's Turn with `answer`, as the agent does when it calls `reply` or
- * `noReply`, and save the Turn's completed record. A `finalText` answer ends
- * a Turn that is not gated with that final response. With `assistantText`,
- * the Turn ends on that model message after its input, as a model Turn does.
- */
 export async function finishRun(
   app: AppContext,
   run: AgentRun,
@@ -241,7 +207,6 @@ export async function finishRun(
   );
 }
 
-/** Start a named child agent, a Thread unless `kind` says otherwise. */
 export async function startThread(
   app: AppContext,
   harness: Harness,
@@ -255,7 +220,6 @@ export async function startThread(
       kind: "thread",
       ...input,
       agentName: harness.agentName,
-      // The key names the child's Conversation, so each harness has its own.
       idempotencyKey: `${idempotencyKey}:${harness.agentName}`,
       parentToolCallId: idempotencyKey,
       parentTurnId: idempotencyKey,
@@ -269,7 +233,6 @@ export async function startThread(
   return created.childConversationId;
 }
 
-/** Start a Thread and end its parent task's Turn without a `reply`. */
 export async function startFinishedThread(
   app: AppContext,
   harness: Harness,
@@ -282,11 +245,10 @@ export async function startFinishedThread(
   return slackThreadId;
 }
 
-/** The Run of the shared Slack parent Turn that spawns and messages children. */
 export function slackParentRun(overrides: Partial<AgentRun> = {}): AgentRun {
   return {
     actor: slackSpawnInput.actor,
-    conversationId: slackParentConversationId,
+    conversationId: slackParentThreadId,
     destination: slackDestination,
     instruction: { text: "Coordinate the work." },
     source: createSlackSource({
@@ -320,14 +282,14 @@ export async function spawnThread(
 export async function sendPersonMessage(
   app: AppContext,
   harness: Harness,
-  conversationId: string,
+  threadId: string,
   idempotencyKey: string,
 ) {
   return await appendAndEnqueueWebMessage(
     app,
     {
       actor: webTestActor,
-      conversationId,
+      conversationId: threadId,
       idempotencyKey,
       message: "What did you find?",
     },
@@ -339,19 +301,18 @@ export async function sendPersonMessage(
   );
 }
 
-/** Save the Message that a person's Turn in a Thread stores first. */
 async function savePersonMessage(
   app: AppContext,
   slackThreadId: string,
   messageId: string | undefined,
   createdAtMs: number,
-  pendingAuth?: ConversationPendingAuthState,
+  pendingAuth?: ThreadPendingAuthState,
 ) {
-  const conversation = coerceThreadConversationState({});
+  const thread = coerceThreadState({});
   await persistThreadStateById(app, slackThreadId, {
     conversation: {
-      ...conversation,
-      processing: { ...conversation.processing, pendingAuth },
+      ...thread,
+      processing: { ...thread.processing, pendingAuth },
       messages: messageId
         ? [
             {
@@ -368,7 +329,6 @@ async function savePersonMessage(
   });
 }
 
-/** The prompt that a person's sign-in-paused Turn holds. */
 export const personPausedPrompt = [
   {
     role: "user" as const,
@@ -377,13 +337,6 @@ export const personPausedPrompt = [
   },
 ];
 
-/**
- * Save the person's Message and their Turn: `auth` when it waits for a
- * sign-in callback, `yield` between slices, `running` when its worker died
- * mid-Turn. With `signInPrompt`, also save the pending sign-in and the
- * dashboard prompt that a sign-in pause shows. With `withoutMessage`, leave
- * the Turn stranded without its Message.
- */
 export async function savePersonTurn(
   app: AppContext,
   slackThreadId: string,
@@ -418,10 +371,8 @@ export async function savePersonTurn(
       expiresInMs: 60_000,
     });
   }
-  // The Turn's prompt follows the Thread's committed history, such as its
-  // parent's task.
   const history = (
-    await openConversationProjection(app, {
+    await openThreadProjection(app, {
       conversationId: slackThreadId,
     })
   ).messages;

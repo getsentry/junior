@@ -13,14 +13,12 @@ new RuleTester({
 }).run("no-hand-built-prompt-tags", noHandBuiltPromptTagsRule, {
   valid: [
     `renderTag("agent-result", { source: "child_agent" }, [text]);`,
-    // Placeholders, prose mentions, and Slack syntax are not tags.
     `program.argument("<id>", "Memory id");`,
     `const usage = "--port <port>";`,
     "const note = `A \\`<inbox-item-answer id>\\` is an answer.`;",
     "const link = `<${url}|${label}>`;",
     "const mention = `<@${userId}>`;",
     `const prompt = "Return the summary inside " + tags + " tags.";`,
-    // Searched text belongs to no-prompt-tag-matching.
     `text.includes("</thread-context>");`,
   ],
   invalid: [

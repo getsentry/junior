@@ -1,8 +1,5 @@
 import { defineOperation, writeAnnotations } from "@/api/operation";
-import {
-  setConversationArchive,
-  stopArchivedWork,
-} from "@/conversations/archive";
+import { setThreadArchive, stopArchivedWork } from "@/threads/archive";
 import { requireMemberSpace, requireSpace, spaceReport } from "../access";
 import { getSpaceRoot } from "../root";
 import {
@@ -11,11 +8,6 @@ import {
   spaceSchema,
 } from "../schema/space";
 
-/**
- * Archive or restore a Space. A Space is its root Conversation, so this
- * archives or restores the root's tree, and an archive stops the tree's
- * running work.
- */
 export const archiveSpaceOperation = defineOperation({
   name: "archiveSpace",
   description:
@@ -27,9 +19,7 @@ export const archiveSpaceOperation = defineOperation({
     const space = await requireMemberSpace(app, viewer.id, spaceId);
     const root = await getSpaceRoot(app, spaceId);
     if (archived !== (space.archivedAt !== null)) {
-      // A Space archive applies whatever the root did since the page read
-      // it, so it does not check the root's activity.
-      await setConversationArchive(
+      await setThreadArchive(
         app,
         archived
           ? {
@@ -45,8 +35,6 @@ export const archiveSpaceOperation = defineOperation({
             },
       );
     }
-    // A retry after a failed stop finds the Space archived, so it stops
-    // what is still running.
     if (archived) {
       await stopArchivedWork(app, root.conversationId, queue);
     }

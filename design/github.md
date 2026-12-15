@@ -3,7 +3,7 @@
 A user asks Junior to work in a GitHub repository: read code, change it,
 open and follow pull requests, review them, and work on issues. Junior
 does this as its GitHub App, so the user needs no token. GitHub activity can
-also wake a Conversation or run an Event automation.
+also wake a Thread or run an Event automation.
 
 ## Intent
 
@@ -27,7 +27,7 @@ also wake a Conversation or run an Event automation.
   dashboard, it also limits which PR and issue cards the user sees.
 - Code opens on Mine. Mine lists each of your open PRs once, with the Inbox
   asks that name it.
-- In Mine, PRs from one Conversation or Automation stack together in their
+- In Mine, PRs from one Thread or Automation stack together in their
   group.
 - Every PR names its Work owner. Junior refuses to open a PR that names
   nobody.
@@ -72,7 +72,7 @@ also wake a Conversation or run an Event automation.
   owners only after the requester has looked.
 - When a Junior PR is merged, Junior continues the original request if
   work remains, and otherwise posts nothing. When one is closed without a
-  merge, Junior posts nothing. Its later replies in that Conversation know
+  merge, Junior posts nothing. Its later replies in that Thread know
   it. When GitHub says that it can merge,
   no reviewer requests changes, and the requester has write access to the
   repo, the requester gets a "Ready to merge" Inbox item. A requester
@@ -108,7 +108,7 @@ also wake a Conversation or run an Event automation.
 - A pull request that Junior opens ready for review asks for a review at
   once, before the required checks pass. This breaks "asks for a review
   only when the required checks pass".
-- A decision on a watched issue is only a reply in the Conversation. It
+- A decision on a watched issue is only a reply in the Thread. It
   adds no Inbox item. This breaks "there is one way to ask a person"
   ([Inbox](./inbox.md)).
 - Junior can upload a file to GitHub with the requester's account.

@@ -1,7 +1,3 @@
-/**
- * Own the remote MCP HTTP edge: discovery metadata, OAuth endpoints, and the
- * Streamable HTTP route at `/api/mcp`.
- */
 import type { AppContext } from "@/app/context-types";
 import { Hono } from "hono";
 import type { User } from "@sentry/junior-plugin-api";
@@ -11,7 +7,7 @@ import { AVATAR_WIDTH } from "@/chat/identities/avatar";
 import { readImage } from "@/chat/images/read";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
-import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
+import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import { isAllowedDomain, parseEmail } from "@/chat/identities/trust";
 import { handleMcpAuthorize } from "./oauth/authorization";
 import { authenticateMcpAccessToken } from "./oauth/grants";
@@ -32,7 +28,6 @@ import { handleMcpServerRequest } from "./server";
 import type { McpState } from "./oauth/state";
 import { handleMcpToken, mcpTokenBodyLimit } from "./oauth/token";
 
-/** Host paths that the app forwards to the MCP handler. */
 export const MCP_ROUTE_PATHS = [
   MCP_PATH,
   MCP_RESOURCE_METADATA_PATH,
@@ -43,22 +38,14 @@ export const MCP_ROUTE_PATHS = [
 ];
 
 type McpHttpHandlerOptions = {
-  /** The app's `allowedDomains`. */
   allowedDomains: readonly string[];
   app: AppContext;
-  /** Attachment storage for messages that MCP clients send. */
   attachmentStorage: AttachmentStorage;
-  /** Configured public origin. Unset allows only loopback request origins. */
   baseURL?: string | undefined;
-  /** Conversation work queue. Stopping a Turn clears its queued work. */
-  queue: ConversationWorkQueue;
+  queue: ThreadWorkQueue;
   state: McpState;
 };
 
-/**
- * Return the RFC 6750 challenge that points clients to resource metadata.
- * A request that sent a token also gets `invalid_token`.
- */
 function unauthorized(urls: McpUrls, sentToken: boolean): Response {
   const error = sentToken ? 'error="invalid_token", ' : "";
   return new Response(null, {
@@ -77,7 +64,6 @@ function bearerToken(request: Request): string | undefined {
   return match?.[1];
 }
 
-/** Create the fetch handler for every path in `MCP_ROUTE_PATHS`. */
 export function createMcpHttpHandler(
   options: McpHttpHandlerOptions,
 ): (request: Request) => Response | Promise<Response> {
@@ -100,8 +86,6 @@ export function createMcpHttpHandler(
   app.post(MCP_TOKEN_PATH, mcpTokenBodyLimit, (c) =>
     handleMcpToken({ request: c.req.raw, state: options.state }),
   );
-  // Personal tokens and dashboard sessions do not pass, because an MCP grant
-  // is a separate consent.
   async function authenticate(
     request: Request,
   ): Promise<{ scopes: McpScope[]; user: User } | Response> {
@@ -131,7 +115,6 @@ export function createMcpHttpHandler(
   app.on(["GET", "POST", "DELETE"], MCP_PATH, async (c) => {
     const viewer = await authenticate(c.req.raw);
     if (viewer instanceof Response) return viewer;
-    // The stateless transport has no session to stream or delete.
     if (c.req.method !== "POST") {
       return new Response(null, { status: 405, headers: { allow: "POST" } });
     }
@@ -143,8 +126,6 @@ export function createMcpHttpHandler(
       user: viewer.user,
     });
   });
-  // Tool results name photos by this path. Every MCP grant sees them, as
-  // every signed-in dashboard viewer does.
   app.get(MCP_AVATAR_PATH, async (c) => {
     const viewer = await authenticate(c.req.raw);
     if (viewer instanceof Response) return viewer;

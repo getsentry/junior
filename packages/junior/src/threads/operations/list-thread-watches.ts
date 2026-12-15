@@ -1,0 +1,16 @@
+import { defineOperation, readAnnotations } from "@/api/operation";
+import { threadWatchesReportSchema } from "@/api/schema/watch";
+import { requireThreadWatches } from "../watches";
+import { threadIdOnly } from "./inputs";
+
+export const listThreadWatchesOperation = defineOperation({
+  name: "listThreadWatches",
+  description:
+    "List the active watches of a conversation that you can read and of its child agents.",
+  input: threadIdOnly,
+  output: threadWatchesReportSchema,
+  annotations: readAnnotations,
+  run: (viewer, { threadId: conversationId }, services) =>
+    requireThreadWatches(services.app, conversationId, { viewer }),
+  api: { method: "GET", path: "/api/threads/:threadId/watches" },
+});

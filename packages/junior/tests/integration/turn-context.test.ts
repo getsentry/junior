@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { createLocalSource } from "@sentry/junior-plugin-api";
 import { eq, sql } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
-import { addConversationNote } from "@/conversations/notes";
+import { addThreadNote } from "@/threads/notes";
 import { changeTodos } from "@/chat/todos/store";
 import { juniorTurnInbox, juniorTurns } from "@/db/schema";
 import { turnInputPayloadSchema } from "@/turn-steps/input-payload";
@@ -36,14 +36,12 @@ function reply(text: string) {
   return createAssistantMessage({ type: "text", text });
 }
 
-// The texts of a model request's user messages, oldest first.
 function userTexts(call: ModelCall | undefined): string[] {
   return (call?.messages ?? [])
     .filter((message) => message.role === "user")
     .map((message) => message.parts.map((part) => part.text ?? "").join(""));
 }
 
-// The Turn context blocks of a model request, oldest first.
 function contextBlocks(call: ModelCall | undefined): string[] {
   return userTexts(call).filter((text) =>
     text.startsWith("<runtime-turn-context>"),
@@ -65,12 +63,10 @@ describe("the Turn context of a core Turn", () => {
       "user",
     ]);
     expect(userTexts(call)).toEqual([
-      turnContextText("<context>", "slack.conversation.type: public_channel"),
+      turnContextText("<context>", "slack.channel.type: public_channel"),
       instructionText("How many Turns?"),
     ]);
-    // Main states the sender only in Thread and Automation Turns.
     expect(contextBlocks(call)[0]).not.toContain("<turn-input>");
-    // Main's runtime facts have no Conversation id.
     expect(contextBlocks(call)[0]).not.toContain("gen_ai.conversation.id");
   });
 
@@ -96,7 +92,7 @@ describe("the Turn context of a core Turn", () => {
     await setModelReplies([reply("One."), reply("Two."), reply("Three.")]);
     await harness.send({ text: "How many Turns?" });
     await harness.runUntilIdle();
-    await addConversationNote(testApp(), {
+    await addThreadNote(testApp(), {
       conversationId: harness.conversationId,
       createdAtMs: Date.now(),
       key: randomUUID(),
@@ -112,10 +108,9 @@ describe("the Turn context of a core Turn", () => {
     const latest = calls.map((call) => contextBlocks(call).at(-1));
     expect(latest).toEqual([
       expect.not.stringContaining("The deploy finished."),
-      turnContextText("<conversation-notes>", "- The deploy finished."),
-      expect.not.stringContaining("<conversation-notes>"),
+      turnContextText("<thread-notes>", "- The deploy finished."),
+      expect.not.stringContaining("<thread-notes>"),
     ]);
-    // The session context goes only in the first Turn's block.
     expect(latest[0]).toContain("<context>");
     expect(latest[1]).not.toContain("<context>");
   });
@@ -135,7 +130,7 @@ describe("the Turn context of a core Turn", () => {
     const calls = await modelCalls();
     expect(contextBlocks(calls.at(-1)).at(-1)).toEqual(
       turnContextText(
-        "<conversation-notes>",
+        "<thread-notes>",
         "- Your previous turn failed before it finished. The person may have seen an error reply or no reply. Error reference: event_id=",
       ),
     );
@@ -167,9 +162,6 @@ describe("the Turn context of a core Turn", () => {
       await harness.runUntilIdle();
     }
 
-    // The review comes back after three inputs with no To-do in history. A
-    // Turn context that history did not read as one would count as an input
-    // and show no To-do, so the review would come earlier and repeat.
     const calls = await modelCalls();
     expect(
       calls.map((call) =>
@@ -200,7 +192,7 @@ describe("the Turn context of a core Turn", () => {
       leaseMs: ONE_STEP_LEASE_MS,
     });
     await setModelReplies([sendCallReply(), reply("Sent.")]);
-    await addConversationNote(testApp(), {
+    await addThreadNote(testApp(), {
       conversationId: harness.conversationId,
       createdAtMs: Date.now(),
       key: randomUUID(),
@@ -214,7 +206,7 @@ describe("the Turn context of a core Turn", () => {
 
     const calls = await modelCalls();
     expect(contextBlocks(calls.at(-1))).toEqual([
-      turnContextText("<conversation-notes>", "- The deploy finished."),
+      turnContextText("<thread-notes>", "- The deploy finished."),
     ]);
   });
 
@@ -226,14 +218,12 @@ describe("the Turn context of a core Turn", () => {
     await setModelReplies([sendCallReply(), reply("Checked.")]);
     const first = await harness.send({ text: "Send it." });
     await harness.runWake();
-    // The Turn fails with its tool call pending, so the next Turn's step 0
-    // closes it, and its step 1 reads the input.
     await harness.engineCtx.executor
       .db()
       .update(juniorTurns)
       .set({ state: "failed", endedAt: sql`now()` })
       .where(eq(juniorTurns.id, first.turnId));
-    await addConversationNote(testApp(), {
+    await addThreadNote(testApp(), {
       conversationId: harness.conversationId,
       createdAtMs: Date.now(),
       key: randomUUID(),
@@ -245,7 +235,7 @@ describe("the Turn context of a core Turn", () => {
 
     const calls = await modelCalls();
     expect(contextBlocks(calls.at(-1)).at(-1)).toEqual(
-      turnContextText("<conversation-notes>", "- The deploy finished."),
+      turnContextText("<thread-notes>", "- The deploy finished."),
     );
   });
 
@@ -290,8 +280,8 @@ describe("the Turn context of a core Turn", () => {
     await harness.runUntilIdle();
 
     const [context] = contextBlocks((await modelCalls())[0]);
-    expect(context).toContain("- slack.conversation.type: public_channel");
-    expect(context).toContain("- slack.conversation.name: #deploys");
+    expect(context).toContain("- slack.channel.type: public_channel");
+    expect(context).toContain("- slack.channel.name: #deploys");
     expect(context).toContain("- slack.bot_user_id: U0BOT");
   });
 });

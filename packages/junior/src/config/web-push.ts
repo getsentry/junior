@@ -1,8 +1,6 @@
-// The web push group: VAPID settings for web push notifications.
 import * as z from "zod";
 import type { Env } from "@/config/fields";
 
-/** VAPID settings for web push notifications. */
 export const webPushSchema = z
   .strictObject({
     privateKey: z.string().optional(),
@@ -11,7 +9,6 @@ export const webPushSchema = z
   })
   .prefault({});
 
-/** Read the web push group from env. */
 export function readWebPushEnv(env: Env) {
   return {
     privateKey: env["JUNIOR_WEB_PUSH_PRIVATE_KEY"]?.trim(),

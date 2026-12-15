@@ -9,7 +9,7 @@ import {
   type AcpRequestReceipt,
 } from "@/api/acp/transport";
 import type { StateAdapter } from "chat";
-import { deferred } from "../../fixtures/conversation-work";
+import { deferred } from "../../fixtures/thread-work";
 import { readProxyProperty } from "../../fixtures/proxy-property";
 
 const CONNECTION_ID = "9dddb5f1-bd8f-42cc-a88e-c3cb909354dd";

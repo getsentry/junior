@@ -1,0 +1,102 @@
+import { THREAD_DETAIL_VERSION_HEADER } from "@/api/schema";
+import { Hono } from "hono";
+import { describe, expect, it } from "vitest";
+import { createJuniorApi } from "@/api";
+import { readThreadDetail } from "@/threads/detail";
+import { readThreadFeed } from "@/threads/list";
+import type { JuniorApiEnv } from "@/api/route";
+import { updateThreadResponseSchema } from "@/api/schema";
+import { resolveViewerUser } from "@/chat/plugins/viewer";
+import { juniorThreadParticipants } from "@/db/schema";
+import { useAppContext } from "../../../fixtures/app-context";
+
+const testApp = useAppContext();
+
+async function authenticatedApi(email: string) {
+  const viewer = await resolveViewerUser(testApp(), email);
+  if (!viewer) throw new Error(`missing viewer for ${email}`);
+  const app = new Hono<JuniorApiEnv>();
+  app.use("*", async (context, next) => {
+    context.set("viewer", viewer);
+    await next();
+  });
+  app.route("/", createJuniorApi({ app: testApp() }));
+  return { app, viewer };
+}
+
+function rename(app: Hono<JuniorApiEnv>, threadId: string, title: string) {
+  return app.request(`http://localhost/api/threads/${threadId}`, {
+    body: JSON.stringify({ title }),
+    headers: { "content-type": "application/json" },
+    method: "PATCH",
+  });
+}
+
+describe("conversation rename API", () => {
+  it("lets a participant rename a conversation for every viewer", async () => {
+    const threadId = "local:test:rename";
+    const store = testApp().stores.conversations;
+    await store.recordActivity({
+      conversationId: threadId,
+      destination: { platform: "local", conversationId: threadId },
+      nowMs: 1_000,
+      source: "internal",
+      title: "Generated title",
+      visibility: "public",
+    });
+    const owner = await authenticatedApi("renamer@example.com");
+    const reader = await authenticatedApi("reader@example.com");
+    await testApp()
+      .sql.db()
+      .insert(juniorThreadParticipants)
+      .values({
+        lastMessageAt: new Date(1_000),
+        rootConversationId: threadId,
+        userId: owner.viewer.id,
+      });
+
+    const detailPath = `http://localhost/api/threads/${threadId}`;
+    const etag = (await owner.app.request(detailPath)).headers.get(
+      THREAD_DETAIL_VERSION_HEADER,
+    )!;
+
+    expect((await rename(reader.app, threadId, "Taken")).status).toBe(404);
+    expect((await rename(owner.app, threadId, "   ")).status).toBe(400);
+    for (const body of [{}, { spaceRoot: true }]) {
+      const refused = await owner.app.request(detailPath, {
+        body: JSON.stringify(body),
+        headers: { "content-type": "application/json" },
+        method: "PATCH",
+      });
+      expect(refused.status).toBe(400);
+    }
+
+    const response = await rename(owner.app, threadId, "  Checkout fix  ");
+    expect(response.status).toBe(200);
+    expect(updateThreadResponseSchema.parse(await response.json())).toEqual({
+      title: "Checkout fix",
+    });
+
+    const feed = await readThreadFeed(testApp(), {
+      viewer: owner.viewer,
+    });
+    expect(
+      feed.threads.find((item) => item.threadId === threadId)?.displayTitle,
+    ).toBe("Checkout fix");
+    const detail = await reader.app.request(detailPath, {
+      headers: { [THREAD_DETAIL_VERSION_HEADER]: etag },
+    });
+    expect(detail.status).toBe(200);
+
+    await store.recordActivity({
+      conversationId: threadId,
+      nowMs: 2_000,
+      title: "Another generated title",
+    });
+    await expect(
+      readThreadDetail(testApp(), threadId, {
+        viewer: reader.viewer,
+      }),
+    ).resolves.toMatchObject({ displayTitle: "Checkout fix" });
+  });
+});

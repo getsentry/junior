@@ -1,7 +1,6 @@
 import type { ComponentProps } from "react";
 import { cn } from "@dashboard/lib/utils";
 
-/** Render a data table that scrolls sideways when it is wider than its box. */
 function Table({ className, ...props }: ComponentProps<"table">) {
   return (
     <div
@@ -63,7 +62,6 @@ function TableRow({ className, ...props }: ComponentProps<"tr">) {
   );
 }
 
-/** Render a column header in the dashboard label style. */
 function TableHead({ className, ...props }: ComponentProps<"th">) {
   return (
     <th

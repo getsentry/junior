@@ -1,5 +1,3 @@
-// A plugin whose one write tool, which Guardian reviews, records each entry
-// that it writes, so a test sees whether a reviewed call ran.
 import {
   defineJuniorPlugin,
   definePluginTool,
@@ -8,10 +6,8 @@ import {
 import * as z from "zod";
 import type { AgentStep } from "./ai-gateway";
 
-/** The model-facing name of the ledger's write tool. */
 export const LEDGER_WRITE = "ledger_write";
 
-/** A model step that writes each of `entries` with one call each. */
 export const writeEntries = (...entries: string[]): AgentStep => ({
   text: "",
   toolCalls: entries.map((entry) => ({
@@ -20,10 +16,6 @@ export const writeEntries = (...entries: string[]): AgentStep => ({
   })),
 });
 
-/**
- * A ledger plugin and the entries that its tool wrote, oldest first.
- * `onWrite` runs in the tool, after it records the entry.
- */
 export function ledgerPlugin(onWrite?: (entry: string) => void) {
   const written: string[] = [];
   const plugin = defineJuniorPlugin({

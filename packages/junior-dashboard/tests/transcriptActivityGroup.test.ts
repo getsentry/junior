@@ -4,9 +4,9 @@ import {
   activityGroupLabel,
   activityGroupSummary,
   isCollapsibleActivityEntry,
-} from "../src/client/conversations/TranscriptActivityGroup";
-import { liveActivityStep } from "../src/client/conversations/TranscriptLiveStep";
-import type { RenderedTranscriptEntry } from "../src/client/conversations/transcriptRenderModel";
+} from "../src/client/threads/TranscriptActivityGroup";
+import { liveActivityStep } from "../src/client/threads/TranscriptLiveStep";
+import type { RenderedTranscriptEntry } from "../src/client/threads/transcriptRenderModel";
 
 function tool(
   id: string,
@@ -38,7 +38,7 @@ function subagent(id: string): RenderedTranscriptEntry {
     key: `subagent:${id}`,
     kind: "subagent",
     part: {
-      childConversationId: `child:${id}`,
+      childThreadId: `child:${id}`,
       id,
       status: "completed",
       childKind: "task",
@@ -134,7 +134,6 @@ describe("transcript activity group", () => {
         turnMessage("quiet", "assistant", { quiet: true }),
       ),
     ).toBe(true);
-    // A message to another agent stays open, like a message from one.
     const sent = tool("send");
     if (sent.kind === "tool") {
       sent.part.name = "messageAgent";
@@ -216,7 +215,6 @@ describe("transcript activity group", () => {
       reasoning: { key: "r2", text: "Compare the spans." },
       tool: undefined,
     });
-    // A finished tool call means Junior is thinking about the next step.
     expect(liveActivityStep([second, tool("2")]).tool).toBeUndefined();
     expect(
       liveActivityStep([first, tool("1"), second, tool("2", "running")]).tool

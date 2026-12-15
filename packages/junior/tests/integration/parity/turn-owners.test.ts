@@ -1,11 +1,9 @@
-// Turn owners: inputs from different Actors never share a Turn, so each
-// Turn acts with one Actor's credentials.
 import { describe, expect, it } from "vitest";
 import { heldReply, messageTexts } from "../../fixtures/ai-gateway";
 import {
   createEngineFixture,
   ENGINES,
-  type ConversationEvent,
+  type ThreadEvent,
 } from "../../fixtures/engine";
 
 type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
@@ -32,7 +30,7 @@ const otherPersonMention = (fixture: Fixture) => ({
   thread_ts: fixture.slackTs(THREAD_TS),
 });
 
-const turnOutcomes = (events: ConversationEvent[]) =>
+const turnOutcomes = (events: ThreadEvent[]) =>
   events
     .filter((event) => event.type === "turn_completed")
     .map((event) => event.payload["outcome"]);
@@ -71,8 +69,6 @@ describe.each(ENGINES)("Turn owners on %s", { timeout: 60_000 }, (engine) => {
       ]);
     });
 
-    // Another person's mention stops the running Turn at its next step, and
-    // their own Turn runs next.
     it("stops a running Turn at its next step for another person's mention", async () => {
       const fixture = await createEngineFixture({ engine });
       const first = heldReply({

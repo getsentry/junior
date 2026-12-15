@@ -1,0 +1,271 @@
+import { user } from "../../../fixtures/slack-viewer";
+import type { User } from "@sentry/junior-plugin-api";
+import { Hono } from "hono";
+import { describe, expect, it } from "vitest";
+import { eq } from "drizzle-orm";
+import { createJuniorApi, type JuniorApiVariables } from "@/api";
+import { threadQuestionsReportSchema } from "@/api/schema";
+import { createAskUserQuestionTool } from "@/inbox/tools/ask-user-question";
+import { ask } from "../../../fixtures/questions";
+import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools";
+import { getThread } from "@/chat/task-execution/store";
+import { juniorThreadParticipants, juniorQuestions } from "@/db/schema";
+import {
+  createThreadFixture,
+  type ThreadFixture,
+} from "../../../fixtures/thread";
+import { createThreadWorkQueueTestAdapter } from "../../../fixtures/thread-work";
+import { measureSql } from "../../../fixtures/sql-budget";
+import { useAppContext } from "../../../fixtures/app-context";
+
+const testApp = useAppContext();
+
+function api(fixture: ThreadFixture, viewer: User) {
+  const app = new Hono<{ Variables: JuniorApiVariables }>();
+  app.use("*", async (context, next) => {
+    context.set("viewer", viewer);
+    await next();
+  });
+  app.route(
+    "/",
+    createJuniorApi({
+      app: testApp(),
+      conversationWorkQueue: fixture.queue,
+    }),
+  );
+  return {
+    act: (id: string, body: unknown) =>
+      app.request(`http://localhost/api/inbox-items/${id}/actions`, {
+        body: JSON.stringify(body),
+        headers: { "content-type": "application/json" },
+        method: "POST",
+      }),
+    get: (path: string) =>
+      app.request(`http://localhost/api/inbox-items${path}`),
+    questions: (threadId: string, ids: readonly string[]) =>
+      app.request(
+        `http://localhost/api/threads/${threadId}/questions?ids=${ids.join(",")}`,
+      ),
+  };
+}
+
+async function pendingMessages(threadId: string) {
+  const thread = await getThread({
+    state: testApp().state,
+    conversationId: threadId,
+  });
+  return thread?.execution.pendingMessages ?? [];
+}
+
+describe("inbox items of a Conversation", () => {
+  it("shows a Conversation's items to the people in it", async () => {
+    const fixture = await createThreadFixture(testApp());
+    const ana = await user(testApp(), "ana@example.com");
+    const cal = await user(testApp(), "cal@example.com");
+    const ben = await user(testApp(), "ben@example.com");
+    await testApp().stores.conversations.recordActivity({
+      actor: { email: "ben@example.com" },
+      conversationId: "local:web:shared",
+      destination: { platform: "local", conversationId: "local:web:shared" },
+      nowMs: Date.parse("2026-10-01T12:00:00.000Z"),
+      source: "web",
+      visibility: "public",
+    });
+    await testApp()
+      .sql.db()
+      .insert(juniorThreadParticipants)
+      .values({
+        lastMessageAt: new Date(1),
+        rootConversationId: "local:web:shared",
+        leftAt: new Date(2),
+        userId: ana.id,
+      });
+    const tool = createAskUserQuestionTool(
+      {
+        app: testApp(),
+        conversationId: "local:web:shared",
+        resolveActorIdentity: async () => undefined,
+        source: { kind: "event" } as any,
+      },
+      createSlackInboxItemToolServices(
+        testApp(),
+        createThreadWorkQueueTestAdapter,
+      ),
+    );
+    const { item } = await (tool as any).execute(
+      (tool as any).prepareArguments({
+        questions: ask("Close the tracking issue?"),
+      }),
+      {},
+    );
+    const { item: other } = await (tool as any).execute(
+      (tool as any).prepareArguments({
+        questions: ask("Delete the release branch?"),
+      }),
+      {},
+    );
+    const ids = async (viewer: User, path: string) =>
+      (await (await api(fixture, viewer).get(path)).json()).items.map(
+        (listed: any) => listed.id,
+      );
+
+    expect(await ids(ana, "")).toEqual([]);
+    expect(await ids(ana, "?threadId=local:web:shared")).toEqual(
+      expect.arrayContaining([item.id, other.id]),
+    );
+    expect((await api(fixture, ana).get(`/${item.id}`)).status).toBe(200);
+    const calView = await (
+      await api(fixture, cal).get("?threadId=local:web:shared")
+    ).json();
+    expect(calView.items).toEqual(
+      expect.arrayContaining(
+        [item.id, other.id].map((id) =>
+          expect.objectContaining({
+            id,
+            canAct: false,
+            canAnswer: true,
+            canTake: false,
+          }),
+        ),
+      ),
+    );
+    expect(
+      (await api(fixture, cal).act(item.id, { action: "take" })).status,
+    ).toBe(403);
+    const rights = async (viewer: User) =>
+      threadQuestionsReportSchema
+        .parse(
+          await (
+            await api(fixture, viewer).questions("local:web:shared", [
+              item.subject.id,
+            ])
+          ).json(),
+        )
+        .questions.map(({ assignedToEveryone, canAct, canAnswer }) => ({
+          assignedToEveryone,
+          canAct,
+          canAnswer,
+        }));
+    expect(await rights(ben)).toEqual([
+      { assignedToEveryone: false, canAct: true, canAnswer: true },
+    ]);
+    expect(await rights(cal)).toEqual([
+      { assignedToEveryone: false, canAct: false, canAnswer: true },
+    ]);
+    const dismissed = await api(fixture, cal).act(other.id, {
+      action: "dismiss",
+    });
+    expect(dismissed.status).toBe(200);
+    expect(await dismissed.json()).toMatchObject({
+      closedBy: { email: "cal@example.com" },
+      status: "dismissed",
+    });
+    const answered = await api(fixture, cal).act(item.id, {
+      action: "submit",
+      answer: { values: { q1: ["Yes"] } },
+    });
+    expect(answered.status).toBe(200);
+    expect(await answered.json()).toMatchObject({
+      closedBy: { email: "cal@example.com" },
+      status: "done",
+    });
+    await testApp()
+      .sql.db()
+      .update(juniorQuestions)
+      .set({ createdAt: new Date("2026-10-01T12:01:00.000Z") })
+      .where(eq(juniorQuestions.id, item.subject.id));
+    const read = await measureSql(() =>
+      api(fixture, ana).questions("local:web:shared", [
+        item.subject.id,
+        other.subject.id,
+        "not-asked-here",
+      ]),
+    );
+    expect(read.result.status).toBe(200);
+    expect(
+      threadQuestionsReportSchema.parse(await read.result.json()).questions,
+    ).toEqual([
+      {
+        body: "Delete the release branch?",
+        closedAt: expect.any(String),
+        createdAt: expect.any(String),
+        id: other.subject.id,
+        request: expect.objectContaining({ fields: expect.any(Array) }),
+        title: "Delete the release branch?",
+        updatedAt: expect.any(String),
+      },
+      expect.objectContaining({
+        answer: expect.objectContaining({ values: { q1: ["Yes"] } }),
+        answeredAt: expect.any(String),
+        answeredBy: { email: "cal@example.com", userId: cal.id },
+        closedAt: expect.any(String),
+        id: item.subject.id,
+        title: "Close the tracking issue?",
+      }),
+    ]);
+    const tables = read.statements.flatMap(
+      (statement) => statement.text.match(/"junior_\w+"/g) ?? [],
+    );
+    expect(tables).toContain('"junior_questions"');
+    expect(tables.filter((table) => table.includes("inbox"))).toEqual([]);
+    const one = await api(fixture, ana).questions("local:web:shared", [
+      item.subject.id,
+    ]);
+    expect(
+      threadQuestionsReportSchema
+        .parse(await one.json())
+        .questions.map((question) => question.id),
+    ).toEqual([item.subject.id]);
+    expect(
+      (
+        await api(fixture, ana).questions("local:web:missing", [
+          item.subject.id,
+        ])
+      ).status,
+    ).toBe(404);
+    const [message] = await pendingMessages("local:web:shared");
+    expect(message?.input.text).toContain("cal@example.com answered");
+    expect(message?.input.authorId).toBe(cal.id);
+  });
+
+  it("reads a private Conversation's questions only for its people", async () => {
+    const fixture = await createThreadFixture(testApp());
+    const ana = await user(testApp(), "ana@example.com");
+    const ben = await user(testApp(), "ben@example.com");
+    await testApp().stores.conversations.recordActivity({
+      actor: { email: "ben@example.com" },
+      conversationId: "local:web:private",
+      destination: { platform: "local", conversationId: "local:web:private" },
+      nowMs: Date.parse("2026-10-01T12:00:00.000Z"),
+      source: "web",
+      visibility: "private",
+    });
+    const tool = createAskUserQuestionTool(
+      {
+        app: testApp(),
+        conversationId: "local:web:private",
+        resolveActorIdentity: async () => undefined,
+        source: { kind: "event" } as any,
+      },
+      createSlackInboxItemToolServices(
+        testApp(),
+        createThreadWorkQueueTestAdapter,
+      ),
+    );
+    const { item } = await (tool as any).execute(
+      (tool as any).prepareArguments({ questions: ask("Rotate the key?") }),
+      {},
+    );
+    const read = (viewer: User) =>
+      api(fixture, viewer).questions("local:web:private", [item.subject.id]);
+
+    const own = await read(ben);
+    expect(own.status).toBe(200);
+    expect(
+      threadQuestionsReportSchema
+        .parse(await own.json())
+        .questions.map((question) => question.id),
+    ).toEqual([item.subject.id]);
+    expect((await read(ana)).status).toBe(404);
+  });
+});

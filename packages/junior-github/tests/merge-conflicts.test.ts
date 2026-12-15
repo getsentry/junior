@@ -14,7 +14,6 @@ describe("merge conflict check on webhook events", () => {
   let h: PluginHarness;
   let github: ConflictGitHub;
 
-  // A webhook starts the merge state patch, and the queue runs it.
   const deliver = async (
     deliveryId: string,
     request: Request = commentRequest(deliveryId),
@@ -62,22 +61,19 @@ describe("merge conflict check on webhook events", () => {
           headSha: "1111111111111111111111111111111111111111",
           pullRequest: 946,
           repo: "getsentry/junior",
+          stack: false,
           url: "https://github.com/getsentry/junior/pull/946",
         },
       }),
       expect.objectContaining({ identifier: "getsentry/junior" }),
     ]);
 
-    // The same head commit keeps its event key, so a Watch gets it once.
-    // After Junior merges the base branch, a new conflict gets a new key.
     github.pullRequest = pullRequestResponse({
       headSha: "2222222222222222222222222222222222222222",
       mergeable: false,
       mergeableState: "dirty",
       updatedAt: "2026-07-02T13:00:00.000Z",
     });
-    // The push names the new head before GitHub calculates its merge
-    // state, and its patch reads the conflict.
     await deliver(
       "delivery-2",
       pullRequestRequest("delivery-2", "synchronize", {
@@ -95,7 +91,6 @@ describe("merge conflict check on webhook events", () => {
   });
 
   it("checks a burst of events on one pull request with one patch, not in the webhooks", async () => {
-    // Both events fall in one 5 s window.
     vi.useFakeTimers({
       now: Date.parse("2026-07-02T12:00:01Z"),
       toFake: ["Date"],
@@ -108,7 +103,6 @@ describe("merge conflict check on webhook events", () => {
     const patches = h.startedTasks.filter(
       (task) => task.name === "patchPullRequest",
     );
-    // The patch runs 5 s after its window ends.
     expect(patches).toEqual([
       {
         delaySeconds: 9,
@@ -119,7 +113,6 @@ describe("merge conflict check on webhook events", () => {
       expect.objectContaining({ key: patches[0]?.key }),
     ]);
 
-    // The queue keeps one task per key.
     h.startedTasks.splice(0, h.startedTasks.length, ...patches.slice(0, 1));
     await h.runStartedTasks();
     expect(github.pullRequestReads).toBe(1);
@@ -159,7 +152,6 @@ describe("merge conflict check on webhook events", () => {
     await deliver("delivery-1");
     expect(conflicts()).toHaveLength(2);
 
-    // A change on the base branch fixed it, and nothing waits for the fix.
     github.pullRequest = pullRequestResponse({
       headSha: "1111111111111111111111111111111111111111",
       mergeable: true,
@@ -168,7 +160,6 @@ describe("merge conflict check on webhook events", () => {
     await deliver("delivery-2");
     const published = fixes().length;
 
-    // A waiter that comes later does not get that earlier fix.
     h.watches.fixes = true;
     await deliver("delivery-3");
     expect(fixes()).toHaveLength(published);

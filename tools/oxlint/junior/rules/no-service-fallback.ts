@@ -24,14 +24,6 @@ function isAsyncFunction(node: ESTree.Node | null | undefined): boolean {
   );
 }
 
-/**
- * Say whether an identifier names the production implementation of a
- * service: a camelCase import, or an async function that the module declares
- * at its top level. Without types, the camelCase name tells an imported
- * function or service from an imported constant (`UPPER_CASE`) or component
- * (`PascalCase`), and `async` tells a function that does I/O from a pure
- * helper of the module, such as a formatter or a replacer.
- */
 function isServiceImplementation(
   sourceCode: SourceCode,
   node: ESTree.Expression,
@@ -50,11 +42,6 @@ function isServiceImplementation(
   );
 }
 
-/**
- * Say whether code only reads fields from a value, such as `columns.model`.
- * A value that is never called, never has a method called, and never passes
- * to other code is data, such as a table, and not a service.
- */
 function isFieldRead(node: ESTree.Node): boolean {
   const parent = node.parent;
   return (
@@ -75,7 +62,6 @@ function isReadAsData(variable: Variable | null): boolean {
   );
 }
 
-/** Say whether the result of `deps.x ?? fn` is only read as data. */
 function isFallbackReadAsData(
   sourceCode: SourceCode,
   node: ESTree.LogicalExpression,
@@ -91,7 +77,6 @@ function isFallbackReadAsData(
   return isFieldRead(node);
 }
 
-/** Say whether a default value belongs to a destructured function parameter. */
 function isParameterDefault(node: ESTree.AssignmentPattern): boolean {
   let current: ESTree.Node | null = node.parent;
   while (current?.type === "Property" || current?.type === "ObjectPattern") {
@@ -106,12 +91,6 @@ function isParameterDefault(node: ESTree.AssignmentPattern): boolean {
   );
 }
 
-/**
- * Reject an optional service that falls back to the production function,
- * such as `deps.record ?? recordDenied` or `{ record = recordDenied }`. The option exists only so a test can swap the
- * function, and every caller pays for it. See policies/interface-design.md,
- * "Services".
- */
 export const noServiceFallbackRule = defineRule({
   meta: {
     type: "suggestion",

@@ -1,9 +1,18 @@
 import { describe, expect, it } from "vitest";
 import {
   isPersonInput,
-  promptModeTurnTools,
+  LISTED_TURN_TOOLS,
   turnBehavior,
-} from "@/conversations/kind-behavior";
+} from "@/threads/kind-behavior";
+import type { ThreadKind } from "@/threads/store";
+
+const KINDS = [
+  "thread",
+  "task",
+  "automation",
+  "lead",
+  "quick_question",
+] as const satisfies readonly ThreadKind[];
 
 const rootTurn = {
   delivery: "location",
@@ -28,16 +37,13 @@ const rootTurn = {
   },
 };
 
-// Memory is public, so a Thread never captures it.
 const personInThreadTurn = {
   ...rootTurn,
   promptMode: "thread",
   sender: "person",
   sessionTasks: false,
   relatedConversations: false,
-  // A child runs outside its root's Slack thread.
   slackFacts: false,
-  // A child posts nothing to its root's Location.
   tools: {
     ...rootTurn.tools,
     agents: "children_and_parent",
@@ -64,7 +70,6 @@ const agentInThreadTurn = {
     settings: false,
     reply: false,
     reportBlocked: "parent",
-    // An agent's Turn reports to its parent with its final text.
     noReply: false,
     postsToLocation: false,
   },
@@ -77,8 +82,6 @@ const agentInTaskTurn = {
   conversationMetadata: false,
 };
 
-// An Automation run almost never gets an answer, so only pending work keeps
-// its cache warm.
 const automationTurn = {
   delivery: "conversation",
   promptMode: "automation",
@@ -111,14 +114,12 @@ describe("turnBehavior", () => {
         tools: { ...rootTurn.tools, settings: false },
       },
     },
-    // A Quick question asks only about its inherited history.
     {
       kind: "quick_question",
       hasParent: false,
       personInput: true,
       expected: { ...rootTurn, relatedConversations: false },
     },
-    // A person's reply in the run's thread runs like a root Turn.
     {
       kind: "automation",
       hasParent: false,
@@ -130,14 +131,12 @@ describe("turnBehavior", () => {
         relatedConversations: false,
       },
     },
-    // The dispatch Turn and every Watch Event Turn.
     {
       kind: "automation",
       hasParent: false,
       personInput: false,
       expected: automationTurn,
     },
-    // A `thread` with a parent is a child Thread.
     {
       kind: "thread",
       hasParent: true,
@@ -163,29 +162,29 @@ describe("turnBehavior", () => {
     },
   );
 
-  // A root, a Thread, and a child agent list the tools of all their
-  // senders, so a fork sends its parent's tool list.
-  it("lists the same tools on every Turn of a root, a Thread, or a child agent", () => {
-    const shared = { ...rootTurn.tools, reportBlocked: "parent" };
-    for (const mode of ["conversation", "thread", "child_agent"] as const) {
-      expect(promptModeTurnTools(mode)).toEqual(shared);
+  it("lists every tool that a Turn of any kind can use", () => {
+    const enabled = (tools: Record<string, unknown>) =>
+      Object.keys(tools).filter(
+        (name) => tools[name] !== false && tools[name] !== "none",
+      );
+    const listed = enabled(LISTED_TURN_TOOLS);
+    for (const kind of KINDS) {
+      for (const hasParent of [false, true]) {
+        for (const personInput of [false, true]) {
+          if (kind === "task" && personInput) continue;
+          const { tools } = turnBehavior({ kind, hasParent, personInput });
+          expect(listed).toEqual(expect.arrayContaining(enabled(tools)));
+        }
+      }
     }
-  });
-
-  // A person's reply lists the run's tools, so the Automation Conversation's
-  // tool list stays the same.
-  it("lists the run's tools on every Turn of an Automation Conversation", () => {
-    expect(promptModeTurnTools("automation")).toEqual(automationTurn.tools);
   });
 
   it("rejects a person's input on a task", () => {
     expect(() =>
       turnBehavior({ kind: "task", hasParent: true, personInput: true }),
-    ).toThrow("A task Conversation cannot have a person's input");
+    ).toThrow("A task Thread cannot have a person's input");
   });
 
-  // A Lead keeps one system prompt and one tool list on every Turn, but only
-  // a person's Turn changes settings, such as the Space of a Conversation.
   it("gives every Turn of a Lead the same tools, and settings only to a person's", () => {
     const personTurn = turnBehavior({
       kind: "lead",
@@ -199,7 +198,6 @@ describe("turnBehavior", () => {
       tools: { ...personTurn.tools, settings: false },
     });
     expect(personTurn.promptMode).toBe("lead");
-    expect(promptModeTurnTools("lead")).toEqual(personTurn.tools);
   });
 
   it("counts only Slack and web input as a person's", () => {

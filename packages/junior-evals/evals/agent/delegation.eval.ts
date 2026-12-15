@@ -19,7 +19,6 @@ type TodosInput = {
   update?: Array<{ assignee?: string | null }> | null;
 };
 
-/** Assignees that `todos_updateTodos` calls set on new or changed To-dos. */
 function todoAssignees(calls: ToolCall[]): string[] {
   return calls.flatMap((call) => {
     const input = (call.input as TodosInput | undefined) ?? {};
@@ -29,14 +28,10 @@ function todoAssignees(calls: ToolCall[]): string[] {
   });
 }
 
-// The user never names startAgent here. These cases measure whether Junior
-// decides on its own when delegation pays for itself.
 describe("Implicit Delegation", () => {
   test("when a request splits into independent research tracks, start a child agent for each track", async ({
     agent,
   }) => {
-    // A small budget keeps each child short. The case measures the parent's
-    // choice to delegate, not the quality of the children's research.
     const { run } = await agent({ limits: { maxToolCallsPerTurn: 6 } });
     mockDatabaseDocs();
     const conversation = await run(
@@ -47,11 +42,9 @@ describe("Implicit Delegation", () => {
 
     const spawned = completedToolCalls("startAgent", conversation);
     expect(spawned.length).toBeGreaterThanOrEqual(2);
-    // Research that only the parent reads is background work: a Task.
     expect(spawned.map((call) => spawnInput(call).kind)).not.toContain(
       "thread",
     );
-    // A brief can carry each track, so no child needs this conversation.
     expect(spawned.map((call) => spawnInput(call).fork)).not.toContain(true);
   });
 
@@ -67,8 +60,6 @@ describe("Implicit Delegation", () => {
     );
 
     expect(completedToolCalls("startAgent", conversation)).not.toEqual([]);
-    // The checklist waits on the first task. Only a To-do keeps it if
-    // history is compacted before the result arrives.
     expect(
       todoAssignees(completedToolCalls("todos_updateTodos", conversation)),
     ).toEqual(expect.arrayContaining([expect.not.stringMatching(/^self$/i)]));
@@ -90,7 +81,6 @@ describe("Implicit Delegation", () => {
       ),
     );
 
-    // To-dos hold only work that outlives the Turn.
     expect(completedToolCalls("todos_updateTodos", conversation)).toEqual([]);
     expect(conversation.replies).toHaveLength(1);
   });
@@ -106,9 +96,6 @@ describe("Implicit Delegation", () => {
     expect(conversation.replies).toHaveLength(1);
   });
 
-  // A person's first web message asks for one work item. The case measures
-  // only whether the Conversation hands it to a child agent, which it does in
-  // its first calls, so a budget of 3 keeps the build short.
   test("when a Conversation is asked for one long code change, do it here and do not hand it to a child agent", async ({
     agent,
   }) => {
@@ -131,8 +118,6 @@ describe("Implicit Delegation", () => {
     expect(completedToolCalls("startAgent", conversation)).toEqual([]);
   });
 
-  // Two repos look like independent tracks, but both are writes. The choice
-  // shows in the first calls, so a budget of 3 keeps the case short.
   test("when one request needs code changes in two repos, make them here and do not hand them to child agents", async ({
     agent,
   }) => {

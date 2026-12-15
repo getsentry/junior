@@ -1,7 +1,5 @@
 import type { SlackEventsApiEnvelope } from "../../fixtures/slack/factories/events";
 
-// Reusable placeholder for route tests that assert inbound Slack webhook payloads.
-// No default webhook interception is registered yet.
 export const slackWebhookHandlers = [];
 
 export function isSlackEventsApiEnvelope(

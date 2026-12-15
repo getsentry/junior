@@ -6,11 +6,6 @@ import { AnchorHeading } from "../../components/layout/AnchorHeading";
 import { formatSandboxSize } from "./sandboxSize";
 import { formatDuration, formatRelativeTime, formatTime } from "../../time";
 
-/**
- * Show the base Sandbox: the default size and the baseline snapshot.
- * Workspaces inherit the base setup and use the default size unless they set
- * vCPUs.
- */
 export function BaseSandboxCard(props: {
   defaultVcpus: number | null;
   snapshot: BaselineSnapshotReport | null;

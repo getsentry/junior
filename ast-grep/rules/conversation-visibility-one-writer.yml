@@ -1,11 +1,11 @@
 id: conversation-visibility-one-writer
 language: TypeScript
 severity: error
-message: "Only packages/junior/src/conversations/sql/privacy.ts may change a Conversation's visibility, so every row of a tree keeps its root's value. Call fillMissingTreeVisibility."
+message: "Only packages/junior/src/threads/sql/privacy.ts may change a Conversation's visibility, so every row of a tree keeps its root's value. Call fillMissingTreeVisibility."
 files:
   - packages/junior/src/**/*.ts
 ignores:
-  - packages/junior/src/conversations/sql/privacy.ts
+  - packages/junior/src/threads/sql/privacy.ts
 rule:
   pattern: $DB.set($VALUES)
   has:
@@ -17,4 +17,4 @@ rule:
         regex: ^visibility$
 constraints:
   DB:
-    regex: juniorConversations
+    regex: juniorThreads

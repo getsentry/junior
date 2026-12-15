@@ -1,12 +1,11 @@
 import type { AppContext } from "@/app/context-types";
-import type { completeText, ConversationModelCost } from "@/chat/core-model";
+import type { completeText, ThreadModelCost } from "@/chat/core-model";
 import { logWarn } from "@/chat/logging";
 
 export const SHORT_TITLE_MAX_LENGTH = 60;
 
 export type ShortTitleKind = "conversation" | "run" | "task";
 
-// Run input starts with fixed task boilerplate, so it needs more source text.
 const SOURCE_TEXT_MAX_LENGTH: Record<ShortTitleKind, number> = {
   conversation: 500,
   run: 2000,
@@ -37,15 +36,10 @@ const TITLE_PROMPTS: Record<ShortTitleKind, string[]> = {
   ],
 };
 
-/** Collapse whitespace and cap a candidate short title. */
 export function normalizeShortTitle(value: string): string {
   return value.replace(/\s+/g, " ").trim().slice(0, SHORT_TITLE_MAX_LENGTH);
 }
 
-/**
- * Deterministic display title when no generated title is stored.
- * Uses the first non-empty line of the source text, capped like generated titles.
- */
 export function fallbackShortTitle(
   sourceText: string,
   fallback = "Untitled",
@@ -58,11 +52,6 @@ export function fallbackShortTitle(
   return normalizeShortTitle(firstLine) || fallback;
 }
 
-/**
- * Generate a short title with the fast model, or return undefined on failure.
- * `context` holds facts about objects that the source text links, such as
- * issue titles.
- */
 export async function generateShortTitle(
   app: Pick<
     AppContext,
@@ -71,9 +60,8 @@ export async function generateShortTitle(
   args: {
     completeText: typeof completeText;
     context?: string[] | undefined;
-    cost: ConversationModelCost;
+    cost: ThreadModelCost;
     kind: ShortTitleKind;
-    /** The bot's `fastModelId`. */
     modelId: string;
     sourceText: string;
     signal?: AbortSignal | undefined;
@@ -96,8 +84,6 @@ export async function generateShortTitle(
             ...TITLE_PROMPTS[args.kind],
             "",
             `${SOURCE_LABELS[args.kind]}: ${sourceText.slice(0, SOURCE_TEXT_MAX_LENGTH[args.kind])}`,
-            // Add this block only with context, so other title requests stay
-            // the same.
             ...(args.context?.length
               ? [
                   "",
@@ -128,10 +114,6 @@ export async function generateShortTitle(
   }
 }
 
-/**
- * Prefer an explicit task title when provided; otherwise generate one from the
- * instruction with the fast model.
- */
 export async function resolveTaskTitle(
   app: Pick<
     AppContext,
@@ -139,9 +121,8 @@ export async function resolveTaskTitle(
   >,
   args: {
     completeText: typeof completeText;
-    cost: ConversationModelCost;
+    cost: ThreadModelCost;
     instruction: string;
-    /** The bot's `fastModelId`. */
     modelId: string;
     title?: string | null | undefined;
     signal?: AbortSignal | undefined;

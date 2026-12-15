@@ -6,13 +6,11 @@ function parseScope(scope?: string): string[] {
   return [...new Set(scope.split(/\s+/).filter(Boolean))].sort();
 }
 
-/** Normalize OAuth scope strings so persisted grants can be compared reliably. */
 export function normalizeOAuthScope(scope?: string): string | undefined {
   const parsed = parseScope(scope);
   return parsed.length > 0 ? parsed.join(" ") : undefined;
 }
 
-/** Return whether the stored grant still satisfies the provider's current scope contract. */
 export function hasRequiredOAuthScope(
   storedScope?: string,
   requiredScope?: string,

@@ -11,17 +11,15 @@ import {
 import { createModelAgentRunnerForRun } from "../../fixtures/agent-runner";
 import { createModelStream } from "../../fixtures/model-stream";
 import {
-  hydrateConversationMessages,
-  persistConversationMessages,
-} from "@/conversations/messages";
-import { coerceThreadConversationState } from "@/chat/state/conversation";
+  hydrateThreadMessages,
+  persistThreadMessages,
+} from "@/threads/messages";
+import { coerceThreadState } from "@/chat/state/thread";
 import { resetTestEnv } from "../../fixtures/stub-env";
 
 const testApp = useAppContext();
 
 const listSlackThreadRepliesMock = vi.fn();
-// Inline vision summaries are the fallback when a profile model cannot read
-// images.
 const TEXT_ONLY_MODEL_ID = "alibaba/qwen3.7-max";
 const PNG_BYTES = Buffer.from([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d,
@@ -119,10 +117,8 @@ describe("bot image hydration", () => {
       },
     });
 
-    // The prior visible message lives in SQL now; thread-state only carries the
-    // backfill/vision scratch that keeps this run from re-backfilling.
-    const seededConversation = coerceThreadConversationState({});
-    seededConversation.messages.push({
+    const seededThread = coerceThreadState({});
+    seededThread.messages.push({
       id: "1700000000.100",
       role: "user",
       text: "candidate profile image posted earlier",
@@ -130,8 +126,8 @@ describe("bot image hydration", () => {
       meta: { slackTs: "1700000000.100" },
       author: { userId: "U-user", userName: "user" },
     });
-    await persistConversationMessages(app, {
-      conversation: seededConversation,
+    await persistThreadMessages(app, {
+      conversation: seededThread,
       conversationId: "slack:C0IMAGE:1700000000.000",
     });
 
@@ -218,8 +214,8 @@ describe("bot image hydration", () => {
       { AI_VISION_MODEL: "openai/gpt-5.4" },
     );
     const slackThreadId = "slack:C0IMAGE:1700000008.000";
-    const seededConversation = coerceThreadConversationState({});
-    seededConversation.messages.push({
+    const seededThread = coerceThreadState({});
+    seededThread.messages.push({
       id: "1700000008.100",
       role: "user",
       text: "expired screenshot",
@@ -231,8 +227,8 @@ describe("bot image hydration", () => {
       },
       author: { userId: "U-user", userName: "user" },
     });
-    await persistConversationMessages(app, {
-      conversation: seededConversation,
+    await persistThreadMessages(app, {
+      conversation: seededThread,
       conversationId: slackThreadId,
     });
     const slackThread = await createTestSlackThread(app, { id: slackThreadId });
@@ -260,12 +256,9 @@ describe("bot image hydration", () => {
 
     expect(downloadFileMock).toHaveBeenCalledTimes(1);
     expect(completeTextMock).toHaveBeenCalledTimes(1);
-    const { loadConversationVisionCache } =
-      await import("@/chat/slack/vision-cache");
+    const { loadThreadVisionCache } = await import("@/chat/slack/vision-cache");
     expect(
-      (await loadConversationVisionCache(app, slackThreadId)).byFileId[
-        "F_EXPIRED"
-      ],
+      (await loadThreadVisionCache(app, slackThreadId)).byFileId["F_EXPIRED"],
     ).toEqual(
       expect.objectContaining({ summary: "Rebuilt screenshot summary" }),
     );
@@ -328,14 +321,12 @@ describe("bot image hydration", () => {
       conversation: Record<string, unknown>;
     };
     expect(persistedState.conversation).not.toHaveProperty("vision");
-    const conversation = coerceThreadConversationState(
-      await slackThread.getState(),
-    );
-    await hydrateConversationMessages(app, {
-      conversation,
+    const thread = coerceThreadState(await slackThread.getState());
+    await hydrateThreadMessages(app, {
+      conversation: thread,
       conversationId: slackThread.id,
     });
-    const persistedMessage = conversation.messages.find(
+    const persistedMessage = thread.messages.find(
       (entry) => entry.meta?.slackTs === "1700000001.200",
     );
     expect(persistedMessage).toMatchObject({
@@ -422,8 +413,6 @@ describe("bot image hydration", () => {
       message: {} as never,
     }));
 
-    // Capture scratch before createRuntime reloads modules and forks a fresh
-    // memory adapter; seed it into the second instance below.
     const firstScratch = await firstThread.getState();
     const secondRuntime = await createRuntime(
       {
@@ -472,16 +461,13 @@ describe("bot image hydration", () => {
     const persistedState = (await secondThread.getState()) as {
       conversation: Record<string, unknown>;
     };
-    const conversation = coerceThreadConversationState(
-      await secondThread.getState(),
-    );
-    await hydrateConversationMessages(secondRuntime.app, {
-      conversation,
+    const thread = coerceThreadState(await secondThread.getState());
+    await hydrateThreadMessages(secondRuntime.app, {
+      conversation: thread,
       conversationId: secondThread.id,
     });
     expect(
-      conversation.messages.find((message) => message.id === "1700000002.100")
-        ?.meta,
+      thread.messages.find((message) => message.id === "1700000002.100")?.meta,
     ).toEqual(
       expect.objectContaining({
         imagesHydrated: true,
@@ -489,9 +475,8 @@ describe("bot image hydration", () => {
       }),
     );
     expect(persistedState.conversation).not.toHaveProperty("vision");
-    const { loadConversationVisionCache } =
-      await import("@/chat/slack/vision-cache");
-    const visionCache = await loadConversationVisionCache(
+    const { loadThreadVisionCache } = await import("@/chat/slack/vision-cache");
+    const visionCache = await loadThreadVisionCache(
       secondRuntime.app,
       secondThread.id,
     );

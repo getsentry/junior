@@ -5,18 +5,11 @@ import type { JuniorDatabase } from "@/db/db";
 import {
   juniorAutomationRuns,
   juniorAutomations,
-  juniorConversations,
+  juniorThreads,
 } from "@/db/schema";
-import { readConversationAccessFromSql } from "@/conversations/access";
+import { readThreadAccessFromSql } from "@/threads/access";
 import type { CodeChangeStack } from "../schema/code";
 
-/**
- * Read the stack of each code change: the Automation that ran its first
- * Conversation's root, or else that root. The first Conversation is the
- * earliest created one, since `conversation_ids` is sorted by id. A change
- * whose root the viewer may not read has no stack, so its title stays
- * hidden.
- */
 export async function readCodeChangeStacks(
   db: JuniorDatabase,
   changes: readonly { conversationIds: readonly string[]; id: string }[],
@@ -30,11 +23,11 @@ export async function readCodeChangeStacks(
       ? []
       : await db
           .select({
-            conversationId: juniorConversations.conversationId,
-            createdAt: juniorConversations.createdAt,
+            conversationId: juniorThreads.conversationId,
+            createdAt: juniorThreads.createdAt,
           })
-          .from(juniorConversations)
-          .where(inArray(juniorConversations.conversationId, linkedIds))
+          .from(juniorThreads)
+          .where(inArray(juniorThreads.conversationId, linkedIds))
     ).map((row) => [row.conversationId, row.createdAt.getTime()]),
   );
   const firstIds = new Map(
@@ -47,7 +40,7 @@ export async function readCodeChangeStacks(
       return first ? [[change.id, first] as const] : [];
     }),
   );
-  const access = await readConversationAccessFromSql(
+  const access = await readThreadAccessFromSql(
     db,
     [...new Set(firstIds.values())],
     viewer,
@@ -70,22 +63,22 @@ export async function readCodeChangeStacks(
             automationKind: juniorAutomations.kind,
             automationTask: sql<unknown>`${juniorAutomations.record}->'task'`,
             automationTitle: juniorAutomations.title,
-            conversationId: juniorConversations.conversationId,
-            title: juniorConversations.title,
+            conversationId: juniorThreads.conversationId,
+            title: juniorThreads.title,
           })
-          .from(juniorConversations)
+          .from(juniorThreads)
           .leftJoin(
             juniorAutomationRuns,
             eq(
               juniorAutomationRuns.conversationId,
-              juniorConversations.conversationId,
+              juniorThreads.conversationId,
             ),
           )
           .leftJoin(
             juniorAutomations,
             eq(juniorAutomations.id, juniorAutomationRuns.automationId),
           )
-          .where(inArray(juniorConversations.conversationId, rootIds));
+          .where(inArray(juniorThreads.conversationId, rootIds));
   const stackOfRoot = new Map(
     roots.map((root): [string, CodeChangeStack] => [
       root.conversationId,
@@ -93,7 +86,6 @@ export async function readCodeChangeStacks(
         ? {
             id: root.automationId,
             kind: "automation",
-            // Named as the Automations list names it.
             title: collectionRowTitle({
               kind: root.automationKind,
               task: root.automationTask,

@@ -18,12 +18,10 @@ import {
   hasInboxSnoozeMatch,
 } from "@/inbox/snoozes/triggers";
 import { resolveBotSlackTeamId } from "@/chat/events/workspace";
-import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
-import { createVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
+import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
+import { createVercelThreadWorkQueue } from "@/chat/task-execution/vercel-queue";
 import { mapBounded } from "@/fan-out";
 
-// Each Watch check reads the state adapter. Bound the reads for a webhook
-// with many events.
 const WATCH_MATCH_CONCURRENCY = 4;
 
 export type EventAppPublisher = {
@@ -37,7 +35,6 @@ export type EventAppPublisher = {
   publish(event: Event): Promise<void>;
 };
 
-/** Build the core event publisher used by plugin routes. */
 export function createEventAppPublisher(
   app: Pick<
     AppContext,
@@ -55,7 +52,7 @@ export function createEventAppPublisher(
   >,
   args: {
     conversationWork: () => {
-      queue?: ConversationWorkQueue;
+      queue?: ThreadWorkQueue;
       state?: StateAdapter | undefined;
     };
   },
@@ -63,8 +60,6 @@ export function createEventAppPublisher(
   return {
     async hasMatch(events) {
       const work = args.conversationWork();
-      // Event automations still key by destination team until that store is
-      // conversation-owned.
       const eventAutomationTeamId = await resolveBotSlackTeamId(app);
       const [subscriptions, tasks, snoozed] = await Promise.all([
         mapBounded(
@@ -124,12 +119,11 @@ export function createEventAppPublisher(
     },
     async publish(event) {
       const work = args.conversationWork();
-      const queue = work.queue ?? createVercelConversationWorkQueue(app);
+      const queue = work.queue ?? createVercelThreadWorkQueue(app);
       const eventAutomationTeamId = await resolveBotSlackTeamId(app);
       await Promise.all([
         ingestEvent(app, event, {
           queue,
-          // Junior runs one Slack bot, so every Watch is in this workspace.
           slackTeamId: eventAutomationTeamId,
           state: work.state,
         }),
@@ -139,7 +133,6 @@ export function createEventAppPublisher(
               teamId: eventAutomationTeamId,
             })
           : Promise.resolve(),
-        // Snoozes belong to Users, not to a Slack workspace.
         fireInboxSnoozeTriggers(app, event),
       ]);
     },

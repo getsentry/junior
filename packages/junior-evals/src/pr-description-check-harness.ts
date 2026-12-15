@@ -1,11 +1,3 @@
-/**
- * Isolated harness for the decision-model checks that the GitHub PR tools run
- * on a pull request description before they write it.
- *
- * Calls the real `pullRequestDescriptionFixes` with the decision model that
- * the GitHub plugin gets. It does not run the agent, GitHub, Postgres, or
- * Redis.
- */
 import type { AppContext } from "@/app/context";
 import { createHarness, type DescribeEvalOptions } from "vitest-evals";
 import { createPluginDecider } from "@/chat/plugins/model";
@@ -17,7 +9,6 @@ import {
 
 interface PullRequestDescriptionCheckInput {
   body: string;
-  /** False: the body passes. A list: words from each fix it must get. */
   reject: false | string[];
 }
 
@@ -25,7 +16,6 @@ interface PullRequestDescriptionCheckOutput extends CheckedOutput {
   fixes: string[];
 }
 
-/** Lightweight vitest-evals harness for PR description check cases. */
 function pullRequestDescriptionCheckHarness(testApp: () => AppContext) {
   return createHarness<
     PullRequestDescriptionCheckInput,
@@ -62,13 +52,11 @@ function pullRequestDescriptionCheckHarness(testApp: () => AppContext) {
   });
 }
 
-/** Shared vitest-evals suite options for PR description check evals. */
 export function createPullRequestDescriptionCheckEvals(
   testApp: () => AppContext,
 ) {
   return {
     harness: pullRequestDescriptionCheckHarness(testApp),
-    // The harness checks the exact fixes; no rubric judge.
     judges: [
       expectedResultJudge<
         PullRequestDescriptionCheckInput,

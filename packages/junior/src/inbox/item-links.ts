@@ -1,17 +1,12 @@
 import { inArray } from "drizzle-orm";
 import type { JuniorDatabase } from "@/db/db";
-import {
-  juniorInboxItemAssignees,
-  juniorInboxItemConversations,
-} from "@/db/schema";
+import { juniorInboxItemAssignees, juniorInboxItemThreads } from "@/db/schema";
 
-/** The assignee rows and the Conversation link rows of some Inbox items. */
 export type ItemLinks = [
   (typeof juniorInboxItemAssignees.$inferSelect)[],
-  (typeof juniorInboxItemConversations.$inferSelect)[],
+  (typeof juniorInboxItemThreads.$inferSelect)[],
 ];
 
-/** Read the assignees and the linked Conversations of Inbox items by id. */
 export async function readItemLinks(
   db: JuniorDatabase,
   ids: readonly string[],
@@ -23,7 +18,7 @@ export async function readItemLinks(
       .where(inArray(juniorInboxItemAssignees.itemId, [...ids])),
     db
       .select()
-      .from(juniorInboxItemConversations)
-      .where(inArray(juniorInboxItemConversations.itemId, [...ids])),
+      .from(juniorInboxItemThreads)
+      .where(inArray(juniorInboxItemThreads.itemId, [...ids])),
   ]);
 }

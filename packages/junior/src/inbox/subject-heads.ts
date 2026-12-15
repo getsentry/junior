@@ -1,10 +1,3 @@
-/**
- * What an Inbox item's headline shows, read from where each fact lives: a
- * plugin kind's `ask`, its code change or owner Annotation, and the To-do,
- * Automation, or Conversation of a core kind. `junior upgrade` compiles
- * them into `junior_inbox_item_heads`, so a read needs no plugin list and
- * the item stores no copy.
- */
 import type {
   PluginInboxSubjectAsk,
   PluginRegistration,
@@ -20,10 +13,10 @@ import {
 import type { JuniorDatabase, JuniorSqlMigrationExecutor } from "@/db/db";
 import {
   juniorAutomations,
-  juniorConversationAnnotations,
+  juniorThreadAnnotations,
   juniorCodeChanges,
   juniorCodeRepositories,
-  juniorConversations,
+  juniorThreads,
   juniorInboxItemHeads,
   juniorInboxItems,
   juniorTodos,
@@ -34,7 +27,6 @@ import { INBOX_SUBJECT_KINDS, pluginSubjectKind } from "./subjects";
 
 const VIEW = "junior_inbox_item_heads";
 
-/** The facts of one item that its headline shows. */
 export interface InboxItemHead {
   ask?: string;
   subjectName?: string;
@@ -44,23 +36,18 @@ const items = juniorInboxItems;
 const changes = juniorCodeChanges;
 const repositories = juniorCodeRepositories;
 
-// What one kind's headline shows, as SQL on its item's row. A kind with no
-// `ask` asks nothing.
 type KindHead = { ask?: SQL; kind: string; name: SQL };
 
-// A scalar subquery: one fact that a lookup reads for the item's row.
 function scalar(query: { getSQL(): SQL }): SQL {
   return sql`(${query})`;
 }
 
-// A subject's title, or the fallback when it has none.
 function titled(title: SQL | AnyPgColumn, fallback: SQL | string): SQL {
   return sql`coalesce(nullif(btrim(${title}), ''), ${fallback})`;
 }
 
-// The title of the Annotation that owns the item, as in `owner.ts`.
 function ownerAnnotationTitle(): SQL {
-  const annotations = juniorConversationAnnotations;
+  const annotations = juniorThreadAnnotations;
   return scalar(
     subqueries
       .select({ title: annotations.title })
@@ -77,7 +64,6 @@ function ownerAnnotationTitle(): SQL {
   );
 }
 
-// A code change is named like `getsentry/junior#57 Fix the thing`.
 function codeChangeName(plugin: string): SQL {
   return scalar(
     subqueries
@@ -111,7 +97,6 @@ function askExpression(
     : sql`(case ${stored} ${sql.join(cases, sql` `)} else ${fallback} end)::text`;
 }
 
-// The headline of one plugin kind.
 function pluginKindHead(
   plugin: string,
   kind: NonNullable<PluginRegistration["inboxSubjects"]>[number],
@@ -134,8 +119,6 @@ function pluginKindHead(
         .from(stored)
         .where(eq(stored.subjectId, items.subjectId)),
     );
-  // An Annotation's subject is named by its title, and any other subject
-  // by its kind.
   const name = kind.codeChange
     ? codeChangeName(plugin)
     : kind.owner === "annotation"
@@ -149,9 +132,6 @@ function pluginKindHead(
   };
 }
 
-// Core kinds named by their To-do, Automation, or Conversation. They sit
-// here because the view is one statement; a subject with no title shows
-// its kind. A question keeps its own text in `junior_questions`.
 function coreKindHeads(): KindHead[] {
   const todoTitle = scalar(
     subqueries
@@ -168,9 +148,9 @@ function coreKindHeads(): KindHead[] {
     );
   const replyTitle = scalar(
     subqueries
-      .select({ title: juniorConversations.title })
-      .from(juniorConversations)
-      .where(eq(juniorConversations.conversationId, items.subjectId)),
+      .select({ title: juniorThreads.title })
+      .from(juniorThreads)
+      .where(eq(juniorThreads.conversationId, items.subjectId)),
   );
   return [
     { kind: INBOX_SUBJECT_KINDS.todo, name: titled(todoTitle, "To-do") },
@@ -185,8 +165,6 @@ function coreKindHeads(): KindHead[] {
   ];
 }
 
-// `case subject_kind when <kind> then <fact> ... end` over the kinds that
-// have the fact.
 function byKind(
   heads: readonly KindHead[],
   fact: (head: KindHead) => SQL | undefined,
@@ -200,10 +178,6 @@ function byKind(
     : sql`(case ${items.subjectKind} ${sql.join(cases, sql` `)} end)::text`;
 }
 
-// One row for each item of a kind that has a headline. Each fact is a lookup
-// from the item's own row, so the view reads one table and a query that
-// joins it by item id reads only the items it joins. Postgres cannot push
-// that join into a union of joined branches, so it builds every item's head.
 function headsQuery(heads: readonly KindHead[]) {
   return subqueries
     .select({
@@ -224,18 +198,12 @@ function headsQuery(heads: readonly KindHead[]) {
     );
 }
 
-// A view's query cannot take bind parameters, so its values are inlined.
 function replaceView(query: SQL): string {
   return new PgDialect().sqlToQuery(
     sql`create or replace view ${sql.identifier(VIEW)} (item_id, ask, name) as ${query}`.inlineParams(),
   ).sql;
 }
 
-/**
- * Replace the view with one that reads nothing, so plugin and core
- * migrations can change the columns that it reads. A new database has no
- * view yet, and its core migration creates it.
- */
 export async function emptyInboxItemHeads(
   executor: Pick<JuniorSqlMigrationExecutor, "execute" | "query">,
 ): Promise<void> {
@@ -246,9 +214,6 @@ export async function emptyInboxItemHeads(
   await executor.execute(replaceView(headsQuery([]).getSQL()));
 }
 
-/**
- * Rebuild the view: the core kinds, and each plugin kind.
- */
 export async function buildInboxItemHeads(
   executor: Pick<JuniorSqlMigrationExecutor, "execute">,
   plugins: readonly PluginRegistration[],
@@ -264,13 +229,11 @@ export async function buildInboxItemHeads(
   await executor.execute(replaceView(headsQuery(heads).getSQL()));
 }
 
-/** The columns of `junior_inbox_item_heads` that a headline reads. */
 export const inboxItemHeadColumns = {
   ask: juniorInboxItemHeads.ask,
   name: juniorInboxItemHeads.name,
 };
 
-/** The headline facts of one row of `junior_inbox_item_heads`. */
 export function inboxItemHead(row: {
   ask: string | null;
   name: string | null;
@@ -281,10 +244,6 @@ export function inboxItemHead(row: {
   return head;
 }
 
-/**
- * Read the headline facts of the items of a page, by item id. One
- * statement covers the page.
- */
 export async function readInboxItemHeads(
   db: Pick<JuniorDatabase, "select">,
   itemIds: readonly string[],
@@ -299,11 +258,6 @@ export async function readInboxItemHeads(
   );
 }
 
-/**
- * The one line that names an item on every surface: its ask, then its
- * subject's name, such as `Ready to merge · getsentry/junior#57 Fix the
- * thing`. An item without them shows its own title.
- */
 export function inboxItemHeadline(
   item: InboxItemHead & { title: string },
 ): string {

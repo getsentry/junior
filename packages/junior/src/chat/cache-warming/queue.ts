@@ -1,4 +1,3 @@
-/** Send and receive delayed cache warmup messages. */
 import type { AppContext } from "@/app/context-types";
 import * as z from "zod";
 import { logWarn } from "@/chat/logging";
@@ -18,13 +17,9 @@ const cacheWarmupMessageSchema = z.discriminatedUnion("kind", [
       conversationId: z.string().min(1),
       cycle: z.number().int().positive(),
       generation: z.string().min(1),
-      // When the cache that this warmup refreshes expires.
       cacheExpiresAtMs: z.number().int().positive(),
     })
     .strict(),
-  // Closes an idle period that got no reply within the idle horizon. A
-  // longer horizon sends one message per `IDLE_HORIZON_MS` step, so each
-  // arrives within the signature age. Unset means the first step.
   z
     .object({
       kind: z.literal("horizon"),
@@ -35,7 +30,6 @@ const cacheWarmupMessageSchema = z.discriminatedUnion("kind", [
     .strict(),
 ]);
 
-/** One scheduled step for one idle period of one Conversation. */
 export type CacheWarmupMessage = z.output<typeof cacheWarmupMessageSchema>;
 
 const cacheWarmupSign = {
@@ -55,7 +49,6 @@ const cacheWarmupSign = {
   ],
 };
 
-/** Send a cache warming message that is delivered after `delayMs`. */
 export async function sendCacheWarmup(
   app: Pick<AppContext, "config" | "queue">,
   message: CacheWarmupMessage,
@@ -66,8 +59,6 @@ export async function sendCacheWarmup(
     signQueueMessage(app.config.secrets.juniorSecret, cacheWarmupSign, message),
     {
       delaySeconds: Math.max(0, Math.floor(delayMs / 1000)),
-      // A late warmup cannot refresh an expired cache, so drop it. A late
-      // horizon must still record its no-reply gap.
       retentionSeconds:
         message.kind === "warmup"
           ? Math.min(
@@ -115,14 +106,12 @@ function cacheWarmupCallback(
   >,
 ) {
   return queueCallback<CacheWarmupMessage>(app, {
-    // A retry reaches the cache too late to help.
     maxDeliveries: 1,
     onRejected: logCacheWarmupRejected,
     run: async (message) => {
       const { runCacheWarmup } = await import("./warmup");
       await runCacheWarmup(app, message);
     },
-    // The kill switch also drops warmups that were already queued.
     skip: () => !app.config.cacheWarmingEnabled,
     verify: (value) =>
       verifyQueueMessage(
@@ -133,7 +122,6 @@ function cacheWarmupCallback(
   });
 }
 
-/** Create the HTTP route for cache warmup messages. */
 export function createVercelCacheWarmupCallback(
   app: Pick<
     AppContext,

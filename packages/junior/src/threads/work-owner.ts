@@ -1,0 +1,49 @@
+import type { AppContext } from "@/app/context-types";
+import type {
+  Actor,
+  Identity,
+  PluginWorkOwner,
+  User,
+} from "@sentry/junior-plugin-api";
+import { readRootAutomationRun } from "@/automations/thread-run";
+import { readThreadRoot } from "@/threads/root";
+import { getDashboardTaskLink } from "@/chat/dashboard-link";
+import { readIdentityById } from "@/chat/plugins/viewer";
+
+async function readRootActorIdentity(
+  app: Pick<AppContext, "sql" | "state">,
+  threadId: string,
+): Promise<{ identity: Identity; user?: User } | undefined> {
+  const root = await readThreadRoot(app, threadId);
+  return root?.actorIdentityId
+    ? await readIdentityById(app, root.actorIdentityId)
+    : undefined;
+}
+
+export async function resolveWorkOwner(
+  app: Pick<AppContext, "config" | "sql" | "state">,
+  input: {
+    actor?: Actor | undefined;
+    conversationId: string;
+    resolveActor: () => Promise<
+      { identity: Identity; user?: User } | undefined
+    >;
+  },
+): Promise<PluginWorkOwner | undefined> {
+  const { actor, conversationId } = input;
+  if (actor && actor.platform !== "system") {
+    return { kind: "person", actor, ...(await input.resolveActor()) };
+  }
+  const root = await readRootActorIdentity(app, conversationId);
+  if (root) return { kind: "person", ...root };
+  const run = await readRootAutomationRun(app, conversationId);
+  if (!run) return undefined;
+  const url = getDashboardTaskLink(app, run.automationId);
+  return {
+    kind: "system",
+    name: "automation",
+    id: run.automationId,
+    ...(run.automationRunId ? { runId: run.automationRunId } : undefined),
+    ...(url ? { url } : undefined),
+  };
+}

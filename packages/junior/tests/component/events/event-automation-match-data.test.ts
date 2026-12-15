@@ -8,7 +8,7 @@ import {
 } from "@/automations/events/store";
 import { createEventAppPublisher } from "@/chat/events/app-publisher";
 import { upsertIdentity } from "@/chat/identities/sql";
-import { SLACK_DESTINATION } from "../../fixtures/conversation-work";
+import { SLACK_DESTINATION } from "../../fixtures/thread-work";
 import { useDatabase } from "../../fixtures/sql";
 import { createTestApp } from "../../fixtures/test-app";
 
@@ -22,7 +22,6 @@ describe("event automation match data", () => {
   it("loads filters for event automations with no identifier", async () => {
     const automationId = `evt_any_resource_${Date.now()}`;
     const pullRequestAutomationId = `evt_pull_request_${Date.now()}`;
-    // The GitHub plugin reads its webhook secret from process.env itself.
     vi.stubEnv("GITHUB_WEBHOOK_SECRET", "test-secret");
     const { context } = await createTestApp({
       plugins: defineJuniorPlugins([githubPlugin()]),
@@ -77,8 +76,6 @@ describe("event automation match data", () => {
         conversationWork: () => ({ state: createMemoryState() }),
       });
 
-      // The plugin loads the opener role and authors only when a filter or
-      // exclude filter needs them, and this automation names no resource.
       await expect(
         publisher.neededMatchKeys({
           eventTypes: ["pull_request.opened"],
@@ -86,9 +83,6 @@ describe("event automation match data", () => {
           namespace: "github",
         }),
       ).resolves.toEqual(["authors", "openerRole", "repo"]);
-      // The plugin passes the repo it already knows. The filter for
-      // getsentry/junior fails for another repository, so that repository
-      // loads nothing from GitHub.
       await expect(
         publisher.neededMatchKeys({
           data: { repo: "getsentry/sentry" },
@@ -133,9 +127,6 @@ describe("event automation match data", () => {
         ]),
       ).resolves.toBe(false);
 
-      // All copies of a webhook Event share one automations read and one
-      // snooze trigger read. The automation for #8 does not match the #7
-      // copy, and does not select the merged copy.
       const { sql } = context;
       const db = sql.db();
       const select = vi.spyOn(db, "select");

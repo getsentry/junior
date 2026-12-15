@@ -1,7 +1,7 @@
 import JuniorKit
 import SwiftUI
 
-/// The result of `archiveConversations`: each Conversation that it changed.
+/// The result of `archiveThreads`: each Conversation that it changed.
 struct ArchiveResult: Decodable, Sendable {
   struct Row: Decodable, Sendable {
     var conversationId: String
@@ -14,8 +14,8 @@ struct ArchiveResult: Decodable, Sendable {
   static func arguments(conversationId: String, archived: Bool, lastSeenAt: Timestamp) -> [String: JSONValue] {
     [
       "archived": .bool(archived), "applyToChildren": true,
-      "conversations": .array([
-        .object(["conversationId": .string(conversationId), "lastSeenAt": .string(lastSeenAt.raw)])
+      "threads": .array([
+        .object(["threadId": .string(conversationId), "lastSeenAt": .string(lastSeenAt.raw)])
       ]),
     ]
   }

@@ -3,18 +3,14 @@ import type { Destination } from "@sentry/junior-plugin-api";
 import { logException } from "@/chat/logging";
 import { nudgeIdempotencyKey } from "./queue";
 import {
-  ensureConversationWake,
-  getConversationWorkState,
-  recordConversationRetry,
-  releaseConversationWork,
+  ensureThreadWake,
+  getThreadWorkState,
+  recordThreadRetry,
+  releaseThreadWork,
   requestAnotherSlice,
 } from "./store";
-import type { ProcessConversationWorkOptions } from "./worker";
+import type { ProcessThreadWorkOptions } from "./worker";
 
-/**
- * Count a slice that lost its Conversation Lease as a failed attempt, then
- * hand the work to a new slice, or stop it when retries are exhausted.
- */
 export async function requestLostLeaseRecovery(
   app: Pick<AppContext, "config" | "stores">,
   args: {
@@ -22,14 +18,14 @@ export async function requestLostLeaseRecovery(
     destination?: Destination | undefined;
     leaseToken: string;
     nowMs: number;
-    options: ProcessConversationWorkOptions;
+    options: ProcessThreadWorkOptions;
   },
 ): Promise<void> {
-  const before = await getConversationWorkState({
+  const before = await getThreadWorkState({
     conversationId: args.conversationId,
     state: args.options.state,
   });
-  const retry = await recordConversationRetry(app, {
+  const retry = await recordThreadRetry(app, {
     beforeWorkStops: args.options.beforeWorkStops,
     conversationId: args.conversationId,
     leaseToken: args.leaseToken,
@@ -42,7 +38,7 @@ export async function requestLostLeaseRecovery(
   }
   if (retry === "stopped") {
     logException(
-      new Error("Conversation work stopped after repeated failed attempts"),
+      new Error("Thread work stopped after repeated failed attempts"),
       "conversation.work.retry.exhausted",
       {
         "app.run.id": before?.execution.runId ?? "unknown",
@@ -64,7 +60,7 @@ export async function requestLostLeaseRecovery(
   if (!sliceRequested) {
     return;
   }
-  const released = await releaseConversationWork(app, {
+  const released = await releaseThreadWork(app, {
     conversationId: args.conversationId,
     leaseToken: args.leaseToken,
     conversationStore: args.options.conversationStore,
@@ -74,7 +70,7 @@ export async function requestLostLeaseRecovery(
   if (!released) {
     return;
   }
-  await ensureConversationWake(app, {
+  await ensureThreadWake(app, {
     conversationId: args.conversationId,
     conversationStore: args.options.conversationStore,
     idempotencyKey: nudgeIdempotencyKey(

@@ -1,8 +1,3 @@
-/**
- * The catch-all link type: a card for any public web page. It reads the
- * oEmbed fields of a known provider first, then the Open Graph and Twitter
- * card meta tags of the page. Every fetch goes through the address guard.
- */
 import { createHash } from "node:crypto";
 import type { ObjectAnnotation } from "@sentry/junior-plugin-api";
 import { isDashboardLink } from "@/chat/dashboard-link";
@@ -16,19 +11,14 @@ import { parsePageMeta } from "./meta";
 import { oembedRequestUrl, parseOembedResponse } from "./oembed";
 import type { AppContext } from "@/app/context-types";
 
-/** The largest oEmbed response or page start that Junior reads. */
 export const MAX_WEB_PAGE_BYTES = 256 * 1024;
 const FETCH_TIMEOUT_MS = 3_000;
 const USER_AGENT = "junior-bot/0.1 (link preview)";
-// Keep a card for an hour, or for the oEmbed `cache_age` within bounds.
 const DEFAULT_TTL_MS = 60 * 60 * 1000;
 const MIN_TTL_MS = 5 * 60 * 1000;
 const MAX_TTL_MS = 24 * 60 * 60 * 1000;
-// Retry a page without a card soon, but not on each page load.
 const FAILURE_TTL_MS = 5 * 60 * 1000;
-// The card shows a thumbnail at up to 320 CSS pixels, so 2x is 640.
 const THUMBNAIL_WIDTH = 640;
-// A longer image address does not fit in a signed image id.
 const MAX_THUMBNAIL_URL_CHARS = 2000;
 
 type Page = {
@@ -63,7 +53,6 @@ async function readOembed(url: URL): Promise<Page | undefined> {
     author: oembed.author_name,
     cacheAgeSeconds: oembed.cache_age,
     images: oembed.thumbnail_url ? [oembed.thumbnail_url] : [],
-    // oEmbed calls an image a `photo`.
     media:
       oembed.type === "video"
         ? "video"
@@ -84,7 +73,6 @@ async function readMetaTags(
     true,
   );
   if ("failure" in fetched) return undefined;
-  // Read only HTML. Junior does not guess the type of other bodies.
   if (
     !/^\s*(text\/html|application\/xhtml\+xml)\b/i.test(
       fetched.contentType ?? "",
@@ -98,8 +86,6 @@ async function readMetaTags(
   };
 }
 
-// Serve the first usable image only through the Junior image route. Many
-// pages list an `http` `og:image` before an `https` one.
 function thumbnailPath(
   app: Pick<AppContext, "config">,
   images: string[],
@@ -140,11 +126,6 @@ async function loadWebPage(
   };
 }
 
-/**
- * Return the card of a public web page. A public page is the same for every
- * viewer, so one cached card per URL serves them all. Junior's own dashboard
- * pages get no card.
- */
 async function resolveWebPageLink(
   app: Pick<AppContext, "config">,
   state: StateAdapter,
@@ -161,20 +142,13 @@ async function resolveWebPageLink(
   return card ?? undefined;
 }
 
-/**
- * The least specific link type. Any plugin or core link type that matches a
- * URL wins over it.
- */
 export function webPageLinkType(): ObjectLinkType {
   return {
     cacheOnlyReads: true,
-    // Junior fetches the page without credentials, so it is public.
     canView: async () => true,
-    // Junior fetches only `https`, so a plain `http` link stays a link.
     filters: [{ scheme: "https" }],
     objectTypes: ["web_page"],
     owner: "junior",
-    // The resolver keeps one card per URL for every viewer.
     resolve: (app, _viewer, url, _prefetched, read) =>
       resolveWebPageLink(app, app.state, url, Boolean(read?.cacheOnly)),
   };

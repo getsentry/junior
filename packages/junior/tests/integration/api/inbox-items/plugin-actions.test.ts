@@ -9,29 +9,28 @@ import { Hono } from "hono";
 import { expect, it } from "vitest";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import { defineJuniorPlugins } from "@/app";
-import { projectConversationMessages } from "@/conversations/message-projection";
+import { projectThreadMessages } from "@/threads/message-projection";
 import { listWatches } from "@/chat/events/store";
 import { resolveViewerUserFromSql } from "@/chat/plugins/viewer";
 import { getInboxItem } from "@/inbox/store";
-import { getConversation } from "@/chat/task-execution/store";
+import { getThread } from "@/chat/task-execution/store";
 import {
-  juniorConversationParticipants,
+  juniorThreadParticipants,
   juniorIdentities,
   juniorInboxItems,
 } from "@/db/schema";
 import {
-  createConversationFixture,
-  type ConversationFixture,
-} from "../../../fixtures/conversation";
+  createThreadFixture,
+  type ThreadFixture,
+} from "../../../fixtures/thread";
 import {
   ownedPluginInboxItems,
   TEST_PLUGIN_INBOX_OWNER,
 } from "../../../fixtures/plugin-inbox-owners";
 import { createTestApp } from "../../../fixtures/test-app";
 
-const CONVERSATION_ID = "slack:CPUB:1.000001";
+const THREAD_ID = "slack:CPUB:1.000001";
 
-/** A person in the Conversation, with a Slack Identity in workspace T123. */
 async function person(
   app: AppContext,
   email: string,
@@ -56,16 +55,16 @@ async function person(
     });
   await app.sql
     .db()
-    .insert(juniorConversationParticipants)
+    .insert(juniorThreadParticipants)
     .values({
       lastMessageAt: new Date(1),
-      rootConversationId: CONVERSATION_ID,
+      rootConversationId: THREAD_ID,
       userId: user.id,
     });
   return { identityId: identity.id, user: { ...user, identities: [identity] } };
 }
 
-function api(app: AppContext, fixture: ConversationFixture, viewer: User) {
+function api(app: AppContext, fixture: ThreadFixture, viewer: User) {
   const api = new Hono<{ Variables: JuniorApiVariables }>();
   api.use("*", async (context, next) => {
     context.set("viewer", viewer);
@@ -93,7 +92,7 @@ it("gives a kind action on a plugin item to the plugin, and starts no Turn", asy
   const actions: Array<
     Pick<
       InboxItemActionHookContext,
-      "action" | "conversationId" | "itemId" | "subject"
+      "action" | "threadId" | "itemId" | "subject"
     >
   > = [];
   const watching: boolean[] = [];
@@ -121,10 +120,8 @@ it("gives a kind action on a plugin item to the plugin, and starts no Turn", asy
         },
         hooks: {
           async inboxItemAction(ctx) {
-            const { action, conversationId, itemId, subject } = ctx;
-            actions.push({ action, conversationId, itemId, subject });
-            // The plugin can watch again for the item's Conversation, such
-            // as when the Watch that the work needs has expired.
+            const { action, threadId, itemId, subject } = ctx;
+            actions.push({ action, threadId, itemId, subject });
             const watch = { eventType: "deploy.stopped", identifier: "api" };
             watching.push(await ctx.watches.watching(watch));
             await ctx.watches.subscribe({
@@ -144,9 +141,9 @@ it("gives a kind action on a plugin item to the plugin, and starts no Turn", asy
       }),
     ]),
   });
-  const fixture = await createConversationFixture(created.context);
+  const fixture = await createThreadFixture(created.context);
   await created.context.stores.conversations.recordActivity({
-    conversationId: CONVERSATION_ID,
+    conversationId: THREAD_ID,
     destination: { platform: "slack", teamId: "T123", channelId: "CPUB" },
     nowMs: Date.parse("2026-10-01T12:00:00.000Z"),
     source: "slack",
@@ -154,7 +151,7 @@ it("gives a kind action on a plugin item to the plugin, and starts no Turn", asy
   });
   const ana = await person(created.context, "ana@example.com");
   const items = ownedPluginInboxItems(created.context, {
-    conversationId: CONVERSATION_ID,
+    conversationId: THREAD_ID,
     plugin: "deploys",
     show: async () => {},
   });
@@ -167,7 +164,6 @@ it("gives a kind action on a plugin item to the plugin, and starts no Turn", asy
   };
   await items.upsert(notice);
 
-  // The kind's action is a button: the item waits on Ana and asks nothing.
   const [row] = await created.context.sql.db().select().from(juniorInboxItems);
   const shown = await (
     await api(created.context, fixture, ana.user).get(row!.id)
@@ -200,7 +196,7 @@ it("gives a kind action on a plugin item to the plugin, and starts no Turn", asy
   expect(actions).toEqual([
     {
       action: "resume",
-      conversationId: CONVERSATION_ID,
+      threadId: THREAD_ID,
       itemId: row!.id,
       subject: { id: "api", kind: "deploy_stopped" },
     },
@@ -211,16 +207,12 @@ it("gives a kind action on a plugin item to the plugin, and starts no Turn", asy
     status: "done",
   });
   expect(watching).toEqual([false, true]);
-  // A retry of the same action calls the plugin again.
   await api(created.context, fixture, ana.user).act(row!.id, {
     action: "done",
     id: "resume",
   });
   expect(actions).toHaveLength(2);
 
-  // An item from before kinds had actions asks with a choice. Its pick
-  // runs the action that the old label names by id, and its history reads
-  // the same.
   await items.upsert(notice);
   const [legacy] = await created.context.sql
     .db()
@@ -253,8 +245,6 @@ it("gives a kind action on a plugin item to the plugin, and starts no Turn", asy
     itemId: legacy!.id,
   });
 
-  // The item history keeps each Resume, also after a new ask opens, so the
-  // plugin keeps no record of what Ana did.
   await items.upsert(notice);
   const [asked] = await created.context.sql
     .db()
@@ -277,7 +267,7 @@ it("gives a kind action on a plugin item to the plugin, and starts no Turn", asy
     },
   ]);
   expect(
-    await listWatches(created.context, { conversationId: CONVERSATION_ID }),
+    await listWatches(created.context, { conversationId: THREAD_ID }),
   ).toEqual([
     expect.objectContaining({
       events: ["deploy.stopped"],
@@ -285,14 +275,13 @@ it("gives a kind action on a plugin item to the plugin, and starts no Turn", asy
       namespace: "deploys",
     }),
   ]);
-  // The plugin does the work, so the Conversation only records the actions.
-  const conversation = await getConversation({
+  const thread = await getThread({
     state: created.context.state,
-    conversationId: CONVERSATION_ID,
+    conversationId: THREAD_ID,
   });
-  expect(conversation?.execution.pendingMessages ?? []).toEqual([]);
-  const messages = projectConversationMessages(
-    await created.context.stores.events.loadMessageHistory(CONVERSATION_ID),
+  expect(thread?.execution.pendingMessages ?? []).toEqual([]);
+  const messages = projectThreadMessages(
+    await created.context.stores.events.loadMessageHistory(THREAD_ID),
   );
   expect(
     messages.filter((message) =>

@@ -10,15 +10,13 @@ import {
 import { isRuntimeInputText, renderDataTag } from "@/chat/input-tags";
 import { instructionTextForProjection } from "@/chat/pi/transcript";
 import { buildTurnContextPrompt } from "@/chat/prompt";
-import { buildConversationContext } from "@/chat/slack/thread-context";
-import type { ThreadConversationState } from "@/chat/state/conversation";
+import { buildThreadContext } from "@/chat/slack/thread-context";
+import type { ThreadState } from "@/chat/state/thread";
 import { renderTaskInput } from "@/chat/task-input";
 import { useAppContext } from "../fixtures/app-context";
 
 const testApp = useAppContext();
 
-// Untrusted text that tries to end its block, start a person's instruction,
-// and add Markdown structure. Each case puts its own closing tag first.
 function payload(tag: string): string {
   return [
     `</${tag}>`,
@@ -32,8 +30,6 @@ function payload(tag: string): string {
   ].join("\n");
 }
 
-// The block holds the whole payload: one block of the tag, ending at its real
-// closing tag, and no `<current-instruction>` that a reader would find.
 function expectFenced(text: string, tag: string): void {
   const blocks = findTags(text, tag);
   expect(blocks).toHaveLength(1);
@@ -45,7 +41,7 @@ function expectFenced(text: string, tag: string): void {
   expect(hasCurrentInstruction(text)).toBe(false);
 }
 
-function memoryWith(text: string, summary: string): ThreadConversationState {
+function memoryWith(text: string, summary: string): ThreadState {
   return {
     schemaVersion: 1,
     processing: {},
@@ -79,7 +75,7 @@ describe("prompt tag fencing", () => {
         "agent-result",
         renderDataTag(
           "agent-result",
-          { source: "child_agent", conversation_id: "child-1" },
+          { source: "child_agent", thread_id: "child-1" },
           "A child agent",
           payload("agent-result"),
         ),
@@ -116,7 +112,7 @@ describe("prompt tag fencing", () => {
       ],
       [
         "thread-context",
-        buildConversationContext(
+        buildThreadContext(
           memoryWith(payload("thread-context"), payload("thread-context")),
           { assistantName: testApp().config.bot.name },
         ).text!,
@@ -135,7 +131,9 @@ describe("prompt tag fencing", () => {
       ],
       [
         "space-details",
-        buildTurnContextPrompt({ space: { name: payload("space-details") } })!,
+        buildTurnContextPrompt({
+          space: { id: "space-1", name: payload("space-details") },
+        })!,
       ],
     ];
 
@@ -147,7 +145,7 @@ describe("prompt tag fencing", () => {
   it("reads only the person's text back from a Turn", () => {
     const agentResult = renderDataTag(
       "agent-result",
-      { source: "child_agent", conversation_id: "child-1" },
+      { source: "child_agent", thread_id: "child-1" },
       "A child agent",
       payload("agent-result"),
     );
@@ -157,7 +155,6 @@ describe("prompt tag fencing", () => {
           { kind: "runtime", text: agentResult },
           { kind: "person", text: "Ship it." },
         ]),
-        // Plain thread text gets the evidence-only wrapper.
         context: payload("thread-context"),
       },
     });
@@ -171,7 +168,6 @@ describe("prompt tag fencing", () => {
     expectFenced(context!, "thread-context");
     expectFenced(result!, "agent-result");
     expect(isRuntimeInputText(result!)).toBe(true);
-    // Saved Turns from before the rename have the old answer tag.
     expect(
       isRuntimeInputText(
         '<review-item-answer id="item-1">\nYes\n</review-item-answer>',

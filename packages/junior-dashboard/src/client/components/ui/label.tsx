@@ -1,7 +1,6 @@
 import type { ComponentProps } from "react";
 import { cn } from "@dashboard/lib/utils";
 
-/** Name a form control. */
 function Label({ className, ...props }: ComponentProps<"label">) {
   return (
     <label

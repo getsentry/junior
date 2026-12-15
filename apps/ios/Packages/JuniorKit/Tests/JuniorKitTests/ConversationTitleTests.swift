@@ -14,7 +14,7 @@ import Testing
   }
 
   @Test func appliesASavedTitleOnlyToItsConversation() throws {
-    let state = try fixture("getConversation", as: ConversationState.self)
+    let state = try fixture("getThread", as: ConversationState.self)
     let id = state.conversation.conversationId
     let renamed = state.applying(SavedTitle(conversationId: id, title: "Checkout fix"))
     #expect(renamed.conversation.title == "Checkout fix")

@@ -12,12 +12,9 @@ import {
   requireValidEventTrigger,
   type EventCatalog,
 } from "@/chat/events/catalog";
-import { canReadConversation } from "@/conversations/access";
-import { watcherStartedConversation } from "@/conversations/kind-behavior";
-import {
-  AGENT_RESOURCE_TYPE,
-  starterWatchId,
-} from "@/conversations/watch-events";
+import { canReadThread } from "@/threads/access";
+import { watcherStartedThread } from "@/threads/kind-behavior";
+import { AGENT_RESOURCE_TYPE, starterWatchId } from "@/threads/watch-events";
 import { AGENT_UPDATE_EVENT_TYPE } from "@/chat/child-agents/result-event-type";
 import { createWatch } from "@/chat/events/store";
 import {
@@ -89,8 +86,6 @@ const stopWatchingActionSchema = z
   })
   .strict();
 
-// The Watch that a child agent's parent edge makes has no expiry and no
-// stop: it lasts as long as the child.
 const resultDataSchema = z
   .object({
     id: z.string().min(1),
@@ -100,6 +95,7 @@ const resultDataSchema = z
     match: z.record(z.string(), z.unknown()).optional(),
     expires_at: z.string().datetime().optional(),
     stop_watching: stopWatchingActionSchema.optional(),
+    note: z.string().min(1).optional(),
   })
   .strict();
 
@@ -126,43 +122,57 @@ function ttlMs(input: Input): number {
   return input.ttl_ms;
 }
 
-/**
- * A Watch on a Conversation reads its status, so the watcher must be able to
- * read it. "Not found" and "no access" get the same error. A child agent
- * that the watcher started already has its starter's Watch, so this returns
- * that Watch, and the caller adds no second one.
- */
+function dropCoveredEvents(
+  catalog: EventCatalog,
+  namespace: string,
+  events: string[],
+): { events: string[]; covered: Array<{ event: string; by: string }> } {
+  const declarations = catalog[namespace]?.events ?? {};
+  const requested = new Set(events);
+  const isCovered = (event: string) =>
+    declarations[event]?.coveredBy?.some((cover) => requested.has(cover));
+  const covered: Array<{ event: string; by: string }> = [];
+  const kept: string[] = [];
+  for (const event of events) {
+    const by = declarations[event]?.coveredBy?.find(
+      (cover) => requested.has(cover) && !isCovered(cover),
+    );
+    if (by) covered.push({ event, by });
+    else kept.push(event);
+  }
+  return { events: kept, covered };
+}
+
+function coveredEventsNote(covered: Array<{ event: string; by: string }>) {
+  const pairs = covered.map(({ event, by }) => `${event} (${by} covers it)`);
+  return `Not watched: ${pairs.join(", ")}.`;
+}
+
 async function findStarterWatch(
   app: Pick<AppContext, "sql" | "stores">,
-  watcherConversationId: string,
-  conversationId: string,
+  watcherThreadId: string,
+  threadId: string,
 ): Promise<ResultData | undefined> {
-  if (
-    !(await canReadConversation(
-      app.sql.db(),
-      watcherConversationId,
-      conversationId,
-    ))
-  ) {
+  if (!(await canReadThread(app.sql.db(), watcherThreadId, threadId))) {
     throw new ToolInputError(
-      `Conversation is not accessible: ${conversationId}. Check identifier, or search Conversations to find one that you can read.`,
+      `Thread is not accessible: ${threadId}. Check identifier, or search Threads to find one that you can read.`,
     );
   }
-  const target = await app.stores.conversations.get({ conversationId });
-  return target && watcherStartedConversation(target, watcherConversationId)
+  const target = await app.stores.conversations.get({
+    conversationId: threadId,
+  });
+  return target && watcherStartedThread(target, watcherThreadId)
     ? {
-        id: starterWatchId(conversationId),
+        id: starterWatchId(threadId),
         subscription_status: "active",
-        identifier: conversationId,
+        identifier: threadId,
         events: [AGENT_UPDATE_EVENT_TYPE],
       }
     : undefined;
 }
 
-/** Static definition of `watchEvents` for the deployment event catalog. */
 export function watchEventsToolDefinition(catalog: EventCatalog) {
   return zodToolDefinition({
-    // The intent is stored for this Conversation's later Turns only.
     guardian: (input: { label: string }) => ({
       target: { ref: `Watch on ${input.label}`, audience: "internal" },
     }),
@@ -179,7 +189,6 @@ export function watchEventsToolDefinition(catalog: EventCatalog) {
   });
 }
 
-/** Create the tool that temporarily watches events in one conversation. */
 export function createWatchEventsTool(
   context: ToolRuntimeContext,
   catalog: EventCatalog,
@@ -193,7 +202,11 @@ export function createWatchEventsTool(
         input.resource_type,
       );
       if (unavailable) throw new ToolInputError(unavailable);
-      const events = cleanStrings(input.events);
+      const { events, covered } = dropCoveredEvents(
+        catalog,
+        input.namespace,
+        cleanStrings(input.events),
+      );
       const intent = input.intent.trim();
       if (!intent) {
         throw new ToolInputError(
@@ -254,6 +267,9 @@ export function createWatchEventsTool(
             arguments: { id: subscription.id },
           },
         },
+        ...(covered.length > 0
+          ? { note: coveredEventsNote(covered) }
+          : undefined),
       };
       return details;
     },

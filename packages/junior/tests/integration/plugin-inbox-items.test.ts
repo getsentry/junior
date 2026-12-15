@@ -8,18 +8,18 @@ import {
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { defineJuniorPlugins } from "@/app";
 import { resolveViewerUserFromSql } from "@/chat/plugins/viewer";
-import { createPluginConversationChanges } from "@/chat/plugins/conversation-changes";
+import { createPluginThreadChanges } from "@/chat/plugins/thread-changes";
 import { closeInboxItemsAnsweredByReply } from "@/inbox/actions";
 import { getOpenInboxItemBySubject, getInboxItem } from "@/inbox/store";
 import {
   countInboxItemsNeedingUserBySubject,
-  listWaitingConversations,
+  listWaitingThreads,
 } from "@/inbox/waiting";
 import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools";
-import { createConversationWorkQueueTestAdapter } from "../fixtures/conversation-work";
+import { createThreadWorkQueueTestAdapter } from "../fixtures/thread-work";
 import { measureSql } from "../fixtures/sql-budget";
 import {
-  juniorConversationParticipants,
+  juniorThreadParticipants,
   juniorIdentities,
   juniorInboxSnoozes,
 } from "@/db/schema";
@@ -30,21 +30,20 @@ import {
 import { createTestApp } from "../fixtures/test-app";
 
 const services = (app: AppContext) =>
-  createSlackInboxItemToolServices(app, createConversationWorkQueueTestAdapter);
+  createSlackInboxItemToolServices(app, createThreadWorkQueueTestAdapter);
 
-/** Item ids that plugin changes showed, in order. */
 let shown: string[] = [];
 const show = async (itemId: string) => {
   shown.push(itemId);
 };
 
-async function conversation(
+async function thread(
   app: AppContext,
-  conversationId: string,
+  threadId: string,
   visibility: "public" | "private",
 ): Promise<void> {
   await app.stores.conversations.recordActivity({
-    conversationId,
+    conversationId: threadId,
     destination: { platform: "slack", teamId: "T123", channelId: "C1" },
     nowMs: Date.parse("2026-10-01T12:00:00.000Z"),
     source: "slack",
@@ -52,7 +51,6 @@ async function conversation(
   });
 }
 
-/** Add a User with one Slack Identity, and return the Identity id. */
 async function person(
   app: AppContext,
   email: string,
@@ -76,18 +74,17 @@ async function person(
   return { identityId, user };
 }
 
-/** Add a User as a person in a root Conversation. */
 async function participant(
   app: AppContext,
-  rootConversationId: string,
+  rootThreadId: string,
   user: User,
 ): Promise<void> {
   await app.sql
     .db()
-    .insert(juniorConversationParticipants)
+    .insert(juniorThreadParticipants)
     .values({
       lastMessageAt: new Date(1),
-      rootConversationId,
+      rootConversationId: rootThreadId,
       userId: user.id,
     });
 }
@@ -100,7 +97,6 @@ const NOTICE = {
   },
 };
 
-/** A plugin that registers the `ready` subject kind. */
 function readyPlugin(name: string): PluginRegistration {
   return defineJuniorPlugin({
     inboxSubjects: [
@@ -130,7 +126,7 @@ describe("plugin inbox items", () => {
   });
 
   it("waits on the assignee only when the plugin asks", async () => {
-    await conversation(appContext, "slack:C1:1.000001", "public");
+    await thread(appContext, "slack:C1:1.000001", "public");
     const ana = await person(appContext, "ana@example.com");
     await participant(appContext, "slack:C1:1.000001", ana.user);
     const items = ownedPluginInboxItems(appContext, {
@@ -139,15 +135,14 @@ describe("plugin inbox items", () => {
       show,
     });
 
-    // A notice is for information: it does not wait on Ana.
     await items.upsert({
       ...NOTICE,
       askedIdentityIds: [ana.identityId],
       assigneeIdentityIds: [ana.identityId],
     });
-    expect(
-      await listWaitingConversations(appContext.sql.db(), ana.user.id),
-    ).toEqual([]);
+    expect(await listWaitingThreads(appContext.sql.db(), ana.user.id)).toEqual(
+      [],
+    );
 
     await items.upsert({
       ...NOTICE,
@@ -161,12 +156,9 @@ describe("plugin inbox items", () => {
         kind: "github:ready",
       }),
     ).toMatchObject({ kind: "action", status: "open" });
-    // The dashboard shows the plugin's mark next to the title.
-    expect(
-      await listWaitingConversations(appContext.sql.db(), ana.user.id),
-    ).toEqual([
+    expect(await listWaitingThreads(appContext.sql.db(), ana.user.id)).toEqual([
       {
-        conversationId: "slack:C1:1.000001",
+        threadId: "slack:C1:1.000001",
         items: [{ plugin: "github", title: "Ready to merge" }],
         waitingSince: expect.any(String),
       },
@@ -178,8 +170,6 @@ describe("plugin inbox items", () => {
       ),
     ).toEqual([expect.objectContaining({ decisions: 0, total: 1 })]);
 
-    // A reply cannot close it: the plugin closes it when the provider state
-    // changes. No item can match, so the reply check stops early.
     let checkedReply = false;
     await closeInboxItemsAnsweredByReply(appContext, {
       canAnswer: async () => {
@@ -195,7 +185,7 @@ describe("plugin inbox items", () => {
   });
 
   it("keeps one open notice per plugin key and closes it", async () => {
-    await conversation(appContext, "slack:C1:1.000001", "public");
+    await thread(appContext, "slack:C1:1.000001", "public");
     const ana = await person(appContext, "ana@example.com");
     await participant(appContext, "slack:C1:1.000001", ana.user);
     const items = ownedPluginInboxItems(appContext, {
@@ -224,7 +214,6 @@ describe("plugin inbox items", () => {
       visibility: "public",
     });
 
-    // A repeat updates the open item.
     await items.upsert({
       ...NOTICE,
       askedIdentityIds: [ana.identityId],
@@ -238,9 +227,7 @@ describe("plugin inbox items", () => {
       }),
     ).toMatchObject({ id: added!.id, body: "Still ready to merge." });
 
-    // An agent in another public Conversation of the tenant cannot change
-    // the plugin notice. Its own dedupe keys are in another namespace.
-    await conversation(appContext, "slack:C1:1.000002", "public");
+    await thread(appContext, "slack:C1:1.000002", "public");
     const agent = {
       app: appContext,
       conversationId: "slack:C1:1.000002",
@@ -268,7 +255,6 @@ describe("plugin inbox items", () => {
       closeReason: "The pull request merged.",
       status: "done",
     });
-    // A close with no open item does nothing.
     await expect(
       items.close({
         subject: NOTICE.subject,
@@ -279,11 +265,8 @@ describe("plugin inbox items", () => {
     expect(await getInboxItem(appContext.sql.db(), added!.id)).toMatchObject({
       closeReason: "The pull request merged.",
     });
-    // The add, the update, and the close each show the item. The second
-    // close changes nothing, so it shows nothing.
     expect(shown).toEqual([added!.id, added!.id, added!.id]);
 
-    // The key is scoped to the plugin, so another plugin has its own item.
     await ownedPluginInboxItems(appContext, {
       conversationId: "slack:C1:1.000001",
       plugin: "linear",
@@ -298,10 +281,9 @@ describe("plugin inbox items", () => {
   });
 
   it("keeps one item for the asks of several people, and closes it when nobody is left", async () => {
-    await conversation(appContext, "slack:C1:1.000001", "public");
+    await thread(appContext, "slack:C1:1.000001", "public");
     const ana = await person(appContext, "ana@example.com");
     const bo = await person(appContext, "bo@example.com");
-    // Cy is not in the Conversation, so Junior cannot assign him.
     const cy = await person(appContext, "cy@example.com");
     await participant(appContext, "slack:C1:1.000001", ana.user);
     await participant(appContext, "slack:C1:1.000001", bo.user);
@@ -319,7 +301,6 @@ describe("plugin inbox items", () => {
     const assignees = async () =>
       (await open())?.assignees.map((assignee) => assignee.userId) ?? [];
 
-    // Only the person whom an event asks joins the item.
     await items.upsert({
       ...NOTICE,
       askedIdentityIds: [ana.identityId],
@@ -343,7 +324,6 @@ describe("plugin inbox items", () => {
       userId: bo.user.id,
     });
 
-    // Bo's ask ends, so he leaves the item, and his snooze ends. Ana keeps it.
     await items.upsert({
       ...NOTICE,
       askedIdentityIds: [],
@@ -357,7 +337,6 @@ describe("plugin inbox items", () => {
         .from(juniorInboxSnoozes),
     ).toEqual([{ state: "cancelled" }]);
 
-    // Bo has an ask again, but no event gave it, so he does not come back.
     await items.upsert({
       ...NOTICE,
       askedIdentityIds: [],
@@ -365,8 +344,6 @@ describe("plugin inbox items", () => {
     });
     expect(await assignees()).toEqual([ana.user.id]);
 
-    // Ana's ask ends too. The only ask now is Cy's, and Junior cannot
-    // assign him, so nobody is left and the item closes.
     await items.upsert({
       ...NOTICE,
       askedIdentityIds: [cy.identityId],
@@ -378,7 +355,6 @@ describe("plugin inbox items", () => {
       status: "done",
     });
 
-    // Events that add the item at once all keep their asks.
     const dee = await person(appContext, "dee@example.com");
     await participant(appContext, "slack:C1:1.000001", dee.user);
     const all = [ana.identityId, bo.identityId, dee.identityId];
@@ -397,10 +373,10 @@ describe("plugin inbox items", () => {
   });
 
   it("saves the item closes of a batch together or not at all", async () => {
-    const conversationId = "slack:C1:1.000001";
-    await conversation(appContext, conversationId, "public");
+    const threadId = "slack:C1:1.000001";
+    await thread(appContext, threadId, "public");
     const items = ownedPluginInboxItems(appContext, {
-      conversationId,
+      conversationId: threadId,
       plugin: "github",
       show,
     });
@@ -413,7 +389,7 @@ describe("plugin inbox items", () => {
       id: NOTICE.subject.id,
       kind: "github:ready",
     });
-    const changes = createPluginConversationChanges(appContext, {
+    const changes = createPluginThreadChanges(appContext, {
       plugin: "github",
       show,
     });
@@ -422,31 +398,26 @@ describe("plugin inbox items", () => {
       reason: "The pull request merged.",
       status: "done",
     } as const;
-    const merged = { inboxItems: [{ close, conversationId }] };
+    const merged = { inboxItems: [{ close, threadId }] };
 
-    // The close of the item from a Conversation that does not own it
-    // fails the batch, so the item stays open.
     await expect(
       changes.apply({
         inboxItems: [
-          { close, conversationId: "slack:C1:9.000009" },
+          { close, threadId: "slack:C1:9.000009" },
           ...merged.inboxItems,
         ],
       }),
-    ).rejects.toThrow("belongs to another Conversation than slack:C1:9.000009");
+    ).rejects.toThrow("belongs to another Thread than slack:C1:9.000009");
     expect(await getInboxItem(appContext.sql.db(), item!.id)).toMatchObject({
       status: "open",
     });
 
-    // A batch over the limit saves nothing.
     await expect(
       changes.apply({
         inboxItems: Array.from({ length: 101 }, () => merged.inboxItems[0]!),
       }),
     ).rejects.toThrow("more than the limit of 100");
 
-    // One read finds the open items of every entry, so more entries whose
-    // subject has no open item send no more statements.
     const unopened = (number: number) => ({
       close: {
         ...close,
@@ -455,7 +426,7 @@ describe("plugin inbox items", () => {
           id: `https://github.com/getsentry/junior/pull/${number}`,
         },
       },
-      conversationId,
+      threadId,
     });
     const one = await measureSql(() =>
       changes.apply({ inboxItems: [unopened(947)] }),
@@ -470,14 +441,13 @@ describe("plugin inbox items", () => {
       closeReason: "The pull request merged.",
       status: "done",
     });
-    // The add and the close show the item. The failed batch shows nothing.
     expect(shown).toEqual([item!.id, item!.id]);
   });
 
   it.each(["public", "private"] as const)(
-    "assigns a %s notice only to people in its Conversation",
+    "assigns a %s notice only to people in its Thread",
     async (visibility) => {
-      await conversation(appContext, "slack:D1:1.000001", visibility);
+      await thread(appContext, "slack:D1:1.000001", visibility);
       const ana = await person(appContext, "ana@example.com");
       const ben = await person(appContext, "ben@example.com");
       await participant(appContext, "slack:D1:1.000001", ana.user);
@@ -487,7 +457,6 @@ describe("plugin inbox items", () => {
         show,
       });
 
-      // Ben is not in the Conversation, so the notice leaves him out.
       await items.upsert({
         ...NOTICE,
         askedIdentityIds: [ben.identityId, ana.identityId],

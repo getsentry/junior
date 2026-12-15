@@ -1,9 +1,8 @@
 import type { AppContext } from "@/app/context-types";
-import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
+import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import { ingestEvent } from "@/chat/events/ingest";
 import { takeDueTimerWatches } from "@/chat/events/store";
 
-/** Publish a bounded batch of due timers; the mailbox owns agent execution. */
 export async function runTimerWatchHeartbeat(
   app: Pick<
     AppContext,
@@ -18,7 +17,7 @@ export async function runTimerWatchHeartbeat(
   >,
   args: {
     nowMs: number;
-    queue: ConversationWorkQueue;
+    queue: ThreadWorkQueue;
   },
 ): Promise<void> {
   const errors: unknown[] = [];
@@ -39,7 +38,6 @@ export async function runTimerWatchHeartbeat(
         args,
       );
     } catch (error) {
-      // Leave the claim for lease expiry. Other due timers can still deliver.
       errors.push(error);
     }
   }

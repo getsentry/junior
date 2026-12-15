@@ -6,11 +6,11 @@ import {
   ContextMenu,
   ContextMenuTrigger,
 } from "../components/ui/context-menu";
-import { useConversationDensity } from "../conversations/conversationDensity";
-import { useInboxRowActions } from "../conversations/useInboxRowActions";
+import { useThreadDensity } from "../threads/threadDensity";
+import { useInboxRowActions } from "../threads/useInboxRowActions";
 import { cn } from "../styles";
 import { fadeOverflowClass, fadeWhenOverflowing } from "../textFade";
-import type { Conversation } from "../types";
+import type { Thread } from "../types";
 import { INBOX_STACK_CLASS } from "./inboxRowStyles";
 import { onLinkOpen, openOnClick, useOpenPath } from "./rowClick";
 import { itemNeedsViewer, type InboxBundle } from "./inboxItemFormat";
@@ -25,46 +25,27 @@ function itemCount(count: number): string {
   return `${count} ${count === 1 ? "item" : "items"}`;
 }
 
-/** How many rows a stack shows before the rest fold. */
 export const STACK_FOLD = 4;
 
-/**
- * The asks of one root Conversation in an Inbox section: a light border
- * around their rows, one row each, under the root's title. Past
- * `STACK_FOLD` rows, the rest fold under "+N more in this Conversation".
- * Folded rows stay in the list, hidden, so Next walks into them, and the
- * stack unfolds when one of them opens. A click on the header's empty space
- * opens the root, as its title does, and a right-click anywhere on the
- * stack opens the root's Conversation menu.
- */
 export function InboxStack(props: {
-  /** Its rows, one per key. */
   children: ReactNode;
-  /** The root, once loaded. It gives the stack its Conversation menu. */
-  conversation?: Conversation;
+  conversation?: Thread;
   expandedKey: string;
   keys: readonly string[];
-  /** How many asks Dismiss closes. */
   dismissCount?: number;
-  /** Dismiss: every open ask of the stack that the viewer can act on. */
   onDismiss?(): void;
-  /** Snooze on an Event of the subject that the stack's items share. */
   eventSnooze?: EventSnooze | undefined;
-  /** Snooze: every row of the stack. A snoozed stack has none. */
   onSnooze?(untilMs: number): void;
   onSnoozeMenu(open: boolean): void;
-  /** Runs when its header opens what it names. */
   onOpen?(): void;
   snoozeMenuOpen: boolean;
-  /** Where its header opens: its root Conversation, or its owner. */
   path: string;
-  /** The stack's key in its section, as `todo:` and its Conversation. */
   stackKey: string;
   title: string;
 }) {
   const openIndex = props.keys.indexOf(props.expandedKey);
   const [unfolded, setUnfolded] = useState(false);
-  const [density] = useConversationDensity();
+  const [density] = useThreadDensity();
   const more = props.keys.length - STACK_FOLD;
   const folded = more > 0 && !unfolded && openIndex < STACK_FOLD;
   const openPath = useOpenPath(props.path);
@@ -79,7 +60,6 @@ export function InboxStack(props: {
   };
   const body = (
     <>
-      {/* The title link is the header's keyboard target. */}
       <div
         className="flex min-h-7 min-w-0 cursor-pointer items-center gap-2 pr-1 pl-2.5"
         data-inbox-stack-head=""
@@ -88,7 +68,6 @@ export function InboxStack(props: {
         <Link
           className={cn(
             "mr-auto flex min-w-0 rounded-sm text-sm font-medium text-dashboard-text-muted no-underline hover:text-dashboard-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-dashboard-focus",
-            // A long press opens the stack menu, not the iOS link callout.
             "[-webkit-touch-callout:none]",
           )}
           {...onLinkOpen(props.onOpen)}
@@ -99,9 +78,6 @@ export function InboxStack(props: {
             {props.title}
           </span>
         </Link>
-        {/* The stack's own buttons: Dismiss, then Snooze, in the order of
-            a row's actions. The count shows once, right-most, so a scan
-            reads it. The names say what each button covers. */}
         {props.onDismiss ? (
           <RowDismissButton
             look="quiet"
@@ -126,10 +102,8 @@ export function InboxStack(props: {
       </div>
       <ul
         className={cn(
-          // An open row stays inside the border.
           "m-0 grid p-0 [&>li]:mx-0 [&>li[data-expanded]]:my-2",
           density === "comfortable" ? "gap-2" : "gap-1.5",
-          // `STACK_FOLD` rows show; the rest hide.
           folded && "[&>li:nth-child(n+5)]:hidden",
         )}
         data-dock-list=""
@@ -142,7 +116,7 @@ export function InboxStack(props: {
           onClick={() => setUnfolded(true)}
           type="button"
         >
-          +{more} more in this Conversation
+          +{more} more in this Thread
         </button>
       ) : null}
     </>
@@ -156,10 +130,9 @@ export function InboxStack(props: {
   );
 }
 
-/** The stack, with its root's Conversation menu on a right-click. */
 function StackMenu(props: {
   children: ReactNode;
-  conversation: Conversation;
+  conversation: Thread;
   stack: { className: string };
 }) {
   const actions = useInboxRowActions(props.conversation, { selected: false });
@@ -168,7 +141,6 @@ function StackMenu(props: {
       <ContextMenuTrigger
         {...props.stack}
         {...browserMenuOnLinks}
-        // The cards keep their text selectable.
         className={cn(props.stack.className, "select-text")}
         render={<li />}
       >
@@ -180,11 +152,6 @@ function StackMenu(props: {
   );
 }
 
-/**
- * The rows of a stack: each item with its row key, and the rows that leave
- * with it. In To do, the stack leaves with its last ask for the viewer, and
- * its FYIs go to their own section, so none of its rows opens next.
- */
 export function stackRows(
   bundle: InboxBundle,
   keyOf: (id: string) => string,
@@ -202,7 +169,6 @@ export function stackRows(
   }));
 }
 
-/** The row key of an item or a Conversation in each section with stacks. */
 export const STACK_ROW_KEYS = {
   fyi: (id: string) => `fyi:${id}`,
   grabs: (id: string) => `grabs:${id}`,

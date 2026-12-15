@@ -1,6 +1,6 @@
 import { createUserTokenStore } from "@/chat/capabilities/factory";
 import { disconnectConnection, isConnectableProvider } from "../accounts";
-import { logInfo } from "@/chat/logging";
+import { logAudit } from "@/chat/logging";
 import { throwApiError } from "@/api/http";
 import { defineOperation } from "@/api/operation";
 import {
@@ -8,7 +8,6 @@ import {
   disconnectConnectionResponseSchema,
 } from "../schema/connection";
 
-/** Disconnect one of the viewer's plugin accounts. */
 export const disconnectConnectionOperation = defineOperation({
   name: "disconnectConnection",
   description: "Disconnect one of your plugin accounts.",
@@ -29,7 +28,10 @@ export const disconnectConnectionOperation = defineOperation({
       provider,
       createUserTokenStore(app),
     );
-    logInfo("dashboard.credential.unlinked", {
+    logAudit("dashboard.credential.unlinked", {
+      "user.id": viewer.id,
+      "app.actor.type": "user",
+      "app.actor.id": viewer.id,
       "app.credential.provider": provider,
     });
     return { disconnected: true as const };

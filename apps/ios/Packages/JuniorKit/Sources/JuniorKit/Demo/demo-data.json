@@ -1,9 +1,9 @@
 {
   "now": "2026-08-07T12:00:00.000Z",
-  "conversations": [
+  "threads": [
     {
-      "conversation": {
-        "conversationId": "slack:CQA123:1770003600.000200",
+      "thread": {
+        "threadId": "slack:CQA123:1770003600.000200",
         "title": "Investigate checkout latency",
         "summary": "Checkout p95 rose after payments-v42. The spike links to the slow serializer path, and deployment spans are being compared before a rollback decision.",
         "status": "working",
@@ -111,8 +111,8 @@
       "listed": true
     },
     {
-      "conversation": {
-        "conversationId": "slack:DQA123:1770007200.000300",
+      "thread": {
+        "threadId": "slack:DQA123:1770007200.000300",
         "title": "Direct Message",
         "status": "done",
         "turnActive": false,
@@ -127,8 +127,8 @@
       "listed": true
     },
     {
-      "conversation": {
-        "conversationId": "internal:question-qa",
+      "thread": {
+        "threadId": "internal:question-qa",
         "title": "Roll out payments-v42",
         "status": "done",
         "turnActive": false,
@@ -179,8 +179,8 @@
       "listed": true
     },
     {
-      "conversation": {
-        "conversationId": "slack:CQA777:1770014400.000500",
+      "thread": {
+        "threadId": "slack:CQA777:1770014400.000500",
         "title": "Deployment investigation failed",
         "status": "needs_input",
         "turnActive": false,
@@ -204,8 +204,8 @@
       "listed": true
     },
     {
-      "conversation": {
-        "conversationId": "internal:questions-qa",
+      "thread": {
+        "threadId": "internal:questions-qa",
         "title": "Plan the billing migration",
         "status": "done",
         "turnActive": false,
@@ -235,8 +235,8 @@
       "listed": true
     },
     {
-      "conversation": {
-        "conversationId": "slack:CQA123:1770000000.000100",
+      "thread": {
+        "threadId": "slack:CQA123:1770000000.000100",
         "title": "Checkout latency triage",
         "summary": "The checkout regression was traced to payments-v42. PAYMENTS-42 contained 418 events. The team chose to roll it back and merged the change that restored normal latency.",
         "status": "done",
@@ -273,8 +273,8 @@
       "listed": true
     },
     {
-      "conversation": {
-        "conversationId": "slack:CQA456:1770021600.000600",
+      "thread": {
+        "threadId": "slack:CQA456:1770021600.000600",
         "title": "Package release and self-update",
         "status": "done",
         "turnActive": false,
@@ -337,8 +337,8 @@
       "listed": true
     },
     {
-      "conversation": {
-        "conversationId": "agent-dispatch:event-1",
+      "thread": {
+        "threadId": "agent-dispatch:event-1",
         "title": "Closed issue summary",
         "status": "done",
         "turnActive": false,
@@ -369,8 +369,8 @@
       "listed": true
     },
     {
-      "conversation": {
-        "conversationId": "internal:dashboard-qa",
+      "thread": {
+        "threadId": "internal:dashboard-qa",
         "title": "Dashboard QA edge cases",
         "status": "done",
         "turnActive": false,
@@ -505,8 +505,8 @@
       "listed": true
     },
     {
-      "conversation": {
-        "conversationId": "slack:CQA999:1770010800.000400",
+      "thread": {
+        "threadId": "slack:CQA999:1770010800.000400",
         "title": "Sandbox validation",
         "status": "needs_input",
         "turnActive": false,
@@ -529,8 +529,8 @@
       "listed": true
     },
     {
-      "conversation": {
-        "conversationId": "scheduler:daily-ops-digest",
+      "thread": {
+        "threadId": "scheduler:daily-ops-digest",
         "title": "Daily operations digest",
         "status": "done",
         "turnActive": false,
@@ -553,8 +553,8 @@
       "listed": true
     },
     {
-      "conversation": {
-        "conversationId": "slack:CQA456:1770028800.000900",
+      "thread": {
+        "threadId": "slack:CQA456:1770028800.000900",
         "title": "Triage Sentaur GoCD deployment failures",
         "summary": "Sentaur deploys failed three times overnight in the canary stage. Two failures came from a lost GoCD agent during the canary, and one came from a soak health check that read a stale metric. The retry change and the soak gate are open for review. The stage template is merged. The old deploy webhook was dropped. Linear has the follow-ups for the agent pool, the alert routing and the runbook, and the Threads are checking the last ten pipeline runs and the agent logs.",
         "status": "done",
@@ -586,8 +586,8 @@
       "listed": true
     },
     {
-      "conversation": {
-        "conversationId": "slack:CQA456:1770025200.000700",
+      "thread": {
+        "threadId": "slack:CQA456:1770025200.000700",
         "title": "Quarterly reliability review",
         "status": "done",
         "turnActive": false,
@@ -939,8 +939,8 @@
       "listed": true
     },
     {
-      "conversation": {
-        "conversationId": "internal:watch-event-qa",
+      "thread": {
+        "threadId": "internal:watch-event-qa",
         "title": "Generate the iOS CI module matrix",
         "status": "done",
         "turnActive": false,
@@ -979,8 +979,8 @@
       "listed": true
     },
     {
-      "conversation": {
-        "conversationId": "slack:CQA456:1770028800.000800",
+      "thread": {
+        "threadId": "slack:CQA456:1770028800.000800",
         "title": "Inbox comfortable rows pass",
         "status": "done",
         "turnActive": false,
@@ -1082,8 +1082,8 @@
       "listed": true
     },
     {
-      "conversation": {
-        "conversationId": "internal:object-cards-qa",
+      "thread": {
+        "threadId": "internal:object-cards-qa",
         "title": "iOS linked work cards",
         "status": "done",
         "turnActive": false,
@@ -1394,8 +1394,8 @@
       "listed": true
     },
     {
-      "conversation": {
-        "conversationId": "internal:archived-restore-qa",
+      "thread": {
+        "threadId": "internal:archived-restore-qa",
         "title": "Archived restore target",
         "status": "done",
         "turnActive": false,
@@ -1419,8 +1419,8 @@
       "listed": true
     },
     {
-      "conversation": {
-        "conversationId": "slack:CQA456:1770028800.000901",
+      "thread": {
+        "threadId": "slack:CQA456:1770028800.000901",
         "title": "Check the last ten Sentaur pipeline runs",
         "status": "done",
         "turnActive": false,
@@ -1465,8 +1465,8 @@
       "listed": false
     },
     {
-      "conversation": {
-        "conversationId": "slack:CQA456:1770028800.000902",
+      "thread": {
+        "threadId": "slack:CQA456:1770028800.000902",
         "title": "Read the canary agent logs",
         "status": "done",
         "turnActive": false,
@@ -1521,7 +1521,7 @@
       "assignees": ["Dashboard User"],
       "canAct": true,
       "needsViewer": true,
-      "conversationIds": [],
+      "threadIds": [],
       "createdAt": "2026-08-07T11:54:00.000Z",
       "updatedAt": "2026-08-07T11:54:00.000Z",
       "url": "https://demo.junior.invalid/inbox?item=qa-todo-preview-deploy"
@@ -1535,7 +1535,7 @@
       "assignees": ["Dashboard User"],
       "canAct": true,
       "needsViewer": true,
-      "conversationIds": ["slack:CQA456:1770021600.000600"],
+      "threadIds": ["slack:CQA456:1770021600.000600"],
       "subject": {
         "id": "https://github.com/getsentry/junior/pull/2201",
         "title": "Update the package to 0.288.0",
@@ -1554,7 +1554,7 @@
       "assignees": [],
       "canAct": true,
       "needsViewer": false,
-      "conversationIds": ["slack:CQA123:1770000000.000100"],
+      "threadIds": ["slack:CQA123:1770000000.000100"],
       "createdAt": "2026-08-07T11:44:00.000Z",
       "updatedAt": "2026-08-07T11:44:00.000Z",
       "url": "https://demo.junior.invalid/inbox?item=qa-hold-v42"
@@ -1568,7 +1568,7 @@
       "assignees": [],
       "canAct": true,
       "needsViewer": false,
-      "conversationIds": ["slack:CQA123:1770003600.000200"],
+      "threadIds": ["slack:CQA123:1770003600.000200"],
       "createdAt": "2026-08-07T11:42:00.000Z",
       "updatedAt": "2026-08-07T11:42:00.000Z",
       "url": "https://demo.junior.invalid/inbox?item=qa-p95-rose"
@@ -1582,7 +1582,7 @@
       "assignees": [],
       "canAct": true,
       "needsViewer": false,
-      "conversationIds": ["slack:CQA456:1770021600.000600"],
+      "threadIds": ["slack:CQA456:1770021600.000600"],
       "createdAt": "2026-08-07T11:40:00.000Z",
       "updatedAt": "2026-08-07T11:40:00.000Z",
       "url": "https://demo.junior.invalid/inbox?item=qa-release-notes"
@@ -1597,10 +1597,7 @@
       "assignees": ["Dashboard User"],
       "canAct": true,
       "needsViewer": true,
-      "conversationIds": [
-        "internal:question-qa",
-        "slack:CQA123:1770000000.000100"
-      ],
+      "threadIds": ["internal:question-qa", "slack:CQA123:1770000000.000100"],
       "createdAt": "2026-08-07T11:34:00.000Z",
       "updatedAt": "2026-08-07T11:34:00.000Z",
       "url": "https://demo.junior.invalid/inbox?item=qa-rollout"
@@ -1614,7 +1611,7 @@
       "assignees": [],
       "canAct": true,
       "needsViewer": false,
-      "conversationIds": ["slack:CQA777:1770014400.000500"],
+      "threadIds": ["slack:CQA777:1770014400.000500"],
       "createdAt": "2026-08-07T11:30:00.000Z",
       "updatedAt": "2026-08-07T11:30:00.000Z",
       "url": "https://demo.junior.invalid/inbox?item=qa-deploy-paused"
@@ -1629,7 +1626,7 @@
       "assignees": ["Dashboard User"],
       "canAct": true,
       "needsViewer": true,
-      "conversationIds": ["slack:CQA456:1770028800.000901"],
+      "threadIds": ["slack:CQA456:1770028800.000901"],
       "createdAt": "2026-08-07T11:30:00.000Z",
       "updatedAt": "2026-08-07T11:30:00.000Z",
       "url": "https://demo.junior.invalid/inbox?item=qa-sentaur-rerun"
@@ -1644,7 +1641,7 @@
       "assignees": ["Dashboard User"],
       "canAct": true,
       "needsViewer": true,
-      "conversationIds": ["slack:CQA456:1770028800.000902"],
+      "threadIds": ["slack:CQA456:1770028800.000902"],
       "createdAt": "2026-08-07T11:29:00.000Z",
       "updatedAt": "2026-08-07T11:29:00.000Z",
       "url": "https://demo.junior.invalid/inbox?item=qa-sentaur-agent-9"
@@ -1659,7 +1656,7 @@
       "assignees": ["Dashboard User"],
       "canAct": true,
       "needsViewer": true,
-      "conversationIds": ["slack:CQA456:1770028800.000901"],
+      "threadIds": ["slack:CQA456:1770028800.000901"],
       "createdAt": "2026-08-07T11:28:00.000Z",
       "updatedAt": "2026-08-07T11:28:00.000Z",
       "url": "https://demo.junior.invalid/inbox?item=qa-sentaur-pause"
@@ -1673,7 +1670,7 @@
       "assignees": ["Dashboard User"],
       "canAct": true,
       "needsViewer": false,
-      "conversationIds": ["slack:CQA456:1770028800.000902"],
+      "threadIds": ["slack:CQA456:1770028800.000902"],
       "createdAt": "2026-08-07T11:27:00.000Z",
       "updatedAt": "2026-08-07T11:27:00.000Z",
       "url": "https://demo.junior.invalid/inbox?item=qa-sentaur-lost-agents"
@@ -1687,7 +1684,7 @@
       "assignees": ["Dashboard User"],
       "canAct": true,
       "needsViewer": true,
-      "conversationIds": ["slack:CQA456:1770028800.000901"],
+      "threadIds": ["slack:CQA456:1770028800.000901"],
       "subject": {
         "id": "https://github.com/getsentry/sentaur/pull/418",
         "title": "ref(gocd)!: Retry a canary stage once on a lost agent",
@@ -1707,7 +1704,7 @@
       "assignees": ["Dashboard User"],
       "canAct": true,
       "needsViewer": true,
-      "conversationIds": ["slack:CQA456:1770028800.000900"],
+      "threadIds": ["slack:CQA456:1770028800.000900"],
       "createdAt": "2026-08-07T11:24:00.000Z",
       "updatedAt": "2026-08-07T11:24:00.000Z",
       "url": "https://demo.junior.invalid/inbox?item=qa-sentaur-restart"
@@ -1721,7 +1718,7 @@
       "assignees": ["Dashboard User", "Avery Chen"],
       "canAct": true,
       "needsViewer": true,
-      "conversationIds": ["internal:questions-qa"],
+      "threadIds": ["internal:questions-qa"],
       "createdAt": "2026-08-07T11:20:00.000Z",
       "updatedAt": "2026-08-07T11:20:00.000Z",
       "url": "https://demo.junior.invalid/inbox?item=qa-migration-negative"
@@ -1735,7 +1732,7 @@
       "assignees": ["Dashboard User"],
       "canAct": true,
       "needsViewer": true,
-      "conversationIds": ["slack:CQA456:1770021600.000600"],
+      "threadIds": ["slack:CQA456:1770021600.000600"],
       "subject": {
         "id": "https://github.com/getsentry/junior/pull/2188",
         "title": "fix(slack): Retry Slack uploads on rate limits",
@@ -1754,7 +1751,7 @@
       "assignees": ["Dashboard User"],
       "canAct": true,
       "needsViewer": true,
-      "conversationIds": ["internal:questions-qa"],
+      "threadIds": ["internal:questions-qa"],
       "createdAt": "2026-08-07T11:19:00.000Z",
       "updatedAt": "2026-08-07T11:19:00.000Z",
       "url": "https://demo.junior.invalid/inbox?item=qa-migration-tables"
@@ -1769,7 +1766,7 @@
       "assignees": ["Dashboard User"],
       "canAct": true,
       "needsViewer": true,
-      "conversationIds": ["internal:questions-qa"],
+      "threadIds": ["internal:questions-qa"],
       "createdAt": "2026-08-07T11:18:00.000Z",
       "updatedAt": "2026-08-07T11:18:00.000Z",
       "url": "https://demo.junior.invalid/inbox?item=qa-migration-window"
@@ -1783,7 +1780,7 @@
       "assignees": ["Dashboard User"],
       "canAct": true,
       "needsViewer": true,
-      "conversationIds": ["slack:CQA456:1770021600.000600"],
+      "threadIds": ["slack:CQA456:1770021600.000600"],
       "subject": {
         "id": "https://github.com/getsentry/payments/pull/91",
         "title": "Pin the release train to payments 4.2",
@@ -1802,7 +1799,7 @@
       "assignees": ["Dashboard User"],
       "canAct": true,
       "needsViewer": true,
-      "conversationIds": [],
+      "threadIds": [],
       "createdAt": "2026-08-07T09:00:00.000Z",
       "updatedAt": "2026-08-07T09:00:00.000Z",
       "url": "https://demo.junior.invalid/inbox?item=qa-alert-closed-issue-summary"
@@ -1816,7 +1813,7 @@
       "assignees": ["Dashboard User"],
       "canAct": true,
       "needsViewer": false,
-      "conversationIds": ["internal:dashboard-qa"],
+      "threadIds": ["internal:dashboard-qa"],
       "createdAt": "2026-08-07T07:00:58.000Z",
       "updatedAt": "2026-08-07T07:01:09.000Z",
       "url": "https://demo.junior.invalid/inbox?item=qa-reply-dashboard-qa"
@@ -1830,7 +1827,7 @@
       "assignees": ["Dashboard User"],
       "canAct": true,
       "needsViewer": false,
-      "conversationIds": ["scheduler:daily-ops-digest"],
+      "threadIds": ["scheduler:daily-ops-digest"],
       "createdAt": "2026-08-07T07:00:00.000Z",
       "updatedAt": "2026-08-07T07:00:00.000Z",
       "url": "https://demo.junior.invalid/inbox?item=qa-digest-skipped"
@@ -1845,7 +1842,7 @@
       "assignees": ["Dashboard User"],
       "canAct": true,
       "needsViewer": true,
-      "conversationIds": [],
+      "threadIds": [],
       "createdAt": "2026-08-06T12:00:00.000Z",
       "updatedAt": "2026-08-06T12:00:00.000Z",
       "url": "https://demo.junior.invalid/inbox?item=qa-alert-operations-digest"
@@ -1859,7 +1856,7 @@
       "assignees": ["Dashboard User"],
       "canAct": true,
       "needsViewer": true,
-      "conversationIds": ["slack:CQA999:1770010800.000400"],
+      "threadIds": ["slack:CQA999:1770010800.000400"],
       "subject": {
         "id": "https://github.com/getsentry/junior/pull/3052",
         "title": "feat(dashboard): Tabs in the dashboard sidebar",
@@ -1878,7 +1875,7 @@
       "assignees": ["Dashboard User"],
       "canAct": true,
       "needsViewer": false,
-      "conversationIds": ["slack:CQA999:1770010800.000400"],
+      "threadIds": ["slack:CQA999:1770010800.000400"],
       "createdAt": "2026-08-04T12:00:00.000Z",
       "updatedAt": "2026-08-04T12:00:00.000Z",
       "url": "https://demo.junior.invalid/inbox?item=qa-merged-3037"
@@ -1892,7 +1889,7 @@
       "assignees": [],
       "canAct": true,
       "needsViewer": false,
-      "conversationIds": ["slack:CQA456:1770025200.000700"],
+      "threadIds": ["slack:CQA456:1770025200.000700"],
       "createdAt": "2026-08-03T12:00:00.000Z",
       "updatedAt": "2026-08-03T12:00:00.000Z",
       "url": "https://demo.junior.invalid/inbox?item=qa-reliability-weekly"
@@ -1907,7 +1904,7 @@
       "assignees": ["Dashboard User"],
       "canAct": true,
       "needsViewer": true,
-      "conversationIds": ["slack:CQA456:1770025200.000700"],
+      "threadIds": ["slack:CQA456:1770025200.000700"],
       "createdAt": "2026-07-29T12:00:00.000Z",
       "updatedAt": "2026-07-29T12:00:00.000Z",
       "url": "https://demo.junior.invalid/inbox?item=qa-latency-alert"
@@ -1921,7 +1918,7 @@
       "assignees": [],
       "canAct": true,
       "needsViewer": false,
-      "conversationIds": ["slack:CQA999:1770010800.000400"],
+      "threadIds": ["slack:CQA999:1770010800.000400"],
       "createdAt": "2026-07-27T12:00:00.000Z",
       "updatedAt": "2026-07-27T12:00:00.000Z",
       "url": "https://demo.junior.invalid/inbox?item=qa-sandbox-snapshot"
@@ -1962,36 +1959,36 @@
         "createdBy": "Morgan",
         "ownedByYou": true,
         "lastRunAt": "2026-08-05T18:30:00.000Z",
-        "lastConversationId": "agent-dispatch:event-1",
+        "lastThreadId": "agent-dispatch:event-1",
         "url": "https://demo.junior.invalid/automations/event-1"
       },
       "runs": [
         {
           "executedAt": "2026-08-07T11:00:00.000Z",
           "status": "completed",
-          "conversationId": "scheduler:daily-ops-digest"
+          "threadId": "scheduler:daily-ops-digest"
         },
         {
           "executedAt": "2026-08-06T11:00:00.000Z",
           "status": "failed",
           "error": "Slack rejected the result message: channel_not_found.",
-          "conversationId": "slack:CQA123:1770003600.000200"
+          "threadId": "slack:CQA123:1770003600.000200"
         },
         {
           "executedAt": "2026-08-05T11:00:00.000Z",
           "status": "blocked",
           "error": "GitHub needs the creator to reconnect their account.",
-          "conversationId": "scheduler:daily-ops-digest"
+          "threadId": "scheduler:daily-ops-digest"
         },
         {
           "executedAt": "2026-08-04T11:00:00.000Z",
           "status": "completed",
-          "conversationId": "slack:CQA123:1770003600.000200"
+          "threadId": "slack:CQA123:1770003600.000200"
         },
         {
           "executedAt": "2026-08-03T11:00:00.000Z",
           "status": "completed",
-          "conversationId": "scheduler:daily-ops-digest"
+          "threadId": "scheduler:daily-ops-digest"
         },
         {
           "executedAt": "2026-08-02T11:00:00.000Z",
@@ -2002,12 +1999,12 @@
           "executedAt": "2026-08-01T11:00:00.000Z",
           "status": "blocked",
           "error": "GitHub needs the creator to reconnect their account.",
-          "conversationId": "scheduler:daily-ops-digest"
+          "threadId": "scheduler:daily-ops-digest"
         },
         {
           "executedAt": "2026-07-31T11:00:00.000Z",
           "status": "completed",
-          "conversationId": "slack:CQA123:1770003600.000200"
+          "threadId": "slack:CQA123:1770003600.000200"
         }
       ]
     },
@@ -2027,36 +2024,36 @@
         "createdBy": "Morgan",
         "ownedByYou": true,
         "lastRunAt": "2026-08-06T16:00:00.000Z",
-        "lastConversationId": "scheduler:daily-ops-digest",
+        "lastThreadId": "scheduler:daily-ops-digest",
         "url": "https://demo.junior.invalid/automations/scheduled-1"
       },
       "runs": [
         {
           "executedAt": "2026-08-07T11:00:00.000Z",
           "status": "completed",
-          "conversationId": "scheduler:daily-ops-digest"
+          "threadId": "scheduler:daily-ops-digest"
         },
         {
           "executedAt": "2026-08-06T11:00:00.000Z",
           "status": "failed",
           "error": "Slack rejected the result message: channel_not_found.",
-          "conversationId": "slack:CQA123:1770003600.000200"
+          "threadId": "slack:CQA123:1770003600.000200"
         },
         {
           "executedAt": "2026-08-05T11:00:00.000Z",
           "status": "blocked",
           "error": "GitHub needs the creator to reconnect their account.",
-          "conversationId": "scheduler:daily-ops-digest"
+          "threadId": "scheduler:daily-ops-digest"
         },
         {
           "executedAt": "2026-08-04T11:00:00.000Z",
           "status": "completed",
-          "conversationId": "slack:CQA123:1770003600.000200"
+          "threadId": "slack:CQA123:1770003600.000200"
         },
         {
           "executedAt": "2026-08-03T11:00:00.000Z",
           "status": "completed",
-          "conversationId": "scheduler:daily-ops-digest"
+          "threadId": "scheduler:daily-ops-digest"
         },
         {
           "executedAt": "2026-08-02T11:00:00.000Z",
@@ -2067,12 +2064,12 @@
           "executedAt": "2026-08-01T11:00:00.000Z",
           "status": "blocked",
           "error": "GitHub needs the creator to reconnect their account.",
-          "conversationId": "scheduler:daily-ops-digest"
+          "threadId": "scheduler:daily-ops-digest"
         },
         {
           "executedAt": "2026-07-31T11:00:00.000Z",
           "status": "completed",
-          "conversationId": "slack:CQA123:1770003600.000200"
+          "threadId": "slack:CQA123:1770003600.000200"
         }
       ]
     },
@@ -2093,36 +2090,36 @@
         "ownedByYou": true,
         "lastRunAt": "2026-08-07T15:00:00.000Z",
         "lastRunStatus": "failed",
-        "lastConversationId": "scheduler:daily-ops-digest",
+        "lastThreadId": "scheduler:daily-ops-digest",
         "url": "https://demo.junior.invalid/automations/scheduled-2"
       },
       "runs": [
         {
           "executedAt": "2026-08-07T11:00:00.000Z",
           "status": "completed",
-          "conversationId": "scheduler:daily-ops-digest"
+          "threadId": "scheduler:daily-ops-digest"
         },
         {
           "executedAt": "2026-08-06T11:00:00.000Z",
           "status": "failed",
           "error": "Slack rejected the result message: channel_not_found.",
-          "conversationId": "slack:CQA123:1770003600.000200"
+          "threadId": "slack:CQA123:1770003600.000200"
         },
         {
           "executedAt": "2026-08-05T11:00:00.000Z",
           "status": "blocked",
           "error": "GitHub needs the creator to reconnect their account.",
-          "conversationId": "scheduler:daily-ops-digest"
+          "threadId": "scheduler:daily-ops-digest"
         },
         {
           "executedAt": "2026-08-04T11:00:00.000Z",
           "status": "completed",
-          "conversationId": "slack:CQA123:1770003600.000200"
+          "threadId": "slack:CQA123:1770003600.000200"
         },
         {
           "executedAt": "2026-08-03T11:00:00.000Z",
           "status": "completed",
-          "conversationId": "scheduler:daily-ops-digest"
+          "threadId": "scheduler:daily-ops-digest"
         },
         {
           "executedAt": "2026-08-02T11:00:00.000Z",
@@ -2133,12 +2130,12 @@
           "executedAt": "2026-08-01T11:00:00.000Z",
           "status": "blocked",
           "error": "GitHub needs the creator to reconnect their account.",
-          "conversationId": "scheduler:daily-ops-digest"
+          "threadId": "scheduler:daily-ops-digest"
         },
         {
           "executedAt": "2026-07-31T11:00:00.000Z",
           "status": "completed",
-          "conversationId": "slack:CQA123:1770003600.000200"
+          "threadId": "slack:CQA123:1770003600.000200"
         }
       ]
     },
@@ -2157,36 +2154,36 @@
         "createdBy": "Morgan",
         "ownedByYou": true,
         "lastRunAt": "2026-08-03T16:00:00.000Z",
-        "lastConversationId": "slack:CQA456:1770021600.000600",
+        "lastThreadId": "slack:CQA456:1770021600.000600",
         "url": "https://demo.junior.invalid/automations/scheduled-3"
       },
       "runs": [
         {
           "executedAt": "2026-08-07T11:00:00.000Z",
           "status": "completed",
-          "conversationId": "scheduler:daily-ops-digest"
+          "threadId": "scheduler:daily-ops-digest"
         },
         {
           "executedAt": "2026-08-06T11:00:00.000Z",
           "status": "failed",
           "error": "Slack rejected the result message: channel_not_found.",
-          "conversationId": "slack:CQA123:1770003600.000200"
+          "threadId": "slack:CQA123:1770003600.000200"
         },
         {
           "executedAt": "2026-08-05T11:00:00.000Z",
           "status": "blocked",
           "error": "GitHub needs the creator to reconnect their account.",
-          "conversationId": "scheduler:daily-ops-digest"
+          "threadId": "scheduler:daily-ops-digest"
         },
         {
           "executedAt": "2026-08-04T11:00:00.000Z",
           "status": "completed",
-          "conversationId": "slack:CQA123:1770003600.000200"
+          "threadId": "slack:CQA123:1770003600.000200"
         },
         {
           "executedAt": "2026-08-03T11:00:00.000Z",
           "status": "completed",
-          "conversationId": "scheduler:daily-ops-digest"
+          "threadId": "scheduler:daily-ops-digest"
         },
         {
           "executedAt": "2026-08-02T11:00:00.000Z",
@@ -2197,12 +2194,12 @@
           "executedAt": "2026-08-01T11:00:00.000Z",
           "status": "blocked",
           "error": "GitHub needs the creator to reconnect their account.",
-          "conversationId": "scheduler:daily-ops-digest"
+          "threadId": "scheduler:daily-ops-digest"
         },
         {
           "executedAt": "2026-07-31T11:00:00.000Z",
           "status": "completed",
-          "conversationId": "slack:CQA123:1770003600.000200"
+          "threadId": "slack:CQA123:1770003600.000200"
         }
       ]
     }

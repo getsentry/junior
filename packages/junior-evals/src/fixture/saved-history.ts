@@ -1,19 +1,14 @@
-/**
- * Saved agent history: the model context that Junior committed for a
- * Conversation, as the runtime's history reader returns it. Read-only.
- */
 import type { AppContext } from "@/app/context";
 import {
-  type ConversationMessageProvenance,
-  conversationMessageProvenanceSchema,
-} from "@/conversations/provenance";
+  type ThreadMessageProvenance,
+  threadMessageProvenanceSchema,
+} from "@/threads/provenance";
 
-/** One saved agent-history item, in commit order. */
 export type SavedHistoryItem =
   | {
       type: "user_message";
       seq: number;
-      provenance: ConversationMessageProvenance;
+      provenance: ThreadMessageProvenance;
       text: string;
     }
   | { type: "assistant_message"; seq: number; text: string }
@@ -29,7 +24,6 @@ function textOf(content: unknown): string {
     .join("\n");
 }
 
-/** Return the saved agent history of a Conversation, in commit order. */
 export async function savedAgentHistory(
   app: AppContext,
   conversationId: string,
@@ -42,9 +36,7 @@ export async function savedAgentHistory(
         {
           type: data.type,
           seq,
-          provenance: conversationMessageProvenanceSchema.parse(
-            data.provenance,
-          ),
+          provenance: threadMessageProvenanceSchema.parse(data.provenance),
           text: textOf(data["content"]),
         },
       ];

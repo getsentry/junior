@@ -24,8 +24,9 @@
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<!-- `beta` or `rc`, and the short git commit, which the TestFlight lane
-	     sets (fastlane/Fastfile). Local builds leave them empty. The idea
-	     comes from inject-git-info in armcknight/tools. -->
+	     sets (fastlane/Fastfile). Local builds leave the channel empty, and a
+	     build script writes the commit. The idea comes from inject-git-info
+	     in armcknight/tools. -->
 	<key>JuniorChannel</key>
 	<string>$(JUNIOR_CHANNEL)</string>
 	<key>JuniorCommit</key>

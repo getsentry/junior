@@ -77,12 +77,6 @@ async function getJwks(
   return jwks;
 }
 
-/**
- * Verify Vercel signed this Sandbox firewall proxy request for the active VM session.
- *
- * `currentDate` is the time for the `exp` and `nbf` checks. It defaults to
- * now. Evals pass the real time because they replace `Date`.
- */
 export async function verifyVercelSandboxOidcToken(
   token: string,
   options: { currentDate?: Date } = {},
@@ -96,8 +90,5 @@ export async function verifyVercelSandboxOidcToken(
     issuer: unverified.iss,
     ...(options.currentDate ? { currentDate: options.currentDate } : undefined),
   });
-  // The Sandbox proxy token is request identity. Do not compare its audience,
-  // team, or project claims with deployment OIDC; the signed actor
-  // context decides which actor credentials may be issued lazily.
   return verified.payload;
 }

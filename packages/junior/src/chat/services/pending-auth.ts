@@ -1,23 +1,14 @@
 import type { AppContext } from "@/app/context-types";
 import type { AuthorizationPauseKind } from "@/chat/services/auth-pause";
-import type {
-  ConversationPendingAuthState,
-  ThreadConversationState,
-} from "@/chat/state/conversation";
+import type { ThreadPendingAuthState, ThreadState } from "@/chat/state/thread";
 import { abandonTurnRecord } from "@/chat/task-execution/checkpoint";
 
-// A fresh private auth link is worth reissuing after ~10 minutes: long enough
-// to cover normal back-and-forth (read the prompt, check a password manager),
-// short enough that a link the user has clearly abandoned doesn't keep
-// re-advertising itself. Most provider `state` TTLs sit above this window,
-// so the old link is usually still honorable when we reuse it.
 const AUTH_LINK_REUSE_WINDOW_MS = 10 * 60 * 1000;
 
-/** Decide whether the same agent-run session can reuse its fresh auth link. */
 export function canReusePendingAuthLink(args: {
   kind: AuthorizationPauseKind;
   nowMs?: number;
-  pendingAuth?: ConversationPendingAuthState | undefined;
+  pendingAuth?: ThreadPendingAuthState | undefined;
   provider: string;
   actorId: string;
   scope?: string;
@@ -39,28 +30,27 @@ export function canReusePendingAuthLink(args: {
   );
 }
 
-/** Return the exact pending authorization target for one actor and provider. */
-export function getConversationPendingAuth(args: {
-  conversation: ThreadConversationState;
+export function getThreadPendingAuth(args: {
+  conversation: ThreadState;
   kind: "mcp";
   provider: string;
   actorId: string;
   scope?: string;
-}): Extract<ConversationPendingAuthState, { kind: "mcp" }> | undefined;
-export function getConversationPendingAuth(args: {
-  conversation: ThreadConversationState;
+}): Extract<ThreadPendingAuthState, { kind: "mcp" }> | undefined;
+export function getThreadPendingAuth(args: {
+  conversation: ThreadState;
   kind: "plugin";
   provider: string;
   actorId: string;
   scope?: string;
-}): Extract<ConversationPendingAuthState, { kind: "plugin" }> | undefined;
-export function getConversationPendingAuth(args: {
-  conversation: ThreadConversationState;
+}): Extract<ThreadPendingAuthState, { kind: "plugin" }> | undefined;
+export function getThreadPendingAuth(args: {
+  conversation: ThreadState;
   kind: AuthorizationPauseKind;
   provider: string;
   actorId: string;
   scope?: string;
-}): ConversationPendingAuthState | undefined {
+}): ThreadPendingAuthState | undefined {
   const pendingAuth = args.conversation.processing.pendingAuth;
   if (!pendingAuth) {
     return undefined;
@@ -77,28 +67,24 @@ export function getConversationPendingAuth(args: {
 }
 
 export function clearPendingAuth(
-  conversation: ThreadConversationState,
+  thread: ThreadState,
   sessionId?: string,
 ): void {
-  if (!conversation.processing.pendingAuth) {
+  if (!thread.processing.pendingAuth) {
     return;
   }
-  if (
-    sessionId &&
-    conversation.processing.pendingAuth.sessionId !== sessionId
-  ) {
+  if (sessionId && thread.processing.pendingAuth.sessionId !== sessionId) {
     return;
   }
-  conversation.processing.pendingAuth = undefined;
+  thread.processing.pendingAuth = undefined;
 }
 
-/** Mark the prior blocked turn abandoned after a new auth attempt replaces it. */
 export async function abandonReplacedPendingAuth(
   app: Pick<AppContext, "sql" | "state" | "stores">,
   args: {
     conversationId: string | undefined;
-    previousPendingAuth: ConversationPendingAuthState | undefined;
-    nextPendingAuth: ConversationPendingAuthState;
+    previousPendingAuth: ThreadPendingAuthState | undefined;
+    nextPendingAuth: ThreadPendingAuthState;
   },
 ): Promise<void> {
   if (

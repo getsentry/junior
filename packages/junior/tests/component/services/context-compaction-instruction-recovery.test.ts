@@ -34,16 +34,16 @@ describe("active context compaction instruction recovery", () => {
   it("retains the latest instruction event verbatim without pending messages", async () => {
     const { compactActiveContextIfNeeded } =
       await import("@/chat/services/context-compaction");
-    const { commitMessages, loadConversationProjection } =
-      await import("@/conversations/projection");
-    const conversationId = "active-compaction-instruction-recovery";
+    const { commitMessages, loadThreadProjection } =
+      await import("@/threads/projection");
+    const threadId = "active-compaction-instruction-recovery";
     const instruction = user(
       '<current-instruction author_id="U123" author_name="Alice Example" slack_ts="1712345.000100">\nMake the requested edit.\n</current-instruction>',
       1,
     );
     const repeatedContext = user("Make the requested edit.", 2);
     await commitMessages(testApp(), {
-      conversationId,
+      conversationId: threadId,
       messages: [instruction, repeatedContext],
       provenance: [
         {
@@ -64,7 +64,7 @@ describe("active context compaction instruction recovery", () => {
       {
         app: testApp(),
         contextWindowTokens: testApp().config.bot.contextWindowTokens,
-        conversationId,
+        conversationId: threadId,
         mode: "active",
         modelId: "openai/gpt-5.4",
         piMessages: [
@@ -92,8 +92,8 @@ describe("active context compaction instruction recovery", () => {
       "<current-instruction>",
     );
 
-    const projection = await loadConversationProjection(testApp(), {
-      conversationId,
+    const projection = await loadThreadProjection(testApp(), {
+      conversationId: threadId,
     });
     expect(projection.messages[0]).toEqual(instruction);
     expect(projection.provenance[0]).toMatchObject({

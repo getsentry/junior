@@ -13,7 +13,7 @@ import {
   type LocalJuniorSqlFixture,
 } from "../fixtures/sql";
 
-const CONVERSATION_ID = "slack:C-files:1";
+const THREAD_ID = "slack:C-files:1";
 const MIB = 1024 * 1024;
 
 describe("conversation files", () => {
@@ -33,7 +33,6 @@ describe("conversation files", () => {
     );
   });
 
-  /** A new, empty Sandbox. */
   async function newSandbox() {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), "junior-files-"));
     roots.push(root);
@@ -44,10 +43,9 @@ describe("conversation files", () => {
     return { root, workspace: localWorkspace(root), write };
   }
 
-  /** The run-scoped sync that Junior creates for each Run. */
   function newRun(storage: ReturnType<typeof createMemoryAttachmentStorage>) {
     return createFileSync({
-      conversationId: CONVERSATION_ID,
+      conversationId: THREAD_ID,
       db: fixture.sql,
       storage,
     });
@@ -62,7 +60,7 @@ describe("conversation files", () => {
         visibility: juniorFiles.visibility,
       })
       .from(juniorFiles)
-      .where(eq(juniorFiles.conversationId, CONVERSATION_ID))
+      .where(eq(juniorFiles.conversationId, THREAD_ID))
       .orderBy(juniorFiles.path);
   }
 
@@ -71,7 +69,6 @@ describe("conversation files", () => {
     const first = await newSandbox();
     const firstRun = newRun(storage);
     await firstRun.restore(first.workspace);
-    // No files directory yet: nothing is listed or created.
     expect(await firstRun.afterToolCall("bash", first.workspace)).toBe(
       undefined,
     );
@@ -83,7 +80,6 @@ describe("conversation files", () => {
     await first.write("files/data/rows.json", "[1,2,3]");
     await first.write("files/copy.md", "# Report\n");
     await first.write("notes.txt", "outside the files directory");
-    // Read-only tools do not save.
     await firstRun.afterToolCall("readFile", first.workspace);
     expect(await rows()).toEqual([]);
 
@@ -103,10 +99,8 @@ describe("conversation files", () => {
         visibility: "conversation",
       },
     ]);
-    // Equal bytes share one stored object.
     expect(storage.objects.size).toBe(2);
 
-    // Resuming the same Sandbox writes nothing back.
     const resumedRun = newRun(storage);
     await resumedRun.restore(first.workspace);
     expect(first.workspace.writes).toEqual([]);
@@ -120,7 +114,6 @@ describe("conversation files", () => {
     expect(
       await fs.readFile(path.join(second.root, "files/data/rows.json"), "utf8"),
     ).toBe("[1,2,3]");
-    // Paths from before the rename still reach the saved files.
     expect(
       await fs.readFile(path.join(second.root, "artifacts/report.md"), "utf8"),
     ).toBe("# Report\n");
@@ -182,7 +175,6 @@ describe("conversation files", () => {
     await first.write("files/report.md", "# Report\n");
     await firstRun.afterToolCall("bash", first.workspace);
 
-    // A Sandbox from before the rename keeps its files in artifacts/.
     const resumed = await newSandbox();
     await resumed.write("artifacts/report.md", "# Report\n");
     await resumed.write("artifacts/draft.md", "draft");
@@ -209,9 +201,8 @@ describe("conversation files", () => {
 
     const second = await newSandbox();
     const secondRun = createFileSync({
-      conversationId: CONVERSATION_ID,
+      conversationId: THREAD_ID,
       db: fixture.sql,
-      // Injected fault: attachment storage is unavailable for reads.
       storage: {
         ...storage,
         get: async () => {
@@ -245,7 +236,6 @@ describe("conversation files", () => {
     const reference = path.join(first.root, "reference");
     execFileSync("touch", ["-r", file, reference]);
 
-    // Like `cp -p`: new bytes, same size, old modification time.
     await fs.writeFile(file, "draft two");
     execFileSync("touch", ["-r", reference, file]);
     await run.afterToolCall("bash", first.workspace);
@@ -261,7 +251,6 @@ describe("conversation files", () => {
     const storage = createMemoryAttachmentStorage();
     const sandbox = await newSandbox();
     const workspace = localWorkspace(sandbox.root);
-    // Injected fault: a background process grows each file after the listing.
     const growingWorkspace = {
       ...workspace,
       readFileToBuffer: async (input: { path: string }) => {

@@ -1,6 +1,3 @@
-// webFetch on each engine: a page comes back as readable text, an image is
-// saved in the Sandbox with guidance to share it with sendFiles, and an
-// image over the byte limit fails.
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 import { MAX_FETCH_BYTES } from "@/chat/tool-support/web/constants";
@@ -9,11 +6,9 @@ import { createEngineFixture, ENGINES } from "../../fixtures/engine";
 import { mswServer } from "../../msw/server";
 
 const THREAD_TS = "1712345.000100";
-// A public address, so the fetch needs no DNS lookup.
 const ORIGIN = "http://203.0.113.10";
 const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
-/** An image body of `bytes` bytes, sent in chunks that a reader can stop. */
 function imageStream(bytes: number): ReadableStream<Uint8Array> {
   let sent = 0;
   return new ReadableStream({

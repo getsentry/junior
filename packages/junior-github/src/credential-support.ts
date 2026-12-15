@@ -1,9 +1,3 @@
-/**
- * GitHub credential issuance and provider request support.
- *
- * This module owns OAuth refresh, installation tokens, credential leases, and
- * installation and user credential parsing.
- */
 import { createPrivateKey, createSign } from "node:crypto";
 import type {
   PluginCredentialResult,
@@ -45,9 +39,9 @@ export type GitHubGrant = PluginGrant & {
 };
 
 interface GitHubRequestParams {
+  apiVersion?: string;
   body?: unknown;
   method?: string;
-  /** Saved GET responses, as in `installationResponses`. */
   responses?: GitHubResponses | undefined;
   signal?: AbortSignal | undefined;
   token: string;
@@ -94,16 +88,13 @@ interface InstallationCredentialBaseOptions {
   appIdEnv: string;
   installationIdEnv: string;
   privateKeyEnv: string;
-  /** Ends the wait for the token. A shared mint goes on for others. */
   signal?: AbortSignal | undefined;
-  /** Tokens to reuse, as in `reuseInstallationToken`. */
   tokens?: InstallationTokens | undefined;
 }
 
 type InstallationCredentialOptions = InstallationCredentialBaseOptions &
   (
     | {
-        // Omit both to use the full installed App permissions and repos.
         loadPermissions?: never;
         permissions?: GitHubAppPermissions;
         repositories?: string[];
@@ -122,7 +113,6 @@ type LoadInstallationReadPermissions = (input: {
   installationId: number;
 }) => Promise<Record<string, "read">>;
 
-/** A GitHub repository named by owner and name. */
 export interface GitHubRepository {
   name: string;
   owner: string;
@@ -157,7 +147,6 @@ class GitHubUserRefreshRejectedError extends Error {
   }
 }
 
-/** A GitHub API response with an error status. */
 export class GitHubRequestError extends Error {
   status: number;
 
@@ -175,10 +164,7 @@ export class GitHubPluginSetupError extends Error {
   }
 }
 
-/** GitHub REST error body with a `message`. */
 export const githubMessageSchema = z.object({ message: z.string() });
-// Fields stay `unknown` where the parser below reports a specific error for
-// each wrong field.
 const oauthErrorSchema = z.object({ error: z.string() });
 const oauthTokenResponseSchema = z.object({
   access_token: z.unknown().optional(),
@@ -197,7 +183,6 @@ const verifiedEmailSchema = z.object({
   verified: z.literal(true),
 });
 
-/** Read a non-empty GitHub plugin environment value. */
 export function readEnv(name: string): string | undefined {
   const value = process.env[name];
   if (typeof value !== "string") {
@@ -207,7 +192,6 @@ export function readEnv(name: string): string | undefined {
   return trimmed ? trimmed : undefined;
 }
 
-/** Read a required GitHub plugin environment value. */
 export function requireEnv(name: string): string {
   const value = readEnv(name);
   if (!value) {
@@ -216,7 +200,6 @@ export function requireEnv(name: string): string {
   return value;
 }
 
-/** Normalize configured GitHub OAuth scopes. */
 export function normalizeScopeList(scopes?: string[]): string[] {
   return [
     ...new Set(
@@ -298,7 +281,6 @@ function createAppJwt(appId: string, privateKeyEnv: string): string {
   return `${signingInput}.${signature}`;
 }
 
-/** Send an authenticated request to the GitHub API. */
 export async function githubRequest(
   apiBase: string,
   path: string,
@@ -313,7 +295,7 @@ export async function githubRequest(
         ...headers,
         Accept: "application/vnd.github+json",
         Authorization: `Bearer ${params.token}`,
-        "X-GitHub-Api-Version": "2022-11-28",
+        "X-GitHub-Api-Version": params.apiVersion ?? "2022-11-28",
         ...(params.body ? { "Content-Type": "application/json" } : undefined),
       },
       ...(params.body ? { body: JSON.stringify(params.body) } : undefined),
@@ -553,7 +535,6 @@ function credentialNeeded(
   };
 }
 
-/** Return a credential result for invalid GitHub App configuration. */
 export function credentialUnavailable(message: string): PluginCredentialResult {
   return {
     type: "unavailable",
@@ -570,7 +551,6 @@ function decodeGitHubPathSegment(value: string): string | undefined {
   }
 }
 
-/** Parse a GitHub repository from an API or Git URL. */
 export function githubRepositoryFromUrl(
   upstreamUrl: URL,
 ): GitHubRepository | undefined {
@@ -591,7 +571,6 @@ export function githubRepositoryFromUrl(
   return owner && name ? { owner, name } : undefined;
 }
 
-/** Resolve the GitHub account associated with stored user tokens. */
 export async function resolveUserAccount(
   tokens: PluginStoredTokens,
 ): Promise<PluginProviderAccount> {
@@ -623,12 +602,6 @@ export async function resolveUserAccount(
   };
 }
 
-/**
- * List the email addresses GitHub verified for the user OAuth token.
- *
- * GitHub App user tokens need the App's "Email addresses" user permission.
- * Return an empty list when the App does not have it.
- */
 export async function listVerifiedUserEmails(
   tokens: PluginStoredTokens,
 ): Promise<string[]> {
@@ -703,7 +676,6 @@ function canUseStoredUserToken(stored: PluginStoredTokens): boolean {
   );
 }
 
-/** Re-read under the token-slot refresh gate so concurrent callers reuse the winner's rotated tokens. */
 async function refreshUserTokensWithLock(
   tokenSlot: PluginUserTokenSlot,
   scope: string | undefined,
@@ -771,7 +743,6 @@ async function refreshUserTokensWithLock(
   });
 }
 
-/** Issue a bounded GitHub user credential for an approved grant. */
 async function issueUserCredential(
   ctx: IssueCredentialHookContext,
   options: UserCredentialOptions,
@@ -845,10 +816,6 @@ async function issueUserCredential(
   return credentialNeeded("Your GitHub authorization has expired.", scope);
 }
 
-/**
- * Issue a bounded raw token for plugin-owned GitHub API calls. With
- * `tokens`, reuse a token of the same scope.
- */
 export async function issueInstallationToken(
   options: InstallationCredentialOptions,
 ): Promise<InstallationToken> {
@@ -903,7 +870,6 @@ async function mintInstallationToken(
   };
 }
 
-/** Issue a bounded GitHub App installation credential. */
 async function issueInstallationCredential(
   options: InstallationCredentialOptions,
 ): Promise<PluginCredentialResult> {
@@ -916,17 +882,11 @@ async function issueInstallationCredential(
 
 interface GitHubCredentialOptions
   extends InstallationCredentialBaseOptions, UserCredentialOptions {
-  /** Declared read permissions, or a loader for the installed ones. */
   readPermissions:
     | { permissions: GitHubAppPermissions }
     | { loadPermissions: LoadInstallationReadPermissions };
 }
 
-/**
- * Issue the credential for one GitHub grant that host egress selected. Only
- * the `issueCredential` hook may call this. Other code reads and writes GitHub
- * through host egress.
- */
 export async function issueGitHubCredential(
   ctx: IssueCredentialHookContext,
   options: GitHubCredentialOptions,
@@ -944,8 +904,6 @@ export async function issueGitHubCredential(
       });
     }
     if (ctx.grant.name === "installation-write") {
-      // Use the full installed App permissions. Repo allowlisting stays in
-      // egress policy, not in per-request token minting.
       return await issueInstallationCredential(installation);
     }
     if (USER_TOKEN_GRANTS.has(ctx.grant.name)) {
@@ -962,7 +920,6 @@ export async function issueGitHubCredential(
   );
 }
 
-/** Cache the installation's read permissions for one lease period. */
 export function createPermissionCache(): LoadInstallationReadPermissions {
   let cached:
     | {

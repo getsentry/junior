@@ -4,12 +4,9 @@ import type { AgentSteeringMessage } from "@/chat/agent/types";
 import { createActor, parseActorUserId } from "@/chat/actor";
 import {
   instructionProvenanceFor,
-  type ConversationMessageProvenance,
-} from "@/conversations/provenance";
-import {
-  commitMessages,
-  loadConversationProjection,
-} from "@/conversations/projection";
+  type ThreadMessageProvenance,
+} from "@/threads/provenance";
+import { commitMessages, loadThreadProjection } from "@/threads/projection";
 import type { PiMessage } from "@/core/model/pi-messages";
 import type { QueuedTurnMessage } from "@/chat/runtime/turn-input";
 import { getMessageTimestamp } from "@/chat/slack/message/identity";
@@ -17,7 +14,6 @@ import { getMessageActorIdentity } from "@/chat/services/message-actor-identity"
 import { acquireActiveLock } from "@/chat/state/locks";
 import { withoutSavedSteeringMessages } from "@/chat/agent/prompt";
 
-/** Return the actor stored with one inbound Slack message. */
 export function inboundMessageActor(
   queued: QueuedTurnMessage,
 ): AgentSteeringMessage["actor"] {
@@ -33,11 +29,10 @@ export function inboundMessageActor(
   };
 }
 
-/** Return the authority stored with one inbound Slack message. */
 export function inboundMessageProvenance(
   queued: QueuedTurnMessage,
   teamId: string,
-): ConversationMessageProvenance {
+): ThreadMessageProvenance {
   const identity = getMessageActorIdentity(queued.message);
   const author =
     identity && "platform" in identity
@@ -53,7 +48,6 @@ export function inboundMessageProvenance(
   return instructionProvenanceFor(author);
 }
 
-/** Collect attachments from the current Slack message and its batch. */
 export function collectAttachments(
   message: Message,
   batchedMessages?: QueuedTurnMessage[],
@@ -64,17 +58,13 @@ export function collectAttachments(
   ];
 }
 
-/**
- * Save each steering message once. Return false when a resumed Run is active
- * so the mailbox delivery stays pending.
- */
 export async function saveSteeringMessages(
   app: Pick<AppContext, "sql" | "state" | "stores">,
   args: {
     conversationId: string;
     messages: Array<{
       message: PiMessage;
-      provenance: ConversationMessageProvenance;
+      provenance: ThreadMessageProvenance;
     }>;
   },
 ): Promise<boolean> {
@@ -88,7 +78,7 @@ export async function saveSteeringMessages(
     return false;
   }
   try {
-    const projection = await loadConversationProjection(app, {
+    const projection = await loadThreadProjection(app, {
       conversationId: args.conversationId,
     });
     const missing = withoutSavedSteeringMessages(

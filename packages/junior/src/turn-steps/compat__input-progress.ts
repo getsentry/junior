@@ -1,8 +1,4 @@
-// Compat: exists only while main's readers read `execution_updated_at`;
-// delete it with main's mailbox. Main's mailbox write moves that time for
-// each saved input (chat/task-execution/store.ts:appendInboundMessage), so
-// listAgents and `lastProgressAt` see queued work.
-import { compat__recordCoreProgress } from "@/conversations/sql/compat__core-work";
+import { compat__recordCoreProgress } from "@/threads/sql/compat__core-work";
 import type { EngineContext } from "@/core/engine-context";
 import {
   appendInput,
@@ -23,7 +19,6 @@ async function recordInputSaved(
   );
 }
 
-/** `writeInput`, which also moves main's execution time when it writes. */
 export async function compat__writeInput(
   engine: Pick<EngineContext, "executor">,
   input: Input,
@@ -33,7 +28,6 @@ export async function compat__writeInput(
   return written;
 }
 
-/** `writeExclusiveInput`, which also moves main's execution time. */
 export async function compat__writeExclusiveInput(
   engine: Pick<EngineContext, "executor">,
   input: Input,
@@ -43,7 +37,6 @@ export async function compat__writeExclusiveInput(
   return written;
 }
 
-/** `appendInput`, which also moves main's execution time. */
 export async function compat__appendInput(
   engine: Parameters<typeof appendInput>[0],
   input: Input,

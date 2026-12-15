@@ -1,4 +1,5 @@
 import { AwsClient } from "aws4fetch";
+import { installTestClock } from "@sentry/junior-testing/clock";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -18,12 +19,11 @@ import {
 } from "@/chat/attachments/store";
 import { loadConfig } from "@/config";
 import { juniorAttachments } from "@/db/schema";
-import { createConversationWorkQueueTestAdapter } from "../fixtures/conversation-work";
+import { createThreadWorkQueueTestAdapter } from "../fixtures/thread-work";
 import { useAppContext } from "../fixtures/app-context";
 
 const testApp = useAppContext();
 
-// The `s3` service in compose.yaml and in CI runs versitygw on this port.
 const S3_ENDPOINT = "http://localhost:7072";
 const S3_ACCESS_KEY_ID = "junior";
 const S3_SECRET_ACCESS_KEY = "junior-secret";
@@ -71,9 +71,14 @@ function s3Storage(secretAccessKey = S3_SECRET_ACCESS_KEY) {
   );
 }
 
-async function recordPublicConversation(conversationId: string) {
+function signAtRealTime(): void {
+  const clock = installTestClock();
+  clock.set(clock.realNow());
+}
+
+async function recordPublicThread(threadId: string) {
   await testApp().stores.conversations.recordActivity({
-    conversationId,
+    conversationId: threadId,
     destination: { channelId: "CS3", platform: "slack", teamId: "TS3" },
     nowMs: 1,
     source: "slack",
@@ -91,8 +96,6 @@ describe("S3 attachment storage", () => {
     await sendBucketRequest("DELETE");
   });
 
-  // Higher-level tests use memory storage. Keep it in step with a real
-  // S3-compatible server for the behavior those tests depend on.
   it.each([
     ["memory", () => createAttachmentStorage({ provider: "memory" })],
     ["s3", () => s3Storage()],
@@ -103,7 +106,6 @@ describe("S3 attachment storage", () => {
       const key = `contract/${Date.now()}/file.bin`;
       const body = Buffer.from([0, 1, 2, 255]);
 
-      // Two chunks: the body streams to storage, it is not one buffer.
       await storage.put({
         body: chunkedBody([body.subarray(0, 2), body.subarray(2)]),
         bytes: body.byteLength,
@@ -126,6 +128,7 @@ describe("S3 attachment storage", () => {
   );
 
   it("signs a browser upload that only fits the declared size and type", async () => {
+    signAtRealTime();
     const storage = s3Storage();
     const key = `uploads/${Date.now()}`;
     const body = Buffer.from("deploy failed");
@@ -155,6 +158,7 @@ describe("S3 attachment storage", () => {
   });
 
   it("signs a plain GET of one key that ends at its expiry", async () => {
+    signAtRealTime();
     const storage = s3Storage();
     const key = `downloads/${Date.now()}/standup.mp4`;
     const otherKey = `${key}.other`;
@@ -187,7 +191,6 @@ describe("S3 attachment storage", () => {
     tamperedUrl.searchParams.set("X-Amz-Expires", "3600");
     expect((await read(tamperedUrl.toString())).status).toBe(403);
 
-    // Sign two minutes in the past, so the URL expired a minute ago.
     vi.useFakeTimers({ now: Date.now() - 120_000, toFake: ["Date"] });
     const expiredUrl = await storage.createDownloadUrl!({
       expiresAtMs: Date.now() + 60_000,
@@ -199,16 +202,15 @@ describe("S3 attachment storage", () => {
   });
 
   it("serves stored attachments and deletes them during garbage collection", async () => {
-    const conversationId = "slack:CS3:attachment";
-    await recordPublicConversation(conversationId);
+    const threadId = "slack:CS3:attachment";
+    await recordPublicThread(threadId);
     const storage = s3Storage();
     const db = testApp().sql;
     const stored = await storeAttachment({
-      conversationId,
+      conversationId: threadId,
       db,
       file: {
         data: Buffer.from("hello image"),
-        // Storage keys hold the filename. Symbols must round-trip through S3.
         filename: "chart (final) #1+ü.png",
         mimeType: "image/png",
       },
@@ -218,13 +220,13 @@ describe("S3 attachment storage", () => {
       "/",
       createJuniorApi({
         app: { ...testApp(), attachmentStorage: storage },
-        conversationWorkQueue: createConversationWorkQueueTestAdapter(),
+        conversationWorkQueue: createThreadWorkQueueTestAdapter(),
         waitUntil: () => undefined,
       }),
     );
 
     const response = await app.request(
-      `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/attachments/${stored.id}`,
+      `http://localhost/api/threads/${encodeURIComponent(threadId)}/attachments/${stored.id}`,
     );
 
     expect(response.status).toBe(200);
@@ -233,10 +235,10 @@ describe("S3 attachment storage", () => {
 
     const record = await readLiveAttachment({
       attachmentId: stored.id,
-      conversationId,
+      conversationId: threadId,
       db,
     });
-    await requestAttachmentDeletion(db, [conversationId], Date.now());
+    await requestAttachmentDeletion(db, [threadId], Date.now());
     await expect(
       collectAttachmentGarbage({ db, nowMs: Date.now(), storage }),
     ).resolves.toEqual({ deleted: 1 });
@@ -244,8 +246,8 @@ describe("S3 attachment storage", () => {
   });
 
   it("streams a sourced file and keeps nothing when its size is wrong", async () => {
-    const conversationId = "slack:CS3:stream";
-    await recordPublicConversation(conversationId);
+    const threadId = "slack:CS3:stream";
+    await recordPublicThread(threadId);
     const storage = s3Storage();
     const db = testApp().sql;
     const chunks = () => [Buffer.from("deploy "), Buffer.from("failed")];
@@ -262,43 +264,45 @@ describe("S3 attachment storage", () => {
     });
 
     const stored = await storeAttachment({
-      conversationId,
+      conversationId: threadId,
       db,
       file: file(13),
       storage,
     });
     const record = await readLiveAttachment({
       attachmentId: stored.id,
-      conversationId,
+      conversationId: threadId,
       db,
     });
     expect(record?.bytes).toBe(13);
     const body = await storage.get(record!.storageKey!);
     expect(await new Response(body).text()).toBe("deploy failed");
 
-    // A body shorter or longer than its declared size fails the write, and
-    // no row is kept. S3 refuses the short body like a dropped upload, so
-    // the store tries it again with a fresh body. A long body fails once.
     await expect(
-      storeAttachment({ conversationId, db, file: file(20), storage }),
+      storeAttachment({
+        conversationId: threadId,
+        db,
+        file: file(20),
+        storage,
+      }),
     ).rejects.toThrow("fetch failed");
     expect(opens.get(20)).toBe(3);
     await expect(
-      storeAttachment({ conversationId, db, file: file(5), storage }),
+      storeAttachment({ conversationId: threadId, db, file: file(5), storage }),
     ).rejects.toThrow("does not match its declared 5 bytes");
     expect(opens.get(5)).toBe(1);
     const rows = await db
       .db()
       .select({ id: juniorAttachments.id })
       .from(juniorAttachments)
-      .where(eq(juniorAttachments.conversationId, conversationId));
+      .where(eq(juniorAttachments.conversationId, threadId));
     expect(rows).toEqual([{ id: stored.id }]);
     await storage.delete([record!.storageKey!]);
   });
 
   it("writes a streamed file again with a fresh body after a failed put", async () => {
-    const conversationId = "slack:CS3:retry";
-    await recordPublicConversation(conversationId);
+    const threadId = "slack:CS3:retry";
+    await recordPublicThread(threadId);
     const s3 = s3Storage();
     let puts = 0;
     const storage: AttachmentStorage = {
@@ -306,7 +310,6 @@ describe("S3 attachment storage", () => {
       async put(input) {
         puts += 1;
         if (puts === 1) {
-          // Read part of the body, then fail like a dropped connection.
           await input.body.getReader().read();
           throw new Error("S3 put failed with status 503");
         }
@@ -315,7 +318,7 @@ describe("S3 attachment storage", () => {
     };
     let opens = 0;
     const stored = await storeAttachment({
-      conversationId,
+      conversationId: threadId,
       db: testApp().sql,
       file: {
         bytes: 13,
@@ -333,7 +336,7 @@ describe("S3 attachment storage", () => {
     expect({ opens, puts }).toEqual({ opens: 2, puts: 2 });
     const record = await readLiveAttachment({
       attachmentId: stored.id,
-      conversationId,
+      conversationId: threadId,
       db: testApp().sql,
     });
     expect(record?.bytes).toBe(13);
@@ -343,12 +346,12 @@ describe("S3 attachment storage", () => {
   });
 
   it("records a large Slack file with no object, and GC deletes its row", async () => {
-    const conversationId = "slack:CS3:deferred";
-    await recordPublicConversation(conversationId);
+    const threadId = "slack:CS3:deferred";
+    await recordPublicThread(threadId);
     const storage = s3Storage();
     const db = testApp().sql;
     const deferred = await storeAttachment({
-      conversationId,
+      conversationId: threadId,
       db,
       file: {
         bytes: 13,
@@ -360,7 +363,7 @@ describe("S3 attachment storage", () => {
       storage,
     });
     const stored = await storeAttachment({
-      conversationId,
+      conversationId: threadId,
       db,
       file: {
         data: Buffer.from("deploy failed"),
@@ -371,17 +374,16 @@ describe("S3 attachment storage", () => {
     });
     const deferredRow = await readLiveAttachment({
       attachmentId: deferred.id,
-      conversationId,
+      conversationId: threadId,
       db,
     });
     expect(deferredRow?.storageKey).toBeNull();
     const storedRow = await readLiveAttachment({
       attachmentId: stored.id,
-      conversationId,
+      conversationId: threadId,
       db,
     });
 
-    // After the retention period, GC deletes the one object and both rows.
     await expect(
       collectAttachmentGarbage({
         db,
@@ -391,13 +393,17 @@ describe("S3 attachment storage", () => {
     ).resolves.toEqual({ deleted: 2 });
     await expect(storage.get(storedRow!.storageKey!)).resolves.toBeNull();
     await expect(
-      readLiveAttachment({ attachmentId: deferred.id, conversationId, db }),
+      readLiveAttachment({
+        attachmentId: deferred.id,
+        conversationId: threadId,
+        db,
+      }),
     ).resolves.toBeNull();
   });
 
   it("rejects filenames that would leave the attachment key prefix", async () => {
-    const conversationId = "slack:CS3:traversal";
-    await recordPublicConversation(conversationId);
+    const threadId = "slack:CS3:traversal";
+    await recordPublicThread(threadId);
     const storage = s3Storage();
     const artifactKey = "artifacts/existing.png";
     await storage.put({
@@ -409,7 +415,7 @@ describe("S3 attachment storage", () => {
 
     await expect(
       storeAttachment({
-        conversationId,
+        conversationId: threadId,
         db: testApp().sql,
         file: {
           data: Buffer.from("evil"),
@@ -426,11 +432,11 @@ describe("S3 attachment storage", () => {
   });
 
   it("fails writes with rejected credentials without exposing the key", async () => {
-    const conversationId = "slack:CS3:bad-credentials";
-    await recordPublicConversation(conversationId);
+    const threadId = "slack:CS3:bad-credentials";
+    await recordPublicThread(threadId);
 
     const write = storeAttachment({
-      conversationId,
+      conversationId: threadId,
       db: testApp().sql,
       file: {
         data: Buffer.from("secret"),

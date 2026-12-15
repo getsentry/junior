@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import { connectionListSchema } from "@/api/schema";
 import { createUserTokenStore } from "@/chat/capabilities/factory";
-import { legacyWebActorUserId } from "@/conversations/legacy-web-actor-id";
+import { legacyWebActorUserId } from "@/threads/legacy-web-actor-id";
 import { StateAdapterTokenStore } from "@/chat/credentials/state-adapter-token-store";
 import {
   getMcpStoredOAuthCredentials,
@@ -201,7 +201,6 @@ describe("connections API", () => {
     const app = authenticatedApi(appContext, "person@example.com");
     const viewer = await resolveViewerUser(appContext, "person@example.com");
     const legacyUserId = legacyWebActorUserId("person@example.com");
-    // Read the raw keys: the runtime store moves legacy tokens on read.
     const rawStore = new StateAdapterTokenStore(appContext, appContext.state);
     await rawStore.set(legacyUserId, "eval-oauth", {
       accessToken: "legacy-access",
@@ -222,7 +221,6 @@ describe("connections API", () => {
       accessToken: "legacy-access",
     });
 
-    // An old instance in a rolling deploy can save legacy keys again.
     await rawStore.set(legacyUserId, "eval-oauth", {
       accessToken: "old-instance-access",
       refreshToken: "old-instance-refresh",

@@ -1,13 +1,8 @@
-// The thread context of a core Turn in a Slack thread: main's
-// `<thread-context>` block of the thread's Messages that did not mention
-// Junior, one user message after the Turn context of the step that reads the
-// Turn's first inputs.
-// Slack intake saves those Messages; the agent history does not hold them.
 import type { AppContext } from "@/app/context-types";
-import { hydrateConversationMessages } from "@/conversations/messages";
+import { hydrateThreadMessages } from "@/threads/messages";
 import { buildTurnThreadContext } from "@/chat/slack/thread-context";
-import { loadConversationVisionCache } from "@/chat/slack/vision-cache";
-import { coerceThreadConversationState } from "@/chat/state/conversation";
+import { loadThreadVisionCache } from "@/chat/slack/vision-cache";
+import { coerceThreadState } from "@/chat/state/thread";
 import {
   fragment,
   loader,
@@ -20,7 +15,6 @@ import { compat__markFailedTurnMessages } from "./compat__failed-turn-messages";
 import { compat__isPersonMessageId } from "./compat__message-id";
 import { readsFirstTurnInputs } from "./requester";
 
-// Bounds a stuck read of the Conversation's Messages.
 const THREAD_CONTEXT_TIMEOUT_MS = 15_000;
 
 async function loadThreadContext(
@@ -31,29 +25,23 @@ async function loadThreadContext(
   { turn, history, inputs }: PromptBuildContext,
 ): Promise<string | undefined> {
   if (!(await readsFirstTurnInputs(deps, turn, inputs))) return undefined;
-  const conversation = coerceThreadConversationState(undefined);
+  const thread = coerceThreadState(undefined);
 
-  // The step's vision hook saved the thread's image summaries.
-  conversation.vision = await loadConversationVisionCache(
-    deps.app,
-    turn.conversationId,
-  );
-  await hydrateConversationMessages(deps.app, {
-    conversation,
+  thread.vision = await loadThreadVisionCache(deps.app, turn.conversationId);
+  await hydrateThreadMessages(deps.app, {
+    conversation: thread,
     conversationId: turn.conversationId,
   });
   const failed = await compat__markFailedTurnMessages(
     deps,
     turn.conversationId,
-    conversation,
+    thread,
   );
   return await buildTurnThreadContext(deps.app, {
     assistantName: botName,
-    conversation,
+    conversation: thread,
     conversationId: turn.conversationId,
-    // A core input is in the agent history, from this Turn or an earlier
-    // one, unless its Turn failed before it saved a model request.
-    excludeMessageIds: conversation.messages
+    excludeMessageIds: thread.messages
       .map((message) => message.id)
       .filter(
         (id) =>
@@ -65,12 +53,6 @@ async function loadThreadContext(
   });
 }
 
-/**
- * The fragment of a Slack thread's context, which goes after the Turn
- * context. As main, only the step that reads the Turn's first inputs gets
- * it: a later step's input arrives in the running Turn, and its history
- * holds the block.
- */
 export function threadContextFragment(
   deps: Pick<EngineContext, "executor"> & {
     app: Pick<AppContext, "state" | "stores">;

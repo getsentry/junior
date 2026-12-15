@@ -51,9 +51,9 @@ describe("context compaction projection reset", () => {
   });
 
   it("compares repeated commits in their durable JSON form", async () => {
-    const { commitMessages, loadConversationProjection } =
-      await import("@/conversations/projection");
-    const conversationId = "conversation-json-normalization";
+    const { commitMessages, loadThreadProjection } =
+      await import("@/threads/projection");
+    const threadId = "conversation-json-normalization";
     const priorMessages = [
       user("Run the lookup.", 1),
       (() => {
@@ -67,12 +67,12 @@ describe("context compaction projection reset", () => {
     ];
 
     const firstCommit = await commitMessages(testApp(), {
-      conversationId,
+      conversationId: threadId,
       messages: priorMessages,
     });
     await expect(
       commitMessages(testApp(), {
-        conversationId,
+        conversationId: threadId,
         messages: [...priorMessages, user("What did it find?", 3)],
       }),
     ).resolves.toMatchObject({ committedSeq: 2 });
@@ -82,7 +82,7 @@ describe("context compaction projection reset", () => {
       usage: { input: 5 },
     });
     expect(
-      (await loadConversationProjection(testApp(), { conversationId }))
+      (await loadThreadProjection(testApp(), { conversationId: threadId }))
         .messages,
     ).toHaveLength(3);
   });
@@ -90,9 +90,9 @@ describe("context compaction projection reset", () => {
   it("keeps earlier user asks before the summary at Turn start", async () => {
     const { compactActiveContextIfNeeded } =
       await import("@/chat/services/context-compaction");
-    const { commitMessages, loadConversationProjection } =
-      await import("@/conversations/projection");
-    const conversationId = "conversation-turn-start-retained";
+    const { commitMessages, loadThreadProjection } =
+      await import("@/threads/projection");
+    const threadId = "conversation-turn-start-retained";
     const alice = {
       platform: "slack",
       teamId: "T123",
@@ -110,7 +110,6 @@ describe("context compaction projection reset", () => {
         timestamp: 1,
       } as PiMessage,
       assistant("The blocker is missing migration approval.", 2),
-      // A Turn's context is its own message, paired with the instruction.
       user("<thread-context>Earlier thread.</thread-context>", 3),
       user(
         "<current-instruction>Also track the rollback plan.</current-instruction>",
@@ -137,20 +136,19 @@ describe("context compaction projection reset", () => {
       "<current-instruction>What is still open?</current-instruction>",
       6,
     );
-    // The Turn commits its context and instruction before the agent compacts.
     await commitMessages(testApp(), {
-      conversationId,
+      conversationId: threadId,
       messages: [...history, context, prompt],
       newMessageProvenance: { authority: "instruction", actor: alice },
     });
     const askProvenance = (
-      await loadConversationProjection(testApp(), { conversationId })
+      await loadThreadProjection(testApp(), { conversationId: threadId })
     ).provenance[4];
 
     const args: ActiveContextCompactionArgs = {
       app: testApp(),
       contextWindowTokens: testApp().config.bot.contextWindowTokens,
-      conversationId,
+      conversationId: threadId,
       modelId: "openai/gpt-5.4",
       pendingMessages: [
         { message: prompt, provenance: { authority: "instruction" } },
@@ -175,7 +173,6 @@ describe("context compaction projection reset", () => {
       "<current-instruction>Also track the rollback plan.</current-instruction>",
     ]);
     expect(texts[2]).toContain("Open: migration approval and rollback plan.");
-    // The latest system state follows the summary.
     expect(result.piMessages![3]).toEqual({
       role: "system",
       content: "Track blockers.",
@@ -183,13 +180,12 @@ describe("context compaction projection reset", () => {
       timestamp: 1,
     });
     expect(result.piMessages!.at(-1)).toEqual(prompt);
-    const projection = await loadConversationProjection(testApp(), {
-      conversationId,
+    const projection = await loadThreadProjection(testApp(), {
+      conversationId: threadId,
     });
     expect(projection.messages).toEqual(result.piMessages);
     expect(projection.provenance[1]).toEqual(askProvenance);
-    const events =
-      await testApp().stores.events.loadCurrentHistory(conversationId);
+    const events = await testApp().stores.events.loadCurrentHistory(threadId);
     expect(
       events.find((event) => event.data.type === "compaction")?.data,
     ).toMatchObject({ costUsd: 0.002 });
@@ -198,12 +194,12 @@ describe("context compaction projection reset", () => {
   it("counts retained runtime context in the replacement hard limit", async () => {
     const { compactActiveContextIfNeeded, ContextInputLimitExceededError } =
       await import("@/chat/services/context-compaction");
-    const { commitMessages, loadConversationProjection } =
-      await import("@/conversations/projection");
-    const conversationId = "conversation-active-pending-hard-limit";
+    const { commitMessages, loadThreadProjection } =
+      await import("@/threads/projection");
+    const threadId = "conversation-active-pending-hard-limit";
     const original = [user("Keep this committed history.", 1)];
     await commitMessages(testApp(), {
-      conversationId,
+      conversationId: threadId,
       messages: original,
     });
 
@@ -212,7 +208,7 @@ describe("context compaction projection reset", () => {
         {
           app: testApp(),
           contextWindowTokens: testApp().config.bot.contextWindowTokens,
-          conversationId,
+          conversationId: threadId,
           mode: "active",
           modelId: "openai/gpt-5.4",
           pendingMessages: [
@@ -222,8 +218,6 @@ describe("context compaction projection reset", () => {
                 content: [
                   {
                     type: "text",
-                    // Below the 380k input limit alone, over it with the
-                    // summary.
                     text: `<runtime-turn-context>\n${"y".repeat(1_400_000)}\n</runtime-turn-context>`,
                   },
                   {
@@ -253,7 +247,7 @@ describe("context compaction projection reset", () => {
       ),
     ).rejects.toBeInstanceOf(ContextInputLimitExceededError);
     expect(
-      (await loadConversationProjection(testApp(), { conversationId }))
+      (await loadThreadProjection(testApp(), { conversationId: threadId }))
         .messages,
     ).toEqual(original);
   });
@@ -264,7 +258,7 @@ describe("context compaction projection reset", () => {
     const { buildCapabilitySections, buildTurnContextPrompt } =
       await import("@/chat/prompt");
     const { systemSectionsUpdate } = await import("@/chat/pi/agent-history");
-    const conversationId = "conversation-active-split-context";
+    const threadId = "conversation-active-split-context";
     const skill = (name: string) => ({
       name,
       description: `Use ${name}.`,
@@ -278,16 +272,11 @@ describe("context compaction projection reset", () => {
         toolGuidance: [],
         workspaces: [],
       });
-    // An earlier Turn sent session context. A Turn from before capability
-    // sections moved to system messages also put a copy in it. A later Turn
-    // that no person started got request context and a new skill. Neither
-    // request context applies now.
     const sessionContext = buildTurnContextPrompt({
-      disabledTools: [{ name: "firstTurnTool", reason: "First Turn only." }],
-      runtime: { conversationId },
+      runtime: { conversationId: threadId },
     })!.replace(
       "\n\n</runtime-turn-context>",
-      "\n\n<script-tools>\ntools.a\n</script-tools>\n\n</runtime-turn-context>",
+      "\n\n<disabled-tools>\n- `firstTurnTool`: First Turn only.\n</disabled-tools>\n\n<script-tools>\ntools.a\n</script-tools>\n\n</runtime-turn-context>",
     );
     const firstSections = systemSectionsUpdate([], sections(["skill-a"]), 1)!;
     const laterSections = systemSectionsUpdate(
@@ -298,13 +287,16 @@ describe("context compaction projection reset", () => {
     const earlierRequestContext = buildTurnContextPrompt({
       askerTimezone: "America/New_York",
       includeSessionContext: false,
-      disabledTools: [
-        { name: "createAutomation", reason: "No person started it." },
-      ],
       pluginPromptContributions: [
         { pluginName: "memory", id: "userPrompt:0", text: "Earlier memory." },
       ],
-    })!;
+    })!.replace(
+      "\n\n</runtime-turn-context>",
+      "\n\n<disabled-tools>\n- `createAutomation`: No person started it.\n</disabled-tools>\n\n</runtime-turn-context>",
+    );
+    expect(sessionContext + earlierRequestContext).toMatch(
+      /firstTurnTool[\s\S]*createAutomation/,
+    );
     const earlierTurns = [
       firstSections,
       user(sessionContext, 1),
@@ -357,7 +349,7 @@ describe("context compaction projection reset", () => {
       const args: ActiveContextCompactionArgs = {
         app: testApp(),
         contextWindowTokens: testApp().config.bot.contextWindowTokens,
-        conversationId,
+        conversationId: threadId,
         mode: "active",
         modelId: "openai/gpt-5.4",
         pendingMessages: [
@@ -397,7 +389,6 @@ describe("context compaction projection reset", () => {
       expect.stringContaining("<current-instruction>"),
       expect.stringContaining("Short summary."),
     ]);
-    // The section state of both Turns follows the summary.
     expect(result.piMessages?.slice(3)).toEqual([
       {
         role: "system",
@@ -411,7 +402,7 @@ describe("context compaction projection reset", () => {
       },
     ]);
     const context = textOf(result.piMessages![0]!);
-    expect(context).toContain(`- gen_ai.conversation.id: ${conversationId}`);
+    expect(context).toContain(`- gen_ai.conversation.id: ${threadId}`);
     expect(context).not.toContain("firstTurnTool");
     expect(context).not.toContain("createAutomation");
     expect(context).not.toContain("Earlier memory.");
@@ -427,12 +418,12 @@ describe("context compaction projection reset", () => {
   it("blocks the next provider request when hard-limit compaction fails", async () => {
     const { compactActiveContextIfNeeded, ContextInputLimitExceededError } =
       await import("@/chat/services/context-compaction");
-    const { commitMessages, loadConversationProjection } =
-      await import("@/conversations/projection");
-    const conversationId = "conversation-active-hard-limit";
+    const { commitMessages, loadThreadProjection } =
+      await import("@/threads/projection");
+    const threadId = "conversation-active-hard-limit";
     const original = [user("Keep this committed history.", 1)];
     await commitMessages(testApp(), {
-      conversationId,
+      conversationId: threadId,
       messages: original,
     });
 
@@ -441,7 +432,7 @@ describe("context compaction projection reset", () => {
         {
           app: testApp(),
           contextWindowTokens: testApp().config.bot.contextWindowTokens,
-          conversationId,
+          conversationId: threadId,
           mode: "active",
           modelId: "openai/gpt-5.4",
           piMessages: [
@@ -463,7 +454,7 @@ describe("context compaction projection reset", () => {
       ),
     ).rejects.toBeInstanceOf(ContextInputLimitExceededError);
     expect(
-      (await loadConversationProjection(testApp(), { conversationId }))
+      (await loadThreadProjection(testApp(), { conversationId: threadId }))
         .messages,
     ).toEqual(original);
   });

@@ -9,6 +9,7 @@ import {
 import { useAppContext } from "../../fixtures/app-context";
 
 const testApp = useAppContext();
+const HOUR_MS = 60 * 60_000;
 
 describe("automated turn limit", () => {
   it("classifies automated sources", () => {
@@ -34,57 +35,74 @@ describe("automated turn limit", () => {
   });
 
   it("reports the limit from the Turn that reaches it", async () => {
-    const conversationId = "slack:C1:1.0";
+    const threadId = "slack:C1:1.0";
 
     for (let i = 0; i < 4; i += 1) {
       await expect(
         countAutomatedTurn(testApp(), {
-          conversationId,
-          maxTurns: 3,
+          conversationId: threadId,
+          limit: { maxTurns: 3, windowMs: HOUR_MS },
           nowMs: 1_000 + i,
         }),
       ).resolves.toEqual({
-        consecutiveAutomatedTurns: i + 1,
+        automatedTurns: Math.min(i + 1, 3),
         reached: i + 1 >= 3,
       });
     }
   });
 
+  it("counts only the Turns that ended in the last window", async () => {
+    const threadId = "slack:C1:window";
+    const count = (nowMs: number) =>
+      countAutomatedTurn(testApp(), {
+        conversationId: threadId,
+        limit: { maxTurns: 3, windowMs: HOUR_MS },
+        nowMs,
+      });
+
+    await count(0);
+    await count(HOUR_MS / 2);
+    await expect(count(HOUR_MS)).resolves.toEqual({
+      automatedTurns: 2,
+      reached: false,
+    });
+    await expect(count(HOUR_MS + 1)).resolves.toEqual({
+      automatedTurns: 3,
+      reached: true,
+    });
+  });
+
   it("keeps the count of a stored pause from before the stop rule", async () => {
-    const conversationId = "slack:C1:old-pause";
+    const threadId = "slack:C1:old-pause";
     const state = testApp().state;
     await state.connect();
-    await state.set(
-      `junior:automated_turn_limit:v1:conversation:${conversationId}`,
-      {
-        consecutiveAutomatedTurns: 3,
-        noticePostedAtMs: 1_000,
-        paused: true,
-        updatedAtMs: 1_000,
-      },
-    );
+    await state.set(`junior:automated_turn_limit:v1:conversation:${threadId}`, {
+      consecutiveAutomatedTurns: 3,
+      noticePostedAtMs: 1_000,
+      paused: true,
+      updatedAtMs: 1_000,
+    });
 
     await expect(
       countAutomatedTurn(testApp(), {
-        conversationId,
-        maxTurns: 3,
+        conversationId: threadId,
+        limit: { maxTurns: 3, windowMs: HOUR_MS },
         nowMs: 2_000,
       }),
-    ).resolves.toEqual({ consecutiveAutomatedTurns: 4, reached: true });
+    ).resolves.toEqual({ automatedTurns: 3, reached: true });
   });
 
   it("resets after a user turn", async () => {
-    const conversationId = "slack:C2:2.0";
+    const threadId = "slack:C2:2.0";
 
     await countAutomatedTurn(testApp(), {
-      conversationId,
-      maxTurns: 2,
+      conversationId: threadId,
+      limit: { maxTurns: 2, windowMs: HOUR_MS },
       nowMs: 1,
     });
 
     await recordFinishedTurnForAutomatedLimit(testApp(), {
-      conversationId,
-      maxTurns: 2,
+      conversationId: threadId,
       nowMs: 3,
       source: {
         kind: "slack",
@@ -95,35 +113,33 @@ describe("automated turn limit", () => {
     });
 
     await expect(
-      getAutomatedTurnLimitState(testApp(), { conversationId, nowMs: 4 }),
-    ).resolves.toEqual({ consecutiveAutomatedTurns: 0, updatedAtMs: 4 });
+      getAutomatedTurnLimitState(testApp(), { conversationId: threadId }),
+    ).resolves.toEqual({ automatedTurns: 0 });
   });
 
   it("counts automated finishes on the conversation", async () => {
-    const conversationId = "agent-dispatch:abc";
+    const threadId = "agent-dispatch:abc";
 
     await expect(
       recordFinishedTurnForAutomatedLimit(testApp(), {
-        conversationId,
-        maxTurns: 10,
+        conversationId: threadId,
         nowMs: 10,
         source: { kind: "event_automation" },
       }),
-    ).resolves.toEqual({ consecutiveAutomatedTurns: 1, reached: false });
+    ).resolves.toEqual({ automatedTurns: 1, reached: false });
 
     await expect(
-      getAutomatedTurnLimitState(testApp(), { conversationId }),
-    ).resolves.toMatchObject({ consecutiveAutomatedTurns: 1 });
+      getAutomatedTurnLimitState(testApp(), { conversationId: threadId }),
+    ).resolves.toMatchObject({ automatedTurns: 1 });
 
-    await resetAutomatedTurnLimit(testApp(), { conversationId });
+    await resetAutomatedTurnLimit(testApp(), { conversationId: threadId });
   });
 
   it("counts event finishes on the conversation", async () => {
-    const conversationId = "slack:C3:3.0";
+    const threadId = "slack:C3:3.0";
     await expect(
       recordFinishedTurnForAutomatedLimit(testApp(), {
-        conversationId,
-        maxTurns: 10,
+        conversationId: threadId,
         nowMs: 1,
         source: {
           kind: "event",
@@ -134,11 +150,11 @@ describe("automated turn limit", () => {
         },
       }),
     ).resolves.toMatchObject({
-      consecutiveAutomatedTurns: 1,
+      automatedTurns: 1,
     });
     await expect(
-      getAutomatedTurnLimitState(testApp(), { conversationId }),
-    ).resolves.toMatchObject({ consecutiveAutomatedTurns: 1 });
+      getAutomatedTurnLimitState(testApp(), { conversationId: threadId }),
+    ).resolves.toMatchObject({ automatedTurns: 1 });
   });
 
   it("keeps separate conversations independent", async () => {
@@ -148,19 +164,16 @@ describe("automated turn limit", () => {
     for (let i = 0; i < 3; i += 1) {
       await countAutomatedTurn(testApp(), {
         conversationId: first,
-        maxTurns: 3,
+        limit: { maxTurns: 3, windowMs: HOUR_MS },
         nowMs: 1_000 + i,
       });
     }
 
     await expect(
       getAutomatedTurnLimitState(testApp(), { conversationId: first }),
-    ).resolves.toMatchObject({ consecutiveAutomatedTurns: 3 });
+    ).resolves.toMatchObject({ automatedTurns: 3 });
     await expect(
-      getAutomatedTurnLimitState(testApp(), {
-        conversationId: second,
-        nowMs: 2_001,
-      }),
-    ).resolves.toEqual({ consecutiveAutomatedTurns: 0, updatedAtMs: 2_001 });
+      getAutomatedTurnLimitState(testApp(), { conversationId: second }),
+    ).resolves.toEqual({ automatedTurns: 0 });
   });
 });

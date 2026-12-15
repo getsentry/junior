@@ -9,7 +9,7 @@ import {
 } from "@/inbox/access";
 import { INBOX_SUBJECT_KINDS } from "@/inbox/subjects";
 import {
-  ownerConversationId,
+  ownerThreadId,
   updateInboxItemContent,
   type InboxItem,
 } from "@/inbox/store";
@@ -19,7 +19,7 @@ import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import {
   INBOX_TOOL_SOURCE,
-  conversationIdsSchema,
+  threadIdsSchema,
   itemResult,
   ownerLinks,
   readableItem,
@@ -30,15 +30,13 @@ import {
   type InboxItemToolServices,
 } from "@/inbox/tool-support";
 
-// A close of an item that was already closed changes nothing. The flag
-// tells the model that this call did not close it.
 function alreadyClosedResult(app: Pick<AppContext, "config">, item: InboxItem) {
   return { already_closed: true, item: itemResult(app, item) };
 }
 
 export const updateInboxItemToolDefinition = zodToolDefinition({
   description:
-    "Change an open Inbox item, or close it. An item also closes when a person answers or dismisses it, when a person's reply in its thread answers it, when its Conversation is purged, when its Automation is deleted, or when the plugin that added it closes it. A close of a closed item changes nothing and returns how it closed. You cannot submit the answer to an action item: only an assignee can.",
+    "Change an open Inbox item, or close it. An item also closes when a person answers or dismisses it, when a person's reply in its thread answers it, when its Thread is purged, when its Automation is deleted, or when the plugin that added it closes it. A close of a closed item changes nothing and returns how it closed. You cannot submit the answer to an action item: only an assignee can.",
   exposure: "deferred",
   source: INBOX_TOOL_SOURCE,
   annotations: {
@@ -56,11 +54,11 @@ export const updateInboxItemToolDefinition = zodToolDefinition({
         .describe(
           "Replaces every question of an open question item, in the same form as `askUserQuestion`. Omit to keep them.",
         ),
-      conversation_ids: conversationIdsSchema
+      thread_ids: threadIdsSchema
         .nullable()
         .optional()
         .describe(
-          "Replaces every other linked Conversation. The Conversation that added the item stays linked.",
+          "Replaces every other linked Thread. The Thread that added the item stays linked.",
         ),
       status: z
         .enum(["done", "dismissed"])
@@ -80,10 +78,6 @@ export const updateInboxItemToolDefinition = zodToolDefinition({
   outputSchema: juniorToolOutputSchema,
 });
 
-/**
- * Create the tool that changes or closes an Inbox item. A close tells the
- * other linked Conversations.
- */
 export function createUpdateInboxItemTool(
   context: InboxItemToolContext,
   services: InboxItemToolServices,
@@ -94,9 +88,7 @@ export function createUpdateInboxItemTool(
       const db = context.app.sql.db();
       const scope = await readInboxItemAgentScope(context.app, context);
       const item = await readableItem(context.app, input.id, scope);
-      const changesContent = input.questions || input.conversation_ids;
-      // A retry of the same agent close finds the item closed. It still sends
-      // the close: the message has a key, so only missing messages go.
+      const changesContent = input.questions || input.thread_ids;
       const retriesClose =
         item.status !== "open" &&
         !changesContent &&
@@ -114,19 +106,16 @@ export function createUpdateInboxItemTool(
           "A plugin added this item. Only the plugin or a person can change it.",
         );
       }
-      // An agent changes only the items that a Conversation owns.
-      if (!ownerConversationId(item)) {
+      if (!ownerThreadId(item)) {
         throw new ToolInputError(
-          "No Conversation owns this item. It is an Automation alert, which closes when its Automation recovers. Only a person can dismiss it.",
+          "No Thread owns this item. It is an Automation alert, which closes when its Automation recovers. Only a person can dismiss it.",
         );
       }
       if (!canAgentChangeInboxItem(item, scope)) {
         throw new ToolInputError(
-          "This Conversation cannot change this item. A public item changes only from a public Conversation. A private item changes only from the Conversation or Automation that added it.",
+          "This Thread cannot change this item. A public item changes only from a public Thread. A private item changes only from the Thread or Automation that added it.",
         );
       }
-      // The first close wins, even with another status: a person's answer
-      // or dismiss stays on record.
       if (item.status !== "open" && !retriesClose) {
         return alreadyClosedResult(context.app, item);
       }
@@ -146,19 +135,16 @@ export function createUpdateInboxItemTool(
         const asked = input.questions
           ? questionContent(input.questions)
           : undefined;
-        // New questions keep the item's related links.
         const related = item.request?.related;
         const request = asked
           ? { ...asked.request, ...(related ? { related } : undefined) }
           : item.request;
-        // The Conversation that added the item always stays linked.
-        const conversationIds = [
+        const threadIds = [
           ...new Set([
             ...ownerLinks(item),
-            ...(input.conversation_ids ?? item.conversationIds),
+            ...(input.thread_ids ?? item.conversationIds),
           ]),
         ];
-        // The item's owner sets its visibility.
         const visibility = item.visibility;
         await requireInboxItemLinks(context.app, {
           allowedIds: new Set([
@@ -166,7 +152,7 @@ export function createUpdateInboxItemTool(
             ...ownerLinks(item),
             ...item.conversationIds,
           ]),
-          conversationIds,
+          conversationIds: threadIds,
           scope,
           tenant: item.tenant,
           visibility,
@@ -175,7 +161,7 @@ export function createUpdateInboxItemTool(
           assignedToEveryone: item.assignedToEveryone,
           assigneeUserIds: item.assignees.map((assignee) => assignee.userId),
           body: asked?.body ?? item.body,
-          conversationIds,
+          conversationIds: threadIds,
           id: item.id,
           kind: item.kind,
           nowMs: Date.now(),

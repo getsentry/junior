@@ -7,9 +7,9 @@ import type {
   UserMessage,
 } from "@earendil-works/pi-ai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { instructionProvenanceFor } from "@/conversations/provenance";
-import { createSqlConversationEventStore } from "@/conversations/sql/history";
-import { projectConversationEvents } from "@/chat/pi/conversation-events";
+import { instructionProvenanceFor } from "@/threads/provenance";
+import { createSqlThreadEventStore } from "@/threads/sql/history";
+import { projectThreadEvents } from "@/chat/pi/thread-events";
 import { engineQueue, type EngineContext } from "@/core/engine-context";
 import type { PromptMessage } from "@/core/prompt/assemble";
 import { findDiscardedUsage } from "@/core/turn/discarded-usage";
@@ -18,14 +18,14 @@ import { findUnreadInputs, markInputsAttempted } from "@/core/turn/inbox";
 import { stopTurns } from "@/core/turn/schedule";
 import { claimTurn, commitStep, failTurn, holdsLease } from "@/core/turn/state";
 import {
-  juniorConversationEvents,
-  juniorConversations,
+  juniorThreadEvents,
+  juniorThreads,
   juniorIdentities,
   juniorTurnInbox,
   juniorTurns,
 } from "@/db/schema";
 import {
-  buildJuniorSqlConversation,
+  buildJuniorSqlThread,
   createJuniorSqlFixture,
   type LocalJuniorSqlFixture,
   useDatabase,
@@ -39,10 +39,9 @@ useDatabase();
 
 const testApp = useAppContext();
 
-const CONVERSATION_ID = "slack:C123:1718123456.000000";
+const THREAD_ID = "slack:C123:1718123456.000000";
 const ACTOR = { platform: "slack", teamId: "T123", userId: "U123" } as const;
 const LEASE_MS = 60_000;
-// A lease that has expired by the next statement.
 const EXPIRED_LEASE_MS = 0;
 
 describe("Turn state", () => {
@@ -60,7 +59,6 @@ describe("Turn state", () => {
       tracer: engineTracer,
       owner: "worker-a",
       leaseMs: LEASE_MS,
-      // Core records nothing of its own when a Turn ends.
       recordTurnEnd: async () => {},
     };
     await fixture.sql.db().insert(juniorIdentities).values({
@@ -72,19 +70,17 @@ describe("Turn state", () => {
       providerTenantId: "T123",
       updatedAt: new Date(),
     });
-    // This module does not create Turns, so the test writes a queued one.
     await fixture.sql
       .db()
-      .insert(juniorConversations)
-      .values(buildJuniorSqlConversation({ conversationId: CONVERSATION_ID }));
+      .insert(juniorThreads)
+      .values(buildJuniorSqlThread({ conversationId: THREAD_ID }));
     turnId = randomUUID();
     await fixture.sql.db().insert(juniorTurns).values({
       id: turnId,
-      conversationId: CONVERSATION_ID,
+      conversationId: THREAD_ID,
       state: "queued",
       priority: 0,
     });
-    // The queue is the external edge: stopTurns publishes the Turn.
     vi.spyOn(testApp().queue, "send").mockResolvedValue({});
   });
 
@@ -103,13 +99,13 @@ describe("Turn state", () => {
   }
 
   async function loadHistory() {
-    const events = await createSqlConversationEventStore(
+    const events = await createSqlThreadEventStore(
       fixture.sql,
       testApp().state,
-    ).loadCurrentHistory(CONVERSATION_ID);
+    ).loadCurrentHistory(THREAD_ID);
     return {
       types: events.map((event) => event.data.type),
-      messages: projectConversationEvents(events).messages,
+      messages: projectThreadEvents(events).messages,
     };
   }
 
@@ -124,7 +120,7 @@ describe("Turn state", () => {
       .insert(juniorTurnInbox)
       .values({
         id: inputId,
-        conversationId: CONVERSATION_ID,
+        conversationId: THREAD_ID,
         turnId,
         delivery: "defer",
         actorIdentityId: "identity:actor",
@@ -150,7 +146,7 @@ describe("Turn state", () => {
     expect(winners).toEqual([
       {
         turnId,
-        conversationId: CONVERSATION_ID,
+        conversationId: THREAD_ID,
         stepSeq: 0,
         leaseEpoch: 1,
         attempts: 1,
@@ -160,7 +156,6 @@ describe("Turn state", () => {
       },
     ]);
     const turn = await readTurn();
-    // The losing claim wrote nothing, so each counter went up once.
     expect(turn).toMatchObject({
       state: "running",
       stepSeq: 0,
@@ -177,7 +172,7 @@ describe("Turn state", () => {
     const taken = await claim("worker-b");
     expect(taken).toEqual({
       turnId,
-      conversationId: CONVERSATION_ID,
+      conversationId: THREAD_ID,
       stepSeq: 0,
       leaseEpoch: 2,
       attempts: 2,
@@ -230,7 +225,6 @@ describe("Turn state", () => {
     const winners = claims.filter((claimed) => claimed !== undefined);
     expect(winners).toMatchObject([{ leaseEpoch: 2, attempts: 2 }]);
     const turn = await readTurn();
-    // The losing takeover wrote nothing, so each counter went up once.
     expect(turn).toMatchObject({ leaseEpoch: 2, attempts: 2 });
     expect(["worker-b", "worker-c"]).toContain(turn.leaseOwner);
   });
@@ -268,7 +262,7 @@ describe("Turn state", () => {
     const claimed = (await claim())!;
 
     await expect(
-      stopTurns(engineCtx, CONVERSATION_ID, MOVE_EVERY_INPUT),
+      stopTurns(engineCtx, THREAD_ID, MOVE_EVERY_INPUT),
     ).resolves.toMatchObject({
       turnIds: [turnId],
     });
@@ -287,7 +281,7 @@ describe("Turn state", () => {
 
   it("cancels a queued Turn so no worker can claim it", async () => {
     await expect(
-      stopTurns(engineCtx, CONVERSATION_ID, MOVE_EVERY_INPUT),
+      stopTurns(engineCtx, THREAD_ID, MOVE_EVERY_INPUT),
     ).resolves.toMatchObject({
       turnIds: [turnId],
     });
@@ -305,7 +299,6 @@ describe("Turn state", () => {
   });
 
   it("commits a step: appends its messages and moves the Turn to the next step", async () => {
-    // A retried step: the commit resets attempts.
     await claim("worker-a", EXPIRED_LEASE_MS);
     const claimed = (await claim("worker-b"))!;
     expect(claimed).toMatchObject({ leaseEpoch: 2, attempts: 2 });
@@ -328,13 +321,12 @@ describe("Turn state", () => {
       types: ["assistant_message", "tool_result"],
       messages,
     });
-    // Each row names the Turn that wrote it.
     await expect(
       fixture.sql
         .db()
-        .select({ turnId: juniorConversationEvents.turnId })
-        .from(juniorConversationEvents)
-        .where(eq(juniorConversationEvents.conversationId, CONVERSATION_ID)),
+        .select({ turnId: juniorThreadEvents.turnId })
+        .from(juniorThreadEvents)
+        .where(eq(juniorThreadEvents.conversationId, THREAD_ID)),
     ).resolves.toEqual([{ turnId }, { turnId }]);
   });
 
@@ -388,7 +380,7 @@ describe("Turn state", () => {
 
     await expect(claim("worker-b")).resolves.toEqual({
       turnId,
-      conversationId: CONVERSATION_ID,
+      conversationId: THREAD_ID,
       stepSeq: 1,
       leaseEpoch: 2,
       attempts: 1,
@@ -398,7 +390,6 @@ describe("Turn state", () => {
     });
     const running = await readTurn();
     expect(running).toMatchObject({ state: "running", leaseOwner: "worker-b" });
-    // The first claim started the Turn; the next claim keeps that time.
     expect(startedAt).toBeInstanceOf(Date);
     expect(running.startedAt).toEqual(startedAt);
 
@@ -450,7 +441,7 @@ describe("Turn state", () => {
       ),
     ).resolves.toBe(false);
     await expect(
-      stopTurns(engineCtx, CONVERSATION_ID, MOVE_EVERY_INPUT),
+      stopTurns(engineCtx, THREAD_ID, MOVE_EVERY_INPUT),
     ).resolves.toEqual({
       turnIds: [],
       waitingTurnIds: [],
@@ -504,15 +495,14 @@ describe("Turn state", () => {
     ).resolves.toBe("continue");
     const second = (await claim())!;
 
-    // The input again, as a step that read it a second time would pass it.
     await expect(
       commitStep(engineCtx, second, finishedStep(), [input], []),
     ).resolves.toBe("completed");
 
-    const events = await createSqlConversationEventStore(
+    const events = await createSqlThreadEventStore(
       fixture.sql,
       testApp().state,
-    ).loadCurrentHistory(CONVERSATION_ID);
+    ).loadCurrentHistory(THREAD_ID);
     expect(events.map((event) => event.idempotencyKey)).toEqual([
       `inbox:${inputId}`,
       `step:${turnId}:0:0`,
@@ -537,7 +527,7 @@ describe("Turn state", () => {
 
   it("rejects a commit after cancel, and appends nothing", async () => {
     const claimed = (await claim())!;
-    await stopTurns(engineCtx, CONVERSATION_ID, MOVE_EVERY_INPUT);
+    await stopTurns(engineCtx, THREAD_ID, MOVE_EVERY_INPUT);
     const cancelled = await readTurn();
 
     await expect(
@@ -550,7 +540,7 @@ describe("Turn state", () => {
   it("keeps an input that the host keeps waiting when no attempt took it", async () => {
     const inputId = await addTestInput("CHECK FAILED");
 
-    const stopped = await stopTurns(engineCtx, CONVERSATION_ID, {
+    const stopped = await stopTurns(engineCtx, THREAD_ID, {
       canMove: () => false,
       keepWaiting: () => true,
     });
@@ -569,14 +559,12 @@ describe("Turn state", () => {
     expect(input).toEqual({ turnId: null });
   });
 
-  // turn-lifecycle:held-input-of-running-attempt: core drops what a running
-  // attempt took, also an input that the host keeps.
   it("drops an input that the host keeps once an attempt took it", async () => {
     const inputId = await addTestInput("CHECK FAILED");
     await claim();
     await markInputsAttempted(engineCtx, [inputId]);
 
-    const stopped = await stopTurns(engineCtx, CONVERSATION_ID, {
+    const stopped = await stopTurns(engineCtx, THREAD_ID, {
       canMove: () => false,
       keepWaiting: () => true,
     });

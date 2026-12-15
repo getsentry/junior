@@ -11,7 +11,7 @@ import {
   getDispatchRecord,
   markDispatchBlocked,
 } from "@/chat/agent-dispatch/store";
-import { migrateSchema } from "@/conversations/sql/migrations";
+import { migrateSchema } from "@/threads/sql/migrations";
 import { ingestEventAutomations } from "@/automations/events/ingest";
 import { getEventAutomation } from "@/automations/events/store";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
@@ -25,9 +25,9 @@ import {
   teamId,
 } from "../fixtures/event-automations";
 import {
-  createConversationWorkQueueTestAdapter,
-  type ConversationWorkQueueTestAdapter,
-} from "../fixtures/conversation-work";
+  createThreadWorkQueueTestAdapter,
+  type ThreadWorkQueueTestAdapter,
+} from "../fixtures/thread-work";
 import { installTestSkills } from "../fixtures/skill-dirs";
 import { slackApiOutbox } from "../fixtures/slack-api-outbox";
 import {
@@ -48,7 +48,7 @@ vi.hoisted(() => {
 });
 
 let fixture: LocalJuniorSqlFixture;
-let queue: ConversationWorkQueueTestAdapter;
+let queue: ThreadWorkQueueTestAdapter;
 
 describe("event automation blocking", () => {
   let appContext: AppContext;
@@ -56,8 +56,7 @@ describe("event automation blocking", () => {
     resetSlackApiMockState();
     fixture = createConfiguredJuniorSqlFixture(testApp());
     await migrateSchema(fixture.sql);
-    queue = createConversationWorkQueueTestAdapter();
-    // The automation tools save cards to the creation Conversation.
+    queue = createThreadWorkQueueTestAdapter();
     await testApp().stores.conversations.recordActivity({
       conversationId: "test:event-annotations",
       destination: {
@@ -92,7 +91,6 @@ describe("event automation blocking", () => {
     const reason = "This run needs a connected github account.";
     const db = fixture.sql.db();
     const read = async () => (await getEventAutomation(db, automation.id))!;
-    // The creator resumes or pauses it from chat.
     const setStatus = (status: "active" | "paused") =>
       execute(
         createUpdateAutomationTool(
@@ -110,7 +108,6 @@ describe("event automation blocking", () => {
         queue,
         teamId,
       });
-    // The work owner blocks the dispatch when a run cannot get authorization.
     const blockRun = (index: number) =>
       markDispatchBlocked(
         appContext,
@@ -121,11 +118,9 @@ describe("event automation blocking", () => {
       );
 
     expect(await ingest("github:blocked-1")).toEqual({ dispatched: 1 });
-    // A redelivered block must not notify the creator again.
     await blockRun(0);
     await blockRun(0);
 
-    // Nothing posts to the Destination. The creator gets one private notice.
     expect(
       getCapturedSlackApiCalls("conversations.open").map(
         ({ params }) => params["users"],
@@ -148,7 +143,6 @@ describe("event automation blocking", () => {
     });
     expect(await ingest("github:blocked-2")).toEqual({ dispatched: 0 });
 
-    // Another person in the channel cannot resume it.
     await expect(
       execute(
         createUpdateAutomationTool(
@@ -169,15 +163,12 @@ describe("event automation blocking", () => {
     expect(await read()).not.toHaveProperty("statusReason");
     expect(await ingest("github:blocked-3")).toEqual({ dispatched: 1 });
 
-    // The creator pauses it while that run is in flight. The run blocks, so
-    // the reason stays and resume returns the automation to blocked.
     await setStatus("paused");
     await blockRun(1);
     expect(await read()).toMatchObject({
       status: "paused",
       statusReason: reason,
     });
-    // The dashboard shows paused, so no second notice says blocked.
     expect(getCapturedSlackApiCalls("conversations.open")).toHaveLength(1);
     await expect(setStatus("active")).resolves.toMatchObject({
       automation: { status: "blocked", status_reason: reason },
@@ -198,7 +189,6 @@ describe("event automation blocking", () => {
       },
     ]);
     let removeSkills: (() => Promise<void>) | undefined = skills.remove;
-    // The app with the skill until the test removes it, then the app without.
     let app = skills.app;
     try {
       const create = (skill: string, fields: Record<string, string> = {}) =>
@@ -222,7 +212,6 @@ describe("event automation blocking", () => {
           },
           `skill-create-${skill}`,
         ) as Promise<{ automation: { id: string } }>;
-      // One rejection names every problem, so one more call can fix them.
       await expect(
         create("release-check", {
           instruction: "Post the review summary in this channel.",
@@ -290,7 +279,6 @@ describe("event automation blocking", () => {
       });
       expect(getCapturedSlackApiCalls("conversations.open")).toHaveLength(1);
 
-      // An instruction replaces the skill and its context.
       await update({
         instruction: "Add the release-train label.",
         status: "active",
@@ -336,7 +324,6 @@ describe("event automation blocking", () => {
 
     const firstWindowMs = Date.now();
     await fill("github:burst", maxRuns, firstWindowMs);
-    // A provider retry of a counted Event does not count again.
     expect(await ingest("github:burst-0", firstWindowMs)).toEqual({
       dispatched: 0,
     });
@@ -344,12 +331,10 @@ describe("event automation blocking", () => {
       status: "active",
     });
 
-    // Old runs leave the rolling window.
     const nextWindowMs =
       firstWindowMs + appContext.config.bot.eventAutomationRunWindowMs + 1;
     await fill("github:next", maxRuns, nextWindowMs);
 
-    // A second automation on the same trigger has its own count.
     const { automation: sibling } = await createTask(
       appContext,
       "Post a summary.",
@@ -367,10 +352,8 @@ describe("event automation blocking", () => {
     expect(await getEventAutomation(db, sibling.id)).toMatchObject({
       status: "active",
     });
-    // The creator gets one private notice.
     expect(getCapturedSlackApiCalls("conversations.open")).toHaveLength(1);
 
-    // Resume clears the count, so the next Event runs at once.
     await execute(
       createUpdateAutomationTool(
         appContext,
@@ -386,7 +369,6 @@ describe("event automation blocking", () => {
       dispatched: 2,
     });
 
-    // Recreating a deleted automation also starts a new window.
     const remove = (automationId: string) =>
       execute(
         createAgentOperationTool(
@@ -408,7 +390,6 @@ describe("event automation blocking", () => {
     expect(await ingest("github:after-revive", nextWindowMs)).toEqual({
       dispatched: 1,
     });
-    // Filling the window takes about three times the cap in sequential ingests.
   }, 30_000);
 
   it("counts each event once, however many resources it is published for", async () => {
@@ -429,8 +410,6 @@ describe("event automation blocking", () => {
       },
       "any-deployment",
     )) as { automation: { id: string } };
-    // A trigger with no identifier gets every copy of an event. Repeated
-    // copies must not fill the run list and block it early.
     const copies = 12;
     const occur = async (eventKey: string, nowMs: number) => {
       let dispatched = 0;
@@ -463,7 +442,6 @@ describe("event automation blocking", () => {
     expect(await getEventAutomation(db, automation.id)).toMatchObject({
       status: "active",
     });
-    // The limit is the same as for a trigger with an identifier.
     expect(await occur("github:deploy-over", nowMs)).toBe(0);
     expect(await getEventAutomation(db, automation.id)).toMatchObject({
       status: "blocked",

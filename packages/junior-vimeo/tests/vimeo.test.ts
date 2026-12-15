@@ -45,11 +45,6 @@ const plugin = vimeoPlugin({ embedDomains: DEFAULT_DOMAINS });
 const listedOperations =
   plugin.manifest?.accounts?.serviceAccount?.operations ?? [];
 
-/**
- * Fake Vimeo: the API through plugin egress, which stands in for the host
- * adding the service account's token, and tus and picture uploads through
- * global fetch.
- */
 function fakeVimeo(registration = plugin) {
   const state = {
     apiCalls: [] as ApiCall[],
@@ -70,7 +65,6 @@ function fakeVimeo(registration = plugin) {
   }): Promise<Response> {
     expect(input.provider).toBe("vimeo");
     expect(listedOperations).toContain(input.operation);
-    // Junior adds the token on the host. Plugin code never sets one.
     expect(input.request.headers.get("authorization")).toBeNull();
     if (!state.connected) {
       throw new Error("The vimeo service account is not connected.");
@@ -168,7 +162,6 @@ function fakeVimeo(registration = plugin) {
       throw new TypeError("fetch failed");
     }
     if (state.dropSecondChunk && offset > 0) {
-      // Vimeo keeps half the chunk, then the connection drops.
       const half = Math.floor(body.byteLength / 2);
       state.received.set(body.subarray(0, half), offset);
       state.serverOffset += half;
@@ -263,7 +256,6 @@ describe("Vimeo tools", () => {
 
   it("gives each chunk its own retries", async () => {
     const { state, run } = fakeVimeo();
-    // Two drops on each of the three chunks: six in all, two per chunk.
     state.dropsPerChunk = 2;
     await run("upload", { path: "out/clip.mp4", folder: FOLDER, title: "t" });
     expect(Buffer.compare(state.received, video)).toBe(0);

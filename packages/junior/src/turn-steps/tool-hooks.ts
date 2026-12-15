@@ -1,6 +1,5 @@
-// The host code that core runs around the tool calls of a core Turn step.
 import type { AppContext } from "@/app/context-types";
-import { recordToolExecutionStarted } from "@/conversations/projection";
+import { recordToolExecutionStarted } from "@/threads/projection";
 import { logException } from "@/chat/logging";
 import { exclusiveToolName } from "@/chat/agent/exclusive-tools";
 import { reviewToolActions, type ToolActionReview } from "@/chat/guardian/gate";
@@ -31,44 +30,28 @@ import {
   type TurnLimits,
 } from "./limits";
 
-/** The tool and input that a call runs, such as an `executeTool` target. */
 export type PreparedCall = {
   toolName: string;
   tool: AnyToolDefinition;
   input: Record<string, unknown>;
 };
 
-/**
- * Builds the tool hooks of one step. A batch past the Turn's limits does not
- * run. Before each call, `prepareCall` gives its tool and input, or fails it,
- * and `review` decides them. A rejected call does not run; its result keeps
- * the rejection for the next step's review. One whose review cannot run fails
- * the Turn. As on main, an answer tool's own result ends the Turn.
- */
 export function turnToolHooks(options: {
   ctx: Pick<EngineContext, "executor">;
   limits: TurnLimits;
   turnId: string;
-  /** The Turn must end with an answer tool, as main's gated Turns do. */
   gated: boolean;
   review: ToolActionReview;
-  /** Main's definition of each of the step's tools, by name. */
   tools: Map<string, AnyToolDefinition>;
   prepareCall(call: ToolCall, tool: AnyToolDefinition): Promise<PreparedCall>;
-  /** Where each tool can be called, to explain a call to an unknown name. */
   routes: ToolCallRoutes;
-  /** Where a cut result's full text goes. */
   workspace: Pick<SandboxWorkspace, "writeFiles">;
-  /** Records that a call starts, as main does before it prepares one. */
   recordStart(call: ToolCall): Promise<void>;
 }): ToolExecutionHooks {
   let answerCallsPastLimit = new Set<string>();
   let batchResults = new Map<string, ToolResult>();
   return {
     async beforeBatch(calls) {
-      // As on main, an exclusive tool, such as `reply`, runs only alone. A
-      // message that mixes one with other calls runs none of them, with
-      // main's reason.
       const exclusive = exclusiveToolName(calls);
       if (exclusive && calls.length > 1) {
         const reason = errorResult(
@@ -125,10 +108,6 @@ export function turnToolHooks(options: {
       return before;
     },
     async afterCall({ call, result, timedOut, rejected }) {
-      // Main writes each call's start before its checks run, so a call that
-      // `beforeBatch` replaced or core's checks refused starts too, in
-      // message order. A call after a wait gets core's result instead and no
-      // start, as on main.
       if (batchResults.get(call.id) === result || rejected) {
         await options.recordStart(call);
       }
@@ -142,7 +121,6 @@ export function turnToolHooks(options: {
       if (!isAnswerToolName(call.name)) {
         return { result: capped };
       }
-      // Main's rule: the answer tool's own result, with no review override.
       if (!result.isError && projected === result) {
         return { result: { ...capped, endsTurn: true } };
       }
@@ -156,8 +134,6 @@ export function turnToolHooks(options: {
   };
 }
 
-// As main, the span of an `executeTool` call names the catalog tool that it
-// runs, and the dispatcher apart.
 function dispatchedCallSpan(
   call: ToolCall,
   prepared: PreparedCall,
@@ -174,8 +150,6 @@ function dispatchedCallSpan(
   };
 }
 
-// As main tells the model of a call that the time limit cut off: only that
-// it timed out, not as an error (`chat/agent/index.ts:1288-1296`).
 function timedOutResult(): ToolResult {
   const projected = projectTimedOutToolResult({
     content: [],
@@ -188,11 +162,6 @@ function timedOutResult(): ToolResult {
   };
 }
 
-/**
- * Writes main's start event of a core Turn's call, once per Turn and call, so
- * a retried step does not write it again. As on main, a failed write only
- * logs, and the call runs.
- */
 export async function recordToolStart(
   app: Pick<AppContext, "stores">,
   turn: { conversationId: string; turnId: string },
@@ -212,7 +181,6 @@ export async function recordToolStart(
   }
 }
 
-// As on main, a call to a name outside the tool list says what to call.
 function explainMissingTool(
   call: ToolCall,
   result: ToolResult,
@@ -230,9 +198,6 @@ function explainMissingTool(
     : result;
 }
 
-// Main aborts its run when a review cannot run, and the call reports that
-// the host preempted it (pi-tool-adapter.ts). Its target is the tool that the
-// call runs, such as an `executeTool` call's catalog tool.
 function preemptedResult(target: string, failed: TurnFailedError): ToolResult {
   return {
     ...makeStructuredToolOutput({ aborted: true, target }),

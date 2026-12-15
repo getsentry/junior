@@ -3,8 +3,8 @@ import JuniorState
 import Observation
 import SwiftUI
 
-/// One Conversation through the public API: `getConversation` for its state
-/// and a cursor to follow it, and `listConversationMessages` for history.
+/// One Conversation through the public API: `getThread` for its state
+/// and a cursor to follow it, and `listThreadMessages` for history.
 @MainActor
 @Observable
 final class ConversationModel {
@@ -46,9 +46,9 @@ final class ConversationModel {
   func open(_ app: AppModel) async {
     do {
       async let opened = app.call(
-        "getConversation", ["conversationId": id, "includeReasoning": true], as: ConversationState.self)
+        "getThread", ["threadId": id, "includeReasoning": true], as: ConversationState.self)
       async let page = app.call(
-        "listConversationMessages", ["conversationId": id, "limit": 30], as: MessagePage.self)
+        "listThreadMessages", ["threadId": id, "limit": 30], as: MessagePage.self)
       let (state, newest) = try await (opened, page)
       self.state = state
       cursor = state.cursor
@@ -73,7 +73,7 @@ final class ConversationModel {
     do {
       for _ in 0..<5 {
         let next = try await app.call(
-          "getConversation", ["conversationId": id, "after": .string(after), "includeReasoning": true],
+          "getThread", ["threadId": id, "after": .string(after), "includeReasoning": true],
           as: ConversationState.self)
         messages = mergeMessages(messages, next.messages ?? [])
         // The conversation and its summary come with every read.
@@ -99,7 +99,7 @@ final class ConversationModel {
     guard let before = olderCursor else { return }
     do {
       let page = try await app.call(
-        "listConversationMessages", ["conversationId": id, "before": .string(before), "limit": 30],
+        "listThreadMessages", ["threadId": id, "before": .string(before), "limit": 30],
         as: MessagePage.self)
       messages = mergeMessages(messages, page.messages)
       olderCursor = page.nextCursor
@@ -116,7 +116,7 @@ final class ConversationModel {
     struct Read: Decodable, Sendable { var lastReadSeq: Int }
     // A failed report only leaves the Conversation unread elsewhere.
     if let read = try? await app.call(
-      "markConversationRead", ["conversationId": id, "lastReadSeq": .number(Double(newest))], as: Read.self)
+      "markThreadRead", ["threadId": id, "lastReadSeq": .number(Double(newest))], as: Read.self)
     {
       reportedSeq = max(reportedSeq, read.lastReadSeq)
     }
@@ -153,7 +153,7 @@ final class ConversationModel {
     defer { sending = false }
     do {
       var arguments: [String: JSONValue] = [
-        "conversationId": id, "message": .string(message), "idempotencyKey": .string(draftKey),
+        "threadId": id, "message": .string(message), "idempotencyKey": .string(draftKey),
         "delivery": interrupt ? "interrupt" : "defer",
       ]
       if !files.isEmpty {
@@ -173,13 +173,13 @@ final class ConversationModel {
     }
   }
 
-  /// `stopConversation`: stop the running Turn and drop waiting messages.
+  /// `stopThread`: stop the running Turn and drop waiting messages.
   func stop(_ app: AppModel) async {
     struct Stopped: Decodable, Sendable { var status: String }
     stopping = true
     defer { stopping = false }
     do {
-      _ = try await app.call("stopConversation", ["conversationId": id], as: Stopped.self)
+      _ = try await app.call("stopThread", ["threadId": id], as: Stopped.self)
       await refresh(app)
     } catch {
       actionError = (error as? JuniorAPIError)?.localizedDescription ?? "Could not stop."
@@ -190,7 +190,7 @@ final class ConversationModel {
   func cancelQueued(_ app: AppModel) async {
     struct Cancelled: Decodable, Sendable { var cancelledCount: Int }
     do {
-      _ = try await app.call("cancelQueuedMessages", ["conversationId": id], as: Cancelled.self)
+      _ = try await app.call("cancelQueuedMessages", ["threadId": id], as: Cancelled.self)
       await refresh(app)
     } catch {
       actionError = (error as? JuniorAPIError)?.localizedDescription ?? "Could not cancel."
@@ -198,7 +198,7 @@ final class ConversationModel {
   }
 
   /// A write from the menu, then a refresh. Returns false when it failed.
-  /// The tool gets this Conversation's id as `conversationId` unless
+  /// The tool gets this Conversation's id as `threadId` unless
   /// `withConversationId` is false, for a tool that names it in its arguments.
   @discardableResult
   func write<Result: Decodable & Sendable>(
@@ -206,7 +206,7 @@ final class ConversationModel {
     withConversationId: Bool = true
   ) async -> Bool {
     do {
-      let arguments = withConversationId ? arguments.merging(["conversationId": id]) { a, _ in a } : arguments
+      let arguments = withConversationId ? arguments.merging(["threadId": id]) { a, _ in a } : arguments
       _ = try await app.call(tool, arguments, as: type)
       actionError = nil
       app.didWrite()

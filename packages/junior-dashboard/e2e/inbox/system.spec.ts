@@ -1,16 +1,12 @@
 import { expect, test } from "../test";
 import { waitForRequestsToEnd } from "../harness";
 import { readMockCacheHealth } from "../../src/mock-reporting/cache-warming";
-import {
-  NOW_MS,
-  readMockConversationStats,
-} from "../../src/mock-reporting/fixtures";
+import { NOW_MS, readMockThreadStats } from "../../src/mock-reporting/fixtures";
 import { expectRequestBudget } from "../request-budget";
 import { screenshot } from "../screenshot";
 import { mockFeedPage } from "../mock-reports";
 
 test.describe("new UI", () => {
-  /** Vary merged changes so the running cost line moves. */
   function unitCostDay(index: number) {
     const merged = index % 5 === 3 ? 1 : 0;
     return {
@@ -19,7 +15,6 @@ test.describe("new UI", () => {
     };
   }
 
-  /** Grow active people while each day's spend stays the same. */
   function personSpendDay(index: number) {
     const people = 3 + Math.floor(index / 6);
     const automationCostUsd = 0.2 + (index % 3) * 0.05;
@@ -38,13 +33,13 @@ test.describe("new UI", () => {
 
   test("shows system usage and plugin details", async ({ page, dashboard }) => {
     await page.setViewportSize({ height: 900, width: 1600 });
-    await page.route("**/api/conversations/stats", async (route) => {
-      const report = readMockConversationStats();
+    await page.route("**/api/threads/stats", async (route) => {
+      const report = readMockThreadStats();
       const metricDays = Array.from({ length: 30 }, (_, index) => ({
         date: new Date(NOW_MS - (29 - index) * 86_400_000)
           .toISOString()
           .slice(0, 10),
-        conversations: 8,
+        threads: 8,
         durationMs: 120_000,
         inputTokens: 2_000,
         cachedInputTokens: index === 25 ? 8_000 : 180_000,
@@ -80,8 +75,8 @@ test.describe("new UI", () => {
         .getByRole("main")
         .getByRole("heading", { name: "System", exact: true }),
     ).toBeVisible();
-    await expect(page.getByText("Conversation activity")).toBeVisible();
-    await expect(page.getByLabel("Conversations per day")).toBeVisible();
+    await expect(page.getByText("Thread activity")).toBeVisible();
+    await expect(page.getByLabel("Threads per day")).toBeVisible();
     await expect(page.getByText("Input cache")).toBeVisible();
     await expect(
       page.getByText(/6 merged changes used \d+% of spend\. Lines are/),
@@ -152,7 +147,6 @@ test.describe("new UI", () => {
       name: "System",
     });
     await expect(systemNavigation.getByRole("link")).toHaveText([
-      // The way back, then the Inbox count that every pane keeps in view.
       "Inbox",
       /^\d+$/,
       "Overview",
@@ -232,7 +226,6 @@ test.describe("new UI", () => {
       .fill("getsentry/sentry");
     await page.getByLabel("Setup script").fill("pnpm install");
     await page.getByLabel("vCPUs").fill("8");
-    // The new Workspace's page reads it and its usage.
     const pageReads = Promise.all(
       [
         "/api/workspaces/11111111-1111-4111-8111-111111111111",
@@ -342,13 +335,11 @@ test.describe("new UI", () => {
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBeLessThanOrEqual(390);
-    // Phones open System on its list of pages, then each page with a way back.
     const systemNavigation = page.getByRole("navigation", {
       exact: true,
       name: "System",
     });
     await expect(systemNavigation.getByRole("link")).toHaveText([
-      // The way back to the last row leads the list, with the Inbox count.
       "Inbox",
       /^\d+$/,
       "Overview",
@@ -393,8 +384,6 @@ test.describe("new UI", () => {
         .getByLabel("Cache warming chart legend")
         .getByText("Daily effectiveness", { exact: true }),
     ).toBeVisible();
-    // A phone shows the System entries at /system, so shoot the panel on
-    // desktop.
     await screenshot(page, "system-cache-warming", {
       target: panel,
       view: "desktop",
@@ -425,8 +414,6 @@ test.describe("new UI", () => {
     );
     await page.getByRole("button", { name: "24h", exact: true }).click();
     expect((await hourly).ok()).toBe(true);
-    // A phone shows the System entries at /system, so shoot the panel on
-    // desktop.
     await screenshot(page, "system-cache-health-24h", {
       target: health,
       view: "desktop",
@@ -454,7 +441,6 @@ test.describe("new UI", () => {
       view: "desktop",
     });
 
-    // Another load is still reading Sentry, and nothing is stored yet.
     await page.unroute("**/api/cache-warming/health?*");
     await page.route("**/api/cache-warming/health?*", (route) =>
       route.fulfill({ json: { status: "busy" } }),
@@ -468,7 +454,6 @@ test.describe("new UI", () => {
       view: "desktop",
     });
 
-    // An older answer says when it is from.
     await page.unroute("**/api/cache-warming/health?*");
     await page.route("**/api/cache-warming/health?*", async (route) => {
       const window = new URL(route.request().url()).searchParams.get("window");
@@ -500,9 +485,7 @@ test.describe("new UI", () => {
           directoryReads += 1;
         }
       });
-      // Answer the Conversation feed last, as a slow feed does. The Inbox
-      // must not read the title of each Conversation that it lacks yet.
-      await page.route("**/api/conversations?include=*", async (route) => {
+      await page.route("**/api/threads?include=*", async (route) => {
         const feed = await mockFeedPage(route);
         await new Promise((resolve) => setTimeout(resolve, 1_000));
         await route.fulfill({ json: feed });
@@ -520,9 +503,6 @@ test.describe("new UI", () => {
       );
       expect(directoryReads).toBe(1);
 
-      // React Query refetches stale queries on `visibilitychange`. Go past
-      // the default stale time so a focus refetch would read the directory
-      // again.
       await page.clock.fastForward(60_000);
       await page.evaluate(() => {
         window.dispatchEvent(new Event("visibilitychange"));
@@ -540,7 +520,7 @@ test.describe("new UI", () => {
       page,
       async () => {
         await page.goto(`${dashboard.baseURL}/system`);
-        await expect(page.getByText("Conversation activity")).toBeVisible();
+        await expect(page.getByText("Thread activity")).toBeVisible();
         await expect(
           page.getByText("Net savings", { exact: true }),
         ).toBeVisible();

@@ -1,15 +1,13 @@
-// What each Guardian decision does to a reviewed call, on each engine: an
-// allow runs it, an ask or a deny does not and tells the model what to do
-// instead, an Automation run keeps an ask, each call of a step is reviewed
-// alone before it runs, and the Conversation pays for each review.
 import { describe, expect, it } from "vitest";
-import { conversationDetailReportSchema } from "@/api/schema";
+import { threadDetailReportSchema } from "@/api/schema";
 import { toolResults } from "../../fixtures/agent-teams";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
 import {
   ASK_REASON,
   DENIED_REASON,
+  type GuardianReview,
   mockGuardianModel,
+  reviewHold,
 } from "../../fixtures/guardian-model";
 import { ledgerPlugin, writeEntries } from "../../fixtures/ledger-plugin";
 
@@ -17,7 +15,6 @@ const THREAD_TS = "1712345.000100";
 const ASK = "Write the standup notes to the ledger.";
 const DONE = "Written.";
 
-// The text that the model gets for an ask, from the gate's instructions.
 const CONFIRMATION = [
   "The action was not executed because explicit user confirmation is required.",
   "Do not retry it, or get the same outcome another way, until the user explicitly confirms this exact action.",
@@ -25,7 +22,6 @@ const CONFIRMATION = [
   "Do not mention Guardian, the runtime, policy, or internal review mechanics.",
 ].join("\n");
 
-// The text that the model gets for a deny.
 const DENIAL = [
   "This action was rejected due to unacceptable risk.",
   "The agent must not attempt the same outcome through a workaround, indirect execution, or policy circumvention.",
@@ -126,27 +122,33 @@ describe.each(ENGINES)(
       });
     });
 
-    describe("tools-guardian:reviewed-tools-sequential", () => {
-      it("reviews each call of a step alone, right before it runs", async () => {
-        const reviews = mockGuardianModel(["allow", "allow"]);
-        // How many reviews Guardian got when each call ran.
-        const reviewedBefore: number[] = [];
-        const ledger = ledgerPlugin(() => reviewedBefore.push(reviews.length));
+    describe("tools-guardian:reviewed-tools-parallel", () => {
+      it("reviews the calls of a step at the same time, and runs each right after its own review", async () => {
+        let reviews: GuardianReview[] = [];
+        const reviewedWhenWritten = new Map<string, unknown[]>();
+        const ledger = ledgerPlugin((entry) =>
+          reviewedWhenWritten.set(
+            entry,
+            reviews.map((review) => review.action["input"]),
+          ),
+        );
         const fixture = await createEngineFixture({
           engine,
           plugins: [ledger.plugin],
         });
         fixture.model.reply(writeEntries("first", "second"), DONE);
+        const hold = reviewHold(2);
+        reviews = mockGuardianModel(["allow", "allow"], hold.wait);
 
         await fixture.mention({ text: ASK, ts: THREAD_TS });
         await fixture.drain();
 
-        expect(ledger.written).toEqual(["first", "second"]);
-        expect(reviewedBefore).toEqual([1, 2]);
-        expect(reviews.map((review) => review.action["input"])).toEqual([
-          { entry: "first" },
-          { entry: "second" },
-        ]);
+        expect([...ledger.written].sort()).toEqual(["first", "second"]);
+        expect(reviews).toHaveLength(2);
+        expect(hold.arrivedWhenAnswered).toEqual([2, 2]);
+        for (const entry of ["first", "second"]) {
+          expect(reviewedWhenWritten.get(entry)).toContainEqual({ entry });
+        }
       });
     });
 
@@ -160,18 +162,18 @@ describe.each(ENGINES)(
         });
         fixture.model.reply(writeEntries("standup notes"), DONE);
 
-        const conversationId = await fixture.webMessage({ text: ASK });
+        const threadId = await fixture.webMessage({ text: ASK });
         await fixture.drain();
 
-        const detail = conversationDetailReportSchema.parse(
+        const detail = threadDetailReportSchema.parse(
           await (
             await fixture.webRequest(
-              `/api/conversations/${encodeURIComponent(conversationId)}`,
+              `/api/threads/${encodeURIComponent(threadId)}`,
               {},
             )
           ).json(),
         );
-        const reviewed = (await fixture.events(conversationId)).filter(
+        const reviewed = (await fixture.events(threadId)).filter(
           (event) => event.type === "guardian_action_reviewed",
         );
         expect(reviewed).toEqual([
@@ -184,7 +186,7 @@ describe.each(ENGINES)(
         const costUsd = Number(reviewed[0]!.payload["costUsd"]);
         expect(costUsd).toBeGreaterThan(0);
         expect(detail.auxiliaryCosts?.operations).toContainEqual({
-          costUsd,
+          costUsd: expect.closeTo(costUsd, 9),
           events: 1,
           name: "guardian_action_reviewed",
           namespace: "junior",

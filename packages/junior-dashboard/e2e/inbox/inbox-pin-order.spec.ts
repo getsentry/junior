@@ -9,30 +9,26 @@ import { mockFeedPage } from "../mock-reports";
 const PIN_TITLES = ["Alpha pin", "Bravo pin", "Charlie pin"];
 const pinId = (index: number) => `slack:CPINS:${1770000000 + index}.000100`;
 
-/**
- * Serve three idle pins in In flight, and keep the order that a reorder
- * saves, so the feed refetch after the save shows it.
- */
 async function servePins(page: Page) {
   let order = PIN_TITLES.map((_, index) => pinId(index));
-  await page.route("**/api/conversations/pin-order", (route) => {
-    order = route.request().postDataJSON().conversationIds;
-    return route.fulfill({ json: { conversationIds: order } });
+  await page.route("**/api/threads/pin-order", (route) => {
+    order = route.request().postDataJSON().threadIds;
+    return route.fulfill({ json: { threadIds: order } });
   });
-  await page.route(/\/api\/conversations(\?.*)?$/, async (route) => {
+  await page.route(/\/api\/threads(\?.*)?$/, async (route) => {
     const feed = await mockFeedPage(route);
     return route.fulfill({
       json: {
         ...feed,
-        conversations: PIN_TITLES.map((displayTitle, index) => {
-          const conversationId = pinId(index);
+        threads: PIN_TITLES.map((displayTitle, index) => {
+          const threadId = pinId(index);
           return {
-            ...feed.conversations[0],
-            conversationId,
+            ...feed.threads[0],
+            threadId,
             displayTitle,
             isParticipant: true,
             pinnedAt: "2026-08-07T10:00:00.000Z",
-            pinPosition: order.indexOf(conversationId),
+            pinPosition: order.indexOf(threadId),
             status: "done",
             turnActive: false,
           };
@@ -44,26 +40,18 @@ async function servePins(page: Page) {
   await mockInboxItems(page, { open: [] });
 }
 
-// Pins in In flight keep the viewer's order, above every busy row: only
-// pins drag, and a drag, Alt+ArrowUp or Alt+ArrowDown, or the row menu
-// saves that order.
 test.describe("new UI", () => {
   test("every pin shows on the first feed page, and a reorder saves them all", async ({
     dashboard,
     page,
   }) => {
-    // The server's first feed page has every pin, before the page by activity
-    // (`readConversationFeedFromSql`). Here the pins are idle for weeks, and
-    // more pages follow.
-    await page.route(/\/api\/conversations(\?.*)?$/, async (route) => {
-      // The mock API has no "page-2" cursor, so every page is built from the
-      // first one.
+    await page.route(/\/api\/threads(\?.*)?$/, async (route) => {
       const first = new URL(route.request().url());
       first.searchParams.delete("cursor");
       const feed = await mockFeedPage(route, first);
       const row = (index: number, displayTitle: string, pinned: boolean) => ({
-        ...feed.conversations[0],
-        conversationId: `slack:CFEED:${1770000000 + index}.000100`,
+        ...feed.threads[0],
+        threadId: `slack:CFEED:${1770000000 + index}.000100`,
         displayTitle,
         isParticipant: true,
         lastMessageAt: pinned
@@ -77,10 +65,10 @@ test.describe("new UI", () => {
       const cursor = new URL(route.request().url()).searchParams.get("cursor");
       return route.fulfill({
         json: cursor
-          ? { ...feed, conversations: [], nextCursor: undefined }
+          ? { ...feed, threads: [], nextCursor: undefined }
           : {
               ...feed,
-              conversations: [
+              threads: [
                 ...Array.from({ length: 4 }, (_, index) =>
                   row(index, `Old pin ${index + 1}`, true),
                 ),
@@ -94,10 +82,9 @@ test.describe("new UI", () => {
     await page.goto(`${dashboard.baseURL}/inbox?view=conversations&pinned=1`);
     const inFlight = page.getByRole("list", { name: "In flight" });
     await expect(inFlight.getByRole("listitem")).toHaveCount(4);
-    // Pinned lists every pin, and no other row.
     const pinned = page.getByRole("region", {
       exact: true,
-      name: "Conversations",
+      name: "Threads",
     });
     await expect(pinned.locator("[data-inbox-row]")).toHaveCount(4);
     await expect(rowHead(pinned, "Recent conversation")).toHaveCount(0);
@@ -105,23 +92,23 @@ test.describe("new UI", () => {
     const save = page.waitForResponse(
       (response) =>
         response.request().method() === "PUT" &&
-        response.url().includes("/api/conversations/pin-order"),
+        response.url().includes("/api/threads/pin-order"),
     );
     await inFlight.getByRole("link", { name: /Old pin 2/ }).focus();
     await page.keyboard.press("Alt+ArrowUp");
     expect((await save).request().postDataJSON()).toEqual({
-      conversationIds: [1, 0, 2, 3].map(
+      threadIds: [1, 0, 2, 3].map(
         (index) => `slack:CFEED:${1770000000 + index}.000100`,
       ),
     });
   });
 
   test("only pins drag in In flight", async ({ dashboard, page }) => {
-    await page.route(/\/api\/conversations(\?.*)?$/, async (route) => {
+    await page.route(/\/api\/threads(\?.*)?$/, async (route) => {
       const feed = await mockFeedPage(route);
       const row = (index: number, displayTitle: string, pinned: boolean) => ({
-        ...feed.conversations[0],
-        conversationId: `slack:CPINS:${1770000000 + index}.000100`,
+        ...feed.threads[0],
+        threadId: `slack:CPINS:${1770000000 + index}.000100`,
         displayTitle,
         isParticipant: true,
         pinnedAt: pinned ? "2026-08-07T10:00:00.000Z" : null,
@@ -132,7 +119,7 @@ test.describe("new UI", () => {
       return route.fulfill({
         json: {
           ...feed,
-          conversations: [
+          threads: [
             row(0, "Alpha pin", true),
             row(1, "Bravo pin", true),
             row(2, "Delta run", false),
@@ -146,13 +133,12 @@ test.describe("new UI", () => {
     page.on("request", (request) => {
       if (
         request.method() === "PUT" &&
-        request.url().includes("/api/conversations/pin-order")
+        request.url().includes("/api/threads/pin-order")
       )
         saves.push(request.postDataJSON());
     });
     await page.goto(`${dashboard.baseURL}/inbox`);
     const inFlight = page.getByRole("list", { name: "In flight" });
-    // The running Conversation that is not pinned shows after the pins.
     await expect(inFlight.getByRole("listitem")).toHaveText([
       /Alpha pin/,
       /Bravo pin/,
@@ -161,8 +147,6 @@ test.describe("new UI", () => {
     const running = inFlight.getByRole("link", { name: /Delta run/ });
     const alpha = inFlight.getByRole("link", { name: /Alpha pin/ });
     const bravo = inFlight.getByRole("link", { name: /Bravo pin/ });
-    // A row that is not a pin offers no reorder keys, and a drag of it saves
-    // nothing and moves nothing.
     await expect(running).not.toHaveAttribute("aria-keyshortcuts");
     await expect(alpha).toHaveAttribute(
       "aria-keyshortcuts",
@@ -175,15 +159,14 @@ test.describe("new UI", () => {
       /Delta run/,
     ]);
     expect(saves).toEqual([]);
-    // A pin dropped on the running row lands on the nearest pin instead.
     const save = page.waitForResponse(
       (response) =>
         response.request().method() === "PUT" &&
-        response.url().includes("/api/conversations/pin-order"),
+        response.url().includes("/api/threads/pin-order"),
     );
     await alpha.dragTo(running, { steps: 10 });
     expect((await save).request().postDataJSON()).toEqual({
-      conversationIds: [
+      threadIds: [
         "slack:CPINS:1770000001.000100",
         "slack:CPINS:1770000000.000100",
       ],
@@ -198,7 +181,6 @@ test.describe("new UI", () => {
     await expect(rows).toHaveText([/Alpha pin/, /Bravo pin/, /Charlie pin/]);
     const menu = page.getByRole("menu");
 
-    // The first pin cannot move up.
     await inFlight
       .getByRole("link", { name: /Alpha pin/ })
       .click({ button: "right" });
@@ -208,7 +190,6 @@ test.describe("new UI", () => {
     await menu.getByRole("menuitem", { name: "Move down" }).click();
     await expect(rows).toHaveText([/Bravo pin/, /Alpha pin/, /Charlie pin/]);
 
-    // The last pin cannot move down. The `⋯` menu has the same rows.
     await inFlight.getByRole("link", { name: /Charlie pin/ }).hover();
     await inFlight
       .getByRole("button", { name: "Open menu for Charlie pin" })
@@ -237,9 +218,6 @@ test.describe("new UI", () => {
       await expect(rows).toHaveText([/Alpha pin/, /Bravo pin/, /Charlie pin/]);
       const menu = page.getByRole("menu");
 
-      // A finger held past the long press delay opens the row menu. Lift it
-      // at once: emulated touch adds a mouse click to the lift, and the menu
-      // closes on one that comes long after it opened.
       const lift = await holdTouch(
         page,
         inFlight.getByRole("link", { name: /Charlie pin/ }),
@@ -247,7 +225,6 @@ test.describe("new UI", () => {
       );
       await expect(menu).toBeVisible();
       await lift();
-      // The last pin cannot move down.
       await expect(
         menu.getByRole("menuitem", { name: "Move down" }),
       ).toBeDisabled();

@@ -17,12 +17,10 @@ function toolContext(
     actor?: unknown;
     currentBody?: string;
     decider?: unknown;
-    /** Overrides the host's work owner. By default the Turn Actor. */
     workOwner?: unknown;
   } = {},
 ) {
   const fetch = vi.fn(async (input: { operation: string }) => {
-    // Updates read the body that is on GitHub before they write.
     if (input.operation === "github.pull.get") {
       return new Response(
         JSON.stringify({ body: options.currentBody ?? null }),
@@ -54,11 +52,11 @@ function toolContext(
   };
   const ctx = {
     actor: ctxActor,
-    conversationId: "slack:C123:123.456",
+    threadId: "slack:C123:123.456",
     egress: { fetch },
     log: { error: vi.fn(), info: vi.fn(), warn: vi.fn() },
     events: { canSubscribe: true },
-    conversationLink: { url: "https://example.com/session" },
+    threadLink: { url: "https://example.com/session" },
     resolveWorkOwner: async () =>
       "workOwner" in options
         ? options.workOwner
@@ -144,14 +142,10 @@ describe("updatePullRequest", () => {
       body: expect.stringContaining("Updated body"),
     });
     const body = (await call?.request.clone().json()) as { body: string };
-    // A new requester joins the requesters already on GitHub.
     expect(body.body).toContain("via @lcian, **David Cramer**.");
     expect(body.body).toContain("[View Session](https://example.com/session)");
   });
 
-  // The pull request starts as `via @lcian.`. The model sends a body without
-  // the attribution block, because it reads descriptions with the block
-  // removed.
   const jan = {
     platform: "slack",
     fullName: "Jan Michael Auer",
@@ -240,7 +234,6 @@ via @lcian, automation \`evt_1\` · Run ID \`run_1\`.
   });
 
   it("with the description check experiment on, rejects a body that fails a check and does not write it", async () => {
-    // The decision model finds a test plan and nothing else.
     const decider = {
       decide: vi.fn(async ({ instructions }: { instructions: string }) => ({
         choice: instructions.includes("test plan") ? "yes" : "no",
@@ -312,7 +305,6 @@ via @lcian, automation \`evt_1\` · Run ID \`run_1\`.
         { key: "getsentry/junior#691", title: "Updated title" },
       ],
     });
-    // Without a body, the update does not read or rewrite the description.
     expect(fetch.mock.calls.map(([input]) => input.operation)).toEqual([
       "github.pull.update",
     ]);
@@ -365,7 +357,6 @@ via @lcian, automation \`evt_1\` · Run ID \`run_1\`.
       variables: { id: "PR_kwDO691" },
     });
 
-    // GraphQL reports failures in a 200 response body.
     fetch
       .mockResolvedValueOnce(new Response(JSON.stringify(draftPull)))
       .mockResolvedValueOnce(
@@ -484,7 +475,6 @@ via @lcian, automation \`evt_1\` · Run ID \`run_1\`.
     );
     expect(await readGitHubDraftChoice(state, target)).toBeUndefined();
 
-    // A ready pull request has no draft to keep.
     fetch.mockResolvedValueOnce(pull(false));
     await expect(
       tool.execute?.(
@@ -659,7 +649,7 @@ describe("GitHub call context", () => {
           list: async () => [
             {
               closedAt: undefined,
-              conversationIds: ["conversation-2"],
+              threadIds: ["conversation-2"],
               mergedAt: undefined,
               number: 691,
               providerId: "getsentry/junior#691",

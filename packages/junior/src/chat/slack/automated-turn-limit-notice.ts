@@ -1,15 +1,9 @@
-/**
- * Slack render of the automated-turn limit notice
- * (`conversations/automated-turn-limit.ts`). The post is best-effort:
- * a failed post must not fail the Turn or undo the hold.
- */
 import type { AppContext } from "@/app/context-types";
-import type { AutomatedTurnLimitNotice } from "@/conversations/automated-turn-limit";
+import type { AutomatedTurnLimitNotice } from "@/threads/automated-turn-limit";
 import { logException } from "@/chat/logging";
 import type { Source } from "@sentry/junior-plugin-api";
 import { resolveSlackReplyTarget, sendSlackReply } from "@/chat/slack/reply";
 
-// The thread is where the person continues.
 function buildAutomatedTurnLimitResponse(
   notice: AutomatedTurnLimitNotice,
 ): string {
@@ -20,36 +14,28 @@ function buildAutomatedTurnLimitResponse(
   );
 }
 
-/**
- * Post the notice to the Conversation's Slack thread. A Conversation with
- * no Slack Location, a child agent, and a thread that its Conversation
- * detached from get no post. The dashboard still shows the notice.
- */
 export async function postAutomatedTurnLimitNotice(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
   args: {
     conversationId: string;
     notice: AutomatedTurnLimitNotice;
-    /** Source of the Turn that hit the limit. */
     source?: Source | undefined;
   },
 ): Promise<void> {
   try {
-    const conversation = await app.stores.conversations.get({
+    const thread = await app.stores.conversations.get({
       conversationId: args.conversationId,
     });
-    // A child's Location is only a copy of its root's.
-    const location = conversation?.parentConversationId
+    const location = thread?.parentConversationId
       ? undefined
-      : conversation?.location;
+      : thread?.location;
     if (
       location?.provider !== "slack" ||
-      conversation?.deliveryPausedAtMs !== undefined
+      thread?.deliveryPausedAtMs !== undefined
     ) {
       return;
     }
     await sendSlackReply(app, {
-      // The Location is the only Slack channel this path knows.
       ...resolveSlackReplyTarget({
         destination: location,
         location,

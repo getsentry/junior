@@ -1,8 +1,6 @@
-// How a Turn starts and ends in the Conversation's events, and what a failing
-// Turn leaves: its note, and its late input and own input for the next one.
 import { asc, eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
-import { juniorConversationEvents } from "@/db/schema";
+import { juniorThreadEvents } from "@/db/schema";
 import {
   calls,
   delegate,
@@ -16,7 +14,7 @@ import { useAppContext } from "../../fixtures/app-context";
 import {
   createEngineFixture,
   ENGINES,
-  type ConversationEvent,
+  type ThreadEvent,
 } from "../../fixtures/engine";
 
 const THREAD_TS = "1712345.000100";
@@ -24,24 +22,22 @@ const LATER_TS = "1712345.000200";
 const OTHER_TS = "1712345.000300";
 const MODEL_DOWN = { text: "", error: { status: 400, message: "Bad request" } };
 
-const ofType = (events: ConversationEvent[], type: string) =>
+const ofType = (events: ThreadEvent[], type: string) =>
   events.filter((event) => event.type === type);
 
 const testApp = useAppContext();
 
-// For each turn_started row, the text of the Message at its thread context
-// cursor. Seqs differ by engine, so the test compares what they point to.
-async function threadContextTexts(conversationId: string) {
+async function threadContextTexts(threadId: string) {
   const rows = await testApp()
     .sql.db()
     .select({
-      seq: juniorConversationEvents.seq,
-      type: juniorConversationEvents.type,
-      payload: juniorConversationEvents.payload,
+      seq: juniorThreadEvents.seq,
+      type: juniorThreadEvents.type,
+      payload: juniorThreadEvents.payload,
     })
-    .from(juniorConversationEvents)
-    .where(eq(juniorConversationEvents.conversationId, conversationId))
-    .orderBy(asc(juniorConversationEvents.seq));
+    .from(juniorThreadEvents)
+    .where(eq(juniorThreadEvents.conversationId, threadId))
+    .orderBy(asc(juniorThreadEvents.seq));
   return rows
     .filter((row) => row.type === "turn_started")
     .map((row) => {
@@ -98,14 +94,17 @@ describe.each(ENGINES)("Turn rows on %s", { timeout: 30_000 }, (engine) => {
       fixture.model.replyIn("Check again.", "Still green.");
       fixture.model.reply("All green.");
 
-      const conversationId = await fixture.webMessage({
+      const threadId = await fixture.webMessage({
         text: "Check the deploy.",
       });
       await fixture.drain();
-      await fixture.webMessage({ text: "Check again.", conversationId });
+      await fixture.webMessage({
+        text: "Check again.",
+        conversationId: threadId,
+      });
       await fixture.drain();
 
-      expect(await threadContextTexts(conversationId)).toEqual([
+      expect(await threadContextTexts(threadId)).toEqual([
         undefined,
         "All green.",
       ]);
@@ -126,7 +125,6 @@ describe.each(ENGINES)("Turn rows on %s", { timeout: 30_000 }, (engine) => {
           (event) =>
             JSON.parse(String(event.payload["message"]))["thinkingLevel"],
         ),
-        // The fixture app's reasoning level.
       ).toEqual(["high"]);
     });
   });
@@ -206,7 +204,7 @@ describe.each(ENGINES)("Turn rows on %s", { timeout: 30_000 }, (engine) => {
 
       const prompts = await run();
 
-      const child = resultChild(rootPrompts(prompts)[1]!).conversation_id;
+      const child = resultChild(rootPrompts(prompts)[1]!).thread_id;
       const outcomes = ofType(
         await fixture.events(child),
         "turn_completed",

@@ -1,23 +1,22 @@
-/** End a mailbox Turn that failed on its final attempt. */
 import type { AppContext } from "@/app/context-types";
 import type { Actor } from "@sentry/junior-plugin-api";
-import type { ConversationTurnFailureCode } from "@/conversations/history";
-import type { ConversationTurnLifecycle } from "@/conversations/turn-lifecycle";
+import type { ThreadTurnFailureCode } from "@/threads/history";
+import type { ThreadTurnLifecycle } from "@/threads/turn-lifecycle";
 import { logException } from "@/chat/logging";
 import { persistThreadStateById } from "@/chat/runtime/thread-state";
 import { markTurnFailed } from "@/chat/runtime/turn";
 import type { SandboxRef } from "@/chat/sandbox/ref";
-import { markConversationMessage } from "@/chat/services/conversation-memory";
-import type { ThreadConversationState } from "@/chat/state/conversation";
+import { markThreadMessage } from "@/chat/services/thread-memory";
+import type { ThreadState } from "@/chat/state/thread";
 import {
   failTurnRecord,
   getTurnRecord,
 } from "@/chat/task-execution/checkpoint";
 
-function captureConversationTurnFailure(args: {
+function captureThreadTurnFailure(args: {
   conversationId: string;
   error: unknown;
-  failureCode: ConversationTurnFailureCode;
+  failureCode: ThreadTurnFailureCode;
   runId?: string | undefined;
   turnId: string;
 }): string | undefined {
@@ -33,14 +32,10 @@ function captureConversationTurnFailure(args: {
   return typeof eventId === "string" ? eventId : undefined;
 }
 
-/**
- * Record a final-attempt failure on the Turn record, the Conversation, and
- * the Turn lifecycle, so the Turn ends failed and its update reaches the
- * starter and Watches. The caller still acknowledges the input.
- */
-export async function failConversationTurn(
+export async function failThreadTurn(
   app: Pick<
     AppContext,
+    | "attachmentStorage"
     | "catalog"
     | "config"
     | "conversationTitles"
@@ -51,16 +46,15 @@ export async function failConversationTurn(
     | "gatewayProviderCopies"
   >,
   args: {
-    conversation: ThreadConversationState;
+    conversation: ThreadState;
     conversationId: string;
     failure: unknown;
-    failureCode: ConversationTurnFailureCode;
-    lifecycle: ConversationTurnLifecycle;
+    failureCode: ThreadTurnFailureCode;
+    lifecycle: ThreadTurnLifecycle;
     modelFailureCaptureAttempted: boolean;
     modelFailureEventId: string | undefined;
     reportAs: Actor;
     runId: string | undefined;
-    /** The Sandbox that the Turn started with. */
     sandboxRef: SandboxRef | undefined;
     turnId: string;
     userMessageId: string;
@@ -78,16 +72,13 @@ export async function failConversationTurn(
   const failureEventId =
     args.modelFailureCaptureAttempted && failureCode === "agent_run_failed"
       ? args.modelFailureEventId
-      : captureConversationTurnFailure({
+      : captureThreadTurnFailure({
           conversationId,
           error: failure,
           failureCode,
           runId,
           turnId,
         });
-  // Fail the Turn record too, or a later wake with no new input
-  // resumes this Turn as the open mailbox Turn (JUNIOR-9M). Its own
-  // try so a lock timeout here still fails the Conversation copy.
   try {
     const latest = await getTurnRecord(app, conversationId, turnId);
     if (latest) {
@@ -100,7 +91,7 @@ export async function failConversationTurn(
       });
     }
   } catch (turnRecordError) {
-    captureConversationTurnFailure({
+    captureThreadTurnFailure({
       conversationId,
       error: turnRecordError,
       failureCode: "persistence_failed",
@@ -114,14 +105,14 @@ export async function failConversationTurn(
       nowMs: Date.now(),
       sessionId: turnId,
       userMessageId,
-      markConversationMessage,
+      markConversationMessage: markThreadMessage,
     });
     await persistThreadStateById(app, conversationId, {
       conversation,
       sandboxRef: args.sandboxRef ?? null,
     });
   } catch (persistenceError) {
-    captureConversationTurnFailure({
+    captureThreadTurnFailure({
       conversationId,
       error: persistenceError,
       failureCode: "persistence_failed",

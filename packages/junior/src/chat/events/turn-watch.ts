@@ -1,7 +1,4 @@
-/**
- * Read the Watch that started a Turn (`follows-instruction`).
- */
-import { sameActorIdentity } from "@/conversations/provenance";
+import { sameActorIdentity } from "@/threads/provenance";
 import { isEventMailboxMetadata } from "@/chat/events/mailbox-metadata";
 import { readEventTaskFacts } from "@/chat/events/notification";
 import {
@@ -22,14 +19,8 @@ function sameCreator(left: WatchCreator, right: WatchCreator): boolean {
   );
 }
 
-/** One input's Watch: who set it, and its Event's saved task facts. */
 export type InputWatch = { creator: WatchCreator; task: EventTaskFacts };
 
-/**
- * Combine the Watch of each input of a Turn into the Turn's Watch. Returns
- * nothing when an input has no Watch, or when the Watches have different
- * creators: such a Turn keeps every Event as context.
- */
 export function combineTurnWatch(
   inputs: ReadonlyArray<InputWatch | undefined>,
 ): TurnWatch | undefined {
@@ -44,10 +35,6 @@ export function combineTurnWatch(
   return creator ? { creator, events } : undefined;
 }
 
-/**
- * Read the Watch of a Turn that Watch Events started, from the creator that
- * delivery copied from each Watch and the saved task facts.
- */
 export function readTurnWatch(
   messages: readonly InboundMessage[],
 ): TurnWatch | undefined {

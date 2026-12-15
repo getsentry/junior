@@ -10,7 +10,6 @@ import { type CacheWarmingSavingsReport } from "../schema/cache-warming";
 
 const DAY_MS = 24 * 60 * 60 * 1_000;
 
-// Dollar fields of the report, converted once from micro-USD.
 function savingsUsd(totals: SavingsTotals) {
   return {
     hits: totals.hits,
@@ -29,10 +28,6 @@ function netSavingsUsd(totals: SavingsTotals): number {
   return microUsdToUsd(totals.savedMicroUsd - totals.warmupCostMicroUsd);
 }
 
-/**
- * Read what cache warming saved on each of the last `days` UTC days, today
- * included, and in total.
- */
 export async function readCacheWarmingSavings(
   app: Pick<AppContext, "sql">,
   days: number,

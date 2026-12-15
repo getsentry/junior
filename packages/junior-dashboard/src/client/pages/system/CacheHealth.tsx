@@ -39,8 +39,6 @@ const share = (part: number, whole: number) =>
 const percent = (value: number | null) =>
   value === null ? "—" : `${(value * 100).toFixed(value < 0.1 ? 1 : 0)}%`;
 const usd = (value: number) => formatCostBreakdown({ total: value });
-// A label for a telemetry key, such as `Unlikely return` for
-// `unlikely_return`.
 const words = (key: string) => {
   const text = key.replaceAll("_", " ");
   return text.charAt(0).toUpperCase() + text.slice(1);
@@ -48,14 +46,8 @@ const words = (key: string) => {
 const writeShare = (calls: Calls) =>
   share(calls.cacheWriteTokens, calls.inputTokens);
 
-/**
- * Show whether agent model calls read the prompt cache, and what warming did,
- * in the last 24 hours or 7 days. The server reads it from Junior's own Sentry
- * telemetry. Longer ranges show the last 7 days.
- */
 export function CacheHealth(props: { range: TimeRangeDays }) {
   const query = useCacheHealth(props.range === 1 ? "24h" : "7d");
-  // A plain type: React Query's data type does not narrow by `status`.
   const data: CacheHealthReport | undefined = query.data;
   const report = data?.status === "ok" ? data : undefined;
   const loading = !data && !query.error;
@@ -147,7 +139,6 @@ function HealthTotals(props: { report: Report }) {
           label={`Write share, ${percent(lastWeek)} last week`}
           value={percent(current)}
           valueClassName={
-            // Up by over half on last week's.
             current !== null && lastWeek !== null && current > lastWeek * 1.5
               ? "text-amber-100"
               : undefined
@@ -171,7 +162,6 @@ function HealthTotals(props: { report: Report }) {
   );
 }
 
-// Holds one row of breaker chips, as a deployment that warms shows.
 function HealthTotalsLoading() {
   return (
     <div aria-hidden="true">
@@ -197,7 +187,6 @@ function HealthTotalsLoading() {
   );
 }
 
-// Row counts are typical, not a cap: each group lists its nonzero counts.
 const outcomeRowsLoading = [
   ["Idle periods", 4],
   ["Warmups sent after", 4],
@@ -275,7 +264,6 @@ function HealthChart(props: { buckets: Report["buckets"] }) {
       value === null ? [] : [value],
     ),
   );
-  // Round the top up to a tenth, so a quiet window does not fill the chart.
   const maximum = Math.max(0.1, Math.ceil(Math.max(0, ...shares) * 10) / 10);
   return (
     <div className="relative px-2 py-3 sm:px-4 sm:py-4">

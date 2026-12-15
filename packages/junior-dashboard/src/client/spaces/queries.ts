@@ -5,19 +5,17 @@ import {
   type QueryClient,
 } from "@tanstack/react-query";
 import {
-  conversationLeaveResponseSchema,
-  updateConversationResponseSchema,
+  threadLeaveResponseSchema,
+  updateThreadResponseSchema,
   spaceListSchema,
   spaceSchema,
   type SpaceReport,
+  type SpaceKind,
   type SpaceVisibilityReport,
 } from "@sentry/junior/api/schema";
 
-import { invalidateConversationFeeds } from "../conversations/conversationFeedCache";
-import {
-  conversationDetailQueryKey,
-  type ConversationSnapshot,
-} from "../conversations/queries";
+import { invalidateThreadFeeds } from "../threads/threadFeedCache";
+import { threadDetailQueryKey, type ThreadSnapshot } from "../threads/queries";
 import { del, fetchDashboardJson, patch, post } from "../http";
 import { invalidateInboxItemCollections } from "../inbox/queries";
 
@@ -26,11 +24,9 @@ const memberSpacesKey = [...spacesKey, "member"] as const;
 const spaceKey = (spaceId: string | undefined) =>
   [...spacesKey, "space", spaceId] as const;
 
-/** The API path of one Space. */
 const spaceApiPath = (spaceId: string) =>
   `/api/spaces/${encodeURIComponent(spaceId)}`;
 
-/** Fetch the viewer's Spaces that are not archived, for the pane. */
 export function useMemberSpacesData(enabled: boolean) {
   return useQuery({
     enabled,
@@ -41,21 +37,13 @@ export function useMemberSpacesData(enabled: boolean) {
   });
 }
 
-/**
- * Refresh the pane's Spaces, whose rows roll up the state of their
- * Conversations.
- */
 export function invalidateMemberSpaces(queryClient: QueryClient) {
   return queryClient.invalidateQueries({ queryKey: memberSpacesKey });
 }
 
-/**
- * Read again the cached details of each Conversation in one Space. Returns
- * one read per detail, for the caller's `Promise.all`.
- */
 function invalidateSpaceDetails(queryClient: QueryClient, spaceId: string) {
   return queryClient
-    .getQueriesData<ConversationSnapshot | undefined>({
+    .getQueriesData<ThreadSnapshot | undefined>({
       queryKey: ["conversation"],
     })
     .filter(
@@ -67,10 +55,6 @@ function invalidateSpaceDetails(queryClient: QueryClient, spaceId: string) {
     );
 }
 
-/**
- * Fetch one Space. Anyone can read a public Space, and only members read a
- * private one.
- */
 export function useSpaceData(spaceId: string | undefined) {
   return useQuery({
     enabled: Boolean(spaceId),
@@ -81,29 +65,24 @@ export function useSpaceData(spaceId: string | undefined) {
   });
 }
 
-/** Put the changed Space in its cache and refresh the pane's list. */
 function storeSpace(queryClient: QueryClient, space: SpaceReport) {
   queryClient.setQueryData(spaceKey(space.id), space);
   return queryClient.invalidateQueries({ queryKey: memberSpacesKey });
 }
 
-/** Create a Space. The creator is its first member. */
 export function useCreateSpace() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (body: {
       instructions: string | null;
       name: string;
+      kind: SpaceKind;
       visibility: SpaceVisibilityReport;
     }) => post(spaceSchema, "/api/spaces", body),
     onSuccess: (space) => storeSpace(queryClient, space),
   });
 }
 
-/**
- * Rename a Space or change its instructions. Conversation rows and details
- * show the Space's name, and its Lead has the same name, so they read again.
- */
 export function useUpdateSpace() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -118,34 +97,29 @@ export function useUpdateSpace() {
     onSuccess: (space) =>
       Promise.all([
         storeSpace(queryClient, space),
-        invalidateConversationFeeds(queryClient),
+        invalidateThreadFeeds(queryClient),
         ...invalidateSpaceDetails(queryClient, space.id),
       ]),
   });
 }
 
-/**
- * Leave one Space as the viewer: Leave its Lead, as any root. A former
- * member can't read a private Space, so this drops everything cached for it
- * and reads the feeds and Inbox again without its rows.
- */
 export function useLeaveSpace() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (space: SpaceReport) =>
       del(
-        conversationLeaveResponseSchema,
-        `/api/conversations/${encodeURIComponent(space.rootConversationId)}/participants/me`,
+        threadLeaveResponseSchema,
+        `/api/threads/${encodeURIComponent(space.rootThreadId)}/participants/me`,
       ),
     onSuccess: (_left, space) => {
-      const leadId = space.rootConversationId;
+      const leadId = space.rootThreadId;
       if (space.visibility === "private") {
         queryClient.removeQueries({ queryKey: spaceKey(space.id) });
         queryClient.removeQueries({
-          queryKey: conversationDetailQueryKey(leadId),
+          queryKey: threadDetailQueryKey(leadId),
         });
         for (const [queryKey, detail] of queryClient.getQueriesData<
-          ConversationSnapshot | undefined
+          ThreadSnapshot | undefined
         >({ queryKey: ["conversation"] })) {
           if (queryKey[2] === "detail" && detail?.space?.id === space.id) {
             queryClient.removeQueries({ queryKey, exact: true });
@@ -153,7 +127,7 @@ export function useLeaveSpace() {
         }
         return Promise.all([
           queryClient.invalidateQueries({ queryKey: memberSpacesKey }),
-          invalidateConversationFeeds(queryClient),
+          invalidateThreadFeeds(queryClient),
           invalidateInboxItemCollections(queryClient),
         ]);
       }
@@ -161,19 +135,14 @@ export function useLeaveSpace() {
         queryClient.invalidateQueries({ queryKey: spaceKey(space.id) }),
         queryClient.invalidateQueries({ queryKey: memberSpacesKey }),
         queryClient.invalidateQueries({
-          queryKey: conversationDetailQueryKey(leadId),
+          queryKey: threadDetailQueryKey(leadId),
         }),
-        invalidateConversationFeeds(queryClient),
+        invalidateThreadFeeds(queryClient),
       ]);
     },
   });
 }
 
-/**
- * Archive or restore one Space. Archive also archives and stops its
- * Conversations, the Lead included, so the feeds and their details refresh
- * too.
- */
 export function useArchiveSpace() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -187,29 +156,27 @@ export function useArchiveSpace() {
     onSuccess: (space) =>
       Promise.all([
         storeSpace(queryClient, space),
-        invalidateConversationFeeds(queryClient),
+        invalidateThreadFeeds(queryClient),
         ...invalidateSpaceDetails(queryClient, space.id),
       ]),
   });
 }
 
-/** Put one top-level Conversation in a Space, or in none with null. */
-export function useMoveConversationToSpace(conversationId: string) {
+export function useMoveThreadToSpace(threadId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (spaceId: string | null) =>
       patch(
-        updateConversationResponseSchema,
-        `/api/conversations/${encodeURIComponent(conversationId)}`,
+        updateThreadResponseSchema,
+        `/api/threads/${encodeURIComponent(threadId)}`,
         { spaceId },
       ),
     onSuccess: () =>
       Promise.all([
-        invalidateConversationFeeds(queryClient),
-        // The roll-up of the Space it left and the one it joined.
+        invalidateThreadFeeds(queryClient),
         invalidateMemberSpaces(queryClient),
         queryClient.invalidateQueries({
-          queryKey: conversationDetailQueryKey(conversationId),
+          queryKey: threadDetailQueryKey(threadId),
         }),
       ]),
   });

@@ -1,9 +1,3 @@
-// Junior config: the composed schema, env reading, and `loadConfig`. Each
-// group's schema, env reading, and derive logic live in its own file here.
-// Only `loadConfig` reads signing and encryption secrets, from the env that it
-// receives, so `src/config/` shows what code can touch keys (see
-// `policies/security.md`). `ast-grep/rules/no-secret-env-reads.yml` blocks
-// `process.env` reads of them everywhere.
 import * as z from "zod";
 import { aiGatewaySchema, readAiGatewayEnv } from "@/config/ai-gateway";
 import {
@@ -37,7 +31,7 @@ import { experimentalSchema } from "@/config/experimental";
 import type { Env } from "@/config/fields";
 import {
   functionMaxDurationSecondsSchema,
-  resolveConversationWorkSoftYieldAfterMs,
+  resolveThreadWorkSoftYieldAfterMs,
 } from "@/config/function-duration";
 import {
   killSwitchEnvNames,
@@ -70,7 +64,6 @@ import { artifactsSchema, readArtifactsEnv } from "@/config/artifacts";
 const configObjectSchema = z.strictObject({
   aiGateway: aiGatewaySchema,
   artifacts: artifactsSchema,
-  /** Object storage for attachments, saved files, and public images. */
   attachmentStorage: attachmentStorageSchema.default({
     provider: "vercel-blob",
   }),
@@ -112,7 +105,7 @@ function derive({
     ...config,
     bot: deriveBot(bot, limits, functionMaxDurationSeconds),
     deployment: deriveDeployment(deployment),
-    conversationWorkSoftYieldAfterMs: resolveConversationWorkSoftYieldAfterMs(
+    conversationWorkSoftYieldAfterMs: resolveThreadWorkSoftYieldAfterMs(
       functionMaxDurationSeconds,
     ),
     sql: deriveSql(sql),
@@ -126,21 +119,15 @@ type DeepPartial<T> = T extends readonly unknown[]
     ? { [K in keyof T]?: DeepPartial<T[K]> }
     : T;
 
-/** Fully resolved Junior config. */
 export type JuniorConfig = z.output<typeof configSchema>;
-/** Config values a host passes in code. Unset values come from env, then defaults. */
 export type ConfigInput = DeepPartial<z.input<typeof configSchema>>;
-/** Object storage for attachments, saved files, and public images. */
 export type AttachmentStorageConfig = JuniorConfig["attachmentStorage"];
-/** Settings for an S3-compatible object store. */
 export type S3StorageConfig = Extract<
   AttachmentStorageConfig,
   { provider: "s3" }
 >["s3"];
-/** Encryption keys as plain data. */
 export type EncryptionConfig = JuniorConfig["encryption"];
 
-/** Env var that sets each config field, for error messages. */
 const ENV_NAMES: Record<string, string> = {
   ...botEnvNames,
   ...attachmentStorageEnvNames,
@@ -154,8 +141,6 @@ const ENV_NAMES: Record<string, string> = {
   ...stateEnvNames,
 };
 
-// Maps env vars onto config fields and parses their strings. Errors name the
-// env var. Groups read in this order, so the first error is the same one.
 function readEnv(env: Env): ConfigInput {
   return {
     aiGateway: readAiGatewayEnv(env),
@@ -181,12 +166,8 @@ function readEnv(env: Env): ConfigInput {
   };
 }
 
-// Plain objects only: arrays, Buffers, and class instances are values.
 const plainObjectSchema = z.record(z.string(), z.unknown());
 
-// `b` wins. Plain objects merge per key, arrays and scalars replace, and
-// undefined values are skipped. An object that names another `provider` is
-// another union variant, so it replaces the object in `a`.
 function mergeConfig(a: unknown, b: unknown): unknown {
   if (b === undefined) {
     return a;
@@ -226,7 +207,6 @@ function valueAt(input: unknown, path: readonly PropertyKey[]): unknown {
   return value;
 }
 
-// The env var of the field, or of its nearest group that has one.
 function envNameFor(path: readonly PropertyKey[]): string | undefined {
   const keys = path.filter((key) => typeof key === "string");
   for (let length = keys.length; length > 0; length--) {
@@ -256,7 +236,6 @@ function formatIssue(input: unknown, issue: z.core.$ZodIssue): string {
   return `${envName ? `${path} (${envName})` : path}: ${issue.message}`;
 }
 
-/** Resolve config: host options win over env, and the schema fills defaults. */
 export function loadConfig({
   env = {},
   options = {},

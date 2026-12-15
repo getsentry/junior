@@ -1,17 +1,17 @@
 import { createMemoryState } from "@chat-adapter/state-memory";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { http, HttpResponse } from "msw";
-import { getConversationWorkState } from "@/chat/task-execution/store";
+import { getThreadWorkState } from "@/chat/task-execution/store";
 import { handleSlackWebhook } from "@/chat/ingress/slack-webhook";
 import { createJuniorSlackAdapter } from "@/chat/slack/adapter";
 import {
-  createConversationWorkQueueTestAdapter,
+  createThreadWorkQueueTestAdapter,
   createNoopSlackWebhookRuntime,
   createSlackAdapterFixture,
   handleSlackWebhookAndFlush,
   slackEnvelope,
   slackWebhookRequest,
-} from "../../fixtures/conversation-work";
+} from "../../fixtures/thread-work";
 import { createSlackWebhookTestClient } from "../../fixtures/slack/webhook-client";
 import { SUITE_EXPERIMENTAL } from "../../fixtures/suite-experimental";
 import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
@@ -40,16 +40,11 @@ describe("Slack webhook auth boundary", () => {
     { channel: "C123", eventType: "app_mention" as const, fields: {} },
     { channel: "D123", eventType: "message" as const, fields: {} },
     { channel: "C123", eventType: "message" as const, fields: {} },
-    // event.team alone cannot grant membership, even when it matches ingress.
-    // https://github.com/slackapi/bolt-python/blob/eddc4766559e5dc623700015c70ea360d076dced/tests/slack_bolt/request/test_internals.py#L1055-L1081
     {
       channel: "C123",
       eventType: "message" as const,
       fields: { team: "T123" },
     },
-    // Bolt's external Enterprise mention has a receiving team and an unknown
-    // author workspace. Only IDs change here; keep these fields out of defaults.
-    // https://github.com/slackapi/bolt-python/blob/eddc4766559e5dc623700015c70ea360d076dced/tests/slack_bolt/request/test_internals.py#L1022-L1053
     {
       channel: "C123",
       eventType: "app_mention" as const,
@@ -63,7 +58,7 @@ describe("Slack webhook auth boundary", () => {
       const threadTs = "1712345.0001";
       const slackThreadId = `slack:${channel}:${threadTs}`;
       await state.subscribe(slackThreadId);
-      const queue = createConversationWorkQueueTestAdapter();
+      const queue = createThreadWorkQueueTestAdapter();
       const adapter = createSlackAdapterFixture();
       const envelope = slackEventsApiEnvelope({
         channel,
@@ -97,7 +92,7 @@ describe("Slack webhook auth boundary", () => {
       expect(rejected.status).toBe(200);
       expect(queue.queuedMessages()).toEqual([]);
       expect(
-        await getConversationWorkState({
+        await getThreadWorkState({
           conversationId: slackThreadId,
           state,
         }),
@@ -109,7 +104,6 @@ describe("Slack webhook auth boundary", () => {
       expect(slackApiOutbox.messages()).toEqual([]);
       expect(slackApiOutbox.reactions()).toEqual([]);
 
-      // External users are briefly cached too. Recheck after that entry expires.
       vi.setSystemTime(Date.now() + 30_001);
       queueSlackApiResponse("users.info", {
         body: profile,
@@ -131,7 +125,7 @@ describe("Slack webhook auth boundary", () => {
     const state = createMemoryState();
     await state.connect();
     const adapter = createSlackAdapterFixture();
-    const queue = createConversationWorkQueueTestAdapter();
+    const queue = createThreadWorkQueueTestAdapter();
     const threadTs = "1712345.0001";
     const slackThreadId = `slack:C123:${threadTs}`;
     await state.subscribe(slackThreadId);
@@ -142,11 +136,6 @@ describe("Slack webhook auth boundary", () => {
       runtime: createNoopSlackWebhookRuntime(),
       state,
     };
-    // Bolt's mention fixture has different team and user_team values.
-    // Change IDs only.
-    // https://github.com/slackapi/bolt-python/blob/eddc4766559e5dc623700015c70ea360d076dced/tests/slack_bolt/request/test_internals.py#L717-L744
-    // A workspace member in a channel shared with another organization
-    // starts nothing: Junior is read-only there.
     const cases = [
       { team: "TEXTERNAL", shared: false, accepted: false },
       { team: "T123", shared: true, accepted: false },
@@ -174,7 +163,7 @@ describe("Slack webhook auth boundary", () => {
       });
       expect(response.status).toBe(200);
       expect(queue.queuedMessages()).toHaveLength(accepted ? 1 : 0);
-      const work = await getConversationWorkState({
+      const work = await getThreadWorkState({
         conversationId: slackThreadId,
         state,
       });
@@ -189,7 +178,7 @@ describe("Slack webhook auth boundary", () => {
     const state = createMemoryState();
     await state.connect();
     const adapter = createSlackAdapterFixture();
-    const queue = createConversationWorkQueueTestAdapter();
+    const queue = createThreadWorkQueueTestAdapter();
     const services = {
       app: testApp(),
       getSlackAdapter: () => adapter,
@@ -243,12 +232,10 @@ describe("Slack webhook auth boundary", () => {
     expect(queue.queuedMessages()).toHaveLength(4);
     expect(getCapturedSlackApiCalls("users.info")).toHaveLength(3);
 
-    // Cache hits do not renew the five-minute grant. Fail closed on refresh errors.
     vi.setSystemTime(startedAt + 5 * 60_000 + 1);
     queueSlackApiError("users.info", { error: "missing_scope" });
     expect((await send()).status).toBe(503);
     expect(queue.queuedMessages()).toHaveLength(4);
-    // Incomplete responses must not renew the expired grant either.
     const incomplete = usersInfoOk({ userId: "U123" });
     queueSlackApiResponse("users.info", {
       body: { ...incomplete, user: { ...incomplete.user, team_id: undefined } },
@@ -256,13 +243,10 @@ describe("Slack webhook auth boundary", () => {
     expect((await send()).status).toBe(200);
     expect(queue.queuedMessages()).toHaveLength(4);
 
-    // Errors and incomplete responses are not cached; the next lookup can succeed.
     expect((await send()).status).toBe(200);
     expect(queue.queuedMessages()).toHaveLength(5);
     expect(getCapturedSlackApiCalls("users.info")).toHaveLength(6);
 
-    // A signed explicit external author overrides the newly cached grant.
-    // user_team is documented in Slack's Enterprise event example.
     expect(
       (await send("T123", "U123", { user_team: "TEXTERNAL" })).status,
     ).toBe(200);
@@ -273,7 +257,7 @@ describe("Slack webhook auth boundary", () => {
   });
 
   it("lets only Slack authors on the allowed domains or allowed bots start a Turn", async () => {
-    const queue = createConversationWorkQueueTestAdapter();
+    const queue = createThreadWorkQueueTestAdapter();
     const slack = createSlackWebhookTestClient({
       signingSecret: SIGNING_SECRET,
     });
@@ -286,11 +270,9 @@ describe("Slack webhook auth boundary", () => {
       waitUntil: waitUntil.fn,
     });
     await testApp().state.connect();
-    // Membership and the domain check can both look up the author.
     const emails: Record<string, string> = {
       U123: "testuser@example.com",
       UCONTRACTOR: "someone@contractor.dev",
-      // Bot profiles have no email.
       UBOT: "",
       UOTHERBOT: "",
     };
@@ -319,17 +301,14 @@ describe("Slack webhook auth boundary", () => {
       await waitUntil.flush();
     };
 
-    // Slack verifies the profile email, so its domain decides.
     await mention("U123");
     expect(queue.queuedMessages()).toHaveLength(1);
 
-    // Junior drops the message and does not reply.
     await mention("UCONTRACTOR");
     expect(queue.queuedMessages()).toHaveLength(1);
     expect(getCapturedSlackApiCalls("chat.postEphemeral")).toEqual([]);
     expect(slackApiOutbox.messages()).toEqual([]);
 
-    // Bots have no profile email. Only an allowed bot starts a Turn.
     await mention("UOTHERBOT");
     expect(queue.queuedMessages()).toHaveLength(1);
     await mention("UBOT");
@@ -337,7 +316,7 @@ describe("Slack webhook auth boundary", () => {
   });
 
   it("trusts a bot only when the app lists it, also without allowed domains", async () => {
-    const queue = createConversationWorkQueueTestAdapter();
+    const queue = createThreadWorkQueueTestAdapter();
     const slack = createSlackWebhookTestClient({
       signingSecret: SIGNING_SECRET,
     });
@@ -359,17 +338,14 @@ describe("Slack webhook auth boundary", () => {
         ts: `1712345.${String(sequence++).padStart(6, "0")}`,
         text: `<@${authTestOk().user_id}> hello`,
       });
-      // Slack marks a post from an app with its bot id.
       if (botId) Object.assign(envelope.event, { bot_id: botId });
       expect((await app.fetch(slack.event(envelope))).status).toBe(200);
       await waitUntil.flush();
     };
 
-    // Without allowed domains, every person may start a Turn.
     await mention("U123");
     expect(queue.queuedMessages()).toHaveLength(1);
 
-    // A bot that the app does not list never does.
     await mention("UOTHERBOT", "BOTHER");
     expect(queue.queuedMessages()).toHaveLength(1);
     expect(slackApiOutbox.messages()).toEqual([]);
@@ -390,7 +366,7 @@ describe("Slack webhook auth boundary", () => {
       signingSecret: SIGNING_SECRET,
     });
     const waitUntil = client.waitUntil();
-    const queue = createConversationWorkQueueTestAdapter();
+    const queue = createThreadWorkQueueTestAdapter();
     const adapter = createSlackAdapterFixture();
     const envelope = slackEnvelope({});
     const response = await handleSlackWebhook({
@@ -416,7 +392,7 @@ describe("Slack webhook auth boundary", () => {
   it("preserves rich message fields through validation and durable handoff", async () => {
     const state = createMemoryState();
     const adapter = createSlackAdapterFixture();
-    const queue = createConversationWorkQueueTestAdapter();
+    const queue = createThreadWorkQueueTestAdapter();
     const envelope = slackEnvelope({
       eventType: "message",
       channel: "D123",
@@ -471,7 +447,7 @@ describe("Slack webhook auth boundary", () => {
     });
     expect(response.status).toBe(200);
     expect(queue.queuedMessages()).toHaveLength(1);
-    const work = await getConversationWorkState({
+    const work = await getThreadWorkState({
       conversationId: "slack:D123:1712345.0001",
       state,
     });
@@ -493,7 +469,7 @@ describe("Slack webhook auth boundary", () => {
     const client = createSlackWebhookTestClient({
       signingSecret: SIGNING_SECRET,
     });
-    const queue = createConversationWorkQueueTestAdapter();
+    const queue = createThreadWorkQueueTestAdapter();
     const waitUntil = client.waitUntil();
     const adapter = createJuniorSlackAdapter({
       botToken: "xoxb-test-token",

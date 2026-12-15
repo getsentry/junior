@@ -7,10 +7,6 @@ import {
   inboxSnoozeResourceSchema,
 } from "@/inbox/snoozes/schema";
 
-/**
- * Read the Events of a page that the viewer names for a snooze, such as
- * another pull request. A page that they cannot see is not found.
- */
 export const getInboxSnoozeResourceOperation = defineOperation({
   name: "getInboxSnoozeResource",
   description:

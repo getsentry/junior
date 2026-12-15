@@ -24,7 +24,6 @@ const chartConfig = Object.fromEntries(
   series.map((item) => [item.key, { color: item.color, label: item.label }]),
 );
 
-/** Render one automation's terminal executions by status over a trailing window. */
 export function AutomationExecutionStatusChart(props: {
   bucketUnit?: TimeRangeBucketUnit;
 

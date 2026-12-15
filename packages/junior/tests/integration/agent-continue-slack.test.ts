@@ -5,13 +5,13 @@ import { createFreshAppContext, useAppContext } from "../fixtures/app-context";
 import { createSlackSource } from "@sentry/junior-plugin-api";
 import {
   SLACK_DESTINATION,
-  createConversationWorkQueueTestAdapter,
-  type ConversationWorkQueueTestAdapter,
-} from "../fixtures/conversation-work";
+  createThreadWorkQueueTestAdapter,
+  type ThreadWorkQueueTestAdapter,
+} from "../fixtures/thread-work";
 import { slackApiOutbox } from "../fixtures/slack-api-outbox";
 import { resetSlackApiMockState } from "../msw/handlers/slack-api";
-import { hydrateConversationMessages } from "@/conversations/messages";
-import { coerceThreadConversationState } from "@/chat/state/conversation";
+import { hydrateThreadMessages } from "@/threads/messages";
+import { coerceThreadState } from "@/chat/state/thread";
 import type { AgentRun } from "@/chat/agent/types";
 import type { PiMessage } from "@/core/model/pi-messages";
 import type { AgentRunner } from "@/chat/runtime/agent-runner";
@@ -60,7 +60,7 @@ let requestDeadlineModule: RequestDeadlineModule;
 let turnSessionStoreModule: TurnSessionStoreModule;
 let turnWakeModule: TurnWakeModule;
 let taskExecutionStoreModule: TaskExecutionStoreModule;
-let queue: ConversationWorkQueueTestAdapter;
+let queue: ThreadWorkQueueTestAdapter;
 let agentRunner: AgentRunner;
 let agentRuns: AgentRun[];
 
@@ -69,8 +69,6 @@ function continueAgentRun(args: {
   sessionId: string;
   expectedVersion: number;
 }): Promise<boolean> {
-  // Direct resume only. Worker-owned timeout lease handback is covered by
-  // durable-queue, not reimplemented here.
   return requestDeadlineModule.runWithTurnRequestDeadline(app, () =>
     pausedTurnModule.runPausedTurn(
       {
@@ -97,7 +95,7 @@ const EVENT_TASK = ["<task>", "subscribed PR checks failed", "</task>"].join(
 
 describe("paused turn Slack integration", () => {
   beforeEach(async () => {
-    queue = createConversationWorkQueueTestAdapter();
+    queue = createThreadWorkQueueTestAdapter();
     agentRuns = [];
     agentRunner = createModelAgentRunnerForRun(testApp(), (run) => {
       agentRuns.push(run);
@@ -130,10 +128,8 @@ describe("paused turn Slack integration", () => {
   });
 
   it("posts the resumed reply through the Slack MSW harness and persists completion", async () => {
-    const conversationId = "slack:C123:1712345.0001";
+    const threadId = "slack:C123:1712345.0001";
     const sessionId = "turn_msg_1";
-    // SQL sessionSource is the resume authority and intentionally drops
-    // per-message timestamps; resume routing must match that locator shape.
     const storedSource = createSlackSource({
       teamId: "T123",
       channelId: "C123",
@@ -141,7 +137,7 @@ describe("paused turn Slack integration", () => {
       visibility: "private",
     });
     const sessionRecord = await turnSessionStoreModule.upsertTurnRecord(app, {
-      conversationId,
+      conversationId: threadId,
       turnId: sessionId,
       sliceId: 2,
       state: "paused",
@@ -159,7 +155,7 @@ describe("paused turn Slack integration", () => {
       errorMessage: "Agent turn timed out",
     });
 
-    await threadStateModule.persistThreadStateById(app, conversationId, {
+    await threadStateModule.persistThreadStateById(app, threadId, {
       conversation: {
         schemaVersion: 1,
         messages: [
@@ -196,15 +192,12 @@ describe("paused turn Slack integration", () => {
       });
 
     const stateAdapter = app.state;
-    const oldResumeLock = await stateAdapter.acquireLock(
-      conversationId,
-      90_000,
-    );
+    const oldResumeLock = await stateAdapter.acquireLock(threadId, 90_000);
     expect(oldResumeLock).not.toBeNull();
     let continued: boolean;
     try {
       continued = await continueAgentRun({
-        conversationId,
+        conversationId: threadId,
         sessionId,
         expectedVersion: sessionRecord.version,
       });
@@ -288,7 +281,7 @@ describe("paused turn Slack integration", () => {
 
     const persisted = await threadStateModule.getPersistedThreadState(
       app,
-      conversationId,
+      threadId,
     );
     const processing = (
       (persisted["conversation"] ?? {}) as {
@@ -296,18 +289,18 @@ describe("paused turn Slack integration", () => {
       }
     ).processing;
     expect(processing?.activeTurnId).toBeUndefined();
-    const conversation = coerceThreadConversationState({});
-    await hydrateConversationMessages(app, {
-      conversation,
-      conversationId,
+    const thread = coerceThreadState({});
+    await hydrateThreadMessages(app, {
+      conversation: thread,
+      conversationId: threadId,
     });
-    expect(conversation.messages.at(-1)).toMatchObject({
+    expect(thread.messages.at(-1)).toMatchObject({
       role: "assistant",
       text: "Final resumed answer",
     });
-    const lifecycle = (
-      await app.stores.events.loadHistory(conversationId)
-    ).filter((event) => event.data.type.startsWith("turn_"));
+    const lifecycle = (await app.stores.events.loadHistory(threadId)).filter(
+      (event) => event.data.type.startsWith("turn_"),
+    );
     expect(lifecycle.map((event) => event.data)).toEqual([
       expect.objectContaining({
         type: "turn_started",
@@ -331,10 +324,10 @@ describe("paused turn Slack integration", () => {
   });
 
   it("restores the Turn Actor when the saved Message has no profile data", async () => {
-    const conversationId = "slack:C123:1712345.0008";
+    const threadId = "slack:C123:1712345.0008";
     const sessionId = "turn_msg_8";
     const sessionRecord = await turnSessionStoreModule.upsertTurnRecord(app, {
-      conversationId,
+      conversationId: threadId,
       turnId: sessionId,
       sliceId: 2,
       state: "paused",
@@ -360,7 +353,7 @@ describe("paused turn Slack integration", () => {
       },
     });
 
-    await threadStateModule.persistThreadStateById(app, conversationId, {
+    await threadStateModule.persistThreadStateById(app, threadId, {
       conversation: {
         schemaVersion: 1,
         messages: [
@@ -384,7 +377,7 @@ describe("paused turn Slack integration", () => {
     });
 
     const continued = await continueAgentRun({
-      conversationId,
+      conversationId: threadId,
       sessionId,
       expectedVersion: sessionRecord.version,
     });
@@ -414,7 +407,7 @@ describe("paused turn Slack integration", () => {
   });
 
   it("restores explicit progress from the active turn", async () => {
-    const conversationId = "slack:C123:1712345.0009";
+    const threadId = "slack:C123:1712345.0009";
     const sessionId = "turn_msg_9";
     const piMessages: PiMessage[] = [
       {
@@ -527,7 +520,6 @@ describe("paused turn Slack integration", () => {
         isError: false,
         timestamp: 10,
       },
-      // Main's resume reads only direct calls, so this one does not count.
       {
         role: "assistant",
         api: "test",
@@ -557,16 +549,15 @@ describe("paused turn Slack integration", () => {
         timestamp: 12,
       },
     ];
-    // The first three messages are an earlier Turn.
-    const { commitMessages } = await import("@/conversations/projection");
+    const { commitMessages } = await import("@/threads/projection");
     await commitMessages(app, {
-      conversationId,
+      conversationId: threadId,
       messages: piMessages.slice(0, 3),
     });
     const { recordTurnStart } = await import("../fixtures/turn-start");
-    await recordTurnStart(app, conversationId, sessionId);
+    await recordTurnStart(app, threadId, sessionId);
     const sessionRecord = await turnSessionStoreModule.upsertTurnRecord(app, {
-      conversationId,
+      conversationId: threadId,
       turnId: sessionId,
       sliceId: 2,
       state: "paused",
@@ -583,7 +574,7 @@ describe("paused turn Slack integration", () => {
       },
     });
 
-    await threadStateModule.persistThreadStateById(app, conversationId, {
+    await threadStateModule.persistThreadStateById(app, threadId, {
       conversation: {
         schemaVersion: 1,
         messages: [
@@ -601,7 +592,7 @@ describe("paused turn Slack integration", () => {
     });
 
     await continueAgentRun({
-      conversationId,
+      conversationId: threadId,
       sessionId,
       expectedVersion: sessionRecord.version,
     });
@@ -618,10 +609,10 @@ describe("paused turn Slack integration", () => {
   });
 
   it("terminalizes startup failures before the visible failure path runs", async () => {
-    const conversationId = "slack:C123:1712345.0007";
+    const threadId = "slack:C123:1712345.0007";
     const sessionId = "turn_msg_7";
     const sessionRecord = await turnSessionStoreModule.upsertTurnRecord(app, {
-      conversationId,
+      conversationId: threadId,
       turnId: sessionId,
       sliceId: 2,
       state: "paused",
@@ -639,7 +630,7 @@ describe("paused turn Slack integration", () => {
       errorMessage: "Agent turn timed out",
     });
 
-    await threadStateModule.persistThreadStateById(app, conversationId, {
+    await threadStateModule.persistThreadStateById(app, threadId, {
       conversation: {
         schemaVersion: 1,
         messages: [
@@ -661,15 +652,14 @@ describe("paused turn Slack integration", () => {
     });
 
     const continued = await continueAgentRun({
-      conversationId,
+      conversationId: threadId,
       sessionId,
       expectedVersion: sessionRecord.version,
     });
 
-    // Missing author id is fail-closed without throwing out of beforeStart.
     expect(continued).toBe(false);
     await expect(
-      turnSessionStoreModule.getTurnRecord(app, conversationId, sessionId),
+      turnSessionStoreModule.getTurnRecord(app, threadId, sessionId),
     ).resolves.toMatchObject({
       state: "failed",
       errorMessage: "Unable to rebuild the Slack actor for the paused turn",
@@ -689,11 +679,11 @@ describe("paused turn Slack integration", () => {
   });
 
   it("resumes event turns with the rebuilt system actor and runtime input", async () => {
-    const conversationId = "slack:C123:1712345.0012";
+    const threadId = "slack:C123:1712345.0012";
     const sessionId = "turn_event-msg_12";
     const storedSource = slackSource("1712345.0012");
     const sessionRecord = await turnSessionStoreModule.upsertTurnRecord(app, {
-      conversationId,
+      conversationId: threadId,
       turnId: sessionId,
       sliceId: 2,
       state: "paused",
@@ -711,7 +701,7 @@ describe("paused turn Slack integration", () => {
       errorMessage: "Agent turn timed out",
     });
 
-    await threadStateModule.persistThreadStateById(app, conversationId, {
+    await threadStateModule.persistThreadStateById(app, threadId, {
       conversation: {
         schemaVersion: 1,
         messages: [
@@ -737,7 +727,7 @@ describe("paused turn Slack integration", () => {
     });
 
     const continued = await continueAgentRun({
-      conversationId,
+      conversationId: threadId,
       sessionId,
       expectedVersion: sessionRecord.version,
     });
@@ -752,7 +742,6 @@ describe("paused turn Slack integration", () => {
       destination: SLACK_DESTINATION,
       source: storedSource,
     });
-    // The saved Event is runtime input, not words in <current-instruction>.
     expect(agentRuns[0]?.instruction).toMatchObject({
       inputs: [{ kind: "runtime", text: EVENT_TASK }],
       text: EVENT_TASK,
@@ -760,13 +749,10 @@ describe("paused turn Slack integration", () => {
   });
 
   it("rebuilds the resume actor from the message author when redis has no actor", async () => {
-    // Issue #727: missing redis actor must never throw out of the continue
-    // callback. With SQL-only routing, bare author id + destination team is
-    // enough to rebuild a Slack resume actor.
-    const conversationId = "slack:C123:1712345.0010";
+    const threadId = "slack:C123:1712345.0010";
     const sessionId = "turn_msg_10";
     const sessionRecord = await turnSessionStoreModule.upsertTurnRecord(app, {
-      conversationId,
+      conversationId: threadId,
       turnId: sessionId,
       sliceId: 2,
       state: "paused",
@@ -784,7 +770,7 @@ describe("paused turn Slack integration", () => {
       errorMessage: "Agent turn timed out",
     });
 
-    await threadStateModule.persistThreadStateById(app, conversationId, {
+    await threadStateModule.persistThreadStateById(app, threadId, {
       conversation: {
         schemaVersion: 1,
         messages: [
@@ -808,7 +794,7 @@ describe("paused turn Slack integration", () => {
     });
 
     const continued = await continueAgentRun({
-      conversationId,
+      conversationId: threadId,
       sessionId,
       expectedVersion: sessionRecord.version,
     });
@@ -825,10 +811,10 @@ describe("paused turn Slack integration", () => {
   });
 
   it("keeps an app's resumed Turn without a person", async () => {
-    const conversationId = "slack:C123:1712345.0013";
+    const threadId = "slack:C123:1712345.0013";
     const sessionId = "turn_msg_13";
     const sessionRecord = await turnSessionStoreModule.upsertTurnRecord(app, {
-      conversationId,
+      conversationId: threadId,
       turnId: sessionId,
       sliceId: 2,
       state: "paused",
@@ -846,7 +832,7 @@ describe("paused turn Slack integration", () => {
       errorMessage: "Agent turn timed out",
     });
 
-    await threadStateModule.persistThreadStateById(app, conversationId, {
+    await threadStateModule.persistThreadStateById(app, threadId, {
       conversation: {
         schemaVersion: 1,
         messages: [
@@ -868,7 +854,7 @@ describe("paused turn Slack integration", () => {
     });
 
     const continued = await continueAgentRun({
-      conversationId,
+      conversationId: threadId,
       sessionId,
       expectedVersion: sessionRecord.version,
     });
@@ -882,13 +868,10 @@ describe("paused turn Slack integration", () => {
   });
 
   it("recovers the resume actor from the durable conversation record", async () => {
-    // Issue #727 recovery path: older session records were persisted without
-    // a actor; the durable conversation work record still carries the
-    // matching identity, so the resume completes instead of failing.
-    const conversationId = "slack:C123:1712345.0011";
+    const threadId = "slack:C123:1712345.0011";
     const sessionId = "turn_msg_11";
     const sessionRecord = await turnSessionStoreModule.upsertTurnRecord(app, {
-      conversationId,
+      conversationId: threadId,
       turnId: sessionId,
       sliceId: 2,
       state: "paused",
@@ -905,9 +888,9 @@ describe("paused turn Slack integration", () => {
       resumedFromSliceId: 1,
       errorMessage: "Agent turn timed out",
     });
-    await taskExecutionStoreModule.recordConversationActivity(app, {
+    await taskExecutionStoreModule.recordThreadActivity(app, {
       state: app.state,
-      conversationId,
+      conversationId: threadId,
       destination: SLACK_DESTINATION,
       actor: {
         platform: "slack",
@@ -919,7 +902,7 @@ describe("paused turn Slack integration", () => {
       },
     });
 
-    await threadStateModule.persistThreadStateById(app, conversationId, {
+    await threadStateModule.persistThreadStateById(app, threadId, {
       conversation: {
         schemaVersion: 1,
         messages: [
@@ -943,7 +926,7 @@ describe("paused turn Slack integration", () => {
     });
 
     const continued = await continueAgentRun({
-      conversationId,
+      conversationId: threadId,
       sessionId,
       expectedVersion: sessionRecord.version,
     });

@@ -6,7 +6,6 @@ import { pasteText } from "./paste-text";
 import { pickOption } from "./pick-option";
 import { mockSearchRows } from "./search-fixture";
 
-// A Thread the viewer takes part in. It has a nested Thread and two files.
 const THREAD_ID = "junior:internal:dashboard-qa:thread";
 const NESTED_THREAD_ID = "junior:internal:dashboard-qa:thread:nested";
 const CHECKOUT_ID = "slack:CQA123:1770003600.000200";
@@ -15,14 +14,13 @@ const PULL_REQUEST = "https://github.com/getsentry/junior/pull/3842";
 async function openThread(page: Page, baseURL: string) {
   await page.goto(`${baseURL}/conversations/${encodeURIComponent(THREAD_ID)}`);
   const composer = page.getByRole("textbox", {
-    name: "Continue this conversation",
+    name: "Continue this thread",
   });
   await expect(composer).toHaveAttribute("contenteditable", "true");
   await composer.click();
   return composer;
 }
 
-// Messages that the page sends, once each response is in.
 function recordSent(page: Page) {
   const sent: string[] = [];
   page.on("requestfinished", (request) => {
@@ -34,7 +32,7 @@ function recordSent(page: Page) {
   return sent;
 }
 
-function conversationUrl(baseURL: string, id: string) {
+function threadUrl(baseURL: string, id: string) {
   return `${new URL(baseURL).origin}/conversations/${encodeURIComponent(id)}`;
 }
 
@@ -43,8 +41,17 @@ test("@ finds Conversations, Tasks and files", async ({ page, dashboard }) => {
   const composer = await openThread(page, dashboard.baseURL);
   const mentions = page.getByRole("listbox", { name: "Mentions" });
 
-  await composer.pressSequentially("Compare @inves");
-  const conversations = mentions.getByRole("group", { name: "Conversations" });
+  await composer.pressSequentially("Compare @");
+  await expect(
+    mentions.getByRole("group", { name: "Tasks" }).getByRole("option"),
+  ).toHaveText([/Recheck pin order in Safari/]);
+  await expect(
+    mentions.getByRole("group", { name: "Files" }).getByRole("option"),
+  ).toHaveText([/pin-order-reload\.png/, /pinned-rows\.txt/]);
+  await expect(mentions).not.toHaveAttribute("aria-busy", "true");
+
+  await composer.pressSequentially("inves");
+  const conversations = mentions.getByRole("group", { name: "Threads" });
   await expect(conversations.getByRole("option").first()).toHaveText(
     /Investigate checkout latency/,
   );
@@ -55,7 +62,6 @@ test("@ finds Conversations, Tasks and files", async ({ page, dashboard }) => {
     "Investigate checkout latency",
   );
 
-  // Only this Conversation's Threads and Tasks.
   await composer.pressSequentially("with @rech");
   const tasks = mentions.getByRole("group", { name: "Tasks" });
   await expect(tasks.getByRole("option")).toHaveText([
@@ -72,7 +78,6 @@ test("@ finds Conversations, Tasks and files", async ({ page, dashboard }) => {
     "Recheck pin order in Safari",
   );
 
-  // Files already in this Conversation.
   await composer.pressSequentially("and @rows");
   const files = mentions.getByRole("group", { name: "Files" });
   await expect(files.getByRole("option")).toHaveText([/pinned-rows\.txt/]);
@@ -82,15 +87,13 @@ test("@ finds Conversations, Tasks and files", async ({ page, dashboard }) => {
     "pinned-rows.txt",
   );
 
-  // The same Conversation can be referenced twice.
   await composer.pressSequentially("again @inves");
   await expect(conversations.getByRole("option").first()).toHaveText(
     /Investigate checkout latency/,
   );
   await expect(mentions).not.toHaveAttribute("aria-busy", "true");
-  const checkout = conversationUrl(dashboard.baseURL, CHECKOUT_ID);
-  const nested = conversationUrl(dashboard.baseURL, NESTED_THREAD_ID);
-  // The sent message reads the cards of its links.
+  const checkout = threadUrl(dashboard.baseURL, CHECKOUT_ID);
+  const nested = threadUrl(dashboard.baseURL, NESTED_THREAD_ID);
   const cardRead = page.waitForResponse((response) => {
     const url = new URL(response.url());
     return (
@@ -139,8 +142,6 @@ test("@ finds memories and sends each as a labeled link to its page", async ({
     /^Deploy runbooks live in Notion/,
   ]);
   await expect(mentions).not.toHaveAttribute("aria-busy", "true");
-  // Typing waits for a pause, so the menu reads each typed word at most
-  // once and never reads with no text.
   expect(searches.map((params) => params.get("sources"))).toEqual(
     searches.map(() => "memories"),
   );
@@ -150,7 +151,6 @@ test("@ finds memories and sends each as a labeled link to its page", async ({
   expect(typed.length).toBeLessThanOrEqual("runb".length);
   await composer.press("Enter");
   await expect(mentions).toBeHidden();
-  // The label is the memory text on one line.
   const label =
     "Deploy runbooks live in Notion under Engineering, then Releases. Start with the rollback checklist.";
   await expect(composer).toHaveText(`Follow ${label}`);
@@ -165,17 +165,16 @@ test("the active row stays put when a source above it loads", async ({
   page,
   dashboard,
 }) => {
-  // Hold the Conversation search, so its rows come in above the Task.
+  const composer = await openThread(page, dashboard.baseURL);
   let release = () => {};
   const held = new Promise<void>((resolve) => (release = resolve));
   await page.route(
-    (url) => url.pathname === "/api/conversations" && url.searchParams.has("q"),
+    (url) => url.pathname === "/api/threads",
     async (route) => {
       await held;
       await route.fallback();
     },
   );
-  const composer = await openThread(page, dashboard.baseURL);
   const mentions = page.getByRole("listbox", { name: "Mentions" });
   const task = mentions
     .getByRole("group", { name: "Tasks" })
@@ -191,7 +190,7 @@ test("the active row stays put when a source above it loads", async ({
 
   release();
   await expect(
-    mentions.getByRole("group", { name: "Conversations" }).getByRole("option"),
+    mentions.getByRole("group", { name: "Threads" }).getByRole("option"),
   ).not.toHaveCount(0);
   await expect(mentions).not.toHaveAttribute("aria-busy", "true");
   await expect(task).toHaveAttribute("aria-selected", "true");
@@ -206,7 +205,15 @@ test("# finds pull requests and channels", async ({ page, dashboard }) => {
   const composer = await openThread(page, dashboard.baseURL);
   const references = page.getByRole("listbox", { name: "References" });
 
-  await composer.pressSequentially("See #3842");
+  await composer.pressSequentially("See #");
+  await expect(
+    references.getByRole("group", { name: "Channels" }).getByRole("option", {
+      name: /#proj-release/,
+    }),
+  ).toBeVisible();
+  await expect(references).not.toHaveAttribute("aria-busy", "true");
+
+  await composer.pressSequentially("3842");
   const pulls = references.getByRole("group", { name: "Pull requests" });
   await expect(pulls.getByRole("option")).toHaveText([
     /getsentry\/junior#3842/,
@@ -226,7 +233,6 @@ test("# finds pull requests and channels", async ({ page, dashboard }) => {
   await expect(composer.locator("[data-reference='channel']")).toHaveText(
     "#proj-release",
   );
-  // The thread ends at seq 5 when it opens. The sent message comes after it.
   const readSaved = waitForReadPosition(page, 5);
   await composer.press("Enter");
 
@@ -242,7 +248,6 @@ test("# inserts a pull request only once its card says whether it is a draft", a
   page,
   dashboard,
 }) => {
-  // Hold the live cards until the test lets them through.
   let release = () => {};
   const held = new Promise<void>((resolve) => {
     release = resolve;
@@ -262,7 +267,6 @@ test("# inserts a pull request only once its card says whether it is a draft", a
     .getByRole("option", { name: /getsentry\/junior#3838/ });
   await expect(option).toHaveAttribute("aria-selected", "true");
   await expect(references).not.toHaveAttribute("aria-busy", "true");
-  // Without its card, the row does not know that it is a draft.
   await composer.press("Enter");
   await expect(references).toBeVisible();
   const chip = composer.getByTitle("getsentry/junior#3838");
@@ -289,7 +293,6 @@ test("a draft keeps the kind of a chip inserted last", async ({
   await composer.press("Enter");
   await expect(composer.locator("[data-reference='task']")).toBeVisible();
 
-  // Nothing is typed after the chip before the draft is stored.
   await expect
     .poll(() =>
       page.evaluate(() =>
@@ -302,7 +305,7 @@ test("a draft keeps the kind of a chip inserted last", async ({
   await page.reload();
   await expect(
     page
-      .getByRole("textbox", { name: "Continue this conversation" })
+      .getByRole("textbox", { name: "Continue this thread" })
       .locator("[data-reference='task']"),
   ).toHaveText("Recheck pin order in Safari");
 });
@@ -312,7 +315,7 @@ test("pasted references become chips, and other links stay text", async ({
   dashboard,
 }) => {
   const composer = await openThread(page, dashboard.baseURL);
-  const checkout = conversationUrl(dashboard.baseURL, CHECKOUT_ID);
+  const checkout = threadUrl(dashboard.baseURL, CHECKOUT_ID);
   const pasted = `<#CQA456|proj-release> <${PULL_REQUEST}|getsentry/junior#3842> <${checkout}|Investigate checkout latency> <https://example.com|docs>`;
   await pasteText(page, pasted);
   await expect(composer.locator("[data-reference]")).toHaveText([

@@ -18,6 +18,18 @@ public final class AppModel {
   public var theme: ThemeChoice {
     didSet { UserDefaults.standard.set(theme.rawValue, forKey: "theme") }
   }
+  /// How many seconds without new words before dictation sends by itself.
+  public var sendCountdown: Int {
+    didSet { UserDefaults.standard.set(sendCountdown, forKey: "sendCountdown") }
+  }
+  /// Ask Junior starts with dictation locked on through sends.
+  public var locksAskJuniorDictation: Bool {
+    didSet { UserDefaults.standard.set(locksAskJuniorDictation, forKey: "locksAskJuniorDictation") }
+  }
+  /// Dictation sends the words heard when the countdown ends.
+  public var sendsAfterCountdown: Bool {
+    didSet { UserDefaults.standard.set(sendsAfterCountdown, forKey: "sendsAfterCountdown") }
+  }
 
   /// The server's version, such as `0.314.0`, and when the app last read it:
   /// from `initialize` at launch, then from each tool call's response, so a
@@ -33,9 +45,10 @@ public final class AppModel {
 
   /// The app is in front; refreshes stop otherwise.
   public var isActive = true
-  /// The Ask Junior App Intent asks for a Conversation by voice. The first
-  /// window that sees it clears it and shows the dictation sheet.
-  public var dictationRequested = false
+  /// The Ask Junior App Intent, or `LaunchArgument.askJunior`, asks for a
+  /// Conversation by voice. The first window that sees it clears it and shows
+  /// the dictation sheet.
+  public var dictationRequested = LaunchArgument.askJunior.isOn
   /// Badges the drawer's Changelog after an install or update, until the person opens it.
   public var changelogBadge = false
 
@@ -54,13 +67,14 @@ public final class AppModel {
 
   private let store = KeychainCredentialStore()
   private let reportError: ErrorReporter?
+  private let traceCall: CallTracer?
   /// Profile photos by path. A path names one photo version.
   @ObservationIgnored private var photos: [String: UIImage] = [:]
   private var photoCache: PhotoCache { PhotoCache(server: server) }
   private var ticking: Task<Void, Never>?
   private var lastInput = Date()
 
-  public init(launch: LaunchOptions = .current, reportError: ErrorReporter? = nil) {
+  public init(launch: LaunchOptions = .current, reportError: ErrorReporter? = nil, traceCall: CallTracer? = nil) {
     let defaults = UserDefaults.standard
     let savedURL = LaunchEnvironment.rememberedServer.urlValue
     let server = JuniorServer(baseURL: launch.server ?? savedURL ?? JuniorServer.production.baseURL)
@@ -77,9 +91,13 @@ public final class AppModel {
     #endif
     self.server = server
     self.reportError = reportError
-    self.client = Self.client(for: server, store: store, reportError: reportError)
+    self.traceCall = traceCall
+    self.client = Self.client(for: server, store: store, reportError: reportError, traceCall: traceCall)
     self.signedIn = store.load()?.server == server
     self.theme = launch.theme ?? ThemeChoice(rawValue: defaults.string(forKey: "theme") ?? "") ?? .system
+    self.sendCountdown = defaults.object(forKey: "sendCountdown") as? Int ?? 3
+    self.sendsAfterCountdown = defaults.bool(forKey: "sendsAfterCountdown")
+    self.locksAskJuniorDictation = defaults.bool(forKey: "locksAskJuniorDictation")
     self.fixedNow = launch.fixedNow
     self.changelogBadge = BundledChangelog.hasUnseen()
   }
@@ -135,6 +153,24 @@ public final class AppModel {
     return ids
   }
 
+  /// Start a Conversation with its first message (`createThread`),
+  /// after the upload of its `files`.
+  public func startConversation(
+    _ message: String, files: [AttachmentFile] = [], visibility: ConversationVisibility, idempotencyKey: UUID
+  ) async throws -> AcceptedMessage {
+    let accepted: AcceptedMessage
+    do {
+      accepted = try await client.startConversation(
+        message, files: files, visibility: visibility, idempotencyKey: idempotencyKey)
+    } catch JuniorAPIError.signedOut {
+      signedIn = false
+      throw JuniorAPIError.signedOut
+    }
+    await noteServerVersion()
+    didWrite()
+    return accepted
+  }
+
   /// Sign in to `baseURL` in the system browser sheet, then load the shell.
   public func signIn(to baseURL: URL) async throws {
     let server = JuniorServer(baseURL: baseURL)
@@ -158,7 +194,7 @@ public final class AppModel {
     LaunchEnvironment.rememberedServer.value = server.baseURL.absoluteString
     try? photoCache.clear()
     self.server = server
-    client = Self.client(for: server, store: store, reportError: reportError)
+    client = Self.client(for: server, store: store, reportError: reportError, traceCall: traceCall)
     photos = [:]
     await client.signIn(credentials)
     signedIn = true
@@ -168,11 +204,10 @@ public final class AppModel {
 
   /// The demo answers in process and starts from fresh mock data.
   private static func client(
-    for server: JuniorServer, store: CredentialStore, reportError: ErrorReporter?
+    for server: JuniorServer, store: CredentialStore, reportError: ErrorReporter?, traceCall: CallTracer?
   ) -> MCPClient {
-    server.isDemo
-      ? MCPClient(server: server, store: store, transport: DemoServer().transport, reportError: reportError)
-      : MCPClient(server: server, store: store, reportError: reportError)
+    let transport: HTTPTransport? = server.isDemo ? DemoServer().transport : nil
+    return MCPClient(server: server, store: store, transport: transport, reportError: reportError, traceCall: traceCall)
   }
 
   public func signOut() {

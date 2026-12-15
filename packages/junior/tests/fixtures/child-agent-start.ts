@@ -3,18 +3,12 @@ import type { Actor } from "@sentry/junior-plugin-api";
 import type { StateAdapter } from "chat";
 import { spawnChildAgent } from "@/chat/child-agents/create";
 import { buildParentMessage } from "@/chat/child-agents/parent-message";
-import type { AgentConfig } from "@/conversations/agent-config";
-import type { ConversationStore } from "@/conversations/store";
+import type { AgentConfig } from "@/threads/agent-config";
+import type { ThreadStore } from "@/threads/store";
 import type { CredentialContext } from "@/chat/credentials/context";
-import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
+import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import { appendAndEnqueueInboundMessage } from "@/chat/task-execution/store";
 
-/**
- * Put a parent message in a child's mailbox with no parent lock or capacity
- * check. `from`
- * overrides the parent that the message names, and `authorId` its author id,
- * so a test can send one that the child must drop.
- */
 export async function sendParentMessage(
   app: AppContext,
   args: {
@@ -26,7 +20,7 @@ export async function sendParentMessage(
     from?: string;
     idempotencyKey: string;
     parentConversationId: string;
-    queue: ConversationWorkQueue;
+    queue: ThreadWorkQueue;
     state?: StateAdapter;
     text?: string | undefined;
   },
@@ -53,23 +47,19 @@ export async function sendParentMessage(
   return message.inboundMessageId;
 }
 
-/**
- * Spawn a child agent as `startAgent` does: the child Conversation with its
- * agent config, and its task as a parent message in its mailbox.
- */
 export async function startChildAgent(
   app: AppContext,
   args: {
     actor: Actor;
     agentConfig?: AgentConfig;
     agentName?: string;
-    conversationStore: ConversationStore;
+    conversationStore: ThreadStore;
     credentialContext?: CredentialContext;
     idempotencyKey: string;
     kind?: "task" | "thread";
     nowMs?: number;
     parentConversationId: string;
-    queue: ConversationWorkQueue;
+    queue: ThreadWorkQueue;
     state?: StateAdapter;
     task?: string;
     title?: string;

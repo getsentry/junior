@@ -6,7 +6,7 @@ import { findUnreadInputs } from "@/core/turn/inbox";
 import { stopTurns } from "@/core/turn/schedule";
 import { claimTurn } from "@/core/turn/state";
 import { TURN_WAKE_TOPIC } from "@/core/turn/topic";
-import { juniorConversations } from "@/db/schema";
+import { juniorThreads } from "@/db/schema";
 import { modelCalls, setModelReplies } from "../fixtures/ai-emulator";
 import { createAssistantMessage } from "../fixtures/model-stream";
 import {
@@ -28,7 +28,6 @@ import { useAppContext } from "../fixtures/app-context";
 
 const testApp = useAppContext();
 
-// A lease that has expired by the next statement.
 const EXPIRED_LEASE_MS = 0;
 
 let harness: TurnHarness;
@@ -37,26 +36,20 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-/** The `detail_version` of the harness's Conversation. */
 async function detailVersion() {
   const [row] = await harness.engineCtx.executor
     .db()
-    .select({ detailVersion: juniorConversations.detailVersion })
-    .from(juniorConversations)
-    .where(eq(juniorConversations.conversationId, harness.conversationId));
+    .select({ detailVersion: juniorThreads.detailVersion })
+    .from(juniorThreads)
+    .where(eq(juniorThreads.conversationId, harness.conversationId));
   return row!.detailVersion;
 }
 
-/** The wakes that wait for a delivery. */
 function pendingWakes() {
   return harness.queue.pending(TURN_WAKE_TOPIC).length;
 }
 
-// The real path with tools: the host's wake consumer gives the model the
-// test's tools, or the host's own. A harness with `ONE_STEP_LEASE_MS` runs
-// one step per wake, so a test can act between two steps.
 describe("advanceTurn with tools", () => {
-  /** Starts this test's harness, whose steps give the model `tools`. */
   async function startHarness(
     tools: ToolDefinition[] | TestToolsBuilder,
     leaseMs?: number,
@@ -193,7 +186,6 @@ describe("advanceTurn with tools", () => {
       storedReply(call),
     ]);
     expect(executed).toEqual([]);
-    // The key names the claim of the step that ran.
     expect(harness.queue.pending(TURN_WAKE_TOPIC)).toEqual([
       expect.objectContaining({ idempotencyKey: `yield:${toolTurnId}:1` }),
     ]);
@@ -217,7 +209,6 @@ describe("advanceTurn with tools", () => {
           harness.conversationId,
           MOVE_EVERY_INPUT,
         );
-        // The tool works until its signal aborts.
         await new Promise((_resolve, reject) => {
           signal.addEventListener("abort", () => reject(signal.reason), {
             once: true,
@@ -246,7 +237,6 @@ describe("advanceTurn with tools", () => {
       personText("How many Turns?"),
       storedReply(reply),
     ]);
-    // The stop wakes the Conversation, and that wake finds nothing to run.
     await harness.runUntilIdle();
     expect(pendingWakes()).toBe(0);
   });
@@ -254,7 +244,6 @@ describe("advanceTurn with tools", () => {
   it("keeps an image that a tool returns in the history of the next step", async () => {
     const image = {
       type: "image" as const,
-      // A 1x1 PNG.
       data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
       mimeType: "image/png",
     };
@@ -322,7 +311,6 @@ describe("advanceTurn with tools", () => {
       text: "How many Turns?",
     });
     await harness.runWake();
-    // An invocation claims the tool step, then dies before it commits.
     await claimTurn(
       { ...harness.engineCtx, owner: "worker-dead", leaseMs: EXPIRED_LEASE_MS },
       toolTurnId,
@@ -354,7 +342,6 @@ describe("advanceTurn with tools", () => {
     const { turnId: toolTurnId } = await harness.send({
       text: "How many Turns?",
     });
-    // Stands in for the process dying after the commit, before the send.
     vi.spyOn(harness.queue, "send").mockRejectedValueOnce(
       new Error("The queue is unreachable"),
     );
@@ -367,15 +354,12 @@ describe("advanceTurn with tools", () => {
       attempts: 0,
       leaseOwner: null,
     });
-    // The wake failed, so the queue keeps it for a redelivery.
     expect(harness.queue.pending(TURN_WAKE_TOPIC)).toEqual([
       expect.objectContaining({ deliveryCount: 1 }),
     ]);
 
-    // The queue delivers the same message again.
     await harness.runWake();
 
-    // A first attempt, so the tool that must not run twice runs.
     expect(executed).toEqual(["call-1"]);
     await expect(harness.turn(toolTurnId)).resolves.toMatchObject({
       state: "queued",
@@ -396,14 +380,10 @@ describe("advanceTurn with tools", () => {
       expect.objectContaining({ role: "toolResult", isError: false }),
       storedReply(done),
     ]);
-    // The input's wake, delivered again, and the tool step's yield. Only the
-    // tool step's yield went out.
     expect(harness.queue.delivered(TURN_WAKE_TOPIC)).toEqual([
       expect.objectContaining({ deliveryCount: 2 }),
       expect.objectContaining({ deliveryCount: 1 }),
     ]);
-    // The last step ended the Turn with no budget left, so it woke the
-    // Conversation again to place any input behind the Turn.
     expect(pendingWakes()).toBe(1);
   });
 
@@ -453,7 +433,6 @@ describe("advanceTurn with tools", () => {
     });
     const events = await harness.events();
     const keys = events.map((event) => event.idempotencyKey);
-    // Compat: the person's message comes before the step reads the input.
     expect(keys.indexOf(`message:inbox:${inputId}`)).toBeGreaterThan(-1);
     expect(keys.indexOf(`message:inbox:${inputId}`)).toBeLessThan(
       keys.indexOf(`inbox:${inputId}`),
@@ -478,7 +457,6 @@ describe("advanceTurn with tools", () => {
     await expect(harness.history()).resolves.toContainEqual(
       expect.objectContaining({ role: "toolResult" }),
     );
-    // Compat: the dashboard caches the detail by this version.
     expect(await detailVersion()).toBeGreaterThan(before);
   });
 });

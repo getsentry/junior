@@ -3,21 +3,14 @@ import type { NotificationPause } from "@/chat/notifications/pause";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorInboxItemDeliveries, juniorInboxSnoozes } from "@/db/schema";
 
-/**
- * Why a delivery sent nothing. `taken`: the User took the item themselves,
- * so they already know about it. `slack_active`: the User was active in
- * Slack after its card posted, so Slack's own notification reached them.
- */
 export type InboxItemDeliverySkipReason =
   | NotificationPause
   | "slack_active"
   | "snoozed"
   | "taken";
 
-/** Keep at most this many closed items in one push. */
 const MAX_CLEARED_ITEMS = 20;
 
-/** Return the Users that already have the `created` web push of an item. */
 export async function listInboxItemPushUserIds(
   db: JuniorDatabase,
   itemId: string,
@@ -35,11 +28,6 @@ export async function listInboxItemPushUserIds(
   return new Set(rows.map((row) => row.userId));
 }
 
-/**
- * Forget every web push of one open item to these Users, so the next show
- * pushes it to them again and no cleared push closes it. Call it when an
- * event gives them a new ask on the item, such as a review request.
- */
 export async function resetInboxItemPushes(
   db: JuniorDatabase,
   input: { itemId: string; userIds: readonly string[] },
@@ -56,11 +44,6 @@ export async function resetInboxItemPushes(
     );
 }
 
-/**
- * Take Users off an open item that they no longer have an ask on: cancel
- * their snooze of it, and clear their pushes of it, so their devices close
- * it as for a closed item.
- */
 export async function leaveInboxItem(
   db: JuniorDatabase,
   input: { itemId: string; nowMs: number; userIds: readonly string[] },
@@ -89,10 +72,6 @@ export async function leaveInboxItem(
     );
 }
 
-/**
- * Record the `created` web push of one item to one User. Return false when
- * a row already exists, so only the first caller sends.
- */
 export async function claimInboxItemPush(
   db: JuniorDatabase,
   input: {
@@ -120,11 +99,6 @@ export async function claimInboxItemPush(
   return inserted.length > 0;
 }
 
-/**
- * Record that a Slack card shows an item to these Users, once per User.
- * Return when each of them first got a card, so their wait for a push
- * starts then, also after a later show of the item.
- */
 export async function recordInboxItemSlackCard(
   db: JuniorDatabase,
   input: { itemId: string; nowMs: number; userIds: readonly string[] },
@@ -162,13 +136,6 @@ export async function recordInboxItemSlackCard(
   return new Map(rows.map((row) => [row.userId, row.createdAt.getTime()]));
 }
 
-/**
- * Record a web push that can repeat for one item and User: a reply to its
- * starter, or the wake of their snooze. Each one pushes again, so the one
- * record of the event holds the latest push. A skipped push keeps an
- * earlier `sent` record: that notification still shows, and the close of
- * the item must clear it.
- */
 export async function recordRepeatInboxItemPush(
   db: JuniorDatabase,
   input: {
@@ -208,10 +175,6 @@ export async function recordRepeatInboxItemPush(
   });
 }
 
-/**
- * Mark the sent deliveries of items as cleared: items that closed, or a
- * To-do item that moved to another User.
- */
 export async function clearInboxItemDeliveries(
   db: JuniorDatabase,
   itemIds: readonly string[],
@@ -229,11 +192,6 @@ export async function clearInboxItemDeliveries(
     );
 }
 
-/**
- * Delete every delivery of one item to one User, so it pushes to them as a
- * new item. A To-do item that comes back to an earlier assignee uses it: a
- * new push with the item's tag replaces their old one on the device.
- */
 export async function deleteInboxItemDeliveries(
   db: JuniorDatabase,
   input: { itemId: string; userId: string },
@@ -248,12 +206,6 @@ export async function deleteInboxItemDeliveries(
     );
 }
 
-/**
- * Return the items whose web push to this User cleared after `sinceMs`,
- * newest first. A device can still show them, so the next push closes them.
- * An item can have more than one push, such as its creation and a wake, but
- * shows as one notification, so it is listed once.
- */
 export async function listClearedInboxItemPushes(
   db: JuniorDatabase,
   userId: string,

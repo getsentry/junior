@@ -1,37 +1,10 @@
 import type { AppContext } from "@/app/context-types";
 import { and, eq, ne } from "drizzle-orm";
-import { touchConversationDetail } from "@/conversations/sql/detail-version";
+import { touchThreadDetail } from "@/threads/sql/detail-version";
 import { juniorInboxItemAssignees, juniorInboxItems } from "@/db/schema";
-import { inboxItemPlugin } from "./access";
 import { leaveInboxItem } from "./deliveries";
-import { ownerConversationId, type InboxItem } from "./store";
+import { ownerThreadId, type InboxItem } from "./store";
 
-/**
- * Return whether the item's assignees hold roles on its object: its plugin
- * registered the subject kind with `assigneeRoles`. A role puts a person on
- * the item outside the owner Conversation, and a dismiss removes only them.
- */
-export function hasAssigneeRoles(
-  app: Pick<AppContext, "plugins">,
-  item: Pick<InboxItem, "subject">,
-): boolean {
-  const pluginName = inboxItemPlugin(item);
-  if (!pluginName) return false;
-  const own = item.subject.kind.slice(pluginName.length + 1);
-  return Boolean(
-    app.plugins
-      .find((plugin) => plugin.manifest.name === pluginName)
-      ?.inboxSubjects?.find((subject) => subject.kind === own)?.assigneeRoles,
-  );
-}
-
-/**
- * Take one User off an open item that others stay on. Junior cancels their
- * snooze and clears their push, as when an upsert drops them. Return `last`
- * and change nothing when nobody else is on the item, so the caller closes
- * it, and `closed` when it is closed. The row lock orders two dismisses at
- * once, so the second one sees that it is the last.
- */
 export async function leavePluginInboxItem(
   app: Pick<AppContext, "sql">,
   args: {
@@ -73,8 +46,8 @@ export async function leavePluginInboxItem(
           eq(juniorInboxItemAssignees.userId, userId),
         ),
       );
-    const owner = ownerConversationId(item);
-    await touchConversationDetail(tx, owner ? [owner] : []);
+    const owner = ownerThreadId(item);
+    await touchThreadDetail(tx, owner ? [owner] : []);
     return "left";
   });
   if (outcome === "left") {

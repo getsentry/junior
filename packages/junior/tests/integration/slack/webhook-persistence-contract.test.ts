@@ -3,7 +3,7 @@ import type { StateAdapter } from "chat";
 import { and, eq } from "drizzle-orm";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
-import { getConversationWorkState } from "@/chat/task-execution/store";
+import { getThreadWorkState } from "@/chat/task-execution/store";
 import { juniorIdentities } from "@/db/schema";
 import { createJuniorSlackAdapter } from "@/chat/slack/adapter";
 import { authTestOk, usersInfoOk } from "../../fixtures/slack/factories/api";
@@ -14,24 +14,23 @@ import {
 import {
   SLACK_BOT_USER_ID,
   SLACK_SIGNING_SECRET,
-  createConversationWorkQueueTestAdapter,
+  createThreadWorkQueueTestAdapter,
   createNoopSlackWebhookRuntime,
   createSlackAdapterFixture,
   handleSlackWebhookAndFlush,
   slackEnvelope,
   slackWebhookRequest,
-} from "../../fixtures/conversation-work";
+} from "../../fixtures/thread-work";
 import { readProxyProperty } from "../../fixtures/proxy-property";
 import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
 import { patchConfig } from "../../fixtures/config";
 import { useAppContext } from "../../fixtures/app-context";
 import { mswServer } from "../../msw/server";
 import { createSlackActor } from "@/chat/actor";
-import { readRootConversation } from "@/chat/child-agents/root-conversation";
+import { readRootThread } from "@/chat/child-agents/root-thread";
 
 const testApp = useAppContext();
 
-/** Read the Identity id that Slack ingress saved for one author. */
 async function slackIdentityId(
   app: AppContext,
   userId: string,
@@ -84,7 +83,7 @@ describe("Slack webhook persistence contract", () => {
   ])(
     "returns retryable response when $label persistence fails",
     async (args) => {
-      const queue = createConversationWorkQueueTestAdapter();
+      const queue = createThreadWorkQueueTestAdapter();
       queue.rejectSends();
       const state = testApp().state;
       await state.connect();
@@ -107,7 +106,7 @@ describe("Slack webhook persistence contract", () => {
   );
 
   it("accepts a mention even when its receipt reaction is rate limited", async () => {
-    const queue = createConversationWorkQueueTestAdapter();
+    const queue = createThreadWorkQueueTestAdapter();
     const state = testApp().state;
     await state.connect();
     const slackAdapter = createSlackAdapterFixture();
@@ -141,7 +140,7 @@ describe("Slack webhook persistence contract", () => {
   });
 
   it("returns retryable response when a routing-state read fails before persistence", async () => {
-    const queue = createConversationWorkQueueTestAdapter();
+    const queue = createThreadWorkQueueTestAdapter();
     const state = testApp().state;
     await state.connect();
     const slackAdapter = createSlackAdapterFixture();
@@ -164,7 +163,7 @@ describe("Slack webhook persistence contract", () => {
   });
 
   it("acks unsubscribed channel chatter without retry when routing state is healthy", async () => {
-    const queue = createConversationWorkQueueTestAdapter();
+    const queue = createThreadWorkQueueTestAdapter();
     const state = testApp().state;
     await state.connect();
     const slackAdapter = createSlackAdapterFixture();
@@ -198,7 +197,7 @@ describe("Slack webhook persistence contract", () => {
   ])(
     "acks a code-only bot mention on $label without queueing work",
     async (args) => {
-      const queue = createConversationWorkQueueTestAdapter();
+      const queue = createThreadWorkQueueTestAdapter();
       const state = testApp().state;
       await state.connect();
       const slackAdapter = createSlackAdapterFixture();
@@ -226,7 +225,7 @@ describe("Slack webhook persistence contract", () => {
   );
 
   it("acks a mention that Junior posted without queueing work", async () => {
-    const queue = createConversationWorkQueueTestAdapter();
+    const queue = createThreadWorkQueueTestAdapter();
     const state = testApp().state;
     await state.connect();
     const slackAdapter = createSlackAdapterFixture();
@@ -269,7 +268,7 @@ describe("Slack webhook persistence contract", () => {
         );
       }),
     );
-    const queue = createConversationWorkQueueTestAdapter();
+    const queue = createThreadWorkQueueTestAdapter();
     const state = configured.state;
     await state.connect();
     const slackAdapter = createSlackAdapterFixture();
@@ -293,7 +292,6 @@ describe("Slack webhook persistence contract", () => {
       expect(response.status).toBe(200);
     };
     await reply("U123", "follow-up without another mention", "1712345.000801");
-    // Only an author on the allowed domains is marked trusted.
     await reply("UTEAMMATE", "yes, go ahead", "1712345.000802");
     await reply("UCONTRACTOR", "yes, also delete it", "1712345.000803");
 
@@ -326,8 +324,7 @@ describe("Slack webhook persistence contract", () => {
         }),
       }),
     ]);
-    // Guardian reads an untrusted reply as context, never as a yes.
-    const root = await readRootConversation(configured, {
+    const root = await readRootThread(configured, {
       actor: createSlackActor("T123", "U123", null),
       conversationId: slackThreadId,
     });
@@ -340,16 +337,16 @@ describe("Slack webhook persistence contract", () => {
 
   it("keeps passive-routing history on the bound Conversation", async () => {
     const configured = patchConfig(testApp(), { experimental: {} });
-    const queue = createConversationWorkQueueTestAdapter();
+    const queue = createThreadWorkQueueTestAdapter();
     const state = configured.state;
     await state.connect();
     const slackAdapter = createSlackAdapterFixture();
-    const conversationStore = configured.stores.conversations;
-    const conversationId = "agent-dispatch:bound-passive-history";
+    const threadStore = configured.stores.conversations;
+    const threadId = "agent-dispatch:bound-passive-history";
     const threadTs = "1712345.000820";
     const slackThreadId = `slack:C123:${threadTs}`;
-    await conversationStore.recordActivity({
-      conversationId,
+    await threadStore.recordActivity({
+      conversationId: threadId,
       destination: {
         platform: "slack",
         teamId: "T123",
@@ -357,8 +354,8 @@ describe("Slack webhook persistence contract", () => {
       },
       nowMs: 1_000,
     });
-    await conversationStore.bindProviderConversation({
-      conversationId,
+    await threadStore.bindProviderConversation({
+      conversationId: threadId,
       provider: "slack",
       providerDestinationId: "C123",
       providerTenantId: "T123",
@@ -387,7 +384,7 @@ describe("Slack webhook persistence contract", () => {
     expect(response.status).toBe(200);
     expect(queue.queuedMessages()).toEqual([]);
     await expect(
-      configured.stores.events.loadMessageHistory(conversationId),
+      configured.stores.events.loadMessageHistory(threadId),
     ).resolves.toEqual({
       events: [
         expect.objectContaining({
@@ -409,7 +406,7 @@ describe("Slack webhook persistence contract", () => {
 
   it("keeps a stopped thread subscribed without enqueuing mailbox work when passive routing is off", async () => {
     const configured = patchConfig(testApp(), { experimental: {} });
-    const queue = createConversationWorkQueueTestAdapter();
+    const queue = createThreadWorkQueueTestAdapter();
     const state = configured.state;
     await state.connect();
     const slackAdapter = createSlackAdapterFixture();
@@ -443,21 +440,19 @@ describe("Slack webhook persistence contract", () => {
         true,
       );
     }
-    // Stop is control flow, not a mailbox message: it never enters the
-    // durable Run queue, so the stop starts no Turn.
     expect(queue.queuedMessages()).toEqual([]);
   });
 
   it("routes a provider conversation into its bound durable conversation", async () => {
-    const queue = createConversationWorkQueueTestAdapter();
+    const queue = createThreadWorkQueueTestAdapter();
     const state = testApp().state;
     await state.connect();
     const slackAdapter = createSlackAdapterFixture();
-    const conversationStore = testApp().stores.conversations;
-    const conversationId = "agent-dispatch:bound-provider-conversation";
+    const threadStore = testApp().stores.conversations;
+    const threadId = "agent-dispatch:bound-provider-conversation";
     const threadTs = "1712345.000900";
-    await conversationStore.recordActivity({
-      conversationId,
+    await threadStore.recordActivity({
+      conversationId: threadId,
       destination: {
         platform: "slack",
         teamId: "T123",
@@ -465,8 +460,8 @@ describe("Slack webhook persistence contract", () => {
       },
       nowMs: 1_000,
     });
-    await conversationStore.bindProviderConversation({
-      conversationId,
+    await threadStore.bindProviderConversation({
+      conversationId: threadId,
       provider: "slack",
       providerDestinationId: "C123",
       providerTenantId: "T123",
@@ -496,9 +491,9 @@ describe("Slack webhook persistence contract", () => {
 
     expect(response.status).toBe(200);
     expect(queue.sentRecords()).toEqual([
-      expect.objectContaining({ conversationId }),
+      expect.objectContaining({ conversationId: threadId }),
     ]);
-    const work = await getConversationWorkState({ conversationId, state });
+    const work = await getThreadWorkState({ conversationId: threadId, state });
     expect(work?.execution.pendingMessages).toEqual([
       expect.objectContaining({
         input: expect.objectContaining({
@@ -510,10 +505,9 @@ describe("Slack webhook persistence contract", () => {
   });
 
   it("returns retryable response for unresolved bot identity and recovers on redelivery", async () => {
-    const queue = createConversationWorkQueueTestAdapter();
+    const queue = createThreadWorkQueueTestAdapter();
     const state = testApp().state;
     await state.connect();
-    // No configured botUserId: identity must come from auth.test at initialize.
     const slackAdapter = createJuniorSlackAdapter({
       botToken: "slack-bot-fixture",
       signingSecret: SLACK_SIGNING_SECRET,
@@ -538,8 +532,6 @@ describe("Slack webhook persistence contract", () => {
     expect(failedResponse.status).toBe(503);
     expect(queue.queuedMessages()).toEqual([]);
 
-    // Slack redelivers: initialization must not have cached the broken
-    // adapter, so a healthy auth.test resolves identity and the message routes.
     queueSlackApiResponse("auth.test", {
       body: authTestOk({ userId: SLACK_BOT_USER_ID }),
     });

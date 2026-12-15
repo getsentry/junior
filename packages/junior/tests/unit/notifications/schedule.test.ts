@@ -12,7 +12,6 @@ const weekdays: NotificationSchedule = {
   end: "18:00",
 };
 
-// 2026-10-28 is a Wednesday. 2026-10-31 is a Saturday.
 describe("isWithinNotificationSchedule", () => {
   it.each<[string, NotificationSchedule, string, boolean]>([
     ["Wednesday 10:00 in Los Angeles", weekdays, "2026-10-28T17:00:00Z", true],

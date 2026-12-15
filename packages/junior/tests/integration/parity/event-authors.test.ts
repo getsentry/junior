@@ -1,11 +1,8 @@
-// An Event's author on each engine: a Trusted author, whose immutable
-// account id is linked to a person, writes the Event Message, and an
-// Untrusted author's text is context that the runtime could not verify.
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import { describe, expect, it } from "vitest";
 import { and, asc, eq } from "drizzle-orm";
-import { juniorConversationEvents } from "@/db/schema";
+import { juniorThreadEvents } from "@/db/schema";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import { messageTexts } from "../../fixtures/ai-gateway";
 import { useAppContext } from "../../fixtures/app-context";
@@ -29,7 +26,6 @@ const commentSchema = z.object({
   author: z.object({ handle: z.string(), subjectId: z.string() }),
 });
 
-// A provider plugin whose route publishes a comment Event with its author.
 const changePlugin = defineJuniorPlugin({
   manifest: { name: "demo", displayName: "Demo", description: "Demo" },
   events: {
@@ -60,7 +56,6 @@ const changePlugin = defineJuniorPlugin({
   },
 });
 
-/** A Conversation that watches the change, and a person linked on Demo. */
 async function watchingChange(engine: Engine) {
   const fixture = await createEngineFixture({
     engine,
@@ -95,22 +90,21 @@ async function watchingChange(engine: Engine) {
   return { fixture, comment };
 }
 
-/** The Identity that wrote each person or Event Message, oldest first. */
-async function messageAuthors(conversationId: string) {
+async function messageAuthors(threadId: string) {
   const rows = await testApp()
     .sql.db()
     .select({
-      actorIdentityId: juniorConversationEvents.actorIdentityId,
-      payload: juniorConversationEvents.payload,
+      actorIdentityId: juniorThreadEvents.actorIdentityId,
+      payload: juniorThreadEvents.payload,
     })
-    .from(juniorConversationEvents)
+    .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorConversationEvents.conversationId, conversationId),
-        eq(juniorConversationEvents.type, "message"),
+        eq(juniorThreadEvents.conversationId, threadId),
+        eq(juniorThreadEvents.type, "message"),
       ),
     )
-    .orderBy(asc(juniorConversationEvents.seq));
+    .orderBy(asc(juniorThreadEvents.seq));
   return rows.flatMap(({ actorIdentityId, payload }) => {
     const message = z
       .object({
@@ -157,7 +151,6 @@ describe.each(ENGINES)("Event authors on %s", { timeout: 60_000 }, (engine) => {
           '<message source="demo" author_name="stranger on demo">',
         ].join("\n"),
       );
-      // The Trusted author writes the Event Message, as their mention does.
       const authors = await messageAuthors(fixture.conversationId(THREAD_TS));
       expect(authors).toEqual([
         { text: "watch the change", actorIdentityId: expect.any(String) },

@@ -2,10 +2,10 @@ import type { AppContext } from "@/app/context-types";
 import { inArray } from "drizzle-orm";
 import * as z from "zod";
 import type { PluginEmbedder } from "@sentry/junior-plugin-api";
-import { readRootAutomationRun } from "@/automations/conversation-run";
+import { readRootAutomationRun } from "@/automations/thread-run";
 import { AUTOMATIONS_TOOL_SOURCE } from "@/automations/tool-source";
-import { searchConversations } from "@/conversations/search";
-import { getDashboardConversationLink } from "@/chat/dashboard-link";
+import { searchThreads } from "@/threads/search";
+import { getDashboardThreadLink } from "@/chat/dashboard-link";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
 import type { JuniorDatabase } from "@/db/db";
@@ -25,11 +25,11 @@ const RUN_STATUSES = [
 
 const runResultSchema = z
   .object({
-    conversation_id: z
+    thread_id: z
       .string()
       .min(1)
       .describe(
-        "Run conversation ID. Pass it to searchConversationEvents to read what the run posted.",
+        "Run conversation ID. Pass it to searchThreadEvents to read what the run posted.",
       ),
     run_at: z.string().describe("When the run started, else when it ended"),
     status: z.enum(RUN_STATUSES),
@@ -91,17 +91,10 @@ export const listAutomationRunsToolDefinition = zodToolDefinition({
   outputSchema: z.object({ runs: z.array(runResultSchema) }),
 });
 
-/**
- * Create the read-only tool that lists the runs of one Automation: by
- * default the Automation that the Conversation's root is a run of. It finds
- * runs with the Conversation search, so it follows its access rule, and it
- * never lists the requester's own run.
- */
 export function createListAutomationRunsTool(context: {
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state">;
   conversationId: string;
   db: JuniorDatabase;
-  /** Embeds a query to also match summaries by meaning. */
   embedder?: PluginEmbedder;
 }) {
   return zodTool({
@@ -117,13 +110,12 @@ export function createListAutomationRunsTool(context: {
         );
       }
       const { db } = context;
-      const matches = await searchConversations(context.app, db, {
+      const matches = await searchThreads(context.app, db, {
         ...(context.embedder ? { embedder: context.embedder } : undefined),
         requesterConversationId: context.conversationId,
         search: {
           ...(input.after ? { afterMs: Date.parse(input.after) } : undefined),
           automationId,
-          // Run history does not depend on who archived a run.
           includeArchived: true,
           limit: input.limit ?? DEFAULT_LIMIT,
           ...(input.query ? { query: input.query } : undefined),
@@ -152,15 +144,12 @@ export function createListAutomationRunsTool(context: {
         runs: matches.flatMap((match) => {
           const run = runs.get(match.conversationId);
           if (!run) return [];
-          const url = getDashboardConversationLink(
-            context.app,
-            match.conversationId,
-          );
+          const url = getDashboardThreadLink(context.app, match.conversationId);
           const runAtMs =
             run.startedAtMs ?? run.completedAtMs ?? match.updatedAtMs;
           return [
             {
-              conversation_id: match.conversationId,
+              thread_id: match.conversationId,
               run_at: new Date(runAtMs).toISOString(),
               status: run.status,
               ...(match.summary ? { summary: match.summary } : undefined),

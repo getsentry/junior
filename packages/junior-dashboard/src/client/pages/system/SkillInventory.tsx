@@ -12,7 +12,6 @@ type SkillGroup = {
   skills: SkillReport[];
 };
 
-/** Present discovered skills independently from the plugin inventory. */
 export function SkillInventory(props: { skills: SkillReport[] }) {
   const groups = groupSkills(props.skills);
   const pluginSkillCount = props.skills.filter(

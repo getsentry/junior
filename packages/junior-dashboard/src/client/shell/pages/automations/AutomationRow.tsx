@@ -15,7 +15,7 @@ import { FormNotice } from "../../../components/FormNotice";
 import { statusDotToneClass } from "../../../components/StatusDot";
 import { Button } from "../../../components/ui/button";
 import { StableLabel } from "../../../components/ui/stable-label";
-import { conversationPath } from "../../../conversations/conversationRoutes";
+import { threadPath } from "../../../threads/threadRoutes";
 import { DashboardApiError } from "../../../http";
 import { eventTriggerText } from "@sentry/junior-plugin-api";
 import {
@@ -41,32 +41,19 @@ import { PersonReference } from "../../../components/PersonReference";
 import { automationCreator } from "../../../person";
 import { fadeOverflowClass, fadeWhenOverflowing } from "../../../textFade";
 
-/** Number of recent runs each row shows. Matches the summary limit. */
 export const AUTOMATION_ROW_RUN_SLOTS = 20;
 
-/** Problem text, readable on both themes. */
 const PROBLEM_TONE_CLASS = {
   danger: "text-rose-300 light:text-rose-700",
   warning: "text-amber-300 light:text-amber-700",
 } as const;
 
-/** Runs that an open row lists by name, newest first. */
 const DETAIL_RUNS = 5;
 
-/**
- * Show one Automation as an Inbox card: its kind's icon where a
- * Conversation's dot goes, what it does and where it posts, then who owns
- * it, how its recent runs went, and when it runs next. A problem adds what
- * is wrong and the link that fixes it. The title opens the Automation. A
- * click anywhere else on the card, or its Details button, expands it in
- * place, as an Inbox row does, with the trigger, the last runs, and the
- * quick actions.
- */
 export function AutomationRow(props: {
   automation: AutomationListItem;
   expanded: boolean;
   onToggle(): void;
-  /** The list's query, so Back from the Automation returns to the same list. */
   search: string;
 }) {
   const { automation } = props;
@@ -85,7 +72,6 @@ export function AutomationRow(props: {
       data-automation-id={automation.id}
       data-dock-key={`automation:${automation.id}`}
       data-expanded={props.expanded || undefined}
-      // Inbox focus and click-outside read open cards by this key.
       data-inbox-row={automation.id}
       onClick={(event) => {
         if (
@@ -146,7 +132,6 @@ export function AutomationRow(props: {
               </span>
               <Link
                 className="shrink-0 font-medium text-dashboard-text underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-dashboard-focus"
-                // Links into this Automation keep the list's query too.
                 to={
                   problem.action.to.startsWith(
                     `${automationPath(automation.id)}/`,
@@ -184,7 +169,6 @@ export function AutomationRow(props: {
           <span className="hidden lg:block">
             <AutomationRunStrip
               label={`Recent runs of ${automation.title}`}
-              // Runs can share a completion time, so the order breaks ties.
               runs={(automation.recentRuns ?? []).map((run, index) => ({
                 ...run,
                 key: `${run.executedAt}:${index}`,
@@ -218,10 +202,6 @@ export function AutomationRow(props: {
   );
 }
 
-/**
- * The open row: what starts a run, the last runs, the next run, the owner,
- * and the Destination, then the actions that the list can take at once.
- */
 function AutomationRowDetail(props: {
   automation: AutomationListItem;
   id: string;
@@ -344,10 +324,10 @@ function AutomationRowDetail(props: {
             </StableLabel>
           </Button>
         )}
-        {automation.lastConversationId ? (
+        {automation.lastThreadId ? (
           <Link
             className="inline-flex items-center gap-1.5 text-sm font-medium text-dashboard-text no-underline hover:underline"
-            to={conversationPath(automation.lastConversationId)}
+            to={threadPath(automation.lastThreadId)}
           >
             Open last run
             <ArrowUpRight aria-hidden="true" size={14} />
@@ -381,7 +361,6 @@ function DetailFact(props: { children: ReactNode; label: string }) {
   );
 }
 
-/** When the next run happens, in the Automation's own timezone. */
 function AutomationNextRun({ automation }: { automation: AutomationListItem }) {
   const next = nextRun(automation);
   return (
@@ -389,7 +368,6 @@ function AutomationNextRun({ automation }: { automation: AutomationListItem }) {
   );
 }
 
-/** Trigger and Destination in one muted line under the title. */
 function AutomationTriggerLine({
   automation,
 }: {
@@ -446,7 +424,6 @@ function AutomationTriggerLine({
   );
 }
 
-/** What happens next: a time to run, or why nothing runs. */
 function nextRun(automation: AutomationListItem): {
   label: string;
   title?: string;
@@ -469,7 +446,6 @@ function nextRun(automation: AutomationListItem): {
     : { label: "Listening" };
 }
 
-/** What happens next on top, the last run under it. */
 function AutomationTiming({ automation }: { automation: AutomationListItem }) {
   const next = nextRun(automation);
   return (

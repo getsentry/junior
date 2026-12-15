@@ -4,6 +4,7 @@ import * as z from "zod";
 import { setSpanAttributes } from "@/chat/logging";
 import { effectiveToolExposure } from "@/chat/tool-exposure";
 import {
+  catalogToolEntry,
   PARAMS_PREVIEW_HINT,
   searchCatalogTools,
   summarizeModelVisibleDescription,
@@ -12,7 +13,6 @@ import {
   rerankSearchCandidates,
   type SearchToolsRerank,
 } from "@/chat/tool-support/catalog-search-rerank";
-import { summarizeInputSchema } from "@/chat/tool-support/schema-summary";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool } from "@/chat/tool-support/zod-tool";
 
@@ -34,8 +34,6 @@ const searchToolsToolSchema = z
     tool_name: z.string(),
     description: z.string(),
     source: z.string().optional(),
-    // The best match of a query has its full schema. Other results have
-    // `params` only, so one search does not pay for every schema.
     input_schema: z.unknown().optional(),
     params: z.string().optional(),
     call_notes: z.array(z.string()).optional(),
@@ -62,7 +60,6 @@ interface SourceSummary {
   description: string;
 }
 
-/** List every catalog tool in a source, or in all sources, by name. */
 function listCatalogTools(
   tools: Record<string, AnyToolDefinition>,
   source: string | null,
@@ -73,17 +70,6 @@ function listCatalogTools(
     )
     .map(([name]) => name)
     .sort((left, right) => left.localeCompare(right));
-}
-
-function callNotes(definition: AnyToolDefinition): string[] {
-  return [
-    ...(definition.promptSnippet?.trim()
-      ? [definition.promptSnippet.trim()]
-      : []),
-    ...(definition.promptGuidelines
-      ?.map((guideline) => guideline.trim())
-      .filter(Boolean) ?? []),
-  ];
 }
 
 function sourceSummaries(
@@ -135,33 +121,7 @@ function renderSearchToolsDescription(knownSources: SourceSummary[]): string {
   ].join("\n");
 }
 
-/** Build the agent-visible catalog tool summary returned by searchTools. */
-function toolMetadata(
-  name: string,
-  definition: AnyToolDefinition,
-  includeSource: boolean,
-  includeSchema: boolean,
-) {
-  const notes = callNotes(definition);
-  return {
-    tool_name: name,
-    description: summarizeModelVisibleDescription(definition.description),
-    ...(includeSource && definition.source
-      ? { source: definition.source.id }
-      : undefined),
-    ...(includeSchema
-      ? { input_schema: definition.inputSchema }
-      : { params: summarizeInputSchema(definition.inputSchema) }),
-    ...(notes.length > 0 ? { call_notes: notes } : undefined),
-  };
-}
-
-/**
- * Create the model-visible search tool for the executable tool catalog.
- * Direct tools stay out of results: the model already has their schemas.
- *
- * @runBuilt searchTools
- */
+/** @runBuilt searchTools */
 export function createSearchToolsTool(
   app: Pick<AppContext, "config" | "stores">,
   allCatalogTools: Record<string, AnyToolDefinition>,
@@ -252,6 +212,13 @@ export function createSearchToolsTool(
       } else if (hasQuery) {
         setSpanAttributes({ "app.tool_search.rerank.ran": false });
       }
+      setSpanAttributes({
+        "app.tool_search.query.exact_tool_name": search.exactToolName,
+        "app.tool_search.source": sourceExists
+          ? (requestedSource ?? undefined)
+          : undefined,
+        "app.tool_search.total_matches": allMatches.length,
+      });
       const matches = allMatches.slice(0, maxResults);
       const sources = !sourceExists
         ? knownSources
@@ -271,14 +238,11 @@ export function createSearchToolsTool(
         ? listCatalogTools(catalogTools, requestedSource).length
         : 0;
       const includePerToolSource = requestedSource === null;
-      // A source listing is not ranked, so it shows no full schema.
       const renderedTools = matches.map((name, index) =>
-        toolMetadata(
-          name,
-          catalogTools[name]!,
-          includePerToolSource,
-          hasQuery && index === 0,
-        ),
+        catalogToolEntry(name, catalogTools[name]!, {
+          source: includePerToolSource,
+          schema: hasQuery && index === 0,
+        }),
       );
       const result: z.infer<typeof searchToolsOutputSchema> = {
         query: query ?? null,

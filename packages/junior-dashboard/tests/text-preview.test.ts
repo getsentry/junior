@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   decodeTextPreview,
   textPreviewLanguage,
-} from "../src/client/conversations/textPreview";
+} from "../src/client/threads/textPreview";
 
 describe("text preview", () => {
   it.each([
@@ -36,7 +36,6 @@ describe("text preview", () => {
   });
 
   it("drops a character that the byte limit cut in half", () => {
-    // "é" is 0xc3 0xa9 in UTF-8. The limit kept only its first byte.
     const bytes = new Uint8Array([0x61, 0xc3]);
     expect(decodeTextPreview(bytes, true)).toBe("a");
     expect(decodeTextPreview(bytes, false)).toBe("a\ufffd");

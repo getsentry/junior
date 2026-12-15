@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { assertPublicUrl } from "@/chat/tool-support/web/network";
 
-// A literal address needs no lookup.
 const noLookup = async () => {
   throw new Error("Unexpected hostname lookup");
 };

@@ -18,11 +18,11 @@ import {
   createAgentRunner,
   type AgentRunner,
 } from "@/chat/runtime/agent-runner";
-import { createTurnLifecycle } from "@/conversations/turn-lifecycle";
+import { createTurnLifecycle } from "@/threads/turn-lifecycle";
 import { executeTurn, type ExecuteTurn } from "@/chat/runtime/turn-execution";
 import { bindMessageAgent } from "@/chat/child-agents/message";
 import { bindSpawnAgent } from "@/chat/child-agents/spawn";
-import { createVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
+import { createVercelThreadWorkQueue } from "@/chat/task-execution/vercel-queue";
 
 export interface JuniorRuntimeServices {
   executeTurn: ExecuteTurn;
@@ -39,7 +39,6 @@ export interface JuniorRuntimeServiceOverrides {
   visionContext?: Partial<Omit<VisionContextDeps, "bot">>;
 }
 
-/** Build the Turn services of one Slack runtime from the app's config. */
 export function createJuniorRuntimeServices(
   app: AppContext,
   overrides: JuniorRuntimeServiceOverrides = {},
@@ -62,12 +61,12 @@ export function createJuniorRuntimeServices(
       app,
       bindMessageAgent: (request) =>
         bindMessageAgent(app, request, {
-          queue: () => createVercelConversationWorkQueue(app),
+          queue: () => createVercelThreadWorkQueue(app),
         }),
       bindSpawnAgent: (request) =>
         bindSpawnAgent(app, request, {
           maxAgentDepth: bot.maxAgentDepth,
-          queue: () => createVercelConversationWorkQueue(app),
+          queue: () => createVercelThreadWorkQueue(app),
         }),
       tracePropagation: overrides.sandbox?.tracePropagation,
     });

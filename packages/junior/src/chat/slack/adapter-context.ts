@@ -43,7 +43,6 @@ async function getConnectedState(
   return state;
 }
 
-/** Initialize the Slack adapter against the repository state adapter. */
 async function ensureSlackAdapterInitialized(
   app: Pick<AppContext, "state">,
   args: {
@@ -61,16 +60,11 @@ async function ensureSlackAdapterInitialized(
   // @ts-expect-error non-overlapping boundary cast; rule forbids as-unknown-as chains
   const internals = args.adapter as SlackAdapterInternals;
   if (internals.defaultBotTokenProvider && !args.adapter.botUserId) {
-    // A single-workspace adapter that failed `auth.test` has no bot identity,
-    // which disables self-message filtering and mention detection. Caching it
-    // would lock that broken state in for the process lifetime, so fail
-    // retryably and let the next event re-attempt initialization.
     throw new Error("Slack adapter initialized without a resolved bot user id");
   }
   initializedAdapters.add(args.adapter);
 }
 
-/** Verify a Slack request using the adapter's configured signing secret. */
 export function verifySlackSignature(args: {
   adapter: SlackAdapter;
   body: string;
@@ -90,7 +84,6 @@ export function verifySlackSignature(args: {
   );
 }
 
-/** Run Slack work with the installation token that matches the inbound event. */
 export async function runWithSlackInstallation<T>(
   app: Pick<AppContext, "state">,
   args: {

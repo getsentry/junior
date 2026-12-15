@@ -1,16 +1,11 @@
-// The model calls of one core step, for its `gen_ai.invoke_agent` span: the
-// step's new input, and the output, usage and cost of its replies, as main
-// sets them on its agent span (chat/agent/index.ts). The `gen_ai.chat` spans
-// of the step note them while it runs. A private Conversation records only
-// message metadata, never content.
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { AssistantMessage, Context } from "@earendil-works/pi-ai";
 import {
-  getCurrentConversationPrivacy,
+  getCurrentThreadPrivacy,
   toCanonicalInputMessage,
   toCanonicalOutputMessage,
   toGenAiMessagesTraceAttributes,
-} from "@/chat/conversation-privacy";
+} from "@/chat/thread-privacy";
 import {
   extractGenAiUsageAttributes,
   normalizeGenAiFinishReason,
@@ -25,10 +20,6 @@ type StepModelCalls = {
 
 const stepModelCalls = new AsyncLocalStorage<StepModelCalls>();
 
-/**
- * Runs a step with a record of its model calls, and sets their attributes
- * with `set` when it ends, also when it throws.
- */
 export async function withStepModelCalls<T>(
   set: SetSpanAttributes,
   run: () => Promise<T>,
@@ -41,11 +32,6 @@ export async function withStepModelCalls<T>(
   }
 }
 
-/**
- * Notes the input of the step's first model request: the system prompt and
- * the messages after the last reply, as main's agent span has the system
- * prompt and the Turn's new prompt.
- */
 export function noteStepModelRequest(
   context: Pick<Context, "systemPrompt" | "messages">,
 ): void {
@@ -63,7 +49,7 @@ export function noteStepModelRequest(
     : [];
   calls.input = {
     ...toGenAiMessagesTraceAttributes("gen_ai.input", [...system, ...input]),
-    ...(getCurrentConversationPrivacy() === "public"
+    ...(getCurrentThreadPrivacy() === "public"
       ? {
           "gen_ai.input.messages": serializeGenAiAttribute([
             ...system.map(({ content }) => ({
@@ -77,13 +63,10 @@ export function noteStepModelRequest(
   };
 }
 
-/** Notes a reply to one of the step's model requests. */
 export function noteStepModelReply(message: AssistantMessage): void {
   stepModelCalls.getStore()?.replies.push(message);
 }
 
-// Usage and cost count every reply, also one that a retry dropped, as main
-// adds a retry's dropped replies.
 function stepAgentAttributes({
   input,
   replies,
@@ -92,7 +75,7 @@ function stepAgentAttributes({
   return {
     ...input,
     ...toGenAiMessagesTraceAttributes("gen_ai.output", replies),
-    ...(getCurrentConversationPrivacy() === "public" && replies.length > 0
+    ...(getCurrentThreadPrivacy() === "public" && replies.length > 0
       ? {
           "gen_ai.output.messages": serializeGenAiAttribute(
             replies.map(toCanonicalOutputMessage),

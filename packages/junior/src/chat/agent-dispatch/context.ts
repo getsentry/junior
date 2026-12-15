@@ -11,8 +11,8 @@ import {
   bindSlackDirectCredentialSubject,
 } from "@/chat/credentials/subject";
 import { createPluginCodeChanges } from "@/chat/code/plugin-code-changes";
-import { createPluginConversationAnnotations } from "@/chat/plugins/annotations";
-import { createPluginConversationChanges } from "@/chat/plugins/conversation-changes";
+import { createPluginThreadAnnotations } from "@/chat/plugins/annotations";
+import { createPluginThreadChanges } from "@/chat/plugins/thread-changes";
 import { createPluginLogger } from "@/chat/plugins/logging";
 import { createPluginEmbedder } from "@/chat/plugins/model";
 import { createPluginState } from "@/chat/plugins/state";
@@ -21,7 +21,7 @@ import type { ShowInboxItem } from "@/inbox/changes";
 import { createPluginInboxItems } from "@/inbox/plugin";
 import type { SendPluginTask } from "@/chat/plugins/task-runner";
 import { createPluginTaskStarter } from "@/chat/plugins/task-start";
-import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
+import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import {
   buildDispatchId,
   createOrGetDispatch,
@@ -73,14 +73,13 @@ function bindDispatchCredentialSubject(
   };
 }
 
-/** Verify, persist, and enqueue one idempotent agent dispatch. */
 async function dispatch(
   app: Pick<
     AppContext,
     "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
   >,
   args: {
-    conversationWorkQueue: ConversationWorkQueue;
+    conversationWorkQueue: ThreadWorkQueue;
     nowMs: number;
     options: BoundDispatchOptions;
     plugin: string;
@@ -104,18 +103,14 @@ async function dispatch(
   };
 }
 
-/** Build the plugin-scoped heartbeat context that gates durable dispatch access. */
 export function createHeartbeatContext(args: {
   app: AppContext;
-  conversationWorkQueue: ConversationWorkQueue;
+  conversationWorkQueue: ThreadWorkQueue;
   dispatchForIdentity: IdentityDispatcher;
-  /** Already bound to the plugin. */
   events: EventPublisher;
   nowMs: number;
   plugin: string | PluginRegistration;
-  /** Shows an Inbox item that the heartbeat changed. */
   showInboxItem?: ShowInboxItem | undefined;
-  /** Sends the tasks that the heartbeat starts. */
   sendPluginTask: SendPluginTask;
 }): HeartbeatHookContext {
   const pluginName =
@@ -128,13 +123,13 @@ export function createHeartbeatContext(args: {
   };
   return {
     plugin: { name: pluginName },
-    annotations: createPluginConversationAnnotations({
+    annotations: createPluginThreadAnnotations({
       db: () => args.app.sql.db(),
       plugin: pluginName,
     }),
     cache: createPluginCache(args.app, pluginName),
     codeChanges: createPluginCodeChanges(args.app, pluginName),
-    conversationChanges: createPluginConversationChanges(args.app, {
+    threadChanges: createPluginThreadChanges(args.app, {
       plugin: pluginName,
       show: args.showInboxItem ?? (async () => {}),
     }),
@@ -143,9 +138,9 @@ export function createHeartbeatContext(args: {
     embedder: createPluginEmbedder(args.app.config, pluginName),
     events: args.events,
     inboxItems: {
-      forConversation: (conversationId) =>
+      forThread: (threadId) =>
         createPluginInboxItems(args.app, {
-          conversationId,
+          conversationId: threadId,
           plugin: pluginName,
           show: args.showInboxItem ?? (async () => {}),
         }),
@@ -178,8 +173,6 @@ export function createHeartbeatContext(args: {
       },
       async dispatchForIdentity(options) {
         assertDispatchBudget();
-        // Count every attempt, so one heartbeat cannot make unbounded Slack
-        // lookups for people who do not match.
         dispatchCount += 1;
         return await args.dispatchForIdentity(pluginName, options);
       },
@@ -193,15 +186,12 @@ export function createHeartbeatContext(args: {
   };
 }
 
-// Also the signed credential binding label of event automations.
 const EVENT_AUTOMATION_PLUGIN = "junior";
 
-/** The dispatch id of an event automation run, which is also its run id. */
 export function eventAutomationDispatchId(idempotencyKey: string): string {
   return buildDispatchId(EVENT_AUTOMATION_PLUGIN, idempotencyKey);
 }
 
-/** Create and enqueue one core-owned event automation dispatch. */
 export async function dispatchEventAutomation(
   app: Pick<
     AppContext,
@@ -209,7 +199,7 @@ export async function dispatchEventAutomation(
   >,
   args: {
     automationId: string;
-    conversationWorkQueue: ConversationWorkQueue;
+    conversationWorkQueue: ThreadWorkQueue;
     nowMs: number;
     options: Omit<SlackDispatchOptions, "credentialSubject"> & {
       credentialSubject?: {
@@ -242,7 +232,6 @@ export async function dispatchEventAutomation(
     source: {
       kind: "event_automation",
       automationId: args.automationId,
-      // An event automation run id is its dispatch id.
       automationRunId: eventAutomationDispatchId(unboundOptions.idempotencyKey),
     },
   };
@@ -254,7 +243,6 @@ export async function dispatchEventAutomation(
   });
 }
 
-/** Create and enqueue one core-owned scheduled automation dispatch. */
 export async function dispatchScheduledAutomation(
   app: Pick<
     AppContext,
@@ -262,7 +250,7 @@ export async function dispatchScheduledAutomation(
   >,
   args: {
     automationId: string;
-    conversationWorkQueue: ConversationWorkQueue;
+    conversationWorkQueue: ThreadWorkQueue;
     nowMs: number;
     options: Omit<SlackDispatchOptions, "credentialSubject"> & {
       credentialSubject?: {
@@ -274,8 +262,6 @@ export async function dispatchScheduledAutomation(
     };
   },
 ) {
-  // Also the signed credential binding label. A rename breaks existing task
-  // credentials.
   const plugin = "scheduler";
   const { credentialSubject, outcomes, skill, ...unboundOptions } =
     args.options;
@@ -297,7 +283,6 @@ export async function dispatchScheduledAutomation(
     source: {
       kind: "scheduled_automation",
       automationId: args.automationId,
-      // A scheduled automation run id is its idempotency key.
       automationRunId: unboundOptions.idempotencyKey,
     },
   };
@@ -309,7 +294,6 @@ export async function dispatchScheduledAutomation(
   });
 }
 
-/** Read the bounded outcome for one core-owned scheduled automation dispatch. */
 export async function getScheduledAutomationDispatch(
   app: Pick<AppContext, "state">,
   id: string,

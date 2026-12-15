@@ -1,14 +1,9 @@
-// Main's Turn when one of its own writes fails: the faults hit the app's real
-// state store and database, and the test reads only what people see.
 import { describe, expect, it, vi } from "vitest";
 import type { AppState } from "@/chat/state/adapter";
 import { heldReply, messageTexts } from "../fixtures/ai-gateway";
 import { useAppContext } from "../fixtures/app-context";
 import { failFirstEventInsert } from "../fixtures/event-insert-fault";
-import {
-  createEngineFixture,
-  type ConversationEvent,
-} from "../fixtures/engine";
+import { createEngineFixture, type ThreadEvent } from "../fixtures/engine";
 
 const testApp = useAppContext();
 
@@ -16,7 +11,7 @@ const THREAD_TS = "1712345.000100";
 const ASK = "check the deploy";
 const STEER = "actually check the other service";
 
-const turnEnds = (events: ConversationEvent[]) =>
+const turnEnds = (events: ThreadEvent[]) =>
   events.flatMap((event) =>
     event.type === "turn_completed"
       ? [`${event.payload["turnId"]}:${event.payload["outcome"]}`]
@@ -25,13 +20,11 @@ const turnEnds = (events: ConversationEvent[]) =>
         : [],
   );
 
-/** Main's Turn id for the message with Slack ts label `label`. */
 const turnId = (
   fixture: Awaited<ReturnType<typeof createEngineFixture>>,
   label: string,
 ) => `turn_${fixture.slackTs(label).replace(".", "_")}`;
 
-/** Make `state.set` throw for the writes that `fails` picks. */
 function failStateWrites(
   state: AppState,
   fails: (key: string, value: unknown) => boolean,
@@ -105,8 +98,6 @@ describe("Main's Turn after a failed write", { timeout: 60_000 }, () => {
     const fixture = await createEngineFixture({ engine: "main" });
     let turnSaved = false;
     let failed = false;
-    // The acknowledgement drops the input from the pending messages that the
-    // Conversation's record keeps, after the Turn saved its prompt.
     failStateWrites(fixture.state, (key, value) => {
       if (key.includes("turn_cursor")) turnSaved = true;
       const pending = (value as { execution?: { pendingMessages?: unknown[] } })

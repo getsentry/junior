@@ -33,7 +33,6 @@ const MODEL: ModelSettings = {
   refusalFallbackId: null,
 };
 
-/** A step whose model request is the history, with no new messages. */
 function stepInput(
   overrides: Partial<StepInput<string>> & Pick<StepInput<string>, "history">,
 ): StepInput<string> {
@@ -222,7 +221,6 @@ describe("runStep", () => {
     );
 
     expect(ran).toEqual([]);
-    // Only the throw is reported. Core's own checks are not failures.
     expect(reports).toEqual([
       {
         kind: "tool_failed",
@@ -648,8 +646,6 @@ describe("runStep", () => {
       }),
     );
 
-    // A call with no tool fails core's checks, so only afterCall sees it. A
-    // call that beforeBatch skipped gets no beforeCall.
     expect(order[0]).toBe("beforeBatch blocked,lookup,send,denied");
     expect(order.slice(1).sort()).toEqual([
       "afterCall blocked",
@@ -671,7 +667,6 @@ describe("runStep", () => {
         order.indexOf(`afterCall ${name}`),
       );
     }
-    // Only the calls that ran returned their results.
     expect(Object.fromEntries(returned)).toEqual({
       blocked: false,
       denied: false,
@@ -733,7 +728,6 @@ describe("runStep", () => {
       }),
     );
 
-    // One sequential tool makes every call of the message wait its turn.
     expect(order).toEqual([
       "beforeCall read",
       "run read",
@@ -798,10 +792,7 @@ describe("runStep", () => {
     expect(afterReply).toEqual([]);
     expect(result).toMatchObject({
       messages: [
-        // The deadline came during the call, so it timed out. Core gives no
-        // text; the host's afterCall words it.
         { toolCallId: "call-post", isError: true, content: [] },
-        // Pi's text for a call after the one that aborted the run.
         {
           toolCallId: "call-send",
           isError: true,
@@ -838,7 +829,6 @@ describe("runStep", () => {
     for (const step of steps) {
       await expect(step).rejects.toBe(failing);
     }
-    // Only the afterCall step ran the call.
     expect(executed).toEqual(["send"]);
   });
 
@@ -928,7 +918,6 @@ describe("runStep", () => {
               },
             ],
           }),
-          // A call that core's checks ended keeps its result.
           expect.objectContaining({
             toolCallId: "call-missing",
             isError: true,

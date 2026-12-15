@@ -13,45 +13,22 @@ import {
 } from "drizzle-orm/pg-core";
 import type { InboxItemNoticeRequest, InboxItemRequest } from "@/inbox/request";
 import type { UserInputAnswer } from "@/inbox/user-input-request";
-import { juniorConversations } from "./conversations";
+import { juniorThreads } from "./threads";
 import { timestamptz } from "./timestamps";
 import { juniorUsers } from "./users";
 
-/**
- * The words of an Inbox item's body for search. It ranks below a subject's
- * title. The `simple` config keeps each word as typed, so a prefix of it
- * matches.
- */
 export function inboxItemSearchDocument(table: { body: AnyPgColumn }): SQL {
   return sql`setweight(to_tsvector('simple', ${table.body}), 'B')`;
 }
 
-/** What owns an Inbox item: a Conversation, or the Automation of an alert. */
 export type InboxItemOwnerKind = "conversation" | "automation";
 
-/**
- * One Inbox item: something that needs a person. An action item stores its
- * `request`, and
- * its `answer` after an assignee submits it. `closed_at` is set for `done`
- * and `dismissed`. `closed_by_user_id` is null when an agent closed it.
- *
- * `subject_kind` and `subject_id` name what the item is about. The kind
- * says what the item asks. A plugin kind starts with the plugin name, such
- * as `github:pull_request_review`. Junior reads the subject's title, state,
- * and link from the subject when it shows the item, and never copies them
- * into a column here. `inbox-item-fields:check` keeps it that way.
- */
 export const juniorInboxItems = pgTable(
   "junior_inbox_items",
   {
     id: text("id").primaryKey(),
     kind: text("kind").$type<"notice" | "action">().notNull(),
     status: text("status").$type<"open" | "done" | "dismissed">().notNull(),
-    /**
-     * A `question` item's question holds its title, body, request, and
-     * answer (`junior_questions`). The item keeps a copy of the body and
-     * request for the release before this one, and new code never reads it.
-     */
     body: text("body"),
     request: jsonb("request").$type<
       InboxItemRequest | InboxItemNoticeRequest
@@ -62,33 +39,19 @@ export const juniorInboxItems = pgTable(
       .default(false),
     subjectKind: text("subject_kind").notNull(),
     subjectId: text("subject_id").notNull(),
-    // The owner that the subject names, set when the item is added. Who
-    // can see the item comes from the owner, read live (`owner.ts`).
     ownerKind: text("owner_kind").$type<InboxItemOwnerKind>().notNull(),
     ownerId: text("owner_id").notNull(),
-    /**
-     * Turn of the agent that added the item, or that last added it again with
-     * its subject. Null for a plugin item, which has no Turn.
-     */
     addedByTurnId: text("added_by_turn_id"),
     closedAt: timestamptz("closed_at"),
     closedByUserId: text("closed_by_user_id").references(() => juniorUsers.id, {
       onDelete: "set null",
     }),
     closeReason: text("close_reason"),
-    /**
-     * The id of the subject kind's action that a person ran to close it,
-     * such as `resume` (`PluginInboxSubjectKind.actions`).
-     */
     closeAction: text("close_action"),
     createdAt: timestamptz("created_at").notNull(),
     updatedAt: timestamptz("updated_at").notNull(),
   },
   (table) => [
-    // A notice asks nothing. An action asks with its form, or for a step
-    // outside the card, such as a merge, a To-do, or a fix to an
-    // Automation, and the code that added it closes it. A question item
-    // stores neither: its question holds its form and its answer.
     check(
       "junior_inbox_items_kind_check",
       sql`(${table.kind} = 'notice' and ${table.request} -> 'question' is null and ${table.answer} is null) or (${table.kind} = 'action' and (${table.request} -> 'question' is not null or (${table.subjectKind} <> 'reply' and ${table.answer} is null)))`,
@@ -97,8 +60,6 @@ export const juniorInboxItems = pgTable(
       "junior_inbox_items_status_check",
       sql`(${table.status} = 'open' and ${table.closedAt} is null) or (${table.status} in ('done', 'dismissed') and ${table.closedAt} is not null)`,
     ),
-    // The subject names one open item: an add with the subject of an open
-    // item adds nothing.
     uniqueIndex("junior_inbox_items_open_subject_key_uidx")
       .on(table.subjectKind, table.subjectId)
       .where(sql`${table.status} = 'open'`),
@@ -107,19 +68,15 @@ export const juniorInboxItems = pgTable(
       table.updatedAt,
       table.id,
     ),
-    // The Done tab pages closed items by when they closed
-    // (`searchInboxItems` with `order: "closed"`).
     index("junior_inbox_items_closed_idx")
       .on(table.closedAt.desc().nullsFirst(), table.id.desc().nullsFirst())
       .where(sql`${table.status} <> 'open'`),
     index("junior_inbox_items_subject_idx").on(table.subjectId, table.status),
-    // Reads find the items of one owner, such as a Conversation's.
     index("junior_inbox_items_owner_idx").on(
       table.ownerId,
       table.ownerKind,
       table.status,
     ),
-    // Reads find the open items of one kind, such as the To-dos.
     index("junior_inbox_items_subject_kind_idx").on(
       table.subjectKind,
       table.status,
@@ -131,7 +88,6 @@ export const juniorInboxItems = pgTable(
   ],
 );
 
-/** The assigned Users of an Inbox item. Everyone is a flag on the item. */
 export const juniorInboxItemAssignees = pgTable(
   "junior_inbox_item_assignees",
   {
@@ -148,8 +104,7 @@ export const juniorInboxItemAssignees = pgTable(
   ],
 );
 
-/** The Conversations linked to an Inbox item. */
-export const juniorInboxItemConversations = pgTable(
+export const juniorInboxItemThreads = pgTable(
   "junior_inbox_item_conversations",
   {
     itemId: text("item_id")
@@ -157,7 +112,7 @@ export const juniorInboxItemConversations = pgTable(
       .references(() => juniorInboxItems.id, { onDelete: "cascade" }),
     conversationId: text("conversation_id")
       .notNull()
-      .references(() => juniorConversations.conversationId, {
+      .references(() => juniorThreads.conversationId, {
         onDelete: "cascade",
       }),
   },
@@ -169,10 +124,6 @@ export const juniorInboxItemConversations = pgTable(
   ],
 );
 
-/**
- * The Slack message that shows an Inbox item in one linked Slack thread.
- * Junior updates it in place after each change.
- */
 export const juniorInboxItemSlackCards = pgTable(
   "junior_inbox_item_slack_cards",
   {
@@ -181,7 +132,7 @@ export const juniorInboxItemSlackCards = pgTable(
       .references(() => juniorInboxItems.id, { onDelete: "cascade" }),
     conversationId: text("conversation_id")
       .notNull()
-      .references(() => juniorConversations.conversationId, {
+      .references(() => juniorThreads.conversationId, {
         onDelete: "cascade",
       }),
     teamId: text("team_id").notNull(),
@@ -191,12 +142,6 @@ export const juniorInboxItemSlackCards = pgTable(
   (table) => [primaryKey({ columns: [table.itemId, table.conversationId] })],
 );
 
-/**
- * One notification of one Inbox item event to one assigned User on one
- * channel: a Slack card in a thread of the item, or a web push. The key stops a second send for the same event, also on a
- * retry. `skip_reason` says why a `skipped` row sent nothing. A `sent` row
- * becomes `cleared` when the item closes, so the devices can close it.
- */
 export const juniorInboxItemDeliveries = pgTable(
   "junior_inbox_item_deliveries",
   {
@@ -225,13 +170,6 @@ export const juniorInboxItemDeliveries = pgTable(
   ],
 );
 
-/**
- * What `junior upgrade` derives for each plugin item from where its data
- * lives: the ask of an open item, from the kind's registered `ask`, and the
- * code change of a `codeChange` kind. Upgrade rebuilds it from the plugins
- * after their migrations (`inbox/subject-heads.ts`). It is a
- * plain view, so it stores nothing.
- */
 export const juniorInboxItemHeads = pgView("junior_inbox_item_heads", {
   itemId: text("item_id").notNull(),
   ask: text("ask"),

@@ -1,27 +1,22 @@
 import type { AppContext } from "@/app/context-types";
 import type { BlockedReport } from "@/chat/child-agents/blocked-report";
-import { getDispatchIdForConversation } from "@/chat/agent-dispatch/store";
+import { getDispatchIdForThread } from "@/chat/agent-dispatch/store";
 import { notifyAutomationBlocked } from "@/automations/blocked-notice";
-import { readConversationAutomationRun } from "@/automations/conversation-run";
+import { readThreadAutomationRun } from "@/automations/thread-run";
 import { blockEventAutomation } from "@/automations/events/store";
 import { logWarn } from "@/chat/logging";
 import { blockScheduledAutomation } from "@/automations/schedules/tasks";
 
-/**
- * Block the Automation of a run from a later Turn of the run, such as a Watch
- * Event or child result Turn. The dispatch Turn blocks through its dispatch
- * outcome. Its creator is told when the block is first stored.
- */
 export async function blockRunAutomation(
   app: Pick<AppContext, "config" | "plugins" | "sql">,
-  conversationId: string,
+  threadId: string,
   blocked: BlockedReport,
 ): Promise<void> {
-  const dispatchId = getDispatchIdForConversation(conversationId);
-  const automation = await readConversationAutomationRun(app, conversationId);
+  const dispatchId = getDispatchIdForThread(threadId);
+  const automation = await readThreadAutomationRun(app, threadId);
   if (!automation) {
     logWarn("automation.block.unresolved", {
-      "gen_ai.conversation.id": conversationId,
+      "gen_ai.conversation.id": threadId,
     });
     return;
   }

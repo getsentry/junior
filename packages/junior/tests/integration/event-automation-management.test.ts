@@ -12,12 +12,12 @@ import {
   useGitHubEvents,
   teamId,
 } from "../fixtures/event-automations";
-import { listConversationAnnotations } from "@/chat/plugins/annotations";
-import { loadPendingMessageCards } from "@/conversations/pending-cards";
+import { listThreadAnnotations } from "@/chat/plugins/annotations";
+import { loadPendingMessageCards } from "@/threads/pending-cards";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import { eq } from "drizzle-orm";
-import { migrateSchema } from "@/conversations/sql/migrations";
+import { migrateSchema } from "@/threads/sql/migrations";
 import { getEventAutomation } from "@/automations/events/store";
 import { juniorAutomations } from "@/db/schema/automations";
 import {
@@ -63,7 +63,6 @@ describe("event automation management", () => {
   });
 
   it("lists in one channel and manages public tasks by id from another", async () => {
-    // Slack turns record the public Destination before tools run.
     await appContext.stores.conversations.recordActivity({
       conversationId: `slack:${teamId}:C123:public-task`,
       actor: { platform: "slack", slackUserId: "U123", teamId },
@@ -110,14 +109,11 @@ describe("event automation management", () => {
           input,
         )) as { automations: Array<{ id: string }> }
       ).automations.map((task) => task.id);
-    // A public automation is found from anywhere in the workspace, but not
-    // as an automation of another conversation.
     expect(await search({})).toEqual([created.automation.id]);
     expect(await search({ scope: "current_conversation" })).toEqual([]);
     expect(await search({ scope: "mine" })).toEqual([]);
     expect(await search({ type: "event" })).toEqual([created.automation.id]);
     expect(await search({ type: "scheduled" })).toEqual([]);
-    // Only a matching event starts an event automation.
     await expect(
       execute(
         createAgentOperationTool(
@@ -139,7 +135,6 @@ describe("event automation management", () => {
     await expect(update({ status: "paused" })).resolves.toMatchObject({
       automation: { status: "paused" },
     });
-    // The paused task still uses the creator's credentials.
     await expect(update({ status: "active" })).rejects.toThrow(
       "Only the creator can resume it or run it now.",
     );
@@ -155,7 +150,6 @@ describe("event automation management", () => {
       },
     });
     await update({ status: "active" });
-    // Setting the current status again changes nothing.
     await expect(update({ status: "active" })).resolves.toMatchObject({
       automation: { status: "active" },
     });
@@ -172,7 +166,6 @@ describe("event automation management", () => {
   });
 
   it("moves an event automation and its posts to the current conversation", async () => {
-    // Slack turns record each public Destination before tools run.
     for (const channelId of ["C123", "CTARGET"]) {
       await appContext.stores.conversations.recordActivity({
         conversationId: `slack:${teamId}:${channelId}:move`,
@@ -216,11 +209,9 @@ describe("event automation management", () => {
       destination: { channelId: "CTARGET" },
       destinationVisibility: "public",
       outcomes: [{ destination: { channelId: "CTARGET" } }],
-      // Creator credentials stay with work that the creator approved.
       credentialMode: "system",
       trigger: before?.trigger,
     });
-    // Replaying a move that already landed is a no-op success.
     await expect(
       update("CTARGET", { destination: "current_conversation" }),
     ).resolves.toMatchObject({
@@ -330,7 +321,6 @@ describe("event automation management", () => {
 
     expect(await ids({ state: "paused" })).toEqual([created.automation.id]);
     expect(await ids({ state: "active" })).toEqual([]);
-    // A paused Automation never needs attention.
     expect(await ids({ scope: "attention" })).toEqual([]);
   });
 
@@ -478,9 +468,8 @@ describe("event automation management", () => {
     );
     expect(deleted).not.toHaveProperty("cards");
     expect(deleted).not.toHaveProperty("objectCards");
-    // The tools ran in this Conversation, so it holds the Annotation.
-    const conversationId = "test:event-annotations";
-    await appContext.stores.events.append(conversationId, [
+    const threadId = "test:event-annotations";
+    await appContext.stores.events.append(threadId, [
       {
         createdAtMs: 1,
         data: {
@@ -501,14 +490,11 @@ describe("event automation management", () => {
       },
     ]);
 
-    // The reply shows no card for the deleted Automation, not even the
-
-    // create's card, but Linked work keeps it.
     await expect(
-      loadPendingMessageCards(appContext, conversationId),
+      loadPendingMessageCards(appContext, threadId),
     ).resolves.toEqual([]);
     await expect(
-      listConversationAnnotations(appContext.sql.db(), conversationId),
+      listThreadAnnotations(appContext.sql.db(), threadId),
     ).resolves.toMatchObject([
       { key: created.automation.id, objectType: "automation" },
     ]);
@@ -525,7 +511,6 @@ describe("event automation management", () => {
         },
       ),
     ).rejects.toThrow("Automation was not found.");
-    // With no plugins, no plugin supports the stored trigger.
     const withoutPlugins = { ...appContext, plugins: [] };
     const listed = (await execute(
       createAgentOperationTool(

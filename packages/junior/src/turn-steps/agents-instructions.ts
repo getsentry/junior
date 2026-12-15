@@ -1,10 +1,5 @@
-// AGENTS.md on core Turns, as main (`chat/agent/repository-context.ts`): a
-// step with a sandbox adds one message when the sandbox's AGENTS.md differs
-// from the latest copy in the history, and a step with no sandbox keeps it.
-// As main, the Turn's prompt gives no removal notice (`prompt.ts:794`); the
-// update after each reply does (`chat/agent/index.ts:1151`).
 import type { AppContext } from "@/app/context-types";
-import { recordAgentsInstructionsUpdated } from "@/conversations/agents-instructions-events";
+import { recordAgentsInstructionsUpdated } from "@/threads/agents-instructions-events";
 import { logException } from "@/chat/logging";
 import {
   AGENTS_REMOVAL_NOTICE,
@@ -18,15 +13,12 @@ import type { Message, UserMessage } from "@earendil-works/pi-ai";
 import { fragment, loader, skip } from "@/core/prompt/layout";
 import { findStepToolPlan, type StepToolPlans } from "./tool-plan";
 
-// Reading AGENTS.md can resume the sandbox first.
 const AGENTS_INSTRUCTIONS_TIMEOUT_MS = 120_000;
 
 type AgentsSandbox = NonNullable<
   ReturnType<typeof findStepToolPlan>
 >["sandbox"];
 
-// The text of the message that the step adds, or undefined. `removal` says
-// whether the step may say that the shown copy no longer applies.
 function changedInstructionsText(
   history: Message[],
   instructions: RepositoryInstructions | undefined,
@@ -48,8 +40,6 @@ function changedInstructionsText(
   });
 }
 
-// Reads AGENTS.md and gives the text of the message that the step adds, or
-// undefined. A change writes the dashboard's transcript marker.
 async function readChangedInstructions(
   app: Pick<AppContext, "stores">,
   turn: { conversationId: string; turnId: string },
@@ -62,7 +52,6 @@ async function readChangedInstructions(
   const instructions = await sandbox.captureRepositoryInstructions(signal);
   const text = changedInstructionsText(history, instructions, removal);
   if (text) {
-    // As main, the marker is best effort.
     await recordAgentsInstructionsUpdated(app, {
       conversationId: turn.conversationId,
       instructions,
@@ -74,10 +63,6 @@ async function readChangedInstructions(
   return text;
 }
 
-/**
- * The AGENTS.md message after a model reply or tool batch, as main's update
- * after each model call.
- */
 export async function agentsInstructionsAfterReply(
   app: Pick<AppContext, "stores">,
   turn: { conversationId: string; turnId: string },
@@ -102,16 +87,12 @@ export async function agentsInstructionsAfterReply(
     : [];
 }
 
-/** The AGENTS.md fragment, after the Turn context. */
 export function agentsInstructionsFragment(
   app: StepToolPlans & Pick<AppContext, "stores">,
 ) {
   return fragment("agents-instructions", {
     loader: loader(
       "agents-instructions",
-      // A history that ends with tool results had no update after the batch,
-      // as after a deadline. Main's resumed run then updates in full
-      // (`chat/agent/index.ts:1452`).
       async ({ turn, history }, signal) =>
         await readChangedInstructions(
           app,

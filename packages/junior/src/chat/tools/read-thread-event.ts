@@ -1,0 +1,155 @@
+import * as z from "zod";
+import {
+  assertCanReadThreadEvents,
+  stripReplacementHistory,
+} from "@/threads/event-access";
+import { MAX_THREAD_EVENT_SEQ, type ThreadEvent } from "@/threads/history";
+import { eventFromRow } from "@/threads/sql/history";
+import { threadEventText } from "@/threads/event-text";
+import { THREADS_TOOL_SOURCE } from "@/threads/tool-source";
+import { loadHistoryBaseRow } from "@/core/history/base";
+import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
+import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
+import { ToolInputError } from "@/chat/tool-support/tool-input-error";
+import type { ToolRuntimeContext } from "@/chat/tool-support/types";
+
+const readThreadEventOutputSchema = juniorToolOutputSchema.extend({
+  thread_id: z.string().min(1),
+  seq: z.number().int().nonnegative(),
+  history_version: z.number().int().nonnegative(),
+  created_at: z.iso.datetime(),
+  type: z.string().min(1).describe("Event type."),
+  tool_name: z
+    .string()
+    .min(1)
+    .optional()
+    .describe("Tool that produced a tool_result event."),
+  is_error: z
+    .boolean()
+    .optional()
+    .describe("Whether a tool_result event was an error."),
+  text: z
+    .string()
+    .describe("Event text from offset, at most limit chars when set."),
+  offset: z.number().int().nonnegative(),
+  total_chars: z.number().int().nonnegative(),
+  has_more: z.boolean().describe("Whether text continues after this slice."),
+});
+
+export const readThreadEventToolDefinition = zodToolDefinition({
+  description:
+    "Read the full text of one conversation event by seq. Set offset or limit to read part of it. Works for events from earlier history versions, such as cleared tool results.",
+  exposure: "deferred",
+  source: THREADS_TOOL_SOURCE,
+  annotations: {
+    destructiveHint: false,
+    idempotentHint: true,
+    openWorldHint: false,
+    readOnlyHint: true,
+  },
+  inputSchema: z
+    .object({
+      seq: z
+        .number()
+        .int()
+        .nonnegative()
+        .max(MAX_THREAD_EVENT_SEQ)
+        .describe("Event sequence number."),
+      thread_id: z
+        .string()
+        .trim()
+        .min(1)
+        .nullable()
+        .describe("Thread ID. Omit or null for the current conversation.")
+        .optional(),
+      offset: z
+        .number()
+        .int()
+        .nonnegative()
+        .nullable()
+        .describe("First char to return. Default 0.")
+        .optional(),
+      limit: z
+        .number()
+        .int()
+        .min(1)
+        .nullable()
+        .describe("Maximum chars. Default: all text after offset.")
+        .optional(),
+    })
+    .strict(),
+  outputSchema: readThreadEventOutputSchema,
+});
+
+export function createReadThreadEventTool(context: ToolRuntimeContext) {
+  return zodTool({
+    ...readThreadEventToolDefinition,
+    execute: async (input) => {
+      const threadId = input.thread_id?.trim() || context.conversationId;
+      const offset = input.offset ?? 0;
+      const limit = input.limit ?? undefined;
+
+      await assertCanReadThreadEvents(context, threadId);
+      const page = await context.app.stores.events.query(threadId, {
+        afterSeq: input.seq - 1,
+        limit: 1,
+      });
+      const own = page.events[0];
+      const inherited =
+        own?.seq === input.seq
+          ? undefined
+          : await loadHistoryBaseRow(context.app.sql, threadId, input.seq);
+      const event = inherited ? eventFromRow(inherited) : own;
+      if (event?.seq !== input.seq) {
+        throw new ToolInputError(
+          `Thread event not found: seq ${input.seq} in ${threadId}. Use searchThreadEvents to find a seq.`,
+        );
+      }
+
+      const text = eventText(event.data);
+      if (offset > 0 && offset >= text.length) {
+        throw new ToolInputError(
+          `offset ${offset} is past the end of the event text (${text.length} chars). Set offset below ${text.length}.`,
+        );
+      }
+      const slice = text.slice(
+        offset,
+        limit === undefined ? undefined : offset + limit,
+      );
+      return {
+        thread_id: threadId,
+        seq: event.seq,
+        history_version: event.historyVersion,
+        created_at: new Date(event.createdAtMs).toISOString(),
+        type:
+          event.data.type === "unknown"
+            ? event.data.originalType
+            : event.data.type,
+        ...toolResultFields(event.data),
+        text: slice,
+        offset,
+        total_chars: text.length,
+        has_more: offset + slice.length < text.length,
+      };
+    },
+  });
+}
+
+function toolResultFields(data: ThreadEvent["data"]) {
+  if (data.type !== "tool_result") return undefined;
+  return {
+    ...(typeof data["toolName"] === "string" && data["toolName"]
+      ? { tool_name: data["toolName"] }
+      : undefined),
+    ...(typeof data["isError"] === "boolean"
+      ? { is_error: data["isError"] }
+      : undefined),
+  };
+}
+
+function eventText(data: ThreadEvent["data"]): string {
+  return (
+    threadEventText(data) ??
+    JSON.stringify(stripReplacementHistory(data), null, 2)
+  );
+}

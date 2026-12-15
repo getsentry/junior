@@ -1,24 +1,20 @@
 import { and, asc, eq, inArray, notExists } from "drizzle-orm";
-import { SEARCHABLE_EVENT_TYPES } from "@/conversation-events/search-watermark";
+import { SEARCHABLE_EVENT_TYPES } from "@/thread-events/search-watermark";
 import type { JuniorDatabase } from "@/db/db";
-import {
-  juniorConversationEventLexemes,
-  juniorConversationEvents,
-} from "@/db/schema";
+import { juniorThreadEventLexemes, juniorThreadEvents } from "@/db/schema";
 
-/** Read the types of searchable events that have no lexemes. */
 export async function readUnindexedEventTypes(
   db: JuniorDatabase,
-  conversationId: string,
+  threadId: string,
 ): Promise<string[]> {
-  const events = juniorConversationEvents;
-  const lexemes = juniorConversationEventLexemes;
+  const events = juniorThreadEvents;
+  const lexemes = juniorThreadEventLexemes;
   const rows = await db
     .select({ type: events.type })
     .from(events)
     .where(
       and(
-        eq(events.conversationId, conversationId),
+        eq(events.conversationId, threadId),
         inArray(events.type, [...SEARCHABLE_EVENT_TYPES]),
         notExists(
           db

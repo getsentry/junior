@@ -49,7 +49,6 @@ describe("sentry org read access", () => {
     expect(grantFor("GET", "https://sentry.io/api/0/issues/123/")).toEqual(
       orgRead,
     );
-    // Explore queries are GET requests.
     expect(
       grantFor(
         "GET",
@@ -57,7 +56,6 @@ describe("sentry org read access", () => {
       ),
     ).toEqual(orgRead);
 
-    // Writes and user endpoints keep user OAuth.
     expect(
       grantFor(
         "PUT",

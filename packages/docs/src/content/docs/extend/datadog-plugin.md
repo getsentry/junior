@@ -35,9 +35,9 @@ export const plugins = defineJuniorPlugins(["@sentry/junior-datadog"]);
 
 ## Config
 
-Ask Junior to set conversation config in a Slack channel or Space, or define the same keys for every conversation with `createApp({ configDefaults })`. Set deployment variables in the Junior environment, then redeploy. Explicit values in a request always win over conversation defaults.
+Ask Junior to set Thread config in a Slack channel or Space, or define the same keys for every Thread with `createApp({ configDefaults })`. Set deployment variables in the Junior environment, then redeploy. Explicit values in a request always win over Thread defaults.
 
-### Conversation defaults
+### Thread defaults
 
 <details class="plugin-config">
 <summary><code>datadog.env</code></summary>

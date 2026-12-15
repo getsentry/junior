@@ -10,7 +10,7 @@ struct JuniorApp: App {
   @Environment(\.scenePhase) private var scenePhase
 
   init() {
-    let app = AppModel(reportError: reportToSentry)
+    let app = AppModel(reportError: reportToSentry, traceCall: traceInSentry)
     _app = State(initialValue: app)
     // App Intents share this sign-in and its MCP client, so two clients never
     // spend the same single-use refresh token.

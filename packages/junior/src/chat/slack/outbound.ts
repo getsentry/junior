@@ -6,7 +6,7 @@ import { slackEntitySchema, type SlackEntity } from "./work-object";
 
 import {
   getSlackClient,
-  normalizeSlackConversationId,
+  normalizeSlackChannelId,
   withSlackRetries,
 } from "@/chat/slack/client";
 import { normalizeSlackEmojiName } from "@/chat/slack/emoji";
@@ -19,11 +19,11 @@ import type { AppContext } from "@/app/context-types";
 
 const MAX_SLACK_MESSAGE_TEXT_CHARS = 40_000;
 
-function requireSlackConversationId(
+function requireSlackChannelId(
   channelId: string,
   action: string,
 ): SlackChannelId {
-  const normalized = normalizeSlackConversationId(channelId);
+  const normalized = normalizeSlackChannelId(channelId);
   if (!normalized) {
     throw new Error(`${action} requires a valid channel ID`);
   }
@@ -61,7 +61,6 @@ function requireSlackMessageText(text: string, action: string): string {
   return text;
 }
 
-/** Resolve a Slack message permalink without making read-only workflows fail on lookup errors. */
 export async function getSlackMessagePermalink(
   app: Pick<AppContext, "config">,
   args: {
@@ -92,7 +91,6 @@ export async function getSlackMessagePermalink(
   }
 }
 
-/** Open the bot's direct message with one Slack user and return its channel ID. */
 export async function openSlackDirectMessage(
   app: Pick<AppContext, "config">,
   userId: string,
@@ -109,7 +107,6 @@ export async function openSlackDirectMessage(
   return channelId;
 }
 
-/** Post Slack `mrkdwn` text to a conversation or thread via the shared outbound boundary. */
 export async function postSlackMessage(
   app: Pick<AppContext, "config">,
   input: {
@@ -121,7 +118,7 @@ export async function postSlackMessage(
     includePermalink?: boolean;
   },
 ): Promise<{ ts: SlackMessageTs; permalink?: string | undefined }> {
-  const channelId = requireSlackConversationId(
+  const channelId = requireSlackChannelId(
     input.channelId,
     "Slack message posting",
   );
@@ -189,11 +186,6 @@ export async function postSlackMessage(
   };
 }
 
-/**
- * Set or replace the link previews that Junior shows on a posted message.
- * Pass the `unfurl_id` of a sent message's `link_shared` event when it has
- * one: Slack accepts it in channels that Junior has not joined.
- */
 export async function unfurlSlackLinks(
   app: Pick<AppContext, "config">,
   input: {
@@ -203,10 +195,7 @@ export async function unfurlSlackLinks(
     unfurls: Record<string, { blocks: KnownBlock[] }>;
   },
 ): Promise<void> {
-  const channelId = requireSlackConversationId(
-    input.channelId,
-    "Slack link unfurl",
-  );
+  const channelId = requireSlackChannelId(input.channelId, "Slack link unfurl");
   const ts = requireSlackMessageTimestamp(input.messageTs, "Slack link unfurl");
   const target = input.unfurlId
     ? { source: "conversations_history" as const, unfurl_id: input.unfurlId }
@@ -226,7 +215,6 @@ export async function unfurlSlackLinks(
   );
 }
 
-/** Delete a previously posted Slack message through the shared outbound boundary. */
 export async function deleteSlackMessage(
   app: Pick<AppContext, "config">,
   input: {
@@ -234,7 +222,7 @@ export async function deleteSlackMessage(
     timestamp: SlackMessageTs;
   },
 ): Promise<void> {
-  const channelId = requireSlackConversationId(
+  const channelId = requireSlackChannelId(
     input.channelId,
     "Slack message deletion",
   );
@@ -261,7 +249,6 @@ export async function deleteSlackMessage(
   );
 }
 
-/** Replace the text and blocks of a message that Junior posted. */
 export async function updateSlackMessage(
   app: Pick<AppContext, "config">,
   input: {
@@ -271,7 +258,7 @@ export async function updateSlackMessage(
     timestamp: SlackMessageTs;
   },
 ): Promise<void> {
-  const channelId = requireSlackConversationId(
+  const channelId = requireSlackChannelId(
     input.channelId,
     "Slack message update",
   );
@@ -301,11 +288,6 @@ export async function updateSlackMessage(
   );
 }
 
-/**
- * Open a modal for the person who clicked. A `trigger_id` works once and
- * only for three seconds, so this makes one attempt.
- * https://docs.slack.dev/reference/methods/views.open
- */
 export async function openSlackModal(
   app: Pick<AppContext, "config">,
   input: {
@@ -324,10 +306,6 @@ export async function openSlackModal(
   );
 }
 
-/**
- * Post an ephemeral Slack message. Delivery is best-effort on Slack's side, but
- * request validation and Web API behavior are centralized here.
- */
 export async function postSlackEphemeralMessage(
   app: Pick<AppContext, "config">,
   input: {
@@ -338,7 +316,7 @@ export async function postSlackEphemeralMessage(
     threadTs?: string | undefined;
   },
 ): Promise<{ messageTs?: string | undefined }> {
-  const channelId = requireSlackConversationId(
+  const channelId = requireSlackChannelId(
     input.channelId,
     "Slack ephemeral message posting",
   );
@@ -382,13 +360,11 @@ export async function postSlackEphemeralMessage(
   };
 }
 
-/** Minimal Slack file metadata exposed outside the Slack client boundary. */
 export interface SlackUploadedFile {
   id?: string;
 }
 
-/** Upload files into a Slack conversation or thread via the shared outbound file boundary. */
-export async function uploadFilesToConversation(
+export async function uploadFilesToThread(
   app: Pick<AppContext, "config">,
   input: {
     channelId: string;
@@ -396,10 +372,7 @@ export async function uploadFilesToConversation(
     files: Array<{ data: Buffer; filename: string }>;
   },
 ): Promise<{ files?: SlackUploadedFile[] }> {
-  const channelId = requireSlackConversationId(
-    input.channelId,
-    "Slack file upload",
-  );
+  const channelId = requireSlackChannelId(input.channelId, "Slack file upload");
   const threadTs = input.threadTs
     ? requireSlackThreadTimestamp(input.threadTs, "Slack file upload")
     : undefined;
@@ -443,7 +416,6 @@ export async function uploadFilesToConversation(
   };
 }
 
-/** Upload files into a Slack thread via the shared outbound file boundary. */
 export async function uploadFilesToSlackThread(
   app: Pick<AppContext, "config">,
   input: {
@@ -452,27 +424,22 @@ export async function uploadFilesToSlackThread(
     files: Array<{ data: Buffer; filename: string }>;
   },
 ): Promise<void> {
-  await uploadFilesToConversation(app, {
+  await uploadFilesToThread(app, {
     ...input,
     threadTs: requireSlackThreadTimestamp(input.threadTs, "Slack file upload"),
   });
 }
 
-/** Add a reaction to a Slack message, treating `already_reacted` as idempotent success. */
 export async function addReactionToMessage(
   app: Pick<AppContext, "config">,
   input: {
     channelId: string;
     timestamp: SlackMessageTs;
     emoji: string;
-    /** Bound optional ingress UI to one short attempt before durable admission. */
     timeoutMs?: number | undefined;
   },
 ): Promise<{ ok: true }> {
-  const channelId = requireSlackConversationId(
-    input.channelId,
-    "Slack reaction",
-  );
+  const channelId = requireSlackChannelId(input.channelId, "Slack reaction");
   const timestamp = requireSlackMessageTimestamp(
     input.timestamp,
     "Slack reaction",
@@ -517,7 +484,6 @@ export async function addReactionToMessage(
   return { ok: true };
 }
 
-/** Remove a reaction from a Slack message, treating `no_reaction` as idempotent success. */
 export async function removeReactionFromMessage(
   app: Pick<AppContext, "config">,
   input: {
@@ -526,7 +492,7 @@ export async function removeReactionFromMessage(
     emoji: string;
   },
 ): Promise<{ ok: true }> {
-  const channelId = requireSlackConversationId(
+  const channelId = requireSlackChannelId(
     input.channelId,
     "Slack reaction removal",
   );

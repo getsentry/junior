@@ -1,9 +1,5 @@
-/**
- * Deterministic pull request review policy enforced before credential grant.
- */
 import { EgressPolicyDenied } from "@sentry/junior-plugin-api";
 
-/** Deny APPROVE while allowing change requests, comments, and dismissals. */
 export function assertGitHubPullRequestApprovalDenied(input: {
   bodyText?: string;
   method: string;
@@ -24,7 +20,6 @@ export function assertGitHubPullRequestApprovalDenied(input: {
 
   const isEventsPath = match[1] === "events";
   const bodyText = input.bodyText?.trim() ?? "";
-  // Empty create body is a pending review. The events path always needs a body.
   if (!bodyText) {
     if (isEventsPath) {
       throw new EgressPolicyDenied(

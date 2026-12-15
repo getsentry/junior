@@ -1,11 +1,6 @@
 import type { PluginToolDefinition } from "@sentry/junior-plugin-api";
+import { publishSandboxImages } from "./sandbox-images.js";
 
-/**
- * Make every GitHub tool send GitHub text. The model reads Slack threads, so
- * it can copy Slack mention syntax into a title, body, or comment. GitHub
- * shows that syntax as literal text, so core rewrites it before the tool
- * runs: a Slack user becomes their linked GitHub `@login`, or their name.
- */
 export function withGitHubText(
   tools: Record<string, PluginToolDefinition>,
 ): Record<string, PluginToolDefinition> {
@@ -18,7 +13,10 @@ export function withGitHubText(
         execute: async (input, options, ctx) =>
           await execute.call(
             tool,
-            await ctx.users.replaceSlackMentions(input, "github"),
+            await publishSandboxImages(
+              ctx,
+              await ctx.users.replaceSlackMentions(input, "github"),
+            ),
             options,
             ctx,
           ),

@@ -73,8 +73,6 @@ describe("GitHub pull request cache refresh", () => {
       mergeable: true,
     });
 
-    // A push and an edit of its head inside one 5 s window. GitHub
-    // computes mergeability later.
     for (const [offset, action] of [
       [10, "synchronize"],
       [12, "edited"],
@@ -95,17 +93,12 @@ describe("GitHub pull request cache refresh", () => {
       checks: "pending",
       mergeable: "pending",
     });
-    // Both events share one task, which runs 5 s after their window ends.
     expect(tasks.sent().map(({ options }) => options?.delaySeconds)).toEqual([
       10,
     ]);
 
     vi.setSystemTime(start + 60_000);
     await tasks.deliver();
-    // The page query has no card for #34, so it read on its own. Its entry
-    // has no review decision, so the next page asks for the card again.
-    // Then one query reads only the merge state and checks, not the whole
-    // entry.
     expect(queries).toEqual([
       { numbers: [34], operationName: "PullRequestCards" },
       { numbers: [34], operationName: "PullRequestCards" },
@@ -118,7 +111,6 @@ describe("GitHub pull request cache refresh", () => {
       mergeable: false,
     });
 
-    // A finished check suite carries no counts, so a patch counts them.
     await sendGitHubWebhook(app, "check_suite", {
       action: "completed",
       check_suite: {
@@ -148,7 +140,6 @@ describe("GitHub pull request cache refresh", () => {
     stubGitHubApp();
     mswServer.use(
       http.get(`${GITHUB_API}/pulls/:number`, ({ params }) =>
-        // An entry from before reads by number has no GraphQL id.
         HttpResponse.json(
           pullRequest(Number(params["number"]), { node_id: undefined }),
         ),
@@ -191,8 +182,6 @@ describe("GitHub pull request cache refresh", () => {
     });
     vi.setSystemTime(start + 60_000);
     await tasks.deliver();
-    // Each pull request gets its own task, and the answer of each goes to
-    // its own pull request.
     expect(
       queries.filter((query) => query.operationName === "PullRequestHeadFacts"),
     ).toEqual([
@@ -239,8 +228,6 @@ describe("GitHub pull request cache refresh", () => {
       });
     }
 
-    // Webhooks keep pull request entries fresh for an hour. They have no
-    // review decision, so the first page asks GitHub for it once.
     vi.setSystemTime(start + 30 * 60_000);
     await read(...urls);
     await read(...urls);
@@ -279,7 +266,6 @@ describe("GitHub pull request cache refresh", () => {
     );
     const numbers = Array.from({ length: 27 }, (_, index) => 34 + index);
     const nodes = numbers.map(cardNode);
-    // A query of more than 13 pull requests fails.
     const queries = stubGraphql({
       cards: (asked) => (asked.length > 13 ? 502 : nodes),
     });
@@ -290,8 +276,6 @@ describe("GitHub pull request cache refresh", () => {
     const urls = numbers.map((number) => `${GITHUB_REPO}/pull/${number}`);
 
     const cards = (await read(...urls)).objects;
-    // A page reads at most 25 pull requests in one query. The failed query
-    // splits in halves.
     const asked = queries.map((query) => query.numbers);
     expect(asked).toHaveLength(4);
     expect(asked).toEqual(
@@ -325,7 +309,6 @@ describe("GitHub pull request cache refresh", () => {
     const answered = new Promise<void>((resolve) => {
       answerGitHub = resolve;
     });
-    // Each card query fails. The first one answers late.
     const queries: number[][] = [];
     mswServer.use(
       http.post("https://api.github.com/graphql", async ({ request }) => {
@@ -356,7 +339,6 @@ describe("GitHub pull request cache refresh", () => {
       pull_request: pullRequest(34),
     });
 
-    // #34 is stale, and no card has read #35 yet.
     vi.setSystemTime(start + 61 * 60_000);
     const urls = [34, 35].map((number) => `${GITHUB_REPO}/pull/${number}`);
     const page = read(...urls);
@@ -364,7 +346,6 @@ describe("GitHub pull request cache refresh", () => {
     vi.setSystemTime(Date.now() + 21_000);
     answerGitHub();
     const cards = (await page).objects;
-    // The failed query does not split, and no card reads on its own.
     expect([queries, reads]).toEqual([[[34, 35]], []]);
     expect(cards.get(urls[0]!)).toMatchObject({
       title: "Cache GitHub objects",
@@ -374,8 +355,6 @@ describe("GitHub pull request cache refresh", () => {
 
   it("shows an unknown merge state from a single read as pending, then reads it again after 15 s", async () => {
     stubGitHubApp();
-    // The page query has no card for #34, so it reads on its own. GitHub
-    // still computes the merge state on the first read.
     const answers = [
       pullRequest(34, { mergeable: null }),
       pullRequest(34, { mergeable: true }),
@@ -413,9 +392,7 @@ describe("GitHub pull request cache refresh", () => {
   });
 
   it.each([
-    // The patch query answers with no node for #34.
     ["finds no node", []],
-    // A push that GitHub has and no webhook brought yet.
     [
       "reads another head commit",
       [
@@ -486,7 +463,6 @@ describe("GitHub pull request cache refresh", () => {
         reads.push("pulls/34");
         return HttpResponse.json(pullRequest(34));
       }),
-      // Every patch query fails.
       http.post("https://api.github.com/graphql", () =>
         HttpResponse.json({ message: "Server Error" }, { status: 502 }),
       ),
@@ -543,7 +519,6 @@ describe("GitHub pull request cache refresh", () => {
     const start = Date.parse(T0);
     vi.setSystemTime(start);
     await read(`${GITHUB_REPO}/pull/34`);
-    // The second event shares the first task. The third is 6 s later.
     for (const offset of [1, 3, 9]) {
       vi.setSystemTime(start + offset * 1000);
       await sendGitHubWebhook(app, "check_run", {
@@ -556,7 +531,6 @@ describe("GitHub pull request cache refresh", () => {
       });
     }
     const payload = { key: "pulls:getsentry/junior#34", sha: "aaa111" };
-    // Each task runs 5 s after its window ends.
     expect(
       tasks.sent().map(({ message, options }) => ({
         delaySeconds: options?.delaySeconds,
@@ -593,7 +567,6 @@ describe("GitHub pull request cache refresh", () => {
       updatedAt: "2026-01-02T03:30:00Z",
       url: `${GITHUB_REPO}/pull/34`,
     });
-    // GitHub still computes the merge state on the first read.
     const answers = [card("UNKNOWN"), card("MERGEABLE")];
     const queries = stubGraphql({ cards: () => [answers.shift()!] });
     const tasks = createPluginTaskQueueTestAdapter();
@@ -618,7 +591,6 @@ describe("GitHub pull request cache refresh", () => {
     expect((await read(url)).objects.get(url)?.facts).toMatchObject({
       mergeable: "pending",
     });
-    // The card read adds no patch, and the pending state holds for 15 s.
     vi.setSystemTime(readAt + 10_000);
     await tasks.deliver();
     expect((await read(url)).objects.get(url)?.facts).toMatchObject({
@@ -654,8 +626,6 @@ describe("GitHub pull request cache refresh", () => {
         updatedAt,
       },
     ];
-    // GitHub computes the merge state of the first push for four reads,
-    // then of the second push for one more.
     const queries = stubGraphql({
       patches: [
         ...Array.from({ length: 4 }, () =>
@@ -692,11 +662,8 @@ describe("GitHub pull request cache refresh", () => {
       await tasks.deliver();
     }
     await push("ccc333", start + 4 * 60_000 + 30_000);
-    // The first task makes its last delivery, which reads nothing because
-    // the new push's task owns the entry now. The new task makes its first.
     vi.setSystemTime(start + 5 * 60_000);
     expect(await tasks.deliver()).toBe(2);
-    // The new head commit is still computing, so it is still pending.
     expect((await read(url)).objects.get(url)?.facts).toMatchObject({
       mergeable: "pending",
     });
@@ -716,7 +683,6 @@ describe("GitHub pull request cache refresh", () => {
         reads.push("pulls/34");
         return HttpResponse.json(pullRequest(34));
       }),
-      // Every patch query fails.
       http.post("https://api.github.com/graphql", () =>
         HttpResponse.json({ message: "Server Error" }, { status: 502 }),
       ),
@@ -746,7 +712,6 @@ describe("GitHub pull request cache refresh", () => {
       await tasks.deliver();
     }
     await push("ccc333", start + 4 * 60_000 + 30_000);
-    // The old push's task makes its last delivery after the new push.
     vi.setSystemTime(start + 5 * 60_000);
     expect(await tasks.deliver()).toBe(2);
 
@@ -774,7 +739,6 @@ describe("GitHub pull request cache refresh", () => {
         updatedAt,
       },
     ];
-    // The first read is from before the label.
     const queries = stubGraphql({
       patches: [
         headFacts("2026-01-02T03:00:10Z"),
@@ -843,7 +807,6 @@ describe("GitHub pull request cache refresh", () => {
     vi.setSystemTime(start);
     await read(url);
 
-    // A label changes nothing that GitHub computes.
     vi.setSystemTime(start + 10_000);
     await sendGitHubWebhook(app, "pull_request", {
       action: "labeled",
@@ -858,8 +821,6 @@ describe("GitHub pull request cache refresh", () => {
     expect(queries.map((query) => query.operationName)).toEqual([
       "PullRequestCards",
     ]);
-    // Only the page read has the review decision and approvers, and
-    // webhooks keep them.
     expect((await read(url)).objects.get(url)?.facts).toMatchObject({
       approvers: ["riley"],
       assignees: ["sam"],
@@ -896,7 +857,6 @@ describe("GitHub pull request cache refresh", () => {
     vi.setSystemTime(start);
     await read(url);
 
-    // A new base changes the merge state of the same head, not its checks.
     vi.setSystemTime(start + 10_000);
     await sendGitHubWebhook(app, "pull_request", {
       action: "edited",
@@ -932,7 +892,6 @@ describe("GitHub pull request cache refresh", () => {
       updatedAt: "2026-01-02T06:00:10Z",
     };
     const queries = stubGraphql({
-      // The first read is from before the push.
       cards: () => [
         queries.length > 1
           ? {

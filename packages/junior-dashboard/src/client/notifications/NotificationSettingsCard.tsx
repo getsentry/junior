@@ -70,7 +70,6 @@ function timezoneOptions(): string[] {
   }
 }
 
-/** Show the device control and notification hours on the Settings page. */
 export function NotificationSettingsCard() {
   const settingsQuery = useQuery(notificationSettingsQuery);
 
@@ -82,9 +81,8 @@ export function NotificationSettingsCard() {
         title="Push notifications"
       />
       <p className="mt-2 mb-0 text-sm text-dashboard-text-muted">
-        Get a notification when {getDashboardAgentName()} replies to a
-        conversation you started here. Slack threads keep using Slack
-        notifications.
+        Get a notification when {getDashboardAgentName()} replies to a thread
+        you started here. Slack threads keep using Slack notifications.
       </p>
       {settingsQuery.isPending ? (
         <NotificationSettingsSkeleton />
@@ -123,8 +121,6 @@ function DeviceSection({ settings }: { settings: NotificationSettings }) {
     queryKey: pushDeviceQueryKey,
     queryFn: async () => (await currentPushSubscription())?.endpoint ?? null,
   });
-  // Install the worker before the user taps "Turn on", so the subscribe call
-  // does not wait for it.
   const canEnable = support === "supported" && Boolean(settings.publicKey);
   useEffect(() => {
     if (canEnable)

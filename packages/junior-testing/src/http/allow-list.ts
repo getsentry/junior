@@ -2,8 +2,6 @@ const LOCAL_TEST_HTTP_HOSTS = new Set(["localhost", "127.0.0.1", "::1"]);
 
 const LIVE_TEST_HTTP_HOST_ALLOWLIST = new Set([
   "oidc.vercel.com",
-  // Roach, the eval recording service. Each eval test opens its recording
-  // session through the control API on this host.
   "roach-proxy.getsentry.net",
   "vercel.app",
   "vercel.com",
@@ -18,7 +16,6 @@ const LIVE_TEST_HTTP_HOST_SUFFIX_ALLOWLIST = [
   ".vercel.sh",
 ] as const;
 
-/** Return whether a test HTTP request is allowed to bypass fixtures. */
 export function allowsLiveTestHttpHost(
   hostname: string,
   options: { juniorBaseUrl?: string | undefined } = {},

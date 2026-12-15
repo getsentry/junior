@@ -11,7 +11,7 @@ import { createResumeState } from "@/chat/agent/resume";
 import { CODEMODE_TOOL_NAME } from "@/chat/codemode/result";
 import { createToolActionReview } from "@/chat/guardian/gate";
 import { SkillSandbox } from "@/chat/sandbox/skill-sandbox";
-import { turnBehavior } from "@/conversations/kind-behavior";
+import { turnBehavior } from "@/threads/kind-behavior";
 import { createTools, createToolState } from "@/chat/tool-support/create-tools";
 import { tool, type AnyToolDefinition } from "@/chat/tool-support/definition";
 import { createPiAgentTools } from "@/chat/tool-support/pi-tool-adapter";
@@ -25,22 +25,20 @@ const ROOT_TURN_TOOLS = turnBehavior({
   personInput: true,
 }).tools;
 
-const CONVERSATION_ID = "local:test:codemode-tool";
+const THREAD_ID = "local:test:codemode-tool";
 const DESTINATION = {
   platform: "local",
-  conversationId: CONVERSATION_ID,
+  conversationId: THREAD_ID,
 } as const;
-const SOURCE = createLocalSource(CONVERSATION_ID);
+const SOURCE = createLocalSource(THREAD_ID);
 const CODEMODE_CALL_ID = "call-codemode";
 
-/** Guardian's model review is the only faked edge. It denies every post. */
 const denyPosts = vi.fn<ProposalReviewer["review"]>(async () => ({
   decision: "deny",
   reason: "The user did not ask for a post.",
   rule: "unrequested",
 }));
 
-/** A reviewed write that never runs, because Guardian denies it. */
 const post = tool({
   annotations: {
     destructiveHint: false,
@@ -61,7 +59,7 @@ describe("codemode tool", () => {
       {},
       {
         app: testApp(),
-        conversationId: CONVERSATION_ID,
+        conversationId: THREAD_ID,
         destination: DESTINATION,
         egress: {
           async fetch() {
@@ -78,7 +76,7 @@ describe("codemode tool", () => {
       maxSlicesPerTurn: testApp().config.bot.maxSlicesPerTurn,
       historySeqs: [],
       checkpoint: { resumed: false, sliceId: 1 },
-      conversationId: CONVERSATION_ID,
+      conversationId: THREAD_ID,
       destination: DESTINATION,
       durability: {},
       recordActiveMcpProviders: async () => undefined,
@@ -105,8 +103,8 @@ describe("codemode tool", () => {
         actionReview: createToolActionReview({
           context: {
             actor: { platform: "local", userId: "local-user" },
-            conversationId: CONVERSATION_ID,
-            ...guardianAppDeps(testApp(), CONVERSATION_ID),
+            conversationId: THREAD_ID,
+            ...guardianAppDeps(testApp(), THREAD_ID),
             source: SOURCE,
             userIntent: () => "What time is it, and what am I watching?",
           },
@@ -126,8 +124,6 @@ describe("codemode tool", () => {
     if (!codemode) {
       throw new Error("codemode was not registered");
     }
-    // `<script-tools>` lists the tools, so another tool set keeps the same
-    // tool definition and the provider prompt cache.
     expect(
       createPiAgentTools(
         testApp(),
@@ -163,15 +159,12 @@ describe("codemode tool", () => {
       `,
     })) as AgentToolResult<unknown>;
 
-    // Each nested call takes the normal path, so its hooks run. The
-    // redirected executeTool call never runs.
     expect(started).toEqual([
       CODEMODE_TOOL_NAME,
       "systemTime",
       "listWatches",
       "post",
     ]);
-    // The 3 nested calls that ran count toward the Turn's tool-call total.
     expect(resume.countToolCall()).toBe(4);
     expect(result.details).toMatchObject({
       ok: true,

@@ -1,4 +1,3 @@
-/** Receive queue messages for Workspace snapshot builds. */
 import type { AppContext } from "@/app/context-types";
 import { logWarn } from "@/chat/logging";
 import { queueCallback } from "@/chat/queue/callback";
@@ -21,16 +20,11 @@ function logWorkspaceSnapshotJobRejected(
   });
 }
 
-/**
- * Create the HTTP route for snapshot build messages. `run` builds each
- * verified message.
- */
 export function createVercelWorkspaceSnapshotJobCallback(
   app: Pick<AppContext, "config" | "queue">,
   run: (message: WorkspaceSnapshotJobMessage) => Promise<void>,
 ): (request: Request) => Promise<Response> {
   return queueCallback<WorkspaceSnapshotJobMessage>(app, {
-    // The saved build enforces its one-hour limit.
     maxDeliveries: null,
     onRejected: logWorkspaceSnapshotJobRejected,
     run,

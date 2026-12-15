@@ -1,0 +1,65 @@
+import { describe, expect, it } from "vitest";
+import { buildWebInboundMessage, webActorFromUser } from "@/threads/web-input";
+import type { InboxItemChangeRecord } from "@/inbox/change-record";
+import { coerceThreadState } from "@/chat/state/thread";
+import {
+  savedTurnInputMessages,
+  webThreadMessage,
+} from "@/chat/task-execution/mailbox-input";
+import { testViewer } from "../../fixtures/user";
+
+const actor = webActorFromUser(testViewer("alice@example.com"));
+const author = { email: actor.email, userName: "alice" };
+
+function webMessage(
+  messageId: string,
+  reviewItemChange?: InboxItemChangeRecord,
+) {
+  return webThreadMessage(
+    buildWebInboundMessage({
+      actor,
+      conversationId: "local:web:batch",
+      message: `Message ${messageId}`,
+      messageId,
+      ...(reviewItemChange ? { reviewItemChange } : undefined),
+    }),
+    author,
+  );
+}
+
+describe("webConversationMessage", () => {
+  it("keeps the Inbox item change record of each Message", () => {
+    const taken = { kind: "taken", reviewItemId: "item-a" } as const;
+    expect(webMessage("a", taken).meta?.reviewItemChanges).toEqual([taken]);
+    expect(webMessage("b").meta).not.toHaveProperty("reviewItemChanges");
+  });
+});
+
+describe("savedTurnInputMessages", () => {
+  it("returns every saved input Message of the Turn in input order", () => {
+    const first = webMessage("a");
+    const answer = webMessage("b", {
+      kind: "submitted",
+      reviewItemId: "item-b",
+    });
+    const thread = coerceThreadState({});
+    thread.messages.push(answer, first);
+
+    expect(
+      savedTurnInputMessages(thread, first, ["a", "b"]).map(
+        (message) => message.id,
+      ),
+    ).toEqual(["a", "b"]);
+  });
+
+  it("returns only the Turn Message when the other inputs were not saved", () => {
+    const joined = webMessage("a");
+    const thread = coerceThreadState({});
+    thread.messages.push(joined);
+
+    expect(savedTurnInputMessages(thread, joined, ["a", "b"])).toEqual([
+      joined,
+    ]);
+    expect(savedTurnInputMessages(thread, joined, undefined)).toEqual([joined]);
+  });
+});

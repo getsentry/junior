@@ -96,9 +96,9 @@ jobs:
           - 6379:6379
         options: >-
           --health-cmd "redis-cli ping"
-          --health-interval 10s
+          --health-interval 1s
           --health-timeout 5s
-          --health-retries 5
+          --health-retries 50
     env:
       JUNIOR_EVAL_REDIS_URL: redis://127.0.0.1:6379
       AI_GATEWAY_API_KEY: ${{ secrets.AI_GATEWAY_API_KEY }}

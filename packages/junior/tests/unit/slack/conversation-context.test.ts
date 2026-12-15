@@ -1,18 +1,18 @@
 import { describe, expect, it } from "vitest";
 import {
-  formatSlackConversationContextLabel,
-  formatSlackConversationRedactedLabel,
-  formatSlackConversationTypeLabel,
+  formatSlackChannelContextLabel,
+  formatSlackChannelRedactedLabel,
+  formatSlackChannelTypeLabel,
   resolveSlackChannelTypeFromMessage,
-  resolveSlackConversationContext,
-  resolveSlackConversationContextFromThreadId,
-  slackChannelTypeFromConversationInfo,
-} from "@/chat/slack/conversation-context";
+  resolveSlackChannelContext,
+  resolveSlackChannelContextFromThreadId,
+  slackChannelTypeFromThreadInfo,
+} from "@/chat/slack/channel-context";
 
 describe("Slack conversation prompt context", () => {
   it("includes public channel names", () => {
     expect(
-      resolveSlackConversationContext({
+      resolveSlackChannelContext({
         channelId: "C123",
         channelName: "engineering",
         channelType: "channel",
@@ -26,7 +26,7 @@ describe("Slack conversation prompt context", () => {
 
   it("keeps a set channel topic and drops a blank description", () => {
     expect(
-      resolveSlackConversationContext({
+      resolveSlackChannelContext({
         channelId: "C123",
         channelName: "engineering",
         channelTopic: " Deploy freeze until Friday ",
@@ -43,7 +43,7 @@ describe("Slack conversation prompt context", () => {
 
   it("includes private conversation names when Slack provides them", () => {
     expect(
-      resolveSlackConversationContext({
+      resolveSlackChannelContext({
         channelId: "G123",
         channelName: "private-roadmap",
         channelType: "group",
@@ -54,7 +54,7 @@ describe("Slack conversation prompt context", () => {
       visibility: "private",
     });
     expect(
-      resolveSlackConversationContext({
+      resolveSlackChannelContext({
         channelId: "G456",
         channelName: "mpdm-alice--bob-1",
         channelType: "mpim",
@@ -65,7 +65,7 @@ describe("Slack conversation prompt context", () => {
       visibility: "private",
     });
     expect(
-      resolveSlackConversationContext({
+      resolveSlackChannelContext({
         channelId: "D123",
         channelName: "alice",
         channelType: "im",
@@ -79,7 +79,7 @@ describe("Slack conversation prompt context", () => {
 
   it("uses a conservative type when only a G-prefixed ID is known", () => {
     expect(
-      resolveSlackConversationContext({
+      resolveSlackChannelContext({
         channelId: "G123",
         channelName: "maybe-private",
       }),
@@ -91,7 +91,7 @@ describe("Slack conversation prompt context", () => {
 
   it("classifies a C-prefixed channel private when Slack reports channel_type group", () => {
     expect(
-      resolveSlackConversationContext({
+      resolveSlackChannelContext({
         channelId: "C123",
         channelName: "actually-private",
         channelType: "group",
@@ -101,7 +101,7 @@ describe("Slack conversation prompt context", () => {
 
   it("leaves visibility undefined for C-prefixed ids without a signal", () => {
     expect(
-      resolveSlackConversationContext({
+      resolveSlackChannelContext({
         channelId: "C123",
         channelName: "maybe-public",
       }),
@@ -125,62 +125,58 @@ describe("Slack conversation prompt context", () => {
       isMpim: false,
       isPrivate: false,
     };
+    expect(slackChannelTypeFromThreadInfo({ ...info, isChannel: true })).toBe(
+      "channel",
+    );
     expect(
-      slackChannelTypeFromConversationInfo({ ...info, isChannel: true }),
-    ).toBe("channel");
-    // Slack reports a private channel as a channel that is private.
-    expect(
-      slackChannelTypeFromConversationInfo({
+      slackChannelTypeFromThreadInfo({
         ...info,
         isChannel: true,
         isPrivate: true,
       }),
     ).toBe("group");
-    // Slack reports a group direct message as private too.
     expect(
-      slackChannelTypeFromConversationInfo({
+      slackChannelTypeFromThreadInfo({
         ...info,
         isMpim: true,
         isPrivate: true,
       }),
     ).toBe("mpim");
-    expect(slackChannelTypeFromConversationInfo({ ...info, isIm: true })).toBe(
-      "im",
-    );
-    expect(slackChannelTypeFromConversationInfo(info)).toBeUndefined();
+    expect(slackChannelTypeFromThreadInfo({ ...info, isIm: true })).toBe("im");
+    expect(slackChannelTypeFromThreadInfo(info)).toBeUndefined();
   });
 
   it("formats labels from the shared conversation type vocabulary", () => {
-    expect(formatSlackConversationTypeLabel("public_channel")).toBe(
+    expect(formatSlackChannelTypeLabel("public_channel")).toBe(
       "Public Channel",
     );
-    expect(formatSlackConversationTypeLabel("private_channel")).toBe(
+    expect(formatSlackChannelTypeLabel("private_channel")).toBe(
       "Private Channel",
     );
-    expect(formatSlackConversationTypeLabel("group_dm")).toBe("Group DM");
-    expect(formatSlackConversationTypeLabel("direct_message")).toBe(
+    expect(formatSlackChannelTypeLabel("group_dm")).toBe("Group DM");
+    expect(formatSlackChannelTypeLabel("direct_message")).toBe(
       "Direct Message",
     );
-    expect(
-      formatSlackConversationTypeLabel("private_channel_or_group_dm"),
-    ).toBe("Private Channel or Group DM");
+    expect(formatSlackChannelTypeLabel("private_channel_or_group_dm")).toBe(
+      "Private Channel or Group DM",
+    );
   });
 
   it("uses conversation names before falling back to type labels", () => {
     expect(
-      formatSlackConversationContextLabel({
+      formatSlackChannelContextLabel({
         type: "public_channel",
         name: "#engineering",
       }),
     ).toBe("#engineering");
     expect(
-      formatSlackConversationContextLabel({
+      formatSlackChannelContextLabel({
         type: "direct_message",
         name: "alice",
       }),
     ).toBe("alice");
     expect(
-      formatSlackConversationContextLabel({
+      formatSlackChannelContextLabel({
         type: "direct_message",
       }),
     ).toBe("Direct Message");
@@ -188,13 +184,13 @@ describe("Slack conversation prompt context", () => {
 
   it("redacts conversation names for trace and reporting labels", () => {
     expect(
-      formatSlackConversationRedactedLabel({
+      formatSlackChannelRedactedLabel({
         type: "private_channel",
         name: "#private-roadmap",
       }),
     ).toBe("Private Channel");
     expect(
-      formatSlackConversationRedactedLabel({
+      formatSlackChannelRedactedLabel({
         type: "public_channel",
         name: "#engineering",
       }),
@@ -203,13 +199,13 @@ describe("Slack conversation prompt context", () => {
 
   it("uses confirmed persisted visibility when resolving stored threads", () => {
     expect(
-      resolveSlackConversationContextFromThreadId({
+      resolveSlackChannelContextFromThreadId({
         slackThreadId: "slack:C123:1700000000.000100",
         visibility: "private",
       }),
     ).toMatchObject({ type: "private_channel", visibility: "private" });
     expect(
-      resolveSlackConversationContextFromThreadId({
+      resolveSlackChannelContextFromThreadId({
         slackThreadId: "slack:D123:1700000000.000100",
         visibility: "private",
       }),

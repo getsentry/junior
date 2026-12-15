@@ -1,16 +1,16 @@
-/** Run-scoped skill discovery and explicit invocation. */
 import type { AgentRun } from "@/chat/agent/types";
 import type { Actor } from "@sentry/junior-plugin-api";
-import { dispatchInstructionsInvokeSkills } from "@/conversations/kind-behavior";
-import { recordSkillLoaded } from "@/conversations/projection";
+import { dispatchInstructionsInvokeSkills } from "@/threads/kind-behavior";
+import { recordSkillLoaded } from "@/threads/projection";
 import { logWarn } from "@/chat/logging";
-import { instructionProvenanceFor } from "@/conversations/provenance";
+import { instructionProvenanceFor } from "@/threads/provenance";
 import {
   discoverSkills,
   logSkillDiscovery,
   type SkillMetadata,
 } from "@/chat/skills";
 import { SkillSandbox } from "@/chat/sandbox/skill-sandbox";
+import { loadSkillResult, renderInvokedSkill } from "@/chat/skill-load";
 import type { PiMessage } from "@/core/model/pi-messages";
 import { readTaskInstructions } from "@/chat/task-input";
 import { incrementStat } from "@/stats";
@@ -18,14 +18,6 @@ import type { AppContext } from "@/app/context-types";
 
 let startupDiscoveryLogged = false;
 
-/**
- * Return the skills that the model can load with `loadSkill`. A manual-only
- * skill is loadable only when the Turn's message invokes it, when `loadSkill`
- * loaded it earlier in the Conversation, or when a loadable skill references
- * it as `$name` in its SKILL.md instructions. The model can load any loadable
- * skill at any time, so the list is fixed for the Turn. No other text, such
- * as memory, thread messages, or tool results, unlocks one.
- */
 export function loadableSkills(
   availableSkills: SkillMetadata[],
   invokedSkillNames: readonly string[],
@@ -49,19 +41,14 @@ export function loadableSkills(
   return availableSkills.filter((skill) => unlocked.has(skill.name));
 }
 
-/**
- * Record a skill that `loadSkill` loaded: a manual-only one stays loadable
- * for the rest of the Conversation, and the load counts in the skill stats.
- * A failed stat does not fail the load.
- */
 export async function recordLoadedSkill(
   app: Pick<AppContext, "sql" | "stores">,
-  conversationId: string,
+  threadId: string,
   skill: SkillMetadata,
 ): Promise<void> {
   if (skill.disableModelInvocation) {
     await recordSkillLoaded(app, {
-      conversationId,
+      conversationId: threadId,
       skillName: skill.name,
     });
   }
@@ -81,7 +68,6 @@ export async function recordLoadedSkill(
   }
 }
 
-/** Discover skills for one slice; emits the startup discovery summary once per process. */
 export async function discoverRunSkills(
   app: Pick<AppContext, "catalog" | "config" | "paths" | "skillDiscovery">,
   args: {
@@ -98,12 +84,6 @@ export async function discoverRunSkills(
   return availableSkills;
 }
 
-/**
- * Return the text whose skill references unlock skills in this Run: the
- * person's own input, or the instructions of an Automation run. Text that no
- * person wrote for this Run, such as Event text, an agent result, a parent
- * agent task, or a plugin dispatch, unlocks nothing.
- */
 export function skillInvocationText(
   run: Pick<AgentRun, "dispatch" | "instruction">,
   actor: Actor | undefined,
@@ -162,11 +142,34 @@ function lastLoadedSkillName(
   return undefined;
 }
 
-/**
- * Make the last skill that `loadSkill` loaded earlier in this Turn active
- * again in a resumed slice, so its tool limits and files still apply. Skills
- * from earlier Turns are never restored.
- */
+export async function loadInvokedSkills(
+  app: Pick<AppContext, "catalog" | "sql" | "stores">,
+  args: {
+    availableSkills: SkillMetadata[];
+    conversationId: string;
+    invokedSkillNames: readonly string[];
+    resumed: boolean;
+    skillSandbox: SkillSandbox;
+  },
+): Promise<string[]> {
+  const parts: string[] = [];
+  /* oxlint-disable no-await-in-loop -- Skills load in invocation order, so the last one stays active. */
+  for (const name of args.invokedSkillNames) {
+    const { result, skill } = await loadSkillResult(
+      app,
+      args.availableSkills,
+      name,
+    );
+    const active = await args.skillSandbox.loadSkill(app, name);
+    if (!args.resumed) {
+      await recordLoadedSkill(app, args.conversationId, active ?? skill);
+    }
+    parts.push(renderInvokedSkill(result));
+  }
+  /* oxlint-enable no-await-in-loop */
+  return parts;
+}
+
 export async function restoreActiveSkill(
   app: Pick<AppContext, "catalog">,
   args: {

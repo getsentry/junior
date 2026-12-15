@@ -1,4 +1,3 @@
-/** Shared parent Conversation setup for child agent integration tests. */
 import { type AppContext } from "@/app/context";
 import type { StateAdapter } from "chat";
 import { expect } from "vitest";
@@ -13,39 +12,36 @@ import { defineJuniorPlugins } from "@/app";
 import { spawnChildAgent as spawnChild } from "@/chat/child-agents/create";
 import { listChildAgents } from "@/chat/child-agents/list";
 import type { AgentUpdate } from "@/chat/child-agents/agent-update";
-import { publishAgentUpdate } from "@/conversations/watch-events";
+import { publishAgentUpdate } from "@/threads/watch-events";
 import type { Actor } from "@/chat/actor";
-import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
-import { commitMessages } from "@/conversations/projection";
-import { migrateSchema } from "@/conversations/sql/migrations";
-import { createSqlStore } from "@/conversations/sql/store";
-import type { ConversationEventData } from "@/conversations/history";
-import type { ConversationStore } from "@/conversations/store";
+import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
+import { commitMessages } from "@/threads/projection";
+import { migrateSchema } from "@/threads/sql/migrations";
+import { createSqlStore } from "@/threads/sql/store";
+import type { ThreadEventData } from "@/threads/history";
+import type { ThreadStore } from "@/threads/store";
 import {
-  getConversationWorkState,
-  hasConversationStop,
-  startConversationWork,
+  getThreadWorkState,
+  hasThreadStop,
+  startThreadWork,
 } from "@/chat/task-execution/store";
 import type { AgentRun } from "@/chat/agent/types";
 import type { PiMessage } from "@/core/model/pi-messages";
 import type { AgentRunner } from "@/chat/runtime/agent-runner";
-import {
-  deferred,
-  type ConversationWorkQueueTestAdapter,
-} from "./conversation-work";
+import { deferred, type ThreadWorkQueueTestAdapter } from "./thread-work";
 import { createConfiguredJuniorSqlFixture } from "./sql";
-export const parentConversationId = "local:test:parent-agent";
+export const parentThreadId = "local:test:parent-agent";
 export const destination = {
-  conversationId: parentConversationId,
+  conversationId: parentThreadId,
   platform: "local",
 } as const;
 export const spawnInput = {
   actor: { name: "parent-agent", platform: "system" } as const,
   input: "Summarize the durable task.",
-  parentConversationId,
+  parentConversationId: parentThreadId,
   reasoningLevel: "medium" as const,
 };
-export const slackParentConversationId = "slack:C123:1712345.0001";
+export const slackParentThreadId = "slack:C123:1712345.0001";
 export const slackDestination = {
   platform: "slack",
   teamId: "T123",
@@ -64,39 +60,39 @@ export const slackSpawnInput = {
     teamId: "T123",
     userId: "U123",
   } as const,
-  parentConversationId: slackParentConversationId,
+  parentConversationId: slackParentThreadId,
 };
 
-export async function prepareParentConversation(app: AppContext) {
+export async function prepareParentThread(app: AppContext) {
   const fixture = createConfiguredJuniorSqlFixture(app);
   await migrateSchema(fixture.sql);
-  const conversationStore = createSqlStore(fixture.sql, app.state);
-  await conversationStore.recordActivity({
-    conversationId: parentConversationId,
+  const threadStore = createSqlStore(fixture.sql, app.state);
+  await threadStore.recordActivity({
+    conversationId: parentThreadId,
     destination,
     nowMs: 1_000,
     source: "local",
   });
-  return { conversationStore, fixture };
+  return { conversationStore: threadStore, fixture };
 }
 
-export async function prepareSlackParentConversation(app: AppContext) {
+export async function prepareSlackParentThread(app: AppContext) {
   const fixture = createConfiguredJuniorSqlFixture(app);
   await migrateSchema(fixture.sql);
-  const conversationStore = createSqlStore(fixture.sql, app.state);
-  await conversationStore.recordActivity({
-    conversationId: slackParentConversationId,
+  const threadStore = createSqlStore(fixture.sql, app.state);
+  await threadStore.recordActivity({
+    conversationId: slackParentThreadId,
     destination: slackDestination,
     nowMs: 1_000,
     sessionSource: slackSource,
     source: "slack",
     visibility: "public",
   });
-  return { conversationStore, fixture };
+  return { conversationStore: threadStore, fixture };
 }
 
-export async function loadTurnEvents(app: AppContext, conversationId: string) {
-  return (await app.stores.events.loadHistory(conversationId)).filter(
+export async function loadTurnEvents(app: AppContext, threadId: string) {
+  return (await app.stores.events.loadHistory(threadId)).filter(
     (event) =>
       event.data.type === "turn_started" ||
       event.data.type === "turn_completed" ||
@@ -104,63 +100,51 @@ export async function loadTurnEvents(app: AppContext, conversationId: string) {
   );
 }
 
-/** Load the history event data of the given types, in order. */
-export async function loadEventsOfType<T extends ConversationEventData["type"]>(
+export async function loadEventsOfType<T extends ThreadEventData["type"]>(
   app: AppContext,
-  conversationId: string,
+  threadId: string,
   ...types: T[]
-): Promise<Extract<ConversationEventData, { type: T }>[]> {
-  return (await app.stores.events.loadHistory(conversationId))
+): Promise<Extract<ThreadEventData, { type: T }>[]> {
+  return (await app.stores.events.loadHistory(threadId))
     .map((event) => event.data)
-    .filter((data): data is Extract<ConversationEventData, { type: T }> =>
+    .filter((data): data is Extract<ThreadEventData, { type: T }> =>
       (types as string[]).includes(data.type),
     );
 }
 
-export async function loadSubagentEvents(
-  app: AppContext,
-  conversationId: string,
-) {
+export async function loadSubagentEvents(app: AppContext, threadId: string) {
   return await loadEventsOfType(
     app,
-    conversationId,
+    threadId,
     "subagent_started",
     "subagent_ended",
   );
 }
 
-export async function loadMessageEvents(
-  app: AppContext,
-  conversationId: string,
-) {
-  return await loadEventsOfType(app, conversationId, "message");
+export async function loadMessageEvents(app: AppContext, threadId: string) {
+  return await loadEventsOfType(app, threadId, "message");
 }
 
-/** Assert that the Conversation never rewrote a stored Message. */
 export async function expectNoMessageRewrites(
   app: AppContext,
-  conversationId: string,
+  threadId: string,
 ) {
-  expect(
-    await loadEventsOfType(app, conversationId, "message_updated"),
-  ).toEqual([]);
+  expect(await loadEventsOfType(app, threadId, "message_updated")).toEqual([]);
 }
 
 type ChildAgentArgs = {
-  conversationStore: ConversationStore;
+  conversationStore: ThreadStore;
   idempotencyKey: string;
   parentConversationId: string;
-  queue: ConversationWorkQueueTestAdapter;
+  queue: ThreadWorkQueueTestAdapter;
   state: StateAdapter;
 };
 
-/** One child agent and the parent that spawned it. */
 export type SpawnedChild = {
   childConversationId: string;
   parentConversationId: string;
 };
 
-/** Spawn a child agent as `startAgent` does. */
 export async function spawnChildAgent(
   app: AppContext,
   args: ChildAgentArgs,
@@ -182,24 +166,19 @@ export async function spawnChildAgent(
   };
 }
 
-/**
- * Start a child agent of a parent and hold its work lease, like a child
- * worker whose run has not finished.
- */
 export async function startRunningChildAgent(
   app: AppContext,
   args: ChildAgentArgs,
 ): Promise<{ child: SpawnedChild; runId: string }> {
   const child = await spawnChildAgent(app, args);
-  // The child worker took its wake, so a queue drain does not run it.
   args.queue.takeMessageFor(child.childConversationId);
-  const lease = await startConversationWork(app, {
+  const lease = await startThreadWork(app, {
     conversationId: child.childConversationId,
     conversationStore: args.conversationStore,
     state: args.state,
   });
   const runId = (
-    await getConversationWorkState({
+    await getThreadWorkState({
       conversationId: child.childConversationId,
       state: args.state,
     })
@@ -210,16 +189,14 @@ export async function startRunningChildAgent(
   return { child, runId };
 }
 
-/** Expect a stop of the parent to have stopped its running child agent. */
 export async function expectChildAgentStopped(
   app: AppContext,
   running: { child: SpawnedChild; runId: string },
   state: StateAdapter,
 ): Promise<void> {
   const { childConversationId, parentConversationId } = running.child;
-  // The child worker sees this request and aborts its run.
   await expect(
-    hasConversationStop({
+    hasThreadStop({
       conversationId: childConversationId,
       runId: running.runId,
       state,
@@ -232,7 +209,6 @@ export async function expectChildAgentStopped(
   );
 }
 
-/** Wait until the run is aborted, then fail like an aborted agent run. */
 async function waitForAbort(run: AgentRun): Promise<never> {
   const signal = run.signal;
   if (!signal) {
@@ -246,7 +222,6 @@ async function waitForAbort(run: AgentRun): Promise<never> {
   throw signal.reason;
 }
 
-/** Run each child until a stop aborts it, and report when it starts. */
 export function abortableAgentRunner() {
   let started = deferred<void>();
   const runs: AgentRun[] = [];
@@ -259,7 +234,6 @@ export function abortableAgentRunner() {
       },
     } satisfies AgentRunner,
     runs,
-    /** Wait for the next run to start. */
     started: async () => {
       await started.promise;
       started = deferred<void>();
@@ -267,16 +241,10 @@ export function abortableAgentRunner() {
   };
 }
 
-/**
- * Commit earlier Turns of a child, a ready summary up to the first one, and
- * enough history that the next Turn swaps the summary in at its start.
- */
 export async function prepareSummarizedHistory(
   app: AppContext,
-  conversationId: string,
+  threadId: string,
 ) {
-  // The answers are as new as the next Turn, so only their seqs leave them
-  // out of it.
   const answer = (id: string, text: string): PiMessage[] =>
     [
       {
@@ -309,13 +277,10 @@ export async function prepareSummarizedHistory(
       role: "toolResult",
       toolCallId: "log-1",
       toolName: "bash",
-      // Above the compaction threshold of the default context window.
       content: [{ type: "text", text: "x".repeat(1_600_000) }],
       isError: false,
     },
     ...answer("reply-1", "Read the log."),
-    // Folds into a system message that, like the summary, takes the seq of
-    // the swap. Kept messages keep their own seqs.
     {
       role: "system",
       content: "",
@@ -324,10 +289,10 @@ export async function prepareSummarizedHistory(
     },
   ] as PiMessage[];
   const marked = await commitMessages(app, {
-    conversationId,
+    conversationId: threadId,
     messages: summarized,
   });
-  await app.stores.events.append(conversationId, [
+  await app.stores.events.append(threadId, [
     {
       createdAtMs: Date.now(),
       data: {
@@ -341,7 +306,7 @@ export async function prepareSummarizedHistory(
     },
   ]);
   await commitMessages(app, {
-    conversationId,
+    conversationId: threadId,
     messages: [
       ...summarized,
       {
@@ -353,16 +318,12 @@ export async function prepareSummarizedHistory(
   });
 }
 
-/**
- * Commit parent history with an earlier `reply` and the `startAgent` call of
- * a fork. Returns the id of that call.
- */
 export async function prepareForkParentHistory(
   app: AppContext,
 ): Promise<string> {
   const toolCallId = "spawn-fork";
   await commitMessages(app, {
-    conversationId: parentConversationId,
+    conversationId: parentThreadId,
     messages: [
       {
         role: "user",
@@ -409,7 +370,6 @@ export async function prepareForkParentHistory(
   return toolCallId;
 }
 
-/** Plugins with one read-only tool, `upkeep_markDone`, for child agents. */
 export function upkeepPlugins(
   markDone: (input: { itemId: string }) => Record<string, never>,
 ) {
@@ -423,8 +383,6 @@ export function upkeepPlugins(
       hooks: {
         tools: () => ({
           markDone: definePluginTool({
-            // Read-only, so action review does not run, also in a child
-            // agent.
             exposure: "direct",
             annotations: {
               destructiveHint: false,
@@ -443,14 +401,10 @@ export function upkeepPlugins(
   ]);
 }
 
-/**
- * Send the agent update of one child Turn to its starter and Watches, as
- * the end of the Turn does.
- */
 export function createPublishChildTurn(
   app: AppContext,
   options: {
-    queue: ConversationWorkQueue;
+    queue: ThreadWorkQueue;
     state?: StateAdapter;
   },
 ) {

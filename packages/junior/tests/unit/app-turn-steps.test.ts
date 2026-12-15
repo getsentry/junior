@@ -9,8 +9,6 @@ describe("createApp core Turn steps", () => {
   it("starts and serves its routes without building the wake consumer", async () => {
     const { personality } = (await createTestBuild()).systemPrompts;
     let systemPromptReads = 0;
-    // Injected fault: the system prompts of the build cannot be read, so the
-    // Turn prompt layouts cannot be built.
     const build = await createTestBuild({
       systemPrompts: {
         personality,

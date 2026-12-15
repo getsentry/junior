@@ -37,11 +37,8 @@ import {
 } from "../components/ui/popover";
 import { ToggleGroup, ToggleGroupItem } from "../components/ui/toggle-group";
 import { useSheet } from "../components/ui/useSheet";
-import {
-  ReferenceIcon,
-  referenceName,
-} from "../conversations/ComposerReference";
-import type { ComposerReference } from "../conversations/composerReferences";
+import { ReferenceIcon, referenceName } from "../threads/ComposerReference";
+import type { ComposerReference } from "../threads/composerReferences";
 import { useDebouncedValue } from "../debouncedValue";
 import {
   MessageObjectsProvider,
@@ -61,56 +58,31 @@ import {
   type SnoozeEvents,
 } from "./snoozeChoices";
 
-// Like the composer's `#` menu: a person who types waits for the next key.
 const SEARCH_DEBOUNCE_MS = 150;
 const SEARCH_STALE_MS = 60_000;
-// The longest query that the code change search takes.
 const SEARCH_MAX_LENGTH = 100;
-// The condition that the dialog opens with.
 const FIRST_CONDITION_ID = 1;
 
-/**
- * The page whose Events end the snooze: the subject of the row's items, or
- * a pull request or issue that the viewer picks or pastes.
- */
 type Watched =
   | { kind: "subject" }
   | { kind: "page"; reference?: ComposerReference; url: string };
 
-/** One condition: an Event on a page. Either part can still be unpicked. */
 interface Condition {
   eventType?: string;
   id: number;
   watched?: Watched;
 }
 
-/**
- * A condition that the viewer left as it was added: no Event, and the page
- * that a new condition starts on. Snooze skips it.
- */
 function isUntouched({ eventType, watched }: Condition): boolean {
   return !eventType && (!watched || watched.kind === "subject");
 }
 
-/** A condition that names a page and an Event, ready to post. */
 interface CompleteCondition {
   eventType: string;
   watched: Watched;
 }
 
-/**
- * A custom snooze, in a dialog: a date and time, conditions, or both, and
- * the first of them ends the snooze. Each condition is one Event on a page:
- * the subject of the row's items, a pull request that the search finds, or
- * a pasted link to a pull request or issue. Wake shows the items again
- * then; Dismiss dismisses them, for a viewer who can dismiss each one. The
- * time always wakes them. Someday snoozes with neither, until the items
- * close. A row that can snooze until an Event opens with one condition
- * already added and focused, so people find conditions; Snooze skips it
- * while it is untouched.
- */
 export function SnoozeDialog(props: {
-  /** Set when the row can snooze until an Event. */
   events: EventSnooze | undefined;
   nowMs: number;
   onClose(): void;
@@ -134,7 +106,6 @@ export function SnoozeDialog(props: {
     props.events ? [newCondition(FIRST_CONDITION_ID)] : [],
   );
   const nextId = useRef(FIRST_CONDITION_ID);
-  // The time field is wrong, or nothing ends the snooze.
   const [error, setError] = useState<{ message: string; time: boolean }>();
   const add = () => {
     nextId.current += 1;
@@ -150,11 +121,8 @@ export function SnoozeDialog(props: {
     setError(undefined);
   };
   const submit = () => {
-    // A `datetime-local` value has no offset, so it parses as local time.
     const untilMs = time ? new Date(time).getTime() : undefined;
     const touched = conditions.filter((row) => !isUntouched(row));
-    // A row offers only the Events of a page that the viewer can snooze
-    // on, so a picked Event is one of them.
     const complete = touched.flatMap(({ eventType, watched }) =>
       eventType && watched ? [{ eventType, watched }] : [],
     );
@@ -178,8 +146,6 @@ export function SnoozeDialog(props: {
     <Dialog {...sheet.rootProps}>
       <DialogContent
         {...sheet.contentProps}
-        // Pinned to the top, the dialog grows down as conditions are added
-        // instead of moving to stay centered, and stops above the bottom.
         className="flex max-h-[min(40rem,90dvh)] max-w-lg flex-col gap-3 overflow-hidden p-4 sm:top-[15dvh] sm:max-h-[min(40rem,80dvh)] sm:translate-y-0"
       >
         <DialogTitle className="text-base">Custom snooze</DialogTitle>
@@ -291,7 +257,6 @@ export function SnoozeDialog(props: {
   );
 }
 
-/** One trigger for each distinct condition, with the outcome of them all. */
 function snoozeTriggers(
   conditions: readonly CompleteCondition[],
   outcome: "resolve" | "wake",
@@ -306,25 +271,21 @@ function snoozeTriggers(
   });
 }
 
-/** The `datetime-local` value of a time, in the browser's timezone. */
 function localInputValue(ms: number): string {
   const date = new Date(ms);
   const pad = (part: number) => String(part).padStart(2, "0");
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
-/** "This pull request", for a row's subject of that resource type. */
 function subjectName(subject: SnoozeEvents): string {
   return `This ${subject.resourceType.replaceAll("_", " ")}`;
 }
 
-/** Pull requests that Junior tracks, by number, title, or repository. */
 function useCodeChangeSearch(query: string) {
   const debounced = useDebouncedValue(query, SEARCH_DEBOUNCE_MS);
   const search = useQuery({
     enabled: debounced.length > 0,
     placeholderData: keepPreviousData,
-    // The composer's `#` menu reads the same search.
     queryKey: ["dashboard", "code", "changes", "search", debounced],
     queryFn: ({ signal }) =>
       fetchDashboardJson(
@@ -341,16 +302,11 @@ function useCodeChangeSearch(query: string) {
   };
 }
 
-/** Whether a key press moves a command list's highlight. */
 function movesHighlight(event: KeyboardEvent): boolean {
   if (["ArrowDown", "ArrowUp", "End", "Home"].includes(event.key)) return true;
   return event.ctrlKey && ["j", "k", "n", "p"].includes(event.key);
 }
 
-/**
- * Pick the page to watch: the row's subject, a pull request that the
- * search finds, or a pasted link to a pull request or issue.
- */
 function WatchPicker(props: {
   onPick(watched: Watched): void;
   subject: SnoozeEvents | undefined;
@@ -361,7 +317,6 @@ function WatchPicker(props: {
   const search = useCodeChangeSearch(
     link ? "" : text.slice(0, SEARCH_MAX_LENGTH),
   );
-  // Only an open change can be a draft, so only it needs its live card.
   const listedOf = useListedObjects(
     search.changes.flatMap((change) =>
       change.state === "open" ? change.url : [],
@@ -369,13 +324,8 @@ function WatchPicker(props: {
   );
   const waits = (change: { state: string; url: string }) =>
     change.state === "open" && !listedOf(change.url).settled;
-  // The highlight stays on the first row that can be picked, so it moves up
-  // when the cards of open rows arrive. A row that the viewer moved to by
-  // key or pointer keeps it until the search changes.
   const [moved, setMoved] = useState<{ query: string; value: string }>();
   const viewerMove = useRef(false);
-  // The flag lasts the whole event: React runs capture and bubble handlers
-  // in separate listeners, so a microtask would end it before cmdk moves.
   const markViewerMove = () => {
     viewerMove.current = true;
     setTimeout(() => {
@@ -440,8 +390,6 @@ function WatchPicker(props: {
               };
               return (
                 <CommandItem
-                  // An open change is saved with its draft state, so it
-                  // waits for its card.
                   disabled={waits(change)}
                   key={change.url}
                   onSelect={() =>
@@ -471,7 +419,6 @@ function WatchPicker(props: {
   );
 }
 
-/** The Events of the watched page, or why it has none. */
 function watchedEvents(
   watched: Watched,
   subject: SnoozeEvents | undefined,
@@ -490,16 +437,8 @@ function watchedEvents(
   }
 }
 
-/**
- * One condition: a page and one of its Events. A new row with no page opens
- * the search at once, except the row that the dialog opens with, which only
- * takes focus so the time field stays in view. The search floats over the
- * dialog, and the Event select keeps its size while the page loads, so the
- * dialog does not jump.
- */
 function ConditionRow(props: {
   condition: Condition;
-  /** Set on the row that the dialog opens with, for its first control. */
   focusRef?: RefObject<HTMLButtonElement | null>;
   onChange(next: Condition): void;
   onRemove(): void;
@@ -521,14 +460,12 @@ function ConditionRow(props: {
             ? eventSentence(condition.eventType, events, name)
             : "New condition"
         }
-        // A phone puts the Event under the page, so both names fit.
         className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-1.5 sm:flex"
         role="group"
       >
         <Popover onOpenChange={setOpen} open={open}>
           <PopoverTrigger
             className="flex h-9 min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-lg border border-dashboard-border-emphasis bg-dashboard-surface-panel px-2.5 text-left font-sans text-xs font-medium text-dashboard-text hover:border-dashboard-border-interactive focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-dashboard-focus md:h-8"
-            // With no page yet, the page is what to pick first.
             ref={watched ? undefined : props.focusRef}
           >
             {watched?.kind === "page" && watched.reference ? (
@@ -554,8 +491,6 @@ function ConditionRow(props: {
             align="start"
             className="w-(--anchor-width) max-w-[calc(100vw-2rem)] min-w-80 overflow-hidden p-0"
           >
-            {/* The found pull requests read their live cards in one
-                request. */}
             <MessageObjectsProvider>
               <WatchPicker
                 onPick={(next) => {
@@ -594,16 +529,11 @@ function ConditionRow(props: {
   );
 }
 
-/** The name of a picked page on its row's button. */
 function pageName(watched: Watched, subject: SnoozeEvents | undefined) {
   if (watched.kind === "subject") return subject && subjectName(subject);
   return watched.reference ? referenceName(watched.reference) : watched.url;
 }
 
-/**
- * What the Event sentences call the watched page: "this pull request", a
- * pull request that the search found by name, or "the issue" of a link.
- */
 function watchedName(watched: Watched, resourceType: string): string {
   const type = resourceType.replaceAll("_", " ");
   if (watched.kind === "subject") return `this ${type}`;

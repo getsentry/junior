@@ -11,7 +11,6 @@ const TEST_DATABASE_URL = "postgres://user:pass@pooled.example.test/neon";
 const ENCRYPTION_ENV = {
   JUNIOR_ENCRYPTION_KEYS: `k1:${Buffer.alloc(32, 1).toString("base64")}`,
 };
-/** The env every case needs. Each case adds only the vars it sets. */
 const BASE_ENV = { ...ENCRYPTION_ENV, DATABASE_URL: TEST_DATABASE_URL };
 
 describe("chat config", () => {
@@ -463,7 +462,6 @@ describe("chat config", () => {
     const coreEnv = { ...BASE_ENV, JUNIOR_TURN_ENGINE: "core" };
     expect(loadConfig({ env: BASE_ENV }).turnEngine).toBe("main");
     expect(loadConfig({ env: coreEnv }).turnEngine).toBe("core");
-    // The createApp option wins over the env var, and an unset one keeps it.
     expect(
       loadConfig({ env: coreEnv, options: { turnEngine: "main" } }).turnEngine,
     ).toBe("main");
@@ -624,7 +622,10 @@ describe("chat config", () => {
 
   it("sets max consecutive automated turns from core config", () => {
     const botConfig = loadConfig({ env: BASE_ENV }).bot;
-    expect(botConfig.maxConsecutiveAutomatedTurns).toBe(25);
+    expect(botConfig.automatedTurnLimit).toEqual({
+      maxTurns: 25,
+      windowMs: 3_600_000,
+    });
   });
 
   it("sets the event automation run limit from core config", () => {

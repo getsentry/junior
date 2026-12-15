@@ -1,28 +1,28 @@
 import { describe, expect, it } from "vitest";
 import {
-  hydrateConversationMessages,
-  persistConversationMessages,
-} from "@/conversations/messages";
-import { loadThreadContextTrimFloor } from "@/conversations/thread-context";
+  hydrateThreadMessages,
+  persistThreadMessages,
+} from "@/threads/messages";
+import { loadThreadContextTrimFloor } from "@/threads/thread-context";
 import { buildTurnThreadContext } from "@/chat/slack/thread-context";
-import { createTurnLifecycle } from "@/conversations/turn-lifecycle";
-import { latestConversationMessageSeq } from "@/chat/services/conversation-memory";
+import { createTurnLifecycle } from "@/threads/turn-lifecycle";
+import { latestThreadMessageSeq } from "@/chat/services/thread-memory";
 import {
-  coerceThreadConversationState,
-  type ConversationMessage,
-  type ThreadConversationState,
-} from "@/chat/state/conversation";
+  coerceThreadState,
+  type ThreadMessage,
+  type ThreadState,
+} from "@/chat/state/thread";
 import { useAppContext } from "../fixtures/app-context";
 
 const testApp = useAppContext();
 
-const CONVERSATION_ID = "slack:C123:1700000000.200000";
+const THREAD_ID = "slack:C123:1700000000.200000";
 
 function threadMessage(
   id: string,
   text: string,
-  meta: ConversationMessage["meta"] = {},
-): ConversationMessage {
+  meta: ThreadMessage["meta"] = {},
+): ThreadMessage {
   return {
     id,
     role: "user",
@@ -33,39 +33,37 @@ function threadMessage(
   };
 }
 
-/** Save Messages as Slack ingress does, then reload them with their seqs. */
 async function saveMessages(
-  conversation: ThreadConversationState,
-  messages: ConversationMessage[],
+  thread: ThreadState,
+  messages: ThreadMessage[],
 ): Promise<void> {
-  conversation.messages.push(...messages);
-  await persistConversationMessages(testApp(), {
-    conversation,
-    conversationId: CONVERSATION_ID,
+  thread.messages.push(...messages);
+  await persistThreadMessages(testApp(), {
+    conversation: thread,
+    conversationId: THREAD_ID,
   });
-  await hydrateConversationMessages(testApp(), {
-    conversation,
-    conversationId: CONVERSATION_ID,
+  await hydrateThreadMessages(testApp(), {
+    conversation: thread,
+    conversationId: THREAD_ID,
   });
 }
 
-/** Start a Turn the way the runtime does and build its thread context. */
 async function startTurn(
-  conversation: ThreadConversationState,
+  thread: ThreadState,
   args: { hasHistory: boolean; inputMessageId: string; turnId: string },
 ): Promise<string | undefined> {
   await createTurnLifecycle(testApp()).start({
-    conversationId: CONVERSATION_ID,
+    conversationId: THREAD_ID,
     createdAtMs: Date.now(),
     inputMessageIds: [args.inputMessageId],
     surface: "slack",
-    threadContextThroughSeq: latestConversationMessageSeq(conversation),
+    threadContextThroughSeq: latestThreadMessageSeq(thread),
     turnId: args.turnId,
   });
   return await buildTurnThreadContext(testApp(), {
     assistantName: testApp().config.bot.name,
-    conversation,
-    conversationId: CONVERSATION_ID,
+    conversation: thread,
+    conversationId: THREAD_ID,
     excludeMessageIds: [args.inputMessageId],
     hasHistory: args.hasHistory,
     turnId: args.turnId,
@@ -75,17 +73,17 @@ async function startTurn(
 describe("Turn thread context", () => {
   it("shows only untagged thread Messages saved since the previous Turn", async () => {
     await testApp().stores.conversations.recordActivity({
-      conversationId: CONVERSATION_ID,
+      conversationId: THREAD_ID,
       destination: { platform: "slack", teamId: "T123", channelId: "C123" },
       nowMs: Date.now(),
     });
-    const conversation = coerceThreadConversationState({});
+    const thread = coerceThreadState({});
 
-    await saveMessages(conversation, [
+    await saveMessages(thread, [
       threadMessage("m-before", "chatter before the first mention"),
       threadMessage("m-first", "first request", { explicitMention: true }),
     ]);
-    const first = await startTurn(conversation, {
+    const first = await startTurn(thread, {
       hasHistory: false,
       inputMessageId: "m-first",
       turnId: "turn-first",
@@ -93,13 +91,13 @@ describe("Turn thread context", () => {
     expect(first).toContain("chatter before the first mention");
     expect(first).not.toContain("first request");
     await createTurnLifecycle(testApp()).complete({
-      conversationId: CONVERSATION_ID,
+      conversationId: THREAD_ID,
       createdAtMs: Date.now(),
       outcome: "success",
       turnId: "turn-first",
     });
 
-    await saveMessages(conversation, [
+    await saveMessages(thread, [
       {
         id: "m-reply",
         role: "assistant",
@@ -109,7 +107,7 @@ describe("Turn thread context", () => {
       threadMessage("m-between", "chatter between mentions"),
       threadMessage("m-second", "second request", { explicitMention: true }),
     ]);
-    const second = await startTurn(conversation, {
+    const second = await startTurn(thread, {
       hasHistory: true,
       inputMessageId: "m-second",
       turnId: "turn-second",
@@ -119,30 +117,27 @@ describe("Turn thread context", () => {
     expect(second).not.toContain("first reply");
     expect(second).not.toContain("request");
 
-    // A retried Turn reads the cursor of the previous Turn, not its own.
     await expect(
       buildTurnThreadContext(testApp(), {
         assistantName: testApp().config.bot.name,
-        conversation,
-        conversationId: CONVERSATION_ID,
+        conversation: thread,
+        conversationId: THREAD_ID,
         excludeMessageIds: ["m-second"],
         hasHistory: true,
         turnId: "turn-second",
       }),
     ).resolves.toBe(second);
 
-    // A failed Turn may not have its prompt in agent history, so the next
-    // Turn still shows the Messages that the failed Turn covered.
     await createTurnLifecycle(testApp()).fail({
-      conversationId: CONVERSATION_ID,
+      conversationId: THREAD_ID,
       createdAtMs: Date.now(),
       failureCode: "agent_run_failed",
       turnId: "turn-second",
     });
-    await saveMessages(conversation, [
+    await saveMessages(thread, [
       threadMessage("m-third", "third request", { explicitMention: true }),
     ]);
-    const third = await startTurn(conversation, {
+    const third = await startTurn(thread, {
       hasHistory: true,
       inputMessageId: "m-third",
       turnId: "turn-third",
@@ -150,11 +145,10 @@ describe("Turn thread context", () => {
     expect(third).toContain("chatter between mentions");
     expect(third).not.toContain("chatter before the first mention");
 
-    // Trimming keeps the Messages that the next Turn may still show.
-    const between = conversation.messages.find(
+    const between = thread.messages.find(
       (message) => message.id === "m-between",
     );
-    const floor = await loadThreadContextTrimFloor(testApp(), CONVERSATION_ID);
+    const floor = await loadThreadContextTrimFloor(testApp(), THREAD_ID);
     expect(floor).toBeDefined();
     expect(between?.seq).toBeGreaterThan(floor!);
   });

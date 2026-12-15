@@ -1,17 +1,14 @@
-// Who the automated-Turn limit holds, and who gets its Slack notice: a
-// child agent is held with no stop until its parent sends new work, and a
-// root whose Delivery is paused gets no notice.
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
-import { pauseConversationDelivery } from "@/conversations/delivery-pause";
+import { pauseThreadDelivery } from "@/threads/delivery-pause";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
-import { juniorConversations } from "@/db/schema";
+import { juniorThreads } from "@/db/schema";
 import { messageTexts, type AgentPrompt } from "../../fixtures/ai-gateway";
 import { useAppContext } from "../../fixtures/app-context";
 import {
   createEngineFixture,
   ENGINES,
-  type ConversationEvent,
+  type ThreadEvent,
   type Engine,
 } from "../../fixtures/engine";
 
@@ -22,40 +19,38 @@ const MAX_TURNS = 2;
 const NOTICE_START = `I paused automatic updates after ${MAX_TURNS} automated turns`;
 const SPARE = Array<string>(10).fill("Noted.");
 
-const limitNotices = (events: ConversationEvent[]) =>
+const limitNotices = (events: ThreadEvent[]) =>
   events.filter((event) => event.payload["name"] === "automated_turn_limit");
 
 const sawText = (prompt: AgentPrompt, text: string) =>
   messageTexts(prompt).some((each) => each.includes(text));
 
-async function readHolds(conversationId: string) {
+async function readHolds(threadId: string) {
   const [row] = await testApp()
     .sql.db()
     .select({
-      stoppedAt: juniorConversations.stoppedAt,
-      automatedTurnLimitAt: juniorConversations.automatedTurnLimitAt,
+      stoppedAt: juniorThreads.stoppedAt,
+      automatedTurnLimitAt: juniorThreads.automatedTurnLimitAt,
     })
-    .from(juniorConversations)
-    .where(eq(juniorConversations.conversationId, conversationId));
+    .from(juniorThreads)
+    .where(eq(juniorThreads.conversationId, threadId));
   return row;
 }
 
-/** A timer of `conversationId` fires, and its Turn runs. */
 async function tick(
   fixture: Awaited<ReturnType<typeof createEngineFixture>>,
-  conversationId: string,
+  threadId: string,
   intent: string,
 ) {
-  await fixture.timerFires({ conversationId, intent });
+  await fixture.timerFires({ conversationId: threadId, intent });
   await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
   await fixture.drain();
 }
 
-/** A root that started one child, which has run its task. */
 async function startChild(engine: Engine) {
   const fixture = await createEngineFixture({
     engine,
-    limits: { maxConsecutiveAutomatedTurns: MAX_TURNS },
+    limits: { automatedTurnLimit: { maxTurns: MAX_TURNS } },
   });
   fixture.model.reply(
     {
@@ -75,13 +70,10 @@ async function startChild(engine: Engine) {
   await fixture.drain();
   const [child] = await testApp()
     .sql.db()
-    .select({ id: juniorConversations.conversationId })
-    .from(juniorConversations)
+    .select({ id: juniorThreads.conversationId })
+    .from(juniorThreads)
     .where(
-      eq(
-        juniorConversations.parentConversationId,
-        fixture.conversationId(THREAD_TS),
-      ),
+      eq(juniorThreads.parentConversationId, fixture.conversationId(THREAD_TS)),
     );
   return { fixture, childId: child!.id };
 }
@@ -159,13 +151,13 @@ describe.each(ENGINES)(
       it("posts no notice for a root whose Delivery is paused, and still holds", async () => {
         const fixture = await createEngineFixture({
           engine,
-          limits: { maxConsecutiveAutomatedTurns: MAX_TURNS },
+          limits: { automatedTurnLimit: { maxTurns: MAX_TURNS } },
         });
         fixture.model.reply("Watching the deploy.", ...SPARE);
         await fixture.mention({ text: "watch the deploy", ts: THREAD_TS });
         await fixture.drain();
         const rootId = fixture.conversationId(THREAD_TS);
-        await pauseConversationDelivery(testApp(), rootId);
+        await pauseThreadDelivery(testApp(), rootId);
 
         for (const intent of ["Check it.", "Again.", "Once more."]) {
           await tick(fixture, rootId, intent);

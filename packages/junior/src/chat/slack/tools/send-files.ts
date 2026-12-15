@@ -1,8 +1,8 @@
 import type { AppContext } from "@/app/context-types";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import type { JuniorSqlDatabase } from "@/db/db";
-import { isConversationDeliveryPaused } from "@/conversations/delivery-pause";
-import { uploadFilesToConversation } from "@/chat/slack/outbound";
+import { isThreadDeliveryPaused } from "@/threads/delivery-pause";
+import { uploadFilesToThread } from "@/chat/slack/outbound";
 import type { SlackPostTarget } from "@/chat/slack/tool-support/context";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import {
@@ -15,19 +15,13 @@ import {
 import type { ToolState } from "@/chat/tool-support/types";
 import { zodTool } from "@/chat/tool-support/zod-tool";
 
-/**
- * Deliver files to the active Slack Location and retain Conversation
- * attachments. While the Conversation is detached from Slack, or when the
- * Turn answers only in the Conversation, files are only retained.
- *
- * @runBuilt sendFiles
- */
+/** @runBuilt sendFiles */
 export function createSlackSendFilesTool(
   app: Pick<AppContext, "config" | "sql" | "stores">,
   context: SlackPostTarget,
   state: ToolState,
   materializeFile: MaterializeFile,
-  conversationId: string,
+  threadId: string,
   attachments?: {
     db: JuniorSqlDatabase;
     storage: AttachmentStorage;
@@ -46,9 +40,7 @@ export function createSlackSendFilesTool(
         }
         return;
       }
-      // Read the pause at send time: a person can detach while this Turn
-      // runs.
-      if (await isConversationDeliveryPaused(app, conversationId)) {
+      if (await isThreadDeliveryPaused(app, threadId)) {
         if (!attachments) {
           throw new ToolInputError(
             "This conversation is detached from Slack, so files cannot be sent to it. No change to the call can fix this in this Turn.",
@@ -56,7 +48,7 @@ export function createSlackSendFilesTool(
         }
         return;
       }
-      await uploadFilesToConversation(app, {
+      await uploadFilesToThread(app, {
         channelId,
         files: files.map((file) => ({
           data: file.data,
@@ -80,7 +72,7 @@ export function createSlackSendFilesTool(
     execute: (input, options) =>
       sendFiles(app, input, options, state, materializeFile, {
         ...(attachments
-          ? { attachments: { ...attachments, conversationId } }
+          ? { attachments: { ...attachments, conversationId: threadId } }
           : undefined),
         delivery,
       }),

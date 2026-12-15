@@ -8,7 +8,6 @@ import { expect, test } from "../test";
 import { screenshot } from "../screenshot";
 import type { Page } from "@playwright/test";
 
-/** A promise that the test resolves by hand. */
 function gate() {
   let resolve = () => {};
   const promise = new Promise<void>((done) => (resolve = done));
@@ -16,70 +15,64 @@ function gate() {
 }
 
 test.describe("new UI", () => {
-  /** One option in a filter of the Automations filter panel or sheet. */
   function filterOption(page: Page, filter: string, option: string) {
     return page
       .getByRole("group", { name: `Filter by ${filter}`, exact: true })
       .getByRole("button", { name: option, exact: true });
   }
 
-  /** A link from run details to its Automation, not to one of its versions. */
   const AUTOMATION_LINK = 'a[href^="/automations/"]:not([href*="/versions"])';
 
   test("opens scheduled and event automations in the native Automations view", async ({
     page,
     dashboard,
   }) => {
-    // Saved cards may refer to a different deployment. Stay in this dashboard.
-    const conversationId = "automation-card";
-    await page.route(
-      `**/api/conversations/${conversationId}*`,
-      async (route) => {
-        const card = { key: "scheduled-1", kind: "object", plugin: "junior" };
-        await route.fulfill({
-          json: withRequestedMailbox(route, {
-            annotations: [
-              {
-                ...card,
-                createdAt: NOW,
-                label: "Weekly release digest",
-                objectType: "automation",
-                title: "Weekly release digest",
-                updatedAt: NOW,
-                url: null,
+    const threadId = "automation-card";
+    await page.route(`**/api/threads/${threadId}*`, async (route) => {
+      const card = { key: "scheduled-1", kind: "object", plugin: "junior" };
+      await route.fulfill({
+        json: withRequestedMailbox(route, {
+          annotations: [
+            {
+              ...card,
+              createdAt: NOW,
+              label: "Weekly release digest",
+              objectType: "automation",
+              title: "Weekly release digest",
+              updatedAt: NOW,
+              url: null,
+            },
+          ],
+          threadId,
+          cumulativeDurationMs: 1_000,
+          displayTitle: "Automation card",
+          kind: "thread",
+          eventHistory: { status: "available" },
+          events: [
+            {
+              createdAt: NOW,
+              data: {
+                cards: [card],
+                messageId: `${threadId}:reply`,
+                role: "assistant",
+                text: "I saved the weekly release digest.",
+                type: "message",
               },
-            ],
-            conversationId,
-            cumulativeDurationMs: 1_000,
-            displayTitle: "Automation card",
-            kind: "thread",
-            eventHistory: { status: "available" },
-            events: [
-              {
-                createdAt: NOW,
-                data: {
-                  cards: [card],
-                  messageId: `${conversationId}:reply`,
-                  role: "assistant",
-                  text: "I saved the weekly release digest.",
-                  type: "message",
-                },
-                seq: 0,
-              },
-            ],
-            generatedAt: NOW,
-            isParticipant: true,
-            lastProgressAt: NOW,
-            lastSeenAt: NOW,
-            startedAt: NOW,
-            status: "done",
-            turnActive: false,
-            surface: "internal",
-          }),
-        });
-      },
-    );
-    await page.goto(`${dashboard.baseURL}/conversations/${conversationId}`);
+              seq: 0,
+            },
+          ],
+          generatedAt: NOW,
+          isParticipant: true,
+          lastProgressAt: NOW,
+          lastSeenAt: NOW,
+          startedAt: NOW,
+          status: "done",
+          turnActive: false,
+          surface: "internal",
+        }),
+      });
+    });
+    await page.goto(`${dashboard.baseURL}/conversations/${threadId}`);
     const cardLink = page
       .getByRole("region", { name: "Weekly release digest" })
       .getByRole("link", { name: "Open automation", exact: true });
@@ -100,7 +93,6 @@ test.describe("new UI", () => {
       }),
     ).toBeVisible();
     expect(documentRequests).toEqual([]);
-    // Shared links can include a trailing slash, as accepted by the router.
     await page.goto(`${dashboard.baseURL}/automations/scheduled-1/?q=weekly`);
     await expect(
       page
@@ -110,13 +102,11 @@ test.describe("new UI", () => {
     await page.getByRole("link", { name: "Back to automations" }).click();
     await expect(page).toHaveURL(`${dashboard.baseURL}/automations?q=weekly`);
 
-    // The list moved to the landing page; old list links still land there.
     await page.goto(`${dashboard.baseURL}/tasks/list?type=event#history`);
     await expect(page).toHaveURL(
       `${dashboard.baseURL}/automations?type=event#history`,
     );
 
-    // Groups follow the latest run, so fix the day that the list reads.
     await page.clock.setFixedTime(LIST_NOW);
     await page.goto(`${dashboard.baseURL}/inbox`);
     await page
@@ -125,15 +115,12 @@ test.describe("new UI", () => {
       .click();
 
     await expect(page).toHaveURL(`${dashboard.baseURL}/automations`);
-    // The header bar holds the title, Runs, and Filters, as the Inbox's does.
     await expect(
       page.getByRole("heading", { name: "Automations", exact: true }),
     ).toBeVisible();
     await expect(
       page.getByRole("main").getByRole("link", { exact: true, name: "Runs" }),
     ).toHaveAttribute("href", "/automations/runs");
-    // To do holds only the viewer's own. Mine is the default, and groups
-    // its Automations by the latest run, newest first.
     await expect(
       page.getByRole("region", { exact: true, name: "To do" }),
     ).toHaveCount(0);
@@ -153,7 +140,6 @@ test.describe("new UI", () => {
       group("This week").getByRole("link", { name: /^Open automation: / }),
     ).toHaveText(["Closed issue summary"]);
     await expect(main).not.toContainText("Incident change alerts");
-    // All adds someone else's problem, with the link that fixes it.
     await scopes.getByRole("link", { name: "All", exact: true }).click();
     await expect(page).toHaveURL(`${dashboard.baseURL}/automations?scope=all`);
     await expect(
@@ -204,18 +190,15 @@ test.describe("new UI", () => {
     const cost = rail.getByRole("region", { name: "Cost" });
     await expect(cost).toContainText("$18.62 · 48 runs");
     await expect(cost.getByText("$4.18", { exact: true })).toBeVisible();
-    // 30-day spend over 12 runs in that window.
     await expect(cost.getByText("$0.35", { exact: true })).toBeVisible();
     const recentRuns = page.getByRole("region", {
       name: "Recent runs",
       exact: true,
     });
     await expect(recentRuns.getByRole("listitem")).toHaveCount(3);
-    // A recent run opens its Conversation over the Overview, not on the Runs tab.
     const recentRun = recentRuns.getByRole("link", {
       name: /^Open completed run/,
     });
-    // The page keeps the list's scope, so Back returns to the same list.
     await expect(recentRun).toHaveAttribute(
       "href",
       /^\/automations\/scheduled-1\?scope=all&run=/,
@@ -228,7 +211,6 @@ test.describe("new UI", () => {
     await expect(
       recentDetails.getByText("done", { exact: true }),
     ).toBeVisible();
-    // Details show the run's Conversation, not only its numbers.
     await expect(
       recentDetails.getByText("Scheduled operation completed successfully."),
     ).toBeVisible();
@@ -244,7 +226,7 @@ test.describe("new UI", () => {
     );
     await expect(recentRun).toBeFocused();
     await expect(
-      recentRuns.getByRole("link", { name: "Open conversation" }).first(),
+      recentRuns.getByRole("link", { name: "Open thread" }).first(),
     ).toHaveAttribute("href", "/conversations/scheduler%3Adaily-ops-digest");
     await expect(
       recentRuns.getByText("42s · $0.42", { exact: true }),
@@ -261,7 +243,6 @@ test.describe("new UI", () => {
     await expect(page).toHaveURL(`${dashboard.baseURL}/automations?scope=all`);
     await openWeekly.click();
     await page.setViewportSize({ width: 390, height: 844 });
-    // A phone shows the way back in the shell header, not in the page.
     await expect(
       page.getByRole("button", { name: "Back to automations" }),
     ).toBeVisible();
@@ -300,7 +281,6 @@ test.describe("new UI", () => {
     await expect(deleteButton).toBeFocused();
     await deleteButton.press("Enter");
     const deletePath = "/api/automations/scheduled-1";
-    // The summary GET uses the same URL, so fail only the DELETE.
     await page.route(`**${deletePath}`, (route) =>
       route.request().method() === "DELETE"
         ? route.fulfill({ status: 500, json: { error: "Delete failed" } })
@@ -328,8 +308,6 @@ test.describe("new UI", () => {
       .click();
     await expect(deleteButton).toBeFocused();
     await page.getByRole("link", { name: "Back to automations" }).click();
-    // The toggle hides beside the open panel, so focus moves to its close
-    // button and comes back when the panel closes.
     await page.getByRole("button", { name: /^Filters/ }).press("Enter");
     const closeFilters = page.getByRole("button", { name: "Close filters" });
     await expect(closeFilters).toBeFocused();
@@ -365,7 +343,6 @@ test.describe("new UI", () => {
     await page
       .getByRole("link", { name: "Open automation: Incident change alerts" })
       .click();
-    // Public readers can edit, pause, and delete.
     await expect(
       page.getByRole("link", { name: "Edit automation", exact: true }),
     ).toBeVisible();
@@ -429,14 +406,12 @@ test.describe("new UI", () => {
       exact: true,
     });
 
-    // A shared, paged URL and direct details must not depend on the current page.
     const collection = {
       ...automationReport,
       automations: [
         ...automationReport.automations,
         ...Array.from({ length: 30 }, (_, index) => ({
           ...automationReport.automations[0]!,
-          // Enough Destinations that the filter needs its search box.
           destination: {
             ...automationReport.automations[0]!.destination,
             channelId: `C-extra-${index}`,
@@ -475,7 +450,6 @@ test.describe("new UI", () => {
     await expect(rows).toHaveCount(31);
     await page.reload();
     await expect(rows).toHaveCount(31);
-    // Old sort and page links fall back to the list; the scope stays.
     await page.goto(
       `${dashboard.baseURL}/automations?scope=all&sort=title&page=2`,
     );
@@ -496,8 +470,6 @@ test.describe("new UI", () => {
       }
       return route.fallback();
     });
-    // Runs load with the summary, and again when the Overview shows after
-    // the summary's retry. Fail both, so the Overview offers Try again.
     let failRuns = 2;
     await page.route("**/api/automations/scheduled-1/executions", (route) => {
       if (failRuns === 0) return route.fallback();
@@ -532,7 +504,6 @@ test.describe("new UI", () => {
     await page.getByRole("button", { name: /^Filters/ }).click();
     const findDestination = page.getByLabel("Search destination options");
     await findDestination.fill("TEAM-07");
-    // The best match follows "All".
     await expect(
       page
         .getByRole("group", { name: "Filter by destination", exact: true })
@@ -569,7 +540,6 @@ test.describe("new UI", () => {
       page.getByText("No automations matched these filters."),
     ).toBeVisible();
     failList = true;
-    // A filter not read yet, so the list cannot come from the cache.
     await setState("Paused");
     await expect(
       page.getByText("Automations could not be loaded."),
@@ -592,7 +562,6 @@ test.describe("new UI", () => {
     await expect(
       page.getByRole("dialog", { name: "Filters", exact: true }),
     ).toBeVisible();
-    // The modal sheet hides the page behind it, including the trigger.
     await expect(
       page.getByRole("button", { name: /^Filters/, includeHidden: true }),
     ).toHaveAttribute("aria-expanded", "true");
@@ -623,7 +592,6 @@ test.describe("new UI", () => {
       page.getByRole("button", { name: "Remove creator filter", exact: true }),
     ).toBeVisible();
 
-    // Deleting the Automation returns to the list it came from.
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto(
       `${dashboard.baseURL}/automations/scheduled-1?type=scheduled`,
@@ -680,31 +648,26 @@ test.describe("new UI", () => {
       page.getByText("completed", { exact: true }).first(),
     ).toBeVisible();
 
-    // Filters open beside the list and push it left.
     await page.getByRole("button", { name: /^Filters/ }).click();
     const filters = page.getByRole("complementary", { name: "Filters" });
     await expect(filters).toBeVisible();
     await filterOption(page, "status", "Failed").click();
     await expect(page).toHaveURL(/status=failed/);
-    // Wait for the filtered list before reading its first row.
     await expect(page.locator('[data-run-id="event-1-run-1"]')).toHaveCount(0);
 
-    // Rows open run details in a slide-out panel over the list and filters.
-    // The row link still opens the Conversation.
     const firstRow = page.locator("[data-run-id]").first();
     const runId = await firstRow.getAttribute("data-run-id");
     await expect(
-      firstRow.getByRole("link", { name: "Open conversation" }),
+      firstRow.getByRole("link", { name: "Open thread" }),
     ).toHaveAttribute("href", /^\/conversations\//);
     await firstRow.getByRole("button").click();
     await expect(page).toHaveURL(
       `${dashboard.baseURL}/automations/runs?status=failed&run=${encodeURIComponent(runId!)}`,
     );
     const details = page.getByRole("dialog");
-    // The Runs list spans Automations, so details name the Automation.
     await expect(details.locator(AUTOMATION_LINK)).toHaveCount(1);
     await expect(
-      details.getByRole("link", { name: "Open conversation" }),
+      details.getByRole("link", { name: "Open thread" }),
     ).toBeVisible();
     await screenshot(page, "automations-runs-filters", { view: "desktop" });
     await details.getByRole("button", { name: "Close transcript" }).click();
@@ -751,19 +714,16 @@ test.describe("new UI", () => {
     await expect(page.getByText("$0.42").first()).toBeVisible();
     await expect(page.getByText("42s").first()).toBeVisible();
     await expect(page.getByText("1.2k").first()).toBeVisible();
-    await expect(
-      page.getByText("No conversation", { exact: true }),
-    ).toBeVisible();
+    await expect(page.getByText("No thread", { exact: true })).toBeVisible();
     await expect(
       page
         .locator('[data-run-id="scheduled-1-run-1"]')
-        .getByRole("link", { name: "Open conversation" }),
+        .getByRole("link", { name: "Open thread" }),
     ).toHaveAttribute(
       "href",
       `/conversations/${encodeURIComponent("scheduler:daily-ops-digest")}`,
     );
 
-    // A row opens run details instead of the Conversation.
     const failedRun = page.getByRole("button", {
       name: /Ship notes for the release train/,
     });
@@ -771,8 +731,6 @@ test.describe("new UI", () => {
     await expect(page).toHaveURL(
       `${dashboard.baseURL}/automations/scheduled-1/runs?range=90&run=scheduled-1-run-2`,
     );
-    // The modal drawer hides the page from the accessibility tree, so read the
-    // row control by its run.
     await expect(
       page.locator('[data-run-id="scheduled-1-run-2"] button[aria-expanded]'),
     ).toHaveAttribute("aria-expanded", "true");
@@ -795,15 +753,13 @@ test.describe("new UI", () => {
       details.getByRole("link", { name: "Version 3" }),
     ).toHaveAttribute("href", "/automations/scheduled-1/versions?version=3");
     await expect(
-      details.getByRole("link", { name: "Open conversation" }),
+      details.getByRole("link", { name: "Open thread" }),
     ).toHaveAttribute(
       "href",
       `/conversations/${encodeURIComponent("slack:CQA123:1770003600.000200")}`,
     );
     await screenshot(page, "automation-run-details", { lightTheme: true });
 
-    // Up and Down move the selection while details are open. Stepping between
-    // runs with a Conversation keeps the open drawer instead of a new one.
     await details.evaluate((element) => {
       element.dataset["stepped"] = "";
     });
@@ -818,7 +774,7 @@ test.describe("new UI", () => {
     await page.keyboard.press("ArrowDown");
     await expect(page).toHaveURL(/run=scheduled-1-run-3$/);
     await expect(
-      details.getByText("No Conversation was recorded for this run."),
+      details.getByText("No Thread was recorded for this run."),
     ).toBeVisible();
     await page.keyboard.press("ArrowUp");
     await page.keyboard.press("ArrowUp");
@@ -833,7 +789,6 @@ test.describe("new UI", () => {
     );
     await expect(details).toBeHidden();
 
-    // The result filter lives in the URL and explains failed runs inline.
     const result = page.getByRole("tablist", { name: "Run result" });
     await result.getByRole("tab", { name: /^Failed/ }).click();
     await expect(page).toHaveURL(/[?&]result=failed(?:&|$)/);
@@ -844,7 +799,6 @@ test.describe("new UI", () => {
         exact: true,
       }),
     ).toBeVisible();
-    // A filter that hides the open run keeps its details.
     await result.getByRole("tab", { name: /^Completed/ }).click();
     await failedRun.waitFor({ state: "detached" });
     await page.goto(`${page.url()}&run=scheduled-1-run-2`);
@@ -853,7 +807,6 @@ test.describe("new UI", () => {
     ).toBeVisible();
     await expect(details.getByText(/not in the loaded runs/)).toHaveCount(0);
     await page.getByRole("button", { name: "Close transcript" }).click();
-    // A filter can change while the drawer closes.
     await result.getByRole("tab", { name: /^Failed/ }).click();
     await result.getByRole("tab", { name: /^All/ }).click();
     await expect(page).not.toHaveURL(/[?&]result=/);
@@ -904,8 +857,6 @@ test.describe("new UI", () => {
       editor.value = { ...editor.value, status, revision: "b".repeat(64) };
       return route.fulfill({ json: editor.value });
     });
-    // A failed last run gives the viewer's Automation an alert, so To do
-    // lists it.
     await mockInboxItems(page, {
       open: [automationAlert("scheduled-1", "Weekly project summary")],
     });
@@ -916,7 +867,6 @@ test.describe("new UI", () => {
     await todo.getByRole("button", { name: /Weekly project summary/ }).click();
     await page.getByRole("link", { name: "Open editor" }).click();
     await page.goto(`${dashboard.baseURL}/automations/scheduled-1`);
-    // A failed last run leads the page with one notice.
     await expect(
       page.getByText("Last run failed", { exact: true }),
     ).toBeVisible();
@@ -953,7 +903,6 @@ test.describe("new UI", () => {
     ).toBeVisible();
     await page.getByRole("link", { name: "Back to automations" }).click();
     await expect(page).toHaveURL(`${dashboard.baseURL}/automations`);
-    // Someone else's Automation is under All.
     await page
       .getByRole("navigation", { name: "Automations to show" })
       .getByRole("link", { name: "All", exact: true })
@@ -979,14 +928,12 @@ test.describe("new UI", () => {
         { exact: true },
       ),
     ).toBeVisible();
-    // The page lists why the saved trigger cannot work.
     await expect(
       page.getByText("The plugin for this source is not enabled."),
     ).toBeVisible();
     await expect(
       page.getByText("Edit the trigger, or enable its plugin again."),
     ).toBeVisible();
-    // The notice owns the fix, so it opens edit mode.
     const editRead = page.waitForResponse(
       (response) =>
         new URL(response.url()).pathname === "/api/automations/event-2/edit",

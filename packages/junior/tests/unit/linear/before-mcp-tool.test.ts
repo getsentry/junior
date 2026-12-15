@@ -14,7 +14,7 @@ async function run(
 ) {
   return await footer({
     agentName: "Junior",
-    conversationLink: { url: "https://junior.test/conversations/c1" },
+    threadLink: { url: "https://junior.test/conversations/c1" },
     resolveWorkOwner: async () => owner,
     tool: { arguments: args, name },
   } as BeforeMcpToolHookContext);

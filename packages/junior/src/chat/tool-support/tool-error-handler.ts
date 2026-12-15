@@ -5,7 +5,7 @@ import {
   setSpanAttributes,
   type SetSpanAttributes,
 } from "@/chat/logging";
-import type { ConversationPrivacy } from "@/chat/conversation-privacy";
+import type { ThreadPrivacy } from "@/chat/thread-privacy";
 import {
   getOAuthProviderErrorAttributes,
   OAuthProviderError,
@@ -19,7 +19,10 @@ import {
 import { PluginCredentialFailureError } from "@/chat/services/plugin-auth-orchestration";
 import { SlackActionError } from "@/chat/slack/client";
 import { PluginToolDeniedError } from "@/chat/tool-support/plugin-tool-denied-error";
-import { isToolInputError } from "@/chat/tool-support/tool-input-error";
+import {
+  isToolInputError,
+  toolErrorReason,
+} from "@/chat/tool-support/tool-input-error";
 import {
   suggestionCount,
   ToolNameMissError,
@@ -30,11 +33,10 @@ import {
   ToolActionReviewUnavailableError,
 } from "@/chat/guardian/gate";
 
-/** The span attributes of a tool call that threw `error`. */
 export function toolErrorSpanAttributes(error: unknown) {
   return {
     "error.type": getToolErrorType(error),
-    "app.tool_error.reason": getToolErrorReason(error),
+    "app.tool_error.reason": toolErrorReason(error),
     ...getMcpProviderErrorAttributes(error),
     ...getOAuthProviderErrorAttributes(error),
     ...(error instanceof PluginCredentialFailureError
@@ -46,10 +48,6 @@ export function toolErrorSpanAttributes(error: unknown) {
   };
 }
 
-/**
- * Whether a tool error is expected, so it is not a Sentry exception: an MCP
- * error, a model input error, or a plugin policy denial.
- */
 export function isExpectedToolFailure(error: unknown): boolean {
   return (
     error instanceof McpToolError ||
@@ -58,21 +56,6 @@ export function isExpectedToolFailure(error: unknown): boolean {
   );
 }
 
-const TOOL_ERROR_REASON = /^[a-z][a-z0-9_]{0,63}$/;
-
-// Read `reason` by shape, so an error from another copy of the plugin API
-// package keeps it. A value that is not a code is dropped, so no text leaks.
-function getToolErrorReason(error: unknown): string {
-  const reason =
-    isToolInputError(error) && error instanceof Error && "reason" in error
-      ? error.reason
-      : undefined;
-  return typeof reason === "string" && TOOL_ERROR_REASON.test(reason)
-    ? reason
-    : "unspecified";
-}
-
-/** Classify tool errors into stable observability types. */
 function getToolErrorType(error: unknown): string {
   if (error instanceof McpToolError) return "tool_error";
   if (error instanceof McpProviderError) return "mcp_provider_error";
@@ -82,7 +65,6 @@ function getToolErrorType(error: unknown): string {
   return error instanceof Error ? error.name : "tool_execution_error";
 }
 
-/** The extra attributes that main reports for a Slack tool error. */
 export function getToolErrorAttributes(
   error: unknown,
 ): Record<string, string | number> {
@@ -103,13 +85,12 @@ export function getToolErrorAttributes(
   };
 }
 
-/** Handle tool execution errors: set span attributes, log, and rethrow. */
 export function handleToolExecutionError(
   error: unknown,
   toolName: string,
   toolCallId: string | undefined,
   shouldTrace: boolean,
-  conversationPrivacy?: ConversationPrivacy,
+  threadPrivacy?: ThreadPrivacy,
   setExecutionSpanAttributes?: SetSpanAttributes,
 ): never {
   if (
@@ -121,7 +102,7 @@ export function handleToolExecutionError(
   }
   const errorAttributes = toolErrorSpanAttributes(error);
   const errorType = errorAttributes["error.type"];
-  const errorMessage = getMcpAwareTelemetryMessage(error, conversationPrivacy);
+  const errorMessage = getMcpAwareTelemetryMessage(error, threadPrivacy);
   if (setExecutionSpanAttributes) {
     setExecutionSpanAttributes(errorAttributes);
   } else {

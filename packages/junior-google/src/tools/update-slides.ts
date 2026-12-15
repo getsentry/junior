@@ -21,8 +21,6 @@ import {
 } from "../slides/presentation";
 import { fileGuardian } from "../drive/file-audience";
 
-// Google validates each request. The tool checks only the shape that every
-// batchUpdate request has: one key, the request kind.
 const requestSchema = z
   .record(z.string(), z.unknown())
   .refine((request) => Object.keys(request).length === 1, {
@@ -82,7 +80,6 @@ const outputSchema = pluginToolOutputSchema.extend({
   url: z.string(),
 });
 
-// Request kinds that copy content from another file into the deck.
 const sheetsSourceSchema = z.object({
   spreadsheetId: z
     .string()
@@ -97,7 +94,6 @@ const sourceSchema = z.object({
 });
 const SOURCE_CHECK_CONCURRENCY = 4;
 
-/** Return the first object key in a value that is not camelCase. */
 function snakeCaseKey(value: unknown): string | undefined {
   if (Array.isArray(value)) {
     for (const item of value) {
@@ -115,25 +111,16 @@ function snakeCaseKey(value: unknown): string | undefined {
   return undefined;
 }
 
-/**
- * Check every other file that the requests copy into the deck. A Sheets
- * chart shows data from its Sheet, so the requester must be able to open that
- * Sheet. Junior cannot check a Drive video, so only YouTube videos are
- * allowed.
- */
 async function requireReadableSources(
   ctx: GoogleToolContext,
   requests: Array<Record<string, unknown>>,
 ): Promise<void> {
-  // Google also reads snake_case names, such as spreadsheet_id, but the
-  // checks below read only camelCase.
   const snakeCase = snakeCaseKey(requests);
   if (snakeCase) {
     throw new PluginToolInputError(
       `Write Slides API field names in camelCase, not ${snakeCase}.`,
     );
   }
-  // A refresh reads the chart's Sheet, which the request does not name.
   if (requests.some((request) => "refreshSheetsChart" in request)) {
     throw new PluginToolInputError(
       "refreshSheetsChart is not supported: you cannot check who can open the chart's Sheet. Remove it from requests.",
@@ -173,7 +160,6 @@ async function requireReadableSources(
   );
 }
 
-// Request fields that the checks below read.
 const meaningSchema = z.object({
   createSlide: z
     .object({
@@ -196,11 +182,6 @@ const meaningSchema = z.object({
   updateSlideProperties: z.object({ fields: z.string().optional() }).optional(),
 });
 
-/**
- * Refuse requests that Google accepts but that do not do what they seem to.
- * An ABSOLUTE transform replaces the whole matrix, so an omitted scale
- * becomes 0. A slide's layout is fixed when the slide is created.
- */
 function requireMeaningfulRequests(
   requests: Array<Record<string, unknown>>,
 ): void {
@@ -224,7 +205,6 @@ function requireMeaningfulRequests(
   }
 }
 
-/** Return whether a request names a predefined layout. */
 function namesPredefinedLayout(
   requests: Array<Record<string, unknown>>,
 ): boolean {
@@ -237,7 +217,6 @@ function namesPredefinedLayout(
 
 const replySchema = z.object({ replies: z.array(z.unknown()).default([]) });
 
-/** Count request kinds for Guardian, such as `insertText ×2`. */
 function describeRequests(requests: Array<Record<string, unknown>>): string {
   const counts = new Map<string, number>();
   for (const request of requests) {
@@ -249,7 +228,6 @@ function describeRequests(requests: Array<Record<string, unknown>>): string {
     .join(", ");
 }
 
-/** Apply Slides API batchUpdate requests to one presentation. */
 export const updateGoogleSlidesTool = definePluginTool({
   annotations: {
     destructiveHint: true,
@@ -285,8 +263,6 @@ export const updateGoogleSlidesTool = definePluginTool({
       operation: "google.slides.presentation.batchUpdate",
       path: `/v1/presentations/${file.ref.fileId}:batchUpdate`,
     }).catch((error: unknown) => {
-      // Custom themes often lack predefined layouts, and Google's error does
-      // not say which layouts the deck has.
       if (
         error instanceof PluginToolInputError &&
         namesPredefinedLayout(input.requests)
@@ -301,13 +277,10 @@ export const updateGoogleSlidesTool = definePluginTool({
     try {
       response = await batchUpdate;
     } finally {
-      // Google has fetched each image by the time batchUpdate returns.
       await images.unpublish();
     }
     const after = revisionAfterUpdate(response.body);
     const { replies } = replySchema.parse(response.body);
-    // The edit has applied, so a failed read must not look like a failed
-    // edit: a retry at the old revision would be refused anyway.
     const deck = await googleFileRequest(ctx, file.ref, {
       operation: "google.slides.presentation.get",
       path: `/v1/presentations/${file.ref.fileId}`,

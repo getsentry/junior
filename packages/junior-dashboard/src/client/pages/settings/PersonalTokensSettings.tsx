@@ -19,19 +19,12 @@ import { parsePreviewOrigin, PreviewTokenHandoff } from "./PreviewTokenHandoff";
 import { formatTime } from "../../time";
 
 const personalTokensQueryKey = ["dashboard", "personal-tokens"] as const;
-// Matches `createPersonalTokenBodySchema`.
 const MAX_TOKEN_NAME_LENGTH = 80;
 
-// A blank name gets the creation time, so tokens stay distinguishable.
 function defaultTokenName(now = new Date()): string {
   return `Token from ${formatTime(now, { dateStyle: "medium", timeStyle: "short" })}`;
 }
 
-/**
- * Create and revoke personal API tokens for local clients. `?name=` prefills
- * the token name, for example from a link that asks for a token. `?preview=`
- * offers to send a new token to that Preview.
- */
 export function PersonalTokensSettings() {
   const queryClient = useQueryClient();
   const createTokenStarted = useRef(false);
@@ -71,9 +64,6 @@ export function PersonalTokensSettings() {
     },
     onSuccess: async (created) => {
       const { token: _token, ...metadata } = created;
-      // The server shows the token once, so copy it right away. Some
-      // browsers refuse a write this long after the click, and insecure
-      // origins have no Clipboard API; the copy button stays available.
       Promise.resolve()
         .then(() => navigator.clipboard.writeText(created.token))
         .then(() => setAutoCopied(true))
@@ -145,7 +135,6 @@ export function PersonalTokensSettings() {
       {previewOrigin ? (
         <PreviewTokenHandoff
           onCancel={() =>
-            // Keep the hash, so the page stays on this section.
             navigate({ hash: location.hash, search: "" }, { replace: true })
           }
           previewOrigin={previewOrigin}

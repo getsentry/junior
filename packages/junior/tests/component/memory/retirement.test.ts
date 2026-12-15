@@ -2,7 +2,7 @@ import { strictProviderSchemaProblems } from "@sentry/junior-testing/structured-
 import {
   createSlackSource,
   type Actor,
-  type PluginConversationEventValue,
+  type PluginThreadEventValue,
   type PluginModel,
   type PluginRunContext,
   type PluginRunTranscriptEntry,
@@ -72,7 +72,6 @@ function cosineEmbedding(cosine: number): number[] {
   return embedding;
 }
 
-/** Fake embedder: listed texts get their vector, others an unrelated one. */
 function testEmbedder(vectors: Record<string, number[]>) {
   return {
     model: "test-embedding-model",
@@ -88,7 +87,6 @@ function testEmbedder(vectors: Record<string, number[]>) {
   };
 }
 
-/** Fake memory model: one extraction response and one adjudication response. */
 function memoryModel(
   extraction: ExtractionResponse,
   adjudication: AdjudicationResponse = {
@@ -137,7 +135,7 @@ function assistantMessage(text: string): PluginRunTranscriptEntry {
 function taskContext(args: {
   db: MemoryDb;
   embedder: ReturnType<typeof testEmbedder>;
-  emitted: PluginConversationEventValue[];
+  emitted: PluginThreadEventValue[];
   model: PluginModel;
   recalledIds?: string[];
   threadTs?: string;
@@ -149,7 +147,7 @@ function taskContext(args: {
     actorUserId: runtime.userId,
     actors: [actor],
     completedAtMs: TEST_NOW_MS,
-    conversationId: runtime.conversationId,
+    threadId: runtime.conversationId,
     destination: { platform: "slack", teamId: "T123", channelId: "C123" },
     runId: "slack-turn-retire",
     source: runtime.source,
@@ -284,7 +282,7 @@ describe("automatic memory retirement", () => {
         "Junior skips OpenTelemetry setup with skipOpenTelemetrySetup.",
         { embedder },
       );
-      const emitted: PluginConversationEventValue[] = [];
+      const emitted: PluginThreadEventValue[] = [];
       const { extractionCalls, model } = memoryModel({
         contradictedMemories: [
           { evidenceMessageIndices: [1], memoryRef: "m1", replacementIndex: 0 },
@@ -341,7 +339,6 @@ describe("automatic memory retirement", () => {
           signal: "contradicted",
         }),
       ]);
-      // A retry of the write that made the old memory does not bring it back.
       const retry = await createMemoryStore(
         fixture.db(),
         slackRuntime("1718800001.000000"),
@@ -393,16 +390,14 @@ describe("automatic memory retirement", () => {
         "Prefers terse PR summaries.",
         { embedder, kind: "preference", userId: "U456" },
       );
-      const emitted: PluginConversationEventValue[] = [];
+      const emitted: PluginThreadEventValue[] = [];
       const { model } = memoryModel({
         contradictedMemories: [
-          // Assistant text is not evidence.
           {
             evidenceMessageIndices: [1],
             memoryRef: "m1",
             replacementIndex: null,
           },
-          // The run actor cannot retire another User's preference.
           {
             evidenceMessageIndices: [0],
             memoryRef: "m2",
@@ -470,8 +465,6 @@ describe("automatic memory retirement", () => {
         supersededIds: [old.id],
       };
 
-      // A plain statement of the current fact does not look across
-      // Conversations, so the old memory stays.
       const plain = memoryModel(extraction(false), supersede);
       await processMemorySession(
         taskContext({
@@ -489,7 +482,7 @@ describe("automatic memory retirement", () => {
         archivedAtMs: null,
       });
 
-      const emitted: PluginConversationEventValue[] = [];
+      const emitted: PluginThreadEventValue[] = [];
       const changed = memoryModel(extraction(true), supersede);
       const context = taskContext({
         db: fixture.db(),

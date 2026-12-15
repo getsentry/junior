@@ -1,15 +1,12 @@
 import { expect, it } from "vitest";
 
-import { mentionTokenAt } from "../src/client/conversations/composerMentionToken";
+import { mentionTokenAt } from "../src/client/threads/composerMentionToken";
 
-// `|` marks the caret.
 const at = (text: string) => {
   const caret = text.indexOf("|");
   return mentionTokenAt(text.slice(0, caret) + text.slice(caret + 1), caret);
 };
 
-// No describe block: CI parses the JUnit report, and each " > " in a test
-// name adds an XML entity toward the parser's limit.
 it("finds the people reference at the caret", () => {
   expect(at("@|")).toEqual({ start: 0, end: 1, query: "" });
   expect(at("hi @ri|")).toEqual({ start: 3, end: 6, query: "ri" });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createConversationWorkQueueTestAdapter } from "../../../../fixtures/conversation-work";
+import { createThreadWorkQueueTestAdapter } from "../../../../fixtures/thread-work";
 import {
   connectMcpTools,
   MCP_TEST_VIEWER,
@@ -16,7 +16,6 @@ type Upload = {
   uploadId: string;
 };
 
-/** Write the file bytes to storage the way an MCP client does. */
 async function writeUpload({ target }: Upload): Promise<number> {
   const response = await fetch(target.url, {
     body: new Uint8Array(png),
@@ -31,7 +30,7 @@ describe("createAttachmentUpload MCP tool", () => {
   it("attaches uploaded files to a new Conversation and a reply", async () => {
     await useS3AttachmentStorage();
     const call = await connectMcpTools(MCP_TEST_VIEWER, "", {
-      conversationWorkQueue: () => createConversationWorkQueueTestAdapter(),
+      conversationWorkQueue: () => createThreadWorkQueueTestAdapter(),
     });
     const file = {
       bytes: png.byteLength,
@@ -44,31 +43,31 @@ describe("createAttachmentUpload MCP tool", () => {
 
     const first = await reserve({ idempotencyKey: "new-with-image" });
     expect(await writeUpload(first)).toBe(200);
-    const created = await call("createConversation", {
+    const created = await call("createThread", {
       idempotencyKey: "new-with-image",
       message: "",
       uploadIds: [first.uploadId],
     });
-    const { conversationId } = created.structuredContent as {
-      conversationId: string;
+    const { threadId } = created.structuredContent as {
+      threadId: string;
     };
     const reply = await reserve({
-      conversationId,
+      threadId,
       idempotencyKey: "reply-with-image",
     });
     expect(await writeUpload(reply)).toBe(200);
     const sent = await call("sendMessage", {
-      conversationId,
+      threadId,
       idempotencyKey: "reply-with-image",
       message: "Same error again",
       uploadIds: [reply.uploadId],
     });
     const withoutKey = await call("sendMessage", {
-      conversationId,
+      threadId,
       message: "",
       uploadIds: [reply.uploadId],
     });
-    const empty = await call("sendMessage", { conversationId, message: " " });
+    const empty = await call("sendMessage", { threadId, message: " " });
 
     const attachments = [file];
     expect(created.structuredContent).toMatchObject({

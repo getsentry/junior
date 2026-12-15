@@ -62,7 +62,6 @@ async function anaTurn(
   });
 }
 
-// A pull request from one of Ana's Conversations.
 async function anaChange(
   app: AppContext,
   args: {
@@ -72,7 +71,7 @@ async function anaChange(
   },
 ) {
   await recordCodeChange(app.sql.db(), "github", {
-    conversationIds: ["slack:CPUB:1.000001"],
+    threadIds: ["slack:CPUB:1.000001"],
     ...(args.mergedAtMs ? { mergedAt: new Date(args.mergedAtMs) } : undefined),
     number: args.number,
     openedAt: new Date(args.openedAtMs),
@@ -109,7 +108,6 @@ describe("person card API", () => {
   let app: AppContext;
 
   beforeEach(async () => {
-    // The GitHub plugin builds the code links.
     const created = await createTestApp({
       plugins: defineJuniorPlugins([githubPlugin()]),
     });
@@ -150,8 +148,6 @@ describe("person card API", () => {
       title: "Fix the old bug",
       visibility: "public",
     });
-    // Four merged pull requests and an open one: the card lists the three
-    // newest merges.
     for (const [number, mergedHoursAgo] of [
       [11, 30],
       [12, 3],
@@ -167,9 +163,6 @@ describe("person card API", () => {
     await anaChange(app, { number: 15, openedAtMs: now - HOUR_MS });
 
     const bob = await cardApi(app, "bob@example.com");
-    // The card reads the User in two steps after a cache read, while the
-    // recent Conversations, their access, and the merged changes run beside
-    // it. The User reads can start after the first activity read ends.
     const card = await expectSqlBudget(() => bob("Ana@Example.com"), {
       statements: 6,
       serialRounds: 4,
@@ -203,22 +196,19 @@ describe("person card API", () => {
     expect(rest).toEqual({
       activity: {
         lastActiveAt: new Date(now - HOUR_MS / 2).toISOString(),
-        // Bob does not take part in the private Conversation, so it never
-        // shows.
-        recentConversations: [
+        recentThreads: [
           {
-            conversationId: "slack:CPUB:1.000001",
+            threadId: "slack:CPUB:1.000001",
             lastTurnAt: new Date(now - HOUR_MS).toISOString(),
             title: "Plan the launch",
           },
           {
-            conversationId: "slack:CPUB:1.000003",
+            threadId: "slack:CPUB:1.000003",
             lastTurnAt: new Date(now - 10 * 24 * HOUR_MS).toISOString(),
             title: "Fix the old bug",
           },
         ],
       },
-      // The same card as a link to Ana's People page.
       card: {
         facts: { email: "ana@example.com", slackHandle: "ana", type: "person" },
         key: "ana@example.com",
@@ -231,17 +221,15 @@ describe("person card API", () => {
       },
     });
     expect(JSON.stringify(card)).not.toContain("Plan the reorg");
-    // The same viewer reads the same person from the cache.
     expect((await measureSql(() => bob("ana@example.com"))).sql).toEqual({
       serialRounds: 0,
       statements: 0,
     });
 
-    // Ana takes part in the private Conversation, so her card shows it.
     const own = await (
       await cardApi(app, "ana@example.com")
     )("ana@example.com");
-    expect(own.activity.recentConversations.map((item) => item.title)).toEqual([
+    expect(own.activity.recentThreads.map((item) => item.title)).toEqual([
       "Plan the reorg",
       "Plan the launch",
       "Fix the old bug",
@@ -253,7 +241,7 @@ describe("person card API", () => {
       await cardApi(app, "bob@example.com")
     )("nobody@example.com");
     expect(card).toEqual({
-      activity: { recentConversations: [] },
+      activity: { recentThreads: [] },
       mergedChanges: [],
     });
   });

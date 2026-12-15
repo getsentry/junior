@@ -25,43 +25,33 @@ import {
   renderInlineTag,
 } from "@sentry/junior-plugin-api";
 
-/** The Run's sandbox, read when an `afterToolExecute` hook runs. */
 export interface ToolHookSandbox {
   workspace: SandboxWorkspace;
-  /** Active Workspace id, or undefined for an ad hoc sandbox. */
   workspaceId(): string | undefined;
 }
 
-/** The Turn whose tool calls run `afterToolExecute` hooks. */
 export interface ToolHookTurn {
   conversationId: string;
   turnId: string;
 }
 
-/** One finished tool call, as `afterToolExecute` hooks see it. */
 export interface AfterToolHookInput {
   input: Record<string, unknown>;
   name: string;
   signal?: AbortSignal;
 }
 
-/** Guidance from one plugin to add after the tool result. */
 export interface ToolResultNudge {
   message: string;
   pluginName: string;
 }
 
-/** Render a nudge as the marked text the agent reads. */
 export function renderToolResultNudge(nudge: ToolResultNudge): string {
   return renderInlineTag("plugin-note", escapeTagTextAndQuotes(nudge.message), {
     plugin: nudge.pluginName,
   });
 }
 
-/**
- * Add plugin guidance after the tool's own content. Details stay the same, so
- * structured (JSON) output is not changed.
- */
 export function withToolResultNudges<
   T extends { content: Array<{ type: string }> },
 >(result: T, nudges: ToolResultNudge[]): T {
@@ -98,11 +88,6 @@ async function activeWorkspace(
   };
 }
 
-/**
- * Run each plugin's `afterToolExecute` hook in registration order. A denial
- * throws `PluginToolDeniedError` and skips later hooks. An abort stops the
- * checks and keeps the tool result.
- */
 export async function runAfterToolExecuteHooks(
   app: Pick<
     AppContext,
@@ -134,8 +119,6 @@ export async function runAfterToolExecuteHooks(
   try {
     workspace = await activeWorkspace(app, args.sandbox);
   } catch (error) {
-    // The tool already ran. Skip the checks rather than turn its result into
-    // a failure that the agent retries.
     logException(error, "agent.plugin.after_tool_execute.failed", {
       "gen_ai.tool.name": args.tool.name,
     });
@@ -143,8 +126,6 @@ export async function runAfterToolExecuteHooks(
   }
   const nudges: ToolResultNudge[] = [];
   for (const plugin of hooked) {
-    // The tool already ran. After an abort, keep its result and skip the
-    // remaining checks, so a resumed agent does not retry finished work.
     if (signal?.aborted) break;
     const pluginName = plugin.manifest.name;
     const onCost = createPluginModelCostRecorder(app, {
@@ -186,14 +167,10 @@ export async function runAfterToolExecuteHooks(
       );
     } catch (error) {
       if (signal?.aborted) break;
-      // The tool already ran. A broken check must not turn its result into a
-      // failure that the agent retries.
       const attributes = {
         "app.plugin.name": pluginName,
         "gen_ai.tool.name": args.tool.name,
       };
-      // Expected input failures, such as an unavailable sandbox, are not
-      // Sentry exceptions.
       if (isToolInputError(error)) {
         logWarn("agent.plugin.after_tool_execute.failed", {
           ...attributes,

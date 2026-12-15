@@ -1,22 +1,22 @@
-import { conversationTurnIsActive } from "./conversations/turnActivity";
+import { threadTurnIsActive } from "./threads/turnActivity";
 import type { BundledLanguage } from "shiki/bundle/web";
 import type {
   ActorIdentity,
-  ConversationAuxiliaryCosts,
-  ConversationFeedItem,
-  ConversationModelUsage,
-  ConversationSummaryReport,
-  ConversationUsage,
+  ThreadAuxiliaryCosts,
+  ThreadFeedItem,
+  ThreadModelUsage,
+  ThreadSummaryReport,
+  ThreadUsage,
 } from "@sentry/junior/api/schema";
 import type {
-  Conversation,
-  ConversationTranscript,
+  Thread,
+  ThreadTranscript,
   TranscriptViewMessage,
   TranscriptViewPart,
 } from "./types";
 import { getDashboardAgentName } from "./agentName";
 import { personFromActor, type Person } from "./person";
-import { conversationTranscriptMessages } from "./conversations/eventTranscript";
+import { threadTranscriptMessages } from "./threads/eventTranscript";
 import { formatRuntime } from "./time";
 
 function parseTime(value: string | undefined): number | null {
@@ -25,7 +25,6 @@ function parseTime(value: string | undefined): number | null {
   return Number.isFinite(time) ? time : null;
 }
 
-/** Format a serialized payload size for compact transcript metadata. */
 export function formatPayloadSize(value: unknown): string | undefined {
   if (value === undefined) return undefined;
   const serialized = typeof value === "string" ? value : JSON.stringify(value);
@@ -64,7 +63,7 @@ function getFiniteTokenCount(value: unknown): number | undefined {
     : undefined;
 }
 
-function getUsageComponentTotal(usage: ConversationUsage): number | undefined {
+function getUsageComponentTotal(usage: ThreadUsage): number | undefined {
   return [
     usage.inputTokens,
     usage.outputTokens,
@@ -77,11 +76,10 @@ function getUsageComponentTotal(usage: ConversationUsage): number | undefined {
   }, undefined);
 }
 
-function transcriptSource(conversation: ConversationTranscript) {
-  return conversationTranscriptMessages(conversation);
+function transcriptSource(conversation: ThreadTranscript) {
+  return threadTranscriptMessages(conversation);
 }
 
-/** Normalized role category for transcript messages. */
 export type TranscriptRoleKind =
   | "assistant"
   | "other"
@@ -89,7 +87,6 @@ export type TranscriptRoleKind =
   | "tool"
   | "user";
 
-/** Normalize a raw transcript role string to a canonical kind. */
 export function transcriptRoleKind(role: string): TranscriptRoleKind {
   const normalized = role.toLowerCase();
   if (normalized === "assistant") return "assistant";
@@ -109,7 +106,7 @@ function hasTextPart(
   });
 }
 
-function isConversationMessage(
+function isThreadMessage(
   message: Pick<TranscriptViewMessage, "parts" | "role">,
 ): boolean {
   const kind = transcriptRoleKind(message.role);
@@ -118,11 +115,8 @@ function isConversationMessage(
   return message.parts.length > 0;
 }
 
-/** Count visible or redacted message records for a conversation. */
-export function conversationMessageCount(
-  conversation: ConversationTranscript,
-): number {
-  return transcriptSource(conversation).filter(isConversationMessage).length;
+export function threadMessageCount(conversation: ThreadTranscript): number {
+  return transcriptSource(conversation).filter(isThreadMessage).length;
 }
 
 export type ToolCallSummaryItem = {
@@ -135,9 +129,8 @@ export type ToolCallSummary = {
   total: number;
 };
 
-/** Summarize normalized tool calls by stable call id. */
 export function summarizeToolCalls(
-  conversation: ConversationTranscript,
+  conversation: ThreadTranscript,
   limit = 5,
 ): ToolCallSummary {
   const byName = new Map<string, ToolCallSummaryItem>();
@@ -179,12 +172,8 @@ export type MessageSummary = {
   total: number;
 };
 
-/**
- * Return the person who wrote one transcript user message. Child agent input
- * has no person. Other messages fall back to the conversation actor.
- */
 export function transcriptMessageActor(
-  conversation: ConversationTranscript,
+  conversation: ThreadTranscript,
   message: TranscriptViewMessage,
 ): ActorIdentity | undefined {
   if (transcriptRoleKind(message.role) !== "user") return undefined;
@@ -198,12 +187,8 @@ export function transcriptMessageActor(
   return undefined;
 }
 
-/**
- * Return the person who wrote one transcript user message, named as its
- * transcript row names them. Agent and child agent messages have none.
- */
 export function transcriptMessagePerson(
-  conversation: ConversationTranscript,
+  conversation: ThreadTranscript,
   message: TranscriptViewMessage,
 ): Person | undefined {
   const person = personFromActor(transcriptMessageActor(conversation, message));
@@ -212,20 +197,14 @@ export function transcriptMessagePerson(
     : undefined;
 }
 
-/** Return the best available actor label for one transcript message. */
 export function transcriptMessageActorLabel(
-  conversation: ConversationTranscript,
+  conversation: ThreadTranscript,
   message: TranscriptViewMessage,
 ): string {
   const kind = transcriptRoleKind(message.role);
   if (kind === "assistant") return getDashboardAgentName();
   if (kind === "user") {
-    // The parent agent wrote this input, and the Turn it starts reports back
-    // to the parent. The conversation actor started the child but did not
-    // write it, so do not fall back to that actor here.
     if (message.fromParentAgent) return "Parent agent";
-    // Show the person's name, not their email. A web send carries both, and
-    // its durable Message carries only the name.
     const actor = transcriptMessageActor(conversation, message);
     return actor?.fullName?.trim() || (actorLabel(actor) ?? "User");
   }
@@ -240,14 +219,13 @@ function transcriptPartBytes(part: TranscriptViewPart): number {
     : 0;
 }
 
-/** Summarize conversational messages by author and serialized size. */
 export function summarizeMessages(
-  conversation: ConversationTranscript,
+  conversation: ThreadTranscript,
 ): MessageSummary {
   const items: MessageSummaryItem[] = [];
 
   for (const message of transcriptSource(conversation)) {
-    if (!isConversationMessage(message)) continue;
+    if (!isThreadMessage(message)) continue;
     items.push({
       author: transcriptMessageActorLabel(conversation, message),
       bytes: message.parts.reduce(
@@ -260,15 +238,13 @@ export function summarizeMessages(
   return { items, total: items.length };
 }
 
-/** Count actor-initiated exchanges rather than individual transcript messages. */
 export function summarizeTurns(
-  conversation: ConversationTranscript,
+  conversation: ThreadTranscript,
 ): MessageSummary | undefined {
   const messages = transcriptSource(conversation);
   const userMessages = messages.filter(
     (message) =>
-      transcriptRoleKind(message.role) === "user" &&
-      isConversationMessage(message),
+      transcriptRoleKind(message.role) === "user" && isThreadMessage(message),
   );
   if (userMessages.length > 0) {
     return {
@@ -286,15 +262,10 @@ export function summarizeTurns(
   return undefined;
 }
 
-/** Format raw counts with the dashboard's compact number rules. */
 export function formatCompactNumber(value: number | undefined): string {
   return formatNumber(value);
 }
 
-/**
- * Format a chart-bucket average for the dashed average guide.
- * Keeps one decimal below 10 so fractional daily means do not collapse to "0".
- */
 export function formatActivityChartAverage(value: number | undefined): string {
   if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) {
     return "0";
@@ -323,9 +294,8 @@ export type CostUsageSummary = {
   total: number;
 };
 
-/** Summarize token usage without double-counting provider total fields. */
 export function summarizeUsage(
-  usage: ConversationUsage | undefined,
+  usage: ThreadUsage | undefined,
 ): TokenUsageSummary | undefined {
   if (!usage) return undefined;
   const summary: TokenUsageSummary = { totalTokens: 0 };
@@ -351,9 +321,8 @@ export function summarizeUsage(
   return summary.totalTokens > 0 ? summary : undefined;
 }
 
-/** Sum model token components for a conversation detail. */
 export function summarizeModelUsage(
-  modelUsage: ConversationModelUsage[] | undefined,
+  modelUsage: ThreadModelUsage[] | undefined,
 ): TokenUsageSummary | undefined {
   if (!modelUsage?.length) return undefined;
   const summary: TokenUsageSummary = { totalTokens: 0 };
@@ -375,15 +344,13 @@ export function summarizeModelUsage(
   return summary.totalTokens > 0 ? summary : undefined;
 }
 
-/** Format total token usage for compact metadata. */
 export function formatTokenSummary(
   summary: TokenUsageSummary | undefined,
 ): string {
   return summary ? `${formatNumber(summary.totalTokens)} tokens` : "";
 }
 
-/** Format the persisted cumulative token count for a conversation. */
-export function formatUsageTotal(usage: ConversationUsage | undefined): string {
+export function formatUsageTotal(usage: ThreadUsage | undefined): string {
   return formatTokenSummary(summarizeUsage(usage));
 }
 
@@ -397,9 +364,8 @@ function addCost(left: number, right: number): number {
   return Math.round((left + right) * 1e12) / 1e12;
 }
 
-/** Summarize persisted cumulative Pi model cost for a conversation. */
 export function summarizeCost(
-  usage: ConversationUsage | undefined,
+  usage: ThreadUsage | undefined,
 ): CostUsageSummary | undefined {
   if (!usage?.cost) return undefined;
   const summary: CostUsageSummary = { total: 0 };
@@ -423,9 +389,8 @@ export function summarizeCost(
   return total !== undefined || componentTotal > 0 ? summary : undefined;
 }
 
-/** Sum the model costs shown in a Conversation's breakdown. */
 export function summarizeModelCost(
-  modelUsage: ConversationModelUsage[] | undefined,
+  modelUsage: ThreadModelUsage[] | undefined,
 ): CostUsageSummary | undefined {
   let total: number | undefined;
   for (const item of modelUsage ?? []) {
@@ -435,7 +400,6 @@ export function summarizeModelCost(
   return total === undefined ? undefined : { total };
 }
 
-/** Format estimated model cost in USD for consistent dashboard display. */
 export function formatCostSummary(
   summary: CostUsageSummary | undefined,
 ): string {
@@ -450,7 +414,6 @@ export function formatCostSummary(
   }).format(summary.total);
 }
 
-/** Format tooltip cost detail without hiding sub-cent contributions. */
 export function formatCostBreakdown(
   summary: CostUsageSummary | undefined,
 ): string {
@@ -463,15 +426,13 @@ export function formatCostBreakdown(
   }).format(summary.total);
 }
 
-/** Format persisted cumulative estimated model cost for a conversation. */
-export function formatCostTotal(usage: ConversationUsage | undefined): string {
+export function formatCostTotal(usage: ThreadUsage | undefined): string {
   return formatCostSummary(summarizeCost(usage));
 }
 
-/** Combine agent model cost with additive auxiliary operation cost. */
-export function totalConversationCost(
+export function totalThreadCost(
   summary: CostUsageSummary | undefined,
-  auxiliaryCosts: ConversationAuxiliaryCosts | undefined,
+  auxiliaryCosts: ThreadAuxiliaryCosts | undefined,
 ): CostUsageSummary | undefined {
   if (!summary && !auxiliaryCosts) return undefined;
   return {
@@ -480,19 +441,17 @@ export function totalConversationCost(
   };
 }
 
-/** Format the inclusive cost of agent and auxiliary conversation work. */
-export function formatConversationCostTotal(
-  usage: ConversationUsage | undefined,
-  auxiliaryCosts: ConversationAuxiliaryCosts | undefined,
+export function formatThreadCostTotal(
+  usage: ThreadUsage | undefined,
+  auxiliaryCosts: ThreadAuxiliaryCosts | undefined,
 ): string {
   return formatCostSummary(
-    totalConversationCost(summarizeCost(usage), auxiliaryCosts),
+    totalThreadCost(summarizeCost(usage), auxiliaryCosts),
   );
 }
 
-/** Format the execution time accumulated across a conversation's runs. */
-export function formatConversationDuration(
-  conversation: Pick<Conversation, "cumulativeDurationMs">,
+export function formatThreadDuration(
+  conversation: Pick<Thread, "cumulativeDurationMs">,
 ): string {
   return formatRuntime(conversation.cumulativeDurationMs) || "none";
 }
@@ -501,13 +460,9 @@ function compareTimeDesc(a: string | undefined, b: string | undefined): number {
   return (parseTime(b) ?? 0) - (parseTime(a) ?? 0);
 }
 
-/**
- * Return the title of a loaded Conversation. A Thread has its own title. A
- * Task uses its agent label from the agent tree, because it has no title.
- */
-export function conversationDetailTitle(
+export function threadDetailTitle(
   detail:
-    | Pick<ConversationTranscript, "agentTree" | "displayTitle" | "kind">
+    | Pick<ThreadTranscript, "agentTree" | "displayTitle" | "kind">
     | undefined,
 ): string | undefined {
   const title = detail?.displayTitle?.trim() || undefined;
@@ -515,14 +470,10 @@ export function conversationDetailTitle(
   return detail?.kind === "thread" ? (title ?? label) : (label ?? title);
 }
 
-/** Return the display title prepared by the reporting API. */
-export function conversationDisplayTitle(
-  conversation: Conversation | undefined,
-): string {
-  return conversation?.displayTitle ?? "Conversation";
+export function threadDisplayTitle(conversation: Thread | undefined): string {
+  return conversation?.displayTitle ?? "Thread";
 }
 
-/** Prefer stable actor identifiers while keeping Slack ids as a last resort. */
 export function actorLabel(
   actor: ActorIdentity | undefined,
 ): string | undefined {
@@ -532,28 +483,25 @@ export function actorLabel(
   return email ?? fullName ?? slackUserName ?? actor?.slackUserId;
 }
 
-/** Derive the label of the root Actor, the person who started the conversation. */
-export function conversationActorLabel(
-  conversation: Conversation | undefined,
+export function threadActorLabel(
+  conversation: Thread | undefined,
 ): string | undefined {
   return actorLabel(conversation?.actorIdentity);
 }
 
-/** Format the root Actor and permalink id line shared by conversation rows and headers. */
-export function conversationIdentityMeta(
-  conversation: Conversation | undefined,
-  conversationId: string | undefined,
+export function threadIdentityMeta(
+  conversation: Thread | undefined,
+  threadId: string | undefined,
 ): string {
-  const id = conversationId ?? conversation?.id;
-  const actor = conversationActorLabel(conversation);
+  const id = threadId ?? conversation?.id;
+  const actor = threadActorLabel(conversation);
   if (!id) return actor ?? "";
   return actor ? `${actor} · ${id}` : id;
 }
 
-/** Convert Slack channel ids and names into user-facing location labels. */
 export function slackLocationLabel(
   input: Pick<
-    ConversationSummaryReport,
+    ThreadSummaryReport,
     "channel" | "channelName" | "channelNameRedacted"
   >,
   options: { includeId?: boolean } = {},
@@ -583,46 +531,39 @@ export function slackLocationLabel(
   return name ? `${name}${idSuffix}` : channelId;
 }
 
-/** Explain why a transcript body is absent without exposing private content. */
 export function unavailableTranscriptLabel(
-  conversation: ConversationTranscript,
+  conversation: ThreadTranscript,
 ): string {
   if (conversation.eventHistory.status === "redacted") {
-    return "Transcript hidden because this conversation is not public.";
+    return "Transcript hidden because this thread is not public.";
   }
   if (conversation.eventHistory.status === "expired") {
-    return "Transcript expired for this conversation.";
+    return "Transcript expired for this thread.";
   }
-  if (conversationTurnIsActive(conversation)) {
-    return "Transcript pending while this conversation is active.";
+  if (threadTurnIsActive(conversation)) {
+    return "Transcript pending while this thread is active.";
   }
-  return "Transcript unavailable for this conversation.";
+  return "Transcript unavailable for this thread.";
 }
 
-/** Build the canonical actor profile route for a trusted email address. */
 export function peoplePath(email: string): string {
   return `/people/${encodeURIComponent(email)}`;
 }
 
-/** Build the dashboard route for one memory's details. */
 export function memoryPath(memoryId: string): string {
   return `/memories/${encodeURIComponent(memoryId)}`;
 }
 
-/** Build the canonical detail route for a persisted public location. */
 export function locationPath(locationId: string): string {
   return `/system/locations/${encodeURIComponent(locationId)}`;
 }
 
-/** Build the Workspace list route that opens one Workspace's details. */
 export function workspacePath(workspaceId: string): string {
   return `/system/workspaces/${encodeURIComponent(workspaceId)}`;
 }
 
-/** Automation page tabs. Overview is the bare Automation path. */
 export type AutomationTab = "overview" | "runs" | "versions" | "edit";
 
-/** Build the route for one Automation page tab, or its edit mode. */
 export function automationPath(
   automationId: string,
   tab: AutomationTab = "overview",
@@ -657,33 +598,22 @@ function prettyJsonl(text: string): string | undefined {
   return formatted.join("\n");
 }
 
-/** Pretty-print JSON or JSONL text, or return undefined for other text. */
 export function prettyJsonData(text: string): string | undefined {
   return prettyJson(text) ?? prettyJsonl(text);
 }
 
-/**
- * Detect the language for LLM text output prose: json if the text is valid
- * JSON or JSONL, markdown otherwise. Never auto-detects XML, HTML, TypeScript,
- * or shell — those heuristics are unreliable for rendered assistant output.
- */
 export function detectOutputLanguage(text: string): BundledLanguage {
   const trimmed = text.trim();
   if (!trimmed) return "markdown";
   try {
     JSON.parse(trimmed);
     return "json";
-  } catch {
-    // continue
-  }
+  } catch {}
   if (prettyJsonl(trimmed)) return "json";
   return "markdown";
 }
 
-/** Convert SQL conversation summaries into dashboard rows. */
-export function buildConversations(
-  summaries: ConversationFeedItem[],
-): Conversation[] {
+export function buildThreads(summaries: ThreadFeedItem[]): Thread[] {
   return summaries
     .map((summary) => ({
       activityPreview: summary.activityPreview,
@@ -706,7 +636,7 @@ export function buildConversations(
       cumulativeDurationMs: summary.cumulativeDurationMs,
       cumulativeUsage: summary.cumulativeUsage,
       displayTitle: summary.displayTitle,
-      id: summary.conversationId,
+      id: summary.threadId,
       isParticipant: summary.isParticipant,
       lastMessageAt: summary.lastMessageAt,
       lastProgressAt: summary.lastProgressAt,
@@ -725,8 +655,8 @@ export function buildConversations(
       traceId: summary.traceId,
       isPriority: summary.isPriority,
       kind: summary.kind,
-      parentConversationId: summary.parentConversationId,
-      threads: summary.threads && buildConversations(summary.threads),
+      parentThreadId: summary.parentThreadId,
+      threads: summary.threads && buildThreads(summary.threads),
       omittedThreadCount: summary.omittedThreadCount,
       visibility: summary.visibility,
       space: summary.space,
@@ -734,18 +664,16 @@ export function buildConversations(
     .sort((a, b) => compareTimeDesc(a.lastSeenAt, b.lastSeenAt));
 }
 
-/** Build a conversation row from a detail report so permalinks do not depend on the feed. */
-export function conversationFromDetail(
-  detail: ConversationTranscript | undefined,
-): Conversation | undefined {
+export function threadFromDetail(
+  detail: ThreadTranscript | undefined,
+): Thread | undefined {
   if (!detail) return undefined;
-  const conversation = buildConversations([detail])[0];
+  const conversation = buildThreads([detail])[0];
   return conversation
     ? { ...conversation, displayTitle: detail.displayTitle }
     : undefined;
 }
 
-/** Serialize transcript part payloads for raw view and syntax highlighting. */
 export function stringifyPartValue(value: unknown): string {
   if (value == null || value === "") return "";
   if (typeof value === "string") return prettyJsonData(value) ?? value;

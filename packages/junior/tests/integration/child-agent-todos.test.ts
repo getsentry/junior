@@ -1,9 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { changeTodos, listTodos } from "@/chat/todos/store";
-import {
-  slackSpawnInput,
-  slackParentConversationId,
-} from "../fixtures/child-agents";
+import { slackSpawnInput, slackParentThreadId } from "../fixtures/child-agents";
 import { startChildAgent } from "../fixtures/child-agent-start";
 import {
   createHarness,
@@ -29,7 +26,7 @@ describe("To-dos of child agents", () => {
       actor: slackSpawnInput.actor,
       conversationStore: harness.conversationStore,
       idempotencyKey,
-      parentConversationId: slackParentConversationId,
+      parentConversationId: slackParentThreadId,
       queue: harness.queue,
       state: harness.state,
       ...input,
@@ -43,7 +40,6 @@ describe("To-dos of child agents", () => {
       const childId = await spawnChild(harness, "parent-turn:call-1", {
         kind: "thread",
       });
-      // The Thread takes its task quietly, so its parent gets nothing.
       harness.onRun((run) => finishRun(testApp(), run));
       await harness.drain(childId);
       vi.setSystemTime(Date.now() + 1_000);
@@ -59,12 +55,10 @@ describe("To-dos of child agents", () => {
           remove: [],
           update: [],
         },
-        conversationId: slackParentConversationId,
+        conversationId: slackParentThreadId,
         nowMs: Date.now(),
       });
 
-      // A person's Turn in the Thread also reports to the parent, which
-      // leaves the To-do open.
       vi.setSystemTime(Date.now() + 1_000);
       await sendPersonMessage(testApp(), harness, childId, "person-1");
       harness.onRun(
@@ -79,7 +73,7 @@ describe("To-dos of child agents", () => {
       await harness.drain(childId);
 
       await expect(
-        listTodos(testApp(), testApp().sql, slackParentConversationId),
+        listTodos(testApp(), testApp().sql, slackParentThreadId),
       ).resolves.toEqual([
         expect.objectContaining({ title: "Check the deploy", status: "open" }),
       ]);

@@ -9,15 +9,10 @@ import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import * as z from "zod";
 
-/** Maximum single file size accepted by model-facing upload tools. */
 export const MAX_SANDBOX_FILE_UPLOAD_BYTES = 10 * 1024 * 1024;
-/** Sandbox directory for generated files that later tools can consume. */
 export const SANDBOX_GENERATED_DIR = `${SANDBOX_SCRATCH_ROOT}/gen`;
-// A path segment holds at most 255 bytes. A code point takes at most 4 UTF-8
-// bytes, so 60 code points always fit.
 const MAX_GENERATED_FILENAME_CODE_POINTS = 60;
 
-/** Canonical model-facing reference to a file that already exists in the sandbox. */
 export const sandboxFileReferenceSchema = z.object({
   path: z
     .string()
@@ -50,7 +45,6 @@ export const sandboxFileReferenceSchema = z.object({
     ),
 });
 
-/** Model input accepted anywhere an existing sandbox file can be referenced. */
 export type SandboxFileReferenceInput = z.input<
   typeof sandboxFileReferenceSchema
 >;
@@ -59,12 +53,10 @@ type WithoutNull<T> = {
   [Key in keyof T]: Exclude<T[Key], null>;
 };
 
-/** Normalized projection consumed when materializing a sandbox file. */
 export type SandboxFileMaterializationInput = WithoutNull<
   Omit<z.output<typeof sandboxFileReferenceSchema>, "bytes">
 >;
 
-/** Generated file reference whose path and metadata can be passed directly to sendFiles. */
 export const generatedFileRefSchema = sandboxFileReferenceSchema
   .extend({
     filename: z.string().min(1),
@@ -73,7 +65,6 @@ export const generatedFileRefSchema = sandboxFileReferenceSchema
   })
   .strict();
 
-/** Fully materialized generated file returned to model-facing tools. */
 export type GeneratedFileRef = z.output<typeof generatedFileRefSchema>;
 
 const MIME_BY_EXTENSION: Record<string, string> = {
@@ -91,7 +82,6 @@ const MIME_BY_EXTENSION: Record<string, string> = {
   ".log": "text/plain",
 };
 
-/** Materialized sandbox file data ready for outbound upload boundaries. */
 export interface SandboxFileUpload {
   bytes: number;
   data: Buffer;
@@ -100,7 +90,6 @@ export interface SandboxFileUpload {
   path: string;
 }
 
-/** Signal that a model-provided file path did not resolve in the active sandbox. */
 export class SandboxFileNotFoundError extends ToolInputError {
   readonly path: string;
 
@@ -110,7 +99,6 @@ export class SandboxFileNotFoundError extends ToolInputError {
   }
 }
 
-/** Resolve model-provided sandbox paths against the sandbox workspace root. */
 export function normalizeSandboxPath(inputPath: string): string {
   const trimmed = inputPath.trim();
   if (!trimmed) {
@@ -158,11 +146,6 @@ function capFilename(filename: string): string {
   return [...codePoints.slice(0, stemLength), ...(keepExt ? ext : [])].join("");
 }
 
-/**
- * Return the sandbox path for one generated file. The content hash keeps
- * different files with the same name apart. The last segment keeps the
- * original name, so a send with only the path still shows that name.
- */
 export function sandboxGeneratedFilePath(
   content: Uint8Array,
   filename: string,
@@ -175,7 +158,6 @@ export function sandboxGeneratedFilePath(
   );
 }
 
-/** Infer upload MIME type from an explicit value or filename extension. */
 export function inferMimeType(
   filename: string,
   explicitMimeType?: string,
@@ -208,7 +190,6 @@ async function detectMimeType(
   }
 }
 
-/** Read and validate one sandbox file for Slack/file reply upload. */
 export async function readSandboxFileUpload(
   workspace: SandboxWorkspace,
   input: SandboxFileMaterializationInput,

@@ -1,13 +1,8 @@
-/**
- * Destination-visible Slack reply delivery.
- *
- * Owns chunking, conversation footer attachment, and outbound posting.
- */
 import type { AppContext } from "@/app/context-types";
-import type { MessageCard } from "@/conversations/cards";
+import type { MessageCard } from "@/threads/cards";
 import { renderSlackCard, type SlackCard } from "./cards";
 import type { ReplyAttribution, Source } from "@sentry/junior-plugin-api";
-import type { Location } from "@/conversations/location";
+import type { Location } from "@/threads/location";
 import {
   buildSlackReplyBlocks,
   buildSlackReplyFooter,
@@ -21,21 +16,11 @@ import { splitSlackReplyText, splitSlackText } from "@/chat/slack/output";
 import { SLACK_MAX_TEXT_OBJECT_CHARS } from "./limits";
 import { fitsSlackMetadataLimit } from "./work-object";
 
-/** Slack channel and optional thread where a Turn posts. */
 export interface SlackReplyTarget {
   channelId: string;
   threadTs?: string | undefined;
 }
 
-/**
- * Resolve where a Turn posts in Slack.
- *
- * The channel is always the Destination channel. The thread comes from the
- * Turn Source, then the Conversation Location, then the Destination, and each
- * one counts only when it names that channel. Do not derive the target from
- * the Conversation id: an Automation or Watch Conversation can own a Slack
- * thread, and its id is not a Slack thread id.
- */
 export function resolveSlackReplyTarget(args: {
   destination: SlackReplyTarget;
   location?: Location | undefined;
@@ -55,7 +40,6 @@ export function resolveSlackReplyTarget(args: {
   return { channelId, ...(threadTs ? { threadTs } : undefined) };
 }
 
-/** Resolve known people for plugin formatting. Fails open, like the hooks. */
 async function resolveReplyMentions(
   app: Pick<AppContext, "sql">,
   text: string,
@@ -72,14 +56,6 @@ async function resolveReplyMentions(
   }
 }
 
-/**
- * Send one destination-visible Slack reply.
- *
- * Chunks oversized text, builds compact attribution and conversation footer
- * context, and posts through the shared Slack outbound boundary. Pass
- * `formatting` for agent replies so plugin formatting can use Location
- * defaults, such as a default repository, and mention known people.
- */
 export async function sendSlackReply(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   args: {
@@ -87,7 +63,6 @@ export async function sendSlackReply(
     channelId: string;
     formatting?: {
       configuration?: Record<string, unknown> | undefined;
-      /** Slack workspace whose people `@handle` words can mention. */
       teamId: string;
     };
     conversationId: string;
@@ -109,13 +84,6 @@ export async function sendSlackReply(
       text,
       cards: [],
     }));
-  // Keep previews in small groups so one reply does not become a wall of
-  // cards. Slack ignores all metadata of a post that is too large, so a card
-  // that does not fit its group starts the next post, and a card that is too
-  // large alone posts as text. Text longer than one section block posts as
-  // more sections, and each one takes a place in a group. So a post has at
-  // most one markdown block, five card blocks, and the footer, which is far
-  // below Slack's limit on blocks.
   const slackCards = (args.cards ?? []).flatMap((card): SlackCard[] => {
     const rendered = renderSlackCard(app, card, args.conversationId);
     if (rendered.entity && fitsSlackMetadataLimit([rendered.entity])) {
@@ -147,8 +115,6 @@ export async function sendSlackReply(
     replyAttribution: args.replyAttribution,
   });
   const messageTs: string[] = [];
-  // Keep the thread root. Slack wants the parent message ts, not each reply's ts.
-  // With no inbound thread, the first posted chunk becomes that root.
   let threadTs = args.threadTs;
 
   for (const [index, post] of posts.entries()) {
@@ -163,7 +129,6 @@ export async function sendSlackReply(
         });
       }
     }
-    // Card-only posts keep a visible footer rather than repeat notification text.
     if (isFinalChunk || !text.trim()) {
       blocks.push(...(buildSlackReplyBlocks("", footer) ?? []));
     }

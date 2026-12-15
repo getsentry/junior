@@ -12,7 +12,6 @@ import {
 import { countInboxItemsNeedingUserBySubject } from "@/inbox/waiting";
 import { countViewerSnoozes } from "@/inbox/snoozes/viewer";
 
-/** Count the Inbox items behind the Inbox badge and entries. */
 export const countInboxItemsOperation = defineOperation({
   name: "countInboxItems",
   description:
@@ -22,14 +21,10 @@ export const countInboxItemsOperation = defineOperation({
   annotations: readAnnotations,
   run: async (viewer, { include }, { app }) => {
     const db = app.sql.db();
-    // One query counts the badge, both bundles, and the Automation alerts.
-    // The snoozed count runs only when the request asks for it.
     const [subjects, snoozed] = await Promise.all([
       countInboxItemsNeedingUserBySubject(db, viewer.id),
       include.includes("snoozed") ? countViewerSnoozes(app, viewer) : 0,
     ]);
-    // Pull requests count a code change's own asks. A question that cites
-    // one is a decision: its subject has no link.
     const links = await readSubjectLinks(
       app,
       db,
@@ -37,7 +32,6 @@ export const countInboxItemsOperation = defineOperation({
         subject: { id: subject.subjectId, kind: subject.subjectKind },
       })),
     );
-    // The Automations badge counts the alerts that its To do lists.
     let automations = 0;
     const linkTypes = readObjectLinkTypes(app, app.plugins);
     let codeChanges = 0;

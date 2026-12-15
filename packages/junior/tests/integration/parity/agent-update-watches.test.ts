@@ -1,9 +1,7 @@
-// Watches on a child agent's updates: another Conversation that watches the
-// child hears when the child's Turns end or wait on a person, on each engine.
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { describe, expect, it } from "vitest";
 import { AGENT_UPDATE_EVENT_TYPE } from "@/chat/child-agents/result-event-type";
-import { AGENT_RESOURCE_TYPE } from "@/conversations/watch-events";
+import { AGENT_RESOURCE_TYPE } from "@/threads/watch-events";
 import { CORE_EVENT_NAMESPACE } from "@/chat/events/catalog";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import {
@@ -35,7 +33,6 @@ const DEPLOY = "deploy-7";
 const DEPLOY_SUMMARY = "Deploy deploy-7 finished.";
 const EVENT_ROUTE = "/parity/watched-deploys";
 
-// A provider plugin whose route publishes a deploy Event, as a webhook does.
 const deployPlugin = defineJuniorPlugin({
   manifest: {
     name: "parity-watched-deploys",
@@ -66,7 +63,6 @@ const deployPlugin = defineJuniorPlugin({
   },
 });
 
-// Each agent result that a Watch delivered, in request order.
 function watchResults(prompts: readonly AgentPrompt[]): string[] {
   return [
     ...new Set(
@@ -82,12 +78,6 @@ function watchResults(prompts: readonly AgentPrompt[]): string[] {
   ];
 }
 
-/**
- * A channel root that watches the child agent of another root, the starter.
- * The starter is a channel thread, or a direct message, which the channel
- * cannot read. The child answers its first task before the Watch
- * exists, and `messageChild` gives it a second Turn.
- */
 async function watchedChild(
   engine: Engine,
   {
@@ -98,9 +88,7 @@ async function watchedChild(
   }: {
     starter?: "channel" | "dm";
     kind?: "task" | "thread";
-    /** How the child answers its deploy Event. */
     deployStep?: AgentStep | string;
-    /** How the child answers a person's PERSON-IN-THREAD: a step, or steps. */
     personStep?: AgentStep | Array<AgentStep | string>;
   } = {},
 ) {
@@ -108,7 +96,6 @@ async function watchedChild(
     engine,
     plugins: [deployPlugin],
   });
-  // Later requests hold earlier texts, so the newest text routes first.
   if (personStep) {
     fixture.model.replyIn(
       "PERSON-IN-THREAD",
@@ -116,7 +103,6 @@ async function watchedChild(
       ...SPARE_STEPS,
     );
   }
-  // The update's text reaches the starter and each watcher.
   fixture.model.replyIn("SECOND-DONE", "Noted.", ...SPARE_STEPS);
   fixture.model.replyIn("AGAIN-WATCHED", "SECOND-DONE", ...SPARE_STEPS);
   fixture.model.replyIn(DEPLOY_SUMMARY, deployStep, ...SPARE_STEPS);
@@ -147,11 +133,10 @@ async function watchedChild(
   } else {
     await fixture.mention({ text: PERSON_TEXT, ts: THREAD_TS });
   }
-  // The starter reads the child's first result.
   await settle();
   const childId: string = JSON.parse(
     resultsIn(fixture.model.agentPrompts(), PERSON_TEXT)[0]!,
-  ).conversation_id;
+  ).thread_id;
   await fixture.watch({
     conversationId: fixture.conversationId(WATCHER_TS),
     events: [AGENT_UPDATE_EVENT_TYPE],
@@ -186,10 +171,6 @@ async function watchedChild(
   return { fixture, childId, messageChild, settle };
 }
 
-/**
- * The child watches a deploy, and the deploy finishes. Returns every model
- * request once the child's update had time to arrive.
- */
 async function deployFinishes(
   fixture: Awaited<ReturnType<typeof watchedChild>>["fixture"],
   childId: string,
@@ -206,7 +187,6 @@ async function deployFinishes(
     resourceType: "deploy",
   });
   await fixture.pluginRoute(EVENT_ROUTE, {});
-  // One Event window for the deploy Event, one for the child's update.
   await settle();
   return await settle();
 }
@@ -223,7 +203,7 @@ describe.each(ENGINES)(
         expect(results).toHaveLength(1);
         expect(results[0]).toMatch(
           new RegExp(
-            `^<agent-result conversation_id="${childId}"[^>]* source="watch" status="done"`,
+            `^<agent-result thread_id="${childId}"[^>]* source="watch" status="done"`,
           ),
         );
         expect(results[0]).toContain("SECOND-DONE");
@@ -233,7 +213,6 @@ describe.each(ENGINES)(
         const { messageChild } = await watchedChild(engine, { starter: "dm" });
 
         const prompts = await messageChild();
-        // The child's second Turn ended and reported to its starter.
         expect(
           prompts.some((prompt) =>
             messageTexts(prompt).join().includes("SECOND-DONE"),
@@ -247,8 +226,6 @@ describe.each(ENGINES)(
       it("adds no quiet note when another Watch of the watcher starts a Turn for the update", async () => {
         const { fixture, childId, messageChild, settle } =
           await watchedChild(engine);
-        // createWatch refuses a Watch whose every event is quiet, and an
-        // agent sends only agent.update, so this Watch names one more event.
         await fixture.watch({
           conversationId: fixture.conversationId(WATCHER_TS),
           events: [AGENT_UPDATE_EVENT_TYPE, "agent.retired"],
@@ -290,7 +267,7 @@ describe.each(ENGINES)(
         expect(results).toHaveLength(1);
         expect(results[0]).toMatch(
           new RegExp(
-            `^<agent-result conversation_id="${childId}"[^>]* source="watch" status="stopped"`,
+            `^<agent-result thread_id="${childId}"[^>]* source="watch" status="stopped"`,
           ),
         );
       });
@@ -308,7 +285,6 @@ describe.each(ENGINES)(
         ).toBe(true);
         expect(watchResults(afterEvent)).toEqual([]);
 
-        // A Turn that a message started still reaches the Watch.
         const results = watchResults(await messageChild());
         expect(results).toHaveLength(1);
         expect(results[0]).toContain("SECOND-DONE");
@@ -381,7 +357,6 @@ describe.each(ENGINES)(
               ) ?? [],
           ),
         );
-        // The parent hears that the person's Turn ended, but not the wait.
         expect(parent).toContainEqual(
           expect.stringMatching(/Asked\.\n<\/agent-result>$/),
         );
@@ -419,7 +394,6 @@ describe.each(ENGINES)(
           ),
         );
         expect(parent).not.toEqual([]);
-        // The Turn sent no reply, whoever heard of it.
         const outcomes = (await fixture.events(childId))
           .filter((event) => event.type === "turn_completed")
           .map((event) => event.payload["outcome"]);

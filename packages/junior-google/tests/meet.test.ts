@@ -15,8 +15,6 @@ const NOTES_TITLE = "Weekly triage - 2026/10/12 10:01 PDT - Notes by Gemini";
 
 const EVENT_PATH = "/calendar/v3/calendars/primary/events/event1";
 
-// Answer each Google API request by its URL path. The tool reads attached
-// Docs at once, so the request order is not fixed.
 function meetTools(routes: Record<string, Response>) {
   const fetch = vi.fn(async ({ request }: { request: Request }) => {
     const path = new URL(request.url).pathname;
@@ -46,11 +44,9 @@ function meetTools(routes: Record<string, Response>) {
   return { fetch, run, sandbox };
 }
 
-// Bob organizes the meeting and invited Junior and Alice.
 const event = {
   attachments: [
     { fileId: NOTES_ID, mimeType: DOC, title: NOTES_TITLE },
-    // Anyone who can edit the event can attach a Doc with a record title.
     {
       fileId: FORGED_ID,
       mimeType: DOC,
@@ -93,14 +89,12 @@ describe("Google Meet transcripts", () => {
     await expect(
       notInvited.run("readMeetingTranscript", { event_id: "event1" }),
     ).rejects.toThrow("You are not invited");
-    // A cancelled event can be a stub without times or attendees.
     const cancelled = meetTools({
       [EVENT_PATH]: Response.json({ id: "event1", status: "cancelled" }),
     });
     await expect(
       cancelled.run("readMeetingTranscript", { event_id: "event1" }),
     ).rejects.toThrow("was cancelled");
-    // None of them reached Drive.
     for (const { fetch } of [outsider, notInvited, cancelled]) {
       expect(fetch).toHaveBeenCalledTimes(1);
     }
@@ -119,7 +113,6 @@ describe("Google Meet transcripts", () => {
         "# Notes\n\n**Bob:** Junior, add this to the ticket.",
         { headers: { "content-type": "text/markdown" } },
       ),
-      // The forged record belongs to someone else, so Junior does not read it.
       [`/drive/v3/files/${FORGED_ID}`]: Response.json({
         createdTime: "2026-10-12T17:31:00Z",
         id: FORGED_ID,
@@ -127,8 +120,6 @@ describe("Google Meet transcripts", () => {
         name: "Board - 2026/10/12 10:01 PDT - Transcript",
         owners: [{ emailAddress: "carol@example.com" }],
       }),
-      // The organizer made the agenda before the meeting, so it is not a
-      // record of this meeting.
       [`/drive/v3/files/${AGENDA_ID}`]: Response.json({
         createdTime: "2026-10-05T09:00:00Z",
         id: AGENDA_ID,
@@ -181,9 +172,6 @@ describe("Google Meet transcripts", () => {
       status: "no_record",
     });
 
-    // An all-day event has only a date. A record that Junior cannot open does
-    // not hide the other records. A record title in another language is
-    // still read. A long record is saved in full to the sandbox.
     const allDay = meetTools({
       [EVENT_PATH]: Response.json({
         ...event,

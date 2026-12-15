@@ -1,4 +1,4 @@
-import { defineConversationEvent } from "@sentry/junior-plugin-api";
+import { defineThreadEvent } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import { RETIRE_REASONS, type RetireReason } from "./lifecycle";
 import { MEMORY_KINDS, MEMORY_SCOPES } from "./types";
@@ -34,7 +34,6 @@ const legacyCapturedMemoriesSchema = z
 const capturedMemoriesSchema = z
   .object({
     memories: z.array(capturedMemorySchema).max(100),
-    // Only events stored before Junior recorded plugin model cost have it.
     costUsd: z.number().finite().nonnegative().optional(),
   })
   .strict();
@@ -44,14 +43,12 @@ const archivedMemorySchema = z
     ...capturedMemoryFields,
     reason: z.enum(RETIRE_REASONS),
     scope: z.enum(MEMORY_SCOPES),
-    /** Memory captured in the same Turn that states the current fact. */
     supersededById: z.string().min(1).optional(),
   })
   .strict();
 
 const capturedMemoriesV3Schema = z
   .object({
-    /** Memories that this Turn's evidence retired. */
     archived: z.array(archivedMemorySchema).max(100),
     memories: z.array(capturedMemorySchema).max(100),
   })
@@ -59,9 +56,7 @@ const capturedMemoriesV3Schema = z
 
 const recalledMemoriesSchema = z
   .object({
-    // Matches the automatic-recall candidate window; admission packs by char budget.
     memories: z.array(z.string().min(1)).max(20),
-    // Only events stored before Junior recorded plugin model cost have it.
     costUsd: z.number().finite().nonnegative().optional(),
   })
   .strict();
@@ -110,36 +105,28 @@ function renderCapturedMemories(event: {
   };
 }
 
-/** Previous stored memory-capture event shape retained for transcript rendering. */
-export const memoriesCapturedEventV1 = defineConversationEvent({
+export const memoriesCapturedEventV1 = defineThreadEvent({
   name: "memories_captured",
   version: 1,
   schema: legacyCapturedMemoriesSchema,
   renderEvent: renderCapturedMemories,
 });
 
-/** Previous stored memory-capture event shape retained for transcript rendering. */
-export const memoriesCapturedEventV2 = defineConversationEvent({
+export const memoriesCapturedEventV2 = defineThreadEvent({
   name: "memories_captured",
   version: 2,
   schema: capturedMemoriesSchema,
   renderEvent: renderCapturedMemories,
 });
 
-/**
- * Durable outcome emitted after every completed passive memory extraction:
- * the memories it captured and the ones that its evidence retired. The event
- * lives in the evidence Conversation and Turn, so it is the audit trail.
- */
-export const memoriesCapturedEvent = defineConversationEvent({
+export const memoriesCapturedEvent = defineThreadEvent({
   name: "memories_captured",
   version: 3,
   schema: capturedMemoriesV3Schema,
   renderEvent: renderCapturedMemories,
 });
 
-/** Durable outcome emitted after one completed automatic recall attempt. */
-export const memoriesRecalledEvent = defineConversationEvent({
+export const memoriesRecalledEvent = defineThreadEvent({
   name: "memories_recalled",
   version: 1,
   schema: recalledMemoriesSchema,
@@ -152,7 +139,6 @@ type CapturedMemory =
   | z.output<typeof legacyCapturedMemorySchema>
   | z.output<typeof capturedMemorySchema>;
 
-/** Parse one supported stored memory-capture event. */
 export function parseCapturedMemories(
   version: number,
   content: unknown,
@@ -169,7 +155,6 @@ export function parseCapturedMemories(
   return [];
 }
 
-/** Parse the memory ids from one supported stored recall event. */
 export function parseRecalledMemoryIds(
   version: number,
   content: unknown,
@@ -180,7 +165,6 @@ export function parseRecalledMemoryIds(
   return [];
 }
 
-/** Select the retained fields of a memory that automatic retirement archived. */
 export function archivedMemory(memory: MemoryRecord, reason: RetireReason) {
   return {
     ...capturedMemory(memory),
@@ -191,7 +175,6 @@ export function archivedMemory(memory: MemoryRecord, reason: RetireReason) {
   };
 }
 
-/** Select the stable, safe memory fields retained in conversation history. */
 export function capturedMemory(memory: MemoryRecord) {
   return {
     content: memory.content,

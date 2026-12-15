@@ -2,19 +2,13 @@ import { isDeepStrictEqual } from "node:util";
 import type { Actor } from "@sentry/junior-plugin-api";
 import { isUserActor } from "@/chat/actor";
 import { readParentMessage } from "@/chat/child-agents/parent-message-input";
-import { sameActorIdentity } from "@/conversations/provenance";
+import { sameActorIdentity } from "@/threads/provenance";
 import type { CredentialContext } from "@/chat/credentials/context";
 import type { TurnRecord } from "./checkpoint";
-import type { ConversationWorkState, InboundMessage } from "./store";
+import type { ThreadWorkState, InboundMessage } from "./store";
 
-/** Source and Actor that own Turn input. */
 interface TurnOwner {
   authorId?: string | undefined;
-  /**
-   * The Actor and credentials that a parent message gives its Turn. Every
-   * parent message from one parent has the same author, so these decide
-   * which of them share a Turn.
-   */
   credentials?: {
     actor: Actor;
     credentialContext?: CredentialContext | undefined;
@@ -50,12 +44,6 @@ function turnOwner(turn: TurnOwnerFacts): TurnOwner {
   };
 }
 
-/**
- * One Turn has one Actor and one Source: it runs with that Actor's
- * credentials, so input from anyone else must not join it. Every value that
- * both sides know must match, and they must share an Identity id or an author
- * id. Input with no known author matches nothing.
- */
 function hasSameOwner(a: TurnOwner, b: TurnOwner): boolean {
   if (a.source && b.source && a.source !== b.source) return false;
   if (
@@ -86,12 +74,10 @@ function hasSameCredentials(
   );
 }
 
-/** True when two Inbound messages may share one Turn. */
 export function canShareTurn(a: InboundMessage, b: InboundMessage): boolean {
   return hasSameOwner(inputOwner(a), inputOwner(b));
 }
 
-/** True when an Inbound message may join `turn`. */
 export function canJoinTurn(
   turn: TurnOwnerFacts,
   message: InboundMessage,
@@ -115,15 +101,9 @@ function selectContiguousTurnBatch(
   );
 }
 
-/**
- * True when an interrupt can start its own attempt.
- *
- * A steered web message must not start a second Turn while a yielded Turn
- * waits to resume. It stays pending for that Turn's drain or the next attempt.
- */
 export function isAttemptInterrupt(
   message: InboundMessage,
-  work: Pick<ConversationWorkState, "execution">,
+  work: Pick<ThreadWorkState, "execution">,
 ): boolean {
   return (
     message.delivery === "interrupt" &&
@@ -131,10 +111,7 @@ export function isAttemptInterrupt(
   );
 }
 
-/** Prioritize interrupts while keeping each attempt to one Actor and Source. */
-export function selectAttemptMessages(
-  work: ConversationWorkState,
-): InboundMessage[] {
+export function selectAttemptMessages(work: ThreadWorkState): InboundMessage[] {
   const messages = work.messages;
   const interrupts = messages.filter((message) =>
     isAttemptInterrupt(message, work),

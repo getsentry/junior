@@ -4,35 +4,32 @@ import { describe, expect, it } from "vitest";
 import { bindMessageAgent } from "@/chat/child-agents/message";
 import { buildPromptInput } from "@/chat/agent/prompt";
 import { type AgentRun } from "@/chat/agent/types";
-import {
-  createAndEnqueueConversation,
-  webActorFromUser,
-} from "@/conversations/web-input";
+import { createAndEnqueueThread, webActorFromUser } from "@/threads/web-input";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { AuthorizationFlowDisabledError } from "@/chat/services/auth-pause";
 import { persistThreadStateById } from "@/chat/runtime/thread-state";
-import { coerceThreadConversationState } from "@/chat/state/conversation";
+import { coerceThreadState } from "@/chat/state/thread";
 import { getTurnRecord } from "@/chat/task-execution/checkpoint";
 import { recordTurnAuthorization } from "@/chat/task-execution/authorized-turn";
-import { getAuthPausedConversationTurnId } from "@/chat/task-execution/mailbox-turn";
-import { recoverConversationWork } from "@/chat/task-execution/heartbeat";
+import { getAuthPausedThreadTurnId } from "@/chat/task-execution/mailbox-turn";
+import { recoverThreadWork } from "@/chat/task-execution/heartbeat";
 import {
-  CONVERSATION_WORK_LEASE_TTL_MS,
-  getConversationWorkState,
-  releaseConversationWork,
+  THREAD_WORK_LEASE_TTL_MS,
+  getThreadWorkState,
+  releaseThreadWork,
   requestAnotherSlice,
-  requestConversationWork,
-  startConversationWork,
+  requestThreadWork,
+  startThreadWork,
 } from "@/chat/task-execution/store";
 import { wakePausedTurn } from "@/chat/task-execution/turn-wake";
 import { createMessageAgentTool } from "@/chat/tools/runtime/message-agent";
-import { juniorConversations } from "@/db/schema";
+import { juniorThreads } from "@/db/schema";
 import {
   slackDestination,
   slackSpawnInput,
-  slackParentConversationId,
+  slackParentThreadId,
 } from "../fixtures/child-agents";
-import { webTestActor } from "../fixtures/conversation";
+import { webTestActor } from "../fixtures/thread";
 import {
   createHarness,
   finishRun,
@@ -47,11 +44,10 @@ import { useAppContext } from "../fixtures/app-context";
 
 const testApp = useAppContext();
 
-/** Give the Thread more work from its parent agent, like messageAgent. */
 async function sendParentMessage(harness: Harness, toolCallId: string) {
   const parentRun: AgentRun = {
     actor: slackSpawnInput.actor,
-    conversationId: slackParentConversationId,
+    conversationId: slackParentThreadId,
     destination: slackDestination,
     instruction: { text: "Coordinate the work." },
     source: createSlackSource({
@@ -75,7 +71,6 @@ async function sendParentMessage(harness: Harness, toolCallId: string) {
   );
 }
 
-/** Record the person's sign-in and send its one empty wake, as OAuth does. */
 async function signInAndWake(
   harness: Harness,
   threadId: string,
@@ -98,14 +93,13 @@ async function signInAndWake(
   });
 }
 
-/** Leave work paused for its next slice, as a worker does when its Turn yields. */
 async function yieldThreadWork(harness: Harness, threadId: string) {
-  await requestConversationWork(testApp(), {
+  await requestThreadWork(testApp(), {
     conversationId: threadId,
     destination: undefined,
     state: harness.state,
   });
-  const lease = await startConversationWork(testApp(), {
+  const lease = await startThreadWork(testApp(), {
     conversationId: threadId,
     state: harness.state,
   });
@@ -117,19 +111,18 @@ async function yieldThreadWork(harness: Harness, threadId: string) {
     state: harness.state,
   };
   await requestAnotherSlice(testApp(), args);
-  await releaseConversationWork(testApp(), args);
+  await releaseThreadWork(testApp(), args);
 }
 
-/** Leave the expired lease of a worker that died mid-Turn. */
 async function leaveExpiredLease(harness: Harness, threadId: string) {
-  const startedAtMs = Date.now() - CONVERSATION_WORK_LEASE_TTL_MS - 1_000;
-  await requestConversationWork(testApp(), {
+  const startedAtMs = Date.now() - THREAD_WORK_LEASE_TTL_MS - 1_000;
+  await requestThreadWork(testApp(), {
     conversationId: threadId,
     destination: undefined,
     nowMs: startedAtMs,
     state: harness.state,
   });
-  const lease = await startConversationWork(testApp(), {
+  const lease = await startThreadWork(testApp(), {
     conversationId: threadId,
     nowMs: startedAtMs,
     state: harness.state,
@@ -137,10 +130,9 @@ async function leaveExpiredLease(harness: Harness, threadId: string) {
   if (lease.status !== "acquired") throw new Error("Expected a work lease");
 }
 
-/** Expire the lease of a worker that died mid-Turn, as the heartbeat does. */
 async function expireLostWorker(harness: Harness, threadId: string) {
   await leaveExpiredLease(harness, threadId);
-  await recoverConversationWork(
+  await recoverThreadWork(
     { ...testApp(), state: harness.state },
     {
       nowMs: Date.now(),
@@ -149,7 +141,6 @@ async function expireLostWorker(harness: Harness, threadId: string) {
   );
 }
 
-/** End a run as blocked on a sign-in it cannot ask for. */
 async function endBlocked(): Promise<never> {
   throw new AuthorizationFlowDisabledError("plugin", "github");
 }
@@ -158,9 +149,9 @@ describe("Thread input", () => {
   it("runs a person's Turn in a Thread after its parent's task", async () => {
     const harness = await createHarness(testApp());
     try {
-      await persistThreadStateById(testApp(), slackParentConversationId, {
+      await persistThreadStateById(testApp(), slackParentThreadId, {
         conversation: {
-          ...coerceThreadConversationState({}),
+          ...coerceThreadState({}),
           messages: [
             {
               author: { userName: "dana" },
@@ -184,17 +175,11 @@ describe("Thread input", () => {
         actor: slackSpawnInput.actor,
         source: { kind: "parent_message" },
       });
-      // The person's Turn uses the Thread's own Destination and Location,
-      // copies of its root's. Tool wiring reads its agent tools from
-      // `turnBehavior`.
       expect(personRun).toMatchObject({
         actor: webTestActor,
         destination: slackDestination,
-        // Not a Slack run: only a root delivers to its Location.
         surface: "api",
       });
-      // A Thread is its own agent: its context is its own history, never the
-      // root's Messages.
       const prompt = buildPromptInput({
         instruction: personRun!.instruction,
       });
@@ -211,10 +196,8 @@ describe("Thread input", () => {
         destination: slackDestination,
         kind: "thread",
       });
-      // The parent task's Turn ended its work with `noReply`, so the parent
-      // has its result. The person's Turn sends the parent nothing.
-      const parentWork = await getConversationWorkState({
-        conversationId: slackParentConversationId,
+      const parentWork = await getThreadWorkState({
+        conversationId: slackParentThreadId,
         state: harness.state,
       });
       expect(
@@ -229,12 +212,7 @@ describe("Thread input", () => {
     const harness = await createHarness(testApp());
     try {
       const threadId = await startFinishedThread(testApp(), harness);
-      // A writer of an older deploy leaves the tree null. Missing visibility
-      // is private.
-      await testApp()
-        .sql.db()
-        .update(juniorConversations)
-        .set({ visibility: null });
+      await testApp().sql.db().update(juniorThreads).set({ visibility: null });
 
       await expect(
         sendPersonMessage(testApp(), harness, threadId, "person-1"),
@@ -246,15 +224,12 @@ describe("Thread input", () => {
         source: { kind: "web", visibility: "private" },
       });
 
-      // A Thread with no visibility under a public root runs public.
       await sendPersonMessage(testApp(), harness, threadId, "person-2");
       await testApp()
         .sql.db()
-        .update(juniorConversations)
+        .update(juniorThreads)
         .set({ visibility: "public" })
-        .where(
-          eq(juniorConversations.conversationId, slackParentConversationId),
-        );
+        .where(eq(juniorThreads.conversationId, slackParentThreadId));
       await harness.process(threadId);
 
       expect(harness.runs.at(-1)).toMatchObject({
@@ -270,7 +245,7 @@ describe("Thread input", () => {
     try {
       const viewer = await resolveViewerUser(testApp(), webTestActor.email);
       if (!viewer) throw new Error("Expected a web test viewer");
-      const root = await createAndEnqueueConversation(
+      const root = await createAndEnqueueThread(
         testApp(),
         {
           actor: webActorFromUser(viewer),
@@ -286,10 +261,10 @@ describe("Thread input", () => {
       );
       const rootDestination = {
         platform: "local",
-        conversationId: root.conversationId,
+        conversationId: root.threadId,
       } as const;
       const threadId = await startThread(testApp(), harness, "thread-spawn", {
-        parentConversationId: root.conversationId,
+        parentConversationId: root.threadId,
       });
       harness.onRun((run) => finishRun(testApp(), run));
       await harness.drain(threadId);
@@ -297,8 +272,6 @@ describe("Thread input", () => {
       await sendPersonMessage(testApp(), harness, threadId, "person-1");
       await harness.process(threadId);
 
-      // The Turn replies in the Thread with the Destination and visibility
-      // of its root.
       expect(harness.runs.at(-1)).toMatchObject({
         actor: webTestActor,
         conversationId: threadId,
@@ -329,9 +302,8 @@ describe("Thread input", () => {
         destination: slackDestination,
         turnId: personTurnId,
       });
-      // The wake leaves the Thread's work without a Destination.
       await expect(
-        getConversationWorkState({
+        getThreadWorkState({
           conversationId: threadId,
           state: harness.state,
         }),
@@ -346,15 +318,12 @@ describe("Thread input", () => {
     const harness = await createHarness(testApp());
     try {
       const threadId = await startFinishedThread(testApp(), harness);
-      // The person's Turn yielded between slices.
       const personTurnId = await savePersonTurn(testApp(), threadId, "yield");
       await yieldThreadWork(harness, threadId);
       await sendParentMessage(harness, "call-message");
       const runCount = harness.runs.length;
       await harness.drain(threadId);
 
-      // The person's Turn resumes first. Then the parent's input starts its
-      // own Turn.
       const later = harness.runs.slice(runCount);
       expect(later[0]).toMatchObject({
         actor: { platform: "web" },
@@ -373,12 +342,9 @@ describe("Thread input", () => {
       const threadId = await spawnThread(testApp(), harness, "call-spawn");
       await sendParentMessage(harness, "call-message");
       await sendPersonMessage(testApp(), harness, threadId, "person-1");
-      // Each Turn ends blocked on a sign-in that it cannot ask for.
       harness.onRun(endBlocked);
       await harness.drain(threadId);
 
-      // The parent's task and message share one Turn, as the Actor of the
-      // parent's Turn. The person's Message runs in a Turn of its own.
       const turnIds = (platform: string) => [
         ...new Set(
           harness.runs
@@ -415,14 +381,12 @@ describe("Thread input", () => {
       await sendParentMessage(harness, "call-message");
       await harness.process(threadId);
 
-      // As on a root, new input supersedes a Turn that waits for sign-in,
-      // and runs in a Turn of its own.
       expect(harness.runs.at(-1)?.source.kind).toBe("parent_message");
       await expect(
         getTurnRecord(testApp(), threadId, personTurnId),
       ).resolves.toMatchObject({ state: "abandoned" });
       await expect(
-        getAuthPausedConversationTurnId(testApp(), threadId),
+        getAuthPausedThreadTurnId(testApp(), threadId),
       ).resolves.toBeUndefined();
       expect(harness.otherOpenTurns).toEqual([]);
     } finally {
@@ -439,7 +403,6 @@ describe("Thread input", () => {
       const runCount = harness.runs.length;
       await harness.processUntilRun(threadId);
 
-      // As on a root, the recovery wake resumes the open Turn.
       expect(harness.runs[runCount]).toMatchObject({
         actor: { platform: "web" },
         turnId: personTurnId,

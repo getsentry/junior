@@ -40,7 +40,6 @@ describe("Scheduled Delivery", () => {
     );
 
     expect(delivery.replies).toHaveLength(1);
-    // The task names nobody, so the reminder mentions nobody.
     expect(delivery.replies[0]!.text).not.toMatch(/<@[UW]/);
   });
 
@@ -175,8 +174,6 @@ describe("Scheduled Delivery", () => {
 
     const blocked = await run(heartbeat());
 
-    // Nobody reads the channel for run problems. The reason goes to the
-    // creator through the blocked run, not into a post.
     expect(blocked.replies).toEqual([]);
     expect(completedToolCalls("reportBlocked", blocked)).toHaveLength(1);
   });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { statusIndicatorState } from "../src/client/conversations/StatusIndicator";
+import { statusIndicatorState } from "../src/client/threads/StatusIndicator";
 
 const ARCHIVED = "2026-08-07T10:00:00.000Z";
 

@@ -2,7 +2,7 @@ import { createWebSource } from "@sentry/junior-plugin-api";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createOrGetDispatch,
-  getDispatchConversationId,
+  getDispatchThreadId,
   getDispatchInputMessageId,
   getDispatchRecord,
   getDispatchStorageKey,
@@ -18,7 +18,7 @@ import {
 } from "@/automations/schedules/tasks";
 import { createEventInboundMessage } from "@/chat/events/notification";
 import { appendAndEnqueueInboundMessage } from "@/chat/task-execution/store";
-import { processConversationQueueMessage } from "@/chat/task-execution/vercel-callback";
+import { processThreadQueueMessage } from "@/chat/task-execution/vercel-callback";
 import { turnCursorKey } from "@/chat/task-execution/turn-cursor-keys";
 import { getTurnRecord } from "@/chat/task-execution/turn-cursor";
 import {
@@ -26,10 +26,10 @@ import {
   saveTurnCheckpoint,
 } from "@/chat/task-execution/checkpoint";
 import {
-  hydrateConversationMessages,
-  persistConversationMessages,
-} from "@/conversations/messages";
-import { coerceThreadConversationState } from "@/chat/state/conversation";
+  hydrateThreadMessages,
+  persistThreadMessages,
+} from "@/threads/messages";
+import { coerceThreadState } from "@/chat/state/thread";
 import {
   getPersistedThreadState,
   persistThreadStateById,
@@ -52,12 +52,12 @@ import {
   createAgentDispatchTestRecord as createDispatch,
 } from "../fixtures/agent-dispatch";
 import {
-  createConversationWorkHarness,
+  createThreadWorkHarness,
   handleSlackWebhookAndFlush,
   SLACK_BOT_USER_ID,
   slackEnvelope,
   slackWebhookRequest,
-} from "../fixtures/conversation-work";
+} from "../fixtures/thread-work";
 import { useAppContext } from "../fixtures/app-context";
 
 const testApp = useAppContext();
@@ -66,7 +66,6 @@ vi.hoisted(() => {
   process.env["JUNIOR_STATE_ADAPTER"] = "memory";
 });
 
-/** Model output that ends an Automation run with a `reply` call. */
 function sendMessage(message: string) {
   return {
     type: "toolCall" as const,
@@ -78,7 +77,6 @@ function sendMessage(message: string) {
 describe("agent dispatch conversation work", () => {
   beforeEach(async () => {
     resetSlackApiMockState();
-    // Every run generates a Conversation title.
     mockTitleModel("Scheduled digest run");
   });
 
@@ -97,25 +95,23 @@ describe("agent dispatch conversation work", () => {
       input,
     );
     const modelStream = vi.fn(createModelStream([sendMessage("Done")]));
-    const { queue, run, state } = await createConversationWorkHarness(
+    const { queue, run, state } = await createThreadWorkHarness(
       testApp(),
       createModelAgentRunner(testApp(), modelStream),
     );
 
-    // The title model returns no title, so run title generation fails.
     mockTitleModel("");
     await enqueueAgentDispatch(testApp(), dispatch, { queue, state });
     const titleWork: Promise<unknown>[] = [];
-    await processConversationQueueMessage(testApp(), queue.takeMessage(), {
+    await processThreadQueueMessage(testApp(), queue.takeMessage(), {
       queue,
       run,
       waitUntil: (work) => titleWork.push(work),
     });
     await Promise.all(titleWork);
 
-    // A failed run title stays unset, so the dashboard keeps its fallback label.
     const untitled = await testApp().stores.conversations.get({
-      conversationId: getDispatchConversationId(dispatch),
+      conversationId: getDispatchThreadId(dispatch),
     });
     expect(untitled?.title).toBeUndefined();
     expect(untitled?.kind).toBe("automation");
@@ -127,7 +123,7 @@ describe("agent dispatch conversation work", () => {
     await expect(
       state.get(
         turnCursorKey(
-          getDispatchConversationId(dispatch),
+          getDispatchThreadId(dispatch),
           getDispatchTurnId(dispatch.id),
         ),
       ),
@@ -148,8 +144,6 @@ describe("agent dispatch conversation work", () => {
 
   it("runs enqueued dispatch work through production routing with exact authority", async () => {
     const store = testApp().stores.conversations;
-    // A live Slack event saw the channel as private after the Automation saved
-    // its public visibility.
     await store.recordActivity({
       conversationId: "slack:C123:1700000000.000300",
       destination,
@@ -177,32 +171,31 @@ describe("agent dispatch conversation work", () => {
       queue,
       run: runWork,
       state,
-    } = await createConversationWorkHarness(testApp(), agentRunner);
+    } = await createThreadWorkHarness(testApp(), agentRunner);
 
     const titleRequests: TitleModelRequest[] = [];
     mockTitleModel("Weekly digest for the platform team", {
       onRequest: (request) => titleRequests.push(request),
     });
-    const conversationId = getDispatchConversationId(dispatch);
+    const threadId = getDispatchThreadId(dispatch);
     const titleWork: Promise<unknown>[] = [];
     const waitUntil = (work: Promise<unknown>) => titleWork.push(work);
 
     await enqueueAgentDispatch(testApp(), dispatch, { queue, state });
     const queueMessage = queue.takeMessage();
-    await processConversationQueueMessage(testApp(), queueMessage, {
+    await processThreadQueueMessage(testApp(), queueMessage, {
       queue,
       run: runWork,
       waitUntil,
     });
-    await processConversationQueueMessage(testApp(), queueMessage, {
+    await processThreadQueueMessage(testApp(), queueMessage, {
       queue,
       run: runWork,
       waitUntil,
     });
     await Promise.all(titleWork);
 
-    // The run input is the title source because no human message exists.
-    const titled = await store.get({ conversationId });
+    const titled = await store.get({ conversationId: threadId });
     expect(titled?.title).toBe("Weekly digest for the platform team");
     expect(JSON.stringify(titleRequests[0]?.messages)).toContain(
       "Task input: Post the scheduled digest.",
@@ -240,8 +233,6 @@ describe("agent dispatch conversation work", () => {
       surface: "api",
       disabledFeatures: ["interactive-auth"],
     });
-    // Only live provider signals refresh the visibility that the channel's
-    // Conversations share.
     await expect(
       store.getDestinationVisibility({
         provider: "slack",
@@ -299,19 +290,16 @@ describe("agent dispatch conversation work", () => {
       [{ action: "send_message", destination: slackThreadDestination }],
       slackThreadDestination,
     );
-    const conversationId = getDispatchConversationId(dispatch);
+    const threadId = getDispatchThreadId(dispatch);
     const modelStream = vi.fn(
       createModelStream([
         sendMessage("Scheduled digest"),
-        // A Watch Event Turn's final response is not delivered.
         { type: "text", text: "Checking the merged change." },
         sendMessage("The change merged."),
         { type: "toolCall", name: "noReply", arguments: {} },
-        // A Turn without an answer gets one re-ask, then posts nothing.
         { type: "text", text: "Checks are still running." },
         { type: "text", text: "Checks are still running." },
         sendMessage("The child agent finished."),
-        // A person's Turn is not gated, so its final response is delivered.
         { type: "text", text: "The digest is up to date." },
         {
           type: "toolCall",
@@ -321,12 +309,12 @@ describe("agent dispatch conversation work", () => {
       ]),
     );
     const { adapter, queue, run, runtime, state } =
-      await createConversationWorkHarness(
+      await createThreadWorkHarness(
         testApp(),
         createModelAgentRunner(testApp(), modelStream),
       );
     const processNext = async () =>
-      await processConversationQueueMessage(testApp(), queue.takeMessage(), {
+      await processThreadQueueMessage(testApp(), queue.takeMessage(), {
         queue,
         run,
       });
@@ -348,9 +336,11 @@ describe("agent dispatch conversation work", () => {
             occurredAtMs: Date.now(),
             trustedSummary: eventType,
           },
-          // Past the Event batch wait, so the Turn runs on this delivery.
           receivedAtMs: Date.now() - 60_000,
-          subscription: { conversationId, id: "watch-follow-up-subscription" },
+          subscription: {
+            conversationId: threadId,
+            id: "watch-follow-up-subscription",
+          },
           text: eventType,
         }),
         queue,
@@ -359,8 +349,6 @@ describe("agent dispatch conversation work", () => {
       await processNext();
     };
 
-    // The thread already has state from a person's Conversation. The run
-    // keeps its own state under its Conversation id.
     const slackThreadId = `slack:${destination.channelId}:1700000000.000200`;
     await persistThreadStateById(testApp(), slackThreadId, {
       sandboxRef: { id: "sandbox-person" },
@@ -381,14 +369,9 @@ describe("agent dispatch conversation work", () => {
     await expect(
       getPersistedThreadState(testApp(), slackThreadId),
     ).resolves.toEqual(personThreadState);
-    const runThreadState = await getPersistedThreadState(
-      testApp(),
-      conversationId,
-    );
+    const runThreadState = await getPersistedThreadState(testApp(), threadId);
     expect(runThreadState).not.toEqual({});
     expect(runThreadState).not.toHaveProperty("app_sandbox_id");
-    // The first reply binds the thread, so a person's reply before any later
-    // Turn reaches this Conversation.
     await expect(
       testApp().stores.conversations.getConversationIdByProviderConversation({
         provider: "slack",
@@ -396,25 +379,23 @@ describe("agent dispatch conversation work", () => {
         providerDestinationId: destination.channelId,
         providerTenantId: destination.teamId,
       }),
-    ).resolves.toBe(conversationId);
+    ).resolves.toBe(threadId);
 
-    // Watch Event Turns reply in the run's thread, or stay quiet.
     await watchEvent("watch-merged", "pull_request.merged");
     await watchEvent("watch-no-reply", "pull_request.comment.created");
     await watchEvent("watch-no-answer", "pull_request.checks.failed");
     expect(threadPosts()).toEqual(["Scheduled digest", "The change merged."]);
     expect(modelStream).toHaveBeenCalledTimes(6);
 
-    // A Turn on a child's reply replies in the run's thread.
     const child = {
-      childConversationId: `${conversationId}:watch-follow-up-child`,
-      parentConversationId: conversationId,
+      childConversationId: `${threadId}:watch-follow-up-child`,
+      parentConversationId: threadId,
     };
     await testApp().stores.conversations.createChild({
       childConversationId: child.childConversationId,
       kind: "task",
       nowMs: Date.now() - 120_000,
-      parentConversationId: conversationId,
+      parentConversationId: threadId,
     });
     await enqueueStarterUpdate(testApp(), {
       actor: { name: "automation-run", platform: "system" },
@@ -429,8 +410,6 @@ describe("agent dispatch conversation work", () => {
     await processNext();
     expect(threadPosts().at(-1)).toBe("The child agent finished.");
 
-    // A person's reply in the run's thread runs in the run's Conversation and
-    // gets its final response.
     await handleSlackWebhookAndFlush({
       request: slackWebhookRequest(
         slackEnvelope({
@@ -450,10 +429,8 @@ describe("agent dispatch conversation work", () => {
     await processNext();
     expect(threadPosts().at(-1)).toBe("The digest is up to date.");
 
-    // A Watch outlives the dispatch record, so reportBlocked on a later Watch
-    // Event Turn finds the Automation through its stored run.
     await recordAutomationExecution(testApp(), "sched_watch_follow_up", {
-      conversationId,
+      conversationId: threadId,
       executionId: "sched_watch_follow_up:run",
     });
     await state.delete(getDispatchStorageKey(dispatch.id));
@@ -468,18 +445,17 @@ describe("agent dispatch conversation work", () => {
   }, 30_000);
 
   it("sends successful work to each outcome destination in order", async () => {
-    // A person's Conversation started in the second outcome's thread.
     const personThread = {
       provider: "slack",
       providerConversationId: "1700000000.000400",
       providerDestinationId: "C456",
       providerTenantId: destination.teamId,
     };
-    const personConversationId = "slack:C456:1700000000.000400";
+    const personThreadId = "slack:C456:1700000000.000400";
     await testApp().stores.conversations.claimProviderConversation({
       ...personThread,
       atMs: Date.now(),
-      conversationId: personConversationId,
+      conversationId: personThreadId,
     });
     const dispatch = await createDispatch(
       testApp(),
@@ -504,7 +480,7 @@ describe("agent dispatch conversation work", () => {
       ],
     );
     const { adapter, queue, run, runtime, state } =
-      await createConversationWorkHarness(
+      await createThreadWorkHarness(
         testApp(),
         createModelAgentRunner(
           testApp(),
@@ -515,7 +491,7 @@ describe("agent dispatch conversation work", () => {
         ),
       );
     const processNext = async () =>
-      await processConversationQueueMessage(testApp(), queue.takeMessage(), {
+      await processThreadQueueMessage(testApp(), queue.takeMessage(), {
         queue,
         run,
       });
@@ -527,8 +503,6 @@ describe("agent dispatch conversation work", () => {
       slackApiOutbox.messages().map((message) => message.params["channel"]),
     ).toEqual(["D123", "C456"]);
 
-    // A person's reply in the thread of a post outside the run's Destination
-    // starts its own Conversation there and gets an answer in that thread.
     const response = await handleSlackWebhookAndFlush({
       request: slackWebhookRequest(
         slackEnvelope({
@@ -555,12 +529,10 @@ describe("agent dispatch conversation work", () => {
       text: expect.stringContaining("Yes, the work is done."),
     });
 
-    // The run stores its reply, and the thread stays with the person's
-    // Conversation.
-    const stored = coerceThreadConversationState({});
-    await hydrateConversationMessages(testApp(), {
+    const stored = coerceThreadState({});
+    await hydrateThreadMessages(testApp(), {
       conversation: stored,
-      conversationId: getDispatchConversationId(dispatch),
+      conversationId: getDispatchThreadId(dispatch),
     });
     expect(stored.messages).toContainEqual(
       expect.objectContaining({ role: "assistant", text: "Work complete" }),
@@ -569,7 +541,7 @@ describe("agent dispatch conversation work", () => {
       testApp().stores.conversations.getConversationIdByProviderConversation(
         personThread,
       ),
-    ).resolves.toBe(personConversationId);
+    ).resolves.toBe(personThreadId);
   });
 
   it("posts nothing for a run without a reply or outcomes, also when it fails", async () => {
@@ -620,7 +592,6 @@ describe("agent dispatch conversation work", () => {
           name: "reportBlocked",
           arguments: { missing: "The digest repository was archived." },
         },
-        // A Turn without an answer gets one re-ask, then posts nothing.
         { type: "text", text: "Here is the digest." },
         { type: "text", text: "Here is the digest again." },
         { type: "toolCall", name: "systemTime", arguments: {} },
@@ -628,12 +599,12 @@ describe("agent dispatch conversation work", () => {
     );
     const agentRunner = createModelAgentRunner(testApp(), modelStream);
     const runAgent = vi.spyOn(agentRunner, "run");
-    const { queue, run, state } = await createConversationWorkHarness(
+    const { queue, run, state } = await createThreadWorkHarness(
       testApp(),
       agentRunner,
     );
     const processNext = async (softYieldAfterMs?: number) =>
-      await processConversationQueueMessage(testApp(), queue.takeMessage(), {
+      await processThreadQueueMessage(testApp(), queue.takeMessage(), {
         queue,
         run,
         softYieldAfterMs,
@@ -663,22 +634,20 @@ describe("agent dispatch conversation work", () => {
 
     expect(slackApiOutbox.messages()).toEqual([]);
     expect(modelStream).toHaveBeenCalledTimes(5);
-    // Top-level runs in one channel share its channel-level Slack thread id,
-    // but each keeps state under its own Conversation.
     await expect(
       getPersistedThreadState(testApp(), `slack:${destination.channelId}:`),
     ).resolves.toEqual({});
     for (const answered of [quietDispatch, blockedDispatch]) {
-      const conversationId = getDispatchConversationId(answered);
+      const threadId = getDispatchThreadId(answered);
       await expect(
-        getPersistedThreadState(testApp(), conversationId),
+        getPersistedThreadState(testApp(), threadId),
       ).resolves.toEqual({
         conversation: expect.objectContaining({ schemaVersion: 1 }),
       });
-      const stored = coerceThreadConversationState({});
-      await hydrateConversationMessages(testApp(), {
+      const stored = coerceThreadState({});
+      await hydrateThreadMessages(testApp(), {
         conversation: stored,
-        conversationId,
+        conversationId: threadId,
       });
       expect(stored.messages.filter((m) => m.role === "user")).toHaveLength(1);
     }
@@ -700,21 +669,19 @@ describe("agent dispatch conversation work", () => {
       status: "failed",
     });
 
-    // The second run pauses, and its resumed worker dies before it saves.
-    // Recovery fails the run, and the failure still posts nothing.
     await enqueueAgentDispatch(testApp(), lostDispatch, { queue, state });
     await processNext(0);
-    const conversationId = getDispatchConversationId(lostDispatch);
+    const threadId = getDispatchThreadId(lostDispatch);
     const turnId = getDispatchTurnId(lostDispatch.id);
-    const paused = await getTurnRecord(testApp(), conversationId, turnId);
+    const paused = await getTurnRecord(testApp(), threadId, turnId);
     if (paused?.state !== "paused") throw new Error("expected paused turn");
     await saveTurnCheckpoint(testApp(), {
       maxSlicesPerTurn: testApp().config.bot.maxSlicesPerTurn,
-      conversationId,
+      conversationId: threadId,
       errorMessage: LOST_WORKER_RESUME_MESSAGE,
       lostWorkerResumeCount: 1,
       messages: paused.piMessages,
-      source: createWebSource(conversationId),
+      source: createWebSource(threadId),
       mode: "paused",
       reason: "retry",
       sliceId: paused.sliceId,
@@ -723,7 +690,7 @@ describe("agent dispatch conversation work", () => {
     await processNext();
 
     await expect(
-      getTurnRecord(testApp(), conversationId, turnId),
+      getTurnRecord(testApp(), threadId, turnId),
     ).resolves.toMatchObject({
       state: "failed",
     });
@@ -737,10 +704,10 @@ describe("agent dispatch conversation work", () => {
 
   it("projects a previously delivered reply without running the agent again", async () => {
     const dispatch = await createDispatch(testApp(), "delivered-replay");
-    const conversationId = getDispatchConversationId(dispatch);
+    const threadId = getDispatchThreadId(dispatch);
     const turnId = getDispatchTurnId(dispatch.id);
-    const conversation = coerceThreadConversationState({});
-    conversation.messages.push(
+    const thread = coerceThreadState({});
+    thread.messages.push(
       {
         id: getDispatchInputMessageId(dispatch.id),
         role: "user",
@@ -761,17 +728,17 @@ describe("agent dispatch conversation work", () => {
         },
       },
     );
-    await persistConversationMessages(testApp(), {
-      conversation,
-      conversationId,
+    await persistThreadMessages(testApp(), {
+      conversation: thread,
+      conversationId: threadId,
     });
-    const { queue, run, state } = await createConversationWorkHarness(
+    const { queue, run, state } = await createThreadWorkHarness(
       testApp(),
       neverRunAgentRunner(),
     );
 
     await enqueueAgentDispatch(testApp(), dispatch, { queue, state });
-    await processConversationQueueMessage(testApp(), queue.takeMessage(), {
+    await processThreadQueueMessage(testApp(), queue.takeMessage(), {
       queue,
       run,
     });

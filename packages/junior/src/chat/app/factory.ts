@@ -6,7 +6,7 @@ import {
 } from "@/chat/providers/slack/runtime";
 import { createJuniorRuntimeServices } from "@/chat/app/services";
 import type { JuniorRuntimeServiceOverrides } from "@/chat/app/services";
-import { coerceThreadConversationState } from "@/chat/state/conversation";
+import { coerceThreadState } from "@/chat/state/thread";
 import { createSlackTurn } from "@/chat/providers/slack/turn";
 import {
   initializeAssistantThread as initializeAssistantThreadImpl,
@@ -22,10 +22,10 @@ import {
   type PreparedTurnState,
 } from "@/chat/runtime/turn-preparation";
 import { buildDeterministicTurnId } from "@/chat/runtime/turn";
-import { recordSkippedConversationMessage } from "@/chat/runtime/conversation-message";
-import { markConversationMessage } from "@/chat/services/conversation-memory";
+import { recordSkippedThreadMessage } from "@/chat/runtime/thread-message";
+import { markThreadMessage } from "@/chat/services/thread-memory";
 import { cancelSubscriptions as cancelWatches } from "@/chat/events/store";
-import { recordSubscribedReplyRoute } from "@/conversations/projection";
+import { recordSubscribedReplyRoute } from "@/threads/projection";
 import { createSlackDispatchTurnRunner } from "@/chat/slack/dispatch-turn";
 import { ensureSlackThreadMessageActors } from "@/chat/services/message-actor-identity";
 import { lookupSlackUser } from "@/chat/slack/user";
@@ -39,18 +39,15 @@ export interface CreateSlackRuntimeOptions {
   pausedTurns: PausedTurns;
   sendPluginTask: SendPluginTask;
   services?: JuniorRuntimeServiceOverrides | undefined;
-  /** Keeps background work started by a turn alive. */
   waitUntil?: ((task: Promise<unknown>) => void) | undefined;
 }
 
 function clearSkippedTurnIfActive(
-  conversation: PreparedTurnState["conversation"],
+  thread: PreparedTurnState["conversation"],
   messageId: string,
 ): void {
-  if (
-    conversation.processing.activeTurnId === buildDeterministicTurnId(messageId)
-  ) {
-    conversation.processing.activeTurnId = undefined;
+  if (thread.processing.activeTurnId === buildDeterministicTurnId(messageId)) {
+    thread.processing.activeTurnId = undefined;
   }
 }
 
@@ -123,17 +120,17 @@ export function createSlackRuntime(options: CreateSlackRuntimeOptions) {
       decision,
       text,
     }) => {
-      const conversation = coerceThreadConversationState(
+      const thread = coerceThreadState(
         await getPersistedThreadState(options.app, conversationId),
       );
-      recordSkippedConversationMessage({
-        conversation,
+      recordSkippedThreadMessage({
+        conversation: thread,
         message,
         skippedReason: decision.reason,
         text: text.userText,
       });
       await persistThreadStateById(options.app, conversationId, {
-        conversation,
+        conversation: thread,
       });
     },
     recordSkippedSubscribedTurn: async ({
@@ -143,19 +140,19 @@ export function createSlackRuntime(options: CreateSlackRuntimeOptions) {
       completedAtMs,
       text,
     }) => {
-      const conversation = coerceThreadConversationState(
+      const thread = coerceThreadState(
         await getPersistedThreadState(options.app, conversationId),
       );
-      recordSkippedConversationMessage({
-        conversation,
+      recordSkippedThreadMessage({
+        conversation: thread,
         message,
         skippedReason: decision.reason,
         text: text.userText,
       });
-      clearSkippedTurnIfActive(conversation, message.id);
-      conversation.processing.lastCompletedAtMs = completedAtMs;
+      clearSkippedTurnIfActive(thread, message.id);
+      thread.processing.lastCompletedAtMs = completedAtMs;
       await persistThreadStateById(options.app, conversationId, {
-        conversation,
+        conversation: thread,
       });
     },
     onSubscribedMessageSkipped: async ({
@@ -165,7 +162,7 @@ export function createSlackRuntime(options: CreateSlackRuntimeOptions) {
       decision,
       completedAtMs,
     }) => {
-      markConversationMessage(
+      markThreadMessage(
         preparedState.conversation,
         preparedState.userMessageId,
         {

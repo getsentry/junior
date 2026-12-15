@@ -3,20 +3,16 @@ import { useId, useState, type ReactNode } from "react";
 import { Link, useHref } from "react-router";
 import type { InboxItemPayload } from "@sentry/junior/api/schema";
 
-import { conversationPath } from "../conversations/conversationRoutes";
+import { threadPath } from "../threads/threadRoutes";
 import {
   MessageObjectsProvider,
   PreviewLinksProvider,
   TranscriptAnchor,
 } from "../display-text/DisplayText";
 import { dashboardInlineLinkClass } from "../styles";
-import { useLinkedConversationTitles } from "./queries";
+import { useLinkedThreadTitles } from "./queries";
 import { inboxRowPath, inboxItemSubjectHref } from "./inboxItemFormat";
 
-/**
- * The list shows this many entries until the reader asks for the rest: two
- * full rows of its two columns.
- */
 const COLLAPSED_ENTRIES = 4;
 
 const iconClass =
@@ -63,10 +59,8 @@ function EntryList(props: { entries: Entry[] }) {
   );
 }
 
-// The objects API names a Conversation by its full dashboard URL, as a link
-// in message text does. Server rendering has no origin, so the path stays.
-function ConversationLink(props: { conversationId: string; label: string }) {
-  const path = useHref(conversationPath(props.conversationId));
+function ThreadLink(props: { threadId: string; label: string }) {
+  const path = useHref(threadPath(props.threadId));
   const origin = globalThis.location?.origin;
   return (
     <TranscriptAnchor href={origin ? new URL(path, origin).href : path}>
@@ -82,17 +76,11 @@ function Note(props: { text: string | undefined }) {
   ) : null;
 }
 
-/**
- * Show what is related to an Inbox item in one list: the links that the
- * agent added, then the other open items and Conversations on the same
- * subject or linked work. Each target shows once, with its first entry.
- * The reader can check them before acting.
- */
 export function InboxItemRelated(props: { item: InboxItemPayload }) {
   const { item } = props;
   const links = item.request?.related ?? [];
-  const relatedConversationIds = item.related?.conversationIds ?? [];
-  const titles = useLinkedConversationTitles(relatedConversationIds);
+  const relatedConversationIds = item.related?.threadIds ?? [];
+  const titles = useLinkedThreadTitles(relatedConversationIds);
   const linkEntries: Entry[] = links.map((entry) => {
     const href = entry.url ? inboxItemSubjectHref(entry.url) : undefined;
     return {
@@ -102,10 +90,7 @@ export function InboxItemRelated(props: { item: InboxItemPayload }) {
       node: (
         <>
           {entry.conversationId ? (
-            <ConversationLink
-              conversationId={entry.conversationId}
-              label={entry.label}
-            />
+            <ThreadLink threadId={entry.conversationId} label={entry.label} />
           ) : href ? (
             <TranscriptAnchor href={href}>{entry.label}</TranscriptAnchor>
           ) : (
@@ -129,13 +114,10 @@ export function InboxItemRelated(props: { item: InboxItemPayload }) {
         </Link>
       ),
     })),
-    ...relatedConversationIds.map((conversationId, index) => ({
-      key: `conversation:${conversationId}`,
+    ...relatedConversationIds.map((threadId, index) => ({
+      key: `conversation:${threadId}`,
       node: (
-        <ConversationLink
-          conversationId={conversationId}
-          label={titles[index] ?? "Conversation"}
-        />
+        <ThreadLink threadId={threadId} label={titles[index] ?? "Thread"} />
       ),
     })),
   ];
@@ -145,8 +127,6 @@ export function InboxItemRelated(props: { item: InboxItemPayload }) {
     seen.add(entry.key);
     return true;
   });
-  // Links show as in the item's text, with a hover card for each object,
-  // and resolve in one request.
   return (
     <MessageObjectsProvider>
       <PreviewLinksProvider value>

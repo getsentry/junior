@@ -1,6 +1,6 @@
 import Foundation
 
-/// One Conversation of the demo: the fields that `getConversation` returns,
+/// One Conversation of the demo: the fields that `getThread` returns,
 /// whether the viewer's feed lists it, and when its canned reply comes.
 struct DemoConversation {
   var summary: JSONObject
@@ -11,7 +11,7 @@ struct DemoConversation {
   var listed: Bool
   var replyAt: Date?
 
-  var id: String { summary["conversationId"]?.string ?? "" }
+  var id: String { summary["threadId"]?.string ?? "" }
   var lastSeq: Int { messages.last.map(messageSeq) ?? -1 }
   var lastSeenAt: Date { parsedDate(summary["lastSeenAt"]) }
 
@@ -20,9 +20,9 @@ struct DemoConversation {
     [summary["title"]?.string, summary["summary"]?.string].compactMap { $0 }.joined(separator: "\n").lowercased()
   }
 
-  /// The `getConversation` fields without the cursor and messages.
+  /// The `getThread` fields without the cursor and messages.
   var state: JSONObject {
-    var state: JSONObject = ["conversation": .object(summary), "pendingMessages": .array(pending)]
+    var state: JSONObject = ["thread": .object(summary), "pendingMessages": .array(pending)]
     state["linkedWork"] = linkedWork
     state["authorization"] = authorization
     return state

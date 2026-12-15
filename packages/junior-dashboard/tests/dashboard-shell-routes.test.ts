@@ -4,12 +4,12 @@ import { createPostgresJuniorSqlExecutor } from "@/db/postgres";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createDashboardApp } from "../src/app";
 import type { DashboardSession } from "../src/auth";
-import { DASHBOARD_QA_CONVERSATION_ID } from "../src/mock-reporting/fixtures";
+import { DASHBOARD_QA_ROOT_THREAD_ID } from "../src/mock-reporting/fixtures";
 import { readDashboardClientManifest } from "../src/public-assets";
 import {
   auth,
   embeddedBootstrap,
-  embeddedConversationDetail,
+  embeddedThreadDetail,
   resetDashboardEnv,
 } from "./dashboard-test-helpers";
 import { createTestAppContext } from "../../junior/tests/fixtures/app-context";
@@ -134,7 +134,6 @@ describe("dashboard shell routes", () => {
   });
 
   it("ends a Conversation page with the response of its first detail read", async () => {
-    // Mock reports serve a fixed detail, so both reads return the same one.
     const app = createDashboardApp({
       app: appContext,
       agentName: "Junior",
@@ -142,24 +141,24 @@ describe("dashboard shell routes", () => {
       auth: auth({ user: { email: "person@sentry.io", emailVerified: true } }),
       mockConversations: true,
     });
-    const conversationId = encodeURIComponent(DASHBOARD_QA_CONVERSATION_ID);
-    const path = `/api/conversations/${conversationId}?unreadPage=true&mailbox=true`;
+    const threadId = encodeURIComponent(DASHBOARD_QA_ROOT_THREAD_ID);
+    const path = `/api/threads/${threadId}?unreadPage=true&mailbox=true`;
 
     const page = await app.fetch(
-      new Request(`http://localhost/conversations/${conversationId}`),
+      new Request(`http://localhost/conversations/${threadId}`),
     );
     const html = await page.text();
     const read = await app.fetch(new Request(`http://localhost${path}`));
 
     expect(page.headers.get("cache-control")).toBe("no-store");
-    const detail = embeddedConversationDetail(html);
+    const detail = embeddedThreadDetail(html);
     expect(detail?.path).toBe(path);
     expect(new Headers(detail?.headers)).toEqual(
       new Headers(
         [
           "x-junior-detail-version",
           "x-junior-conversation-version",
-          "x-junior-version",
+          "x-junior-dashboard-build",
         ].flatMap((name): Array<[string, string]> => {
           const value = read.headers.get(name);
           return value === null ? [] : [[name, value]];
@@ -167,7 +166,6 @@ describe("dashboard shell routes", () => {
       ),
     );
     expect(read.headers.get("x-junior-detail-version")).toBeTruthy();
-    // `generatedAt` is the time of each read.
     const { generatedAt: _embeddedAt, ...embedded } = JSON.parse(
       detail!.body,
     ) as Record<string, unknown>;
@@ -176,15 +174,12 @@ describe("dashboard shell routes", () => {
       unknown
     >;
     expect(embedded).toEqual(direct);
-    // The fixture has markup, and with no `<` the script cannot end early.
     expect(detail!.body).toContain("</");
     const script = html.slice(html.lastIndexOf("<script>") + "<script>".length);
     expect(script.slice(0, script.indexOf("</script>"))).not.toContain("<");
   });
 
   it("leaves out a detail read that does not succeed", async () => {
-    // Mock reports answer 404 for a Conversation they do not have, as the
-    // API does for one that the viewer cannot read.
     const app = createDashboardApp({
       app: appContext,
       agentName: "Junior",
@@ -199,8 +194,7 @@ describe("dashboard shell routes", () => {
       )
     ).text();
 
-    expect(embeddedConversationDetail(html)).toBeUndefined();
-    // The page reads the detail itself, and gets the same answer.
+    expect(embeddedThreadDetail(html)).toBeUndefined();
     expect(html).toContain("window.__JUNIOR_DASHBOARD_EARLY_DETAIL__();");
   });
 
@@ -224,7 +218,6 @@ describe("dashboard shell routes", () => {
   });
 
   it("renders the shell without core data when the viewer read fails", async () => {
-    // A pool of this test's own, ended, so the viewer read fails.
     const sql = createPostgresJuniorSqlExecutor({
       connectionString: appContext.config.sql.databaseUrl,
     });
@@ -368,7 +361,6 @@ describe("dashboard shell routes", () => {
       `url("/_junior/dashboard/assets/${fonts[0]}")`,
     );
 
-    // A cached 404 would break an older deployment's files after a rollback.
     for (const file of [
       "client-AAAAAAAA.js",
       "chunks/missing-AAAAAAAA.js",

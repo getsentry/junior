@@ -1,15 +1,15 @@
 import { $getRoot, $isElementNode, createEditor } from "lexical";
 import { expect, it } from "vitest";
 
-import { ComposerMarkerNode } from "../src/client/conversations/composer-editor/ComposerMarkerNode";
-import { ComposerMentionNode } from "../src/client/conversations/composer-editor/ComposerMentionNode";
-import { ComposerReferenceNode } from "../src/client/conversations/composer-editor/ComposerReferenceNode";
+import { ComposerMarkerNode } from "../src/client/threads/composer-editor/ComposerMarkerNode";
+import { ComposerMentionNode } from "../src/client/threads/composer-editor/ComposerMentionNode";
+import { ComposerReferenceNode } from "../src/client/threads/composer-editor/ComposerReferenceNode";
 import {
   $readComposerText,
   $writeComposerText,
   type ComposerLookup,
-} from "../src/client/conversations/composer-editor/composerEditorText";
-import { $styleComposerDraft } from "../src/client/conversations/composer-editor/composerLiveMarkdown";
+} from "../src/client/threads/composer-editor/composerEditorText";
+import { $styleComposerDraft } from "../src/client/threads/composer-editor/composerLiveMarkdown";
 
 const ORIGIN = "https://junior.example.com";
 const lookup: ComposerLookup = {
@@ -18,8 +18,6 @@ const lookup: ComposerLookup = {
   reference: () => undefined,
 };
 
-// Write the text into a headless editor and read it back, with the types of
-// the nodes that it became.
 function roundTrip(text: string) {
   const editor = createEditor({
     nodes: [ComposerMarkerNode, ComposerMentionNode, ComposerReferenceNode],
@@ -49,8 +47,6 @@ function roundTrip(text: string) {
   });
 }
 
-// No describe block: CI parses the JUnit report, and each " > " in a test
-// name adds an XML entity toward the parser's limit.
 it("reads text without references back exactly", () => {
   const text =
     "Plain text\n\twith a tab, # heading, a#b, C#, <https://example.com|a page> and <#C1>";

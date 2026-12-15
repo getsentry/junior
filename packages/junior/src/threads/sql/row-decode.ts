@@ -1,0 +1,74 @@
+import type { Destination } from "@sentry/junior-plugin-api";
+import { parseDestination } from "@/chat/destination";
+import type { ThreadExecutionStatus, ThreadSource } from "../store";
+import type { juniorDestinations } from "@/db/schema";
+
+type DestinationRow = typeof juniorDestinations.$inferSelect;
+
+export function msFromDate(
+  value: Date | string | null | undefined,
+): number | undefined {
+  if (value === null || value === undefined) {
+    return undefined;
+  }
+  const date = value instanceof Date ? value : new Date(value);
+  return date.getTime();
+}
+
+export function requiredMsFromDate(value: Date | string): number {
+  const ms = msFromDate(value);
+  if (typeof ms !== "number" || Number.isNaN(ms)) {
+    throw new Error("Thread record timestamp is invalid");
+  }
+  return ms;
+}
+
+export function sourceFromValue(value: unknown): ThreadSource | undefined {
+  if (
+    value === "api" ||
+    value === "internal" ||
+    value === "local" ||
+    value === "plugin" ||
+    value === "event" ||
+    value === "scheduler" ||
+    value === "slack" ||
+    value === "web"
+  ) {
+    return value;
+  }
+  return undefined;
+}
+
+export function executionStatusFromValue(
+  value: unknown,
+): ThreadExecutionStatus {
+  if (
+    value === "failed" ||
+    value === "idle" ||
+    value === "paused" ||
+    value === "pending" ||
+    value === "running"
+  ) {
+    return value;
+  }
+  throw new Error("Thread record execution status is invalid");
+}
+
+export function destinationFromRow(
+  destination: DestinationRow | null,
+): Destination | undefined {
+  const value =
+    destination?.provider === "slack"
+      ? {
+          platform: "slack",
+          teamId: destination.providerTenantId,
+          channelId: destination.providerDestinationId,
+        }
+      : destination?.provider === "local"
+        ? {
+            platform: "local",
+            conversationId: destination.providerDestinationId,
+          }
+        : undefined;
+  return parseDestination(value);
+}

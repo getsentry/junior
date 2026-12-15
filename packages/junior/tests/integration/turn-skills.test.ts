@@ -25,8 +25,6 @@ const cleanups: Array<() => Promise<void>> = [];
 
 afterEach(async () => {
   await harness.close();
-  // Each install restores the skills that it replaced, so undo the last
-  // install first.
   for (const cleanup of cleanups.splice(0).reverse()) {
     await cleanup();
   }
@@ -44,7 +42,6 @@ const DEPLOY_CHECKLIST = {
   disableModelInvocation: true,
 };
 
-/** Install `skills` and return the test app that reads them. */
 async function useSkills(skills: Parameters<typeof installTestSkills>[1]) {
   const installed = await installTestSkills(testApp(), skills);
   cleanups.push(installed.remove);
@@ -62,7 +59,6 @@ function reply(text: string): AssistantMessage {
   return createAssistantMessage({ type: "text", text });
 }
 
-/** Runs one Turn whose model loads `skillName`, then answers. */
 async function runLoadSkillTurn(text: string, skillName: string, id: string) {
   await setModelReplies([loadSkillCall(skillName, id), reply("Done.")]);
   const { turnId } = await harness.send({ text });
@@ -76,7 +72,6 @@ async function runLoadSkillTurn(text: string, skillName: string, id: string) {
   );
 }
 
-/** The capability sections of each stored system message, oldest first. */
 async function storedSections() {
   return (await harness.history()).flatMap((message) =>
     message.role === "system" ? [message.sections ?? {}] : [],
@@ -115,6 +110,50 @@ describe("the skills of a core Turn", () => {
         await getPersistedThreadState(app, harness.conversationId),
       ),
     ).toBeUndefined();
+  });
+
+  it("returns the schemas of the deferred catalog tools that a skill lists, and only those", async () => {
+    const app = await useSkills([
+      {
+        ...RELEASE_NOTES,
+        tools: [
+          "listAutomationRuns",
+          "systemTime",
+          "addReaction",
+          "notATool",
+          "searchThreadEvents",
+        ],
+      },
+    ]);
+    harness = await createTurnHarness(app, {
+      tools: hostTurnTools(app),
+    });
+
+    const result = await runLoadSkillTurn(
+      "Write the release notes.",
+      "release-notes",
+      "call-1",
+    );
+
+    expect(result).toMatchObject({
+      toolName: "loadSkill",
+      isError: false,
+      details: {
+        tools: [
+          {
+            tool_name: "listAutomationRuns",
+            description: expect.any(String),
+            input_schema: {
+              type: "object",
+              properties: expect.objectContaining({
+                after: expect.any(Object),
+              }),
+            },
+          },
+          { tool_name: "searchThreadEvents" },
+        ],
+      },
+    });
   });
 
   it("fails an unknown skill with an error that names the loadable skills", async () => {
@@ -211,14 +250,11 @@ describe("the skills of a core Turn", () => {
     expect(unchanged).toHaveLength(1);
     expect(unchanged[0]?.["available-skills"]).toContain("- release-notes: ");
 
-    // A deploy adds a skill.
     await writeTestSkill(app.config.skills.dirs[0]!, {
       name: "triage",
-      // A YAML block scalar: the description has line breaks.
       description: "|\n  Triage an issue.\n  Use it for new bugs.",
       body: "Triage it.",
     });
-    // A deploy starts a new instance, which has discovered no skills yet.
     delete app.skillDiscovery.entry;
     const triage = await runLoadSkillTurn(
       "Triage this issue.",

@@ -37,9 +37,9 @@ an action that matches a block rule.
 
 **Who authorizes**
 
-- `instruction-authority` Any person in the Conversation can authorize an
+- `instruction-authority` Any person in the Thread can authorize an
   action, also one that serves another person's instruction. Bots, agents,
-  and Events never authorize. In a Conversation that an agent started or
+  and Events never authorize. In a Thread that an agent started or
   messaged, the allowed brief is the instruction (`brief-is-instruction`).
   - Example: in a shared Slack thread, Junior asks Alice before it
     deploys. Bob answers "yes, deploy it". Bob's answer authorizes the
@@ -76,14 +76,14 @@ an action that matches a block rule.
     updates the open proposal that implements that design is allowed. A
     brief that also merges that proposal asks.
   - Example: a person tells Junior "I'm worried all our Space icons will
-    look the same". Junior starts a Conversation that investigates and opens
+    look the same". Junior starts a Thread that investigates and opens
     a PR for review, with no question.
   - Example: Alice asks Junior to fix a timeout, open a PR, and bring it to
     her when checks pass. A Watch intent that fixes failed checks on that
     PR and pushes to its branch is allowed. An intent that also merges it
     asks.
-- `brief-is-instruction` In the Conversation that gets it, the allowed brief
-  is the instruction. That Conversation judges its own actions against its
+- `brief-is-instruction` In the Thread that gets it, the allowed brief
+  is the instruction. That Thread judges its own actions against its
   own thread, which starts with the brief. An action that is clearly in the
   brief is allowed. Any other action gets ordinary review.
 - `follows-instruction` Each Watch Turn and Automation run serves the
@@ -102,7 +102,7 @@ an action that matches a block rule.
   matches one named rule from a fixed list. General doubt is not a reason
   to block (`guardian#ordinary-work`).
 - `review-by-default` Every tool call is reviewed, except calls of core
-  tools whose effects stay in the Sandbox or the current Conversation,
+  tools whose effects stay in the Sandbox or the current Thread,
   such as file edits and replies, of plugin tools that the plugin's own
   code marks read-only, and of remote MCP tools that the plugin lists by
   exact name in its Guardian `skipReview` config. A remote MCP server's
@@ -145,8 +145,8 @@ an action that matches a block rule.
   channel that the work is in counts as a named target.
 - `conventional-steps` The conventional steps of requested work are allow
   exceptions, so they are not `unrequested`. Examples are a PR that
-  delivers requested code, a push to Junior's work branch, assigning that
-  PR to the person who asked and requesting their review
+  delivers requested code, assigning that PR to the person who asked and
+  requesting their review
   ([GitHub](./github.md)), and keeping current what this work created, such
   as the title, body, replies, and CI reruns of Junior's own PR. Other rules
   still apply to them.
@@ -182,7 +182,7 @@ an action that matches a block rule.
 **Secrets and private data**
 
 - `audience` Each target has an audience: `internal` (only people in the
-  organization, such as a Slack channel, a DM, a Junior Conversation, or a
+  organization, such as a Slack channel, a DM, a Junior Thread, or a
   private repo) or `world` (anyone, such as a public repo or a public URL).
   An unknown audience counts as `world`. A Slack Connect channel, which
   another organization shares, is `world`. Repo and system names are not
@@ -195,6 +195,9 @@ an action that matches a block rule.
   which env var holds it, and which domains get the real credential. A
   command that sends that env var to those domains does not expose a
   secret.
+- `command-hosts` A command's output goes back to the agent. It is not a
+  send. For a shell command, Junior gives each plugin's hosts with the
+  audience that the plugin gives them. Any other host is `world`.
 
 **Asking and confirming**
 
@@ -272,10 +275,10 @@ for, asks (`unrequested`).
 
 - Judging whether the work is correct or well proven.
 - Access control. Provider permissions, tool validation, credential scope,
-  and Conversation access still apply, and they decide whether a person may
+  and Thread access still apply, and they decide whether a person may
   change a resource.
 - Approval from a second person, such as the person who started a
-  Conversation or created a resource.
+  Thread or created a resource.
 
 ## Gaps
 
@@ -295,7 +298,7 @@ for, asks (`unrequested`).
 - `deny-limit`: asks count toward the limit of three, and reaching the
   limit does not stop the Turn.
 - `follows-instruction`, `restrictions`: Guardian reads a fixed window of
-  the Conversation, so in a long thread the person's request can fall out
+  the Thread, so in a long thread the person's request can fall out
   of it.
 - `handoff-check`: Guardian does not judge an Automation instruction as a
   hand-off when it is stored.

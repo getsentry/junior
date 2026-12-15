@@ -1,10 +1,10 @@
 import { and, count, eq, not, sql, type SQL } from "drizzle-orm";
-import { inboxItemOwnedByConversation } from "@/inbox/owner";
+import { inboxItemOwnedByThread } from "@/inbox/owner";
 import { inboxItemSnoozedBy, inboxSnoozesVersion } from "@/inbox/snoozes/store";
 import type { JuniorDatabase } from "@/db/db";
 import {
-  juniorConversations,
-  juniorInboxItemConversations,
+  juniorThreads,
+  juniorInboxItemThreads,
   juniorInboxItemHeads,
   juniorInboxItems,
   juniorQuestions,
@@ -22,37 +22,21 @@ import {
 } from "./subject-heads";
 import { INBOX_SUBJECT_KINDS, subjectKindPlugin } from "./subjects";
 
-/** One open Inbox item that a Conversation waits on a User for. */
 type WaitingItem = {
-  /** The plugin that added the item, such as `github`. Unset for an agent. */
   plugin?: string;
   title: string;
 };
 
-/** One Conversation that waits on a User, with its open Inbox items. */
-export type WaitingConversation = {
-  conversationId: string;
-  /** Open Inbox items on this Conversation that need the User, newest first. */
+export type WaitingThread = {
+  threadId: string;
   items: WaitingItem[];
-  /** When the oldest of those items was added: when the wait began. */
   waitingSince: string;
 };
 
-/**
- * SQL: the Inbox item needs the User now: `inboxItemNeedsUser`, and the
- * User has not snoozed it.
- */
 export function inboxItemNeedsUserNow(userId: string): SQL {
   return and(inboxItemNeedsUser(userId), not(inboxItemSnoozedBy(userId)))!;
 }
 
-/**
- * Count the open Inbox items that need a User (`inboxItemNeedsUser`), one
- * row per subject, with the ones that ask with a form as `decisions`,
- * the Automation alerts as `automations`, and the To-dos as `todos`.
- * The nav count and the Inbox bundle counts all read this one query. A
- * snoozed item does not count until it wakes.
- */
 export async function countInboxItemsNeedingUserBySubject(
   db: JuniorDatabase,
   userId: string,
@@ -90,12 +74,6 @@ export async function countInboxItemsNeedingUserBySubject(
     .groupBy(juniorInboxItems.subjectKind, juniorInboxItems.subjectId);
 }
 
-/**
- * Return a query for a token that changes when the open Inbox items that
- * need a User change. An item that is added or changed moves the newest
- * `updated_at`, and an item that closes, leaves the User, or is snoozed
- * changes the count. A new or ended snooze also changes the token.
- */
 export function inboxItemsNeedingUserVersionQuery(
   db: JuniorDatabase,
   userId: string,
@@ -108,32 +86,25 @@ export function inboxItemsNeedingUserVersionQuery(
     .where(inboxItemNeedsUserNow(userId));
 }
 
-// The root of a linked Conversation. An item that a child agent adds links
-// the child, and the feed lists only roots.
 const waitingRootId =
-  sql<string>`coalesce(${juniorConversations.rootConversationId}, ${juniorInboxItemConversations.conversationId})`.as(
+  sql<string>`coalesce(${juniorThreads.rootConversationId}, ${juniorInboxItemThreads.conversationId})`.as(
     "waiting_root_id",
   );
 
-// The root of the Conversation that owns a To-do's item. The item links no
-// Conversation, so it waits on the person in its owner's tree.
 function waitingTodoRootId() {
-  return sql<string>`coalesce(${juniorConversations.rootConversationId}, ${juniorInboxItems.ownerId})`.as(
+  return sql<string>`coalesce(${juniorThreads.rootConversationId}, ${juniorInboxItems.ownerId})`.as(
     "waiting_root_id",
   );
 }
 
 const itemHead = eq(juniorInboxItemHeads.itemId, juniorInboxItems.id);
-const linkedItem = eq(juniorInboxItems.id, juniorInboxItemConversations.itemId);
-const linkedConversation = eq(
-  juniorConversations.conversationId,
-  juniorInboxItemConversations.conversationId,
+const linkedItem = eq(juniorInboxItems.id, juniorInboxItemThreads.itemId);
+const linkedThread = eq(
+  juniorThreads.conversationId,
+  juniorInboxItemThreads.conversationId,
 );
-const todoOwner = inboxItemOwnedByConversation(
-  juniorConversations.conversationId,
-);
+const todoOwner = inboxItemOwnedByThread(juniorThreads.conversationId);
 
-/** Open items that need the User now, with the root where each one waits. */
 function waitingItemsQuery(db: JuniorDatabase, userId: string) {
   const columns = {
     createdAt: juniorInboxItems.createdAt,
@@ -144,11 +115,11 @@ function waitingItemsQuery(db: JuniorDatabase, userId: string) {
   };
   return db
     .select({ conversationId: waitingRootId, ...columns })
-    .from(juniorInboxItemConversations)
+    .from(juniorInboxItemThreads)
     .innerJoin(juniorInboxItems, linkedItem)
     .leftJoin(juniorQuestions, itemQuestion)
     .leftJoin(juniorInboxItemHeads, itemHead)
-    .leftJoin(juniorConversations, linkedConversation)
+    .leftJoin(juniorThreads, linkedThread)
     .where(inboxItemNeedsUserNow(userId))
     .union(
       db
@@ -156,7 +127,7 @@ function waitingItemsQuery(db: JuniorDatabase, userId: string) {
         .from(juniorInboxItems)
         .leftJoin(juniorQuestions, itemQuestion)
         .leftJoin(juniorInboxItemHeads, itemHead)
-        .leftJoin(juniorConversations, todoOwner)
+        .leftJoin(juniorThreads, todoOwner)
         .where(
           and(
             inboxItemNeedsUserNow(userId),
@@ -166,24 +137,18 @@ function waitingItemsQuery(db: JuniorDatabase, userId: string) {
     );
 }
 
-/**
- * The roots where the open items that need the User now wait, as
- * `waitingItemsQuery` finds them. It reads no item content. Postgres reads
- * all of `junior_inbox_item_heads` for each item that joins it, so the
- * waiting check must not join it.
- */
 function waitingRootIdsQuery(db: JuniorDatabase, userId: string) {
   return db
     .select({ conversationId: waitingRootId })
-    .from(juniorInboxItemConversations)
+    .from(juniorInboxItemThreads)
     .innerJoin(juniorInboxItems, linkedItem)
-    .leftJoin(juniorConversations, linkedConversation)
+    .leftJoin(juniorThreads, linkedThread)
     .where(inboxItemNeedsUserNow(userId))
     .union(
       db
         .select({ conversationId: waitingTodoRootId() })
         .from(juniorInboxItems)
-        .leftJoin(juniorConversations, todoOwner)
+        .leftJoin(juniorThreads, todoOwner)
         .where(
           and(
             inboxItemNeedsUserNow(userId),
@@ -193,39 +158,30 @@ function waitingRootIdsQuery(db: JuniorDatabase, userId: string) {
     );
 }
 
-/**
- * Return whether a root Conversation waits on a User, as
- * `listWaitingConversations` decides it.
- */
-export async function isConversationWaitingOnUser(
+export async function isThreadWaitingOnUser(
   db: JuniorDatabase,
-  conversationId: string,
+  threadId: string,
   userId: string,
 ): Promise<boolean> {
   const items = waitingRootIdsQuery(db, userId).as("waiting_items");
   const rows = await db
     .select({ conversationId: items.conversationId })
     .from(items)
-    .where(eq(items.conversationId, conversationId))
+    .where(eq(items.conversationId, threadId))
     .limit(1);
   return rows.length > 0;
 }
 
-/**
- * List the root Conversations that wait on a User: each root or one of its
- * child conversations is linked to, or owns a To-do's, open item that needs
- * the User now (`inboxItemNeedsUserNow`), so a snoozed item leaves it out.
- */
-export async function listWaitingConversations(
+export async function listWaitingThreads(
   db: JuniorDatabase,
   userId: string,
-): Promise<WaitingConversation[]> {
+): Promise<WaitingThread[]> {
   const rows = (await waitingItemsQuery(db, userId)).sort(
     (left, right) =>
       right.createdAt.getTime() - left.createdAt.getTime() ||
       right.itemId.localeCompare(left.itemId),
   );
-  const waiting = new Map<string, WaitingConversation>();
+  const waiting = new Map<string, WaitingThread>();
   for (const row of rows) {
     const plugin = subjectKindPlugin(row.subjectKind);
     const item = {
@@ -233,18 +189,17 @@ export async function listWaitingConversations(
       ...(plugin ? { plugin } : undefined),
     };
     const current = waiting.get(row.conversationId);
-    // Rows come newest first, so each later row is older.
     if (current) {
       current.items.push(item);
       current.waitingSince = row.createdAt.toISOString();
     } else
       waiting.set(row.conversationId, {
-        conversationId: row.conversationId,
+        threadId: row.conversationId,
         items: [item],
         waitingSince: row.createdAt.toISOString(),
       });
   }
   return [...waiting.values()].sort((left, right) =>
-    left.conversationId.localeCompare(right.conversationId),
+    left.threadId.localeCompare(right.threadId),
   );
 }

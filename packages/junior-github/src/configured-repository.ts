@@ -1,13 +1,8 @@
-/** A GitHub repository, by owner and name. */
 export interface Repository {
   name: string;
   owner: string;
 }
 
-/**
- * Read the `repo` config value as `owner/name`, or as `name` with the `org`
- * config value. Return undefined when neither form is complete.
- */
 export function configuredRepository(
   config: Record<string, string>,
 ): Repository | undefined {

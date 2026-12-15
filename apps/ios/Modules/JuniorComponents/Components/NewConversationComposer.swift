@@ -2,13 +2,17 @@ import JuniorKit
 import JuniorState
 import SwiftUI
 
-/// The home composer: start a new Conversation (`createConversation`).
-/// Pasted images show above the field and send with the message. `docked`
+/// The home composer: start a new Conversation (`createThread`).
+/// Pasted and attached images show above the field and send with the
+/// message. `docked`
 /// puts it at the bottom of the screen, under the list. Ask Junior passes
 /// `listens`, to listen at once with Junior under the composer, and
-/// `onSent`, to leave after a send.
+/// `onSent`, to leave after a send. A send of dictation opens the new
+/// Conversation, and locked dictation goes on there.
 public struct NewConversationComposer: View {
   @Environment(AppModel.self) private var app
+  @Environment(WindowModel.self) private var window
+  @Environment(DictationHandoff.self) private var handoff
   public var docked = true
   var listens = false
   var onSent: () -> Void = {}
@@ -62,11 +66,12 @@ public struct NewConversationComposer: View {
       ComposerSurface(focused: $focused, dictation: dictation) {
         if !images.isEmpty { ComposerImageStrip(images: $images, disabled: sending) }
         HStack(alignment: .top, spacing: 0) {
-          // The bottom padding keeps the text clear of the visibility menu.
+          // The bottom padding keeps the text clear of the attach button and
+          // the visibility menu.
           ComposerField(
             text: $text, placeholder: "Message \(app.agentName)…", focused: $focused, dictation: dictation,
             size: $size, onPasteImages: { images = ComposerImage.adding($0, to: images) },
-            sendDictation: { if canSend { send() } }
+            sendDictation: { if canSend { send(dictated: true) } }
           )
           .padding(.bottom, 44)
           .onGeometryChange(for: CGFloat.self) { proxy in
@@ -77,37 +82,58 @@ public struct NewConversationComposer: View {
           VStack(spacing: 8) {
             ComposerSizeButtons(size: $size, fieldHeight: fieldHeight)
             DictationButton(dictation: dictation)
-            // During dictation, Send stops it and sends the final text.
-            SendButton(enabled: canSend) { dictation.isActive ? dictation.finishAndSend() : send() }
+            // During dictation, Send sends it, and locked dictation keeps listening.
+            SendButton(enabled: canSend, countdown: dictation.autoSendCountdown) {
+              dictation.isActive ? dictation.finishAndSend() : send()
+            }
           }
           .padding(8)
         }
         .overlay(alignment: .bottomLeading) {
-          VisibilityMenu(visibility: $visibility).padding(8)
+          HStack(spacing: 4) {
+            ComposerPhotoButton(images: $images, disabled: sending)
+            VisibilityMenu(visibility: $visibility)
+          }
+          .padding(8)
         }
       }
     }
     // Without focus, so no keyboard shows.
-    .onAppear { if listens { dictation.start() } }
+    .onAppear {
+      guard listens else { return }
+      dictation.locked = app.locksAskJuniorDictation
+      dictation.start()
+    }
+    .autoSends(dictation)
   }
 
-  private func send() {
+  private func send(dictated: Bool = false) {
     let message = text.trimmingCharacters(in: .whitespacesAndNewlines)
     sending = true
     error = nil
     Task {
       defer { sending = false }
       do {
-        // Stay on the list: the app does not stream the Turn, so the new
-        // Conversation would open on an empty transcript.
-        _ = try await app.startConversation(
+        let accepted = try await app.startConversation(
           message, files: ComposerImage.files(images), visibility: visibility, idempotencyKey: idempotencyKey)
-        text = ""
+        // Dictation can add words while the send runs.
+        text = removingSent(message, from: text)
         images = []
         size = .fitting
         idempotencyKey = UUID()
         focused = false
         onSent()
+        // After `onSent`, which can go to the list. Without dictation, the
+        // list stays, where the new Conversation shows.
+        // Locked dictation still listens, so it moves to the Conversation.
+        // This composer gets a new one, so leaving does not stop it.
+        if dictated {
+          if dictation.isActive {
+            handoff.hand(dictation, to: accepted.conversationId)
+            dictation = Dictation()
+          }
+          window.openConversation(accepted.conversationId)
+        }
       } catch {
         self.error = (error as? JuniorAPIError)?.localizedDescription ?? "Message failed to send. Try again."
       }

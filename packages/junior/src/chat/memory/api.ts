@@ -1,13 +1,8 @@
-/**
- * Authenticated REST access to memory.
- *
- * The signed-in User can read, forget, and restore public memory.
- */
 import * as z from "zod";
 import {
   pluginApiRouteRequestContextSchema,
-  type PluginConversationEventReader,
-  type PluginConversationEventStats,
+  type PluginThreadEventReader,
+  type PluginThreadEventStats,
   type PluginRouteApp,
   type User,
 } from "@sentry/junior-plugin-api";
@@ -38,7 +33,6 @@ import { MEMORY_SOURCE_PLATFORMS } from "./types";
 
 export const memoryApiSchema = z
   .object({
-    /** Set on an archived memory, which restore can make active again. */
     archivedAt: z.iso.datetime().optional(),
     archiveReason: z.string().min(1).optional(),
     content: z.string().min(1),
@@ -59,7 +53,7 @@ export const memoryListResponseSchema = z
   })
   .strict();
 
-export const conversationMemorySchema = z
+export const threadMemorySchema = z
   .object({
     content: z.string().min(1),
     id: z.string().min(1),
@@ -67,25 +61,19 @@ export const conversationMemorySchema = z
   })
   .strict();
 
-/** One recall or capture in a Conversation, and the memories it touched. */
-const conversationMemoryEventSchema = z
+const threadMemoryEventSchema = z
   .object({
     memoryIds: z.array(z.string().min(1)).min(1),
-    /** The event's seq, so the dashboard can open the transcript there. */
     seq: z.number().int().min(0),
     source: z.enum(["captured", "recalled"]),
     turnId: z.string().min(1).optional(),
   })
   .strict();
 
-/**
- * Memories that a Conversation recalled or captured. `events` are in
- * Conversation order, and each id in them is a key of `memories`.
- */
-export const conversationMemoryListResponseSchema = z
+export const threadMemoryListResponseSchema = z
   .object({
-    events: z.array(conversationMemoryEventSchema),
-    memories: z.array(conversationMemorySchema),
+    events: z.array(threadMemoryEventSchema),
+    memories: z.array(threadMemorySchema),
   })
   .strict();
 
@@ -130,7 +118,6 @@ export const memoryDashboardResponseSchema = z
   })
   .strict();
 
-// `archived: false` restores an archived memory; `true` forgets it.
 const memoryPatchSchema = z.object({ archived: z.boolean() }).strict();
 
 const memoryListQuerySchema = z
@@ -143,9 +130,9 @@ const memoryListQuerySchema = z
   .strict();
 
 interface MemoryApiOptions {
-  conversationEvents: PluginConversationEventReader;
+  threadEvents: PluginThreadEventReader;
   db: MemoryDb;
-  eventStats: PluginConversationEventStats;
+  eventStats: PluginThreadEventStats;
   users: {
     resolve(email: string): Promise<User | undefined>;
   };
@@ -193,23 +180,16 @@ function viewerEmail(context: unknown): string | undefined {
   return parsed.data.auth.user.email?.trim().toLowerCase() || undefined;
 }
 
-/**
- * List what one Conversation recalled and captured, in Conversation order.
- *
- * Captured memories come from the event snapshot. Recall events store only
- * ids, so recalled memories are read from the store, and the viewer sees only
- * the active memories they can access.
- */
-async function conversationMemories(args: {
-  conversationEvents: PluginConversationEventReader;
+async function threadMemories(args: {
+  threadEvents: PluginThreadEventReader;
   conversationId: string;
   db: MemoryDb;
   viewer: User;
-}): Promise<z.output<typeof conversationMemoryListResponseSchema> | undefined> {
+}): Promise<z.output<typeof threadMemoryListResponseSchema> | undefined> {
   const [captured, recalled] = await Promise.all(
     (["memories_captured", "memories_recalled"] as const).map((eventName) =>
-      args.conversationEvents.list({
-        conversationId: args.conversationId,
+      args.threadEvents.list({
+        threadId: args.conversationId,
         eventName,
         viewer: args.viewer,
       }),
@@ -217,7 +197,7 @@ async function conversationMemories(args: {
   );
   if (!captured || !recalled) return undefined;
 
-  const memories = new Map<string, z.output<typeof conversationMemorySchema>>();
+  const memories = new Map<string, z.output<typeof threadMemorySchema>>();
   const capturedEvents = captured.map((event) => {
     const eventMemories = parseCapturedMemories(event.version, event.content);
     for (const memory of eventMemories) {
@@ -241,8 +221,6 @@ async function conversationMemories(args: {
     turnId: event.turnId,
   }));
   const capturedIds = new Set(memories.keys());
-  // A recall shows only memories the viewer can read in the store now, even
-  // when the same memory is in a capture snapshot.
   const recalledIds = new Set<string>();
   for (const memory of await getMemories(args.db, [
     ...new Set(recalledEvents.flatMap((event) => event.memoryIds)),
@@ -271,13 +249,12 @@ async function conversationMemories(args: {
         },
       ];
     });
-  return conversationMemoryListResponseSchema.parse({
+  return threadMemoryListResponseSchema.parse({
     events,
     memories: [...memories.values()],
   });
 }
 
-/** Create the authenticated memory REST app. */
 export function createMemoryApi(options: MemoryApiOptions): PluginRouteApp {
   return {
     async fetch(request, context) {
@@ -288,12 +265,12 @@ export function createMemoryApi(options: MemoryApiOptions): PluginRouteApp {
 
       const url = new URL(request.url);
       const memoryPath = /^\/memories\/([^/]+)$/.exec(url.pathname);
-      const conversationPath = /^\/conversations\/([^/]+)\/memories$/.exec(
+      const threadPath = /^\/conversations\/([^/]+)\/memories$/.exec(
         url.pathname,
       );
       const isCollection = url.pathname === "/memories";
       const isDashboard = url.pathname === "/dashboard";
-      if (!isCollection && !isDashboard && !memoryPath && !conversationPath) {
+      if (!isCollection && !isDashboard && !memoryPath && !threadPath) {
         return json({ error: "Not found." }, 404);
       }
       const isRead = request.method === "GET" || request.method === "HEAD";
@@ -342,16 +319,14 @@ export function createMemoryApi(options: MemoryApiOptions): PluginRouteApp {
             : json(body);
         }
 
-        if (conversationPath && isRead) {
-          const body = await conversationMemories({
-            conversationEvents: options.conversationEvents,
-            conversationId: decodeURIComponent(conversationPath[1]!),
+        if (threadPath && isRead) {
+          const body = await threadMemories({
+            threadEvents: options.threadEvents,
+            conversationId: decodeURIComponent(threadPath[1]!),
             db: options.db,
             viewer,
           });
-          if (!body) return json({ error: "Conversation not found." }, 404);
-          // The dashboard reads this again on each change of the
-          // Conversation, and most reads find it unchanged.
+          if (!body) return json({ error: "Thread not found." }, 404);
           const version = contentVersion(body);
           const headers = contentVersionHeaders(version);
           if (request.headers.get(CONTENT_VERSION_HEADER) === version) {

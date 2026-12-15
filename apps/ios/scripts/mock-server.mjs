@@ -1,6 +1,3 @@
-// Serves the built dashboard with its mock reporting data, so the iOS app can
-// run against real API shapes without Slack, a database, or a sign-in. It
-// also serves a mock of the MCP server at `/api/mcp` and its OAuth endpoints.
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import { Readable } from "node:stream";
@@ -13,13 +10,8 @@ process.env["JUNIOR_ENCRYPTION_KEYS"] ??=
   "ios:Wywm9DZHe0QkHOXon30I5fklwG0gdqLAzMViptFlvtI";
 
 const port = Number(process.env["PORT"] ?? 4317);
-// The built dashboard: run `pnpm --filter "@sentry/junior-dashboard..." build`
-// first. The paths are literal so that `bundle-mock-server.mjs` can follow
-// them.
 const { createDashboardApp } =
   await import("../../../packages/junior-dashboard/dist/app.js");
-// The real API routes that the mocks do not replace read the app context, so
-// build one with the Junior package that the built dashboard imports.
 const { initSentry } =
   await import("../../../packages/junior-dashboard/node_modules/@sentry/junior/dist/instrumentation.js");
 initSentry();
@@ -67,7 +59,6 @@ const urls = {
 };
 const ALL_SCOPES = MCP_SCOPES.join(" ");
 
-// Screenshot runs launch the app with this token. It has every scope.
 const FIXED_ACCESS_TOKEN = "mock-access-token";
 const CODE_TTL_MS = 60 * 1000;
 const ACCESS_TOKEN_TTL_MS = 60 * 60 * 1000;
@@ -92,10 +83,8 @@ const serverVersion = config.version ?? "mock";
 const agentName = "Junior";
 const mcpTools = createMockMcpTools({ app, origin: baseURL });
 
-// Versions that `initialize` agrees to. Others get the default.
 const INITIALIZE_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26"];
 const DEFAULT_PROTOCOL_VERSION = "2025-06-18";
-// Versions that the SDK transport accepts in `mcp-protocol-version`.
 const HEADER_VERSIONS = [
   "2025-11-25",
   "2025-06-18",
@@ -128,7 +117,6 @@ function authorizationServerMetadata() {
   };
 }
 
-/** Known scopes in canonical order, or undefined for an unknown scope. */
 function parseScopes(value) {
   const names = value.split(" ").filter(Boolean);
   if (names.length === 0) return undefined;
@@ -136,7 +124,6 @@ function parseScopes(value) {
   return MCP_SCOPES.filter((scope) => names.includes(scope));
 }
 
-// The iOS app's redirect, or a loopback one for other local clients.
 function isAllowedRedirect(value) {
   if (value === "junior-ios://oauth/callback") return true;
   const url = URL.parse(value);
@@ -174,8 +161,6 @@ function authorizationRedirect(redirectUri, params, state) {
   });
 }
 
-// The real endpoint checks a CIMD client and then asks for Google sign-in
-// and consent. The mock accepts any client and approves at once.
 function handleAuthorize(request) {
   const params = new URL(request.url).searchParams;
   const clientId = params.get("client_id") ?? "";
@@ -305,7 +290,6 @@ function exchangeCode(form, clientId) {
   ) {
     return tokenError("invalid_grant", "The authorization code is not valid.");
   }
-  // A second use of a code revokes the grant that the first use created.
   if (record.used) {
     revokeGrant(record.grantId);
     return tokenError(
@@ -323,8 +307,6 @@ function exchangeCode(form, clientId) {
   });
 }
 
-// Each refresh token works once. A reuse in the grace window fails; a later
-// reuse revokes the whole grant.
 function refresh(form, clientId) {
   const refreshToken = form.get("refresh_token");
   if (!refreshToken) {
@@ -392,7 +374,6 @@ async function handleToken(request) {
   }
 }
 
-/** Return the scopes of a valid bearer token, or undefined. */
 function authenticate(token) {
   if (token === FIXED_ACCESS_TOKEN) return [...MCP_SCOPES];
   if (!token.startsWith(ACCESS_TOKEN_PREFIX)) return undefined;
@@ -413,8 +394,6 @@ function quoteOptions(options) {
   return options.map((option) => `"${option}"`).join("|");
 }
 
-// Parse tool arguments with Zod-like messages, so errors read like the SDK's
-// `Input validation error`. Unknown keys are dropped, as a Zod object does.
 function argumentIssue(field, value) {
   if (field.enum) {
     return field.enum.includes(value)
@@ -520,7 +499,7 @@ function inputJsonSchema(fields) {
 }
 
 function writeInstructions() {
-  return `${agentName} is a Slack agent. These tools read and manage your ${agentName} conversations, and read your inbox items and automations. createConversation and sendMessage send a message as you, and ${agentName} works on it in the background. They return a \`cursor\`. Call getConversation with \`after\` set to the newest \`cursor\` to read the new messages. Repeat until \`status\` is not \`active\` and \`hasMore\` is not set. \`authorization\` means a turn waits for you to connect an account. To answer an inbox item, use the dashboard link in a result.`;
+  return `${agentName} is a Slack agent. These tools read and manage your ${agentName} conversations, and read your inbox items and automations. createThread and sendMessage send a message as you, and ${agentName} works on it in the background. They return a \`cursor\`. Call getThread with \`after\` set to the newest \`cursor\` to read the new messages. Repeat until \`status\` is not \`active\` and \`hasMore\` is not set. \`authorization\` means a turn waits for you to connect an account. To answer an inbox item, use the dashboard link in a result.`;
 }
 
 function readInstructions() {
@@ -568,10 +547,8 @@ async function callTool(granted, params) {
   try {
     structured = await tool.run(values);
   } catch (error) {
-    // The SDK turns a thrown tool failure into a tool error too.
     return toolError(error instanceof Error ? error.message : String(error));
   }
-  // Undefined fields drop out, as the real tools spread them in only when set.
   const structuredContent = JSON.parse(JSON.stringify(structured));
   return {
     content: [{ type: "text", text: JSON.stringify(structuredContent) }],
@@ -625,7 +602,6 @@ async function answerRpc(message, scopes) {
   }
 }
 
-/** Answer one POST like the SDK's stateless JSON Streamable HTTP transport. */
 async function handleMcpRpc(request, scopes) {
   const accept = request.headers.get("accept") ?? "";
   if (
@@ -681,7 +657,6 @@ async function handleMcpRpc(request, scopes) {
   const requests = messages.filter(
     (message) => typeof message.method === "string" && "id" in message,
   );
-  // Notifications and responses get no body.
   if (requests.length === 0) return new Response(null, { status: 202 });
   const responses = [];
   for (const message of requests) {
@@ -703,8 +678,6 @@ function unauthorized(sentToken) {
   });
 }
 
-// Every mock profile photo: a 64px PNG with a blue to violet gradient, so a
-// screenshot tells it apart from the initials circle.
 function mockPhotoPng() {
   const size = 64;
   const rows = Buffer.alloc(size * (1 + size * 3));
@@ -755,14 +728,12 @@ async function handleMcp(request) {
     ?.match(/^Bearer\s+(\S+)$/i)?.[1];
   const scopes = token ? authenticate(token) : undefined;
   if (!scopes) return unauthorized(token !== undefined);
-  // The stateless transport has no session to stream or delete.
   if (request.method !== "POST") {
     return new Response(null, { status: 405, headers: { allow: "POST" } });
   }
   return await handleMcpRpc(request, scopes);
 }
 
-/** Answer an MCP or OAuth path, or return undefined for the dashboard. */
 function routeMcp(request) {
   const { pathname } = new URL(request.url);
   const notFound = () => new Response("404 Not Found", { status: 404 });

@@ -1,7 +1,6 @@
-// What the Conversation API shows for a Turn that failed, on each engine.
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
-import { acceptedConversationMessageSchema } from "@/conversations/schema/create";
+import { acceptedThreadMessageSchema } from "@/threads/schema/create";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
 
 const ALICE = "alice@example.com";
@@ -26,9 +25,9 @@ describe.each(ENGINES)(
           text: "",
           error: { status: 400, message: "MODEL-REFUSED" },
         });
-        const accepted = acceptedConversationMessageSchema.parse(
+        const accepted = acceptedThreadMessageSchema.parse(
           await (
-            await fixture.dashboardRequest(ALICE, "/api/conversations", {
+            await fixture.dashboardRequest(ALICE, "/api/threads", {
               ...POST_JSON,
               body: JSON.stringify({ idempotencyKey: "web-1", message: "Hi." }),
             })
@@ -36,7 +35,7 @@ describe.each(ENGINES)(
         );
         await fixture.drain();
 
-        const path = `/api/conversations/${accepted.conversationId}`;
+        const path = `/api/threads/${accepted.threadId}`;
         const page = eventPageSchema.parse(
           await (
             await fixture.dashboardRequest(
@@ -73,17 +72,14 @@ describe.each(ENGINES)(
           error: { status: 400, message: "MODEL-REFUSED" },
         });
         fixture.model.reply("Hello.");
-        const status = async (conversationId: string) =>
+        const status = async (threadId: string) =>
           detailSchema.parse(
             await (
-              await fixture.dashboardRequest(
-                ALICE,
-                `/api/conversations/${conversationId}`,
-              )
+              await fixture.dashboardRequest(ALICE, `/api/threads/${threadId}`)
             ).json(),
           ).status;
         const post = async (path: string, body: Record<string, string>) =>
-          acceptedConversationMessageSchema.parse(
+          acceptedThreadMessageSchema.parse(
             await (
               await fixture.dashboardRequest(ALICE, path, {
                 ...POST_JSON,
@@ -91,26 +87,23 @@ describe.each(ENGINES)(
               })
             ).json(),
           );
-        let conversationId = "";
+        let threadId = "";
         await fixture.together(async () => {
-          ({ conversationId } = await post("/api/conversations", {
+          ({ threadId } = await post("/api/threads", {
             idempotencyKey: "web-1",
             message: "Hi.",
           }));
-          expect(await status(conversationId)).toBe("working");
+          expect(await status(threadId)).toBe("working");
         });
         await fixture.drain();
-        expect(await status(conversationId)).toBe("failed");
+        expect(await status(threadId)).toBe("failed");
 
-        await post(
-          `/api/conversations/${encodeURIComponent(conversationId)}/messages`,
-          {
-            idempotencyKey: "web-2",
-            message: "Again.",
-          },
-        );
+        await post(`/api/threads/${encodeURIComponent(threadId)}/messages`, {
+          idempotencyKey: "web-2",
+          message: "Again.",
+        });
         await fixture.drain();
-        expect(await status(conversationId)).toBe("done");
+        expect(await status(threadId)).toBe("done");
       });
     });
   },

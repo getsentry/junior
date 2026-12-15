@@ -105,9 +105,6 @@ function isTransient(error: unknown): boolean {
   });
 }
 
-// undici wraps a dropped connection as `TypeError: terminated` (mid-response)
-// or `TypeError: fetch failed` (before a response), with the socket error as
-// the cause.
 const socketFailureCauseSchema = z.object({
   code: z.enum(["ECONNRESET", "UND_ERR_SOCKET"]),
 });
@@ -136,7 +133,6 @@ function isCommandStreamInterrupted(error: unknown): boolean {
   });
 }
 
-/** Map Vercel Sandbox API and SDK errors to the shared sandbox error cases. */
 export const vercelSandboxErrors: SandboxErrorChecks = {
   isUnavailable,
   isMissing,

@@ -1,14 +1,10 @@
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { readConversationRunMetrics } from "@/conversations/metrics";
+import { readThreadRunMetrics } from "@/threads/metrics";
 import { publishTurnEnded } from "@/core/turn/ended";
 import { stopTurns } from "@/core/turn/schedule";
 import { createTurn, TURN_PRIORITY } from "@/core/turn/state";
-import {
-  juniorConversationMetrics,
-  juniorTurnInbox,
-  juniorTurns,
-} from "@/db/schema";
+import { juniorThreadMetrics, juniorTurnInbox, juniorTurns } from "@/db/schema";
 import {
   replyCutOff,
   setModelReplies,
@@ -22,12 +18,7 @@ import { recordTurnMetrics } from "@/turn-steps/metrics";
 
 const testApp = useAppContext();
 
-// The dashboard metrics of core Turns: the host's Turn-ended consumer
-// writes one Run per Turn that ran, keyed by the Turn id.
-
-// Longer than the longest model retry backoff, so every retry is due.
 const AFTER_EVERY_BACKOFF_SECONDS = 60;
-// Longer than any step of these tests runs.
 const WALL_TIME_MS = 60_000;
 
 let harness: TurnHarness;
@@ -46,20 +37,19 @@ function reply(text: string) {
 }
 
 function runMetrics(turnId: string) {
-  return readConversationRunMetrics(harness.engineCtx.executor, {
+  return readThreadRunMetrics(harness.engineCtx.executor, {
     conversationId: harness.conversationId,
     runId: turnId,
   });
 }
 
-/** Every metric row of the Conversation. */
 function metricRows() {
   return harness.engineCtx.executor
     .db()
     .select()
-    .from(juniorConversationMetrics)
-    .where(eq(juniorConversationMetrics.conversationId, harness.conversationId))
-    .orderBy(juniorConversationMetrics.metric);
+    .from(juniorThreadMetrics)
+    .where(eq(juniorThreadMetrics.conversationId, harness.conversationId))
+    .orderBy(juniorThreadMetrics.metric);
 }
 
 async function actorOf(turnId: string) {
@@ -73,8 +63,6 @@ async function actorOf(turnId: string) {
 
 describe("Turn metrics", () => {
   it("records a Turn once with its person, counting the replies it dropped, however often it is announced", async () => {
-    // Injected fault: the first reply's stream closes, so the Turn pays for a
-    // reply that it drops, then retries.
     await setModelReplies([
       streamDisconnected("All done, and nothing is left."),
       reply("Three."),
@@ -94,7 +82,6 @@ describe("Turn metrics", () => {
       usage: expect.objectContaining({
         inputTokens: expect.any(Number),
         outputTokens: expect.any(Number),
-        // Only the dropped reply has a cost: the emulator's replies are free.
         cost: { total: expect.any(Number) },
       }),
     });
@@ -108,7 +95,6 @@ describe("Turn metrics", () => {
       ),
     );
 
-    // A rerun of the Turn-ended message, as the delivery sweep sends.
     await publishTurnEnded(harness.engineCtx, {
       conversationId: harness.conversationId,
       turnId,
@@ -124,7 +110,6 @@ describe("Turn metrics", () => {
     const { turnId } = await harness.send({ text: "How many Turns?" });
     await harness.runUntilIdle();
     const { endedAt } = await harness.turn(turnId);
-    // The Turn's steps recorded no active time.
     await harness.engineCtx.executor
       .db()
       .update(juniorTurns)
@@ -161,8 +146,6 @@ describe("Turn metrics", () => {
   it("records a Turn that another Turn superseded", async () => {
     await setModelReplies([reply("Three.")]);
     const { turnId } = await harness.send({ text: "How many Turns?" });
-    // While the model writes the reply, an input joins the Turn and another
-    // Turn supersedes it, so the Turn ends as superseded at its commit.
     const send = globalThis.fetch;
     vi.spyOn(globalThis, "fetch").mockImplementationOnce(async (...args) => {
       await harness.send({ text: "And how many failed?" });

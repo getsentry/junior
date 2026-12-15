@@ -2,16 +2,10 @@ import * as z from "zod";
 import type { PluginWorkloadIdentityHeader } from "@sentry/junior-plugin-api";
 import type { WorkloadIdentityCredentials } from "./types";
 
-// Values in these blocks go into token endpoint URLs and request bodies.
-// Patterns keep path segments from carrying `/`, `?`, or `#`.
 const WORKLOAD_IDENTITY_PROVIDER_RE =
   /^projects\/\d+\/locations\/global\/workloadIdentityPools\/[a-z0-9-]+\/providers\/[a-z0-9-]+$/;
 const GCP_SERVICE_ACCOUNT_RE = /^[a-z0-9-]+@[a-z0-9.-]+\.gserviceaccount\.com$/;
 const AZURE_ID_RE = /^[A-Za-z0-9][A-Za-z0-9.-]*$/;
-// Google read-only scopes end in `.readonly`, `.read-only`, or `.read_only`,
-// such as `bigquery.readonly` and `cloud-platform.read-only`. A workload
-// identity token is shared by everyone who uses Junior, so core allows only
-// read-only access. IAM roles on the service account are the second gate.
 const GOOGLE_READ_ONLY_SCOPE_RE = /\.read[-_]?only$/;
 
 const WORKLOAD_IDENTITY_HEADERS = [
@@ -75,10 +69,6 @@ const azureSourceSchema = z
   })
   .strict();
 
-/**
- * Strict `credentials` source for `type: workload-identity`. Strict keys make
- * an unsupported issuer such as `aws` fail instead of being ignored.
- */
 export const workloadIdentitySourceSchema = z
   .object({
     type: z.literal("workload-identity"),
@@ -127,7 +117,6 @@ function expandStrings(
   return value;
 }
 
-/** Fill `${NAME}` refs in the non-secret `gcp` and `azure` blocks before validation. */
 export function expandWorkloadIdentityEnvRefs(
   data: Record<string, unknown>,
   expand: (value: string, path: string) => string,
@@ -143,7 +132,6 @@ export function expandWorkloadIdentityEnvRefs(
   };
 }
 
-// Google access tokens are accepted only by Google APIs.
 const GOOGLE_API_DOMAIN = "googleapis.com";
 
 function isGoogleApiDomain(domain: string): boolean {
@@ -160,16 +148,6 @@ function audienceHost(audience: string): string | undefined {
   return url.protocol === "https:" ? url.hostname.toLowerCase() : undefined;
 }
 
-/**
- * Reject a credential whose minted token could reach a host that the token is
- * not for.
- *
- * All plugins federate as the same Vercel principal, so a manifest can name
- * any service account that principal can impersonate. Egress sends the token
- * only to the plugin's own `domains`, and no two plugins can own one domain.
- * So a JWT or ID token goes only to the host of its audience, and a Google
- * access token can go only to Google APIs.
- */
 export function assertWorkloadIdentityTokenTarget(
   credentials: WorkloadIdentityCredentials,
   prefix: string,
@@ -189,8 +167,6 @@ export function assertWorkloadIdentityTokenTarget(
     }
     return;
   }
-  // A JWT or ID token is a replayable bearer token for its audience, so it
-  // must go only to the audience host.
   const host = audienceHost(gcp.audience);
   if (!host || credentials.domains.some((domain) => domain !== host)) {
     throw new Error(
@@ -199,10 +175,6 @@ export function assertWorkloadIdentityTokenTarget(
   }
 }
 
-/**
- * Key for the identity that a credential mints tokens for. Two plugins cannot
- * share one, so one plugin cannot mint another plugin's token.
- */
 export function workloadIdentityKey(
   credentials: WorkloadIdentityCredentials,
 ): string {
@@ -213,14 +185,12 @@ export function workloadIdentityKey(
   return `gcp service account ${credentials.gcp.serviceAccount.toLowerCase()}`;
 }
 
-/** Return the request header that carries the minted token. */
 export function workloadIdentityHeader(
   credentials: WorkloadIdentityCredentials,
 ): PluginWorkloadIdentityHeader {
   return credentials.header ?? "Authorization";
 }
 
-/** Convert a parsed workload identity source into its runtime credentials. */
 export function workloadIdentityCredentials(
   source: WorkloadIdentitySource,
   domains: string[],
@@ -244,7 +214,6 @@ export function workloadIdentityCredentials(
   }
   const azure = source.azure;
   if (!azure) {
-    // The schema refinement requires exactly one of `gcp` or `azure`.
     throw new Error("workload identity credentials must set gcp or azure");
   }
   return {

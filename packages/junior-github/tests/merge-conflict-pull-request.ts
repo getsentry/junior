@@ -1,14 +1,9 @@
-/**
- * Pull request 946 of `getsentry/junior` as the merge conflict tests read it
- * and send it in webhooks, and GitHub's answers for it.
- */
 import { generateKeyPairSync } from "node:crypto";
 import { http, HttpResponse } from "msw";
 import { vi } from "vitest";
 import { mswServer } from "./msw";
 import { signedRequest } from "./plugin-harness";
 
-/** The pull request as the REST API returns it. */
 export function pullRequestResponse(input: {
   headSha: string;
   mergeable: boolean | null;
@@ -27,7 +22,6 @@ export function pullRequestResponse(input: {
   };
 }
 
-/** The pull request as the patch's `PullRequestCards` query reads it. */
 export function cardNode(pull: ReturnType<typeof pullRequestResponse>) {
   return {
     additions: 1,
@@ -59,7 +53,6 @@ export function cardNode(pull: ReturnType<typeof pullRequestResponse>) {
   };
 }
 
-/** A signed `pull_request` webhook for pull request 946. */
 export function pullRequestRequest(
   deliveryId: string,
   action: string,
@@ -87,7 +80,6 @@ export function pullRequestRequest(
   });
 }
 
-/** A signed conversation comment on pull request 946. */
 export function commentRequest(deliveryId: string): Request {
   return signedRequest({
     deliveryId,
@@ -107,18 +99,14 @@ export function commentRequest(deliveryId: string): Request {
   });
 }
 
-/** What GitHub answers for 946, and what the plugin read from it. */
 export interface ConflictGitHub {
-  /** Runs once, in the next REST read of the pull request, as by Resume. */
   duringPullRequestRead: (() => Promise<void>) | undefined;
   pullRequest: ReturnType<typeof pullRequestResponse>;
-  /** Reads of the patch's card or head facts. */
   pullRequestReads: number;
   reactions: number;
   restReads: number;
 }
 
-/** Stub the App's env and GitHub's answers for 946, which conflicts. */
 export function mockConflictGitHub(): ConflictGitHub {
   const github: ConflictGitHub = {
     duringPullRequestRead: undefined,
@@ -157,7 +145,6 @@ export function mockConflictGitHub(): ConflictGitHub {
         return HttpResponse.json(github.pullRequest);
       },
     ),
-    // The merge state patch reads the card, or the head facts of an entry.
     http.post("https://api.github.com/graphql", async ({ request }) => {
       const { operationName } = (await request.clone().json()) as {
         operationName?: string;
@@ -183,6 +170,9 @@ export function mockConflictGitHub(): ConflictGitHub {
     http.get(
       "https://api.github.com/repos/getsentry/junior/pulls/946/commits",
       () => HttpResponse.json([]),
+    ),
+    http.get("https://api.github.com/repos/getsentry/junior/stacks", () =>
+      HttpResponse.json([]),
     ),
   );
   return github;

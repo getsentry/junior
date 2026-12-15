@@ -4,9 +4,9 @@ import { mapBounded } from "@/fan-out";
 import { subqueries } from "@/db/subqueries";
 import type { JuniorDatabase } from "@/db/db";
 import {
-  juniorConversationEvents,
-  juniorConversationReadPositions,
-  juniorConversations,
+  juniorThreadEvents,
+  juniorThreadReadPositions,
+  juniorThreads,
   juniorIdentities,
   juniorInboxItems,
 } from "@/db/schema";
@@ -14,7 +14,7 @@ import { inboxItemAssignedTo } from "./access";
 import {
   getOpenInboxItemBySubject,
   insertInboxItem,
-  ownerConversationId,
+  ownerThreadId,
   updateInboxItemContent,
   type InboxItem,
   type InboxItemContent,
@@ -22,18 +22,6 @@ import {
 import { closeInboxItem } from "./close";
 import { INBOX_SUBJECT_KINDS } from "./subjects";
 
-// A reply in a dashboard Conversation is a notice for its starter. The
-// Conversation has one open reply notice at a time. Each reply replaces its
-// content, and the starter's read of the latest reply closes it. An open
-// action that waits on the starter, or their answer to an item, also closes
-// it: the item has their attention. A Slack thread already tells people, so
-// a Conversation with a Location gets none.
-
-/**
- * Add the reply notice of a Conversation for its starter, or replace the
- * content of the open one with the latest reply. Return the id of the
- * open item.
- */
 export async function upsertReplyNotice(
   app: Pick<AppContext, "plugins">,
   db: JuniorDatabase,
@@ -69,59 +57,52 @@ export async function upsertReplyNotice(
     nowMs: input.nowMs,
     owner: { id: input.conversationId, kind: "conversation" },
   });
-  // Turns of one Conversation run one at a time, so a race here is
-  // unexpected. The task retry then finds the open notice and updates it.
   if (!inserted) {
     throw new Error(`Reply notice of ${input.conversationId} changed`);
   }
   return inserted.id;
 }
 
-/**
- * Return whether the User read the latest reply of a Conversation: their
- * read position reaches it, or they wrote a later Message. Conversation
- * status reads a starter's read the same way.
- */
 export async function hasReadLatestReply(
   db: JuniorDatabase,
-  conversationId: string,
+  threadId: string,
   userId: string,
 ): Promise<boolean> {
   const [latest] = await db
-    .select({ seq: max(juniorConversationEvents.seq) })
-    .from(juniorConversationEvents)
+    .select({ seq: max(juniorThreadEvents.seq) })
+    .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorConversationEvents.conversationId, conversationId),
-        eq(juniorConversationEvents.type, "message"),
-        sql`${juniorConversationEvents.payload}->>'role' = 'assistant'`,
+        eq(juniorThreadEvents.conversationId, threadId),
+        eq(juniorThreadEvents.type, "message"),
+        sql`${juniorThreadEvents.payload}->>'role' = 'assistant'`,
       ),
     );
   const replySeq = latest?.seq;
   if (replySeq == null) return false;
   const [position] = await db
-    .select({ lastReadSeq: juniorConversationReadPositions.lastReadSeq })
-    .from(juniorConversationReadPositions)
+    .select({ lastReadSeq: juniorThreadReadPositions.lastReadSeq })
+    .from(juniorThreadReadPositions)
     .where(
       and(
-        eq(juniorConversationReadPositions.conversationId, conversationId),
-        eq(juniorConversationReadPositions.userId, userId),
+        eq(juniorThreadReadPositions.conversationId, threadId),
+        eq(juniorThreadReadPositions.userId, userId),
       ),
     )
     .limit(1);
   if (position && position.lastReadSeq >= replySeq) return true;
   const [later] = await db
-    .select({ seq: juniorConversationEvents.seq })
-    .from(juniorConversationEvents)
+    .select({ seq: juniorThreadEvents.seq })
+    .from(juniorThreadEvents)
     .innerJoin(
       juniorIdentities,
-      eq(juniorIdentities.id, juniorConversationEvents.actorIdentityId),
+      eq(juniorIdentities.id, juniorThreadEvents.actorIdentityId),
     )
     .where(
       and(
-        eq(juniorConversationEvents.conversationId, conversationId),
-        eq(juniorConversationEvents.type, "message"),
-        gt(juniorConversationEvents.seq, replySeq),
+        eq(juniorThreadEvents.conversationId, threadId),
+        eq(juniorThreadEvents.type, "message"),
+        gt(juniorThreadEvents.seq, replySeq),
         eq(juniorIdentities.userId, userId),
       ),
     )
@@ -129,11 +110,6 @@ export async function hasReadLatestReply(
   return later !== undefined;
 }
 
-/**
- * Close the User's open reply notice of a Conversation when they read the
- * latest reply. The notice holds that reply, so an earlier read leaves it
- * open.
- */
 export async function closeReadReplyNotice(
   db: JuniorDatabase,
   input: { conversationId: string; nowMs: number; userId: string },
@@ -146,10 +122,6 @@ export async function closeReadReplyNotice(
   await closeRead(db, notice, input);
 }
 
-/**
- * Close the User's open reply notice of a Conversation, because an open
- * action in it already waits on them.
- */
 export async function closeWaitingReplyNotice(
   db: JuniorDatabase,
   input: { conversationId: string; nowMs: number; userId: string },
@@ -164,12 +136,6 @@ export async function closeWaitingReplyNotice(
   });
 }
 
-/**
- * Close the User's open reply notices of the Conversations of an Inbox item
- * that they answered or dismissed. An item of a child Conversation closes
- * the notice of its root too. A dismissed reply notice is already closed,
- * so it finds no open notice. One read finds the notices of all of them.
- */
 export async function closeHandledReplyNotices(
   db: JuniorDatabase,
   input: {
@@ -178,15 +144,15 @@ export async function closeHandledReplyNotices(
     userId: string;
   },
 ): Promise<void> {
-  const owner = ownerConversationId(input.item);
+  const owner = ownerThreadId(input.item);
   const ids = [
     ...new Set([...input.item.conversationIds, ...(owner ? [owner] : [])]),
   ];
   if (ids.length === 0) return;
   const roots = subqueries
-    .select({ id: juniorConversations.rootConversationId })
-    .from(juniorConversations)
-    .where(inArray(juniorConversations.conversationId, ids));
+    .select({ id: juniorThreads.rootConversationId })
+    .from(juniorThreads)
+    .where(inArray(juniorThreads.conversationId, ids));
   const notices = await db
     .select({ id: juniorInboxItems.id })
     .from(juniorInboxItems)

@@ -1,13 +1,12 @@
 import type { AppContext } from "@/app/context";
 import type { StoredSlackActor } from "@/chat/actor";
-import { createSqlStore } from "@/conversations/sql/store";
+import { createSqlStore } from "@/threads/sql/store";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
-import { migrateSchema } from "@/conversations/sql/migrations";
-import { setConversationStatus } from "@/conversations/sql/stored-status";
-import { juniorConversations, juniorIdentities } from "@/db/schema";
+import { migrateSchema } from "@/threads/sql/migrations";
+import { setThreadStatus } from "@/threads/sql/stored-status";
+import { juniorThreads, juniorIdentities } from "@/db/schema";
 import type { LocalJuniorSqlFixture } from "../../../fixtures/sql";
 
-/** Resolve the Identity that a Turn by this Slack Actor records. */
 export async function turnActorIdentityId(
   app: AppContext,
   fixture: LocalJuniorSqlFixture,
@@ -22,7 +21,6 @@ export async function turnActorIdentityId(
   });
 }
 
-/** Record one finished Turn by this Actor, which People counts. */
 export async function recordTurn(
   app: AppContext,
   fixture: LocalJuniorSqlFixture,
@@ -51,7 +49,6 @@ export async function recordTurn(
   });
 }
 
-/** Seed representative verified and untrusted people rows for people API tests. */
 export async function seedPeople(
   app: AppContext,
   fixture: LocalJuniorSqlFixture,
@@ -152,8 +149,7 @@ export async function seedPeople(
     source: "slack",
     updatedAtMs: Date.parse("2026-06-12T11:01:00.000Z"),
   });
-  // Its Turn failed.
-  await setConversationStatus(fixture.sql.db(), ["slack:C4:456"], {
+  await setThreadStatus(fixture.sql.db(), ["slack:C4:456"], {
     status: "failed",
   });
   const bob = {
@@ -239,7 +235,7 @@ export async function seedPeople(
     updatedAt: now,
     userId: null,
   });
-  await fixture.sql.db().insert(juniorConversations).values({
+  await fixture.sql.db().insert(juniorThreads).values({
     conversationId: "slack:C5:untrusted",
     schemaVersion: 1,
     source: "slack",
@@ -251,7 +247,6 @@ export async function seedPeople(
   });
 }
 
-/** Seed an identity whose shared user name is filled by a later observation. */
 export async function seedDisplayNameBackfill(
   app: AppContext,
   fixture: LocalJuniorSqlFixture,

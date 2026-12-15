@@ -34,9 +34,26 @@ If a skill needs a CLI, system package, MCP server, or credential flow, declare 
 
 ### Invoke a skill
 
-Write `$skill-name` in a message or an automation instruction to run that skill, for example `$weekly-report getsentry/junior`. One message can invoke up to six skills. The model loads each invoked skill before it acts. An automation in skill mode works the same way: its run names the skill, and the model loads it. Junior still accepts the older `/skill-name` form. Only a person's own message or an automation's instructions invoke a skill. A reference in other text, such as event text, a child agent's task, or a child agent's result, does not. Do not describe invocation syntax inside a skill. Junior handles invocation.
+Write `$skill-name` in a message or an automation instruction to run that skill, for example `$weekly-report getsentry/junior`. One message can invoke up to six skills. Junior loads each invoked skill before the model acts. An automation in skill mode works the same way: its run names the skill, and Junior loads it. Junior still accepts the older `/skill-name` form. Only a person's own message or an automation's instructions invoke a skill. A reference in other text, such as event text, a child agent's task, or a child agent's result, does not. Do not describe invocation syntax inside a skill. Junior handles invocation.
 
-Set `disable-model-invocation: true` in the skill frontmatter when only a person should start the skill. Junior also reads `policy.allow_implicit_invocation: false` in a Codex `agents/openai.yaml` file the same way. Junior then loads the skill only after a person's message invokes it with `$skill-name`, or when a skill that the model can load references it as `$skill-name` in its `SKILL.md`. After Junior loads the skill once, it stays available for the rest of the conversation. Other mentions of the name, and references in `references/` files, do not count.
+Set `disable-model-invocation: true` in the skill frontmatter when only a person should start the skill. Junior also reads `policy.allow_implicit_invocation: false` in a Codex `agents/openai.yaml` file the same way. Junior then loads the skill only after a person's message invokes it with `$skill-name`, or when a skill that the model can load references it as `$skill-name` in its `SKILL.md`. After Junior loads the skill once, it stays available for the rest of the Thread. Other mentions of the name, and references in `references/` files, do not count.
+
+### List the tools a skill uses
+
+Junior finds most tools through tool search, which costs the model one step. To skip that step, list the tools that the skill uses in `metadata.tools`, separated by spaces. When the skill loads, its result includes the input schema of each listed tool.
+
+```yaml
+---
+name: pr-review
+description: Review a pull request.
+metadata:
+  tools: github_submitPullRequestReview github_getStatus
+---
+```
+
+- List at most six tools.
+- The list does not give access to a tool. Junior leaves out a tool that the current Turn cannot use, and a tool that the model already has.
+- Junior ignores names that it does not know and logs a warning.
 
 ## Plugins
 

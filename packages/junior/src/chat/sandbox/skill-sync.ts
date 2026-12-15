@@ -18,10 +18,6 @@ interface SkillSyncFile {
   content: Buffer;
 }
 
-/**
- * Digest of the last complete skill sync. It lives under the skills root, so
- * removing that directory also forces a full sync.
- */
 const SKILL_SYNC_DIGEST_PATH = `${SANDBOX_SKILLS_ROOT}/.sync-digest`;
 
 function toPosixRelative(base: string, absolute: string): string {
@@ -108,7 +104,6 @@ async function buildSkillSyncFiles(
   ];
 }
 
-/** Resolve a virtual sandbox skill path back to the host filesystem when no sandbox exists yet. */
 export function resolveHostSkillPath(
   availableSkills: SkillMetadata[],
   sandboxPath: string,
@@ -144,7 +139,6 @@ export function resolveHostSkillPath(
   return null;
 }
 
-/** Resolve a virtual sandbox data path back to the host filesystem when no sandbox exists yet. */
 export function resolveHostDataPath(
   referenceFiles: string[],
   sandboxPath: string,
@@ -175,7 +169,6 @@ export function resolveHostDataPath(
   return null;
 }
 
-/** Detect missing host-backed skill files so reads can fall back to the sandbox copy. */
 export function isHostFileMissingError(error: unknown): boolean {
   return Boolean(
     error &&
@@ -198,22 +191,20 @@ function skillSyncDigest(files: SkillSyncFile[]): string {
 
 async function readSkillSyncDigest(
   sandbox: Pick<SandboxSession, "readFileToBuffer">,
+  signal: AbortSignal | undefined,
 ): Promise<string | undefined> {
-  const content = await sandbox.readFileToBuffer({
-    path: SKILL_SYNC_DIGEST_PATH,
-  });
+  const content = await sandbox.readFileToBuffer(
+    { path: SKILL_SYNC_DIGEST_PATH },
+    { signal },
+  );
   return content ? content.toString("utf8").trim() : undefined;
 }
 
-/**
- * Copy the current skill set and reference files into a sandbox.
- *
- * A reused sandbox skips the copy when its digest matches the files to write.
- */
 export async function syncSkillsToSandbox(params: {
   sandbox: Pick<SandboxSession, "readFileToBuffer" | "writeFiles">;
   skills: SkillMetadata[];
   referenceFiles?: string[];
+  signal?: AbortSignal | undefined;
   withSpan: <T>(
     name: string,
     op: string,
@@ -232,8 +223,11 @@ export async function syncSkillsToSandbox(params: {
         params.skills,
         params.referenceFiles,
       );
+      params.signal?.throwIfAborted();
       const digest = skillSyncDigest(filesToWrite);
-      if ((await readSkillSyncDigest(params.sandbox)) === digest) {
+      if (
+        (await readSkillSyncDigest(params.sandbox, params.signal)) === digest
+      ) {
         setSpanAttributes({ "app.sandbox.sync.skipped": true });
         return;
       }
@@ -252,17 +246,16 @@ export async function syncSkillsToSandbox(params: {
         },
         async () => {
           try {
-            // One upload holds every file. The write creates missing parent
-            // directories as the sandbox user, so no mkDir call is needed.
-            // The digest goes last, so a copy that stops early leaves the
-            // old digest and the next sync copies everything again.
-            await params.sandbox.writeFiles([
-              ...filesToWrite,
-              {
-                path: SKILL_SYNC_DIGEST_PATH,
-                content: Buffer.from(digest, "utf8"),
-              },
-            ]);
+            await params.sandbox.writeFiles(
+              [
+                ...filesToWrite,
+                {
+                  path: SKILL_SYNC_DIGEST_PATH,
+                  content: Buffer.from(digest, "utf8"),
+                },
+              ],
+              { signal: params.signal },
+            );
           } catch (error) {
             throwSandboxOperationError("sandbox writeFiles", error, true);
           }

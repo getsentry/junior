@@ -1,8 +1,8 @@
 import { eq } from "drizzle-orm";
 import { describe, expect, test } from "vitest";
 import { recordAutomationExecution } from "@/automations/execution-stats";
-import { migrateSchema } from "@/conversations/sql/migrations";
-import { createSqlStore } from "@/conversations/sql/store";
+import { migrateSchema } from "@/threads/sql/migrations";
+import { createSqlStore } from "@/threads/sql/store";
 import { resolveViewerUserFromSql } from "@/chat/plugins/viewer";
 import { saveScheduledAutomation } from "@/automations/schedules/tasks";
 import { juniorAutomationRuns } from "@/db/schema/automation-runs";
@@ -89,7 +89,6 @@ describe("Automation last run", () => {
           status: "failed",
         });
 
-      // A failed pointer update leaves no run that the list cannot see.
       await fixture.sql.query(
         `create function fail_last_run() returns trigger language plpgsql as $$ begin raise exception 'last run write failed'; end $$`,
       );
@@ -99,7 +98,6 @@ describe("Automation last run", () => {
       await record();
       expect(await state()).toEqual({ lastRunId: null, runs: [] });
 
-      // The retry stores both.
       await fixture.sql.query(
         `drop trigger fail_last_run on junior_automations`,
       );

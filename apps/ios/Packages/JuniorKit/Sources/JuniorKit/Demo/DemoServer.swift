@@ -71,32 +71,32 @@ public actor DemoServer {
 
   private func call(_ name: String, _ arguments: JSONObject) throws -> JSONValue {
     switch name {
-    case "searchConversations": return searchConversations(arguments)
-    case "getConversation": return try getConversation(arguments)
-    case "listConversationMessages": return try listMessages(arguments)
-    case "createConversation": return try createConversation(arguments)
+    case "searchThreads": return searchConversations(arguments)
+    case "getThread": return try getConversation(arguments)
+    case "listThreadMessages": return try listMessages(arguments)
+    case "createThread": return try createConversation(arguments)
     case "sendMessage": return try sendMessage(arguments)
     case "createAttachmentUpload": throw DemoToolError("The demo cannot send images.")
-    case "archiveConversations": return try archive(arguments)
-    case "pinConversation": return try pin(arguments)
-    case "updateConversation": return try update(arguments)
-    case "setConversationAutoArchive":
+    case "archiveThreads": return try archive(arguments)
+    case "pinThread": return try pin(arguments)
+    case "updateThread": return try update(arguments)
+    case "setThreadAutoArchive":
       _ = try conversationIndex(arguments)
       return .object(["autoArchive": .bool(arguments.flag("autoArchive") ?? true)])
-    case "joinConversation": return try setJoined(arguments, true)
-    case "leaveConversation": return try setJoined(arguments, false)
-    case "markConversationRead":
+    case "joinThread": return try setJoined(arguments, true)
+    case "leaveThread": return try setJoined(arguments, false)
+    case "markThreadRead":
       let index = try conversationIndex(arguments)
       let lastReadSeq = arguments.integer("lastReadSeq") ?? conversations[index].lastSeq
       return .object(["lastReadSeq": .number(Double(lastReadSeq))])
-    case "stopConversation": return try stop(arguments)
+    case "stopThread": return try stop(arguments)
     case "cancelQueuedMessages":
       let index = try conversationIndex(arguments)
       let ids = conversations[index].pending.compactMap { $0["messageId"] }
       conversations[index].pending = []
       return .object([
         "cancelledCount": .number(Double(ids.count)), "cancelledInboundMessageIds": .array(ids),
-        "conversationId": .string(conversations[index].id),
+        "threadId": .string(conversations[index].id),
       ])
     case "searchInboxItems": return searchInboxItems(arguments)
     case "getInboxItem":
@@ -126,7 +126,7 @@ public actor DemoServer {
       rows = rows.filter { $0.summary.has("archivedAt") == archived }
     }
     rows.sort { $0.lastSeenAt > $1.lastSeenAt }
-    return .object(["conversations": .array(rows.prefix(50).map { JSONValue.object($0.summary) })])
+    return .object(["threads": .array(rows.prefix(50).map { JSONValue.object($0.summary) })])
   }
 
   private func getConversation(_ arguments: JSONObject) throws -> JSONValue {
@@ -172,7 +172,7 @@ public actor DemoServer {
     let stamp = timestamp(now())
     var conversation = DemoConversation(
       summary: [
-        "conversationId": .string(id), "title": .string(arguments.text("title") ?? title(for: message)),
+        "threadId": .string(id), "title": .string(arguments.text("title") ?? title(for: message)),
         "status": "working", "turnActive": true, "treeState": "working", "surface": "api",
         "startedAt": stamp, "lastSeenAt": stamp,
         "url": .string(JuniorServer.demo.page("/conversations/\(id)")!.absoluteString),
@@ -233,7 +233,7 @@ public actor DemoServer {
     -> JSONValue
   {
     var result: JSONObject = [
-      "conversationId": .string(conversation.id), "messageId": .string(messageId), "status": .string(status),
+      "threadId": .string(conversation.id), "messageId": .string(messageId), "status": .string(status),
       "pendingMessages": .array(conversation.pending), "cursor": cursor(seq),
     ]
     result["url"] = conversation.summary["url"]
@@ -259,18 +259,18 @@ public actor DemoServer {
     let archived = arguments.flag("archived") ?? true
     let changed: [Int]
     if arguments.text("filter") == "done" {
-      guard archived else { throw DemoToolError("A restore takes `conversations`, not `filter`.") }
+      guard archived else { throw DemoToolError("A restore takes `threads`, not `filter`.") }
       changed = archiveDone()
-    } else if let rows = arguments["conversations"]?.array?.compactMap(\.object), !rows.isEmpty {
+    } else if let rows = arguments["threads"]?.array?.compactMap(\.object), !rows.isEmpty {
       changed = try rows.map { try archive($0, archived: archived) }
     } else {
-      throw DemoToolError("Pass `conversations` or `filter`.")
+      throw DemoToolError("Pass `threads` or `filter`.")
     }
     return .object([
-      "conversations": .array(
+      "threads": .array(
         changed.map { index in
           .object([
-            "conversationId": .string(conversations[index].id),
+            "threadId": .string(conversations[index].id),
             "archivedAt": conversations[index].summary["archivedAt"] ?? .null,
           ])
         })
@@ -333,7 +333,7 @@ public actor DemoServer {
     let id = JSONValue.string(conversations[index].id)
     guard conversations[index].summary["turnActive"]?.bool == true else {
       return .object([
-        "conversationId": id, "status": "no_work", "stoppedInboundMessageIds": .array([]),
+        "threadId": id, "status": "no_work", "stoppedInboundMessageIds": .array([]),
         "stoppedMessages": .array([]),
       ])
     }
@@ -344,13 +344,13 @@ public actor DemoServer {
     conversations[index].summary["status"] = "done"
     conversations[index].summary["treeState"] = "done"
     return .object([
-      "conversationId": id, "status": "requested", "stoppedInboundMessageIds": .array(dropped),
+      "threadId": id, "status": "requested", "stoppedInboundMessageIds": .array(dropped),
       "stoppedMessages": .array([]),
     ])
   }
 
   private func conversationIndex(_ arguments: JSONObject) throws -> Int {
-    guard let index = conversations.firstIndex(where: { $0.id == arguments.text("conversationId") }) else {
+    guard let index = conversations.firstIndex(where: { $0.id == arguments.text("threadId") }) else {
       throw DemoToolError("Conversation not found.")
     }
     return index
@@ -371,7 +371,7 @@ public actor DemoServer {
 
   private func searchInboxItems(_ arguments: JSONObject) -> JSONValue {
     let words = arguments.text("q")?.lowercased()
-    let conversationId = arguments.text("conversationId")
+    let conversationId = arguments.text("threadId")
     let limit = min(max(arguments.integer("limit") ?? 50, 1), 100)
     let items = inboxItems.filter { item in
       guard item["status"]?.string == "open" else { return false }
@@ -380,7 +380,7 @@ public actor DemoServer {
         guard text.lowercased().contains(words) else { return false }
       }
       if let conversationId {
-        guard item["conversationIds"]?.array?.contains(.string(conversationId)) == true else { return false }
+        guard item["threadIds"]?.array?.contains(.string(conversationId)) == true else { return false }
       }
       return true
     }

@@ -1,8 +1,5 @@
-// Main's compaction, as core's `beforeModelCall` hook: the same policy,
-// summary request and replacement as a main Turn. Core commits the
-// replacement under the step's lease, so the hook only keeps the plan.
 import type { BotConfig } from "@/chat/config";
-import { conversationMessageProvenanceSchema } from "@/conversations/provenance";
+import { threadMessageProvenanceSchema } from "@/threads/provenance";
 import {
   CONTEXT_COMPACTION_PROMPT_NAME,
   summarizeContext,
@@ -33,21 +30,16 @@ type CompactionDeps = {
   app: ActiveContextCompactionArgs["app"] & TurnBackgroundCompactionDeps["app"];
   client: ModelClient;
   bot: Pick<BotConfig, "contextWindowTokens">;
-  /** Unset: the Turn requests no background summary. */
   backgroundCompactionQueue?: BackgroundCompactionQueue;
-  /** Runs before the summary request, as main shows its status then. */
   onCompactionStart?: (turn: ClaimedTurn) => void | Promise<void>;
 };
 
-/** Main's blocking, active and prepared-summary compaction, as core's hook. */
 export function turnCompaction(
   deps: CompactionDeps,
 ): NonNullable<AdvanceTurnOptions["beforeModelCall"]> {
   return async (turn, request, signal) => {
     let plan: CompactionPlan | undefined;
     try {
-      // A History that is only a replacement is as short as compaction
-      // makes it, so compacting it again would not end.
       if (!isOnlyReplacement(request)) {
         await compactWithPreparedSummary(
           compactionArgs(deps, turn, request, signal),
@@ -61,8 +53,6 @@ export function turnCompaction(
                 summarySignal ?? signal,
               ),
             ),
-          // Core commits the replacement itself, fenced on its lease, step and
-          // History version.
           async (_app, _conversationId, chosen) => {
             plan = chosen;
             return { compacted: true };
@@ -81,8 +71,6 @@ export function turnCompaction(
       request,
       { compacted: plan !== undefined },
     );
-    // Core stores the fields that it does not read as given, so the host
-    // checks its row before core writes it.
     return (
       plan && {
         replacement: compactionReplacementSchema.parse(plan.replacement),
@@ -91,8 +79,6 @@ export function turnCompaction(
   };
 }
 
-// The History holds nothing after the replacement that starts its version:
-// each entry is the replacement's, with its source seq or its own seq.
 function isOnlyReplacement({
   history,
   replacementSeq,
@@ -114,9 +100,7 @@ function compactionArgs(
       ? [
           {
             message: message.message,
-            provenance: conversationMessageProvenanceSchema.parse(
-              message.provenance,
-            ),
+            provenance: threadMessageProvenanceSchema.parse(message.provenance),
           },
         ]
       : [],
@@ -124,10 +108,6 @@ function compactionArgs(
   const startsTurn =
     inputs.length > 0 &&
     !request.history.some((entry) => entry.turnId === turn.turnId);
-  // As main's history at a Turn's start, the history holds the new Turn
-  // context: the summary request sends it, and the replacement keeps it in
-  // its context message. Other fragments, such as capability sections, the
-  // next step adds again.
   const isTurnContext = (message: (typeof request.newMessages)[number]) =>
     startsTurn &&
     message.source === "fragment" &&
@@ -165,8 +145,6 @@ function compactionArgs(
   };
 }
 
-// The summary request is the step's request for the history alone, plus the
-// summary ask, so the provider can read its cached prefix.
 async function sendSummaryRequest(
   client: ModelClient,
   request: ModelCallRequest,
@@ -192,8 +170,6 @@ async function sendSummaryRequest(
   return reply.message;
 }
 
-// Main fails a Turn whose history does not fit as a failed model run, and
-// `model_failed` maps to that label.
 function inputLimitFailure(
   turn: ClaimedTurn,
   error: ContextInputLimitExceededError,

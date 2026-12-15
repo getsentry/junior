@@ -1,19 +1,12 @@
-import type { ConversationFeed } from "@sentry/junior/api/schema";
+import type { ThreadFeed } from "@sentry/junior/api/schema";
 
 const MOCK_FEED_PAGE_SIZE = 50;
 
-/**
- * Read one page of a mock feed like the API: rows go by newest activity,
- * pins come first on the first page and are not paged, and `nextCursor`
- * names the last row of the page.
- * Return undefined for a cursor that names no row.
- */
-export function mockConversationFeedPage(
-  feed: ConversationFeed,
+export function mockThreadFeedPage(
+  feed: ThreadFeed,
   options: { cursor?: string; pinsFirst: boolean },
-): ConversationFeed | undefined {
-  // Fixtures and new sends are not in activity order.
-  const byActivity = [...feed.conversations].sort((a, b) =>
+): ThreadFeed | undefined {
+  const byActivity = [...feed.threads].sort((a, b) =>
     b.lastSeenAt.localeCompare(a.lastSeenAt),
   );
   const pinned = options.pinsFirst
@@ -24,7 +17,7 @@ export function mockConversationFeedPage(
     : byActivity;
   const start = options.cursor
     ? rows.findIndex(
-        (conversation) => conversation.conversationId === options.cursor,
+        (conversation) => conversation.threadId === options.cursor,
       ) + 1
     : 0;
   if (options.cursor && start === 0) return undefined;
@@ -32,9 +25,9 @@ export function mockConversationFeedPage(
   const last = page.at(-1);
   return {
     ...feed,
-    conversations: options.cursor ? page : [...pinned, ...page],
+    threads: options.cursor ? page : [...pinned, ...page],
     ...(last && start + MOCK_FEED_PAGE_SIZE < rows.length
-      ? { nextCursor: last.conversationId }
+      ? { nextCursor: last.threadId }
       : undefined),
   };
 }

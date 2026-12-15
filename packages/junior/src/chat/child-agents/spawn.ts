@@ -1,39 +1,31 @@
 import type { AppContext } from "@/app/context-types";
 import type { StateAdapter } from "chat";
-import type { ConversationStore } from "@/conversations/store";
+import type { ThreadStore } from "@/threads/store";
 import type { AgentRun, SpawnAgent, SpawnAgentInput } from "@/chat/agent/types";
 import { actorFromRun } from "@/chat/agent/types";
-import { readConversationLineage } from "@/conversations/lineage";
-import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
+import { readThreadLineage } from "@/threads/lineage";
+import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import { spawnChildAgent, type ChildTurnInbox } from "./create";
 import { AgentDepthLimitError } from "./errors";
 
 type SpawnOptions = {
-  conversationStore?: ConversationStore;
-  /**
-   * How many levels of child agents can start their own child agents, from
-   * `limits.maxAgentDepth`. 0 lets only the root start them.
-   */
+  conversationStore?: ThreadStore;
   maxAgentDepth: number;
   state?: StateAdapter;
 } & (
   | {
-      queue: ConversationWorkQueue | (() => ConversationWorkQueue);
+      queue: ThreadWorkQueue | (() => ThreadWorkQueue);
       turnInbox?: undefined;
     }
   | { queue?: undefined; turnInbox: ChildTurnInbox }
 );
 
-/**
- * Count the parents of the Conversation that starts a child agent. A chain
- * that does not end at a root, such as a cycle, cannot start one.
- */
 async function assertCanStartChildAgent(
   app: Pick<AppContext, "sql">,
-  conversationId: string,
+  threadId: string,
   maxAgentDepth: number,
 ): Promise<void> {
-  const lineage = await readConversationLineage(app, conversationId);
+  const lineage = await readThreadLineage(app, threadId);
   const root = lineage[0];
   if (
     !root ||
@@ -44,10 +36,6 @@ async function assertCanStartChildAgent(
   }
 }
 
-/**
- * Bind a Run's Actor and credentials to new child agents. A core Turn binds
- * the same facts of its requester.
- */
 export function bindSpawnAgent(
   app: Pick<
     AppContext,

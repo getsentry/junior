@@ -2,8 +2,6 @@ import { writeFile } from "node:fs/promises";
 import octicons from "@primer/octicons";
 import { chromium } from "@playwright/test";
 
-// The web uses the original 16px Octicons paths. Slack uses a 64px PNG of
-// the same paths on a neutral tile that remains readable in either theme.
 const names = [
   "issue-opened",
   "issue-closed",

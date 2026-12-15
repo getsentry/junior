@@ -4,14 +4,12 @@ import type { ESTree } from "@oxlint/plugins";
 const EXTERNAL_URL = /^\s*(https?:)?\/\//i;
 const IMAGE_ELEMENT = /^(img|source|.*Image)$/;
 
-/** Return the JSX element name, with the last part of a member name such as `Avatar.Image`. */
 function elementName(node: ESTree.JSXOpeningElement): string | undefined {
   if (node.name.type === "JSXIdentifier") return node.name.name;
   if (node.name.type === "JSXMemberExpression") return node.name.property.name;
   return undefined;
 }
 
-/** Return the text that a `src` value starts with, when the code sets it. */
 function leadingText(value: ESTree.JSXAttribute["value"]): string | undefined {
   const node =
     value?.type === "JSXExpressionContainer" ? value.expression : value;
@@ -24,10 +22,6 @@ function leadingText(value: ESTree.JSXAttribute["value"]): string | undefined {
   return undefined;
 }
 
-/**
- * Keep dashboard images on the Junior image route or the same origin. A raw
- * external `src` sends the IP address and referrer of each viewer to that host.
- */
 export const noRawExternalImageSrcRule = defineRule({
   meta: {
     type: "problem",
@@ -67,7 +61,6 @@ export const noRawExternalImageSrcRule = defineRule({
   },
 });
 
-/** Dashboard Oxlint rule that keeps viewer requests off third-party image hosts. */
 export default eslintCompatPlugin({
   meta: { name: "image-src" },
   rules: { "no-raw-external-image-src": noRawExternalImageSrcRule },

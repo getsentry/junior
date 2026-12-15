@@ -1,14 +1,10 @@
-// A sandbox provider for fixtures that run a whole app, so sandbox tools run
-// on both engines with no Vercel Sandbox. Each Sandbox is a temp directory.
-// Sandbox paths, such as `/vercel/sandbox/x`, map into it, in file calls and
-// in command arguments, so commands run on the host but stay in the
-// directory. A snapshot is a copy of the directory.
 import { execFile } from "node:child_process";
 import fs from "node:fs/promises";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
+import { extractFileStream } from "./extract-file-stream";
 import { matchesSandboxEgressDomain } from "@/chat/sandbox/egress/policy";
 import type { SandboxEgressRequest } from "@/chat/sandbox/egress/proxy";
 import type { SandboxProvider } from "@/chat/sandbox/provider";
@@ -23,37 +19,28 @@ import type {
   SandboxSession,
 } from "@/chat/sandbox/workspace";
 
-/** The error for a named Sandbox that this provider never made. */
 class MissingLocalSandboxError extends Error {}
 
-// A sandbox root at the start of a path or an argument word.
 const SANDBOX_PATH =
   /(?<![\w./-])(\/vercel\/sandbox|\/tmp\/jr)(?=\/|$|[^\w.-])/g;
 
-/** The local sandbox provider, and the files of the Sandboxes it made. */
 export interface LocalSandboxProvider extends SandboxProvider {
-  /** A file of the latest Sandbox, or undefined when it has none there. */
   readFile(sandboxPath: string): Promise<Buffer | undefined>;
-  /** Delete a path of the latest Sandbox, as a change outside Junior does. */
   removePath(sandboxPath: string): Promise<void>;
-  /** How many Sandboxes the provider made. */
   created(): number;
-  /** How many sessions were stopped, such as an old one that was replaced. */
+  resumed(): number;
+  failNextCreate(error: Error): void;
   stopped(): number;
-  /** Delete every directory that the provider made. */
+  keptRunningUntil(name: string): number | undefined;
   close(): Promise<void>;
 }
 
-/** Sends one credentialed request of a Sandbox, as the app's egress does. */
 export type LocalSandboxEgress = (
   request: SandboxEgressRequest,
 ) => Promise<Response>;
 
 type EgressProxy = { server: http.Server; url: string };
 
-// The `http_proxy` of a session whose policy names credentialed domains. It
-// gives each request for one of them to `egress` as HTTPS, as a Sandbox's TLS
-// proxy does, and refuses every other. The proxy user names the session.
 async function startEgressProxy(
   egress: LocalSandboxEgress,
   policies: Map<string, SandboxNetworkPolicy>,
@@ -109,25 +96,24 @@ async function startEgressProxy(
   return { server, url: `127.0.0.1:${port}` };
 }
 
-/** Create a provider whose Sandboxes are temp directories on this host. */
 export function createLocalSandboxProvider({
   egress,
 }: { egress?: LocalSandboxEgress } = {}): LocalSandboxProvider {
   const directories: string[] = [];
-  // Each session's network policy, and the sessions by proxy user.
   const policies = new Map<string, SandboxNetworkPolicy>();
   const egressSessions: string[] = [];
   let egressProxy: Promise<EgressProxy> | undefined;
   const named = new Map<string, string>();
+  const roots = new Map<string, string>();
+  const deadlines = new Map<string, number>();
   const snapshots = new Map<string, string>();
-  // The ports that each Sandbox directory serves a Preview of.
   const previewPorts = new Map<string, Set<number>>();
   let latestRoot: string | undefined;
   let sequence = 0;
   let created = 0;
+  let resumed = 0;
+  let nextCreateError: Error | undefined;
   let stopped = 0;
-  // Each Sandbox directory's running session. A stop ends it, and the next
-  // get starts a new one there, with the same files.
   const sessions = new Map<string, { number: number; startedAtMs: number }>();
   const runningSession = (root: string) => {
     let running = sessions.get(root);
@@ -188,13 +174,11 @@ export function createLocalSandboxProvider({
           timeout: input.timeoutMs,
         },
         (error, stdout, stderr) => {
-          // A Sandbox rejects a command that its signal stops.
           if (input.signal?.aborted) {
             reject(input.signal.reason);
             return;
           }
           const code = (error as { code?: unknown } | null)?.code;
-          // Output names sandbox paths, as in a real Sandbox.
           const sandboxPaths = (output: string) => output.replaceAll(root, "");
           resolve({
             exitCode: error ? (typeof code === "number" ? code : 1) : 0,
@@ -208,11 +192,11 @@ export function createLocalSandboxProvider({
 
   const session = (root: string, sandboxId: string): SandboxSession => {
     latestRoot = root;
+    roots.set(sandboxId, root);
     const running = runningSession(root);
     const sessionId = `${sandboxId}:session-${running.number}`;
     const ports = previewPorts.get(root) ?? new Set<number>();
     previewPorts.set(root, ports);
-    // A Preview URL names the Sandbox and the port, and serves nothing.
     const previewUrl = (port: number) =>
       `https://${sandboxId.toLowerCase().replaceAll(/[^a-z0-9]+/g, "-")}-${port}.preview.localhost`;
     return {
@@ -236,7 +220,7 @@ export function createLocalSandboxProvider({
         return previewUrl(port);
       },
       previewUrls: () => [...ports].map(previewUrl),
-      extendTimeout: async () => {},
+      keepRunningUntil: async () => {},
       mkDir: async (dirPath) => {
         await fs.mkdir(hostPath(root, dirPath), { recursive: true });
       },
@@ -271,6 +255,8 @@ export function createLocalSandboxProvider({
           if (file.mode !== undefined) await fs.chmod(target, file.mode);
         }
       },
+      writeFileStream: async (file) =>
+        await extractFileStream(hostPath(root, file.path), file),
     };
   };
 
@@ -284,6 +270,9 @@ export function createLocalSandboxProvider({
       isCommandStreamInterrupted: () => false,
     },
     async createSession(input) {
+      const error = nextCreateError;
+      nextCreateError = undefined;
+      if (error) throw error;
       created += 1;
       const root = await makeDirectory();
       const snapshot = input.snapshotId && snapshots.get(input.snapshotId);
@@ -310,6 +299,7 @@ export function createLocalSandboxProvider({
       if (!root) {
         throw new MissingLocalSandboxError(`No Sandbox named ${input.name}`);
       }
+      resumed += 1;
       return session(root, input.name);
     },
     createWorkspaceSnapshotBuilder: async () => {
@@ -319,8 +309,19 @@ export function createLocalSandboxProvider({
       throw new Error("The local sandbox provider builds no Workspaces");
     },
     deleteWorkspaceSnapshotBuilders: async () => {},
-    // Host tools stand in for runtime dependencies, so none is installed.
+    async keepRunningUntil(input) {
+      const root = roots.get(input.name);
+      if (!root || !sessions.has(root)) return false;
+      deadlines.set(
+        input.name,
+        Math.max(deadlines.get(input.name) ?? 0, input.untilMs),
+      );
+      return true;
+    },
     selectSnapshotRuntime: () => ({ dependencies: [], postinstall: [] }),
+    failNextCreate(error) {
+      nextCreateError = error;
+    },
     async readFile(sandboxPath) {
       if (!latestRoot) return undefined;
       return await fs
@@ -335,7 +336,9 @@ export function createLocalSandboxProvider({
       });
     },
     created: () => created,
+    resumed: () => resumed,
     stopped: () => stopped,
+    keptRunningUntil: (name) => deadlines.get(name),
     async close() {
       const proxy = await egressProxy;
       proxy?.server.close();

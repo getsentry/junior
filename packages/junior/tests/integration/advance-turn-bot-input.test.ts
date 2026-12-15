@@ -1,9 +1,8 @@
-// A bot's Slack input through core's Slack ingress and a whole core Turn.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ThreadImpl as SlackThreadImpl } from "chat";
 import { http, HttpResponse } from "msw";
 import { createSlackActor } from "@/chat/actor";
-import { readRootConversation } from "@/chat/child-agents/root-conversation";
+import { readRootThread } from "@/chat/child-agents/root-thread";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import { buildSlackInboundMessage } from "@/chat/task-execution/slack-work";
 import type { InboundMessage } from "@/chat/task-execution/state";
@@ -14,20 +13,18 @@ import {
   appendCoreInboundMessages,
 } from "@/turn-steps/ingress";
 import { setModelReplies } from "../fixtures/ai-emulator";
-import { createSlackAdapterFixture } from "../fixtures/conversation-work";
+import { createSlackAdapterFixture } from "../fixtures/thread-work";
 import { createAssistantMessage } from "../fixtures/model-stream";
 import { createTestMessage } from "../fixtures/slack-harness";
 import { createTurnHarness, type TurnHarness } from "../fixtures/turn-harness";
 import { useAppContext } from "../fixtures/app-context";
-import { conversationsRepliesPage } from "../fixtures/slack/factories/api";
+import { threadsRepliesPage } from "../fixtures/slack/factories/api";
 import { mswServer } from "../msw/server";
 
 const testApp = useAppContext();
 
 let harness: TurnHarness;
 
-// A bot's Slack mention at `ts` in the harness thread, as intake builds it.
-// Intake binds no author Identity unless it sets one.
 function botMention(ts: string, text: string): InboundMessage {
   const { teamId, channelId, threadTs } = harness.location;
   const message = createTestMessage({
@@ -71,10 +68,9 @@ describe("advanceTurn with a Slack bot's input", () => {
       createAssistantMessage({ type: "text", text: "Done." }),
     ]);
     const { teamId, channelId, threadTs } = harness.location;
-    // The thread holds only the bot's message.
     mswServer.use(
       http.post("https://slack.com/api/conversations.replies", () =>
-        HttpResponse.json(conversationsRepliesPage({ messages: [] })),
+        HttpResponse.json(threadsRepliesPage({ messages: [] })),
       ),
     );
     const bot = createSlackActor(teamId, "UBOT", null);
@@ -106,7 +102,6 @@ describe("advanceTurn with a Slack bot's input", () => {
       ...built,
       input: {
         ...built.input,
-        // Slack intake binds an allowed bot's own Identity.
         authorIdentityId: await resolveActorIdentityId(
           testApp(),
           testApp().sql,
@@ -124,9 +119,8 @@ describe("advanceTurn with a Slack bot's input", () => {
     const stored = events.find((event) => event.data.type === "message");
     expect(stored?.data).toMatchObject({ role: "user", text: message.text });
     expect(stored?.data).not.toHaveProperty("authorIdentityId");
-    // The bot is the Turn's Actor, but its own request never authorizes.
     await expect(
-      readRootConversation(testApp(), {
+      readRootThread(testApp(), {
         actor: bot,
         conversationId: harness.conversationId,
       }),
@@ -137,8 +131,6 @@ describe("advanceTurn with a Slack bot's input", () => {
       ],
     });
   });
-  // turn-lifecycle:unknown-author-own-turn. Main's mailbox gives input with
-  // no known author its own attempt (attempt-selection.ts:hasSameOwner).
   it("gives each bot message with no author Identity its own Turn", async () => {
     await setModelReplies([
       createAssistantMessage({ type: "text", text: "First." }),
@@ -146,7 +138,7 @@ describe("advanceTurn with a Slack bot's input", () => {
     ]);
     mswServer.use(
       http.post("https://slack.com/api/conversations.replies", () =>
-        HttpResponse.json(conversationsRepliesPage({ messages: [] })),
+        HttpResponse.json(threadsRepliesPage({ messages: [] })),
       ),
     );
     const { threadTs } = harness.location;

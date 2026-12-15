@@ -1,9 +1,3 @@
-/**
- * Owns event matching and durable event-automation dispatch.
- *
- * Each matching automation is independently idempotent. Aggregate failures propagate
- * so the provider can retry the original delivery.
- */
 import type { AppContext } from "@/app/context-types";
 import { automationTaskText } from "@/automations/task";
 import { slackMention } from "@/chat/slack/mrkdwn";
@@ -44,7 +38,7 @@ import {
 import { logWarn } from "@/chat/logging";
 import { captureMessage } from "@/chat/sentry";
 import type { EventAutomation } from "@/automations/events/types";
-import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
+import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import {
   eventAuthorText,
   resolveEventAuthor,
@@ -53,7 +47,6 @@ import {
 import { eventGuidance, type EventCatalog } from "@/chat/events/catalog";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 
-/** Bind provider delivery identity to one automation's durable dispatch. */
 function eventAutomationDispatchKey(
   taskId: string,
   namespace: string,
@@ -65,10 +58,6 @@ function eventAutomationDispatchKey(
     .slice(0, 32)}`;
 }
 
-/**
- * Render plain agent input for one matching event automation, with the open
- * questions of its earlier runs.
- */
 function eventInput(
   task: EventAutomation,
   event: Event,
@@ -97,14 +86,6 @@ function eventInput(
   });
 }
 
-/**
- * Match a normalized event and dispatch every matching automation.
- *
- * Plugins publish one copy of an occurrence for each scope, such as a pull
- * request and its repository. All copies share one event key. An automation
- * with no identifier matches every copy, and the dispatch key and the run
- * limit both use the event key, so it runs and counts once.
- */
 export async function ingestEventAutomations(
   app: Pick<
     AppContext,
@@ -123,7 +104,7 @@ export async function ingestEventAutomations(
   input: unknown,
   options: {
     nowMs?: number;
-    queue: ConversationWorkQueue;
+    queue: ThreadWorkQueue;
     teamId: string;
   },
 ): Promise<{ dispatched: number }> {
@@ -176,8 +157,6 @@ export async function ingestEventAutomations(
           "app.task.type": "event",
         });
         if (await blockEventAutomation(app, db, task.id, reason)) {
-          // One Sentry issue groups every block, so operators see noisy
-          // triggers. Capture once per block, not for each refused Event.
           captureMessage("Event automation blocked by run limit", {
             level: "warning",
             fingerprint: ["event_automation.run_limit.blocked"],
@@ -218,8 +197,6 @@ export async function ingestEventAutomations(
               taskId: task.id,
             }
           : undefined;
-      // The run's row exists before its dispatch, so the dispatch links it
-      // to the run's Conversation before the run's agent can act.
       await recordEventAutomationRunStarted(db, {
         automation: task,
         dispatchId: eventAutomationDispatchId(idempotencyKey),

@@ -1,7 +1,7 @@
 import type { ActorIdentity } from "@sentry/junior/api/schema";
 
 import { actorLabel } from "../format";
-import type { Conversation } from "../types";
+import type { Thread } from "../types";
 import { ActorAvatar } from "./ActorAvatar";
 import { Avatar, AvatarFallback } from "./ui/avatar";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
@@ -13,7 +13,6 @@ type ParticipantAvatarStackProps = {
   size: "detail" | "list";
 };
 
-/** Name an actor for display: full name first, then handle, email, or ID. */
 export function participantName(participant: ActorIdentity): string {
   return (
     participant.fullName?.trim() ||
@@ -52,7 +51,6 @@ function ParticipantTooltipContent(props: { participant: ActorIdentity }) {
   );
 }
 
-/** Show one actor avatar with their name and email on hover or focus. */
 export function ParticipantAvatar(props: {
   participant: ActorIdentity;
   size: ParticipantAvatarStackProps["size"];
@@ -64,7 +62,6 @@ export function ParticipantAvatar(props: {
         render={
           <span
             aria-label={label}
-            // A name on a generic span is often skipped by screen readers.
             role="img"
             className="relative -ml-1 inline-flex rounded-full first:ml-0 pointer-events-none focus-visible:z-10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-dashboard-focus [@media(hover:hover)_and_(pointer:fine)]:pointer-events-auto"
             onKeyDown={(event) => event.stopPropagation()}
@@ -85,15 +82,13 @@ export function ParticipantAvatar(props: {
   );
 }
 
-/** Use projected participants, with the root actor as a legacy fallback. */
-export function conversationParticipants(
-  conversation: Conversation | undefined,
+export function threadParticipants(
+  conversation: Thread | undefined,
 ): readonly ActorIdentity[] {
   if (conversation?.participants?.length) return conversation.participants;
   return conversation?.actorIdentity ? [conversation.actorIdentity] : [];
 }
 
-/** Show Conversation actors in first-appearance order. */
 export function ParticipantAvatarStack(props: ParticipantAvatarStackProps) {
   if (props.participants.length === 0) return null;
   const visible = props.participants.slice(0, MAX_VISIBLE_PARTICIPANTS);
@@ -101,7 +96,7 @@ export function ParticipantAvatarStack(props: ParticipantAvatarStackProps) {
   const label = props.participants.map(participantDescription).join("; ");
   return (
     <span
-      aria-label={`Conversation participants: ${label}`}
+      aria-label={`Thread participants: ${label}`}
       className="inline-flex items-center"
       role="group"
     >

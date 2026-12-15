@@ -5,7 +5,7 @@ import { mobile } from "../screenshot";
 import { expect, test } from "../test";
 import {
   audit,
-  conversationId,
+  threadId,
   grab,
   license,
   mockInboxItems,
@@ -13,12 +13,10 @@ import {
   rollout,
 } from "./inbox-fixture";
 
-// Child agents of the rollout Conversation each add an ask. They roll up
-// under the root's stack, after the root's own ask.
 const childOf = (thread: string, label: string) => ({
   owner: { id: `slack:CQA123:1770003600.${thread}`, kind: "conversation" },
   addedByLabel: label,
-  rootConversationId: conversationId,
+  rootThreadId: threadId,
 });
 const childReview = {
   ...prReview,
@@ -32,7 +30,6 @@ const childLicense = {
   createdAt: "2026-08-07T11:56:00.000Z",
   id: "item-child-license",
 };
-// More asks from one child, so the stack folds past its fourth row.
 const childAsks = [1, 2, 3].map((n) => ({
   ...license,
   ...childOf("000203", "Sweep the license entries"),
@@ -40,12 +37,10 @@ const childAsks = [1, 2, 3].map((n) => ({
   id: `item-child-ask-${n}`,
   title: `Check license entry ${n}`,
 }));
-// Another Conversation's newer ask: a row of its own, after the stack.
 const other = { ...audit, createdAt: "2026-08-07T12:00:00.000Z" };
 
 const stackOf = (page: Page) =>
-  // A stack's key ends with its Conversation, after its section, as `todo:`.
-  page.locator(`li[data-inbox-stack$="${conversationId}"]`);
+  page.locator(`li[data-inbox-stack$="${threadId}"]`);
 const rowOf = (page: Page, item: { id: string }) =>
   page.locator(`li[data-inbox-row="todo:${item.id}"]`);
 const dismissIn = (row: ReturnType<typeof rowOf>) =>
@@ -53,7 +48,6 @@ const dismissIn = (row: ReturnType<typeof rowOf>) =>
     .locator("[data-inbox-card]")
     .getByRole("button", { exact: true, name: "Dismiss" });
 
-// How opaque an element shows: its own opacity times its ancestors'.
 const shownOpacity = (locator: Locator) =>
   locator.evaluate((element) => {
     let opacity = 1;
@@ -79,16 +73,13 @@ test.describe("new UI", () => {
     );
     await expect(stack.locator("a").first()).toHaveAttribute(
       "href",
-      `/conversations/${encodeURIComponent(conversationId)}`,
+      `/conversations/${encodeURIComponent(threadId)}`,
     );
-    // A Conversation with one ask shows that ask's own row, with no stack.
     const lone = rowOf(page, other);
     await expect(lone).toHaveCount(1);
     await expect(
       lone.locator("xpath=ancestor::li[@data-inbox-stack]"),
     ).toHaveCount(0);
-    // It is an item row: a click opens it in place, and it has no
-    // Conversation actions.
     await lone.hover();
     await expect(lone.getByRole("button", { name: /^Archive / })).toHaveCount(
       0,
@@ -96,7 +87,6 @@ test.describe("new UI", () => {
     await lone.locator("[data-inbox-head]").click();
     await expect(lone).toHaveAttribute("data-expanded", "true");
     await expect(page).toHaveURL(`${dashboard.baseURL}/inbox`);
-    // Open, it has its answer and its own actions, but no Pin.
     await expect(dismissIn(lone)).toBeVisible();
     await expect(lone.getByRole("button", { name: /^(Un)?pin/i })).toHaveCount(
       0,
@@ -110,7 +100,6 @@ test.describe("new UI", () => {
     await mockInboxItems(page, { open: [rollout, childReview, other] });
     await page.goto(`${dashboard.baseURL}/inbox`);
     const stack = stackOf(page);
-    // The header's buttons keep their own actions.
     await stack
       .getByRole("button", {
         exact: true,
@@ -120,10 +109,9 @@ test.describe("new UI", () => {
     await expect(page.getByRole("button", { name: "Tomorrow" })).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page).toHaveURL(`${dashboard.baseURL}/inbox`);
-    // A click on the header itself, not on anything in it.
     await stack.locator("[data-inbox-stack-head]").dispatchEvent("click");
     await expect(page).toHaveURL(
-      `${dashboard.baseURL}/conversations/${encodeURIComponent(conversationId)}`,
+      `${dashboard.baseURL}/conversations/${encodeURIComponent(threadId)}`,
     );
   });
 
@@ -147,13 +135,11 @@ test.describe("new UI", () => {
     await expect(menu.getByRole("menuitem", { name: "Rename" })).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(menu).toHaveCount(0);
-    // A stack's open card opens it anywhere too.
     await stack.getByRole("link", { name: rollout.title }).click();
     const asks = stack.getByRole("region", { name: /: asks$/ });
     await expect(asks).toBeVisible();
     await asks.click({ button: "right" });
     await expect(menu.getByRole("menuitem", { name: "Rename" })).toBeVisible();
-    // A lone item row, out of any stack, has no Conversation menu.
     await page.keyboard.press("Escape");
     await rowOf(page, other)
       .locator("[data-inbox-head]")
@@ -169,13 +155,10 @@ test.describe("new UI", () => {
     await page.goto(`${dashboard.baseURL}/inbox`);
     const row = rowOf(page, childLicense);
     const child = row.getByRole("link", { name: /Read the agent logs/ });
-    // The head names the root and the sub-thread, in full: the line has
-    // room, so it does not fade.
     await expect(child).toHaveAttribute("aria-expanded", "false");
     await expect(row.getByText(/› Read the agent logs$/)).not.toHaveAttribute(
       "data-overflow",
     );
-    // The open row's detail does not name it again.
     await child.click();
     await expect(child).toHaveAttribute("aria-expanded", "true");
     await expect(child).toHaveCount(1);
@@ -200,14 +183,12 @@ test.describe("new UI", () => {
       "data-expanded",
       "true",
     );
-    // A stack of one is that ask's own row, still open.
     await dismissIn(rowOf(page, childReview)).click();
     await expect(stack).toHaveCount(0);
     const lone = rowOf(page, childLicense);
     await expect(lone).toHaveAttribute("data-expanded", "true");
     await expect(lone).toContainText(childLicense.title);
 
-    // Its last ask takes the row, and the next row opens.
     await dismissIn(lone).click();
     await expect(lone).toHaveCount(0);
     await expect(rowOf(page, other)).toHaveAttribute("data-expanded", "true");
@@ -250,12 +231,9 @@ test.describe("new UI", () => {
     await row.hover();
     await expect.poll(() => shownOpacity(quick("Dismiss"))).toBe(1);
     await expect(quick("Dismiss")).toHaveAttribute("title", "Dismiss");
-    // They use the action bar's words.
     await expect(quick("Snooze")).toHaveText("Snooze");
     await expect(quick("Dismiss")).toHaveText("Dismiss");
-    // A code change row ends with its GitHub link, not Open. The open
-    // card's Open goes to the child that asked, at its ask.
-    const open = row.getByRole("link", { name: "Open conversation" });
+    const open = row.getByRole("link", { name: "Open thread" });
     await expect(open).toHaveCount(0);
     await expect(quick("Expand")).toHaveCount(0);
     await row.locator('[aria-controls^="inbox-row-"]').first().click();
@@ -273,7 +251,6 @@ test.describe("new UI", () => {
     await license.getByRole("button", { exact: true, name: "Snooze" }).click();
     await page.getByRole("button", { name: "Tomorrow" }).click();
     await expect(license).toHaveCount(0);
-    // The root's own ask is left, in its own row.
     await expect(stackOf(page)).toHaveCount(0);
     await expect(rowOf(page, rollout)).toBeVisible();
     const nav = page.getByRole("navigation", { name: "Primary" });
@@ -288,9 +265,7 @@ test.describe("new UI", () => {
   }) => {
     await mockInboxItems(page, { open: [rollout] });
     await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
-    const row = page.locator(
-      `li[data-inbox-row="conversation:${conversationId}"]`,
-    );
+    const row = page.locator(`li[data-inbox-row="conversation:${threadId}"]`);
     await row.hover();
     await expect(row.getByRole("button", { name: /^Archive / })).toBeVisible();
     await expect(
@@ -308,7 +283,7 @@ test.describe("new UI", () => {
       await mockInboxItems(page, { open: [rollout, childReview] });
       await page.goto(`${dashboard.baseURL}/inbox`);
       const row = rowOf(page, childReview);
-      const open = row.getByRole("link", { name: "Open conversation" });
+      const open = row.getByRole("link", { name: "Open thread" });
       await expect(open).toBeHidden();
       await expect(
         row.getByRole("button", { exact: true, name: "Dismiss" }),
@@ -325,24 +300,19 @@ test.describe("new UI", () => {
     }) => {
       await page.setViewportSize(mobile);
       await mockInboxItems(page, { open: [rollout, childReview] });
-      // A phone shows the Inbox entries at `/inbox`.
       await page.goto(`${dashboard.baseURL}/inbox?view=inbox`);
       const row = rowOf(page, childReview);
-      // The row's head is its first link.
       const head = row.getByRole("link").first();
       await head.tap();
       const sheet = page.getByRole("dialog");
       await expect(dismissIn(sheet)).toBeVisible();
-      // The row stays closed in the list, so nothing moves under the sheet.
       await expect(row).not.toHaveAttribute("data-expanded");
 
-      // A tap in the sheet is the sheet's, and Close goes back to the list.
       await sheet.getByRole("heading").first().tap();
       await expect(dismissIn(sheet)).toBeVisible();
       await sheet.getByRole("button", { exact: true, name: "Close" }).tap();
       await expect(sheet).toHaveCount(0);
 
-      // An action closes the sheet with its row, and opens no next row.
       await head.tap();
       await dismissIn(page.getByRole("dialog")).tap();
       await expect(row).toHaveCount(0);
@@ -361,13 +331,12 @@ test.describe("new UI", () => {
     await page.goto(`${dashboard.baseURL}/inbox`);
     const stack = stackOf(page);
     const more = stack.getByRole("button", {
-      name: "+2 more in this Conversation",
+      name: "+2 more in this Thread",
     });
     await expect(more).toBeVisible();
     await expect(rowOf(page, childAsks[0]!)).toBeVisible();
     await expect(rowOf(page, childAsks[1]!)).toBeHidden();
 
-    // Next opens the row past the fold, and the fold opens with it.
     await rowOf(page, childAsks[0]!).locator("[data-inbox-head]").click();
     await dismissIn(rowOf(page, childAsks[0]!)).click();
     await expect(rowOf(page, childAsks[1]!)).toHaveAttribute(
@@ -376,14 +345,11 @@ test.describe("new UI", () => {
     );
     await expect(rowOf(page, childAsks[1]!)).toBeVisible();
 
-    // The control shows the rest in place.
     await rowOf(page, childAsks[1]!).locator("[data-inbox-head]").click();
     await expect(
-      stack.getByRole("button", { name: "+1 more in this Conversation" }),
+      stack.getByRole("button", { name: "+1 more in this Thread" }),
     ).toBeVisible();
-    await stack
-      .getByRole("button", { name: "+1 more in this Conversation" })
-      .click();
+    await stack.getByRole("button", { name: "+1 more in this Thread" }).click();
     await expect(rowOf(page, childAsks[2]!)).toBeVisible();
     await expect(
       stack.getByRole("button", { name: /more in this/ }),
@@ -398,12 +364,9 @@ test.describe("new UI", () => {
       open: [rollout, childReview, childLicense, other],
     });
     await page.goto(`${dashboard.baseURL}/inbox`);
-    // The header names the stack's count once, not in each button.
     await expect(
       stackOf(page).getByText("3 items", { exact: true }),
     ).toHaveCount(1);
-    // Its buttons come in the order of a row's actions: Dismiss, then
-    // Snooze.
     expect(
       await stackOf(page)
         .locator("[data-inbox-stack-head] button")
@@ -453,7 +416,6 @@ test.describe("new UI", () => {
     await expect(snoozed).toContainText("3");
 
     await snoozed.click();
-    // Snoozed rows have no section prefix.
     const row = page.locator(`li[data-inbox-row="${childReview.id}"]`);
     await row.locator("[data-inbox-head]").click();
     await expect(row).toHaveAttribute("data-expanded", "true");
@@ -509,10 +471,8 @@ test.describe("new UI", () => {
       .click();
     await page.getByRole("button", { name: "Tomorrow" }).click();
     await expect(stackOf(page)).toHaveCount(0);
-    // The open row was in the stack, so the next row opens.
     await expect(rowOf(page, other)).toHaveAttribute("data-expanded", "true");
 
-    // A child agent asks again after the snooze.
     const later = {
       ...childAsks[0]!,
       createdAt: new Date(NOW_MS + 30_000).toISOString(),
@@ -535,7 +495,6 @@ test.describe("new UI", () => {
     const snoozed = nav.getByRole("link", { name: /^Snoozed/ });
     await expect(snoozed).toContainText("3");
 
-    // The rest stay snoozed, stacked the same way.
     await snoozed.click();
     await expect(stackOf(page).locator("li[data-inbox-row]")).toHaveCount(3);
   });
@@ -552,7 +511,6 @@ test.describe("new UI", () => {
     await page.goto(`${dashboard.baseURL}/inbox`);
     const section = page.getByRole("region", { name: "Up for grabs" });
     await expect(section.locator("li[data-inbox-row]")).toHaveCount(2);
-    // A collapsed section shows its count.
     const heading = section.getByRole("button", { name: /^Up for grabs/ });
     await heading.click();
     await expect(heading).toHaveText("Up for grabs2");

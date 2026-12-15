@@ -1,0 +1,232 @@
+import { eq } from "drizzle-orm";
+import { describe, expect, it } from "vitest";
+import { threadFeedSchema } from "@/api/schema";
+import {
+  THREAD_FEED_THREAD_LIMIT,
+  THREAD_FEED_WAITING_LIMIT,
+} from "@/threads/schema/feed";
+import { ACTIVITY_PREVIEW_MAX_LENGTH } from "@/api/schema/activity-preview-text";
+import { setThreadStatus } from "@/threads/sql/stored-status";
+import { createPluginAnnotations } from "@/chat/plugins/annotations";
+import { juniorThreads } from "@/db/schema";
+import { storeThreadMetadataFixture } from "../../../fixtures/thread-metadata";
+import {
+  ACTION_ITEM,
+  addItem,
+  createStatusFixture,
+  lastSeq,
+  recordSlackRoot,
+} from "../../../fixtures/thread-status";
+import { expectResponseBudget } from "../../../fixtures/response-budget";
+import { seedDashboardScale } from "../../../fixtures/dashboard-scale";
+import { expectSqlBudget } from "../../../fixtures/sql-budget";
+import { useAppContext } from "../../../fixtures/app-context";
+
+const testApp = useAppContext();
+
+type StatusFixture = Awaited<ReturnType<typeof createStatusFixture>>;
+
+const LATEST_MESSAGE_CHARS = 32_000;
+
+function text(length: number, fill = "x"): string {
+  return fill.repeat(length);
+}
+
+function url(length: number): string {
+  const base = "https://github.com/getsentry/junior/pull/1?q=";
+  return base + text(length - base.length);
+}
+
+async function makeHeavy(fixture: StatusFixture, threadId: string) {
+  await testApp()
+    .sql.db()
+    .update(juniorThreads)
+    .set({ title: text(200, "t") })
+    .where(eq(juniorThreads.conversationId, threadId));
+  for (let index = 0; index < 3; index += 1) {
+    await fixture.conversationStore.createChild({
+      childConversationId: `agent:${threadId}:thread-${index}`,
+      kind: "thread",
+      parentConversationId: threadId,
+      title: text(200, "h"),
+    });
+  }
+  await testApp().stores.events.append(threadId, [
+    {
+      data: {
+        type: "message",
+        messageId: `${threadId}:long`,
+        role: "assistant",
+        text: text(LATEST_MESSAGE_CHARS, "m"),
+      },
+      createdAtMs: Date.now(),
+    },
+  ]);
+  await storeThreadMetadataFixture(testApp().sql.db(), {
+    conversationId: threadId,
+    summary: text(600, "s"),
+    throughSeq: await lastSeq(testApp(), threadId),
+  });
+  await addItem(testApp(), threadId, ACTION_ITEM);
+  const annotations = createPluginAnnotations({
+    conversationId: threadId,
+    db: testApp().sql.db(),
+    plugin: "github",
+  });
+  await annotations.upsert({
+    kind: "object",
+    key: text(256, "k"),
+    objectType: "code_change",
+    title: text(512, "t"),
+    url: url(2048),
+  });
+  await annotations.upsert({
+    kind: "resource_link",
+    key: text(256, "j"),
+    url: url(2048),
+  });
+}
+
+describe("conversation list API response budget", () => {
+  it("keeps each row of a heavy viewer's feed inside a size budget", async () => {
+    const fixture = await createStatusFixture(testApp());
+    await seedDashboardScale(testApp());
+    const waitingIds: string[] = [];
+    for (let index = 0; index < 3; index += 1) {
+      const threadId = await recordSlackRoot(
+        fixture.conversationStore,
+        `1700000000.1000${index}`,
+      );
+      await makeHeavy(fixture, threadId);
+      waitingIds.push(threadId);
+    }
+    const db = testApp().sql.db();
+    await setThreadStatus(db, [waitingIds[0]!], {
+      status: "needs_input",
+    });
+    await setThreadStatus(db, waitingIds.slice(1), { status: "failed" });
+    const staleId = await recordSlackRoot(
+      fixture.conversationStore,
+      "1700000000.09999",
+    );
+    await setThreadStatus(db, [staleId], { status: "needs_input" });
+    await db
+      .update(juniorThreads)
+      .set({ lastActivityAt: new Date(Date.now() - 8 * 24 * 60 * 60 * 1000) })
+      .where(eq(juniorThreads.conversationId, staleId));
+    for (let index = 0; index < 50; index += 1) {
+      await recordSlackRoot(
+        fixture.conversationStore,
+        `1700000000.2${String(index).padStart(4, "0")}`,
+      );
+    }
+    const pinnedIds: string[] = [];
+    for (let index = 0; index < 5; index += 1) {
+      const threadId = await recordSlackRoot(
+        fixture.conversationStore,
+        `1700000000.3000${index}`,
+      );
+      await makeHeavy(fixture, threadId);
+      const pin = await fixture.request(
+        `/api/threads/${encodeURIComponent(threadId)}/pin`,
+        {
+          body: JSON.stringify({ pinned: true }),
+          headers: { "content-type": "application/json" },
+          method: "PATCH",
+        },
+      );
+      expect(pin.status).toBe(200);
+      pinnedIds.push(threadId);
+    }
+
+    const response = await expectResponseBudget(
+      () =>
+        expectSqlBudget(
+          () => fixture.request("/api/threads?include=links,media"),
+          { statements: 18, serialRounds: 4 },
+        ),
+      {
+        threads: 1_959 + 469,
+        "threads.participants": 52,
+        "threads.sidebarAnnotations": 674,
+        "threads.threads": 673,
+      },
+    );
+    expect(response.status).toBe(200);
+    const feed = threadFeedSchema.parse(await response.json());
+    expect(feed.threads.map((row) => row.threadId)).toEqual(
+      expect.arrayContaining([...pinnedIds, ...waitingIds]),
+    );
+    expect(feed.threads.map((row) => row.threadId)).not.toContain(staleId);
+    expect(feed.nextCursor).toBeDefined();
+    expect(feed.threads[0]?.activityPreview?.text).toHaveLength(
+      ACTIVITY_PREVIEW_MAX_LENGTH,
+    );
+  });
+
+  it("caps a row's Threads and the waiting rows from outside the page", async () => {
+    const fixture = await createStatusFixture(testApp());
+    const waitingIds: string[] = [];
+    for (let index = 0; index <= THREAD_FEED_WAITING_LIMIT; index += 1) {
+      const threadId = await recordSlackRoot(
+        fixture.conversationStore,
+        `1700000000.1${String(index).padStart(4, "0")}`,
+      );
+      waitingIds.push(threadId);
+    }
+    const threadRootId = waitingIds.at(-1)!;
+    const waitingThreadId = `agent:${threadRootId}:thread`;
+    await fixture.conversationStore.createChild({
+      childConversationId: waitingThreadId,
+      kind: "thread",
+      parentConversationId: threadRootId,
+    });
+    await setThreadStatus(
+      testApp().sql.db(),
+      [waitingThreadId, ...waitingIds.slice(0, -1)],
+      { status: "needs_input" },
+    );
+    const askedId = await recordSlackRoot(
+      fixture.conversationStore,
+      "1700000000.09999",
+    );
+    await addItem(testApp(), askedId, ACTION_ITEM);
+    for (let index = 0; index < 50; index += 1) {
+      await recordSlackRoot(
+        fixture.conversationStore,
+        `1700000000.2${String(index).padStart(4, "0")}`,
+      );
+    }
+    const rootId = await recordSlackRoot(
+      fixture.conversationStore,
+      "1700000000.30000",
+    );
+    for (let index = 0; index < THREAD_FEED_THREAD_LIMIT; index += 1) {
+      await fixture.conversationStore.createChild({
+        childConversationId: `agent:${rootId}:thread-${index}`,
+        kind: "thread",
+        parentConversationId: rootId,
+      });
+    }
+    await fixture.conversationStore.createChild({
+      childConversationId: `agent:${rootId}:nested`,
+      kind: "thread",
+      parentConversationId: `agent:${rootId}:thread-0`,
+    });
+
+    const response = await fixture.request("/api/threads");
+    expect(response.status).toBe(200);
+    const feed = threadFeedSchema.parse(await response.json());
+    const root = feed.threads.find((row) => row.threadId === rootId);
+    const shown = (root?.threads ?? []).flatMap((thread) => [
+      thread.threadId,
+      ...(thread.threads ?? []).map((nested) => nested.threadId),
+    ]);
+    expect(shown).toHaveLength(THREAD_FEED_THREAD_LIMIT);
+    expect(root?.omittedThreadCount).toBe(1);
+    const ids = new Set(feed.threads.map((row) => row.threadId));
+    expect(waitingIds.filter((id) => ids.has(id))).toEqual(waitingIds.slice(1));
+    expect(ids.has(askedId)).toBe(false);
+    expect(feed.waitingRowsTruncated).toBe(true);
+  });
+});

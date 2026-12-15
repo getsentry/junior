@@ -1,13 +1,13 @@
 import type { AppContext } from "@/app/context-types";
 import type { SlackEvent } from "@slack/types";
-import { annotationCard } from "@/conversations/cards";
+import { annotationCard } from "@/threads/cards";
 import * as z from "zod";
 import { eq } from "drizzle-orm";
-import { readConversationAccessFromSql } from "@/conversations/access";
+import { readThreadAccessFromSql } from "@/threads/access";
 import { readLiveAnnotations } from "@/api/objects/live-annotations";
-import { listConversationAnnotations } from "@/chat/plugins/annotations";
+import { listThreadAnnotations } from "@/chat/plugins/annotations";
 import { readActorIdentity } from "@/chat/plugins/viewer";
-import { juniorConversations, juniorDestinations } from "@/db/schema";
+import { juniorThreads, juniorDestinations } from "@/db/schema";
 import { annotationKeyDigest, decodeAnnotationRef } from "./annotation-ref";
 import { getSlackClient } from "./client";
 import { renderSlackObjectCard } from "./object-card";
@@ -27,10 +27,6 @@ const eventSchema = z.object({
   >
 >;
 
-/**
- * Show an annotation's object, as the viewer can read it now, only to a
- * viewer who can read its Conversation.
- */
 export async function presentSlackAnnotationDetails(
   app: Pick<
     AppContext,
@@ -81,17 +77,17 @@ export async function presentSlackAnnotationDetails(
       teamId: juniorDestinations.providerTenantId,
       provider: juniorDestinations.provider,
     })
-    .from(juniorConversations)
+    .from(juniorThreads)
     .innerJoin(
       juniorDestinations,
-      eq(juniorDestinations.id, juniorConversations.destinationId),
+      eq(juniorDestinations.id, juniorThreads.destinationId),
     )
-    .where(eq(juniorConversations.conversationId, conversationId));
+    .where(eq(juniorThreads.conversationId, conversationId));
   if (location?.provider !== "slack" || location.teamId !== teamId) {
     await missing();
     return;
   }
-  const access = await readConversationAccessFromSql(
+  const access = await readThreadAccessFromSql(
     db,
     [conversationId],
     identity.user,
@@ -100,14 +96,13 @@ export async function presentSlackAnnotationDetails(
     await missing();
     return;
   }
-  const saved = (await listConversationAnnotations(db, conversationId)).find(
+  const saved = (await listThreadAnnotations(db, conversationId)).find(
     (item) => annotationKeyDigest(item.plugin, item.key) === keyDigest,
   );
   if (!saved) {
     await missing();
     return;
   }
-  // The posted card keeps its facts. Its details read the object live.
   const [annotation] = await readLiveAnnotations(app, identity.user, [saved]);
   const entity =
     annotation &&
@@ -123,7 +118,6 @@ export async function presentSlackAnnotationDetails(
   }
   await client.entity.presentDetails({
     trigger_id: parsed.data.trigger_id,
-    // Echo the posted reference so a legacy card keeps its identity.
     metadata: slackEntitySchema.parse({
       ...entity,
       external_ref: parsed.data.external_ref,

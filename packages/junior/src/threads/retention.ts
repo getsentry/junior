@@ -1,0 +1,121 @@
+import type { AppContext } from "@/app/context-types";
+import { collectAttachmentGarbage } from "@/chat/attachments/store";
+import { collectAttachmentUploadGarbage } from "@/chat/attachments/uploads";
+import type { AttachmentStorage } from "@/chat/attachments/storage";
+import { logException, logInfo, withLogContext } from "@/chat/logging";
+import { deleteExpiredInboxSnoozes } from "@/inbox/snoozes/store";
+import { purgeThreadTree, selectExpiredRoots } from "./sql/purge";
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export const CONTENT_RETENTION_MS = {
+  public: 90 * DAY_MS,
+  private: 14 * DAY_MS,
+} as const;
+
+const RETENTION_BATCH_LIMIT = 200;
+
+export interface RetentionPurgeResult {
+  attachments: number;
+  scanned: number;
+  purged: number;
+  failed: number;
+  conversations: number;
+}
+
+export async function runRetentionPurge(
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >,
+  args: {
+    attachmentStorage?: AttachmentStorage;
+    nowMs: number;
+    limit?: number;
+  },
+): Promise<RetentionPurgeResult> {
+  const limit = args.limit ?? RETENTION_BATCH_LIMIT;
+  const startedAtMs = Date.now();
+  const roots = await selectExpiredRoots(app.sql, {
+    nowMs: args.nowMs,
+    publicWindowMs: CONTENT_RETENTION_MS.public,
+    privateWindowMs: CONTENT_RETENTION_MS.private,
+    limit,
+  });
+  let purged = 0;
+  let failed = 0;
+  let threads = 0;
+  /* oxlint-disable no-await-in-loop -- Purge one tree at a time to bound database load. */
+  for (const root of roots) {
+    await withLogContext({ conversationId: root.conversationId }, async () => {
+      try {
+        const result = await purgeThreadTree(app, {
+          rootConversationId: root.conversationId,
+          nowMs: args.nowMs,
+          retention: {
+            publicWindowMs: CONTENT_RETENTION_MS.public,
+            privateWindowMs: CONTENT_RETENTION_MS.private,
+          },
+        });
+        if (result.purged) {
+          purged += 1;
+          threads += result.conversations;
+        }
+      } catch (error) {
+        failed += 1;
+        logException(error, "retention.purge.tree.failed");
+      }
+    });
+  }
+  /* oxlint-enable no-await-in-loop */
+  const attachmentResult = args.attachmentStorage
+    ? await collectAttachmentGarbage({
+        db: app.sql,
+        nowMs: args.nowMs,
+        storage: args.attachmentStorage,
+      })
+    : { deleted: 0 };
+  const uploadResult = args.attachmentStorage
+    ? await collectAttachmentUploadGarbage({
+        db: app.sql,
+        nowMs: args.nowMs,
+        storage: args.attachmentStorage,
+      })
+    : { deleted: 0 };
+  const inboxSnoozes = await deleteExpiredInboxSnoozes(
+    app.sql.db(),
+    args.nowMs,
+  );
+  logInfo("retention.purge.completed", {
+    "app.retention.attachments": attachmentResult.deleted,
+    "app.retention.attachment_uploads": uploadResult.deleted,
+    "app.retention.inbox_snoozes": inboxSnoozes,
+    "app.retention.scanned": roots.length,
+    "app.retention.purged": purged,
+    "app.retention.failed": failed,
+    "app.retention.conversations": threads,
+    "app.retention.duration_ms": Date.now() - startedAtMs,
+  });
+  return {
+    scanned: roots.length,
+    purged,
+    failed,
+    conversations: threads,
+    attachments: attachmentResult.deleted,
+  };
+}
+
+export async function purgeThread(
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+  >,
+  threadId: string,
+  opts: { nowMs?: number } = {},
+): Promise<void> {
+  await purgeThreadTree(app, {
+    rootConversationId: threadId,
+    scrubMetadataFromRootVisibility: true,
+    nowMs: opts.nowMs ?? Date.now(),
+  });
+}

@@ -1,8 +1,3 @@
-/**
- * Continue a paused turn via the conversation work queue.
- *
- * Wake-only: mailbox/lease own liveness; this just nudges the worker.
- */
 import type { AppContext } from "@/app/context-types";
 import type { StateAdapter } from "chat";
 import {
@@ -10,7 +5,7 @@ import {
   getTurnAuthorization,
 } from "./authorized-turn";
 import type { Destination } from "@sentry/junior-plugin-api";
-import type { ConversationStore } from "@/conversations/store";
+import type { ThreadStore } from "@/threads/store";
 import {
   resolveTurnResumeRouting,
   type TurnResumeRouting,
@@ -23,14 +18,14 @@ import {
   recordTurnSummary,
   type TurnRecord,
 } from "@/chat/task-execution/checkpoint";
-import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
+import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import type { TraceContext } from "@/chat/task-execution/state";
 import {
-  ensureConversationWake,
-  requestConversationWork,
+  ensureThreadWake,
+  requestThreadWork,
 } from "@/chat/task-execution/store";
-import { createVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
-import { isTopLevel } from "@/conversations/kind-behavior";
+import { createVercelThreadWorkQueue } from "@/chat/task-execution/vercel-queue";
+import { isTopLevel } from "@/threads/kind-behavior";
 
 export interface PausedTurnRequest {
   conversationId: string;
@@ -41,13 +36,12 @@ export interface PausedTurnRequest {
 }
 
 interface TurnWakeOptions {
-  conversationStore?: ConversationStore | undefined;
+  conversationStore?: ThreadStore | undefined;
   nowMs?: number;
-  queue?: ConversationWorkQueue | undefined;
+  queue?: ThreadWorkQueue | undefined;
   state?: StateAdapter | undefined;
 }
 
-/** Look up and wake paused Turns without exposing queue or storage details. */
 export interface PausedTurns {
   get(args: {
     conversationId: string;
@@ -56,12 +50,11 @@ export interface PausedTurns {
   wake(request: PausedTurnRequest): Promise<void>;
 }
 
-/** Build the worker input for a paused turn. */
 export async function getPausedTurnRequest(
   app: Pick<AppContext, "sql" | "state" | "stores">,
   args: {
     conversationId: string;
-    conversationStore?: ConversationStore | undefined;
+    conversationStore?: ThreadStore | undefined;
     turnId: string;
   },
 ): Promise<PausedTurnRequest | undefined> {
@@ -112,10 +105,6 @@ export async function getPausedTurnRequest(
   };
 }
 
-/**
- * Record that a resume failed a dispatch turn for good. Without this outcome,
- * the dispatch runs the turn again, so a failed write is only logged.
- */
 export async function recordFailedDispatchTurn(
   app: Pick<AppContext, "sql" | "state" | "stores">,
   turn: TurnRecord,
@@ -124,8 +113,6 @@ export async function recordFailedDispatchTurn(
     return;
   }
   try {
-    // The dispatch record owns the routing of a dispatch Conversation. Its
-    // Conversation has no Slack session Source.
     const dispatch = await getDispatchRecord(app, turn.dispatchId);
     await recordTurnSummary(app, {
       conversationId: turn.conversationId,
@@ -146,28 +133,24 @@ export async function recordFailedDispatchTurn(
   }
 }
 
-/** Wake the conversation worker for a paused turn. */
 export async function wakePausedTurn(
   app: Pick<AppContext, "config" | "queue" | "state" | "stores">,
   request: PausedTurnRequest,
   options: TurnWakeOptions = {},
 ): Promise<void> {
   const nowMs = options.nowMs ?? Date.now();
-  const conversation = await (
+  const thread = await (
     options.conversationStore ?? app.stores.conversations
   ).get({ conversationId: request.conversationId });
-  await requestConversationWork(app, {
+  await requestThreadWork(app, {
     conversationId: request.conversationId,
-    // A child keeps no Destination. Its workers read the Conversation.
     destination:
-      conversation && !isTopLevel(conversation)
-        ? undefined
-        : request.destination,
+      thread && !isTopLevel(thread) ? undefined : request.destination,
     nowMs,
     state: options.state ?? app.state,
   });
-  const queue = options.queue ?? createVercelConversationWorkQueue(app);
-  await ensureConversationWake(app, {
+  const queue = options.queue ?? createVercelThreadWorkQueue(app);
+  await ensureThreadWake(app, {
     conversationId: request.conversationId,
     idempotencyKey: [
       "agent-continue",
@@ -182,7 +165,6 @@ export async function wakePausedTurn(
   });
 }
 
-/** Create paused Turn operations for one app. */
 export function createPausedTurns(
   app: Pick<AppContext, "config" | "queue" | "sql" | "state" | "stores">,
   options: TurnWakeOptions = {},
@@ -197,11 +179,10 @@ export function createPausedTurns(
   };
 }
 
-/** Record completed authorization and wake the sole execution owner. */
 export async function wakeAuthorizedTurn(
   app: Pick<AppContext, "config" | "queue" | "sql" | "state" | "stores">,
   args: Parameters<typeof recordTurnAuthorization>[1],
-  queue?: ConversationWorkQueue,
+  queue?: ThreadWorkQueue,
 ): Promise<void> {
   const request = await recordTurnAuthorization(app, args);
   if (request) await wakePausedTurn(app, request, { queue });

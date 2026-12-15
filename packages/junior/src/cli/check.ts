@@ -8,9 +8,9 @@ import { FAN_OUT_CONCURRENCY, mapBounded } from "@/fan-out";
 import type { ParsedSkillFile } from "@/chat/skills";
 import { parseSkillFile } from "@/chat/skills";
 import {
-  JUNIOR_CONVERSATION_WORK_CALLBACK_ROUTE,
+  JUNIOR_THREAD_WORK_CALLBACK_ROUTE,
   JUNIOR_HEARTBEAT_ROUTE,
-  LEGACY_JUNIOR_CONVERSATION_WORK_FUNCTION,
+  LEGACY_JUNIOR_THREAD_WORK_FUNCTION,
 } from "@/deployment";
 import {
   parseInlinePluginManifest,
@@ -369,7 +369,6 @@ function validatePluginManifest(
 
 const exportConditionTargetSchema = z.string().optional().catch(undefined);
 
-// A root export is a path, or conditions whose first path wins.
 const packageExportTargetSchema = z.union([
   z.string(),
   z
@@ -442,8 +441,6 @@ function isPluginFactoryExport(
   );
 }
 
-// Factory output is checked only for a manifest object here.
-// parseInlinePluginManifest validates the manifest itself.
 const pluginRegistrationLikeSchema = z.object({
   manifest: z.custom<PluginManifest>(
     (value) =>
@@ -455,7 +452,6 @@ async function collectPackageJsPluginSources(
   packageDir: string,
   packageName: string,
 ): Promise<PluginSource[]> {
-  // Core ships skills but is not a plugin, and its entry reads app env at import.
   if (packageName === "@sentry/junior") {
     return [];
   }
@@ -559,8 +555,6 @@ async function collectPackagedContent(
   const pluginSources: PluginSource[] = [];
   const skillRoots: PackagedSkillRoot[] = [];
 
-  // Each file system call takes a limiter slot. A package's work does not
-  // hold one, so its nested calls cannot wait on each other.
   const limit = pLimit(FAN_OUT_CONCURRENCY);
   await Promise.all(
     packages.map(async (declaredPackage) => {
@@ -850,7 +844,7 @@ async function validateDeploymentConfig(
     return { checked, errors, warnings };
   }
   const containsLegacyJuniorQueuePath = vercelConfigText.includes(
-    LEGACY_JUNIOR_CONVERSATION_WORK_FUNCTION,
+    LEGACY_JUNIOR_THREAD_WORK_FUNCTION,
   );
   if (!hasJuniorMarkers && !containsLegacyJuniorQueuePath) {
     return { checked, errors, warnings };
@@ -881,11 +875,11 @@ async function validateDeploymentConfig(
   if (
     typeof functions === "object" &&
     functions !== null &&
-    LEGACY_JUNIOR_CONVERSATION_WORK_FUNCTION in functions
+    LEGACY_JUNIOR_THREAD_WORK_FUNCTION in functions
   ) {
     checked = true;
     errors.push(
-      `${vercelConfigPath}: functions.${LEGACY_JUNIOR_CONVERSATION_WORK_FUNCTION} targets a source file that Nitro does not deploy. Remove it; juniorNitro() emits the ${JUNIOR_CONVERSATION_WORK_CALLBACK_ROUTE} queue trigger through Nitro functionRules.`,
+      `${vercelConfigPath}: functions.${LEGACY_JUNIOR_THREAD_WORK_FUNCTION} targets a source file that Nitro does not deploy. Remove it; juniorNitro() emits the ${JUNIOR_THREAD_WORK_CALLBACK_ROUTE} queue trigger through Nitro functionRules.`,
     );
   }
 

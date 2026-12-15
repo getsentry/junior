@@ -1,22 +1,19 @@
-// A deploy that flips `JUNIOR_TURN_ENGINE` leaves the old engine's work in
-// flight, as queue sends stay on the deployment that sent them. What the new
-// engine's deployment then does to the Conversation reaches both engines.
 import fs from "node:fs/promises";
 import path from "node:path";
 import { http } from "msw";
 import { describe, expect, it, vi } from "vitest";
 import { eq, max } from "drizzle-orm";
 import {
-  acceptedConversationMessageSchema,
-  conversationDetailReportSchema,
-  conversationEventPageSchema,
+  acceptedThreadMessageSchema,
+  threadDetailReportSchema,
+  threadEventPageSchema,
 } from "@/api/schema";
 import {
-  cancelConversationPendingMessagesResponseSchema,
-  conversationPendingMessagesReportSchema,
-} from "@/conversations/schema/pending-messages";
-import { juniorConversationReadPositions } from "@/db/schema/conversation-read-positions";
-import { juniorConversationEvents } from "@/db/schema/conversation-events";
+  cancelThreadPendingMessagesResponseSchema,
+  threadPendingMessagesReportSchema,
+} from "@/threads/schema/pending-messages";
+import { juniorThreadReadPositions } from "@/db/schema/thread-read-positions";
+import { juniorThreadEvents } from "@/db/schema/thread-events";
 import { useAppContext } from "../../fixtures/app-context";
 import {
   calculateContextCompactionTriggerTokens,
@@ -49,11 +46,6 @@ type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
 const CONTEXT_WINDOW = 40_000;
 const LOG_LINE = "deploy log line\n\n";
 
-/**
- * A reply that brings its model call's usage, which the emulator counts as
- * one token per four characters, to the middle of the compaction range. The
- * next Turn then compacts its history before its first request.
- */
 function historyToCompact(prompt: AgentPrompt): string {
   const trigger = calculateContextCompactionTriggerTokens({
     contextWindow: CONTEXT_WINDOW,
@@ -74,19 +66,19 @@ async function webPost(fixture: Fixture, path: string, body: unknown) {
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
   });
-  return acceptedConversationMessageSchema.parse(await response.json());
+  return acceptedThreadMessageSchema.parse(await response.json());
 }
 
 async function pendingReport(fixture: Fixture, path: string) {
   const response = await fixture.webRequest(`${path}/queued-messages`, {
     method: "GET",
   });
-  return conversationPendingMessagesReportSchema.parse(await response.json());
+  return threadPendingMessagesReportSchema.parse(await response.json());
 }
 
-async function conversationStatus(fixture: Fixture, path: string) {
+async function threadStatus(fixture: Fixture, path: string) {
   const response = await fixture.webRequest(path, { method: "GET" });
-  return conversationDetailReportSchema.parse(await response.json()).status;
+  return threadDetailReportSchema.parse(await response.json()).status;
 }
 
 describe.each(ENGINES)(
@@ -116,11 +108,9 @@ describe.each(ENGINES)(
 
         expect(fixture.model.agentRequests()).toBe(1);
         expect(fixture.slackPosts(THREAD_TS)).toEqual(["OLD-DONE"]);
-        // The new engine knows the message is saved, so it adds no receipt.
         expect(receipts()).toHaveLength(before);
       });
 
-      // Only core records the keys that it saved for the other engine.
       it.runIf(engine === "core")(
         "drops a retry after a flip when only an earlier retry recorded the saved key",
         async () => {
@@ -129,8 +119,6 @@ describe.each(ENGINES)(
             flippable: true,
           });
           fixture.model.reply("OLD-DONE");
-          // Injected fault: the state store refuses the record of the saved
-          // key, after the input's commit.
           let refuseRecord = true;
           const set = fixture.state.set.bind(fixture.state);
           vi.spyOn(fixture.state, "set").mockImplementation(
@@ -151,8 +139,6 @@ describe.each(ENGINES)(
           };
           await expect(fixture.slackEvent(mention)).rejects.toThrow("503");
           refuseRecord = false;
-          // Slack sends the event again after the failed ack, and once more
-          // after the flip.
           await fixture.retry(mention, "EvOLDASK");
           await fixture.drain();
           fixture.flipEngine();
@@ -169,16 +155,15 @@ describe.each(ENGINES)(
       it("marks a web message read when its retry after a flip loses its wake", async () => {
         const fixture = await createEngineFixture({ engine, flippable: true });
         fixture.model.reply("FIRST-DONE", "AGAIN-DONE");
-        const first = await webPost(fixture, "/api/conversations", {
+        const first = await webPost(fixture, "/api/threads", {
           idempotencyKey: "first",
           message: "WEB-FIRST",
           visibility: "private",
         });
         await fixture.drain();
-        const path = `/api/conversations/${encodeURIComponent(first.conversationId)}`;
+        const path = `/api/threads/${encodeURIComponent(first.threadId)}`;
         const again = { idempotencyKey: "again", message: "WEB-AGAIN" };
         await webPost(fixture, `${path}/messages`, again);
-        // The reply comes after the read position that the send moved.
         await fixture.drain();
 
         fixture.flipEngine();
@@ -194,20 +179,13 @@ describe.each(ENGINES)(
 
         const db = testApp().sql.db();
         const [read] = await db
-          .select({ lastReadSeq: juniorConversationReadPositions.lastReadSeq })
-          .from(juniorConversationReadPositions)
-          .where(
-            eq(
-              juniorConversationReadPositions.conversationId,
-              first.conversationId,
-            ),
-          );
+          .select({ lastReadSeq: juniorThreadReadPositions.lastReadSeq })
+          .from(juniorThreadReadPositions)
+          .where(eq(juniorThreadReadPositions.conversationId, first.threadId));
         const [last] = await db
-          .select({ seq: max(juniorConversationEvents.seq) })
-          .from(juniorConversationEvents)
-          .where(
-            eq(juniorConversationEvents.conversationId, first.conversationId),
-          );
+          .select({ seq: max(juniorThreadEvents.seq) })
+          .from(juniorThreadEvents)
+          .where(eq(juniorThreadEvents.conversationId, first.threadId));
         expect(read?.lastReadSeq).toBe(last?.seq);
         expect(fixture.model.agentRequests()).toBe(2);
       });
@@ -234,8 +212,6 @@ describe.each(ENGINES)(
         expect(outcomes).toEqual(["cancelled"]);
       });
 
-      // Main holds a person's message while core's Turn runs, so main's stop
-      // finds work too.
       it.runIf(engine === "core")(
         "stops both engines on a redelivery of a stop whose old-engine stop failed",
         async () => {
@@ -254,7 +230,6 @@ describe.each(ENGINES)(
             threadTs: THREAD_TS,
           });
 
-          // Injected fault: the database refuses the old engine's cancel.
           const fault = await failTurnWrites(
             testApp().sql,
             "update",
@@ -272,7 +247,6 @@ describe.each(ENGINES)(
           };
           await expect(fixture.slackEvent(stop)).rejects.toThrow("503");
           await fault.release();
-          // Slack sends the stop message again after the failed ack.
           await fixture.retry(stop, "EvSTOP");
           first.release();
           await fixture.drain();
@@ -290,8 +264,6 @@ describe.each(ENGINES)(
     });
 
     describe("turn-lifecycle:stop-holds-automated-input", () => {
-      // Known gap from main: the stop saves main's pending timer as a held
-      // message, which only main's Turns read, so core's next Turn loses it.
       it(
         "keeps a timer that waits in a Turn of its own at a stop after a flip, as a note for the next person Turn",
         { fails: engine === "main" },
@@ -302,8 +274,6 @@ describe.each(ENGINES)(
             limits: { eventWaitMs: 0 },
           });
           fixture.model.reply("OLD-DONE", "Back.");
-          // The old engine's reply post waits, so on core the timer's Turn
-          // waits for the first Turn's end work and does not start.
           let posted!: () => void;
           const postRequested = new Promise<void>((resolve) => {
             posted = resolve;
@@ -318,7 +288,6 @@ describe.each(ENGINES)(
               async () => {
                 posted();
                 await released;
-                // Falls through to the Slack handler, which records the post.
                 return undefined;
               },
               { once: true },
@@ -326,9 +295,12 @@ describe.each(ENGINES)(
           );
           await fixture.mention({ text: "OLD-ASK", ts: THREAD_TS });
           await postRequested;
-          const conversationId = fixture.conversationId(THREAD_TS);
+          const threadId = fixture.conversationId(THREAD_TS);
           await fixture.settleNewWork(() =>
-            fixture.timerFires({ conversationId, intent: "TIMER-QUEUED" }),
+            fixture.timerFires({
+              conversationId: threadId,
+              intent: "TIMER-QUEUED",
+            }),
           );
 
           fixture.flipEngine();
@@ -359,13 +331,13 @@ describe.each(ENGINES)(
           toolCalls: [{ name: "systemTime", arguments: {} }],
         });
         fixture.model.reply(step, "FIRST-DONE");
-        const first = await webPost(fixture, "/api/conversations", {
+        const first = await webPost(fixture, "/api/threads", {
           idempotencyKey: "first",
           message: "WEB-FIRST",
           visibility: "private",
         });
         await step.requested;
-        const path = `/api/conversations/${encodeURIComponent(first.conversationId)}`;
+        const path = `/api/threads/${encodeURIComponent(first.threadId)}`;
         const old = await webPost(fixture, `${path}/messages`, {
           idempotencyKey: "old",
           message: "WEB-OLD",
@@ -377,7 +349,7 @@ describe.each(ENGINES)(
           message: "WEB-NEW",
         });
         const pending = await pendingReport(fixture, path);
-        const cancelled = cancelConversationPendingMessagesResponseSchema.parse(
+        const cancelled = cancelThreadPendingMessagesResponseSchema.parse(
           await (
             await fixture.webRequest(`${path}/queued-messages`, {
               method: "DELETE",
@@ -389,7 +361,6 @@ describe.each(ENGINES)(
         step.release();
         await fixture.drain();
 
-        // Oldest first, whichever engine holds each.
         expect(pending.messages.map((message) => message.messageId)).toEqual([
           old.messageId,
           later.messageId,
@@ -405,8 +376,6 @@ describe.each(ENGINES)(
         expect(read).not.toContain("WEB-NEW");
       });
 
-      // The old engine's Turn still runs, so neither engine's cancel settles
-      // the status: core's (`settleDroppedWork`) or main's (`endedWork`).
       it("keeps the Conversation working when a cancel drops only the new engine's input", async () => {
         const fixture = await createEngineFixture({
           engine,
@@ -414,13 +383,13 @@ describe.each(ENGINES)(
         });
         const step = heldReply("FIRST-DONE");
         fixture.model.reply(step);
-        const first = await webPost(fixture, "/api/conversations", {
+        const first = await webPost(fixture, "/api/threads", {
           idempotencyKey: "first",
           message: "WEB-FIRST",
           visibility: "private",
         });
         await step.requested;
-        const path = `/api/conversations/${encodeURIComponent(first.conversationId)}`;
+        const path = `/api/threads/${encodeURIComponent(first.threadId)}`;
 
         fixture.flipEngine();
         const later = await webPost(fixture, `${path}/messages`, {
@@ -432,7 +401,7 @@ describe.each(ENGINES)(
           headers: { "content-type": "application/json" },
           body: JSON.stringify({ inboundMessageIds: [later.messageId] }),
         });
-        const status = await conversationStatus(fixture, path);
+        const status = await threadStatus(fixture, path);
         step.release();
         await fixture.drain();
 
@@ -460,7 +429,7 @@ describe.each(ENGINES)(
 
         expect(runs).toHaveLength(1);
         expect(runs[0]).toMatchObject({
-          conversationId: fixture.conversationId(THREAD_TS),
+          threadId: fixture.conversationId(THREAD_TS),
           transcript: [
             { role: "user", text: "is the deploy done?" },
             { role: "assistant", text: "The deploy finished." },
@@ -477,13 +446,12 @@ describe.each(ENGINES)(
           referenceFiles: { "WORLD.md": "OLD-WORLD" },
         });
         fixture.model.reply("One.", "Two.", "Three.");
-        const conversationId = await fixture.webMessage({ text: "FIRST" });
+        const threadId = await fixture.webMessage({ text: "FIRST" });
         await fixture.drain();
 
-        // A deploy that changes the system prompt also flips the engine.
         await fs.writeFile(path.join(fixture.home!, "WORLD.md"), "NEW-WORLD");
         fixture.flipEngine();
-        await fixture.webMessage({ text: "SECOND", conversationId });
+        await fixture.webMessage({ text: "SECOND", conversationId: threadId });
         await fixture.drain();
         await fixture.webMessage({ text: "OTHER" });
         await fixture.drain();
@@ -491,7 +459,6 @@ describe.each(ENGINES)(
         const [first, second, other] = fixture.model.agentPrompts();
         expect(first!.system).toContain("OLD-WORLD");
         expect(second!.system).toBe(first!.system);
-        // A new Conversation takes the deploy's prompt.
         expect(other!.system).toContain("NEW-WORLD");
       });
     });
@@ -515,37 +482,33 @@ describe.each(ENGINES)(
           toolCalls: [{ name, arguments: args }],
         });
         fixture.model.reply(
-          // A refusal that the fallback model answers.
           refusal,
           "PLAN-READY",
-          // A refusal on both models, which fails the Turn.
           refusal,
           refusal,
-          // An ask that the model answers with nothing, so the Turn goes on.
           call("tickets_file"),
           " ",
           "FILE-TICKET?",
           { text: historyToCompact },
-          // The new engine's Turn compacts, then searches the history.
           "<summary>SUMMARY-OF-LAUNCH</summary>",
           call("executeTool", {
-            tool_name: "searchConversationEvents",
+            tool_name: "searchThreadEvents",
             arguments: { query: "PLAN-READY" },
           }),
           "ALL-DONE",
         );
-        const conversationId = await fixture.webMessage({ text: "PLAN-ASK" });
+        const threadId = await fixture.webMessage({ text: "PLAN-ASK" });
         await fixture.drain();
         for (const text of ["RETRY-ASK", "TICKET-ASK", "LOG-ASK"]) {
-          await fixture.webMessage({ text, conversationId });
+          await fixture.webMessage({ text, conversationId: threadId });
           await fixture.drain();
         }
 
         fixture.flipEngine();
-        await fixture.webMessage({ text: "SUM-ASK", conversationId });
+        await fixture.webMessage({ text: "SUM-ASK", conversationId: threadId });
         await fixture.drain();
 
-        const events = await fixture.events(conversationId);
+        const events = await fixture.events(threadId);
         expect(
           events
             .filter((event) => event.type === "turn_step_fact")
@@ -568,12 +531,11 @@ describe.each(ENGINES)(
         for (const text of ["PLAN-ASK", "PLAN-READY", "FILE-TICKET?"]) {
           expect(summary).toContain(text);
         }
-        // The search result reads the fallback model's answer.
         expect(JSON.stringify(prompts.at(-1)!.messages)).toContain(
           '\\"excerpt\\":\\"PLAN-READY',
         );
-        const path = `/api/conversations/${encodeURIComponent(conversationId)}`;
-        const page = conversationEventPageSchema.parse(
+        const path = `/api/threads/${encodeURIComponent(threadId)}`;
+        const page = threadEventPageSchema.parse(
           await (
             await fixture.webRequest(`${path}/events?event=0&limit=100`, {
               method: "GET",

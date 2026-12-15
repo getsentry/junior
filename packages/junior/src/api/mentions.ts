@@ -10,32 +10,20 @@ import { slackMentionedUserIds } from "@/chat/slack/mrkdwn";
 import { lookupSlackUserNames } from "@/chat/slack/user";
 import type { JuniorSqlDatabase } from "@/db/db";
 import { juniorIdentities, juniorUsers } from "@/db/schema";
-import type { ActorIdentity } from "../conversations/schema/conversation";
+import type { ActorIdentity } from "../threads/schema/thread";
 
-/**
- * Display text from one API object, such as one event or one Automation.
- * `tenantId` is the Slack workspace of the mentions. Without it, only known
- * Junior identities resolve.
- */
 export type MentionSource = {
   tenantId?: string | undefined;
   texts: readonly (string | undefined)[];
 };
 
 function mentionedSlackUserIds(texts: MentionSource["texts"]): string[] {
-  // Display text keeps Slack user mentions as `<@U123>` or `<@U123|label>`.
   const ids = texts.flatMap((text) =>
     text ? slackMentionedUserIds(text) : [],
   );
   return [...new Set(ids)];
 }
 
-/**
- * Resolve the people that each source mentions, in source order. Every API
- * that returns display text uses this, so the dashboard can show the same
- * names and People links everywhere. It does one identity query per Slack
- * workspace.
- */
 export async function resolveMentions(
   app: Pick<AppContext, "config" | "slackUsers" | "state">,
   executor: JuniorSqlDatabase,
@@ -72,15 +60,8 @@ export async function resolveMentions(
   });
 }
 
-// The photo Identities of each mentioned user, so one read returns names and
-// photos.
 const userPhotos = alias(juniorIdentities, "mention_user_photos");
 
-/**
- * Read current names and photos for mentioned Slack users. Known Junior
- * identities come first. The email is set only for a linked, verified Junior
- * user, because that email is the People profile route.
- */
 async function readMentionedPeople(
   app: Pick<AppContext, "config" | "slackUsers" | "state">,
   executor: JuniorSqlDatabase,
@@ -139,7 +120,6 @@ async function readMentionedPeople(
     });
   }
 
-  // Ask Slack for a name when Junior has none. Keep any known profile email.
   const unnamed = userIds.filter((id) => {
     const person = people.get(id);
     return !person?.fullName && !person?.slackUserName;

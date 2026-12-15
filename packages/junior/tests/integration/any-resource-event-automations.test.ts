@@ -7,15 +7,15 @@ import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defineJuniorPlugins } from "@/app";
 import { getDispatchRecord } from "@/chat/agent-dispatch/store";
-import { migrateSchema } from "@/conversations/sql/migrations";
+import { migrateSchema } from "@/threads/sql/migrations";
 import { ingestEventAutomations } from "@/automations/events/ingest";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import type { EventAutomationRecord } from "@/automations/events/types";
 import { juniorAutomations } from "@/db/schema/automations";
 import {
-  createConversationWorkQueueTestAdapter,
-  type ConversationWorkQueueTestAdapter,
-} from "../fixtures/conversation-work";
+  createThreadWorkQueueTestAdapter,
+  type ThreadWorkQueueTestAdapter,
+} from "../fixtures/thread-work";
 import { context, execute, teamId } from "../fixtures/event-automations";
 import {
   createConfiguredJuniorSqlFixture,
@@ -32,14 +32,13 @@ vi.hoisted(() => {
 });
 
 let fixture: LocalJuniorSqlFixture;
-let queue: ConversationWorkQueueTestAdapter;
+let queue: ThreadWorkQueueTestAdapter;
 
 describe("event automations with no identifier", () => {
   beforeEach(async () => {
     fixture = createConfiguredJuniorSqlFixture(testApp());
     await migrateSchema(fixture.sql);
-    queue = createConversationWorkQueueTestAdapter();
-    // The automation tools save cards to the creation Conversation.
+    queue = createThreadWorkQueueTestAdapter();
     await testApp().stores.conversations.recordActivity({
       conversationId: "test:event-annotations",
       destination: {
@@ -97,12 +96,9 @@ describe("event automations with no identifier", () => {
         events: ["pull_request.opened"],
       };
 
-      // Pull request text can come from a private repository, so the
-      // trigger must name one.
       await expect(create(trigger, "no-repo")).rejects.toThrow(
         'This GitHub trigger cannot be saved. This trigger needs a "repo" filter (match.repo), because "pull_request.opened" cannot run for every resource.',
       );
-      // Filters select one resource. The tools take no identifier.
       await expect(
         create(
           {
@@ -113,7 +109,6 @@ describe("event automations with no identifier", () => {
           "identifier-input",
         ),
       ).rejects.toThrow('Unrecognized keys: "identifier", "resource_type"');
-      // Event data has a lowercase repo, so the saved filter does too.
       const created = await create(
         { ...trigger, match: { repo: "getsentry/Junior" } },
         "any-pull-request",
@@ -129,10 +124,6 @@ describe("event automations with no identifier", () => {
         .from(juniorAutomations)
         .where(eq(juniorAutomations.id, created.automation.id));
       expect(row?.identifier).toBeNull();
-      // The runtime gate skips rows that no tool can save: a broad pull
-      // request row with no repo filter, a row whose identifier column and
-      // saved trigger disagree, and a row that does not parse. The good row
-      // still runs.
       const record = row!.record as EventAutomationRecord;
       await fixture.sql
         .db()
@@ -168,7 +159,6 @@ describe("event automations with no identifier", () => {
           record: sql`jsonb_set(${juniorAutomations.record}, '{task}', 'null'::jsonb)`,
         })
         .where(eq(juniorAutomations.id, "evt_bad_record"));
-      // Deployment facts can run for every repository with no filter.
       await create(
         {
           namespace: "github",
@@ -178,8 +168,6 @@ describe("event automations with no identifier", () => {
         "any-deployment",
       );
 
-      // The plugin publishes one copy for the pull request and one for its
-      // repository. Both have one event key, so the automation runs once.
       const opened = (eventKey: string, repo: string) =>
         [`${repo}#7`, repo].map((identifier) => ({
           eventKey,
@@ -213,15 +201,11 @@ describe("event automations with no identifier", () => {
         appContext,
         sent!.conversationId.replace(/^agent-dispatch:/, ""),
       );
-      // Guidance belongs to the event, so a trigger with no resource type
-      // gets it too.
       expect(dispatch?.input).toContain("Check the description.");
       expect(dispatch?.input).toContain(
         '<task about="New pull requests in getsentry/junior"',
       );
 
-      // An update changes only the filters that it names, so it cannot
-      // make a trigger broad by leaving one out.
       const one = await create(
         {
           ...trigger,
@@ -254,7 +238,6 @@ describe("event automations with no identifier", () => {
           trigger: { match: { repo: "getsentry/junior", pull_request: 7 } },
         },
       });
-      // Null removes a filter. The pull request events still need a repo.
       await expect(
         update(
           one.automation.id,
@@ -271,8 +254,6 @@ describe("event automations with no identifier", () => {
         repo: "getsentry/junior",
       });
 
-      // A saved trigger with an identifier keeps running and keeps its
-      // identifier when the tools edit it.
       await fixture.sql
         .db()
         .insert(juniorAutomations)
@@ -342,7 +323,6 @@ describe("event automations with no identifier", () => {
           automation: { id: string; trigger: Record<string, unknown> };
         }>;
 
-      // One value cannot be both selected and skipped.
       await expect(
         create(
           { match: { alert_rule_id: "7" }, exclude: { alert_rule_id: "7" } },
@@ -375,21 +355,17 @@ describe("event automations with no identifier", () => {
           },
           { queue, teamId },
         ).then((result) => result.dispatched);
-      // Any one exclude filter is enough to skip.
       expect(await ingest({ alertRuleId: "231322", projects: ["api"] })).toBe(
         0,
       );
-      // A list value is skipped only when every entry is excluded.
       expect(
         await ingest({ alertRuleId: "8", projects: ["self-hosted"] }),
       ).toBe(0);
       expect(
         await ingest({ alertRuleId: "8", projects: ["self-hosted", "api"] }),
       ).toBe(1);
-      // An event without the field still runs.
       expect(await ingest({ projects: ["self-hosted", "api"] })).toBe(1);
 
-      // Null removes one exclude filter and keeps the other.
       const updated = (await execute(
         createUpdateAutomationTool(
           appContext,

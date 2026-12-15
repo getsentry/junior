@@ -1,11 +1,6 @@
-// A new message from the person while a Turn waits for their sign-in, on
-// each engine. Main ends the waiting Turn and starts a new one. Core puts
-// the message into the waiting Turn and wakes it, as decided for tool-call
-// sign-in waits. Each case asserts each engine's side. Another participant's
-// dashboard message or an Event ends a dashboard Turn's wait on both.
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { conversationPendingMessagesReportSchema } from "@/conversations/schema/pending-messages";
+import { threadPendingMessagesReportSchema } from "@/threads/schema/pending-messages";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import { messageTexts } from "../../fixtures/ai-gateway";
 import {
@@ -53,30 +48,26 @@ const listIssues = call("evalOauth_issues", {});
 
 type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
 
-/** How many events of `type` the Conversation has. */
 async function countEvents(fixture: Fixture, id: string, type: string) {
   return (await fixture.events(id)).filter((event) => event.type === type)
     .length;
 }
 
-/** The sign-in links that the person got, oldest first. */
 const links = () => slackApiOutbox.authorizationLinks(TEST_USER_ID);
 
-/** The dashboard's connect prompt of the Conversation, if any. */
 async function readAuthorization(fixture: Fixture, id: string) {
-  return conversationPendingMessagesReportSchema.parse(
+  return threadPendingMessagesReportSchema.parse(
     await (
       await fixture.webRequest(
-        `/api/conversations/${encodeURIComponent(id)}/queued-messages`,
+        `/api/threads/${encodeURIComponent(id)}/queued-messages`,
         { method: "GET" },
       )
     ).json(),
   ).authorization;
 }
 
-/** A public dashboard Conversation whose Turn waits for a sign-in. */
-async function waitingWebConversation(fixture: Fixture) {
-  const accepted = await fixture.webRequest("/api/conversations", {
+async function waitingWebThread(fixture: Fixture) {
+  const accepted = await fixture.webRequest("/api/threads", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
@@ -85,8 +76,8 @@ async function waitingWebConversation(fixture: Fixture) {
       visibility: "public",
     }),
   });
-  const { conversationId } = (await accepted.json()) as {
-    conversationId: string;
+  const { threadId: conversationId } = (await accepted.json()) as {
+    threadId: string;
   };
   await fixture.drain();
   const prompt = await readAuthorization(fixture, conversationId);
@@ -121,8 +112,6 @@ describe.each(ENGINES)(
 
         expect(links()).toHaveLength(1);
         expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(ANSWER);
-        // Main starts a Turn for the new message; core wakes the one that
-        // waits.
         expect(await countEvents(fixture, id, "turn_started")).toBe(
           engine === "core" ? 1 : 2,
         );
@@ -130,9 +119,6 @@ describe.each(ENGINES)(
         await fixture.approve(links()[0]!);
         await fixture.drain();
 
-        // Main's waiting Turn resumes and only confirms the connection.
-        // Core's Turn ended with its answer, so the sign-in only saves the
-        // grant.
         expect(fixture.model.agentPrompts()).toHaveLength(
           engine === "core" ? 2 : 3,
         );
@@ -160,8 +146,6 @@ describe.each(ENGINES)(
         await fixture.drain();
         const id = fixture.conversationId(THREAD_TS);
 
-        // Main's new Turn asks with a new link; core's woken Turn waits on
-        // the link it sent.
         expect(links()).toHaveLength(engine === "core" ? 1 : 2);
         expect(await countEvents(fixture, id, "turn_started")).toBe(
           engine === "core" ? 1 : 2,
@@ -183,7 +167,7 @@ describe.each(ENGINES)(
           plugins: [budgetPlugin],
         });
         fixture.model.reply(searchBudget, ANSWER, CONNECTED);
-        const { id, link } = await waitingWebConversation(fixture);
+        const { id, link } = await waitingWebThread(fixture);
 
         await fixture.webJoin(id, OTHER_WEB_VIEWER_EMAIL);
         await fixture.webMessage({
@@ -198,7 +182,6 @@ describe.each(ENGINES)(
         await fixture.approve(link);
         await fixture.drain();
         expect(fixture.model.agentPrompts()).toHaveLength(2);
-        // The ended Turn and the new one.
         expect(await countEvents(fixture, id, "turn_completed")).toBe(2);
       });
 
@@ -208,7 +191,7 @@ describe.each(ENGINES)(
           plugins: [budgetPlugin],
         });
         fixture.model.reply(searchBudget, "Checked.", CONNECTED);
-        const { id, link } = await waitingWebConversation(fixture);
+        const { id, link } = await waitingWebThread(fixture);
 
         await fixture.timerFires({
           conversationId: id,
@@ -221,7 +204,6 @@ describe.each(ENGINES)(
         await fixture.approve(link);
         await fixture.drain();
         expect(fixture.model.agentPrompts()).toHaveLength(2);
-        // The ended Turn and the new one.
         expect(await countEvents(fixture, id, "turn_completed")).toBe(2);
       });
     });
@@ -237,10 +219,10 @@ describe.each(ENGINES)(
           const id = await fixture.webMessage({ text: `/eval-auth ${ASK}` });
           await fixture.drain();
           const readAuthorization = async () =>
-            conversationPendingMessagesReportSchema.parse(
+            threadPendingMessagesReportSchema.parse(
               await (
                 await fixture.webRequest(
-                  `/api/conversations/${encodeURIComponent(id)}/queued-messages`,
+                  `/api/threads/${encodeURIComponent(id)}/queued-messages`,
                   { method: "GET" },
                 )
               ).json(),
@@ -250,8 +232,6 @@ describe.each(ENGINES)(
           await fixture.drain();
 
           expect(fixture.model.agentPrompts()).toHaveLength(2);
-          // Main ends the waiting Turn with no reply and answers in a new
-          // one; core answers in the Turn that waited.
           expect(await countEvents(fixture, id, "turn_started")).toBe(
             engine === "core" ? 1 : 2,
           );

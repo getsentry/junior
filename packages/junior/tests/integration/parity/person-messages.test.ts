@@ -1,12 +1,12 @@
-// The visible Message that a person's input stores, which the dashboard
-// reads for its author, Source and mention, on each engine.
 import { describe, expect, it } from "vitest";
+import * as z from "zod";
+import { messageTexts } from "../../fixtures/ai-gateway";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
 
 type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
 
-async function personMessage(fixture: Fixture, conversationId: string) {
-  const rows = (await fixture.events(conversationId)).filter(
+async function personMessage(fixture: Fixture, threadId: string) {
+  const rows = (await fixture.events(threadId)).filter(
     ({ type, payload }) => type === "message" && payload["role"] === "user",
   );
   return rows.map(({ payload }) => payload["meta"]);
@@ -20,10 +20,10 @@ describe.each(ENGINES)(
       it("records the author, Source and mention of a web message", async () => {
         const fixture = await createEngineFixture({ engine });
         fixture.model.reply("WEB-REPLY");
-        const conversationId = await fixture.webMessage({ text: "From web." });
+        const threadId = await fixture.webMessage({ text: "From web." });
         await fixture.drain();
 
-        expect(await personMessage(fixture, conversationId)).toEqual([
+        expect(await personMessage(fixture, threadId)).toEqual([
           {
             author: {
               email: "alice@example.com",
@@ -110,6 +110,96 @@ describe.each(ENGINES)(
             { kind: "submitted", reviewItemId: expect.any(String) },
           ],
         });
+      });
+    });
+
+    describe("model-prompt:web-artifact-comments", () => {
+      it("gives the model a web message's artifact comments after its text, and shows them on the message", async () => {
+        const fixture = await createEngineFixture({ engine });
+        fixture.model.reply("TIGHTENED", "RENAMED");
+        const threadId = await fixture.webMessage({
+          text: "Tighten these.",
+          artifactComments: {
+            artifact: "ingest-latency-x7k2",
+            comments: [
+              {
+                element: "h1",
+                text: "Ingest latency",
+                source: "artifacts/ingest-latency-x7k2/main.tsx:260",
+                comment: "Make this <smaller>.",
+              },
+              { text: "p95 by region", comment: "Reword this." },
+            ],
+          },
+        });
+        await fixture.drain();
+        await fixture.webMessage({
+          conversationId: threadId,
+          text: "",
+          artifactComments: {
+            artifact: "ingest-latency-x7k2",
+            comments: [{ text: "Stage 3", comment: "Rename to Ship." }],
+          },
+        });
+        await fixture.drain();
+
+        const [first, second] = fixture.model.agentPrompts().map(messageTexts);
+        expect(first!.join("\n")).toContain(
+          [
+            "Tighten these.",
+            "</current-instruction>",
+            '<artifact-comments artifact="ingest-latency-x7k2">',
+          ].join("\n"),
+        );
+        expect(first!.join("\n")).toContain(
+          [
+            '<comment element="h1" source="artifacts/ingest-latency-x7k2/main.tsx:260">',
+            "<selected>Ingest latency</selected>",
+            "Make this &lt;smaller&gt;.",
+            "</comment>",
+            "<comment>",
+            "<selected>p95 by region</selected>",
+            "Reword this.",
+            "</comment>",
+            "</artifact-comments>",
+          ].join("\n"),
+        );
+        const input = second!.slice(second!.indexOf("TIGHTENED") + 1);
+        expect(input.join("\n")).not.toContain("<current-instruction");
+        expect(input.join("\n")).toMatch(
+          /^<artifact-comments artifact="ingest-latency-x7k2">[^]*Rename to Ship\.\n<\/comment>\n<\/artifact-comments>$/m,
+        );
+
+        const page = z
+          .object({
+            events: z.array(
+              z.object({ data: z.looseObject({ type: z.string() }) }),
+            ),
+          })
+          .parse(
+            await (
+              await fixture.dashboardRequest(
+                "alice@example.com",
+                `/api/threads/${threadId}/events?event=0&limit=50`,
+              )
+            ).json(),
+          );
+        const comments = page.events
+          .map(({ data }) => data)
+          .filter((data) => data.type === "message" && data["role"] === "user")
+          .map((data) => data["artifactComments"]);
+        expect(comments).toEqual([
+          expect.objectContaining({
+            comments: [
+              expect.objectContaining({ comment: "Make this <smaller>." }),
+              expect.objectContaining({ comment: "Reword this." }),
+            ],
+          }),
+          {
+            artifact: "ingest-latency-x7k2",
+            comments: [{ text: "Stage 3", comment: "Rename to Ship." }],
+          },
+        ]);
       });
     });
   },

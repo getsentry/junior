@@ -90,7 +90,6 @@ describe("GitHub Skill Workflows", () => {
         ],
       }),
     );
-    // Junior stores an explicit default without an agent turn.
     expect(configured.turns).toEqual([]);
     const conversation = await configured.continue(
       slackMention(

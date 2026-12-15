@@ -12,7 +12,7 @@ import {
 } from "../../components/ui/accordion";
 import { FormNotice } from "../../components/FormNotice";
 import { StatusChip } from "../../components/StatusChip";
-import { conversationPath } from "../../conversations/conversationRoutes";
+import { threadPath } from "../../threads/threadRoutes";
 import { automationPath } from "../../format";
 import { buttonVariants } from "../../components/ui/button";
 import { cn } from "../../styles";
@@ -20,10 +20,6 @@ import { formatAutomationRunTime } from "./automationFormat";
 import { formatRelativeTime, getDashboardTimeZone } from "../../time";
 import { agentNamePossessive } from "../../agentName";
 
-/**
- * Name the lifecycle state. It is a live region, so Pause and Resume results
- * are announced.
- */
 export function AutomationStateChip({
   automation,
 }: {
@@ -51,7 +47,6 @@ export function AutomationStateChip({
   );
 }
 
-/** Show the next trigger and the last execution result. */
 export function AutomationStatus({
   automation,
 }: {
@@ -86,7 +81,6 @@ export function AutomationStatus({
   );
 }
 
-/** Name the one problem the Overview notice explains, if there is one. */
 function automationProblem(automation: AutomationListItem) {
   if (
     automation.status === "blocked" ||
@@ -103,14 +97,12 @@ function automationProblem(automation: AutomationListItem) {
   return undefined;
 }
 
-/** One line that names an Automation's problem and the place that fixes it. */
 export type AutomationProblemSummary = {
   action: { label: string; to: string };
   message: string;
   tone: "danger" | "warning";
 };
 
-/** Summarize the problem the Overview notice explains, for one list row. */
 export function automationProblemSummary(
   automation: AutomationListItem,
 ): AutomationProblemSummary | undefined {
@@ -122,14 +114,12 @@ export function automationProblemSummary(
   };
   const triggerProblem =
     automation.kind === "event" ? automation.trigger.problems[0] : undefined;
-  // Like the Overview notice, a broken trigger sends you to the editor even
-  // when another problem leads the row.
   const action = triggerProblem
     ? { label: "Change trigger", to: automationPath(automation.id, "edit") }
-    : automation.lastConversationId
+    : automation.lastThreadId
       ? {
           label: "Open last run",
-          to: conversationPath(automation.lastConversationId),
+          to: threadPath(automation.lastThreadId),
         }
       : runs;
   if (problem === "trigger") {
@@ -155,18 +145,12 @@ export function automationProblemSummary(
   };
 }
 
-/** True when the Overview shows a notice, so the notice owns the main action. */
 export function automationNeedsAttention(
   automation: AutomationListItem,
 ): boolean {
   return automationProblem(automation) !== undefined;
 }
 
-/**
- * Explain one problem that needs action and offer one fix: a block, an
- * unavailable trigger, or a failed last run. Renders nothing when the
- * Automation is healthy.
- */
 export function AutomationAttention({
   automation,
   editPath,
@@ -174,7 +158,6 @@ export function AutomationAttention({
 }: {
   automation: AutomationSummary;
   editPath: string;
-  /** Error of the newest run, when it failed or was blocked. */
   lastRunError?: string;
 }) {
   const problem = automationProblem(automation);
@@ -183,7 +166,6 @@ export function AutomationAttention({
   const triggerProblems =
     automation.kind === "event" ? automation.trigger.problems : [];
   const needsFix = problem === "fix";
-  // A blocked Automation still lists trigger problems, and Change trigger fixes it.
   const unavailable = triggerProblems.length > 0;
   const failed = problem === "last_run";
   return (
@@ -238,10 +220,10 @@ export function AutomationAttention({
         >
           Change trigger
         </Link>
-      ) : automation.lastConversationId ? (
+      ) : automation.lastThreadId ? (
         <Link
           className={cn(buttonVariants({ variant: "default" }), "mt-3")}
-          to={conversationPath(automation.lastConversationId)}
+          to={threadPath(automation.lastThreadId)}
         >
           Open last run
         </Link>

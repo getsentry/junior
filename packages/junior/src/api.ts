@@ -9,15 +9,16 @@ import {
 } from "./api/content-version";
 import {
   ATTACHMENT_UPLOADS_API_PATH,
-  CONVERSATIONS_API_PATH,
+  THREADS_API_PATH,
   createAttachmentUploadRoutes,
-  createConversationRoutes,
-} from "./conversations/routes";
+  createThreadRoutes,
+} from "./threads/routes";
 import { createObjectRoutes } from "./api/objects/routes";
 import { jsonResponse } from "./api/http";
 import { buildOpenApiDocument } from "./api/openapi";
 import { operations } from "./api/operations";
 import { JUNIOR_VERSION } from "./version";
+import { getThreadStatsOperation } from "./threads/operations/get-thread-stats";
 import { createImageRoutes } from "./api/images/routes";
 import { createPeopleRoutes, PEOPLE_API_PATH } from "./people/routes";
 import {
@@ -35,8 +36,8 @@ import {
 } from "./api/schema";
 import { logException } from "./chat/logging";
 import { createInboxItemShow } from "./chat/notifications/inbox-item-show";
-import type { ConversationWorkQueue } from "./chat/task-execution/queue";
-import { createVercelConversationWorkQueue } from "./chat/task-execution/vercel-queue";
+import type { ThreadWorkQueue } from "./chat/task-execution/queue";
+import { createVercelThreadWorkQueue } from "./chat/task-execution/vercel-queue";
 import type { WaitUntilFn } from "./handlers/types";
 import {
   readHealthReport,
@@ -46,6 +47,7 @@ import {
 } from "./reporting";
 
 export { authenticatePersonalToken } from "./personal-tokens/store";
+export { authenticateApiBearerToken } from "./api/mcp/oauth/api-token";
 export { isAllowedDomain, parseEmail } from "./chat/identities/trust";
 export {
   DEFAULT_USER_SETTINGS,
@@ -58,20 +60,15 @@ export {
   resolveViewerUser,
   updateViewerDisplayName,
 } from "./chat/plugins/viewer";
-export type { AppContext, ConversationWorkQueue, JuniorApiVariables };
+export type { AppContext, ThreadWorkQueue, JuniorApiVariables };
 export { jsonResponse, REVALIDATED_READ_PATHS, revalidateContent };
 
-/** Options that `createApp()` passes through the dashboard. */
 export interface JuniorApiOptions {
-  /** The app context that `createApp()` built. Routes read config from it. */
   app: AppContext;
-  /** Queue for accepted web input. Defaults to Vercel Queues. */
-  conversationWorkQueue?: ConversationWorkQueue | undefined;
-  /** Keeps background work alive after a response. Defaults to Vercel's. */
+  conversationWorkQueue?: ThreadWorkQueue | undefined;
   waitUntil?: WaitUntilFn | undefined;
 }
 
-/** Create Junior's production REST API for authenticated dashboard consumers. */
 export function createJuniorApi(options: JuniorApiOptions): Hono<JuniorApiEnv> {
   const app = new Hono<JuniorApiEnv>();
 
@@ -99,8 +96,7 @@ export function createJuniorApi(options: JuniorApiOptions): Hono<JuniorApiEnv> {
   for (const path of REVALIDATED_READ_PATHS) app.use(path, revalidateContent);
 
   const queue =
-    options.conversationWorkQueue ??
-    createVercelConversationWorkQueue(options.app);
+    options.conversationWorkQueue ?? createVercelThreadWorkQueue(options.app);
   const waitUntil: WaitUntilFn =
     options.waitUntil ??
     ((task) => vercelWaitUntil(typeof task === "function" ? task() : task));
@@ -108,11 +104,10 @@ export function createJuniorApi(options: JuniorApiOptions): Hono<JuniorApiEnv> {
     app: options.app,
     attachmentStorage: options.app.attachmentStorage,
     queue,
+    waitUntil,
   };
-  app.route(
-    CONVERSATIONS_API_PATH,
-    createConversationRoutes({ ...services, waitUntil }),
-  );
+  serveOperation(app, getThreadStatsOperation, services);
+  app.route(THREADS_API_PATH, createThreadRoutes(services));
   app.route(
     ATTACHMENT_UPLOADS_API_PATH,
     createAttachmentUploadRoutes(services),
@@ -132,10 +127,9 @@ export function createJuniorApi(options: JuniorApiOptions): Hono<JuniorApiEnv> {
   app.route(SERVICE_ACCOUNTS_API_PATH, createServiceAccountRoutes(services));
   app.route("/api/images", createImageRoutes({ app: options.app }));
   app.route("/api/objects", createObjectRoutes({ app: options.app }));
-  app.route(PEOPLE_API_PATH, createPeopleRoutes({ ...services, waitUntil }));
-  // Hand-written routes come first, so a static path such as
-  // `/api/conversations/stats` wins over an operation's `/:conversationId`.
+  app.route(PEOPLE_API_PATH, createPeopleRoutes(services));
   for (const operation of operations) {
+    if (operation === getThreadStatsOperation) continue;
     serveOperation(app, operation, services);
   }
   app.notFound(() =>

@@ -3,11 +3,6 @@ import type { AutomationSummary } from "@sentry/junior/api/schema";
 import { mockAutomationCollection } from "../../src/mock-reporting/automation-collection";
 import { mockInboxItemCount } from "../mock-reports";
 
-/**
- * The day that Automation list groups read in tests: Weekly project summary
- * ran today, Closed issue summary this week, and Incident change alerts
- * never.
- */
 export const LIST_NOW = new Date("2026-08-06T20:00:00.000Z");
 
 export const automationReport: { automations: AutomationSummary[] } = {
@@ -28,7 +23,7 @@ export const automationReport: { automations: AutomationSummary[] } = {
         instruction: "Send the weekly project summary",
       },
       kind: "scheduled",
-      lastConversationId: "scheduler:daily-ops-digest",
+      lastThreadId: "scheduler:daily-ops-digest",
       lastRunAt: "2026-08-06T16:00:00.000Z",
       lastRunStatus: "completed",
       nextRunAt: "2026-08-10T16:00:00.000Z",
@@ -83,7 +78,7 @@ export const automationReport: { automations: AutomationSummary[] } = {
       id: "event-1",
       task: { kind: "instruction", instruction: "Summarize the closed issue" },
       kind: "event",
-      lastConversationId: "agent-dispatch:event-1",
+      lastThreadId: "agent-dispatch:event-1",
       lastRunAt: "2026-08-05T18:30:00.000Z",
       lastRunStatus: "completed",
       credentialMode: "creator",
@@ -152,10 +147,6 @@ export const automationReport: { automations: AutomationSummary[] } = {
   ],
 };
 
-/**
- * Count the viewer's Automations that need attention, as the Inbox count
- * endpoint does, so the tab badge matches the mocked list.
- */
 export function attentionCount(
   report: { automations: AutomationSummary[] } = automationReport,
 ): number {
@@ -165,7 +156,6 @@ export function attentionCount(
   ).total;
 }
 
-/** Serve the Automation collection and direct details from the same fixture. */
 export async function mockAutomationApis(page: Page) {
   await page.route("**/api/inbox-items/count**", async (route) => {
     await route.fulfill({

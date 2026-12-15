@@ -45,4 +45,37 @@ describe("createPiAgentTools telemetry", () => {
       }).length,
     );
   });
+
+  it("reports the size of the text that the model reads, apart from details", async () => {
+    const details = { command: "ls", stdout: "a\nb\n", exit_code: 0 };
+    const tools: Record<string, AnyToolDefinition> = {
+      inspect: {
+        description: "Inspect a value.",
+        inputSchema: { type: "object", properties: {} },
+        execute: async () => ({
+          content: [{ type: "text", text: "a\nb\n" }],
+          details,
+        }),
+      },
+    };
+    const [tool] = createPiAgentTools(testApp(), tools, {} as never, {
+      spanContext: {},
+      searchToolsRerank: {
+        cost: { owner: "none" },
+        modelId: "test-fast-model",
+      },
+      conversationPrivacy: "private",
+    });
+
+    await tool!.execute!("call-2", {});
+
+    expect(
+      sentry.spans.find(
+        (span) => span.attributes?.["gen_ai.tool.call.id"] === "call-2",
+      )?.attributes,
+    ).toMatchObject({
+      "app.tool_call.result.model_chars": "a\nb\n".length,
+      "gen_ai.tool.call.result.size_chars": JSON.stringify(details).length,
+    });
+  });
 });

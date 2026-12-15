@@ -1,17 +1,6 @@
-/**
- * Agent executor.
- *
- * Composition root and execution loop for one agent run slice after
- * runtime/ingress code has parsed and routed the request. Wires the phase
- * modules (session restore, skills, tools, prompt, resume), runs the Pi agent
- * with inline retry handling, and translates expected run endings into
- * `AgentRunOutcome` values. It emits every completed, tool-free visible
- * assistant message through the delivery port; the result carries diagnostics,
- * artifacts, and transcript state for destination-owned completion.
- */
 import { Agent, type AgentEvent } from "@earendil-works/pi-agent-core";
 import type { FileUpload } from "chat";
-import { recordAgentsInstructionsUpdated } from "@/conversations/agents-instructions-events";
+import { recordAgentsInstructionsUpdated } from "@/threads/agents-instructions-events";
 import type { AppContext } from "@/app/context-types";
 import {
   extractGenAiUsageAttributes,
@@ -28,23 +17,23 @@ import {
   type LogContext,
   type SetSpanAttributes,
 } from "@/chat/logging";
-import { resolveConversationConfiguration } from "@/chat/configuration/conversation";
-import { readConversationSpace } from "@/spaces/configuration";
+import { resolveThreadConfiguration } from "@/chat/configuration/thread";
+import { readThreadSpace } from "@/spaces/configuration";
 import { SkillSandbox } from "@/chat/sandbox/skill-sandbox";
 import { findSkillByName, parseSkillInvocations } from "@/chat/skills";
 import { McpToolManager } from "@/chat/mcp/tool-manager";
 import {
   loadConnectedMcpProviders,
-  loadConversationSkillNames,
+  loadThreadSkillNames,
   recordToolExecutionStarted,
   recordMcpProviderConnected,
-} from "@/conversations/projection";
+} from "@/threads/projection";
 import {
   contextProvenance,
   instructionActors,
   instructionProvenanceFor,
-  type ConversationMessageProvenance,
-} from "@/conversations/provenance";
+  type ThreadMessageProvenance,
+} from "@/threads/provenance";
 import {
   EMPTY_USER_INTENT,
   isRequesterInstruction,
@@ -129,14 +118,14 @@ import {
   isTurnExecutionLimitExceededError,
 } from "@/chat/services/turn-limit";
 import {
-  resolveConversationPrivacy,
-  runWithConversationPrivacy,
+  resolveThreadPrivacy,
+  runWithThreadPrivacy,
   toCanonicalOutputMessage,
   toGenAiMessagesTraceAttributes,
-  type ConversationPrivacy,
-} from "@/chat/conversation-privacy";
-import type { ConversationKind } from "@/conversations/store";
-import { isPersonInput, turnBehavior } from "@/conversations/kind-behavior";
+  type ThreadPrivacy,
+} from "@/chat/thread-privacy";
+import type { ThreadKind } from "@/threads/store";
+import { isPersonInput, turnBehavior } from "@/threads/kind-behavior";
 import {
   RetryableDeliveryError,
   assertRunConsistency,
@@ -146,10 +135,11 @@ import {
 } from "@/chat/agent/types";
 import { actionConfirmationRetryMessages } from "@/chat/agent/action-confirmation-retry";
 import { loadTurnCheckpoint } from "@/chat/task-execution/checkpoint";
-import { loadTurnStart } from "@/conversations/turn-lifecycle";
+import { loadTurnStart } from "@/threads/turn-lifecycle";
 import { savedTurnMessages } from "@/chat/task-execution/turn-membership";
 import {
   discoverRunSkills,
+  loadInvokedSkills,
   restoreActiveSkill,
   skillInvocationText,
 } from "@/chat/agent/skills";
@@ -190,11 +180,10 @@ import {
 } from "@/chat/agent/tool-batch";
 import { mapBounded } from "@/fan-out";
 import { loadModelSession } from "@/core/history/base";
-import { loadForkPromptLocation } from "@/conversations/fork-prompt";
+import { loadForkPromptLocation } from "@/threads/fork-prompt";
 
 const AGENT_ABORT_SETTLE_GRACE_MS = 5_000;
 
-/** Preserve delivery-error ownership across the agent generation boundary. */
 class AssistantMessageDeliveryError extends Error {
   readonly originalError: unknown;
 
@@ -204,7 +193,6 @@ class AssistantMessageDeliveryError extends Error {
   }
 }
 
-/** Bound post-abort waiting so timeout recovery can persist before the host kills the slice. */
 function waitForAbortSettlement(
   promise: Promise<unknown>,
   timeoutMs: number,
@@ -238,13 +226,6 @@ function waitForAbortSettlement(
   });
 }
 
-/**
- * Run a full agent turn, optionally using a caller-provided model stream.
- *
- * Prefer binding `app` and `streamFn` through `createAgentRunner`. The
- * stream changes model output only; prompt assembly, persistence, tools,
- * delivery, and completion still use the normal agent runtime.
- */
 export async function executeAgentRun(
   app: AppContext,
   run: AgentRun,
@@ -253,19 +234,14 @@ export async function executeAgentRun(
   if (!run.destination) {
     throw new TypeError("Assistant reply generation requires a destination");
   }
-  // A child reads the visibility of its root.
-  const conversation = await app.stores.conversations.get({
+  const thread = await app.stores.conversations.get({
     conversationId: run.conversationId,
   });
-  // Spawning a child writes its row first. Only a root can run before its
-  // row exists.
-  if (!conversation && run.parentConversationId) {
-    throw new Error(
-      `Child Conversation ${run.conversationId} has no Conversation row`,
-    );
+  if (!thread && run.parentConversationId) {
+    throw new Error(`Child Thread ${run.conversationId} has no Thread row`);
   }
-  const visibility = conversation?.visibility;
-  const conversationPrivacy = resolveConversationPrivacy({
+  const visibility = thread?.visibility;
+  const threadPrivacy = resolveThreadPrivacy({
     visibility,
   });
   const actor = actorFromRun(run);
@@ -295,21 +271,23 @@ export async function executeAgentRun(
     assistantUserName: app.config.bot.name,
   };
   return withLogContext(runLogContext, () =>
-    runWithConversationPrivacy(conversationPrivacy, async () =>
+    runWithThreadPrivacy(threadPrivacy, async () =>
       reportFailedRun(
         await executeAgentRunInPrivacyContext(
           app,
           run,
           {
-            // TODO(dcramer): Remove the `thread` case one release after #3060
-            // step 3. An Automation run in progress at deploy is stored as
-            // `thread`.
+            /*
+             * TODO(dcramer): Remove the `thread` case one release after #3060
+             * step 3. An Automation run in progress at deploy is stored as
+             * `thread`.
+             */
             kind: run.dispatch?.declaresResult
               ? "automation"
-              : (conversation?.kind ?? "thread"),
-            hasParent: Boolean(conversation?.parentConversationId),
+              : (thread?.kind ?? "thread"),
+            hasParent: Boolean(thread?.parentConversationId),
           },
-          conversationPrivacy,
+          threadPrivacy,
           runLogContext,
           streamFn,
         ),
@@ -319,9 +297,6 @@ export async function executeAgentRun(
   );
 }
 
-// The agent run owns the report of its own failure: callers only read
-// `diagnostics.eventId`. A run that its caller stopped, such as when a person
-// stops the Turn, is not a failure to report; the caller owns that outcome.
 function reportFailedRun(
   outcome: AgentRunOutcome,
   signal: AbortSignal | undefined,
@@ -342,21 +317,20 @@ function reportFailedRun(
 async function executeAgentRunInPrivacyContext(
   app: AppContext,
   run: AgentRun,
-  storedConversation: {
-    kind: ConversationKind;
+  storedThread: {
+    kind: ThreadKind;
     hasParent: boolean;
   },
-  conversationPrivacy: ConversationPrivacy | undefined,
+  threadPrivacy: ThreadPrivacy | undefined,
   runLogContext: LogContext,
   streamFn: AgentRequestStreamFn | undefined,
 ): Promise<AgentRunOutcome> {
-  // Local views keep the existing loop body readable while the public edge is flat.
   const bot = app.config.bot;
   const modelStream = streamFn ?? tracedModelStreamFor(app);
-  const conversationId = run.conversationId;
+  const threadId = run.conversationId;
   const turnId = run.turnId;
   const personInput = isPersonInput(run.source.kind);
-  const behavior = turnBehavior({ ...storedConversation, personInput });
+  const behavior = turnBehavior({ ...storedThread, personInput });
   const input = {
     actor: run.instruction.actor,
     messageText: run.instruction.text,
@@ -372,7 +346,7 @@ async function executeAgentRunInPrivacyContext(
     actor: run.actor,
     credentialContext: run.credentialContext,
     source: run.source,
-    slackConversation: run.slackConversation,
+    slackChannel: run.slackChannel,
     slackActionToken: run.slackActionToken,
     destination: run.destination,
     surface: run.surface,
@@ -427,7 +401,7 @@ async function executeAgentRunInPrivacyContext(
 
   signal?.throwIfAborted();
 
-  assertRunConsistency(run, storedConversation);
+  assertRunConsistency(run, storedThread);
 
   const replyStartedAtMs = Date.now();
   const configuredTurnDeadlineAtMs = replyStartedAtMs + bot.turnTimeoutMs;
@@ -446,13 +420,10 @@ async function executeAgentRunInPrivacyContext(
   let lastKnownSandboxRef = state.sandboxRef;
   let mcpToolManager: McpToolManager | undefined;
   let closeTools: (() => Promise<void>) | undefined;
-  // Pre-agent work that runs beside routing. The run waits for it to settle,
-  // so a routing or wiring failure does not leave it running.
   let preAgentSetup: Promise<unknown> | undefined;
   let connectedMcpProviders = new Set<string>();
   let turnUsage: AgentTurnUsage | undefined;
   let priorPhaseUsage: AgentTurnUsage | undefined;
-  // Kept outside the main try so timeout recovery can finish after delivery.
   let agent: Agent | undefined;
   let acceptedToolFreeAssistant = false;
   const generatedFiles: FileUpload[] = [];
@@ -460,8 +431,6 @@ async function executeAgentRunInPrivacyContext(
   let shouldTrace = false;
   let getSandboxRef: (() => typeof state.sandboxRef) | undefined;
   const reasoningLevel = policy.reasoningLevel ?? bot.reasoningLevel;
-  // A refusal fallback replaces this for the rest of the run slice, so
-  // compaction limits and input support follow the model that runs.
   let activeModelId = bot.modelId;
   const actor = actorFromRun(run);
   const surface = surfaceFromRun(run);
@@ -475,25 +444,21 @@ async function executeAgentRunInPrivacyContext(
     if (connectedMcpProviders.has(provider)) {
       return;
     }
-    // Only durable when we know who owns the connection. Restore filters by
-    // this credential subject on later turns.
     if (credentialUserId) {
       await recordMcpProviderConnected(app, {
-        conversationId,
+        conversationId: threadId,
         provider,
         credentialSubjectId: credentialUserId,
       });
     }
     connectedMcpProviders.add(provider);
   };
-  // A worker can stall past its Lease and come back after another worker
-  // took the Conversation. Check the Lease right before each side effect.
-  const requireConversationLease = async (
+  const requireThreadLease = async (
     action: "reply" | "save",
   ): Promise<void> => {
     if (durability.checkIn && !(await durability.checkIn())) {
       throw new TurnInputCommitLostError(
-        `Conversation Lease lost before ${action} for conversation=${conversationId} turn=${turnId}`,
+        `Thread Lease lost before ${action} for conversation=${threadId} turn=${turnId}`,
       );
     }
   };
@@ -511,15 +476,13 @@ async function executeAgentRunInPrivacyContext(
 
     const forkPromptLocation = await loadForkPromptLocation(
       app.sql,
-      conversationId,
+      threadId,
       behavior.promptMode,
     );
 
-    // ── Skill discovery ──────────────────────────────────────────────
-    // A Turn with an `only` list gets no skills.
-    const availableSkills = behavior.tools.only
-      ? []
-      : await discoverRunSkills(app, { skillDirs: policy.skillDirs });
+    const availableSkills = await discoverRunSkills(app, {
+      skillDirs: policy.skillDirs,
+    });
     if (shouldTrace) {
       const inboundAttachmentCount = input.inboundAttachmentCount ?? 0;
       const promptAttachmentCount = input.userAttachments?.length ?? 0;
@@ -527,15 +490,11 @@ async function executeAgentRunInPrivacyContext(
         "app.message.kind": "user_inbound",
         "app.message.length": userInput.length,
         "app.message.input": summarizeMessageText(userInput),
-        // Log both counts so image uploads filtered by vision/config do not
-        // look indistinguishable from Slack ingress dropping attachments.
         "app.message.attachment_count": inboundAttachmentCount,
         "app.message.prompt_attachment_count": promptAttachmentCount,
         "messaging.message.id": slackSource?.messageTs ?? "",
       });
     }
-    // An Automation in skill mode names its skill in the dispatch, so its
-    // text is not parsed for one.
     const dispatchSkill = run.dispatch?.skill;
     const invokedSkillNames = dispatchSkill
       ? [dispatchSkill]
@@ -545,25 +504,17 @@ async function executeAgentRunInPrivacyContext(
     }
     const skillSandbox = new SkillSandbox(availableSkills);
 
-    // ── Turn checkpoint (resume cursor) ──────────────────────────────
     const [checkpoint, turnStart] = await Promise.all([
-      loadTurnCheckpoint(app, { conversationId, turnId }),
-      loadTurnStart(app, conversationId, turnId),
+      loadTurnCheckpoint(app, { conversationId: threadId, turnId }),
+      loadTurnStart(app, threadId, turnId),
     ]);
     const resumedFromSessionRecord = checkpoint.resumed;
     const currentSliceId = checkpoint.sliceId;
     const existingSessionRecord = checkpoint.record;
-    // Mirror the committed provenance prefix the turn session record owns. A
-    // fresh run may already include batched parked input committed before the
-    // agent starts, then adds the current actor's turn-start instruction.
-    // Steering appends to this array as it drains, so `run.actors` stays a
-    // pure, live projection of committed instruction provenance.
     const turnStartProvenance =
       run.instruction.provenance ?? instructionProvenanceFor(actor);
-    // Whose instructions this Run follows: its Actor, or nothing when an
-    // agent wrote them. Only the requester's instructions are user intent.
     const requester = turnStartProvenance.actor;
-    const committedInstructionProvenance: ConversationMessageProvenance[] = [
+    const committedInstructionProvenance: ThreadMessageProvenance[] = [
       ...(existingSessionRecord?.piMessageProvenance ?? []),
       ...(existingSessionRecord?.actors ?? []).map(instructionProvenanceFor),
       ...(resumedFromSessionRecord ? [] : [turnStartProvenance]),
@@ -583,9 +534,6 @@ async function executeAgentRunInPrivacyContext(
       return text ? [text] : [];
     });
     if (!resumedFromSessionRecord || guardianIntentParts.length === 0) {
-      // Bare @mentions are normal Slack "continue this thread" nudges. After
-      // bot-mention strip the instruction is empty; keep a non-blank marker so
-      // action review can still run against thread evidence.
       const [text] = requesterIntentParts(
         [{ text: userInput, provenance: turnStartProvenance }],
         requester,
@@ -594,7 +542,7 @@ async function executeAgentRunInPrivacyContext(
     }
     const currentUserIntent = (): string => guardianIntentParts.join("\n\n");
     resume = createResumeState(app, {
-      channelName: routing.slackConversation?.name,
+      channelName: routing.slackChannel?.name,
       ...(routing.credentialContext &&
       "subject" in routing.credentialContext &&
       routing.credentialContext.subject
@@ -609,7 +557,7 @@ async function executeAgentRunInPrivacyContext(
       recordActiveMcpProviders,
       actor,
       runSource,
-      conversationId,
+      conversationId: threadId,
       turnId,
       checkpoint,
       startedAtMs: replyStartedAtMs,
@@ -626,70 +574,55 @@ async function executeAgentRunInPrivacyContext(
     }) => {
       try {
         await recordToolExecutionStarted(app, {
-          conversationId,
-          // Main writes each start with no key.
+          conversationId: threadId,
           idempotencyKey: undefined,
           toolCallId: event.toolCallId,
           toolName: event.toolName,
         });
       } catch (error) {
-        // Host-only activity events are best-effort reporting writes; a
-        // failed append must not abort the in-flight model turn.
         logException(error, "agent.turn.session_log_append.failed", {
           "gen_ai.tool.name": event.toolName,
         });
       }
     };
     const [configurationValues, space] = await Promise.all([
-      resolveConversationConfiguration(app, {
+      resolveThreadConfiguration(app, {
         configuration: policy.configuration,
-        conversationId,
+        conversationId: threadId,
         locationConfiguration: policy.locationConfiguration,
       }),
-      readConversationSpace(app, conversationId),
+      readThreadSpace(app, threadId),
     ]);
 
-    // Match the history source the agent will actually receive so crash retries
-    // do not let an unstripped running record suppress fresh turn context.
     const priorPiMessages = resumedFromSessionRecord
       ? existingSessionRecord?.piMessages
       : input.piMessages;
-    // Load only providers this credential subject connected. Shared thread
-    // history is not authority and must not warm another person's MCP servers.
     connectedMcpProviders = new Set(
       credentialUserId
         ? await loadConnectedMcpProviders(app, {
-            conversationId,
+            conversationId: threadId,
             credentialSubjectId: credentialUserId,
           })
         : [],
     );
 
-    // A manual-only skill that `loadSkill` loaded earlier in this
-    // Conversation stays loadable, and so do the skills that it references.
-    const conversationSkillNames = await loadConversationSkillNames(
-      app,
-      conversationId,
-    );
+    const threadSkillNames = await loadThreadSkillNames(app, threadId);
 
-    // A new turn starts with no active skill. A resumed turn recovers the
-    // skill loaded last in this Turn, never skill state from older turns.
-    // Invoked skills wait for the model to call `loadSkill`.
+    const invokedSkills = await loadInvokedSkills(app, {
+      availableSkills,
+      conversationId: threadId,
+      invokedSkillNames,
+      resumed: resumedFromSessionRecord,
+      skillSandbox,
+    });
     await restoreActiveSkill(app, {
       currentTurnMessages,
       resumed: resumedFromSessionRecord,
       skillSandbox,
     });
-    // ── Prompt input ─────────────────────────────────────────────────
-    const { contextContentParts, userContentParts } = buildPromptInput({
-      instruction: run.instruction,
-    });
     const preAgentPromptMessages = (): PiMessage[] =>
       existingSessionRecord?.piMessages ?? [...(input.piMessages ?? [])];
 
-    // ── Pre-agent setup ──────────────────────────────────────────────
-    // Sandbox setup and prompt Turn context such as memory recall do not
-    // read one another's results, so they run at the same time.
     const runSandbox = await createRunSandbox({
       app,
       availableSkills,
@@ -703,12 +636,27 @@ async function executeAgentRunInPrivacyContext(
       run,
       skillSandbox,
       spanContext,
-      // A Run that resumes a Turn can depend on unpushed work in the session.
       rotateOldSession: !resumedFromSessionRecord,
       state,
     });
     closeTools = async () => runSandbox.agentSandbox.close();
     getSandboxRef = () => runSandbox.agentSandbox.sandboxRef();
+
+    const { switchPendingWorkspaces } = run.instruction;
+    const instruction = switchPendingWorkspaces
+      ? {
+          ...run.instruction,
+          ...(await switchPendingWorkspaces(
+            (workspace, switchSignal) =>
+              runSandbox.agentSandbox.switchWorkspace(workspace, switchSignal),
+            signal,
+          )),
+        }
+      : run.instruction;
+    const { contextContentParts, userContentParts } = buildPromptInput({
+      instruction,
+      invokedSkills,
+    });
     const repositoryInstructionsPromise = runSandbox.agentSandbox.sandboxRef()
       ? runSandbox.agentSandbox.captureRepositoryInstructions()
       : Promise.resolve(undefined);
@@ -727,15 +675,10 @@ async function executeAgentRunInPrivacyContext(
       promptTurnContextPromise,
     ]);
 
-    // ── Mutable turn state ───────────────────────────────────────────
     let pendingPiHookError: Error | undefined;
-    // A gated Turn's answer calls past a limit, and how many of them failed.
     const answerCallsPastLimit = new Set<string>();
     let failedAnswerCallsPastLimit = 0;
-    // Tool calls that Junior ended the run with. Pi stops after a batch only
-    // when every call in it is one of these.
     const terminatingToolCallIds = new Set<string>();
-    // Model calls that a retry discarded. They still cost money.
     let discardedRetryUsage: AgentTurnUsage | undefined;
     const turnLimitGate = createTurnLimitGate(runResume.turnLimitWrappedUp);
     const currentAgentMessages = (): PiMessage[] =>
@@ -756,7 +699,6 @@ async function executeAgentRunInPrivacyContext(
       );
       return hasAgentTurnUsage(usage) ? usage : undefined;
     };
-    // Prompt assembly fills this; compaction updates close over it.
     let baseInstructions = "";
 
     setTags({
@@ -764,7 +706,6 @@ async function executeAgentRunInPrivacyContext(
       modelId: activeModelId,
     });
 
-    // ── Tool wiring ──────────────────────────────────────────────────
     const wiring = await wireAgentTools({
       abortAgent: () => agent?.abort(),
       app,
@@ -776,14 +717,14 @@ async function executeAgentRunInPrivacyContext(
       availableSkills,
       configurationValues,
       connectedMcpProviders,
-      conversationPrivacy,
+      conversationPrivacy: threadPrivacy,
       spaceId: space?.id,
       durability,
       forkPromptLocation,
       authorization,
       generatedFiles,
       invokedSkillNames,
-      conversationSkillNames,
+      conversationSkillNames: threadSkillNames,
       onEvent: run.onEvent,
       onFatalToolError(error) {
         pendingPiHookError = error;
@@ -815,13 +756,11 @@ async function executeAgentRunInPrivacyContext(
     ) => {
       try {
         await recordAgentsInstructionsUpdated(app, {
-          conversationId,
+          conversationId: threadId,
           instructions,
           turnId,
         });
       } catch (error) {
-        // Host-only transcript markers are best-effort reporting writes; a
-        // failed append must not abort the in-flight model turn.
         logException(error, "agent.agents_instructions_event.append.failed");
       }
     };
@@ -829,7 +768,6 @@ async function executeAgentRunInPrivacyContext(
       await recordAgentsTransition(initialRepositoryInstructions);
     }
     const getPendingAuthPause = wiring.getPendingAuthPause;
-    // ── Prompt context ───────────────────────────────────────────────
     const {
       baseInstructions: assembledBaseInstructions,
       contextContentParts: promptContextContentParts,
@@ -852,7 +790,7 @@ async function executeAgentRunInPrivacyContext(
       availableSkills,
       configurationValues,
       contextContentParts,
-      conversationPrivacy,
+      conversationPrivacy: threadPrivacy,
       space,
       existingSessionPiMessages: existingSessionRecord?.piMessages,
       existingTurnMessages: currentTurnMessages,
@@ -862,7 +800,6 @@ async function executeAgentRunInPrivacyContext(
       resumedFromSessionRecord,
       run,
       spanContext,
-      disabledTools: wiring.disabledTools,
       scriptTools: wiring.scriptTools,
       toolGuidance: wiring.toolGuidance,
       turnContext: promptTurnContext,
@@ -872,8 +809,6 @@ async function executeAgentRunInPrivacyContext(
     const repositoryInstructionsContext = createRepositoryInstructionsContext({
       capture: wiring.captureRepositoryInstructions,
       async commit(messages) {
-        // Without explicit provenance, the commit attributes the message to
-        // the Turn Actor, and a resumed Turn adds AGENTS.md again.
         await runResume.persistSafeBoundary(messages, [contextProvenance]);
       },
       hasSandbox: () => Boolean(wiring.getSandboxRef()),
@@ -888,8 +823,6 @@ async function executeAgentRunInPrivacyContext(
       shouldPromptAgent,
     });
     runResume.setTurnContexts(turnContexts);
-    // The same stream as the agent loop, so the summary request reaches the
-    // provider like an agent call. Only its span gets the prompt name.
     const summaryStreamFn = withChatStreamTelemetry(
       {
         attributes: {
@@ -900,26 +833,21 @@ async function executeAgentRunInPrivacyContext(
       modelStream,
     );
     const nextInputAfterReplacement = createNextInputTracker();
-    /**
-     * Commit and adopt an active capacity replacement. True when it replaced
-     * history.
-     */
     const applyActiveContextCompaction = async (
       messages: PiMessage[],
       hookSignal?: AbortSignal,
       pendingMessages?: Array<{
         message: PiMessage;
-        provenance: ConversationMessageProvenance;
+        provenance: ThreadMessageProvenance;
       }>,
       clearSteeringQueueOnCommit = false,
       pairPendingRuntimeContext = false,
       mode: "blocking" | "active" = "active",
     ): Promise<boolean> => {
-      // A ready background summary replaces history without a model call.
       const compaction = await compactWithPreparedSummary(
         {
           app,
-          conversationId,
+          conversationId: threadId,
           modelId: activeModelId,
           contextWindowTokens: bot.contextWindowTokens,
           onCompactionStart: () =>
@@ -927,8 +855,6 @@ async function executeAgentRunInPrivacyContext(
           pendingMessages,
           mode,
           piMessages: messages,
-          // Not `agent.state.systemPrompt`: it also folds in saved system
-          // messages, which the history estimate counts.
           requestOverheadTokens: estimateRequestOverheadTokens(
             baseInstructions,
             agent!.state.tools,
@@ -965,9 +891,6 @@ async function executeAgentRunInPrivacyContext(
         return false;
       }
       const replacement = [...compaction.piMessages];
-      // The replacement is committed. The live history and the resume
-      // baseline switch to it together, so a pause during the checkpoint
-      // below saves the replacement.
       runResume.adoptReplacement(replacement, compaction.piMessageSeqs);
       setAgentHistory(replacement);
 
@@ -989,26 +912,19 @@ async function executeAgentRunInPrivacyContext(
       }
       return true;
     };
-    /**
-     * Request a background summary when the model call that just ended was at
-     * or above the mark. It runs after each model call, so a long Turn gets a
-     * summary before it reaches the compaction threshold.
-     */
     const requestBackgroundCompactionAfterModelCall = async (): Promise<void> =>
       await requestBackgroundCompaction(app, {
         history: readAgentHistory(agent!.state.messages),
         prefix: () => agentRequestPrefix(agent!),
-        conversationId,
-        conversationPrivacy,
+        conversationId: threadId,
+        conversationPrivacy: threadPrivacy,
         modelId: activeModelId,
         contextWindowTokens: bot.contextWindowTokens,
         queue: run.environment?.backgroundCompactionQueue,
       });
-    // ── Agent execution ──────────────────────────────────────────────
     let assistantMessageDeliveryError:
       | AssistantMessageDeliveryError
       | undefined;
-    /** Deliver one completed tool-free visible message before the agent advances. */
     const deliverAssistantMessage = async (
       message: Parameters<typeof extractAssistantText>[0],
     ): Promise<void> => {
@@ -1017,7 +933,7 @@ async function executeAgentRunInPrivacyContext(
         return;
       }
       try {
-        await requireConversationLease("reply");
+        await requireThreadLease("reply");
         await delivery(message);
         acceptedToolFreeAssistant = true;
       } catch (error) {
@@ -1030,7 +946,7 @@ async function executeAgentRunInPrivacyContext(
     const drainSteeringMessages = async (): Promise<
       Array<{
         message: PiMessage;
-        provenance: ConversationMessageProvenance;
+        provenance: ThreadMessageProvenance;
       }>
     > => {
       if (!durability.drainSteeringMessages) {
@@ -1039,7 +955,7 @@ async function executeAgentRunInPrivacyContext(
 
       const acceptedMessages: Array<{
         message: PiMessage;
-        provenance: ConversationMessageProvenance;
+        provenance: ThreadMessageProvenance;
       }> = [];
       try {
         let steeredMessageCount = 0;
@@ -1086,42 +1002,23 @@ async function executeAgentRunInPrivacyContext(
       return acceptedMessages;
     };
 
-    // Pi converts listener exceptions into error turns
-    // instead of rejecting. Preserve Junior's yield so runAgentStep can
-    // restore it after the Pi run settles without leaking Pi mechanics into
-    // the resume API.
-    // A child agent inherits the person's actor. Only a Turn that a person
-    // sent counts toward the histograms of people.
     const cacheWarming = createCacheWarmingRecorder(
       app,
-      conversationId,
+      threadId,
       {
         userActor: isUserActor(actor) && personInput,
         idleNeedsPendingWork: behavior.idleNeedsPendingWork,
         engine: "main",
       },
-      { platform: promptPlatform, mode: behavior.promptMode },
+      { platform: promptPlatform },
     );
-    // Batch counts go on the `gen_ai.invoke_agent` span, because production
-    // drops info logs.
     const toolBatchStats = createToolBatchStats();
     let setAgentSpanAttributes: SetSpanAttributes | undefined;
-    // The `turn_end` listener changed `agent.state.messages`, which Pi does
-    // not read. `prepareNextTurn` gives them to the next model call.
     let messagesChanged = false;
-    /**
-     * Do Junior's work after a model call and its tool batch, before Pi polls
-     * steering. Pi awaits this listener after every model call. Pi turns its
-     * errors into error turns, so the caller keeps them for the step.
-     */
     const finishModelStep = async (
       event: Extract<AgentEvent, { type: "turn_end" }>,
       runSignal: AbortSignal | undefined,
     ): Promise<void> => {
-      // Pi answers a call to a tool outside the model tool list with a bare
-      // "not found". No request has sent the result yet, so replacing it
-      // here keeps the cached prefix, and the save below and the next
-      // request get the same text.
       const explained = wiring.explainMissingToolResults(
         currentAgentMessages(),
         event.toolResults,
@@ -1131,14 +1028,9 @@ async function executeAgentRunInPrivacyContext(
       }
       if (event.toolResults.length > 0) {
         cacheWarming.toolsReturned();
-        await requireConversationLease("save");
+        await requireThreadLease("save");
         await runResume.persistSafeBoundary(currentAgentMessages());
       }
-      // Pi ends the run after a failed or aborted model call, and the turn
-      // that reports a run failure is the last event. After an abort, such
-      // as an auth pause, no model call follows. Sandbox work here fails on
-      // the aborted signal and hides why the run stopped. Steering stays
-      // queued.
       if (
         runSignal?.aborted ||
         (isAssistantMessage(event.message) &&
@@ -1147,33 +1039,23 @@ async function executeAgentRunInPrivacyContext(
       ) {
         return;
       }
-      // A stop of this Conversation ends the Turn at the next step, also
-      // when no stop request reached this worker.
       await durability.checkStop?.();
       signal?.throwIfAborted();
-      // The span shows the wait between `gen_ai.chat` spans.
       const boundary = await withSpan(
         "agent.step.prepare",
         "agent.step.prepare",
         {},
         async () => {
-          // Pi appends steering after its context, so add AGENTS.md context
-          // first to commit the same message order.
           const contextUpdated =
             await repositoryInstructionsContext.applyUpdate(
               currentAgentMessages(),
             );
           const pendingMessages = await drainSteeringMessages();
-          // Another model call follows only after steering or a tool result
-          // that did not end the run. Pi stops after a batch only when every
-          // call in it is one of `terminatingToolCallIds`.
           const runEnded =
             pendingMessages.length === 0 &&
             event.toolResults.every((result) =>
               terminatingToolCallIds.has(result.toolCallId),
             );
-          // A background request does not change history, so it runs also
-          // after the last model call.
           if (runEnded) {
             await requestBackgroundCompactionAfterModelCall();
           }
@@ -1181,25 +1063,13 @@ async function executeAgentRunInPrivacyContext(
         },
       );
       messagesChanged = Boolean(explained) || boundary.contextUpdated;
-      // After the final response or a batch that ended the run, such as a
-      // `noReply` call, no step follows. A yield would resume the run, and the
-      // next slice would call the model again and post its text. Compaction
-      // would drop the answer and start a retry.
       if (boundary.runEnded) {
         return;
       }
-      // A yield is normal control flow, so it stays out of the span. It
-      // comes before active compaction, so a resumed slice compacts at its
-      // start.
       const yieldError = runResume.prepareYieldIfDue(currentAgentMessages());
       if (yieldError) {
         throw yieldError;
       }
-      // Pi polls steering after this listener. The replacement ends with the
-      // pending steering, so compacting here takes it out of Pi's queue.
-      // After a batch that ends the run, Pi then stops, and the empty-output
-      // retry answers that steering. A separate path for a slice that already
-      // used the retry is left out until that case is shown to happen.
       const compacted = await applyActiveContextCompaction(
         currentAgentMessages(),
         runSignal,
@@ -1210,16 +1080,11 @@ async function executeAgentRunInPrivacyContext(
         messagesChanged = true;
         return;
       }
-      // After a replacement, the usage of the last model call counts the old
-      // history. The next model call reports the new size.
       await requestBackgroundCompactionAfterModelCall();
     };
     agent = new Agent({
-      // Resolve on every provider call so runtime OIDC tokens stay fresh.
       getApiKey: () => getGatewayApiKey(app.config.aiGateway.apiKey),
-      // One AI Gateway session per Conversation, not a prompt fingerprint.
-      // A fork continues its source's session.
-      sessionId: await loadModelSession(app.sql, conversationId),
+      sessionId: await loadModelSession(app.sql, threadId),
       transformContext: createContextImageFitter(),
       streamFn: withAgentRequest(
         withChatStreamTelemetry(
@@ -1250,9 +1115,6 @@ async function executeAgentRunInPrivacyContext(
             reason: `${exclusiveTool} must be the only tool call in its assistant message; reissue it alone`,
           };
         }
-        // Past a limit, the first step is blocked so the model replies with
-        // its progress. A later tool call ends the turn: Pi turns exceptions
-        // into tool errors, so block + terminate and rethrow after the step.
         const toolCallCount = runResume.countToolCall();
         const turnCostUsd =
           agentTurnCostUsd(
@@ -1265,7 +1127,6 @@ async function executeAgentRunInPrivacyContext(
           ) ?? 0;
         const overBudget = turnCostUsd >= bot.maxTurnCostUsd;
         const overLimit = overBudget || toolCallCount > bot.maxToolCallsPerTurn;
-        // A gated Turn must answer, so its answer tool runs past a limit.
         if (behavior.gated && isAnswerToolName(toolCall.name)) {
           if (overLimit || runResume.turnLimitWrappedUp) {
             answerCallsPastLimit.add(toolCall.id);
@@ -1289,7 +1150,6 @@ async function executeAgentRunInPrivacyContext(
               : TURN_LIMIT_WRAP_UP_MESSAGE,
           };
         }
-        // The tool-call total only grows, so a stop under it came from spend.
         const limitError =
           toolCallCount > bot.maxToolCallsPerTurn && !overBudget
             ? new TurnToolCallLimitExceededError(bot.maxToolCallsPerTurn)
@@ -1303,10 +1163,6 @@ async function executeAgentRunInPrivacyContext(
         };
       },
       afterToolCall: async ({ isError, result, toolCall }, signal) => {
-        // Host continuity is session-owned (`resumeReason: "timeout"` + auto
-        // continue). Only rewrite tool attempts that themselves aborted; a
-        // finished sibling must keep its real result. Project those preempted
-        // attempts onto the normal `timed_out` field — not cancelled jargon.
         const timedOutResult =
           runResume.timedOut && signal?.aborted
             ? projectTimedOutToolResult(result)
@@ -1320,14 +1176,11 @@ async function executeAgentRunInPrivacyContext(
           timedOutResult || projectedResult !== result
             ? projectedResult
             : undefined;
-        // A reply, blocked report, or no-reply is the last step of the run.
         if (isAnswerToolName(toolCall.name) && !isError && !override) {
           cacheWarming.answerToolEnded(toolCall.name);
           terminatingToolCallIds.add(toolCall.id);
           return { terminate: true };
         }
-        // Past a limit, the second failed answer call ends the run without
-        // an answer.
         if (
           isError &&
           answerCallsPastLimit.has(toolCall.id) &&
@@ -1338,8 +1191,6 @@ async function executeAgentRunInPrivacyContext(
         }
         return override;
       },
-      // Pi runs this hook only before another model call. Only its return
-      // value changes the context of that call.
       prepareNextTurnWithContext: async (nextTurn) => {
         if (!messagesChanged) {
           return undefined;
@@ -1369,8 +1220,6 @@ async function executeAgentRunInPrivacyContext(
       }
       if (event.type === "turn_end") {
         return finishModelStep(event, runSignal).catch((error: unknown) => {
-          // Pi turns a listener error into a failed model message, so keep
-          // the error for the step to rethrow.
           pendingPiHookError ??=
             error instanceof Error ? error : new Error(String(error));
           throw error;
@@ -1378,16 +1227,11 @@ async function executeAgentRunInPrivacyContext(
       }
       if (event.type === "message_end" && isAssistantMessage(event.message)) {
         const message = event.message;
-        // Text that the output limit or an abort cut off is not a reply.
-        // The Turn fails, and only its failure is delivered.
         const delivery =
           message.stopReason === "error" ||
           isCutOffStopReason(message.stopReason)
             ? undefined
             : deliverAssistantMessage(message);
-        // Record after delivery, so the reply is not late. Record also when
-        // delivery fails: the model call wrote the cache and ended the idle
-        // period either way.
         return Promise.resolve(delivery).then(
           () => cacheWarming.record(message),
           async (error: unknown) => {
@@ -1408,14 +1252,10 @@ async function executeAgentRunInPrivacyContext(
             ? promptHistoryMessages
             : existingSessionRecord!.piMessages,
         );
-        // Timeout/retry parking needs a durable baseline even when the first
-        // mid-run checkpoint fails. Without this, an empty safe boundary can
-        // re-park the same stuck slice forever.
         runResume.adoptCommittedBoundary(currentAgentMessages());
       } else if (promptHistoryMessages.length > 0) {
         setAgentHistory(promptHistoryMessages);
       }
-      // The input checkpoint saves the sections message.
       if (sectionsMessage) {
         setAgentHistory([...currentAgentMessages(), sectionsMessage]);
       }
@@ -1427,8 +1267,6 @@ async function executeAgentRunInPrivacyContext(
         spanContext,
         async (setInvokeAgentSpanAttributes) => {
           setAgentSpanAttributes = setInvokeAgentSpanAttributes;
-          // An answer is final. A resumed slice of a gated Turn returns it
-          // without calling the model.
           if (behavior.gated && readTurnAnswer(turnMessages())) {
             return undefined;
           }
@@ -1470,7 +1308,6 @@ async function executeAgentRunInPrivacyContext(
             );
           }
 
-          /** Race one provider operation against the turn deadline and abort its owner. */
           const runAgentStep = async (
             run: Promise<unknown>,
             abortRun: () => void = () => agent!.abort(),
@@ -1588,7 +1425,6 @@ async function executeAgentRunInPrivacyContext(
                 : undefined,
               false,
               Boolean(contextMessage),
-              // The person waits on this one, before the first model request.
               "blocking",
             ),
             () => compactionAbortController.abort(),
@@ -1626,7 +1462,7 @@ async function executeAgentRunInPrivacyContext(
               );
               const outputMessages = newMessages.filter(isAssistantMessage);
               const outputMessagesAttribute = serializeGenAiAttribute(
-                conversationPrivacy === "public"
+                threadPrivacy === "public"
                   ? outputMessages.map(toCanonicalOutputMessage)
                   : undefined,
               );
@@ -1725,13 +1561,8 @@ async function executeAgentRunInPrivacyContext(
                 if (!refusalFallback) {
                   break;
                 }
-                // Only the rest of this run slice uses the fallback model. A
-                // later slice or Turn starts again on the main model.
                 refusalFallbackUsed = true;
                 await prepareRetry(refusalFallback.messages);
-                // `gen_ai.request.model` is the main model that refused.
-                // `app.ai.refusal_fallback.model` is the model of the next
-                // `gen_ai.chat` span.
                 logWarn("agent.turn.refusal_fallback", {
                   "gen_ai.request.model": activeModelId,
                   "app.ai.refusal_fallback.model": refusalFallback.modelId,
@@ -1754,8 +1585,6 @@ async function executeAgentRunInPrivacyContext(
             /* oxlint-enable no-await-in-loop */
           } catch (error) {
             if (error instanceof AuthorizationPauseError) {
-              // A durable auth pause is a successful span outcome. Persistence
-              // failures throw and remain terminal at the outer boundary.
               return await runResume.parkForAuth(error, turnUsage);
             }
             throw error;
@@ -1767,10 +1596,10 @@ async function executeAgentRunInPrivacyContext(
           "gen_ai.agent.model": activeModelId,
           "gen_ai.agent.reasoning.level": reasoningLevel,
           "gen_ai.output.type": "text",
-          ...(conversationPrivacy
-            ? { "app.conversation.privacy": conversationPrivacy }
+          ...(threadPrivacy
+            ? { "app.conversation.privacy": threadPrivacy }
             : undefined),
-          "app.ai.session.conversation_id": conversationId,
+          "app.ai.session.conversation_id": threadId,
           "app.ai.turn.session_id": turnId,
           ...(currentSliceId
             ? { "app.ai.turn.slice_id": currentSliceId }
@@ -1789,15 +1618,9 @@ async function executeAgentRunInPrivacyContext(
       await cacheWarming.stop();
     }
 
-    // The caller saves the completed Turn after this returns.
-    await requireConversationLease("save");
+    await requireThreadLease("save");
     await recordActiveMcpProviders();
-    // Generation completing is not durable completion: the session record
-    // stays at its latest running safe boundary here. The destination owns the
-    // completed session record after assistant output handling settles, so a
-    // crash before that commit remains recoverable as a stranded run.
 
-    // ── Build turn result ────────────────────────────────────────────
     const result = buildTurnResult({
       newMessages,
       ...(asksPerson(turnMessages()) ? { awaitingAnswer: true } : undefined),
@@ -1815,8 +1638,6 @@ async function executeAgentRunInPrivacyContext(
       ...(behavior.gated
         ? {
             answer: readTurnAnswer(turnMessages()) ?? "missing",
-            // The dispatch Turn of an Automation run fails without an
-            // answer, so the run history shows it.
             missingAnswerError: run.dispatch
               ? "Automation run ended without an answer."
               : undefined,
@@ -1838,7 +1659,6 @@ async function executeAgentRunInPrivacyContext(
       error instanceof AssistantMessageDeliveryError
         ? error.originalError
         : error;
-    // Another worker holds the Lease. Do not complete or park the Turn.
     if (isTurnInputCommitLostError(runError)) {
       throw runError;
     }
@@ -1849,19 +1669,10 @@ async function executeAgentRunInPrivacyContext(
       throw runError;
     }
     if (resume && runError instanceof AuthorizationPauseError) {
-      // Eager provider restoration can request auth before the agent span
-      // exists; use the same durable parking operation as the in-span path.
       return await resume.parkForAuth(runError, turnUsage);
     }
-    // One writer for agent history: once destination accepted a tool-free
-    // reply, hard timeout must finish the turn. Do not park a trimmed boundary
-    // that fights the accepted assistant already written by delivery.
-    // Soft yield after a pure assistant tail is already a no-op (not
-    // continuable). Soft yield after delivery + steering still parks so the
-    // steered work can run on the next slice.
     if (resume?.timedOut && acceptedToolFreeAssistant && agent) {
-      // The caller saves the completed Turn after this returns.
-      await requireConversationLease("save");
+      await requireThreadLease("save");
       await recordActiveMcpProviders();
       const piMessages = readAgentHistory(agent.state.messages);
       return {
@@ -1889,11 +1700,6 @@ async function executeAgentRunInPrivacyContext(
       const outcome = await resume.translateSuspension({
         currentUsage: turnUsage,
         error: runError,
-        // A sandbox call outside a tool, such as the AGENTS.md refresh between
-        // steps, can fail for a short time. Run the step again on a later
-        // slice. Before the input commits, the queue redelivers instead. After
-        // a delivered reply, a retry would post a second reply. Model
-        // failures have their own retry policy.
         retryable:
           resume.inputCommitted &&
           !acceptedToolFreeAssistant &&
@@ -1924,8 +1730,6 @@ async function executeAgentRunInPrivacyContext(
     if (durability.onInputCommitted && !resume?.inputCommitted) {
       throw error;
     }
-    // Raw exception text is diagnostics-only; the failure-response service
-    // owns the sanitized user-visible fallback for empty provider errors.
     const message = error instanceof Error ? error.message : String(error);
     return {
       status: "completed",

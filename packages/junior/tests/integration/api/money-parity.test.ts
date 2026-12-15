@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { readCacheWarmingSavings } from "@/api/cache-warming/savings";
-import { readConversationStatsFromSql } from "@/conversations/stats.query";
+import { readThreadStatsFromSql } from "@/threads/stats.query";
 import { readPeopleListFromSql } from "@/people/list.query";
 import { readPersonalSpendFromSql } from "@/people/spend.query";
 import { recordWarmupCost } from "@/chat/cache-warming/savings";
-import { migrateSchema } from "@/conversations/sql/migrations";
-import { createSqlStore } from "@/conversations/sql/store";
+import { migrateSchema } from "@/threads/sql/migrations";
+import { createSqlStore } from "@/threads/sql/store";
 import type { StoredSlackActor } from "@/chat/actor";
 import { createConfiguredJuniorSqlFixture } from "../../fixtures/sql";
 import { turnActorIdentityId } from "./people/fixture";
@@ -22,8 +22,6 @@ const ALICE = {
   teamId: "T1",
 } satisfies StoredSlackActor;
 
-// Provider costs: tokens times a price per million tokens. Cache reads cost
-// $0.30 per million, so most costs end in a fraction of a micro-USD.
 function providerCost(index: number): number {
   const input = 1_000 + ((index * 7_919) % 50_000);
   const cacheRead = (index * 104_729) % 200_000;
@@ -31,7 +29,6 @@ function providerCost(index: number): number {
   return (input * 3 + cacheRead * 0.3 + output * 15) / 1_000_000;
 }
 
-// The old float total, with the 1e-12 rounding the old reads applied.
 function floatTotal(costs: readonly number[]): number {
   return costs.reduce(
     (total, cost) => Math.round((total + cost) * 1e12) / 1e12,
@@ -39,7 +36,6 @@ function floatTotal(costs: readonly number[]): number {
   );
 }
 
-// Each stored amount rounds once to whole micro-USD.
 function microUsdTotal(costs: readonly number[]): number {
   return (
     costs.reduce((total, cost) => total + Math.round(cost * 1_000_000), 0) /
@@ -65,12 +61,12 @@ describe("money totals in micro-USD", () => {
         providerCost(index),
       );
       for (const [index, costUsd] of costs.entries()) {
-        const conversationId = `slack:C1:${index % 6}`;
+        const threadId = `slack:C1:${index % 6}`;
         const atMs = NOW_MS - (index % 6) * DAY_MS - index * 60_000;
         if (index < 6) {
           await store.recordActivity({
             actor: ALICE,
-            conversationId,
+            conversationId: threadId,
             destination: { channelId: "C1", platform: "slack", teamId: "T1" },
             nowMs: atMs,
             source: "slack",
@@ -78,7 +74,7 @@ describe("money totals in micro-USD", () => {
         }
         await store.recordExecution({
           actorIdentityId,
-          conversationId,
+          conversationId: threadId,
           createdAtMs: atMs,
           execution: {
             runId: `turn-${index}`,
@@ -94,8 +90,6 @@ describe("money totals in micro-USD", () => {
       }
 
       const expected = microUsdTotal(costs);
-      // Each Run rounds its cost once, so a total can move by up to half a
-      // micro-USD per Run from the float total.
       const bound = costs.length * 0.5e-6;
       expect(Math.abs(expected - floatTotal(costs))).toBeLessThanOrEqual(bound);
 
@@ -109,7 +103,7 @@ describe("money totals in micro-USD", () => {
       const people = await readPeopleListFromSql(testApp().sql.db());
       expect(people.people[0]?.windows[7].costUsd).toBe(expected);
 
-      const stats = await readConversationStatsFromSql(testApp());
+      const stats = await readThreadStatsFromSql(testApp());
       expect(
         microUsdTotal(stats.metricDays.map((day) => day.costUsd ?? 0)),
       ).toBe(expected);

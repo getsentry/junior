@@ -1,7 +1,3 @@
-/**
- * Serve one loopback ACP process and run the official client through the
- * local dashboard authorization route. This is test equipment.
- */
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { createRequire } from "node:module";
@@ -11,13 +7,13 @@ import { pathToFileURL } from "node:url";
 import { serve } from "@hono/node-server";
 import type * as Junior from "@/app";
 import type * as JuniorInstrumentation from "@/instrumentation";
-import { migrateSchema } from "@/conversations/sql/migrations";
+import { migrateSchema } from "@/threads/sql/migrations";
 import { createAppContext } from "@/app/context";
 import { resolveAppPaths } from "@/chat/discovery";
 import { createSandboxProvider } from "@/chat/sandbox/provider";
 import { loadConfig } from "@/config";
-import { createConversationWebHarness } from "../tests/fixtures/conversation";
-import { streamScript } from "../tests/fixtures/conversation-work";
+import { createThreadWebHarness } from "../tests/fixtures/thread";
+import { streamScript } from "../tests/fixtures/thread-work";
 
 const DEFAULT_PORT = 3099;
 const DEFAULT_REPLY = "Local Junior ACP completed this Turn.";
@@ -53,9 +49,6 @@ function localPort(): number {
   return port;
 }
 
-// createApp loads the dashboard of the app in the working directory, and
-// that dashboard imports the built Junior. Run the app from the same built
-// copy, so the dashboard reads the context that createApp installs.
 const appRequire = createRequire(path.join(process.cwd(), "package.json"));
 const dashboardRequire = createRequire(
   appRequire.resolve("@sentry/junior-dashboard"),
@@ -76,19 +69,16 @@ if (!hasCreateApp(built)) {
 }
 const { createApp } = built;
 
-// Both contexts use the same Postgres. createApp moves the harness to its own
-// context, so the app and the harness use one state.
 const harnessContext = createAppContext({
   config: loadConfig({ env: process.env }),
   paths: resolveAppPaths(),
   sandboxProvider: createSandboxProvider,
 });
 await migrateSchema(harnessContext.sql);
-const harness = await createConversationWebHarness(
+const harness = await createThreadWebHarness(
   harnessContext,
   streamScript(process.env["JUNIOR_ACP_LOCAL_REPLY"]?.trim() || DEFAULT_REPLY),
 );
-// Use the loopback request origin, not deployed callback origins from env files.
 delete process.env["JUNIOR_BASE_URL"];
 delete process.env["VERCEL_PROJECT_PRODUCTION_URL"];
 delete process.env["VERCEL_URL"];
@@ -98,7 +88,6 @@ const { app, context } = await createApp({
 });
 let drainActive = false;
 
-/** Drain queued Conversation work while the smoke client waits. */
 async function drainQueuedWork(): Promise<void> {
   if (drainActive || !harness.queue.hasQueuedMessages()) return;
   drainActive = true;
@@ -129,7 +118,6 @@ console.log(`Local ACP URL: ${url}`);
 let smoke: ReturnType<typeof spawn> | undefined;
 let shutdownPromise: Promise<void> | undefined;
 
-/** Stop the HTTP client and server, then close both app contexts. */
 function shutdown(): Promise<void> {
   shutdownPromise ??= (async () => {
     clearInterval(drainTimer);
@@ -143,7 +131,6 @@ function shutdown(): Promise<void> {
   return shutdownPromise;
 }
 
-/** Finish cleanup and exit from a terminal runtime edge. */
 function exitAfterShutdown(code: number): void {
   void shutdown().then(
     () => process.exit(code),

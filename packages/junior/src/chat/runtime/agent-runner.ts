@@ -10,15 +10,13 @@ import type {
 import type { AgentRunOutcome } from "@/chat/runtime/agent-run-outcome";
 import type { SandboxEgressTracePropagationConfig } from "@/chat/sandbox/egress/tracing";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
-import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
+import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import type { BackgroundCompactionQueue } from "@/chat/services/background-compaction-queue";
 
-/** Run one agent-run slice behind runtime-owned orchestration boundaries. */
 export interface AgentRunner {
   run(run: AgentRun): Promise<AgentRunOutcome>;
 }
 
-/** Compose the agent executor with stable host dependencies. */
 export function createAgentRunner(
   execute: (
     app: AppContext,
@@ -31,7 +29,7 @@ export function createAgentRunner(
     backgroundCompactionQueue?: BackgroundCompactionQueue;
     bindMessageAgent?: AgentEnvironment["bindMessageAgent"];
     bindSpawnAgent?: AgentEnvironment["bindSpawnAgent"];
-    conversationWorkQueue?: ConversationWorkQueue;
+    conversationWorkQueue?: ThreadWorkQueue;
     streamFn?: AgentRequestStreamFn;
     tracePropagation?: SandboxEgressTracePropagationConfig | undefined;
   },
@@ -61,15 +59,12 @@ export function createAgentRunner(
             run.environment?.conversationWorkQueue ?? conversationWorkQueue,
           sandboxTracePropagation:
             run.environment?.sandboxTracePropagation ?? tracePropagation,
-          // Tool wiring binds agent tools after it reads the Turn's behavior.
           ...(bindSpawnAgent ? { bindSpawnAgent } : undefined),
           ...(bindSpawnAgent && bindMessageAgent
             ? { bindMessageAgent }
             : undefined),
         },
       };
-      // Attachment storage loads runtime config. Keep it behind execution so
-      // the local CLI can set its defaults before config is first read.
       const loadStoredAttachments = async (
         attachments: readonly MessageAttachment[],
       ): Promise<AgentAttachment[]> => {
@@ -93,7 +88,6 @@ export function createAgentRunner(
       }
       const drainSteeringMessages = nextRun.durability?.drainSteeringMessages;
       if (drainSteeringMessages) {
-        // Steered web messages carry stored files like the instruction does.
         nextRun.durability = {
           ...nextRun.durability,
           drainSteeringMessages: (accept) =>

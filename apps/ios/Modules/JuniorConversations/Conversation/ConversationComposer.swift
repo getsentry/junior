@@ -1,15 +1,19 @@
 import JuniorComponents
+import JuniorKit
 import JuniorState
 import SwiftUI
 
 /// The Conversation composer: field, Stop while a Turn runs, and a column
 /// of expand, dictation, and Send. While a Turn runs, Send queues the
 /// message; "Send now" joins the running Turn. During dictation, Send and
-/// Return stop it and send the final text. Pasted images show above the
-/// field and send with the message.
+/// Return send it, and locked dictation keeps listening. Pasted and
+/// attached images show above the field and send with the message.
 struct ConversationComposer: View {
   @Environment(AppModel.self) private var app
+  @Environment(DictationHandoff.self) private var handoff
   let model: ConversationModel
+  /// After a send succeeds and the transcript has refreshed.
+  let sent: () -> Void
   @State private var text = ""
   @State private var images: [ComposerImage] = []
   @State private var focused = false
@@ -45,6 +49,8 @@ struct ConversationComposer: View {
             onPasteImages: { images = ComposerImage.adding($0, to: images) },
             sendDictation: { if canSend { send(interrupt: false) } }
           )
+          // Keeps the text clear of the attach button.
+          .padding(.bottom, 44)
           .onGeometryChange(for: CGFloat.self) { proxy in
             proxy.size.height
           } action: { height in
@@ -74,7 +80,7 @@ struct ConversationComposer: View {
             VStack(spacing: 8) {
               ComposerSizeButtons(size: $size, fieldHeight: fieldHeight)
               DictationButton(dictation: dictation)
-              SendButton(enabled: canSend, action: submit)
+              SendButton(enabled: canSend, countdown: dictation.autoSendCountdown, action: submit)
                 .contextMenu {
                   if canSendNow {
                     Button("Send now", systemImage: "bolt") { send(interrupt: true) }
@@ -85,9 +91,15 @@ struct ConversationComposer: View {
           }
           .padding(8)
         }
+        .overlay(alignment: .bottomLeading) {
+          ComposerPhotoButton(images: $images, disabled: model.sending).padding(8)
+        }
       }
     }
     .listeningJuniorBelow(dictation: dictation, focused: focused)
+    // A send during dictation in a new-Conversation composer opened this one.
+    .onAppear { if let handed = handoff.take(for: model.conversationId) { dictation = handed } }
+    .autoSends(dictation)
   }
 
   private func submit() {
@@ -100,9 +112,11 @@ struct ConversationComposer: View {
     model.sending = true
     Task {
       if await model.send(message, files: ComposerImage.files(images), interrupt: interrupt, app: app) {
-        text = ""
+        // Dictation can add words while the send runs.
+        text = removingSent(message, from: text)
         images = []
         size = .fitting
+        sent()
       }
     }
   }

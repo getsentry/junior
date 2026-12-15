@@ -1,0 +1,7 @@
+[
+  "args.loadPullRequestCommitPages > loadPullRequestCommitPages",
+  "args.loadPullRequestConflictHistory > loadPullRequestConflictHistory",
+  "args.loadPullRequestStacks > loadPullRequestStacks",
+  "args.loadRepositoryRole > loadRepositoryPermission",
+  "loadCheckSuiteFacts > loadCheckSuitePullRequestFacts"
+]

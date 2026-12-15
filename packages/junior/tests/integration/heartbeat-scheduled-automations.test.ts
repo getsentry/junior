@@ -12,7 +12,7 @@ import type { JuniorDatabase } from "@/db/db";
 import { juniorAutomationRuns } from "@/db/schema/automation-runs";
 import { upsertIdentity } from "@/chat/identities/sql";
 import {
-  getDispatchConversationId,
+  getDispatchThreadId,
   getDispatchRecord,
   getDispatchStorageKey,
   markDispatchBlocked,
@@ -21,7 +21,7 @@ import {
 import { GET as heartbeat } from "@/handlers/heartbeat";
 import { createIdentityDispatcher } from "@/chat/agent-dispatch/identity";
 import { createEventAppPublisher } from "@/chat/events/app-publisher";
-import { createConversationWorkQueueTestAdapter } from "../fixtures/conversation-work";
+import { createThreadWorkQueueTestAdapter } from "../fixtures/thread-work";
 import { useConfig } from "../fixtures/config";
 import { createWaitUntilCollector } from "../fixtures/wait-until";
 import { getCapturedSlackApiCalls } from "../msw/handlers/slack-api";
@@ -40,7 +40,7 @@ const SLACK_DESTINATION = {
   teamId: "T123",
   channelId: "C123",
 } satisfies Destination;
-let conversationWorkQueue = createConversationWorkQueueTestAdapter();
+let threadWorkQueue = createThreadWorkQueueTestAdapter();
 let creatorIdentityId = "";
 
 function testHeartbeat(
@@ -49,7 +49,7 @@ function testHeartbeat(
   waitUntil: Parameters<typeof heartbeat>[1],
   options: Partial<Parameters<typeof heartbeat>[2]> = {},
 ) {
-  const queue = options.conversationWorkQueue ?? conversationWorkQueue;
+  const queue = options.conversationWorkQueue ?? threadWorkQueue;
   return heartbeat(request, waitUntil, {
     app: context,
     conversationWorkQueue: queue,
@@ -68,7 +68,6 @@ function testHeartbeat(
   });
 }
 
-/** Run one authorized heartbeat and wait for the work it started. */
 async function runAuthorizedHeartbeat(app: AppContext): Promise<void> {
   const waitUntil = createWaitUntilCollector();
   const response = await testHeartbeat(
@@ -152,7 +151,7 @@ describe("scheduled automation heartbeat", () => {
 
   let appContext: AppContext;
   beforeEach(async () => {
-    conversationWorkQueue = createConversationWorkQueueTestAdapter();
+    threadWorkQueue = createThreadWorkQueueTestAdapter();
     vi.useFakeTimers({ now: TEST_NOW_MS });
     appContext = useConfig(
       testApp(),
@@ -213,15 +212,13 @@ describe("scheduled automation heartbeat", () => {
       db,
       `sched_plugin_1:${TEST_RUN_AT_MS}`,
     );
-    // The run stores the Automation version that it dispatched.
     expect(running).toMatchObject({
       automationVersion: 1,
       status: "running",
       dispatchId: expect.any(String),
     });
-    // The run links its Conversation when it is dispatched.
     expect(running?.conversationId).toBe(
-      getDispatchConversationId({ id: running!.dispatchId! }),
+      getDispatchThreadId({ id: running!.dispatchId! }),
     );
     await expect(
       appContext.stores.conversations.get({
@@ -229,14 +226,13 @@ describe("scheduled automation heartbeat", () => {
       }),
     ).resolves.toMatchObject({ kind: "automation" });
     expect(fetchMock).not.toHaveBeenCalled();
-    expect(conversationWorkQueue.sentRecords()).toHaveLength(1);
+    expect(threadWorkQueue.sentRecords()).toHaveLength(1);
     const dispatchRecord = await getDispatchRecord(
       appContext,
       running!.dispatchId!,
     );
     expect(dispatchRecord?.input).toMatch(/^<task>\n/);
     expect(dispatchRecord?.input).toContain("<created-by><@U039RR91S>.");
-    // The run gets the creator mention, not the stored phrase.
     expect(dispatchRecord?.input).toContain(
       "<instructions>Post a digest for <@U039RR91S>. Summarize the latest state.</instructions>",
     );
@@ -346,15 +342,12 @@ describe("scheduled automation heartbeat", () => {
 
   it.each([
     { case: "blocks it", change: undefined, status: "blocked", notices: 1 },
-    // The creator moved the schedule during the run, so it stays active.
     {
       case: "keeps it active",
       change: { nextRunAtMs: TEST_RUN_AT_MS + 24 * 60 * 60 * 1000 },
       status: "active",
       notices: 0,
     },
-    // The creator paused it during the run. The dashboard shows paused, so
-    // a notice that says blocked would be wrong.
     {
       case: "keeps it paused",
       change: { status: "paused" as const },
@@ -384,7 +377,6 @@ describe("scheduled automation heartbeat", () => {
           ...change,
         });
       }
-      // The Scheduled automation is still active, so no notice goes yet.
       expect(notices()).toHaveLength(0);
       await runAuthorizedHeartbeat(appContext);
       await runAuthorizedHeartbeat(appContext);
@@ -399,9 +391,7 @@ describe("scheduled automation heartbeat", () => {
     const db = scheduledAutomationDb(appContext);
     const task = createTask();
     await saveScheduledAutomation(appContext, db, task);
-    // The dispatch links the run to its Conversation, then the queue fails.
-    // Work that the Conversation already holds still belongs to the run.
-    conversationWorkQueue.rejectSends();
+    threadWorkQueue.rejectSends();
     await runAuthorizedHeartbeat(appContext);
 
     const run = await readScheduledRun(db, `${task.id}:${TEST_RUN_AT_MS}`);
@@ -459,7 +449,6 @@ describe("scheduled automation heartbeat", () => {
     const stuck = await readScheduledRun(db, `${task.id}:${TEST_RUN_AT_MS}`);
     expect(stuck).toMatchObject({ status: "running" });
 
-    // The dispatch never finishes.
     vi.setSystemTime(TEST_NOW_MS + dayMs + 60_000);
     await runAuthorizedHeartbeat(appContext);
 
@@ -467,7 +456,6 @@ describe("scheduled automation heartbeat", () => {
       status: "failed",
       errorMessage: "Scheduled automation run did not finish within 24 hours.",
     });
-    // The run no longer blocks the Scheduled automation.
     await expect(readScheduledAutomation(db, task.id)).resolves.toMatchObject({
       status: "active",
       nextRunAtMs: TEST_RUN_AT_MS + 2 * dayMs,
@@ -496,8 +484,7 @@ describe("scheduled automation heartbeat", () => {
     await expect(
       readScheduledAutomation(db, "sched_plugin_1"),
     ).resolves.toMatchObject({ status: "blocked", statusReason: reason });
-    expect(conversationWorkQueue.sentRecords()).toHaveLength(0);
-    // The creator hears that the Automation is blocked.
+    expect(threadWorkQueue.sentRecords()).toHaveLength(0);
     expect(getCapturedSlackApiCalls("conversations.open")).toHaveLength(1);
   }, 30_000);
 
