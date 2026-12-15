@@ -15,7 +15,11 @@ import type {
   SandboxSession,
   SandboxSessionOptions,
 } from "@/chat/sandbox/workspace";
-import { SANDBOX_WORKSPACE_ROOT } from "@/chat/sandbox/paths";
+import {
+  SANDBOX_AGENT_CGROUP,
+  SANDBOX_CGROUP_ROOT,
+  SANDBOX_WORKSPACE_ROOT,
+} from "@/chat/sandbox/paths";
 import { mapBounded } from "@/fan-out";
 import type { AppContext } from "@/app/context-types";
 
@@ -167,9 +171,30 @@ function adaptSession(
   };
 }
 
+const CONTAIN_AGENT_COMMANDS = [
+  "set -eu",
+  `[ -d ${SANDBOX_AGENT_CGROUP} ] && exit 0`,
+  `mkdir -p ${SANDBOX_CGROUP_ROOT}/junior`,
+  "tries=0",
+  `until printf '+cpu +memory\\n' 2>/dev/null >${SANDBOX_CGROUP_ROOT}/cgroup.subtree_control; do`,
+  "  tries=$((tries + 1))",
+  '  [ "$tries" -le 5 ]',
+  `  pids=$(cat ${SANDBOX_CGROUP_ROOT}/cgroup.procs)`,
+  "  for pid in $pids; do",
+  `    printf '%s\\n' "$pid" 2>/dev/null >${SANDBOX_CGROUP_ROOT}/junior/cgroup.procs || :`,
+  "  done",
+  "done",
+  "kb=$(awk '/^MemTotal:/ { print $2 }' /proc/meminfo)",
+  `mkdir ${SANDBOX_AGENT_CGROUP}`,
+  `printf '%s\\n' $((kb * 768)) >${SANDBOX_AGENT_CGROUP}/memory.high`,
+  `printf '%s\\n' $((kb * 1024 * 17 / 20)) >${SANDBOX_AGENT_CGROUP}/memory.max`,
+  `printf '10\\n' >${SANDBOX_AGENT_CGROUP}/cpu.weight`,
+].join("\n");
+
 const PREPARE_GUEST = [
   "while grep -qsa '[u]pdate-ca-' /proc/[0-9]*/cmdline; do sleep 0.05; done",
   `mkdir -p ${SANDBOX_WORKSPACE_ROOT}`,
+  'sudo -n sh -c "$0" || :',
 ].join("\n");
 
 async function prepareGuest(
@@ -178,7 +203,7 @@ async function prepareGuest(
 ): Promise<void> {
   const result = await session.runCommand({
     cmd: "sh",
-    args: ["-c", PREPARE_GUEST],
+    args: ["-c", PREPARE_GUEST, CONTAIN_AGENT_COMMANDS],
     signal,
   });
   if (result.exitCode !== 0) {
