@@ -104,6 +104,9 @@ export function sentryPlugin(): PluginRegistration {
         SENTRY_AUTH_TOKEN: "host_managed_credential",
       },
       configKeys: ["org", "project"],
+      // Requests carry the person's or the deployment's own Sentry token, so
+      // only people who can read that organization see what they send.
+      domainsAudience: "internal",
       credentials: {
         authTokenEnv: "SENTRY_AUTH_TOKEN",
         authTokenPlaceholder: "host_managed_credential",

@@ -278,6 +278,24 @@ review-context: Pages in the Docs space are published on the public website.
 An install can set or change it with
 `defineJuniorPlugins(..., { manifests: { "my-provider": { reviewContext } } })`.
 
+### Domain audience
+
+Action review counts data that a Sandbox command sends to an unknown host as
+public. Set `domains-audience: internal` when only people in your
+organization can read what requests to the plugin's `domains` send, such as
+an API that only takes your organization's own key. Then a command that
+queries the service with private data, such as a customer's email, is not a
+leak.
+
+```yaml title="plugin.yaml"
+name: my-provider
+domains:
+  - api.my-provider.example
+domains-audience: internal
+```
+
+An install can remove it with `{ manifests: { "my-provider": { domainsAudience: null } } }`.
+
 ### Audit events
 
 Each successful MCP tool call emits the `mcp.tool_call.completed` audit event.

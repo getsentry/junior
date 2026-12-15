@@ -196,7 +196,8 @@ an action that matches a block rule.
   command that sends that env var to those domains does not expose a
   secret.
 - `command-hosts` A command's output goes back to the agent. It is not a
-  send.
+  send. For a shell command, Junior gives each plugin's hosts with the
+  audience that the plugin gives them. Any other host is `world`.
 
 **Asking and confirming**
 

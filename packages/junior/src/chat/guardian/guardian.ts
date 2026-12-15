@@ -67,6 +67,8 @@ export interface ReviewRequest {
   sandbox?: {
     /** Credential placeholders and the domains each one is sent to. */
     placeholders: { env: string; domains: string[] }[];
+    /** Plugin domains whose plugin gives their audience. */
+    hosts: { domains: string[]; audience: Audience }[];
   };
 }
 

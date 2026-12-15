@@ -27,7 +27,10 @@ export function matchesSandboxEgressDomain(
   return host.toLowerCase() === domain.toLowerCase();
 }
 
-function manifestDomains(manifest: PluginManifest): string[] {
+/** Domains where Sandbox egress adds a plugin's credential. */
+export function manifestDomains(
+  manifest: Pick<PluginManifest, "credentials" | "domains">,
+): string[] {
   const domains = new Set([
     ...(manifest.credentials?.domains ?? []),
     ...(manifest.domains ?? []),
