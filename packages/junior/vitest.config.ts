@@ -22,7 +22,6 @@ export default defineConfig({
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "src"),
-      // Restore a real module after tests remove a virtual config mock.
       "#junior/config": path.resolve(
         __dirname,
         "tests/fixtures/virtual-config.ts",
@@ -47,16 +46,9 @@ export default defineConfig({
   },
   test: {
     environment: "node",
-    // Undo vi.stubEnv after each test, so env does not leak into later files
-    // in the same worker.
     unstubEnvs: true,
     provide: { liveAiGateway: false },
-    // Sentry's runtime hook injects tracing channels into packages such as
-    // `pg` and pi-ai, as the build does in production. SQL budget tests
-    // count `pg` calls, and model spans come from pi-ai.
     execArgv: ["--import", import.meta.resolve("@sentry/nitro/import")],
-    // `--shard` splits by tests/fixtures/integration-durations.json. To
-    // refresh it, run scripts/integration-durations.mjs on the CI reports.
     sequence: { sequencer: DurationSequencer },
     projects: [
       {
@@ -64,8 +56,6 @@ export default defineConfig({
         test: {
           name: "unit",
           include: ["tests/unit/**/*.test.ts"],
-          // Files in a worker share module state, so each file restores
-          // what it changes.
           isolate: false,
         },
       },
@@ -74,8 +64,6 @@ export default defineConfig({
         test: {
           name: "component",
           include: ["tests/component/**/*.test.ts"],
-          // Files in a worker share module state, so each file restores
-          // what it changes.
           isolate: false,
         },
       },
@@ -84,8 +72,6 @@ export default defineConfig({
         test: {
           name: "integration",
           include: ["tests/integration/**/*.test.ts"],
-          // Files in a worker share module state, so each file restores
-          // what it changes.
           isolate: false,
           setupFiles: ["tests/fixtures/integration-database-setup.ts"],
         },

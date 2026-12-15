@@ -40,7 +40,6 @@ vi.hoisted(() => {
   process.env["JUNIOR_SECRET"] = "channel-message-automation-test-secret";
 });
 
-// Slack webhook fixtures post from workspace T123 in channel C123.
 const TEAM_ID = "T123";
 
 let fixture: LocalJuniorSqlFixture;
@@ -56,14 +55,12 @@ function trigger(match?: Record<string, string | string[]>) {
   };
 }
 
-// Envelope fields of a channel that only workspace T123 can post in.
 const WORKSPACE_CHANNEL = {
   context_enterprise_id: null,
   context_team_id: TEAM_ID,
   is_ext_shared_channel: false,
 };
 
-// Envelope fields of a channel in workspace T123 of Enterprise Grid org E123.
 const ENTERPRISE_CHANNEL = {
   ...WORKSPACE_CHANNEL,
   context_enterprise_id: "E123",
@@ -76,7 +73,6 @@ async function postChannelMessage(input: {
   botProfile?: Record<string, unknown>;
   channel?: string;
   envelope?: Record<string, unknown>;
-  /** Post as an app integration: a `bot_message` with a `bot_id` and no `user`. */
   noUser?: boolean;
   text?: string;
   threadTs?: string;
@@ -125,7 +121,6 @@ describe("Slack channel-message automations", () => {
     fixture = createConfiguredJuniorSqlFixture(testApp());
     await migrateSchema(fixture.sql);
     queue = createThreadWorkQueueTestAdapter();
-    // The automation tools save cards to the creation Conversation.
     await testApp().stores.conversations.recordActivity({
       conversationId: "test:event-annotations",
       destination: {
@@ -173,7 +168,6 @@ describe("Slack channel-message automations", () => {
       },
     )) as { automation: { id: string } };
 
-    // The trigger binds to the channel, and runs never get creator credentials.
     expect(
       await getEventAutomation(fixture.sql.db(), automation.id),
     ).toMatchObject({
@@ -181,7 +175,6 @@ describe("Slack channel-message automations", () => {
       trigger: { match: { channelId: "C123" }, namespace: "slack" },
     });
 
-    // A thread reply, a bot post, and a message in another channel do not run it.
     expect(
       (
         await postChannelMessage({
@@ -199,7 +192,6 @@ describe("Slack channel-message automations", () => {
     ).toBe(200);
     expect(queue.sentRecords()).toEqual([]);
 
-    // A new top-level message runs it once, even when Slack delivers it twice.
     expect((await postChannelMessage({ ts: "1712345.0004" })).status).toBe(200);
     expect((await postChannelMessage({ ts: "1712345.0004" })).status).toBe(200);
     const sent = queue.sentRecords();
@@ -221,8 +213,7 @@ describe("Slack channel-message automations", () => {
     expect(dispatch?.credentialSubject).toBeUndefined();
     expect(dispatch?.input).toContain("How do I connect the Jira integration?");
 
-    // A person's mention in the thread before the run replies joins the run.
-    const runConversationId = sent[0]!.conversationId;
+    const runThreadId = sent[0]!.conversationId;
     await postChannelMessage({
       text: `<@${SLACK_BOT_USER_ID}> any update?`,
       threadTs: "1712345.0004",
@@ -232,7 +223,7 @@ describe("Slack channel-message automations", () => {
       queue.sentRecords().map((record) => record.conversationId),
     ).not.toContain("slack:C123:1712345.0004");
     const work = await getThreadWorkState({
-      conversationId: runConversationId,
+      conversationId: runThreadId,
       state: testApp().state,
     });
     expect(work?.execution.pendingMessages).toContainEqual(
@@ -243,7 +234,6 @@ describe("Slack channel-message automations", () => {
       }),
     );
 
-    // Creator credentials cannot be turned on later.
     await execute(
       createUpdateAutomationTool(
         testApp(),
@@ -286,7 +276,6 @@ describe("Slack channel-message automations", () => {
       },
     )) as { automation: { id: string } };
 
-    // A post from another bot does not run it.
     await postChannelMessage({
       botId: "B888",
       ts: "1712346.0001",
@@ -294,7 +283,6 @@ describe("Slack channel-message automations", () => {
     });
     expect(queue.sentRecords()).toEqual([]);
 
-    // A post from the named bot runs it and replies in the alert thread.
     await postChannelMessage({
       botId: "B777",
       ts: "1712346.0002",
@@ -338,10 +326,6 @@ describe("Slack channel-message automations", () => {
       },
     )) as { automation: { id: string } };
 
-    // Another bot, a channel shared with another organization, an envelope
-    // without the workspace fields, another workspace or enterprise context,
-    // an Enterprise Grid channel for a bot with no bot user, and a mention of
-    // Junior in the text or in a section block run nothing.
     const rejected = [
       { botId: "B888", envelope: WORKSPACE_CHANNEL },
       {
@@ -384,9 +368,6 @@ describe("Slack channel-message automations", () => {
     }
     expect(queue.sentRecords()).toEqual([]);
 
-    // A post from the named bot in a workspace-only channel runs it once and
-    // replies in its thread, with system credentials. This bot has no bot
-    // user, so bots.info is its only lookup.
     await postChannelMessage({
       botId: "B777",
       envelope: WORKSPACE_CHANNEL,
@@ -452,8 +433,6 @@ describe("Slack channel-message automations", () => {
         ts,
       });
 
-    // A bot_profile from another workspace, a deleted bot_profile, a deleted
-    // bot, and a bot user from another workspace run nothing.
     await post("B701", "1712349.0001", { team_id: "T999", deleted: false });
     await post("B702", "1712349.0002", { team_id: TEAM_ID, deleted: true });
     queueSlackApiResponse("bots.info", {
@@ -470,8 +449,6 @@ describe("Slack channel-message automations", () => {
     await post("B704", "1712349.0004");
     expect(queue.sentRecords()).toEqual([]);
 
-    // A bot_profile from this workspace needs no lookup. A bot user from this
-    // workspace is checked through bots.info and users.info.
     await post("B705", "1712349.0005", { team_id: TEAM_ID, deleted: false });
     queueSlackApiResponse("bots.info", {
       body: botsInfoOk({ botId: "B706", userId: "U706" }),
@@ -480,7 +457,6 @@ describe("Slack channel-message automations", () => {
       body: usersInfoOk({ userId: "U706", isBot: true }),
     });
     await post("B706", "1712349.0006");
-    // On Enterprise Grid, a bot_profile from this workspace is enough.
     await post(
       "B707",
       "1712349.0007",
@@ -532,8 +508,6 @@ describe("Slack channel-message automations", () => {
       "thread-automation-call",
     )) as { automation: { id: string } };
 
-    // A bot reply in a Slack thread runs only the automation that names
-    // the thread location, and Junior replies in that Slack thread.
     await postChannelMessage({
       botId: "B777",
       threadTs: "1712347.0001",
@@ -551,7 +525,6 @@ describe("Slack channel-message automations", () => {
       metadata: { eventAutomationId: automation.id },
     });
 
-    // A top-level bot post still runs both.
     await postChannelMessage({
       botId: "B777",
       ts: "1712347.0003",
@@ -587,8 +560,6 @@ describe("Slack channel-message automations", () => {
       ),
     ).rejects.toThrow("can watch only the channel where it posts");
 
-    // A message runs only automations that post in its own channel, even
-    // when a saved row names that channel and posts somewhere else.
     const { automation } = (await execute(
       createAutomationTool(
         testApp(),
@@ -613,7 +584,6 @@ describe("Slack channel-message automations", () => {
     expect((await postChannelMessage({ ts: "1712345.0006" })).status).toBe(200);
     expect(queue.sentRecords()).toEqual([]);
 
-    // An update cannot drop the channel filter.
     const { automation: scoped } = (await execute(
       createAutomationTool(
         testApp(),
@@ -644,7 +614,6 @@ describe("Slack channel-message automations", () => {
       { trigger: { match: { channelId: "C123" } } },
     );
 
-    // A trigger saved with the channel as its identifier keeps running.
     await fixture.sql
       .db()
       .update(juniorAutomations)
@@ -659,7 +628,6 @@ describe("Slack channel-message automations", () => {
     expect((await postChannelMessage({ ts: "1712345.0007" })).status).toBe(200);
     expect(queue.sentRecords()).toHaveLength(1);
 
-    // A DM is not a channel, so the automation could never run there.
     await expect(
       execute(
         createAutomationTool(
@@ -678,7 +646,6 @@ describe("Slack channel-message automations", () => {
       ),
     ).rejects.toThrow("not in a DM");
 
-    // A temporary Watch cannot follow channel messages either.
     await expect(
       execute(createWatchEventsTool(channelContext, catalog), {
         namespace: "slack",

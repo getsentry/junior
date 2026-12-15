@@ -19,7 +19,6 @@ it("serves the same failed PR through host and Sandbox inspection", async () => 
     { id: 1, name: "test", head_sha: pr.head.sha, conclusion: "failure" },
   ]);
 
-  // gh uses $repo for the repository name, not $name.
   const graphql = await fetch("https://api.github.com/graphql", {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -54,7 +53,6 @@ it("serves the same failed PR through host and Sandbox inspection", async () => 
     conclusion: "failure",
     check_suite_id: 42,
   });
-  // A public address, so the fetch guard lets the fixture host through.
   const lookup = async () => [{ address: "93.184.216.34", family: 4 }];
   const page = await createWebFetchTool({}, { lookup }).execute!(
     { url: run.html_url },
@@ -68,8 +66,6 @@ it("serves the same failed PR through host and Sandbox inspection", async () => 
   );
   expect(logs).toContain(checks.check_runs[0].output.summary);
 
-  // The feedback tool and webhook read a review by id. The PR has no inline
-  // review comments, so a review id is not a review comment.
   const review = await fetch(`${api}/pulls/691/reviews/9003`).then((response) =>
     response.json(),
   );
@@ -79,10 +75,8 @@ it("serves the same failed PR through host and Sandbox inspection", async () => 
     user: { login: "octo-requester" },
   });
   expect((await fetch(`${api}/pulls/comments/9004`)).status).toBe(404);
-  // Feedback tools work only on a PR by the eval bot, id 12345.
   expect(pr.user).toMatchObject({ id: 12_345, login: "junior-eval[bot]" });
 
-  // A review body's reactions go through GraphQL on its node id.
   const reviewReaction = (operationName: string) =>
     fetch("https://api.github.com/graphql", {
       method: "POST",
@@ -109,7 +103,6 @@ it("serves the same failed PR through host and Sandbox inspection", async () => 
     ),
   ).toEqual({ users: [], teams: [] });
 
-  // Unspecified paths fail at the fixture edge; they cannot reach live GitHub.
   const unknown = new URL(`${api}/actions/runs/999`);
   expect(
     (

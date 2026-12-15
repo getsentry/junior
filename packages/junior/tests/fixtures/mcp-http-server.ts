@@ -7,11 +7,6 @@ import {
 } from "../msw/handlers/mcp-handshake";
 import { mswServer } from "../msw/server";
 
-/**
- * Serve a real `McpServer` with `tools` at `url` through MSW for one test.
- * After `requireAuthorization`, each POST gets a 401 that points to OAuth
- * metadata on the same origin.
- */
 export function serveMcpServer(url: string, tools: readonly McpFakeTool[]) {
   const { hostname, origin, pathname } = new URL(url);
   const resourceMetadataUrl = `${origin}/.well-known/oauth-protected-resource${pathname}`;
@@ -46,7 +41,6 @@ export function serveMcpServer(url: string, tools: readonly McpFakeTool[]) {
     ),
   );
   return {
-    /** JSON-RPC methods of each POST, in order. */
     methods,
     requireAuthorization: () => {
       authorized = false;
@@ -56,10 +50,6 @@ export function serveMcpServer(url: string, tools: readonly McpFakeTool[]) {
 
 const REDIRECT_URL = "https://junior.example.test/oauth/callback";
 
-/**
- * Build an OAuth client with a registered client id and no tokens, so each
- * authorization challenge ends in a redirect.
- */
 export function oauthClientWithoutTokens(): OAuthClientProvider {
   let codeVerifier = "";
   return {

@@ -1,5 +1,3 @@
-// User customization on both engines: each person's Turn carries only their
-// own saved text, and stores it as a Turn context that the dashboard shows.
 import { describe, expect, it } from "vitest";
 import { messageTexts } from "../../fixtures/ai-gateway";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
@@ -32,18 +30,16 @@ describe.each(ENGINES)(
         expect((await save(OTHERS, OTHER_VIEWER)).status).toBe(200);
         fixture.model.reply("First.", "Second.");
 
-        const conversationId = await fixture.webMessage({ text: "first" });
+        const threadId = await fixture.webMessage({ text: "first" });
         await fixture.drain();
-        await fixture.webJoin(conversationId, OTHER_VIEWER);
+        await fixture.webJoin(threadId, OTHER_VIEWER);
         await fixture.webMessage({
           text: "second",
-          conversationId,
+          conversationId: threadId,
           viewerEmail: OTHER_VIEWER,
         });
         await fixture.drain();
 
-        // The last text of a prompt that names a customization is its own
-        // Turn context; earlier Turns' contexts come before it.
         const customizationOf = (index: number) =>
           messageTexts(fixture.model.agentPrompts()[index]!)
             .filter((text) => text.includes(OWN) || text.includes(OTHERS))
@@ -51,7 +47,7 @@ describe.each(ENGINES)(
         expect(customizationOf(0)).toContain(OWN);
         expect(customizationOf(1)).toContain(OTHERS);
         expect(customizationOf(1)).not.toContain(OWN);
-        const stored = (await fixture.events(conversationId)).flatMap(
+        const stored = (await fixture.events(threadId)).flatMap(
           ({ type, payload }) =>
             type === "turn_context" && payload["kind"] === "user_customization"
               ? [payload["content"]]

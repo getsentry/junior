@@ -1,8 +1,3 @@
-/**
- * Serve external images from Junior. Each source checks that the viewer may
- * see an image and names its address. Junior fetches the image once, scales
- * it to the asked width as WebP, and keeps each width in the state cache.
- */
 import type { AppContext } from "@/app/context-types";
 import { createHash } from "node:crypto";
 import type { PluginRegistration, User } from "@sentry/junior-plugin-api";
@@ -18,13 +13,10 @@ import { fetchImage, type ImageRequest } from "./fetch";
 import type { ImageRef, ImageWidth } from "./ids";
 
 const IMAGE_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
-// Retry a failed image soon, but do not fetch it again on each page load.
 const IMAGE_FAILURE_TTL_MS = 5 * 60 * 1000;
 
-/** One image, ready to send to the browser. */
 export interface ServedImage {
   contentType: string;
-  /** Base64 image bytes, so the state cache can store them as JSON. */
   data: string;
 }
 
@@ -35,14 +27,11 @@ type ImageSource = (
 
 const IMAGE_SYSTEM_ACTOR = { platform: "system", name: "image" } as const;
 
-// Core sources. A plugin source has the name of its plugin.
 function coreSources(
   app: Pick<AppContext, "sql">,
 ): Record<string, ImageSource> {
   return {
-    // Every signed-in viewer sees profile photos, as on the People pages.
     avatar: (_viewer, identityId) => readAvatarFetch(app.sql.db(), identityId),
-    // Every signed-in viewer sees a public image, such as a link preview.
     public: async (_viewer, url) => ({ url }),
   };
 }
@@ -61,7 +50,6 @@ function pluginSource(
         db: app.sql.db(),
         egress: createPluginEgress(app, {
           credentialContext: credentialContextForActor(IMAGE_SYSTEM_ACTOR),
-          // An image is optional. It must never ask anyone to authorize.
           pluginAuth: { async handleAuthRequired() {} },
         }),
         log: createPluginLogger(name),
@@ -85,8 +73,6 @@ function findSource(
   return plugin && pluginSource(app, plugin);
 }
 
-// Scale the image to the width without making it larger, and keep its
-// aspect ratio. A failed conversion keeps the fetched image.
 async function scaleImage(
   bytes: Buffer,
   contentType: string,
@@ -94,7 +80,6 @@ async function scaleImage(
   host: string,
 ): Promise<ServedImage> {
   try {
-    // sharp loads a native library, so load it only when an image is fetched.
     const { default: sharp } = await import("sharp");
     const scaled = await sharp(bytes)
       .rotate()
@@ -112,10 +97,6 @@ async function scaleImage(
   }
 }
 
-/**
- * Read one image at one width for a viewer. Return nothing when the source
- * is unknown, the viewer may not see the image, or the fetch fails.
- */
 export async function readImage(
   app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
   viewer: User,
@@ -126,9 +107,6 @@ export async function readImage(
   const request = source && (await source(viewer, image.ref));
   if (!request || !URL.canParse(request.url)) return undefined;
   const host = new URL(request.url).hostname;
-  // The source checked the viewer, so one cached image serves every viewer
-  // of that source. Sources fetch with different credentials, so a source
-  // never reads the image of another source.
   const key = `image:${image.source}:${width}:${createHash("sha256").update(request.url).digest("hex")}`;
   const served = await createCache(app.state, "core").getOrLoad(
     key,

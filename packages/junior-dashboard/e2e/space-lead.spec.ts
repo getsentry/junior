@@ -18,7 +18,6 @@ test("a Space page shows its Lead and the Conversations it started", async ({
   page,
   dashboard,
 }) => {
-  // The fixture Conversations finished "today" at fixture time.
   await page.clock.setFixedTime(NOW_MS);
   await page.setViewportSize(desktop);
   await page.goto(`${dashboard.baseURL}${BILLING}`);
@@ -27,9 +26,7 @@ test("a Space page shows its Lead and the Conversations it started", async ({
   await expect(
     page.getByRole("heading", { name: "Billing migration" }),
   ).toBeVisible();
-  // Members share the Lead: another member's request is in it too.
   await expect(transcript.getByText("Avery Chen")).toBeVisible();
-  // The Lead is Junior, so its replies carry the agent's name.
   await expect(
     transcript.getByText("Junior", { exact: true }).first(),
   ).toBeVisible();
@@ -37,8 +34,6 @@ test("a Space page shows its Lead and the Conversations it started", async ({
     transcript.getByRole("separator", { name: "Today" }),
   ).toBeVisible();
 
-  // The Lead's children show as child agent rows, as in any parent's
-  // transcript. The duration tells them from the agent update rows.
   const child = (title: string) =>
     transcript.getByRole("link", { name: new RegExp(`^${title} \\d+[smh]`) });
   const working = child("Investigate checkout latency");
@@ -47,16 +42,12 @@ test("a Space page shows its Lead and the Conversations it started", async ({
   await expect(working).toBeVisible();
   await expect(child("Checkout latency triage")).toBeVisible();
 
-  // Agent updates fold into activity, even the ones that need a person:
-  // the child agent rows and the Lead's replies show them.
   await expect(transcript.getByText(LATENCY_FINISHED).first()).toBeHidden();
   await expect(transcript.getByText(SENTAUR_WAITING)).toBeHidden();
   await expect(
     transcript.getByText('"Deployment investigation failed" failed.'),
   ).toBeHidden();
 
-  // The Lead's Participants are its Space's members, and the full list of
-  // its Threads shows the finished ones.
   const details = page.getByRole("complementary", {
     name: "Thread details",
   });
@@ -76,13 +67,11 @@ test("a Space page shows its Lead and the Conversations it started", async ({
   await working.scrollIntoViewIfNeeded();
   await screenshot(page, "space-lead");
 
-  // The folded row opens in place to the updates.
   await transcript.getByRole("button", { name: /^3 events/ }).click();
   await expect(transcript.getByText(LATENCY_FINISHED)).toHaveCount(2);
   await expect(transcript.getByText(LATENCY_FINISHED).first()).toBeVisible();
   await expect(transcript.getByText(SENTAUR_WAITING)).toBeVisible();
 
-  // A message from the page goes to the Lead, not to a new Conversation.
   const sends: string[] = [];
   page.on("request", (request) => {
     const path = new URL(request.url()).pathname;
@@ -99,7 +88,6 @@ test("a Space page shows its Lead and the Conversations it started", async ({
     expect.stringMatching(/^\/api\/threads\/local%3Aweb%3A[^/]+\/messages$/),
   ]);
 
-  // A child agent row opens its Conversation.
   await working.click();
   await expect(
     page.getByRole("heading", { name: "Investigate checkout latency" }),
@@ -119,8 +107,6 @@ test("loads a Space page within its request budget", async ({
         page.getByLabel("Thread transcript").getByText(LEAD_REPLY),
       ).toBeVisible();
     },
-    // A Lead shows Conversation details and the outline, so it reads its
-    // Inbox items, To-dos, Watches, and outline as any Conversation does.
     { requests: 19, serialRounds: 3 },
   );
 });
@@ -148,7 +134,6 @@ test("the Lead's own link shows the Conversation header", async ({
   await expect(
     page.getByRole("complementary", { name: "Thread details" }),
   ).toBeVisible();
-  // A Space is always in the pane, so its menu has no Pin or Unpin.
   await page.getByRole("button", { name: "Thread menu" }).click();
   await expect(threadMenuRow(page, "Edit Space")).toBeVisible();
   await expect(threadMenuRow(page, "Rename")).toHaveCount(0);
@@ -200,7 +185,6 @@ test.describe("on a touch screen", () => {
     await expect(
       page.getByRole("heading", { name: "Billing migration" }),
     ).toBeVisible();
-    // The phone header holds the Space's menu.
     await page.getByRole("button", { name: "Thread menu" }).click();
     await expect(threadMenuRow(page, "Leave")).toBeVisible();
     await threadMenuRow(page, "Thread details").click();

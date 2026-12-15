@@ -32,7 +32,6 @@ const PAGE_SIZE = 100;
 const MAX_PAGES = 3;
 const MAX_LISTED_COMMITS = 250;
 
-/** Classify whether every Git author in a PR commit list is Junior's bot. */
 export async function classifyGitHubPullRequestCommitComposition(args: {
   botEmail: string;
   loadPage(page: number, perPage: number): Promise<unknown>;

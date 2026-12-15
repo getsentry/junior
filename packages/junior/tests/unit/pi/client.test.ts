@@ -11,23 +11,17 @@ const gatewayApiKey = "test-gateway-key";
 
 const completeSimple = vi.fn();
 
-// The app's model stream; `completeSimple` stands in for its result.
 const stream = (...args: Parameters<ModelStream>) => ({
   result: () => completeSimple(...args),
 });
 
 const GATEWAY_URL = "https://ai-gateway.vercel.sh/v4/ai";
 
-/** One AI Gateway request: its model header and JSON body. */
 interface GatewayRequest {
   modelId: string | null;
   body: Record<string, unknown>;
 }
 
-/**
- * Answer every AI Gateway call to `route` with `answer`. Returns the
- * requests that it received.
- */
 function answerGateway(
   route: string,
   answer: () => Response,
@@ -47,7 +41,6 @@ function answerGateway(
   return requests;
 }
 
-/** A language model answer, in the shape that AI Gateway returns. */
 function generated(
   text: string,
   finishReason: string,
@@ -80,11 +73,9 @@ function generated(
   });
 }
 
-/** An AI Gateway error answer. */
 function gatewayError(status: number, message: string): Response {
   return HttpResponse.json(
     { error: { message, type: "internal_server_error" } },
-    // The SDK retries a 5xx after this delay instead of seconds.
     { status, headers: { "retry-after-ms": "1" } },
   );
 }
@@ -94,12 +85,10 @@ const OK_USAGE = { input: 10, cacheRead: 0, output: 3, reasoning: 0 };
 const records = useLogRecords();
 const sentry = useSentryCapture();
 
-/** Attributes of the spans that the call ended, oldest first. */
 function spanAttributes(index = 0): Record<string, unknown> {
   return sentry.spans[index]?.attributes ?? {};
 }
 
-/** Warnings, errors, and captures that the call reported. */
 function reportedFailures(): unknown[] {
   return [
     ...records.filter((record) => record.level !== "info"),
@@ -249,7 +238,6 @@ describe("completeText", () => {
       generated('{"ok":true}', "stop", OK_USAGE),
     );
     const { completeObject } = await import("@/chat/pi/client");
-    // A model outside the catalog has no pricing.
     const result = await completeObject({
       gatewayApiKey,
       modelId: "plugin/custom",
@@ -311,7 +299,6 @@ describe("completeText", () => {
   });
 
   it("adds reasoning room to the object budget and reports a spent budget", async () => {
-    // Reasoning used most of the budget, so the JSON stops partway through.
     const requests = answerGateway("language-model", () =>
       generated('{"ok": tr', "length", {
         input: 100,
@@ -353,7 +340,6 @@ describe("completeText", () => {
   });
 
   it("reports a spent budget when the model writes no text", async () => {
-    // Reasoning used the whole budget, so the SDK has no text to parse.
     answerGateway("language-model", () =>
       generated("", "length", {
         input: 100,
@@ -516,7 +502,6 @@ describe("completeText", () => {
   });
 
   it("returns rerank scores in input order with the gateway cost", async () => {
-    // AI Gateway sorts by score and reports cost as a decimal string.
     answerGateway("reranking-model", () =>
       HttpResponse.json({
         providerMetadata: { gateway: { cost: "0.0000074" } },
@@ -536,7 +521,6 @@ describe("completeText", () => {
     });
 
     expect(result).toEqual({ costUsd: 0.0000074, scores: [0.2, 0.9] });
-    // The SDK records the billed cost under this key, though it is in USD.
     expect(spanAttributes()["gen_ai.cost.total_tokens"]).toBe(0.0000074);
   });
 
@@ -575,7 +559,6 @@ describe("transcribeFromUrl", () => {
     vi.clearAllMocks();
   });
 
-  /** Every span attribute and log that the call recorded. */
   function recordedTelemetry(): string {
     return JSON.stringify([sentry.spans, records, sentry.events]);
   }

@@ -28,7 +28,6 @@ function webMessage(
 }
 
 describe("webConversationMessage", () => {
-  // A batch can mix changes and typed Messages. Each keeps its own record.
   it("keeps the Inbox item change record of each Message", () => {
     const taken = { kind: "taken", reviewItemId: "item-a" } as const;
     expect(webMessage("a", taken).meta?.reviewItemChanges).toEqual([taken]);
@@ -43,27 +42,24 @@ describe("savedTurnInputMessages", () => {
       kind: "submitted",
       reviewItemId: "item-b",
     });
-    const conversation = coerceThreadState({});
-    conversation.messages.push(answer, first);
+    const thread = coerceThreadState({});
+    thread.messages.push(answer, first);
 
     expect(
-      savedTurnInputMessages(conversation, first, ["a", "b"]).map(
+      savedTurnInputMessages(thread, first, ["a", "b"]).map(
         (message) => message.id,
       ),
     ).toEqual(["a", "b"]);
   });
 
-  // Before Messages were saved apart, the Turn Message held the joined text.
   it("returns only the Turn Message when the other inputs were not saved", () => {
     const joined = webMessage("a");
-    const conversation = coerceThreadState({});
-    conversation.messages.push(joined);
+    const thread = coerceThreadState({});
+    thread.messages.push(joined);
 
-    expect(savedTurnInputMessages(conversation, joined, ["a", "b"])).toEqual([
+    expect(savedTurnInputMessages(thread, joined, ["a", "b"])).toEqual([
       joined,
     ]);
-    expect(savedTurnInputMessages(conversation, joined, undefined)).toEqual([
-      joined,
-    ]);
+    expect(savedTurnInputMessages(thread, joined, undefined)).toEqual([joined]);
   });
 });

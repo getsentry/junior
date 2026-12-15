@@ -3,10 +3,6 @@ import { Sparkline } from "../components/charts/Sparkline";
 
 type DashboardFacts = Extract<ObjectFacts, { type: "dashboard" }>;
 
-/**
- * Show a dashboard's small charts side by side, then its first widgets by
- * title and display.
- */
 export function DashboardPreview({ facts }: { facts: DashboardFacts }) {
   return (
     <>

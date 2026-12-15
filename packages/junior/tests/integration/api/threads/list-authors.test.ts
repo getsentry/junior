@@ -81,7 +81,6 @@ describe("conversation list authors", () => {
             meta: {
               author: {
                 isBot: false,
-                // Web authors stored this id before they used the User id.
                 userId: legacyWebActorUserId(
                   "dashboard-participant@example.com",
                 ),
@@ -122,7 +121,6 @@ describe("conversation list authors", () => {
               ),
             )
         ).map((row) => row.userId);
-      // A message that does not start a Turn is context, not membership.
       expect(await readParticipantUserIds()).not.toContain(participantUserId);
 
       await eventStore.append("slack:C1:dashboard-author", [
@@ -137,8 +135,6 @@ describe("conversation list authors", () => {
           idempotencyKey: "turn:turn-dashboard-msg-1:started",
         },
       ]);
-      // A web Message adds nobody, even when it starts a Turn: a person
-      // joins on the web explicitly.
       expect(await readParticipantUserIds()).not.toContain(participantUserId);
 
       const feed = await readThreadFeedFromSql(testApp(), {
@@ -150,8 +146,6 @@ describe("conversation list authors", () => {
       });
       expect(feed.threads).toEqual([]);
 
-      // Only a Participant restores an archive, so a web Message from a
-      // person who is not one adds nobody and leaves it archived.
       await setArchivedAt(
         fixture.sql.db(),
         ["slack:C1:dashboard-author"],

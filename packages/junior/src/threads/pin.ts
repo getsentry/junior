@@ -14,34 +14,24 @@ import type {
 } from "./schema/pin";
 import { readThreadAccessFromSql } from "./access";
 
-/**
- * Pin or unpin one conversation for the signed-in viewer.
- *
- * A pin lives on the viewer's participant row, and that row grants send and
- * control access. So only a participant can pin, the same as archive. A pin
- * also restores an archived conversation for everyone, because the Pinned
- * section shows only active conversations. A pin on a child would be a fact
- * of the child, not of the viewer's root, and no list shows child pins yet,
- * so only a root can be pinned.
- */
 export async function pinThread(
   app: Pick<AppContext, "sql">,
   viewer: User,
-  conversationId: string,
+  threadId: string,
   body: PinThreadBody,
 ): Promise<PinThreadResponse> {
   const access = await readThreadAccessFromSql(
     app.sql.db(),
-    [conversationId],
+    [threadId],
     viewer,
   );
-  if (!access.get(conversationId)?.isParticipant) {
-    throwApiError(404, "Conversation not found.");
+  if (!access.get(threadId)?.isParticipant) {
+    throwApiError(404, "Thread not found.");
   }
   const executor = app.sql;
   return await executor.transaction(async () => {
     const db = executor.db();
-    const result = await setPin(db, viewer, conversationId, body.pinned);
+    const result = await setPin(db, viewer, threadId, body.pinned);
     recordPinUsage(
       body.pinned ? "pin" : "unpin",
       await countViewerPins(db, viewer),
@@ -50,10 +40,6 @@ export async function pinThread(
   });
 }
 
-/**
- * Tag the request span with a pin change and the viewer's pin count after
- * it. Pins stay manual; this shows how much people use them.
- */
 function recordPinUsage(
   action: "pin" | "reorder" | "unpin",
   pinnedCount: number,
@@ -83,11 +69,9 @@ async function countViewerPins(
 async function setPin(
   db: JuniorDatabase,
   viewer: User,
-  conversationId: string,
+  threadId: string,
   pinned: boolean,
 ): Promise<PinThreadResponse> {
-  // The lock orders a pin with the last Participant's Leave, so the pin
-  // sees and restores that archive (contract: `participation.ts`).
   const [conversation] = await db
     .select({
       archivedAt: juniorThreads.archivedAt,
@@ -97,20 +81,16 @@ async function setPin(
       rootConversationId: juniorThreads.rootConversationId,
     })
     .from(juniorThreads)
-    .where(eq(juniorThreads.conversationId, conversationId))
+    .where(eq(juniorThreads.conversationId, threadId))
     .limit(1)
     .for("no key update");
-  if (!conversation) throwApiError(404, "Conversation not found.");
-  // The viewer passed the access check above, so the root id is safe to name.
-  // MCP output has no root field, and the caller needs it to act.
+  if (!conversation) throwApiError(404, "Thread not found.");
   if (conversation.parentConversationId) {
     throwApiError(
       409,
       `A child conversation cannot be pinned or unpinned. It uses its root's pin: ${conversation.rootConversationId ?? conversation.parentConversationId}.`,
     );
   }
-  // Pins are viewer marks, which the detail ETag reads on each request, so
-  // they need no detail version bump.
   if (!pinned) {
     // oxlint-disable-next-line junior/touch-conversation-detail -- viewer marks are read on each request.
     await db
@@ -119,14 +99,14 @@ async function setPin(
       .where(
         and(
           eq(juniorThreadParticipants.userId, viewer.id),
-          eq(juniorThreadParticipants.rootConversationId, conversationId),
+          eq(juniorThreadParticipants.rootConversationId, threadId),
         ),
       );
     return { pinnedAt: null };
   }
 
   if (conversation.archivedAt) {
-    await setArchivedAt(db, [conversationId], null);
+    await setArchivedAt(db, [threadId], null);
   }
   const pinnedAt = new Date();
   // oxlint-disable-next-line junior/touch-conversation-detail -- viewer marks are read on each request.
@@ -135,7 +115,7 @@ async function setPin(
     .values({
       lastMessageAt: conversation.lastActivityAt,
       pinnedAt,
-      rootConversationId: conversationId,
+      rootConversationId: threadId,
       userId: viewer.id,
     })
     .onConflictDoUpdate({
@@ -143,18 +123,11 @@ async function setPin(
         juniorThreadParticipants.userId,
         juniorThreadParticipants.rootConversationId,
       ],
-      // A new pin has no place yet, so it sorts first in Pinned. A pin also
-      // joins the viewer again, because Pinned is part of the feed.
       set: { pinnedAt, pinPosition: null, leftAt: null },
     });
   return { pinnedAt: pinnedAt.toISOString() };
 }
 
-/**
- * Save the viewer's Pinned order. Each listed pin takes its index as its
- * place. The update reads only the viewer's own pinned rows, so an id that
- * the viewer did not pin changes nothing and grants nothing.
- */
 export async function reorderPinnedThreads(
   app: Pick<AppContext, "sql">,
   viewer: User,
@@ -170,16 +143,12 @@ export async function reorderPinnedThreads(
     .db()
     .update(participants)
     .set({
-      // The client can see only the pins in one feed page. A placed pin that
-      // is not in the list moves after the listed pins and keeps its order,
-      // so its old place cannot collide with a new index.
       pinPosition: sql`case ${participants.rootConversationId} ${positions} else ${participants.pinPosition} + ${ids.length}::integer end`,
     })
     .where(
       and(eq(participants.userId, viewer.id), isNotNull(participants.pinnedAt)),
     )
     .returning({ rootConversationId: participants.rootConversationId });
-  // The update reads every pin of the viewer, so its rows are the pin count.
   recordPinUsage("reorder", updated.length);
   const updatedIds = new Set(updated.map((row) => row.rootConversationId));
   return { threadIds: ids.filter((id) => updatedIds.has(id)) };

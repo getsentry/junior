@@ -37,7 +37,7 @@ describe("joinThread and leaveThread MCP tools", () => {
     });
     expect(other).toMatchObject({
       isError: true,
-      content: [{ type: "text", text: "Conversation not found." }],
+      content: [{ type: "text", text: "Thread not found." }],
     });
   });
 

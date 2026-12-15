@@ -20,7 +20,6 @@ test.describe("new UI", () => {
     await expand();
     await question.getByRole("radio", { name: "Approve" }).click();
     await question.getByLabel("Reason").fill("MIT license, no");
-    // A click in empty page space collapses the row.
     await page.mouse.click(5, 700);
     await expect(asks).toHaveCount(0);
 
@@ -38,8 +37,6 @@ test.describe("new UI", () => {
     await expect(question.getByLabel("Reason")).toHaveValue("MIT license, no");
 
     await question.getByLabel("Reason").fill("MIT license, no change.");
-    // The row drops the item at once. The draft clears when the server
-    // accepts the answer.
     const accepted = page.waitForResponse((response) =>
       response.url().includes(`/api/inbox-items/${license.id}/actions`),
     );
@@ -59,7 +56,6 @@ test.describe("new UI", () => {
       id: license.id,
     });
     await expect(question).toHaveCount(0);
-    // Served open again, the item shows an empty form.
     await mockInboxItems(page, { open: [license] });
     await page.reload();
     await expand();

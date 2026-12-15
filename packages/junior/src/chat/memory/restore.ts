@@ -1,17 +1,8 @@
-/**
- * Restore archived memories.
- *
- * Archive is soft, so a person can undo a forget or an automatic retirement.
- * Restore makes the row active again. Archive deleted its vectors; the
- * re-embed heartbeat writes them again, and until then recall finds the
- * memory by full-text search.
- */
 import { and, asc, eq, isNull, like, or } from "drizzle-orm";
 import { juniorMemoryMemories } from "@/db/schema/memory";
 import { parseMemoryRow, type MemoryDb, type MemoryRecord } from "./store";
 import { archivedMemoryPredicate, MemoryNotFoundError } from "./viewer";
 
-/** Expected error when an active memory already holds the write key. */
 export class MemoryRestoreConflictError extends Error {
   constructor() {
     super("An active memory already replaces this memory.");
@@ -19,10 +10,6 @@ export class MemoryRestoreConflictError extends Error {
   }
 }
 
-/**
- * Make one archived public memory active again. `id` is a full id or an
- * unambiguous id prefix.
- */
 export async function restoreMemory(
   db: MemoryDb,
   input: { id: string; nowMs: number },
@@ -52,7 +39,6 @@ export async function restoreMemory(
     const row = exact ?? rows[0];
     if (!row) throw new MemoryNotFoundError();
     if (row.idempotencyKey) {
-      // The active idempotency index allows one active row per key.
       const [holder] = await tx
         .select({ id: juniorMemoryMemories.id })
         .from(juniorMemoryMemories)

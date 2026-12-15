@@ -29,7 +29,6 @@ test.describe("phone toasts", () => {
       .getByRole("button", { name: "Undo" });
     await expect(undo).toBeVisible();
 
-    // The toast sits at the top: the composer box and Send still take a tap.
     await page.goBack();
     await page
       .getByRole("list", { name: "In flight" })
@@ -55,7 +54,6 @@ test.describe("phone toasts", () => {
     dashboard,
     page,
   }) => {
-    // A paused clock keeps the toast from timing out during the swipe.
     await page.clock.install();
     await mockInboxItems(page, { open: [license, digest] });
     await page.setViewportSize({ height: 844, width: 390 });

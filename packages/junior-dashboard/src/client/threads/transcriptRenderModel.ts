@@ -20,13 +20,6 @@ import type {
 } from "../types";
 import { memoryRecallContent } from "./turnContext";
 
-/**
- * True for the parent Event message that delivers a child's agent update,
- * or a child's result from an earlier release, when the child's Thread card
- * or Task line is in `cardChildIds`. That card already shows the outcome, so
- * the message stays only for its Turn's recalled memories, folded into
- * activity. False for an update from a Watch or one whose card is unloaded.
- */
 export function isChildResultMessage(
   message: Pick<
     TranscriptViewMessage,
@@ -45,7 +38,6 @@ export function isChildResultMessage(
   );
 }
 
-/** The children whose Thread card or Task line the messages hold. */
 export function childCardIds(
   messages: readonly Pick<TranscriptViewMessage, "parts">[],
 ): Set<string> {
@@ -134,13 +126,11 @@ export type RenderedTranscriptEntry = (
   | RenderedSubagentEntry
   | RenderedToolEntry
 ) & {
-  /** Event sequence of the source message. Pending sends have none. */
   seq?: number;
 };
 
 export type TranscriptViewMode = "raw" | "rich";
 
-/** Flatten canonical dashboard messages into their reachable display rows. */
 export function groupTranscriptMessages(
   messages: TranscriptViewMessage[],
 ): RenderedTranscriptEntry[] {
@@ -160,8 +150,6 @@ export function groupTranscriptMessages(
     let textGroup = 0;
     const flushMessage = () => {
       if (textParts.length === 0) return;
-      // Keep the original message object when the whole body is one text
-      // group so memoized message rows can skip work on unchanged history.
       const nextMessage =
         textGroup === 0 && textParts.length === message.parts.length
           ? message
@@ -256,7 +244,6 @@ export function groupTranscriptMessages(
   return entries;
 }
 
-/** Build the plain-text clipboard/raw view for one canonical message. */
 export function messageRawText(message: TranscriptViewMessage): string {
   const body = message.parts
     .map((part) => {

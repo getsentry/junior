@@ -42,7 +42,6 @@ import { PageFrame } from "../../../components/layout/PageFrame";
 
 const RECENT_ROWS = 5;
 
-/** Code · All, which lists every repository, so Back from one returns there. */
 const BACK_TO_CODE = {
   label: "Code",
   to: CODE_ALL_PATH,
@@ -54,10 +53,8 @@ const TABS = [
   { icon: GitPullRequest, key: "changes", label: "Changes" },
 ] as const;
 
-/** Inline link style for location links. */
 const inlineLinkClass = cn("font-semibold", dashboardInlineLinkClass);
 
-/** Render one repository tab under the shared header and its tabs. */
 export function RepositoryPage(props: { tab: CodeRepositoryTab }) {
   const location = useLocation();
   const params = useParams();
@@ -104,7 +101,6 @@ export function RepositoryPage(props: { tab: CodeRepositoryTab }) {
   );
 }
 
-/** Overview, Conversations, and Changes of one repository. */
 function RepositoryTabsNav(props: {
   repositoryId: string;
   tab: CodeRepositoryTab;
@@ -124,7 +120,6 @@ function RepositoryTabsNav(props: {
   );
 }
 
-/** The repository on its code host, then each Workspace that includes it. */
 function RepositoryLinks(props: { data: CodeRepositoryReport }) {
   const { repository, workspaces } = props.data;
   if (!repository.url && workspaces.length === 0) return null;
@@ -173,8 +168,6 @@ function RepositoryOverview(props: { data: CodeRepositoryReport }) {
           viewAllTo={codeRepositoryPath(data.repository.id, "conversations")}
         >
           {conversations.length > 0 ? (
-            // The rows read the live status of their linked work in one
-            // request.
             <MessageObjectsProvider>
               {conversations.map((conversation) => (
                 <RecentThreadRow

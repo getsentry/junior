@@ -34,7 +34,6 @@ const threadEventDetailSchema = z
   })
   .strict();
 
-/** Safe, core-rendered presentation for one plugin Thread event. */
 export const threadEventPresentationSchema = z
   .object({
     details: z.array(threadEventDetailSchema).max(100).optional(),
@@ -48,13 +47,11 @@ export type ThreadEventPresentation = z.output<
   typeof threadEventPresentationSchema
 >;
 
-/** One validated plugin event value waiting for Thread-bound emission. */
 export interface PluginThreadEventValue {
   readonly data: Record<string, unknown>;
   readonly definition: PluginThreadEventDefinition;
 }
 
-/** Registered schema and optional transcript presentation for one event version. */
 export interface PluginThreadEventDefinition {
   readonly eventName: string;
   readonly version: number;
@@ -64,14 +61,12 @@ export interface PluginThreadEventDefinition {
   ): ThreadEventPresentation | undefined;
 }
 
-/** Typed factory returned while authoring one plugin Thread event. */
 export interface DefinedThreadEvent<
   TInput,
 > extends PluginThreadEventDefinition {
   (data: TInput): PluginThreadEventValue;
 }
 
-/** Define one typed, versioned plugin-owned Thread event. */
 export function defineThreadEvent<
   TSchema extends z.ZodType<Record<string, unknown>>,
 >(definition: {
@@ -111,7 +106,6 @@ export function defineThreadEvent<
   return eventDefinition;
 }
 
-/** Thread-bound event writer supplied by Junior core. */
 export interface PluginThreadEvents {
   emit(event: PluginThreadEventValue): Promise<void>;
 }
@@ -125,14 +119,11 @@ export interface PluginThreadEventCostDay {
 export interface PluginThreadEventRecord {
   content: Record<string, unknown>;
   createdAt: string;
-  /** Position in the Thread's events. The transcript opens there. */
   seq: number;
-  /** Turn that emitted the event. Events from outside a Turn have none. */
   turnId?: string;
   version: number;
 }
 
-/** Read events owned by the current plugin namespace after Thread access checks. */
 export interface PluginThreadEventReader {
   list(input: {
     threadId: string;
@@ -141,22 +132,10 @@ export interface PluginThreadEventReader {
   }): Promise<PluginThreadEventRecord[] | undefined>;
 }
 
-/**
- * Read events that the current plugin emitted in one Turn. The Turn is bound,
- * so no Thread access check is needed.
- */
 export interface PluginTurnEventReader {
   list(input: { eventName: string }): Promise<PluginThreadEventRecord[]>;
 }
 
-/**
- * Events that Junior writes in a plugin's namespace for the cost of each
- * priced `model`, `decider`, `embedder`, or `reranker` call in a
- * Thread, by the context that made the call. Junior counts them in
- * Thread cost, so plugin events must not repeat that cost. A plugin
- * cannot register these names. It can read their costs through
- * `PluginThreadEventStats`.
- */
 export const pluginModelCostEventNames = {
   afterToolExecute: "after_tool_execute_model_called",
   task: "task_model_called",
@@ -164,17 +143,12 @@ export const pluginModelCostEventNames = {
   userPrompt: "user_prompt_model_called",
 } as const;
 
-/** Whether an event name is one of `pluginModelCostEventNames`. */
 export function isPluginModelCostEventName(eventName: string): boolean {
   return (Object.values(pluginModelCostEventNames) as string[]).includes(
     eventName,
   );
 }
 
-/**
- * Read aggregate costs for events owned by the current plugin namespace:
- * registered events and `pluginModelCostEventNames`.
- */
 export interface PluginThreadEventStats {
   costsByDay(input: {
     days: 7 | 30 | 90;

@@ -2,21 +2,6 @@ import fs from "node:fs";
 import path from "node:path";
 import { latestSnapshots } from "./lib/drizzle-snapshots.mjs";
 
-/**
- * Money unit check. Postgres stores every money value as whole micro-USD:
- * a `bigint` column, or an integer metric value, named `*_micro_usd`. Integer
- * sums are exact, so no read needs float cleanup. Code converts USD to
- * micro-USD and back only in `MONEY_HELPER`.
- *
- * - Columns: the Drizzle snapshots of each package give the schema that its
- *   migrations create. A column with a money word in its name must be a
- *   `bigint` named `*_micro_usd`.
- * - Stored names: a snake_case string in production source names a column,
- *   metric, or counter. One with a money word must end in `_micro_usd`.
- * - Units: a money scale, such as `UNITS_PER_USD` or `* 1e6`, must not appear
- *   outside `MONEY_HELPER`.
- */
-
 const MONEY_HELPER = "packages/junior/src/db/micro-usd.ts";
 const MONEY_WORD =
   /(?:^|_)(?:amounts?|budgets?|cents?|costs?|dollars?|fees?|prices?|savings?|spend|spent|usd)(?:_|$)/;
@@ -27,7 +12,6 @@ const MONEY_SCALES = [
   /\*\s*(?:1e6|1e-6|1_000_000|1000000)(?![\d_])/,
   /(?<![\d_.])(?:1e6|1e-6|1_000_000|1000000)\s*\*/,
 ];
-// The dashboard has no database access.
 const EXCLUDED_PACKAGES = new Set([
   "junior-dashboard",
   "junior-evals",
@@ -36,26 +20,14 @@ const EXCLUDED_PACKAGES = new Set([
 const SOURCE_FILE = /\.(?:[cm]?[jt]sx?)$/;
 const TEST_FILE = /\.(?:test|spec)\.[cm]?[jt]sx?$|\/(?:__tests__|fixtures?)\//;
 
-/**
- * Columns that hold money in another unit, with the reason. Remove an entry
- * when its column is dropped.
- */
 export const COLUMN_ALLOWLIST = {};
 
-/** Snake_case strings that contain a money word but name no stored money. */
 export const NAME_ALLOWLIST = {
-  // A cache warming decision reason, not an amount.
   no_savings: ["packages/junior/src/chat/cache-warming/model.ts"],
-  // An embedding backfill stop reason, not an amount.
   budget_exceeded: ["packages/junior/src/threads/embedding-backfill.ts"],
-  // A Postgres planner setting, not an amount.
   jit_above_cost: ["packages/junior/src/cli/upgrade.ts"],
 };
 
-/**
- * Report money columns of one Drizzle snapshot that are not `bigint`
- * `*_micro_usd` columns.
- */
 export function checkSnapshotColumns(snapshotPath, snapshot) {
   const errors = [];
   for (const table of Object.values(snapshot.tables ?? {})) {
@@ -72,10 +44,6 @@ export function checkSnapshotColumns(snapshotPath, snapshot) {
   return errors;
 }
 
-/**
- * Report money names that are not `*_micro_usd`, and money scales, in one
- * production source file.
- */
 export function checkSource(filePath, text) {
   if (filePath === MONEY_HELPER) return [];
   const errors = [];
@@ -101,7 +69,6 @@ export function checkSource(filePath, text) {
   return errors;
 }
 
-/** Check every package's migrated schema and production source. */
 export async function run({ root, files }) {
   const errors = [];
   for (const { packageName, snapshotPath, snapshot } of await latestSnapshots(

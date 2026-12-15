@@ -69,8 +69,8 @@ attributes. Nested logs and spans inherit them.
   flow adds `app.credential.provider_account_id` and `app.credential.scope`.
   `dashboard.credential.unlinked` (audit) is a disconnect.
 - `guardian.action_review.completed` is each recorded Guardian decision, with
-  `app.guardian.decision`, `app.guardian.rule`, `gen_ai.tool.name`, and
-  `gen_ai.tool.call.id`. It keeps no reason text.
+  `app.guardian.decision`, `app.guardian.rule`, `app.guardian.effect`,
+  `gen_ai.tool.name`, and `gen_ai.tool.call.id`. It keeps no reason text.
 
 ## Domains
 
@@ -84,6 +84,7 @@ attributes. Nested logs and spans inherit them.
 | Slow or wrong action review          | `guardian.action_review.*`, span `guardian.action_review`, `app.guardian.*` on `gen_ai.execute_tool` | `chat/guardian/gate.ts`                                         |
 | Tool, MCP, or sandbox failure        | `agent.tool_call.failed`, `mcp.*`, `sandbox.*`, spans `gen_ai.execute_tool` (`error.type`, `app.tool_error.reason`: the `reason` code of a tool input error, such as a plugin redirect's code or `plugin_redirect`, else `unspecified`), `sandbox.*`, `bash` | `chat/tool-support/`, `chat/sandbox/`                           |
 | Artifact tool slow or failed | spans `artifact.step` (`app.artifact.step`: `clone`, `fetch`, `merge`, `install`, `scaffold`, `check`, `commit`, `draft`, `push`, `build`; `process.exit.code`), and on `gen_ai.execute_tool`: `app.artifact.default_branch_merge` (`merged`, `up_to_date`) and `app.tool_error.reason` (`artifact_*`) | `artifacts/checkout.ts` |
+| Draft build slow, missing, or failed | span `artifact.draft_build` (`app.artifact.slug`; `app.artifact.draft_build.outcome`: `built`, `unchanged`, `unsupported`, `build_failed`, `changed_during_build`, `superseded`, `failed`; `app.artifact.draft_build.files`, `app.artifact.draft_build.uploaded_files`) around the `artifact.step` span `build`, `artifact.draft_build.failed` (exception; a failed build is not one) | `artifacts/draft-builds.ts` |
 | Dev preview Publish slow or failed | span `artifact.publish_job` (`app.artifact.slug`, `app.artifact.publish.outcome`: `published`, `failed`; `app.tool_error.reason`; `app.artifact.publish.queue_wait_ms` from the queued message to the job start; `app.queue.delivery_count`) around the `artifact.step` spans (`clone`, then the publish steps), `artifact.publish_job.failed` (exception; a failed check or build is not one), `artifact.publish_job.rejected`, `artifact.publish_job.sandbox_stop_failed` | `artifacts/publish-job.ts` |
 | Core tool call skipped or failed     | `app.tool_call.outcome` on `gen_ai.execute_tool` (`completed`, `failed`, `aborted`, `not_found`, `invalid_arguments`, `replay_skipped`, `truncated`, `dangling_skipped`, `replaced`, `timed_out`, `not_started`, `skipped_after_wait`, `skipped_after_failure`, `skipped_after_deadline`) | `core/turn/step.ts` |
 | Core Turn stopped at its spend or tool-call limit | `agent.turn.limit.exceeded` (exception; `app.ai.cost.total_usd`, `app.ai.tool_call_count`, `app.turn.id`) | `turn-steps/limits.ts` |
@@ -98,7 +99,7 @@ attributes. Nested logs and spans inherit them.
 | Model called an unknown tool name    | `app.tool_name_miss.suggestion_count` on `gen_ai.execute_tool` (`executeTool`, `codemode`)           | `chat/tool-support/tool-name-suggestions.ts`                    |
 | Code Mode script slow or failed      | `app.codemode.*` on `gen_ai.execute_tool` (`codemode`), nested `gen_ai.execute_tool` spans           | `chat/codemode/telemetry.ts`                                    |
 | Tool search found the wrong tools    | `app.tool_search.*` on `gen_ai.execute_tool` (`searchTools`), `tool_search.rerank.failed`. Also in private Conversations: `app.tool_search.query.exact_tool_name` (set only when the query is a tool name), `app.tool_search.source`, `app.tool_search.total_matches` | `chat/tool-support/catalog-search-rerank.ts`, `chat/tools/search-tools.ts` |
-| History search slow or missed      | `app.event_search.*` on `gen_ai.execute_tool` (`searchConversationEvents`)                           | `conversations/event-search.ts`                            |
+| History search slow or missed      | `app.event_search.*` on `gen_ai.execute_tool` (`searchThreadEvents`)                           | `conversations/event-search.ts`                            |
 | History search results crowded      | `app.event_search.{result,top5}.<kind>.count`, `app.event_search.{result,top5}.current_turn.count`   | `conversations/event-search.ts`                            |
 | History search floor per result     | `app.event_search.meaning.candidates` (`seq:distance` pairs), `app.event_search.conversation.id`     | `conversations/event-search.ts`                            |
 | Conversation search lost meaning    | span `conversation_embeddings.backfill`, `app.conversation_embeddings.backfill.*`                    | `conversations/embedding-backfill.ts`                      |
@@ -211,7 +212,9 @@ attributes. Nested logs and spans inherit them.
   size of the text that the model reads, after the result cap and nudges. Use
   it for the model input of tool results.
 - A reviewed `gen_ai.execute_tool` span has `app.guardian.decision` and,
-  when a rule blocked the action, `app.guardian.rule`.
+  when a rule blocked the action, `app.guardian.rule`. When the review model
+  decided, `app.guardian.effect` is what it judged the action changes
+  (`read`, `sandbox`, or `outside`).
 - `guardian.action_review` has `app.guardian.proposal.chars` (the proposal
   JSON that the size limit counts) and, when a review's model call aborts,
   `app.guardian.review.aborted_by` (`timeout` or `run`). The span covers one

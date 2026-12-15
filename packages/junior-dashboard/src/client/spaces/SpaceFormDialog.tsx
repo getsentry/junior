@@ -54,11 +54,6 @@ const VISIBILITIES: [SpaceVisibilityReport, string, string][] = [
   ["private", "Private", "Only members can find and read it."],
 ];
 
-/**
- * Create a Space and open it, or edit `space`. Both ask for a name and
- * optional instructions. Only a new Space asks who can read it and offers the
- * experimental Coordinator, a Lead root, because a Space keeps both.
- */
 export function SpaceFormDialog(props: {
   onClose(): void;
   space?: SpaceReport | undefined;
@@ -118,7 +113,6 @@ export function SpaceFormDialog(props: {
     <Dialog
       {...sheet.rootProps}
       onOpenChange={(nextOpen, details) => {
-        // Keep the dialog until the save answers, so its error can show.
         if (!nextOpen && save.isPending) {
           details.cancel();
           return;

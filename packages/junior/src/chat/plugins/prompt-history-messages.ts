@@ -47,11 +47,6 @@ function historyMessage(
   return { type: "input" };
 }
 
-/**
- * Describe the model history that a new prompt replays for one plugin's
- * `userPrompt` hook: each input, each Turn context and compaction summary
- * with the plugin's contributions in it, and each tool result.
- */
 export function pluginPromptHistoryMessages(
   messages: readonly PiMessage[],
   pluginName: string,

@@ -35,10 +35,8 @@ async function png(width: number, height: number): Promise<Buffer> {
     .toBuffer();
 }
 
-// Slack sends 512 pixel photos.
 const PHOTO = await png(512, 512);
 const LARGE = await png(2400, 1500);
-// A PNG signature without an image. sharp cannot read it.
 const BROKEN_PNG = new Uint8Array([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x01,
 ]);
@@ -64,7 +62,6 @@ function requestImage(
   ).request(`http://localhost${path}`);
 }
 
-// A viewer whose linked GitHub account is `login`.
 function gitHubViewer(login: string): User {
   return {
     ...testViewer(`${login}@example.com`),
@@ -128,11 +125,9 @@ describe("image API", () => {
           return new HttpResponse(BROKEN_PNG);
         }
         return new HttpResponse(PHOTO, {
-          // The bytes, not this header, set the content type.
           headers: { "content-type": "text/html" },
         });
       }),
-      // Google serves each photo through a redirect to another photo host.
       http.get("https://lh3.googleusercontent.com/a/:file", ({ request }) => {
         fetched.push(request.url);
         const target = request.url.endsWith("/off-host")
@@ -168,7 +163,6 @@ describe("image API", () => {
             "google",
           ),
         ]);
-      // Photos keep their stable People path, so saved photo URLs work.
       const avatar = (identityId: string) =>
         `/api/people/avatars/${encodeURIComponent(identityId)}`;
 
@@ -177,7 +171,6 @@ describe("image API", () => {
       );
       expect(signedOut.status).toBe(401);
 
-      // APIs return the versioned path, and the browser keeps that photo.
       const versionedPath = identityAvatarUrl(
         {
           avatarUrl: "https://avatars.slack-edge.com/photo.png",
@@ -204,14 +197,11 @@ describe("image API", () => {
         width: 128,
       });
 
-      // When sharp fails, Junior sends the fetched photo.
       const unresized = await requestImage(testApp(), avatar("U-BROKEN"));
       expect(unresized.status).toBe(200);
       expect(unresized.headers.get("content-type")).toBe("image/png");
       expect(new Uint8Array(await unresized.arrayBuffer())).toEqual(BROKEN_PNG);
 
-      // A file that is not an image, a URL or redirect off the photo hosts,
-      // and an unknown Identity all have no photo.
       for (const id of ["U-TEXT", "U-OTHER", "G-OFF-HOST", "U-MISSING"]) {
         expect((await requestImage(testApp(), avatar(id))).status).toBe(404);
       }
@@ -281,7 +271,6 @@ describe("image API", () => {
       (await requestImage(testApp(), path.replace("w=320", "w=100"))).status,
     ).toBe(400);
 
-    // A browser cannot name another image: the signature covers the id.
     const [id] = path.slice("/api/images/".length).split("?");
     const [payload, signature] = id!.split(".");
     const other = Buffer.from(
@@ -303,8 +292,6 @@ describe("image API", () => {
   });
 
   test("fetches no private address, no plain http, and not after a redirect either", async () => {
-    // Count connections, not requests: a TLS hello to this server is no
-    // request, but it still reaches the private address.
     let privateHits = 0;
     const server = createServer();
     server.on("connection", () => {
@@ -427,12 +414,9 @@ describe("image API", () => {
       },
     );
     expect(authorization).toEqual(["Bearer plugin-token"]);
-    // The cached image does not reach a viewer that the source turns away.
     expect(
       (await requestImage(appContext, path, "outsider@example.com")).status,
     ).toBe(404);
-    // A public id for the same URL fetches without the credential, so it
-    // does not get the cached private image.
     const publicPath = imagePath(
       appContext,
       { ref: "https://code.example.com/avatars/octocat.png", source: "public" },
@@ -491,7 +475,6 @@ describe("image API", () => {
             },
           ],
           images: {
-            // Each read checks the viewer again through plugin egress.
             resolve: async (ctx, ref) =>
               typeof ctx.egress.fetch === "function" &&
               allowed(ctx.viewer.email)
@@ -524,7 +507,6 @@ describe("image API", () => {
       },
     );
     expect(authorization).toEqual(["Bearer plugin-token"]);
-    // A viewer that loses access gets no image, and nothing is fetched.
     expect(
       (await requestImage(appContext, path, "outsider@example.com")).status,
     ).toBe(404);
@@ -567,14 +549,12 @@ describe("image API", () => {
           if (params["login"] !== "member") {
             return HttpResponse.json({ permission: "none" });
           }
-          // The first read of the member's access fails for a short time.
           memberChecks += 1;
           return memberChecks === 1
             ? HttpResponse.json({ message: "rate limited" }, { status: 502 })
             : HttpResponse.json({ permission: "read" });
         },
       ),
-      // GitHub redirects a private attachment to a short-lived signed URL.
       http.get(attachment, ({ request }) => {
         attachmentReads.push(request.headers.get("authorization"));
         return request.headers.get("authorization")
@@ -604,8 +584,6 @@ describe("image API", () => {
         source: "github",
       };
 
-      // Nothing is fetched with the App credential for a viewer who cannot
-      // see the repository, or who has no linked GitHub account.
       for (const viewer of [gitHubViewer("outsider"), "nobody@example.com"]) {
         expect(
           (
@@ -620,8 +598,6 @@ describe("image API", () => {
       expect(attachmentReads).toEqual([]);
       expect(signedReads).toEqual([]);
 
-      // A failed access read denies only that read. It is not kept as a
-      // denial.
       expect(
         (
           await requestImage(
@@ -641,12 +617,10 @@ describe("image API", () => {
         { height: 400, width: 640 },
       );
       expect(attachmentReads).toHaveLength(1);
-      // Egress sends the App token to github.com as Basic auth.
       const [, credential = ""] = attachmentReads[0]?.split(" ") ?? [];
       expect(Buffer.from(credential, "base64").toString()).toContain(
         "app-token",
       );
-      // The credential stays on github.com.
       expect(signedReads).toEqual([null]);
     } finally {
       vi.unstubAllEnvs();

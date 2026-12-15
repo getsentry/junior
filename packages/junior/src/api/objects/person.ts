@@ -25,11 +25,6 @@ function linkEmail(
   }
 }
 
-/**
- * Resolve a dashboard person link or a `mailto:` link to a known person.
- * The card shows what the People pages show every signed-in viewer (the
- * name, email, Slack handle, and photo) and a verified linked GitHub login.
- */
 export async function resolvePersonLink(
   app: Pick<AppContext, "config" | "state">,
   db: JuniorDatabase,
@@ -37,15 +32,11 @@ export async function resolvePersonLink(
 ): Promise<ObjectAnnotation | undefined> {
   const email = normalizeIdentityEmail(linkEmail(app, url));
   if (!email) return undefined;
-  // The People pages find a person by the primary email of their User.
   const cached = await readCachedUserByEmail(app, db, email);
   const canonicalUrl =
     cached && getDashboardPersonLink(app, cached.user.primaryEmail);
   if (!cached || !canonicalUrl) return undefined;
   const { identities, user } = cached;
-  // The Slack Identity has the handle and the name. Only account-linking
-  // flows write a GitHub Identity on a User, so its handle is verified. This
-  // is the same source as `userLookup`.
   const slack = identities.find((identity) => identity.provider === "slack");
   const githubHandle = identities
     .flatMap((identity) =>
@@ -61,8 +52,6 @@ export async function resolvePersonLink(
       userId: user.id,
     })),
   ).get(user.id);
-  // Without a User name, the Slack name wins over the name of any other
-  // Identity.
   const fullName = [user, slack, ...identities]
     .map((source) => source?.displayName?.trim())
     .find(Boolean);
@@ -78,11 +67,6 @@ export async function resolvePersonLink(
   });
 }
 
-/**
- * Resolve the card of the one known person who linked this provider account.
- * Only account-linking flows put a provider Identity on a User, so the match
- * is verified. Two people with the same handle get no card.
- */
 export async function resolvePersonByAccount(
   app: Pick<AppContext, "config" | "state">,
   db: JuniorDatabase,

@@ -1,6 +1,5 @@
 import * as z from "zod";
 
-/** One queued web message from the viewer that a stop removed. */
 const stoppedThreadMessageSchema = z
   .object({
     inboundMessageId: z.string().min(1),
@@ -8,13 +7,6 @@ const stoppedThreadMessageSchema = z
   })
   .strict();
 
-/**
- * Result of stopping the active Turn.
- *
- * `stoppedInboundMessageIds` lists every queued human message the stop
- * removes. `stoppedMessages` holds only the viewer's own web text, so the
- * dashboard can return it to the composer.
- */
 export const stopThreadTurnResponseSchema = z
   .object({
     threadId: z.string().min(1),

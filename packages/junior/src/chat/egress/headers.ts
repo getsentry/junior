@@ -33,14 +33,6 @@ const DECODED_RESPONSE_HEADERS = new Set([
   "content-length",
 ]);
 
-/**
- * Build the upstream request headers.
- *
- * Sandbox/proxy-only headers are stripped so they cannot leak to providers, and
- * trace headers are preserved only for hosts opted into trace propagation.
- * Credential lease transforms win last because they are the host-issued
- * authority for provider auth headers.
- */
 export function requestHeaders(
   request: Request,
   headerTransforms: SandboxEgressCredentialLease["headerTransforms"],
@@ -83,7 +75,6 @@ export function requestHeaders(
   return headers;
 }
 
-/** Copy the upstream response headers that the sandbox may receive. */
 export function responseHeaders(upstream: Response): Headers {
   const headers = new Headers();
   for (const [key, value] of upstream.headers) {

@@ -28,30 +28,15 @@ type MessageOptions = {
   conversationStore?: ThreadStore;
   queue: ThreadWorkQueue | (() => ThreadWorkQueue);
   state?: StateAdapter;
-  /**
-   * A core Turn's child inbox. A message to a child goes there, and a
-   * message to the parent or to a top-level agent goes to `agentInbox`.
-   */
   turnInbox?: ChildTurnInbox;
   agentInbox?: AgentInbox;
 };
 
-/**
- * Appends an agent message to its target's core inbox and wakes the target.
- * `childActor` is the Actor of the child Turn that sent it, if a child did.
- */
 export type AgentInbox = (
   message: InboundMessage,
   childActor: Actor | undefined,
 ) => Promise<void>;
 
-/**
- * Bind a Run's Actor and credentials to messages for its parent and child
- * agents, and for other top-level agents. A message to a child continues that
- * child. A message to the parent wakes the parent like a result. A top-level
- * agent can also message another top-level agent that it has access to.
- * A core Turn binds the same facts of its requester.
- */
 export function bindMessageAgent(
   app: Pick<
     AppContext,
@@ -99,11 +84,11 @@ export function bindMessageAgent(
         delivery: "queued",
       };
     }
-    const childConversationId = await findChildAgentThreadId(app, {
+    const childThreadId = await findChildAgentThreadId(app, {
       parentConversationId: run.conversationId,
       target: input.to,
     });
-    if (!childConversationId) {
+    if (!childThreadId) {
       const message = {
         messageKey: `${run.turnId}:${call.toolCallId}`,
         senderActor: actor,
@@ -127,7 +112,7 @@ export function bindMessageAgent(
       app,
       {
         actor,
-        childConversationId,
+        childConversationId: childThreadId,
         ...(run.credentialContext
           ? { credentialContext: run.credentialContext }
           : undefined),
@@ -141,6 +126,6 @@ export function bindMessageAgent(
         ? { ...options, queue: undefined, turnInbox: options.turnInbox }
         : { ...options, queue, turnInbox: undefined },
     );
-    return { conversationId: childConversationId, delivery };
+    return { conversationId: childThreadId, delivery };
   };
 }

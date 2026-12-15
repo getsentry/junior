@@ -9,7 +9,6 @@ import {
 } from "@sentry/junior/api/schema";
 import { errorResponse } from "./errors";
 
-// The API returns at most this many changes per search.
 const MOCK_CODE_CHANGE_SEARCH_LIMIT = 8;
 
 function mockChange(
@@ -29,8 +28,6 @@ function mockChange(
   };
 }
 
-// Newest activity first, like the API.
-// The search reads no draft state; the mock card of a change says it.
 type MockCodeChange = MentionableCodeChange & { draft: boolean };
 
 const MOCK_CODE_CHANGES: MockCodeChange[] = [
@@ -68,10 +65,6 @@ const MOCK_CODE_CHANGES: MockCodeChange[] = [
   mockChange("getsentry/junior", 3701, "Try a textarea composer", "closed"),
 ];
 
-/**
- * The pull request card of a searchable mock change, so a composer
- * reference to it can attach as linked work.
- */
 export function mockCodeChangeCard(
   url: string,
 ): OwnedObjectAnnotation | undefined {
@@ -91,7 +84,6 @@ export function mockCodeChangeCard(
   };
 }
 
-/** Mount the mock `#` code change search route. */
 export function registerMockCodeChangeSearchRoutes(
   app: Hono<{ Variables: JuniorApiVariables }>,
 ): void {
@@ -105,11 +97,6 @@ export function registerMockCodeChangeSearchRoutes(
   });
 }
 
-/**
- * Find mock changes like the API: digits, with an optional `#`, match the
- * start of the number. Each other word must start a word of the title or
- * the repository name.
- */
 function searchMockCodeChanges(query: string): CodeChangeSearchReport {
   const number = /^#?(\d+)$/.exec(query.trim())?.[1];
   const terms = query.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];

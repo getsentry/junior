@@ -7,7 +7,6 @@ describe("createNextInputTracker", () => {
     expect(tracker.attributes(300_000)).toBeUndefined();
 
     tracker.replaced("active", 360_000);
-    // A failed request reports no input, so the next request counts.
     expect(tracker.attributes(0)).toBeUndefined();
     expect(tracker.attributes(370_000)).toEqual({
       "app.compaction.mode": "active",

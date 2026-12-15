@@ -9,7 +9,6 @@ import { markThreadMessage } from "@/chat/services/thread-memory";
 import { coerceThreadState, type ThreadState } from "@/chat/state/thread";
 import { hydrateThreadMessages } from "@/threads/messages";
 
-/** Mark an auth-paused turn complete after private authorization link delivery. */
 export function completeAuthPauseTurn(args: {
   conversation: ThreadState;
   sessionId: string;
@@ -29,10 +28,10 @@ export function completeAuthPauseTurn(args: {
   });
 }
 
-/** Reload thread state, mark the auth pause as parked, and persist it. */
 export async function persistAuthPauseTurnState(
   app: Pick<
     AppContext,
+    | "attachmentStorage"
     | "catalog"
     | "config"
     | "conversationTitles"
@@ -48,14 +47,16 @@ export async function persistAuthPauseTurnState(
   },
 ): Promise<void> {
   const currentState = await getPersistedThreadState(app, args.threadStateId);
-  const conversation = coerceThreadState(currentState);
+  const thread = coerceThreadState(currentState);
   await hydrateThreadMessages(app, {
-    conversation,
+    conversation: thread,
     conversationId: args.threadStateId,
   });
   completeAuthPauseTurn({
-    conversation,
+    conversation: thread,
     sessionId: args.sessionId,
   });
-  await persistThreadStateById(app, args.threadStateId, { conversation });
+  await persistThreadStateById(app, args.threadStateId, {
+    conversation: thread,
+  });
 }

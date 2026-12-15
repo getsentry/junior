@@ -45,43 +45,25 @@ const DETAILS_TOGGLE_SHORTCUT = platformShortcut("b", { alt: true });
 
 const NO_ANCHOR = { current: null };
 
-/**
- * Keep the header to one row: the title and the controls people use most.
- * The summary, cost, repository, and location live in Conversation details.
- * A phone gets its own layout: the title and one menu button in the app
- * bar, and the menu as a bottom sheet.
- */
 export function ThreadHeader(props: {
-  /** Agent tree of a child Conversation. Root Conversations omit it. */
   agentTree?: readonly ThreadAgentTreeNode[] | undefined;
   archived?: boolean | undefined;
-  /** The reader closed details. A resize can also close them. */
   detailsClosedByReader?: boolean | undefined;
   detailsOpen: boolean;
-  /** Messages of failed menu actions, shown below the title bar. */
   errors: readonly string[];
   onDetailsClick(): void;
-  /** Links to the fork source and to forks of this conversation. */
   forks?: ReactNode;
-  /** The Conversation's icon, right before the title. */
   icon?: ReactNode;
   menu: ThreadMenu;
-  /**
-   * The Conversation is not created yet. Its actions stay inert until it
-   * exists; the sidebar toggle still works.
-   */
   pending?: boolean;
   onSearchChange(value: string): void;
   onViewChange(value: TranscriptViewMode): void;
   privacy: ReactNode;
-  /** Renames the Conversation in place. Only participants get it. */
   rename?: ThreadTitleEdit | undefined;
   search: string;
   searchMatch: TranscriptSearchMatch;
   sidebarToggle?: ReactNode | undefined;
-  /** A link to the Conversation's Space, after the title. */
   space?: ReactNode;
-  /** The status indicator, before the title. */
   state?: ReactNode;
   title: string;
   view: TranscriptViewMode;
@@ -98,14 +80,11 @@ export function ThreadHeader(props: {
     props.view === "rich" && (searchOpen || props.search.length > 0);
   const zen = useZenMode();
   const { onDetailsClick } = props;
-  // In Zen mode, showing details leaves it first.
   const openDetails = () => {
     if (zen.active) zen.toggle();
     if (!detailsOpen) onDetailsClick();
   };
 
-  // Option/Alt+Cmd/Ctrl+B shows or hides details, like VS Code's secondary
-  // side bar. In Zen mode it leaves Zen mode, back to details as they were.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (!isPlatformShortcut(event, "b", { alt: true }) || event.repeat) {
@@ -120,8 +99,6 @@ export function ThreadHeader(props: {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [onDetailsClick, zen]);
 
-  // The element that last took focus. A layout switch can hide it with CSS,
-  // and then focus also falls to the body, but details did not take it.
   const lastFocusRef = useRef<Element | null>(null);
   useEffect(() => {
     const onFocusIn = (event: FocusEvent) => {
@@ -132,11 +109,6 @@ export function ThreadHeader(props: {
     return () => document.removeEventListener("focusin", onFocusIn);
   }, []);
 
-  // Closing details removes their focused close button, and focus falls to
-  // the body. Return it to the button that opens them. Not when a resize
-  // closes them, and not when the last focused element is still on the
-  // page: a resize can also hide another focused element, and the focus
-  // that falls from it stays on the body.
   const detailsClosedByReader = props.detailsClosedByReader;
   useEffect(() => {
     if (
@@ -172,8 +144,6 @@ export function ThreadHeader(props: {
     setSearchOpen(true);
   };
 
-  // ⌘F / Ctrl+F opens search too. The Event log has its own search, so the
-  // shortcut stays with the browser there.
   useTranscriptFindShortcut({
     anchorRef: props.view === "raw" ? NO_ANCHOR : headerRef,
     inputRef: searchInputRef,
@@ -182,8 +152,6 @@ export function ThreadHeader(props: {
   });
 
   const menuGroups = useThreadMenuItems(props.menu);
-  // The phone has no room for search and details buttons, so its sheet
-  // leads with them.
   const sheetGroups = [
     [
       ...(props.view === "rich"
@@ -218,8 +186,6 @@ export function ThreadHeader(props: {
     "font-display text-base font-medium leading-6 tracking-tight";
   const title =
     props.view === "raw" && !rename?.editing ? (
-      // Event log is a debug view reached from the `⋯` menu. The title leads
-      // back to the Conversation.
       <>
         <h2 className="m-0 min-w-0 font-display text-base font-medium leading-6 tracking-tight">
           <button
@@ -279,7 +245,6 @@ export function ThreadHeader(props: {
     Boolean(props.forks) ||
     Boolean(props.agentTree);
 
-  // A long title fades before the `⋯` button instead of running under it.
   const mobileTitle = (
     <span
       className={cn(MOBILE_TITLE_CLASS, fadeOverflowClass)}
@@ -295,7 +260,6 @@ export function ThreadHeader(props: {
         {props.state}
         {props.icon}
         {props.view === "raw" && !rename?.editing ? (
-          // Back leads to the conversation here, so the title is plain text.
           <h1 className="m-0 flex min-w-0 flex-1 items-center gap-1.5">
             <span
               className={cn(
@@ -354,8 +318,6 @@ export function ThreadHeader(props: {
           />
         ) : null}
       </MobileHeaderActionsPortal>
-      {/* Desktop: above the event log's sticky toolbar, so the `⋯` menu
-          covers it. Mobile: below the app header, which holds the menu. */}
       <header
         ref={headerRef}
         className={cn(
@@ -363,11 +325,7 @@ export function ThreadHeader(props: {
           !showMobileHeader && "hidden md:block",
         )}
       >
-        {/* The title starts 24px in, the inset of the pane's icons. The last
-            button's icon ends 24px from the edge, like the details close.
-            One row, the height of the pane and details headers. */}
         <div className="hidden h-header min-w-0 items-center justify-between gap-2 pl-6 pr-4 md:flex">
-          {/* The title field takes the free width. */}
           <div
             className={cn(
               "flex min-w-0 items-center gap-2",

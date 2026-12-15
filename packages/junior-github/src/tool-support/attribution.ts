@@ -16,11 +16,8 @@ export const GITHUB_REQUEST_ATTRIBUTION_END =
   "<!-- junior-request-attribution:end -->";
 
 const SLACK_USER_ID_DISPLAY_PATTERN = /^[UW][A-Z0-9]{5,}$/;
-// Only a safe login character set; exact GitHub rules vary. Enterprise Managed
-// User logins add an `_shortcode` suffix, so underscores must stay valid.
 const GITHUB_LOGIN_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,99}$/;
 
-/** Return a GitHub login without a leading `@`, when it is a valid login. */
 export function parseGitHubLogin(
   value: string | undefined,
 ): string | undefined {
@@ -28,22 +25,12 @@ export function parseGitHubLogin(
   return login && GITHUB_LOGIN_PATTERN.test(login) ? login : undefined;
 }
 
-/**
- * Return the GitHub login linked to a user, when it is a valid login.
- *
- * Attribution mentions, PR assignment, and review requests use this login so
- * the requester gets GitHub notifications for the issue or pull request.
- */
 export function linkedGitHubLogin(user: User | undefined): string | undefined {
   return parseGitHubLogin(
     user?.identities.find((identity) => identity.provider === "github")?.handle,
   );
 }
 
-/**
- * Match host actor display cleaning: drop blanks, unknown, the actor id, and
- * Slack user-id shaped values so attribution never publishes a raw subject id.
- */
 function cleanDisplayValue(
   value: string | undefined,
   userId?: string,
@@ -64,11 +51,6 @@ function cleanDisplayValue(
   return cleaned;
 }
 
-/**
- * Whether a person started this Turn from its own surface. An Automation run,
- * Event, plugin dispatch, or Parent message acts for no person. Core's
- * Automation tools use the same rule.
- */
 export function startedByPerson(ctx: {
   actor?: Actor | undefined;
   source?: Source | undefined;
@@ -76,13 +58,6 @@ export function startedByPerson(ctx: {
   return !!ctx.actor && ctx.actor.platform === ctx.source?.kind;
 }
 
-/**
- * Name the work owner of this write. For a person, prefer a linked GitHub
- * login as an `@` mention so GitHub subscribes them. Otherwise use the linked
- * user name, then the stored identity name/handle, then the Turn Actor's
- * already-hydrated profile. Never publish a raw actor id. A system owner,
- * such as an Automation run, is named by its record.
- */
 function requesterLabel(
   owner: PluginWorkOwner | undefined,
 ): string | undefined {
@@ -108,28 +83,18 @@ function requesterLabel(
   return display ? `**${display.replaceAll("*", "\\*")}**` : undefined;
 }
 
-/**
- * Recover the ordered list of prior requester labels from an existing
- * attribution block, including the legacy `Requested by` and `via A, via B`
- * wordings, so a new requester can be appended instead of replacing them.
- */
 function parseExistingLabels(blockContents: string): string[] {
   const trimmed = blockContents.trim().replace(/\.$/, "");
   if (!trimmed) {
     return [];
   }
   const withoutLeadIn = trimmed.replace(/^(?:Requested by|via)\s+/i, "");
-  // Only split on a comma that starts the next label (bold markdown, a GitHub
-  // mention, a system record label such as an Automation run, a legacy
-  // system-actor label, or a legacy repeated "via") so a display name that
-  // itself contains a comma is not broken into extra labels.
   return withoutLeadIn
     .split(/,\s*(?=\*\*|@|\[?[a-z][a-z ]* `|via\s)/i)
     .map((entry) => entry.trim().replace(/^via\s+/i, ""))
     .filter(Boolean);
 }
 
-/** Render the attribution block wire format parsed by `parseExistingLabels`. */
 function formatAttributionBlock(labels: string[]): string {
   return `${GITHUB_REQUEST_ATTRIBUTION_START}\nvia ${labels.join(", ")}.\n${GITHUB_REQUEST_ATTRIBUTION_END}`;
 }
@@ -143,10 +108,6 @@ function blockLabels(body: string | undefined): string[] {
   return contents === undefined ? [] : parseExistingLabels(contents);
 }
 
-/**
- * Merge requesters from the body on GitHub, the new body, and the current
- * Actor, in that order and without duplicates.
- */
 function applyAttribution(
   body: string,
   label: string | undefined,
@@ -174,10 +135,6 @@ function applyAttribution(
   return normalizedBody ? `${normalizedBody}\n\n${attribution}` : attribution;
 }
 
-/**
- * Read the body that is on GitHub now, so an update keeps its requesters.
- * The model sees descriptions with the attribution block removed.
- */
 export async function readGitHubBody(
   egress: PluginEgress,
   input: { operation: string; path: string },
@@ -194,12 +151,6 @@ export async function readGitHubBody(
   );
 }
 
-/**
- * Look up the requester once for one GitHub write. The attribution block,
- * the saved pull request requester, and the assignee all use this one result.
- * The host decides whose work the Turn does. When the lookup fails, a person
- * who runs the Turn keeps their hydrated profile, and a system Turn fails.
- */
 export async function resolveGitHubRequester(ctx: {
   actor?: Actor | undefined;
   log: PluginLogger;
@@ -209,8 +160,6 @@ export async function resolveGitHubRequester(ctx: {
     return await ctx.resolveWorkOwner();
   } catch (error) {
     const { actor } = ctx;
-    // Only a person Turn has a fallback. A system Turn rethrows, so a failed
-    // lookup is not reported as work that nobody asked for.
     if (!actor || actor.platform === "system") throw error;
     ctx.log.warn("github.requester.resolve_work_owner.failed", {
       "exception.message":
@@ -220,18 +169,12 @@ export async function resolveGitHubRequester(ctx: {
   }
 }
 
-/** Return the requester when it is a person, for assignment and openers. */
 export function requesterPerson(
   requester: PluginWorkOwner | undefined,
 ): Extract<PluginWorkOwner, { kind: "person" }> | undefined {
   return requester?.kind === "person" ? requester : undefined;
 }
 
-/**
- * Reject a pull request that would not say who it is for. The check uses the
- * same label as the attribution block, so a pull request that passes always
- * names its work owner.
- */
 export function assertGitHubPullRequestRequester(
   requester: PluginWorkOwner | undefined,
 ): void {
@@ -243,12 +186,6 @@ export function assertGitHubPullRequestRequester(
   );
 }
 
-/**
- * Append or replace runtime-owned requester attribution in a GitHub body.
- * Pass `currentBody` on updates so requesters already on GitHub are kept.
- * With no stored requester, the label falls back to the already-hydrated
- * actor profile.
- */
 export function appendGitHubRequesterAttribution(
   body: string,
   requester: PluginWorkOwner | undefined,

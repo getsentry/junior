@@ -5,8 +5,6 @@ import { readRepoFiles } from "./lib/repo-files.mjs";
 export const MAX_CODE_FILE_LINES = 1_000;
 const MAX_DOC_FILE_LINES = 120;
 
-// Agents read this text as the fix instruction, so it must name the intended
-// fix and the shortcuts that only hide the size.
 const SPLIT_GUIDANCE =
   "Split it into smaller modules or test files at a clear feature, " +
   "ownership, or behavior boundary. Do not delete code, comments, or tests, " +
@@ -15,17 +13,15 @@ const SPLIT_GUIDANCE =
 
 const DOC_GUIDANCE =
   "Keep only intent, invariants, and boundaries. Move facts that one symbol " +
-  "owns into its JSDoc and procedures into a skill. See " +
+  "owns into its code and procedures into a skill. See " +
   "policies/documentation.md.";
 
 const NESTED_AGENTS_GUIDANCE =
-  "Only the repo root has an AGENTS.md. Put intent in a code comment next " +
-  "to the code that it governs. See policies/documentation.md.";
+  "Only the repo root has an AGENTS.md. See policies/documentation.md.";
 
 const CODE_EXTENSIONS = new Set([".cjs", ".js", ".jsx", ".mjs", ".ts", ".tsx"]);
 const DOC_FILENAMES = new Set(["AGENTS.md", "README.md"]);
 const REFERENCE_DOC_PATHS = new Set(["TELEMETRY.md", "TERMINOLOGY.md"]);
-/** Count physical lines without treating a final newline as another line. */
 export function countFileLines(contents) {
   if (contents.length === 0) {
     return 0;
@@ -34,7 +30,6 @@ export function countFileLines(contents) {
   return breaks + (/\r\n$|\r$|\n$/.test(contents) ? 0 : 1);
 }
 
-/** Report oversized files and stale or invalid exceptions. */
 export function checkFileLengths(
   files,
   exceptions,
@@ -73,7 +68,6 @@ export function checkFileLengths(
   return errors;
 }
 
-/** Core docs agents read before a change: AGENTS.md, README.md, and policies. */
 export function isCoreDoc(filePath) {
   return (
     DOC_FILENAMES.has(path.posix.basename(filePath)) ||
@@ -81,19 +75,16 @@ export function isCoreDoc(filePath) {
   );
 }
 
-/** An AGENTS.md below the repo root. */
 export function isNestedAgentsDoc(filePath) {
   return (
     filePath !== "AGENTS.md" && path.posix.basename(filePath) === "AGENTS.md"
   );
 }
 
-/** Reference docs that agents look up. They may be long, but not unbounded. */
 export function isReferenceDoc(filePath) {
   return REFERENCE_DOC_PATHS.has(filePath);
 }
 
-/** Check code, core doc, and reference doc lengths, and nested AGENTS.md files. */
 export async function run({ root, files }) {
   const measure = async (include) =>
     (await readRepoFiles(root, files.filter(include))).map((file) => ({

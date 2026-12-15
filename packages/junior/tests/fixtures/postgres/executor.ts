@@ -1,7 +1,6 @@
 import type { JuniorSqlExecutor } from "@/db/db";
 import { createPostgresJuniorSqlExecutor } from "@/db/postgres";
 
-/** Create a Junior SQL executor backed by an owned Postgres pool. */
 export function createPooledJuniorSqlExecutor(args: {
   applicationName: string;
   connectionString: string;

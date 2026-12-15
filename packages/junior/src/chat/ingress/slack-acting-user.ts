@@ -7,16 +7,9 @@ import { readActorIdentity } from "@/chat/plugins/viewer";
 import { parseSlackTeamId, type SlackTeamId } from "@/chat/slack/ids";
 import type { SlackInteractivePayload } from "./slack-payload";
 
-/**
- * Resolve the Junior User of the person who clicked a Slack control. The
- * click acts as that person, so it needs the same workspace and allowed
- * domain checks as a Slack mention. A person Junior does not know yet gets
- * a note to sign in.
- */
 export async function resolveSlackActingUser(
   app: Pick<AppContext, "config" | "sql" | "state">,
   args: {
-    /** The bot's `userName`, for notes to the person who clicked. */
     botName: string;
     isAuthorAllowed: (userId: string) => Promise<boolean>;
     payload: SlackInteractivePayload;

@@ -79,7 +79,7 @@ Symptom:
 
 Checks:
 1. Confirm source exports under the relevant package.
-2. Read the exported TypeScript interfaces and their code comments.
+2. Read the exported TypeScript interfaces.
 3. Run `pnpm docs:build` when narrative docs link to the interface.
 
 Fix:

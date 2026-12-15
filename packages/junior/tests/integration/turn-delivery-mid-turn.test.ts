@@ -20,27 +20,22 @@ import {
 
 const testApp = useAppContext();
 
-// Delivery of the replies that a core Turn sends while it runs. Each case
-// runs its steps itself, with a recording Delivery.
-
 function reply(text: string) {
   return createAssistantMessage({ type: "text", text });
 }
 
 function readOutbox(
   { executor }: Pick<EngineContext, "executor">,
-  conversationId: string,
+  threadId: string,
 ) {
   return executor
     .db()
     .select()
     .from(juniorTurnOutbox)
-    .where(eq(juniorTurnOutbox.conversationId, conversationId))
+    .where(eq(juniorTurnOutbox.conversationId, threadId))
     .orderBy(juniorTurnOutbox.eventSeq);
 }
 
-// These cases need a fault or a timing that no edge can give: an input that
-// arrives while the model request runs, which makes a Turn with two replies.
 describe("Turn delivery with a test step", () => {
   const THREAD_TS = "1718123456.000000";
   const DESTINATION = {
@@ -73,15 +68,12 @@ describe("Turn delivery with a test step", () => {
     await engine.close();
   });
 
-  /** Delivers each delivery message that is due, and returns how many. */
   function deliver() {
     return engine.queue.runUntilIdle(TURN_ENDED_TOPIC);
   }
 
-  /** Runs a step whose reply `text` misses an input that arrives during it. */
   function advanceStepMissingInput(text: string) {
     const step = stepWith(testApp(), [reply(text)]);
-    // The reply commits, and the Turn queues the step that answers the input.
     return engine.advance({
       ...step,
       client: {

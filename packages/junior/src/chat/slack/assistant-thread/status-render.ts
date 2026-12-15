@@ -40,7 +40,6 @@ function formatAssistantStatusText(verb: string, context?: string): string {
   );
 }
 
-/** Build assistant progress text from a verb and optional context. */
 export function makeAssistantStatus(
   verb: AssistantStatusVerb,
   context?: string,
@@ -50,7 +49,6 @@ export function makeAssistantStatus(
   };
 }
 
-/** Normalize a progress update into the visible Slack loading copy. */
 export function renderAssistantStatus(args: {
   status: AssistantStatusSpec;
 }): AssistantStatusPresentation {
@@ -64,7 +62,6 @@ export function renderAssistantStatus(args: {
   };
 }
 
-/** Select and normalize the loading messages used for Slack status rotation. */
 export function selectAssistantLoadingMessages(args: {
   messages: string[];
   random?: () => number;

@@ -18,10 +18,6 @@ export const personalTokenListSchema = z
 export const createPersonalTokenBodySchema = z
   .object({
     name: z.string().trim().min(1).max(80),
-    /**
-     * Origin of a Preview that will receive the token. The API creates the
-     * token only when Junior made that Preview for the viewer.
-     */
     previewOrigin: z
       .string()
       .url()

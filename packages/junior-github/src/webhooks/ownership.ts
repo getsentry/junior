@@ -8,7 +8,6 @@ interface GitHubBotIdentity {
   userId: number;
 }
 
-/** Parse the bot identity encoded in GitHub's standard noreply address. */
 function parseGitHubBotIdentity(
   value: string | undefined,
 ): GitHubBotIdentity | undefined {
@@ -22,14 +21,12 @@ function parseGitHubBotIdentity(
   };
 }
 
-/** Derive the provider login encoded in a standard GitHub noreply address. */
 export function botLoginFromEmail(
   value: string | undefined,
 ): string | undefined {
   return parseGitHubBotIdentity(value)?.login;
 }
 
-/** Whether a GitHub login is the bot that the configured bot email encodes. */
 export function isBotLogin(
   login: string | null | undefined,
   botEmail: string | undefined,
@@ -38,17 +35,14 @@ export function isBotLogin(
   return Boolean(botLogin && login?.trim().toLowerCase() === botLogin);
 }
 
-/** Derive the GitHub user id encoded in a standard GitHub noreply address. */
 export function botUserIdFromEmail(
   value: string | undefined,
 ): number | undefined {
   return parseGitHubBotIdentity(value)?.userId;
 }
 
-// An HTML quote tag. Its content is a quote, like a Markdown quote.
 const HTML_QUOTE_OPEN = /<\s*blockquote\b/i;
 
-// `Token` includes a generic token, so `type` alone does not narrow it.
 function isList(token: Token): token is Tokens.List {
   return token.type === "list";
 }
@@ -72,13 +66,6 @@ function hasHtmlQuote(token: Token): boolean {
   );
 }
 
-/**
- * Split a comment into the author's own text (`own`) and the rest (`other`),
- * such as quotes, so the rest shows once as not theirs. The one parser for a
- * GitHub author's text. Quotes and HTML go, also in lists and tables; an HTML
- * quote has no reliable end, so all text from it on goes. Rules only remove,
- * so a misparse drops the author's words, never adds others'. Code stays.
- */
 export function splitCommentText(
   text: string | null | undefined,
   options: { withoutCode?: boolean } = {},
@@ -122,7 +109,6 @@ export function splitCommentText(
       })
       .join(separator);
   const own = tokenText(lexer(text, { gfm: true }))
-    // Removed quotes leave blank lines.
     .replace(/\n{3,}/g, "\n\n")
     .trim();
   const rest = other
@@ -135,13 +121,6 @@ export function splitCommentText(
   };
 }
 
-/**
- * Check whether the author's own text mentions the bot encoded in the
- * configured bot email. GitHub sends mentions only as comment text, with no
- * structured field, so this reads the App slug: the bot login without `[bot]`.
- * This shows only that the comment addresses the bot. It does not grant
- * trust; core decides that from the Event author.
- */
 export function mentionsBotLogin(
   text: string,
   botEmail: string | undefined,

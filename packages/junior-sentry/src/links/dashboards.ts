@@ -1,16 +1,3 @@
-/**
- * Link cards for Sentry dashboards and their widgets.
- *
- * The viewer's own Sentry account reads the dashboard and runs each chart
- * query, so Sentry decides who may see them. A dashboard card lists the
- * saved filters and the first widgets, with small charts of the first
- * widgets that a card can draw. A widget link shows a chart card. Only
- * spans, logs, and trace metrics widgets drawn as a line, area, or bar
- * chart are drawn: other widgets read Discover or draw no time series.
- * Each read is cached per viewer and URL for a minute: `canView` reads,
- * and `resolve` draws the card from the same entry. Junior's org read
- * token only finds the org's region host.
- */
 import {
   OBJECT_FACTS_MAX_BYTES,
   objectFactsBytes,
@@ -44,19 +31,14 @@ import {
 } from "./explore-urls.js";
 import { sentryRegionOrigin } from "./region.js";
 
-// The same time as the card cache.
 const DASHBOARD_CACHE_TTL_MS = 60_000;
-// Sentry refuses a dashboard that the token may not read.
 const REFUSED = [400, 401, 403, 404];
 const MAX_WIDGETS = 8;
 const MAX_CHARTS = 3;
 const MAX_CHART_SERIES = 3;
 const MAX_CHART_POINTS = 60;
-// The most projects or environments that a card lists.
 const MAX_LISTED = 5;
 const TOP_N = 5;
-// The widget types whose queries are not Discover, by `events-timeseries`
-// dataset.
 const CHART_DATASETS: Record<string, SentryExploreLink["dataset"]> = {
   spans: "spans",
   logs: "logs",
@@ -109,7 +91,6 @@ type Dashboard = z.infer<typeof dashboardSchema>;
 
 const projectsSchema = z.array(z.object({ id: z.string(), slug: z.string() }));
 
-/** The page filters that a dashboard's widgets run with. */
 interface WidgetFilters {
   project: string[];
   environment: string[];
@@ -117,7 +98,6 @@ interface WidgetFilters {
   range: TimeRange;
 }
 
-/** What a dashboard card shows, read with the viewer's own token. */
 interface SentryDashboard {
   title: string;
   widgetCount: number;
@@ -132,7 +112,6 @@ function text(value: string, empty: string): string {
   return value.trim().slice(0, 160) || empty;
 }
 
-// Sentry names display types in snake case, such as `big_number`.
 function displayName(display: string | null | undefined): string {
   if (!display) return "Line chart";
   if (isChartDisplay(display)) {
@@ -142,7 +121,6 @@ function displayName(display: string | null | undefined): string {
   return `${words[0]!.toUpperCase()}${words.slice(1)}`;
 }
 
-// The URL's page filters replace the saved ones, as on the dashboard page.
 function widgetFilters(
   dashboard: Dashboard,
   link: SentryDashboardLink,
@@ -169,9 +147,6 @@ function widgetFilters(
   };
 }
 
-// The dashboard filters join a widget's own conditions, the way Sentry's
-// `applyDashboardFilters` joins them. A global filter applies only to
-// widgets of its dataset.
 function widgetQuery(
   conditions: string,
   widgetType: string,
@@ -192,11 +167,6 @@ function widgetQuery(
   return conditions ? `(${conditions}) ${extra}` : extra;
 }
 
-/**
- * Return the chart query of a widget, the way the dashboard runs it, or
- * nothing for a widget that a card does not draw. A widget with more than
- * one query draws its first shown query.
- */
 function widgetChart(
   org: string,
   widget: Widget,
@@ -240,7 +210,6 @@ async function readWidgetChart(
   return chart && { ...chart, title: text(title, "Untitled widget") };
 }
 
-/** Read the dashboard with the viewer's token. Nothing when Sentry refuses. */
 async function readDashboard(
   ctx: ObjectLinkContext,
   origin: string,
@@ -258,8 +227,6 @@ async function readDashboard(
   return parsed?.success ? parsed.data : null;
 }
 
-// Sentry reads `-1` as all projects, and no project as the viewer's own.
-// Other ids are named by the projects that Sentry lists for the viewer.
 async function projectNames(
   ctx: ObjectLinkContext,
   origin: string,
@@ -304,7 +271,6 @@ async function readDashboardCard(
       return query ? [{ widget, query }] : [];
     })
     .slice(0, MAX_CHARTS);
-  // Each chart is one query. A chart that Sentry refuses is left out.
   const [projects, charts] = await Promise.all([
     projectNames(ctx, origin, link.org, filters.project),
     Promise.all(
@@ -358,7 +324,6 @@ async function readWidgetCard(
   return query ? readWidgetChart(ctx, origin, query, widget.title) : null;
 }
 
-/** Read for this viewer, cached per viewer and URL. */
 async function viewerRead<T>(
   ctx: ObjectLinkContext,
   url: URL,
@@ -391,10 +356,6 @@ function viewerWidget(ctx: ObjectLinkContext, url: URL) {
   );
 }
 
-/**
- * Keep the facts within the limit: three significant digits, and fewer
- * chart points until they fit. Without room, the card has no charts.
- */
 function dashboardFacts(dashboard: SentryDashboard): DashboardFacts {
   const facts: DashboardFacts = {
     type: "dashboard",
@@ -452,7 +413,6 @@ async function resolveSentryWidgetLink(
   return chart ? chartCard(url, chart) : undefined;
 }
 
-/** Sentry dashboard links, on sentry.io and customer domains. */
 export const sentryDashboardLinks: PluginObjectLinkDefinition = {
   canView: async (ctx, url) => (await viewerDashboard(ctx, url)) !== null,
   filters: SENTRY_DASHBOARD_LINK_FILTERS,
@@ -460,7 +420,6 @@ export const sentryDashboardLinks: PluginObjectLinkDefinition = {
   resolve: resolveSentryDashboardLink,
 };
 
-/** Sentry dashboard widget links, shown as chart cards. */
 export const sentryDashboardWidgetLinks: PluginObjectLinkDefinition = {
   canView: async (ctx, url) => (await viewerWidget(ctx, url)) !== null,
   filters: SENTRY_DASHBOARD_WIDGET_LINK_FILTERS,

@@ -16,11 +16,9 @@ export interface HeartbeatHandlerOptions {
   events: AppEventPublisher;
   sendPluginTask: SendPluginTask;
   showInboxItem?: ShowInboxItem;
-  /** Sends the queue message again for Turns and replies that none reaches. */
   sweepTurns?: () => Promise<void>;
 }
 
-/** Handle the authenticated internal heartbeat. */
 export async function GET(
   request: Request,
   waitUntil: WaitUntilFn,

@@ -41,7 +41,6 @@ interface Result extends PluginToolOutput {
   url: string;
 }
 
-/** Post a comment on a GitHub issue as the App bot. */
 export const gitHubCommentOnIssueTool = definePluginTool({
   annotations: {
     destructiveHint: false,

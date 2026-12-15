@@ -21,17 +21,10 @@ import { gitHubSubmitPullRequestReviewTool } from "./tools/submit-pull-request-r
 import { withGitHubText } from "./tool-support/github-text.js";
 import type { GitHubInstallationEnv } from "./webhooks/installation-requests.js";
 
-/** Opt-ins for GitHub plugin behavior that is still being tested. */
 export interface GitHubPluginExperiments {
-  /**
-   * Check pull request descriptions with the decision model before a create
-   * or update, and reject ones with check results, a work log, chat talk, or
-   * no reason.
-   */
   pullRequestDescriptionChecks?: boolean;
 }
 
-/** The GitHub plugin's tools for one deployment configuration. */
 export function createGitHubTools(
   installationEnv: GitHubInstallationEnv,
   botEmail?: string,
@@ -61,8 +54,6 @@ export function createGitHubTools(
       updatePullRequestFeedback:
         createGitHubUpdatePullRequestFeedbackTool(botEmail),
     }),
-    // Rewrites Slack mentions and publishes sandbox images itself, so it can
-    // resolve the people it names from their Slack user IDs first.
     createPullRequest: createGitHubPullRequestTool(
       installationEnv,
       pullRequestSubscription,

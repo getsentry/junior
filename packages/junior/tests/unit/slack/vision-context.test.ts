@@ -18,7 +18,6 @@ function textFile(name: string, fetchData?: () => Promise<Buffer>): Attachment {
 }
 
 describe("resolveUserAttachments", () => {
-  // No file is an image, so the service has no work for the vision model.
   let resolveUserAttachments: JuniorRuntimeServices["visionContext"]["resolveUserAttachments"];
   beforeEach(() => {
     resolveUserAttachments =
@@ -39,7 +38,6 @@ describe("resolveUserAttachments", () => {
       {},
     );
 
-    // The image cap does not apply to other files, so none is dropped.
     expect(attachments.map((attachment) => attachment.filename)).toEqual([
       "unstored.txt",
       "unreadable.txt",
@@ -47,7 +45,6 @@ describe("resolveUserAttachments", () => {
       "fourth.txt",
     ]);
     expect(attachments.every((attachment) => !attachment.data)).toBe(true);
-    // Without storage, the agent has no attachment id to load.
     expect(attachments[0]?.promptText).toContain("could not be stored");
     expect(attachments[1]?.promptText).toContain(
       "could not download its content",

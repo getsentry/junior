@@ -3,7 +3,6 @@ const MAX_CHILDREN = 50;
 const MAX_DEPTH = 16;
 const MAX_NODES = 5_000;
 
-// Bound recursive work before attachment-level output truncation handles size.
 const CHILD_KEYS = [
   "blocks",
   "elements",
@@ -114,8 +113,6 @@ function parseElement(
   for (const key of CHILD_KEYS) {
     parts.push(...parseChildren(element[key], budget, depth + 1));
   }
-  // Checkbox and radio labels are always visible. Select and overflow options
-  // stay hidden until interaction, and their values may contain private data.
   if (type === "checkboxes" || type === "radio_buttons") {
     parts.push(...parseChildren(element["options"], budget, depth + 1));
   }
@@ -123,7 +120,6 @@ function parseElement(
   return parts;
 }
 
-/** Render visible block text without exposing hidden interaction data. */
 export function renderBlockText(value: unknown): string {
   if (!Array.isArray(value)) return "";
 

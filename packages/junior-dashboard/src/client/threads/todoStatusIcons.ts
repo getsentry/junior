@@ -4,7 +4,6 @@ import type { ComponentType, SVGProps } from "react";
 
 import { DoneCheck } from "./DoneCheck";
 
-/** The icon of each To-do status, wherever a To-do shows. */
 export const todoStatusIcons: Record<
   ThreadTodo["status"],
   ComponentType<SVGProps<SVGSVGElement>>

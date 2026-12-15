@@ -13,24 +13,17 @@ import type {
 } from "./schema/attachment-upload";
 import { requireWebMessageThread } from "./create";
 
-/** API path that takes upload bytes when storage cannot sign browser writes. */
 function apiUploadPath(uploadId: string): string {
   return `/api/attachment-uploads/${encodeURIComponent(uploadId)}`;
 }
 
-/**
- * Reserve one upload for a viewer's next web Message.
- *
- * The upload is bound to the viewer, the target Conversation, and the Message
- * idempotency key. The send checks all three.
- */
 export async function createAttachmentUploadForViewer(
   app: Pick<AppContext, "sql" | "stores">,
   viewer: User,
   body: CreateAttachmentUploadBody,
   storage: AttachmentStorage,
 ): Promise<AttachmentUpload> {
-  const conversationId = await requireWebMessageThread(
+  const threadId = await requireWebMessageThread(
     app,
     viewer,
     body.threadId,
@@ -44,7 +37,7 @@ export async function createAttachmentUploadForViewer(
       filename: body.filename,
     },
     scope: {
-      conversationId,
+      conversationId: threadId,
       idempotencyKey: body.idempotencyKey,
       userId: viewer.id,
     },
@@ -60,7 +53,6 @@ export async function createAttachmentUploadForViewer(
   };
 }
 
-/** Take upload bytes for storage that cannot sign browser writes. */
 export async function writeAttachmentUploadForViewer(
   app: Pick<AppContext, "sql">,
   args: {
@@ -71,8 +63,6 @@ export async function writeAttachmentUploadForViewer(
   },
 ): Promise<void> {
   if (args.storage.createUploadTarget) {
-    // The browser writes to storage directly. Refuse before the body is
-    // read, so this route never buffers bytes that it does not keep.
     throwApiError(404, "Upload not found.");
   }
   const body = Buffer.from(await args.readBody());

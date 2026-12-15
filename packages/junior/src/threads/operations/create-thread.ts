@@ -6,7 +6,6 @@ import {
 import { createThreadForViewer } from "../create";
 import { MESSAGE_BODY_LIMIT } from "./inputs";
 
-/** Start a Conversation with the viewer's first Message. */
 export const createThreadOperation = defineOperation({
   name: "createThread",
   description:

@@ -1,7 +1,3 @@
-// The tools of the mock MCP server at `/api/mcp`. Each tool reads or writes
-// the mock dashboard API in-process and maps its JSON to the result of the
-// real tool in `packages/junior/src/api/mcp/tools` or the operation in
-// `packages/junior/src/<feature>/operations`.
 import { randomUUID } from "node:crypto";
 import {
   createAttachmentUploadTool,
@@ -27,7 +23,6 @@ import {
   uploadIds,
 } from "./mock-mcp-inputs.mjs";
 
-/** Every MCP scope, in canonical order. */
 export const MCP_SCOPES = [
   "conversations:read",
   "conversations:manage",
@@ -42,9 +37,6 @@ const AFTER_MESSAGE_LIMIT = 20;
 const EVENT_SCAN_LIMIT = 200;
 const RECENT_RUN_LIMIT = 10;
 
-// The dashboard mock has no reply notice: the Inbox item that a reply in a
-// Conversation without a Location adds for its starter (`reply-notice.ts`).
-// Its body is the preview of the latest reply.
 const REPLY_NOTICE = {
   id: "qa-reply-dashboard-qa",
   kind: "notice",
@@ -59,18 +51,10 @@ const REPLY_NOTICE = {
   updatedAt: "2026-08-07T07:01:09.000Z",
 };
 
-/** A tool error that the client model can read, like `mcpToolError`. */
 class ToolError extends Error {}
 
-/**
- * Build the mock MCP tools over the mock dashboard `app`. Tool state that
- * the dashboard mock does not keep (stopped Conversations and dropped
- * pending messages) lives here.
- */
 export function createMockMcpTools({ app, origin }) {
-  // Conversations that `stopThread` stopped, until a person sends one.
   const stopped = new Set();
-  // Conversations whose fixture pending messages were dropped.
   const droppedPending = new Set();
 
   const link = (path, id) => `${origin}/${path}/${encodeURIComponent(id)}`;
@@ -92,7 +76,6 @@ export function createMockMcpTools({ app, origin }) {
     return { json, ok: response.ok, status: response.status };
   }
 
-  // Shared API functions turn a client error into a tool error.
   function apiFailure(result) {
     if (result.status < 500 && typeof result.json?.error === "string") {
       return new ToolError(result.json.error);
@@ -119,7 +102,6 @@ export function createMockMcpTools({ app, origin }) {
     return detail;
   }
 
-  // Every event of a Conversation, oldest first. Mock details can page.
   async function readTranscript(id) {
     const detail = await requireDetail(id, 1_000);
     let events = detail.events;
@@ -166,7 +148,6 @@ export function createMockMcpTools({ app, origin }) {
       summary: summary.summary,
       status: stopped.has(id) ? "done" : summary.status,
       turnActive: running,
-      // A mock row with no roll-up reads its own status.
       treeState: stopped.has(id)
         ? "done"
         : (summary.treeState ?? summary.status),
@@ -245,16 +226,12 @@ export function createMockMcpTools({ app, origin }) {
         ? []
         : item.assignees.map((person) => person.displayName ?? person.email),
       canAct: item.canAct,
-      // Like `mcpInboxItem`. Each mock item that is not for Everyone names
-      // the viewer, so each such open action needs them until they snooze it.
       needsViewer:
         item.status === "open" &&
         item.kind === "action" &&
         !item.assignedToEveryone &&
         !item.snoozedByViewer,
       threadIds: item.threadIds,
-      // Like `mcpInboxItem`: a subject shows only when it has a web link,
-      // and its title comes from the viewer's card of the link.
       subject: item.subject?.url
         ? {
             id: item.subject.id,
@@ -421,7 +398,6 @@ export function createMockMcpTools({ app, origin }) {
             "The cursor is not valid. Omit `before` to read the newest messages.",
           );
         }
-        // An expired transcript stands in for a purged one.
         if (detail.eventHistory.status === "expired") return { messages: [] };
         const older =
           beforeSeq === undefined
@@ -497,7 +473,6 @@ export function createMockMcpTools({ app, origin }) {
         const changed = [];
         for (const { threadId: id, lastSeenAt } of threads) {
           const detail = await requireDetail(id);
-          // Like the API, an archive needs the newest activity time.
           if (
             archived &&
             Date.parse(detail.lastSeenAt) !== Date.parse(lastSeenAt)
@@ -509,7 +484,6 @@ export function createMockMcpTools({ app, origin }) {
             archived,
             threads: [{ threadId: id, lastSeenAt }],
           });
-          // The API also reads an archived conversation to the end.
           if (archived) {
             await apiJson("PUT", `/threads/${enc(id)}/read-position`, {
               lastReadSeq: Number.MAX_SAFE_INTEGER,
@@ -654,7 +628,6 @@ export function createMockMcpTools({ app, origin }) {
       input: { threadId },
       async run({ threadId: id }) {
         const detail = await requireDetail(id);
-        // The mock has no turns to stop. `turnActive` stands for a running turn.
         const running = detail.turnActive && !stopped.has(id);
         const { pendingMessages } = await readPendingWork(id);
         stopped.add(id);
@@ -730,14 +703,12 @@ export function createMockMcpTools({ app, origin }) {
           visibility,
         });
         const id = accepted.threadId;
-        // The dashboard mock titles every new conversation from its message.
         if (title && accepted.status === "accepted") {
           await apiJson("PATCH", `/threads/${enc(id)}`, { title });
         }
         return {
           ...accepted,
           ...(await readPendingWork(id)),
-          // A new Conversation has no events yet.
           cursor: encodeCursor(id, -1),
           url: link("conversations", id),
         };
@@ -762,8 +733,6 @@ export function createMockMcpTools({ app, origin }) {
             "`defer` waits for the running turn to end. `interrupt` joins the running turn at its next safe step. Use it to correct or add to the work in progress.",
         },
       },
-      // Mock sends land in the transcript at once, so `delivery` changes
-      // nothing that a client can see.
       async run({ threadId: id, idempotencyKey: key, message, uploadIds }) {
         requireSendInput({ key, message, uploadIds });
         const before = await readTranscript(id);
@@ -774,7 +743,6 @@ export function createMockMcpTools({ app, origin }) {
           ...(uploadIds ? { uploadIds } : undefined),
         });
         if (accepted.status === "accepted") stopped.delete(id);
-        // A retry starts before the message, so the cursor keeps its reply.
         const messageSeq =
           accepted.status === "duplicate"
             ? (await readTranscript(id)).events.find(
@@ -841,7 +809,6 @@ export function createMockMcpTools({ app, origin }) {
                 `${item.title}\n${item.body}`.toLowerCase().includes(words)),
           )
           .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-        // The cursor is the offset of the next page.
         const offset = Math.max(Number(cursor ?? 0) || 0, 0);
         const end = offset + limit;
         const page = { items: items.slice(offset, end).map(mcpInboxItem) };

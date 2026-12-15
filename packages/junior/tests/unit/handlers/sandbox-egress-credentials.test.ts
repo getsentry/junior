@@ -44,8 +44,6 @@ function sentryManifest(oauth?: Partial<PluginOAuthConfig>) {
   };
 }
 
-// An app whose sentry plugin owns sentry.io, with this OAuth config. With
-// `issueCredential`, the plugin issues credentials instead of the broker.
 function sentryPlugin(
   oauth?: Partial<PluginOAuthConfig>,
   issueCredential?: (
@@ -69,7 +67,6 @@ function sentryPlugin(
   };
 }
 
-/** The app with a state whose user token reads fail with `error`. */
 function withFailingTokenReads(app: AppContext, error: Error): AppContext {
   const state = new Proxy(app.state, {
     get(target, prop) {
@@ -148,7 +145,7 @@ describe("sandboxEgressCredentialLease — credential error normalization", () =
         e instanceof SandboxEgressCredentialError &&
         e.kind === "auth_required" &&
         e.provider === PROVIDER &&
-        e.authorization === undefined, // no OAuth → no authorization on the error
+        e.authorization === undefined,
     );
   });
 

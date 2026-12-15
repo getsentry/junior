@@ -24,7 +24,6 @@ describe("Conversation Routing", () => {
 
     expect(conversation.replies).toHaveLength(1);
     expect(conversation.replies[0]!.text.length).toBeLessThanOrEqual(800);
-    // The processing reaction marks the mention, then the completed reaction.
     expect(conversation.reactions).toEqual(["eyes", "white_check_mark"]);
   });
 
@@ -52,7 +51,6 @@ describe("Conversation Routing", () => {
     run,
   }) => {
     const first = await run(slackMention("Reply with only the word ready."));
-    // The untagged message is not agent history. Only thread context shows it.
     const second = await first.continue([
       slackThreadMessage(
         "The rollback owner for the checkout outage is Priya.",

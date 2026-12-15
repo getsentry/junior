@@ -8,7 +8,6 @@ import {
   vercelRequest,
 } from "../tool-support/vercel-api.js";
 
-/** Inspect a Vercel deployment. */
 export const vercelDeploymentInspectTool = definePluginTool({
   annotations: {
     destructiveHint: false,

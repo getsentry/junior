@@ -39,7 +39,6 @@ export interface OAuthProviderErrorDetails {
   status?: number;
 }
 
-/** Safe failure at a generic OAuth provider boundary. */
 export class OAuthProviderError extends Error {
   readonly phase: OAuthProviderErrorPhase;
   readonly provider: string;
@@ -56,7 +55,6 @@ export class OAuthProviderError extends Error {
   }
 }
 
-/** Return safe generic OAuth provider fields for logs and spans. */
 export function getOAuthProviderErrorAttributes(
   error: unknown,
 ): Record<string, string | number> {
@@ -73,7 +71,6 @@ export function getOAuthProviderErrorAttributes(
   };
 }
 
-/** Read only the bounded prefix needed to classify an OAuth error response. */
 export async function readBoundedOAuthErrorBody(
   response: Response,
 ): Promise<string> {
@@ -118,7 +115,6 @@ export async function readBoundedOAuthErrorBody(
   }
 }
 
-/** Preserve small OAuth error responses while bounding bodies before SDK parsing. */
 export function fetchWithBoundedOAuthErrorBodies(
   fetchFn: typeof fetch = globalThis.fetch,
   onErrorResponseStatus?: (status: number) => void,
@@ -138,7 +134,6 @@ export function fetchWithBoundedOAuthErrorBodies(
     try {
       body = await readBoundedOAuthErrorBody(response);
     } catch {
-      // Preserve status handling without exposing an unreadable provider body.
       await response.body.cancel().catch(() => undefined);
     }
     return new Response(body, {

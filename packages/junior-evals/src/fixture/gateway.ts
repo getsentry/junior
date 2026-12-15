@@ -1,18 +1,3 @@
-/**
- * AI Gateway observer for the agent test fixture.
- *
- * Every model request goes to the real AI Gateway. This observer only watches
- * agent requests (the ones that offer tools) and holds them while a test
- * reacts. It never changes a model request or its response, and it writes
- * a model answer only for a forced Guardian decision or a Guardian fault
- * (`guardian.ts`). A test
- * can make the provider reject one agent request with
- * `rejectNextModelRequest()` or `rejectNextModelRequestAsTooLong()`. Two
- * requests are not model requests. Image generation is a third-party image
- * API, so the observer answers it with a 1x1 PNG, or with the image of
- * `mockGeneratedImage()`. `webSearch` is a third-party search provider, so
- * `web.ts` answers it with the results of the test.
- */
 import { bypass, http, HttpResponse, passthrough } from "msw";
 import { onTestFinished } from "vitest";
 import { CODEMODE_TOOL_NAME } from "@/chat/codemode/result";
@@ -21,20 +6,13 @@ import { answerGuardianReview, resetGuardianReviews } from "./guardian";
 import { answerWebSearch } from "./web";
 
 const GATEWAY_MESSAGES_URL = "https://ai-gateway.vercel.sh/v1/messages";
-// The AI SDK `generateImage()` call of the gateway provider.
 const GATEWAY_IMAGE_MODEL_URL =
   "https://ai-gateway.vercel.sh/v4/ai/image-model";
-// A valid 1x1 PNG. The agent can view it, so the model must decode it.
 const STUB_PNG_BASE64 =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=";
 
 let generatedImageBase64 = STUB_PNG_BASE64;
 
-/**
- * Set the PNG that image generation returns in this test. Use it when the
- * agent can check the image, for example after an edit. A 1x1 PNG does not
- * look like the result, so the agent may try again.
- */
 export function mockGeneratedImage(png: Buffer): void {
   generatedImageBase64 = png.toString("base64");
   onTestFinished(() => {
@@ -42,7 +20,6 @@ export function mockGeneratedImage(png: Buffer): void {
   });
 }
 
-/** Error messages of the provider for the next agent requests, in order. */
 let modelRejections: string[] = [];
 
 function rejectNextAgentRequest(message: string): void {
@@ -52,22 +29,12 @@ function rejectNextAgentRequest(message: string): void {
   });
 }
 
-/**
- * Make the model provider reject the next model request of the agent in this
- * test, as it does when it blocks a request under its usage policy. Junior
- * does not retry such a request, so the turn fails.
- */
 export function rejectNextModelRequest(): void {
   rejectNextAgentRequest(
     "Invalid prompt: your prompt was flagged as potentially violating our usage policy.",
   );
 }
 
-/**
- * Make the model provider reject the next model request of the agent in this
- * test, as it does when the request is larger than the context window of the
- * model. Junior does not retry such a request, so the turn fails.
- */
 export function rejectNextModelRequestAsTooLong(): void {
   rejectNextAgentRequest("prompt is too long: 213462 tokens > 200000 maximum");
 }
@@ -76,11 +43,6 @@ export type GatewayProgress =
   | { type: "model_request" }
   | { type: "tool_request"; name: string; args: unknown };
 
-/**
- * Whether a tool request calls the tool `name`, directly or in a `codemode`
- * script. The script has not run yet, so its source is the only record of
- * the calls it will make.
- */
 export function requestsTool(
   request: Extract<GatewayProgress, { type: "tool_request" }>,
   name: string,
@@ -95,9 +57,7 @@ export function requestsTool(
 }
 
 export interface GatewayObserver {
-  /** AI Gateway requests seen since the observer started, by endpoint. */
   requestCounts(): Record<string, number>;
-  /** Called for agent model requests and their tool requests. */
   setProgressHook(
     hook: ((progress: GatewayProgress) => Promise<void>) | undefined,
   ): void;
@@ -108,7 +68,6 @@ interface ToolUseBlock {
   name: string;
 }
 
-/** Read tool requests from an Anthropic Messages server-sent event stream. */
 function toolRequests(body: string): Array<{ name: string; args: unknown }> {
   const blocks = new Map<number, ToolUseBlock>();
   const requests: Array<{ name: string; args: unknown }> = [];
@@ -155,7 +114,6 @@ function toolRequests(body: string): Array<{ name: string; args: unknown }> {
   return requests;
 }
 
-/** Install the AI Gateway observer for the current test. */
 export function installGatewayObserver(): GatewayObserver {
   const counts: Record<string, number> = {};
   let progressHook: ((progress: GatewayProgress) => Promise<void>) | undefined;
@@ -181,7 +139,6 @@ export function installGatewayObserver(): GatewayObserver {
       }
       const payload = (await request.clone().json()) as { tools?: unknown[] };
       if (!payload.tools?.length) {
-        // Titles and other side calls do not offer tools.
         return passthrough();
       }
       const rejection = modelRejections.shift();
@@ -200,7 +157,6 @@ export function installGatewayObserver(): GatewayObserver {
       try {
         response = await fetch(bypass(request));
       } catch (error) {
-        // The agent aborted the request, for example after a stop.
         if (request.signal.aborted) return Response.error();
         throw error;
       }
@@ -211,7 +167,6 @@ export function installGatewayObserver(): GatewayObserver {
           await hook({ type: "tool_request", ...toolRequest });
         }
       }
-      // fetch() already decoded the body, so drop the encoding headers.
       const headers = new Headers(response.headers);
       headers.delete("content-encoding");
       headers.delete("content-length");

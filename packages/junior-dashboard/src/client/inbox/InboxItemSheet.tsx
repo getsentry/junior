@@ -9,18 +9,12 @@ import { InboxItemObjects } from "./InboxItemObjects";
 import { InboxItemTitle } from "./InboxItemPeople";
 import { itemThreadId, inboxItemTitleText } from "./inboxItemFormat";
 
-/**
- * Report whether an Inbox item still stands as it did when it opened. Any
- * change, as an answer, a dismiss, or a snooze, closes its sheet or dialog,
- * so the reader is back where they were.
- */
 function useStandsAsOpened(item: InboxItemPayload): boolean {
   const standing = `${item.status}:${Boolean(item.snoozedByViewer)}`;
   const [openedStanding] = useState(standing);
   return standing === openedStanding;
 }
 
-/** What one Inbox item says, then the viewer's actions or how it closed. */
 function InboxItemBody(props: {
   context?: ReactNode;
   item: InboxItemPayload;
@@ -43,17 +37,10 @@ function InboxItemBody(props: {
   );
 }
 
-/**
- * One Inbox item in a phone sheet. On a phone, a transcript record and
- * Conversation details open an item here instead of showing its form in
- * place.
- */
 export function InboxItemSheet(props: {
-  /** What Junior said around the question, after the question. */
   context?: ReactNode;
   item: InboxItemPayload;
   onClose(): void;
-  /** False leaves out Snooze, as `InboxItemActions` does. */
   snooze?: false;
 }) {
   const { item } = props;
@@ -75,7 +62,6 @@ export function InboxItemSheet(props: {
   );
 }
 
-/** One Inbox item in a centered dialog, the desktop form of its sheet. */
 export function InboxItemDialog(props: {
   item: InboxItemPayload;
   onClose(): void;

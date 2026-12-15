@@ -13,11 +13,9 @@ import {
 } from "./TranscriptHeadingRow";
 import { useTranscriptSearch } from "./transcriptSearch";
 
-/** Render the shared expandable/non-expandable frame for transcript tools. */
 export function ToolFrame(props: {
   children?: ReactNode;
   expandable?: boolean;
-  /** Icon in the activity icon column. Rail events pass their own icon. */
   icon?: LucideIcon;
   iconClassName?: string;
   meta: string[];
@@ -28,7 +26,6 @@ export function ToolFrame(props: {
   const [open, setOpen] = useState(false);
   const metaText = props.meta.join(" · ");
   const expandable = props.expandable ?? Boolean(props.children);
-  // Force-expand tool details during search so highlighted matches are visible.
   const expanded = expandable && (searchActive || open);
   const Icon = props.icon;
   const row = (
@@ -87,7 +84,6 @@ export function ToolFrame(props: {
   return (
     <TraceCollapsible
       className="max-w-full"
-      // Search holds rows open, so the row button is off until search ends.
       disabled={searchActive}
       open={expanded}
       onOpenChange={setOpen}
@@ -95,7 +91,6 @@ export function ToolFrame(props: {
       <TraceCollapsibleTrigger className="-mx-2 w-auto font-mono text-xs leading-tight">
         {header}
       </TraceCollapsibleTrigger>
-      {/* The closed panel unmounts, so closed rows do not run Shiki. */}
       <TraceCollapsibleContent>
         {metaText ? (
           <div className="hidden min-w-0 break-words border-b border-dashboard-border-subtle px-2.5 py-1.5 font-sans text-xs tabular-nums leading-snug text-dashboard-text-muted max-md:block">

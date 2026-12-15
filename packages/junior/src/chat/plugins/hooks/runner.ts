@@ -1,4 +1,3 @@
-/** Plugin hooks around tool calls and Sandbox setup. */
 import type { AppContext } from "@/app/context-types";
 import type { PluginModelIds } from "@/chat/plugins/model";
 import type {
@@ -41,13 +40,10 @@ export interface ToolHookInput {
 }
 
 export interface ToolHookResult {
-  /** Hook-injected environment values applied only during execution. */
   env: Record<string, string>;
-  /** Hook-adjusted semantic tool input, including any schema-defined `env`. */
   input: Record<string, unknown>;
 }
 
-/** The input that a tool runs with: the hooks' input, with their env merged. */
 export function toolExecutionInput({
   env,
   input,
@@ -84,13 +80,11 @@ export interface BeforeMcpToolHookInput {
 
 export interface PluginHookRunner {
   afterMcpTool(input: AfterMcpToolHookInput): Promise<OwnedObjectAnnotation[]>;
-  /** Return the arguments that one hosted MCP call runs with. */
   beforeMcpTool(
     input: BeforeMcpToolHookInput,
   ): Promise<Record<string, unknown>>;
   afterToolExecute(input: AfterToolHookInput): Promise<ToolResultNudge[]>;
   beforeToolExecute(input: ToolHookInput): Promise<ToolHookResult>;
-  /** The env that plugins set for a command run for the Actor. */
   commandEnv(): Promise<Record<string, string>>;
   prepareSandbox(workspace: SandboxWorkspace): Promise<void>;
   prepareWorkspace(
@@ -116,7 +110,6 @@ function normalizeEnv(value: unknown): Record<string, string> {
   return env;
 }
 
-/** Create one runner over runtime hook plugins registered by the app. */
 export function createPluginHookRunner(
   app: Pick<
     AppContext,
@@ -131,9 +124,7 @@ export function createPluginHookRunner(
   >,
   input: {
     actor?: Actor | undefined;
-    /** Live getter for the run's committed instruction actors; see `multi-actor-runs.md`. */
     actors?: (() => Actor[]) | undefined;
-    /** The Run's Turn and sandbox. Without it, `afterToolExecute` hooks do not run. */
     toolRun?: ToolHookTurn & {
       models: PluginModelIds;
       sandbox: () => ToolHookSandbox;
@@ -155,13 +146,12 @@ export function createPluginHookRunner(
       });
     },
     async beforeMcpTool(tool) {
-      // Plugin names are unique, so at most one plugin owns the provider.
       const plugin = loaded.find(
         (candidate) => candidate.manifest.name === tool.provider,
       );
       const hook = plugin?.hooks?.beforeMcpTool;
       if (!plugin || !hook) return tool.arguments;
-      const conversationUrl = getDashboardThreadLink(app, tool.conversationId);
+      const threadUrl = getDashboardThreadLink(app, tool.conversationId);
       const replaced = await withPluginHookSpan(
         plugin.manifest.name,
         "beforeMcpTool",
@@ -169,9 +159,7 @@ export function createPluginHookRunner(
           await hook({
             ...basePluginContext(app, plugin),
             agentName: app.config.bot.name,
-            ...(conversationUrl
-              ? { threadLink: { url: conversationUrl } }
-              : undefined),
+            ...(threadUrl ? { threadLink: { url: threadUrl } } : undefined),
             resolveWorkOwner: async () =>
               await resolveWorkOwner(app, {
                 actor: input.actor,
@@ -197,7 +185,6 @@ export function createPluginHookRunner(
           continue;
         }
 
-        // A read changes no object, so its hook gets no annotation store.
         const annotations =
           tool.conversationId && !tool.readOnly
             ? createPluginAnnotations({
@@ -364,8 +351,6 @@ export function createPluginHookRunner(
     async beforeToolExecute(tool) {
       const env: Record<string, string> = {};
       let nextInput = { ...tool.input };
-      // Materialize once per tool call so every plugin sees the same
-      // committed-so-far set, even though it can still grow before the next call.
       const actors = input.actors?.() ?? (input.actor ? [input.actor] : []);
 
       for (const plugin of loaded) {

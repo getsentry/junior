@@ -4,12 +4,10 @@ import { useRender } from "@base-ui/react/use-render";
 import { ChevronRight } from "lucide-react";
 import { cn } from "@dashboard/lib/utils";
 
-/** Name the trail of pages above the current page. */
 function Breadcrumb({ ...props }: ComponentProps<"nav">) {
   return <nav aria-label="Breadcrumb" data-slot="breadcrumb" {...props} />;
 }
 
-/** List the trail on one line. Long labels truncate instead of wrapping. */
 function BreadcrumbList({ className, ...props }: ComponentProps<"ol">) {
   return (
     <ol
@@ -23,7 +21,6 @@ function BreadcrumbList({ className, ...props }: ComponentProps<"ol">) {
   );
 }
 
-/** Hold one page of the trail. */
 function BreadcrumbItem({ className, ...props }: ComponentProps<"li">) {
   return (
     <li
@@ -34,7 +31,6 @@ function BreadcrumbItem({ className, ...props }: ComponentProps<"li">) {
   );
 }
 
-/** Link to a page above the current page. */
 function BreadcrumbLink({
   className,
   render,
@@ -58,7 +54,6 @@ function BreadcrumbLink({
   });
 }
 
-/** Divide two pages of the trail. */
 function BreadcrumbSeparator({ className, ...props }: ComponentProps<"li">) {
   return (
     <li

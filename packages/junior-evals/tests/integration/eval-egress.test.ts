@@ -50,7 +50,6 @@ describe("eval egress", () => {
     process.env["JUNIOR_EVAL_EGRESS_URL"] =
       "https://junior-eval-slot-1.example.com";
     process.env["JUNIOR_EVAL_EGRESS_PORT"] = "18787";
-    // The CI step owns the connector, so cloudflared must not run here.
     process.env["PATH"] = "";
     process.env["DATABASE_URL"] =
       "postgres://junior:junior@127.0.0.1:54322/junior";
@@ -161,7 +160,6 @@ setInterval(() => undefined, 1000);
           headers: { authorization: `Bearer ${egress.controlToken}` },
         }).then((response) => response.json()),
       ).resolves.toEqual({ resetCount: 2, resetTimes: [1_000, 2_000] });
-      // A disconnected tunnel can leave a partial HTTP request on the proxy.
       const socket = createConnection({
         host: "127.0.0.1",
         port: Number(new URL(egress.controlUrl).port),

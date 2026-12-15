@@ -66,7 +66,6 @@ vi.hoisted(() => {
 });
 
 const TEST_TEAM_ID = `TSCHEDULE${Date.now()}`;
-// These tests create only scheduled automations.
 const NO_EVENTS: EventCatalog = {};
 let currentFixture: LocalJuniorSqlFixture | undefined;
 let toolCallSequence = 0;
@@ -74,13 +73,13 @@ let toolCallSequence = 0;
 async function useSchedulerSqlPlugin(app: AppContext) {
   const fixture = await createJuniorSqlFixture();
   vi.spyOn(app.sql, "db").mockReturnValue(fixture.sql.db());
-  for (const conversationId of [
+  for (const threadId of [
     "test:schedule-cards",
     "slack:DDM:1700000000.100000",
   ]) {
     await app.stores.conversations.recordActivity({
-      conversationId,
-      destination: { platform: "local", conversationId },
+      conversationId: threadId,
+      destination: { platform: "local", conversationId: threadId },
       source: "local",
       nowMs: Date.now(),
     });
@@ -88,7 +87,6 @@ async function useSchedulerSqlPlugin(app: AppContext) {
   return fixture;
 }
 
-/** Store the Slack identity that Slack turns store before tools run. */
 async function storeSlackIdentity(
   app: AppContext,
   teamId: string,
@@ -109,10 +107,6 @@ async function storeSlackIdentity(
   return identity;
 }
 
-/**
- * Build the tool context that runtime wiring builds for one Slack message
- * Turn. `source` replaces the Slack message Source.
- */
 function createContext(
   appContext: AppContext,
   overrides: Partial<Omit<AutomationToolContext, "actor">> & {
@@ -336,7 +330,6 @@ describe("Scheduled automation tools", () => {
     expect(updateTool.approvalMode).toBe("review");
     expect(deleteTool.approvalMode).toBe("review");
     expect(runNowTool.approvalMode).toBe("review");
-    // Read-only listing stays outside Guardian; mutating schedule tools do not.
     expect(listTool.approvalMode).toBeUndefined();
     expect(schema.required).toContain("trigger");
     expect(schema.properties).not.toHaveProperty("nextRunAt");
@@ -465,7 +458,6 @@ describe("Scheduled automation tools", () => {
         },
       ],
     });
-    // The saved card names the Automation as its subject.
     expect(
       await listThreadAnnotations(testApp().sql.db(), "test:schedule-cards"),
     ).toEqual([
@@ -555,7 +547,6 @@ describe("Scheduled automation tools", () => {
       creatorIdentityId: `identity:${TEST_TEAM_ID}:U123`,
     });
 
-    // The Slack creator stays the creator when the identity lookup is empty.
     const noIdentity = createContext(testApp(), {
       channelId: "C999",
       users: { resolveActor: async () => undefined },
@@ -717,7 +708,7 @@ describe("Scheduled automation tools", () => {
 
     await expect(rejected).rejects.toThrow(ToolInputError);
     await expect(rejected).rejects.toThrow(
-      "This Conversation has no channel or DM that an Automation can deliver to.",
+      "This Thread has no channel or DM that an Automation can deliver to.",
     );
     await expect(
       listScheduledAutomationsForTeam(TEST_TEAM_ID),
@@ -934,7 +925,6 @@ describe("Scheduled automation tools", () => {
       removedCards: [{ plugin: "junior", key: taskId }],
     });
     expect(deleted).not.toHaveProperty("objectCards");
-    // A delete keeps the Automation's Annotation.
     await expect(
       listThreadAnnotations(testApp().sql.db(), context.conversationId!),
     ).resolves.toMatchObject([{ key: taskId, objectType: "automation" }]);
@@ -1075,7 +1065,6 @@ describe("Scheduled automation tools", () => {
       automation: { id: string };
     };
     const automationId = created.automation.id;
-    // The dashboard reads Destination visibility from the directory.
     await testApp().stores.conversations.recordActivity({
       conversationId: "slack:C123:schedule-public",
       destination: {
@@ -1129,7 +1118,6 @@ describe("Scheduled automation tools", () => {
       runNowAtMs: expect.any(Number),
     });
 
-    // Anyone in the workspace can find and manage a public-channel task.
     await expect(
       executeTool(
         createAgentOperationTool(
@@ -1143,7 +1131,6 @@ describe("Scheduled automation tools", () => {
     ).resolves.toMatchObject({
       automations: [{ id: automationId, is_creator: false }],
     });
-    // Only the creator can start work with the creator's credentials.
     await expect(
       executeTool(
         createAgentOperationTool(
@@ -1155,8 +1142,6 @@ describe("Scheduled automation tools", () => {
         },
       ),
     ).rejects.toThrow("Only the creator can resume it or run it now.");
-    // A reader can move it to a public channel that they name and that
-    // Junior is in. The move drops the creator's credentials.
     queueSlackApiResponse("conversations.info", {
       body: threadsInfoOk({ channelId: "CPRIVATE", isPrivate: true }),
     });
@@ -1256,26 +1241,16 @@ describe("Scheduled automation tools", () => {
   });
 
   it("binds tasks to the raw conversation channel, not the assistant context channel", async () => {
-    // The scheduler receives an active Source built from the raw conversation
-    // channel by runtime wiring. Management works from any context with the
-    // same source conversation.
-    //
-    // In practice: a DM opened via Slack’s “Ask Junior” panel from #js-alerts
-    // has getPluginTools build source.channelId = DDM rather than using
-    // the outbound assistant-context channel. Both creation and management
-    // from that DM use DDM, so the stored task destination never drifts.
     const dmCtx = createContext(testApp(), { channelId: "DDM" });
     const created = (await createTask(testApp(), dmCtx)) as {
       automation: { id: string };
     };
     const taskId = created.automation.id;
 
-    // Task is bound to the DM channel, not any assistant source channel.
     await expect(readScheduledAutomation(taskId)).resolves.toMatchObject({
       destination: { channelId: "DDM" },
     });
 
-    // Any context that resolves to the same DM channel can list and manage.
     const listed = await executeTool(
       createAgentOperationTool(
         searchAutomationsOperation,
@@ -1301,7 +1276,6 @@ describe("Scheduled automation tools", () => {
   });
 
   it("keeps private tasks to their channel and their creator", async () => {
-    // A task created in Alice’s DM cannot be managed by Bob from Bob’s DM.
     const created = (await createTask(
       testApp(),
       createContext(testApp(), { channelId: "DALICE" }),
@@ -1352,7 +1326,6 @@ describe("Scheduled automation tools", () => {
       },
     });
 
-    // This channel is not public, so only the creator can move the task.
     await expect(
       executeTool(
         createUpdateAutomationTool(testApp(), otherActor, NO_EVENTS),
@@ -1364,8 +1337,6 @@ describe("Scheduled automation tools", () => {
     ).rejects.toThrow(
       "Only the creator can move an automation out of a private channel or DM.",
     );
-    // Another actor can change where results go. The change drops the
-    // creator's credentials.
     await expect(
       executeTool(
         createUpdateAutomationTool(testApp(), otherActor, NO_EVENTS),
@@ -1511,7 +1482,6 @@ describe("Scheduled automation tools", () => {
       "This scheduled automation uses its creator's credentials. Only the creator can resume it or run it now.",
     );
 
-    // A new Schedule changes when the creator's accounts run.
     await executeTool(
       createUpdateAutomationTool(testApp(), otherActor, NO_EVENTS),
       {
@@ -2002,7 +1972,6 @@ describe("Scheduled automation tools", () => {
     });
     expect(second).toBeUndefined();
 
-    // A finished run whose advance was not saved must not stop the task.
     await markScheduledRunFailed(testApp(), schedulerDb(), {
       completedAtMs: 2000,
       errorMessage: "Dispatch failed.",
@@ -2040,7 +2009,6 @@ describe("Scheduled automation tools", () => {
 
     const ids = (result: { automations: Array<{ id: string }> }) =>
       result.automations.map((task) => task.id).sort();
-    // By default, search finds the requester's tasks and every task here.
     const all = await executeTool(
       createAgentOperationTool(searchAutomationsOperation, creator.runtime),
       {},
@@ -2085,7 +2053,6 @@ describe("Scheduled automation tools", () => {
       truncated: false,
     });
 
-    // An ID or dashboard URL finds the requester's task from any conversation.
     for (const query of [
       mine.automation.id,
       `https://junior.example/automations/${mine.automation.id}`,
@@ -2222,7 +2189,6 @@ describe("Scheduled automation tools", () => {
         next_run_at: created.automation.next_run_at,
       },
     });
-    // The private target's context carries no thread; the move clears it.
     await expect(
       readScheduledAutomation(created.automation.id),
     ).resolves.toMatchObject({
@@ -2236,7 +2202,6 @@ describe("Scheduled automation tools", () => {
       readScheduledAutomation(created.automation.id),
     ).resolves.not.toHaveProperty("outcomes.0.destination.threadTs");
 
-    // Replaying a destination update that already landed is a no-op success.
     await expect(
       executeTool(
         createUpdateAutomationTool(testApp(), privateTarget, NO_EVENTS),
@@ -2269,7 +2234,6 @@ describe("Scheduled automation tools", () => {
       },
     });
 
-    // The source channel is not public, so others cannot find the task.
     for (const context of [
       otherActor,
       createContext(testApp(), { channelId: "CTARGET", teamId: "TOTHER" }),
@@ -2296,9 +2260,6 @@ describe("Scheduled automation tools", () => {
       status: "pending",
     });
 
-    // A run that started keeps the Destination it was dispatched with. The
-
-    // move sets where later runs post.
     await executeTool(
       createUpdateAutomationTool(
         testApp(),
@@ -2321,8 +2282,6 @@ describe("Scheduled automation tools", () => {
 
 describe("Scheduled automation tool wiring via createTools", () => {
   it("scheduler tools bind to the runtime-owned source", async () => {
-    // Verifies that real getPluginTools wiring passes Source through to
-    // the scheduler, which stores it as the task destination.
     const configured = createTestAppContext();
     const fixture = await useSchedulerSqlPlugin(configured);
     try {
@@ -2381,7 +2340,6 @@ describe("Scheduled automation tool wiring via createTools", () => {
       expect(tools).toHaveProperty("createAutomation");
       expect(resolveActorIdentity).not.toHaveBeenCalled();
 
-      // Create a task through the real wired tool.
       const result = await executeRegisteredTool<{
         automation: { id: string };
       }>(tools["createAutomation"]!, {
@@ -2402,7 +2360,6 @@ describe("Scheduled automation tool wiring via createTools", () => {
       expect(resolveActorIdentity).toHaveBeenCalledOnce();
       const taskId = result.automation.id;
 
-      // Task destination must be the raw DM channel, NOT the assistant context.
       const stored = await readStoredTask(fixture.sql.db(), taskId);
       expect(stored).toMatchObject({
         destination: { channelId: "DDM", teamId: TEAM_ID },
@@ -2437,11 +2394,11 @@ describe("Scheduled automation tool wiring via createTools", () => {
         ],
       };
       const webTurn = (
-        conversationId: string,
+        threadId: string,
         visibility: "public" | "private" = "public",
       ) => ({
-        conversationId,
-        source: createWebSource(conversationId, visibility),
+        conversationId: threadId,
+        source: createWebSource(threadId, visibility),
         actor: {
           platform: "web" as const,
           userId: "alice@example.com",
@@ -2459,8 +2416,6 @@ describe("Scheduled automation tool wiring via createTools", () => {
         }),
         workspace: {} as Parameters<typeof getPluginTools>[0]["workspace"],
       });
-      // A dashboard Turn in a Conversation with a Slack Location delivers to
-      // that channel. The creator is the person's linked Slack account there.
       const located = createTools(
         [],
         {},
@@ -2508,16 +2463,15 @@ describe("Scheduled automation tool wiring via createTools", () => {
         destination: { teamId: TEAM_ID, channelId: "C123" },
       });
 
-      // A dashboard Conversation with no Location can find and manage it.
-      const conversationId = "test:schedule-cards";
+      const threadId = "test:schedule-cards";
       const unlocated = createTools(
         [],
         {},
         {
           app: testApp(),
           turnTools: rootTurnTools,
-          ...webTurn(conversationId, "private"),
-          destination: { platform: "local", conversationId },
+          ...webTurn(threadId, "private"),
+          destination: { platform: "local", conversationId: threadId },
         },
         { toolState: createToolState() },
       );
@@ -2543,8 +2497,6 @@ describe("Scheduled automation tool wiring via createTools", () => {
         }),
       ).rejects.toThrow("Move an automation from a Slack channel or DM");
 
-      // A new one never delivers to the web Conversation. It needs a public
-      // Slack channel in the person's workspace, not a DM or private channel.
       const createFromWeb = (destination?: string) =>
         executeRegisteredTool<{
           automation: { id: string; is_creator: boolean };
@@ -2563,10 +2515,8 @@ describe("Scheduled automation tool wiring via createTools", () => {
           ...(destination ? { destination } : undefined),
         });
       await expect(createFromWeb()).rejects.toThrow(
-        "This Conversation has no channel or DM that an Automation can deliver to.",
+        "This Thread has no channel or DM that an Automation can deliver to.",
       );
-      // Web Turns bind no workspace token, so the channel must be in the
-      // workspace of Junior's bot token.
       queueSlackApiResponse("auth.test", {
         body: authTestOk({ teamId: TEAM_ID }),
       });
@@ -2605,9 +2555,6 @@ describe("Scheduled automation tool wiring via createTools", () => {
   });
 
   it("rejects automation writes from a Turn that no person started", async () => {
-    // A child agent result has the person's Slack Actor but an Agent
-    // invocation Source. Call the tools directly to check that they refuse it
-    // even without the adapter's disabled check.
     const fixture = await useSchedulerSqlPlugin(testApp());
     try {
       const TEAM_ID = `TORIGIN${Date.now()}`;

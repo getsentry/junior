@@ -64,7 +64,6 @@ function quotedNames(workspaces: string[]): string {
   return workspaces.map((name) => `"${name}"`).join(", ");
 }
 
-/** Agent-facing input rejection when a matching Workspace should be used instead. */
 function workspaceRequiredError(
   repoId: string,
   workspaces: string[],
@@ -82,7 +81,6 @@ function workspaceRequiredError(
   );
 }
 
-/** Agent-facing note for an ad-hoc clone kept inside another Workspace. */
 function workspaceAvailableNote(
   repoId: string,
   active: { name?: string },
@@ -99,8 +97,6 @@ function workspaceAvailableNote(
 }
 
 function defaultDirectory(repoName: string): string {
-  // Keep ad-hoc clones under repos/ so they match Workspace layout and stay
-  // clear of reserved sandbox roots (skills, data, .junior).
   return `repos/${repoName}`;
 }
 
@@ -140,12 +136,8 @@ async function removePartialClone(
   }
 }
 
-/** Clone one GitHub repository into the sandbox as an ad-hoc checkout. */
 export const gitHubCloneRepositoryTool = definePluginTool({
   annotations: {
-    // Remote GitHub effect is contents-read only. Sandbox checkout creation is
-    // the same class of ephemeral local materialization as webFetch artifacts,
-    // so this stays a read-only inspection tool rather than a mutating write.
     destructiveHint: false,
     idempotentHint: false,
     openWorldHint: true,
@@ -154,7 +146,6 @@ export const gitHubCloneRepositoryTool = definePluginTool({
   description:
     "Clone a GitHub repository into the sandbox as an ad-hoc checkout. The destination must not already exist. In the default Sandbox, a matching Workspace is a tool input error: call switchWorkspace instead, or opt in to an intentional ad-hoc checkout. Inside a Workspace, the clone proceeds and the result notes matching Workspaces.",
   exposure: "direct",
-  // The clone stays in the Sandbox.
   describeProposal(input) {
     const directory =
       typeof input.directory === "string" && input.directory.length > 0
@@ -179,8 +170,6 @@ export const gitHubCloneRepositoryTool = definePluginTool({
   ): Promise<Result> {
     const repo = parseRepo(input.repo);
     const repoId = `${repo.owner}/${repo.name}`;
-    // Look up matching recipes before any sandbox write so a later
-    // switchWorkspace does not discard a just-created ad-hoc clone.
     let workspaces: string[] = [];
     let active: { name?: string } | undefined;
     try {
@@ -192,15 +181,11 @@ export const gitHubCloneRepositoryTool = definePluginTool({
         ctx.workspaces.active(),
       ]);
     } catch (error) {
-      // Fail open: a lookup outage must not block inspection clones.
       ctx.log.error("github.clone.workspaces_lookup.failed", {
         repo: repoId,
         error: error instanceof Error ? error.message : String(error),
       });
     }
-    // In the default Sandbox a switch loses nothing, so steer to the
-    // Workspace. Inside another Workspace a switch would drop its files,
-    // so keep the ad-hoc clone and report the matching Workspaces.
     if (workspaces.length > 0 && !active && input.allow_ad_hoc !== true) {
       throw workspaceRequiredError(repoId, workspaces);
     }
@@ -245,10 +230,6 @@ export const gitHubCloneRepositoryTool = definePluginTool({
         { reason: "clone_path_exists" },
       );
     }
-    // Git smart HTTP uses git-upload-pack for clone, fetch, pull, deepen, and
-    // ls-remote, so egress policy cannot distinguish clone without also
-    // blocking normal repository workflows. This tool is the bounded,
-    // preferred clone path rather than an enforceable network boundary.
     let clone;
     try {
       clone = await ctx.sandbox.run({

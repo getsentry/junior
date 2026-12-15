@@ -1,6 +1,3 @@
-// An MCP client's messages, on each engine: a new Conversation and its
-// retry, a follow-up that waits for the running Turn or joins it, another
-// person's Conversation, and a steer of a queued message.
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { steerThreadPendingMessagesResponseSchema } from "@/api/schema";
@@ -23,7 +20,6 @@ const accepted = z.object({
   messageId: z.string(),
 });
 
-/** A Conversation that an MCP client started, whose first Turn waits. */
 async function runningThread(engine: Engine) {
   const fixture = await createEngineFixture({
     allowedDomains: MCP_TEST_ALLOWED_DOMAINS,
@@ -50,7 +46,6 @@ async function runningThread(engine: Engine) {
   };
 }
 
-/** The person messages that each agent model request holds. */
 function promptsWith(
   fixture: Awaited<ReturnType<typeof createEngineFixture>>,
   text: string,
@@ -90,7 +85,6 @@ describe.each(ENGINES)("MCP intake on %s", { timeout: 60_000 }, (engine) => {
         status: "accepted",
         url: expect.stringContaining("/conversations/"),
       });
-      // The running Turn already read the message, so none waits.
       expect(retried.structuredContent).toEqual({
         ...(created.structuredContent as object),
         pendingMessages: [],
@@ -138,7 +132,6 @@ describe.each(ENGINES)("MCP intake on %s", { timeout: 60_000 }, (engine) => {
           pendingMessages: [{ delivery: "defer", text: "MCP-DEFER" }],
           status: "accepted",
         });
-        // The running Turn ends first, and the next Turn takes the message.
         expect(promptsWith(fixture, "MCP-DEFER")).toEqual([false, false, true]);
       });
 

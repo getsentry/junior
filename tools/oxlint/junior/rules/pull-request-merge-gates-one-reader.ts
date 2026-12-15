@@ -1,6 +1,5 @@
 import { defineRule } from "@oxlint/plugins";
 
-// GitHub's merge gates on the pull request state that the next action reads.
 const MERGE_GATES = new Set([
   "autoMerge",
   "baseOpen",
@@ -9,10 +8,6 @@ const MERGE_GATES = new Set([
   "mergeQueueFailed",
 ]);
 
-/**
- * Ban reading a Junior pull request's merge gates outside the next-action
- * module, so every merge decision agrees with the requester's next action.
- */
 export const pullRequestMergeGatesOneReaderRule = defineRule({
   meta: {
     type: "problem",

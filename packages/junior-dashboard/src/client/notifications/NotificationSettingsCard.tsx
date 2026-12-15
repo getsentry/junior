@@ -70,7 +70,6 @@ function timezoneOptions(): string[] {
   }
 }
 
-/** Show the device control and notification hours on the Settings page. */
 export function NotificationSettingsCard() {
   const settingsQuery = useQuery(notificationSettingsQuery);
 
@@ -122,8 +121,6 @@ function DeviceSection({ settings }: { settings: NotificationSettings }) {
     queryKey: pushDeviceQueryKey,
     queryFn: async () => (await currentPushSubscription())?.endpoint ?? null,
   });
-  // Install the worker before the user taps "Turn on", so the subscribe call
-  // does not wait for it.
   const canEnable = support === "supported" && Boolean(settings.publicKey);
   useEffect(() => {
     if (canEnable)

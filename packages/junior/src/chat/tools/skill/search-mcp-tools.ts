@@ -34,8 +34,6 @@ const exposedToolSummarySchema = z
     provider: z.string(),
     title: z.string().optional(),
     description: z.string(),
-    // The best match of a query has its full schema. Other results have
-    // `params` only, so one search does not pay for every schema.
     input_schema: z.record(z.string(), z.unknown()).optional(),
     params: z.string().optional(),
   })
@@ -227,10 +225,6 @@ function searchProviderCatalog(
     .map((ranked) => ranked.provider);
 }
 
-/**
- * Providers to offer when `provider` is not a configured name, such as a
- * display name. Without them, the empty result reads as "no such tools".
- */
 function unknownProviderSuggestions(
   mcpToolManager: SearchMcpToolManager,
   provider: string,
@@ -247,12 +241,6 @@ function unknownProviderSuggestions(
   return matches.length > 0 ? matches : searchProviderCatalog(configured, "");
 }
 
-/**
- * Name the configured providers in the description, as searchTools names its
- * sources. Without the list, a provider that no skill names is invisible
- * until a search finds it. The list leaves out connection state so the
- * description stays the same on every Turn of a deployment.
- */
 function renderSearchMcpToolsDescription(providers: ProviderSummary[]): string {
   return [
     `List or search MCP providers and active MCP tools. When provider is supplied and not yet active, the runtime connects to it on demand. Without provider, returns active tools plus matching configured providers without connecting. The first result of a query has its full input_schema. ${PARAMS_PREVIEW_HINT} Use when choosing a provider tool or when callMcpTool arguments are unclear.`,
@@ -264,12 +252,10 @@ function renderSearchMcpToolsDescription(providers: ProviderSummary[]): string {
   ].join("\n");
 }
 
-// TODO(dcramer): Fold MCP discovery into searchTools once the shared catalog can
-// connect a selected provider and return its full tool schemas.
-/**
- * Create the progressive MCP catalog search tool used before callMcpTool.
- *
- * @runBuilt searchMcpTools
+/** @runBuilt searchMcpTools */
+/*
+ * TODO(dcramer): Fold MCP discovery into searchTools once the shared catalog
+ * can connect a selected provider and return its full tool schemas.
  */
 export function createSearchMcpToolsTool(
   mcpToolManager: SearchMcpToolManager,
@@ -317,8 +303,6 @@ export function createSearchMcpToolsTool(
           .optional(),
       })
       .strict()
-      // The intent explains a provider connection to the person, so a call
-      // that can connect a provider must carry one.
       .refine((input) => !input.provider || Boolean(input.intent), {
         message: "Pass intent with provider.",
         path: ["intent"],
@@ -346,11 +330,8 @@ export function createSearchMcpToolsTool(
         0,
         maxResults,
       );
-      // A listing is not ranked, so it shows no full schema.
       const schemaTool = query?.trim() ? matches[0] : undefined;
       if (schemaTool) {
-        // Core builds tools for each step, so only the Turn's operation
-        // results reach the later callMcpTool step.
         await state.setOperationResult(
           mcpSchemaDisclosureKey(schemaTool.name),
           true,

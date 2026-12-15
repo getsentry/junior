@@ -18,10 +18,6 @@ import type {
 import { executeTurn, type ExecuteTurn } from "@/chat/runtime/turn-execution";
 import type { AgentRequestStreamFn } from "@/chat/pi/agent-history";
 
-/**
- * History that earlier Turns committed, with a placeholder seq for each
- * message. Without a `turn_started` event, none of it belongs to the Turn.
- */
 export function committedHistory(messages: readonly PiMessage[]): AgentHistory {
   return { messages, seqs: messages.map((_, index) => index) };
 }
@@ -30,12 +26,10 @@ function assistantMessage(text: string): AssistantMessage {
   return fauxAssistantMessage(text);
 }
 
-/** Default harness runner: the real agent executor. */
 export function realAgentRunner(app: AppContext): AgentRunner {
   return { run: async (run) => await executeAgentRun(app, run) };
 }
 
-/** Create native Turn execution with a test AgentRunner. */
 export function createTestTurnExecution(
   app: AppContext,
   agentRunner: AgentRunner,
@@ -50,16 +44,11 @@ export function createTestTurnExecution(
     );
 }
 
-/** The agent tool binders that the production runner gets. */
 type AgentToolBinders = Pick<
   AgentEnvironment,
   "bindMessageAgent" | "bindSpawnAgent"
 >;
 
-/**
- * Run the real agent while replacing only model output. Without `binders`,
- * no Turn gets agent tools.
- */
 export function createModelAgentRunner(
   app: AppContext,
   streamFn: AgentRequestStreamFn,
@@ -68,7 +57,6 @@ export function createModelAgentRunner(
   return createModelAgentRunnerForRun(app, () => streamFn, binders);
 }
 
-/** Run the real agent while choosing a fixed model stream for each run. */
 export function createModelAgentRunnerForRun(
   appContext: AppContext,
   streamForRun: (run: AgentRun) => AgentRequestStreamFn,
@@ -83,10 +71,6 @@ export function createModelAgentRunnerForRun(
   );
 }
 
-/**
- * Guard runner for paths that must never reach agent execution; failing loud
- * beats silently producing a reply the test did not script.
- */
 export function neverRunAgentRunner(): AgentRunner {
   return {
     run: async () => {
@@ -95,7 +79,6 @@ export function neverRunAgentRunner(): AgentRunner {
   };
 }
 
-/** Deliver explicitly scripted assistant messages from an inline fake runner. */
 export async function deliverAssistantMessagesForTest(
   run: AgentRun,
   replies: Array<{ text: string }>,

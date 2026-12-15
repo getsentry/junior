@@ -32,8 +32,6 @@ const READ_ONLY = {
 } as const;
 const DENIAL = "The secret stays private.";
 
-// Read-only tools whose results each afterToolExecute outcome handles, and a
-// tool that posts, which Guardian reviews.
 const scriptPlugin = defineJuniorPlugin({
   manifest: {
     name: "scripted",
@@ -83,7 +81,6 @@ const scriptPlugin = defineJuniorPlugin({
   },
 });
 
-/** The text of each tool result in the prompt's last message. */
 function toolResults(prompt: AgentPrompt): string[] {
   const last = prompt.messages.at(-1);
   if (!last || typeof last.content === "string") return [];
@@ -94,12 +91,10 @@ function toolResults(prompt: AgentPrompt): string[] {
   );
 }
 
-/** The text of the last tool result that the model got. */
 function lastToolResult(prompt: AgentPrompt): string {
   return toolResults(prompt).at(-1) ?? "";
 }
 
-// An MCP provider that needs the person's sign-in.
 const mcpAuthPlugin = defineJuniorPlugin({
   manifest: {
     name: EVAL_MCP_AUTH_PROVIDER,
@@ -118,7 +113,6 @@ const codemode = (code: string) => ({
   toolCalls: [{ name: "codemode", arguments: { code } }],
 });
 
-/** Run one `codemode` call with `code`, and return what the model got back. */
 async function runScript(engine: Engine, code: string): Promise<string> {
   const fixture = await createEngineFixture({ engine });
   fixture.model.reply(codemode(code), DONE);
@@ -267,7 +261,6 @@ describe.each(ENGINES)("Code Mode on %s", { timeout: 60_000 }, (engine) => {
 
       const prompts = fixture.model.agentPrompts();
       expect(prompts).toHaveLength(2);
-      // The codemode call and the first script call fit the limit.
       expect(lastToolResult(prompts[1]!)).toContain(
         [
           "Tool calls (2):",
@@ -297,7 +290,6 @@ describe.each(ENGINES)("Code Mode on %s", { timeout: 60_000 }, (engine) => {
       await fixture.mention({ text: "List my issues.", ts: THREAD_TS });
       await fixture.drain();
 
-      // The model gets no result until the person signs in.
       expect(fixture.model.agentPrompts()).toHaveLength(1);
       expect(slackApiOutbox.authorizationLinks(TEST_USER_ID)).toHaveLength(1);
     });

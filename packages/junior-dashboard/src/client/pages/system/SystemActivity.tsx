@@ -37,7 +37,6 @@ function periodTotals(days: ThreadMetricDay[]) {
   );
 }
 
-// Longer series in the same bucket size, so rolling windows start full.
 function mergedChangeCostHistory(
   stats: ThreadStatsReport,
   bucketUnit: TimeRangeBucketUnit,
@@ -50,7 +49,6 @@ function mergedChangeCostHistory(
   return days;
 }
 
-/** Present selectable daily runtime and model-usage trends. */
 export function SystemActivity(props: {
   error: boolean;
   loading: boolean;

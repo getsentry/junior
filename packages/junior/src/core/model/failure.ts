@@ -1,10 +1,6 @@
-// Why one model request failed. The client records what it saw on the wire,
-// and the kind comes from the HTTP status and the provider's error type, not
-// from the words of the error text.
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import * as z from "zod";
 
-/** The kinds of model failure. A Turn stores the kind as its failure reason. */
 export type ModelFailureKind =
   | "auth"
   | "permission"
@@ -21,31 +17,22 @@ export type ModelFailureKind =
   | "empty_output"
   | "unknown";
 
-/** A failed model request. */
 export type ModelFailure = {
   kind: ModelFailureKind;
-  /** True when the same request can work later. */
   retryable: boolean;
-  /** The HTTP status of the last response, when one arrived. */
   status?: number;
-  /** The error type that the provider sent, such as `overloaded_error`. */
   providerType?: string;
-  /** How long the provider asked the caller to wait before it tries again. */
   retryAfterMs?: number;
-  /** A short description for telemetry. Never show it to a person. */
   message: string;
 };
 
-/** What the client saw of one model request on the wire. */
 export type RequestObservation = {
-  /** The last HTTP response that was not a success. */
   errorResponse?: {
     status: number;
     retryAfterMs?: number;
     errorType?: string;
     errorMessage?: string;
   };
-  /** The name of the error that the fetch threw before a response arrived. */
   transportError?: string;
 };
 
@@ -57,8 +44,6 @@ const RETRYABLE_KINDS = new Set<ModelFailureKind>([
   "server",
 ]);
 
-// The error types of the Anthropic Messages API, which AI Gateway serves. See
-// https://docs.anthropic.com/en/api/errors.
 const KIND_BY_ERROR_TYPE: Readonly<Record<string, ModelFailureKind>> = {
   invalid_request_error: "invalid_request",
   authentication_error: "auth",
@@ -72,15 +57,10 @@ const KIND_BY_ERROR_TYPE: Readonly<Record<string, ModelFailureKind>> = {
   overloaded_error: "capacity",
 };
 
-// The stop reasons of a reply that the provider refused to give.
 const REFUSAL_STOP_REASONS = new Set(["refusal", "sensitive"]);
 
 const MESSAGE_MAX_CHARS = 240;
 
-/**
- * The body of an Anthropic or AI Gateway error, in an error response or a
- * stream `error` event.
- */
 export const providerErrorBodySchema = z.object({
   error: z.object({
     type: z.string().optional(),
@@ -104,7 +84,6 @@ function kindForTransportError(name: string): ModelFailureKind {
   return name === "TimeoutError" ? "timeout" : "network";
 }
 
-// Pi gives the data of a stream `error` event as the error text.
 function streamErrorBody(reply: AssistantMessage) {
   if (!reply.errorMessage?.startsWith("{")) {
     return undefined;
@@ -126,7 +105,6 @@ function shorten(text: string): string {
     : normalized;
 }
 
-/** Classifies the failure of a reply with stop reason `error` or `aborted`. */
 export function classifyFailure(
   observed: RequestObservation,
   reply: AssistantMessage,
@@ -159,7 +137,6 @@ export function classifyFailure(
   };
 }
 
-/** The wait that a `retry-after-ms` or `retry-after` header asks for. */
 export function retryAfterMs(headers: Headers): number | undefined {
   const milliseconds = Number.parseFloat(headers.get("retry-after-ms") ?? "");
   if (Number.isFinite(milliseconds) && milliseconds >= 0) {
@@ -177,7 +154,6 @@ export function retryAfterMs(headers: Headers): number | undefined {
   return Number.isNaN(date) ? undefined : Math.max(0, date - Date.now());
 }
 
-/** The error that core reports to Sentry for a failed model request. */
 export class ModelRequestError extends Error {
   constructor(failure: ModelFailure) {
     super(`Model request failed: ${failure.kind}`);

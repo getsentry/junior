@@ -89,11 +89,6 @@ const outputSchema = pluginToolOutputSchema.extend({
   ...ownEventOutputFields,
 });
 
-/**
- * Change an event that Junior organizes and email the attendees.
- *
- * Only people already invited to the event may change it.
- */
 export const updateCalendarEventTool = definePluginTool({
   annotations: {
     destructiveHint: false,
@@ -150,7 +145,6 @@ export const updateCalendarEventTool = definePluginTool({
     }
     const { event, path } = read;
     const attendees = event.attendees ?? [];
-    // Google can return directory capitalization; inputs are lowercased.
     const emailKey = (email: string) => email.toLowerCase();
     const removed = new Set(input.remove_attendees);
     const kept = attendees.filter(
@@ -184,7 +178,6 @@ export const updateCalendarEventTool = definePluginTool({
           }),
         ...(input.location !== undefined && { location: input.location }),
         ...(attendeesChanged && { attendees: [...kept, ...added] }),
-        // Unlocks events created before guests could edit them.
         guestsCanModify: true,
         ...(addVideoCall && {
           conferenceData: {

@@ -20,7 +20,6 @@ const ownerIdSchema = z
     "Numeric user ID of a Vimeo team owner, the number after vimeo.com/user/ in a team folder link. Lists the team folders that the account can reach. Omit to list the account's own folders.",
   );
 
-/** List the Vimeo folders that the connected account can reach. */
 export const vimeoListFoldersTool = definePluginTool({
   annotations: {
     destructiveHint: false,
@@ -62,7 +61,6 @@ export const vimeoListFoldersTool = definePluginTool({
       VIMEO_OPERATIONS.listFolders,
       options.signal,
     );
-    // A team member reaches team folders under the team owner's user.
     const owner = input.team_owner_id ? `/users/${input.team_owner_id}` : "/me";
     const result = folderListSchema.parse(
       await client.api(
@@ -72,7 +70,6 @@ export const vimeoListFoldersTool = definePluginTool({
     );
     return {
       folders: result.data.map((folder) => {
-        // The list schema accepts only folder URIs.
         const { owner, uri } = parseFolder(folder.uri)!;
         return {
           folder_uri: uri,

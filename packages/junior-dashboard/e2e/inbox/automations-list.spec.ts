@@ -16,7 +16,6 @@ test.describe("new UI", () => {
       ...automationReport,
       automations: [
         ...automationReport.automations,
-        // Older runs than the fixtures, so they list after them.
         ...Array.from({ length: 117 }, (_, index) => ({
           ...weekly,
           id: `scheduled-extra-${index}`,
@@ -30,7 +29,6 @@ test.describe("new UI", () => {
     const requests: URLSearchParams[] = [];
     await page.route(/\/api\/automations(?:\?.*)?$/, (route) => {
       const params = new URL(route.request().url()).searchParams;
-      // To do reads the viewer's attention list from the same route.
       if (params.get("sort") === "activity") requests.push(params);
       return route.fulfill({
         json: mockAutomationCollection(collection, params),
@@ -39,7 +37,6 @@ test.describe("new UI", () => {
     await page.goto(`${dashboard.baseURL}/automations`);
     const main = page.getByRole("main");
     const rows = main.getByRole("link", { name: /^Open automation: / });
-    // One page first, newest activity first, for the viewer's own.
     await expect(rows).toHaveCount(50);
     expect(Object.fromEntries(requests[0]!)).toMatchObject({
       pageSize: "50",
@@ -48,7 +45,6 @@ test.describe("new UI", () => {
     });
     expect(requests[0]!.has("cursor")).toBe(false);
     await expect(rows.first()).toHaveText("Weekly project summary");
-    // The end of the list loads the next page on its cursor.
     await rows.last().scrollIntoViewIfNeeded();
     await expect(rows).toHaveCount(100);
     expect(requests.at(-1)!.get("cursor")).toBe("50");
@@ -58,7 +54,6 @@ test.describe("new UI", () => {
     await expect(main.getByRole("status")).toHaveCount(0);
   });
 
-  // A short list, so the full-page shots of the open card stay cheap.
   test("expands a row in place", async ({ page, dashboard }) => {
     await page.clock.setFixedTime(LIST_NOW);
     const weekly = automationReport.automations[0]!;
@@ -70,7 +65,6 @@ test.describe("new UI", () => {
         ),
       }),
     );
-    // Reads of one Automation page, which only a row hover starts here.
     const summaryReads: string[] = [];
     page.on("request", (request) => {
       const { pathname } = new URL(request.url());
@@ -82,7 +76,6 @@ test.describe("new UI", () => {
     const rows = main.getByRole("link", { name: /^Open automation: / });
     await expect(rows.first()).toHaveText("Weekly project summary");
 
-    // A click on the card opens it in place, as an Inbox row does.
     const card = main.locator('[data-automation-id="scheduled-1"]');
     const details = main.getByRole("region", {
       name: "Weekly project summary: details",
@@ -97,7 +90,6 @@ test.describe("new UI", () => {
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
     await expect(details).toContainText("Schedule");
     await expect(details).toContainText("Next run");
-    // The owner's avatar shows an initial before the name.
     await expect(details).toContainText(
       new RegExp(`Owner.*You.*Destination${weekly.destination.label}`),
     );
@@ -113,7 +105,6 @@ test.describe("new UI", () => {
       details.getByRole("link", { name: "Open automation", exact: true }),
     ).toHaveAttribute("href", "/automations/scheduled-1");
     await screenshot(page, "automations-expanded-row", { lightTheme: true });
-    // Only one card is open at a time.
     await main
       .getByRole("button", { name: "Details: Closed issue summary" })
       .click();
@@ -122,12 +113,10 @@ test.describe("new UI", () => {
       name: "Closed issue summary: details",
     });
     await expect(eventDetails).toBeVisible();
-    // The trigger names each filter once.
     await expect(eventDetails).toContainText("filters: labels includes bug");
     expect(
       (await eventDetails.textContent())?.split("labels includes bug"),
     ).toHaveLength(2);
-    // The keyboard opens and closes a card from its Details button.
     await toggle.focus();
     await page.keyboard.press("Enter");
     await expect(details).toBeVisible();
@@ -135,13 +124,11 @@ test.describe("new UI", () => {
     await expect(details).toHaveCount(0);
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
 
-    // The open page also reads the Automation's versions.
     const versionsRead = page.waitForResponse(
       (response) =>
         new URL(response.url()).pathname ===
         "/api/automations/scheduled-1/versions",
     );
-    // A pointer that rests on a row loads its page, so the open reuses it.
     await rows.first().hover();
     await expect
       .poll(() => [...summaryReads].sort())
@@ -174,7 +161,6 @@ test.describe("new UI", () => {
         ),
       }),
     );
-    // Newer asks fill the Inbox's first page, so the alert is not on it.
     const asks = Array.from({ length: 12 }, (_, index) => ({
       ...license,
       createdAt: new Date(Date.parse(NOW) - index * 60_000).toISOString(),

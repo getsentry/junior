@@ -12,10 +12,6 @@ type ChartConfig = Record<
   }
 >;
 
-/**
- * Size a Recharts chart to its box and expose each config color as
- * `var(--color-<key>)` inside it.
- */
 function ChartContainer({
   id,
   className,
@@ -32,8 +28,6 @@ function ChartContainer({
   const chartId = `chart-${id ?? uniqueId.replace(/:/g, "")}`;
 
   return (
-    // Recharts sets the axis tick fill as an inline style, so the tick
-    // color needs `!` to win.
     <div
       data-slot="chart"
       data-chart={chartId}

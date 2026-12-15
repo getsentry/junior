@@ -46,7 +46,6 @@ function missingBaselineError(event: MessageEvent): Error {
   );
 }
 
-/** Reduce a boundary-bearing message-history suffix into destination history. */
 export function projectThreadMessages(
   history: Pick<MessageHistory, "events" | "historyFromSeq">,
 ): ThreadMessage[] {
@@ -80,7 +79,6 @@ export function projectThreadMessages(
         message: {
           ...message,
           createdAtMs: current?.message.createdAtMs ?? message.createdAtMs,
-          // An edit keeps the seq of the first save, so it is not new again.
           seq: current?.message.seq ?? event.seq,
         },
         ...(current?.repliedAtMs === undefined

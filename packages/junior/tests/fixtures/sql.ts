@@ -29,7 +29,6 @@ export interface LocalJuniorSqlFixture {
   close(): Promise<void>;
 }
 
-/** Return whether tests use the shared Postgres harness. */
 export function hasJuniorPostgresTestDatabase(): boolean {
   return hasJuniorPostgresTestDatabaseFixture();
 }
@@ -43,7 +42,6 @@ async function createPgliteJuniorSqlFixture(): Promise<LocalJuniorSqlFixture> {
     migrate: (config) => applyMigrations(sql, config),
     query: <T = unknown>(statement: string, params?: readonly unknown[]) =>
       fixture.query<T>(statement, params),
-    // PGlite has one session, so a transaction stands in for a discarded connection.
     queryIsolated: <T = unknown>(
       statement: string,
       params?: readonly unknown[],
@@ -59,11 +57,6 @@ async function createPgliteJuniorSqlFixture(): Promise<LocalJuniorSqlFixture> {
   };
 }
 
-/**
- * Opt the tests of this file or `describe` into the per-worker test
- * database. Each test starts with empty tables. Call it at file or describe
- * scope. Without a Postgres harness, it does nothing.
- */
 export function useDatabase(): void {
   const harness = inject("juniorPostgresHarness");
   if (!harness) {
@@ -74,8 +67,6 @@ export function useDatabase(): void {
     task.meta.database = true;
     pool ??= await openResetPool(harness);
     await resetPostgresTestDatabase(pool, {
-      // Migration 0069 creates the system Identity. Truncation removes it, so
-      // add it again like a migrated database has it.
       afterTruncate: async (client) => {
         await client.query(`
 INSERT INTO "junior_identities" (
@@ -108,7 +99,6 @@ async function openResetPool(harness: unknown): Promise<pg.Pool> {
   return pool;
 }
 
-/** Create an isolated fixture with the current Junior schema. */
 export async function createJuniorSqlFixture(): Promise<LocalJuniorSqlFixture> {
   if (hasJuniorPostgresTestDatabase()) {
     return await createMigratedJuniorSqlFixture();
@@ -118,7 +108,6 @@ export async function createJuniorSqlFixture(): Promise<LocalJuniorSqlFixture> {
   return fixture;
 }
 
-/** Create an empty committed database for migration contract tests. */
 export async function createEmptyJuniorSqlFixture(): Promise<LocalJuniorSqlFixture> {
   if (hasJuniorPostgresTestDatabase()) {
     return await createEmptyPostgresJuniorSqlFixture();
@@ -126,7 +115,6 @@ export async function createEmptyJuniorSqlFixture(): Promise<LocalJuniorSqlFixtu
   return await createPgliteJuniorSqlFixture();
 }
 
-/** Create an empty Postgres database for connection-level migration tests. */
 export async function createEmptyJuniorPostgresFixture(): Promise<JuniorPostgresDatabaseFixture> {
   if (!hasJuniorPostgresTestDatabase()) {
     throw new Error("Postgres test database is required");
@@ -134,10 +122,6 @@ export async function createEmptyJuniorPostgresFixture(): Promise<JuniorPostgres
   return await createEmptyPostgresJuniorSqlFixture();
 }
 
-/**
- * Use the test app's SQL connection for API boundary tests. The app owns the
- * pool and closes it when the test ends, so `close` leaves it open.
- */
 export function createConfiguredJuniorSqlFixture(
   app: AppContext,
 ): LocalJuniorSqlFixture {
@@ -147,15 +131,11 @@ export function createConfiguredJuniorSqlFixture(
   };
 }
 
-/**
- * Build a conversation record row for tests that need scalable SQL fixtures.
- */
 export function buildJuniorSqlThread(
   overrides: Partial<JuniorSqlThreadInsert> = {},
 ): JuniorSqlThreadInsert {
   const now = new Date("2026-06-11T12:00:00.000Z");
-  const conversationId =
-    overrides.conversationId ?? "slack:C123:1718123456.000000";
+  const threadId = overrides.conversationId ?? "slack:C123:1718123456.000000";
   if (
     overrides.parentConversationId &&
     overrides.rootConversationId === undefined
@@ -164,8 +144,8 @@ export function buildJuniorSqlThread(
   }
 
   return {
-    conversationId,
-    rootConversationId: conversationId,
+    conversationId: threadId,
+    rootConversationId: threadId,
     source: "slack",
     destination: {
       channelId: "C123",

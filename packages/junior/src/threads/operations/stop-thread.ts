@@ -4,7 +4,6 @@ import { stopThreadTurnResponseSchema } from "../schema/stop";
 import { stopThreadTurnForViewer } from "../viewer-stop";
 import { threadIdInput } from "./inputs";
 
-/** Stop the running Turn and every child agent below it. */
 export const stopThreadOperation = defineOperation({
   name: "stopThread",
   description:

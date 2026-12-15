@@ -6,10 +6,6 @@ import {
 } from "../schema/person";
 import { readPeopleSearchFromSql } from "../search.query";
 
-/**
- * Find people that a Message can mention. With `conversationId`, it finds
- * only people in the Slack workspace of that Conversation.
- */
 export const searchPeopleOperation = defineOperation({
   name: "searchPeople",
   description: "Find people that a message can mention.",

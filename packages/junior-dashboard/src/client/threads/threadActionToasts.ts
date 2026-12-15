@@ -6,7 +6,6 @@ import { threadDisplayTitle } from "../format";
 import type { Thread } from "../types";
 import { archiveThreadMutationOptions } from "./threadArchive";
 
-// One undo toast at a time: a new archive replaces it and restarts its timer.
 const ARCHIVED_TOAST_ID = "conversation-archived";
 const ARCHIVE_UNDO_TIMEOUT_MS = 6_000;
 
@@ -14,18 +13,10 @@ function actionErrorToastId(threadId: string) {
   return `conversation-action-error:${threadId}`;
 }
 
-/**
- * Report conversation row actions through the dashboard toaster. The undo
- * action restores through the query client, so it keeps working after the
- * list that archived the conversation unmounts.
- */
 export function useThreadActionToasts() {
   const { add, close, update } = useToastManager();
   const queryClient = useQueryClient();
 
-  // `retry` adds Retry, which tries the action again. A high priority toast
-  // is announced as an alert and hides its own buttons from screen readers,
-  // so a toast with Retry keeps the normal priority.
   const showActionError = useCallback(
     (conversation: Thread, title: string, retry?: () => void) => {
       const id = actionErrorToastId(conversation.id);
@@ -60,7 +51,6 @@ export function useThreadActionToasts() {
     [showActionError],
   );
 
-  // A later success on the same conversation replaces its error.
   const clearActionError = useCallback(
     (conversation: Thread) => {
       close(actionErrorToastId(conversation.id));
@@ -78,7 +68,6 @@ export function useThreadActionToasts() {
         children: "Undo",
         onClick: restore,
       };
-      // The loading type stops the auto-dismiss timer while the request runs.
       function restore() {
         update(ARCHIVED_TOAST_ID, {
           actionProps: {
@@ -98,11 +87,9 @@ export function useThreadActionToasts() {
           })
           .then(() => close(ARCHIVED_TOAST_ID), restoreFailed);
       }
-      // Keep Undo available for a retry, unless a newer archive took the toast.
       function restoreFailed() {
         let kept = false;
         update(ARCHIVED_TOAST_ID, (toast) => {
-          // Base UI types toast data as `any`.
           // oxlint-disable-next-line typescript/no-unsafe-member-access
           if (toast.data?.threadId !== conversation.id) return {};
           kept = true;

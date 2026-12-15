@@ -1,5 +1,3 @@
-// Final text that the output token limit cut off: a failure, not a reply,
-// in a person's Turn and in a child agent's Turn.
 import { describe, expect, it } from "vitest";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import {

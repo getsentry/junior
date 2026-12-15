@@ -22,7 +22,6 @@ import { useWorkspacesData } from "./workspaceQueries";
 
 const listPath = "/system/workspaces";
 
-/** List install-wide Workspace recipes. The URL selects one for the details panel. */
 export function WorkspacesPage() {
   const { workspaceId } = useParams();
   const navigate = useNavigate();
@@ -33,7 +32,6 @@ export function WorkspacesPage() {
   const workspaces = workspacesQuery.data?.workspaces ?? [];
   const defaultVcpus = workspacesQuery.data?.defaultVcpus ?? null;
   const selected = workspaces.find((item) => item.id === workspaceId);
-  // PageHeader keeps its title after close, so this page owns the tab title.
   useDocumentTitle(selected?.name ?? "Workspaces");
 
   const closeDetails = () => {

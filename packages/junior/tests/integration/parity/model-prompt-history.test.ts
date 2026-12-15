@@ -1,6 +1,3 @@
-// The agent history that each model request carries on each engine: a later
-// Turn's request repeats the earlier Turns' messages byte for byte, with
-// their tool calls, and adds nothing for the host's own events.
 import { describe, expect, it } from "vitest";
 import type { AgentPrompt } from "../../fixtures/ai-gateway";
 import { withoutCacheMarkers } from "../../fixtures/anthropic-stream";
@@ -40,7 +37,6 @@ describe.each(ENGINES)("Model history on %s", { timeout: 60_000 }, (engine) => {
 
       const [, afterTool, next] = fixture.model.agentPrompts();
       const earlier = afterTool!.messages;
-      // The tool call as the model sent it.
       expect(withoutCacheMarkers(earlier.slice(-2, -1))).toEqual([
         {
           role: "assistant",
@@ -57,8 +53,6 @@ describe.each(ENGINES)("Model history on %s", { timeout: 60_000 }, (engine) => {
       expect(bytes(next!.messages.slice(0, earlier.length))).toBe(
         bytes(earlier),
       );
-      // Only the earlier reply and the new input, its context and its
-      // instruction, follow: the Turns' starts, ends and posts add nothing.
       const added = next!.messages.slice(earlier.length);
       expect(added.map(({ role }) => role)).toEqual([
         "assistant",

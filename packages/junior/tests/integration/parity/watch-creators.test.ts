@@ -1,7 +1,3 @@
-// Who a Watch's creator is, on each engine, for the Turn that set it.
-// Guardian reads it when the Watch's Turn runs: a Watch set from a
-// parent agent's brief is marked `brief`, one that a child's result or an
-// Automation run sets has no creator, and a person's Turn names its Actor.
 import { describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { listWatches } from "@/chat/events/store";
@@ -26,16 +22,14 @@ const setTimer = (intent: string) =>
     arguments: { after_ms: 3_600_000, intent },
   });
 
-/** Each Watch's intent and creator in one Conversation. */
-async function creators(fixture: Fixture, conversationId: string) {
+async function creators(fixture: Fixture, threadId: string) {
   const watches = await listWatches(testApp(), {
-    conversationId,
+    conversationId: threadId,
     state: fixture.state,
   });
   return watches.map(({ intent, creator }) => ({ intent, creator }));
 }
 
-/** A web root that starts one child with `task`. Returns the root's id. */
 async function delegateFromWeb(fixture: Fixture, task: string) {
   fixture.model.reply(
     calls(startAgent({ task, name: "checker" })),
@@ -47,7 +41,6 @@ async function delegateFromWeb(fixture: Fixture, task: string) {
   return rootId;
 }
 
-/** The id of the one child Conversation of `rootId`. */
 async function childOf(rootId: string): Promise<string> {
   const [child] = await testApp()
     .sql.db()
@@ -88,7 +81,6 @@ describe.each(ENGINES)(
         fixture.model.replyIn("CHILD-RESULT", setTimer("ROOT-CHECK"), "Noted.");
         fixture.model.replyIn("TASK-CHECK", "CHILD-RESULT", ...SPARE_STEPS);
         const rootId = await delegateFromWeb(fixture, "TASK-CHECK.");
-        // A child's result reaches its parent after the Event wait.
         await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
         await fixture.drain();
 

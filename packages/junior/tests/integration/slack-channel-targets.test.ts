@@ -26,7 +26,6 @@ const context: AutomationToolContext = {
   users: { resolveActor: async () => undefined },
 };
 
-/** Slack's answer for a channel that another organization shares. */
 function queueSharedChannel(channelId: string, name: string) {
   const body = threadsInfoOk({ channelId, name, isMember: true });
   queueSlackApiResponse("conversations.info", {
@@ -67,7 +66,7 @@ describe("Slack channel targets", () => {
     } as never);
 
     expect(described?.target).toEqual({
-      ref: "this Conversation's Slack channel #partner-room",
+      ref: "this Thread's Slack channel #partner-room",
       audience: "world",
     });
   });

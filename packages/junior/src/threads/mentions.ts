@@ -8,7 +8,6 @@ import type {
   ThreadReportEvent,
 } from "./schema/thread";
 
-/** Text in one event that the dashboard renders with mentions. */
 function eventMentionTexts(
   data: ThreadReportEvent["data"],
 ): MentionSource["texts"] {
@@ -44,22 +43,18 @@ function withMentions<T extends object>(
   return mentions.length > 0 ? { ...value, mentions } : value;
 }
 
-/**
- * Attach the people that each event and the summary of one conversation
- * mention, resolved at read time.
- */
 export async function attachThreadMentions(
   app: Pick<AppContext, "config" | "slackUsers" | "state">,
   executor: JuniorSqlDatabase,
-  conversationId: string,
+  threadId: string,
   content: { events: ThreadReportEvent[]; summary?: string },
 ): Promise<{
   events: ThreadReportEvent[];
   summaryMentions: ActorIdentity[];
 }> {
-  const tenantId = (
-    await loadThreadSlackTenantIds(executor, [conversationId])
-  ).get(conversationId);
+  const tenantId = (await loadThreadSlackTenantIds(executor, [threadId])).get(
+    threadId,
+  );
   const sources: MentionSource[] = content.events.map((event) => ({
     tenantId,
     texts: eventMentionTexts(event.data),
@@ -76,11 +71,6 @@ export async function attachThreadMentions(
   };
 }
 
-/**
- * Attach the people that each activity preview mentions, resolved at read
- * time. `tenants` holds the Slack workspace of each conversation, which the
- * feed already read with its rows.
- */
 export async function attachActivityPreviewMentions(
   app: Pick<AppContext, "config" | "slackUsers" | "state">,
   executor: JuniorSqlDatabase,

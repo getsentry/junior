@@ -86,8 +86,6 @@ const stopWatchingActionSchema = z
   })
   .strict();
 
-// The Watch that a child agent's parent edge makes has no expiry and no
-// stop: it lasts as long as the child.
 const resultDataSchema = z
   .object({
     id: z.string().min(1),
@@ -124,11 +122,6 @@ function ttlMs(input: Input): number {
   return input.ttl_ms;
 }
 
-/**
- * Split requested events into the ones to watch and the ones that another
- * requested event covers (`coveredBy`). An event is dropped only for a cover
- * that no requested event covers, so a cycle of covers drops nothing.
- */
 function dropCoveredEvents(
   catalog: EventCatalog,
   namespace: string,
@@ -150,45 +143,36 @@ function dropCoveredEvents(
   return { events: kept, covered };
 }
 
-/** Name each requested event that the Watch skips, and its cover. */
 function coveredEventsNote(covered: Array<{ event: string; by: string }>) {
   const pairs = covered.map(({ event, by }) => `${event} (${by} covers it)`);
   return `Not watched: ${pairs.join(", ")}.`;
 }
 
-/**
- * A Watch on a Conversation reads its status, so the watcher must be able to
- * read it. "Not found" and "no access" get the same error. A child agent
- * that the watcher started already has its starter's Watch, so this returns
- * that Watch, and the caller adds no second one.
- */
 async function findStarterWatch(
   app: Pick<AppContext, "sql" | "stores">,
-  watcherConversationId: string,
-  conversationId: string,
+  watcherThreadId: string,
+  threadId: string,
 ): Promise<ResultData | undefined> {
-  if (
-    !(await canReadThread(app.sql.db(), watcherConversationId, conversationId))
-  ) {
+  if (!(await canReadThread(app.sql.db(), watcherThreadId, threadId))) {
     throw new ToolInputError(
-      `Conversation is not accessible: ${conversationId}. Check identifier, or search Conversations to find one that you can read.`,
+      `Thread is not accessible: ${threadId}. Check identifier, or search Threads to find one that you can read.`,
     );
   }
-  const target = await app.stores.conversations.get({ conversationId });
-  return target && watcherStartedThread(target, watcherConversationId)
+  const target = await app.stores.conversations.get({
+    conversationId: threadId,
+  });
+  return target && watcherStartedThread(target, watcherThreadId)
     ? {
-        id: starterWatchId(conversationId),
+        id: starterWatchId(threadId),
         subscription_status: "active",
-        identifier: conversationId,
+        identifier: threadId,
         events: [AGENT_UPDATE_EVENT_TYPE],
       }
     : undefined;
 }
 
-/** Static definition of `watchEvents` for the deployment event catalog. */
 export function watchEventsToolDefinition(catalog: EventCatalog) {
   return zodToolDefinition({
-    // The intent is stored for this Conversation's later Turns only.
     guardian: (input: { label: string }) => ({
       target: { ref: `Watch on ${input.label}`, audience: "internal" },
     }),
@@ -205,7 +189,6 @@ export function watchEventsToolDefinition(catalog: EventCatalog) {
   });
 }
 
-/** Create the tool that temporarily watches events in one conversation. */
 export function createWatchEventsTool(
   context: ToolRuntimeContext,
   catalog: EventCatalog,

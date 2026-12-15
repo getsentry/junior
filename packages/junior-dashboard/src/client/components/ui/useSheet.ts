@@ -13,15 +13,12 @@ import {
   releaseBodyScrollLock,
 } from "../../bodyScrollLock";
 
-// A resize can mount conversation details below an already open side drawer.
-// Document order keeps the front modal in charge across these separate roots.
 function subscribeToSheets(onChange: () => void) {
   const observer = new MutationObserver(onChange);
   observer.observe(document.body, { childList: true, subtree: true });
   return () => observer.disconnect();
 }
 
-/** Keep an app sheet mounted through dismissal and share the document scroll lock. */
 export function useSheet(
   onClose: () => void,
   initialFocusRef?: RefObject<HTMLElement | null>,
@@ -44,7 +41,6 @@ export function useSheet(
     return releaseBodyScrollLock;
   }, []);
 
-  // Dialog and Drawer roots both use this handler, so read only `cancel`.
   const onOpenChange = (
     nextOpen: boolean,
     details: Pick<Dialog.Root.ChangeEventDetails, "cancel">,
@@ -57,20 +53,13 @@ export function useSheet(
     setOpen(nextOpen);
   };
 
-  // Stable, so a sheet stack can hold it in context.
   const shut = useCallback(() => {
     closingRef.current = true;
     setOpen(false);
   }, []);
 
   return {
-    /** Close from the sheet's own controls, with the exit animation. */
     close: () => onOpenChange(false, { cancel() {} }),
-    /**
-     * Close because the sheet's owner closed it, also while another modal is
-     * in front, as when a dialog over the sheet finishes the sheet's item,
-     * or a sheet in front closes the stack.
-     */
     shut,
     rootProps: {
       open,

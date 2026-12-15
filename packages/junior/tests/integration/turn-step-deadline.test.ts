@@ -21,13 +21,10 @@ import { useAppContext } from "../fixtures/app-context";
 
 const testApp = useAppContext();
 
-// A lease whose step reaches its deadline 300 ms after the invocation starts.
 const DEADLINE_LEASE_MS = STEP_DEADLINE_BUFFER_MS + 300;
 
 let engine: TurnEngine;
 
-// An invocation stops its step at its deadline, before the host stops the
-// invocation. A tool batch commits what it has; a model request runs again.
 describe("advanceTurn at the step deadline", () => {
   beforeEach(async () => {
     engine = await startTurnEngine(testApp());
@@ -39,7 +36,6 @@ describe("advanceTurn at the step deadline", () => {
 
   it("commits a timeout result for a tool that runs past the deadline, and runs the next step", async () => {
     await engine.addTestInput("Build it, and tell me the time.");
-    // The build ignores its signal and never ends.
     const build: ToolDefinition = {
       ...sendTool([]),
       name: "build",
@@ -88,7 +84,6 @@ describe("advanceTurn at the step deadline", () => {
       attempts: 0,
     });
     const toolResults = [
-      // Core words no timeout; the host's afterCall gets the flag for it.
       expect.objectContaining({
         role: "toolResult",
         toolCallId: "call-build",
@@ -108,7 +103,6 @@ describe("advanceTurn at the step deadline", () => {
       ...toolResults,
     ]);
     expect(timedOut).toEqual({ build: true, time: false });
-    // Too little time is left for the next step, so the wake yields.
     expect(engine.queue.pending(TURN_WAKE_TOPIC)).toEqual([
       expect.objectContaining({
         idempotencyKey: expect.stringMatching(/^yield:/),
@@ -131,7 +125,6 @@ describe("advanceTurn at the step deadline", () => {
 
   it("ends the lease of a step when its invocation ends, not a full lease after the claim", async () => {
     await engine.addTestInput("How many Turns?");
-    // The invocation ends 10 s after it starts. The engine's lease is longer.
     const invocationMs = STEP_DEADLINE_BUFFER_MS + 10_000;
     const step = stepWith(testApp(), [
       createAssistantMessage({ type: "text", text: "Three." }),
@@ -151,7 +144,6 @@ describe("advanceTurn at the step deadline", () => {
       invocationMs,
     );
 
-    // The claim writes both times with the database clock.
     expect(
       claimed!.leaseExpiresAt!.getTime() - claimed!.updatedAt.getTime(),
     ).toBeLessThanOrEqual(invocationMs);
@@ -165,7 +157,6 @@ describe("advanceTurn at the step deadline", () => {
       ]),
     });
 
-    // The host's time limit, not the full lease, cuts off the first try.
     await engine.wake({ ...cutOff(), timeLimitMs: 300 });
 
     await expect(engine.readTurn()).resolves.toMatchObject({
@@ -174,7 +165,6 @@ describe("advanceTurn at the step deadline", () => {
       attempts: 1,
       leaseOwner: null,
     });
-    // The step saved its prompt before the model call.
     await expect(engine.loadHistory()).resolves.toEqual([
       userText("How many Turns?"),
     ]);
@@ -188,7 +178,6 @@ describe("advanceTurn at the step deadline", () => {
       await engine.advance(cutOff(), DEADLINE_LEASE_MS);
     }
 
-    // The last cut-off try ends the Turn, with the reason for the host.
     await expect(engine.readTurn()).resolves.toMatchObject({
       state: "failed",
       endReason: "attempts_exhausted",
@@ -202,8 +191,6 @@ describe("advanceTurn at the step deadline", () => {
   });
   it("keeps the input once when the deadline cuts off the last try during compaction", async () => {
     await engine.addTestInput("How many Turns?");
-    // Each try's compaction runs past the deadline, before the step saves
-    // its prompt.
     const stalled = (): Step => ({
       ...stepWith(testApp(), []),
       beforeModelCall: (_turn, _request, signal) =>
@@ -223,7 +210,6 @@ describe("advanceTurn at the step deadline", () => {
       failureCode: "attempts_exhausted",
       failureReason: TIME_LIMIT_FAILURE_REASON,
     });
-    // As main, which saves the input before it compacts.
     await expect(engine.loadHistory()).resolves.toEqual([
       userText("How many Turns?"),
     ]);

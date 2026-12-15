@@ -1,16 +1,5 @@
-/**
- * Convert a small Markdown subset to Google Docs text and styles.
- *
- * The Docs API has no Markdown import for an existing Doc, so the edit tools
- * insert plain text and then apply styles by index. Supported: ATX headings,
- * paragraphs, bullet and numbered lists (nested by indent), fenced code,
- * bold, italic, inline code, and http, https, or mailto links. Other syntax,
- * such as tables and images, stays as plain text.
- */
-
 import { type MarkdownNode, parseMarkdown } from "@sentry/junior-plugin-api";
 
-/** Docs named paragraph styles that the converter uses. */
 type DocParagraphStyle =
   | "NORMAL_TEXT"
   | "HEADING_1"
@@ -20,7 +9,6 @@ type DocParagraphStyle =
   | "HEADING_5"
   | "HEADING_6";
 
-/** A range of the converted text, in UTF-16 offsets as Docs counts them. */
 interface Range {
   end: number;
   start: number;
@@ -34,10 +22,8 @@ interface DocTextStyle extends Range {
 }
 
 export interface ConvertedMarkdown {
-  /** One list block each. Leading tabs in the text set the nesting level. */
   lists: Array<Range & { ordered: boolean }>;
   paragraphs: Array<Range & { style: DocParagraphStyle }>;
-  /** Paragraphs joined by `\n`, with no final newline. */
   text: string;
   textStyles: DocTextStyle[];
 }
@@ -50,24 +36,18 @@ interface Run {
 }
 
 const SAFE_LINK_PREFIXES = ["https://", "http://", "mailto:"];
-// Docs drops these characters on insert, which would shift every later
-// index, so the converter drops them first.
 const DROPPED_CHARACTERS =
   // oxlint-disable-next-line no-control-regex -- Docs drops these characters.
   /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uE000-\uF8FF\u{F0000}-\u{10FFFF}]/gu;
-// Docs supports nine list levels.
 const MAX_LIST_LEVEL = 8;
 
 interface Block {
-  /** Nesting level of a list item. */
   level?: number;
   ordered?: boolean;
   runs: Run[];
   style: DocParagraphStyle;
 }
 
-// The Markdown source of a node, for syntax that Docs cannot style. Markdown
-// joins wrapped lines, so line breaks become spaces.
 function sourceText(node: MarkdownNode, markdown: string): string {
   const start = node.position?.start.offset ?? 0;
   const end = node.position?.end.offset ?? start;
@@ -79,13 +59,11 @@ function isSafeLink(url: string): boolean {
   return SAFE_LINK_PREFIXES.some((prefix) => lower.startsWith(prefix));
 }
 
-// The style that each emphasis node adds to its text.
 const EMPHASIS_STYLES: Partial<Record<MarkdownNode["type"], InlineStyle>> = {
   emphasis: { italic: true },
   strong: { bold: true },
 };
 
-/** Read the inline children of a node into styled runs. */
 function inlineRuns(
   nodes: readonly MarkdownNode[],
   markdown: string,
@@ -110,13 +88,11 @@ function inlineRuns(
   });
 }
 
-// Blocks with no text in a Doc.
 const DROPPED_BLOCKS = new Set<MarkdownNode["type"]>([
   "definition",
   "thematicBreak",
 ]);
 
-/** Read Markdown blocks into Docs paragraphs. */
 function parseBlocks(input: string): Block[] {
   const markdown = input
     .replace(/\r\n?/g, "\n")
@@ -142,8 +118,6 @@ function parseBlocks(input: string): Block[] {
           MAX_LIST_LEVEL,
         );
         for (const item of node.children) {
-          // The item's paragraphs make one list paragraph. A nested list or
-          // a code block follows it.
           const block: Block = {
             level: itemLevel,
             ordered: node.ordered === true,
@@ -159,7 +133,6 @@ function parseBlocks(input: string): Block[] {
             if (block.runs.length) block.runs.push({ style: {}, text: " " });
             block.runs.push(...inlineRuns(child.children, markdown));
           }
-          // Docs has no checkbox here, so a task item keeps its Markdown box.
           if (typeof item.checked === "boolean") {
             block.runs.unshift({
               style: {},
@@ -176,10 +149,6 @@ function parseBlocks(input: string): Block[] {
   return blocks;
 }
 
-/**
- * Convert Markdown to Docs text, paragraph styles, text styles, and list
- * blocks. Offsets are relative to the start of the returned text.
- */
 export function convertMarkdown(markdown: string): ConvertedMarkdown {
   const result: ConvertedMarkdown = {
     lists: [],
@@ -187,9 +156,6 @@ export function convertMarkdown(markdown: string): ConvertedMarkdown {
     text: "",
     textStyles: [],
   };
-  // Empty blocks at either end, such as a blank line before a closing code
-  // fence, would add a leading or final newline. The edit ranges assume
-  // neither.
   const blocks = parseBlocks(markdown);
   const hasText = (block: Block) => block.runs.some((run) => run.text);
   const first = blocks.findIndex(hasText);

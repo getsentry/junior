@@ -7,7 +7,6 @@ import { parseSlackMessageTs } from "@/chat/slack/timestamp";
 import { useAppContext } from "../../fixtures/app-context";
 import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
 
-// The emoji names that reached Slack.
 const reactedEmoji = () =>
   slackApiOutbox.reactionAdds().map((call) => call.params["name"]);
 

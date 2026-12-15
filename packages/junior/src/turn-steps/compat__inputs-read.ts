@@ -1,8 +1,3 @@
-// Compat: exists only so main's readers keep working; delete it once they
-// read `junior_turns`. Core writes only agent history, but the dashboard,
-// status, ACP and the eval fixture read the visible messages and Turn
-// lifecycle events. This writes them when a core Turn reads inputs, with main's
-// shapes and idempotency keys.
 import { and, eq, isNotNull, isNull } from "drizzle-orm";
 import { compat__recordCoreProgress } from "@/threads/sql/compat__core-work";
 import { nextDetailVersion } from "@/threads/sql/detail-version";
@@ -30,17 +25,11 @@ import {
 import { readsFirstTurnInputs } from "./requester";
 import type { HostEngineContext } from "./engine-context";
 
-/**
- * Compat: writes the person's visible `message` event for each input that a
- * step reads. Idempotency keys make a second run write nothing.
- */
 export async function compat__writeInputMessages(
   { executor, state }: Pick<HostEngineContext, "executor" | "state">,
   turn: ClaimedTurn,
   inputs: UnreadInput[],
 ): Promise<void> {
-  // As main's `webTurnInputMessages`, a Turn saves its first web input
-  // unreplied. `message_handled` records the reply.
   const first = await readsFirstTurnInputs({ executor }, turn, inputs);
   await executor.transaction(() =>
     createSqlThreadEventStore(executor, state).append(
@@ -52,11 +41,6 @@ export async function compat__writeInputMessages(
   );
 }
 
-/**
- * Compat: at the step that reads the Turn's first inputs, writes its
- * `turn_started` event with them. Its idempotency key makes a second run
- * write nothing.
- */
 export async function compat__writeTurnStarted(
   { executor, state }: Pick<HostEngineContext, "executor" | "state">,
   turn: ClaimedTurn,
@@ -94,11 +78,9 @@ export async function compat__writeTurnStarted(
   });
 }
 
-// As main's first Turn of a child agent, the child's Actor is the Identity
-// that its first Turn runs as, such as the root's person. Set once.
 async function compat__setChildActor(
   { executor }: Pick<EngineContext, "executor">,
-  conversationId: string,
+  threadId: string,
   input: Pick<UnreadInput, "actorIdentityId"> | undefined,
 ): Promise<void> {
   if (!input?.actorIdentityId) {
@@ -113,21 +95,18 @@ async function compat__setChildActor(
     })
     .where(
       and(
-        eq(juniorThreads.conversationId, conversationId),
+        eq(juniorThreads.conversationId, threadId),
         isNotNull(juniorThreads.parentConversationId),
         isNull(juniorThreads.actorIdentityId),
       ),
     );
 }
 
-// Main saves a Message's text with normalized line ends, and a Slack
-// message with no text as `toThreadMessage`'s placeholder.
 function compat__visibleText(payload: TurnInputPayload): string {
   const text = normalizeThreadText(payload.text);
   return text || (payload.slackChannel ? NON_TEXT_MESSAGE_TEXT : text);
 }
 
-/** Compat: main's visible `message` event of one input. */
 export function compat__inputMessageEvent(
   input: Pick<
     UnreadInput,
@@ -140,8 +119,6 @@ export function compat__inputMessageEvent(
   const sender = parentMessageSender(inputSource(input.source));
   const visible =
     payload.compat__message ?? compat__queuedMessage(input, payload, sender);
-  // As main, a Turn saves its first web input and a parent message unreplied.
-  // `message_handled` records the reply.
   const meta = visible.meta && {
     ...visible.meta,
     ...(firstOfTurn && (sender || payload.actor.platform === "web")
@@ -166,9 +143,6 @@ export function compat__inputMessageEvent(
   };
 }
 
-// An input written before `compat__message` has only main's meta, or none.
-// As main's `toThreadMessage`, a bot's message names no author until
-// it gets its own bot Identity (getsentry/junior#2439).
 function compat__queuedMessage(
   input: Pick<UnreadInput, "actorIdentityId">,
   payload: TurnInputPayload,
@@ -185,8 +159,6 @@ function compat__queuedMessage(
   };
 }
 
-// As main's parent batch Message, the child model's input with the parent's
-// own words as its request text.
 function compat__parentMessageText(payload: TurnInputPayload): string {
   return normalizeThreadText(
     parentTaskText({
@@ -197,12 +169,9 @@ function compat__parentMessageText(payload: TurnInputPayload): string {
   );
 }
 
-// Main's cursor of the Messages that a Turn's thread context covers: the
-// highest Message seq when the Turn starts. Main saves a Slack input's
-// Message at intake, before that, and any other input's in the Turn, after.
 async function threadContextCursor(
   { executor, state }: Pick<HostEngineContext, "executor" | "state">,
-  conversationId: string,
+  threadId: string,
   inputs: UnreadInput[],
 ): Promise<{ threadContextThroughSeq?: number }> {
   const later = new Set(
@@ -213,7 +182,7 @@ async function threadContextCursor(
   const history = await createSqlThreadEventStore(
     executor,
     state,
-  ).loadMessageHistory(conversationId);
+  ).loadMessageHistory(threadId);
   const seq = latestThreadMessageSeq({
     messages: projectThreadMessages(history).filter(
       (message) => !later.has(message.id),
@@ -222,8 +191,6 @@ async function threadContextCursor(
   return seq === undefined ? {} : { threadContextThroughSeq: seq };
 }
 
-// Main's surfaces name the product, not the platform. A core Turn that
-// answers in Slack is a Slack Turn; any other is an API Turn.
 async function turnSurface(
   { executor }: Pick<EngineContext, "executor">,
   turnId: string,

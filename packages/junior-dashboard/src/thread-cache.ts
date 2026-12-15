@@ -2,16 +2,12 @@ import { createHash } from "node:crypto";
 import { THREAD_DETAIL_VERSION_HEADER } from "@sentry/junior/api/schema";
 import type { MiddlewareHandler } from "hono";
 
-/** Revalidate mock detail reads on content, after the route checks viewer access. */
 export const revalidateThread: MiddlewareHandler = async (context, next) => {
   await next();
   if (context.req.method !== "GET" || context.res.status !== 200) return;
 
   const report = (await context.res.clone().json()) as Record<string, unknown>;
-  // The same route pattern also matches /threads/stats.
   if (typeof report["threadId"] !== "string") return;
-  // generatedAt is the read time, not a change to the Conversation. The mailbox
-  // has its own live watermark, so a poll that asks for it gets it alone.
   const { generatedAt: _generatedAt, mailbox, ...content } = report;
   const version = createHash("sha256")
     .update(JSON.stringify(content))

@@ -33,7 +33,6 @@ import type {
 import { memoryRecallContent } from "./threads/turnContext";
 import { formatDuration, formatElapsedDuration } from "./time";
 
-/** Build a clipboard Markdown transcript from the already-authorized dashboard report. */
 export function buildThreadMarkdown(
   detail: ThreadTranscript,
   conversation?: Thread,

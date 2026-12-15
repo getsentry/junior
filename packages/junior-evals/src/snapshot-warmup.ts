@@ -17,20 +17,12 @@ import {
 } from "@/plugins";
 import { evalRuntimePlugins } from "./eval-plugin-fixtures";
 
-// Each eval run has new state, so the product does not know the snapshots of
-// earlier runs. This file keeps them for all checkouts of a machine.
 const SAVED_SNAPSHOTS_FILE = path.join(
   homedir(),
   ".cache/junior-evals/sandbox-snapshots.json",
 );
-// Vercel deletes a snapshot after 30 days.
 const MAX_SAVED_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
-/**
- * Warm one plugin dependency profile with the config of the eval app. A
- * snapshot that an earlier run built is used again. `createSnapshot` builds
- * the profile's snapshot, as `junior snapshot create` does.
- */
 export async function warmSandboxSnapshot(
   evalContext: AppContext,
   pluginPackages: readonly string[],
@@ -40,7 +32,6 @@ export async function warmSandboxSnapshot(
     ...pluginPackages,
     ...evalRuntimePlugins(pluginPackages),
   ]);
-  // Only the catalog changes. The app plugins stay as they are.
   const context = createAppContext({
     config: evalContext.config,
     paths: evalContext.paths,
@@ -49,7 +40,6 @@ export async function warmSandboxSnapshot(
     sandboxProvider: createSandboxProvider,
   });
   try {
-    // Every profile has the global runtime dependencies, so it has a hash.
     const profileHash = profile.hash(context, SANDBOX_RUNTIME)!;
     const saved: Record<string, CachedSnapshot> = existsSync(
       SAVED_SNAPSHOTS_FILE,

@@ -19,7 +19,6 @@ function isLoopbackDevelopmentRequest(
   );
 }
 
-/** Clear command-scoped sandbox egress signals through the loopback dev server. */
 export async function DELETE(
   app: Pick<AppContext, "config" | "state">,
   request: Request,
@@ -38,7 +37,6 @@ export async function DELETE(
   return new Response(null, { status: 204 });
 }
 
-/** Consume command-scoped sandbox egress signals through the loopback dev server. */
 export async function GET(
   app: Pick<AppContext, "config" | "state">,
   request: Request,

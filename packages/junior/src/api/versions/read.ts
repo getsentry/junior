@@ -8,19 +8,15 @@ import { threadFeedVersionQuery } from "@/threads/list";
 import { personalSpendVersionQuery } from "@/people/spend.query";
 import type { Versions } from "../schema/versions";
 
-/**
- * Build a JSON object of each Conversation's tree token by id, with no entry
- * for a missing one. The tokens come from one grouped pass over all the ids.
- */
 function threadDetailsVersionQuery(
   db: JuniorDatabase,
-  conversationIds: readonly string[],
+  threadIds: readonly string[],
   viewerId: string,
 ) {
-  if (conversationIds.length === 0) {
+  if (threadIds.length === 0) {
     return sql<Record<string, string>>`'{}'::jsonb`;
   }
-  const versions = threadVersionsQuery(db, conversationIds, viewerId).as(
+  const versions = threadVersionsQuery(db, threadIds, viewerId).as(
     "conversation_versions",
   );
   const byId = db
@@ -31,12 +27,6 @@ function threadDetailsVersionQuery(
   return sql<Record<string, string>>`(${byId})`;
 }
 
-/**
- * Read the change tokens of the dashboard reads in one statement, so one
- * cheap poll can tell which reads to refresh. The real endpoints still check
- * access. A Conversation token shows no more than its detail report does:
- * that report answers any viewer, with private content redacted.
- */
 export async function readVersions(
   db: JuniorDatabase,
   viewer: User,
@@ -53,7 +43,6 @@ export async function readVersions(
       inboxItems: sql<string>`(${inboxItemsNeedingUserVersionQuery(db, viewer.id)})`,
       spend: sql<string>`(${personalSpendVersionQuery(db, viewer.email, Date.now())})`,
     })
-    // The viewer's row anchors the one-row select.
     .from(juniorUsers)
     .where(eq(juniorUsers.id, viewer.id));
   if (!row) throw new Error("Viewer user row is missing");

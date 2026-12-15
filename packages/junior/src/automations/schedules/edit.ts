@@ -1,4 +1,3 @@
-/** Shared scheduled Automation edits for Slack and the web API. */
 import { scheduledAutomationEditSchema } from "@/automations/edit-schema";
 import { isDeepStrictEqual } from "node:util";
 import {
@@ -12,7 +11,6 @@ import type { ScheduledAutomation } from "./types";
 import type * as z from "zod";
 import type { AppContext } from "@/app/context-types";
 
-/** Build an edit without restarting completed work or changing creator identity. */
 export async function editScheduledAutomation(
   app: Pick<AppContext, "catalog" | "config" | "paths" | "skillDiscovery">,
   current: ScheduledAutomation,
@@ -39,7 +37,6 @@ export async function editScheduledAutomation(
       throw error;
     }
   }
-  // A new Schedule changes when creator credentials are used.
   const changesExecution =
     changesAutomationTask(current.task, input) ||
     (compiled !== undefined &&
@@ -57,7 +54,6 @@ export async function editScheduledAutomation(
     updatedAtMs: nowMs,
     schedule: compiled?.schedule ?? current.schedule,
     nextRunAtMs: compiled?.nextRunAtMs ?? current.nextRunAtMs,
-    // A new Schedule replaces a pending run-now occurrence.
     ...(compiled !== undefined ? { runNowAtMs: undefined } : undefined),
   };
 }

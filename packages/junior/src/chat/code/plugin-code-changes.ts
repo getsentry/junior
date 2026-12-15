@@ -9,7 +9,6 @@ import {
   recordCodeRepository,
 } from "./store";
 
-/** Connect a plugin to Junior's code records. */
 export function createPluginCodeChanges(
   app: Pick<AppContext, "sql">,
   provider: string,

@@ -96,13 +96,13 @@ describe("conversation SQL store", () => {
     try {
       const store = createSqlStore(fixture.sql, testApp().state);
       await migrateSchema(fixture.sql);
-      for (const conversationId of [
+      for (const threadId of [
         "agent-dispatch:dispatch-1",
         "agent-dispatch:dispatch-2",
       ]) {
         await store.recordActivity({
-          conversationId,
-          destination: inboundMessage(conversationId).destination,
+          conversationId: threadId,
+          destination: inboundMessage(threadId).destination,
           nowMs: 1_000,
         });
       }
@@ -156,7 +156,7 @@ describe("conversation SQL store", () => {
           conversationId: "child:missing-parent",
           nowMs: 2,
         }),
-      ).rejects.toThrow("Conversation parent is missing its persisted root");
+      ).rejects.toThrow("Thread parent is missing its persisted root");
       await expect(
         store.get({ conversationId: "child:missing-parent" }),
       ).resolves.toMatchObject({
@@ -203,7 +203,7 @@ describe("conversation SQL store", () => {
           kind: "thread",
           parentConversationId: "kind-root",
         }),
-      ).rejects.toThrow("Conversation kind changed for agent:kind-task");
+      ).rejects.toThrow("Thread kind changed for agent:kind-task");
 
       const at = new Date(4);
       const row = {
@@ -261,8 +261,6 @@ describe("conversation SQL store", () => {
         },
       });
 
-      // A history append creates a root row for the child id after
-      // createChild reads it and before createChild writes it.
       const readChild = store.get.bind(store);
       vi.spyOn(store, "get").mockImplementation(async (args) => {
         const existing = await readChild(args);
@@ -277,7 +275,7 @@ describe("conversation SQL store", () => {
           kind: "task",
           parentConversationId: "kind-root",
         }),
-      ).rejects.toThrow("Conversation parent changed for agent:kind-raced");
+      ).rejects.toThrow("Thread parent changed for agent:kind-raced");
     } finally {
       await fixture.close();
     }
@@ -296,7 +294,7 @@ describe("conversation SQL store", () => {
           nowMs: 1_000,
         }),
       ).rejects.toThrow(
-        "Conversation root-without-destination requires a destination at create",
+        "Thread root-without-destination requires a destination at create",
       );
     } finally {
       await fixture.close();
@@ -346,10 +344,10 @@ describe("conversation SQL store", () => {
         visibility: "public",
       });
 
-      const conversations = await store.listByActivity({
+      const threads = await store.listByActivity({
         limit: 5,
       });
-      expect(conversations).toMatchObject([
+      expect(threads).toMatchObject([
         {
           conversationId: THREAD_ID,
           channelName: "eng-runtime",
@@ -376,8 +374,8 @@ describe("conversation SQL store", () => {
           },
         },
       ]);
-      expect(conversations[0]?.execution).not.toHaveProperty("pendingCount");
-      expect(conversations[0]?.execution).not.toHaveProperty("pendingMessages");
+      expect(threads[0]?.execution).not.toHaveProperty("pendingCount");
+      expect(threads[0]?.execution).not.toHaveProperty("pendingMessages");
 
       const linkedRows = await fixture.sql
         .db()
@@ -473,27 +471,27 @@ describe("conversation SQL store", () => {
         },
       });
 
-      const localConversationId = "local:test:location";
+      const localThreadId = "local:test:location";
       await store.recordActivity({
-        conversationId: localConversationId,
+        conversationId: localThreadId,
         destination: {
           platform: "local",
-          conversationId: localConversationId,
+          conversationId: localThreadId,
         },
         nowMs: 4_000,
         sessionSource: {
           kind: "local",
           visibility: "private",
-          conversationId: localConversationId,
+          conversationId: localThreadId,
         },
         source: "local",
         visibility: "private",
       });
-      const localConversation = await store.get({
-        conversationId: localConversationId,
+      const localThread = await store.get({
+        conversationId: localThreadId,
       });
-      expect(localConversation).toBeDefined();
-      expect(localConversation).not.toHaveProperty("location");
+      expect(localThread).toBeDefined();
+      expect(localThread).not.toHaveProperty("location");
     } finally {
       await fixture.close();
     }
@@ -569,8 +567,8 @@ describe("conversation SQL store", () => {
       ]);
       expect(secondIdentity.userId).toBe(identity.userId);
 
-      const actorConversations = await store.listByActivity({ limit: 5 });
-      expect(actorConversations).toMatchObject([
+      const actorThreads = await store.listByActivity({ limit: 5 });
+      expect(actorThreads).toMatchObject([
         {
           conversationId: THREAD_ID,
           actor: {
@@ -783,8 +781,6 @@ describe("conversation SQL store", () => {
         source: "slack",
         nowMs: 1_000,
       });
-      // A later write does not save the root Actor's Identity again. The
-      // person's own Turns save their Slack profile on that Identity.
       await store.recordActivity({
         conversationId: THREAD_ID,
         destination: inboundMessage("identity-fill").destination,
@@ -798,8 +794,6 @@ describe("conversation SQL store", () => {
         source: "slack",
         nowMs: 2_000,
       });
-      // An event write without an Actor, such as a mailbox mirror after the
-      // Redis work state expired, must not replace the Slack root Actor.
       await store.recordExecution({
         conversationId: THREAD_ID,
         createdAtMs: 1_000,
@@ -858,7 +852,6 @@ describe("conversation SQL store", () => {
         },
       });
 
-      // Later turns must not overwrite the session-stable locator.
       await store.recordActivity({
         conversationId: THREAD_ID,
         destination,
@@ -895,7 +888,6 @@ describe("conversation SQL store", () => {
       await migrateSchema(fixture.sql);
       const destination = inboundMessage("visibility").destination;
 
-      // Slack reports this C-prefixed channel private (channel_type: group).
       await store.recordActivity({
         conversationId: THREAD_ID,
         destination,
@@ -913,7 +905,6 @@ describe("conversation SQL store", () => {
         }),
       ).resolves.toBe("private");
 
-      // A signal-less write must not clobber the stored value.
       await store.recordActivity({
         conversationId: THREAD_ID,
         destination,
@@ -923,8 +914,6 @@ describe("conversation SQL store", () => {
         store.get({ conversationId: THREAD_ID }),
       ).resolves.toMatchObject({ visibility: "private" });
 
-      // A channel converted private -> public updates its Destination, but
-      // the root keeps the visibility it was created with.
       await store.recordActivity({
         conversationId: THREAD_ID,
         destination,
@@ -942,8 +931,6 @@ describe("conversation SQL store", () => {
         store.get({ conversationId: THREAD_ID }),
       ).resolves.toMatchObject({ visibility: "private" });
 
-      // A new root in the channel takes the current value. A later change
-      // back to private leaves it public: a known limitation.
       const otherThreadId = `${THREAD_ID}.other`;
       await store.recordActivity({
         conversationId: otherThreadId,
@@ -960,7 +947,6 @@ describe("conversation SQL store", () => {
         store.get({ conversationId: otherThreadId }),
       ).resolves.toMatchObject({ visibility: "public" });
 
-      // A child copies its root's visibility.
       await store.createChild({
         childConversationId: "agent:visibility-task",
         kind: "task",
@@ -982,17 +968,15 @@ describe("conversation SQL store", () => {
       const store = createSqlStore(fixture.sql, testApp().state);
       await migrateSchema(fixture.sql);
 
-      // A write without a live source signal remains unknown even though the
-      // channel id is C-prefixed. The Run treats the missing value as private.
       await store.recordActivity({
         conversationId: THREAD_ID,
         destination: inboundMessage("unsigned").destination,
         nowMs: 1_000,
       });
-      const conversation = await store.get({
+      const thread = await store.get({
         conversationId: THREAD_ID,
       });
-      expect(conversation).not.toHaveProperty("visibility");
+      expect(thread).not.toHaveProperty("visibility");
       await expect(
         store.getDestinationVisibility({
           provider: "slack",
@@ -1001,8 +985,6 @@ describe("conversation SQL store", () => {
         }),
       ).resolves.toBeUndefined();
 
-      // A child of a root with no visibility has none either. The first
-      // live signal fills both.
       await store.createChild({
         childConversationId: "agent:unsigned-task",
         kind: "task",
@@ -1018,8 +1000,10 @@ describe("conversation SQL store", () => {
         visibility: "public",
         nowMs: 3_000,
       });
-      for (const conversationId of [THREAD_ID, "agent:unsigned-task"]) {
-        await expect(store.get({ conversationId })).resolves.toMatchObject({
+      for (const threadId of [THREAD_ID, "agent:unsigned-task"]) {
+        await expect(
+          store.get({ conversationId: threadId }),
+        ).resolves.toMatchObject({
           visibility: "public",
         });
       }
@@ -1165,10 +1149,10 @@ INSERT INTO junior_conversations (
 
       await expect(
         store.get({ conversationId: "slack:C123:invalid-json" }),
-      ).rejects.toThrow("Conversation legacy destination is not migrated");
+      ).rejects.toThrow("Thread legacy destination is not migrated");
       await expect(
         store.get({ conversationId: "slack:C123:legacy-actor" }),
-      ).rejects.toThrow("Conversation legacy actor is not migrated");
+      ).rejects.toThrow("Thread legacy actor is not migrated");
     } finally {
       await fixture.close();
     }

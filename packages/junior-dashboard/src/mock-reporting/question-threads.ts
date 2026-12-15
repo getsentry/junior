@@ -1,7 +1,3 @@
-/**
- * The transcripts of the mock question Conversations, whose items come from
- * `inbox-item-seeds.ts`.
- */
 import type { ThreadReportEvent } from "@sentry/junior/api/schema";
 import {
   AVERY_MENTION,
@@ -12,7 +8,6 @@ import {
   viewer,
 } from "./inbox-item-seeds";
 
-// Each Turn of a mock Conversation, as events without their seqs.
 type MockEvent = Omit<ThreadReportEvent, "seq">;
 
 function addItemCall(createdAt: string, item: MockItemSeed): MockEvent {
@@ -38,12 +33,9 @@ function message(
   role: "assistant" | "user",
   text: string,
 ): MockEvent {
-  // `numbered` gives each message its id.
   return { createdAt, data: { type: "message", messageId: "", role, text } };
 }
 
-// A Turn starts after the message that it answers and ends with no reply,
-// as a Turn that asks a question does.
 function turn(turnId: string, events: MockEvent[]): MockEvent[] {
   const lifecycle = (state: "no_reply" | "started", at: string) => ({
     createdAt: at,
@@ -56,7 +48,6 @@ function turn(turnId: string, events: MockEvent[]): MockEvent[] {
   ];
 }
 
-// Number the events in order. A message's id names its seq.
 function numbered(events: MockEvent[]): ThreadReportEvent[] {
   return events.map((event, seq) => ({
     ...event,
@@ -68,10 +59,6 @@ function numbered(events: MockEvent[]): ThreadReportEvent[] {
   }));
 }
 
-/**
- * Build the two question Conversations. Junior adds each item with a tool
- * call before its final message, as a live Turn does.
- */
 export function mockQuestionThreads(nowMs: number) {
   const [region, rollout, window, tables, negative] = seeds(nowMs);
   const at = (minutes: number) =>

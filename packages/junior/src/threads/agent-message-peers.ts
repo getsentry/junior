@@ -31,9 +31,6 @@ const messageAgentCallSchema = z.object({
 
 type PeerRef = { conversationId: string; senderIdentityId?: string };
 
-// The other Conversations that one event's agent messages name: the sender
-// of a received message, or the `to` of each `messageAgent` call. A `to`
-// that is an agent name, such as `parent`, names no stored Conversation.
 function eventPeerRefs(event: ThreadEvent): PeerRef[] {
   const { data } = event;
   if (data.type === "message") {
@@ -56,15 +53,9 @@ function eventPeerRefs(event: ThreadEvent): PeerRef[] {
   });
 }
 
-/**
- * Read, by event seq, the other root of each agent message on one page, and
- * the person whose Turn sent each received one. The agent tree names the
- * rest. Peers follow `policies/conversation-access.md`. Read it only for a
- * viewer who can see this Conversation's private content.
- */
 export async function readAgentMessagePeers(
   app: Pick<AppContext, "sql">,
-  conversationId: string,
+  threadId: string,
   events: readonly ThreadEvent[],
 ): Promise<Map<number, AgentMessagePeer[]>> {
   const refsBySeq = new Map(
@@ -77,9 +68,7 @@ export async function readAgentMessagePeers(
   const refs = [...refsBySeq.values()].flat();
   const ids = [
     ...new Set(
-      refs
-        .map((ref) => ref.conversationId)
-        .filter((id) => id !== conversationId),
+      refs.map((ref) => ref.conversationId).filter((id) => id !== threadId),
     ),
   ];
   const identityIds = [
@@ -87,11 +76,11 @@ export async function readAgentMessagePeers(
   ];
   const db = app.sql.db();
   const [access, records, actors] = await Promise.all([
-    readThreadAccessFromSql(db, [conversationId, ...ids]),
+    readThreadAccessFromSql(db, [threadId, ...ids]),
     readThreadRecordsFromSql(db, ids),
     readIdentityActors(db, identityIds),
   ]);
-  const self = access.get(conversationId);
+  const self = access.get(threadId);
   const peerRecords = [...records.values()].filter((record) => {
     const target = access.get(record.conversation.conversationId);
     return (
@@ -101,16 +90,14 @@ export async function readAgentMessagePeers(
       canAccessThread({ requester: self, target })
     );
   });
-  const conversations = peerRecords.map((record) => record.conversation);
+  const threads = peerRecords.map((record) => record.conversation);
   const [automationTitles, firstHumanMessageTexts] = await Promise.all([
-    readAutomationTitlesByThreadId(app, conversations),
-    readFirstHumanMessageTexts(db, conversations),
+    readAutomationTitlesByThreadId(app, threads),
+    readFirstHumanMessageTexts(db, threads),
   ]);
   const peers = new Map(
     peerRecords.map((record) => {
       const id = record.conversation.conversationId;
-      // The access rule lets this peer's data into this Conversation, and
-      // only its viewers get it, so the peer shows its own title.
       const summary = threadSummaryFromStoredThread({
         access: { ...access.get(id)!, canViewPrivateContent: true },
         automationTitle: automationTitles.get(id),

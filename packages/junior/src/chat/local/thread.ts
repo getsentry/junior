@@ -11,7 +11,6 @@ function slugifyThreadAlias(alias: string): string | undefined {
   return trimmed.toLowerCase().replaceAll(".", "-");
 }
 
-/** Hash the resolved cwd into the stable workspace segment of local conversation ids. */
 function workspaceKey(cwd: string): string {
   return createHash("sha256")
     .update(path.resolve(cwd))
@@ -19,7 +18,6 @@ function workspaceKey(cwd: string): string {
     .slice(0, 12);
 }
 
-/** Normalize a local CLI conversation alias into the durable conversation id. */
 export function normalizeLocalThreadId(input: {
   alias: string;
   cwd?: string;

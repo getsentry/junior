@@ -1,29 +1,11 @@
-/**
- * Best-effort detection of GitHub clones typed into the bash tool.
- *
- * `github_cloneRepository` checks for a matching Workspace before it clones.
- * A raw `git clone` or `gh repo clone` skips that check. This check is
- * brittle: `parseShellCommands` reads command text only, so it misses clones
- * behind `sh -c`, `eval`, scripts, aliases, or variables. It is steering for
- * the model, not a security boundary. Egress cannot block clones either,
- * because clone and fetch use the same `git-upload-pack` request.
- */
 import {
   parseShellCommands,
   type PluginLogger,
   type PluginWorkspaceToolContext,
 } from "@sentry/junior-plugin-api";
 
-/** Git global options that take the next token as their value. */
 export const GIT_OPTIONS_WITH_VALUE = new Set(["-C", "-c", "--config-env"]);
 
-/**
- * Return a redirect message when a bash command clones a GitHub repository
- * without `github_cloneRepository`. Return undefined for other commands.
- * The message names the exact next call: `switchWorkspace` when the default
- * Sandbox can switch to a Workspace with the repository, as
- * `github_cloneRepository` would require, or else that clone tool.
- */
 export async function githubCloneCommandRedirect(
   command: string,
   ctx: { log: PluginLogger; workspaces: PluginWorkspaceToolContext },
@@ -35,8 +17,6 @@ export async function githubCloneCommandRedirect(
   if (clones.length === 0) {
     return undefined;
   }
-  // Name the first repository only: commands that clone more are rare, and
-  // the model sees the redirect again for the next one.
   const repo = clones.find((clone) => clone !== "");
   const next = repo
     ? await nextCall(repo, ctx)
@@ -57,15 +37,12 @@ async function nextCall(
       ctx.workspaces.active(),
     ]);
   } catch (error) {
-    // Fail open: github_cloneRepository checks for Workspaces again.
     ctx.log.error("github.clone.workspaces_lookup.failed", {
       repo,
       error: error instanceof Error ? error.message : String(error),
     });
     return cloneCall;
   }
-  // Inside a Workspace, github_cloneRepository keeps an ad-hoc clone so a
-  // switch does not drop the Sandbox's files.
   const [first] = workspaces;
   if (active || first === undefined) {
     return cloneCall;
@@ -79,11 +56,6 @@ async function nextCall(
   return `${match} The checkout is already present after the switch.`;
 }
 
-/**
- * Return the `owner/name` that one parsed command clones from GitHub, "" for
- * a GitHub clone whose repository the text does not name, or undefined for
- * other commands.
- */
 function gitHubCloneRepo([program, ...args]: string[]): string | undefined {
   if (program === "gh") {
     const isClone =
@@ -109,7 +81,6 @@ function gitHubCloneRepo([program, ...args]: string[]): string | undefined {
   if (args[index] !== "clone") {
     return undefined;
   }
-  // Only GitHub remotes. Local and other-host clones stay allowed.
   for (const arg of args.slice(index + 1)) {
     const repo = gitHubRemoteRepo(arg);
     if (repo !== undefined) {
@@ -119,7 +90,6 @@ function gitHubCloneRepo([program, ...args]: string[]): string | undefined {
   return undefined;
 }
 
-/** Read `owner/name`, with an optional `.git` suffix. */
 function ownerSlashName(value: string): string | undefined {
   const match = /^([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+?)(?:\.git)?\/?$/.exec(
     value,
@@ -127,10 +97,6 @@ function ownerSlashName(value: string): string | undefined {
   return match ? `${match[1]}/${match[2]}` : undefined;
 }
 
-/**
- * Read the repository of a GitHub remote: "owner/name", "" when the remote
- * is on GitHub but names no repository, or undefined for other remotes.
- */
 function gitHubRemoteRepo(arg: string): string | undefined {
   if (!isGitHubRemote(arg)) {
     return undefined;
@@ -140,7 +106,6 @@ function gitHubRemoteRepo(arg: string): string | undefined {
   return ownerSlashName(path) ?? "";
 }
 
-/** Match `git@github.com:owner/repo` and URLs whose host is `github.com`. */
 function isGitHubRemote(arg: string): boolean {
   const scpHost = /^[^@/:]+@([^/:]+):/.exec(arg)?.[1];
   if (scpHost) {

@@ -75,7 +75,6 @@ import {
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { makeStructuredToolOutput } from "@/chat/tool-support/structured-result";
 
-// Policies: policies/security.md and policies/observability.md.
 export interface SandboxToolCall {
   toolName: string;
   input: unknown;
@@ -88,19 +87,9 @@ export interface SandboxTools {
 }
 
 export interface SandboxAccess {
-  /**
-   * Resolve AGENTS.md instructions for each repository directory in the
-   * Workspace. `signal` also stops the acquisition of the sandbox.
-   */
   captureRepositoryInstructions(
     signal?: AbortSignal,
   ): Promise<RepositoryInstructions | undefined>;
-  /**
-   * Run a command for the Actor, with the env that `bash` gets: the plugins'
-   * credential placeholders and the env their `commandEnv` hooks set, such
-   * as a git identity. Setup commands use `workspace.runCommand`, which adds
-   * none of it.
-   */
   runActorCommand(input: SandboxCommandInput): Promise<SandboxCommandResult>;
   readonly tools: SandboxTools;
   readonly workspace: SandboxWorkspace;
@@ -110,10 +99,8 @@ export interface SandboxAccess {
 }
 
 export interface SandboxOptions {
-  /** Env that the plugins' `commandEnv` hooks set for the Turn's Actor. */
   actorCommandEnv?: (() => Promise<Record<string, string>>) | undefined;
   sandboxRef?: SandboxRef | undefined;
-  /** Replace a session near the provider's cap. See `SandboxRuntimeOptions`. */
   rotateOldSession?: boolean | undefined;
   workspace?: Workspace | undefined;
   skills: SkillMetadata[];
@@ -121,12 +108,9 @@ export interface SandboxOptions {
   timeoutMs?: number | undefined;
   traceContext?: LogContext | undefined;
   tracePropagation?: SandboxEgressTracePropagationConfig | undefined;
-  /** Conversation that sandbox egress records for its credentialed requests. */
   conversationId?: string | undefined;
   credentialEgress?: CredentialContext | undefined;
-  /** Only these hosts get credentials. Without it, every provider's do. */
   credentialHosts?: readonly string[] | undefined;
-  /** Run Source that sandbox egress records for its credentialed writes. */
   credentialAuditSource?: CredentialAuditSource | undefined;
   egressSignals?: SandboxEgressSignalTransport | undefined;
   prepare?: ((workspace: SandboxWorkspace) => void | Promise<void>) | undefined;
@@ -143,16 +127,13 @@ export interface SandboxOptions {
 interface SandboxToolCallContext {
   readonly signal?: AbortSignal | undefined;
   fileSystem(): Promise<SandboxFileSystem>;
-  /** Record the session that this call runs on. */
   useSession(tools: SandboxToolExecutors): Promise<void>;
-  /** True when this call runs on a new sandbox without the earlier state. */
   readonly sandboxReplaced: boolean;
 }
 
 const SANDBOX_REPLACED_NOTICE =
   "This call ran in a new sandbox. Files, local commits, and other state from earlier calls are gone, so check the checkout, such as HEAD and the branch, before you act.";
 
-/** Add the replaced-sandbox notice to a structured sandbox tool result. */
 function withSandboxReplacedNotice(result: { details: object }) {
   return makeStructuredToolOutput({
     ...result.details,
@@ -160,7 +141,6 @@ function withSandboxReplacedNotice(result: { details: object }) {
   });
 }
 
-/** Create the safe expected tool error for an unavailable sandbox operation. */
 function createSandboxUnavailableToolError(
   operation: string,
   cause: unknown,
@@ -171,7 +151,6 @@ function createSandboxUnavailableToolError(
   );
 }
 
-/** Tool result when the Workspace sandbox is still preparing. */
 function createWorkspaceSnapshotNotReadyToolResult(cause: unknown) {
   const notReady = getWorkspaceSnapshotNotReadyError(cause);
   if (!notReady) {
@@ -186,8 +165,6 @@ function createWorkspaceSnapshotNotReadyToolResult(cause: unknown) {
 
 const VERCEL_FIREWALL_CHALLENGE_MARKER = "Vercel Security Checkpoint";
 
-// The AGENTS.md read runs between steps and takes under a second. Without a
-// limit, a failing sandbox API held it for 2 to 5 minutes before it failed.
 const REPOSITORY_INSTRUCTIONS_READ_TIMEOUT_MS = 30_000;
 
 const SANDBOX_TOOL_NAMES = new Set([
@@ -209,7 +186,6 @@ function parseEnv(raw: unknown): Record<string, string> | undefined {
   );
 }
 
-/** Create lazy run-scoped access to a conversation's durable sandbox. */
 export function createSandbox(
   app: Pick<
     AppContext,
@@ -282,16 +258,8 @@ export function createSandbox(
       ...(permissionDenied ? { permissionDenied } : undefined),
     };
   };
-  // Egress auth and permission signals belong to the egress session, not to
-  // one command, and the proxy cannot tell which command made a request. So
-  // the bash commands of one Run run one at a time, also when a Code Mode
-  // script starts them together. Each command then reads only its own signals.
   let bashTail: Promise<void> = Promise.resolve();
   let bashTurns = 0;
-  /**
-   * Wait for the earlier bash commands of this Run. `waited` is true when an
-   * earlier command held the turn, so the Sandbox may have changed since.
-   */
   const takeBashTurn = async () => {
     const waited = bashTurns > 0;
     bashTurns += 1;
@@ -311,7 +279,6 @@ export function createSandbox(
     };
   };
   let activeWorkspace = options.workspace;
-  // The env of each command run for the Actor, `bash` or a tool's step.
   const actorCommandEnv = async (): Promise<Record<string, string>> => {
     const credentials = credentialEgress
       ? await resolveSandboxCommandEnvironment(app)
@@ -380,7 +347,6 @@ export function createSandbox(
     callback: (setSpanAttributes: SetSpanAttributes) => Promise<T>,
   ): Promise<T> => withSpan(name, op, traceContext, callback, attributes);
 
-  // Network-policy header transforms need the current tool span's trace headers.
   const withSandboxToolSpan = <T>(
     name: string,
     op: string,
@@ -420,15 +386,12 @@ export function createSandbox(
     logSandboxBootRequest("tool.bash", {
       "app.sandbox.command_length": command.length,
     });
-    // Resolve before the turn so concurrent calls share one acquisition.
     let tools = await runtime.tools(context.signal);
     const waitStartedAtMs = Date.now();
     const bashTurn = await takeBashTurn();
     const waitMs = Date.now() - waitStartedAtMs;
     try {
       context.signal?.throwIfAborted();
-      // A switch or reacquire can replace the Sandbox while this command
-      // waits. Run it on the current one and use that session's signals.
       if (bashTurn.waited) {
         tools = await runtime.tools(context.signal);
       }
@@ -468,9 +431,6 @@ export function createSandbox(
                 ? { "error.type": "nonzero_exit" }
                 : {}),
           });
-          // Vercel's platform firewall can challenge the hop that forwards
-          // credentialed traffic to the egress route. That request never
-          // reaches Junior, so the checkpoint page is the only signal.
           if (
             `${response.stdout ?? ""}${response.stderr ?? ""}`.includes(
               VERCEL_FIREWALL_CHALLENGE_MARKER,
@@ -484,18 +444,8 @@ export function createSandbox(
           return response;
         },
       );
-      // Always consume egress auth/permission signals regardless of exit code.
-      // The exit-code guard was incorrect: piped bash commands (e.g. `cmd | head`)
-      // mask the underlying CLI's non-zero exit with the pipe tail's exit code (0),
-      // preventing the signal from ever being read. The egress signal is a
-      // side-channel from the network layer — not a property of shell exit status —
-      // and the signal store is cleared before each execution to prevent
-      // cross-command leakage.
       const { authRequired, permissionDenied } =
         await consumeEgressSignals(activeSessionId);
-      // The egress proxy answers a missing credential with this marker and
-      // also records a signal. Output with the marker but no signal means
-      // the signal went to another command or was lost.
       if (
         !authRequired &&
         `${result.stdout ?? ""}${result.stderr ?? ""}`.includes(
@@ -747,7 +697,6 @@ export function createSandbox(
         return createWorkspaceSnapshotNotReadyToolResult(error) as T;
       }
       if (app.sandboxProvider.errors.isUnavailable(error)) {
-        // Do not replay an operation that may already have produced side effects.
         throw createSandboxUnavailableToolError(params.toolName, error);
       }
       if (app.sandboxProvider.errors.isCommandStreamInterrupted(error)) {
@@ -757,7 +706,6 @@ export function createSandbox(
         );
       }
       if (context.sandboxReplaced && error instanceof ToolInputError) {
-        // A failed call is the only report that the old files are gone.
         throw new ToolInputError(
           `${error.message} ${SANDBOX_REPLACED_NOTICE}`,
           {

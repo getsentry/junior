@@ -1,11 +1,7 @@
-// Attachment storage on the S3-compatible server of compose.yaml and CI, for
-// an engine fixture whose behavior needs signed download URLs, which memory
-// storage cannot sign. Call it before `createEngineFixture`.
 import { randomUUID } from "node:crypto";
 import { AwsClient } from "aws4fetch";
 import { onTestFinished, vi } from "vitest";
 
-// The `s3` service in compose.yaml and in CI runs versitygw on this port.
 const S3_ENDPOINT = "http://localhost:7072";
 const S3_ACCESS_KEY_ID = "junior";
 const S3_SECRET_ACCESS_KEY = "junior-secret";
@@ -26,10 +22,6 @@ async function send(url: string, method: "DELETE" | "GET" | "PUT") {
   return body;
 }
 
-/**
- * The app of the next engine fixture stores attachments in a new bucket,
- * which is emptied and deleted when the test ends. Returns the bucket's URL.
- */
 export async function useS3AttachmentStorage(): Promise<string> {
   const bucket = `junior-parity-${randomUUID()}`;
   const bucketUrl = `${S3_ENDPOINT}/${bucket}`;
