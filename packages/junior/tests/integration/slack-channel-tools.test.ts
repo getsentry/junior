@@ -515,11 +515,7 @@ describe("slack channel tools", () => {
       emoji: ":wave:",
     });
 
-    expect(result).toMatchObject({
-      channel_id: "C123",
-      message_ts: "1700000000.321",
-      emoji: "wave",
-    });
+    expect(result).toMatchObject({ emoji: "wave" });
     const reactionCalls = getCapturedSlackApiCalls("reactions.add");
     expect(reactionCalls).toHaveLength(1);
     expect(reactionCalls[0]?.params).toMatchObject({
@@ -543,11 +539,7 @@ describe("slack channel tools", () => {
       emoji: ":wave:",
     });
 
-    expect(result).toMatchObject({
-      channel_id: "C123",
-      message_ts: "1700000000.321",
-      emoji: "wave",
-    });
+    expect(result).toMatchObject({ emoji: "wave" });
     expect(getCapturedSlackApiCalls("reactions.add")).toHaveLength(1);
   });
 

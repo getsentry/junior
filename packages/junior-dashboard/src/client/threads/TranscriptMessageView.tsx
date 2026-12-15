@@ -34,6 +34,7 @@ import { transcriptMessageSource } from "./transcriptSource";
 import { formatMessageTimestamp } from "../time";
 import { threadPath } from "./threadRoutes";
 import { TranscriptArtifactComments } from "./artifactComments";
+import { TranscriptReactions } from "./TranscriptReactions";
 
 export const TranscriptMessageView = memo(
   function TranscriptMessageView(props: {
@@ -113,6 +114,9 @@ export const TranscriptMessageView = memo(
         ) : null}
         {props.message.files?.length ? (
           <TranscriptLocalFiles files={props.message.files} />
+        ) : null}
+        {props.message.reactions?.length ? (
+          <TranscriptReactions reactions={props.message.reactions} />
         ) : null}
         {props.message.cards?.map((card) => {
           switch (card.kind) {

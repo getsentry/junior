@@ -64,6 +64,7 @@ import { createSlackMessageAddReactionTool } from "@/chat/slack/tools/message-ad
 import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools";
 import { createSlackSendFilesTool } from "@/chat/slack/tools/send-files";
 import { createSendFilesTool } from "@/chat/tools/send-files";
+import { createAddReactionTool } from "@/chat/tools/add-reaction";
 import { createSlackCanvasCreateTool } from "@/chat/slack/tools/canvas/create";
 import { createSlackCanvasEditTool } from "@/chat/slack/tools/canvas/edit";
 import { createSlackCanvasReadTool } from "@/chat/slack/tools/canvas/read";
@@ -83,7 +84,7 @@ import { createJoinThreadTool } from "@/chat/tools/join-thread";
 import { createLeaveThreadTool } from "@/chat/tools/leave-thread";
 import { createListSpacesTool } from "@/chat/tools/list-spaces";
 import { createSetConfigurationTool } from "@/chat/tools/set-configuration";
-import type { TurnBehavior } from "@/threads/kind-behavior";
+import { answersInThread, type TurnBehavior } from "@/threads/kind-behavior";
 import type {
   AnyToolDefinition,
   ToolRegistry,
@@ -753,12 +754,26 @@ const RUN_BUILT_TOOL_BUILDERS = {
     );
   },
   addReaction: (run) => {
+    const { conversationId, requesterMessageId, source } = run.context;
+    const target = requesterMessageId
+      ? { conversationId, messageId: requesterMessageId }
+      : undefined;
+    if (answersInThread(source.kind)) {
+      return target
+        ? createAddReactionTool(run.context.app, run.state, target)
+        : undefined;
+    }
     const post = run.slack?.post;
     if (!post) return undefined;
     if (!resolveChannelCapabilities(post.locationChannelId).canAddReactions)
       return undefined;
     return withDisabledReason(
-      createSlackMessageAddReactionTool(run.context.app, post, run.state),
+      createSlackMessageAddReactionTool(
+        run.context.app,
+        post,
+        run.state,
+        target,
+      ),
       postsNothingReason(post) ??
         (post.messageTs
           ? undefined

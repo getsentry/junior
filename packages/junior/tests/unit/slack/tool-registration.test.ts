@@ -262,11 +262,7 @@ describe("Slack tool registration", () => {
         expect(child).toHaveProperty(read);
       }
       expect(slackWrites(root)).toEqual(
-        [
-          ...NAMED_TARGET_SLACK_WRITES,
-          "addReaction",
-          "slackCanvasCreate",
-        ].sort(),
+        [...NAMED_TARGET_SLACK_WRITES, "slackCanvasCreate"].sort(),
       );
       expect(slackWrites(child)).toEqual(slackWrites(root));
       expect(child["sendFiles"]?.description).toBe(

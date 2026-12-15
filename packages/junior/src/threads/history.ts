@@ -265,6 +265,15 @@ const replyPostedEventDataSchema = z
   })
   .strict();
 
+const reactionAddedEventDataSchema = z
+  .object({
+    type: z.literal("reaction_added"),
+    messageId: z.string().min(1),
+    emoji: z.string().min(1),
+    toolCallId: z.string().min(1).optional(),
+  })
+  .strict();
+
 const turnCompletedEventDataSchema = z
   .object({
     type: z.literal("turn_completed"),
@@ -360,6 +369,7 @@ const appendableThreadEventDataSchema = z.union([
   structuredThreadEventDataSchema,
   attachmentsDeliveredEventDataSchema,
   replyPostedEventDataSchema,
+  reactionAddedEventDataSchema,
   turnCompletedEventDataSchema,
   turnFailedEventDataSchema,
   subagentStartedEventDataSchema,
@@ -399,6 +409,7 @@ export const KNOWN_THREAD_EVENT_TYPES = [
   "structured_event",
   "attachments_delivered",
   "reply_posted",
+  "reaction_added",
   "turn_routed",
   "turn_completed",
   "turn_failed",
