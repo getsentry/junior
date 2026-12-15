@@ -246,7 +246,7 @@ export type ThreadReach = Pick<
 >;
 
 /**
- * Apply `policies/conversation-access.md`: whether work in the `requester`
+ * Apply `policies/thread-access.md`: whether work in the `requester`
  * Thread may read or find the data of the `target` Thread. The
  * person of the Turn does not change the result. A public Thread is
  * reachable from any Thread, on any surface and in any provider tenant.

@@ -3,7 +3,7 @@
 ## Intent
 
 Thread privacy follows the visibility stored on each Thread
-row (`./conversation-access.md`). Redaction
+row (`./thread-access.md`). Redaction
 protects raw payloads and telemetry. It does not change the product data a
 conversation may keep. Code: `packages/junior/src/threads/`.
 
@@ -17,7 +17,7 @@ conversation may keep. Code: `packages/junior/src/threads/`.
 - Child conversations, events, files, and plugin records inherit the
   visibility and actor edges of their owning conversation.
 - When one Thread may read another follows
-  `./conversation-access.md`.
+  `./thread-access.md`.
 
 ### Storage
 

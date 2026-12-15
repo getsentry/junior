@@ -8,7 +8,7 @@
  *
  * The starter's Watch is the stored parent edge of a child agent. It never
  * expires, and no stop cancels it. Only a Thread that may read the
- * target makes another Watch on it, under `policies/conversation-access.md`.
+ * target makes another Watch on it, under `policies/thread-access.md`.
  * Delivery checks again and fails closed before any text from the target
  * reaches that watcher, because visibility can change.
  */

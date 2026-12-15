@@ -3,7 +3,7 @@
  * root is public, of any surface, and Threads whose root is at the
  * Destination of the requester's root. No other private Thread is
  * returned, so no result leaks private data into the requester. See
- * `policies/conversation-access.md`.
+ * `policies/thread-access.md`.
  */
 import type { AppContext } from "@/app/context-types";
 import {

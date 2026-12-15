@@ -89,7 +89,7 @@ Split long files at a feature boundary. Do not compress formatting to pass.
 - `policies/provider-boundaries.md`: what belongs in core vs. a plugin.
 - `policies/context-bound-systems.md`: passing authority, destination, scope.
 - `policies/security.md`: credentials, sandbox, and model access.
-- `policies/conversation-access.md`: when one Thread may read, find,
+- `policies/thread-access.md`: when one Thread may read, find,
   or act on another.
 - `policies/data-redaction.md`: conversation privacy and redaction.
 - `policies/serverless-background-work.md`: work that must outlive a request.
