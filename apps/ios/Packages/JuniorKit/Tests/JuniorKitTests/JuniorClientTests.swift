@@ -174,7 +174,7 @@ let serverMetadata =
     _ = try? await client.call(.getThread, ["threadId": "x"], as: ThreadState.self)
     #expect(reports.calls.isEmpty)
     _ = try? await client.call(.listThreads, as: ThreadList.self)
-    #expect(reports.calls == ["searchThreads"])
+    #expect(reports.calls == ["listThreads"])
   }
 
   @Test func refreshesOnceAfter401() async throws {
