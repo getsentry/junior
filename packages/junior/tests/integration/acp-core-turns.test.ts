@@ -122,6 +122,31 @@ describe("ACP prompts on the core Turn engine", () => {
       messages: [{ role: "assistant", text: "The deploy is green." }],
       terminal: { outcome: "completed", status: "completed" },
     });
+
+    await configured.stores.events.append(threadId, [
+      {
+        createdAtMs: Date.now(),
+        data: {
+          type: "reaction_added",
+          messageId: prompt.messageId,
+          emoji: "white_check_mark",
+        },
+      },
+    ]);
+    await expect(readTurn()).resolves.toMatchObject({
+      messages: [
+        { role: "assistant", text: "The deploy is green." },
+        { role: "assistant", text: ":white_check_mark:" },
+      ],
+    });
+    await expect(threads.readMessages(threadId)).resolves.toEqual([
+      expect.objectContaining({ role: "user", id: prompt.messageId }),
+      { id: expect.any(String), role: "assistant", text: ":white_check_mark:" },
+      expect.objectContaining({
+        role: "assistant",
+        text: "The deploy is green.",
+      }),
+    ]);
   });
 
   it("ends a prompt that a stop dropped before placement as cancelled", async () => {

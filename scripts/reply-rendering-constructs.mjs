@@ -347,4 +347,35 @@ export const CONSTRUCTS = [
       acp: unsupported("ACP gets only the Message text", ACP_TEXT),
     },
   },
+  {
+    id: "reaction",
+    support: {
+      slack: native(
+        at(`${SLACK}/reactions.ts`, "export function slackReactionRenderer("),
+      ),
+      dashboard: native(
+        at(
+          `${DASHBOARD}/threads/TranscriptReactions.tsx`,
+          "export function TranscriptReactions(",
+        ),
+      ),
+      ios: fallback("a chip with the `:name:` code", {
+        file: IOS_MESSAGE.file,
+        marker: "message.reactions",
+      }),
+      mcp: native(
+        at(
+          "packages/junior/src/api/mcp/thread.ts",
+          "export async function withMcpReactions(",
+        ),
+      ),
+      acp: fallback(
+        "an agent message with the `:name:` code",
+        at(
+          "packages/junior/src/api/acp/threads.ts",
+          "function reactionMessage(",
+        ),
+      ),
+    },
+  },
 ];

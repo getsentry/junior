@@ -18,6 +18,7 @@ import { stopThread } from "@/threads/stop";
 import { clearSlackPendingReactions } from "@/chat/task-execution/slack-work";
 import type { ThreadEventStore } from "@/threads/history";
 import { projectThreadMessages } from "@/threads/message-projection";
+import { readMessageReactions } from "@/threads/reactions";
 import type { ThreadStore } from "@/threads/store";
 import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import type { EngineContext } from "@/core/engine-context";
@@ -32,6 +33,14 @@ type ThreadMessage = {
   role: "assistant" | "user";
   text: string;
 };
+
+function reactionMessage(messageId: string, emoji: string): ThreadMessage {
+  return {
+    id: `${messageId}:reaction:${emoji}`,
+    role: "assistant",
+    text: `:${emoji}:`,
+  };
+}
 
 type PromptResult =
   | {
@@ -234,7 +243,7 @@ export function createAcpThreads(
 
     async readMessages(threadId) {
       const history = await options.eventStore.loadMessageHistory(threadId);
-      return projectThreadMessages(history)
+      const messages = projectThreadMessages(history)
         .filter(
           (
             message,
@@ -243,6 +252,17 @@ export function createAcpThreads(
           } => message.role !== "system",
         )
         .map(({ id, role, text }) => ({ id, role, text }));
+      const reactions = await readMessageReactions(
+        options.sql.db(),
+        threadId,
+        messages.map((message) => message.id),
+      );
+      return messages.flatMap((message) => [
+        message,
+        ...(reactions.get(message.id) ?? []).map((emoji) =>
+          reactionMessage(message.id, emoji),
+        ),
+      ]);
     },
 
     async readTurn({
@@ -270,12 +290,17 @@ export function createAcpThreads(
       const page = await options.eventStore.query(conversationId, {
         afterSeq: afterCursor,
         limit: EVENT_PAGE_SIZE,
-        types: ["message", "turn_completed", "turn_failed"],
+        types: ["message", "reaction_added", "turn_completed", "turn_failed"],
       });
       const cursor = page.events.at(-1)?.seq ?? afterCursor;
       const assistantPrefix = `${turnId}:assistant:`;
       const messages = page.events.flatMap((event) => {
         const data = event.data;
+        if (data.type === "reaction_added") {
+          return data.messageId === messageId
+            ? [reactionMessage(messageId, data.emoji)]
+            : [];
+        }
         return data.type === "message" &&
           data.role === "assistant" &&
           data.messageId.startsWith(assistantPrefix)
