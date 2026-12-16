@@ -2,7 +2,7 @@ import * as z from "zod";
 import { isUserActor } from "@/chat/actor";
 import { configValueSchema } from "@/chat/configuration/types";
 import {
-  LEAD_ENABLED_KEY,
+  THREAD_KIND_KEY,
   validateConfigKey,
   validateConfigValue,
 } from "@/chat/configuration/validation";
@@ -53,7 +53,7 @@ export const setConfigurationToolDefinition = zodToolDefinition({
         .min(1)
         .max(200)
         .describe(
-          "The configuration key, such as `github.repo`. Set `lead.enabled` to true or false for new Slack threads in this channel.",
+          "The configuration key, such as `github.repo`. Set `thread.kind` to `lead` or `thread` for new Slack threads in this channel.",
         ),
       value: configValueSchema
         .nullable()
@@ -96,12 +96,12 @@ export function createSetConfigurationTool(
       const location = context.locationConfiguration;
       // A move earlier in the Turn can change the Space, so read it now.
       const spaceId =
-        key === LEAD_ENABLED_KEY
+        key === THREAD_KIND_KEY
           ? undefined
           : (await readThreadSpace(context.app, context.conversationId))?.id;
-      if (key === LEAD_ENABLED_KEY && !location) {
+      if (key === THREAD_KIND_KEY && !location) {
         throw new ToolInputError(
-          "lead.enabled applies to new Slack threads. Select Coordinator when you create a Space.",
+          "thread.kind applies to new Slack threads. Select Coordinator when you create a Space.",
         );
       }
       if (!location && !spaceId) {
@@ -184,7 +184,7 @@ function unknownKeyWarning(
   // The runtime reads these two keys itself.
   const knownKeys = [
     compat__TURN_ENGINE_KEY,
-    LEAD_ENABLED_KEY,
+    THREAD_KIND_KEY,
     ...app.catalog
       .getProviders()
       .flatMap((plugin) => [...plugin.manifest.configKeys]),

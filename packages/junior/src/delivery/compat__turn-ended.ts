@@ -442,11 +442,22 @@ export async function compat__writeTurnEnded(
       if (turn.state !== "completed" || replyFailure) {
         await failTurnRequests(executor.db(), turn.conversationId, turn.turnId);
       } else if (history) {
-        await closeRequests(executor.db(), turn.conversationId, turn.turnId, {
-          requests:
-            answer && "reply" in answer ? answer.reply.requests : undefined,
-          reactions: leadReactions(history),
-        });
+        const reactions = await closeRequests(
+          executor.db(),
+          turn.conversationId,
+          turn.turnId,
+          {
+            requests:
+              answer && "reply" in answer ? answer.reply.requests : undefined,
+            reactions: leadReactions(history),
+          },
+          endedAt.getTime(),
+        );
+        if (reactions.length)
+          await createSqlThreadEventStore(executor, state).append(
+            turn.conversationId,
+            reactions,
+          );
       }
     }
     await compat__recordCoreProgress(

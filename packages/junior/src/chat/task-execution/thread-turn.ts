@@ -111,7 +111,7 @@ import {
 } from "@/chat/agent/prompt";
 import type { AgentInstructionInput } from "@/chat/agent/types";
 import type { AgentRunResult } from "@/chat/services/turn-result";
-import { createMailboxSteeringDrain } from "@/chat/task-execution/mailbox-steering";
+import { createWebSteeringDrain } from "@/chat/task-execution/web-steering";
 import { resolveThreadDestination } from "@/threads/destination";
 import {
   type eventBatchMessageMeta,
@@ -358,12 +358,6 @@ export function createThreadTurnWorker(
       personInput: isPersonInput(source.kind),
     });
     const webActor = actor.platform === "web" ? actor : undefined;
-    const steering =
-      behavior.promptMode === "lead" && fromChildAgent
-        ? { kind: "child" as const, actor }
-        : webActor
-          ? { kind: "web" as const, actor: webActor }
-          : undefined;
     const signInActor = behavior.waitsForSignIn ? webActor : undefined;
     const disabledFeatures: AgentFeature[] = signInActor
       ? []
@@ -690,11 +684,11 @@ export function createThreadTurnWorker(
               },
               delivery: deliverAssistantMessage,
               durability: {
-                ...(steering
+                ...(webActor
                   ? {
-                      drainSteeringMessages: createMailboxSteeringDrain(app, {
+                      drainSteeringMessages: createWebSteeringDrain(app, {
+                        actor: webActor,
                         lead: behavior.promptMode === "lead",
-                        steering,
                         author,
                         context,
                         conversation: thread,

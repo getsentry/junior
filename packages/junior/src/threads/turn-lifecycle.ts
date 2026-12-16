@@ -210,12 +210,15 @@ export class ThreadTurnLifecycleService implements ThreadTurnLifecycle {
           input.turnId,
         );
       } else if (input.lead && stored?.data.type === "turn_completed") {
-        await closeRequests(
+        const reactions = await closeRequests(
           this.app.sql.db(),
           input.conversationId,
           input.turnId,
           input.lead,
+          input.createdAtMs,
         );
+        if (reactions.length)
+          await this.events.append(input.conversationId, reactions);
       }
       await syncLeadSignals(this.app, input);
     }

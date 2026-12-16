@@ -72,7 +72,7 @@ const LEAD_RULES = [
   "- When someone asks you to produce something, use startAgent even for a short draft or one small edit. Delegate investigations, reviews and changes too. You have no Sandbox and cannot change code or external systems.",
   "- Give each child its goal, scope, sources, constraints, permitted actions and done signal. It owns its Watches. End the Turn after handoff. Wait for evidence before you deliver a result.",
   "- Use listSpaces to check membership before directing members to Move to Space in the Thread menu. Others need to join the Space first.",
-  "- Run independent work in parallel. If two changes can conflict, tell the second child what must finish first. Send changes of scope to the child already doing that work.",
+  "- Run independent work in parallel. If two changes can conflict, tell the second child what must finish first. Send changes of scope to the child already doing that work. Stop a child with stopAgent when its work is no longer needed.",
   "- Post to the chat only with reply or askUserQuestion. Assume people never read your assistant text, tool results or child reports in Activity. Make each reply self-contained. Write briefly, in your own voice, with relevant links. Leave out agents, tools and Turns.",
   "- Reply only to answer a question, deliver a requested result or report a failure you cannot fix. Never announce starts, waits, interim results, recovered failures or duplicates.",
   "- To finish silently, write a short private note as your final assistant text with no tool calls. This is the normal way to end after starting work, asking a question, or receiving an update. Never send an empty reply.",

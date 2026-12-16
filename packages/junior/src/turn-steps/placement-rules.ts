@@ -1,9 +1,3 @@
-// The host's placement rules for core Turns: a person's input runs before
-// automated input, and Events wait out a batching window. A stop or the
-// automated-Turn limit holds Events, as main's `enqueueAutomatedInput`
-// does, and keeps them as Conversation notes for the next Turn. A stop also
-// drops a person's input or a parent message sent by it.
-import { leadUpdateWaitMs } from "@/lead/updates";
 import { eq } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
 import { isFromStoredParent, isPersonInput } from "@/threads/kind-behavior";
@@ -49,8 +43,6 @@ export function decidePlacement({
   inputs: waiting,
   storedParent,
   stoppedAtMs,
-  lead = false,
-  openTurns = [],
   atTurnLimit = false,
   eventWaitMs,
   nowMs,
@@ -58,8 +50,6 @@ export function decidePlacement({
   inputs: WaitingInput[];
   storedParent?: string | undefined;
   stoppedAtMs: number | undefined;
-  lead?: boolean;
-  openTurns?: readonly { groupKey: string; started: boolean }[];
   atTurnLimit?: boolean;
   eventWaitMs: number;
   nowMs: number;
@@ -119,25 +109,14 @@ export function decidePlacement({
     }
     return { decisions, kept: keep("limit") };
   }
-  // Wait only to start a Turn. A child's update for the same Actor can
-  // join a Lead that is reading another update now.
-  const batching = (input: WaitingInput) =>
-    isEvent(input) &&
-    !(
-      lead &&
-      input.delivery === "steer" &&
-      openTurns.some((turn) => turn.started && turn.groupKey === input.groupKey)
-    );
-  const events = inputs.filter(batching);
+  const events = inputs.filter(isEvent);
   const windowEndMs =
     events.length > 0
       ? Math.min(...events.map((input) => input.receivedAt.getTime())) +
-        (lead
-          ? leadUpdateWaitMs(eventWaitMs)
-          : eventBatchWaitMs(events.length, eventWaitMs))
+        eventBatchWaitMs(events.length, eventWaitMs)
       : undefined;
   for (const input of inputs) {
-    if (batching(input) && windowEndMs !== undefined && windowEndMs > nowMs) {
+    if (isEvent(input) && windowEndMs !== undefined && windowEndMs > nowMs) {
       decisions.set(input.inputId, { kind: "hold", until: windowEndMs });
     } else {
       place(input);
@@ -168,7 +147,6 @@ export function createTurnPlacementRules(
         ...(await getThreadHolds(app, threadId)),
         eventWaitMs: app.config.bot.eventWaitMs,
         nowMs: context.nowMs,
-        openTurns: context.openTurns,
       });
       if (kept) {
         const host = { executor: context.executor, state: app.state };

@@ -616,12 +616,9 @@ async function coreInput(
     destination: facts.destination,
     destinationKey: facts.destinationKey,
     delivery:
-      message.source === "event" &&
-      message.input.metadata?.["leadUpdate"] === true
+      message.delivery === "interrupt" && steersOnlyOwnTurn(message.source)
         ? ("steer" as const)
-        : message.delivery === "interrupt" && steersOnlyOwnTurn(message.source)
-          ? ("steer" as const)
-          : message.delivery,
+        : message.delivery,
     // Main's mailbox carries the Sentry headers; core's tracer reads `trace`.
     ...(message.traceContext
       ? {

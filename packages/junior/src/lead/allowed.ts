@@ -6,6 +6,8 @@ const allowed = new Set([
   "askUserQuestion",
   "startAgent",
   "messageAgent",
+  "stopAgent",
+  "archiveAgent",
   "listAgents",
   "systemTime",
   "webSearch",

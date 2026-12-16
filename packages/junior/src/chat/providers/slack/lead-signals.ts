@@ -1,4 +1,4 @@
-import { and, eq, inArray, or } from "drizzle-orm";
+import { and, eq, inArray, or, sql } from "drizzle-orm";
 import * as z from "zod";
 import type { AppContext } from "@/app/context-types";
 import { logWarn } from "@/chat/logging";
@@ -14,16 +14,10 @@ import {
   juniorThreadEvents as events,
   juniorThreads,
 } from "@/db/schema";
-import { awaitingDecision } from "@/lead/requests";
+import { awaitingDecision, storedReaction } from "@/lead/requests";
 import { isLead } from "@/threads/kind-behavior";
 import { settleProcessingReaction } from "./processing-reaction";
 
-const reactionNames: Record<string, string> = {
-  "👍": "+1",
-  "🙏": "pray",
-  "❤️": "heart",
-  "🎉": "tada",
-};
 const slackMessage = z.object({ meta: z.object({ slackTs: z.string() }) });
 
 /** Read the session from the Slack Message when its Thread has a Lead. */
@@ -87,7 +81,7 @@ export async function syncLeadSignals(
   const rows = await db
     .select({
       status: requests.status,
-      reaction: requests.reaction,
+      reaction: sql<string | null>`(${storedReaction(db, events)})`,
       waiting: awaitingDecision(db),
       payload: events.payload,
     })
@@ -132,9 +126,7 @@ export async function syncLeadSignals(
             completedEmoji:
               row.status === "failed"
                 ? "x"
-                : row.reaction
-                  ? reactionNames[row.reaction]
-                  : undefined,
+                : (row.reaction ?? undefined),
           });
         }
         const active = rows.some((row) => row.status === "open");

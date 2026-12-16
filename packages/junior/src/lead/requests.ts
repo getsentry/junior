@@ -9,7 +9,8 @@ import {
   notExists,
   sql,
 } from "drizzle-orm";
-import { requestLabel, type LeadOutcome } from "./decision";
+import { alias } from "drizzle-orm/pg-core";
+import { reactionAliases, requestLabel, type LeadOutcome } from "./decision";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import type { JuniorDatabase } from "@/db/db";
@@ -21,6 +22,7 @@ import {
   juniorThreadEvents as events,
 } from "@/db/schema";
 import { inboxItemOwnedByThread } from "@/inbox/owner";
+import type { NewThreadEvent } from "@/threads/history";
 import { threadDetailTouch } from "@/threads/sql/detail-version";
 
 type Context = Pick<ToolRuntimeContext, "app" | "conversationId" | "turnId">;
@@ -88,7 +90,7 @@ export async function openRequests(context: Context) {
         );
       if (row.working)
         throw new ToolInputError(
-          "A child is still working on this Request. End without reply until its result arrives.",
+          "A child is still working on this Request. End without reply until its result arrives, or stop the child with stopAgent if its work is no longer needed.",
         );
     },
     select(id?: string) {
@@ -116,30 +118,34 @@ export async function linkRequestWork(
     .onConflictDoNothing();
 }
 
-/** Close only Requests covered by a delivered reply or an explicit reaction. */
+/**
+ * Close only Requests covered by a delivered reply or an explicit reaction.
+ * Returns the reaction events to store on the Messages that they closed.
+ */
 export async function closeRequests(
   db: JuniorDatabase,
   leadId: string,
   turnId: string,
   outcomes: LeadOutcome,
-) {
+  nowMs: number,
+): Promise<NewThreadEvent[]> {
   const close = async (
     status: "done" | "failed",
     ids: string[],
-    reaction?: string,
+    byReaction = false,
   ) => {
-    if (ids.length === 0) return;
-    await db
+    if (ids.length === 0) return [];
+    return await db
       .with(threadDetailTouch(db, [leadId]))
       .update(requests)
-      .set({ status, closedByTurn: turnId, reaction: reaction ?? null })
+      .set({ status, closedByTurn: turnId })
       .where(
         and(
           eq(requests.leadId, leadId),
           eq(requests.status, "open"),
-          reaction ? not(awaitingDecision(db)) : undefined,
+          byReaction ? not(awaitingDecision(db)) : undefined,
           // A reaction alone can close a Request. Work wins a mixed call.
-          reaction
+          byReaction
             ? notExists(
                 db
                   .select({ seq: juniorLeadWork.messageSeq })
@@ -157,14 +163,47 @@ export async function closeRequests(
             ids.map((id) => Number(id.slice(1)) - 1),
           ),
         ),
-      );
+      )
+      .returning({ seq: requests.messageSeq });
   };
   await close("done", outcomes.requests?.done ?? []);
   await close("failed", outcomes.requests?.failed ?? []);
+  const stored: NewThreadEvent[] = [];
   for (const reaction of outcomes.reactions) {
     // oxlint-disable-next-line no-await-in-loop -- The first reaction wins.
-    await close("done", [reaction.request], reaction.emoji);
+    const [closed] = await close("done", [reaction.request], true);
+    if (!closed) continue;
+    // oxlint-disable-next-line no-await-in-loop -- At most one per Request.
+    const [message] = await db
+      .select({ id: sql<string | null>`${events.payload}->>'messageId'` })
+      .from(events)
+      .where(and(eq(events.threadId, leadId), eq(events.seq, closed.seq)));
+    if (!message?.id) continue;
+    const emoji = reactionAliases[reaction.emoji];
+    stored.push({
+      idempotencyKey: `reaction_added:${message.id}:${emoji}`,
+      data: { type: "reaction_added", messageId: message.id, emoji },
+      createdAtMs: nowMs,
+    });
   }
+  return stored;
+}
+
+/** The emoji of Junior's first stored reaction on the Request's Message. */
+export function storedReaction(db: JuniorDatabase, message: typeof events) {
+  const reaction = alias(events, "lead_reaction");
+  return db
+    .select({ emoji: sql<string>`${reaction.payload}->>'emoji'` })
+    .from(reaction)
+    .where(
+      and(
+        eq(reaction.threadId, message.threadId),
+        eq(reaction.type, "reaction_added"),
+        sql`${reaction.payload}->>'messageId' = ${message.payload}->>'messageId'`,
+      ),
+    )
+    .orderBy(asc(reaction.seq))
+    .limit(1);
 }
 
 /** A failed Turn can fail its own inputs, never another person's work. */

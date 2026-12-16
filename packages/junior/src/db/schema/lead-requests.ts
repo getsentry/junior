@@ -20,6 +20,8 @@ export const juniorLeadRequests = pgTable(
     status: text("status", { enum: ["open", "done", "failed", "stopped"] })
       .notNull()
       .default("open"),
+    // Unused: a reaction is a `reaction_added` Thread event. Drop it after a
+    // release without this column is out (`check-migration-locks`).
     reaction: text("reaction"),
     closedByTurn: text("closed_by_turn"),
   },

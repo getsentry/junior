@@ -25,7 +25,6 @@ import { getAgentMessageId, getAgentReplyMessageId } from "./ids";
 import { listChildMessages, type ChildMessage } from "./child-message";
 import { childAgentStillWorks } from "./store";
 import { renderDataTag } from "@/chat/input-tags";
-import { leadUpdateWaitMs } from "@/lead/updates";
 import { NO_REPLY_TOOL_NAME } from "@/chat/no-reply";
 import {
   listUnreportedCoreSiblingAgents,
@@ -200,10 +199,7 @@ export function agentMessageToParentInput(
     input: {
       authorId: resultAuthorId(args.actor),
       authorIdentityId: SYSTEM_IDENTITY_ID,
-      metadata: {
-        ...metadata,
-        ...(args.sender.parentIsLead ? { leadUpdate: true } : undefined),
-      },
+      metadata,
       text: renderMessageInput(args.sender, args.text),
     },
     receivedAtMs: nowMs,
@@ -224,9 +220,7 @@ export async function enqueueAgentMessageToParent(
   await enqueueAutomatedInput(app, {
     message: agentMessageToParentInput(args),
     queue: args.queue,
-    queueDelayMs: args.sender.parentIsLead
-      ? leadUpdateWaitMs(app.config.bot.eventWaitMs)
-      : app.config.bot.eventWaitMs,
+    queueDelayMs: app.config.bot.eventWaitMs,
     state: args.state ?? app.state,
   });
 }
@@ -271,7 +265,6 @@ async function buildStarterUpdate(
     status === "done" &&
     (args.stillWorks ?? (await childAgentStillWorks(app, senderId)));
   const metadata = {
-    ...(args.sender.parentIsLead ? { leadUpdate: true } : undefined),
     ...senderEventMetadata(args.actor, {
       eventKey: inboundMessageId,
       eventType: AGENT_UPDATE_EVENT_TYPE,
@@ -334,9 +327,7 @@ export async function enqueueStarterUpdate(
               rendered,
             )(parentInboundMessageIds, messageSenders),
     queue: args.queue,
-    queueDelayMs: args.sender.parentIsLead
-      ? leadUpdateWaitMs(app.config.bot.eventWaitMs)
-      : app.config.bot.eventWaitMs,
+    queueDelayMs: app.config.bot.eventWaitMs,
     state: args.state ?? app.state,
   });
 }

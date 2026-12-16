@@ -4,6 +4,7 @@ import { eq } from "drizzle-orm";
 import { juniorInboxItems } from "@/db/schema";
 import { describe, expect, it } from "vitest";
 import { threadDetailReportSchema } from "@/threads/schema/thread";
+import { EVENT_MAX_WAIT_MS } from "@/chat/task-execution/mailbox-turn";
 import { getLocationConfigurationService } from "@/chat/runtime/thread-state";
 import { useAppContext } from "../../fixtures/app-context";
 import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
@@ -70,6 +71,9 @@ async function leadDetail(
 
 const reply = (text: string) => calls({ name: "reply", arguments: { text } });
 
+// Child updates wait in the event window that every Thread has.
+const EVENT_WINDOW_SECONDS = EVENT_MAX_WAIT_MS / 1000;
+
 const toolNames = (prompt: AgentPrompt | undefined) =>
   prompt?.tools.map(({ name }) => name);
 
@@ -77,7 +81,7 @@ async function settle(
   fixture: Awaited<ReturnType<typeof createEngineFixture>>,
 ) {
   await fixture.drain();
-  await fixture.advanceTime(2);
+  await fixture.advanceTime(EVENT_WINDOW_SECONDS);
   await fixture.drain();
 }
 
@@ -116,7 +120,7 @@ async function blockedRelease(
   );
   const text = "Prepare today's release.";
   if (slackTs) {
-    await slackChannel().set({ key: "lead.enabled", value: true });
+    await slackChannel().set({ key: "thread.kind", value: "lead" });
     await fixture.mention({ ts: slackTs, text });
     return { fixture, leadId: fixture.conversationId(slackTs) };
   }
@@ -240,7 +244,7 @@ describe.each(ENGINES)("Leads on %s", { timeout: 120_000 }, (engine) => {
   describe("agent-teams:lead-reply-only", () => {
     it("delivers one card and one combined result for the four-service SDK upgrade", async () => {
       const fixture = await createEngineFixture({ engine });
-      await slackChannel().set({ key: "lead.enabled", value: true });
+      await slackChannel().set({ key: "thread.kind", value: "lead" });
       const ts = "1712345.020006";
       const result =
         "Three PRs are green and ready for review. #412 ingest-api, #88 billing, and #203 notifier. I skipped search because py-common pins the old SDK.";
@@ -341,7 +345,7 @@ describe.each(ENGINES)("Leads on %s", { timeout: 120_000 }, (engine) => {
 
     it("keeps a Slack receipt open through child work and posts the explicit answer once", async () => {
       const fixture = await createEngineFixture({ engine });
-      await slackChannel().set({ key: "lead.enabled", value: true });
+      await slackChannel().set({ key: "thread.kind", value: "lead" });
       fixture.model.replyIn(
         "SLACK-WORK-DONE",
         reply("Both deploys passed."),
@@ -373,7 +377,7 @@ describe.each(ENGINES)("Leads on %s", { timeout: 120_000 }, (engine) => {
         thread_ts: event.ts,
         status: "processing",
       });
-      await fixture.advanceTime(2);
+      await fixture.advanceTime(EVENT_WINDOW_SECONDS);
       await fixture.drain();
       await fixture.retry(event, eventId);
       await fixture.drain();
@@ -388,7 +392,7 @@ describe.each(ENGINES)("Leads on %s", { timeout: 120_000 }, (engine) => {
     });
     it("suspends a Slack session on a card and keeps the Request open", async () => {
       const fixture = await createEngineFixture({ engine });
-      await slackChannel().set({ key: "lead.enabled", value: true });
+      await slackChannel().set({ key: "thread.kind", value: "lead" });
       fixture.model.reply(
         calls({
           name: "askUserQuestion",
@@ -472,7 +476,7 @@ describe.each(ENGINES)("Leads on %s", { timeout: 120_000 }, (engine) => {
           "status"
         ],
       ).toBe("processing");
-      await fixture.advanceTime(2);
+      await fixture.advanceTime(EVENT_WINDOW_SECONDS);
       await fixture.drain();
       expect(fixture.slackPosts(ts)).toEqual([
         "Inbox item: Ship today?",
@@ -488,7 +492,7 @@ describe.each(ENGINES)("Leads on %s", { timeout: 120_000 }, (engine) => {
 
     it("marks a failed Slack request and clears its session even on a rejected model call", async () => {
       const fixture = await createEngineFixture({ engine });
-      await slackChannel().set({ key: "lead.enabled", value: true });
+      await slackChannel().set({ key: "thread.kind", value: "lead" });
       fixture.model.reply({
         text: "",
         error: { status: 400, message: "Invalid request" },
@@ -510,7 +514,7 @@ describe.each(ENGINES)("Leads on %s", { timeout: 120_000 }, (engine) => {
         engine,
         experimental: { "passive-routing": true },
       });
-      await slackChannel().set({ key: "lead.enabled", value: true });
+      await slackChannel().set({ key: "thread.kind", value: "lead" });
       const ts = "1712345.020001";
       const statuses = () =>
         slackApiOutbox
@@ -557,7 +561,7 @@ describe.each(ENGINES)("Leads on %s", { timeout: 120_000 }, (engine) => {
     it("keeps a channel opt-in local to new roots and uses the chosen reaction", async () => {
       const fixture = await createEngineFixture({ engine });
       const channel = slackChannel();
-      await channel.set({ key: "lead.enabled", value: true });
+      await channel.set({ key: "thread.kind", value: "lead" });
       const ts = "1712345.020001";
       fixture.model.reply(
         reply("👍"),
@@ -569,7 +573,7 @@ describe.each(ENGINES)("Leads on %s", { timeout: 120_000 }, (engine) => {
       await fixture.drain();
       expect(fixture.slackPosts(ts)).toEqual([]);
       expect(fixture.slackReactionsShown(ts)).toEqual(["+1"]);
-      await channel.unset("lead.enabled");
+      await channel.unset("thread.kind");
       fixture.model.replyIn(
         "SECOND-REQUEST",
         "Private draft",
@@ -617,7 +621,7 @@ describe.each(ENGINES)("Leads on %s", { timeout: 120_000 }, (engine) => {
       expect(
         Object.values((await leadDetail(fixture, leadId))?.reactions ?? {}),
       ).toEqual(["👀"]);
-      await fixture.advanceTime(1);
+      await fixture.advanceTime(EVENT_WINDOW_SECONDS);
       await fixture.drain();
       const results = fixture.model
         .agentPrompts()
@@ -756,7 +760,7 @@ describe.each(ENGINES)("Leads on %s", { timeout: 120_000 }, (engine) => {
       });
       await fixture.drain();
       const active = await leadDetail(fixture, leadId);
-      expect(Object.values(active?.reactions ?? {})).toEqual(["👀", "🙏"]);
+      expect(Object.values(active?.reactions ?? {})).toEqual(["👀"]);
       fixture.model.reply(
         calls({
           name: "reply",
@@ -778,7 +782,7 @@ describe.each(ENGINES)("Leads on %s", { timeout: 120_000 }, (engine) => {
       ]);
       expect(
         Object.values((await leadDetail(fixture, leadId))?.reactions ?? {}),
-      ).toEqual(["❌", "🙏", "👀"]);
+      ).toEqual(["❌", "👀"]);
     });
 
     it("keeps a reaction to a second Message when asking about the first", async () => {
@@ -803,7 +807,16 @@ describe.each(ENGINES)("Leads on %s", { timeout: 120_000 }, (engine) => {
       await fixture.drain();
       const detail = await leadDetail(fixture, leadId);
       expect(detail?.statusLine).toBe("Needs your input");
-      expect(Object.values(detail?.reactions ?? {})).toEqual(["👀", "🙏"]);
+      expect(Object.values(detail?.reactions ?? {})).toEqual(["👀"]);
+      const events = await fixture.events(leadId);
+      const thanks = events.find(
+        ({ type, payload }) => type === "message" && payload["text"] === "Thanks!",
+      );
+      expect(
+        events
+          .filter(({ type }) => type === "reaction_added")
+          .map(({ payload }) => payload),
+      ).toEqual([{ messageId: thanks?.payload["messageId"], emoji: "pray" }]);
       expect(await replies(fixture, leadId)).toEqual([]);
     });
 
@@ -834,7 +847,7 @@ describe.each(ENGINES)("Leads on %s", { timeout: 120_000 }, (engine) => {
       ).toEqual(["✅"]);
     });
 
-    it("joins a second child result to a running Lead update for the same Actor", async () => {
+    it("gives a child's result to the Lead in its next Turn, not the running one", async () => {
       const held = heldReply(calls({ name: "systemTime", arguments: {} }));
       const { fixture, leadId } = await blockedRelease(engine, held.step);
       const answered = held.requested.then(async () => {
@@ -846,20 +859,14 @@ describe.each(ENGINES)("Leads on %s", { timeout: 120_000 }, (engine) => {
       });
       await settle(fixture);
       await answered;
-      const repliesSeen = fixture.model
-        .agentPrompts()
-        .filter((prompt) =>
-          messageTexts(prompt)
-            .join("\n")
-            .includes("CHILD-FINISHED\n</agent-result>"),
-        );
-      expect(repliesSeen).toHaveLength(1);
       await settle(fixture);
+      // The member's Turn, the Turn for the question, and the Turn for the
+      // result that arrived while the second one ran.
       expect(
         (await fixture.events(leadId)).filter(
           (event) => event.type === "turn_started",
         ),
-      ).toHaveLength(2);
+      ).toHaveLength(3);
       expect(await replies(fixture, leadId)).toEqual(["The release shipped."]);
     });
 
@@ -918,7 +925,7 @@ describe.each(ENGINES)("Leads on %s", { timeout: 120_000 }, (engine) => {
   describe("agent-teams:lead-stops-children", () => {
     it("clears Slack receipts when a person stops work between Lead Turns", async () => {
       const fixture = await createEngineFixture({ engine });
-      await slackChannel().set({ key: "lead.enabled", value: true });
+      await slackChannel().set({ key: "thread.kind", value: "lead" });
       const ts = "1712345.020001";
       fixture.model.replyIn("STOP-WORK", "Done.");
       fixture.model.reply(

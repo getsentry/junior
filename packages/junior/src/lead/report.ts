@@ -1,13 +1,14 @@
 import type { LiveAnnotation } from "@sentry/junior-plugin-api";
 import { currentProgress } from "./progress";
-import { awaitingDecision } from "./requests";
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { awaitingDecision, storedReaction } from "./requests";
+import { and, asc, eq, exists, isNull } from "drizzle-orm";
 import type { JuniorDatabase } from "@/db/db";
 import {
   juniorLeadRequests as requests,
   juniorLeadWork as work,
   juniorThreads,
   juniorThreadAnnotations as annotations,
+  juniorThreadEvents as messages,
 } from "@/db/schema";
 import {
   threadStatusColumn,
@@ -86,10 +87,17 @@ export async function readLeadState(db: JuniorDatabase, leadId: string) {
       .select({
         seq: requests.messageSeq,
         status: requests.status,
-        reaction: requests.reaction,
+        reacted: exists(storedReaction(db, messages)),
         waiting: awaitingDecision(db),
       })
       .from(requests)
+      .innerJoin(
+        messages,
+        and(
+          eq(messages.threadId, requests.leadId),
+          eq(messages.seq, requests.messageSeq),
+        ),
+      )
       .where(eq(requests.leadId, leadId))
       .orderBy(asc(requests.messageSeq)),
     db
@@ -129,11 +137,10 @@ export async function readLeadState(db: JuniorDatabase, leadId: string) {
       .where(eq(juniorThreads.threadId, leadId)),
   ]);
   const reactions: Record<string, string> = {};
-  for (const { seq, status, reaction } of receipts) {
-    if (status === "stopped") continue;
-    reactions[seq] =
-      reaction ??
-      (status === "open" ? "👀" : status === "failed" ? "❌" : "✅");
+  for (const { seq, status, reacted } of receipts) {
+    // The transcript shows Junior's stored reaction in place of ✅.
+    if (status === "stopped" || (status === "done" && reacted)) continue;
+    reactions[seq] = status === "open" ? "👀" : status === "failed" ? "❌" : "✅";
   }
   if (!receipts.some((request) => request.status === "open"))
     return { reactions, work: undefined };

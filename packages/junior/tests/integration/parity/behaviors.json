@@ -610,7 +610,10 @@
     "domain": "agent-teams",
     "area": "lead",
     "behavior": "A child result enters its Lead's mailbox. Nearby updates share a Turn. The Lead can end that Turn silently.",
-    "sources": ["src/chat/child-agents/result.ts", "src/lead/updates.ts"],
+    "sources": [
+      "src/chat/child-agents/result.ts",
+      "src/turn-steps/placement-rules.ts"
+    ],
     "entryPoints": ["child Turn end"],
     "mainCases": [
       {
@@ -18644,7 +18647,7 @@
     "behavior": "A dashboard message from the running Turn's author joins that Turn at its next step, and each message stays its own transcript message.",
     "sources": [
       "packages/junior/src/threads/routes.ts:285-291 ('A dashboard message steers the running Turn', delivery 'interrupt')",
-      "packages/junior/src/chat/task-execution/mailbox-steering.ts:createMailboxSteeringDrain"
+      "packages/junior/src/chat/task-execution/web-steering.ts:createWebSteeringDrain"
     ],
     "entryPoints": ["POST /api/threads/:id/messages"],
     "mainCases": [
@@ -18732,7 +18735,7 @@
     "area": "steering",
     "behavior": "A dashboard message from another participant does not join or end the running Turn; it starts its own Turn after that Turn ends.",
     "sources": [
-      "packages/junior/src/chat/task-execution/mailbox-steering.ts:createMailboxSteeringDrain"
+      "packages/junior/src/chat/task-execution/web-steering.ts:createWebSteeringDrain"
     ],
     "entryPoints": ["POST /api/threads/:id/messages"],
     "mainCases": [],
@@ -20885,7 +20888,7 @@
     "area": "steering",
     "behavior": "Steered input that a Turn already took is not given to it again after a failed acknowledgement or lease recovery.",
     "sources": [
-      "packages/junior/src/chat/task-execution/mailbox-steering.ts:createMailboxSteeringDrain (withoutSavedSteeringMessages)"
+      "packages/junior/src/chat/task-execution/web-steering.ts:createWebSteeringDrain (withoutSavedSteeringMessages)"
     ],
     "entryPoints": ["Slack mention", "dashboard message"],
     "mainCases": [

@@ -51,8 +51,9 @@ copies a private draft into the chat.
   person who never looked at Activity. The Lead marks the Requests it answers
   in `done` or `failed`. Code applies the outcome after delivery. Stopping
   work clears its receipts and leaves earlier results intact.
-- A burst of child updates uses the [issue's two-second window](https://github.com/getsentry/junior/issues/5736).
-  Updates can join a running update for the same Actor. Children own their Watches.
+- A burst of child updates waits in the event window that every Thread
+  has. An update that arrives during a Lead Turn starts the next Turn.
+  Children own their Watches.
 - [Slack session status](https://docs.slack.dev/reference/methods/agents.sessions.setStatus/)
   takes a state. A Space can show more detail using stored work and the
   checks the viewer can see. A missing check result never counts as green.
@@ -93,9 +94,9 @@ or waiting. Archive the trial Space when you finish.
 
 The experiment applies to all Coordinator Spaces, including existing ones.
 An ordinary Space keeps the usual behavior. For an optional Slack trial,
-ask Junior in an ordinary thread in a test channel to set `lead.enabled`
-to `true` for that channel. Start a new thread there. To stop creating
-Leads, set the value to `false` in the original thread. Existing Threads
+ask Junior in an ordinary thread in a test channel to set `thread.kind`
+to `lead` for that channel. Start a new thread there. To stop creating
+Leads, set the value to `thread` in the original thread. Existing Threads
 keep their kind.
 
 With the repository's test services available, run the SDK case on both

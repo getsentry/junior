@@ -5,7 +5,10 @@ import {
   setLeadStatus,
 } from "@/chat/providers/slack/lead-signals";
 import { readLocationConfigurationValues } from "@/chat/configuration/sql";
-import { LEAD_ENABLED_KEY } from "@/chat/configuration/validation";
+import {
+  newThreadKind,
+  THREAD_KIND_KEY,
+} from "@/chat/configuration/validation";
 import type { SlackAdapter } from "@chat-adapter/slack";
 import {
   ThreadImpl as SlackThreadImpl,
@@ -117,7 +120,7 @@ export async function resolveThreadIdForSlackThread(
     },
   });
   return await threadStore.claimProviderConversation({
-    kind: settings[LEAD_ENABLED_KEY] === true ? "lead" : "thread",
+    kind: newThreadKind(settings[THREAD_KIND_KEY], app.config.configDefaults),
     atMs: args.claimAtMs,
     conversationId: args.canonicalSlackThreadId,
     provider: "slack",

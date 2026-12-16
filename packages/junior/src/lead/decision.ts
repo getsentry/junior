@@ -16,6 +16,13 @@ export const reactionFields = {
   request: requestId,
   emoji: z.enum(["👍", "🙏", "❤️", "🎉"]),
 };
+// The stored reaction uses Slack's alias, like `addReaction`.
+export const reactionAliases: Record<LeadReaction["emoji"], string> = {
+  "👍": "+1",
+  "🙏": "pray",
+  "❤️": "heart",
+  "🎉": "tada",
+};
 export const leadReaction = z.object(reactionFields);
 export type LeadReaction = z.infer<typeof leadReaction>;
 

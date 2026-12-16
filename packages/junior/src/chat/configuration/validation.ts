@@ -1,9 +1,24 @@
+import * as z from "zod";
 import {
   compat__TURN_ENGINE_KEY,
   compat__turnEngineSchema,
 } from "@/chat/configuration/compat__turn-engine";
 
-export const LEAD_ENABLED_KEY = "lead.enabled";
+// Off unless a channel or the install default sets `lead`, like `turn.engine`.
+export const THREAD_KIND_KEY = "thread.kind";
+export const newThreadKindSchema = z.enum(["thread", "lead"]);
+
+/** Choose the kind of a new Slack root Thread: channel, then install default. */
+export function newThreadKind(
+  channelValue: unknown,
+  configDefaults: Record<string, unknown>,
+): z.output<typeof newThreadKindSchema> {
+  for (const value of [channelValue, configDefaults[THREAD_KIND_KEY]]) {
+    const parsed = newThreadKindSchema.safeParse(value);
+    if (parsed.success) return parsed.data;
+  }
+  return "thread";
+}
 
 const CONFIG_KEY_RE = /^[a-z0-9]+(?:\.[a-z0-9-]+)+$/;
 const SECRET_KEY_RE =
@@ -71,8 +86,11 @@ export function validateConfigValue(
   ) {
     return `Configuration key "${key}" takes one of: ${compat__turnEngineSchema.options.join(", ")}`;
   }
-  if (key.trim() === LEAD_ENABLED_KEY && typeof value !== "boolean") {
-    return "lead.enabled takes true or false.";
+  if (
+    key.trim() === THREAD_KIND_KEY &&
+    !newThreadKindSchema.safeParse(value).success
+  ) {
+    return `Configuration key "${key}" takes one of: ${newThreadKindSchema.options.join(", ")}`;
   }
   const stringValues: string[] = [];
   collectStringValues(value, stringValues);

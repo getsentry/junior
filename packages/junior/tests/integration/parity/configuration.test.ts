@@ -35,7 +35,7 @@ function channelResult(key: string, value: string) {
   return expect.objectContaining({
     content: JSON.stringify({
       channel: { entries: [{ key, value }] },
-      warning: `No installed plugin reads "${key}". Known keys: turn.engine, lead.enabled`,
+      warning: `No installed plugin reads "${key}". Known keys: turn.engine, thread.kind`,
     }),
     is_error: false,
   });
@@ -49,8 +49,8 @@ describe.each(ENGINES)("configuration on %s", { timeout: 30_000 }, (engine) => {
       const optedIn = "1712345.050002";
       const optedOut = "1712345.050004";
       fixture.model.reply(
-        setConfiguration("lead.enabled", "yes"),
-        setConfiguration("lead.enabled", true),
+        setConfiguration("thread.kind", "yes"),
+        setConfiguration("thread.kind", "lead"),
         "Enabled for new threads.",
         {
           text: "",
@@ -58,7 +58,7 @@ describe.each(ENGINES)("configuration on %s", { timeout: 30_000 }, (engine) => {
             { name: "reply", arguments: { text: "The build passed." } },
           ],
         },
-        setConfiguration("lead.enabled", false),
+        setConfiguration("thread.kind", "thread"),
         "Disabled for new threads.",
         "Ordinary answer.",
       );
@@ -67,12 +67,14 @@ describe.each(ENGINES)("configuration on %s", { timeout: 30_000 }, (engine) => {
       const prompts = fixture.model.agentPrompts();
       expect(toolResults(prompts[1]!)[0]).toMatchObject({
         is_error: true,
-        content: expect.stringContaining("lead.enabled takes true or false."),
+        content: expect.stringContaining(
+          'Configuration key "thread.kind" takes one of: thread, lead',
+        ),
       });
       expect(toolResults(prompts[2]!)[0]).toMatchObject({
         is_error: false,
         content: JSON.stringify({
-          channel: { entries: [{ key: "lead.enabled", value: true }] },
+          channel: { entries: [{ key: "thread.kind", value: "lead" }] },
         }),
       });
       await fixture.mention({ text: "Did the build pass?", ts: optedIn });
@@ -179,7 +181,7 @@ describe.each(ENGINES)("configuration on %s", { timeout: 30_000 }, (engine) => {
         setConfiguration("github.repo", "getsentry/junior"),
         "Done.",
         "It is getsentry/junior.",
-        setConfiguration("lead.enabled", true),
+        setConfiguration("thread.kind", "lead"),
         "Choose Coordinator when creating a Space.",
       );
 

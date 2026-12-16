@@ -253,7 +253,7 @@ describe.each(ENGINES)(
           platform: "slack",
           teamId: TEAM_ID,
           channelId: TEST_CHANNEL_ID,
-        }).set({ key: "lead.enabled", value: true });
+        }).set({ key: "thread.kind", value: "lead" });
         fixture.model.replyIn("TASK-LEAD", "WORKER-DONE", ...SPARE_STEPS);
         fixture.model.reply(
           calls(startAgent({ task: "TASK-LEAD: check the deploy." })),

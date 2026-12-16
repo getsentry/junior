@@ -23,10 +23,7 @@ export type PlacementRules = {
   decide(
     threadId: string,
     inputs: WaitingInput[],
-    context: Pick<EngineContext, "executor"> & {
-      nowMs: number;
-      openTurns: readonly OpenTurn[];
-    },
+    context: Pick<EngineContext, "executor"> & { nowMs: number },
   ): Promise<{ decisions: Map<string, PlacementDecision> }>;
   committed(
     threadId: string,
