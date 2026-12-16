@@ -91,10 +91,3 @@ export function showMemoryRow(
   showRow(row, { instant: true });
   markTranscriptRow(row);
 }
-
-export function isMemoryCaptureEvent(part: {
-  name: string;
-  namespace: string;
-}): boolean {
-  return part.namespace === "memory" && part.name === "memories_captured";
-}
