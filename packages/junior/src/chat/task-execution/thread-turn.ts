@@ -111,10 +111,7 @@ import {
 } from "@/chat/agent/prompt";
 import type { AgentInstructionInput } from "@/chat/agent/types";
 import type { AgentRunResult } from "@/chat/services/turn-result";
-import {
-  createWebSteeringCheck,
-  createWebSteeringDrain,
-} from "@/chat/task-execution/web-steering";
+import { createWebSteeringDrain } from "@/chat/task-execution/web-steering";
 import { resolveThreadDestination } from "@/threads/destination";
 import {
   type eventBatchMessageMeta,
@@ -696,10 +693,6 @@ export function createThreadTurnWorker(
                         conversation: thread,
                         turnId,
                       }),
-                      hasSteeringMessages: createWebSteeringCheck(
-                        context,
-                        webActor,
-                      ),
                     }
                   : undefined),
                 onInputCommitted: acknowledge,

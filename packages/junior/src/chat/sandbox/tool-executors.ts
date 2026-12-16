@@ -8,7 +8,6 @@ import {
   SANDBOX_COMMAND_PATH,
   SANDBOX_WORKSPACE_ROOT,
 } from "@/chat/sandbox/paths";
-import { SteeringInterruptError } from "@/chat/sandbox/steering-interrupt";
 import type {
   SandboxCommandResult,
   SandboxFileSystem,
@@ -55,16 +54,10 @@ function captureOutput(output: string): { value: string; truncated: boolean } {
   };
 }
 
-const STEERED_COMMAND_NOTICE =
-  "Command stopped because a new message arrived. It may have partly run.";
-
-function getCommandAbortedResult(reason: unknown) {
+function getCommandAbortedResult() {
   return {
     stdout: "",
-    stderr:
-      reason instanceof SteeringInterruptError
-        ? STEERED_COMMAND_NOTICE
-        : "Command aborted because the agent turn was cancelled.",
+    stderr: "Command aborted because the agent turn was cancelled.",
     exitCode: 130,
     stdoutTruncated: false,
     stderrTruncated: false,
@@ -124,11 +117,11 @@ export function createToolExecutors(
       };
       try {
         if (input.signal?.aborted) {
-          return getCommandAbortedResult(input.signal?.reason);
+          return getCommandAbortedResult();
         }
         const sandboxCommandEnv = await options.commandEnv();
         if (input.signal?.aborted) {
-          return getCommandAbortedResult(input.signal?.reason);
+          return getCommandAbortedResult();
         }
         const script = `${JOIN_AGENT_CGROUP}\n${probe.startScript}\n${buildNonInteractiveShellScript(
           input.command,
@@ -169,15 +162,6 @@ export function createToolExecutors(
           await options.throwIfSessionStopped(sandboxInstance);
         }
         const output = await readCommandOutput(commandResult);
-        if (input.signal?.reason instanceof SteeringInterruptError) {
-          return {
-            ...output,
-            stderr: [output.stderr, STEERED_COMMAND_NOTICE]
-              .filter(Boolean)
-              .join("\n"),
-            aborted: true as const,
-          };
-        }
         return { ...output, ...(await measureResources()) };
       } catch (error) {
         if (timedOut) {
@@ -196,7 +180,7 @@ export function createToolExecutors(
           };
         }
         if (aborted || input.signal?.aborted) {
-          return getCommandAbortedResult(input.signal?.reason);
+          return getCommandAbortedResult();
         }
         throw error;
       } finally {

@@ -39,28 +39,6 @@ async function steeringMessageFromWeb(
   };
 }
 
-function joinsWebTurn(message: InboundMessage, actor: WebActor): boolean {
-  return (
-    message.source === "web" &&
-    message.input.authorId === actor.userId &&
-    legacyWebMailboxMetadataSchema.safeParse(message.input.metadata).success
-  );
-}
-
-export function createWebSteeringCheck(
-  context: Pick<ThreadWorkerContext, "attempt">,
-  actor: WebActor,
-): () => Promise<boolean> {
-  return async () => {
-    let found = false;
-    await context.attempt.drain(async (pending) => {
-      found = pending.some((message) => joinsWebTurn(message, actor));
-      return [];
-    });
-    return found;
-  };
-}
-
 export function createWebSteeringDrain(
   app: Pick<
     AppContext,
@@ -88,7 +66,13 @@ export function createWebSteeringDrain(
   ): Promise<AgentSteeringMessage[]> => {
     const accepted: AgentSteeringMessage[] = [];
     await context.attempt.drain(async (pending) => {
-      const joining = pending.filter((message) => joinsWebTurn(message, actor));
+      const joining = pending.filter(
+        (message) =>
+          message.source === "web" &&
+          message.input.authorId === actor.userId &&
+          legacyWebMailboxMetadataSchema.safeParse(message.input.metadata)
+            .success,
+      );
       if (joining.length === 0) return [];
 
       for (const message of joining) {

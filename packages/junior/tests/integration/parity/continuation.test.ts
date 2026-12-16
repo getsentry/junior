@@ -181,52 +181,6 @@ describe.each(ENGINES)(
         ]);
       });
 
-      it("stops a running bash command when the author's mention joins, and gives the model the mention next", async () => {
-        const fixture = await createEngineFixture({ engine });
-        fixture.model.reply(
-          {
-            text: "",
-            toolCalls: [
-              {
-                name: "bash",
-                arguments: {
-                  command:
-                    "touch /vercel/sandbox/hold; echo up > /vercel/sandbox/started; while [ -f /vercel/sandbox/hold ]; do sleep 0.1; done",
-                },
-              },
-            ],
-          },
-          "Checked the other service instead.",
-        );
-
-        await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
-        await vi.waitFor(
-          async () => {
-            expect(
-              String(await fixture.sandbox.readFile("/vercel/sandbox/started")),
-            ).toBe("up\n");
-          },
-          { timeout: 10_000, interval: 50 },
-        );
-        await fixture.mention({
-          text: STEER,
-          ts: "1712345.000200",
-          threadTs: THREAD_TS,
-        });
-        await fixture.drain();
-        await fixture.sandbox.removePath("/vercel/sandbox/hold");
-
-        expect(fixture.model.agentRequests()).toBe(2);
-        const prompt = fixture.model.agentPrompts()[1]!;
-        expect(JSON.stringify(prompt.messages)).toContain(
-          "Command stopped because a new message arrived",
-        );
-        expect(messageTexts(prompt).at(-1)).toContain(STEER);
-        expect(fixture.slackPosts(THREAD_TS)).toEqual([
-          "Checked the other service instead.",
-        ]);
-      });
-
       it("starts the Turn's prompt for its first input when the author's mention joins before the prompt", async () => {
         const fixture = await createEngineFixture({ engine });
         fixture.model.reply(
