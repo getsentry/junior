@@ -393,6 +393,28 @@ export const DEV_ROUTE_CASES: RouteCase[] = [
     expect: { route: "stay_quiet", reason: "floor_taken" },
   },
   {
+    id: "B21",
+    note: "jr nickname, rerun; accepted miss, floor_taken stays quiet",
+    messages: [
+      { author: "Bob", text: "relay is throwing 502s in us-east again :sob:" },
+      {
+        author: "Alice",
+        text: "can you check what changed in relay us-east in the last 2h?",
+        addressesAssistant: true,
+      },
+      {
+        author: "junior",
+        text: "Two things shipped in that window: getsentry/relay@4f2a9c1 (bumps the envelope buffer limit) at 14:02 UTC and a config change to `relay.upstream_timeout` at 14:10. The 502s start at 14:11, so the timeout change is the likelier suspect. p50 latency to upstream went from 180ms to 2.4s. Want me to open an issue with this?",
+      },
+      { author: "Bob", text: "502s still there after rollback" },
+    ],
+    latest: {
+      author: "Alice",
+      text: "jr rerun that check for the last 30 min",
+    },
+    expect: { route: "stay_quiet", reason: "floor_taken" },
+  },
+  {
     id: "B22",
     note: "answer to junior's clarifying question, reply",
     messages: [
