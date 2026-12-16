@@ -8,6 +8,7 @@ import {
   defaultAcpConfigDir,
 } from "./acp-bridge/connection-store";
 import {
+  acpDaemonVersion,
   connectToAcpDaemon,
   runAcpDaemon,
   spawnAcpDaemon,
@@ -77,6 +78,7 @@ export async function runAcp(
   const configDir = defaultAcpConfigDir(env);
   const log = createLog(configDir);
   const paths = acpUrlPaths(configDir, url);
+  const version = await acpDaemonVersion();
   if (env["JUNIOR_ACP_DAEMON"] === "1") {
     await runAcpDaemon({
       bridge: createAcpBridge({
@@ -88,6 +90,7 @@ export async function runAcp(
       idleMs: DAEMON_IDLE_MS,
       log,
       socketPath: paths.socket,
+      version,
     });
     return 0;
   }
@@ -95,6 +98,7 @@ export async function runAcp(
     log,
     socketPath: paths.socket,
     startDaemon: () => spawnAcpDaemon(env),
+    version,
   });
   await pipeStdio(socket);
   return 0;

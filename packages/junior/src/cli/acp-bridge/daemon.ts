@@ -1,15 +1,24 @@
 import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import net from "node:net";
 import path from "node:path";
 import type { Readable } from "node:stream";
 import { Writable } from "node:stream";
+import { fileURLToPath } from "node:url";
 import * as acp from "@agentclientprotocol/sdk";
+import * as z from "zod";
+import { mapBounded } from "@/fan-out";
 import type { AcpBridge } from "./bridge";
 
 const DAEMON_START_WAIT_MS = 15_000;
 const DAEMON_START_RETRY_MS = 100;
 const SOCKET_LOCK_STALE_MS = 10_000;
+
+const daemonRecordSchema = z.object({
+  pid: z.number().int().positive(),
+  version: z.string(),
+});
 
 function errorCode(error: unknown): string | undefined {
   return error instanceof Error &&
@@ -52,6 +61,54 @@ async function listen(server: net.Server, socketPath: string): Promise<void> {
       resolve();
     });
   });
+}
+
+export async function acpDaemonVersion(): Promise<string> {
+  const dir = path.dirname(fileURLToPath(import.meta.url));
+  const names = (await fs.readdir(dir, { withFileTypes: true }))
+    .filter((entry) => entry.isFile())
+    .map((entry) => entry.name)
+    .sort();
+  const files = await mapBounded(names, async (name) => ({
+    name,
+    content: await fs.readFile(path.join(dir, name)),
+  }));
+  const hash = createHash("sha256");
+  for (const file of files) hash.update(file.name).update(file.content);
+  return hash.digest("hex").slice(0, 16);
+}
+
+function recordPath(socketPath: string): string {
+  return `${socketPath}.json`;
+}
+
+async function runningDaemon(
+  socketPath: string,
+): Promise<z.infer<typeof daemonRecordSchema> | undefined> {
+  const [socket, record] = await Promise.all([
+    fs.stat(socketPath).catch(() => undefined),
+    fs.stat(recordPath(socketPath)).catch(() => undefined),
+  ]);
+  if (!socket || !record || record.mtimeMs < socket.mtimeMs) return undefined;
+  const parsed = daemonRecordSchema.safeParse(
+    JSON.parse(await fs.readFile(recordPath(socketPath), "utf8")),
+  );
+  return parsed.success ? parsed.data : undefined;
+}
+
+async function poll<T>(
+  attempt: () => Promise<T | undefined>,
+  failure: string,
+): Promise<T> {
+  const deadline = Date.now() + DAEMON_START_WAIT_MS;
+  /* oxlint-disable no-await-in-loop -- Wait for the daemon socket to change state. */
+  while (Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, DAEMON_START_RETRY_MS));
+    const value = await attempt();
+    if (value !== undefined) return value;
+  }
+  /* oxlint-enable no-await-in-loop */
+  throw new Error(failure);
 }
 
 async function isLive(socketPath: string): Promise<boolean> {
@@ -97,6 +154,7 @@ export async function runAcpDaemon(options: {
   idleMs: number;
   log: (line: string) => void;
   socketPath: string;
+  version: string;
 }): Promise<void> {
   await fs.mkdir(path.dirname(options.socketPath), {
     recursive: true,
@@ -128,6 +186,13 @@ export async function runAcpDaemon(options: {
     return;
   }
   await fs.chmod(options.socketPath, 0o600);
+  const record = `${recordPath(options.socketPath)}.${process.pid}`;
+  await fs.writeFile(
+    record,
+    JSON.stringify({ pid: process.pid, version: options.version }),
+    { mode: 0o600 },
+  );
+  await fs.rename(record, recordPath(options.socketPath));
   options.log(`ACP daemon ${process.pid} listening on ${options.socketPath}`);
   scheduleIdleExit();
   await stopped;
@@ -140,20 +205,30 @@ export async function connectToAcpDaemon(options: {
   log: (line: string) => void;
   socketPath: string;
   startDaemon: () => void;
+  version: string;
 }): Promise<net.Socket> {
   const existing = await connectSocket(options.socketPath);
-  if (existing) return existing;
+  if (existing) {
+    const running = await runningDaemon(options.socketPath);
+    if (!running || running.version === options.version) return existing;
+    existing.destroy();
+    options.log(`Stopping ACP daemon ${running.pid}, which runs other code`);
+    try {
+      process.kill(running.pid, "SIGTERM");
+    } catch (error) {
+      if (errorCode(error) !== "ESRCH") throw error;
+    }
+    await poll(
+      async () => ((await isLive(options.socketPath)) ? undefined : true),
+      `The ACP daemon ${running.pid} did not stop`,
+    );
+  }
   options.log("Starting the ACP daemon");
   options.startDaemon();
-  const deadline = Date.now() + DAEMON_START_WAIT_MS;
-  /* oxlint-disable no-await-in-loop -- Wait for the daemon socket to accept connections. */
-  while (Date.now() < deadline) {
-    await new Promise((resolve) => setTimeout(resolve, DAEMON_START_RETRY_MS));
-    const socket = await connectSocket(options.socketPath);
-    if (socket) return socket;
-  }
-  /* oxlint-enable no-await-in-loop */
-  throw new Error(`The ACP daemon did not start at ${options.socketPath}`);
+  return await poll(
+    async () => await connectSocket(options.socketPath),
+    `The ACP daemon did not start at ${options.socketPath}`,
+  );
 }
 
 export function spawnAcpDaemon(env: NodeJS.ProcessEnv): void {

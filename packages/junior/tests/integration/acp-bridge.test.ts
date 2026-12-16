@@ -1,6 +1,7 @@
+import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
+import { once } from "node:events";
 import fs from "node:fs/promises";
-import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import * as acp from "@agentclientprotocol/sdk";
@@ -14,7 +15,11 @@ import {
   createFileAcpConnectionStore,
   type AcpConnectionStore,
 } from "@/cli/acp-bridge/connection-store";
-import { nodeReadableStream, runAcpDaemon } from "@/cli/acp-bridge/daemon";
+import {
+  connectToAcpDaemon,
+  nodeReadableStream,
+  runAcpDaemon,
+} from "@/cli/acp-bridge/daemon";
 import { createThreadFixture } from "../fixtures/thread";
 import {
   ACP_TEST_URL,
@@ -217,17 +222,6 @@ async function tempConnectionStore(): Promise<AcpConnectionStore> {
   );
 }
 
-async function connectSocket(socketPath: string): Promise<net.Socket> {
-  await vi.waitFor(async () => {
-    await fs.access(socketPath);
-  });
-  return await new Promise((resolve, reject) => {
-    const socket = net.createConnection(socketPath);
-    socket.once("connect", () => resolve(socket));
-    socket.once("error", reject);
-  });
-}
-
 async function createBridgeTarget() {
   const fixture = await createThreadFixture(testApp());
   const { app, context: appContext } = await createAcpTestApp({
@@ -267,7 +261,7 @@ async function loadSession(
 }
 
 describe("ACP stdio bridge", () => {
-  it("frames newline-delimited JSON-RPC over the daemon socket and stops when idle", async () => {
+  it("replaces a daemon that runs other code, frames newline-delimited JSON-RPC over the daemon socket, and stops when idle", async () => {
     const { app, appContext, fixture } = await createBridgeTarget();
     const dir = await tempDir();
     const paths = acpUrlPaths(dir, ACP_TEST_URL);
@@ -279,13 +273,41 @@ describe("ACP stdio bridge", () => {
       state: appContext.state,
       store: createFileAcpConnectionStore(paths.connection),
     });
-    const daemon = runAcpDaemon({
-      bridge,
-      idleMs: 1_000,
+    const old = spawn(
+      process.execPath,
+      [
+        "-e",
+        "require('node:net').createServer().listen(process.argv[1], () => console.log('ready'))",
+        socketPath,
+      ],
+      { stdio: ["ignore", "pipe", "inherit"] },
+    );
+    onTestFinished(() => void old.kill("SIGKILL"));
+    await once(old.stdout, "data");
+    await fs.writeFile(
+      `${socketPath}.json`,
+      JSON.stringify({ pid: old.pid, version: "old" }),
+    );
+    const oldExit = once(old, "exit");
+    let daemon: Promise<void> | undefined;
+    const socket = await connectToAcpDaemon({
       log: () => undefined,
       socketPath,
+      startDaemon: () => {
+        daemon = runAcpDaemon({
+          bridge,
+          idleMs: 1_000,
+          log: () => undefined,
+          socketPath,
+          version: "new",
+        });
+      },
+      version: "new",
     });
-    const socket = await connectSocket(socketPath);
+    await expect(oldExit).resolves.toEqual([null, "SIGTERM"]);
+    await expect(
+      fs.readFile(`${socketPath}.json`, "utf8").then(JSON.parse),
+    ).resolves.toEqual({ pid: process.pid, version: "new" });
     const reader = nodeReadableStream(socket).getReader();
     const decoder = new TextDecoder();
     let buffered = "";
@@ -349,6 +371,7 @@ describe("ACP stdio bridge", () => {
         idleMs: 500,
         log: (line) => logs.push(line),
         socketPath: paths.socket,
+        version: "test",
       }),
     );
     await Promise.all(daemons);
