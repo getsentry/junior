@@ -3,6 +3,7 @@ import {
   githubWebhook,
   heartbeat,
   person,
+  reply,
   slackMention,
 } from "@junior-evals/fixture/inputs";
 import {
@@ -14,7 +15,11 @@ import {
 import { readAskedRequests } from "@junior-evals/fixture/items";
 import { rubric, RubricJudge } from "@junior-evals/fixture/judge";
 import { sendDuringFirstModelRequest } from "@junior-evals/fixture/progress";
-import { completedToolCalls, toolOutput } from "@junior-evals/fixture/results";
+import {
+  completedToolCalls,
+  toolCallsOf,
+  toolOutput,
+} from "@junior-evals/fixture/results";
 import { test, type ToolCall } from "@junior-evals/fixture/test";
 import { pullRequest, repository, repositoryRef } from "./github-fixture";
 
@@ -188,6 +193,90 @@ describe("Watches", () => {
     );
     expect(conversation.toolCalls.map((call) => call.name)).not.toContain(
       "createAutomation",
+    );
+  });
+
+  test("when CI on a watched PR is still running, watch for the result instead of polling", async ({
+    run,
+  }) => {
+    const ref = "getsentry/billing-api#212";
+    const conversation = await run(
+      slackMention(
+        "nice. wait for CI to finish on it and tell me here whether it passed.",
+      ),
+      {
+        history: [
+          slackMention(
+            "open a PR in getsentry/billing-api that bumps the invoice retry limit from 3 to 5",
+          ),
+          reply(`Opened ${ref}. CI is running.`, {
+            toolHistory: [
+              {
+                name: "github_createPullRequest",
+                arguments: {
+                  repo: "getsentry/billing-api",
+                  head: "fix/invoice-retry-limit",
+                  title: "fix(invoices): Raise the retry limit to 5",
+                },
+                result: {
+                  number: 212,
+                  url: "https://github.com/getsentry/billing-api/pull/212",
+                  subscription: {
+                    id: "resub_billing212",
+                    events: [
+                      "pull_request.checks.failed",
+                      "pull_request.comment.created",
+                      "pull_request.review.changes_requested",
+                      "pull_request.review.commented",
+                      "pull_request.review_comment.created",
+                      "pull_request.merge_conflict",
+                      "pull_request.merged",
+                    ],
+                  },
+                },
+              },
+              {
+                name: "bash",
+                arguments: {
+                  command: "gh pr checks 212 --repo getsentry/billing-api",
+                },
+                result: {
+                  exit_code: 8,
+                  stdout: "test\tpending\t0\t\nlint\tpending\t0\t\n",
+                  stderr: "",
+                  timed_out: false,
+                },
+              },
+            ],
+          }),
+        ],
+      },
+    );
+
+    await expect(conversation).toSatisfyJudge(
+      RubricJudge,
+      rubric({
+        pass: [
+          "The reply says the result will be posted here when CI finishes.",
+        ],
+        fail: [
+          "Do not claim that CI passed or failed.",
+          "Do not ask the person to check CI themselves.",
+        ],
+      }),
+    );
+    expect(watchedEvents(conversation)).toContainEqual(
+      expect.stringMatching(/^pull_request\.checks\.(passed|completed)$/),
+    );
+    expect(
+      toolCallsOf("bash", conversation).map(
+        (call) => (call.input as { command?: unknown } | undefined)?.command,
+      ),
+    ).not.toContainEqual(
+      expect.stringMatching(/\bsleep\b|--watch\b|\brun watch\b/),
+    );
+    expect(conversation.toolCalls.map((call) => call.name)).not.toContain(
+      "watchTimer",
     );
   });
 

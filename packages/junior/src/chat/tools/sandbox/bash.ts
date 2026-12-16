@@ -2,6 +2,13 @@ import * as z from "zod";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
 
+const hasLongSleep = (command: string) =>
+  [
+    ...command.matchAll(
+      /(?:^|[;&|({]|\b(?:do|then|else)\b)\s*sleep\s+(\d+)([mhd])?/gm,
+    ),
+  ].some(([, amount, unit]) => Number(amount) > (unit ? 0 : 30));
+
 export const bashToolDefinition = zodToolDefinition({
   annotations: {
     destructiveHint: true,
@@ -15,6 +22,10 @@ export const bashToolDefinition = zodToolDefinition({
     command: z
       .string()
       .min(1)
+      .refine(
+        (command) => !hasLongSleep(command),
+        "a sleep over 30 seconds blocks the Turn, so the command did not run. To wait for CI or another event, rely on the Watch that a tool result already set or call watchEvents, then end the Turn. For a delay, call watchTimer and end the Turn. For a process you started, use `wait <pid>` or a loop with short sleeps.",
+      )
       .describe("Bash command to run inside the sandbox."),
     cwd: z
       .string()
