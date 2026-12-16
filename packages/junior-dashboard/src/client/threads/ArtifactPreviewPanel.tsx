@@ -32,10 +32,13 @@ import {
 import { Button, buttonVariants } from "../components/ui/button";
 import { Spinner } from "../components/ui/spinner";
 import { cn } from "../styles";
+import { useSearchParams } from "react-router";
+
 import { formatRelativeTime } from "../time";
 import { ArtifactHistoryMenu } from "./ArtifactHistoryMenu";
 import { useArtifactComments } from "./artifactComments";
 import { useArtifactVersions } from "./artifactVersions";
+import { THREAD_MESSAGE_PARAM } from "./threadRoutes";
 import { useArtifactPreviewOpening } from "./useArtifactPreviewOpening";
 import { useFrameSwap } from "./useFrameSwap";
 
@@ -80,11 +83,26 @@ export function ArtifactPreviewPanel(props: {
     editing && versions.loaded && !draftBuildUrl,
   );
   const [selectedSha, setSelectedSha] = useState<string>();
+  const [comparingLive, setComparingLive] = useState(false);
+  const [, setSearchParams] = useSearchParams();
+  const showMessage = (messageId: string) =>
+    setSearchParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        next.set(THREAD_MESSAGE_PARAM, messageId);
+        return next;
+      },
+      { replace: true },
+    );
   const shown = editing
     ? undefined
     : (versions.versions.find((version) => version.commitSha === selectedSha) ??
       live);
-  const href = editing ? (draftBuildUrl ?? props.card.url) : shown?.url;
+  const href = editing
+    ? comparingLive && live
+      ? live.url
+      : (draftBuildUrl ?? props.card.url)
+    : shown?.url;
   const url = href ? new URL(href) : undefined;
   const running =
     editing && !draftBuildUrl ? opening.state === "running" : url !== undefined;
@@ -143,8 +161,24 @@ export function ArtifactPreviewPanel(props: {
   }, [connect, running, frameKey, frameOrigin]);
   const edit = () => {
     setSelectedSha(undefined);
+    setComparingLive(false);
     props.onEditingChange(true);
   };
+  const historyMenu =
+    versions.versions.length > 0 ? (
+      <ArtifactHistoryMenu
+        editing={editing}
+        onOpenDraft={edit}
+        onSelect={(version) => {
+          setSelectedSha(version.commitSha);
+          setComparingLive(false);
+          props.onEditingChange(false);
+        }}
+        onShowMessage={showMessage}
+        shown={shown}
+        versions={versions}
+      />
+    ) : null;
   const openInTab =
     running && url ? (
       <a
@@ -179,6 +213,7 @@ export function ArtifactPreviewPanel(props: {
                 Select
               </button>
             ) : null}
+            {historyMenu}
             {openInTab}
             <Button
               className="h-8 px-3"
@@ -197,13 +232,7 @@ export function ArtifactPreviewPanel(props: {
           </>
         ) : (
           <>
-            {versions.versions.length > 0 ? (
-              <ArtifactHistoryMenu
-                onSelect={(version) => setSelectedSha(version.commitSha)}
-                shown={shown}
-                versions={versions}
-              />
-            ) : null}
+            {historyMenu}
             {openInTab}
             {shown && !shown.published ? (
               <Button
@@ -239,6 +268,15 @@ export function ArtifactPreviewPanel(props: {
               Live · updated {formatRelativeTime(shown.createdAt)}
             </span>
           ) : null}
+          {shown?.published && versions.draftSavedAt ? (
+            <button
+              className="flex-none cursor-pointer text-sm text-dashboard-needs-you hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-dashboard-focus"
+              onClick={edit}
+              type="button"
+            >
+              {unpublishedLabel(versions.draftRequests.length)}
+            </button>
+          ) : null}
         </div>
       }
     >
@@ -254,12 +292,39 @@ export function ArtifactPreviewPanel(props: {
                 Draft
               </span>
               {" · "}
-              {draftStatus(versions, props.working, Boolean(live))}
+              {comparingLive && live
+                ? `showing the live version from ${formatRelativeTime(live.createdAt)}`
+                : draftStatus(versions, props.working, Boolean(live))}
             </span>
+            {live && versions.draftSavedAt ? (
+              <div
+                aria-label="Compare"
+                className="flex flex-none rounded-md border border-dashboard-border p-0.5"
+                role="group"
+              >
+                {[
+                  { label: "Live", value: true },
+                  { label: "Draft", value: false },
+                ].map((option) => (
+                  <button
+                    aria-pressed={comparingLive === option.value}
+                    className="rounded px-2 py-0.5 text-xs text-dashboard-text-muted aria-pressed:bg-dashboard-text/10 aria-pressed:text-dashboard-text"
+                    key={option.label}
+                    onClick={() => setComparingLive(option.value)}
+                    type="button"
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+            ) : null}
             {live ? (
               <Button
                 className="h-7 px-2.5"
-                onClick={() => props.onEditingChange(false)}
+                onClick={() => {
+                  setComparingLive(false);
+                  props.onEditingChange(false);
+                }}
                 variant="ghost"
               >
                 Done
@@ -417,6 +482,11 @@ const FRAME_CLASS =
   "absolute inset-0 block h-full w-full border-0 [body:has([data-separator=active])_&]:pointer-events-none";
 
 type ArtifactVersionsState = ReturnType<typeof useArtifactVersions>;
+
+function unpublishedLabel(count: number): string {
+  if (count === 0) return "Unpublished changes";
+  return count === 1 ? "1 unpublished change" : `${count} unpublished changes`;
+}
 
 function publishBlocker(
   versions: ArtifactVersionsState,

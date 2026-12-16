@@ -231,6 +231,12 @@ export function mockArtifactVersions(nowMs: number, origin: string) {
     canPublish: true,
     canUnpublish: true,
     draftBuildUrl: `${origin}/mock-artifact-draft.html`,
+    draftRequests: [
+      {
+        messageId: `${MOCK_ARTIFACT_THREAD_ID}:change`,
+        text: "Show the scores side by side as bars.",
+      },
+    ],
     draftSavedAt: at(5),
     publish: null,
     versions: [
@@ -239,6 +245,10 @@ export function mockArtifactVersions(nowMs: number, origin: string) {
         createdAt: at(12),
         message: "First draft",
         published: true,
+        request: {
+          messageId: `${MOCK_ARTIFACT_THREAD_ID}:brief`,
+          text: "Make an interactive artifact that explains how a Seer investigation picks a winning hypothesis.",
+        },
         url: `${origin}/mock-artifact-live.html`,
       },
     ],

@@ -91,6 +91,7 @@ export function useArtifactVersions(slug: string) {
     canPublish: data?.canPublish ?? false,
     canUnpublish: data?.canUnpublish ?? false,
     draftBuildUrl: data?.draftBuildUrl ?? null,
+    draftRequests: data?.draftRequests ?? [],
     draftSavedAt: data?.draftSavedAt ?? null,
     failed,
     loaded: !query.isPending,

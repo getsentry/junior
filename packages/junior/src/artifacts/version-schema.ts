@@ -7,10 +7,16 @@ export const artifactDraftPublishSchema = z.object({
   updatedAt: z.string().datetime(),
 });
 
+const artifactChangeRequestSchema = z.object({
+  messageId: z.string(),
+  text: z.string(),
+});
+
 export const artifactVersionsSchema = z.object({
   canPublish: z.boolean(),
   canUnpublish: z.boolean(),
   draftBuildUrl: z.string().url().nullable(),
+  draftRequests: z.array(artifactChangeRequestSchema).optional(),
   draftSavedAt: z.string().datetime().nullable(),
   publish: artifactDraftPublishSchema.nullable(),
   versions: z.array(
@@ -19,6 +25,7 @@ export const artifactVersionsSchema = z.object({
       createdAt: z.string().datetime(),
       message: z.string().nullable(),
       published: z.boolean(),
+      request: artifactChangeRequestSchema.nullable().optional(),
       url: z.string().url(),
     }),
   ),
