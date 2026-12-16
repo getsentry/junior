@@ -3,6 +3,8 @@ import { TurnInputCommitLostError } from "@/chat/runtime/turn";
 import type { JuniorRuntimeServiceOverrides } from "@/chat/app/services";
 import type { SubscribedReplyRoute } from "@/chat/services/subscribed-reply-router-policy";
 import { createProviderError } from "@/chat/services/provider-error";
+import { bindMessageActorIdentity } from "@/chat/services/message-actor-identity";
+import { createSlackActor } from "@/chat/actor";
 import type { AgentRun } from "@/chat/agent/types";
 import { createTestChatRuntime } from "../../fixtures/chat-runtime";
 import {
@@ -65,7 +67,7 @@ function replyForRun(selectText: (run: AgentRun) => string) {
 }
 
 describe("Slack behavior: subscribed messages", () => {
-  it("skips reply when classifier says not to reply", async () => {
+  it("skips reply when classifier says not to reply, and shows it the author", async () => {
     const classifierCalls: string[] = [];
 
     const { slackRuntime } = createTestChatRuntime(testApp(), {
@@ -87,15 +89,20 @@ describe("Slack behavior: subscribed messages", () => {
     const turn = opts(thread, "agent-dispatch:skip-thread-owner");
     const message = createTestMessage({
       id: "m-subscribed-skip",
-      text: "sounds good thanks everyone",
+      text: "Deploy finished: billing v413 is live.",
       isMention: false,
       slackThreadId: thread.id,
-      author: { userId: "U0TESTER" },
+      author: { userId: "U0DEPLOYBOT", isBot: true },
     });
+    bindMessageActorIdentity(
+      message,
+      createSlackActor("T123", "U0DEPLOYBOT", { fullName: "Deploy Bot" }),
+    );
 
     await slackRuntime.handleSubscribedMessage(thread, message, turn);
 
     expect(classifierCalls).toHaveLength(1);
+    expect(classifierCalls[0]).toContain("Author: Deploy Bot (a bot)");
     expect(thread.posts).toHaveLength(0);
     const events = await testApp().stores.events.loadHistory(
       turn.conversationId,
@@ -678,15 +685,15 @@ describe("Slack behavior: subscribed messages", () => {
     },
   );
 
-  it("replies immediately to directed follow-up questions after junior just spoke", async () => {
-    let classifierCalled = false;
+  it("routes a follow-up to junior's last answer through the decision model", async () => {
+    const classifierStates: string[] = [];
     const replyCalls: string[] = [];
 
     const { slackRuntime } = createRuntime({
       services: {
         subscribedReplyPolicy: {
-          completeDecision: async () => {
-            classifierCalled = true;
+          completeDecision: async (params: { state: string }) => {
+            classifierStates.push(params.state);
             return routeDecision("reply", 0.95);
           },
         },
@@ -724,15 +731,14 @@ describe("Slack behavior: subscribed messages", () => {
       opts(thread),
     );
 
-    expect(classifierCalled).toBe(false);
+    expect(classifierStates).toHaveLength(1);
     expect(replyCalls).toContain("what did you just say about the budget?");
     expect(thread.posts).toHaveLength(2);
     expect(toPostedText(thread.posts[1])).toContain("budget by Friday");
   });
 
-  it("replies immediately to terse clarifications after junior just spoke", async () => {
+  it("stays quiet on a terse follow-up when the model is unsure", async () => {
     let classifierCalled = false;
-    const replyCalls: string[] = [];
 
     const { slackRuntime } = createRuntime({
       services: {
@@ -742,12 +748,9 @@ describe("Slack behavior: subscribed messages", () => {
             return routeDecision("reply", 0.65);
           },
         },
-        agentRunner: replyForRun((run) => {
-          replyCalls.push(run.instruction.text);
-          return replyCalls.length === 1
-            ? "The deploy changed billing, auth, and the API gateway."
-            : "The three services were billing, auth, and the API gateway.";
-        }),
+        agentRunner: replyForRun(
+          () => "The deploy changed billing, auth, and the API gateway.",
+        ),
       },
     });
 
@@ -778,12 +781,8 @@ describe("Slack behavior: subscribed messages", () => {
       opts(thread),
     );
 
-    expect(classifierCalled).toBe(false);
-    expect(replyCalls).toContain("which one?");
-    expect(thread.posts).toHaveLength(2);
-    expect(toPostedText(thread.posts[1])).toContain(
-      "billing, auth, and the API gateway",
-    );
+    expect(classifierCalled).toBe(true);
+    expect(thread.posts).toHaveLength(1);
   });
 
   it("calls ack when preflight skips a message directed at another user", async () => {

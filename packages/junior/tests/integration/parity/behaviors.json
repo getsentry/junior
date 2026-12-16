@@ -6421,7 +6421,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/watched-message-behavior.test.ts",
-        "line": 433,
+        "line": 440,
         "name": "routes attachment-only passive messages through the classifier",
         "path": "main-only"
       }
@@ -6649,7 +6649,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/watched-message-behavior.test.ts",
-        "line": 179,
+        "line": 186,
         "name": "treats queued explicit mentions as part of the subscribed turn",
         "path": "main-only"
       }
@@ -7041,14 +7041,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/watched-message-behavior.test.ts",
-        "line": 68,
-        "name": "skips reply when classifier says not to reply",
+        "line": 70,
+        "name": "skips reply when classifier says not to reply, and shows it the author",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/watched-message-behavior.test.ts",
-        "line": 361,
+        "line": 368,
         "name": "short-circuits acknowledgment messages without calling the classifier",
         "path": "main-only"
       },
@@ -20450,7 +20450,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/watched-message-behavior.test.ts",
-        "line": 253,
+        "line": 260,
         "name": "forces unsubscribe on !stop, cancels the owning Conversation's Watches, and only re-engages on a later direct mention",
         "path": "main-only"
       },

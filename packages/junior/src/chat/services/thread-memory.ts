@@ -41,6 +41,8 @@ function buildImageContextSuffix(
   return ` [image context: ${escapeTagTextAndQuotes(summaries.join(" | "))}]`;
 }
 
+export const SKIPPED_MARKER_PREFIX = "assistant skipped: ";
+
 export function renderThreadMessageLine(
   message: ThreadMessage,
   assistantName: string,
@@ -56,7 +58,7 @@ export function renderThreadMessageLine(
   if (message.meta?.replied === false) {
     markers.push(
       escapeTagTextAndQuotes(
-        `assistant skipped: ${message.meta?.skippedReason ?? "no-reply route"}`,
+        `${SKIPPED_MARKER_PREFIX}${message.meta?.skippedReason ?? "no-reply route"}`,
       ),
     );
   }
