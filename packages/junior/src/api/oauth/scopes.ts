@@ -58,7 +58,7 @@ export const mcpScopeValueSchema = z
 export const API_SCOPE = "api";
 
 export const API_SCOPE_DESCRIPTION =
-  "Act as you, with the same access as the dashboard";
+  "Act as you, with the same access you have in the dashboard";
 
 export const grantScopeValueSchema = z.union([
   mcpScopeValueSchema,
