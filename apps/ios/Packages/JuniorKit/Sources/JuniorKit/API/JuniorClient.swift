@@ -96,10 +96,10 @@ public actor JuniorClient {
   public func call<Result: Decodable & Sendable>(
     _ tool: Tool, _ arguments: [String: JSONValue] = [:], as type: Result.Type = Result.self
   ) async throws -> Result {
-    let rest = usesREST
+    let viaREST = usesREST
     let name = tool.rawValue
     return try await logged(name) { traceHeaders in
-      if rest {
+      if viaREST {
         let data: Data
         if tool == .getAutomation {
           data = try await restAutomationDetail(arguments, traceHeaders: traceHeaders)
@@ -181,9 +181,9 @@ public actor JuniorClient {
   /// signed-in user's REST read, or from MCP `initialize`.
   public func serverInfo() async throws -> ServerInfo {
     struct Initialized: Decodable, Sendable { var serverInfo: ServerInfo }
-    let rest = usesREST
+    let viaREST = usesREST
     let info = try await logged("initialize") { traceHeaders in
-      if rest {
+      if viaREST {
         let request = try Tool.getCurrentUser.restRoute.request(base: server.baseURL, arguments: [:])
         let (_, response) = try await authorized(request, name: "initialize", traceHeaders: traceHeaders)
         guard (200..<300).contains(response.statusCode) else {
