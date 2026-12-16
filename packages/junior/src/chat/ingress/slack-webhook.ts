@@ -42,6 +42,8 @@ import {
 } from "@/chat/slack/adapter-context";
 import { eventMentionsBot } from "@/chat/ingress/bot-mention";
 import { getSlackThreadStopDecision } from "@/chat/services/subscribed-decision";
+import { isExperimentalFeatureEnabled } from "@/chat/experimental";
+import { lookupSlackUser } from "@/chat/slack/user";
 import { parseContent } from "@/chat/slack/message/content";
 import { stripLeadingBotMention } from "@/chat/runtime/slack-message";
 import {
@@ -59,6 +61,7 @@ import { createSlackActor, parseActorUserId } from "@/chat/actor";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import {
   bindMessageAuthorIdentityId,
+  ensureSlackMessageActorIdentity,
   markMessageAuthorTrusted,
 } from "@/chat/services/message-actor-identity";
 import { createUserTokenStore } from "@/chat/capabilities/factory";
@@ -327,6 +330,17 @@ async function routeParsedMessage(
       text: args.event.text ?? "",
     });
     if (skippedReason) {
+      if (
+        isExperimentalFeatureEnabled(app, "passive-routing") &&
+        args.installation.teamId &&
+        message.author.userId
+      ) {
+        await ensureSlackMessageActorIdentity(
+          message,
+          args.installation.teamId,
+          (teamId, userId) => lookupSlackUser(app, teamId, userId),
+        );
+      }
       await saveSkippedSlackMessage(app, {
         conversationId: threadId,
         message,

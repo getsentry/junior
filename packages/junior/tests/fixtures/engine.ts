@@ -538,6 +538,7 @@ export async function createEngineFixture({
       ts: string;
       threadTs?: string;
       actionToken?: string;
+      user?: string;
     }) => {
       const message = {
         ...slackMessage({

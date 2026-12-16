@@ -271,6 +271,7 @@ export async function installGateway(
   const holds: Array<() => void> = [];
   const lostRequests: Array<() => void> = [];
   const decisions: Array<Record<string, unknown>> = [];
+  const decisionBodies: string[] = [];
   const decisionHolds = new Map<
     Record<string, unknown>,
     NonNullable<AgentStep["hold"]>
@@ -331,6 +332,7 @@ export async function installGateway(
         ? decisions.shift()
         : undefined;
       if (answers) {
+        decisionBodies.push(body ? new TextDecoder().decode(body) : "");
         const hold = decisionHolds.get(answers);
         if (hold) {
           hold.onRequest();
@@ -511,6 +513,7 @@ export async function installGateway(
     decide(...answers: Array<Record<string, unknown>>): void {
       decisions.push(...answers);
     },
+    decisionRequests: (): readonly string[] => decisionBodies,
     decideHeld(answer: Record<string, unknown>): Omit<HeldReply, "step"> {
       const { step, requested, release } = heldReply("");
       decisionHolds.set(answer, step.hold!);

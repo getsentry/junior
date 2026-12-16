@@ -1,3 +1,4 @@
+import { http, HttpResponse } from "msw";
 import { describe, expect, it, vi } from "vitest";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { heldReply, messageTexts } from "../../fixtures/ai-gateway";
@@ -8,7 +9,9 @@ import {
   type Engine,
 } from "../../fixtures/engine";
 import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
+import { usersInfoOk } from "../../fixtures/slack/factories/api";
 import { TEST_USER_ID } from "../../fixtures/slack/factories/ids";
+import { mswServer } from "../../msw/server";
 import {
   EVAL_MCP_AUTH_PROVIDER,
   EVAL_MCP_SERVER_URL,
@@ -48,6 +51,21 @@ function skipReason(events: ThreadEvent[], text: string): unknown {
   return meta && typeof meta === "object" && "skippedReason" in meta
     ? meta.skippedReason
     : undefined;
+}
+
+function slackNames(names: Record<string, string>) {
+  mswServer.use(
+    http.all("https://slack.com/api/users.info", async ({ request }) => {
+      const userId =
+        new URL(request.url).searchParams.get("user") ??
+        new URLSearchParams(await request.text()).get("user") ??
+        undefined;
+      const realName = userId ? names[userId] : undefined;
+      return HttpResponse.json(
+        usersInfoOk(realName ? { userId, realName } : { userId }),
+      );
+    }),
+  );
 }
 
 const turnsStarted = (events: ThreadEvent[]) =>
@@ -171,6 +189,10 @@ describe.each(ENGINES)(
       });
 
       it("decides thread messages that arrive during a Turn after it ends", async () => {
+        slackNames({
+          [OTHER_USER]: "Olivia Other",
+          [ANOTHER_USER]: "Theo Third",
+        });
         const fixture = await createEngineFixture({
           engine,
           experimental: { "passive-routing": true },
@@ -218,7 +240,12 @@ describe.each(ENGINES)(
           "\n",
         );
         expect(prompt).toContain("also check the logs");
-        expect(prompt).toContain(`author_id="${OTHER_USER}"`);
+        expect(prompt).toContain(
+          `author_id="${OTHER_USER}" author_name="Olivia Other"`,
+        );
+        const [transcript] = fixture.model.decisionRequests();
+        expect(transcript).toContain("user Olivia Other: lunch after this?");
+        expect(transcript).toContain("user Theo Third: sure, noon works");
         expect(skipReason(events, "lunch after this?")).toBe("not_engaged");
         expect(skipReason(events, "sure, noon works")).toBe("not_engaged");
         expect(fixture.slackReactionsShown(CHATTER_TS)).toEqual([]);
@@ -236,7 +263,7 @@ describe.each(ENGINES)(
           toolCalls: [{ name: "systemTime", arguments: {} }],
         });
         fixture.model.reply(step, "Checked the deploy.");
-        fixture.model.decide({ route: "stay_quiet" }, { route: "stay_quiet" });
+        fixture.model.decide({ route: "stay_quiet" });
 
         await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
         await step.requested;
@@ -270,10 +297,25 @@ describe.each(ENGINES)(
           text: "",
           toolCalls: [{ name: "systemTime", arguments: {} }],
         });
-        fixture.model.reply(step, "Checked the deploy.", "Logs are clean.");
-        fixture.model.decide({ route: "reply" });
+        fixture.model.reply(
+          "Deploy is done.",
+          step,
+          "Checked the deploy.",
+          "Logs are clean.",
+        );
+        fixture.model.decide({ route: "reply" }, { route: "stay_quiet" });
 
-        await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
+        await fixture.mention({
+          text: "is the deploy done?",
+          ts: THREAD_TS,
+          user: OTHER_USER,
+        });
+        await fixture.drain();
+        await fixture.mention({
+          text: "check the deploy",
+          ts: CHATTER_TS,
+          threadTs: THREAD_TS,
+        });
         await step.requested;
         await fixture.threadMessage({
           text: "can you check the logs too?",
@@ -290,12 +332,18 @@ describe.each(ENGINES)(
         await fixture.drain();
 
         const events = await fixture.events(fixture.conversationId(THREAD_TS));
-        expect(turnsStarted(events)).toBe(2);
+        expect(turnsStarted(events)).toBe(3);
         expect(fixture.slackPosts(THREAD_TS)).toEqual([
+          "Deploy is done.",
           "Checked the deploy.",
           "Logs are clean.",
         ]);
-        expect(skipReason(events, "lunch after this?")).toBe("not_engaged");
+        expect(
+          messageTexts(fixture.model.agentPrompts().at(-1)!).join("\n"),
+        ).not.toContain("lunch after this?");
+        expect(skipReason(events, "lunch after this?")).toBe(
+          "side_conversation:stay_quiet p=1.00",
+        );
       });
 
       it("decides a thread message that came while the Turn started its sign-in wait", async () => {
@@ -318,6 +366,7 @@ describe.each(ENGINES)(
           ],
         });
         fixture.model.reply(step);
+        fixture.model.decide({ route: "stay_quiet" });
 
         await fixture.mention({ text: "what's the budget?", ts: THREAD_TS });
         await step.requested;
@@ -325,14 +374,15 @@ describe.each(ENGINES)(
           text: "lunch after this?",
           ts: CHATTER_TS,
           threadTs: THREAD_TS,
-          user: OTHER_USER,
         });
         step.release();
         await fixture.drain();
 
         expect(slackApiOutbox.authorizationLinks(TEST_USER_ID)).toHaveLength(1);
         const events = await fixture.events(fixture.conversationId(THREAD_TS));
-        expect(skipReason(events, "lunch after this?")).toBe("not_engaged");
+        expect(skipReason(events, "lunch after this?")).toBe(
+          "side_conversation:stay_quiet p=1.00",
+        );
       });
 
       it("decides a thread message after the Turn of an input that waits", async () => {
