@@ -32,6 +32,7 @@ type Remote = {
   expired: boolean;
   initializeResult: Record<string, unknown>;
   lost: boolean;
+  lastEventIds: Map<string, string>;
   streams: Map<string, Promise<void>>;
 };
 
@@ -386,15 +387,23 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
   function openStream(target: Remote, sessionId?: string): Promise<void> {
     return new Promise<void>((resolveOpen, rejectOpen) => {
       let opened = false;
-      let lastEventId: string | undefined;
+      const key = sessionId ?? "";
       void (async () => {
         let attempt = 0;
         let windowStartedAt = Date.now();
+        const backOff = async () => {
+          await sleep(
+            retry.delayMs * Math.min(2 ** attempt, 16),
+            target.abort.signal,
+          ).catch(() => undefined);
+          attempt += 1;
+        };
         /* oxlint-disable no-await-in-loop -- Reconnect one stream at a time. */
         while (!target.lost && !closed) {
           const headers = streamHeaders(target, sessionId, {
             Accept: "text/event-stream",
           });
+          const lastEventId = target.lastEventIds.get(key);
           if (lastEventId !== undefined) {
             headers.set("Last-Event-ID", lastEventId);
           }
@@ -426,29 +435,32 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
                 `ACP stream returned HTTP ${response?.status ?? "error"}; retrying`,
               );
             }
-            await sleep(
-              retry.delayMs * Math.min(2 ** attempt, 16),
-              target.abort.signal,
-            ).catch(() => undefined);
-            attempt += 1;
+            await backOff();
             continue;
           }
           opened = true;
           resolveOpen();
+          let received = false;
           try {
             for await (const event of readSse(response.body)) {
-              if (event.id !== undefined) lastEventId = event.id;
-              if (event.message) handleServerMessage(target, event.message);
+              if (event.id !== undefined) {
+                target.lastEventIds.set(key, event.id);
+              }
+              if (event.message) {
+                received = true;
+                handleServerMessage(target, event.message);
+              }
             }
           } catch {}
           if (target.lost || closed) break;
           if (!hasPending(target, sessionId)) {
-            target.streams.delete(sessionId ?? "");
+            target.streams.delete(key);
             break;
           }
-          attempt = 0;
+          if (received) attempt = 0;
           windowStartedAt = Date.now();
           options.log("ACP stream ended; reconnecting");
+          await backOff();
         }
         /* oxlint-enable no-await-in-loop */
         if (!opened) rejectOpen(remoteLostError("stream did not open"));
@@ -477,6 +489,7 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
       expired: false,
       initializeResult: stored.initializeResult,
       lost: false,
+      lastEventIds: new Map(),
       streams: new Map(),
     };
   }

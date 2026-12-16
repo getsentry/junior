@@ -25,22 +25,38 @@ import { useAppContext } from "../fixtures/app-context";
 
 const testApp = useAppContext();
 
+type StreamKind = "connection" | "session";
+
 type CuttableFetch = {
-  cut: (kind: "connection" | "session") => number;
-  opened: (kind: "connection" | "session") => number;
+  cut: (kind: StreamKind) => number;
+  dropped: () => string;
+  opened: (kind: StreamKind) => number;
+  stall: (kind: StreamKind) => number;
   fetch: typeof globalThis.fetch;
 };
 
 function cuttableFetch(app: Hono): CuttableFetch {
-  const open = new Set<{ cut: () => void; session: boolean }>();
+  const open = new Set<{
+    cut: () => void;
+    session: boolean;
+    stalled: boolean;
+  }>();
   const openedCount = { connection: 0, session: 0 };
+  const decoder = new TextDecoder();
+  let dropped = "";
+  const streamsOf = (kind: StreamKind) =>
+    [...open].filter((entry) => entry.session === (kind === "session"));
   return {
+    dropped: () => dropped,
     opened: (kind) => openedCount[kind],
     cut: (kind) => {
-      const targets = [...open].filter(
-        (entry) => entry.session === (kind === "session"),
-      );
+      const targets = streamsOf(kind);
       for (const entry of targets) entry.cut();
+      return targets.length;
+    },
+    stall: (kind) => {
+      const targets = streamsOf(kind);
+      for (const entry of targets) entry.stalled = true;
       return targets.length;
     },
     fetch: async (input, init) => {
@@ -57,6 +73,7 @@ function cuttableFetch(app: Hono): CuttableFetch {
           } catch {}
         },
         session: new Headers(init.headers).has("Acp-Session-Id"),
+        stalled: false,
       };
       open.add(entry);
       openedCount[entry.session ? "session" : "connection"] += 1;
@@ -66,10 +83,17 @@ function cuttableFetch(app: Hono): CuttableFetch {
           output = controller;
         },
         pull: async (controller) => {
-          const next = await reader.read().catch(() => ({
+          let next = await reader.read().catch(() => ({
             done: true as const,
             value: undefined,
           }));
+          while (entry.stalled && !next.done) {
+            dropped += decoder.decode(next.value, { stream: true });
+            next = await reader.read().catch(() => ({
+              done: true as const,
+              value: undefined,
+            }));
+          }
           try {
             if (next.done) {
               open.delete(entry);
@@ -519,6 +543,14 @@ describe("ACP stdio bridge", () => {
       const sessionId = await newSession(context);
       expect(transport.cut("connection")).toBe(1);
       await expect(newSession(context)).resolves.toMatch(/^local:acp:/);
+
+      expect(transport.stall("connection")).toBe(1);
+      const lostReply = newSession(context);
+      await vi.waitFor(() => {
+        expect(transport.dropped()).toContain('"sessionId"');
+      });
+      expect(transport.cut("connection")).toBe(1);
+      await expect(lostReply).resolves.toMatch(/^local:acp:/);
 
       const waiting = await queuePrompt(
         context,
