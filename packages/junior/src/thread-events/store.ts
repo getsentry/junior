@@ -118,7 +118,7 @@ async function insertAt(
   if (values.length === 0) return [];
   // oxlint-disable-next-line junior/touch-conversation-detail -- Each writer touches the detail: main's history store, and the host after a core step.
   await executor.db().insert(juniorThreadEvents).values(values);
-  await storeEventWatermark(executor, threadId, values.at(-1)!.seq);
+  await storeEventWatermark(executor, threadId, rows[0]!.seq, rows.at(-1)!.seq);
   return values;
 }
 
@@ -137,6 +137,7 @@ export function firstEventAtQuery(
 async function storeEventWatermark(
   executor: JuniorSqlDatabase,
   threadId: string,
+  firstSeq: number,
   lastSeq: number,
 ): Promise<void> {
   const db = executor.db();
@@ -144,8 +145,12 @@ async function storeEventWatermark(
   await db
     .update(juniorThreads)
     .set({
-      lastEventSeq: sql`greatest(${juniorThreads.lastEventSeq}, ${lastSeq})`,
-      firstEventAt: sql`coalesce(${juniorThreads.firstEventAt}, (${firstEventAtQuery(db, threadId)}))`,
+      lastEventSeq: lastSeq,
+      firstEventAt: sql`case
+        when ${juniorThreads.lastEventSeq} is null or ${juniorThreads.lastEventSeq} >= ${firstSeq}
+        then (${firstEventAtQuery(db, threadId)})
+        else ${juniorThreads.firstEventAt}
+      end`,
     })
     .where(eq(juniorThreads.threadId, threadId));
 }

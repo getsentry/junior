@@ -4,10 +4,32 @@ import { readThreadFeedFromSql } from "@/threads/list";
 import { createSqlStore } from "@/threads/sql/store";
 import { migrateSchema } from "@/threads/sql/migrations";
 import { juniorThreadEvents, juniorThreads } from "@/db/schema";
-import { createConfiguredJuniorSqlFixture } from "../../../fixtures/sql";
+import { insertEventRows, readEventCursor } from "@/thread-events/store";
+import {
+  createConfiguredJuniorSqlFixture,
+  type LocalJuniorSqlFixture,
+} from "../../../fixtures/sql";
 import { useAppContext } from "../../../fixtures/app-context";
+import { expectStoredEventWatermark } from "../../../fixtures/event-watermark";
 
 const testApp = useAppContext();
+
+async function appendEvents(
+  fixture: LocalJuniorSqlFixture,
+  threadId: string,
+  events: Array<{
+    createdAtMs: number;
+    payload: Record<string, unknown>;
+    type: string;
+  }>,
+): Promise<void> {
+  await insertEventRows(
+    fixture.sql,
+    threadId,
+    await readEventCursor(fixture.sql, threadId),
+    events.map((event) => ({ ...event, schemaVersion: 1 })),
+  );
+}
 
 describe("conversation list API usage rollup", () => {
   test("excludes children from the feed and rolls their usage into the root", async () => {
@@ -57,32 +79,25 @@ describe("conversation list API usage rollup", () => {
           executionStatus: "idle",
           usage: { outputTokens: 7 },
         });
-      await fixture.sql
-        .db()
-        .insert(juniorThreadEvents)
-        .values([
-          {
-            threadId: "slack:C1:root",
-            createdAt: new Date(3_000),
-            historyVersion: 1,
-            payload: {
-              content: { costUsd: 0.0002, memories: [] },
-              name: "memories_recalled",
-              namespace: "memory",
-              version: 1,
-            },
-            seq: 0,
-            type: "structured_event",
+      await appendEvents(fixture, "slack:C1:root", [
+        {
+          createdAtMs: 3_000,
+          payload: {
+            content: { costUsd: 0.0002, memories: [] },
+            name: "memories_recalled",
+            namespace: "memory",
+            version: 1,
           },
-          {
-            threadId: "advisor:child",
-            createdAt: new Date(4_000),
-            historyVersion: 1,
-            payload: { costUsd: 0.0003 },
-            seq: 0,
-            type: "guardian_action_reviewed",
-          },
-        ]);
+          type: "structured_event",
+        },
+      ]);
+      await appendEvents(fixture, "advisor:child", [
+        {
+          createdAtMs: 4_000,
+          payload: { costUsd: 0.0003 },
+          type: "guardian_action_reviewed",
+        },
+      ]);
 
       const feed = await readThreadFeedFromSql(testApp());
 
@@ -127,32 +142,25 @@ describe("conversation list API usage rollup", () => {
         updatedAt: laterChildAt,
         executionStatus: "idle",
       });
-      await fixture.sql
-        .db()
-        .insert(juniorThreadEvents)
-        .values([
-          {
-            threadId: "slack:C1:root",
-            createdAt: new Date(6_000),
-            historyVersion: 1,
-            payload: {
-              content: { costUsd: 0.0001, memories: [] },
-              name: "memories_recalled",
-              namespace: "memory",
-              version: 1,
-            },
-            seq: 1,
-            type: "structured_event",
+      await appendEvents(fixture, "slack:C1:root", [
+        {
+          createdAtMs: 6_000,
+          payload: {
+            content: { costUsd: 0.0001, memories: [] },
+            name: "memories_recalled",
+            namespace: "memory",
+            version: 1,
           },
-          {
-            threadId: "advisor:later-child",
-            createdAt: new Date(7_000),
-            historyVersion: 1,
-            payload: { costUsd: 0.0004 },
-            seq: 0,
-            type: "guardian_action_reviewed",
-          },
-        ]);
+          type: "structured_event",
+        },
+      ]);
+      await appendEvents(fixture, "advisor:later-child", [
+        {
+          createdAtMs: 7_000,
+          payload: { costUsd: 0.0004 },
+          type: "guardian_action_reviewed",
+        },
+      ]);
 
       const laterFeed = await readThreadFeedFromSql(testApp());
 
@@ -181,27 +189,20 @@ describe("conversation list API usage rollup", () => {
         .db()
         .delete(juniorThreadEvents)
         .where(eq(juniorThreadEvents.threadId, "slack:C1:root"));
-      await fixture.sql
-        .db()
-        .insert(juniorThreadEvents)
-        .values([
-          {
-            threadId: "slack:C1:root",
-            createdAt: new Date(8_000),
-            historyVersion: 1,
-            payload: { costUsd: 0.0005 },
-            seq: 0,
-            type: "turn_routed",
-          },
-          {
-            threadId: "slack:C1:root",
-            createdAt: new Date(9_000),
-            historyVersion: 1,
-            payload: { role: "user", text: "again" },
-            seq: 1,
-            type: "message",
-          },
-        ]);
+      await appendEvents(fixture, "slack:C1:root", [
+        {
+          createdAtMs: 8_000,
+          payload: { costUsd: 0.0005 },
+          type: "turn_routed",
+        },
+        {
+          createdAtMs: 9_000,
+          payload: { role: "user", text: "again" },
+          type: "message",
+        },
+      ]);
+
+      await expectStoredEventWatermark(testApp(), "slack:C1:root");
 
       const purgedFeed = await readThreadFeedFromSql(testApp());
 
