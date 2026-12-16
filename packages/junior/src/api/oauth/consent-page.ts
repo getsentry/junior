@@ -10,6 +10,7 @@ import {
   readMcpAuthorization,
   type McpAuthorization,
 } from "./authorization";
+import { JUNIOR_IOS_CLIENT } from "./client-metadata";
 import { issueAuthorizationCode } from "./grants";
 import { resolveOAuthUrls, type OAuthServer } from "./metadata";
 import { renderOAuthPage } from "./page";
@@ -23,7 +24,7 @@ import { sha256Hex, type OAuthState } from "./state";
 
 function expiredPage(): Response {
   return renderOAuthPage({
-    message: "Return to your MCP client and connect again.",
+    message: "Go back to the app and sign in again.",
     status: 410,
     title: "This sign-in request expired",
   });
@@ -31,7 +32,7 @@ function expiredPage(): Response {
 
 function blockedPage(): Response {
   return renderOAuthPage({
-    message: "Return to your MCP client and connect again.",
+    message: "Go back to the app and sign in again.",
     status: 403,
     title: "Request blocked",
   });
@@ -69,7 +70,11 @@ function consentPage(args: {
   csrfToken: string;
 }): Response {
   const clientHost = new URL(args.authorization.clientId).host;
-  const clientName = args.authorization.clientName ?? clientHost;
+  const isJuniorApp =
+    args.authorization.clientId === JUNIOR_IOS_CLIENT.clientId;
+  const clientName = isJuniorApp
+    ? `${args.agentName} for iOS`
+    : (args.authorization.clientName ?? clientHost);
   const scopes: [string, string][] =
     args.authorization.scope === API_SCOPE
       ? [[API_SCOPE, API_SCOPE_DESCRIPTION]]
@@ -78,25 +83,32 @@ function consentPage(args: {
           MCP_SCOPE_DESCRIPTIONS[scope],
         ]);
   const scopeItems = scopes
-    .map(
-      ([scope, description]) =>
-        `<li>${escapeHtml(description)}<code>${escapeHtml(scope)}</code></li>`,
+    .map(([scope, description]) =>
+      isJuniorApp
+        ? `<li>${escapeHtml(description)}</li>`
+        : `<li>${escapeHtml(description)}<code>${escapeHtml(scope)}</code></li>`,
     )
     .join("");
+  const publisher = isJuniorApp
+    ? ""
+    : `    <p>Published at <strong>${escapeHtml(clientHost)}</strong>.</p>\n`;
   return renderOAuthPage({
-    bodyHtml: `    <p>The app is published at <strong>${escapeHtml(clientHost)}</strong>.</p>
-    <h2>In ${escapeHtml(args.agentName)}, it can:</h2>
+    bodyHtml: `${publisher}    <h2>${escapeHtml(clientName)} will be able to:</h2>
     <ul class="list">${scopeItems}</ul>
-    <p class="warning" role="note">Only continue if you started this connection.</p>
+    <p class="warning" role="note">Only allow this if you started signing in from ${escapeHtml(clientName)}.</p>
     <form method="post" class="actions">
       <input type="hidden" name="csrf" value="${escapeHtml(args.csrfToken)}">
-      <button type="submit" name="action" value="deny">Deny</button>
+      <button type="submit" name="action" value="deny">Cancel</button>
       <button type="submit" name="action" value="approve" class="primary">Allow</button>
     </form>`,
     formActionSource: formActionSource(args.authorization.redirectUri),
-    message: `${clientName} wants to connect to ${args.agentName}.`,
+    message: isJuniorApp
+      ? `Sign in to use ${args.agentName} on your iPhone and iPad.`
+      : `${clientName} wants to act as you in ${args.agentName}.`,
     status: 200,
-    title: `Connect ${clientName}`,
+    title: isJuniorApp
+      ? `You’re connecting to ${clientName}`
+      : `Connect ${clientName} to ${args.agentName}`,
   });
 }
 

@@ -6000,14 +6000,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/mcp/route.test.ts",
-        "line": 435,
+        "line": 437,
         "name": "rejects a personal token and a token for a domain that is no longer allowed",
         "path": "engine-neutral"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/mcp/route.test.ts",
-        "line": 560,
+        "line": 562,
         "name": "shows the requested scopes and lists only their tools",
         "path": "engine-neutral"
       },
