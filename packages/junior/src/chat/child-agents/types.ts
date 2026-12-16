@@ -64,4 +64,5 @@ export type ChildAgent = {
   status: StoredThreadStatus;
   title?: string;
   updatedAtMs: number;
+  workingSinceMs?: number;
 };
