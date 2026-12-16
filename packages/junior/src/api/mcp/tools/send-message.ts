@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
+import * as z from "zod";
 import { appendThreadMessageForViewer } from "@/threads/create";
 import { readThreadLastEventSeq } from "@/threads/event-page";
 import { threadPendingMessageDeliverySchema } from "@/threads/schema/pending-messages";
@@ -31,7 +32,7 @@ export function registerSendMessageTool(
       title: "Send message",
       description:
         "Send a message as you to one of your threads. The agent answers in the background. When a turn is running, the message waits for it unless `delivery` is `interrupt`. Returns the messages that no turn has read yet and a `cursor`. Pass the `cursor` as `after` to getThread to read the reply.",
-      inputSchema: {
+      inputSchema: z.object({
         threadId: mcpThreadIdSchema,
         message: mcpMessageTextSchema,
         idempotencyKey: mcpIdempotencyKeySchema,
@@ -41,8 +42,8 @@ export function registerSendMessageTool(
           .describe(
             "`defer` waits for the running turn to end. `interrupt` joins the running turn at its next safe step. Use it to correct or add to the work in progress.",
           ),
-      },
-      outputSchema: mcpAcceptedMessageSchema,
+      }),
+      outputSchema: z.object(mcpAcceptedMessageSchema),
       annotations: {
         destructiveHint: false,
         idempotentHint: false,

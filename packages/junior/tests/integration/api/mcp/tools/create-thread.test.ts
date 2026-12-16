@@ -51,8 +51,8 @@ describe("createThread MCP tool", () => {
   it("is not available without the conversations:write scope", async () => {
     const call = await connectMcpTools(MCP_TEST_VIEWER, "conversations:read");
 
-    const result = await call("createThread", { message: "Hello" });
-
-    expect(result).toMatchObject({ isError: true });
+    await expect(call("createThread", { message: "Hello" })).rejects.toThrow(
+      "Tool createThread not found",
+    );
   });
 });

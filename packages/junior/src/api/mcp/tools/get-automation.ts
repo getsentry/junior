@@ -1,4 +1,4 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import * as z from "zod";
 import {
   automationEditSchema,
@@ -28,10 +28,10 @@ export function registerGetAutomationTool(
     {
       title: "Get automation",
       description: `Get one automation, its exact settings and their revision, and its ${RECENT_RUN_LIMIT} newest runs. Pass the settings kind and revision to updateAutomation.`,
-      inputSchema: {
+      inputSchema: z.object({
         id: z.string().min(1).describe("Automation id from searchAutomations."),
-      },
-      outputSchema: {
+      }),
+      outputSchema: z.object({
         automation: mcpAutomationSchema,
         settings: automationEditSchema.describe(
           "The values that updateAutomation changes, with the revision that a change needs.",
@@ -46,7 +46,7 @@ export function registerGetAutomationTool(
             })
             .strict(),
         ),
-      },
+      }),
       annotations: {
         destructiveHint: false,
         idempotentHint: true,

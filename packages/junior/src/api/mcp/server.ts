@@ -1,5 +1,9 @@
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
+import {
+  createMcpHandler,
+  isLegacyRequest,
+  McpServer,
+  WebStandardStreamableHTTPServerTransport,
+} from "@modelcontextprotocol/server";
 import { JUNIOR_VERSION } from "@/version";
 import { operations } from "../operations";
 import type { McpScope } from "@/api/oauth/scopes";
@@ -55,22 +59,43 @@ function createMcpServer(
   return server;
 }
 
-export async function handleMcpServerRequest(
+async function handleLegacyRequest(
   request: Request,
-  args: McpToolContext & { scopes: readonly McpScope[] },
+  server: McpServer,
 ): Promise<Response> {
-  const { scopes, ...context } = args;
-  const server = createMcpServer(context, scopes);
   const transport = new WebStandardStreamableHTTPServerTransport({
     enableJsonResponse: true,
     sessionIdGenerator: undefined,
   });
   await server.connect(transport);
   try {
-    const response = await transport.handleRequest(request);
-    response.headers.set(MCP_SERVER_VERSION_HEADER, JUNIOR_VERSION);
-    return response;
+    return await transport.handleRequest(request);
   } finally {
     await server.close();
   }
+}
+
+async function handleModernRequest(
+  request: Request,
+  createServer: () => McpServer,
+): Promise<Response> {
+  const handler = createMcpHandler(createServer, { legacy: "reject" });
+  try {
+    return await handler.fetch(request);
+  } finally {
+    await handler.close();
+  }
+}
+
+export async function handleMcpServerRequest(
+  request: Request,
+  args: McpToolContext & { scopes: readonly McpScope[] },
+): Promise<Response> {
+  const { scopes, ...context } = args;
+  const createServer = () => createMcpServer(context, scopes);
+  const response = (await isLegacyRequest(request))
+    ? await handleLegacyRequest(request, createServer())
+    : await handleModernRequest(request, createServer);
+  response.headers.set(MCP_SERVER_VERSION_HEADER, JUNIOR_VERSION);
+  return response;
 }

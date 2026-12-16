@@ -1,4 +1,4 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import * as z from "zod";
 import { readThreadFeed } from "@/threads/list";
 import { threadFeedQuerySchema } from "@/threads/schema/feed";
@@ -30,15 +30,15 @@ export function registerSearchThreadsTool(
       title: "Search threads",
       description:
         "Search your threads and return up to 50, newest activity first. Only threads that you started or take part in match. A text search also finds the root thread of each Space that you are a member of, whose title is the Space's name.",
-      inputSchema: {
+      inputSchema: z.object({
         q: feedQuery.q.describe(
           "Text to search for in titles, summaries, and Annotation labels and titles.",
         ),
         status: feedQuery.status.describe(
           "Return threads that are not archived (default) or that are archived. A search ignores this filter.",
         ),
-      },
-      outputSchema: { threads: z.array(searchRowSchema) },
+      }),
+      outputSchema: z.object({ threads: z.array(searchRowSchema) }),
       annotations: {
         destructiveHint: false,
         idempotentHint: true,
