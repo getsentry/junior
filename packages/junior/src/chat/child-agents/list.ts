@@ -1,7 +1,8 @@
 import type { AppContext } from "@/app/context-types";
-import { and, desc, eq, isNotNull, ne, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, ne, sql } from "drizzle-orm";
 import { mapBounded } from "@/fan-out";
 import { threadSubtree, threadSubtreeColumns } from "@/threads/sql/subtree";
+import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import * as z from "zod";
 import { buildDeterministicTurnId } from "@/chat/state/turn-id";
 import { threadLastTurnOutcomeSql } from "@/threads/sql/status";
@@ -13,7 +14,11 @@ import {
 import { TURN_OUTCOME_STATUSES } from "@/threads/turn-update";
 import { hasOpenWorkSql } from "@/core/turn/inbox";
 import { listPendingThreadSenders } from "@/delivery/thread-pending";
-import { juniorAgentBindings, juniorThreads } from "@/db/schema";
+import {
+  juniorAgentBindings,
+  juniorThreadEvents,
+  juniorThreads,
+} from "@/db/schema";
 import { listActiveMailboxTurnIds } from "@/chat/task-execution/mailbox-turn";
 import {
   getThreadWorkStates,
@@ -42,6 +47,7 @@ export async function listChildAgents(
       archivedAt: juniorThreads.archivedAt,
       conversationId: juniorThreads.threadId,
       coreWork: hasOpenWorkSql(juniorThreads.threadId),
+      workingSince: turnStartedAtSql(juniorThreads.threadId),
       executionUpdatedAt: juniorThreads.executionUpdatedAt,
       kind: juniorThreads.kind,
       lastTurnOutcome: threadLastTurnOutcomeSql(juniorThreads),
@@ -109,9 +115,23 @@ export async function listChildAgents(
       status: row.status,
       ...(row.title ? { title: row.title } : undefined),
       updatedAtMs: (row.executionUpdatedAt ?? row.updatedAt).getTime(),
+      ...(row.status === "working" && row.workingSince
+        ? { workingSinceMs: row.workingSince.getTime() }
+        : undefined),
     };
   });
   return children.sort((left, right) => right.updatedAtMs - left.updatedAtMs);
+}
+
+function turnStartedAtSql(threadId: AnyPgColumn) {
+  const events = juniorThreadEvents;
+  return sql<Date | null>`(select case when ${events.type} = 'turn_started' then ${events.createdAt} end
+    from ${events}
+    where ${and(
+      eq(events.threadId, threadId),
+      inArray(events.type, ["turn_started", "turn_completed", "turn_failed"]),
+    )}
+    order by ${events.seq} desc limit 1)`.mapWith(events.createdAt);
 }
 
 export async function listOpenChildAgents(

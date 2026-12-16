@@ -56,6 +56,9 @@ export async function requireThreadChildAgents(
       treeState: tree?.treeState ?? "done",
       updatedAt: new Date(agent.updatedAtMs).toISOString(),
       watching: tree?.watching ?? false,
+      ...(agent.workingSinceMs !== undefined
+        ? { workingSince: new Date(agent.workingSinceMs).toISOString() }
+        : undefined),
       ...(canExposePayload
         ? {
             ...(agent.agentName ? { name: agent.agentName } : undefined),
