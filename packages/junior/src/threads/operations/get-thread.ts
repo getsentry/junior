@@ -19,8 +19,11 @@ import {
   type McpAuthors,
   type McpMessage,
   mcpPendingMessagesSchema,
+  mcpToolMessage,
+  mcpToolMessageSchema,
+  mcpToolPendingMessage,
+  mcpToolPendingMessagesSchema,
   readMcpPendingWork,
-  withMcpAvatarPaths,
   withMcpReactions,
 } from "@/api/mcp/thread";
 import { isThreadParticipant } from "@/api/mcp/tool-context";
@@ -126,6 +129,59 @@ const threadStateSchema = z.object({
   cursor: mcpCursorSchema,
 });
 
+const mcpToolThreadStateSchema = z.object({
+  thread: mcpThreadSchema,
+  lastReply: mcpToolMessageSchema
+    .optional()
+    .describe(
+      "Newest assistant message in the recent events. Set only without `after`.",
+    ),
+  messages: z
+    .array(mcpToolMessageSchema)
+    .optional()
+    .describe(
+      "User and assistant messages after `after`, oldest first. Set only with `after`.",
+    ),
+  hasMore: z
+    .boolean()
+    .optional()
+    .describe(
+      "True when more messages already follow `cursor`. Call again now, also when `turnActive` is false.",
+    ),
+  reasoning: z
+    .string()
+    .optional()
+    .describe(
+      "The latest reasoning of the running Turn. Set only with `includeReasoning` while `turnActive` is true and the Turn has reasoning after its newest message.",
+    ),
+  linkedWork: mcpLinkedWorkSchema.optional(),
+  pendingMessages: mcpToolPendingMessagesSchema,
+  authorization: mcpAuthorizationSchema.optional(),
+  cursor: mcpCursorSchema,
+});
+
+function mcpToolThreadState(
+  state: z.output<typeof threadStateSchema>,
+): z.output<typeof mcpToolThreadStateSchema> {
+  return {
+    thread: state.thread,
+    ...(state.lastReply
+      ? { lastReply: mcpToolMessage(state.lastReply) }
+      : undefined),
+    ...(state.messages
+      ? { messages: state.messages.map(mcpToolMessage) }
+      : undefined),
+    ...(state.hasMore ? { hasMore: state.hasMore } : undefined),
+    ...(state.reasoning ? { reasoning: state.reasoning } : undefined),
+    ...(state.linkedWork ? { linkedWork: state.linkedWork } : undefined),
+    pendingMessages: state.pendingMessages.map(mcpToolPendingMessage),
+    ...(state.authorization
+      ? { authorization: state.authorization }
+      : undefined),
+    cursor: state.cursor,
+  };
+}
+
 export const getThreadOperation = defineOperation({
   name: "getThread",
   description:
@@ -215,6 +271,6 @@ export const getThreadOperation = defineOperation({
         includeReasoning: String(includeReasoning),
       }),
     },
-    output: { schema: threadStateSchema, toOutput: withMcpAvatarPaths },
+    output: { schema: mcpToolThreadStateSchema, toOutput: mcpToolThreadState },
   },
 });

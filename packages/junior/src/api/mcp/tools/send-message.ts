@@ -4,12 +4,12 @@ import { appendThreadMessageForViewer } from "@/threads/create";
 import { readThreadLastEventSeq } from "@/threads/event-page";
 import { threadPendingMessageDeliverySchema } from "@/threads/schema/pending-messages";
 import {
-  mcpAcceptedMessageSchema,
+  mcpToolAcceptedMessage,
+  mcpToolAcceptedMessageSchema,
   mcpThreadIdSchema,
   mcpIdempotencyKeySchema,
   mcpMessageTextSchema,
   readSentMessageFollowUp,
-  withMcpAvatarPaths,
 } from "../thread";
 import {
   apiToolError,
@@ -39,7 +39,7 @@ export function registerSendMessageTool(
             "`defer` waits for the running turn to end. `interrupt` joins the running turn at its next safe step. Use it to correct or add to the work in progress.",
           ),
       },
-      outputSchema: mcpAcceptedMessageSchema,
+      outputSchema: mcpToolAcceptedMessageSchema,
       annotations: {
         destructiveHint: false,
         idempotentHint: false,
@@ -69,7 +69,7 @@ export function registerSendMessageTool(
         return apiToolError(error);
       }
       return mcpToolResult(
-        withMcpAvatarPaths({
+        mcpToolAcceptedMessage({
           ...accepted,
           ...(await readSentMessageFollowUp(app, user, accepted, lastSeq)),
         }),

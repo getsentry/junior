@@ -4,11 +4,11 @@ import * as z from "zod";
 import { createThreadForViewer } from "@/threads/create";
 import { threadTitleSchema } from "@/threads/schema/title";
 import {
-  mcpAcceptedMessageSchema,
+  mcpToolAcceptedMessage,
+  mcpToolAcceptedMessageSchema,
   mcpIdempotencyKeySchema,
   mcpMessageTextSchema,
   readSentMessageFollowUp,
-  withMcpAvatarPaths,
 } from "../thread";
 import {
   apiToolError,
@@ -41,7 +41,7 @@ export function registerCreateThreadTool(
           ),
         idempotencyKey: mcpIdempotencyKeySchema,
       },
-      outputSchema: mcpAcceptedMessageSchema,
+      outputSchema: mcpToolAcceptedMessageSchema,
       annotations: {
         destructiveHint: false,
         idempotentHint: false,
@@ -67,7 +67,7 @@ export function registerCreateThreadTool(
         return apiToolError(error);
       }
       return mcpToolResult(
-        withMcpAvatarPaths({
+        mcpToolAcceptedMessage({
           ...accepted,
           ...(await readSentMessageFollowUp(app, user, accepted, -1)),
         }),

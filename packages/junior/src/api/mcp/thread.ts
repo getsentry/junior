@@ -199,34 +199,10 @@ function mcpAuthor(
   };
 }
 
-type WithAuthorAvatar = { authorAvatarUrl?: string };
-
-function atMcpEdge<T extends WithAuthorAvatar>(message: T): T {
-  const photo = message.authorAvatarUrl;
-  return photo?.startsWith(AVATAR_PATH_PREFIX)
-    ? {
-        ...message,
-        authorAvatarUrl:
-          MCP_AVATAR_PATH_PREFIX + photo.slice(AVATAR_PATH_PREFIX.length),
-      }
-    : message;
-}
-
-export function withMcpAvatarPaths<
-  T extends {
-    lastReply?: WithAuthorAvatar;
-    messages?: WithAuthorAvatar[];
-    pendingMessages?: WithAuthorAvatar[];
-  },
->(view: T): T {
-  return {
-    ...view,
-    ...(view.lastReply ? { lastReply: atMcpEdge(view.lastReply) } : undefined),
-    ...(view.messages ? { messages: view.messages.map(atMcpEdge) } : undefined),
-    ...(view.pendingMessages
-      ? { pendingMessages: view.pendingMessages.map(atMcpEdge) }
-      : undefined),
-  };
+function mcpAvatarPath(photo: string): string {
+  return photo.startsWith(AVATAR_PATH_PREFIX)
+    ? MCP_AVATAR_PATH_PREFIX + photo.slice(AVATAR_PATH_PREFIX.length)
+    : photo;
 }
 
 const mcpAuthorAvatarUrlSchema = z
@@ -294,6 +270,66 @@ export async function withMcpReactions(
   });
 }
 
+export const mcpToolMessageSchema = z
+  .object({
+    seq: z
+      .number()
+      .int()
+      .describe("Position in the transcript. markThreadRead takes this value."),
+    messageId: z
+      .string()
+      .describe(
+        "For a message that you sent, the `messageId` that sendMessage or createThread returned.",
+      ),
+    createdAt: z.string(),
+    role: z.enum(["assistant", "user"]),
+    author: z.string().optional(),
+    authorAvatarUrl: mcpAuthorAvatarUrlSchema,
+    text: z.string(),
+    attachments: mcpAttachmentsSchema,
+    reactions: z
+      .array(z.string())
+      .optional()
+      .describe(
+        "Emoji alias names that the agent reacted to the message with, such as `thumbsup`.",
+      ),
+    cards: z
+      .array(z.object({ plugin: z.string(), key: z.string() }).strict())
+      .optional()
+      .describe(
+        "Objects that the message shows as cards, by the `plugin` and `key` of a `linkedWork` entry from getThread.",
+      ),
+    events: z
+      .number()
+      .int()
+      .positive()
+      .optional()
+      .describe(
+        "How many Events delivered this Message, such as Watch Events. Its text is input for the agent, not chat. Omitted for chat messages.",
+      ),
+  })
+  .strict();
+
+type McpToolMessage = z.output<typeof mcpToolMessageSchema>;
+
+export function mcpToolMessage(message: McpMessage): McpToolMessage {
+  return {
+    seq: message.seq,
+    messageId: message.messageId,
+    createdAt: message.createdAt,
+    role: message.role,
+    ...(message.author ? { author: message.author } : undefined),
+    ...(message.authorAvatarUrl
+      ? { authorAvatarUrl: mcpAvatarPath(message.authorAvatarUrl) }
+      : undefined),
+    text: message.text,
+    ...(message.attachments ? { attachments: message.attachments } : undefined),
+    ...(message.reactions ? { reactions: message.reactions } : undefined),
+    ...(message.cards ? { cards: message.cards } : undefined),
+    ...(message.events ? { events: message.events } : undefined),
+  };
+}
+
 export function mcpMessages(
   events: readonly ThreadReportEvent[],
   authors: McpAuthors,
@@ -355,11 +391,50 @@ const mcpPendingMessageSchema = z
   })
   .strict();
 
+const pendingMessagesDescription =
+  "Accepted messages that no turn has read yet, oldest first. A message leaves this list when a turn reads it.";
+
 export const mcpPendingMessagesSchema = z
   .array(mcpPendingMessageSchema)
-  .describe(
-    "Accepted messages that no turn has read yet, oldest first. A message leaves this list when a turn reads it.",
-  );
+  .describe(pendingMessagesDescription);
+
+type McpPendingMessage = z.output<typeof mcpPendingMessageSchema>;
+
+const mcpToolPendingMessageSchema = z
+  .object({
+    messageId: z.string(),
+    createdAt: z.string(),
+    author: z.string().optional(),
+    authorAvatarUrl: mcpAuthorAvatarUrlSchema,
+    text: z.string(),
+    attachments: mcpAttachmentsSchema,
+    delivery: threadPendingMessageDeliverySchema.describe(
+      "`defer` waits for the running turn to end. `interrupt` joins the running turn at its next safe step.",
+    ),
+  })
+  .strict();
+
+export const mcpToolPendingMessagesSchema = z
+  .array(mcpToolPendingMessageSchema)
+  .describe(pendingMessagesDescription);
+
+type McpToolPendingMessage = z.output<typeof mcpToolPendingMessageSchema>;
+
+export function mcpToolPendingMessage(
+  message: McpPendingMessage,
+): McpToolPendingMessage {
+  return {
+    messageId: message.messageId,
+    createdAt: message.createdAt,
+    ...(message.author ? { author: message.author } : undefined),
+    ...(message.authorAvatarUrl
+      ? { authorAvatarUrl: mcpAvatarPath(message.authorAvatarUrl) }
+      : undefined),
+    text: message.text,
+    ...(message.attachments ? { attachments: message.attachments } : undefined),
+    delivery: message.delivery,
+  };
+}
 
 export const mcpAuthorizationSchema = z
   .object({
@@ -458,6 +533,9 @@ export const mcpCursorSchema = z
     "Pass as `after` to getThread to read the messages that come after this point.",
   );
 
+const acceptedPendingMessagesDescription =
+  "Accepted messages that no turn has read yet, oldest first. Missing when the read failed after your message was accepted; use getThread.";
+
 export const mcpAcceptedMessageSchema = {
   threadId: z.string(),
   messageId: z
@@ -470,10 +548,31 @@ export const mcpAcceptedMessageSchema = {
     .describe("`duplicate` when the idempotency key was already used."),
   pendingMessages: mcpPendingMessagesSchema
     .optional()
-    .describe(
-      "Accepted messages that no turn has read yet, oldest first. Missing when the read failed after your message was accepted; use getThread.",
-    ),
+    .describe(acceptedPendingMessagesDescription),
   authorization: mcpAuthorizationSchema.optional(),
   cursor: mcpCursorSchema,
   url: z.string().optional().describe("Dashboard link."),
 };
+
+export const mcpToolAcceptedMessageSchema = {
+  ...mcpAcceptedMessageSchema,
+  pendingMessages: mcpToolPendingMessagesSchema
+    .optional()
+    .describe(acceptedPendingMessagesDescription),
+};
+
+export function mcpToolAcceptedMessage<
+  T extends { pendingMessages?: McpPendingMessage[] },
+>({
+  pendingMessages,
+  ...accepted
+}: T): Omit<T, "pendingMessages"> & {
+  pendingMessages?: McpToolPendingMessage[];
+} {
+  return {
+    ...accepted,
+    ...(pendingMessages
+      ? { pendingMessages: pendingMessages.map(mcpToolPendingMessage) }
+      : undefined),
+  };
+}
