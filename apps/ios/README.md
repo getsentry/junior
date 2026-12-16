@@ -3,28 +3,28 @@
 A native SwiftUI client for Junior, laid out like the dashboard (the `classic`
 shell): Threads, the Inbox, Automations, and the drawer, in dark and light
 themes. On a phone it has the mobile layout; on an iPad, each list shows beside
-the open item. It uses only the MCP server at `/api/mcp` and its OAuth sign-in,
-never the dashboard's `/api/*` routes.
+the open item. It uses only Junior's REST API at `/api` and its OAuth sign-in
+at `/api/oauth`.
 
 ## Layout
 
 | Path                    | What it holds                                                                                                  |
 | ----------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `Packages/JuniorKit`    | Logic with no UI: the MCP client and OAuth, tool result models, Markdown, display rules, and the demo.        |
+| `Packages/JuniorKit`    | Logic with no UI: the REST client and OAuth, result models, Markdown, display rules, and the demo.            |
 | `Junior`                | The app target: the app and its windows, the drawer and split layout, and the Changelog.                       |
 | `Modules/`              | Static libraries the app links. `JuniorState` has the app and window state; `JuniorComponents` has shared views and `Theme/`, which mirrors the dashboard tokens; `JuniorInbox`, `JuniorThreads`, `JuniorAutomations`, and `JuniorSettings` each hold one area. `Modules/README.md` tells how CI builds each one once and links the app to it. |
 | `JuniorStickers`, `JuniorShare` | The extensions that the app embeds: the Messages sticker pack, which has no code, and the share sheet's Junior. |
-| `JuniorUITests`         | Screenshots of the main screens against the mock MCP server.                                                   |
+| `JuniorUITests`         | Screenshots of the main screens against the mock server.                                                       |
 | `project.yml`           | The XcodeGen project. `Junior.xcodeproj` is generated and not committed.                                       |
 | `Config/`               | Build settings, one xcconfig for the project and one for each target. `Signing.xcconfig` has the signing settings. |
 | `fastlane/`             | The TestFlight betas and the External Testers promotion. `TestFlight.md` tells how they and their notes work. |
 | `scripts/`              | `mock-server.mjs`, `bundle-mock-server.mjs`, `export-demo-data.mjs`, `xcbuild.sh`, `sim.sh`, `device.sh`, `generate-icons.mjs`, and the CI steps in `.github/workflows/ios*.yml`. |
 
-Each screen calls MCP tools (`searchThreads`, `getThread`,
-`sendMessage`, …); their result types mirror the tool schemas in
-`packages/junior/src/api/mcp`. What MCP lacks (answering an Inbox item,
-changing an Automation, the event log) opens the dashboard in the default
-browser.
+Each screen calls REST routes (`searchThreads`, `getThread`,
+`sendMessage`, …, in `Tool.swift`); their result types mirror the result
+schemas in `packages/junior/src/api/mcp`, which the REST operations share.
+What the API lacks (answering an Inbox item, changing an Automation, the
+event log) opens the dashboard in the default browser.
 
 ## Run it
 
@@ -114,7 +114,7 @@ runs an older Junior rejects the app's client ID.
 
 ## Not in the public API
 
-MCP has Messages but no tool calls. Like tool calls, Event messages, which MCP
-marks with `events`, show only in the dashboard: each run of them is one link
-there. The app opens at the latest message. MCP has no attachment downloads, no spend, and
+The API has Messages but no tool calls. Like tool calls, Event messages
+(`events`) show only in the dashboard: each run of them is one link there. The
+app opens at the latest message. The API has no attachment downloads, no spend, and
 no way to answer an Inbox item or change an Automation; those open on the web.

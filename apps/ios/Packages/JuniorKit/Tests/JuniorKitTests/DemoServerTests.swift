@@ -7,7 +7,7 @@ import Testing
   private func demo(_ clock: ManualClock = ManualClock()) -> JuniorClient {
     let credentials = OAuthCredentials(
       server: .demo, clientID: "demo", tokenEndpoint: JuniorServer.demo.page("/api/oauth/token")!,
-      accessToken: "demo", refreshToken: nil, expiresAt: .distantFuture, scope: nil, api: .rest)
+      accessToken: "demo", refreshToken: nil, expiresAt: .distantFuture, scope: nil)
     let server = DemoServer(now: { clock.now })
     return JuniorClient(server: .demo, store: MemoryStore(credentials), transport: server.transport)
   }
