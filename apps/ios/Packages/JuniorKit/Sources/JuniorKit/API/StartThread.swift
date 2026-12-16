@@ -16,6 +16,6 @@ extension JuniorClient {
       for file in files { ids.append(.string(try await upload(file, threadId: nil, idempotencyKey: key))) }
       arguments["uploadIds"] = .array(ids)
     }
-    return try await call("createThread", arguments, as: AcceptedMessage.self)
+    return try await call(.createThread, arguments, as: AcceptedMessage.self)
   }
 }

@@ -22,41 +22,41 @@ import Testing
     let clock = ManualClock()
     let client = demo(clock)
     _ = try await client.serverInfo()
-    let active = try await client.call("searchThreads", as: ThreadList.self)
-    let archived = try await client.call("searchThreads", ["status": "archived"], as: ThreadList.self)
+    let active = try await client.call(.searchThreads, as: ThreadList.self)
+    let archived = try await client.call(.searchThreads, ["status": "archived"], as: ThreadList.self)
     #expect(!archived.threads.isEmpty && archived.threads.allSatisfy { $0.archivedAt != nil })
     // The mock data's times move to the demo's start.
     let lastSeen = try #require(active.threads.first?.lastSeenAt.date)
     #expect(abs(lastSeen.timeIntervalSince(clock.now)) < 3600)
     #expect(active.threads.contains { $0.treeState == .needsInput })
     // A search reads summaries as well as titles.
-    let found = try await client.call("searchThreads", ["q": "serializer"], as: ThreadList.self)
+    let found = try await client.call(.searchThreads, ["q": "serializer"], as: ThreadList.self)
     #expect(!found.threads.isEmpty)
     #expect(found.threads.allSatisfy { $0.summary?.contains("serializer") == true })
     for row in active.threads + archived.threads {
-      let state = try await client.call("getThread", id(row.threadId), as: ThreadState.self)
+      let state = try await client.call(.getThread, id(row.threadId), as: ThreadState.self)
       #expect(state.thread.threadId == row.threadId)
       _ = try await client.call(
-        "listThreadMessages", id(row.threadId).merging(["limit": 30]) { a, _ in a }, as: MessagePage.self)
+        .listThreadMessages, id(row.threadId).merging(["limit": 30]) { a, _ in a }, as: MessagePage.self)
     }
-    let items = try await client.call("searchInboxItems", ["limit": 50], as: InboxItemList.self)
+    let items = try await client.call(.searchInboxItems, ["limit": 50], as: InboxItemList.self)
     #expect(!items.items.isEmpty)
     let replyNotice = try #require(items.items.first { $0.id == "qa-reply-dashboard-qa" })
     #expect(replyNotice.canAct && !replyNotice.needsViewer)
     let todo = try #require(items.items.first { $0.id == "qa-todo-preview-deploy" })
     #expect(todo.question == nil && todo.needsViewer)
     for item in items.items {
-      _ = try await client.call("getInboxItem", ["id": .string(item.id)], as: InboxItemResult.self)
+      _ = try await client.call(.getInboxItem, ["id": .string(item.id)], as: InboxItemResult.self)
       for threadId in item.threadIds {
-        _ = try await client.call("getThread", id(threadId), as: ThreadState.self)
+        _ = try await client.call(.getThread, id(threadId), as: ThreadState.self)
       }
     }
-    let automations = try await client.call("searchAutomations", as: AutomationList.self)
+    let automations = try await client.call(.searchAutomations, as: AutomationList.self)
     #expect(!automations.automations.isEmpty)
     for automation in automations.automations {
-      let detail = try await client.call("getAutomation", ["id": .string(automation.id)], as: AutomationDetail.self)
+      let detail = try await client.call(.getAutomation, ["id": .string(automation.id)], as: AutomationDetail.self)
       for threadId in detail.runs.compactMap(\.threadId) {
-        _ = try await client.call("getThread", id(threadId), as: ThreadState.self)
+        _ = try await client.call(.getThread, id(threadId), as: ThreadState.self)
       }
     }
   }
@@ -64,25 +64,25 @@ import Testing
   @Test func repliesToASentMessage() async throws {
     let clock = ManualClock()
     let client = demo(clock)
-    let list = try await client.call("searchThreads", as: ThreadList.self)
+    let list = try await client.call(.searchThreads, as: ThreadList.self)
     let row = try #require(list.threads.first { !$0.turnActive })
     let sent = try await client.call(
-      "sendMessage", id(row.threadId).merging(["message": "Hello", "idempotencyKey": "k1"]) { a, _ in a },
+      .sendMessage, id(row.threadId).merging(["message": "Hello", "idempotencyKey": "k1"]) { a, _ in a },
       as: AcceptedMessage.self)
     let working = try await client.call(
-      "getThread", id(row.threadId).merging(["after": .string(sent.cursor)]) { a, _ in a },
+      .getThread, id(row.threadId).merging(["after": .string(sent.cursor)]) { a, _ in a },
       as: ThreadState.self)
     #expect(working.thread.turnActive && working.thread.treeState == .working)
     #expect(working.messages?.map(\.text) == ["Hello"])
 
     let retry = try await client.call(
-      "sendMessage", id(row.threadId).merging(["message": "Hello", "idempotencyKey": "k1"]) { a, _ in a },
+      .sendMessage, id(row.threadId).merging(["message": "Hello", "idempotencyKey": "k1"]) { a, _ in a },
       as: AcceptedMessage.self)
     #expect(retry.status == "duplicate")
 
     clock.advance(DemoServer.replyDelay)
     let done = try await client.call(
-      "getThread", id(row.threadId).merging(["after": .string(working.cursor)]) { a, _ in a },
+      .getThread, id(row.threadId).merging(["after": .string(working.cursor)]) { a, _ in a },
       as: ThreadState.self)
     #expect(!done.thread.turnActive && done.thread.treeState == .done)
     #expect(done.messages?.map(\.isAssistant) == [true])
@@ -91,24 +91,24 @@ import Testing
   @Test func createsAThread() async throws {
     let client = demo()
     let accepted = try await client.call(
-      "createThread", ["message": "Check the deploy", "visibility": "private"], as: AcceptedMessage.self)
-    let list = try await client.call("searchThreads", as: ThreadList.self)
+      .createThread, ["message": "Check the deploy", "visibility": "private"], as: AcceptedMessage.self)
+    let list = try await client.call(.searchThreads, as: ThreadList.self)
     #expect(list.threads.first?.threadId == accepted.threadId)
     #expect(list.threads.first?.title == "Check the deploy")
     #expect(list.threads.first?.treeState == .working)
     struct Stopped: Decodable, Sendable { var status: String }
-    _ = try await client.call("stopThread", id(accepted.threadId), as: Stopped.self)
-    let stopped = try await client.call("searchThreads", as: ThreadList.self)
+    _ = try await client.call(.stopThread, id(accepted.threadId), as: Stopped.self)
+    let stopped = try await client.call(.searchThreads, as: ThreadList.self)
     #expect(stopped.threads.first?.treeState == .done)
   }
 
   @Test func archivesAndPins() async throws {
     let client = demo()
-    let list = try await client.call("searchThreads", as: ThreadList.self)
+    let list = try await client.call(.searchThreads, as: ThreadList.self)
     let row = try #require(list.threads.first { !$0.turnActive })
     await #expect(throws: JuniorAPIError.tool("Thread received new activity.")) {
       try await client.call(
-        "archiveThreads", archiveArguments(row.threadId, lastSeenAt: "2020-01-01T00:00:00Z"),
+        .archiveThreads, archiveArguments(row.threadId, lastSeenAt: "2020-01-01T00:00:00Z"),
         as: ThreadList.self)
     }
     struct Archived: Decodable, Sendable {
@@ -116,32 +116,32 @@ import Testing
       var threads: [Row]
     }
     let result = try await client.call(
-      "archiveThreads", archiveArguments(row.threadId, lastSeenAt: row.lastSeenAt.raw), as: Archived.self)
+      .archiveThreads, archiveArguments(row.threadId, lastSeenAt: row.lastSeenAt.raw), as: Archived.self)
     #expect(result.threads.map(\.threadId) == [row.threadId])
-    let archived = try await client.call("searchThreads", ["status": "archived"], as: ThreadList.self)
+    let archived = try await client.call(.searchThreads, ["status": "archived"], as: ThreadList.self)
     #expect(archived.threads.contains { $0.threadId == row.threadId })
 
     struct Pinned: Decodable, Sendable { var pinnedAt: Timestamp? }
-    let pinned = try await client.call("pinThread", id(row.threadId), as: Pinned.self)
+    let pinned = try await client.call(.pinThread, id(row.threadId), as: Pinned.self)
     #expect(pinned.pinnedAt != nil)
-    let restored = try await client.call("searchThreads", as: ThreadList.self)
+    let restored = try await client.call(.searchThreads, as: ThreadList.self)
     #expect(restored.threads.contains { $0.threadId == row.threadId && $0.pinnedAt != nil })
   }
 
   @Test func renames() async throws {
     let client = demo()
-    let list = try await client.call("searchThreads", as: ThreadList.self)
+    let list = try await client.call(.searchThreads, as: ThreadList.self)
     let row = try #require(list.threads.first)
     struct Renamed: Decodable, Sendable { var title: String }
     let renamed = try await client.call(
-      "updateThread", id(row.threadId).merging(["title": "  Checkout fix  "]) { a, _ in a },
+      .updateThread, id(row.threadId).merging(["title": "  Checkout fix  "]) { a, _ in a },
       as: Renamed.self)
     #expect(renamed.title == "Checkout fix")
-    let state = try await client.call("getThread", id(row.threadId), as: ThreadState.self)
+    let state = try await client.call(.getThread, id(row.threadId), as: ThreadState.self)
     #expect(state.thread.title == "Checkout fix")
     await #expect(throws: JuniorAPIError.tool("The title must have 1 to 200 characters.")) {
       try await client.call(
-        "updateThread", id(row.threadId).merging(["title": " "]) { a, _ in a }, as: Renamed.self)
+        .updateThread, id(row.threadId).merging(["title": " "]) { a, _ in a }, as: Renamed.self)
     }
   }
 }

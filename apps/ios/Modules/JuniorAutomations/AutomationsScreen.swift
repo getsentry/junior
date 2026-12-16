@@ -152,7 +152,7 @@ public struct AutomationsScreen: View {
 
   private func load() async {
     do {
-      let list = try await app.call("searchAutomations", arguments, as: AutomationList.self)
+      let list = try await app.call(.searchAutomations, arguments, as: AutomationList.self)
       automations = list.automations
       total = list.total
       page = 1
@@ -168,7 +168,7 @@ public struct AutomationsScreen: View {
     defer { loadingMore = false }
     var next = arguments
     next["page"] = .number(Double(page + 1))
-    guard let list = try? await app.call("searchAutomations", next, as: AutomationList.self) else { return }
+    guard let list = try? await app.call(.searchAutomations, next, as: AutomationList.self) else { return }
     let known = Set(automations.map(\.id))
     automations += list.automations.filter { !known.contains($0.id) }
     total = list.total

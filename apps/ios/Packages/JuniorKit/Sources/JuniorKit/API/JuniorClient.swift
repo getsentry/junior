@@ -90,28 +90,29 @@ public actor JuniorClient {
 
   /// Call one tool and decode its structured result.
   public func call<Result: Decodable & Sendable>(
-    _ tool: String, _ arguments: [String: JSONValue] = [:], as type: Result.Type = Result.self
+    _ tool: Tool, _ arguments: [String: JSONValue] = [:], as type: Result.Type = Result.self
   ) async throws -> Result {
     let api = credentials?.api
-    return try await logged(tool) { traceHeaders in
+    let name = tool.rawValue
+    return try await logged(name) { traceHeaders in
       if api == .rest {
         let data: Data
-        if tool == "getAutomation" {
+        if tool == .getAutomation {
           data = try await restAutomationDetail(arguments, traceHeaders: traceHeaders)
         } else {
-          data = try await rest(tool, arguments, traceHeaders: traceHeaders)
+          data = try await rest(tool.restRoute, name: name, arguments, traceHeaders: traceHeaders)
         }
-        return try decodeREST(Result.self, data, tool: tool)
+        return try decodeREST(Result.self, data, tool: name)
       }
       let data = try await rpc(
-        "tools/call", ["name": .string(tool), "arguments": .object(arguments)], traceHeaders: traceHeaders)
-      let result = try decode(RPCEnvelope<ToolResult<Result>>.self, data, tool: tool)
+        "tools/call", ["name": .string(name), "arguments": .object(arguments)], traceHeaders: traceHeaders)
+      let result = try decode(RPCEnvelope<ToolResult<Result>>.self, data, tool: name)
       if result.isError == true {
         let text = result.content?.compactMap(\.text).joined(separator: "\n")
-        throw JuniorAPIError.tool(text?.isEmpty == false ? text! : "\(tool) failed.")
+        throw JuniorAPIError.tool(text?.isEmpty == false ? text! : "\(name) failed.")
       }
       guard let value = result.structuredContent else {
-        throw JuniorAPIError.decoding("\(tool) returned no structured result.")
+        throw JuniorAPIError.decoding("\(name) returned no structured result.")
       }
       return value
     }
@@ -152,7 +153,7 @@ public actor JuniorClient {
       "bytes": .number(Double(file.data.count)), "idempotencyKey": .string(idempotencyKey),
     ]
     if let threadId { arguments["threadId"] = .string(threadId) }
-    let upload = try await call("createAttachmentUpload", arguments, as: AttachmentUpload.self)
+    let upload = try await call(.createAttachmentUpload, arguments, as: AttachmentUpload.self)
     try await logged("upload") { _ in
       var request = URLRequest(url: upload.target.url)
       request.httpMethod = upload.target.method
@@ -179,7 +180,7 @@ public actor JuniorClient {
     let api = credentials?.api
     let info = try await logged("initialize") { traceHeaders in
       if api == .rest {
-        let request = try RESTRoute("GET", "/api/people/me").request(base: server.baseURL, arguments: [:])
+        let request = try Tool.getCurrentUser.restRoute.request(base: server.baseURL, arguments: [:])
         let (_, response) = try await authorized(request, name: "initialize", traceHeaders: traceHeaders)
         guard (200..<300).contains(response.statusCode) else {
           throw JuniorAPIError.server(status: response.statusCode, message: nil)
@@ -257,15 +258,11 @@ public actor JuniorClient {
     return data
   }
 
-  /// Call the REST route of one tool. A refusal, such as an unknown
-  /// Thread or a stale cursor, throws `.tool` with its message, as an
-  /// MCP tool error does.
+  /// Call one REST route. A refusal, such as an unknown Thread or a stale
+  /// cursor, throws `.tool` with its message, as an MCP tool error does.
   private func rest(
-    _ tool: String, _ arguments: [String: JSONValue], traceHeaders: [String: String]
+    _ route: RESTRoute, name tool: String, _ arguments: [String: JSONValue], traceHeaders: [String: String]
   ) async throws -> Data {
-    guard let route = RESTRoute.routes[tool] else {
-      throw JuniorAPIError.decoding("This app has no REST route for \(tool).")
-    }
     let request = try route.request(base: server.baseURL, arguments: arguments)
     let (data, response) = try await authorized(request, name: tool, traceHeaders: traceHeaders)
     guard (200..<300).contains(response.statusCode) else {
@@ -289,8 +286,10 @@ public actor JuniorClient {
     _ arguments: [String: JSONValue], traceHeaders: [String: String]
   ) async throws -> Data {
     struct Executions: Decodable { var executions: [JSONValue] }
-    let automation = try await rest("getAutomation", arguments, traceHeaders: traceHeaders)
-    let page = try await rest("listAutomationExecutions", arguments, traceHeaders: traceHeaders)
+    let automation = try await rest(
+      Tool.getAutomation.restRoute, name: "getAutomation", arguments, traceHeaders: traceHeaders)
+    let page = try await rest(
+      .automationExecutions, name: "listAutomationExecutions", arguments, traceHeaders: traceHeaders)
     let runs = try JSONDecoder().decode(Executions.self, from: page).executions.prefix(Self.recentRunLimit)
     let encodedRuns = try JSONEncoder().encode(Array(runs))
     return Data(#"{"automation":"#.utf8) + automation + Data(#","runs":"#.utf8) + encodedRuns + Data("}".utf8)

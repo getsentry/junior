@@ -1,6 +1,6 @@
 import Foundation
 
-/// The REST route that serves one tool for a sign-in to the REST API.
+/// A REST route that the app calls for a sign-in to the REST API.
 struct RESTRoute: Sendable {
   var method: String
   /// Each `:name` segment takes the argument of that name.
@@ -14,28 +14,8 @@ struct RESTRoute: Sendable {
     self.resultKey = resultKey
   }
 
-  /// The route of each tool that the app calls on the REST API.
-  static let routes: [String: RESTRoute] = [
-    "getCurrentUser": RESTRoute("GET", "/api/people/me"),
-    "getThread": RESTRoute("GET", "/api/threads/:threadId/state"),
-    "listThreadMessages": RESTRoute("GET", "/api/threads/:threadId/messages"),
-    "searchThreads": RESTRoute("GET", "/api/threads"),
-    "markThreadRead": RESTRoute("PUT", "/api/threads/:threadId/read-position"),
-    "stopThread": RESTRoute("POST", "/api/threads/:threadId/stop"),
-    "cancelQueuedMessages": RESTRoute("DELETE", "/api/threads/:threadId/queued-messages"),
-    "archiveThreads": RESTRoute("POST", "/api/threads/archive"),
-    "pinThread": RESTRoute("PATCH", "/api/threads/:threadId/pin"),
-    "updateThread": RESTRoute("PATCH", "/api/threads/:threadId"),
-    "createThread": RESTRoute("POST", "/api/threads"),
-    "sendMessage": RESTRoute("POST", "/api/threads/:threadId/messages"),
-    "createAttachmentUpload": RESTRoute("POST", "/api/attachment-uploads"),
-    "searchInboxItems": RESTRoute("GET", "/api/inbox-items"),
-    "countInboxItems": RESTRoute("GET", "/api/inbox-items/count"),
-    "getInboxItem": RESTRoute("GET", "/api/inbox-items/:id", resultKey: "item"),
-    "searchAutomations": RESTRoute("GET", "/api/automations"),
-    "getAutomation": RESTRoute("GET", "/api/automations/:id"),
-    "listAutomationExecutions": RESTRoute("GET", "/api/automations/:id/executions"),
-  ]
+  /// The runs of one Automation, which `getAutomation` reads with it.
+  static let automationExecutions = RESTRoute("GET", "/api/automations/:id/executions")
 
   /// The request of one call. Path arguments fill the path. A GET sends the
   /// other arguments as the query, and other methods as the JSON body.
