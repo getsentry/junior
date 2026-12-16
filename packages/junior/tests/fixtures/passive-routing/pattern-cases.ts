@@ -47,6 +47,13 @@ const WATCHED_DEPLOY: RouteCaseMessage[] = [
   },
 ];
 
+const DAILY_TRIAGE: RouteCaseMessage[] = [
+  {
+    author: "junior",
+    text: "Daily triage: 4 new issues in billing. The top one is a KeyError in the checkout handler.",
+  },
+];
+
 export const PATTERN_ROUTE_CASES: RouteCase[] = [
   {
     id: "R01",
@@ -58,6 +65,13 @@ export const PATTERN_ROUTE_CASES: RouteCase[] = [
       text: "Deploy finished: billing v413 is live.",
     },
     expect: { route: "stay_quiet", reason: "bot_author" },
+  },
+  {
+    id: "R02",
+    note: "a person replies to an Automation post that starts the thread without addressing the assistant; the assistant starting the thread is not engagement, an accepted miss",
+    messages: DAILY_TRIAGE,
+    latest: { author: "Sam", text: "can you dig into the KeyError one?" },
+    expect: { route: "stay_quiet", reason: "not_engaged" },
   },
   {
     id: "R03",
