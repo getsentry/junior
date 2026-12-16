@@ -330,56 +330,52 @@ describe("dashboard client API", () => {
     }
   });
 
-  it("refreshes a Thread's memories only when a Turn starts or ends, or a capture arrives", () => {
+  it("refreshes a Thread's memories only for Turn, recall, and capture events", () => {
     const client = new QueryClient();
     const memories = threadSideReadQueryKey("slack:C1:123", "memories");
-    const questions = threadSideReadQueryKey("slack:C1:123", "questions");
-    const capture = (seq: number) => ({
-      seq,
-      data: {
+    const event = (
+      seq: number,
+      data: ThreadReportEvent["data"],
+    ): ThreadReportEvent => ({ seq, createdAt: "2026-01-01T00:00:00Z", data });
+    const reply = (seq: number) =>
+      event(seq, { type: "reply_posted", plugin: "slack", text: "hi" });
+    const started = (seq: number) =>
+      event(seq, { type: "turn_lifecycle", turnId: "t", state: "started" });
+    const recall = (seq: number) =>
+      event(seq, {
+        type: "turn_context",
+        turnId: "t",
+        pluginName: "memory",
+        kind: "recall",
+        version: 1,
+        content: {},
+      });
+    const capture = (seq: number) =>
+      event(seq, {
         type: "structured_event",
         namespace: "memory",
         name: "memories_captured",
-      },
-    });
-    const reply = (seq: number) => ({ seq, data: { type: "reply_posted" } });
+        version: 3,
+        presentation: { icon: "brain", title: "1 memory captured" },
+      });
     const refreshed = (
-      previous: Parameters<typeof refreshSideReadsOnChange>[2],
-      next: Parameters<typeof refreshSideReadsOnChange>[3],
+      previous: ThreadReportEvent[],
+      next: ThreadReportEvent[],
     ) => {
       client.setQueryData(memories, {});
-      client.setQueryData(questions, {});
-      refreshSideReadsOnChange(client, "slack:C1:123", previous, next);
-      return [
-        client.getQueryState(memories)?.isInvalidated,
-        client.getQueryState(questions)?.isInvalidated,
-      ];
+      refreshSideReadsOnChange(
+        client,
+        "slack:C1:123",
+        { detailEtag: "before", events: previous },
+        { detailEtag: "after", events: next },
+      );
+      return client.getQueryState(memories)?.isInvalidated;
     };
     try {
-      expect(
-        refreshed(
-          { detailEtag: "1", events: [reply(1)], turnActive: true },
-          { detailEtag: "2", events: [reply(1), reply(2)], turnActive: true },
-        ),
-      ).toEqual([false, true]);
-      expect(
-        refreshed(
-          { detailEtag: "2", turnActive: false },
-          { detailEtag: "3", turnActive: true },
-        ),
-      ).toEqual([true, true]);
-      expect(
-        refreshed(
-          { detailEtag: "3", events: [reply(2)], turnActive: true },
-          { detailEtag: "4", events: [reply(2)], turnActive: false },
-        ),
-      ).toEqual([true, true]);
-      expect(
-        refreshed(
-          { detailEtag: "4", events: [reply(2)] },
-          { detailEtag: "5", events: [reply(2), capture(3)] },
-        ),
-      ).toEqual([true, true]);
+      expect(refreshed([reply(1)], [reply(1), started(2)])).toBe(true);
+      expect(refreshed([started(2)], [started(2), recall(3)])).toBe(true);
+      expect(refreshed([recall(3)], [recall(3), capture(4)])).toBe(true);
+      expect(refreshed([capture(4)], [capture(4), reply(5)])).toBe(false);
     } finally {
       client.clear();
     }

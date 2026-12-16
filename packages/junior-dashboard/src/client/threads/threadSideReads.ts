@@ -1,20 +1,17 @@
 import type { QueryClient } from "@tanstack/react-query";
+import type { ThreadReportEvent } from "@sentry/junior/api/schema";
 
 import {
   invalidateInboxItemListsOfThread,
   inboxItemListQueryKey,
 } from "../inbox/queries";
-import { isMemoryCaptureEvent } from "./threadMemory";
+import { newestMemoryChangeSeq } from "./memoryEvents";
 
 const THREAD_SIDE_READS = ["agents", "memories", "questions", "todos"] as const;
 
 type SideReadSnapshot = {
   detailEtag?: string;
-  events?: readonly {
-    seq: number;
-    data: { type: string; namespace?: string; name?: string };
-  }[];
-  turnActive?: boolean;
+  events?: readonly ThreadReportEvent[];
 };
 
 export function threadSideReadQueryKey(
@@ -22,34 +19,6 @@ export function threadSideReadQueryKey(
   read: (typeof THREAD_SIDE_READS)[number],
 ) {
   return ["conversation", threadId, read] as const;
-}
-
-function newestMemoryCaptureSeq(snapshot: SideReadSnapshot): number {
-  let newest = -1;
-  for (const event of snapshot.events ?? []) {
-    const { data } = event;
-    if (
-      data.type === "structured_event" &&
-      isMemoryCaptureEvent({
-        name: data.name ?? "",
-        namespace: data.namespace ?? "",
-      }) &&
-      event.seq > newest
-    ) {
-      newest = event.seq;
-    }
-  }
-  return newest;
-}
-
-function memoriesMayHaveChanged(
-  previous: SideReadSnapshot,
-  next: SideReadSnapshot,
-): boolean {
-  return (
-    Boolean(previous.turnActive) !== Boolean(next.turnActive) ||
-    newestMemoryCaptureSeq(previous) !== newestMemoryCaptureSeq(next)
-  );
 }
 
 export function refreshSideReadsOnChange(
@@ -65,10 +34,11 @@ export function refreshSideReadsOnChange(
   ) {
     return;
   }
+  const memoriesChanged =
+    newestMemoryChangeSeq(previous.events) !==
+    newestMemoryChangeSeq(next.events);
   for (const read of THREAD_SIDE_READS) {
-    if (read === "memories" && !memoriesMayHaveChanged(previous, next)) {
-      continue;
-    }
+    if (read === "memories" && !memoriesChanged) continue;
     void client.invalidateQueries({
       queryKey: threadSideReadQueryKey(threadId, read),
     });
