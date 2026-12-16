@@ -204,6 +204,18 @@ function isJsonRoute(pathname: string): boolean {
   return pathname.startsWith("/api/");
 }
 
+function isPluginRoute(pathname: string): boolean {
+  return pathname.startsWith("/api/plugins/");
+}
+
+function isPluginPageRequest(request: Request): boolean {
+  return (
+    request.method === "GET" &&
+    request.headers.get("sec-fetch-mode") === "navigate" &&
+    isPluginRoute(new URL(request.url).pathname)
+  );
+}
+
 function isDashboardPagePath(pathname: string, basePath: string): boolean {
   for (const { nested, path } of dashboardPagePaths(basePath)) {
     if (pathname === path || (nested && pathname.startsWith(`${path}/`))) {
@@ -225,7 +237,8 @@ function dashboardReturnPath(
 ): string | undefined {
   if (
     !isDashboardPagePath(url.pathname, basePath) &&
-    !isAuthPath(url.pathname, options.authenticatedRoutes ?? [])
+    !isAuthPath(url.pathname, options.authenticatedRoutes ?? []) &&
+    !isPluginRoute(url.pathname)
   ) {
     return undefined;
   }
@@ -248,7 +261,8 @@ function requestedReturnPath(
   if (
     returnUrl.origin !== url.origin ||
     (!isDashboardPagePath(returnUrl.pathname, basePath) &&
-      !isAuthPath(returnUrl.pathname, options.authenticatedRoutes ?? []))
+      !isAuthPath(returnUrl.pathname, options.authenticatedRoutes ?? []) &&
+      !isPluginRoute(returnUrl.pathname))
   ) {
     return undefined;
   }
@@ -337,7 +351,10 @@ function unauthorized(
   canonicalBaseURL?: string,
   options: DashboardReturnPathOptions = {},
 ): Response {
-  if (isJsonRoute(new URL(request.url).pathname)) {
+  if (
+    isJsonRoute(new URL(request.url).pathname) &&
+    !isPluginPageRequest(request)
+  ) {
     return jsonResponse(
       apiErrorSchema,
       { error: "unauthenticated" },

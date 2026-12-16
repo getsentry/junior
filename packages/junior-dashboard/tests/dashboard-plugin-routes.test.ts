@@ -142,11 +142,14 @@ describe("dashboard plugin routes", () => {
 
   it("protects plugin API route apps with dashboard auth", async () => {
     const pluginApp = notesRoutes();
+    let callbackURL: string | undefined;
     const unauthenticated = createDashboardApp({
       app: appContext,
       agentName: "Junior",
       allowedDomains: ["sentry.io"],
-      auth: auth(null),
+      auth: auth(null, (value) => {
+        callbackURL = value;
+      }),
       pluginRoutes: [
         {
           app: pluginApp,
@@ -162,6 +165,21 @@ describe("dashboard plugin routes", () => {
     await expect(denied.json()).resolves.toEqual({
       error: "unauthenticated",
     });
+    const page = await unauthenticated.fetch(
+      new Request("http://localhost/api/plugins/notes/memories?id=1", {
+        headers: { "sec-fetch-mode": "navigate" },
+      }),
+    );
+    expect(page.status).toBe(302);
+    const login = new URL(page.headers.get("location")!);
+    expect(login.pathname).toBe("/auth/login");
+    expect(login.searchParams.get("next")).toBe(
+      "/api/plugins/notes/memories?id=1",
+    );
+    await unauthenticated.fetch(new Request(login));
+    expect(callbackURL).toBe(
+      "http://localhost/api/plugins/notes/memories?id=1",
+    );
 
     const authenticated = createDashboardApp({
       app: appContext,

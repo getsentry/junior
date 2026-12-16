@@ -6,6 +6,7 @@ import { attachmentUploadSchema } from "@/api/schema";
 import { createMemoryAttachmentStorage } from "@/chat/attachments/memory";
 import { loadInputAttachments } from "@/chat/attachments/model-input";
 import { collectAttachmentUploadGarbage } from "@/chat/attachments/uploads";
+import { createPluginWebMessages } from "@/threads/plugin-messages";
 import { createThreadFixture } from "../../fixtures/thread";
 import { signedInViewer } from "../../fixtures/user";
 import { useAppContext } from "../../fixtures/app-context";
@@ -266,5 +267,87 @@ describe("web attachment input", () => {
       expect.stringContaining(uploadId),
     ]);
     expect([...storage.objects.keys()][0]).not.toContain(unsent);
+  });
+
+  it("sends a file from a plugin route as the person's Message", async () => {
+    const { app, fixture, json, owner, storage } = await createWebApp();
+    const created = await (
+      await app.request("/api/threads", {
+        body: JSON.stringify({
+          idempotencyKey: "start",
+          message: "Edit the recording",
+          visibility: "private",
+        }),
+        headers: json(owner),
+        method: "POST",
+      })
+    ).json();
+    const messages = createPluginWebMessages(
+      { ...testApp(), attachmentStorage: storage },
+      () => fixture.queue,
+    );
+    const context = (email: string) => ({
+      auth: { user: { email, emailVerified: true, isAdmin: false } },
+      pluginName: "google",
+    });
+    const body = Buffer.from("video-bytes");
+    const message = (email: string) => ({
+      context: context(email),
+      files: [
+        {
+          body: new Blob([new Uint8Array(body)]).stream(),
+          bytes: body.byteLength,
+          contentType: "video/mp4",
+          filename: `${"s".repeat(300)}.mp4`,
+        },
+      ],
+      idempotencyKey: `pick:${email}`,
+      message: "",
+      threadId: created.threadId,
+    });
+
+    await expect(
+      messages.check({ context: context(owner), threadId: created.threadId }),
+    ).resolves.toMatchObject({ status: "ok", visibility: "private" });
+    await expect(messages.send(message(owner))).resolves.toEqual({
+      status: "accepted",
+    });
+    await expect(
+      messages.check({
+        context: context("other@example.com"),
+        threadId: created.threadId,
+      }),
+    ).resolves.toMatchObject({ status: "rejected" });
+    await expect(
+      messages.send(message("other@example.com")),
+    ).resolves.toMatchObject({ status: "rejected" });
+    await expect(
+      messages.send({
+        ...message(owner),
+        context: {
+          auth: {
+            user: { email: owner, emailVerified: false, isAdmin: false },
+          },
+          pluginName: "google",
+        },
+      }),
+    ).resolves.toEqual({
+      error: "Sign in to the dashboard again.",
+      status: "rejected",
+    });
+
+    const pending = await (
+      await app.request(
+        `/api/threads/${encodeURIComponent(created.threadId)}/queued-messages`,
+        { headers: json(owner) },
+      )
+    ).json();
+    expect(pending.messages.at(-1).attachments).toEqual([
+      expect.objectContaining({
+        bytes: body.byteLength,
+        contentType: "video/mp4",
+        filename: `${"s".repeat(251)}.mp4`,
+      }),
+    ]);
   });
 });

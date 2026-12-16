@@ -4,6 +4,8 @@ import { rangeHeader, type AttachmentStorage } from "./storage";
 
 const BLOB_API_VERSION = "12";
 
+const MULTIPART_MIN_BYTES = 100 * 1024 * 1024;
+
 const delegationPayloadSchema = z.object({ storeId: z.string().min(1) });
 
 function delegationStoreId(delegationToken: string): string {
@@ -24,6 +26,7 @@ export function createVercelAttachmentStorage(): AttachmentStorage {
         addRandomSuffix: false,
         allowOverwrite: true,
         contentType: input.contentType,
+        multipart: input.bytes > MULTIPART_MIN_BYTES,
       });
     },
     async createUploadTarget(input) {

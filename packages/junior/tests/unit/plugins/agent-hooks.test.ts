@@ -203,6 +203,10 @@ async function testPluginReports(app: AppContext) {
   return reports.filter((report) => report.pluginName !== "memory");
 }
 
+function unusedQueue(): never {
+  throw new Error("unexpected conversation work queue");
+}
+
 describe("agent plugin hooks", () => {
   it("accepts Slack source visibility from the runtime boundary", () => {
     expect(
@@ -1457,7 +1461,7 @@ describe("agent plugin hooks", () => {
         }),
       ],
     });
-    const routes = getPluginApiRoutes(builtApp).filter(
+    const routes = getPluginApiRoutes(builtApp, unusedQueue).filter(
       (route) => route.pluginName !== "memory",
     );
 
@@ -1500,7 +1504,7 @@ describe("agent plugin hooks", () => {
         }),
       ],
     });
-    expect(() => getPluginApiRoutes(builtApp)).toThrow(
+    expect(() => getPluginApiRoutes(builtApp, unusedQueue)).toThrow(
       'Plugin apiRoutes hook from plugin "agent-demo" must return a fetch-compatible app',
     );
   });

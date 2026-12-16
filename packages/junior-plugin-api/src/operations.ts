@@ -184,9 +184,47 @@ export interface RouteRegistrationHookContext extends PluginContext {
   users: PluginUsers;
 }
 
+export interface PluginMessageFile {
+  body: ReadableStream<Uint8Array>;
+  bytes: number;
+  contentType: string;
+  filename: string;
+}
+
+export interface PluginWebMessageTarget {
+  context: PluginApiRouteRequestContext | undefined;
+  threadId: string;
+}
+
+export interface PluginWebMessage extends PluginWebMessageTarget {
+  files: PluginMessageFile[];
+  idempotencyKey: string;
+  message: string;
+}
+
+export type PluginWebMessageRejection = { error: string; status: "rejected" };
+
+export type PluginWebMessageCheck =
+  | {
+      status: "ok";
+      title: string | undefined;
+      visibility: "private" | "public";
+    }
+  | PluginWebMessageRejection;
+
+export type PluginWebMessageResult =
+  | { status: "accepted" | "duplicate" }
+  | PluginWebMessageRejection;
+
+export interface PluginWebMessages {
+  check(target: PluginWebMessageTarget): Promise<PluginWebMessageCheck>;
+  send(message: PluginWebMessage): Promise<PluginWebMessageResult>;
+}
+
 export interface ApiRouteRegistrationHookContext extends PluginContext {
   threadEvents: PluginThreadEventReader;
   eventStats: PluginThreadEventStats;
+  messages: PluginWebMessages;
   users: {
     resolve(email: string): Promise<User | undefined>;
   };

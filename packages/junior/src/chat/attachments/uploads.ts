@@ -49,6 +49,23 @@ export async function createAttachmentUpload(args: {
   storage: AttachmentStorage;
 }): Promise<{ id: string; target?: AttachmentUploadTarget }> {
   const nowMs = args.nowMs ?? Date.now();
+  const { id, storageKey } = await insertUploadRow({ ...args, nowMs });
+  const target = await args.storage.createUploadTarget?.({
+    bytes: args.file.bytes,
+    contentType: args.file.contentType,
+    expiresAtMs: nowMs + UPLOAD_TARGET_TTL_MS,
+    key: storageKey,
+  });
+  return target ? { id, target } : { id };
+}
+
+async function insertUploadRow(args: {
+  db: JuniorSqlDatabase;
+  file: InputFile;
+  nowMs: number;
+  scope: AttachmentUploadScope;
+  storage: AttachmentStorage;
+}): Promise<{ id: string; storageKey: string }> {
   const id = randomUUID();
   const storageKey = `conversations/${args.scope.conversationId}/uploads/${id}`;
   await args.db
@@ -58,19 +75,79 @@ export async function createAttachmentUpload(args: {
       ...args.scope,
       bytes: args.file.bytes,
       contentType: args.file.contentType,
-      createdAt: new Date(nowMs),
+      createdAt: new Date(args.nowMs),
       filename: args.file.filename,
       id,
       storageKey,
       storageProvider: args.storage.provider,
     });
-  const target = await args.storage.createUploadTarget?.({
+  return { id, storageKey };
+}
+
+export async function storeStreamedUpload(args: {
+  body: ReadableStream<Uint8Array>;
+  db: JuniorSqlDatabase;
+  file: InputFile;
+  scope: AttachmentUploadScope;
+  storage: AttachmentStorage;
+}): Promise<string> {
+  const { id, storageKey } = await insertUploadRow({
+    ...args,
+    nowMs: Date.now(),
+  });
+  const hash = createHash("sha256");
+  const head: Buffer[] = [];
+  let headBytes = 0;
+  let bytes = 0;
+  const inspected = new TransformStream<Uint8Array, Uint8Array>({
+    transform(chunk, controller) {
+      bytes += chunk.byteLength;
+      if (bytes > args.file.bytes) {
+        throw new AttachmentUploadError(
+          `${args.file.filename} is larger than its declared size.`,
+        );
+      }
+      hash.update(chunk);
+      if (headBytes < SIGNATURE_BYTES) {
+        head.push(Buffer.from(chunk.subarray(0, SIGNATURE_BYTES - headBytes)));
+        headBytes += head.at(-1)!.byteLength;
+      }
+      controller.enqueue(chunk);
+    },
+  });
+  await args.storage.put({
+    body: args.body.pipeThrough(inspected),
     bytes: args.file.bytes,
     contentType: args.file.contentType,
-    expiresAtMs: nowMs + UPLOAD_TARGET_TTL_MS,
     key: storageKey,
   });
-  return target ? { id, target } : { id };
+  if (bytes !== args.file.bytes) {
+    throw new AttachmentUploadError(
+      `${args.file.filename} ended before its declared size.`,
+    );
+  }
+  await recordAttachmentUploads({
+    conversationId: args.scope.conversationId,
+    db: args.db,
+    storage: args.storage,
+    uploads: [
+      {
+        attachment: {
+          bytes,
+          contentType: storedContentType(
+            args.file.contentType,
+            Buffer.concat(head),
+          ),
+          filename: args.file.filename,
+          id,
+        },
+        recorded: false,
+        sha256: hash.digest("hex"),
+        storageKey,
+      },
+    ],
+  });
+  return id;
 }
 
 async function readUploadRows(args: {

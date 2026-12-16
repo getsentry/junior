@@ -113,25 +113,22 @@ test.describe("new UI", () => {
     await page.getByRole("button", { name: "Private" }).click();
     const startComposer = page.getByLabel("Start a thread");
     const imageBase64 = mockChartPng.toString("base64");
-    await startComposer.evaluate(
-      (element, bytes) => {
-        const clipboardData = new DataTransfer();
-        clipboardData.items.add(
-          new File([new Uint8Array(bytes)], "huge.log", { type: "text/plain" }),
-        );
-        element.dispatchEvent(
-          new ClipboardEvent("paste", {
-            bubbles: true,
-            cancelable: true,
-            clipboardData,
-          }),
-        );
-      },
-      250 * 1024 * 1024 + 1,
-    );
+    await startComposer.evaluate((element) => {
+      const clipboardData = new DataTransfer();
+      clipboardData.items.add(
+        new File([], "empty.log", { type: "text/plain" }),
+      );
+      element.dispatchEvent(
+        new ClipboardEvent("paste", {
+          bubbles: true,
+          cancelable: true,
+          clipboardData,
+        }),
+      );
+    });
     await expect(
       page.getByText(
-        "huge.log did not fit. Attach up to 10 files, 250 MB each. Files cannot be empty.",
+        "empty.log did not fit. Attach up to 10 files, 2 GB each. Files cannot be empty.",
       ),
     ).toBeVisible();
     await page.getByLabel("Choose files").setInputFiles({
@@ -383,7 +380,7 @@ test.describe("new UI", () => {
     await expect(page.getByRole("img", { name: "dropped.png" })).toHaveCount(1);
     await expect(
       page.getByText(
-        "empty.txt did not fit. Attach up to 10 files, 250 MB each. Files cannot be empty.",
+        "empty.txt did not fit. Attach up to 10 files, 2 GB each. Files cannot be empty.",
       ),
     ).toBeVisible();
     await screenshot(page, "conversation-file-reply");

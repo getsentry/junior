@@ -15,7 +15,6 @@ import {
   threadEventsQuerySchema,
   threadParamsSchema,
 } from "./schema/thread";
-import { MAX_ATTACHMENT_BYTES } from "@/chat/attachments/input";
 import { attachmentUploadParamsSchema } from "./schema/attachment-upload";
 import { threadFeedQuerySchema, threadFeedSchema } from "./schema/feed";
 import {
@@ -219,6 +218,8 @@ export function createThreadRoutes(
   return app;
 }
 
+const MAX_API_UPLOAD_BYTES = 250 * 1024 * 1024;
+
 export function createAttachmentUploadRoutes(
   options: Pick<OperationServices, "app" | "attachmentStorage">,
 ): Hono<JuniorApiEnv> {
@@ -228,11 +229,11 @@ export function createAttachmentUploadRoutes(
     "/:uploadId",
     requireViewer,
     bodyLimit({
-      maxSize: MAX_ATTACHMENT_BYTES,
+      maxSize: MAX_API_UPLOAD_BYTES,
       onError: () => {
         throwApiError(
           413,
-          `Files must be ${MAX_ATTACHMENT_BYTES / 1024 / 1024} MB or less.`,
+          `Files must be ${MAX_API_UPLOAD_BYTES / 1024 / 1024} MB or less.`,
         );
       },
     }),

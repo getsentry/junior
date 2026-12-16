@@ -343,7 +343,7 @@ describe("conversation attachment API", () => {
     const oversized = await app.request(
       `${uploadPath}/${crypto.randomUUID()}`,
       {
-        body: new Uint8Array(MAX_ATTACHMENT_BYTES + 1),
+        body: new Uint8Array(250 * 1024 * 1024 + 1),
         method: "PUT",
       },
     );

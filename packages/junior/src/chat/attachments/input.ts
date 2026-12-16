@@ -1,6 +1,9 @@
 import * as z from "zod";
 
-export const MAX_ATTACHMENT_BYTES = 250 * 1024 * 1024;
+export const MAX_ATTACHMENT_BYTES = 2_000_000_000;
+
+export const MAX_ATTACHMENT_SIZE_LABEL = "2 GB";
+
 export const MAX_INPUT_ATTACHMENTS = 10;
 
 export const inputFileSchema = z

@@ -16,55 +16,19 @@ import {
   GoogleConnectError,
   googleAuthorizationUrl,
 } from "./oauth";
+import {
+  escapeHtml,
+  GOOGLE_PLUGIN_ROUTE_PREFIX,
+  googleRouteUrl,
+  htmlPage,
+  readCookie,
+} from "./route-html";
 import { getGoogleAccount, googleAccountStatus, type GoogleDb } from "./store";
 
-export const GOOGLE_PLUGIN_ROUTE_PREFIX = "/api/plugins/google";
 const SIGN_IN_COOKIE = "junior_google_sign_in";
 const SIGN_IN_COOKIE_PATH = `${GOOGLE_PLUGIN_ROUTE_PREFIX}/oauth`;
 const SIGN_IN_MAX_AGE_SECONDS = 600;
 const SETUP_PAGE_PATH = "/plugins/google/account";
-
-function escapeHtml(value: string): string {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#39;");
-}
-
-function htmlPage(
-  title: string,
-  body: string,
-  init: { headers?: Record<string, string>; status?: number } = {},
-): Response {
-  return new Response(
-    `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(title)}</title>` +
-      `<style>body{font-family:system-ui,sans-serif;max-width:40rem;margin:3rem auto;padding:0 1rem;line-height:1.5}` +
-      `code{background:#f3f3f3;padding:0 .2rem}a.button{display:inline-block;padding:.5rem 1rem;border:1px solid #333;border-radius:.4rem;text-decoration:none;color:inherit}</style>` +
-      `</head><body><h1>${escapeHtml(title)}</h1>${body}</body></html>`,
-    {
-      status: init.status ?? 200,
-      headers: {
-        "Cache-Control": "no-store",
-        "Content-Security-Policy":
-          "default-src 'none'; style-src 'unsafe-inline'",
-        "Content-Type": "text/html; charset=utf-8",
-        "Referrer-Policy": "no-referrer",
-        ...init.headers,
-      },
-    },
-  );
-}
-
-export function googleCallbackUrl(request: Request): string {
-  const base =
-    process.env["JUNIOR_BASE_URL"]?.trim() || new URL(request.url).origin;
-  return new URL(
-    `${GOOGLE_PLUGIN_ROUTE_PREFIX}/oauth/callback`,
-    base.endsWith("/") ? base : `${base}/`,
-  ).toString();
-}
 
 function adminEmail(
   context: PluginApiRouteRequestContext | undefined,
@@ -86,16 +50,6 @@ function forbidden(): Response {
   );
 }
 
-function readCookie(request: Request, name: string): string | undefined {
-  for (const part of (request.headers.get("cookie") ?? "").split(";")) {
-    const [key, ...rest] = part.trim().split("=");
-    if (key === name) {
-      return rest.join("=");
-    }
-  }
-  return undefined;
-}
-
 function signInCookie(value: string, maxAgeSeconds: number): string {
   return `${SIGN_IN_COOKIE}=${value}; Path=${SIGN_IN_COOKIE_PATH}; Max-Age=${maxAgeSeconds}; HttpOnly; Secure; SameSite=Lax`;
 }
@@ -104,7 +58,7 @@ function startSignIn(config: GoogleConfig, request: Request): Response {
   const signIn = createGoogleSignInRequest();
   const location = googleAuthorizationUrl({
     config,
-    redirectUri: googleCallbackUrl(request),
+    redirectUri: googleRouteUrl(request, "/oauth/callback"),
     request: signIn,
   });
   return new Response(null, {
@@ -158,7 +112,7 @@ async function finishSignIn(input: {
       config: input.config,
       connectedBy: input.connectedBy,
       db: input.db,
-      redirectUri: googleCallbackUrl(input.request),
+      redirectUri: googleRouteUrl(input.request, "/oauth/callback"),
     });
     return htmlPage(
       "Google connected",

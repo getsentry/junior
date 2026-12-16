@@ -440,7 +440,7 @@ async function mountApp({
   });
   let pluginApiRoutes: PluginApiRouteRegistration[] = [];
   if (dashboard && !dashboard.disabled) {
-    pluginApiRoutes = getPluginApiRoutes(context);
+    pluginApiRoutes = getPluginApiRoutes(context, () => threadWorkQueue);
     readObjectLinkTypes(context, plugins);
   }
 

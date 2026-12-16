@@ -5,10 +5,12 @@ import { threadTitleSchema } from "./title";
 
 export const idempotencyKeySchema = z.string().trim().min(1).max(200);
 
+export const MAX_WEB_MESSAGE_CHARS = 32_000;
+
 export const createThreadMessageBodySchema = z
   .object({
     idempotencyKey: idempotencyKeySchema,
-    message: z.string().trim().max(32_000),
+    message: z.string().trim().max(MAX_WEB_MESSAGE_CHARS),
     artifactComments: artifactCommentsSchema.optional(),
     uploadIds: z
       .array(z.string().min(1).max(64))

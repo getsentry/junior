@@ -13,6 +13,8 @@ import { isEditableFile, type EditableFile } from "./drive/editable-file";
 export interface GoogleToolContext {
   accountEmail: string;
   allowedDomains: string[];
+  threadId?: string;
+  threadLink?: { url: string };
   publicImages?: PluginPublicImages;
   egress: PluginEgress;
   sandbox: Pick<
