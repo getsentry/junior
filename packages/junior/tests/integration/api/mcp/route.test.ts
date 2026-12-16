@@ -195,7 +195,7 @@ describe("remote MCP HTTP", () => {
       client_id_metadata_document_supported: true,
     });
     expect(page.status).toBe(200);
-    expect(page.html).toContain(`Connect ${MCP_CLIENT_NAME}`);
+    expect(page.html).toContain(`Connect ${MCP_CLIENT_NAME} to Junior`);
     expect(page.html).toContain("mcp-client.example.test");
     expect(page.contentSecurityPolicy).toMatch(/form-action 'self'$/);
     expect(otherPage.status).toBe(403);
@@ -318,8 +318,8 @@ describe("remote MCP HTTP", () => {
       resource: MCP_TEST_URL,
     });
 
-    expect(page.html).toContain("Connect iOS app");
-    expect(page.html).toContain("junior.sentry.dev");
+    expect(page.html).toContain("You’re connecting to Junior for iOS");
+    expect(page.html).not.toContain("junior.sentry.dev");
     expect(approved.status).toBe(303);
     expect(page.contentSecurityPolicy).toMatch(
       /form-action 'self' junior-ios:$/,
@@ -435,7 +435,9 @@ describe("remote MCP HTTP", () => {
       new URL(apiAtMcp.headers.get("location") ?? "").searchParams.get("error"),
     ).toBe("invalid_target");
 
-    expect(page.html).toContain("with the same access as the dashboard");
+    expect(page.html).toContain(
+      "with the same access you have in the dashboard",
+    );
     expect(tokens.scope).toBe("api");
     expect(
       await authenticateApiBearerToken(context, request, accessToken),

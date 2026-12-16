@@ -34,7 +34,6 @@ type McpClient = z.output<typeof mcpClientSchema>;
 
 export const JUNIOR_IOS_CLIENT: McpClient = {
   clientId: "https://junior.sentry.dev/clients/ios",
-  name: "iOS app",
   redirectUris: ["junior-ios://oauth/callback"],
 };
 
