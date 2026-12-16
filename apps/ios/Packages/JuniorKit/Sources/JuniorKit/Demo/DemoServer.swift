@@ -63,25 +63,22 @@ public actor DemoServer {
     } else if let body = request.httpBody, !body.isEmpty {
       arguments = try JSONDecoder().decode(JSONValue.self, from: body).object ?? [:]
     }
-    if let parameters = RESTRoute.automationExecutions.match(method: method, path: path) {
-      return try automationRuns(arguments.merging(parameters) { _, fromPath in fromPath })
-    }
     // A route with fewer path arguments wins, so `/count` is not an id.
-    for tool in Tool.allCases.sorted(by: { $0.restRoute.parameterCount < $1.restRoute.parameterCount }) {
-      guard let parameters = tool.restRoute.match(method: method, path: path) else { continue }
-      return try call(tool, arguments.merging(parameters) { _, fromPath in fromPath })
+    for route in RESTRoute.allCases.sorted(by: { $0.parameterCount < $1.parameterCount }) {
+      guard let parameters = route.match(method: method, path: path) else { continue }
+      return try call(route, arguments.merging(parameters) { _, fromPath in fromPath })
     }
     throw DemoToolError("\(method) \(path) not found.")
   }
 
-  private func call(_ tool: Tool, _ arguments: JSONObject) throws -> JSONValue {
-    switch tool {
+  private func call(_ route: RESTRoute, _ arguments: JSONObject) throws -> JSONValue {
+    switch route {
     case .getCurrentUser: return .object(["email": "demo@example.com"])
-    case .searchThreads: return searchThreads(arguments)
+    case .listThreads: return searchThreads(arguments)
     case .getThread: return try getThread(arguments)
     case .listThreadMessages: return try listMessages(arguments)
     case .createThread: return try createThread(arguments)
-    case .sendMessage: return try sendMessage(arguments)
+    case .sendThreadMessage: return try sendMessage(arguments)
     case .createAttachmentUpload: throw DemoToolError("The demo cannot send images.")
     case .archiveThreads: return try archive(arguments)
     case .pinThread: return try pin(arguments)
@@ -111,6 +108,7 @@ public actor DemoServer {
       return .object(item)
     case .searchAutomations: return searchAutomations(arguments)
     case .getAutomation: return try automation(arguments)["automation"] ?? .null
+    case .listAutomationExecutions: return try automationRuns(arguments)
     }
   }
 

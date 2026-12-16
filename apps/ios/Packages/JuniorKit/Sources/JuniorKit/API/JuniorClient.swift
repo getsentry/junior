@@ -4,11 +4,11 @@ import Foundation
 /// process.
 public typealias HTTPTransport = @Sendable (URLRequest) async throws -> (Data, URLResponse)
 
-/// Receives a failed call that points to a bug, with the tool or method it
+/// Receives a failed call that points to a bug, with the route or method it
 /// called. The app sends it to Sentry, so JuniorKit does not depend on Sentry.
 public typealias ErrorReporter = @Sendable (JuniorAPIError, _ call: String) -> Void
 
-/// Starts timing one call, by the tool or method it called. The app sends it
+/// Starts timing one call, by the route or method it called. The app sends it
 /// to Sentry as a span.
 public typealias CallTracer = @Sendable (_ call: String) -> CallTrace
 
@@ -24,8 +24,7 @@ public struct CallTrace: Sendable {
   }
 }
 
-/// Client for Junior's REST API: each tool calls its REST route
-/// (`RESTRoute`). The client refreshes the access token before it expires
+/// Client for Junior's REST API (`RESTRoute`). The client refreshes the access token before it expires
 /// and once more after a 401; an actor, so two calls never spend the same
 /// single-use refresh token.
 public actor JuniorClient {
@@ -68,23 +67,17 @@ public actor JuniorClient {
     store.save(nil)
   }
 
-  /// Call one tool and decode its structured result.
+  /// Call one route and decode its response.
   public func call<Result: Decodable & Sendable>(
-    _ tool: Tool, _ arguments: [String: JSONValue] = [:], as type: Result.Type = Result.self
+    _ route: RESTRoute, _ arguments: [String: JSONValue] = [:], as type: Result.Type = Result.self
   ) async throws -> Result {
-    let name = tool.rawValue
-    return try await logged(name) { traceHeaders in
-      let data: Data
-      if tool == .getAutomation {
-        data = try await restAutomationDetail(arguments, traceHeaders: traceHeaders)
-      } else {
-        data = try await rest(tool.restRoute, name: name, arguments, traceHeaders: traceHeaders)
-      }
-      return try decode(Result.self, data, tool: name)
+    try await logged(route.rawValue) { traceHeaders in
+      let data = try await send(route, arguments, traceHeaders: traceHeaders)
+      return try decode(Result.self, data, route: route)
     }
   }
 
-  /// The bytes of a profile photo that a tool result names by path. Only a
+  /// The bytes of a profile photo that a response names by path. Only a
   /// photo path on this server gets the bearer token.
   public func photo(_ path: String) async throws -> Data {
     let base = server.baseURL
@@ -142,7 +135,7 @@ public actor JuniorClient {
   /// signed-in user's read.
   public func serverInfo() async throws -> ServerInfo {
     let info = try await logged("initialize") { traceHeaders in
-      let request = try Tool.getCurrentUser.restRoute.request(base: server.baseURL, arguments: [:])
+      let request = try RESTRoute.getCurrentUser.request(base: server.baseURL, arguments: [:])
       let (_, response) = try await authorized(request, name: "initialize", traceHeaders: traceHeaders)
       guard (200..<300).contains(response.statusCode) else {
         throw JuniorAPIError.server(status: response.statusCode, message: nil)
@@ -186,45 +179,26 @@ public actor JuniorClient {
     }
   }
 
-  /// Call one REST route. A refusal, such as an unknown Thread or a stale
-  /// cursor, throws `.tool` with its message.
-  private func rest(
-    _ route: RESTRoute, name tool: String, _ arguments: [String: JSONValue], traceHeaders: [String: String]
+  /// Send one route's request. A refusal, such as an unknown Thread or a
+  /// stale cursor, throws `.tool` with its message.
+  private func send(
+    _ route: RESTRoute, _ arguments: [String: JSONValue], traceHeaders: [String: String]
   ) async throws -> Data {
     let request = try route.request(base: server.baseURL, arguments: arguments)
-    let (data, response) = try await authorized(request, name: tool, traceHeaders: traceHeaders)
+    let (data, response) = try await authorized(request, name: route.rawValue, traceHeaders: traceHeaders)
     guard (200..<300).contains(response.statusCode) else {
       struct Refusal: Decodable { var error: String }
       let message = try? JSONDecoder().decode(Refusal.self, from: data).error
       Log.api.error(
-        "\(tool, privacy: .public) got HTTP \(response.statusCode, privacy: .public): \(excerpt(data), privacy: .private)"
+        "\(route.rawValue, privacy: .public) got HTTP \(response.statusCode, privacy: .public): \(excerpt(data), privacy: .private)"
       )
       if (400..<500).contains(response.statusCode) {
-        throw JuniorAPIError.tool(message ?? "\(tool) failed (\(response.statusCode)).")
+        throw JuniorAPIError.tool(message ?? "\(route.rawValue) failed (\(response.statusCode)).")
       }
       throw JuniorAPIError.server(status: response.statusCode, message: nil)
     }
-    guard let key = route.resultKey else { return data }
-    return Data("{\"\(key)\":".utf8) + data + Data("}".utf8)
+    return data
   }
-
-  /// The `getAutomation` result from two reads: the Automation, and its
-  /// newest runs.
-  private func restAutomationDetail(
-    _ arguments: [String: JSONValue], traceHeaders: [String: String]
-  ) async throws -> Data {
-    struct Executions: Decodable { var executions: [JSONValue] }
-    let automation = try await rest(
-      Tool.getAutomation.restRoute, name: "getAutomation", arguments, traceHeaders: traceHeaders)
-    let page = try await rest(
-      .automationExecutions, name: "listAutomationExecutions", arguments, traceHeaders: traceHeaders)
-    let runs = try JSONDecoder().decode(Executions.self, from: page).executions.prefix(Self.recentRunLimit)
-    let encodedRuns = try JSONEncoder().encode(Array(runs))
-    return Data(#"{"automation":"#.utf8) + automation + Data(#","runs":"#.utf8) + encodedRuns + Data("}".utf8)
-  }
-
-  /// The runs that `getAutomation` lists.
-  static let recentRunLimit = 10
 
   /// Send one request with the access token. After a 401 it refreshes the
   /// token and sends once more; a second 401 signs out. Takes the server
@@ -291,14 +265,14 @@ public actor JuniorClient {
     }
   }
 
-  private func decode<Result: Decodable>(_ type: Result.Type, _ data: Data, tool: String) throws -> Result {
+  private func decode<Result: Decodable>(_ type: Result.Type, _ data: Data, route: RESTRoute) throws -> Result {
     let decoder = JSONDecoder.junior
     decoder.userInfo[.juniorBaseURL] = server.baseURL
     do {
       return try decoder.decode(type, from: data)
     } catch let error as DecodingError {
-      Log.api.error("\(tool, privacy: .public) body: \(excerpt(data), privacy: .private)")
-      throw JuniorAPIError.decoding("\(tool): \(describe(error))")
+      Log.api.error("\(route.rawValue, privacy: .public) body: \(excerpt(data), privacy: .private)")
+      throw JuniorAPIError.decoding("\(route.rawValue): \(describe(error))")
     }
   }
 

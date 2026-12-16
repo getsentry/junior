@@ -145,7 +145,7 @@ final class ThreadModel {
   /// Junior keeps one message; it changes only after a send succeeds.
   private var draftKey = UUID().uuidString
 
-  /// `sendMessage`, after the upload of its `files`. `interrupt` joins the
+  /// `sendThreadMessage`, after the upload of its `files`. `interrupt` joins the
   /// running Turn at its next safe step instead of waiting for it. Returns
   /// false when it failed; the composer keeps the text and the files.
   func send(_ message: String, files: [AttachmentFile] = [], interrupt: Bool, app: AppModel) async -> Bool {
@@ -160,7 +160,7 @@ final class ThreadModel {
         let ids = try await app.upload(files, threadId: threadId, idempotencyKey: draftKey)
         arguments["uploadIds"] = .array(ids.map { .string($0) })
       }
-      let accepted = try await app.call(.sendMessage, arguments, as: AcceptedMessage.self)
+      let accepted = try await app.call(.sendThreadMessage, arguments, as: AcceptedMessage.self)
       draftKey = UUID().uuidString
       actionError = nil
       if let pending = accepted.pendingMessages { state?.pendingMessages = pending }
@@ -198,16 +198,16 @@ final class ThreadModel {
   }
 
   /// A write from the menu, then a refresh. Returns false when it failed.
-  /// The tool gets this Thread's id as `threadId` unless
-  /// `withThreadId` is false, for a tool that names it in its arguments.
+  /// The route gets this Thread's id as `threadId` unless
+  /// `withThreadId` is false, for a route that names it in its arguments.
   @discardableResult
   func write<Result: Decodable & Sendable>(
-    _ tool: Tool, _ arguments: [String: JSONValue], as type: Result.Type, app: AppModel,
+    _ route: RESTRoute, _ arguments: [String: JSONValue], as type: Result.Type, app: AppModel,
     withThreadId: Bool = true
   ) async -> Bool {
     do {
       let arguments = withThreadId ? arguments.merging(["threadId": id]) { a, _ in a } : arguments
-      _ = try await app.call(tool, arguments, as: type)
+      _ = try await app.call(route, arguments, as: type)
       actionError = nil
       app.didWrite()
       await refresh(app)
