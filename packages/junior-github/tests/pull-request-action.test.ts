@@ -54,7 +54,7 @@ describe("next action item", () => {
 
       await webhook.handler(checkSuiteCompleted());
       expect(calls).toEqual([]);
-      expect(requests).toEqual(["pull", "rules"]);
+      expect(requests).toEqual(["pull", "required checks", "rules"]);
 
       github.reviews = [
         { state: "CHANGES_REQUESTED", user: { login: "reviewer" } },

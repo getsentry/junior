@@ -67,7 +67,9 @@ import {
   dropGitHubReviewRequested,
   markGitHubReviewRequested,
   readGitHubReviewRequested,
+  takeGitHubReviewAskedBySync,
 } from "./review-requests.js";
+import { askRequesterToReview } from "./ask-requester.js";
 import { logFailOpenFailure } from "./fail-open-log.js";
 import { GitHubGraphqlError } from "./graphql-request.js";
 import {
@@ -238,6 +240,27 @@ async function requestReviewAgain(
   }
 }
 
+async function askRequesterAgain(
+  args: {
+    env: GitHubInstallationEnv;
+    log?: Pick<PluginLogger, "error" | "warn"> | undefined;
+    state: PluginState;
+  },
+  target: GitHubPullRequestTarget,
+  state: GitHubPullRequestMergeState,
+  login: string,
+): Promise<GitHubPullRequestMergeState | "changed" | undefined> {
+  try {
+    return await askRequesterToReview(args, target, state, login);
+  } catch (error) {
+    logFailOpenFailure(args.log, "GitHub review request again failed", error, {
+      number: target.number,
+      repository: target.repositoryFullName,
+    });
+    return undefined;
+  }
+}
+
 async function askHeldReview(
   args: {
     botEmail: string | undefined;
@@ -397,6 +420,15 @@ async function syncOne(
     });
   }
   if (target.reviewRequested) {
+    if (
+      await takeGitHubReviewAskedBySync(
+        args.state,
+        target,
+        target.reviewRequested,
+      )
+    ) {
+      return;
+    }
     await markGitHubReviewRequested(args.state, target, target.reviewRequested);
   }
   const claim = await claimGitHubPullRequestReadySync(args.db, pullRequestId, {
@@ -413,13 +445,12 @@ async function syncOne(
   let draftChecked = false;
   const check = async (
     previous: GitHubPullRequestAction | undefined,
+    known?: GitHubPullRequestMergeState,
   ): Promise<GitHubPullRequestAction | undefined> => {
     const startedAtMs = Date.now();
-    const state = await loadPullRequestMergeState(
-      args.env,
-      target,
-      requesterLogin,
-    );
+    const state =
+      known ??
+      (await loadPullRequestMergeState(args.env, target, requesterLogin));
     await cacheReviewState(args, target, pullRequestId, state, startedAtMs);
     const activity = latestActivity(state.activity, requesterLogin);
     const asked = await askHeldReview(args, target, state, requesterLogin);
@@ -435,7 +466,9 @@ async function syncOne(
         login: requesterLogin,
         questionOpen: reason === "question",
       });
-      if (moved) return await check(previous);
+      if (moved) {
+        return await check(previous, moved === "changed" ? undefined : moved);
+      }
     }
     const requester = {
       actedLast: timeOf(activity.requesterAt) > timeOf(activity.askedAt),
@@ -475,8 +508,14 @@ async function syncOne(
       );
       if (checksPass) {
         askedRequester = true;
-        if (await requestReviewAgain(args, target, requesterLogin)) {
-          return await check(previous);
+        const asked = await askRequesterAgain(
+          args,
+          target,
+          state,
+          requesterLogin,
+        );
+        if (asked) {
+          return await check(previous, asked === "changed" ? undefined : asked);
         }
       }
     }

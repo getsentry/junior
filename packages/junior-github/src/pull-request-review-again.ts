@@ -42,7 +42,7 @@ const checkContextSchema = z.discriminatedUnion("__typename", [
   }),
 ]);
 
-const requiredChecksSchema = z.object({
+export const requiredChecksSchema = z.object({
   baseRef: z
     .object({
       refUpdateRule: z
@@ -290,7 +290,7 @@ export async function readReviewAgainReadiness(
     : "checks";
 }
 
-async function readRequiredChecksPass(
+export async function readRequiredChecksPass(
   read: GitHubRead,
   target: { name: string; owner: string },
   pull: z.output<typeof requiredChecksSchema>,

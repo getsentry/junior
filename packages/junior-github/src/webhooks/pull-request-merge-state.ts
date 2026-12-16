@@ -335,3 +335,31 @@ export async function loadPullRequestMergeState(
   }
   return state;
 }
+
+export function withRequestedReview(
+  state: GitHubPullRequestMergeState,
+  request: {
+    at: Date;
+    login: string;
+    requestedReviewers: string[];
+    updatedAt: string;
+  },
+): GitHubPullRequestMergeState | undefined {
+  const lower = request.login.toLowerCase();
+  const has = (logins: string[]) =>
+    logins.some((login) => login.toLowerCase() === lower);
+  if (!has(request.requestedReviewers)) return undefined;
+  const add = (logins: string[]) =>
+    has(logins) ? logins : [...logins, request.login];
+  return {
+    ...state,
+    activity: [
+      ...state.activity,
+      { at: request.at, kind: "reviewRequest", login: request.login },
+    ],
+    requestedReviewers: add(state.requestedReviewers),
+    reviewPending: true,
+    reviewRequestLogins: add(state.reviewRequestLogins),
+    updatedAt: request.updatedAt,
+  };
+}

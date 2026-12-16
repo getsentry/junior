@@ -346,6 +346,7 @@ export function mockGitHub(github: GitHubState, requests: string[]) {
         });
       }
       if (operationName === "PullRequestRequiredChecks") {
+        requests.push("required checks");
         return HttpResponse.json({
           data: { repository: { pullRequest: reviewAgainPull(github, "") } },
         });
@@ -453,7 +454,9 @@ export function mockGitHub(github: GitHubState, requests: string[]) {
         });
       }
       if (operationName === "PullRequestDraftReadiness") {
+        requests.push("draft readiness");
         const files = github.files === undefined ? [] : github.files;
+        const { baseRef, baseRefName, commits } = reviewAgainPull(github, "");
         return HttpResponse.json({
           data: {
             repository: {
@@ -463,6 +466,9 @@ export function mockGitHub(github: GitHubState, requests: string[]) {
               agents: github.agentsMd ? { text: github.agentsMd } : null,
               pullRequest: {
                 id: "PR_946",
+                baseRef,
+                baseRefName,
+                commits,
                 files: files && {
                   nodes: files.map((path) => ({ path })),
                   pageInfo: { endCursor: null, hasNextPage: false },
@@ -506,7 +512,15 @@ export function mockGitHub(github: GitHubState, requests: string[]) {
           ...(github.requestedReviewers ?? []),
           ...reviewers,
         ];
-        return HttpResponse.json({}, { status: 201 });
+        return HttpResponse.json(
+          {
+            requested_reviewers: github.requestedReviewers.map((login) => ({
+              login,
+            })),
+            updated_at: new Date().toISOString(),
+          },
+          { status: 201 },
+        );
       },
     ),
   );

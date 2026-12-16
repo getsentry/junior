@@ -170,6 +170,24 @@ export const PULL_REQUEST_DRAFT_READINESS = githubGraphql(`
       agents: object(expression: $agentsExpression) { ... on Blob { text } }
       pullRequest(number: $number) {
         id
+        baseRefName
+        baseRef { refUpdateRule { requiredStatusCheckContexts } }
+        commits(last: 1) {
+          nodes {
+            commit {
+              statusCheckRollup {
+                contexts(first: 100) {
+                  pageInfo { hasNextPage }
+                  nodes {
+                    __typename
+                    ... on CheckRun { name status conclusion }
+                    ... on StatusContext { context state }
+                  }
+                }
+              }
+            }
+          }
+        }
         files(first: 100, after: $after) {
           pageInfo { hasNextPage endCursor }
           nodes { path }

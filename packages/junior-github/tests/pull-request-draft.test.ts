@@ -19,6 +19,7 @@ import {
 import {
   checkSuiteCompleted,
   pullRequestAction,
+  reviewRequested,
   reviewSubmitted,
 } from "./pull-request-webhooks";
 
@@ -117,6 +118,41 @@ describe("Junior draft step", () => {
         "rules",
       ]);
       expect(readScopes.size).toBe(1);
+    } finally {
+      await fixture.close();
+    }
+  });
+
+  it("asks the requester with one readiness read, shows the ask without reading again, and skips the echo of its own request", async () => {
+    const github = draft(CODE_OWNED);
+    const fixture = await createGitHubFixture();
+    const calls: InboxItemCall[] = [];
+    const requests: string[] = [];
+    mockGitHub(github, requests);
+    try {
+      await seedJuniorPullRequest(fixture, "slack:C123:1712345.0001");
+      const webhook = route(fixture, calls);
+      await webhook.handler(checkSuiteCompleted());
+      expect(requests).toEqual([
+        "pull",
+        "draft readiness",
+        "rules",
+        "request Requester",
+      ]);
+      expect(calls).toMatchObject([
+        { kind: "upsert", notice: { ask: "Review requested" } },
+      ]);
+
+      await webhook.handler(
+        reviewRequested(github, "Requester", new Date().toISOString()),
+      );
+      expect(requests).toHaveLength(4);
+      expect(calls).toHaveLength(1);
+
+      await webhook.handler(
+        reviewRequested(github, "Requester", new Date().toISOString()),
+      );
+      expect(requests.slice(4)).toEqual(["pull"]);
     } finally {
       await fixture.close();
     }
