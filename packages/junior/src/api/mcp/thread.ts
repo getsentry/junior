@@ -20,7 +20,7 @@ import type { AppContext } from "@/app/context-types";
 import { readThreadAuthors } from "@/threads/participants";
 import { readThreadPendingMessages } from "@/threads/pending-messages";
 import { threadPendingMessageDeliverySchema } from "@/threads/schema/pending-messages";
-import { MCP_AVATAR_PATH_PREFIX } from "./oauth/metadata";
+import { MCP_AVATAR_PATH_PREFIX } from "./paths";
 
 export const mcpThreadSchema = z
   .object({

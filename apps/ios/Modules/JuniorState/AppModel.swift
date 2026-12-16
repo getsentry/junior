@@ -3,17 +3,18 @@ import Observation
 import SwiftUI
 
 /// App-wide state, shared by every window: the server and its sign-in, the
-/// Inbox count, and the refresh tick that tells screens to reload. The app uses only
-/// Junior's public API, the MCP server at `/api/mcp`.
+/// Inbox count, and the refresh tick that tells screens to reload. The app
+/// uses Junior's REST API, or its MCP server on a Junior without the REST
+/// API.
 @MainActor
 @Observable
 public final class AppModel {
   /// The app's OAuth client ID. Junior knows this client (`JUNIOR_IOS_CLIENT`
-  /// in `packages/junior/src/api/mcp/oauth/client-metadata.ts`).
+  /// in `packages/junior/src/api/oauth/client-metadata.ts`).
   static let oauthClientID = "https://junior.sentry.dev/clients/ios"
 
   public private(set) var server: JuniorServer
-  private(set) var client: MCPClient
+  private(set) var client: JuniorClient
   public private(set) var signedIn: Bool
   public var theme: ThemeChoice {
     didSet { UserDefaults.standard.set(theme.rawValue, forKey: "theme") }
@@ -106,7 +107,7 @@ public final class AppModel {
     DisplayClock(now: fixedNow ?? Date())
   }
 
-  /// Call one MCP tool. A call that finds the sign-in gone shows Sign in.
+  /// Call one tool. A call that finds the sign-in gone shows Sign in.
   public func call<Result: Decodable & Sendable>(
     _ tool: String, _ arguments: [String: JSONValue] = [:], as type: Result.Type = Result.self
   ) async throws -> Result {
@@ -205,9 +206,10 @@ public final class AppModel {
   /// The demo answers in process and starts from fresh mock data.
   private static func client(
     for server: JuniorServer, store: CredentialStore, reportError: ErrorReporter?, traceCall: CallTracer?
-  ) -> MCPClient {
+  ) -> JuniorClient {
     let transport: HTTPTransport? = server.isDemo ? DemoServer().transport : nil
-    return MCPClient(server: server, store: store, transport: transport, reportError: reportError, traceCall: traceCall)
+    return JuniorClient(
+      server: server, store: store, transport: transport, reportError: reportError, traceCall: traceCall)
   }
 
   public func signOut() {

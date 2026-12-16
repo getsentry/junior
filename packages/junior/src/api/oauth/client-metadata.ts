@@ -3,7 +3,7 @@ import net from "node:net";
 import * as z from "zod";
 import { LOOPBACK_HOSTNAMES } from "@/api/public-origin";
 import { isPublicAddress, publicAddressLookup } from "@/net/public-address";
-import { mcpStateKey, readRecord, sha256Hex, type McpState } from "./state";
+import { oauthStateKey, readRecord, sha256Hex, type OAuthState } from "./state";
 
 const CLIENT_ID_MAX_LENGTH = 2_000;
 const CLIENT_METADATA_MAX_BYTES = 5 * 1024;
@@ -104,13 +104,13 @@ function fetchClientMetadataDocument(url: URL): Promise<unknown> {
 }
 
 export async function resolveMcpClient(
-  state: McpState,
+  state: OAuthState,
   clientId: string,
 ): Promise<McpClient | undefined> {
   if (clientId === JUNIOR_IOS_CLIENT.clientId) return JUNIOR_IOS_CLIENT;
   const url = parseClientId(clientId);
   if (!url) return undefined;
-  const key = mcpStateKey("client", sha256Hex(clientId));
+  const key = oauthStateKey("client", sha256Hex(clientId));
   const cached = await readRecord(state, key, cachedClientSchema);
   if (cached) return "invalid" in cached ? undefined : cached;
 

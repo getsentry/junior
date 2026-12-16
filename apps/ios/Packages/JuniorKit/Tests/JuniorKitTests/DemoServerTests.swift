@@ -2,14 +2,14 @@ import Foundation
 import Testing
 @testable import JuniorKit
 
-/// The demo through `MCPClient`, so every result decodes as the app reads it.
+/// The demo through `JuniorClient`, so every result decodes as the app reads it.
 @Suite struct DemoServerTests {
-  private func demo(_ clock: ManualClock = ManualClock()) -> MCPClient {
+  private func demo(_ clock: ManualClock = ManualClock()) -> JuniorClient {
     let credentials = OAuthCredentials(
       server: .demo, clientID: "demo", tokenEndpoint: JuniorServer.demo.page("/api/mcp/oauth/token")!,
       accessToken: "demo", refreshToken: nil, expiresAt: .distantFuture, scope: nil)
     let server = DemoServer(now: { clock.now })
-    return MCPClient(server: .demo, store: MemoryStore(credentials), transport: server.transport)
+    return JuniorClient(server: .demo, store: MemoryStore(credentials), transport: server.transport)
   }
 
   private func id(_ value: String) -> [String: JSONValue] { ["threadId": .string(value)] }

@@ -6,6 +6,9 @@ public let mcpScopes = [
   "conversations:read", "conversations:manage", "conversations:write", "inbox_items:read", "automations:read",
 ]
 
+/// The scope of the REST API, which covers all of it.
+public let apiScope = "api"
+
 /// The PKCE S256 challenge for a verifier.
 func codeChallenge(_ verifier: String) -> String {
   base64URL(Data(SHA256.hash(data: Data(verifier.utf8))))

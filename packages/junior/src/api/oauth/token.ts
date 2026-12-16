@@ -4,7 +4,7 @@ import {
   refreshGrant,
   type McpTokenResult,
 } from "./grants";
-import type { McpState } from "./state";
+import type { OAuthState } from "./state";
 
 const TOKEN_HEADERS = { "cache-control": "no-store", pragma: "no-cache" };
 
@@ -19,7 +19,7 @@ function tokenError(
   );
 }
 
-export const mcpTokenBodyLimit = bodyLimit({
+export const oauthTokenBodyLimit = bodyLimit({
   maxSize: 8 * 1024,
   onError: () =>
     tokenError("invalid_request", "The request body is too large.", 413),
@@ -31,9 +31,10 @@ function tokenResponse(result: McpTokenResult): Response {
     : tokenError(result.error, result.description);
 }
 
-export async function handleMcpToken(args: {
+export async function handleOAuthToken(args: {
   request: Request;
-  state: McpState;
+  resource: string;
+  state: OAuthState;
 }): Promise<Response> {
   const contentType = args.request.headers.get("content-type") ?? "";
   if (!contentType.startsWith("application/x-www-form-urlencoded")) {
@@ -44,6 +45,13 @@ export async function handleMcpToken(args: {
   const clientId = value("client_id");
   if (!clientId) {
     return tokenError("invalid_request", "The client_id is required.");
+  }
+  const resource = value("resource") ?? args.resource;
+  if (resource !== args.resource) {
+    return tokenError(
+      "invalid_target",
+      `The resource must be ${args.resource}.`,
+    );
   }
 
   switch (value("grant_type")) {
@@ -63,7 +71,7 @@ export async function handleMcpToken(args: {
           code,
           codeVerifier,
           redirectUri,
-          resource: value("resource"),
+          resource,
           state: args.state,
         }),
       );
@@ -77,7 +85,7 @@ export async function handleMcpToken(args: {
         await refreshGrant({
           clientId,
           refreshToken,
-          resource: value("resource"),
+          resource,
           scope: value("scope"),
           state: args.state,
         }),

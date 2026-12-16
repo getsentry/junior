@@ -24,11 +24,13 @@ public struct CallTrace: Sendable {
   }
 }
 
-/// Client for Junior's MCP server (`/api/mcp`), the public API. Each tool call
-/// is one JSON-RPC POST, which Junior answers with JSON. The client refreshes
-/// the access token before it expires and once more after a 401; an actor, so
-/// two calls never spend the same single-use refresh token.
-public actor MCPClient {
+/// Client for Junior. A sign-in to the REST API calls each tool's REST
+/// route (`RESTRoute`). A sign-in to the MCP server (`/api/mcp`), on a
+/// Junior without the REST API, sends each tool call as one JSON-RPC POST.
+/// The client refreshes the access token before it expires and once more
+/// after a 401; an actor, so two calls never spend the same single-use
+/// refresh token.
+public actor JuniorClient {
   public nonisolated let server: JuniorServer
   private let store: CredentialStore
   private let session: URLSession
@@ -73,7 +75,12 @@ public actor MCPClient {
   public func call<Result: Decodable & Sendable>(
     _ tool: String, _ arguments: [String: JSONValue] = [:], as type: Result.Type = Result.self
   ) async throws -> Result {
-    try await logged(tool) { traceHeaders in
+    let api = credentials?.api
+    return try await logged(tool) { traceHeaders in
+      if api == .rest {
+        let data = try await rest(tool, arguments, traceHeaders: traceHeaders)
+        return try decodeREST(Result.self, data, tool: tool)
+      }
       let data = try await rpc(
         "tools/call", ["name": .string(tool), "arguments": .object(arguments)], traceHeaders: traceHeaders)
       let result = try decode(RPCEnvelope<ToolResult<Result>>.self, data, tool: tool)
@@ -196,36 +203,73 @@ public actor MCPClient {
   private func rpc(
     _ method: String, _ params: [String: JSONValue], traceHeaders: [String: String]
   ) async throws -> Data {
-    var token = try await accessToken()
     nextID += 1
     let body = try JSONEncoder().encode(
       JSONValue.object([
         "jsonrpc": "2.0", "id": .number(Double(nextID)), "method": .string(method), "params": .object(params),
       ]))
+    var request = URLRequest(url: server.mcpURL)
+    request.httpMethod = "POST"
+    request.httpBody = body
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    request.setValue("application/json, text/event-stream", forHTTPHeaderField: "Accept")
+    request.setValue(Self.protocolVersion, forHTTPHeaderField: "MCP-Protocol-Version")
+    let (data, response) = try await authorized(request, name: method, traceHeaders: traceHeaders)
+    guard (200..<300).contains(response.statusCode) else {
+      Log.api.error(
+        "\(method, privacy: .public) got HTTP \(response.statusCode, privacy: .public): \(excerpt(data), privacy: .private)"
+      )
+      throw JuniorAPIError.server(status: response.statusCode, message: nil)
+    }
+    return data
+  }
+
+  /// Call the REST route of one tool. A refusal, such as an unknown
+  /// Conversation or a stale cursor, throws `.tool` with its message, as an
+  /// MCP tool error does.
+  private func rest(
+    _ tool: String, _ arguments: [String: JSONValue], traceHeaders: [String: String]
+  ) async throws -> Data {
+    guard let route = RESTRoute.routes[tool] else {
+      throw JuniorAPIError.decoding("This app has no REST route for \(tool).")
+    }
+    let request = try route.request(base: server.baseURL, arguments: arguments)
+    let (data, response) = try await authorized(request, name: tool, traceHeaders: traceHeaders)
+    guard (200..<300).contains(response.statusCode) else {
+      struct Refusal: Decodable { var error: String }
+      let message = try? JSONDecoder().decode(Refusal.self, from: data).error
+      Log.api.error(
+        "\(tool, privacy: .public) got HTTP \(response.statusCode, privacy: .public): \(excerpt(data), privacy: .private)"
+      )
+      if (400..<500).contains(response.statusCode) {
+        throw JuniorAPIError.tool(message ?? "\(tool) failed (\(response.statusCode)).")
+      }
+      throw JuniorAPIError.server(status: response.statusCode, message: nil)
+    }
+    guard let key = route.resultKey else { return data }
+    return Data("{\"\(key)\":".utf8) + data + Data("}".utf8)
+  }
+
+  /// Send one request with the access token. After a 401 it refreshes the
+  /// token and sends once more; a second 401 signs out. Takes the server
+  /// version from the response.
+  private func authorized(
+    _ request: URLRequest, name: String, traceHeaders: [String: String]
+  ) async throws -> (Data, HTTPURLResponse) {
+    var token = try await accessToken()
     for attempt in 0..<2 {
-      var request = URLRequest(url: server.mcpURL)
-      request.httpMethod = "POST"
-      request.httpBody = body
-      request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-      request.setValue("application/json, text/event-stream", forHTTPHeaderField: "Accept")
-      request.setValue(Self.protocolVersion, forHTTPHeaderField: "MCP-Protocol-Version")
+      var request = request
       request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-      for (name, value) in traceHeaders { request.setValue(value, forHTTPHeaderField: name) }
+      for (header, value) in traceHeaders { request.setValue(value, forHTTPHeaderField: header) }
       let (data, response) = try await load(request)
       if response.statusCode == 401 {
-        Log.oauth.notice("\(method, privacy: .public) got 401 on attempt \(attempt + 1, privacy: .public)")
+        Log.oauth.notice("\(name, privacy: .public) got 401 on attempt \(attempt + 1, privacy: .public)")
         guard attempt == 0 else { break }
         token = try await refreshedToken(replacing: token)
         continue
       }
-      guard (200..<300).contains(response.statusCode) else {
-        Log.api.error(
-          "\(method, privacy: .public) got HTTP \(response.statusCode, privacy: .public): \(excerpt(data), privacy: .private)"
-        )
-        throw JuniorAPIError.server(status: response.statusCode, message: nil)
-      }
       if let version = response.value(forHTTPHeaderField: "x-junior-version") { serverVersion = version }
-      return data
+      return (data, response)
     }
     Log.oauth.notice("Signed out: Junior rejected the refreshed token")
     signOut()
@@ -284,6 +328,15 @@ public actor MCPClient {
     if let error = envelope.error { throw JuniorAPIError.server(status: 200, message: error.message) }
     guard let result = envelope.result else { throw JuniorAPIError.decoding("\(tool) returned nothing.") }
     return result
+  }
+
+  private func decodeREST<Result: Decodable>(_ type: Result.Type, _ data: Data, tool: String) throws -> Result {
+    do {
+      return try JSONDecoder.junior.decode(type, from: data)
+    } catch let error as DecodingError {
+      Log.api.error("\(tool, privacy: .public) body: \(excerpt(data), privacy: .private)")
+      throw JuniorAPIError.decoding("\(tool): \(describe(error))")
+    }
   }
 
   private func load(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
