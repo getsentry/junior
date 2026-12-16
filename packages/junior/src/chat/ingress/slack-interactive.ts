@@ -81,10 +81,6 @@ async function handleAppHomeDisconnect(
   );
 }
 
-/**
- * Handle Slack interactions from App Home, Inbox item cards, and dashboard
- * link previews: block actions and submitted forms.
- */
 export async function handleSlackInteractivePayload(
   app: Pick<
     AppContext,
@@ -102,7 +98,6 @@ export async function handleSlackInteractivePayload(
   >,
   args: {
     adapter: SlackAdapter;
-    /** The bot's `userName`, for notes to the person who clicked. */
     botName: string;
     payload: SlackInteractivePayload;
     isAuthorAllowed: (userId: string) => Promise<boolean>;

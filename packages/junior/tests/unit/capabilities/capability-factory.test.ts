@@ -7,7 +7,6 @@ const USER_CREDENTIAL_CONTEXT = {
   actor: { type: "user" as const, userId: "U123" },
 };
 
-// Install an app with these plugins, and spy on its broker creation.
 function installPlugins(
   inlineManifests: InlinePluginManifestDefinition[],
   broker: { issue: () => Promise<unknown> },

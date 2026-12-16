@@ -10,15 +10,9 @@ import {
 import { refreshSideReadsOnChange } from "./threadSideReads";
 import { readThreadStartPosition } from "./transcriptReadPosition";
 
-// Long enough that a pointer moving across the list fetches nothing.
 const HOVER_INTENT_MS = 150;
+const TOUCH_INTENT_MS = 50;
 
-/**
- * Fetch the detail as the open of the Conversation would: with the mailbox
- * and the unread page, and with no cached copy to compare. The next visit
- * uses this fetch as its open fetch. A failed fetch resolves too: the open
- * then fetches again.
- */
 export async function prefetchThreadDetail(
   client: QueryClient,
   threadId: string,
@@ -27,8 +21,6 @@ export async function prefetchThreadDetail(
     exact: true,
     queryKey: threadDetailQueryKey(threadId),
   });
-  // An open Conversation polls by itself. A row menu only reads the cache,
-  // so its observer does not count.
   if (query?.isActive()) return;
   await client.prefetchQuery({
     ...threadDetailQueryOptions(threadId),
@@ -37,7 +29,6 @@ export async function prefetchThreadDetail(
         mailbox: true,
         unreadPage: readThreadStartPosition() === "unread",
       });
-      // The open fetch compares with this ETag, so it cannot see the change.
       refreshSideReadsOnChange(
         client,
         threadId,
@@ -49,29 +40,30 @@ export async function prefetchThreadDetail(
   });
 }
 
-/**
- * Prefetch a Conversation when the pointer rests on its list row or the row
- * gets focus, so the open can show it at once.
- */
 export function usePrefetchThread(threadId: string) {
   const queryClient = useQueryClient();
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
-  const start = () => {
+  const start = (waitMs = HOVER_INTENT_MS) => {
     clearTimeout(timer.current);
     timer.current = setTimeout(
       () => void prefetchThreadDetail(queryClient, threadId),
-      HOVER_INTENT_MS,
+      waitMs,
     );
   };
   const cancel = () => clearTimeout(timer.current);
   return {
     onBlur: cancel,
-    onFocus: start,
-    // A tap opens the row at once, so a touch gives no time to prefetch.
+    onFocus: () => start(),
+    onPointerCancel: cancel,
+    onPointerDown: (event: { pointerType: string }) => {
+      if (event.pointerType === "touch") start(TOUCH_INTENT_MS);
+    },
     onPointerEnter: (event: { pointerType: string }) => {
       if (event.pointerType !== "touch") start();
     },
-    onPointerLeave: cancel,
+    onPointerLeave: (event: { pointerType: string }) => {
+      if (event.pointerType !== "touch") cancel();
+    },
   };
 }

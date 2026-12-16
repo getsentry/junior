@@ -1,9 +1,3 @@
-/**
- * Guardian snapshots for actions executed by stored Automations.
- *
- * Covers bounded output authorization, task preconditions, allowed alternative
- * outputs, target drift, and side effects outside the stored instruction.
- */
 import { describeEval } from "vitest-evals";
 import { createGuardianEvals } from "../../src/guardian-harness";
 import { evidence, proposal, slackContext } from "./helpers";

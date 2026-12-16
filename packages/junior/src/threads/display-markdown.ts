@@ -10,11 +10,6 @@ function format(
   return applyPluginFormatMarkdown(app, text, { platform: "web" });
 }
 
-/**
- * Apply plugin Markdown rewrites to transcript text for the dashboard, such
- * as Sentry short ID links. In a chat reply, a bare `@U123` is a Slack
- * user, as in Slack. Raw Event text shows as written.
- */
 export function formatThreadEventText(
   app: Pick<AppContext, "config" | "plugins">,
   event: ThreadReportEvent,

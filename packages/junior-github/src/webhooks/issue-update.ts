@@ -17,8 +17,6 @@ import {
   titleAndBodyText,
 } from "./event-targets.js";
 
-// Other `issues` actions, such as `opened`, fail this schema and fall through
-// to the issue lifecycle normalizer.
 const issueUpdateWebhookSchema = z.object({
   action: z.enum(GITHUB_ISSUE_UPDATE_CHANGES),
   assignee: z.object({ login: z.string().nullish() }).nullish(),
@@ -37,13 +35,6 @@ const issueUpdateWebhookSchema = z.object({
 });
 type IssueUpdateWebhook = z.output<typeof issueUpdateWebhookSchema>;
 
-/**
- * Describe what an `issues` update action changed. `change` is trusted text:
- * GitHub logins and field names only. Label and milestone names are
- * repository-controlled text, so they stay out of `change` and go in
- * `untrustedText`. Event data also carries the lowercase label name as a
- * match value; only people with repository write access create labels.
- */
 function describeIssueUpdate(delivery: IssueUpdateWebhook): {
   change: string;
   untrustedText?: string | undefined;
@@ -83,12 +74,6 @@ function describeIssueUpdate(delivery: IssueUpdateWebhook): {
   }
 }
 
-/**
- * Normalize an issue edit, label, assignee, or milestone change into
- * `issue.updated` for the issue and its repository. Return undefined when the
- * delivery is not one of these updates. Changes that the bot makes publish
- * nothing, so Junior's own issue updates do not wake its Watches.
- */
 export function normalizeIssueUpdateEvents(
   deliveryId: string,
   body: unknown,
@@ -120,8 +105,6 @@ export function normalizeIssueUpdateEvents(
     identifier: resource.identifier,
     trustedSummary: `${issue.label} was ${update.change}${doneBy ? ` by ${doneBy}` : ""}.`,
     ...(changedBy.author ? { author: changedBy.author } : undefined),
-    // `change` and `label` let an automation select one label change in code,
-    // so the model does not decide from untrusted text.
     data: definedValues({
       repo: gitHubRepoDataSchema.parse(input.repo),
       issue: input.number,

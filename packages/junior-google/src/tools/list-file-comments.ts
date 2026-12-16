@@ -76,7 +76,6 @@ const commentListSchema = z.object({
         replies: z
           .array(
             z.object({
-              // Google may add actions; keep only the known ones.
               action: z.enum(["resolve", "reopen"]).optional().catch(undefined),
               author: authorSchema,
               content: z.string().default(""),
@@ -94,7 +93,6 @@ const commentListSchema = z.object({
 const COMMENT_FIELDS =
   "comments(author/displayName,content,createdTime,id,quotedFileContent/value,resolved,replies(action,author/displayName,content,createdTime)),nextPageToken";
 
-/** List the comments and replies on one Google Doc, Sheet, or Slides file. */
 export const listGoogleFileCommentsTool = definePluginTool({
   annotations: {
     destructiveHint: false,
@@ -108,8 +106,6 @@ export const listGoogleFileCommentsTool = definePluginTool({
   outputSchema,
   async execute(input, _options, ctx: GoogleToolContext) {
     const ref = parseFileReference(input.file);
-    // Check the type first: drive.readonly can also read comments on other
-    // Drive files, such as PDFs.
     const file = await readRequesterFile(ctx, ref, GOOGLE_FILE_TYPES);
     const response = await googleFileRequest(ctx, ref, {
       operation: "google.drive.comments.list",

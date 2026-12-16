@@ -17,18 +17,12 @@ export interface SlackReplyFooter {
   items: SlackReplyFooterItem[];
 }
 
-/** Render compact reply attribution for the Slack footer. */
 export function formatReplyAttribution(attribution: ReplyAttribution): string {
   return attribution.detail
     ? `${attribution.label} · ${attribution.detail}`
     : attribution.label;
 }
 
-/**
- * Build the compact conversation footer for visible Slack reply surfaces.
- *
- * Detailed turn metrics stay in the dashboard instead of Slack-visible copy.
- */
 export function buildSlackReplyFooter(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   args: {
@@ -38,18 +32,18 @@ export function buildSlackReplyFooter(
 ): SlackReplyFooter | undefined {
   const items: SlackReplyFooterItem[] = [];
 
-  const conversationId = args.conversationId?.trim();
-  if (conversationId) {
+  const threadId = args.conversationId?.trim();
+  if (threadId) {
     const idItem: SlackReplyFooterItem = {
       label: "ID",
-      value: conversationId,
+      value: threadId,
     };
-    const conversationUrl =
-      getPluginSlackFooterLink(app, conversationId)?.url ??
-      getDashboardThreadLink(app, conversationId) ??
-      buildSentryThreadUrl(app, conversationId);
-    if (conversationUrl) {
-      idItem.url = conversationUrl;
+    const threadUrl =
+      getPluginSlackFooterLink(app, threadId)?.url ??
+      getDashboardThreadLink(app, threadId) ??
+      buildSentryThreadUrl(app, threadId);
+    if (threadUrl) {
+      idItem.url = threadUrl;
     }
     items.push(idItem);
   }
@@ -64,7 +58,6 @@ export function buildSlackReplyFooter(
     : undefined;
 }
 
-/** Build Slack blocks for a reply chunk using the Slack-flavored markdown block for the body. */
 export function buildSlackReplyBlocks(
   text: string,
   footer: SlackReplyFooter | undefined,

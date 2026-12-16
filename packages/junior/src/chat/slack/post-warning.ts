@@ -2,7 +2,6 @@ import type { ChatPostMessageResponse } from "@slack/web-api";
 import { getLogContextAttributes, setSpanAttributes } from "@/chat/logging";
 import { captureMessage } from "@/chat/sentry";
 
-// Slack can quote submitted values. Keep only known codes and schema keys.
 const codes = new Set([
   "invalid_metadata_format",
   "invalid_metadata_schema",
@@ -52,8 +51,6 @@ const pathFields = new Set([
   "mime_type",
 ]);
 
-// Keep validation language, not arbitrary provider prose. Slack nests error
-// sentences inside quoted arrays, so removing every quoted string loses the cause.
 const diagnosticWords = new Set(
   `WARN ERROR Message message metadata was incorrectly formatted The the will be
   ignored as a result For for event entity refer to following errors error
@@ -98,7 +95,6 @@ function summarizeDiagnostic(value: string): string {
     .slice(0, 2000);
 }
 
-/** Report Slack warnings once, on the request span, without retrying the post. */
 export function captureSlackPostWarning(
   response: ChatPostMessageResponse,
   attributes: Record<string, unknown>,
@@ -127,7 +123,6 @@ export function captureSlackPostWarning(
       ...getLogContextAttributes(),
       ...attributes,
       ...diagnostics,
-      // Apply the same bounded allowlist in every Conversation, including DMs.
       "app.slack.response_diagnostics": {
         warnings: warnings.slice(0, 20).map(summarizeDiagnostic),
         messages: messages.slice(0, 20).map(summarizeDiagnostic),

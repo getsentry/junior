@@ -1,4 +1,3 @@
-/** Release package validation. CI and GitHub publication use the same checks. */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -24,7 +23,6 @@ const dependencySections = [
 const isJunior = (name) =>
   name === "@sentry/junior" || name.startsWith("@sentry/junior-");
 
-/** Read the release package set from its source of truth, not another package list. */
 function readReleasePackages(root) {
   return readdirSync(join(root, "packages"), { withFileTypes: true })
     .filter((entry) => entry.isDirectory())
@@ -39,8 +37,6 @@ function readReleasePackages(root) {
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
-// Packing skips lifecycle scripts and reuses the root build. A lifecycle
-// script that did more than build would be skipped without notice.
 const lifecycleScripts = [
   "preinstall",
   "install",
@@ -55,10 +51,6 @@ const lifecycleScripts = [
 ];
 const buildOnlyLifecycle = { prepack: "pnpm run build" };
 
-/**
- * Build every workspace package in dependency order, then pack the release
- * set from those outputs. Release CI and its PR check both use this.
- */
 export function packReleaseArtifacts(root, directory, commit) {
   const releasePackages = readReleasePackages(root);
   for (const pkg of releasePackages) {
@@ -72,7 +64,6 @@ export function packReleaseArtifacts(root, directory, commit) {
       );
     }
   }
-  // A package packed before its dependencies are built emits `any` types.
   execFileSync("pnpm", ["build"], { cwd: root, stdio: "inherit" });
   const destination = resolve(directory);
   mkdirSync(destination, { recursive: true });
@@ -98,7 +89,6 @@ export function packReleaseArtifacts(root, directory, commit) {
   return manifest;
 }
 
-/** Check packed names, versions, and dependencies before writing a release manifest. */
 export function createReleaseManifest(root, directory, commit) {
   assert.match(commit, /^[a-f0-9]{40}$/, "Expected the full release commit");
   const expected = readReleasePackages(root);
@@ -147,7 +137,6 @@ export function createReleaseManifest(root, directory, commit) {
             expected.some((candidate) => candidate.name === name),
             `Missing release dependency: ${name}`,
           );
-          // Junior packages use workspace:* and release in lockstep. Fail closed if that changes.
           assert.equal(
             specifier,
             version,
@@ -175,7 +164,6 @@ export function createReleaseManifest(root, directory, commit) {
   return { version, commit, packages };
 }
 
-/** Verify downloaded bytes and package metadata against the CI manifest. */
 export function verifyReleaseArtifacts(root, directory, commit) {
   const manifest = JSON.parse(
     readFileSync(join(directory, RELEASE_MANIFEST), "utf8"),
@@ -188,7 +176,6 @@ export function verifyReleaseArtifacts(root, directory, commit) {
   return manifest;
 }
 
-/** Read one pnpm setting as the workspace at root resolves it. */
 function readPnpmConfig(root, key) {
   return JSON.parse(
     execFileSync("pnpm", ["config", "get", key, "--json"], {
@@ -198,7 +185,6 @@ function readPnpmConfig(root, key) {
   );
 }
 
-/** Write a consumer project that depends on every packed release tarball. */
 function writeReleaseConsumer(root, consumer, directory, manifest) {
   const dependencies = Object.fromEntries(
     manifest.packages.map((pkg) => [
@@ -212,8 +198,6 @@ function writeReleaseConsumer(root, consumer, directory, manifest) {
   );
   writeFileSync(
     join(consumer, "pnpm-workspace.yaml"),
-    // Use Junior's cooldown and allowlist, and fail on any other new version. Without the
-    // allowlist, pnpm adds exclude entries, and the offline install then needs uncached metadata.
     [
       `overrides: ${JSON.stringify(dependencies)}`,
       "autoInstallPeers: false",
@@ -225,12 +209,10 @@ function writeReleaseConsumer(root, consumer, directory, manifest) {
   );
 }
 
-/** Install the complete package set outside the workspace with no Junior registry fallback. */
 export function verifyReleaseInstall(root, directory, manifest) {
   const consumer = mkdtempSync(join(tmpdir(), "junior-release-install-"));
   try {
     writeReleaseConsumer(root, consumer, directory, manifest);
-    // A separate store proves this install does not depend on workspace links or cached Junior packages.
     execFileSync(
       "pnpm",
       [
@@ -247,7 +229,6 @@ export function verifyReleaseInstall(root, directory, manifest) {
       !/@sentry\/junior(?:-[a-z0-9._-]+)?@\d/.test(lockfile),
       "Junior package resolved through the registry",
     );
-    // Prove a frozen install reconstructs node_modules, not merely accepts an existing install.
     rmSync(join(consumer, "node_modules"), { recursive: true, force: true });
     execFileSync(
       "pnpm",
@@ -276,7 +257,6 @@ export function verifyReleaseInstall(root, directory, manifest) {
   }
 }
 
-/** Compile a consumer against the packed public types, so lost types fail. */
 export function verifyReleaseTypes(root, directory, manifest) {
   const consumer = mkdtempSync(join(tmpdir(), "junior-release-types-"));
   try {
@@ -297,7 +277,6 @@ export function verifyReleaseTypes(root, directory, manifest) {
           target: "es2024",
           strict: true,
           noEmit: true,
-          // Dependency declarations are not the subject of this check.
           skipLibCheck: true,
           types: [],
         },

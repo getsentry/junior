@@ -10,13 +10,8 @@ type WaterfallSpan = {
   startMs: number;
 };
 
-// A span shorter than this share of the trace still shows as a mark.
 const MIN_BAR_PERCENT = 0.75;
 
-/**
- * Draw spans as rows of bars on one time axis that spans the whole trace,
- * so their order and overlap show at a glance. A span with an issue is red.
- */
 export function TraceWaterfall({
   durationMs,
   label,

@@ -1,14 +1,13 @@
+import { recordedEgressSignals } from "../../fixtures/egress-signals";
 import type { AppContext } from "@/app/context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { patchConfig } from "../../fixtures/config";
 
-// The base URL and secret that sign and route egress credential tokens.
 const EGRESS_OPTIONS = {
   deployment: { configuredBaseUrl: "https://junior.example.com" },
   secrets: { juniorSecret: "test-secret" },
 };
 
-// Each test's app has the sentry plugin, unless the test installs others.
 const testApp = useAppContext(() => ({
   options: EGRESS_OPTIONS,
   pluginConfig: { inlineManifests: [sentryPlugin()] },
@@ -24,10 +23,7 @@ import {
   isVercelSandboxEgressRequest,
   proxyVercelSandboxEgressRequest,
 } from "@/chat/sandbox/egress/vercel";
-import {
-  consumeSandboxEgressPermissionDeniedSignal,
-  createSandboxEgressCredentialToken,
-} from "@/chat/sandbox/egress/session";
+import { createSandboxEgressCredentialToken } from "@/chat/sandbox/egress/session";
 import { SANDBOX_EGRESS_PROXY_PATH } from "@/chat/sandbox/egress/proxy-path";
 import type { CredentialSubject } from "@/chat/credentials/context";
 import type { SandboxEgressTracePropagationConfig } from "@/chat/sandbox/egress/tracing";
@@ -107,7 +103,6 @@ function headerOnlyPlugin() {
   };
 }
 
-// Build an app whose plugins are the given manifests.
 function installPlugins(
   ...plugins: InlinePluginManifestDefinition[]
 ): AppContext {
@@ -139,7 +134,6 @@ function setSandboxEgressSystemActor(input?: {
   });
 }
 
-// Connect `userId`'s Sentry account with this access token.
 async function connectSentry(
   token = "sentry-token",
   userId = ACTOR_ID,
@@ -169,7 +163,6 @@ function egressRequest(
     scheme?: string | null;
     port?: string;
     body?: BodyInit;
-    /** The Authorization header. `null` sends none. */
     credential?: string | null;
     headers?: Record<string, string>;
   } = {},
@@ -246,7 +239,6 @@ describe("sandbox egress proxy composition", () => {
       }),
     ).toEqual({ credentialEgress });
 
-    // A credentialed domain does not also get trace headers.
     expect(
       buildSandboxEgressNetworkPolicy(testApp(), {
         credentialToken: token,
@@ -491,9 +483,8 @@ describe("sandbox egress proxy composition", () => {
   it("does not read already-consumed OPTIONS preflight body", async () => {
     setSandboxEgressUserActor();
     await connectSentry();
-    // Replicate the runtime pre-consuming the preflight body before our handler.
     const req = egressRequest({ method: "OPTIONS", body: "" });
-    await req.arrayBuffer(); // req.bodyUsed is now true
+    await req.arrayBuffer();
     const fetchMock = vi.fn(async () => new Response("ok", { status: 200 }));
     const response = await proxy(req, fetchMock);
     expect(response.status).toBe(200);
@@ -564,8 +555,6 @@ describe("sandbox egress proxy composition", () => {
       denied,
       denied,
     ];
-    // Each upstream call rotates the stored token, so each fresh lease
-    // carries the next token.
     const fetchMock = vi.fn(async (_url: URL | string, _init?: RequestInit) => {
       const respond = responses[fetchMock.mock.calls.length - 1]!;
       await connectSentry(`token-${fetchMock.mock.calls.length + 1}`);
@@ -583,7 +572,9 @@ describe("sandbox egress proxy composition", () => {
       "Bearer token-2",
     ]);
     await expect(
-      consumeSandboxEgressPermissionDeniedSignal(testApp(), EGRESS_ID),
+      recordedEgressSignals(testApp(), EGRESS_ID).then(
+        (signals) => signals.permissionDenied,
+      ),
     ).resolves.toBeUndefined();
 
     const persistent = await proxy(
@@ -594,7 +585,6 @@ describe("sandbox egress proxy composition", () => {
     const body = await persistent.text();
     expect(body).toBe("Permission denied for this organization");
     expect(body).not.toContain("junior-auth-required");
-    // User grants are not remembered, so the second hop issues again.
     expect(fetchMock.mock.calls.map(authorizationOf)).toEqual([
       "Bearer token-1",
       "Bearer token-2",
@@ -602,7 +592,9 @@ describe("sandbox egress proxy composition", () => {
       "Bearer token-4",
     ]);
     await expect(
-      consumeSandboxEgressPermissionDeniedSignal(testApp(), EGRESS_ID),
+      recordedEgressSignals(testApp(), EGRESS_ID).then(
+        (signals) => signals.permissionDenied,
+      ),
     ).resolves.toMatchObject({
       provider: "sentry",
       grant: { name: "default", access: "read" },

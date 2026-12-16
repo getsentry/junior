@@ -213,7 +213,7 @@ always on and costs one fast-model call and one embedding per completed Turn.
 
 ## Event embeddings
 
-`searchConversationEvents` matches the words of a query in Thread
+`searchThreadEvents` matches the words of a query in Thread
 history. After each completed Turn, Junior stores the search words of up to
 2,000 events that have none, so word searches in long Threads stay fast.
 This needs no provider call and is always on.
@@ -251,7 +251,7 @@ const { app } = await createApp({
     // on isolated deployments, such as Previews behind deployment protection.
     "operator-tools": true,
     // Per-user customization text, edited on the dashboard Settings page or
-    // with the updateUserCustomization tool. Junior adds it to each Turn of
+    // with the saveUserCustomization tool. Junior adds it to each Turn of
     // that user as <user-customization>.
     "user-customization": true,
   },

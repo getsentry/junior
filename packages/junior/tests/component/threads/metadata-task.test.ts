@@ -27,7 +27,6 @@ useDatabase();
 
 const testApp = useAppContext();
 
-/** The user prompt of each metadata model request, oldest first. */
 async function metadataRequests(): Promise<
   Array<{ model: string; prompt: string }>
 > {
@@ -152,7 +151,6 @@ describe("Conversation metadata task", () => {
 
   beforeEach(async () => {
     await installGateway();
-    // Each metadata request gets the next numbered summary.
     await setModelRules(
       Array.from({ length: 10 }, (_, index) => ({
         times: 1,
@@ -169,20 +167,20 @@ describe("Conversation metadata task", () => {
 
   it("updates once per Turn with cost and an embedding, but skips Tasks and purged private transcripts", async () => {
     const idSuffix = randomUUID();
-    const conversationId = `local:metadata:${idSuffix}`;
+    const threadId = `local:metadata:${idSuffix}`;
     await testApp().stores.conversations.recordActivity({
-      conversationId,
-      destination: { platform: "local", conversationId },
+      conversationId: threadId,
+      destination: { platform: "local", conversationId: threadId },
       nowMs: 1,
       source: "local",
       title: "Metadata task",
       visibility: "private",
     });
-    const task = (turnId: string, id = conversationId) => ({
+    const task = (turnId: string, id = threadId) => ({
       ...THREAD_METADATA_TASK,
       params: { conversationId: id, sessionId: turnId },
     });
-    const readMetadata = async (id = conversationId) => {
+    const readMetadata = async (id = threadId) => {
       const [row] = await testApp()
         .sql.db()
         .select({
@@ -190,21 +188,21 @@ describe("Conversation metadata task", () => {
           summary: juniorThreads.summary,
         })
         .from(juniorThreads)
-        .where(eq(juniorThreads.conversationId, id));
+        .where(eq(juniorThreads.threadId, id));
       return row;
     };
     const readEmbeddings = () =>
       testApp()
         .sql.db()
         .select({
-          conversationId: juniorThreadEmbeddings.conversationId,
+          conversationId: juniorThreadEmbeddings.threadId,
           model: juniorThreadEmbeddings.model,
           throughSeq: juniorThreadEmbeddings.throughSeq,
         })
         .from(juniorThreadEmbeddings);
 
     const firstTurn = await recordCompletedTurn({
-      conversationId,
+      conversationId: threadId,
       instruction: "Summarize this work.",
       turnId: "turn-1",
     });
@@ -226,16 +224,14 @@ describe("Conversation metadata task", () => {
     expect((await metadataRequests()).map((call) => call.model)).toEqual([
       testApp().config.bot.fastModelId,
     ]);
-    // The embedded document is the title and the summary.
     expect(embeddings).toEqual([["Metadata task\nMetadata summary 1."]]);
     await expect(readEmbeddings()).resolves.toEqual([
       {
-        conversationId,
+        conversationId: threadId,
         model: testApp().config.bot.embeddingModelId,
         throughSeq: firstTurn.throughSeq,
       },
     ]);
-    // Each model cost goes to the Conversation as a `junior` cost event.
     const costEvents = await testApp()
       .sql.db()
       .select({ payload: juniorThreadEvents.payload })
@@ -252,20 +248,16 @@ describe("Conversation metadata task", () => {
       ),
     );
 
-    // A retry of a finished Turn calls no model.
     await processPluginTask(task("turn-1"), { app: testApp() });
     expect(await metadataRequests()).toHaveLength(1);
     expect(embeddings).toHaveLength(1);
 
     const secondTurn = await recordCompletedTurn({
-      conversationId,
+      conversationId: threadId,
       instruction: "Continue the work.",
       previousPiMessages: firstTurn.piMessages,
       turnId: "turn-2",
     });
-    // An embedding failure fails the task but keeps the metadata. The retry
-    // embeds the stored metadata without generating it again.
-    // Injected fault: the model service rejects the embedding request.
     rejectNextEmbedding();
     await expect(
       processPluginTask(task("turn-2"), { app: testApp() }),
@@ -284,19 +276,16 @@ describe("Conversation metadata task", () => {
       { throughSeq: secondTurn.throughSeq },
     ]);
     expect(requests[1]?.prompt).toContain('"summary":"Metadata summary 1."');
-    // The cost events of the first update took seqs before this Turn. The
-    // prompt has no seq, time, or Turn id, so it does not change with them.
     expect(requests[1]?.prompt).not.toMatch(/"(index|createdAtMs|turnId)"/);
 
-    // An older Turn that runs late never replaces newer metadata.
     const thirdTurn = await recordCompletedTurn({
-      conversationId,
+      conversationId: threadId,
       instruction: "Take a third step.",
       previousPiMessages: secondTurn.piMessages,
       turnId: "turn-3",
     });
     const fourthTurn = await recordCompletedTurn({
-      conversationId,
+      conversationId: threadId,
       instruction: "Take a fourth step.",
       previousPiMessages: thirdTurn.piMessages,
       turnId: "turn-4",
@@ -309,12 +298,12 @@ describe("Conversation metadata task", () => {
       summary: "Metadata summary 3.",
     });
 
-    const purgedConversationId = `local:metadata-purged:${idSuffix}`;
+    const purgedThreadId = `local:metadata-purged:${idSuffix}`;
     await testApp().stores.conversations.recordActivity({
-      conversationId: purgedConversationId,
+      conversationId: purgedThreadId,
       destination: {
         platform: "local",
-        conversationId: purgedConversationId,
+        conversationId: purgedThreadId,
       },
       nowMs: 20,
       source: "local",
@@ -322,7 +311,7 @@ describe("Conversation metadata task", () => {
       visibility: "private",
     });
     await recordCompletedTurn({
-      conversationId: purgedConversationId,
+      conversationId: purgedThreadId,
       instruction: "Do not summarize after private transcript purge.",
       turnId: "purged-turn",
     });
@@ -330,83 +319,80 @@ describe("Conversation metadata task", () => {
       .sql.db()
       .update(juniorThreads)
       .set({ transcriptPurgedAt: new Date(30) })
-      .where(eq(juniorThreads.conversationId, purgedConversationId));
-    await processPluginTask(task("purged-turn", purgedConversationId), {
+      .where(eq(juniorThreads.threadId, purgedThreadId));
+    await processPluginTask(task("purged-turn", purgedThreadId), {
       app: testApp(),
     });
     expect(await metadataRequests()).toHaveLength(3);
     await expect(
       writeThreadMetadata(testApp().sql.db(), {
-        conversationId: purgedConversationId,
+        conversationId: purgedThreadId,
         summary: "Late summary.",
         throughSeq: 1,
       }),
-    ).rejects.toThrow("purged non-public Conversation");
+    ).rejects.toThrow("purged non-public Thread");
 
-    const childConversationId = `local:metadata-child:${idSuffix}`;
+    const childThreadId = `local:metadata-child:${idSuffix}`;
     await testApp().stores.conversations.createChild({
       kind: "task",
-      childConversationId,
-      parentConversationId: conversationId,
+      childConversationId: childThreadId,
+      parentConversationId: threadId,
       nowMs: 10,
       source: "local",
     });
     await recordCompletedTurn({
-      conversationId: childConversationId,
+      conversationId: childThreadId,
       instruction: "Do not summarize this Task.",
       turnId: "child-turn",
     });
-    await processPluginTask(task("child-turn", childConversationId), {
+    await processPluginTask(task("child-turn", childThreadId), {
       app: testApp(),
     });
     expect(await metadataRequests()).toHaveLength(3);
-    await expect(readMetadata(childConversationId)).resolves.toMatchObject({
+    await expect(readMetadata(childThreadId)).resolves.toMatchObject({
       summary: null,
     });
 
-    // A Thread's Turns come from its parent agent, and it gets a summary.
-    const threadConversationId = `agent:metadata-thread:${idSuffix}`;
+    const threadThreadId = `agent:metadata-thread:${idSuffix}`;
     await testApp().stores.conversations.createChild({
       kind: "thread",
-      childConversationId: threadConversationId,
-      parentConversationId: conversationId,
+      childConversationId: threadThreadId,
+      parentConversationId: threadId,
       nowMs: 11,
       source: "internal",
     });
     await recordCompletedTurn({
-      conversationId: threadConversationId,
+      conversationId: threadThreadId,
       instruction: "Open external links in new tabs.",
       source: { kind: "parent_message" },
       turnId: "thread-turn",
     });
-    await processPluginTask(task("thread-turn", threadConversationId), {
+    await processPluginTask(task("thread-turn", threadThreadId), {
       app: testApp(),
     });
     expect(await metadataRequests()).toHaveLength(4);
-    await expect(readMetadata(threadConversationId)).resolves.toMatchObject({
+    await expect(readMetadata(threadThreadId)).resolves.toMatchObject({
       summary: "Metadata summary 4.",
     });
   }, 30_000);
 
   it("skips a newer main Turn whose cursor expired when it catches up", async () => {
-    const conversationId = `local:metadata:${randomUUID()}`;
+    const threadId = `local:metadata:${randomUUID()}`;
     await testApp().stores.conversations.recordActivity({
-      conversationId,
-      destination: { platform: "local", conversationId },
+      conversationId: threadId,
+      destination: { platform: "local", conversationId: threadId },
       nowMs: 1,
       source: "local",
       title: "Expired cursor",
       visibility: "private",
     });
     const first = await recordCompletedTurn({
-      conversationId,
+      conversationId: threadId,
       instruction: "Summarize this work.",
       turnId: "turn_first",
     });
-    // Main's cursor of an ended Turn expires after an hour, but its
-    // `turn_completed` event stays.
     await recordCompletedTurn({
-      conversationId,
+      conversationId: threadId,
       cursorTtlMs: 1,
       instruction: "Continue the work.",
       turnId: "turn_expired",
@@ -418,7 +404,7 @@ describe("Conversation metadata task", () => {
     await processPluginTask(
       {
         ...THREAD_METADATA_TASK,
-        params: { conversationId, sessionId: "turn_first" },
+        params: { conversationId: threadId, sessionId: "turn_first" },
       },
       { app: testApp() },
     );
@@ -427,20 +413,18 @@ describe("Conversation metadata task", () => {
       .sql.db()
       .select({ metadataThroughSeq: juniorThreads.metadataThroughSeq })
       .from(juniorThreads)
-      .where(eq(juniorThreads.conversationId, conversationId));
+      .where(eq(juniorThreads.threadId, threadId));
     expect(row?.metadataThroughSeq).toBe(first.throughSeq);
   });
 
   it("fits the escaped transcript in the input budget, oldest messages first", async () => {
     const CLOSE = "</conversation-metadata-input>";
     const { processPluginTask } = await import("@/chat/plugins/task-runner");
-    // Summarize one Conversation whose transcript starts with `texts`, then
-    // read the serialized input that the model got.
     const summarize = async (texts: string[]) => {
-      const conversationId = `local:metadata-budget:${randomUUID()}`;
+      const threadId = `local:metadata-budget:${randomUUID()}`;
       await testApp().stores.conversations.recordActivity({
-        conversationId,
-        destination: { platform: "local", conversationId },
+        conversationId: threadId,
+        destination: { platform: "local", conversationId: threadId },
         nowMs: 1,
         source: "local",
         title: "Budget",
@@ -448,7 +432,7 @@ describe("Conversation metadata task", () => {
       });
       for (let start = 0; start < texts.length; start += 500) {
         await testApp().stores.events.append(
-          conversationId,
+          threadId,
           texts.slice(start, start + 500).map((text, offset) => ({
             data: {
               type: "message" as const,
@@ -461,14 +445,14 @@ describe("Conversation metadata task", () => {
         );
       }
       await recordCompletedTurn({
-        conversationId,
+        conversationId: threadId,
         instruction: "Summarize this work.",
         turnId: "turn-1",
       });
       await processPluginTask(
         {
           ...THREAD_METADATA_TASK,
-          params: { conversationId, sessionId: "turn-1" },
+          params: { conversationId: threadId, sessionId: "turn-1" },
         },
         { app: testApp() },
       );
@@ -484,8 +468,6 @@ describe("Conversation metadata task", () => {
       return { input, length: text.length };
     };
 
-    // A long Conversation keeps only its newest messages, in order. Text
-    // that tries to close the input tag stays escaped.
     const long = Array.from(
       { length: 6_000 },
       (_, index) => `step ${index} ${CLOSE} ${"w".repeat(1_000)}`,
@@ -496,14 +478,11 @@ describe("Conversation metadata task", () => {
       .filter((entry) => entry.text.startsWith("step "))
       .map((entry) => entry.text);
     expect(kept).toEqual(long.slice(-kept.length));
-    // The 6,000 history messages and the Turn's two messages.
     expect(longRun.input.omitted).toEqual({
       messages: 6_002 - (longRun.input.entries.length - 1),
       toolResults: 0,
     });
 
-    // Boundary-sized input. Tag-closing text is longer once escaped, so the
-    // budget counts the escaped text.
     const fillers = Array.from({ length: 14 }, () => CLOSE.repeat(100));
     const calibration = await summarize(["x".repeat(1_000), ...fillers]);
     expect(calibration.input.omitted).toEqual({ messages: 0, toolResults: 0 });
@@ -513,17 +492,13 @@ describe("Conversation metadata task", () => {
     const toolLength = tagJson(toolEntry).length + 1;
     const allFit = 1_000 + 60_000 - calibration.length;
 
-    // At exactly 60,000 characters every entry stays.
     const exact = await summarize(["x".repeat(allFit), ...fillers]);
     expect(exact).toMatchObject({
       input: { omitted: { messages: 0, toolResults: 0 } },
       length: 60_000,
     });
-    // One more character leaves out the tool result first.
     const noTool = await summarize(["x".repeat(allFit + 1), ...fillers]);
     expect(noTool.input.omitted).toEqual({ messages: 0, toolResults: 1 });
-    // When the messages alone are one character over, the oldest message
-    // goes, and the tool result fits again.
     const overMessages = await summarize([
       "x".repeat(allFit + toolLength + 1),
       ...fillers,

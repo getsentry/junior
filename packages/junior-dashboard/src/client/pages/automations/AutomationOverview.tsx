@@ -1,8 +1,3 @@
-/**
- * Read view of one Automation. Runs lead, because most visits ask "did it
- * work". The instruction follows in the main column, where long text has
- * room; the rail keeps short settings, cost, and ownership beside the runs.
- */
 import type { ReactNode } from "react";
 import { MessageSquareText } from "lucide-react";
 import { Link, useLocation } from "react-router";
@@ -53,7 +48,6 @@ import { automationCreator } from "../../person";
 const STRIP_RUNS = 48;
 const LISTED_RUNS = 6;
 
-/** Problems, runs, and the instruction on the left; settings on the right. */
 export function AutomationOverview(props: {
   automation: AutomationSummary;
   editPath: string;
@@ -89,10 +83,6 @@ export function AutomationOverview(props: {
   );
 }
 
-/**
- * Recent results as a strip and a short list, with what happens next. A run
- * opens its details over this page, so reading a run keeps your place.
- */
 function AutomationActivity(props: {
   automation: AutomationSummary;
   query: ReturnType<typeof useAutomationExecutionsData>;
@@ -115,13 +105,11 @@ function AutomationActivity(props: {
       className="min-w-0 outline-none"
       ref={selection.listRef}
       role="region"
-      // Closing details on a run with no bar or row focuses the section.
       tabIndex={-1}
     >
       <Card>
         <div className="flex items-baseline justify-between gap-3 px-4 pt-4">
           <SectionTitle>Recent runs</SectionTitle>
-          {/* Older runs stay reachable while recent history loads or fails. */}
           {runs.length > 0 || automation.totalRuns > 0 ? (
             <Link
               className={`${dashboardInlineLinkClass} text-xs`}
@@ -197,7 +185,6 @@ function AutomationActivity(props: {
   );
 }
 
-/** One run: when, what went wrong if anything, and what it cost. */
 function AutomationRunLine(props: {
   automation: AutomationSummary;
   run: AutomationExecution;
@@ -212,7 +199,6 @@ function AutomationRunLine(props: {
   ]
     .filter(Boolean)
     .join(" · ");
-  // The Automation title repeats on every run. Show only a different one.
   const title =
     run.title && run.title !== props.automation.title ? run.title : undefined;
   return (
@@ -223,7 +209,6 @@ function AutomationRunLine(props: {
       <Link
         aria-label={`Open ${run.status} run from ${formatAutomationRunTime(run.executedAt)}`}
         className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1 py-2.5 text-xs text-inherit no-underline focus-visible:outline-2 focus-visible:outline-dashboard-focus sm:grid-cols-[auto_8rem_minmax(0,1fr)]"
-        // Opening a run only changes the panel, not the page, so Back leaves.
         replace
         to={props.to}
       >
@@ -247,7 +232,6 @@ function AutomationRunLine(props: {
             {run.error}
           </span>
         ) : run.status === "blocked" ? (
-          // A blocked run without a reason still needs a word; the dot alone is easy to miss.
           <span className="col-start-2 truncate text-amber-300 sm:col-start-auto">
             Blocked
           </span>
@@ -276,7 +260,6 @@ function AutomationRunLine(props: {
   );
 }
 
-/** What runs next, at the end of the strip. */
 function AutomationNext({ automation }: { automation: AutomationSummary }) {
   let label: string;
   let detail: ReactNode;
@@ -315,10 +298,6 @@ function AutomationNext({ automation }: { automation: AutomationSummary }) {
   );
 }
 
-/**
- * What the Automation does, in full width. Long instructions show their
- * first lines and expand in place, so they never push the runs off screen.
- */
 function AutomationInstruction(props: { automation: AutomationSummary }) {
   const { automation } = props;
   const { task } = automation;
@@ -347,7 +326,6 @@ function AutomationInstruction(props: { automation: AutomationSummary }) {
   );
 }
 
-/** When it runs, where it posts, and as whom. */
 function AutomationSettings(props: { automation: AutomationSummary }) {
   const { automation } = props;
   const creator = automation.ownedByViewer ? "you" : automation.createdBy;
@@ -392,7 +370,6 @@ function AutomationSettings(props: { automation: AutomationSummary }) {
   );
 }
 
-/** Ownership and history, below the definition. */
 function AutomationAbout({ automation }: { automation: AutomationSummary }) {
   const location = useLocation();
   const versions = useAutomationVersionsData(true, automation.id);

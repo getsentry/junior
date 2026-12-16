@@ -4,13 +4,8 @@ import { Check, CircleAlert, Copy, type LucideIcon } from "lucide-react";
 import { Button } from "./ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
 
-/**
- * Copy available text and name the result: the label and icon change while
- * the copy runs and after it ends, then return to idle.
- */
 export function useCopyText(props: {
   getText?: (() => Promise<string> | string) | undefined;
-  /** Idle icon. Defaults to `Copy`. */
   icon?: LucideIcon | undefined;
   label: string;
   copyingLabel?: string;
@@ -60,7 +55,6 @@ export function useCopyText(props: {
   };
 }
 
-/** Copy available text and show whether the clipboard write succeeded. */
 export function CopyButton(props: {
   getText?: (() => Promise<string> | string) | undefined;
   icon?: LucideIcon | undefined;

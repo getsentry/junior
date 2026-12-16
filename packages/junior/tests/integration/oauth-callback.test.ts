@@ -100,7 +100,7 @@ describe("oauth callback integration", () => {
         },
       ),
     );
-    const conversationId = "local:oauth:loopback";
+    const threadId = "local:oauth:loopback";
     const callback = await startLocalOAuthCallbackServer(app);
 
     try {
@@ -112,9 +112,9 @@ describe("oauth callback integration", () => {
         provider: "eval-oauth",
         destination: {
           platform: "local",
-          conversationId,
+          conversationId: threadId,
         },
-        source: createLocalSource(conversationId),
+        source: createLocalSource(threadId),
         scope: "read",
       });
       callback.beginAuthorization(authorizationUrl);
@@ -169,16 +169,15 @@ describe("oauth callback integration", () => {
       vi.restoreAllMocks();
     });
 
-    /** Store a pending eval-oauth authorization and begin waiting for it. */
     async function beginAuthorization(): Promise<string> {
       const state = await createLocalOAuthState(app, callback!.port);
-      const conversationId = "local:oauth:loopback";
+      const threadId = "local:oauth:loopback";
       await app.state.set(`oauth-state:${state}`, {
         userId: "local-cli",
         actor: { platform: "local", userId: "local-cli" },
         provider: "eval-oauth",
-        destination: { platform: "local", conversationId },
-        source: createLocalSource(conversationId),
+        destination: { platform: "local", conversationId: threadId },
+        source: createLocalSource(threadId),
         scope: "read",
       });
       callback!.beginAuthorization(
@@ -193,7 +192,6 @@ describe("oauth callback integration", () => {
       );
     }
 
-    /** Hold the provider token exchange until `release()`. */
     function holdTokenExchange() {
       let onRequest!: () => void;
       const requested = new Promise<void>((resolve) => {
@@ -203,8 +201,6 @@ describe("oauth callback integration", () => {
       const released = new Promise<void>((resolve) => {
         release = resolve;
       });
-      // The handler returns nothing, so the request then falls through to
-      // the eval-oauth token handler.
       mswServer.use(
         http.post(
           EVAL_OAUTH_TOKEN_ENDPOINT,
@@ -322,7 +318,6 @@ describe("oauth callback integration", () => {
         "Timed out completing OAuth authorization",
       );
       await expect(response).resolves.toMatchObject({ status: 504 });
-      // The callback still finishes in the background; wait for its last step.
       tokenExchange.release();
       await vi.waitFor(() => expect(syncedCredentials).toBe(1));
     });

@@ -34,24 +34,11 @@ const ICONS: Record<InboxView, LucideIcon> = {
   snoozed: Clock3,
 };
 
-/**
- * The heading of a pane section, such as Spaces or In flight. Its height is
- * fixed, so a heading with a button and one with a count are the same
- * height, and the rows below stay on whole pixels: text and icons snap to
- * pixels differently, so rows on a fraction do not line up with the rest.
- */
 export const paneSectionHeadingClass =
   "m-0 flex h-10 items-center justify-between px-3 pt-5 pb-1 font-sans text-xs font-medium text-dashboard-text-muted";
 
-/**
- * The row style that the destinations and the In flight rows share. The
- * list that opened the page keeps the accent text without the fill, so only
- * the page's own row is lit.
- */
 export const paneEntryClass = (mark?: PaneRowMark, phone?: boolean) =>
   cn(
-    // A count adds its own column, so a row without one gives its title the
-    // full width, with no gap left for a count.
     "grid-cols-[1rem_minmax(0,1fr)]",
     "grid min-w-0 grid-flow-col items-center gap-x-2 rounded-lg px-3 font-sans text-sm no-underline transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-dashboard-focus",
     phone ? "h-11" : "h-8",
@@ -67,15 +54,8 @@ function Entry(props: {
   label: string;
   phone?: boolean;
   row: PaneRow;
-  /** Where the row opens on a phone, where each tap opens its page. */
   phoneTo: string;
-  /**
-   * Marks the row on a phone, where the entries are their own page. The
-   * pane marks the row that owns the page, such as the view that opened a
-   * Conversation.
-   */
   phoneSelected: boolean;
-  /** The count waits on the viewer, so it shows in the row's text color. */
   strong?: boolean;
 }) {
   const link = usePaneRowLink(props.row);
@@ -88,10 +68,7 @@ function Entry(props: {
   return (
     <li className="list-none">
       <Link
-        // The list that opened the page is current in the pane's set of
-        // lists, but it is not the page.
         aria-current={mark === "origin" ? "true" : mark}
-        // A count that waits on the viewer reads as one, as the tab title's.
         aria-label={
           props.strong && props.count
             ? `${props.label}, ${props.count} waiting`
@@ -131,13 +108,6 @@ function Entry(props: {
   );
 }
 
-/**
- * The pane's destinations, in one list: the Inbox, Snoozed, and Done; then
- * Conversations, Code, Automations, and the primary plugin pages.
- * The Inbox filters its asks by type itself. Each row reopens where the
- * reader left it, and the Inbox and Automations rows count what waits on the
- * viewer.
- */
 export function PaneDestinations(props: { phone?: boolean }) {
   const { pathname } = useLocation();
   const [params] = useSearchParams();
@@ -153,8 +123,6 @@ export function PaneDestinations(props: { phone?: boolean }) {
       key={row}
       label={INBOX_VIEW_LABELS[row]}
       phone={props.phone}
-      // On a phone the Inbox entry needs `?view=`, since `/inbox` alone
-      // lists the entries.
       phoneTo={
         row === "inbox"
           ? `${inboxViewPath("inbox")}?view=inbox`
@@ -165,8 +133,6 @@ export function PaneDestinations(props: { phone?: boolean }) {
       strong={strong}
     />
   );
-  // Code and Automations show where their pages do. Primary plugin pages,
-  // and System without an account, follow them.
   const automationsItem = navItems.find((item) => item.key === "automations");
   const codeItem = navItems.find((item) => item.key === "code");
   const pages = navItems.filter(

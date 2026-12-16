@@ -15,7 +15,6 @@ import { deleteDashboardResource } from "../../../http";
 import { refreshDeletedAutomation } from "../../../inbox/inboxQueries";
 import { StableLabel } from "../../../components/ui/stable-label";
 
-/** Confirm deletion by name and keep a failed request available for retry. */
 export function AutomationDeleteDialog(props: {
   automation: AutomationListItem;
   onClose(): void;

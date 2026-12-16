@@ -148,7 +148,6 @@ describe("definePromptLayout", () => {
       systemPrompt: [fragment("identity", { format: () => "You are Junior." })],
       messages: [inputsFragment()],
     });
-    // Message fragments must give messages.
     expectTypeOf(
       fragment("turn", {
         loader: turnRow,

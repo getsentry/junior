@@ -60,7 +60,6 @@ function pathForTracingInclude(cwd: string, targetPath: string): string | null {
   return normalized.startsWith(".") ? normalized : `./${normalized}`;
 }
 
-/** Normalize and validate configured plugin package names. */
 export function normalizePluginPackageNames(packageNames: unknown): string[] {
   if (packageNames === undefined) {
     return [];
@@ -180,7 +179,6 @@ export interface DiscoverInstalledPluginPackageContentOptions {
   packageNames?: unknown;
 }
 
-/** Discover plugin package content from explicitly declared package names. */
 export function discoverInstalledPluginPackageContent(
   cwd: string,
   options?: DiscoverInstalledPluginPackageContentOptions,

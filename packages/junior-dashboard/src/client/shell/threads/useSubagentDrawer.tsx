@@ -7,7 +7,6 @@ import {
 } from "../../threads/ThreadDrawer";
 import type { ThreadTranscript, TranscriptViewSubagentPart } from "../../types";
 
-/** Hold the child agent whose transcript shows in a drawer over the page. */
 export function useSubagentDrawer() {
   const [target, setTarget] = useState<ThreadDrawerTarget>();
   const openTranscript = useCallback(

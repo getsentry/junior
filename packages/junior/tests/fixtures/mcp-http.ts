@@ -14,17 +14,9 @@ export const MCP_TEST_URL = `${MCP_TEST_ORIGIN}/api/mcp`;
 export const MCP_TEST_ALLOWED_DOMAINS = ["example.com"];
 export const MCP_TEST_VIEWER = "mcp-viewer@example.com";
 export const MCP_TEST_OTHER_VIEWER = "mcp-other@example.com";
-// Claude Code listens on a random loopback port.
 export const MCP_TEST_REDIRECT_URI = "http://127.0.0.1:53682/callback";
-/** Cookie that the fake dashboard reads in place of a Google sign-in session. */
 const TEST_VIEWER_COOKIE = "junior_test_viewer";
 
-/**
- * A dashboard whose sign-in is faked. Authenticated routes, such as MCP
- * consent, receive the user named by the test viewer cookie, as the real
- * dashboard passes the Google-verified user. Requests without the cookie
- * get 401.
- */
 export const createCookieSignInDashboardApp: CreateDashboardApp = (
   dashboardOptions,
 ) => {
@@ -46,25 +38,23 @@ export const createCookieSignInDashboardApp: CreateDashboardApp = (
   return app;
 };
 
-/** Create an app with the cookie sign-in dashboard. */
 export async function createMcpTestApp(
   options: JuniorAppOptions = {},
 ): Promise<JuniorApp> {
   return await createTestApp({
     ...options,
     build: await createTestBuild({
+      botName: "Junior",
       createDashboardApp: createCookieSignInDashboardApp,
       dashboard: { baseURL: MCP_TEST_ORIGIN },
     }),
   });
 }
 
-/** Build the cookie header that signs one viewer in to the fake dashboard. */
 export function viewerCookie(email: string): string {
   return `${TEST_VIEWER_COOKIE}=${encodeURIComponent(email)}`;
 }
 
-/** Run one callback with the official MCP SDK client and an access token. */
 export async function withMcpClient<T>(
   app: Hono,
   accessToken: string,
@@ -91,7 +81,6 @@ export type McpTokenBody = {
   token_type: string;
 };
 
-/** Create one RFC 7636 PKCE verifier and its S256 challenge. */
 export function createPkce(): { challenge: string; verifier: string } {
   const verifier = randomBytes(32).toString("base64url");
   return {
@@ -100,9 +89,11 @@ export function createPkce(): { challenge: string; verifier: string } {
   };
 }
 
-/** Build an MCP authorization request URL with valid defaults. */
-export function mcpAuthorizeUrl(params: Record<string, string>): string {
-  const url = new URL(`${MCP_TEST_ORIGIN}/api/mcp/oauth/authorize`);
+export function mcpAuthorizeUrl(
+  params: Record<string, string>,
+  path = "/api/mcp/oauth/authorize",
+): string {
+  const url = new URL(`${MCP_TEST_ORIGIN}${path}`);
   for (const [name, value] of Object.entries({
     response_type: "code",
     code_challenge_method: "S256",
@@ -115,7 +106,6 @@ export function mcpAuthorizeUrl(params: Record<string, string>): string {
   return url.toString();
 }
 
-/** Open the consent page as one viewer and return its form token. */
 export async function openMcpConsentPage(
   app: Hono,
   consentUrl: string,
@@ -140,11 +130,6 @@ export async function openMcpConsentPage(
   };
 }
 
-/**
- * Approve or deny consent as the viewer who opened the page. The `Origin`
- * header follows the page's referrer policy the way a browser form POST does:
- * under `no-referrer`, browsers send `Origin: null`.
- */
 export async function submitMcpConsent(
   app: Hono,
   args: {
@@ -169,10 +154,6 @@ export async function submitMcpConsent(
   });
 }
 
-/**
- * Read the client callback URL from a consent decision: the redirect page's
- * meta refresh for a web callback, or the `location` of a custom-scheme 303.
- */
 export async function readMcpCallback(response: Response): Promise<URL> {
   const location = response.headers.get("location");
   if (location) return new URL(location);
@@ -184,19 +165,18 @@ export async function readMcpCallback(response: Response): Promise<URL> {
   return new URL(target.replaceAll("&amp;", "&"));
 }
 
-/** POST one form-encoded request to the MCP token endpoint. */
 export async function requestMcpTokens(
   app: Hono,
   params: Record<string, string>,
+  path = "/api/mcp/oauth/token",
 ): Promise<Response> {
-  return await app.request(`${MCP_TEST_ORIGIN}/api/mcp/oauth/token`, {
+  return await app.request(`${MCP_TEST_ORIGIN}${path}`, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams(params),
   });
 }
 
-/** Approve the test client as one viewer and return its code and verifier. */
 export async function approveMcpClient(
   app: Hono,
   email: string,
@@ -224,7 +204,6 @@ export async function approveMcpClient(
   return { code, consentHtml: page.html, verifier: pkce.verifier };
 }
 
-/** Exchange an authorization code for MCP tokens. */
 export function exchangeMcpCode(
   app: Hono,
   args: { code: string; verifier: string },
@@ -239,10 +218,6 @@ export function exchangeMcpCode(
   });
 }
 
-/**
- * Connect the test client as one viewer and return its access token. An
- * empty scope asks for every scope.
- */
 export async function connectMcpClient(
   app: Hono,
   email: string,
@@ -255,7 +230,6 @@ export async function connectMcpClient(
   return ((await response.json()) as McpTokenBody).access_token;
 }
 
-/** Call one tool with the official MCP SDK client. */
 export async function callMcpTool(
   app: Hono,
   token: string,
@@ -267,11 +241,6 @@ export async function callMcpTool(
   );
 }
 
-/**
- * Connect one viewer to a new app and return a function that calls one
- * tool as that viewer. An empty scope asks for every scope. `appOptions`
- * can swap in test services, such as in-process Conversation work.
- */
 export async function connectMcpTools(
   email = MCP_TEST_VIEWER,
   scope = "",

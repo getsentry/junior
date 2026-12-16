@@ -8,7 +8,6 @@ import {
 import type { SlackBotId, SlackUserId } from "@/chat/slack/ids";
 import type { AppContext } from "@/app/context-types";
 
-/** Normalized Slack user profile with custom fields from the Slack workspace. */
 export interface SlackUserProfile {
   id: string;
   team_id?: string | undefined;
@@ -33,8 +32,6 @@ export interface SlackUserProfile {
 
 type SlackUserRaw = NonNullable<UsersInfoResponse["user"]>;
 
-// Web API user types omit custom profile fields or type them as {}.
-// Validate this extension without replacing the SDK's user contract.
 const profileFieldsSchema = z.object({
   fields: z
     .record(
@@ -87,7 +84,6 @@ function normalizeUser(raw: SlackUserRaw): SlackUserProfile {
 }
 
 function normalizeNameTokens(value: string): string[] {
-  // Keep letters across scripts/accents; only split on punctuation and spaces.
   return value
     .toLowerCase()
     .split(/[^\p{L}\p{N}]+/u)
@@ -104,7 +100,6 @@ function nameFields(user: SlackUserRaw): string[] {
     .filter(Boolean);
 }
 
-/** Look up a Slack user by ID, returning the full profile including custom fields. */
 export async function lookupSlackUserProfile(
   app: Pick<AppContext, "config">,
   userId: SlackUserId,
@@ -125,12 +120,6 @@ export async function lookupSlackUserProfile(
   return normalizeUser(user);
 }
 
-/**
- * Look up one Slack user who is a current human member of a workspace.
- *
- * Returns undefined for a user that Slack cannot find, a deleted user, a bot,
- * or a user of another workspace. Other lookup errors propagate.
- */
 export async function lookupActiveSlackWorkspaceMember(
   app: Pick<AppContext, "config">,
   userId: SlackUserId,
@@ -157,7 +146,6 @@ export async function lookupActiveSlackWorkspaceMember(
     : undefined;
 }
 
-/** Look up a Slack bot by ID. Returns undefined when Slack has no such bot. */
 export async function lookupSlackBot(
   app: Pick<AppContext, "config">,
   botId: SlackBotId,
@@ -181,7 +169,6 @@ export async function lookupSlackBot(
   }
 }
 
-/** Look up a Slack user by email. Returns null when no user matches. */
 export async function lookupSlackUserByEmail(
   app: Pick<AppContext, "config">,
   email: string,
@@ -220,11 +207,6 @@ export interface SlackUserSearchResult {
   truncated: boolean;
 }
 
-/**
- * Rank Slack name-search quality for one candidate.
- * Exact field and token matches beat field prefixes so a display-name prefix
- * cannot outrank a real-name first-name hit.
- */
 function scoreNameMatch(user: SlackUserRaw, query: string): number {
   const queryLower = query.toLowerCase().trim();
   if (!queryLower) return 0;
@@ -255,7 +237,6 @@ function scoreNameMatch(user: SlackUserRaw, query: string): number {
       }
     }
 
-    // Multi-token queries like "colin kawai" should beat single-token ties.
     if (
       queryTokens.length > 1 &&
       queryTokens.every((queryToken) =>
@@ -339,12 +320,10 @@ async function listWorkspaceUsers(
     matches,
     searched_pages: pages,
     searched_user_count: totalScanned,
-    // True only when we hit the page cap with more data remaining.
     truncated: pages >= options.maxPages && Boolean(cursor),
   };
 }
 
-/** Search workspace users by name with bounded pagination through `users.list`. */
 export async function searchSlackUsers(
   app: Pick<AppContext, "config">,
   options: {

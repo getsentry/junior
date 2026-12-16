@@ -8,7 +8,6 @@ const REFRESH_METHODS = new Set([
   "removeQueries",
   "resetQueries",
 ]);
-// `["dashboard", "conversations"]` names a whole family of reads.
 const MAX_PREFIX_LENGTH = 2;
 
 function propertyValue(
@@ -39,7 +38,6 @@ function unwrap(node: ESTree.Node): ESTree.Node {
   return current;
 }
 
-/** Return the initial value of a `const` in this file, if it has one. */
 function constValue(
   context: Context,
   node: Extract<ESTree.Node, { type: "Identifier" }>,
@@ -69,10 +67,6 @@ function resolve(context: Context, node: ESTree.Node): ESTree.Node {
     : value;
 }
 
-/**
- * Count the parts of a literal key. A spread of a key from another module
- * counts as a prefix, so `[...prefix, "count"]` names one family.
- */
 function keyLength(context: Context, key: ESTree.ArrayExpression): number {
   let length = 0;
   for (const element of key.elements) {
@@ -90,23 +84,15 @@ function keyLength(context: Context, key: ESTree.ArrayExpression): number {
   return length;
 }
 
-/** Say whether a query key selects a whole family of reads. */
 function isBroadKey(context: Context, node: ESTree.Node): boolean {
   const key = resolve(context, node);
   if (key.type === "CallExpression") return false;
   if (key.type === "ArrayExpression") {
     return keyLength(context, key) <= MAX_PREFIX_LENGTH;
   }
-  // A key constant from another module is a bare prefix: it cannot carry the
-  // parameters of one read.
   return true;
 }
 
-/**
- * Keep cache refreshes on the reads that a change affects. A short literal
- * prefix such as `["dashboard", "conversations"]` refetches every mounted
- * read under it, so one change can start a request for each open list.
- */
 export const noBroadQueryInvalidationRule = defineRule({
   meta: {
     type: "problem",
@@ -140,13 +126,11 @@ export const noBroadQueryInvalidationRule = defineRule({
           return;
         }
         const filters = resolve(context, argument);
-        // Filters built elsewhere, such as a parameter, are not checked here.
         if (filters.type !== "ObjectExpression") return;
         const exact = propertyValue(filters, "exact");
         if (exact?.type === "Literal" && exact.value === true) return;
         const queryKey = propertyValue(filters, "queryKey");
         if (!queryKey) {
-          // A predicate picks its reads by itself.
           if (propertyValue(filters, "predicate")) return;
           context.report({ node, messageId: "noKey", data: { method } });
           return;
@@ -159,11 +143,6 @@ export const noBroadQueryInvalidationRule = defineRule({
   },
 });
 
-/**
- * Keep queries off timers. A poll refetches whether its data changed or not,
- * and `/api/versions` already tells the client which reads changed. A read
- * that must poll disables this rule on its line with the reason.
- */
 export const noRefetchIntervalRule = defineRule({
   meta: {
     type: "problem",
@@ -190,7 +169,6 @@ export const noRefetchIntervalRule = defineRule({
   },
 });
 
-/** Dashboard Oxlint rules that keep query refreshes narrow. */
 export default eslintCompatPlugin({
   meta: { name: "query-invalidation" },
   rules: {

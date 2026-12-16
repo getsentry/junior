@@ -6,7 +6,6 @@ import {
 } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 
-/** Reserved namespace for Junior-owned conversation metadata events. */
 export const JUNIOR_NATIVE_EVENT_NAMESPACE = "junior" as const;
 
 const authenticationEventContentSchema = z
@@ -19,7 +18,6 @@ const authenticationEventContentSchema = z
   })
   .strict();
 
-/** Content of an AGENTS.md bootstrap transition event. */
 export const agentsInstructionsUpdatedContentSchema = z
   .object({
     action: z.enum(["loaded", "replaced", "cleared"]),
@@ -83,7 +81,6 @@ function agentsInstructionsPreview(content: {
     : label;
 }
 
-/** Junior-owned account-link transcript event. */
 export const authenticationLinkedEvent = defineThreadEvent({
   name: "authentication_linked",
   version: 1,
@@ -109,7 +106,6 @@ export const authenticationLinkedEvent = defineThreadEvent({
   },
 });
 
-/** Junior-owned account-unlink transcript event. */
 export const authenticationUnlinkedEvent = defineThreadEvent({
   name: "authentication_unlinked",
   version: 1,
@@ -129,7 +125,6 @@ export const authenticationUnlinkedEvent = defineThreadEvent({
   },
 });
 
-/** Junior-owned AGENTS.md bootstrap transition for the dashboard timeline. */
 export const agentsInstructionsUpdatedEvent = defineThreadEvent({
   name: "agents_instructions_updated",
   version: 1,
@@ -153,10 +148,8 @@ export const agentsInstructionsUpdatedEvent = defineThreadEvent({
   },
 });
 
-/** Longest text of one Conversation note. */
 export const MAX_THREAD_NOTE_CHARS = 500;
 
-/** Core-written Conversation note. `notes.ts` owns when the model sees it. */
 export const threadNoteEvent = defineThreadEvent({
   name: "conversation_note",
   version: 1,
@@ -174,17 +167,11 @@ export const threadNoteEvent = defineThreadEvent({
   },
 });
 
-/**
- * Core-written notice that a Conversation holds automated input at the
- * automated-turn limit. The dashboard renders it here. Slack renders it in
- * `chat/slack/automated-turn-limit-notice.ts`.
- */
 export const automatedTurnLimitNoticeEvent = defineThreadEvent({
   name: "automated_turn_limit",
   version: 1,
   schema: z
     .object({
-      // A child agent's hold also ends on new work from its parent.
       childAgent: z.boolean(),
       maxTurns: z.number().int().positive(),
     })
@@ -200,7 +187,6 @@ export const automatedTurnLimitNoticeEvent = defineThreadEvent({
   },
 });
 
-/** Content of delivery's record of a refused reply. */
 export const replyFailedContentSchema = z
   .object({
     replyEventSeq: z.number().int().nonnegative(),
@@ -209,15 +195,10 @@ export const replyFailedContentSchema = z
   })
   .strict();
 
-/**
- * Delivery's record that a Destination refused a Turn's reply for good.
- * `notify` says whether the Turn's thread gets a failure notice.
- */
 export const replyFailedEvent = defineThreadEvent({
   name: "reply_failed",
   version: 1,
   schema: replyFailedContentSchema,
-  // The Turn's end shows the failure.
   renderEvent: () => undefined,
 });
 
@@ -230,7 +211,6 @@ const NATIVE_EVENT_DEFINITIONS: readonly PluginThreadEventDefinition[] = [
   replyFailedEvent,
 ];
 
-/** Resolve a registered Junior-native conversation event definition. */
 export function getJuniorNativeEventDefinition(args: {
   name: string;
   version: number;
@@ -241,7 +221,6 @@ export function getJuniorNativeEventDefinition(args: {
   );
 }
 
-/** Render one Junior-native event through its active definition. */
 export function renderJuniorNativeThreadEvent(args: {
   content: Record<string, unknown>;
   name: string;

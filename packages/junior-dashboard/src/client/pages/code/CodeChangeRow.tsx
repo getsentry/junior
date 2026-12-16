@@ -10,8 +10,6 @@ import {
 } from "../../display-text/DisplayText";
 import { listedDraft } from "../../listedCodeChange";
 
-// Only an open change can be a draft or queued, so only it waits for its
-// live card. A closed draft shows as closed.
 function stateLabel(change: CodeChangeSummaryReport, listed: ListedObject) {
   if (change.state !== "open") return change.state;
   if (!listed.settled) return undefined;
@@ -25,11 +23,6 @@ function stateTone(state: NonNullable<ReturnType<typeof stateLabel>>) {
   return "neutral" as const;
 }
 
-/**
- * Show code changes, one row each, with their title, repository reference,
- * and state. An open change also shows the time since its last activity.
- * The rows read their live cards in one request.
- */
 export function CodeChangeRows(props: {
   changes: readonly CodeChangeSummaryReport[];
 }) {
@@ -54,7 +47,6 @@ function CodeChangeRow(props: { change: CodeChangeSummaryReport }) {
       <div className="min-w-0">
         <div className="truncate font-display text-sm text-dashboard-text">
           {change.url ? (
-            // Truncate the title, not the link, so the outbound icon stays.
             <OutboundLink
               className="inline-flex max-w-full items-center text-inherit no-underline hover:text-dashboard-accent-text"
               href={change.url}

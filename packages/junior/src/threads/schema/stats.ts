@@ -1,8 +1,5 @@
 import * as z from "zod";
 
-// Conversation stats report schemas. Conversation detail and event schemas
-// live in `thread.ts`.
-
 export const threadStatsItemSchema = z
   .object({
     active: z.number(),
@@ -15,7 +12,6 @@ export const threadStatsItemSchema = z
   })
   .strict();
 
-/** UTC day (`YYYY-MM-DD`) or hour (`YYYY-MM-DDTHH`) activity bucket key. */
 export const threadMetricBucketSchema = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}(T\d{2})?$/);
@@ -29,29 +25,18 @@ export const threadMetricDaySchema = z
     date: threadMetricBucketSchema,
     durationMs: z.number(),
     inputTokens: z.number().optional(),
-    /** Conversation cost split to `mergedCodeChanges`. */
     mergedCodeChangeCostUsd: z.number().optional(),
-    /** Code changes merged in this bucket. */
     mergedCodeChanges: z.number().optional(),
     tokens: z.number().optional(),
   })
   .strict();
 
-/**
- * Model spend of one UTC day, split by the Turn Actor. `people` counts the
- * verified people with a Turn that day. The other costs are overhead: Turns
- * whose Actor is not a verified person, split by their root Conversation.
- */
 export const personSpendDaySchema = z
   .object({
-    /** Overhead in Automation runs. */
     automationCostUsd: z.number(),
     date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-    /** Overhead in Conversations that a verified person started. */
     eventCostUsd: z.number(),
-    /** Median spend of one active person. Absent on a day with no person. */
     medianPersonCostUsd: z.number().optional(),
-    /** Overhead in every other Conversation. */
     otherCostUsd: z.number(),
     people: z.number(),
     personCostUsd: z.number(),

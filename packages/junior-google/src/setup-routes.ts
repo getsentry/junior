@@ -1,12 +1,3 @@
-/**
- * Admin-only setup for the Google account that Junior acts as.
- *
- * The dashboard Admin page lists `createGoogleSetupPage()` for Junior admins.
- * Its Connect link opens the sign-in routes below, which mount under Junior's
- * authenticated plugin namespace, `/api/plugins/google`. Every route checks
- * the Junior admin role on the server. Google consent must come from the
- * configured account itself.
- */
 import type {
   PluginApiRouteRequestContext,
   PluginRouteApp,
@@ -31,7 +22,6 @@ export const GOOGLE_PLUGIN_ROUTE_PREFIX = "/api/plugins/google";
 const SIGN_IN_COOKIE = "junior_google_sign_in";
 const SIGN_IN_COOKIE_PATH = `${GOOGLE_PLUGIN_ROUTE_PREFIX}/oauth`;
 const SIGN_IN_MAX_AGE_SECONDS = 600;
-/** Dashboard page that `createGoogleSetupPage()` renders. */
 const SETUP_PAGE_PATH = "/plugins/google/account";
 
 function escapeHtml(value: string): string {
@@ -60,7 +50,6 @@ function htmlPage(
         "Content-Security-Policy":
           "default-src 'none'; style-src 'unsafe-inline'",
         "Content-Type": "text/html; charset=utf-8",
-        // The callback URL carries the authorization code.
         "Referrer-Policy": "no-referrer",
         ...init.headers,
       },
@@ -68,7 +57,6 @@ function htmlPage(
   );
 }
 
-/** Public URL of this plugin's OAuth callback. */
 export function googleCallbackUrl(request: Request): string {
   const base =
     process.env["JUNIOR_BASE_URL"]?.trim() || new URL(request.url).origin;
@@ -78,7 +66,6 @@ export function googleCallbackUrl(request: Request): string {
   ).toString();
 }
 
-/** Return the signed-in Junior admin's email, or undefined for anyone else. */
 function adminEmail(
   context: PluginApiRouteRequestContext | undefined,
 ): string | undefined {
@@ -186,7 +173,6 @@ async function finishSignIn(input: {
   }
 }
 
-/** Create the admin-only Google sign-in routes. */
 export function createGoogleSetupRoutes(input: {
   config: GoogleConfig;
   db: GoogleDb;
@@ -213,10 +199,6 @@ export function createGoogleSetupRoutes(input: {
   };
 }
 
-/**
- * Admin page that shows whether the Google account is connected and links to
- * Google sign-in. Junior lists and serves it only to Junior admins.
- */
 export function createGoogleSetupPage(): PluginUserPageDefinition {
   return {
     id: "account",

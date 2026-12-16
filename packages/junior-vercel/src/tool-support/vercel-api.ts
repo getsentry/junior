@@ -1,8 +1,3 @@
-/**
- * Vercel API calls and shared shapes of the deployment and alias tools. The
- * tools return selected fields because Vercel responses can contain
- * environment credentials.
- */
 import {
   PluginToolInputError,
   pluginToolOutputSchema,
@@ -12,20 +7,16 @@ import {
 import * as z from "zod";
 import { VERCEL_SUBJECT_KINDS } from "../inbox-subjects.js";
 
-/** Text with at least one character after trimming. */
 export const nonEmptyText = z.string().trim().min(1);
-/** Optional Vercel team scope of a request. */
 export const teamSchema = nonEmptyText
   .describe(
     "Vercel team slug or team_ ID. Omit for the token's default account.",
   )
   .optional();
-/** Exact Vercel deployment ID. */
 export const deploymentIdSchema = z
   .string()
   .regex(/^dpl_[a-zA-Z0-9]+$/)
   .describe("Exact Vercel deployment ID, not an alias.");
-/** Alias hostname of a deployment. */
 export const aliasNameSchema = z
   .string()
   .regex(/^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?\.[a-z]{2,}$/)
@@ -42,7 +33,6 @@ const deploymentSchema = z.object({
     .nullable()
     .optional(),
 });
-/** Output of the tools that return one deployment. */
 export const deploymentOutputSchema = pluginToolOutputSchema.extend({
   target: z.literal("deployment"),
   deployment_id: nonEmptyText,
@@ -61,7 +51,6 @@ const aliasSchema = z.object({
   deploymentId: nonEmptyText.nullable(),
   redirect: nonEmptyText.nullable().optional(),
 });
-/** Output of the tools that return one alias. */
 export const aliasOutputSchema = pluginToolOutputSchema.extend({
   target: z.literal("alias"),
   alias: nonEmptyText,
@@ -70,11 +59,6 @@ export const aliasOutputSchema = pluginToolOutputSchema.extend({
   redirect: nonEmptyText.nullable(),
 });
 
-/**
- * Select the safe fields of a Vercel deployment for a tool result. A tool
- * that created or deleted the deployment passes its action, so the result
- * saves its Annotation. A read adds none.
- */
 export function deploymentResult(
   data: unknown,
   action?: AnnotatedObject["action"],
@@ -103,7 +87,6 @@ export function deploymentResult(
   };
 }
 
-/** Call the Vercel API through plugin egress and return the JSON body. */
 export async function vercelRequest(
   egress: PluginEgress,
   operation: string,
@@ -141,7 +124,6 @@ export async function vercelRequest(
   return response.json();
 }
 
-/** Read one Vercel alias and select its safe fields. */
 export async function inspectAlias(
   egress: PluginEgress,
   alias: string,

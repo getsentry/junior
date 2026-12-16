@@ -76,7 +76,6 @@ describe("searchInboxItems MCP tool", () => {
       items: [expect.any(Object)],
       nextCursor: expect.any(String),
     });
-    // A cursor of a Thread's list reads the next page of that list.
     const first = await call("searchInboxItems", {
       limit: 1,
       threadId: THREAD_ID,

@@ -172,9 +172,9 @@ describe("Slack tool registration", () => {
     expect(tools).toHaveProperty("addReaction");
     expect(tools).toHaveProperty("slackCanvasCreate");
     expect(tools).not.toHaveProperty("searchConversationMessages");
-    expect(tools).toHaveProperty("searchConversationEvents");
-    expect(tools["searchConversationEvents"]?.exposure).toBe("deferred");
-    expect(tools["searchConversationEvents"]?.source?.id).toBe("conversations");
+    expect(tools).toHaveProperty("searchThreadEvents");
+    expect(tools["searchThreadEvents"]?.exposure).toBe("deferred");
+    expect(tools["searchThreadEvents"]?.source?.id).toBe("conversations");
   });
 
   it("registers channel-scope tools in shared channel context", () => {
@@ -189,7 +189,7 @@ describe("Slack tool registration", () => {
     expect(tools).toHaveProperty("addReaction");
     expect(tools).toHaveProperty("slackCanvasCreate");
     expect(tools).toHaveProperty("searchConversationMessages");
-    expect(tools).toHaveProperty("searchConversationEvents");
+    expect(tools).toHaveProperty("searchThreadEvents");
     expect(tools).toHaveProperty("stopWatchingResources");
     expect(tools).toHaveProperty("listWatches");
     expect(tools["searchConversationMessages"]?.exposure).toBe("deferred");
@@ -201,15 +201,12 @@ describe("Slack tool registration", () => {
     expect(tools["listAgents"]?.inputSchema["properties"]).toHaveProperty(
       "query",
     );
-    expect(tools["searchConversationEvents"]?.exposure).toBe("deferred");
-    expect(tools["searchConversationEvents"]?.source?.id).toBe("conversations");
+    expect(tools["searchThreadEvents"]?.exposure).toBe("deferred");
+    expect(tools["searchThreadEvents"]?.source?.id).toBe("conversations");
     expect(tools["stopWatchingResources"]?.exposure).toBe("deferred");
     expect(tools["listWatches"]?.exposure).toBe("deferred");
   });
 
-  // The Slack tools that write only to a target that the call names, such
-  // as a canvas or a list by ID. They never post to the Turn's Location, so
-  // a child keeps them. A new Slack write tool fails here until it is one.
   const NAMED_TARGET_SLACK_WRITES = [
     "slackCanvasEdit",
     "slackCanvasWrite",
@@ -265,24 +262,19 @@ describe("Slack tool registration", () => {
         expect(child).toHaveProperty(read);
       }
       expect(slackWrites(root)).toEqual(
-        [
-          ...NAMED_TARGET_SLACK_WRITES,
-          "addReaction",
-          "slackCanvasCreate",
-        ].sort(),
+        [...NAMED_TARGET_SLACK_WRITES, "slackCanvasCreate"].sort(),
       );
-      // A fork child sends its root's tools, so it reads the root's prompt
-      // cache. Its sendFiles keeps the files in its own Conversation.
       expect(slackWrites(child)).toEqual(slackWrites(root));
       expect(child["sendFiles"]?.description).toBe(
         root["sendFiles"]?.description,
       );
       expect(root["slackCanvasCreate"]?.disabledReason).toBeUndefined();
-      for (const post of ["addReaction", "slackCanvasCreate"]) {
-        expect(child[post]?.disabledReason).toBe(
-          "This Turn answers in its Conversation and posts nothing to Slack.",
-        );
-      }
+      expect(child["slackCanvasCreate"]?.disabledReason).toBe(
+        "This Turn answers in its Thread and posts nothing to Slack.",
+      );
+      expect(child["addReaction"]?.disabledReason).toBe(
+        root["addReaction"]?.disabledReason,
+      );
     },
   );
 
@@ -361,8 +353,6 @@ describe("Slack tool registration", () => {
       },
       { toolState: createToolState() },
     );
-    // The provider caches tools first. Every origin must send the same list,
-    // or the next Turn writes the whole Conversation to the cache again.
     const modelView = (tools: ReturnType<typeof createTools>) =>
       JSON.stringify(
         Object.entries(tools).map(([name, tool]) => [
@@ -455,7 +445,6 @@ describe("Slack tool registration", () => {
     expect(tools).not.toHaveProperty("slackCanvasRead");
     expect(tools).not.toHaveProperty("sendFiles");
     expect(tools).not.toHaveProperty("slackChannelListMessages");
-    expect(tools).not.toHaveProperty("addReaction");
   });
 
   it("loads the tool that asks a person in every root Turn", () => {
@@ -465,7 +454,6 @@ describe("Slack tool registration", () => {
     expect(tools["askUserQuestion"]?.exposure).not.toBe("deferred");
     expect(tools["askUserQuestion"]?.disabledReason).toBeUndefined();
 
-    // A child agent reports the need to its parent.
     const childTools = createTools(
       [],
       {},
@@ -507,13 +495,11 @@ describe("Slack tool registration", () => {
     expect(
       Object.keys(tools).filter((name) => name.startsWith("slack")),
     ).toEqual([]);
-    // Automation tools are not Slack tools. This Turn has no person, so they
-    // are disabled.
     expect(tools["createAutomation"]?.disabledReason).toBeDefined();
     expect(tools["runAutomationNow"]?.disabledReason).toBeDefined();
     expect(tools).not.toHaveProperty("attachFile");
     expect(tools).toHaveProperty("stopWatchingResources");
-    expect(tools).toHaveProperty("searchConversationEvents");
+    expect(tools).toHaveProperty("searchThreadEvents");
   });
 
   it("registers image generation only when file storage is available", () => {
@@ -536,12 +522,9 @@ describe("Slack tool registration", () => {
 
 describe("agent tool binding", () => {
   afterEach(async () => {
-    // Restore the default maxAgentDepth, 2.
     await createTestApp();
   });
 
-  // Binding reads only the Run's environment, the Turn's agent tools and
-  // maxAgentDepth, so a child gets the same tools on every path.
   function agentRun() {
     const spawnAgent = vi.fn();
     const messageAgent = vi.fn();
@@ -564,9 +547,6 @@ describe("agent tool binding", () => {
     };
   }
 
-  // A root always spawns. A child spawns only when maxAgentDepth is above 0,
-  // and it can always message its parent. A root's messageAgent rejects
-  // `parent` when it is called, as the root has no parent agent.
   it.each([
     { agents: "children", maxAgentDepth: 0, spawns: true },
     { agents: "children_and_parent", maxAgentDepth: 0, spawns: false },

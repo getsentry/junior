@@ -8,15 +8,12 @@ import type { PluginDefinition, PluginManifest } from "@/chat/plugins/types";
 import { mapBounded } from "@/fan-out";
 import type { AppContext } from "@/app/context-types";
 
-// ---------------------------------------------------------------------------
-// Skill frontmatter parsing
-// ---------------------------------------------------------------------------
-
 const FRONTMATTER_RE = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/;
 const SKILL_NAME_RE = /^[a-z0-9-]+$/;
 const MAX_NAME_LENGTH = 64;
 const MAX_DESCRIPTION_LENGTH = 1024;
 const MAX_COMPATIBILITY_LENGTH = 500;
+const MAX_SKILL_TOOLS = 6;
 
 export interface ParsedSkillFile {
   name: string;
@@ -26,6 +23,7 @@ export interface ParsedSkillFile {
   compatibility?: string;
   license?: string;
   allowedTools?: string[];
+  tools?: string[];
   disableModelInvocation?: boolean;
 }
 
@@ -134,12 +132,10 @@ const skillFrontmatterSchema = z
   })
   .passthrough();
 
-/** Strip YAML frontmatter from a skill file, returning only the body. */
 export function stripFrontmatter(raw: string): string {
   return raw.replace(FRONTMATTER_RE, "").trim();
 }
 
-/** Parse a SKILL.md file's frontmatter and body. */
 export function parseSkillFile(
   raw: string,
   expectedName?: string,
@@ -193,6 +189,21 @@ export function parseSkillFile(
   }
 
   const allowedTools = parseTokenList(result.data["allowed-tools"]);
+  const listedTools = result.data.metadata?.["tools"];
+  if (listedTools !== undefined && typeof listedTools !== "string") {
+    return {
+      ok: false,
+      error:
+        'Frontmatter field "metadata.tools" must be a space-separated string when present',
+    };
+  }
+  const tools = parseTokenList(listedTools);
+  if (tools && tools.length > MAX_SKILL_TOOLS) {
+    return {
+      ok: false,
+      error: `metadata.tools must list at most ${MAX_SKILL_TOOLS} tools`,
+    };
+  }
   const disableModelInvocation =
     result.data["disable-model-invocation"] === true;
 
@@ -212,14 +223,11 @@ export function parseSkillFile(
         ? { license: result.data.license }
         : undefined),
       ...(allowedTools ? { allowedTools } : undefined),
+      ...(tools ? { tools } : undefined),
       ...(disableModelInvocation ? { disableModelInvocation } : undefined),
     },
   };
 }
-
-// ---------------------------------------------------------------------------
-// Skill discovery and loading
-// ---------------------------------------------------------------------------
 
 const SKILL_CACHE_TTL_MS = 5000;
 
@@ -229,8 +237,8 @@ export interface SkillMetadata {
   skillPath: string;
   pluginProvider?: string | undefined;
   allowedTools?: string[] | undefined;
+  tools?: string[] | undefined;
   disableModelInvocation?: boolean;
-  /** Names that SKILL.md writes as skill references, such as `$name`. */
   references?: string[] | undefined;
 }
 
@@ -242,7 +250,6 @@ export interface DiscoverSkillsOptions {
   additionalRoots?: string[] | undefined;
 }
 
-/** The app's last skill discovery, reused while its roots match. */
 export interface SkillDiscoveryCache {
   entry?: { expiresAt: number; key: string; skills: SkillMetadata[] };
 }
@@ -274,7 +281,6 @@ function resolveSkillRoots(
   return resolved;
 }
 
-/** Log the skills that discovery found and the installed plugins. */
 export function logSkillDiscovery(
   app: Pick<AppContext, "catalog">,
   availableSkills: readonly SkillMetadata[],
@@ -338,21 +344,12 @@ function applyPluginRuntimeBoundary(
     : body;
 }
 
-/**
- * Codex's `agents/openai.yaml` makes a skill manual-only with
- * `policy.allow_implicit_invocation: false`. Junior treats it the same as
- * `disable-model-invocation: true`.
- */
 const openAiSkillPolicySchema = z.object({
   policy: z
     .object({ allow_implicit_invocation: z.boolean().optional() })
     .optional(),
 });
 
-/**
- * Return whether the text of a skill's `agents/openai.yaml` makes the skill
- * manual-only. Invalid YAML leaves the skill model-invocable.
- */
 export function openAiPolicyDisablesImplicitInvocation(
   raw: string,
   filePath: string,
@@ -381,8 +378,6 @@ async function openAiImplicitInvocationDisabled(
   try {
     raw = await fs.readFile(policyFile, "utf8");
   } catch (error) {
-    // An unreadable file, such as a directory, is the same as invalid YAML:
-    // the frontmatter decides.
     if (
       !(error instanceof Error && "code" in error && error.code === "ENOENT")
     ) {
@@ -414,9 +409,7 @@ async function readSkillDirectory(
       return null;
     }
 
-    const { name, description, allowedTools } = parsed.skill;
-    // Read `agents/openai.yaml` only when the frontmatter leaves the skill
-    // model-invocable.
+    const { name, description, allowedTools, tools } = parsed.skill;
     const disableModelInvocation =
       parsed.skill.disableModelInvocation === true ||
       (await openAiImplicitInvocationDisabled(skillDir));
@@ -429,6 +422,7 @@ async function readSkillDirectory(
       skillPath: skillDir,
       ...(plugin ? { pluginProvider: plugin.manifest.name } : undefined),
       ...(allowedTools ? { allowedTools } : undefined),
+      ...(tools ? { tools } : undefined),
       ...(disableModelInvocation ? { disableModelInvocation } : undefined),
       ...(references.length > 0 ? { references } : undefined),
     };
@@ -442,7 +436,6 @@ async function readSkillDirectory(
   }
 }
 
-/** Scan all configured skill roots and return discovered skill metadata, using a cache when roots match. */
 export async function discoverSkills(
   app: Pick<AppContext, "catalog" | "config" | "paths" | "skillDiscovery">,
   options?: DiscoverSkillsOptions,
@@ -454,9 +447,6 @@ export async function discoverSkills(
     return cached.skills;
   }
 
-  // List every root, then read the skill directories of all roots under one
-  // cap. The first root that has a skill name still wins, so keep the root
-  // and entry order when merging.
   const directoriesByRoot = await mapBounded(roots, async (root) => {
     try {
       const entries = await fs.readdir(root, { withFileTypes: true });
@@ -495,13 +485,8 @@ export async function discoverSkills(
   return sorted;
 }
 
-/** Most skills one message can invoke, like Claude Code. */
 const MAX_INVOKED_SKILLS = 6;
 
-/**
- * Return the skills that a message invokes with `$name`, in message order,
- * once each. `/name` still works as older input.
- */
 export function parseSkillInvocations(
   messageText: string,
   availableSkills: SkillMetadata[],
@@ -512,7 +497,6 @@ export function parseSkillInvocations(
   );
 }
 
-/** Look up a skill by name from the available set. */
 export function findSkillByName(
   skillName: string,
   available: SkillMetadata[],
@@ -520,7 +504,6 @@ export function findSkillByName(
   return available.find((skill) => skill.name === skillName) ?? null;
 }
 
-/** Load full skill bodies for a list of skill names, reading SKILL.md files from disk. */
 export async function loadSkillsByName(
   app: Pick<AppContext, "catalog">,
   skillNames: string[],

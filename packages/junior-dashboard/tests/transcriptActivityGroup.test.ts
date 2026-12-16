@@ -134,7 +134,6 @@ describe("transcript activity group", () => {
         turnMessage("quiet", "assistant", { quiet: true }),
       ),
     ).toBe(true);
-    // A message to another agent stays open, like a message from one.
     const sent = tool("send");
     if (sent.kind === "tool") {
       sent.part.name = "messageAgent";
@@ -216,7 +215,6 @@ describe("transcript activity group", () => {
       reasoning: { key: "r2", text: "Compare the spans." },
       tool: undefined,
     });
-    // A finished tool call means Junior is thinking about the next step.
     expect(liveActivityStep([second, tool("2")]).tool).toBeUndefined();
     expect(
       liveActivityStep([first, tool("1"), second, tool("2", "running")]).tool

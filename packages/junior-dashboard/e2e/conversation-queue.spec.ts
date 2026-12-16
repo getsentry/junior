@@ -24,7 +24,6 @@ test("stops the active Turn and returns queued text to the composer", async ({
     source: "web",
     text: "Queued follow-up",
   };
-  // Sent from this tab. The server accepts it, but no poll lists it yet.
   const sentMessage = { ...queuedMessage, text: "Sent before stop" };
   let active = true;
   let queued: ConversationPendingMessage[] = [queuedMessage];
@@ -94,7 +93,6 @@ test("stops the active Turn and returns queued text to the composer", async ({
   await expect(pending.getByText(sentMessage.text)).toBeVisible();
   await screenshot(page, "conversation-stop-active");
 
-  // Queued text goes back ahead of the draft.
   await composer.fill("Draft in progress");
   await stop.click();
   await expect(composer).toHaveText(
@@ -104,8 +102,6 @@ test("stops the active Turn and returns queued text to the composer", async ({
   await expect(pending).toBeHidden();
   expect(stopRequests).toBe(1);
 
-  // The worker removes stopped rows later, so polls can still list them. Keep
-  // them hidden, also after leaving the view remounts the footer.
   queued = [queuedMessage, sentMessage];
   await chooseTranscriptView(page, "Event log");
   await chooseTranscriptView(page, "Thread");
@@ -143,8 +139,6 @@ test("edits a queued message back into the composer", async ({
     source: "web",
     text: "Queued follow-up",
   };
-  // The reader steers this one. Junior reads it before the edit lands, so the
-  // cancel finds nothing.
   const readMessage: ConversationPendingMessage & { text: string } = {
     ...queuedMessage,
     attachments: undefined,
@@ -208,10 +202,8 @@ test("edits a queued message back into the composer", async ({
     readRow.getByRole("button", { name: "Steer queued message" }),
   ).toBeHidden();
   expect(steerRequests).toEqual([[readMessage.inboundMessageId]]);
-  // Close the delivery tooltip that opened under the pointer.
   await page.mouse.move(0, 0);
 
-  // A draft with no room for the queued image keeps the message queued.
   const draftFiles = Array.from(
     { length: MAX_INPUT_ATTACHMENTS },
     (_, index) => `draft-${index + 1}.png`,
@@ -254,7 +246,6 @@ test("edits a queued message back into the composer", async ({
     await page.getByRole("button", { name: `Remove ${name}` }).click();
   }
 
-  // Text with files moves with its files, after the cancel lands.
   await composer.fill("Draft in progress");
   await pending
     .getByRole("button", { name: "Edit queued message" })
@@ -269,8 +260,6 @@ test("edits a queued message back into the composer", async ({
   );
   await expect(pending.getByText(queuedMessage.text)).toBeHidden();
 
-  // Text alone moved before the cancel found nothing. It stays, and the
-  // error tells the reader that Junior has it already.
   await pending.getByRole("button", { name: "Edit queued message" }).click();
   await expect(
     page.getByText("That message was already read or removed."),
@@ -307,7 +296,6 @@ test("moves queued text to the composer before the cancel lands", async ({
       json: { threadId, messageId: "sent-edit", status: "accepted" },
     });
   });
-  // Each cancel waits until the test answers it.
   const cancels: ((ok: boolean) => void)[] = [];
   await page.route(`${path}/queued-messages`, async (route) => {
     const ok = await new Promise<boolean>((resolve) => cancels.push(resolve));
@@ -345,8 +333,6 @@ test("moves queued text to the composer before the cancel lands", async ({
   await expect(pending).toBeHidden();
   await expect.poll(() => cancels.length).toBe(1);
 
-  // A send waits for the cancel. A failed cancel keeps the message queued,
-  // stops the send, and keeps the reader's edits.
   await composer.press("End");
   await composer.pressSequentially(" now");
   await page.getByRole("button", { name: "Send", exact: true }).click();
@@ -360,8 +346,6 @@ test("moves queued text to the composer before the cancel lands", async ({
   });
   expect(sends).toBe(0);
 
-  // The retry does not add the text a second time, also after leaving the
-  // view remounts the reply box.
   await chooseTranscriptView(page, "Event log");
   await chooseTranscriptView(page, "Thread");
   await expect(composer).toHaveText(`${queuedMessage.text} now`, {

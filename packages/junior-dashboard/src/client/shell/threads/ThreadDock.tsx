@@ -10,18 +10,12 @@ import {
 import type { TranscriptViewMode } from "../../threads/transcriptRenderModel";
 import { isSpaceRoot } from "../../spaces/spaceRoot";
 
-/**
- * Show the reply composer under the transcript, or say why the reader may
- * not reply. The page decides who may reply.
- */
 export function ThreadDock(
   props: ComponentProps<typeof ThreadPageDock> & {
     canReply: boolean;
     joining: boolean;
-    /** Focus or a click in the composer counts as reading. */
     onEngage(): void;
     onJoin(): void;
-    /** Set while the Conversation, or a Lead's Space, is archived. */
     onRestore?: (() => void) | undefined;
     restoring: boolean;
     view: TranscriptViewMode;
@@ -62,17 +56,11 @@ export function ThreadDock(
       </div>
     );
   }
-  // A Task takes input only from its parent agent, so it gets no notice.
-  // The event log has no composer either way.
   const data = dock.detail.data;
   if (view === "rich" && data && data.kind !== "task") {
-    // The detail offers Join only on a public root, to a reader who is not
-    // a Participant (`joined: false`).
     if (data.joined === false) {
       return <ThreadJoinDock joining={joining} onJoin={onJoin} />;
     }
-    // The person who started a Conversation is a Participant until they
-    // Leave. In a private one, only an Invite brings them back.
     const left =
       viewerEmail !== undefined &&
       data.actorIdentity?.email?.toLowerCase() === viewerEmail.toLowerCase();

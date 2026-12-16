@@ -22,13 +22,8 @@ import { formatSandboxSize } from "./sandboxSize";
 import { useWorkspaceData } from "./workspaceQueries";
 import { formatDuration, formatRelativeTime, formatTime } from "../../time";
 
-// Workspace switch counters are daily-only (`junior_stats.date`).
 const USAGE_RANGE: TimeRangeDays = 30;
 
-/**
- * Show one Workspace beside the list with Edit and Delete in the header. The
- * list item renders at once; the detail read adds the current snapshot.
- */
 export function WorkspaceDetails(props: {
   defaultVcpus: number | null;
   listError: boolean;
@@ -119,7 +114,6 @@ export function WorkspaceDetails(props: {
   );
 }
 
-/** Present repositories, Sandbox size, snapshot, setup, and switch volume for one Workspace. */
 export function WorkspaceDetailsContent(props: {
   defaultVcpus: number | null;
   error: boolean;

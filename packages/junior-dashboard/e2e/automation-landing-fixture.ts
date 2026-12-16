@@ -11,11 +11,8 @@ const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 
 type RunPlan = {
-  /** One letter per run, oldest first: c completed, f failed, b blocked. */
   results: string;
-  /** Hours between runs. */
   every: number;
-  /** Hours since the newest run. */
   lastAgo: number;
   durationMs: number;
   costUsd: number;
@@ -31,7 +28,6 @@ function executions(id: string, title: string, plan: RunPlan) {
     const executedAt = new Date(
       NOW_MS - (plan.lastAgo + (count - 1 - index) * plan.every) * HOUR,
     ).toISOString();
-    // Vary durations so the strip shows a shape, not a flat bar.
     const durationMs = Math.round(
       plan.durationMs * (0.7 + ((index * 37) % 50) / 100),
     );
@@ -42,7 +38,6 @@ function executions(id: string, title: string, plan: RunPlan) {
       status,
       title,
     };
-    // Blocked runs never start a Conversation, so they have no usage.
     if (status !== "blocked") {
       run.threadId = `automation:${id}:${index}`;
       run.costUsd =
@@ -55,7 +50,6 @@ function executions(id: string, title: string, plan: RunPlan) {
   });
 }
 
-/** `Omit` for each member of a union, so each kind keeps its own fields. */
 type OmitEach<T, K extends PropertyKey> = T extends unknown
   ? Omit<T, K>
   : never;
@@ -81,7 +75,6 @@ function automation(
   plan: RunPlan,
 ): { summary: AutomationSummary; runs: AutomationExecution[] } {
   const { channel, private: isPrivate, ...rest } = base;
-  // Long-lived Automations have more history than the list strip shows.
   const history =
     plan.results.length >= 20
       ? { ...plan, results: `${"c".repeat(28)}${plan.results}` }
@@ -128,7 +121,6 @@ function automation(
 const iso = (hoursFromNow: number) =>
   new Date(NOW_MS + hoursFromNow * HOUR).toISOString();
 
-/** A realistic mix of healthy, failing, blocked, paused, and finished work. */
 export const landingAutomations = [
   automation(
     {
@@ -284,7 +276,6 @@ export const landingAutomations = [
       id: "post-merge-cleanup",
       task: {
         kind: "instruction",
-        // Long, like real cleanup instructions, so the page shows the clamp.
         instruction: [
           "Once a day, review the commits that landed on the default branch of getsentry/junior during the previous calendar day. Look at the changes as a whole, not commit by commit, and decide whether they make anything deletable or in need of cleanup: skill instructions the runtime now handles, dead code, config that no longer does anything, and stale docs.",
           "Do not look for work just to look for work. Only act on cleanup that the previous day's changes directly caused and that you have checked against the current source. Do not do speculative refactors, style changes, or cleanup unrelated to those commits.",
@@ -366,7 +357,6 @@ export const landingAutomations = [
   ),
 ];
 
-/** Serve the landing list, details, runs, and versions from one fixture. */
 export async function mockLandingAutomationApis(page: Page) {
   const report = {
     automations: landingAutomations.map((entry) => entry.summary),

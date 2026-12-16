@@ -1,5 +1,3 @@
-// A Slack thread's input must keep the Conversation's Destination: input
-// for the same channel and thread from another workspace is rejected.
 import { describe, expect, it } from "vitest";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
 import {
@@ -12,15 +10,10 @@ import { createSlackWebhookTestClient } from "../../fixtures/slack/webhook-clien
 const THREAD_TS = "1712345.005100";
 const OTHER_TEAM_TS = "1712345.005200";
 const LATER_TS = "1712345.005300";
-// Another workspace that sees the same channel, as in an org-wide install.
 const OTHER_TEAM_ID = "T0OTHERTEAM";
 
 type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
 
-/**
- * A member of `OTHER_TEAM_ID` mentions Junior in the thread, and Slack sends
- * the event with that workspace as its team. Returns the webhook response.
- */
 async function otherTeamMention(fixture: Fixture, text: string) {
   const ts = fixture.slackTs(OTHER_TEAM_TS);
   const signed = createSlackWebhookTestClient({
@@ -61,7 +54,6 @@ describe.each(ENGINES)(
         await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
         await fixture.drain();
 
-        // Slack retries a failed delivery, so nothing is lost.
         const response = await otherTeamMention(fixture, "OTHER-TEAM");
         await fixture.drain();
         await fixture.mention({

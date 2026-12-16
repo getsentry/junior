@@ -20,12 +20,10 @@ export const dashboardEnvNames = [
   "SENTRY_ORG_SLUG",
 ] as const;
 
-/** Remove dashboard environment overrides between tests. */
 export function resetDashboardEnv(): void {
   for (const name of dashboardEnvNames) delete process.env[name];
 }
 
-/** Build a fixed dashboard auth edge for route tests. */
 export function auth(
   session: DashboardSession | null,
   onSignIn?: (callbackURL: string, errorCallbackURL: string) => void,
@@ -47,7 +45,6 @@ export function auth(
   };
 }
 
-/** Read the core data the page shell embeds for the client's first render. */
 export function embeddedBootstrap(
   html: string,
 ): DashboardBootstrap | undefined {
@@ -57,7 +54,6 @@ export function embeddedBootstrap(
     : undefined;
 }
 
-/** Read the detail read that a Conversation page hands to the client. */
 export function embeddedThreadDetail(
   html: string,
 ): ThreadOpenDetail | undefined {

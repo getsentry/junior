@@ -6,7 +6,6 @@ import type {
 } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 
-/** Pull request outcomes that the people involved need to hear about. */
 const PEOPLE_EVENTS = new Set([
   "pull_request.review.approved",
   "pull_request.merged",
@@ -34,28 +33,20 @@ const commitPageSchema = z.array(
   }),
 );
 
-/** One pull request in a repository. */
 export interface GitHubPullRequestTarget {
   number: number;
   repositoryFullName: string;
 }
 
-/** The pull request that a people lookup reads. */
 export interface GitHubPullRequestPeopleTarget extends GitHubPullRequestTarget {
-  /** Pull request opener and assignees from the webhook. */
   logins: string[];
 }
 
-/** Loads one page of a pull request's commits from GitHub. */
 export type GitHubCommitPageLoader = (
   page: number,
   perPage: number,
 ) => Promise<unknown>;
 
-/**
- * Share commit page loads within one webhook delivery, so the `authors` field
- * and the people involved read each page once.
- */
 export function shareCommitPages(
   load: (target: GitHubPullRequestTarget) => Promise<GitHubCommitPageLoader>,
 ): (target: GitHubPullRequestTarget) => GitHubCommitPageLoader {
@@ -78,10 +69,6 @@ export function shareCommitPages(
   };
 }
 
-/**
- * Call `visit` with the author login and the `Co-authored-by` emails of each
- * commit, for up to `MAX_PAGES` pages of commits.
- */
 async function forEachCommit(
   loadPage: GitHubCommitPageLoader,
   visit: (commit: { coAuthorEmails: string[]; login?: string }) => void,
@@ -101,17 +88,10 @@ async function forEachCommit(
   }
 }
 
-/** The GitHub login in a noreply email such as `1+octocat@users.noreply.github.com`. */
 function noreplyLogin(email: string): string | undefined {
   return GITHUB_NOREPLY_EMAIL.exec(email)?.groups?.["login"];
 }
 
-/**
- * Collect the people involved in a pull request: the webhook logins, commit
- * authors, and `Co-authored-by` trailers. Junior adds a trailer for each
- * person whose instructions a run accepted, so people who steer later are
- * included. Noreply emails become logins. `[bot]` accounts are skipped.
- */
 export async function loadGitHubPullRequestPeople(args: {
   logins: readonly string[];
   loadPage: GitHubCommitPageLoader;
@@ -140,13 +120,6 @@ export async function loadGitHubPullRequestPeople(args: {
   return [...people.values()].slice(0, MAX_PEOPLE);
 }
 
-/**
- * Collect the GitHub logins of a pull request's commit authors and
- * `Co-authored-by` people, for the `authors` event field. Bots stay in the
- * list, so Junior's own commits name `sentry-junior[bot]` and the people it
- * credits. A co-author without a noreply email has no known login and is
- * left out.
- */
 export async function loadGitHubPullRequestAuthors(args: {
   loadPage: GitHubCommitPageLoader;
 }): Promise<string[]> {
@@ -165,11 +138,6 @@ export async function loadGitHubPullRequestAuthors(args: {
   return [...authors.values()].slice(0, MAX_PEOPLE);
 }
 
-/**
- * Add the people involved to approval and merge events. It loads them only
- * when a Watch or event automation matches, so other deliveries make no extra
- * GitHub calls. People only add context, so a failed load keeps the events.
- */
 export async function withGitHubPullRequestPeople(args: {
   body: unknown;
   deliveryId: string;

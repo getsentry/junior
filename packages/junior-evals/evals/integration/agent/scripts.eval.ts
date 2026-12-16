@@ -8,7 +8,6 @@ import {
 } from "@junior-evals/fixture/results";
 import { test } from "@junior-evals/fixture/test";
 
-/** The text that the model got back from each completed `codemode` call. */
 function scriptResults(conversation: { toolCalls: ToolCall[] }): string[] {
   return completedToolCalls("codemode", conversation).map((call) =>
     String(toolOutput(call)),
@@ -53,7 +52,6 @@ describe("Code Mode Scripts", () => {
   test("when a script reaches the turn limit, the turn wraps up instead of failing", async ({
     agent,
   }) => {
-    // The codemode call and two nested calls use the whole budget.
     const { run } = await agent({ limits: { maxToolCallsPerTurn: 3 } });
     const conversation = await run(
       slackMention(
@@ -61,7 +59,6 @@ describe("Code Mode Scripts", () => {
       ),
     );
 
-    // The script may stop at the first refused call, so it can fail.
     const results = toolCallsOf("codemode", conversation).map((call) =>
       String(toolOutput(call)),
     );

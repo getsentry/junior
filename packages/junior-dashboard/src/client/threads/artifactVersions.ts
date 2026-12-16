@@ -1,37 +1,32 @@
 import {
+  artifactDraftPublishSchema,
   artifactPublishedSchema,
   artifactVersionsSchema,
 } from "@sentry/junior/api/schema";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useCallback } from "react";
 import type * as z from "zod";
 
 import { useToastManager } from "../components/ui/toast";
 import { fetchDashboardJson, post } from "../http";
-import { useAppendThreadMessage } from "./queries";
 
-/** One saved version of an artifact. */
 export type ArtifactVersion = z.output<
   typeof artifactVersionsSchema
 >["versions"][number];
 
-/**
- * Every artifact's versions. A Turn that publishes moves its Conversation,
- * which refreshes them.
- */
-export const ARTIFACT_VERSIONS_QUERY_KEY = ["dashboard", "artifact-versions"];
-// Junior commits, pushes, builds, and uploads in a Turn.
-const ASKED_TIMEOUT_MS = 5 * 60_000;
+type ArtifactVersions = z.output<typeof artifactVersionsSchema>;
 
-/**
- * Read the saved versions of an artifact, and change which one is published.
- * Publishing new changes asks Junior in the Thread, which builds them.
- */
-export function useArtifactVersions(conversationId: string, slug: string) {
+export const ARTIFACT_VERSIONS_QUERY_KEY = ["dashboard", "artifact-versions"];
+const PUBLISH_POLL_MS = 2_000;
+
+function publishing(data: ArtifactVersions | undefined): boolean {
+  const status = data?.publish?.status;
+  return status === "queued" || status === "running";
+}
+
+export function useArtifactVersions(slug: string) {
   const queryClient = useQueryClient();
   const toast = useToastManager();
-  const append = useAppendThreadMessage(conversationId);
-  const [askedAt, setAskedAt] = useState<number>();
   const queryKey = [...ARTIFACT_VERSIONS_QUERY_KEY, slug];
   const path = `/api/artifacts/${encodeURIComponent(slug)}`;
   const query = useQuery({
@@ -42,20 +37,10 @@ export function useArtifactVersions(conversationId: string, slug: string) {
         `/api/artifacts/${encodeURIComponent(slug)}/versions`,
         signal,
       ),
+    // oxlint-disable-next-line query-invalidation/no-refetch-interval -- A publish of the draft runs in a job that moves no Thread, so the panel polls only while it runs.
+    refetchInterval: (current) =>
+      publishing(current.state.data) ? PUBLISH_POLL_MS : false,
   });
-  const newest = query.data?.versions[0];
-  useEffect(() => {
-    if (!askedAt) return undefined;
-    if (newest && Date.parse(newest.createdAt) >= askedAt) {
-      setAskedAt(undefined);
-      return undefined;
-    }
-    const timer = setTimeout(
-      () => setAskedAt(undefined),
-      askedAt + ASKED_TIMEOUT_MS - Date.now(),
-    );
-    return () => clearTimeout(timer);
-  }, [askedAt, newest]);
   const change = useMutation({
     mutationFn: (commitSha: string | null) =>
       post(
@@ -74,27 +59,46 @@ export function useArtifactVersions(conversationId: string, slug: string) {
       }),
     onSettled: () => queryClient.invalidateQueries({ queryKey }),
   });
-  const publishChanges = async () => {
-    setAskedAt(Date.now());
-    try {
-      // The person's click asks for it, so the message is theirs.
-      await append.mutateAsync({
-        idempotencyKey: crypto.randomUUID(),
-        message: `Publish the latest changes of artifact ${slug}.`,
-      });
-    } catch {
-      setAskedAt(undefined);
-      toast.add({ title: "The changes didn't publish", type: "error" });
-    }
-  };
+  const publishDraft = useMutation({
+    mutationFn: () => post(artifactDraftPublishSchema, `${path}/publish`, {}),
+    onSuccess: (publish) =>
+      queryClient.setQueryData<ArtifactVersions>(queryKey, (current) =>
+        current ? { ...current, publish } : current,
+      ),
+    onError: () =>
+      toast.add({ title: "The changes didn't publish", type: "error" }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey }),
+  });
+  const refresh = useCallback(
+    () =>
+      void queryClient.invalidateQueries({
+        exact: true,
+        queryKey: [...ARTIFACT_VERSIONS_QUERY_KEY, slug],
+      }),
+    [queryClient, slug],
+  );
+  const data = query.data;
+  const failed =
+    data?.publish?.status === "failed" &&
+    !(
+      data.draftSavedAt &&
+      Date.parse(data.draftSavedAt) > Date.parse(data.publish.updatedAt)
+    )
+      ? data.publish.error
+      : null;
   return {
-    busy: change.isPending || askedAt !== undefined,
-    canUnpublish: query.data?.canUnpublish ?? false,
-    // A failed read counts as loaded, so the panel can still edit.
+    busy: change.isPending,
+    canPublish: data?.canPublish ?? false,
+    canUnpublish: data?.canUnpublish ?? false,
+    draftBuildUrl: data?.draftBuildUrl ?? null,
+    draftSavedAt: data?.draftSavedAt ?? null,
+    failed,
     loaded: !query.isPending,
     publish: (commitSha: string) => change.mutate(commitSha),
-    publishChanges,
+    publishChanges: () => publishDraft.mutate(),
+    publishing: publishDraft.isPending || publishing(data),
+    refresh,
     unpublish: () => change.mutate(null),
-    versions: query.data?.versions ?? [],
+    versions: data?.versions ?? [],
   };
 }

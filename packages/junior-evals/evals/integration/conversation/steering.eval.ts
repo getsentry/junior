@@ -11,18 +11,12 @@ import { sendDuringFirstModelRequest } from "@junior-evals/fixture/progress";
 import { completedToolCalls } from "@junior-evals/fixture/results";
 import { test } from "@junior-evals/fixture/test";
 
-// A plain reply keeps each turn to one model call. Routing is the behavior
-// under test, not the summary.
 const INCIDENT_REQUEST =
   "In two sentences, summarize the checkout outage: payments failed for 20 minutes after the 14:05 deploy.";
 
-// A repository that the eval creates, and the AGENTS.md block Junior adds.
 const NOTES_REPO = "/vercel/sandbox/repos/notes";
 const AGENTS_MD_BLOCK = `# AGENTS.md instructions for ${NOTES_REPO}`;
 
-// With passive routing, Junior can answer a thread message that has no
-// mention. Without it, no such message starts a turn, so a check for "no
-// turn" cannot fail.
 const PASSIVE_ROUTING = { experimental: { "passive-routing": true } };
 
 describe("Slack Turn Steering", () => {
@@ -45,7 +39,6 @@ describe("Slack Turn Steering", () => {
       "succeeded",
     ]);
     expect(conversation.reactions).toContain("white_check_mark");
-    // The transcript shows the steered mention.
     expect(
       conversation.session.events.filter(
         (event) => event.type === "message" && event.role === "user",
@@ -62,9 +55,6 @@ describe("Slack Turn Steering", () => {
     app,
     run,
   }) => {
-    // The bash step adds a Git worktree with AGENTS.md. Junior adds the
-    // AGENTS.md context and the steered mention at the same step boundary,
-    // and every later checkpoint of the Turn must accept that order.
     const request = `Run this exact bash command once: \`mkdir -p ${NOTES_REPO} && cd ${NOTES_REPO} && git init -q && printf 'Keep notes short.\\n' > AGENTS.md\`. Then reply in one sentence that the repo exists.`;
     const conversation = await run(slackMention(request), {
       onProgress: sendDuringFirstModelRequest([
@@ -89,8 +79,6 @@ describe("Slack Turn Steering", () => {
     expect(conversation.replies.map((reply) => reply.text).join("\n")).toMatch(
       /Dana/,
     );
-    // Saved history: the bash result, AGENTS.md, then the steered mention at
-    // the same boundary. Later steps may run before the final reply.
     const history = await savedAgentHistory(app, conversation.conversationId);
     const agentsAt = history.findIndex(
       (item) =>
@@ -119,7 +107,6 @@ describe("Slack Turn Steering", () => {
   test("when other people mention Junior during a turn, each person gets a follow-up turn, even with !!", async ({
     run,
   }) => {
-    // Only routing is asserted, so the inputs are manufactured and short.
     const shortReply = (word: string) => `Reply with only the word ${word}.`;
     const conversation = await run(
       slackMention(shortReply("ready"), { author: person("U0SAM", "Sam") }),
@@ -136,8 +123,6 @@ describe("Slack Turn Steering", () => {
       },
     );
 
-    // Sam's turn, then Rio, Kai, Rio again, and Alex in arrival order. The
-    // running turn uses Sam's credentials, so !! does not let Alex join it.
     expect(conversation.turns.map((turn) => turn.status)).toEqual([
       "succeeded",
       "succeeded",
@@ -145,7 +130,6 @@ describe("Slack Turn Steering", () => {
       "succeeded",
       "succeeded",
     ]);
-    // Each person whose mention got its own turn joins the conversation.
     expect(conversation.participantSlackUserIds).toEqual(
       expect.arrayContaining(["U0SAM", "U0RIO", "U0KAI", "U0ALEX"]),
     );
@@ -171,7 +155,6 @@ describe("Slack Turn Steering", () => {
   }) => {
     const { run } = await agent(PASSIVE_ROUTING);
     const conversation = await run(slackMention(INCIDENT_REQUEST), {
-      // The mention waits for a follow-up turn; the stop discards it.
       onProgress: sendDuringFirstModelRequest([
         slackMention("also list the affected regions"),
         slackThreadMessage("stop"),
@@ -184,8 +167,6 @@ describe("Slack Turn Steering", () => {
     ]);
     expect(conversation.reactions).not.toContain("white_check_mark");
 
-    // The stop keeps the thread, so a later mention starts a Turn again. It
-    // is sent 1 ms later, so it is not in the stop's millisecond.
     const next = await conversation.continue(
       slackMention("Reply with only the word ready.", { afterMs: 1 }),
     );
@@ -227,7 +208,6 @@ describe("Dashboard Turn Steering", () => {
   test("when the author sends dashboard messages during a turn, the running turn takes them and the transcript keeps each", async ({
     run,
   }) => {
-    // Only routing is asserted, so the inputs are short.
     const conversation = await run(
       webMessage("Reply with only the word ready."),
       {
@@ -238,11 +218,9 @@ describe("Dashboard Turn Steering", () => {
       },
     );
 
-    // Neither message waits for a turn of its own.
     expect(conversation.turns.map((turn) => turn.status)).toEqual([
       "succeeded",
     ]);
-    // The turn gets both messages, but each stays its own user message.
     expect(
       conversation.session.events.filter(
         (event) => event.type === "message" && event.role === "user",

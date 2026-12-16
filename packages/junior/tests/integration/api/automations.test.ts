@@ -57,10 +57,10 @@ describe("Automations API", () => {
   test("lists owned and public automations and denies private deletes", async () => {
     const fixture = createConfiguredJuniorSqlFixture(testApp());
     const app = testApp();
-    const conversationStore = createSqlStore(fixture.sql, app.state);
+    const threadStore = createSqlStore(fixture.sql, app.state);
     try {
       await migrateSchema(fixture.sql);
-      await conversationStore.recordActivity({
+      await threadStore.recordActivity({
         conversationId: "slack:C123:tasks-api",
         actor: {
           email: "viewer@example.com",
@@ -77,7 +77,7 @@ describe("Automations API", () => {
         title: "Automations API fixture",
         visibility: "public",
       });
-      await conversationStore.recordActivity({
+      await threadStore.recordActivity({
         conversationId: "slack:C456:tasks-api",
         actor: {
           email: "aisha@example.com",
@@ -125,7 +125,6 @@ describe("Automations API", () => {
         .set({ avatarUrl: "https://avatars.slack-edge.com/aisha_512.png" })
         .where(eq(juniorIdentities.id, otherIdentity!.id));
 
-      // Keep fixture times inside the trailing 7-day stats window.
       const nowMs = Date.now();
       const todayUtc = new Date(nowMs);
       todayUtc.setUTCHours(0, 0, 0, 0);
@@ -284,13 +283,13 @@ describe("Automations API", () => {
         },
       });
 
-      for (const conversationId of [
+      for (const threadId of [
         "agent-dispatch:sched-run-1",
         "agent-dispatch:sched-run-2",
         "agent-dispatch:event-run-1",
       ]) {
-        await conversationStore.recordActivity({
-          conversationId,
+        await threadStore.recordActivity({
+          conversationId: threadId,
           actor: {
             email: "viewer@example.com",
             platform: "slack",
@@ -306,8 +305,7 @@ describe("Automations API", () => {
           visibility: "public",
         });
       }
-      // Public runs from another workspace must stay out of the viewer Runs list.
-      await conversationStore.recordActivity({
+      await threadStore.recordActivity({
         conversationId: "agent-dispatch:foreign-public-run",
         actor: {
           email: "foreign@example.com",
@@ -336,7 +334,7 @@ describe("Automations API", () => {
           durationMs: 42_000,
           usage: { cost: { total: 0.42 }, totalTokens: 1200 },
         })
-        .where(eq(juniorThreads.conversationId, "agent-dispatch:sched-run-2"));
+        .where(eq(juniorThreads.threadId, "agent-dispatch:sched-run-2"));
       await fixture.sql
         .db()
         .update(juniorThreads)
@@ -344,7 +342,7 @@ describe("Automations API", () => {
           durationMs: 18_000,
           usage: { cost: { total: 0.18 }, totalTokens: 400 },
         })
-        .where(eq(juniorThreads.conversationId, "agent-dispatch:sched-run-1"));
+        .where(eq(juniorThreads.threadId, "agent-dispatch:sched-run-1"));
 
       await recordAutomationExecution(app, "sched_tasks_api", {
         conversationId: "agent-dispatch:sched-run-1",
@@ -410,7 +408,6 @@ describe("Automations API", () => {
               visibility: "public",
             }),
             id: "sched_public_tasks_api",
-            // Instructions resolve mentions like transcript messages do.
             mentions: [
               expect.objectContaining({
                 email: "aisha@example.com",
@@ -430,7 +427,6 @@ describe("Automations API", () => {
             lastRunAt: new Date(eventRunAtMs).toISOString(),
             ownedByViewer: true,
             source: "linear",
-            // Linear is not enabled here, so the saved trigger has a problem.
             trigger: {
               events: ["issue closed"],
               filters: ["action is closed or resolved"],
@@ -452,7 +448,6 @@ describe("Automations API", () => {
             lastThreadId: "agent-dispatch:sched-run-2",
             lastRunAt: new Date(scheduledRun2AtMs).toISOString(),
             ownedByViewer: true,
-            // The list strip gets the newest runs, oldest first.
             recentRuns: [
               {
                 durationMs: 18_000,
@@ -479,8 +474,6 @@ describe("Automations API", () => {
         destinations: expect.any(Array),
       });
 
-      // List rows leave out the totals that read every run; the
-      // Automation page reads them from the summary.
       for (const automation of listed.automations) {
         expect(automation).not.toHaveProperty("totalRuns");
         expect(automation).not.toHaveProperty("costUsd");
@@ -493,7 +486,6 @@ describe("Automations API", () => {
         automationSummarySchema.parse(await summaryResponse.json()),
       ).toEqual(
         expect.objectContaining({
-          // Spend sums the linked Conversation cost of each run.
           costUsd: costWindows(
             [scheduledRun1AtMs, 0.18],
             [scheduledRun2AtMs, 0.42],
@@ -511,7 +503,6 @@ describe("Automations API", () => {
         }),
       );
 
-      // An avatar does not make an unverified email a profile link.
       await fixture.sql
         .db()
         .update(juniorIdentities)
@@ -540,8 +531,6 @@ describe("Automations API", () => {
           .automations.map((task) => task.id),
       ).toEqual(["event_automations_api"]);
 
-      // `sort=activity` lists the latest run, or else creation, first, and
-      // pages by cursor. Mine and All page the same way.
       const activityPage = async (query: string) => {
         const pageResponse = await authenticatedApi(
           "viewer@example.com",
@@ -564,7 +553,6 @@ describe("Automations API", () => {
       );
       expect(ids(secondPage)).toEqual(["event_automations_api"]);
       expect(secondPage.nextCursor).toBeUndefined();
-      // Later pages skip the counts and options that the first page has.
       expect(secondPage.total).toBeUndefined();
       expect(secondPage.creators).toBeUndefined();
       const mineFirst = await activityPage("scope=mine&pageSize=1");
@@ -668,7 +656,6 @@ describe("Automations API", () => {
       ).toEqual({
         blocked: 0,
         completed: 1,
-        // Daily cost sums every run of the day, failed runs included.
         costUsd: 0.6,
         date: scheduledRunDay,
         failed: 1,
@@ -732,15 +719,11 @@ describe("Automations API", () => {
       expect(
         attention.automations.find((task) => task.id === "sched_tasks_api"),
       ).toMatchObject({ status: "active", lastRunStatus: "failed" });
-      // The Inbox lists only the viewer's own Automations that need attention.
       expect(
         (await list("scope=attention&owner=me")).automations.map(
           (task) => task.id,
         ),
       ).toEqual(["event_automations_api", "sched_tasks_api"]);
-      // Each of the two has an alert in the Inbox, so the badge counts the
-      // same two as the Automations entry. The failed run's alert asks Run
-      // again or Pause, so it is also a decision.
       const count = await authenticatedApi("viewer@example.com").request(
         "http://localhost/api/inbox-items/count?include=automations",
       );
@@ -836,7 +819,6 @@ describe("Automations API", () => {
         "http://localhost/api/automations/sched_owned_private",
         { method: "DELETE" },
       );
-      // A manual title must not hide the instruction from search.
       await saveScheduledAutomation(app, fixture.sql.db(), {
         ...scheduledAutomation,
         title: "Manual title",
@@ -865,7 +847,7 @@ describe("Automations API", () => {
         { method: "DELETE" },
       );
 
-      await conversationStore.recordActivity({
+      await threadStore.recordActivity({
         conversationId: "slack:C456:tasks-api-private",
         actor: {
           email: "aisha@example.com",

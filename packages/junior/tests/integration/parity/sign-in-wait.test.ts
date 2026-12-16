@@ -1,5 +1,3 @@
-// A sign-in wait on each engine: the other calls of its step still run, and
-// the wait outlasts its link.
 import {
   defineJuniorPlugin,
   definePluginTool,
@@ -35,7 +33,6 @@ const budgetPlugin = defineJuniorPlugin({
   },
 });
 
-/** A plugin whose `bump` tool counts its runs. */
 function counterPlugin() {
   const runs = { count: 0 };
   const plugin = defineJuniorPlugin({
@@ -68,7 +65,6 @@ function counterPlugin() {
   return { plugin, runs };
 }
 
-// The Slack person that the fixture mentions as, in the dashboard.
 const SLACK_PERSON_EMAIL = "testuser@example.com";
 
 const batch = (...calls: [string, Record<string, unknown>][]) => ({
@@ -76,7 +72,6 @@ const batch = (...calls: [string, Record<string, unknown>][]) => ({
   toolCalls: calls.map(([name, args]) => ({ name, arguments: args })),
 });
 
-/** The newest tool results in the prompt, as `[text, isError]`. */
 function toolResults(prompt: AgentPrompt): [string, boolean][] {
   const message = [...prompt.messages]
     .reverse()
@@ -125,7 +120,6 @@ describe.each(ENGINES)("Sign-in waits on %s", { timeout: 60_000 }, (engine) => {
       expect(await status(fixture)).toBe("needs_input");
 
       await fixture.advanceTime(MCP_AUTH_SESSION_TTL_MS / 1000 + 60);
-      // The heartbeat's sweep ends a wait that no wake reaches.
       await fixture.heartbeat();
       await fixture.drain();
 
@@ -145,7 +139,6 @@ describe.each(ENGINES)("Sign-in waits on %s", { timeout: 60_000 }, (engine) => {
       expect(await status(fixture)).toBe("needs_input");
 
       await fixture.advanceTime(OAUTH_STATE_TTL_MS / 1000 + 60);
-      // The heartbeat's sweep ends a wait that no wake reaches.
       await fixture.heartbeat();
       await fixture.drain();
 

@@ -299,6 +299,36 @@ describe("Sentry private payload filtering", () => {
     ).toBeUndefined();
   });
 
+  it("redacts secrets in public channel payloads", () => {
+    const secret = "abc\\defghijklmnop";
+    const span = {
+      attributes: {
+        "gen_ai.input.messages": messageAttribute(
+          `use DB_PASSWORD=${secret} to connect`,
+        ),
+        "gen_ai.tool.call.arguments": `DB_PASSWORD=${secret}`,
+      },
+      end_timestamp: 2,
+      is_segment: false,
+      name: "gen_ai.chat",
+      span_id: "span",
+      start_timestamp: 1,
+      status: "ok",
+      trace_id: "trace",
+    } as SentrySpan;
+
+    runWithThreadPrivacy("public", () => scrubPrivateSentrySpan(span));
+
+    expect(
+      JSON.parse(String(span.attributes?.["gen_ai.input.messages"])),
+    ).toEqual([
+      { role: "user", content: "use DB_PASSWORD=abc\\...mnop to connect" },
+    ]);
+    expect(span.attributes?.["gen_ai.tool.call.arguments"]).toBe(
+      "DB_PASSWORD=abc\\...mnop",
+    );
+  });
+
   it("fails closed for payload attributes without conversation privacy", () => {
     const log = {
       level: "info",

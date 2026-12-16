@@ -1,6 +1,3 @@
-// A closed side panel returns focus to the control that opened it.
-
-/** Find the event log row button that opened an event's details. */
 export function eventDetailsTrigger(
   root: HTMLElement | null,
   seq: number | undefined,
@@ -12,10 +9,6 @@ export function eventDetailsTrigger(
   );
 }
 
-/**
- * Find the control that opened a message's Turn context. A message can have
- * one context control per layout, so take the visible one.
- */
 export function turnContextTrigger(
   root: HTMLElement | null,
   id: string | undefined,

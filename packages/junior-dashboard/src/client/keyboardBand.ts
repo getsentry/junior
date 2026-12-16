@@ -8,16 +8,6 @@ import {
   type MobileViewportMetrics,
 } from "./mobileViewport";
 
-// Only sheets that load on demand import this module, so the keyboard band
-// stays out of the first load.
-
-/**
- * Place a fixed sheet in the band above an open touch keyboard, so the
- * field in focus stays in view. A sheet that fills the band, such as a
- * tall sheet, takes its full height. A sheet that fits its content passes
- * its height, and its bottom edge goes to the keyboard's top edge. Without
- * a band, the sheet keeps its own place.
- */
 export function keyboardBandStyle(
   band: MobileViewportMetrics | undefined,
   contentHeightPx?: number,
@@ -32,8 +22,6 @@ export function keyboardBandStyle(
       top: `${band.offsetTopPx}px`,
     };
   }
-  // Place the layout box itself in the band, not only its painted image, so
-  // Safari does not pan to a field that it thinks is under the keyboard.
   const lift = Math.min(contentHeightPx, band.heightPx);
   return {
     bottom: "auto",
@@ -42,21 +30,12 @@ export function keyboardBandStyle(
   };
 }
 
-/**
- * The visible band above an open touch keyboard, or undefined while no
- * keyboard is open. A sheet that portals outside the shell reads it, so its
- * fields stay above the keyboard. It uses the same geometry as the shell
- * (`mobileViewportMetrics`) and writes no CSS variables.
- */
 export function useKeyboardBand(): MobileViewportMetrics | undefined {
   const [band, setBand] = useState<MobileViewportMetrics>();
   useEffect(() => {
     const viewport = window.visualViewport;
     if (!viewport) return;
     const mobile = window.matchMedia(MOBILE_LAYOUT_QUERY);
-    // A sheet can mount while the keyboard is open. iOS 18 then shrinks
-    // `innerHeight` but keeps `documentElement.clientHeight` tall, so start
-    // from the taller of the two.
     let restingLayoutHeight = Math.round(
       Math.max(window.innerHeight, document.documentElement.clientHeight),
     );

@@ -41,11 +41,6 @@ const CHECKOUT_EVENT = {
   entries: [],
 };
 
-/**
- * Fake Sentry's org and project event APIs. Like Sentry, a token reads an
- * event only in a project that `projects` lists for its viewer, and
- * Junior's org read token reads no event.
- */
 function fakeSentry(projects: Record<string, string[]>) {
   const queries: string[] = [];
   mswServer.use(
@@ -141,10 +136,7 @@ describe("Sentry event link cards", () => {
         },
       },
     ]);
-    // The card copies no other tags and no user data.
     expect(body).not.toContain("shopper@example.com");
-    // Alice's own token reads the event on the region host. Junior's org
-    // read token reads no event.
     expect(queries).toEqual([
       `Bearer alice-token us.sentry.io/api/0/projects/sentry/checkout/events/${EVENT_ID}/`,
     ]);
@@ -174,7 +166,6 @@ describe("Sentry event link cards", () => {
     await connectSentry(app, alice, "alice");
     await connectSentry(app, bob, "bob");
 
-    // Alice's cached event must not reach Bob.
     expect((await readCards(app, alice, [EVENT_URL])).objects).toHaveLength(1);
     const { body, objects } = await readCards(app, bob, [EVENT_URL]);
 

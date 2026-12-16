@@ -3,10 +3,9 @@ import { SEARCHABLE_EVENT_TYPES } from "@/thread-events/search-watermark";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorThreadEventLexemes, juniorThreadEvents } from "@/db/schema";
 
-/** Read the types of searchable events that have no lexemes. */
 export async function readUnindexedEventTypes(
   db: JuniorDatabase,
-  conversationId: string,
+  threadId: string,
 ): Promise<string[]> {
   const events = juniorThreadEvents;
   const lexemes = juniorThreadEventLexemes;
@@ -15,7 +14,7 @@ export async function readUnindexedEventTypes(
     .from(events)
     .where(
       and(
-        eq(events.conversationId, conversationId),
+        eq(events.threadId, threadId),
         inArray(events.type, [...SEARCHABLE_EVENT_TYPES]),
         notExists(
           db
@@ -23,7 +22,7 @@ export async function readUnindexedEventTypes(
             .from(lexemes)
             .where(
               and(
-                eq(lexemes.conversationId, events.conversationId),
+                eq(lexemes.threadId, events.threadId),
                 eq(lexemes.seq, events.seq),
               ),
             ),

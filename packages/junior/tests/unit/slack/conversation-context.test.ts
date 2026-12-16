@@ -128,7 +128,6 @@ describe("Slack conversation prompt context", () => {
     expect(slackChannelTypeFromThreadInfo({ ...info, isChannel: true })).toBe(
       "channel",
     );
-    // Slack reports a private channel as a channel that is private.
     expect(
       slackChannelTypeFromThreadInfo({
         ...info,
@@ -136,7 +135,6 @@ describe("Slack conversation prompt context", () => {
         isPrivate: true,
       }),
     ).toBe("group");
-    // Slack reports a group direct message as private too.
     expect(
       slackChannelTypeFromThreadInfo({
         ...info,

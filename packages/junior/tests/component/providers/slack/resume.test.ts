@@ -32,7 +32,6 @@ function testSlackSource(threadTs: string) {
 function makeDiagnostics() {
   return {
     assistantMessageCount: 0,
-    // A real agent run reports its failure and sets the event ID.
     eventId: "0123456789abcdef0123456789abcdef",
     modelId: "fake-agent-model",
     outcome: "execution_failure" as const,
@@ -68,7 +67,7 @@ describe("Slack resume result handling", () => {
 
   it("posts the safe fallback when failure-state persistence fails", async () => {
     const { resumeSlackTurn } = await import("@/chat/providers/slack/resume");
-    const conversationId = "slack:T123:C123:1700000000.009";
+    const threadId = "slack:T123:C123:1700000000.009";
     const turnId = "turn_1700000000_009";
 
     await expect(
@@ -79,7 +78,7 @@ describe("Slack resume result handling", () => {
         channelId: "C123",
         threadTs: "1700000000.009",
         inputMessageIds: ["msg.9"],
-        conversationId,
+        conversationId: threadId,
         turnId,
         run: {
           credentialContext: {
@@ -113,7 +112,7 @@ describe("Slack resume result handling", () => {
     ]);
 
     const lifecycle = (
-      await testApp().stores.events.loadHistory(conversationId)
+      await testApp().stores.events.loadHistory(threadId)
     ).filter((event) => event.data.type.startsWith("turn_"));
     expect(lifecycle.map((event) => event.data)).toEqual([
       expect.objectContaining({
@@ -169,13 +168,13 @@ describe("Slack resume result handling", () => {
   it("binds the Slack thread to the Conversation of a resumed dispatch", async () => {
     const { resumeSlackTurn } = await import("@/chat/providers/slack/resume");
     const threadTs = "1700000000.007";
-    const conversationId = "agent-dispatch:resume-binding";
+    const threadId = "agent-dispatch:resume-binding";
 
     await resumeSlackTurn({
       app: testApp(),
       sendPluginTask: createVercelPluginTaskSender(testApp()),
       messageText: "continue this turn",
-      conversationId,
+      conversationId: threadId,
       turnId: "turn-resume-dispatch-binding",
       channelId: "C123",
       threadTs,
@@ -198,10 +197,7 @@ describe("Slack resume result handling", () => {
 
     const posts = getCapturedSlackApiCalls("chat.postMessage");
     expect(posts.map((call) => call.params["text"])).toEqual(["Done."]);
-    expect(JSON.stringify(posts[0]?.params["blocks"])).toContain(
-      conversationId,
-    );
-    // A later message in the thread reaches the Conversation of the dispatch.
+    expect(JSON.stringify(posts[0]?.params["blocks"])).toContain(threadId);
     await expect(
       testApp().stores.conversations.getConversationIdByProviderConversation({
         provider: "slack",
@@ -209,7 +205,7 @@ describe("Slack resume result handling", () => {
         providerTenantId: "T123",
         providerConversationId: threadTs,
       }),
-    ).resolves.toBe(conversationId);
+    ).resolves.toBe(threadId);
   });
 
   it("posts an auth pause notice with the conversation footer", async () => {

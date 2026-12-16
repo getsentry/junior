@@ -46,7 +46,6 @@ test("connects and disconnects a plugin account from settings", async ({
       },
     });
   });
-  // The provider page opens in a new tab, so route it on the context.
   await page.context().route("https://oauth.example.com/**", async (route) => {
     await route.fulfill({ body: "Provider authorization", status: 200 });
   });

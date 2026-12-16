@@ -29,7 +29,6 @@ import { formatInterval } from "../calendar/events";
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MAX_WINDOW_MS = 14 * DAY_MS;
 const DEFAULT_WINDOW_MS = 7 * DAY_MS;
-/** Past events that Junior reads to learn when each person meets. */
 const HISTORY_MS = 21 * DAY_MS;
 const clockTimeSchema = z
   .string()
@@ -188,8 +187,6 @@ const calendarHistorySchema = z.object({
             }),
           )
           .optional(),
-        // The field mask asks only for `dateTime`, so Google leaves out
-        // `start` and `end` of all-day events.
         end: z.object({ dateTime: z.string().optional() }).optional(),
         start: z.object({ dateTime: z.string().optional() }).optional(),
         transparency: z.string().optional(),
@@ -199,16 +196,6 @@ const calendarHistorySchema = z.object({
   timeZone: z.string().optional(),
 });
 
-/**
- * Read the time zone and recent meetings of one person's calendar.
- *
- * A meeting is a busy, timed event with at least one other attendee that the
- * person did not decline. Blocks that people hold alone, such as "do not
- * schedule", focus time, or personal events, are not meetings. When Google
- * sharing shows Junior only free/busy, events have no attendees, so Junior
- * learns no meetings. Returns undefined when Junior's account cannot see the
- * calendar.
- */
 async function readCalendar(
   ctx: GoogleToolContext,
   email: string,
@@ -217,7 +204,6 @@ async function readCalendar(
   const response = await googleApiRequest(ctx, {
     operation: "google.calendar.events.list",
     path: `/calendar/v3/calendars/${encodeURIComponent(email)}/events`,
-    // No `timeZone` parameter: Google then answers with the calendar's own.
     query: {
       fields:
         "timeZone,items(start/dateTime,end/dateTime,transparency,attendees(email,responseStatus))",
@@ -259,12 +245,6 @@ async function readCalendar(
   };
 }
 
-/**
- * Find times when everyone is free and inside their working hours.
- *
- * Uses free/busy data, each calendar's time zone, and the times of each
- * person's meetings in the last 3 weeks.
- */
 export const findMeetingTimesTool = definePluginTool({
   annotations: {
     destructiveHint: false,
@@ -310,7 +290,6 @@ export const findMeetingTimesTool = definePluginTool({
         "lunch_minutes must fit between lunch_start and lunch_end.",
       );
     }
-    // An explicit optional entry for the requester wins over the automatic add.
     const optionalEmails = new Set(input.optional_attendees);
     const attendees = (await withRequester(ctx, input.attendees)).filter(
       (email) => input.attendees.includes(email) || !optionalEmails.has(email),

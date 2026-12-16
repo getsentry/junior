@@ -2,14 +2,6 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 
-/**
- * Parity coverage check. Each row of `behaviors.json` needs a parity test,
- * not a `coreGap` one, that names its id in `describe.each(ENGINES)`, or
- * `engineNeutral`, or a `proof` that no parity test can give, or a `BASELINE`
- * entry, which may only shrink. Each `mainCases` entry cites the line where
- * its test starts, and a `switchable` parity case runs in an engine block.
- */
-
 const BEHAVIORS = "packages/junior/tests/integration/parity/behaviors.json";
 const BASELINE = "packages/junior/scripts/parity-uncovered-baseline.json";
 const PARITY_TESTS =
@@ -20,27 +12,19 @@ const QUOTED_ID = /["'`]([a-z]+(?:-[a-z]+)*:[a-z0-9]+(?:-[a-z0-9]+)*)["'`]/g;
 const ENGINES_BLOCK = /^(\s*)describe\.each\(ENGINES\)\(/;
 const SUITE = /^(\s*)describe\(/;
 const TEST = /^(\s*)it(?:\.[a-zA-Z]+(?:\([^)]*\))?)?\(/;
-// A test's options follow its title, on its first three lines.
 const CORE_GAP = /\bcoreGap\(/;
 
-// The proofs a row can give when no input reaches it through both engines,
-// and the case each one must cite.
 const PROOFS = {
-  // Main's own mechanism, such as its slices, leases and wake markers. Core
-  // equivalents are cited as `core-only` cases.
   "main-only": {
     needs: "main-only case",
     cites: (mainCase) => mainCase.path === "main-only",
   },
-  // Model or Guardian judgment, which an eval on both engines proves.
   eval: {
     needs: "switchable or engine-neutral eval",
     cites: (mainCase) =>
       mainCase.kind === "eval" &&
       (mainCase.path === "switchable" || mainCase.path === "engine-neutral"),
   },
-  // Code that no input reaches, which a test of its own module proves, such
-  // as a unit test or a core test that writes the stored rows.
   unit: {
     needs: "unit, component or integration test",
     cites: (mainCase) =>
@@ -50,7 +34,6 @@ const PROOFS = {
   },
 };
 
-/** Return the problem with a row's `proof`, or undefined when it holds. */
 export function proofProblem(row) {
   if (row.proof === undefined) return undefined;
   const proof = PROOFS[row.proof];
@@ -65,13 +48,10 @@ export function proofProblem(row) {
     : `${BEHAVIORS}: "${row.id}" has proof "${row.proof}" but cites no ${proof.needs}.`;
 }
 
-/** Return the row ids that one parity test file names in a string literal. */
 export function namedRowIds(source) {
   return [...source.matchAll(QUOTED_ID)].map((match) => match[1]);
 }
 
-// The first and last line of each call that `open` matches. The formatter
-// closes a call on its first line or on a line at its own indentation.
 function callBlocks(lines, open) {
   return lines.flatMap((line, index) => {
     const match = open.exec(line);
@@ -91,19 +71,10 @@ function callBlocks(lines, open) {
 const within = (blocks, line) =>
   blocks.some(([first, last]) => line >= first && line <= last);
 
-/**
- * Return the first and last line of each `describe.each(ENGINES)` block in a
- * test file.
- */
 export function engineBlocks(source) {
   return callBlocks(source.split("\n"), ENGINES_BLOCK);
 }
 
-/**
- * Return the row ids that a parity test names inside its engine blocks. A
- * `coreGap` test fails on core, so it covers no row: neither the ids it names
- * nor a `describe` whose tests are all `coreGap` tests count.
- */
 export function engineBlockRowIds(source) {
   const lines = source.split("\n");
   const blocks = callBlocks(lines, ENGINES_BLOCK);
@@ -131,7 +102,6 @@ export function engineBlockRowIds(source) {
 
 const UPDATE_COMMAND = "pnpm parity-coverage:check --update";
 
-// A test title as the source writes it, in any quote.
 function titleLiterals(name) {
   return ['"', "'", "`"].flatMap((quote) => [
     `${quote}${name}${quote}`,
@@ -139,8 +109,6 @@ function titleLiterals(name) {
   ]);
 }
 
-// Whether the named test starts on `line`: the title is on that line, or on
-// the next one when the formatter broke the call after its parenthesis.
 function startsAt(lines, line, name) {
   const titles = titleLiterals(name);
   const has = (text) => titles.some((title) => text?.includes(title));
@@ -150,10 +118,6 @@ function startsAt(lines, line, name) {
   );
 }
 
-/**
- * Move each case whose test now starts on another line of its file to the
- * nearest such line. Return how many cases moved.
- */
 export function updateCaseLines(rows, read) {
   let moved = 0;
   for (const mainCase of rows.flatMap((row) => row.mainCases ?? [])) {
@@ -176,11 +140,6 @@ export function updateCaseLines(rows, read) {
   return moved;
 }
 
-/**
- * Report `mainCases` that cite a missing file, a line where the named test
- * does not start, or a `switchable` parity case outside the engine blocks.
- * `read` returns a file's source, or undefined when it does not exist.
- */
 export function caseProblems(rows, read) {
   const problems = [];
   for (const row of rows) {
@@ -215,12 +174,6 @@ export function caseProblems(rows, read) {
   return problems;
 }
 
-/**
- * Report rows that no parity test covers and that the baseline does not
- * list, baseline entries that are stale, and test references to unknown
- * rows. `references` maps a test path to the row ids it names. A string
- * whose domain no row has, such as "turn:abc", is not a row id.
- */
 export function coverageProblems({ rows, uncovered, references }) {
   const problems = [];
   const ids = new Set();
@@ -274,10 +227,6 @@ export function coverageProblems({ rows, uncovered, references }) {
   return problems;
 }
 
-/**
- * Check the behavior list, the baseline, and the parity tests. With
- * `--update`, first move each case to the line where its test now starts.
- */
 export function run({ root, files, args = [] }) {
   const read = (file) => fs.readFileSync(path.join(root, file), "utf8");
   const listed = new Set(files);

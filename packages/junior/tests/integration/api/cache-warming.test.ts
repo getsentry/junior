@@ -37,10 +37,6 @@ const SENTRY_EVENTS =
   "https://us.sentry.io/api/0/organizations/acme/:endpoint/";
 const HOUR_MS = 60 * 60 * 1_000;
 
-/**
- * Fake the events API of Sentry's region host, with the answers of Junior's
- * own telemetry in the DSN project. `status` makes every read fail with it.
- */
 function fakeSentryEvents(options: { status?: number } = {}) {
   const reads: URL[] = [];
   const start = Date.parse("2031-05-09T07:00:00.000Z");
@@ -97,7 +93,6 @@ function fakeSentryEvents(options: { status?: number } = {}) {
             timeSeries: [timeSeries("count()", 1, 3)],
           });
         }
-        // Sentry may order the series of a multi-axis read in any way.
         return HttpResponse.json({
           timeSeries: [
             timeSeries(
@@ -157,7 +152,6 @@ async function readHealth(app: Awaited<ReturnType<typeof authenticatedApi>>) {
   return cacheHealthReportSchema.parse(await response.json());
 }
 
-// The viewer resolves once here, so a SQL budget counts only the route.
 async function authenticatedApi(email: string) {
   const viewer = await resolveViewerUser(testApp(), email);
   if (!viewer) throw new Error(`missing viewer for ${email}`);
@@ -170,7 +164,6 @@ async function authenticatedApi(email: string) {
   return app;
 }
 
-// The agent tools run as the Turn's requester, a signed-in person here.
 async function personToolContext() {
   await linkSlackUser(testApp(), PERSON, "UPERSON");
   return context(testApp(), "UPERSON", "C123", "public", undefined, "T123");
@@ -205,7 +198,6 @@ describe("cache warming API", () => {
     const admin = await authenticatedApi(ADMIN);
     const person = await authenticatedApi(PERSON);
 
-    // The breaker stops warming for everyone, so only an admin can close it.
     expect(
       (await person.request(`${BASE_URL}/api/cache-warming/breakers`)).status,
     ).toBe(403);
@@ -221,7 +213,6 @@ describe("cache warming API", () => {
     ).toBe(403);
     expect(await state.get(OPEN_KEY)).toBe(true);
 
-    // Only providers of the models Junior runs are listed.
     expect(await listBreakers(admin)).toEqual([
       { provider: "anthropic", open: true },
     ]);
@@ -233,7 +224,6 @@ describe("cache warming API", () => {
     expect(await listBreakers(admin)).toEqual([
       { provider: "anthropic", open: false },
     ]);
-    // Old misses must not reopen the breaker on the next miss.
     expect(await state.getList(OUTCOMES_KEY)).toEqual([]);
 
     expect(
@@ -276,7 +266,6 @@ describe("cache warming API", () => {
     );
     await recordWarmupCost(testApp(), "anthropic/claude-opus-5.5", 0.1);
 
-    // One read of the stats rows of the range, however many days it spans.
     const response = await expectSqlBudget(
       () => person.request(`${BASE_URL}/api/cache-warming/savings?days=7`),
       { statements: 1, serialRounds: 1 },
@@ -315,7 +304,6 @@ describe("cache warming API", () => {
       effectiveness: expect.closeTo(3.1 / 3),
     });
 
-    // A range with no idle periods has no effectiveness.
     vi.setSystemTime(new Date("2031-05-20T08:00:00.000Z"));
     const empty = cacheWarmingSavingsReportSchema.parse(
       await (
@@ -324,7 +312,6 @@ describe("cache warming API", () => {
     );
     expect(empty.totals).toMatchObject({ idlePeriods: 0, effectiveness: null });
 
-    // The agent tool returns the same report in snake_case.
     vi.setSystemTime(new Date("2031-05-10T20:00:00.000Z"));
     const agentReport = (await execute(
       createAgentOperationTool(
@@ -349,7 +336,6 @@ describe("cache warming API", () => {
 
   it("reads cache health from Junior's own Sentry project, once a minute", async () => {
     const person = await authenticatedApi(PERSON);
-    // The panel names what to set until Junior can read its telemetry.
     vi.stubEnv("SENTRY_DSN", "");
     vi.stubEnv("SENTRY_ORG_SLUG", "acme");
     vi.stubEnv("SENTRY_READ_TOKEN", "");
@@ -357,7 +343,6 @@ describe("cache warming API", () => {
       status: "unconfigured",
       missing: ["SENTRY_DSN", "SENTRY_READ_TOKEN"],
     });
-    // The agent tool has no report to return, so it says what to set.
     const healthTool = createAgentOperationTool(
       getCacheHealthOperation,
       await personToolContext(),
@@ -374,7 +359,6 @@ describe("cache warming API", () => {
     vi.setSystemTime(new Date("2031-05-09T08:30:00.000Z"));
     const sentry = fakeSentryEvents();
     const report = await readHealth(person);
-    // Every read is of the DSN project, in the configured org.
     expect(sentry.reads).toHaveLength(6);
     expect(
       new Set(sentry.reads.map((url) => url.searchParams.get("project"))),
@@ -428,12 +412,10 @@ describe("cache warming API", () => {
       idle_periods: { saved: 12, stopped_early: 4 },
       breaker_events: { opened: 1, closed: 0 },
     });
-    // The last week read covers the same 24 hours, a week earlier.
     expect(sentry.reads[2]?.searchParams.get("start")).toBe(
       "2031-05-01T08:30:00.000Z",
     );
 
-    // Loads within a minute share the answer, but the breaker state is live.
     const state = await connectedState(testApp());
     await state.set(OPEN_KEY, true, 60_000);
     vi.setSystemTime(new Date("2031-05-09T08:30:59.000Z"));
@@ -443,13 +425,10 @@ describe("cache warming API", () => {
     });
     expect(sentry.reads).toHaveLength(6);
 
-    // Loads that find the answer old together share one refresh.
     vi.setSystemTime(new Date("2031-05-09T08:31:10.000Z"));
     await Promise.all([readHealth(person), readHealth(person)]);
     expect(sentry.reads).toHaveLength(12);
 
-    // A rate limited read serves the last answer, marked stale, and stops
-    // the reads that have not started.
     mswServer.resetHandlers();
     const limited = fakeSentryEvents({ status: 429 });
     vi.setSystemTime(new Date("2031-05-09T08:32:30.000Z"));
@@ -460,7 +439,6 @@ describe("cache warming API", () => {
     });
     expect(limited.reads).toHaveLength(2);
 
-    // A token that Sentry rejects is reported, not served from the cache.
     vi.stubEnv("SENTRY_READ_TOKEN", "sntrys_revoked");
     expect(await readHealth(person)).toEqual({ status: "denied" });
   });

@@ -1,5 +1,3 @@
-// Reference documents that the app ships in its home: the bootstrap context
-// names each one with its Sandbox path, and `readFile` reads it there.
 import { describe, expect, it } from "vitest";
 import { messageTexts } from "../../fixtures/ai-gateway";
 import { toolResults } from "../../fixtures/agent-teams";

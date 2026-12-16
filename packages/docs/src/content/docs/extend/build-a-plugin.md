@@ -278,6 +278,24 @@ review-context: Pages in the Docs space are published on the public website.
 An install can set or change it with
 `defineJuniorPlugins(..., { manifests: { "my-provider": { reviewContext } } })`.
 
+### Domain audience
+
+Action review counts data that a Sandbox command sends to an unknown host as
+public. Set `domains-audience: internal` when only people in your
+organization can read what requests to the plugin's `domains` send, such as
+an API that only takes your organization's own key. Then a command that
+queries the service with private data, such as a customer's email, is not a
+leak.
+
+```yaml title="plugin.yaml"
+name: my-provider
+domains:
+  - api.my-provider.example
+domains-audience: internal
+```
+
+An install can remove it with `{ manifests: { "my-provider": { domainsAudience: null } } }`.
+
 ### Audit events
 
 Each successful MCP tool call emits the `mcp.tool_call.completed` audit event.
@@ -351,10 +369,8 @@ export function myProviderPlugin() {
           content: "ok\n",
         });
       },
-      beforeToolExecute(ctx) {
-        if (ctx.tool.name === "bash") {
-          ctx.env.set("MY_PROVIDER_NON_SECRET_FLAG", "1");
-        }
+      commandEnv(ctx) {
+        ctx.env.set("MY_PROVIDER_NON_SECRET_FLAG", "1");
       },
     },
   });
@@ -391,6 +407,7 @@ Use the smallest surface that matches the deterministic boundary your plugin nee
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `sandboxPrepare(ctx)`    | Prepare files or runtime state inside a sandbox before agent tools run.                                                                                                                                                        |
 | `beforeToolExecute(ctx)` | Deny, redirect, or rewrite object-shaped tool input and set non-secret env values before a tool runs.                                                                                                                          |
+| `commandEnv(ctx)`        | Set non-secret env values, such as a git identity, for each command that Junior runs in the sandbox for the Actor: `bash`, and core tool steps such as an artifact's commit. Setup commands do not get them.                  |
 | `afterToolExecute(ctx)`  | Check a finished tool call, such as the files it changed. Add guidance to its result or reject the result.                                                                                                                     |
 | `beforeMcpTool(ctx)`     | Change the arguments of one hosted MCP call of the plugin's provider just before it runs, such as to add a requester footer. It runs after action review, so add only text that plugin code writes.                            |
 | `afterMcpTool(ctx)`      | Run junior-owned side effects after a successful hosted MCP tool call. Prefer this for Thread annotations instead of inventing a parallel tool contract. Junior saves no annotation for a tool with `readOnlyHint: true`.      |

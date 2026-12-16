@@ -17,7 +17,6 @@ import {
   hasPotentialImageAttachment,
 } from "@/chat/slack/vision-context";
 
-/** The text of a saved Slack message that has none, such as a bare mention. */
 export const NON_TEXT_MESSAGE_TEXT = "[non-text message]";
 
 interface ThreadMessageInput {
@@ -31,7 +30,6 @@ function resolveMessageText(args: ThreadMessageInput): string {
   return text || NON_TEXT_MESSAGE_TEXT;
 }
 
-/** Preserve an SDK message and its Slack metadata in durable conversation memory. */
 export function toThreadMessage(args: ThreadMessageInput): ThreadMessage {
   const actor = getMessageActorIdentity(args.entry);
   const slackTs = getMessageTimestamp(args.entry);
@@ -41,9 +39,6 @@ export function toThreadMessage(args: ThreadMessageInput): ThreadMessage {
   const imageAttachmentCount = messageHasPotentialImageAttachment
     ? countPotentialImageAttachments(args.entry.attachments)
     : 0;
-  // A bot's message waits for its own bot Identity (getsentry/junior#2439).
-  // Until then it names no author, because Guardian and activity reads count
-  // a message with one as a person's.
   const authorIdentityId =
     args.entry.author.isMe || args.entry.author.isBot === true
       ? undefined
@@ -87,22 +82,21 @@ export function toThreadMessage(args: ThreadMessageInput): ThreadMessage {
   };
 }
 
-/** Store a Slack message that Junior did not answer, for later turns. */
 export function recordSkippedThreadMessage(args: {
   conversation: ThreadState;
   message: Message;
   skippedReason: string;
   text: string;
 }): void {
-  const conversationMessage = toThreadMessage({
+  const threadMessage = toThreadMessage({
     entry: args.message,
     explicitMention: Boolean(args.message.isMention),
     text: args.text,
   });
   upsertThreadMessage(args.conversation, {
-    ...conversationMessage,
+    ...threadMessage,
     meta: {
-      ...conversationMessage.meta,
+      ...threadMessage.meta,
       replied: false,
       skippedReason: args.skippedReason,
     },

@@ -75,8 +75,6 @@ describe("mobileViewportMetrics", () => {
   });
 
   it("detects keyboard open when resizes-content shrinks layout and visual together with focus", () => {
-    // interactive-widget=resizes-content shrinks both viewports. Without a
-    // resting closed height, layout-vs-visual delta stays near zero.
     expect(
       mobileViewportMetrics({
         documentClientHeight: 520,
@@ -95,8 +93,6 @@ describe("mobileViewportMetrics", () => {
   });
 
   it("zeros leftover visual offset when the layout viewport already matches the visible band", () => {
-    // resizes-content can still report offsetTop after the layout viewport
-    // shrank. Trusting that offset shoves the fixed shell under the keyboard.
     expect(
       mobileViewportMetrics({
         documentClientHeight: 520,
@@ -115,7 +111,6 @@ describe("mobileViewportMetrics", () => {
   });
 
   it("follows the iOS 18 visual pan when innerHeight shrinks but clientHeight stays tall", () => {
-    // Measured on iOS 18.7 Safari with the composer focused.
     expect(
       mobileViewportMetrics({
         documentClientHeight: 714,
@@ -152,8 +147,6 @@ describe("mobileViewportMetrics", () => {
   });
 
   it("does not treat orientation shrink as a stuck keyboard open", () => {
-    // Portrait resting height left behind after rotating closed to landscape.
-    // Height alone must not lock keyboard-open forever without focus/offset.
     expect(
       mobileViewportMetrics({
         documentClientHeight: 390,
@@ -230,8 +223,6 @@ describe("nextRestingLayoutHeight", () => {
   });
 
   it("drops a tall desktop resting height when later measuring closed mobile layout", () => {
-    // Desktop effect path refreshes resting while metrics are null. Without
-    // that, a focused resize below 768px would false-positive keyboard-open.
     const afterDesktop = nextRestingLayoutHeight({
       keyboardOpen: false,
       layoutHeight: 900,

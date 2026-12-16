@@ -1,4 +1,3 @@
-/** Automation access for the Automation tools. */
 import type { AppContext } from "@/app/context-types";
 import { automationSkillNameSchema } from "@/automations/task";
 import type { Identity, User } from "@sentry/junior-plugin-api";
@@ -15,37 +14,23 @@ import { resolveViewerTaskCandidate, type TaskCandidate } from "./read";
 
 type ResolvedActor = { identity: Identity; user?: User };
 
-/** The person and the Conversation of one Automation tool call. */
 export interface AutomationToolContext {
   conversationId: string;
-  /** The person who started this Turn. Unset when no person started it. */
   actor?: UserActor;
-  /**
-   * Destination of the Conversation Location. Unset when the Conversation has
-   * no Location that an Automation can deliver to.
-   */
   destination?: AutomationDestination;
-  /** The model that writes a title when the input has none. */
   titleModelId: string;
-  /** Conversation visibility. A new or moved Automation stores it. */
   visibility?: "public" | "private";
   now?: () => number;
   users: { resolveActor(): Promise<ResolvedActor | undefined> };
   userText?: string;
 }
 
-/** The person who calls an Automation tool, with what they can manage. */
 export interface AutomationToolCaller {
   actor: UserActor;
   resolved?: ResolvedActor;
   viewer: Viewer;
 }
 
-/**
- * Return the Actor when that person started this Turn from any surface.
- * Automation runs, Events, plugin dispatch, and parent messages act for no
- * person, so they cannot manage Automations.
- */
 function personActor(context: ToolRuntimeContext): UserActor | undefined {
   const { actor, source } = context;
   if (!isUserActor(actor) || actor.platform !== source.kind) return undefined;
@@ -56,7 +41,6 @@ function personActor(context: ToolRuntimeContext): UserActor | undefined {
   return otherWorkspace ? undefined : actor;
 }
 
-/** Disable reason for the Automation tools in a Turn that no person started. */
 export function automationToolsDisabledReason(
   context: ToolRuntimeContext,
 ): string | undefined {
@@ -65,16 +49,14 @@ export function automationToolsDisabledReason(
     : "It needs a Turn that a person started.";
 }
 
-/**
- * Build the Automation tool context for this Turn. Automations deliver to a
- * channel or DM, so a thread Location gives its channel.
- */
 export function automationToolContext(
   context: ToolRuntimeContext,
 ): AutomationToolContext {
   const actor = personActor(context);
-  // TODO(dcramer): Read `context.location` directly after every Conversation
-  // that came from Slack has a stored Location.
+  /*
+   * TODO(dcramer): Read `context.location` directly after every Thread that
+   * came from Slack has a stored Location.
+   */
   const location = getSlackToolContext(context);
   const { source } = context;
   return {
@@ -98,7 +80,6 @@ export function automationToolContext(
   };
 }
 
-/** The account of the Actor. It counts also when no Identity is stored. */
 function actorAccount(actor: UserActor) {
   return {
     provider: actor.platform,
@@ -115,11 +96,6 @@ function storedIdentities(resolved: ResolvedActor | undefined): Identity[] {
   return resolved?.user?.identities ?? (resolved ? [resolved.identity] : []);
 }
 
-/**
- * Resolve the person who calls an Automation tool. They manage Automations
- * with the dashboard rule, and also the Automations that deliver to the
- * Location of this Conversation.
- */
 export async function requireToolCaller(
   context: AutomationToolContext,
 ): Promise<AutomationToolCaller> {
@@ -134,34 +110,29 @@ export async function requireToolCaller(
     actor,
     ...(resolved ? { resolved } : undefined),
     viewer: {
-      // The Actor account comes first. It has the name that the person uses
-      // now, which an edit records and checks in the instruction.
       identities: [actorAccount(actor), ...storedIdentities(resolved)],
       ...(context.destination ? { location: context.destination } : undefined),
     },
   };
 }
 
-/** Resolve the viewer that an Automation operation runs as in this Turn. */
 export async function automationToolViewer(
   context: ToolRuntimeContext,
 ): Promise<Viewer> {
   return (await requireToolCaller(automationToolContext(context))).viewer;
 }
 
-/** Require the Destination of this Conversation for a new or moved Automation. */
 export function requireToolDestination(
   context: Pick<AutomationToolContext, "destination">,
 ): AutomationDestination {
   if (!context.destination) {
     throw new ToolInputError(
-      "This Conversation has no channel or DM that an Automation can deliver to. Set destination to a public Slack channel, or ask from the Slack channel or DM where it should deliver.",
+      "This Thread has no channel or DM that an Automation can deliver to. Set destination to a public Slack channel, or ask from the Slack channel or DM where it should deliver.",
     );
   }
   return context.destination;
 }
 
-/** Return the creator of a new Automation that the tool caller asks for. */
 export function requireToolCreator(
   caller: AutomationToolCaller,
   destination: AutomationDestination,
@@ -179,7 +150,6 @@ export function requireToolCreator(
 const NOT_FOUND =
   "Automation was not found. Use searchAutomations to find its id. Automations in private channels and DMs can be managed only from there or by their creator.";
 
-/** Load one Automation that the tool caller can manage. */
 export async function requireToolAutomation(
   app: Pick<AppContext, "sql">,
   caller: Pick<AutomationToolCaller, "viewer">,
@@ -192,7 +162,6 @@ export async function requireToolAutomation(
 
 const MAX_SEARCHED_AUTOMATIONS = 50;
 
-/** Model-facing input of the Automation search tool. */
 export const automationSearchInputSchema = z
   .object({
     type: z
@@ -243,10 +212,6 @@ export const automationSearchInputSchema = z
   })
   .strict();
 
-/**
- * Map an agent Automation search to the dashboard list query. The
- * `current_conversation` scope lists the Automations that deliver here.
- */
 export function agentAutomationQuery(
   context: Pick<AutomationToolContext, "destination">,
   input: z.output<typeof automationSearchInputSchema>,

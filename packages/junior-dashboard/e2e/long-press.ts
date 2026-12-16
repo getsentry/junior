@@ -1,10 +1,5 @@
 import { expect, type Locator } from "@playwright/test";
 
-/**
- * Hold a real touch on the middle of `target` until `opens` shows, then lift
- * it. Playwright has no long press, so this sends the touch through the
- * browser's input pipeline, as a finger does.
- */
 export async function longPress(target: Locator, opens: Locator) {
   const page = target.page();
   const box = await target.boundingBox();

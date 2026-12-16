@@ -23,10 +23,6 @@ export type AutomationScheduleDraft =
       timing: { type: "at"; date: string; time: string };
     };
 
-/**
- * Form state of the task. Text stays as typed. An empty skill is skill mode
- * before a skill is chosen, and empty context means no context.
- */
 export type AutomationTaskDraft =
   | { kind: "instruction"; instruction: string }
   | { kind: "skill"; skill: string; context: string };
@@ -40,7 +36,6 @@ export type AutomationDraft = {
   trigger?: Extract<AutomationEdit, { kind: "event" }>["trigger"] | undefined;
 };
 
-/** Keep stored values intact until a user edits that field. */
 export function createAutomationDraft(value: AutomationEdit): AutomationDraft {
   return {
     title: value.title ?? "",
@@ -51,14 +46,12 @@ export function createAutomationDraft(value: AutomationEdit): AutomationDraft {
   };
 }
 
-/** Edit a saved task. */
 export function taskDraft(task: AutomationTask): AutomationTaskDraft {
   return task.kind === "instruction"
     ? task
     : { kind: "skill", skill: task.skill, context: task.context ?? "" };
 }
 
-/** The task that saving the form sends. Blank context is no context. */
 export function draftTask(task: AutomationTaskDraft): AutomationTask {
   if (task.kind === "instruction") return task;
   return {
@@ -68,7 +61,6 @@ export function draftTask(task: AutomationTaskDraft): AutomationTask {
   };
 }
 
-/** Populate calendar controls without changing the saved start date. */
 export function scheduleDraft(
   value: Extract<AutomationEdit, { kind: "scheduled" }>,
 ): AutomationScheduleDraft {
@@ -113,12 +105,10 @@ export function scheduleDraft(
   };
 }
 
-/** Draft fields that differ from the saved Automation, as the API takes them. */
 export type AutomationDraftChanges = Partial<
   Omit<AutomationDraft, "task"> & { task: AutomationTask }
 >;
 
-/** Keep metadata edits from replacing unchanged triggers or outcomes. */
 export function automationDraftChanges(
   original: AutomationEdit,
   draft: AutomationDraft,

@@ -1,4 +1,3 @@
-/** Inbox items and an API mock shared by the Inbox e2e specs. */
 import type { Locator, Page, Route } from "@playwright/test";
 import { NOW_MS } from "../../src/mock-reporting/fixtures";
 import { attentionCount } from "./automation-fixture";
@@ -10,7 +9,6 @@ import {
 import { mockSearchRows } from "../search-fixture";
 import { mockObjectLinks, mockPeopleCode } from "../mock-reports";
 
-/** The name of any status indicator. A row that needs nothing has none. */
 export const anyStatus = /^(Needs input|Failed|Working)$/;
 
 export const viewer = {
@@ -27,6 +25,7 @@ const base = {
   canAct: true,
   canAnswer: true,
   canTake: false,
+  needsViewer: false,
   threadIds: [] as string[],
   createdAt: "2026-08-07T08:00:00.000Z",
   kind: "action" as const,
@@ -35,17 +34,11 @@ const base = {
   visibility: "public" as const,
 };
 
-/**
- * The subject of a pull request item, as the API sends it: its kind, the
- * label of the kind, and the card that the API read for its URL, with the
- * title that GitHub has now.
- */
 export function pullRequestSubject(input: {
   ask?: string;
   id?: string;
   kind: string;
   label?: string;
-  /** False while the pull request conflicts with its target branch. */
   mergeable?: boolean;
   resource?: typeof PULL_REQUEST_RESOURCE;
   title: string;
@@ -92,8 +85,6 @@ export function pullRequestSubject(input: {
 
 export const threadId = "slack:CQA123:1770003600.000200";
 
-// Added between messages of the mock Conversation, so the inbox shows the
-// messages before it and a new one after it.
 export const rollout = {
   ...base,
   owner: { id: threadId, kind: "conversation" },
@@ -116,8 +107,6 @@ export const rollout = {
   subject: { id: "item-rollout", kind: "question" as const },
 };
 
-// A To-do that the checkout Conversation's agent gave the viewer. Its item
-// links no Conversation, as the server sends it.
 export const todoForYou = {
   ...base,
   owner: { id: threadId, kind: "conversation" },
@@ -203,7 +192,6 @@ const dismissedNotice = {
   subject: { id: "item-digest", kind: "question" as const },
 };
 
-// The agent added this item in the Conversation, so a message there closes it.
 export const migration = {
   ...license,
   owner: { id: threadId, kind: "conversation" },
@@ -216,11 +204,8 @@ export const migration = {
   subject: { id: "item-migration", kind: "question" as const },
 };
 
-// The Events of a GitHub pull request subject, as the API lists them.
 export const pullRequestResource = PULL_REQUEST_RESOURCE;
 
-// The GitHub plugin's ask for a Junior pull request: an action item with no
-// question. The mock Conversation has the object annotation for the same URL.
 export const prMerge = {
   ...base,
   owner: { id: threadId, kind: "conversation" },
@@ -241,7 +226,6 @@ export const prMerge = {
   title: "Ready to merge · #42",
 };
 
-// A second GitHub ask, so pull requests group by state.
 export const prReview = {
   ...prMerge,
   owner: { id: "slack:CREVIEW:1770003600.000200", kind: "conversation" },
@@ -261,20 +245,16 @@ export const prReview = {
   title: "Review requested · #91",
 };
 
-// The release Conversation saved the card of this pull request, with its
-// description.
 const releaseThreadId = "slack:CQA456:1770021600.000600";
 const pinPullRequest = pullRequestSubject({
   kind: "github:pull_request",
   ask: "Review requested",
   label: "Pull request",
-  // The live card says that it conflicts with main.
   mergeable: false,
   title: "Pin the release train to payments 4.2 (#91)",
   url: "https://github.com/getsentry/payments/pull/91",
 });
 
-// The GitHub plugin's review ask, as it writes it: the URL alone on a line.
 export const pinReview = {
   ...base,
   owner: { id: releaseThreadId, kind: "conversation" },
@@ -287,7 +267,6 @@ export const pinReview = {
   title: "Review requested · #91",
 };
 
-// A notice about the same pull request, with the URL inside its sentence.
 export const pinChecks = {
   ...pinReview,
   body: "The required checks failed on **Pin the release train to payments 4.2**: https://github.com/getsentry/payments/pull/91",
@@ -297,7 +276,6 @@ export const pinChecks = {
   title: "Checks failed · #91",
 };
 
-// A notice in the same Conversation about nothing that an ask names.
 export const releaseNotes = {
   ...base,
   owner: { id: releaseThreadId, kind: "conversation" },
@@ -311,7 +289,6 @@ export const releaseNotes = {
   subject: { id: "item-release-notes", kind: "question" as const },
 };
 
-// A notice for Everyone in another Conversation: FYI, so a sweep clears it.
 export const digest = {
   ...base,
   owner: { id: "scheduler:daily-ops-digest", kind: "conversation" },
@@ -326,8 +303,6 @@ export const digest = {
   subject: { id: "item-digest-open", kind: "question" as const },
 };
 
-// An ask for Everyone in its own Conversation: up for grabs until someone
-// takes it.
 export const grab = {
   ...base,
   owner: { id: "slack:CGRAB:1770003600.000300", kind: "conversation" },
@@ -353,10 +328,6 @@ export const grab = {
   subject: { id: "item-grab", kind: "question" as const },
 };
 
-/**
- * The alert of an Automation that needs its creator: an Inbox item that the
- * Automation owns, with no Conversation.
- */
 export function automationAlert(automationId: string, title: string) {
   return {
     ...base,
@@ -364,17 +335,12 @@ export function automationAlert(automationId: string, title: string) {
     createdAt: "2026-08-07T11:00:00.000Z",
     id: `alert-${automationId}`,
     owner: { id: automationId, kind: "automation" },
-    // An Automation's item has no root Conversation. JSON drops the key.
     rootThreadId: undefined,
     subject: { id: automationId, kind: "automation" },
     title,
   };
 }
 
-/**
- * The alert of a scheduled Automation whose last run failed, with the steps
- * that core takes: Run again and Pause.
- */
 export function failedRunAlert(automationId: string, title: string) {
   return {
     ...automationAlert(automationId, title),
@@ -394,7 +360,6 @@ export function failedRunAlert(automationId: string, title: string) {
   };
 }
 
-/** The fields of an item that its question comes from. */
 type AskItem = {
   answer?: unknown;
   assignedToEveryone?: boolean;
@@ -411,11 +376,6 @@ type AskItem = {
   updatedAt: string;
 };
 
-/**
- * The questions that `items` ask in the Conversation of a
- * `/api/threads/:id/questions` request, as the API answers it: only
- * the requested ids, newest first.
- */
 export function threadQuestions(route: Route, items: readonly AskItem[]) {
   const url = new URL(route.request().url());
   const threadId = decodeURIComponent(url.pathname.split("/").at(-2)!);
@@ -436,7 +396,6 @@ export function threadQuestions(route: Route, items: readonly AskItem[]) {
         id: item.subject?.id ?? item.id,
         title: item.title,
         updatedAt: item.updatedAt,
-        // A closed item closed its question.
         ...(item.status && item.status !== "open"
           ? { closedAt: item.closedAt ?? item.updatedAt }
           : undefined),
@@ -458,7 +417,6 @@ export function threadQuestions(route: Route, items: readonly AskItem[]) {
             }
           : undefined),
         ...(item.request ? { request: item.request } : undefined),
-        // The viewer can act on every open mock item.
         ...(!item.status || item.status === "open"
           ? {
               assignedToEveryone: item.assignedToEveryone ?? false,
@@ -470,43 +428,20 @@ export function threadQuestions(route: Route, items: readonly AskItem[]) {
   };
 }
 
-/** The fields of an item that the mock reads or changes. */
 type MockItem = Omit<typeof license, "status"> & {
   status: string;
   subject?: { objectType?: string };
 };
 
-/**
- * Serve the given open items and the archived one. An answer or dismiss
- * closes the item, as on the server, so the inbox can move on. `keepOpen`
- * keeps an answered item open, so a test can answer it twice. Snoozes live
- * here too: a snoozed row leaves the viewer's lists until its time passes
- * `now`, which is the test's clock. The versions token moves with them, as
- * on the server.
- */
 export async function mockInboxItems(
   page: Page,
   options: {
-    /**
-     * Attention Automations in the count, read on each count request. The
-     * mocked list's by default.
-     */
     automations?: () => number;
     failActions?: string[];
     keepOpen?: boolean;
-    /**
-     * The time a snooze's wake time is checked against: the page's pinned clock
-     * by default. A test that moves the clock passes the page's time.
-     */
     now?: () => number | Promise<number>;
     open?: unknown[];
     pageSize?: number;
-    /**
-     * Snoozes that exist before the page loads, made at the page's pinned
-     * clock. One without `untilMs` waits for its triggers, or with
-     * `untilClosed`, for its items to close. One with `untilSetTime` reads
-     * like a timed snooze made before the server stored its time.
-     */
     snoozes?: ({
       triggers?: InboxSnoozeTrigger[];
       untilClosed?: true;
@@ -526,8 +461,6 @@ export async function mockInboxItems(
     prReady,
     migration,
   ]) as MockItem[];
-  // As on the server, a root Conversation's row also holds the items that
-  // link it.
   const inRow = (
     threadId: string,
     item: {
@@ -539,7 +472,6 @@ export async function mockInboxItems(
     item.rootThreadId === threadId ||
     item.owner.id === threadId ||
     item.threadIds.includes(threadId);
-  /** The open items of a snooze subject: one item, or a row's items. */
   const itemsOf = (subject: {
     conversationId?: string;
     inboxItemId?: string;
@@ -551,11 +483,6 @@ export async function mockInboxItems(
           : inRow(subject.conversationId!, i),
       )
       .map((i) => i.id);
-  /**
-   * Each snoozed item's snooze and when it wakes, by item id: as on the
-   * server, a snooze holds the open items of its subject, and a later item
-   * is not snoozed. A snooze with no time waits for its Event.
-   */
   const snoozes = new Map<
     string,
     { snooze: ReturnType<typeof mockViewerSnooze>; untilMs: number }
@@ -599,9 +526,7 @@ export async function mockInboxItems(
       snoozes.set(id, { snooze: { ...rest, untilSetTime }, untilMs: at });
     }
   }
-  /** Snoozes made or undone, which move the versions token as on the server. */
   let snoozeChanges = 0;
-  /** The items that a snooze hides now. */
   const snoozedRows = async () => {
     const nowMs = await (options.now ?? (() => NOW_MS))();
     return new Set(
@@ -616,7 +541,6 @@ export async function mockInboxItems(
     const request = route.request();
     const body = request.postDataJSON();
     if (request.method() === "POST") {
-      // One snooze per open item that it hides; it replaces the last one.
       const inboxItemIds = snooze(
         body,
         body,
@@ -626,7 +550,6 @@ export async function mockInboxItems(
       return route.fulfill({ json: { inboxItemIds }, status: 201 });
     }
     if (request.method() === "DELETE") {
-      // Without an item, every snooze in the row wakes.
       for (const id of itemsOf(body)) snoozes.delete(id);
       snoozeChanges++;
       return route.fulfill({ status: 204 });
@@ -635,7 +558,6 @@ export async function mockInboxItems(
   });
   await page.route("**/api/versions**", async (route) => {
     const sleeping = [...(await snoozedRows())].sort().join(",");
-    // The mock API's tokens stay fixed. This one also moves with snoozes.
     return route.fulfill({
       json: {
         threadDetails: {},
@@ -646,9 +568,7 @@ export async function mockInboxItems(
     });
   });
   const archived = [answered, dismissedNotice];
-  // Items closed in this test. Their detail reads closed, as on the server.
   const closedNow: MockItem[] = [];
-  // A search finds snoozed and closed items too, as on the server.
   await mockSearchRows(page, {
     inboxItems: () =>
       [...open, ...closedNow, ...archived].map((i) => ({
@@ -663,8 +583,6 @@ export async function mockInboxItems(
         title: i.title,
       })),
   });
-  // The transcript reads the questions of its Conversation, which hold the
-  // answers given in this test.
   await page.route("**/api/threads/*/questions?*", (route) =>
     route.fulfill({
       json: threadQuestions(route, [...open, ...closedNow, ...archived]),
@@ -673,7 +591,6 @@ export async function mockInboxItems(
   await page.route("**/api/inbox-items**", async (route) => {
     const url = new URL(route.request().url());
     const path = url.pathname.replace(/^.*\/api\/inbox-items/, "");
-    // The tab badge counts what waits on the viewer, as the server does.
     if (path === "/count") {
       const sleeping = await snoozedRows();
       const needsViewer = open.filter(
@@ -694,7 +611,6 @@ export async function mockInboxItems(
               i.subject?.objectType === "code_change" &&
               i.subject.kind !== "question",
           ).length,
-          // One per Conversation row, as Snoozed lists them.
           snoozed: new Set(
             open.filter((i) => asleep(sleeping, i)).map((i) => i.owner.id),
           ).size,
@@ -706,11 +622,7 @@ export async function mockInboxItems(
       const linked = url.searchParams.get("threadId");
       const owner = url.searchParams.get("owner");
       const q = url.searchParams.get("q")?.toLowerCase() ?? "";
-      // A status list has only closed items, newest closed first. A search
-      // matches title or body, and also finds closed items after the open.
       const closed = (url.searchParams.get("status") ?? "open") !== "open";
-      // The viewer's Inbox leaves out snoozed rows, and Snoozed lists only
-      // them. A search and a Conversation's own list still show them.
       const sleeping = await snoozedRows();
       const forViewer = url.searchParams.get("for") === "viewer";
       const snoozedOnly = url.searchParams.get("snoozed") === "true";
@@ -729,9 +641,6 @@ export async function mockInboxItems(
             ? asleep(sleeping, i)
             : !forViewer || Boolean(q || linked) || !asleep(sleeping, i)),
       );
-      // The waiting sort lists what waits on the viewer first, then the
-      // rest, newest first, as the server does. Otherwise items keep their
-      // order.
       if (!closed && url.searchParams.get("sort") === "waiting") {
         const waits = (i: (typeof list)[number]) =>
           Number(i.kind === "action" && i.canAct && !i.assignedToEveryone);
@@ -742,10 +651,8 @@ export async function mockInboxItems(
             y.id.localeCompare(x.id),
         );
       }
-      // The cursor is the index of the first item of the page.
       const start = Number(url.searchParams.get("cursor") ?? 0);
       const end = start + (options.pageSize ?? list.length);
-      // Each item that the viewer snoozed says what ends its snooze.
       const withSnooze = (i: (typeof list)[number]) =>
         asleep(sleeping, i)
           ? { ...i, snoozedByViewer: snoozes.get(i.id)!.snooze }
@@ -765,7 +672,6 @@ export async function mockInboxItems(
         return route.fulfill({ json: { error: "Failed" }, status: 500 });
       const body = route.request().postDataJSON();
       actions.push({ body, id });
-      // A take makes the viewer the only assignee, and the ask stays open.
       if (item && body?.action === "take") {
         const taken = {
           ...item,
@@ -798,12 +704,6 @@ export async function mockInboxItems(
   return actions;
 }
 
-/**
- * Serve the viewer's code changes from their person Code overview, for
- * Code · Mine, and their live cards, with the draft state and the size.
- * Each change is in getsentry/payments and opened 30 days before the
- * report.
- */
 export async function mockViewerCodeChanges(
   page: Page,
   changes: readonly {
@@ -820,8 +720,6 @@ export async function mockViewerCodeChanges(
     title: string;
   }[],
 ) {
-  // Like the server: 100 changes a page, in the given order, and the cursor
-  // of the next page while one is left. Here the cursor is the offset.
   await page.route(/\/api\/people\/[^/]+\/code(\?.*)?$/, async (route) => {
     const report = await mockPeopleCode(route);
     const nowMs = Date.parse(report.generatedAt);
@@ -875,7 +773,6 @@ export async function mockViewerCodeChanges(
     if (!urls.some((url) => cards.has(url))) return route.fallback();
     const report: { objects: { object?: unknown; url: string }[] } =
       await mockObjectLinks(route);
-    // The API leaves out a link it has no card for.
     await route.fulfill({
       json: {
         ...report,
@@ -889,10 +786,6 @@ export async function mockViewerCodeChanges(
   });
 }
 
-/**
- * The head of the Inbox row titled `title`. A click or Enter opens the
- * row's Conversation. On a row for one item, it expands the row in place.
- */
 export function rowHead(scope: Page | Locator, title: string) {
   return scope
     .locator("[data-inbox-row]")
@@ -901,15 +794,8 @@ export function rowHead(scope: Page | Locator, title: string) {
     .first();
 }
 
-/**
- * Open the Conversation of the Inbox row whose head is `head`, with the
- * row's Open action: on hover on a Conversation row, or on the open card
- * of an item row. A phone hides a closed row's actions, so there a row
- * with nothing to expand opens from its head.
- */
 export async function openRow(head: Locator) {
   const row = head.locator("xpath=ancestor::*[@data-inbox-row][1]");
-  // A phone opens the row in a sheet.
   const open = row
     .getByRole("link", { name: "Open thread" })
     .or(
@@ -928,14 +814,9 @@ export async function openRow(head: Locator) {
   await open.click();
 }
 
-/** The open row. Every row has its own quick Snooze, so scope to this one. */
 export const openRowOf = (page: Page) =>
   page.locator("li[data-inbox-row][data-expanded]");
 
-/**
- * Expand the Inbox row whose head is `head` in place: an item row with its
- * head, a Conversation row with an ask pill.
- */
 export async function expandRow(head: Locator) {
   const row = head.locator("xpath=ancestor::*[@data-inbox-row][1]");
   await row.locator('[aria-controls^="inbox-row-"]').first().click();

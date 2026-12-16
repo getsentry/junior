@@ -24,7 +24,6 @@ import { itemThreadId, inboxItemTitleText } from "./inboxItemFormat";
 
 type UnsentAnswers = {
   threadId: string;
-  /** Item title for each mounted answer form that has unsent answers. */
   titles: Map<string, string>;
 };
 
@@ -32,12 +31,6 @@ const UnsentAnswersContext = createContext<UnsentAnswers | undefined>(
   undefined,
 );
 
-/**
- * Track the answer forms in one Conversation that have unsent answers. A
- * message in the Conversation closes some open action items, and the
- * answers on those forms are then lost. The reply footer reads this to ask
- * first.
- */
 export function UnsentAnswersProvider(props: {
   children: ReactNode;
   threadId: string;
@@ -53,13 +46,6 @@ export function UnsentAnswersProvider(props: {
   );
 }
 
-/**
- * Report that the answer form of an item has unsent answers. It counts only
- * when a message from the viewer closes the item. This follows
- * `closeInboxItemsAnsweredByReply`: an open action item that the agent
- * added in this Conversation, not assigned to Everyone, that the viewer can
- * act on. Outside a Conversation it does nothing.
- */
 export function useReportUnsentAnswer(item: InboxItemPayload, unsent: boolean) {
   const context = useContext(UnsentAnswersContext);
   const key = useId();
@@ -79,15 +65,9 @@ export function useReportUnsentAnswer(item: InboxItemPayload, unsent: boolean) {
   }, [closesOnReply, context, key, title, unsent]);
 }
 
-/**
- * Ask the reader before a message drops unsent answers. `confirmSubmit`
- * returns undefined when nothing would be lost, so the send goes at once.
- * Otherwise it opens `dialog` and resolves true when the reader sends anyway.
- */
 export function useConfirmUnsentAnswers() {
   const context = useContext(UnsentAnswersContext);
   const [open, setOpen] = useState(false);
-  // Keep the titles through the close animation.
   const [titles, setTitles] = useState<string[]>([]);
   const resolveRef = useRef<(send: boolean) => void>(undefined);
 
@@ -101,7 +81,6 @@ export function useConfirmUnsentAnswers() {
     });
   }, [context]);
 
-  // Resolve on close, so a dismissal by Escape also keeps the draft.
   const close = (send: boolean) => {
     resolveRef.current?.(send);
     resolveRef.current = undefined;

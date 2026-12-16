@@ -20,13 +20,31 @@ public struct OAuthClient: Sendable {
     var token_endpoint: URL
   }
 
+  private struct ResourceMetadata: Decodable {
+    var resource: String
+  }
+
+  /// Throw unless this Junior describes its REST API, which a Junior from
+  /// before it lacks.
+  private func requireRESTAPI() async throws {
+    let url = server.page("/.well-known/oauth-protected-resource/api")!
+    let (data, response) = try await load(URLRequest(url: url))
+    guard response.statusCode == 200, let metadata = try? JSONDecoder().decode(ResourceMetadata.self, from: data),
+      metadata.resource == server.apiURL.absoluteString
+    else {
+      Log.oauth.error("REST API metadata got HTTP \(response.statusCode, privacy: .public)")
+      throw JuniorAPIError.signIn("This Junior is too old for the app. Ask its admin to update it.")
+    }
+  }
+
   /// Start a sign-in that returns to `redirectURI`.
   public func begin(redirectURI: String) async throws -> OAuthSignIn {
-    let metadataURL = server.page("/.well-known/oauth-authorization-server")!
+    try await requireRESTAPI()
+    let metadataURL = server.page("/.well-known/oauth-authorization-server/api/oauth")!
     let (data, response) = try await load(URLRequest(url: metadataURL))
     guard response.statusCode == 200, let metadata = try? JSONDecoder().decode(Metadata.self, from: data) else {
       Log.oauth.error("Sign-in metadata got HTTP \(response.statusCode, privacy: .public)")
-      throw JuniorAPIError.signIn("This Junior has no MCP sign-in (\(response.statusCode)).")
+      throw JuniorAPIError.signIn("This Junior has no sign-in for apps (\(response.statusCode)).")
     }
     let verifier = randomToken(bytes: 32)
     let state = randomToken(bytes: 16)
@@ -35,11 +53,11 @@ public struct OAuthClient: Sendable {
       URLQueryItem(name: "response_type", value: "code"),
       URLQueryItem(name: "client_id", value: clientID),
       URLQueryItem(name: "redirect_uri", value: redirectURI),
-      URLQueryItem(name: "scope", value: mcpScopes.joined(separator: " ")),
+      URLQueryItem(name: "scope", value: apiScope),
       URLQueryItem(name: "state", value: state),
       URLQueryItem(name: "code_challenge", value: codeChallenge(verifier)),
       URLQueryItem(name: "code_challenge_method", value: "S256"),
-      URLQueryItem(name: "resource", value: server.mcpURL.absoluteString),
+      URLQueryItem(name: "resource", value: server.apiURL.absoluteString),
     ]
     return OAuthSignIn(
       authorizeURL: components.url!, redirectURI: redirectURI, state: state, verifier: verifier,
@@ -72,7 +90,8 @@ public struct OAuthClient: Sendable {
   public func refresh(_ credentials: OAuthCredentials) async throws -> OAuthCredentials {
     guard let refreshToken = credentials.refreshToken else { throw JuniorAPIError.signedOut }
     return try await token(
-      endpoint: credentials.tokenEndpoint, ["grant_type": "refresh_token", "refresh_token": refreshToken])
+      endpoint: credentials.tokenEndpoint,
+      ["grant_type": "refresh_token", "refresh_token": refreshToken])
   }
 
   private struct TokenResponse: Decodable {
@@ -92,7 +111,7 @@ public struct OAuthClient: Sendable {
     request.httpMethod = "POST"
     request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
     request.setValue("application/json", forHTTPHeaderField: "Accept")
-    let form = fields.merging(["client_id": clientID, "resource": server.mcpURL.absoluteString]) { a, _ in a }
+    let form = fields.merging(["client_id": clientID, "resource": server.apiURL.absoluteString]) { a, _ in a }
     request.httpBody = Data(
       form.sorted { $0.key < $1.key }.map { "\(formEncode($0.key))=\(formEncode($0.value))" }
         .joined(separator: "&").utf8)

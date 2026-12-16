@@ -1,6 +1,3 @@
-// An askUserQuestion in a Slack thread, on both Turn engines: the Inbox item
-// and Slack card that it adds, the card click that answers it and continues
-// the work, and a later Turn that finds the item and closes it.
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
@@ -42,19 +39,17 @@ const NO_REPLY: AgentStep = {
 
 type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
 
-// The person asks in a new thread, and the Turn asks its question and ends.
-// `next` answers the thread's next Turn.
 async function asked(fixture: Fixture, ...next: Array<AgentStep | string>) {
   fixture.model.reply(ASK, NO_REPLY, ...(next.length ? next : ["Shipping."]));
   await fixture.mention({ text: "Can we ship?", ts: "root" });
   await fixture.drain();
-  const conversationId = fixture.conversationId("root");
+  const threadId = fixture.conversationId("root");
   const items = await testApp()
     .sql.db()
     .select()
     .from(juniorInboxItems)
-    .where(eq(juniorInboxItems.ownerId, conversationId));
-  return { conversationId, items };
+    .where(eq(juniorInboxItems.ownerId, threadId));
+  return { conversationId: threadId, items };
 }
 
 describe.each(ENGINES)("Inbox asks on %s", { timeout: 120_000 }, (engine) => {
@@ -78,7 +73,7 @@ describe.each(ENGINES)("Inbox asks on %s", { timeout: 120_000 }, (engine) => {
           awaits_answer: true,
           item: {
             assignees: ["testuser@example.com"],
-            conversation_ids: [conversationId],
+            thread_ids: [conversationId],
             status: "open",
             visibility: "public",
           },
@@ -182,7 +177,6 @@ describe.each(ENGINES)("Inbox asks on %s", { timeout: 120_000 }, (engine) => {
         threadTs: "root",
       });
       await fixture.drain();
-      // A message in the shared channel starts no Turn.
       expect(fixture.model.agentRequests()).toBe(2);
 
       await fixture.pressSlackButton({
@@ -245,7 +239,6 @@ describe.each(ENGINES)("Inbox asks on %s", { timeout: 120_000 }, (engine) => {
         closeReason: "Replied in thread",
         closedByUserId: expect.any(String),
       });
-      // The agent's later close keeps the person's close on record.
       expect(
         JSON.parse(String(toolResults(fixture.model.agentPrompts()[3])[0])),
       ).toMatchObject({
@@ -264,8 +257,6 @@ describe.each(ENGINES)("Inbox asks on %s", { timeout: 120_000 }, (engine) => {
       describe("product-features:inbox-agent-close-with-reason", () => {
         it("finds the open item and closes it once with a reason", async () => {
           const fixture = await createEngineFixture({ engine });
-          // The id in a searchInboxItems result; the item closed before
-          // for a repeat close.
           const foundId = (prompt: Parameters<typeof toolResults>[0]) =>
             z
               .object({ items: z.array(z.object({ id: z.string() })) })
@@ -289,7 +280,6 @@ describe.each(ENGINES)("Inbox asks on %s", { timeout: 120_000 }, (engine) => {
           );
           closedId = items[0]!.id;
 
-          // The reply does not answer the question, so the item stays open.
           fixture.model.decide({ item_0: "unrelated" });
           await fixture.mention({
             text: "It merged, close the question.",
@@ -313,7 +303,6 @@ describe.each(ENGINES)("Inbox asks on %s", { timeout: 120_000 }, (engine) => {
           const closes = [prompts[4], prompts[5]].map((prompt) =>
             JSON.parse(String(toolResults(prompt)[0])),
           );
-          // A repeat of the agent's close changes nothing.
           expect(closes).toEqual([
             {
               item: expect.objectContaining({
@@ -377,15 +366,13 @@ describe.each(ENGINES)("Inbox asks on %s", { timeout: 120_000 }, (engine) => {
       fixture.model.reply("Hi.");
       await fixture.mention({ text: "Can we ship?", ts: "root" });
       await fixture.drain();
-      const conversationId = fixture.conversationId("root");
-      // The agent tools assign no one to Everyone. Items from before that
-      // still exist, so the test stores one.
+      const threadId = fixture.conversationId("root");
       const asked = await insertInboxItem(testApp(), testApp().sql.db(), {
-        owner: { id: conversationId, kind: "conversation" },
+        owner: { id: threadId, kind: "conversation" },
         assignedToEveryone: true,
         assigneeUserIds: [],
         body: "Ship it now?",
-        conversationIds: [conversationId],
+        conversationIds: [threadId],
         subject: { id: "everyone-ask", kind: "question" },
         kind: "action",
         nowMs: Date.now(),
@@ -422,7 +409,7 @@ describe.each(ENGINES)("Inbox asks on %s", { timeout: 120_000 }, (engine) => {
         status: "open",
       });
       expect(fixture.model.agentPrompts()).toHaveLength(prompts);
-      const take = (await fixture.events(conversationId)).find(
+      const take = (await fixture.events(threadId)).find(
         (event) =>
           event.type === "message" &&
           JSON.stringify(event.payload["meta"] ?? {}).includes("taken"),
@@ -439,11 +426,14 @@ describe.each(ENGINES)("Inbox asks on %s", { timeout: 120_000 }, (engine) => {
       fixture.model.reply("I'll ask later.");
       await fixture.mention({ text: "Ask me later.", ts: "root" });
       await fixture.drain();
-      const conversationId = fixture.conversationId("root");
-      await pauseThreadDelivery(testApp(), conversationId);
+      const threadId = fixture.conversationId("root");
+      await pauseThreadDelivery(testApp(), threadId);
 
       fixture.model.reply(ASK, NO_REPLY);
-      await fixture.timerFires({ conversationId, intent: "Ask now." });
+      await fixture.timerFires({
+        conversationId: threadId,
+        intent: "Ask now.",
+      });
       await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
       await fixture.drain();
 
@@ -451,7 +441,7 @@ describe.each(ENGINES)("Inbox asks on %s", { timeout: 120_000 }, (engine) => {
         .sql.db()
         .select()
         .from(juniorInboxItems)
-        .where(eq(juniorInboxItems.ownerId, conversationId));
+        .where(eq(juniorInboxItems.ownerId, threadId));
       expect(items.map((item) => item.status)).toEqual(["open"]);
       expect(fixture.slackPosts("root")).toEqual(["I'll ask later."]);
     });

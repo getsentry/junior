@@ -11,7 +11,6 @@ function formatAuthRequest(requestText: string): string | undefined {
     normalized.length > MAX_AUTH_REQUEST_LENGTH
       ? `${normalized.slice(0, MAX_AUTH_REQUEST_LENGTH - 1).trimEnd()}…`
       : normalized;
-  // Slack mrkdwn, not prompt text. chat/services may not import chat/slack.
   // oxlint-disable-next-line junior/no-prompt-text-escapes
   return bounded
     .replaceAll("&", "&amp;")
@@ -19,7 +18,6 @@ function formatAuthRequest(requestText: string): string | undefined {
     .replaceAll(">", "&gt;");
 }
 
-/** Describe why auth is needed: the agent intent, else the MCP tool name. */
 export function describeAuthorizationReason(
   context?: McpAuthorizationContext,
 ): string | undefined {
@@ -30,7 +28,6 @@ export function describeAuthorizationReason(
   return context?.toolName ? `calling \`${context.toolName}\`` : undefined;
 }
 
-/** Build the visible Slack thread note for an auth-paused turn. */
 export function buildAuthPauseResponse(
   slackUserId: string | undefined,
   providerDisplayName: string,

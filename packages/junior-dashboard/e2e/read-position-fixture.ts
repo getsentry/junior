@@ -4,7 +4,6 @@ import { withRequestedMailbox } from "./harness";
 
 const PAGE_SIZE = 40;
 
-/** Record the query of each events page request. */
 export function recordPageRequests(page: Page) {
   const requests: string[] = [];
   page.on("request", (request) => {
@@ -14,12 +13,6 @@ export function recordPageRequests(page: Page) {
   return requests;
 }
 
-/**
- * Mock one completed Conversation whose server read position moves forward.
- * Its detail brings `unreadPage` only when `servesUnreadPage` is set. Else the
- * page around the read position comes from the events API, like when the
- * first fetch did not ask for it.
- */
 export async function mockReadPositionThread(
   page: Page,
   input: { eventCount: number; lastReadSeq: number },
@@ -43,31 +36,18 @@ export async function mockReadPositionThread(
   const state = {
     threadId,
     eventCount: input.eventCount,
-    /** Holds detail responses until it resolves. */
     detailGate: Promise.resolve(),
-    /** Holds `around`, `after`, and link page responses until it resolves. */
     newerGate: Promise.resolve(),
-    /** The first `around` or `after` cursor or link seq that it holds. */
     newerGateAfter: 0,
-    /** Fail the pages that `newerGate` holds. */
     failNewer: false,
-    /** The event that starts Turn `turn-<seq>`. */
     turnStartSeq: -1,
-    /** The event that captured the memories of the shared memory mock. */
     memoryCaptureSeq: -1,
-    /** Events that finish a Turn. */
     turnEndSeqs: [] as number[],
-    /** Events that record a Task of the Turn. */
     taskSeqs: [] as number[],
-    /** Messages that are taller than the viewport. */
     tallSeqs: [] as number[],
-    /** Return only the latest page in detail, like the server. */
     pagedDetail: false,
-    /** Return the page around the read position when a detail asks for it. */
     servesUnreadPage: false,
-    /** The query of each detail request. */
     detailRequests: [] as string[],
-    /** Wait for the response of each events page read so far. */
     pageReadsLanded: () =>
       Promise.all(pageReads.map((request) => request.response())),
     reported: [] as number[],
@@ -178,7 +158,6 @@ export async function mockReadPositionThread(
       });
       return;
     }
-    // Like the server, a link asks for the page around its event.
     const around =
       query.get("around") ??
       query.get("event") ??
@@ -203,8 +182,6 @@ export async function mockReadPositionThread(
           ];
     await route.fulfill({ json: eventPage(from, to) });
   });
-  // Like the server, an `around` page ends half of its events with the
-  // cursor event.
   const aroundRange = (around: number): [number, number] => [
     Math.max(0, around - PAGE_SIZE / 2 + 1),
     Math.min(around + PAGE_SIZE / 2, state.eventCount - 1),

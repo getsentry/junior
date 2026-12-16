@@ -4,11 +4,6 @@ import { cn } from "@dashboard/lib/utils";
 import { dashboardMessageCardClass } from "../styles";
 import { Item, ItemContent, ItemMedia } from "./ui/item";
 
-/**
- * Frame one full card: an object preview, an automation, or a docked
- * question share this frame, so they read as one family. The card fills its
- * column.
- */
 export function MessageCard({
   className,
   ...props
@@ -25,7 +20,6 @@ export function MessageCard({
   );
 }
 
-/** Head a card with a framed icon, a muted line, and the title. */
 export function MessageCardHeader(props: {
   className?: string | undefined;
   icon: ReactNode;

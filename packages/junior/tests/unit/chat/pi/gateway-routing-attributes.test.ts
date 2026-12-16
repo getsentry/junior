@@ -3,8 +3,6 @@ import { gatewayRoutingAttributes } from "@/chat/pi/gateway-routing-attributes";
 
 const MODEL_ID = "anthropic/claude-opus-5.5";
 
-// A `message_delta` event as AI Gateway streams it on `/v1/messages`, cut
-// down from a recorded response.
 function messageDelta(routing: Record<string, unknown>) {
   return {
     type: "message_delta",
@@ -19,7 +17,6 @@ function messageDelta(routing: Record<string, unknown>) {
 
 describe("gatewayRoutingAttributes", () => {
   it("reads the provider that served the request after a failover", () => {
-    // Bedrock held the session pin and failed, so Anthropic served it.
     const event = messageDelta({
       originalModelId: MODEL_ID,
       resolvedProvider: "bedrock",

@@ -5,35 +5,21 @@ import { readRepoFiles } from "./lib/repo-files.mjs";
 const LEGACY_WHITE_TEXT_PATTERN = /text-white(?:\/\d+)?\b/;
 const LEGACY_SECONDARY_TEXT_PATTERN = /text-dashboard-text-secondary/;
 const ARBITRARY_TEXT_COLOR_PATTERN = /text-\[#([\da-f]{3}|[\da-f]{6})\]/gi;
-// Absolute rem/px/etc sizes bypass the named type scale. Relative em sizes are
-// allowed for markdown that scales with its parent.
 const ARBITRARY_TEXT_SIZE_PATTERN =
   /(?<![\w-])(?:[a-z]{2,3}:)*text-\[(\d+(?:\.\d+)?)(rem|px|pt|pc|in|cm|mm|q|vh|vw|vmin|vmax|svh|svw|lvh|lvw|dvh|dvw)\]/g;
-// text-3xs is too small for anything but the two-letter glyph of a
-// Conversation icon.
 const ICON_GLYPH_TEXT_SIZE_PATTERN = /(?<![\w-])(?:[a-z]{2,3}:)*text-3xs\b/;
 const ICON_GLYPH_TEXT_SIZE_OWNER =
   "packages/junior-dashboard/src/client/threads/ThreadIcon.tsx";
-// SVG/chart tick labels and similar absolute px sizes must stay at the compact 12px floor.
 const HARDCODED_FONT_SIZE_PATTERN =
   /\bfontSize\s*=\s*["'`](\d+(?:\.\d+)?)["'`]/g;
 const MIN_PRODUCT_FONT_SIZE_PX = 12;
 const UTILITY_ASSERTION_PATTERN =
   /\bexpect\(.+\)\.(?:not\.)?(?:toBe|toContain|toEqual|toMatch)\([^)]*["'`](?:[a-z-]+:)*(?:bg|col-span|flex|grid|overflow|row-span|text)-/;
-// Classic 100vh follows the large layout viewport on mobile WebKit and can
-// leave fixed shells under the browser chrome. Prefer dvh or the dashboard
-// viewport CSS variables.
 const CLASSIC_VIEWPORT_HEIGHT_PATTERN = /(?<!\w)100vh\b/;
-// A px breakpoint ignores the browser font size, but the rem-sized layout
-// it guards grows with it. Matches `(min-width: 1280px)`, `width >= 768px`,
-// and Tailwind `min-[900px]:` or `@max-[448px]/name:` variants.
 const PX_BREAKPOINT_PATTERN =
   /\(\s*(?:(?:min-|max-)?(?:width|height)\s*(?::|[<>]=?)\s*\d+(?:\.\d+)?px\b|\d+(?:\.\d+)?px\s*[<>]=?\s*(?:width|height)\b)|(?<![\w-])@?(?:min|max)-\[\d+(?:\.\d+)?px\]/;
-// Stacking padding + safe-area recreates the composer gap. Prefer max().
 const ADDITIVE_SAFE_AREA_PATTERN =
   /calc\((?:(?!\)[\s"'`]).)*?(?:\+\s*env\(safe-area-inset-(?:top|right|bottom|left)\)|env\(safe-area-inset-(?:top|right|bottom|left)\)\s*\+)/;
-// ComposerDock owns bottom pad through --dashboard-composer-dock-padding.
-// Inline env(safe-area-inset-bottom) on dock/footer surfaces reintroduces the gap.
 const COMPOSER_SAFE_AREA_BOTTOM_PATTERN = /safe-area-inset-bottom/g;
 
 function hasArbitraryNeutralTextColor(line) {
@@ -47,7 +33,6 @@ function hasArbitraryNeutralTextColor(line) {
   });
 }
 
-/** Report dashboard source lines that bypass the shared neutral text colors. */
 export function findNonstandardNeutralTextColors(files) {
   return files.flatMap((file) =>
     file.contents.split("\n").flatMap((line, index) => {
@@ -60,7 +45,6 @@ export function findNonstandardNeutralTextColors(files) {
   );
 }
 
-/** Report absolute arbitrary font sizes that bypass the named type scale. */
 export function findArbitraryTextSizes(files) {
   return files.flatMap((file) =>
     file.contents.split("\n").flatMap((line, index) => {
@@ -72,7 +56,6 @@ export function findArbitraryTextSizes(files) {
   );
 }
 
-/** Report the Conversation icon glyph size outside the Conversation icon. */
 export function findIconGlyphTextSizes(files) {
   return files
     .filter((file) => file.path !== ICON_GLYPH_TEXT_SIZE_OWNER)
@@ -87,7 +70,6 @@ export function findIconGlyphTextSizes(files) {
     );
 }
 
-/** Report hardcoded font sizes below the product UI floor. */
 export function findUndersizedHardcodedFontSizes(files) {
   return files.flatMap((file) =>
     file.contents.split("\n").flatMap((line, index) => {
@@ -102,14 +84,10 @@ export function findUndersizedHardcodedFontSizes(files) {
   );
 }
 
-// tailwind.css gives every enabled control a pointer. A plain cursor utility
-// in a shared primitive beats that rule on every use, as shadcn's menu items
-// did. State variants such as `disabled:cursor-default` are fine.
 const UI_PRIMITIVE_PATH_PATTERN = /\/client\/components\/ui\//;
 const PLAIN_CONTROL_CURSOR_PATTERN =
   /(?<![\w:-])cursor-(?:default|auto)(?![\w-])/;
 
-/** Report shared UI primitives that override the control pointer cursor. */
 export function findPrimitiveCursorOverrides(files) {
   return files
     .filter((file) => UI_PRIMITIVE_PATH_PATTERN.test(file.path))
@@ -123,7 +101,6 @@ export function findPrimitiveCursorOverrides(files) {
     );
 }
 
-/** Report dashboard tests that freeze CSS utility implementation details. */
 export function findDashboardUtilityAssertions(files) {
   return files.flatMap((file) =>
     file.contents
@@ -146,7 +123,6 @@ function isCommentOnlyLine(line) {
   );
 }
 
-/** Report classic 100vh usage that should prefer dvh on mobile. */
 export function findClassicViewportHeights(files) {
   return files.flatMap((file) =>
     file.contents.split("\n").flatMap((line, index) => {
@@ -158,7 +134,6 @@ export function findClassicViewportHeights(files) {
   );
 }
 
-/** Report media and container query breakpoints in px instead of rem. */
 export function findPxBreakpoints(files) {
   return files.flatMap((file) =>
     file.contents.split("\n").flatMap((line, index) => {
@@ -170,7 +145,6 @@ export function findPxBreakpoints(files) {
   );
 }
 
-/** Report safe-area padding stacked with + instead of max(). */
 export function findAdditiveSafeAreaPadding(files) {
   return files.flatMap((file) =>
     file.contents.split("\n").flatMap((line, index) => {
@@ -182,7 +156,6 @@ export function findAdditiveSafeAreaPadding(files) {
   );
 }
 
-/** Report composer footers that reintroduce bottom safe-area math. */
 export function findComposerSafeAreaBottomPadding(files) {
   return files.flatMap((file) => {
     if (
@@ -202,16 +175,12 @@ export function findComposerSafeAreaBottomPadding(files) {
   });
 }
 
-// The new UI fades text that does not fit, through client/textFade.ts,
-// instead of an ellipsis. These Inbox files also render in the
-// classic UI, which keeps its ellipsis.
 const NEW_UI_PATH_PATTERN = /\/client\/(?:shell|inbox)\//;
 const SHARED_WITH_CLASSIC_PATH_PATTERN =
   /\/client\/inbox\/(?:InboxSidebar|InboxItemCard|InboxItemChangeRow|InboxItemDetails)\.tsx$/;
 const ELLIPSIS_PATTERN =
   /(?<![\w-])(?:[a-z-]+:)*(?:truncate|text-ellipsis)(?![\w-])/;
 
-/** Report ellipsis truncation in the new UI, which fades text instead. */
 export function findNewUiEllipsis(files) {
   return files.flatMap((file) => {
     if (
@@ -229,14 +198,11 @@ export function findNewUiEllipsis(files) {
   });
 }
 
-// Structural fills, borders, and rings use dashboard tokens, not raw white or
-// black opacity steps. Shadows may still use black.
 const NEUTRAL_SURFACE_LITERAL_PATTERN =
   /(?<![\w-])(?:[a-z-]+:)*!?(?:bg|border(?:-[xytrblse])?|decoration|divide|fill|outline|ring|stroke)-(?:white|black)(?![\w-])/;
 const DASHBOARD_COLOR_UTILITY_PATTERN =
   /(?<![\w-])(?:[a-z-]+:)*!?(?:accent|bg|border|caret|decoration|divide|fill|from|outline|placeholder|ring|shadow|stroke|text|to|via)-dashboard-([a-z]+(?:-[a-z]+)*)/g;
 
-/** Report raw white or black fills, borders, and rings that bypass tokens. */
 export function findNeutralSurfaceLiterals(files) {
   return files.flatMap((file) =>
     file.contents
@@ -249,7 +215,6 @@ export function findNeutralSurfaceLiterals(files) {
   );
 }
 
-/** Read the dashboard color token names defined in the Tailwind theme. */
 export function dashboardColorTokens(css) {
   return new Set(
     [...css.matchAll(/--color-dashboard-([a-z]+(?:-[a-z]+)*)\s*:/g)].map(
@@ -258,7 +223,6 @@ export function dashboardColorTokens(css) {
   );
 }
 
-/** Report dashboard color utilities that name a token the theme does not define. */
 export function findUnknownDashboardColorTokens(files, tokens) {
   return files.flatMap((file) =>
     file.contents.split("\n").flatMap((line, index) => {
@@ -274,7 +238,6 @@ export function findUnknownDashboardColorTokens(files, tokens) {
   );
 }
 
-/** Check dashboard source for raw colors, type sizes, and viewport padding. */
 export async function run({ root, files: repoFiles }) {
   const read = (directory) =>
     readRepoFiles(
@@ -292,8 +255,6 @@ export async function run({ root, files: repoFiles }) {
       "utf8",
     ),
   );
-  // Each fix names the design intent so an agent changes the design instead of
-  // rewriting the source until the pattern stops matching.
   const checks = [
     {
       fix: "Use a dashboard text token by meaning: text-dashboard-text-solid, text-dashboard-text, text-dashboard-text-subtle, text-dashboard-text-muted, or text-dashboard-text-faint. Do not use text-white, text-dashboard-text-secondary, or gray hex text.",

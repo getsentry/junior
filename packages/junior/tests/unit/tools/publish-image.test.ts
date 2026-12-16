@@ -24,6 +24,7 @@ function workspace(data: Buffer | null): SandboxWorkspace {
       stdout: "",
     })),
     writeFiles: vi.fn(async () => {}),
+    writeFileStream: vi.fn(async () => {}),
   };
 }
 

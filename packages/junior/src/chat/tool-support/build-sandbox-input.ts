@@ -1,4 +1,3 @@
-/** Normalize LLM tool params into the shape expected by the sandbox executor. */
 export function buildSandboxInput(
   toolName: string,
   params: Record<string, unknown>,

@@ -5,8 +5,6 @@ import { describe, expect, it } from "vitest";
 import { createPluginCatalogRuntime } from "@/chat/plugins/registry";
 import { createTestAppContext } from "../../fixtures/app-context";
 
-// An app directory with its own package.json, so package discovery reads
-// only the node_modules that the test writes.
 async function createAppRoot(prefix: string): Promise<string> {
   const appRoot = await fs.realpath(
     await fs.mkdtemp(path.join(os.tmpdir(), prefix)),
@@ -189,7 +187,6 @@ describe("plugin registry", () => {
     const appRoot = await createAppRoot("junior-plugin-migration-reload-");
     const pluginRoot = packageDir(appRoot, "@acme/code-plugin");
     const migrationsRoot = path.join(pluginRoot, "migrations");
-    // A package needs plugin content to load before it has migrations.
     await fs.mkdir(path.join(pluginRoot, "skills"), { recursive: true });
 
     const registry = catalogFor(appRoot);
@@ -239,7 +236,6 @@ describe("plugin registry", () => {
   it("does not register a skillsDir for local yaml plugins that have no skills directory", async () => {
     const appRoot = await createAppRoot("junior-plugin-no-skills-");
     const pluginsRoot = path.join(appRoot, "plugins");
-    // Create a plugin directory with a plugin.yaml but no skills/ subdirectory
     const pluginDir = path.join(pluginsRoot, "rust-toolchain");
     await fs.mkdir(pluginDir, { recursive: true });
     await fs.writeFile(
@@ -256,7 +252,6 @@ describe("plugin registry", () => {
 
     expect(registry.getProviders()).toHaveLength(1);
     expect(registry.getProviders()[0]?.manifest.name).toBe("rust-toolchain");
-    // No skills directory exists, so the plugin must not contribute a skill root
     expect(registry.getSkillRoots()).toEqual([]);
   });
 });

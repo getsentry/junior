@@ -8,7 +8,6 @@ interface QueuedResponse {
 
 type EgressRequest = Parameters<PluginEgress["fetch"]>[0];
 
-/** Provide queued provider responses and a read-only request outbox. */
 export function createGitHubApiTestAdapter(responses: QueuedResponse[]) {
   const pending = [...responses];
   const requests: EgressRequest[] = [];

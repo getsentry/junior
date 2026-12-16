@@ -2,28 +2,15 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import diagnosticsChannel from "node:diagnostics_channel";
 import { expect } from "vitest";
 
-/** The SQL work of one measured call. */
 export type SqlBudget = {
-  /** Statements that the call sent, `BEGIN` and `COMMIT` included. */
   statements: number;
-  /**
-   * The longest chain of statements where each one starts after the one
-   * before it ends. Statements that run at the same time share a round.
-   */
   serialRounds: number;
 };
 
-/** One SQL statement that a measured call sent, with its bind parameters. */
 type SqlStatement = { text: string; params: readonly unknown[] };
 
 type Span = { start: number; end?: number };
 
-// Channels that Sentry's `--import` hook injects. Sentry's Postgres
-// integration reads them to make database spans.
-/**
- * The context of one traced `pg` call. The channel passes the same object to
- * every event of that call.
- */
 type PgCall = { arguments?: unknown };
 
 const QUERY_CHANNEL = diagnosticsChannel.tracingChannel<PgCall, PgCall>(
@@ -35,12 +22,8 @@ const POOL_CONNECT_CHANNEL = diagnosticsChannel.tracingChannel<PgCall, PgCall>(
 
 const ignore = () => {};
 
-// The store holds each measurement that the current work runs in, so a
-// statement of other work, such as a background task that an earlier test
-// left running, does not count. Measurements can nest.
 const measuredCalls = new AsyncLocalStorage<ReadonlySet<object>>();
 
-// `pg` takes `query(text, values)` or `query({ text, values }, values)`.
 function statementOf(args: unknown): SqlStatement | undefined {
   const [first, second] = Array.from(args as ArrayLike<unknown>);
   const config = typeof first === "string" ? { text: first } : first;
@@ -67,33 +50,21 @@ function serialRounds(spans: readonly Span[]): number {
   return Math.max(0, ...rounds);
 }
 
-/**
- * Run `call` and count the SQL statements that it sends through `pg`, and how
- * many of them wait on each other. Also returns the statements in start order.
- */
 export async function measureSql<T>(
   call: () => T | Promise<T>,
 ): Promise<{ result: T; sql: SqlBudget; statements: SqlStatement[] }> {
-  // Event order, not time, decides whether one statement waits on another.
   let order = 0;
   const owner = {};
   const owned = () => measuredCalls.getStore()?.has(owner) === true;
   const spans = new Map<PgCall, Span>();
   const statements: SqlStatement[] = [];
   const connectStarts = new WeakMap<PgCall, number>();
-  // A `pool.query` statement runs its query in the checkout callback. It
-  // starts when `pool.query` is called, not when a client is free, so the
-  // measured order does not depend on the pool size.
   const checkouts: PgCall[] = [];
   const connect = {
     start: (context: PgCall) => {
       if (owned()) connectStarts.set(context, ++order);
     },
     end: ignore,
-    // pg-pool can call a waiting checkout back from another caller's
-    // release, so a checkout is known by its start, not by the store. A
-    // checkout that the call did not start stays on the stack too, so its
-    // statements do not count when this call's release runs it.
     asyncStart: (context: PgCall) => {
       checkouts.push(context);
     },
@@ -123,8 +94,6 @@ export async function measureSql<T>(
   POOL_CONNECT_CHANNEL.subscribe(connect);
   QUERY_CHANNEL.subscribe(query);
   try {
-    // Await inside the store: a Drizzle query builder sends its SQL only
-    // when it is awaited.
     const owners = new Set(measuredCalls.getStore()).add(owner);
     const result = await measuredCalls.run(owners, async () => await call());
     const all = [...spans.values()];
@@ -139,11 +108,6 @@ export async function measureSql<T>(
   }
 }
 
-/**
- * Assert that `call` stays within a SQL budget. Set the budget to the
- * measured value. Lower it when a change sends fewer statements. Do not
- * raise it to pass.
- */
 export async function expectSqlBudget<T>(
   call: () => T | Promise<T>,
   budget: SqlBudget,

@@ -1,12 +1,10 @@
 import { createHmac, randomUUID } from "node:crypto";
 import type { AutomationInput, Input } from "./inputs";
 
-/** Whether an input starts work from an automation route. */
 export function isAutomationInput(input: Input): input is AutomationInput {
   return input.kind === "heartbeat" || input.kind === "github_webhook";
 }
 
-/** The production request for an automation input. */
 export function automationRequest(input: AutomationInput): Request {
   if (input.kind === "heartbeat") {
     return new Request("http://junior.test/api/internal/heartbeat", {
@@ -38,7 +36,6 @@ function requiredEnv(name: string): string {
   return value;
 }
 
-/** The secret of the heartbeat route, read as the route reads it. */
 function heartbeatSecret(): string {
   const secret =
     process.env["JUNIOR_SCHEDULER_SECRET"]?.trim() ||

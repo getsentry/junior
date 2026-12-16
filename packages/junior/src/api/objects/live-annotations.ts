@@ -1,9 +1,3 @@
-/**
- * Annotations as people see them: each object reads its title and state
- * live, with the same resolver as the Inbox. An Annotation stores only its
- * object's subject, title, and link, so a card that cannot read the object
- * shows only the label that the plugin makes from the link.
- */
 import type { AppContext } from "@/app/context-types";
 import type { ObjectLinkApp } from "@/api/objects/link-types";
 import {
@@ -21,20 +15,8 @@ import {
   type ObjectCardView,
 } from "./subject-cards";
 
-/**
- * What an Annotation shows when its object cannot be read live:
- * - `label`: only the label and the link, for a viewer who cannot read the
- *   object or when its provider is down.
- * - `title`: the stored title with the label and the link, for a card that
- *   Junior posts once, and for a page load.
- */
 export type AnnotationFallback = "label" | "title";
 
-/**
- * Return the short label of an Annotation's object that Junior did not
- * read: the label that its plugin makes from the link, else the name of its
- * type, else its key.
- */
 export function annotationLabel(
   app: Pick<AppContext, "config" | "plugins">,
   annotation: Pick<ThreadAnnotation, "key" | "objectType" | "plugin"> & {
@@ -58,8 +40,6 @@ function liveAnnotation(
 ): LiveAnnotation {
   const { createdAt, key, objectType, plugin, updatedAt } = annotation;
   if (view?.object) {
-    // The Annotation keeps its own identity. A renamed repository gives
-    // the card a new key, but Message refs name the Annotation's key.
     const {
       plugin: _plugin,
       key: _key,
@@ -77,7 +57,6 @@ function liveAnnotation(
       updatedAt,
     };
   }
-  // A subject link follows a renamed repository; the stored link does not.
   const url = view?.url ?? annotation.url;
   const label = view?.label ?? annotationLabel(app, { ...annotation, url });
   if (fallback === "title" && annotation.kind === "object") {
@@ -106,12 +85,6 @@ function liveAnnotation(
   };
 }
 
-/**
- * Return the Annotations with the live card of each object for one viewer,
- * in the same order. Reads every Annotation in one call, so pass a whole
- * page at once. A page load passes `cacheOnly`, so it makes no provider
- * call and shows what the caches hold.
- */
 export async function readLiveAnnotations(
   app: ObjectLinkApp,
   viewer: User | undefined,
@@ -123,7 +96,6 @@ export async function readLiveAnnotations(
     app,
     viewer,
     annotations.map((annotation) => {
-      // A link saved before links had a type names no link type to read.
       if (!annotation.objectType) return {};
       const subject = annotationSubject(annotation.plugin, annotation);
       return {
@@ -139,17 +111,12 @@ export async function readLiveAnnotations(
   );
 }
 
-/**
- * Return the Annotations of each Conversation for a page load, as
- * `readLiveAnnotations` does with `cacheOnly`, with one read for every
- * Conversation.
- */
 export async function readLiveAnnotationsById(
   app: ObjectLinkApp,
   viewer: User | undefined,
-  byConversation: ReadonlyMap<string, readonly ThreadAnnotation[]>,
+  byThread: ReadonlyMap<string, readonly ThreadAnnotation[]>,
 ): Promise<Map<string, LiveAnnotation[]>> {
-  const entries = [...byConversation];
+  const entries = [...byThread];
   const live = await readLiveAnnotations(
     app,
     viewer,

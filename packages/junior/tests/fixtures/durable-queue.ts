@@ -1,9 +1,3 @@
-/**
- * Checks and faults for `tests/integration/durable-queue.test.ts`: the
- * durable state that its Slack harness leaves behind (terminal Turns, a later
- * Turn, another person's Turn, saved assistant history), expired leases, and
- * a spent host request deadline.
- */
 import { type AppContext } from "@/app/context";
 import type { StateAdapter } from "chat";
 import { expect } from "vitest";
@@ -27,7 +21,6 @@ import {
 } from "@/chat/task-execution/checkpoint";
 import { THREAD_ID, SLACK_BOT_USER_ID, SLACK_DESTINATION } from "./thread-work";
 
-/** The parts of the durable-queue Slack harness that these checks read. */
 export interface DurableQueueHarness {
   app: AppContext;
   state: StateAdapter;
@@ -43,7 +36,6 @@ export interface DurableQueueHarness {
   }): Promise<unknown>;
 }
 
-/** Assert the durable state left by a turn that cannot run again. */
 export async function expectTerminalTurn(
   q: DurableQueueHarness,
   expected: {
@@ -69,15 +61,15 @@ export async function expectTerminalTurn(
     ]),
   );
 
-  const conversation = coerceThreadState(
+  const thread = coerceThreadState(
     await getPersistedThreadState(app, THREAD_ID),
   );
   await hydrateThreadMessages(app, {
-    conversation,
+    conversation: thread,
     conversationId: THREAD_ID,
   });
-  expect(conversation.processing.activeTurnId).toBeUndefined();
-  expect(conversation.processing.pendingAuth).toBeUndefined();
+  expect(thread.processing.activeTurnId).toBeUndefined();
+  expect(thread.processing.pendingAuth).toBeUndefined();
   await expect(
     getThreadWorkState({
       conversationId: THREAD_ID,
@@ -97,7 +89,6 @@ export async function expectTerminalTurn(
   expect(replies).toEqual(expectedReplies);
 }
 
-/** Prove that a terminal turn does not block a later user request. */
 export async function expectNextTurn(
   q: DurableQueueHarness,
   ts: string,
@@ -126,7 +117,6 @@ export async function expectNextTurn(
   });
 }
 
-/** Assert that SQL history keeps an assistant message with `text`. */
 export async function expectAssistantInSql(
   app: AppContext,
   text: string,
@@ -152,17 +142,11 @@ export async function expectAssistantInSql(
   );
 }
 
-/**
- * Assert that another person's mention (`U0OTHER`, ts `1712345.0002`) ended
- * `endedTurnId` and ran as its own Turn with that person's credentials.
- */
 export async function expectAnotherPersonsTurn(
   q: DurableQueueHarness,
   expected: { endedTurnId: string; otherText: string },
 ): Promise<void> {
   const { app } = q;
-  // The first Turn ends without the other person's message, and the other
-  // person's Turn runs as them. No other Turn exists or stays open.
   const ended = await getTurnRecord(app, THREAD_ID, expected.endedTurnId);
   expect(ended?.actor).toMatchObject({ userId: "U123" });
   expect(JSON.stringify(ended?.piMessages)).not.toContain(expected.otherText);
@@ -187,10 +171,10 @@ export async function expectAnotherPersonsTurn(
     expect.objectContaining({ slackUserId: "U0OTHER" }),
   );
   expect(q.replies()).toEqual(["Deploy checked."]);
-  const conversation = coerceThreadState(
+  const thread = coerceThreadState(
     await getPersistedThreadState(app, THREAD_ID),
   );
-  expect(conversation.processing.activeTurnId).toBeUndefined();
+  expect(thread.processing.activeTurnId).toBeUndefined();
   await expect(
     getThreadWorkState({
       conversationId: THREAD_ID,
@@ -199,7 +183,6 @@ export async function expectAnotherPersonsTurn(
   ).resolves.toMatchObject({ needsRun: false, messages: [] });
 }
 
-/** Expire the lease of a worker that died before the Run started. */
 export async function expireDeadWorkerLease(
   q: DurableQueueHarness,
 ): Promise<void> {
@@ -226,7 +209,6 @@ export async function expireDeadWorkerLease(
   ).resolves.toEqual({ expiredLeaseCount: 1, pendingCount: 0 });
 }
 
-/** Expire the lease of a worker that still runs, `afterMs` from now. */
 export async function expireLiveWorkerLease(
   q: DurableQueueHarness,
   afterMs: number,
@@ -243,7 +225,6 @@ export async function expireLiveWorkerLease(
   ).resolves.toEqual({ expiredLeaseCount: 1, pendingCount: 0 });
 }
 
-/** Host request budget the worker and agent share in production. */
 export function requestBudgetMs(app: AppContext): number {
   return (
     (app.config.functionMaxDurationSeconds - FUNCTION_TIMEOUT_BUFFER_SECONDS) *
@@ -251,7 +232,6 @@ export function requestBudgetMs(app: AppContext): number {
   );
 }
 
-/** `requestStartedAtMs` so only `remainingMs` is left on the host deadline. */
 export function almostSpentStartedAtMs(
   app: AppContext,
   remainingMs: number,

@@ -1,16 +1,9 @@
-// The model request form of a history that holds system messages.
 import {
   getCurrentSystemMessage,
   getSystemMessageText,
   type Message,
 } from "@earendil-works/pi-ai";
 
-/**
- * Return the system prompt and messages to send for this history. Anthropic
- * wants instructions that apply from the start in the system prompt, so the
- * system messages before the first assistant message fold into it. They do
- * not change later, so the cached prefix stays the same.
- */
 export function foldLeadingSystemMessages<M extends Pick<Message, "role">>(
   systemPrompt: string,
   history: M[],

@@ -2,29 +2,19 @@ import type { ThreadOutline } from "@sentry/junior/api/schema";
 import { displayPlainText } from "../display-text/plainText";
 import type { TranscriptViewMessage } from "../types";
 
-/** The fields that name the author of a transcript message. */
 export type ThreadOutlineAuthor = Pick<
   TranscriptViewMessage,
   "actorIdentity" | "actorIdentityId" | "fromParentAgent"
 >;
 
-/** One person message in the outline, with Junior's reply to it. */
 export type ThreadOutlineItem = {
   author: ThreadOutlineAuthor;
-  /** Event seq of the message. Its transcript row carries the same seq. */
   seq: number;
-  /** When the person sent the message, in epoch ms. */
   timestamp?: number;
   title: string;
-  /** The last Junior text before the next outline item. */
   reply?: string;
 };
 
-/**
- * List the messages that a person sent, in seq order, for the outline. Events
- * and context messages show as rail rows in the transcript, not as chat, so
- * they are not items.
- */
 export function threadOutlineItems(
   messages: readonly TranscriptViewMessage[],
 ): ThreadOutlineItem[] {
@@ -49,13 +39,6 @@ export function threadOutlineItems(
   return items;
 }
 
-/**
- * Join the outline of the whole Conversation with the items of the loaded
- * rows, in seq order. A loaded item wins: it has the whole message. When its
- * reply is not loaded, such as at a page boundary, it keeps the outline's
- * reply. Loaded items also add messages newer than the outline, because the
- * outline is read once per visit and live polls bring only the transcript.
- */
 export function mergeThreadOutlineItems(
   outline: ThreadOutline | undefined,
   loaded: readonly ThreadOutlineItem[],
@@ -101,10 +84,6 @@ function messageText(message: TranscriptViewMessage): string {
     .join("\n");
 }
 
-/**
- * Find the item whose section holds `rowSeq`: the last item at or before it.
- * Items are in seq order.
- */
 export function outlineItemAtSeq(
   items: readonly ThreadOutlineItem[],
   rowSeq: number,

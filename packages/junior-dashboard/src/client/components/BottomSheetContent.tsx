@@ -23,7 +23,6 @@ import { Button } from "./ui/button";
 import { Drawer, DrawerClose, DrawerContent, DrawerTitle } from "./ui/drawer";
 import { useSheet } from "./ui/useSheet";
 
-/** Render the open bottom sheet. `BottomSheet` loads this module on demand. */
 export function BottomSheetContent(props: BottomSheetProps) {
   const sheet = useSheet(props.onClose);
   const shutSheet = sheet.shut;
@@ -42,13 +41,10 @@ export function BottomSheetContent(props: BottomSheetProps) {
     [shutSheet, parent],
   );
   const band = useKeyboardBand();
-  // A sheet on a sheet is one step deeper, so ← goes back to the one below.
   const back =
     props.back ?? (parent ? { label: "Back", onBack: shutSheet } : undefined);
   return (
     <SheetFrame
-      // A title with its own heading names the sheet. Otherwise the label
-      // does.
       name={
         props.titleId
           ? { "aria-labelledby": props.titleId }
@@ -62,8 +58,6 @@ export function BottomSheetContent(props: BottomSheetProps) {
       stayBehind={props.stayBehind}
       style={keyboardBandStyle(band)}
     >
-      {/* Positioned so header overlays, such as transcript search,
-              float over the body. */}
       <div className="relative z-10 shrink-0 border-b border-dashboard-border">
         <div
           className={cn(
@@ -115,8 +109,6 @@ export function BottomSheetContent(props: BottomSheetProps) {
       <div
         className={cn(
           "min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-gutter:stable]",
-          // The last line clears the home indicator. With the keyboard
-          // open, the keyboard covers it instead.
           !band && "pb-[env(safe-area-inset-bottom)]",
           props.bodyClassName,
         )}
@@ -131,20 +123,15 @@ export function BottomSheetContent(props: BottomSheetProps) {
   );
 }
 
-/** A row of an action sheet. */
 const ACTION_SHEET_ROW_CLASS =
   "flex min-h-12 w-full cursor-pointer items-center gap-3 px-4 text-left font-sans text-base text-dashboard-text no-underline transition-colors active:bg-dashboard-fill-soft disabled:cursor-not-allowed disabled:opacity-50 [&_svg]:size-5 [&_svg]:shrink-0 [&_svg]:text-dashboard-text-muted";
 
-/** A card of action sheet rows. It owns the border and the fill. */
 const ACTION_SHEET_GROUP_CLASS =
   "overflow-hidden rounded-xl border border-dashboard-border-subtle bg-dashboard-fill-faint";
 
-// Rows sit in a group, which owns the border and the fill.
 const PLAIN_ROW_CLASS = cn(ACTION_SHEET_ROW_CLASS, "border-0 bg-transparent");
 
-/** Render the open action sheet. `ActionSheet` loads this module on demand. */
 export function ActionSheetContent(props: ActionSheetProps) {
-  // Focus the list, not its first row, so a touch open shows no focus ring.
   const listRef = useRef<HTMLDivElement>(null);
   const chosen = useRef<(() => void) | undefined>(undefined);
   const sheet = useSheet(() => props.onClose(chosen.current), listRef);
@@ -157,9 +144,6 @@ export function ActionSheetContent(props: ActionSheetProps) {
       className="max-w-lg pb-[max(0.75rem,env(safe-area-inset-bottom))]"
       sheet={sheet}
     >
-      {/* The title names the sheet for assistive technology only. The page
-          header above the sheet already shows it, and a row menu sheet has
-          no visible title either. */}
       <DrawerTitle className="sr-only">{props.title}</DrawerTitle>
       <div
         className="grid min-h-0 gap-2 overflow-y-auto overscroll-contain px-3 pt-3 outline-none"
@@ -226,7 +210,6 @@ function ActionSheetRow(props: {
         className={PLAIN_ROW_CLASS}
         disabled={item.disabled}
         onClick={() => {
-          // Share and copy show their result in the label, so they stay.
           if (item.stayOpen) item.onClick?.();
           else props.onChoose(item.onClick);
         }}
@@ -244,21 +227,14 @@ function ActionSheetRow(props: {
   );
 }
 
-/**
- * The parts that every bottom sheet shares: the swipe drawer, the grabber,
- * the modal marker, and the layer for `stayBehind`.
- */
 function SheetFrame(props: {
   children: ReactNode;
   className?: string;
-  /** Without it, the sheet's `DrawerTitle` names it. */
   name?: { "aria-label": string } | { "aria-labelledby": string };
   sheet: ReturnType<typeof useSheet>;
   stayBehind?: boolean | undefined;
   style?: CSSProperties | undefined;
 }) {
-  // The front modal is the last in the page, so a layer here stays behind
-  // one that is already open.
   const layerRef = useRef<HTMLDivElement>(null);
   return (
     <Drawer {...props.sheet.rootProps}>

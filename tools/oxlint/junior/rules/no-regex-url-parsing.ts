@@ -2,8 +2,6 @@ import { defineRule } from "@oxlint/plugins";
 
 import type { ESTree } from "@oxlint/plugins";
 
-// A scheme separator or an `http`/`https` scheme in a regex source means the
-// regex reads a URL.
 function readsUrl(pattern: string): boolean {
   return (
     pattern.includes("://") ||
@@ -26,11 +24,6 @@ function isRegExpCall(node: ESTree.CallExpression | ESTree.NewExpression) {
   return node.callee.type === "Identifier" && node.callee.name === "RegExp";
 }
 
-/**
- * Ban regexes that read one URL. `new URL()`, `URL.canParse()`, and
- * `URLPattern` follow the URL standard; a regex misses its edge cases. A
- * global (`g`) regex that finds URLs in free text is allowed.
- */
 export const noRegexUrlParsingRule = defineRule({
   meta: {
     type: "problem",

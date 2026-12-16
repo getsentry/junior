@@ -1,4 +1,3 @@
-// A person's saved customization in their Turn's prompt on each engine.
 import { describe, expect, it } from "vitest";
 import { messageTexts } from "../../fixtures/ai-gateway";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";

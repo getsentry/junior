@@ -4,19 +4,10 @@ import type { InboxItemChangeRecord } from "@/inbox/change-record";
 import type { SlackMessageTs } from "@/chat/slack/timestamp";
 import type { SlackInteractivePayload } from "./slack-payload";
 
-/** Facts that a Slack interaction saves on its input, beside the message. */
 export interface SlackInteractionInputFacts {
   reviewItemChange?: InboxItemChangeRecord | undefined;
 }
 
-/**
- * Build the Slack input that a click or form makes in a thread, as a
- * mention from the person who acted. The input has no Slack message of its
- * own, so `messageId` is not a timestamp. Every Slack timestamp reader, such
- * as reactions, the actor `slack_ts`, and attachment lookup, then resolves
- * `raw.ts`: the message that the person clicked. `inputTs` sets the time of
- * the input.
- */
 export function buildSlackInteractionInput(args: {
   adapter: SlackAdapter;
   channelId: string;

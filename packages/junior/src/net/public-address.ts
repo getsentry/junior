@@ -1,15 +1,6 @@
-/**
- * Own the public-address rule for fetches of URLs that any person can submit.
- *
- * Such a fetch must not reach loopback, private, link-local, cloud metadata,
- * or other special addresses. The lookup checks every resolved address at
- * connect time, so a second DNS answer cannot move the request to a blocked
- * address.
- */
 import dns from "node:dns";
 import net from "node:net";
 
-/** Special-use ranges from RFC 6890 and the IANA special-purpose registries. */
 const BLOCKED_SUBNETS: ReadonlyArray<
   readonly [network: string, prefix: number, family: "ipv4" | "ipv6"]
 > = [
@@ -17,7 +8,6 @@ const BLOCKED_SUBNETS: ReadonlyArray<
   ["10.0.0.0", 8, "ipv4"],
   ["100.64.0.0", 10, "ipv4"],
   ["127.0.0.0", 8, "ipv4"],
-  // Link-local, including the 169.254.169.254 cloud metadata address.
   ["169.254.0.0", 16, "ipv4"],
   ["172.16.0.0", 12, "ipv4"],
   ["192.0.0.0", 24, "ipv4"],
@@ -28,19 +18,15 @@ const BLOCKED_SUBNETS: ReadonlyArray<
   ["203.0.113.0", 24, "ipv4"],
   ["224.0.0.0", 4, "ipv4"],
   ["240.0.0.0", 4, "ipv4"],
-  // Unspecified, loopback, and deprecated IPv4-compatible addresses.
   ["::", 96, "ipv6"],
-  // NAT64 prefixes can reach private IPv4 networks.
   ["64:ff9b::", 96, "ipv6"],
   ["64:ff9b:1::", 48, "ipv6"],
   ["100::", 64, "ipv6"],
-  // Teredo and 6to4 tunnel to an embedded IPv4 address.
   ["2001::", 32, "ipv6"],
   ["2001:db8::", 32, "ipv6"],
   ["2002::", 16, "ipv6"],
   ["fc00::", 7, "ipv6"],
   ["fe80::", 10, "ipv6"],
-  // Deprecated site-local addresses.
   ["fec0::", 10, "ipv6"],
   ["ff00::", 8, "ipv6"],
 ];
@@ -53,10 +39,8 @@ function blockedAddressList(): net.BlockList {
   return list;
 }
 
-// Node applies IPv4 rules to IPv4-mapped IPv6 addresses too.
 const blockedAddresses = blockedAddressList();
 
-/** Return true only for an IP address outside every blocked range. */
 export function isPublicAddress(address: string): boolean {
   const family = net.isIP(address);
   if (family === 0) return false;
@@ -70,10 +54,6 @@ function blockedAddressError(hostname: string): NodeJS.ErrnoException {
   );
 }
 
-/**
- * Resolve a hostname for an outbound socket. Fail when any answer is not a
- * public address.
- */
 export const publicAddressLookup: net.LookupFunction = (
   hostname,
   options,

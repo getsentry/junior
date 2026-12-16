@@ -16,18 +16,14 @@ import {
   type useLeaveRow,
 } from "./rowMotion";
 
-/** The Inbox row that an action acts on, as it shows now. */
 type ActedRow = {
   items: readonly InboxItemPayload[];
   key: string;
-  /** Rows that leave with this one, as its stack in To do. */
   passing?: ReadonlySet<string>;
-  /** The row that opens again when the action fails, when not this one. */
   reopen?: string;
   title: string;
 };
 
-// Action requests that one row sends at once.
 const ROW_ACTION_REQUESTS = 8;
 
 const FAILED_TITLES: Record<InboxItemActionBody["action"], string> = {
@@ -46,8 +42,6 @@ function typing(): boolean {
   );
 }
 
-// On a phone, the open row stays closed in the list, and its asks show in
-// a sheet outside the list.
 function openRowKey(scroller: HTMLElement): string {
   return (
     scroller.querySelector<HTMLElement>("li[data-inbox-row][data-expanded]")
@@ -58,20 +52,6 @@ function openRowKey(scroller: HTMLElement): string {
   );
 }
 
-/**
- * Act on the items of Inbox rows before the server answers. An action that
- * closes every open item of a row puts the row away as it starts: the row
- * leaves, and the next one opens, in its stack first. An action on one card
- * of a row with more puts only that card away. Actions in flight settle
- * one by one.
- *
- * When an action fails, its items come back in their places, and a toast
- * names the action and offers Retry. The row opens again only when the
- * viewer has not moved on: the row that opened in its place is still the
- * open one, and they are not typing. A near row scrolls into view. A failed
- * answer keeps its draft (`useFailedInboxItemAction`). The returned
- * promise rejects when an action fails.
- */
 export function useInboxRowActs(options: {
   holdLeaving(items: readonly InboxItemPayload[], held: boolean): void;
   leave: ReturnType<typeof useLeaveRow>;
@@ -95,7 +75,6 @@ export function useInboxRowActs(options: {
     let opened: string | undefined;
     const [only] = items;
     if (body.action !== "take" && open.every((item) => ids.has(item.id))) {
-      // The read drops the items at once. Hold them while the row leaves.
       holdLeaving(open, true);
       opened = leave(row.key, () => holdLeaving(open, false), row.passing);
     } else if (body.action !== "take" && only && items.length === 1) {
@@ -124,8 +103,6 @@ export function useInboxRowActs(options: {
         children: "Retry",
         onClick: () => {
           close(toastId);
-          // The row keeps every item that did not close, so a Retry of
-          // some of them does not put the whole row away.
           const closed = new Set(
             items
               .filter((_, index) => results[index]?.status === "fulfilled")
@@ -145,11 +122,6 @@ export function useInboxRowActs(options: {
   return act;
 }
 
-/**
- * Each card's own Dismiss, Snooze, and a To-do's Done in an Inbox row. A
- * stack row leaves with the rows that go with it. A card of a row with more
- * leaves by itself.
- */
 export function inboxCardActions(input: {
   act: ReturnType<typeof useInboxRowActs>;
   leave: ReturnType<typeof useLeaveRow>;
@@ -188,18 +160,10 @@ export function inboxCardActions(input: {
     };
 }
 
-/**
- * A stack's own actions: Snooze, for every row, and Dismiss, which closes every
- * open ask of the stack that the viewer can act on, except To-dos: each
- * closes on its own row. A snoozed stack has
- * neither. Dismiss puts the whole stack away (`useLeaveRow`), so the
- * next row after it opens.
- */
 export function inboxStackActions(input: {
   act: ReturnType<typeof useInboxRowActs>;
   expandedKey: string;
   items: readonly InboxItemPayload[];
-  /** The stack's row keys, in order. */
   keys: readonly string[];
   snooze(end: SnoozeEnd): void;
   snoozed?: boolean;

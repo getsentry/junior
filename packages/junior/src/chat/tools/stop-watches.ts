@@ -45,12 +45,6 @@ export const stopWatchingResourcesToolDefinition = zodToolDefinition({
   outputSchema,
 });
 
-/**
- * Create the tool that stops watches this conversation owns. The conversation
- * owns its own watches and those of every child agent below it, so a stop of
- * every watch also stops the watches of those child agents. A child agent
- * cannot stop a watch of its parent or of a sibling.
- */
 export function createStopWatchingResourcesTool(context: ToolRuntimeContext) {
   return zodTool({
     ...stopWatchingResourcesToolDefinition,

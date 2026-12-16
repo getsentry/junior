@@ -83,7 +83,6 @@ describe("turn answer", () => {
     expect(result.reply?.text).toBe("The digest.");
   });
 
-  // A run in progress at deploy can have this result from an earlier slice.
   it("reads a finishAutomationRun result as an answer", () => {
     expect(
       readTurnAnswer([

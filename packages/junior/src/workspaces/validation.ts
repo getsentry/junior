@@ -7,7 +7,6 @@ const REPO_PATTERN = /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/;
 const MAX_SETUP_SCRIPT_BYTES = 64 * 1024;
 const MAX_REPOS = 32;
 
-/** Normalized recipe fields accepted by Workspace write paths. */
 export interface WorkspaceRecipeInput {
   name: string;
   setupScript: string;
@@ -15,9 +14,7 @@ export interface WorkspaceRecipeInput {
   repos: WorkspaceRepo[];
 }
 
-/** Validation failure for one Workspace recipe write. */
 export class WorkspaceValidationError extends Error {
-  /** Stable code for tool error telemetry. */
   readonly reason: string | undefined;
 
   constructor(message: string, reason?: string) {
@@ -27,7 +24,6 @@ export class WorkspaceValidationError extends Error {
   }
 }
 
-/** Normalize and validate one Workspace recipe write payload. */
 export function normalizeWorkspaceRecipe(input: {
   name: string;
   setupScript?: string | undefined;

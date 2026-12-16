@@ -12,20 +12,10 @@ import {
 } from "./dialog";
 import { Drawer, DrawerContent } from "./drawer";
 
-// `Dialog` loads this module on demand, so the drawer code loads with the
-// first dialog that opens on a phone, not with the page.
-
-/** The phone form of `Dialog`: a swipe drawer root. */
 export function DialogSheetRoot(props: Omit<DialogProps, "phoneFullScreen">) {
-  // The drawer root shares the dialog's context, so the dialog's title,
-  // close, and popup props work in it.
   return <Drawer data-slot="dialog" {...props} />;
 }
 
-/**
- * The phone form of `DialogContent`: a bottom sheet that fits its content,
- * with a close button, above the keyboard while it is open.
- */
 export function DialogSheetContent({
   children,
   className,
@@ -47,10 +37,7 @@ export function DialogSheetContent({
       )}
       data-dashboard-modal=""
       data-slot="dialog-content"
-      // As on a desktop, a dialog opened from a sheet dims it too.
       forceOverlay
-      // While a touch keyboard is open, a tall sheet fills the band above
-      // it, and a form sheet ends at the keyboard's top edge.
       style={keyboardBandStyle(
         band,
         phoneSize === "full" ? undefined : formHeight,
@@ -77,10 +64,6 @@ export function DialogSheetContent({
         className={cn(
           DIALOG_BODY_CLASS,
           "min-h-0 flex-1 [&_[data-slot=dialog-title]]:pr-10",
-          // The caller's classes style the centered dialog, such as its
-          // padding and overflow. A form sheet keeps its own padding and
-          // scroll. A tall sheet, such as the command palette, lays out
-          // its own body.
           phoneSize === "full"
             ? [className, !band && "pb-[env(safe-area-inset-bottom)]"]
             : [
@@ -96,10 +79,6 @@ export function DialogSheetContent({
   );
 }
 
-// The layout height of a form sheet while a touch keyboard is open. It is
-// read before paint, so the sheet never sits under the keyboard, and again
-// when the form changes size, such as when a field shows an error. The
-// caller's `ref` owns the popup, so this finds it from a child.
 function useFormHeight(
   childRef: RefObject<HTMLDivElement | null>,
   enabled: boolean,

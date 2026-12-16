@@ -15,7 +15,6 @@ new RuleTester({
   valid: [
     `import { escapeTagText } from "@sentry/junior-plugin-api";`,
     `escapeTagText(text);`,
-    // Decoding entities from fetched HTML is not an escape.
     `text.replace(/&amp;/g, "&");`,
     `const entities = { "&lt;": "<", "&gt;": ">" };`,
     `text.replaceAll("\\u0000", " ");`,

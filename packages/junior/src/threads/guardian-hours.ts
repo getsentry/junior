@@ -7,9 +7,6 @@ import { juniorThreadEvents } from "@/db/schema";
 
 const HOUR_MS = 60 * 60 * 1_000;
 const STATE_KEY = `${cacheKeyPrefix("core")}conversation-stats:guardian-hours`;
-// A review that commits after a read can have an earlier `created_at`, and
-// app and database clocks can differ. Each read starts this long before the
-// previous one, at the start of that hour, and reads those hours again.
 const LATE_COMMIT_MS = 5 * 60_000;
 
 const guardianHourSchema = z
@@ -36,11 +33,6 @@ function hourKey(instant: Date): string {
   return instant.toISOString().slice(0, 13);
 }
 
-/**
- * Read Guardian review counts per UTC hour. The hours of the previous read
- * stay in state, so a read only reads the reviews after it, plus the overlap
- * for late commits. Without stored hours it reads the whole window.
- */
 export async function readGuardianHours(
   db: JuniorDatabase,
   state: StateAdapter,
@@ -69,8 +61,6 @@ export async function readGuardianHours(
   const hours = [...kept, ...read].sort((left, right) =>
     left.date < right.date ? -1 : 1,
   );
-  // Hours older than the window are dropped at the next read, so the entry
-  // never needs to outlive the window.
   await state.set(
     STATE_KEY,
     { hours, throughMs: window.end.getTime() },

@@ -34,10 +34,6 @@ const CLIENT_SECRET = "pre-registered-secret";
 const AUTHORIZATION_CODE = "authorization-code";
 const ACCESS_TOKEN = "access-token";
 
-/**
- * Serve an MCP server whose authorization server has no registration endpoint
- * and advertises a write scope that the plugin must not request.
- */
 function useOAuthClientMcpServer() {
   const tokenRequests: Request[] = [];
   let accessToken: string | undefined = ACCESS_TOKEN;
@@ -196,7 +192,6 @@ describe("pre-registered MCP OAuth client", () => {
       await authorized.close();
     }
 
-    // A new turn must use the saved refresh token without another sign-in.
     server.expireAccessToken();
     const refreshed = await connect();
     try {

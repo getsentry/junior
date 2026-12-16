@@ -1,27 +1,15 @@
-/**
- * Tool-result trimming for replacement histories.
- *
- * A history replacement breaks the prompt cache anyway, so it is the cheap
- * time to shrink old tool results. The full result stays in the conversation
- * event log. A trimmed result names the event `seq` that
- * `readConversationEvent` reads back.
- */
 import type { PiMessage } from "@/core/model/pi-messages";
 import { hasTurnInput } from "@/chat/pi/transcript";
 
-/** Results up to this many text characters stay whole. */
 const MAX_KEPT_RESULT_CHARS = 2_000;
-/** Error results explain failures, so they stay whole up to this size. */
 const MAX_KEPT_ERROR_CHARS = 8_000;
 const EDGE_CHARS = 500;
 
-/** One replacement-history message and the event it was copied from. */
 export interface TrimmableEntry {
   message: PiMessage;
   sourceEventSeq?: number | undefined;
 }
 
-/** Counts of what trimming removed, for telemetry. */
 export interface ToolResultTrimming {
   trimmedResults: number;
   removedChars: number;
@@ -50,10 +38,9 @@ function resultText(parts: ToolResultPart[]): string {
 }
 
 function pointer(seq: number): string {
-  return `readConversationEvent({ seq: ${seq} })`;
+  return `readThreadEvent({ seq: ${seq} })`;
 }
 
-/** Replace a long result text with a header, its edges, and a read-back pointer. */
 function clearedText(toolName: string, text: string, seq: number): string {
   return [
     `[Tool result cleared to save context: ${toolName}, ${text.length.toLocaleString("en-US")} chars. Full result: ${pointer(seq)}`,
@@ -94,21 +81,11 @@ function trimResult(
     });
   }
   return {
-    // The tool call id stays, so the result still pairs with its call.
     message: { ...message, content } as PiMessage,
     removedChars: Math.max(0, text.length - resultText(content).length),
   };
 }
 
-/**
- * Trim old tool results in a replacement history.
- *
- * Results after the last Turn instruction belong to the latest Turn and stay
- * whole. Runtime context and summaries are user messages too, so they do not
- * mark a Turn. So do short results, error results up to a cap, and
- * results that have no source event to point to. Images outside the latest
- * Turn become a short note.
- */
 export function trimToolResults<T extends TrimmableEntry>(
   entries: T[],
 ): { entries: T[]; trimming: ToolResultTrimming } {

@@ -6,7 +6,6 @@ import type {
 
 interface NonInteractiveShellOptions {
   env?: Record<string, string> | undefined;
-  /** Full PATH value to export, for example `$PATH:/extra/bin`. */
   path?: string | undefined;
 }
 
@@ -33,25 +32,15 @@ const NON_INTERACTIVE_ENV: Readonly<Record<string, string>> = {
   GIT_TERMINAL_PROMPT: "0",
   GCM_INTERACTIVE: "never",
   DEBIAN_FRONTEND: "noninteractive",
-  // Git credential isolation: prevent git from sending its own auth so the
-  // sandbox egress proxy's header transforms are the sole credential source.
   GIT_ASKPASS: "/bin/true",
   GIT_CONFIG_NOSYSTEM: "1",
 };
 
-/** Git config the runtime always applies through `GIT_CONFIG_COUNT`. */
 const RUNTIME_GIT_CONFIG: ReadonlyArray<readonly [string, string]> = [
   ["credential.helper", ""],
   ["http.emptyAuth", "true"],
 ];
 
-/**
- * Combine command Git config env entries with the runtime entries.
- *
- * Plugin hooks can add Git config with `GIT_CONFIG_COUNT`. Their entries keep
- * their order, and the runtime entries come last so credential isolation
- * always wins.
- */
 function gitConfigEnv(env: Record<string, string>): Record<string, string> {
   const count = Number.parseInt(env["GIT_CONFIG_COUNT"] ?? "0", 10) || 0;
   const entries: Array<readonly [string, string]> = [];
@@ -95,7 +84,6 @@ function buildEnvExports(options: NonInteractiveShellOptions): string[] {
   return lines;
 }
 
-/** Render one argv command as a safely quoted shell script. */
 export function buildCommandScript(
   input: Pick<NonInteractiveCommandInput, "args" | "cmd">,
 ): string {
@@ -104,7 +92,6 @@ export function buildCommandScript(
   );
 }
 
-/** Build one shell entrypoint that never waits on terminal input. */
 export function buildNonInteractiveShellScript(
   script: string,
   options: NonInteractiveShellOptions = {},
@@ -112,7 +99,6 @@ export function buildNonInteractiveShellScript(
   return [...buildEnvExports(options), "exec </dev/null", script].join(" && ");
 }
 
-/** Wrap argv-style commands so every sandbox subprocess runs in non-interactive mode. */
 function buildNonInteractiveCommand(input: NonInteractiveCommandInput): {
   args: string[];
   cmd: "bash";
@@ -129,7 +115,6 @@ function buildNonInteractiveCommand(input: NonInteractiveCommandInput): {
   };
 }
 
-/** Run a subprocess through one enforced non-interactive entrypoint. */
 export async function runNonInteractiveCommand(
   sandbox: Pick<SandboxWorkspace, "runCommand">,
   input: NonInteractiveCommandInput,

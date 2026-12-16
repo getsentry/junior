@@ -1,10 +1,3 @@
-/**
- * Local chat CLI command.
- *
- * This module owns terminal argument parsing and output delivery for `junior
- * chat`; the agent runtime stays behind the local runner, and invalid CLI input
- * must fail before conversation state is created.
- */
 import {
   stdin as defaultStdin,
   stderr as defaultStderr,
@@ -65,7 +58,6 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-/** Deliver text-only local replies. */
 async function deliverReply(io: ChatIo, reply: LocalAgentReply): Promise<void> {
   try {
     await io.write(formatReply(reply));
@@ -130,18 +122,12 @@ function writeStream(
   });
 }
 
-/** Load the app plugin module so source-mode local chat matches server wiring. */
 async function loadLocalPluginSet(): Promise<JuniorPluginSet | undefined> {
   return await loadAppPluginSet(process.cwd(), async (moduleRef) =>
     localPluginLoader.import<Record<string, unknown>>(moduleRef.importPath),
   );
 }
 
-/**
- * Run a local chat command with its app context. Local chat is ephemeral by
- * default: it uses the memory state adapter unless `JUNIOR_STATE_ADAPTER` is
- * set, so Redis is opt-in.
- */
 async function withLocalChatContext<T>(
   pluginSet: JuniorPluginSet | null | undefined,
   options: ConfigInput,
@@ -201,22 +187,20 @@ function formatReply(reply: LocalAgentReply): string {
   return `${lines.join("\n") || "[empty response]"}\n`;
 }
 
-/** Create a fresh local conversation id for one CLI process invocation. */
 function newRunThreadId(): string {
-  const conversationId = normalizeLocalThreadId({
+  const threadId = normalizeLocalThreadId({
     alias: `run-${randomUUID()}`,
   });
-  if (!conversationId) {
+  if (!threadId) {
     throw new Error("Invalid local conversation name");
   }
-  return conversationId;
+  return threadId;
 }
 
 function localDevServerUrl(): string {
   return `http://127.0.0.1:${process.env["PORT"]?.trim() || "3000"}`;
 }
 
-/** Wire the shared local-turn setup so prompt and interactive runs stay identical. */
 async function prepareLocalChatRun(io: ChatIo, app: AppContext) {
   const { runLocalAgentTurn } = await import("@/chat/local/runner");
   const { startLocalOAuthCallbackServer } =
@@ -233,17 +217,16 @@ async function prepareLocalChatRun(io: ChatIo, app: AppContext) {
   const { createLocalThreadWork } = await import("@/chat/local/thread-work");
   const { processThreadWork } = await import("@/chat/task-execution/worker");
   let agentRunner: ReturnType<typeof createAgentRunner> | undefined;
-  const localConversationWork = createLocalThreadWork(async (message) => {
+  const localThreadWork = createLocalThreadWork(async (message) => {
     if (!agentRunner) {
       throw new Error("Local agent runner is not ready");
     }
     const runTurn = createThreadTurnWorker(app, agentRunner, undefined, {
-      queue: localConversationWork.queue,
+      queue: localThreadWork.queue,
     });
     await processThreadWork(app, message, {
       state: app.state,
-      queue: localConversationWork.queue,
-      // The local queue carries only child Conversation work.
+      queue: localThreadWork.queue,
       run: async (context) => {
         await resumeForPersonInput(
           app,
@@ -256,19 +239,16 @@ async function prepareLocalChatRun(io: ChatIo, app: AppContext) {
   });
   agentRunner = createAgentRunner(executeAgentRun, {
     app,
-    // The local CLI does not send child results or messages back to the
-    // root Conversation, so a Turn that can message its parent gets no
-    // messageAgent here.
     bindMessageAgent: (request, agents) =>
       agents === "children_and_parent"
         ? undefined
         : bindMessageAgent(app, request, {
-            queue: localConversationWork.queue,
+            queue: localThreadWork.queue,
           }),
     bindSpawnAgent: (request) =>
       bindSpawnAgent(app, request, {
         maxAgentDepth: app.config.bot.maxAgentDepth,
-        queue: localConversationWork.queue,
+        queue: localThreadWork.queue,
       }),
   });
   const oauthCallback = await startLocalOAuthCallbackServer(app);
@@ -303,7 +283,7 @@ async function prepareLocalChatRun(io: ChatIo, app: AppContext) {
   return {
     close: async () => {
       try {
-        await localConversationWork.drain();
+        await localThreadWork.drain();
       } finally {
         await oauthCallback.close();
       }
@@ -314,7 +294,6 @@ async function prepareLocalChatRun(io: ChatIo, app: AppContext) {
   };
 }
 
-// Prompt and interactive runs embed events, like a deployed app can.
 const LOCAL_RUN_CONFIG: ConfigInput = { eventEmbeddings: { enabled: true } };
 
 async function runPrompt(
@@ -414,7 +393,6 @@ async function runInteractive(
   });
 }
 
-/** Run the local Junior chat command. */
 export async function runChat(
   argv: string[],
   io: ChatIo = DEFAULT_IO,

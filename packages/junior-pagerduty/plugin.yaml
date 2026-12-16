@@ -10,6 +10,10 @@ env-vars:
 domains:
   - api.pagerduty.com
 
+# Requests carry the deployment's own PagerDuty key, so only the organization
+# reads what they send.
+domains-audience: internal
+
 api-headers:
   Authorization: Token token=${PAGERDUTY_API_KEY}
 

@@ -68,7 +68,6 @@ describe("conversation activity sections", () => {
     const sections = buildTimeSections(
       [
         thread("today", "2026-08-03T11:00:00-07:00"),
-        // A Turn that waits for a sign-in needs input.
         {
           ...thread("connecting", "2026-08-02T10:00:00-07:00"),
           treeState: "needs_input",
@@ -88,8 +87,6 @@ describe("conversation activity sections", () => {
   it("sorts and groups by the last Message, not by later tool or status events", () => {
     const sections = buildTimeSections(
       [
-        // A tool event moved its activity today; its last Message was
-        // yesterday.
         {
           ...thread("tool-today", "2026-08-03T11:50:00-07:00"),
           lastMessageAt: "2026-08-02T10:00:00-07:00",
@@ -102,7 +99,6 @@ describe("conversation activity sections", () => {
           ...thread("reply-late", "2026-08-03T09:00:00-07:00"),
           lastMessageAt: "2026-08-03T09:00:00-07:00",
         },
-        // No Message yet: it uses its last activity.
         thread("no-message", "2026-08-03T10:00:00-07:00"),
       ],
       NOW,
@@ -168,16 +164,12 @@ describe("attention order", () => {
 
   it("orders feed rows by tree state, then last Message", () => {
     expect(attentionOrder(feed).map((item) => item.id)).toEqual([
-      // A failed latest Turn needs the viewer. A tool event does not move a
-      // row: the last Message sorts it.
       "failed",
       "tool-only",
       "needs-old",
       "working-new",
       "working-old",
-      // A watching tree waits.
       "waiting",
-      // A pin does not change the group.
       "done-new",
       "pinned-done",
       "done-old",

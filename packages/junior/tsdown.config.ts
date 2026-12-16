@@ -36,7 +36,6 @@ export default defineConfig({
       "#junior/system-prompts",
       "hono",
       "@sentry/node",
-      "@sentry/server-utils",
       "@agentclientprotocol/sdk",
       "@ai-sdk/gateway",
       "@chat-adapter/slack",

@@ -1,4 +1,3 @@
-/** Render memory in Junior's User page format. */
 import type { PluginUserPageDefinition } from "@sentry/junior-plugin-api";
 import { listMemories, type MemoryView } from "./viewer";
 import { memoryDb } from "./store";
@@ -21,10 +20,8 @@ function originLabel(origin: MemoryView["origin"]): string {
   return "Other";
 }
 
-/** The page filter that lists archived memories instead of active ones. */
 const ARCHIVED_MEMORY_FILTER = "archived";
 
-// Why a memory left recall, by `archive_reason`.
 const ARCHIVE_REASON_LABELS: Record<string, string> = {
   contradicted: "Contradicted",
   superseded: "Replaced",
@@ -52,7 +49,6 @@ function archiveFacts(memory: MemoryView) {
   ];
 }
 
-/** Create the interactive Memories dashboard page. */
 export function createMemoryUserPage(): PluginUserPageDefinition {
   return {
     id: "memories",

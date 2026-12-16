@@ -5,7 +5,6 @@ import { QueryClient } from "@tanstack/react-query";
 import { webMessageId } from "@sentry/junior/api/schema";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ThreadReportEvent } from "@sentry/junior/api/schema";
-import { JUNIOR_VERSION } from "@sentry/junior/version";
 import * as z from "zod";
 
 import { createDashboardApp } from "../src/app";
@@ -16,10 +15,10 @@ import {
   setMockThreadArchived,
 } from "../src/mock-reporting/fixtures";
 import {
-  DASHBOARD_VERSION_DRIFT_MESSAGE,
-  dashboardVersionDrift,
+  DASHBOARD_BUILD_DRIFT_MESSAGE,
+  dashboardBuildDrift,
 } from "../src/client/dashboard-version";
-import { DASHBOARD_VERSION_HEADER } from "../src/dashboard-version";
+import { DASHBOARD_BUILD_HEADER } from "../src/dashboard-version";
 import {
   threadDetailQueryOptions,
   readThreadData,
@@ -33,6 +32,9 @@ import {
 import { dashboardCoreQueryOptions } from "../src/client/api";
 import { fetchDashboardJson } from "../src/client/http";
 import { createTestAppContext } from "../../junior/tests/fixtures/app-context";
+
+const PAGE_BUILD = "dashboard-page0000.js";
+const NEW_BUILD = "dashboard-next0000.js";
 
 let appContext: AppContext;
 beforeEach(() => {
@@ -236,11 +238,6 @@ describe("dashboard client API", () => {
     const client = new QueryClient();
     const options = threadDetailQueryOptions(ARCHIVED_THREAD_ID);
     const detailPath = `/api/threads/${encodeURIComponent(ARCHIVED_THREAD_ID)}`;
-    // The details panel and the transcript's questions read these beside
-    // the detail report. An Inbox list that
-    // shows an item of this Conversation shows its subject from this
-    // detail, so it refreshes with it. The versions poll refreshes the other
-    // Inbox item reads.
     const inbox = inboxItemListQueryKey({ forViewer: true, sort: "waiting" });
     const otherInbox = inboxItemListQueryKey({ forViewer: true });
     const sideReads = [
@@ -256,7 +253,6 @@ describe("dashboard client API", () => {
     ];
     const listOf = (ownerId: string) => ({
       pageParams: [undefined],
-      // The API names the root of an owner that the viewer can see.
       pages: [
         {
           items: [
@@ -288,8 +284,6 @@ describe("dashboard client API", () => {
         false,
         false,
       ]);
-      // Each read brings the mailbox with the detail. An unchanged poll gets
-      // only the mailbox and keeps the cached detail.
       expect(reads).toEqual([
         [`${detailPath}?mailbox=true`, 200],
         [`${detailPath}?mailbox=true`, 200],
@@ -315,7 +309,6 @@ describe("dashboard client API", () => {
         false,
       ]);
 
-      // The detail endpoint must also reject a valid old validator after logout.
       signedIn = false;
       const denied = await app.fetch(
         new Request(`http://localhost${detailPath}`, {
@@ -337,7 +330,6 @@ describe("dashboard client API", () => {
     if (typeof interval !== "function") {
       throw new Error("Expected a dynamic polling interval");
     }
-    // A partial TanStack Query object holds only the fields the interval reads.
     // oxlint-disable-next-line anti-slop/no-chained-type-assertions
     const query = {
       state: {
@@ -352,7 +344,6 @@ describe("dashboard client API", () => {
           lastProgressAt: generatedAt,
           lastSeenAt: generatedAt,
           startedAt: generatedAt,
-          // An open action item outranks the running Turn in `status`.
           status: "needs_input",
           surface: "slack",
           turnActive: true,
@@ -364,11 +355,13 @@ describe("dashboard client API", () => {
     expect(interval(query)).toBe(2_000);
   });
 
-  it("detects a newer server version without false positives", () => {
-    expect(dashboardVersionDrift("999.0.0")).toBe(true);
-    expect(dashboardVersionDrift(JUNIOR_VERSION)).toBe(false);
-    expect(dashboardVersionDrift("unknown")).toBe(false);
-    expect(dashboardVersionDrift()).toBe(false);
+  it("detects a newer client build without false positives", () => {
+    vi.stubGlobal("window", { __JUNIOR_DASHBOARD_BUILD__: PAGE_BUILD });
+    expect(dashboardBuildDrift(NEW_BUILD)).toBe(true);
+    expect(dashboardBuildDrift(PAGE_BUILD)).toBe(false);
+    expect(dashboardBuildDrift()).toBe(false);
+    vi.stubGlobal("window", {});
+    expect(dashboardBuildDrift(NEW_BUILD)).toBe(false);
   });
 
   it("publishes the server version from dashboard responses", async () => {
@@ -379,7 +372,7 @@ describe("dashboard client API", () => {
       vi.fn(async () =>
         Response.json(
           { events: [], eventHistory: { status: "available" }, generatedAt },
-          { headers: { [DASHBOARD_VERSION_HEADER]: "999.0.0" } },
+          { headers: { [DASHBOARD_BUILD_HEADER]: NEW_BUILD } },
         ),
       ),
     );
@@ -388,31 +381,34 @@ describe("dashboard client API", () => {
 
     expect(dispatchEvent).toHaveBeenCalledOnce();
     expect(dispatchEvent.mock.calls[0]?.[0]).toMatchObject({
-      detail: "999.0.0",
-      type: "junior:dashboard-version",
+      detail: NEW_BUILD,
+      type: "junior:dashboard-build",
     });
   });
 
   it("names version drift when a newer server sends unknown fields", async () => {
     const schema = z.object({ label: z.string() }).strict();
-    const respond = (version: string) =>
+    const respond = (build: string) =>
       Response.json(
         { label: "PR", title: "New field" },
-        { headers: { [DASHBOARD_VERSION_HEADER]: version } },
+        { headers: { [DASHBOARD_BUILD_HEADER]: build } },
       );
-    vi.stubGlobal("window", { dispatchEvent: vi.fn() });
+    vi.stubGlobal("window", {
+      __JUNIOR_DASHBOARD_BUILD__: PAGE_BUILD,
+      dispatchEvent: vi.fn(),
+    });
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () => respond("999.0.0")),
+      vi.fn(async () => respond(NEW_BUILD)),
     );
 
     await expect(fetchDashboardJson(schema, "/api/x")).rejects.toThrow(
-      DASHBOARD_VERSION_DRIFT_MESSAGE,
+      DASHBOARD_BUILD_DRIFT_MESSAGE,
     );
 
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () => respond(JUNIOR_VERSION)),
+      vi.fn(async () => respond(PAGE_BUILD)),
     );
 
     await expect(fetchDashboardJson(schema, "/api/x")).rejects.toThrow(

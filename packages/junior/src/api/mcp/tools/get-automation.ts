@@ -19,10 +19,6 @@ import {
 
 const RECENT_RUN_LIMIT = 10;
 
-/**
- * Register `getAutomation`, which reads one Automation, its settings with
- * their revision, and its recent runs.
- */
 export function registerGetAutomationTool(
   server: McpServer,
   { app, user }: McpToolContext,

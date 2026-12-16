@@ -14,7 +14,6 @@ function chunkedResponse(totalBytes: number, chunkBytes: number): Response {
       sent += size;
     },
   });
-  // A stream body has no content-length, like a chunked gzip response.
   return new Response(body, { status: 200 });
 }
 

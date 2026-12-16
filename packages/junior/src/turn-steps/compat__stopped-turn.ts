@@ -1,8 +1,3 @@
-// Compat: exists only so main's readers keep working; delete it once they
-// read `junior_turns`. Main's worker still runs a web input that waits when
-// a stop lands, as a Turn that ends cancelled at once
-// (chat/task-execution/turn-cancel.ts:completeCancelledThreadTurn).
-// Core's stop drops that input, so this writes main's rows for it.
 import { and, asc, inArray, isNotNull } from "drizzle-orm";
 import { stopEndsWaitingInputAsTurn } from "@/threads/kind-behavior";
 import { createSqlThreadEventStore } from "@/threads/sql/history";
@@ -15,14 +10,9 @@ import { compat__personMessageId } from "./compat__message-id";
 import type { HostEngineContext } from "./engine-context";
 import { inputSource } from "./input-source";
 
-/**
- * Compat: writes the messages of the web inputs that a stop drops while no
- * stopped Turn has started, then main's `turn_started` and cancelled
- * `turn_completed` for them. Its keys make a second run write nothing.
- */
 export async function compat__writeStoppedTurn(
   { executor, state }: Pick<HostEngineContext, "executor" | "state">,
-  conversationId: string,
+  threadId: string,
   stoppedTurnIds: readonly string[],
   dropped: ReadonlyArray<{ inputId: string; source: TurnSource }>,
 ): Promise<void> {
@@ -60,7 +50,6 @@ export async function compat__writeStoppedTurn(
       ...message,
       data: {
         ...message.data,
-        // Main's cancelled Turn marks its input as skipped.
         meta: {
           ...message.data.meta,
           replied: false,
@@ -69,7 +58,7 @@ export async function compat__writeStoppedTurn(
       },
     };
   });
-  await createSqlThreadEventStore(executor, state).append(conversationId, [
+  await createSqlThreadEventStore(executor, state).append(threadId, [
     ...messages,
     {
       idempotencyKey: turnStartedKey(turnId),
@@ -96,9 +85,6 @@ export async function compat__writeStoppedTurn(
   ]);
 }
 
-// Main's worker that runs a Turn at the stop drops the stopped waiting
-// messages without running them
-// (chat/task-execution/state.ts:2173 completeThreadStop).
 async function anyStarted(
   executor: HostEngineContext["executor"],
   turnIds: readonly string[],

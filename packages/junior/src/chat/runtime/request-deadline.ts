@@ -24,12 +24,10 @@ function createTurnRequestDeadline(
   };
 }
 
-/** Return the host request deadline inherited by the current async turn. */
 export function getTurnRequestDeadline(): TurnRequestDeadline | undefined {
   return requestDeadlineStorage.getStore();
 }
 
-/** Run work under the current host request deadline, or start one. */
 export function runWithTurnRequestDeadline<T>(
   app: Pick<AppContext, "config">,
   callback: () => T,
@@ -43,7 +41,6 @@ export function runWithTurnRequestDeadline<T>(
   return runWithNewTurnRequestDeadline(app, callback, startedAtMs);
 }
 
-/** Run work that a new host request owns, even inside another request. */
 export function runWithNewTurnRequestDeadline<T>(
   app: Pick<AppContext, "config">,
   callback: () => T,

@@ -1,4 +1,3 @@
-/** List the Conversation operations, as REST and MCP see them. */
 import type { SignedInOperation } from "@/api/operation";
 import { archiveThreadsOperation } from "./operations/archive-threads";
 import { cancelThreadWatchOperation } from "./operations/cancel-thread-watch";
@@ -7,12 +6,14 @@ import { catchUpOnThreadOperation } from "./operations/catch-up-on-thread";
 import { continueThreadInSlackOperation } from "./operations/continue-thread-in-slack";
 import { createAttachmentUploadOperation } from "./operations/create-attachment-upload";
 import { createThreadOperation } from "./operations/create-thread";
+import { getThreadOperation } from "./operations/get-thread";
 import { getThreadOutlineOperation } from "./operations/get-thread-outline";
 import { getThreadStatsOperation } from "./operations/get-thread-stats";
 import { inviteToThreadOperation } from "./operations/invite-to-thread";
 import { joinThreadOperation } from "./operations/join-thread";
 import { leaveThreadOperation } from "./operations/leave-thread";
 import { listThreadAgentsOperation } from "./operations/list-thread-agents";
+import { listThreadMessagesOperation } from "./operations/list-thread-messages";
 import { listThreadQuestionsOperation } from "./operations/list-thread-questions";
 import { listThreadWatchesOperation } from "./operations/list-thread-watches";
 import { listQueuedMessagesOperation } from "./operations/list-queued-messages";
@@ -26,7 +27,6 @@ import { steerQueuedMessagesOperation } from "./operations/steer-queued-messages
 import { stopThreadOperation } from "./operations/stop-thread";
 import { updateThreadOperation } from "./operations/update-thread";
 
-/** Every Conversation operation. */
 export const threadOperations: readonly SignedInOperation[] = [
   cancelThreadWatchOperation,
   cancelQueuedMessagesOperation,
@@ -34,11 +34,13 @@ export const threadOperations: readonly SignedInOperation[] = [
   continueThreadInSlackOperation,
   createAttachmentUploadOperation,
   createThreadOperation,
+  getThreadOperation,
   getThreadOutlineOperation,
   getThreadStatsOperation,
   inviteToThreadOperation,
   joinThreadOperation,
   listThreadAgentsOperation,
+  listThreadMessagesOperation,
   listThreadQuestionsOperation,
   listThreadWatchesOperation,
   listQueuedMessagesOperation,

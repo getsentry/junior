@@ -1,23 +1,11 @@
-/**
- * Notification hours for one user.
- *
- * This module imports only zod and the browser-safe cadence helpers, so the
- * dashboard client bundle can use it.
- */
 import * as z from "zod";
 import { isValidTimeZone } from "../../automations/schedules/cadence";
 
 const clockTimePattern = /^([01]\d|2[0-3]):[0-5]\d$/;
 
-/** Saved notification hours. Weekdays use 0 for Sunday, like `Date#getDay`. */
 export const notificationScheduleSchema = z
   .object({
-    /**
-     * Follow the linked Slack user's notification schedule. The fields below
-     * apply only when Junior cannot read it. Absent means on.
-     */
     followSlack: z.boolean().optional(),
-    /** When false, Junior sends push notifications at any time. */
     workingHoursOnly: z.boolean(),
     days: z
       .array(z.number().int().min(0).max(6))
@@ -25,11 +13,8 @@ export const notificationScheduleSchema = z
       .refine((days) => new Set(days).size === days.length, {
         message: "Days must be unique.",
       }),
-    /** Local start time, `HH:MM`. */
     start: z.string().regex(clockTimePattern),
-    /** Local end time, `HH:MM`. An end before the start crosses midnight. */
     end: z.string().regex(clockTimePattern),
-    /** IANA timezone set by the user. Absent means the profile timezone. */
     timezone: z
       .string()
       .min(1)
@@ -45,10 +30,6 @@ export const notificationScheduleSchema = z
 
 export type NotificationSchedule = z.output<typeof notificationScheduleSchema>;
 
-/**
- * Default when a user has not saved a schedule: follow Slack, else
- * 09:00–18:00, Mon–Fri.
- */
 export const DEFAULT_NOTIFICATION_SCHEDULE: NotificationSchedule = {
   followSlack: true,
   workingHoursOnly: true,
@@ -95,10 +76,6 @@ function localWeekdayAndMinutes(
   };
 }
 
-/**
- * Return whether a notification may be sent now. A window that crosses
- * midnight belongs to the day on which it starts.
- */
 export function isWithinNotificationSchedule(
   schedule: NotificationSchedule,
   timezone: string,

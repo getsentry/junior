@@ -1,12 +1,3 @@
-/**
- * MCP calls as the viewer of a link card or its image.
- *
- * Only the viewer's own stored MCP login is used, never a service account
- * or another person's login. A read never asks the viewer to sign in and
- * never deletes their login: only the shared refresh lock saves the tokens
- * of a refresh. It calls only tools that the plugin lists in `viewerTools`
- * and that the provider marks read-only.
- */
 import type { AppContext } from "@/app/context-types";
 import type { OAuthClientProvider } from "@modelcontextprotocol/sdk/client/auth.js";
 import {
@@ -36,7 +27,6 @@ function viewerAuthProvider(
       "Cannot determine base URL (set JUNIOR_BASE_URL or deploy to Vercel)",
     );
   }
-  // The SDK refreshes tokens only for a client with the registered redirect.
   const callbackUrl = `${baseUrl}${getMcpOAuthCallbackPath(provider)}`;
   return {
     redirectUrl: callbackUrl,
@@ -53,17 +43,11 @@ function viewerAuthProvider(
     },
     tokens: async () =>
       (await getMcpStoredOAuthCredentials(app, userId, provider))?.tokens,
-    // A viewer read gets tokens only from a refresh, and the refresh lock
-    // saved them already. Saving again after the lock opens could put back
-    // a refresh token that a later refresh retired.
     saveTokens: () => undefined,
     discoveryState: async () =>
       (await getMcpStoredOAuthCredentials(app, userId, provider))
         ?.discoveryState,
-    // A Turn owns the login: a viewer read keeps what it finds.
     invalidateCredentials: () => undefined,
-    // A sign-in needs the viewer in a Turn. The SDK then reports that the
-    // read is unauthorized.
     redirectToAuthorization: () => undefined,
     saveCodeVerifier: () => undefined,
     codeVerifier: () => {
@@ -93,11 +77,6 @@ function providerContent(
   });
 }
 
-/**
- * Create read-only MCP access to one plugin's provider as one viewer. The
- * viewer's User id is the subject of their stored MCP login. A call stops
- * waiting when `signal` aborts.
- */
 export function createViewerMcp(
   app: Pick<AppContext, "catalog" | "config" | "sql" | "state">,
   provider: string,
@@ -105,8 +84,6 @@ export function createViewerMcp(
   signal?: AbortSignal,
 ): PluginViewerMcp {
   return {
-    // The call goes on after an abort: cutting off a login refresh could
-    // lose the provider's new refresh token.
     callTool: async (input) =>
       await untilAborted(callViewerTool(app, provider, userId, input), signal),
   };
@@ -141,7 +118,6 @@ async function callViewerTool(
       throw new Error(`MCP tool ${provider}/${input.name} is not read-only`);
     }
     const result = await client.callTool(input.name, input.arguments ?? {});
-    // A legacy `toolResult` has no content parts.
     const content = Array.isArray(result.content)
       ? providerContent(result.content)
       : [];

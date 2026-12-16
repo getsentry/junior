@@ -14,7 +14,6 @@ describe("plugin source helpers", () => {
         visibility: "public",
       }),
     ).toMatchObject({ kind: "slack", visibility: "public" });
-    // Modern Slack private channels also use C-prefixed ids.
     expect(
       createSlackSource({
         teamId: "T123",

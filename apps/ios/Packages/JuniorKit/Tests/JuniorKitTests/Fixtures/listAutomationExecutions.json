@@ -1,0 +1,47 @@
+{
+  "executions": [
+    {
+      "executedAt": "2026-08-07T11:00:00.000Z",
+      "status": "completed",
+      "threadId": "scheduler:daily-ops-digest"
+    },
+    {
+      "executedAt": "2026-08-06T11:00:00.000Z",
+      "status": "failed",
+      "error": "Slack rejected the result message: channel_not_found.",
+      "threadId": "slack:CQA123:1770003600.000200"
+    },
+    {
+      "executedAt": "2026-08-05T11:00:00.000Z",
+      "status": "blocked",
+      "error": "GitHub needs the creator to reconnect their account.",
+      "threadId": "scheduler:daily-ops-digest"
+    },
+    {
+      "executedAt": "2026-08-04T11:00:00.000Z",
+      "status": "completed",
+      "threadId": "slack:CQA123:1770003600.000200"
+    },
+    {
+      "executedAt": "2026-08-03T11:00:00.000Z",
+      "status": "completed",
+      "threadId": "scheduler:daily-ops-digest"
+    },
+    {
+      "executedAt": "2026-08-02T11:00:00.000Z",
+      "status": "failed",
+      "error": "Slack rejected the result message: channel_not_found."
+    },
+    {
+      "executedAt": "2026-08-01T11:00:00.000Z",
+      "status": "blocked",
+      "error": "GitHub needs the creator to reconnect their account.",
+      "threadId": "scheduler:daily-ops-digest"
+    },
+    {
+      "executedAt": "2026-07-31T11:00:00.000Z",
+      "status": "completed",
+      "threadId": "slack:CQA123:1770003600.000200"
+    }
+  ]
+}

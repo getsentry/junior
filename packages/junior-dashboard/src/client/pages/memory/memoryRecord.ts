@@ -23,7 +23,6 @@ const memoryRecordSchema = z
 
 type MemoryRecord = z.output<typeof memoryRecordSchema>;
 
-// Why a memory left recall, by `archive_reason`, as the plugin page labels it.
 const ARCHIVE_REASON_LABELS: Record<string, string> = {
   contradicted: "Contradicted",
   superseded: "Replaced",
@@ -47,7 +46,6 @@ function memoryHref(memoryId: string): string {
   return `/api/memory/memories/${encodeURIComponent(memoryId)}`;
 }
 
-/** Project one viewer-visible memory API record into the dashboard details model. */
 export function memoryPageRecord(memory: MemoryRecord): PluginUserPageRecord {
   const learned =
     memory.origin === "automatic"
@@ -56,7 +54,6 @@ export function memoryPageRecord(memory: MemoryRecord): PluginUserPageRecord {
         ? "Explicit"
         : "Other";
   return {
-    // An archived memory has no Forget action; useRestoreMemory restores it.
     ...(memory.archivedAt
       ? undefined
       : {
@@ -96,10 +93,6 @@ export function memoryPageRecord(memory: MemoryRecord): PluginUserPageRecord {
   };
 }
 
-/**
- * Load one active or archived memory directly so its permalink does not
- * depend on list pagination.
- */
 export function useMemoryRecord(
   memoryId: string | undefined,
   archived: boolean,
@@ -126,14 +119,12 @@ export function useMemoryRecord(
   });
 }
 
-/** Make one archived memory active again, then refresh memory pages. */
 export function useRestoreMemory() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (memoryId: string) =>
       patch(memoryRecordSchema, memoryHref(memoryId), { archived: false }),
     onSuccess: async () => {
-      // As after a forget, drop detail caches before lists refresh.
       queryClient.removeQueries({
         queryKey: ["dashboard", "plugin-user-page", "memory", "record"],
       });
@@ -144,10 +135,6 @@ export function useRestoreMemory() {
   });
 }
 
-/**
- * Whether the list shows rows for `filter`. After a tab switch the list keeps
- * the previous tab's rows as placeholder data until the new rows load.
- */
 export function useListShowsFilter(filter: string, settled: boolean): boolean {
   const [shownFilter, setShownFilter] = useState(filter);
   if (settled && shownFilter !== filter) setShownFilter(filter);

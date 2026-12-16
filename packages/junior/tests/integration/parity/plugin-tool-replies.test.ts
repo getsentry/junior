@@ -1,7 +1,3 @@
-// A reply that a plugin tool posted for Junior, such as a pull request
-// comment, on each engine: the transcript shows it once, also when the call
-// runs again after its worker died, and the model reads only the provider
-// facts.
 import {
   defineJuniorPlugin,
   definePluginTool,
@@ -15,11 +11,8 @@ import { createEngineFixture, ENGINES } from "../../fixtures/engine";
 
 const COMMENT_URL = "https://forge.example.test/pull/1#comment-7";
 const COMMENT_TEXT = "The empty state reuses the skeleton now.";
-// Past both engines' worker leases, so the heartbeat takes the work over.
 const WORKER_LEASE_GONE_SECONDS = 601;
 
-// Main asks the model again, and core replays the call: either way the call
-// has the same id, as a replay of it does.
 const COMMENT: AgentStep = {
   text: "",
   toolCalls: [
@@ -29,11 +22,6 @@ const COMMENT: AgentStep = {
 
 type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
 
-/**
- * A forge plugin whose `comment` tool posts a comment and returns it as the
- * tool's reply. The worker dies after the first call, before the Turn saves
- * its result.
- */
 function forgePlugin(fixture: () => Fixture) {
   const runs = { count: 0 };
   const plugin = defineJuniorPlugin({
@@ -84,7 +72,7 @@ describe.each(ENGINES)(
         });
         fixture.model.reply(COMMENT, COMMENT, "Commented.");
 
-        const conversationId = await fixture.webMessage({
+        const threadId = await fixture.webMessage({
           text: "Comment on the PR.",
         });
         await fixture.drain();
@@ -92,9 +80,8 @@ describe.each(ENGINES)(
         await fixture.heartbeat();
         await fixture.drain();
 
-        // The call ran again after the worker died.
         expect(forge.runs.count).toBeGreaterThanOrEqual(2);
-        const posted = (await fixture.events(conversationId)).filter(
+        const posted = (await fixture.events(threadId)).filter(
           (event) => event.type === "reply_posted",
         );
         expect(posted.map((event) => event.payload)).toEqual([
@@ -104,7 +91,6 @@ describe.each(ENGINES)(
             url: COMMENT_URL,
           }),
         ]);
-        // The model reads the provider facts, not the text it wrote.
         const results = fixture.model.agentPrompts().flatMap(toolResults);
         expect(results.length).toBeGreaterThan(0);
         for (const result of results) {

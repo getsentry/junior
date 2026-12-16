@@ -32,6 +32,7 @@ export {
   artifactPreviewStatusSchema,
 } from "../artifacts/preview-schema";
 export {
+  artifactDraftPublishSchema,
   artifactPublishedSchema,
   artifactVersionsSchema,
 } from "../artifacts/version-schema";
@@ -105,7 +106,7 @@ export {
   threadAuxiliaryCostsSchema,
   threadDetailQuerySchema,
   THREAD_DETAIL_VERSION_HEADER,
-  CONVERSATION_VERSION_HEADER,
+  THREAD_VERSION_HEADER,
   threadDetailReportSchema,
   threadEventPageSchema,
   threadEventHistorySchema,

@@ -1,6 +1,3 @@
-// What a Turn's Sandbox gets from where and when the Turn runs, on each
-// engine: a new session for a Turn that starts on an old one, the channel's
-// configuration in jr-rpc, and image support of the model that answers.
 import { describe, expect, it, vi } from "vitest";
 import {
   TEXT_ONLY_MODEL,
@@ -17,7 +14,6 @@ function call(name: string, args: Record<string, unknown>): AgentStep {
   return { text: "", toolCalls: [{ name, arguments: args }] };
 }
 
-/** The first tool result in the prompt's last message. */
 function toolResult(prompt: AgentPrompt | undefined) {
   const last = prompt?.messages.at(-1);
   if (!last || typeof last.content === "string") return undefined;
