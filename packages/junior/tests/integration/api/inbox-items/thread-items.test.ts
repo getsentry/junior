@@ -76,7 +76,7 @@ describe("inbox items of a Conversation", () => {
       .insert(juniorThreadParticipants)
       .values({
         lastMessageAt: new Date(1),
-        rootConversationId: "local:web:shared",
+        rootThreadId: "local:web:shared",
         leftAt: new Date(2),
         userId: ana.id,
       });

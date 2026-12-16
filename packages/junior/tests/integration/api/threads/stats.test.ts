@@ -158,17 +158,17 @@ describe("conversation stats API", () => {
       });
       const childAt = new Date("2026-06-15T11:55:00.000Z");
       await fixture.sql.db().insert(juniorThreads).values({
-        conversationId: "advisor:child",
-        parentConversationId: "slack:C1:recent",
-        rootConversationId: "slack:C1:recent",
+        threadId: "advisor:child",
+        parentThreadId: "slack:C1:recent",
+        rootThreadId: "slack:C1:recent",
         createdAt: childAt,
         lastActivityAt: childAt,
         updatedAt: childAt,
         executionStatus: "idle",
       });
       await fixture.sql.db().insert(juniorThreads).values({
-        conversationId: "slack:C1:stopped",
-        rootConversationId: "slack:C1:stopped",
+        threadId: "slack:C1:stopped",
+        rootThreadId: "slack:C1:stopped",
         createdAt: childAt,
         lastActivityAt: childAt,
         updatedAt: childAt,
@@ -317,19 +317,19 @@ describe("conversation stats API", () => {
         .insert(juniorThreads)
         .values([
           {
-            conversationId: "automation:run",
+            threadId: "automation:run",
             kind: "automation",
-            rootConversationId: "automation:run",
+            rootThreadId: "automation:run",
             createdAt: overheadAt,
             lastActivityAt: overheadAt,
             updatedAt: overheadAt,
             executionStatus: "idle",
           },
           {
-            conversationId: "automation:run:task",
+            threadId: "automation:run:task",
             kind: "task",
-            parentConversationId: "automation:run",
-            rootConversationId: "automation:run",
+            parentThreadId: "automation:run",
+            rootThreadId: "automation:run",
             createdAt: overheadAt,
             lastActivityAt: overheadAt,
             updatedAt: overheadAt,
@@ -658,7 +658,7 @@ describe("conversation stats API", () => {
         .values(
           Array.from({ length: 5_001 }, (_, index) =>
             buildJuniorSqlThread({
-              conversationId: `internal:stats-cap:${index}`,
+              threadId: `internal:stats-cap:${index}`,
               source: "internal",
               destination: null,
               actor: null,
@@ -702,7 +702,7 @@ describe("conversation stats API", () => {
         .insert(juniorThreads)
         .values(
           buildJuniorSqlThread({
-            conversationId: `internal:stats-cache:${index}`,
+            threadId: `internal:stats-cache:${index}`,
             source: "internal",
             destination: null,
             actor: null,

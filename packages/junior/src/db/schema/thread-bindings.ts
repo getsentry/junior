@@ -5,9 +5,9 @@ import { timestamptz } from "./timestamps";
 export const juniorThreadBindings = pgTable(
   "junior_thread_bindings",
   {
-    conversationId: text("thread_id")
+    threadId: text("thread_id")
       .notNull()
-      .references(() => juniorThreads.conversationId),
+      .references(() => juniorThreads.threadId),
     provider: text("provider").notNull(),
     providerTenantId: text("provider_tenant_id").notNull().default(""),
     /*
@@ -15,7 +15,7 @@ export const juniorThreadBindings = pgTable(
      * migration. It identifies the provider place that contains the thread.
      */
     providerDestinationId: text("provider_destination_id").notNull(),
-    providerConversationId: text("provider_thread_id").notNull(),
+    providerThreadId: text("provider_thread_id").notNull(),
     createdAt: timestamptz("created_at").notNull(),
   },
   (table) => [
@@ -25,9 +25,9 @@ export const juniorThreadBindings = pgTable(
         table.provider,
         table.providerTenantId,
         table.providerDestinationId,
-        table.providerConversationId,
+        table.providerThreadId,
       ],
     }),
-    index("junior_thread_bindings_thread_idx").on(table.conversationId),
+    index("junior_thread_bindings_thread_idx").on(table.threadId),
   ],
 );

@@ -401,7 +401,7 @@ describe("plugin conversation events", () => {
         transcriptPurgedAt: new Date(2_500),
         updatedAt: new Date(2_000),
       })
-      .where(eq(juniorThreads.conversationId, threadId));
+      .where(eq(juniorThreads.threadId, threadId));
     const readThreadState = async () => {
       const [row] = await db
         .select({
@@ -410,7 +410,7 @@ describe("plugin conversation events", () => {
           updatedAt: juniorThreads.updatedAt,
         })
         .from(juniorThreads)
-        .where(eq(juniorThreads.conversationId, threadId));
+        .where(eq(juniorThreads.threadId, threadId));
       return row;
     };
     const threadState = await readThreadState();

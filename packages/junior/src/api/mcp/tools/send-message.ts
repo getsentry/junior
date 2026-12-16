@@ -5,14 +5,12 @@ import { appendThreadMessageForViewer } from "@/threads/create";
 import { readThreadLastEventSeq } from "@/threads/event-page";
 import { threadPendingMessageDeliverySchema } from "@/threads/schema/pending-messages";
 import {
-  mcpAcceptedMessageSchema,
+  mcpToolAcceptedMessage,
+  mcpToolAcceptedMessageSchema,
   mcpThreadIdSchema,
   mcpIdempotencyKeySchema,
   mcpMessageTextSchema,
-  mcpSendInputError,
-  mcpUploadIdsSchema,
   readSentMessageFollowUp,
-  withMcpAvatarPaths,
 } from "../thread";
 import {
   apiToolError,
@@ -36,14 +34,13 @@ export function registerSendMessageTool(
         threadId: mcpThreadIdSchema,
         message: mcpMessageTextSchema,
         idempotencyKey: mcpIdempotencyKeySchema,
-        uploadIds: mcpUploadIdsSchema.optional(),
         delivery: threadPendingMessageDeliverySchema
           .default("defer")
           .describe(
             "`defer` waits for the running turn to end. `interrupt` joins the running turn at its next safe step. Use it to correct or add to the work in progress.",
           ),
       }),
-      outputSchema: z.object(mcpAcceptedMessageSchema),
+      outputSchema: z.object(mcpToolAcceptedMessageSchema),
       annotations: {
         destructiveHint: false,
         idempotentHint: false,
@@ -51,13 +48,7 @@ export function registerSendMessageTool(
         readOnlyHint: false,
       },
     },
-    async ({ threadId, delivery, idempotencyKey, message, uploadIds }) => {
-      const inputError = mcpSendInputError({
-        idempotencyKey,
-        message,
-        uploadIds,
-      });
-      if (inputError) return mcpToolError(inputError);
+    async ({ threadId, delivery, idempotencyKey, message }) => {
       if (!(await isThreadParticipant(app.sql.db(), user, threadId))) {
         return mcpToolError("Thread not found.");
       }
@@ -71,7 +62,6 @@ export function registerSendMessageTool(
           {
             idempotencyKey: idempotencyKey ?? randomUUID(),
             message,
-            ...(uploadIds ? { uploadIds } : undefined),
           },
           { attachmentStorage, queue },
           delivery,
@@ -80,7 +70,7 @@ export function registerSendMessageTool(
         return apiToolError(error);
       }
       return mcpToolResult(
-        withMcpAvatarPaths({
+        mcpToolAcceptedMessage({
           ...accepted,
           ...(await readSentMessageFollowUp(app, user, accepted, lastSeq)),
         }),

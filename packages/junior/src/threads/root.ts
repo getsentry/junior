@@ -17,18 +17,18 @@ export async function readThreadRoot(
   const [row] = await app.sql
     .db()
     .select({
-      conversationId: root.conversationId,
+      conversationId: root.threadId,
       actorIdentityId: root.actorIdentityId,
     })
     .from(juniorThreads)
     .innerJoin(
       root,
       eq(
-        root.conversationId,
-        sql`coalesce(${juniorThreads.rootConversationId}, ${juniorThreads.conversationId})`,
+        root.threadId,
+        sql`coalesce(${juniorThreads.rootThreadId}, ${juniorThreads.threadId})`,
       ),
     )
-    .where(eq(juniorThreads.conversationId, threadId))
+    .where(eq(juniorThreads.threadId, threadId))
     .limit(1);
   if (!row) return undefined;
   return {

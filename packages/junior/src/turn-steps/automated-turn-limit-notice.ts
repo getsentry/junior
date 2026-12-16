@@ -26,7 +26,7 @@ export async function noticeAutomatedTurnLimit(
     .innerJoin(
       juniorThreads,
       and(
-        eq(juniorThreads.conversationId, juniorTurns.conversationId),
+        eq(juniorThreads.threadId, juniorTurns.conversationId),
         eq(juniorThreads.automatedTurnLimitAt, juniorTurns.endedAt),
       ),
     )

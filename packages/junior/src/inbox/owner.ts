@@ -26,7 +26,7 @@ const item = juniorInboxItems;
 const annotations = juniorThreadAnnotations;
 
 function annotationOwner(kind: string): SQL {
-  return sql`(select ${annotations.conversationId} from ${annotations} where ${annotations.subjectKind} = ${kind} and ${annotations.subjectId} = ${item.subjectId} and ${annotations.kind} = 'object' order by ${annotations.createdAt}, ${annotations.conversationId} limit 1)`;
+  return sql`(select ${annotations.threadId} from ${annotations} where ${annotations.subjectKind} = ${kind} and ${annotations.subjectId} = ${item.subjectId} and ${annotations.kind} = 'object' order by ${annotations.createdAt}, ${annotations.threadId} limit 1)`;
 }
 
 function pluginOwnerCases(app: Pick<AppContext, "plugins">): SQL[] {
@@ -96,10 +96,7 @@ const ownerDestination = alias(
 
 export function joinInboxItemOwner<T extends PgSelect>(query: T) {
   return query
-    .leftJoin(
-      inboxItemOwner,
-      inboxItemOwnedByThread(inboxItemOwner.conversationId),
-    )
+    .leftJoin(inboxItemOwner, inboxItemOwnedByThread(inboxItemOwner.threadId))
     .leftJoin(
       ownerAutomation,
       and(isAutomationAlert, eq(ownerAutomation.id, item.ownerId)),

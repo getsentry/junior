@@ -30,7 +30,7 @@ describe("retention purge of a fork's source", () => {
         .db()
         .select()
         .from(juniorThreadEvents)
-        .where(eq(juniorThreadEvents.conversationId, threadId))
+        .where(eq(juniorThreadEvents.threadId, threadId))
     ).length;
 
   beforeEach(async () => {
@@ -68,13 +68,13 @@ describe("retention purge of a fork's source", () => {
     await fixture.sql
       .db()
       .update(juniorThreads)
-      .set({ forkedFromConversationId: "old-child" })
-      .where(eq(juniorThreads.conversationId, "quick-question"));
+      .set({ forkedFromThreadId: "old-child" })
+      .where(eq(juniorThreads.threadId, "quick-question"));
     await fixture.sql
       .db()
       .insert(juniorThreadEvents)
       .values({
-        conversationId: "quick-question",
+        threadId: "quick-question",
         seq: 0,
         historyVersion: 0,
         schemaVersion: 1,

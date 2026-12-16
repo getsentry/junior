@@ -84,7 +84,7 @@ async function participant(
     .insert(juniorThreadParticipants)
     .values({
       lastMessageAt: new Date(1),
-      rootConversationId: rootThreadId,
+      rootThreadId: rootThreadId,
       userId: user.id,
     });
 }

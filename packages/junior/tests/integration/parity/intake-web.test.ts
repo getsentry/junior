@@ -335,7 +335,7 @@ describe.each(ENGINES)(
         const [read] = await db
           .select()
           .from(juniorThreadReadPositions)
-          .where(eq(juniorThreadReadPositions.conversationId, threadId));
+          .where(eq(juniorThreadReadPositions.threadId, threadId));
         return { status: item?.status, lastReadSeq: read?.lastReadSeq };
       }
 
@@ -345,7 +345,7 @@ describe.each(ENGINES)(
             .sql.db()
             .select({ seq: max(juniorThreadEvents.seq) })
             .from(juniorThreadEvents)
-            .where(eq(juniorThreadEvents.conversationId, threadId))
+            .where(eq(juniorThreadEvents.threadId, threadId))
         )[0]?.seq ?? 0;
 
       it("closes the question that a dashboard reply answers and reads to the end", async () => {

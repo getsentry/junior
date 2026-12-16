@@ -64,19 +64,13 @@ function runCutoff(run: ArchiveRun): Date {
 
 function treeIsQuiet(run: ArchiveRun) {
   const active = subqueries
-    .select({ conversationId: juniorThreads.conversationId })
+    .select({ conversationId: juniorThreads.threadId })
     .from(juniorThreads)
     .where(
       and(
         or(
-          eq(
-            juniorThreads.conversationId,
-            juniorThreadParticipants.rootConversationId,
-          ),
-          eq(
-            juniorThreads.rootConversationId,
-            juniorThreadParticipants.rootConversationId,
-          ),
+          eq(juniorThreads.threadId, juniorThreadParticipants.rootThreadId),
+          eq(juniorThreads.rootThreadId, juniorThreadParticipants.rootThreadId),
         ),
         or(
           ne(juniorThreads.executionStatus, "idle"),
@@ -97,25 +91,22 @@ function treeNeedsNoOne() {
     .from(juniorTodos)
     .where(
       and(
-        eq(juniorTodos.conversationId, juniorThreads.conversationId),
+        eq(juniorTodos.conversationId, juniorThreads.threadId),
         isNotNull(juniorTodos.assigneeUserId),
         inArray(juniorTodos.status, OPEN_TODO_STATUSES),
       ),
     );
   const needing = subqueries
-    .select({ conversationId: juniorThreads.conversationId })
+    .select({ conversationId: juniorThreads.threadId })
     .from(juniorThreads)
     .where(
       and(
         or(
-          eq(
-            juniorThreads.conversationId,
-            juniorThreadParticipants.rootConversationId,
-          ),
+          eq(juniorThreads.threadId, juniorThreadParticipants.rootThreadId),
           and(
             eq(
-              juniorThreads.rootConversationId,
-              juniorThreadParticipants.rootConversationId,
+              juniorThreads.rootThreadId,
+              juniorThreadParticipants.rootThreadId,
             ),
             isNull(juniorThreads.archivedAt),
           ),
@@ -136,10 +127,7 @@ function noParticipantKeepsRoot() {
     .from(keeper)
     .where(
       and(
-        eq(
-          keeper.rootConversationId,
-          juniorThreadParticipants.rootConversationId,
-        ),
+        eq(keeper.rootThreadId, juniorThreadParticipants.rootThreadId),
         isNull(keeper.leftAt),
         or(isNotNull(keeper.pinnedAt), eq(keeper.autoArchive, false)),
       ),
@@ -150,11 +138,11 @@ function noParticipantKeepsRoot() {
 function rootIsArchivable() {
   const root = alias(juniorThreads, "archive_root");
   const eligible = subqueries
-    .select({ conversationId: root.conversationId })
+    .select({ conversationId: root.threadId })
     .from(root)
     .where(
       and(
-        eq(root.conversationId, juniorThreadParticipants.rootConversationId),
+        eq(root.threadId, juniorThreadParticipants.rootThreadId),
         isNull(root.archivedAt),
         not(isSpaceRoot(root)),
       ),
@@ -188,7 +176,7 @@ async function selectCandidateRoots(
   return await db
     .select({
       lastMessageAt: sql<string>`${juniorThreadParticipants.lastMessageAt}::text`,
-      rootConversationId: juniorThreadParticipants.rootConversationId,
+      rootConversationId: juniorThreadParticipants.rootThreadId,
     })
     .from(juniorThreadParticipants)
     .innerJoin(juniorUsers, eq(juniorUsers.id, juniorThreadParticipants.userId))
@@ -196,13 +184,13 @@ async function selectCandidateRoots(
       and(
         archivableRow(run),
         after
-          ? sql`(${juniorThreadParticipants.lastMessageAt}, ${juniorThreadParticipants.rootConversationId}) > (${after.lastMessageAt}::timestamptz, ${after.rootConversationId})`
+          ? sql`(${juniorThreadParticipants.lastMessageAt}, ${juniorThreadParticipants.rootThreadId}) > (${after.lastMessageAt}::timestamptz, ${after.rootConversationId})`
           : undefined,
       ),
     )
     .orderBy(
       asc(juniorThreadParticipants.lastMessageAt),
-      asc(juniorThreadParticipants.rootConversationId),
+      asc(juniorThreadParticipants.rootThreadId),
     )
     .limit(AUTO_ARCHIVE_PAGE_SIZE);
 }
@@ -254,10 +242,7 @@ async function archiveRoots(
     .innerJoin(juniorUsers, eq(juniorUsers.id, juniorThreadParticipants.userId))
     .where(
       and(
-        eq(
-          juniorThreadParticipants.rootConversationId,
-          juniorThreads.conversationId,
-        ),
+        eq(juniorThreadParticipants.rootThreadId, juniorThreads.threadId),
         archivableRow(run),
       ),
     );
@@ -387,7 +372,7 @@ export async function setThreadAutoArchive(
   const [root] = await db
     .select({ lastActivityAt: juniorThreads.lastActivityAt })
     .from(juniorThreads)
-    .where(eq(juniorThreads.conversationId, rootThreadId))
+    .where(eq(juniorThreads.threadId, rootThreadId))
     .limit(1);
   if (!root) throwApiError(404, "Thread not found.");
   // oxlint-disable-next-line junior/touch-conversation-detail -- see above.
@@ -396,13 +381,13 @@ export async function setThreadAutoArchive(
     .values({
       autoArchive,
       lastMessageAt: root.lastActivityAt,
-      rootConversationId: rootThreadId,
+      rootThreadId: rootThreadId,
       userId: viewer.id,
     })
     .onConflictDoUpdate({
       target: [
         juniorThreadParticipants.userId,
-        juniorThreadParticipants.rootConversationId,
+        juniorThreadParticipants.rootThreadId,
       ],
       set: { autoArchive },
     });

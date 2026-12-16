@@ -205,7 +205,7 @@ describe("conversation watches API", () => {
       .insert(juniorThreadParticipants)
       .values({
         lastMessageAt: new Date(NOW_MS),
-        rootConversationId: threadId,
+        rootThreadId: threadId,
         userId: owner.viewer.id,
       });
     const timer = await createTimerWatch(testApp(), {

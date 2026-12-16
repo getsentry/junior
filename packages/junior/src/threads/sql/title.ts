@@ -14,7 +14,7 @@ export async function setThreadTitle(
       .db()
       .update(juniorThreads)
       .set({ detailVersion: nextDetailVersion, title })
-      .where(eq(juniorThreads.conversationId, threadId))
+      .where(eq(juniorThreads.threadId, threadId))
       .returning({ title: juniorThreads.title });
     return row?.title ?? undefined;
   });

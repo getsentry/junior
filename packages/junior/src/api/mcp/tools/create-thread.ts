@@ -4,17 +4,14 @@ import * as z from "zod";
 import { createThreadForViewer } from "@/threads/create";
 import { threadTitleSchema } from "@/threads/schema/title";
 import {
-  mcpAcceptedMessageSchema,
+  mcpToolAcceptedMessage,
+  mcpToolAcceptedMessageSchema,
   mcpIdempotencyKeySchema,
   mcpMessageTextSchema,
-  mcpSendInputError,
-  mcpUploadIdsSchema,
   readSentMessageFollowUp,
-  withMcpAvatarPaths,
 } from "../thread";
 import {
   apiToolError,
-  mcpToolError,
   mcpToolResult,
   type McpToolContext,
 } from "../tool-context";
@@ -43,9 +40,8 @@ export function registerCreateThreadTool(
             "`private` keeps it to its participants. `public` lets people in your workspace find and read it.",
           ),
         idempotencyKey: mcpIdempotencyKeySchema,
-        uploadIds: mcpUploadIdsSchema.optional(),
       }),
-      outputSchema: z.object(mcpAcceptedMessageSchema),
+      outputSchema: z.object(mcpToolAcceptedMessageSchema),
       annotations: {
         destructiveHint: false,
         idempotentHint: false,
@@ -53,13 +49,7 @@ export function registerCreateThreadTool(
         readOnlyHint: false,
       },
     },
-    async ({ idempotencyKey, message, title, uploadIds, visibility }) => {
-      const inputError = mcpSendInputError({
-        idempotencyKey,
-        message,
-        uploadIds,
-      });
-      if (inputError) return mcpToolError(inputError);
+    async ({ idempotencyKey, message, title, visibility }) => {
       let accepted;
       try {
         accepted = await createThreadForViewer(
@@ -69,7 +59,6 @@ export function registerCreateThreadTool(
             idempotencyKey: idempotencyKey ?? randomUUID(),
             message,
             ...(title ? { title } : undefined),
-            ...(uploadIds ? { uploadIds } : undefined),
             visibility,
           },
           { attachmentStorage, queue },
@@ -78,7 +67,7 @@ export function registerCreateThreadTool(
         return apiToolError(error);
       }
       return mcpToolResult(
-        withMcpAvatarPaths({
+        mcpToolAcceptedMessage({
           ...accepted,
           ...(await readSentMessageFollowUp(app, user, accepted, -1)),
         }),

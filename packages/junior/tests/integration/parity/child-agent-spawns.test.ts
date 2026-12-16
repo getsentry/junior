@@ -261,7 +261,7 @@ describe.each(ENGINES)(
               .sql.db()
               .select({ id: juniorThreads.actorIdentityId })
               .from(juniorThreads)
-              .where(eq(juniorThreads.conversationId, threadId))
+              .where(eq(juniorThreads.threadId, threadId))
           )[0]!.id;
         const personId = await actorOf(fixture.conversationId(THREAD_TS));
         expect(personId).not.toBeNull();
@@ -290,7 +290,7 @@ describe.each(ENGINES)(
           .from(juniorThreadEvents)
           .where(
             and(
-              eq(juniorThreadEvents.conversationId, childId),
+              eq(juniorThreadEvents.threadId, childId),
               eq(juniorThreadEvents.type, "message"),
             ),
           )
@@ -491,11 +491,11 @@ describe.each(ENGINES)(
         expect(
           await testApp()
             .sql.db()
-            .select({ id: juniorThreads.conversationId })
+            .select({ id: juniorThreads.threadId })
             .from(juniorThreads)
             .where(
               eq(
-                juniorThreads.parentConversationId,
+                juniorThreads.parentThreadId,
                 fixture.conversationId(THREAD_TS),
               ),
             ),

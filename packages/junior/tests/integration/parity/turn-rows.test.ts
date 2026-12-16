@@ -36,7 +36,7 @@ async function threadContextTexts(threadId: string) {
       payload: juniorThreadEvents.payload,
     })
     .from(juniorThreadEvents)
-    .where(eq(juniorThreadEvents.conversationId, threadId))
+    .where(eq(juniorThreadEvents.threadId, threadId))
     .orderBy(asc(juniorThreadEvents.seq));
   return rows
     .filter((row) => row.type === "turn_started")

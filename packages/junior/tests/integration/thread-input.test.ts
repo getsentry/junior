@@ -229,7 +229,7 @@ describe("Thread input", () => {
         .sql.db()
         .update(juniorThreads)
         .set({ visibility: "public" })
-        .where(eq(juniorThreads.conversationId, slackParentThreadId));
+        .where(eq(juniorThreads.threadId, slackParentThreadId));
       await harness.process(threadId);
 
       expect(harness.runs.at(-1)).toMatchObject({

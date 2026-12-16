@@ -72,7 +72,7 @@ describe("conversation feed last Message", () => {
       .insert(juniorThreadParticipants)
       .values({
         lastMessageAt: new Date(1_000),
-        rootConversationId: threadId,
+        rootThreadId: threadId,
         userId: viewer.id,
       });
     const replyAt = await appendMessage(threadId, {});
@@ -92,7 +92,7 @@ describe("conversation feed last Message", () => {
       .insert(juniorThreadParticipants)
       .values({
         lastMessageAt: new Date(1_000),
-        rootConversationId: threadId,
+        rootThreadId: threadId,
         userId: viewer.id,
       });
     const replyAt = await appendMessage(threadId, {});
@@ -100,14 +100,14 @@ describe("conversation feed last Message", () => {
       .sql.db()
       .select({ lastMessageAt: juniorThreads.lastMessageAt })
       .from(juniorThreads)
-      .where(eq(juniorThreads.conversationId, threadId));
+      .where(eq(juniorThreads.threadId, threadId));
     expect(stored?.lastMessageAt?.toISOString()).toBe(replyAt);
 
     await testApp()
       .sql.db()
       .update(juniorThreads)
       .set({ lastMessageAt: null })
-      .where(eq(juniorThreads.conversationId, threadId));
+      .where(eq(juniorThreads.threadId, threadId));
 
     await expect(feedSummary(viewer, threadId)).resolves.toMatchObject({
       lastMessageAt: replyAt,

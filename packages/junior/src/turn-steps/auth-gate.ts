@@ -274,10 +274,10 @@ async function waitsForSignIn(
     .db()
     .select({
       kind: juniorThreads.kind,
-      parentConversationId: juniorThreads.parentConversationId,
+      parentConversationId: juniorThreads.parentThreadId,
     })
     .from(juniorThreads)
-    .where(eq(juniorThreads.conversationId, threadId));
+    .where(eq(juniorThreads.threadId, threadId));
   return turnBehavior({
     kind: conversation?.kind ?? "thread",
     hasParent: Boolean(conversation?.parentConversationId),

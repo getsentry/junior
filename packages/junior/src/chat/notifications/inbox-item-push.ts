@@ -310,10 +310,7 @@ export async function pushThreadInboxItemsNow(
         .from(juniorInboxItemThreads)
         .innerJoin(
           juniorThreads,
-          eq(
-            juniorThreads.conversationId,
-            juniorInboxItemThreads.conversationId,
-          ),
+          eq(juniorThreads.threadId, juniorInboxItemThreads.threadId),
         )
         .innerJoin(
           juniorInboxItems,
@@ -323,8 +320,8 @@ export async function pushThreadInboxItemsNow(
           and(
             eq(juniorInboxItems.status, "open"),
             or(
-              eq(juniorThreads.conversationId, rootThreadId),
-              eq(juniorThreads.rootConversationId, rootThreadId),
+              eq(juniorThreads.threadId, rootThreadId),
+              eq(juniorThreads.rootThreadId, rootThreadId),
             ),
           ),
         );

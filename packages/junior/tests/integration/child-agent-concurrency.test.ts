@@ -644,7 +644,7 @@ describe("child agent identity and concurrency", () => {
         .sql.db()
         .update(juniorThreads)
         .set({ visibility: "public" })
-        .where(eq(juniorThreads.rootConversationId, parentThreadId));
+        .where(eq(juniorThreads.rootThreadId, parentThreadId));
       const alice = (await resolveViewerUserFromSql(
         testApp(),
         testApp().sql.db(),

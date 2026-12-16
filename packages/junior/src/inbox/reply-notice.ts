@@ -73,7 +73,7 @@ export async function hasReadLatestReply(
     .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorThreadEvents.conversationId, threadId),
+        eq(juniorThreadEvents.threadId, threadId),
         eq(juniorThreadEvents.type, "message"),
         sql`${juniorThreadEvents.payload}->>'role' = 'assistant'`,
       ),
@@ -85,7 +85,7 @@ export async function hasReadLatestReply(
     .from(juniorThreadReadPositions)
     .where(
       and(
-        eq(juniorThreadReadPositions.conversationId, threadId),
+        eq(juniorThreadReadPositions.threadId, threadId),
         eq(juniorThreadReadPositions.userId, userId),
       ),
     )
@@ -100,7 +100,7 @@ export async function hasReadLatestReply(
     )
     .where(
       and(
-        eq(juniorThreadEvents.conversationId, threadId),
+        eq(juniorThreadEvents.threadId, threadId),
         eq(juniorThreadEvents.type, "message"),
         gt(juniorThreadEvents.seq, replySeq),
         eq(juniorIdentities.userId, userId),
@@ -150,9 +150,9 @@ export async function closeHandledReplyNotices(
   ];
   if (ids.length === 0) return;
   const roots = subqueries
-    .select({ id: juniorThreads.rootConversationId })
+    .select({ id: juniorThreads.rootThreadId })
     .from(juniorThreads)
-    .where(inArray(juniorThreads.conversationId, ids));
+    .where(inArray(juniorThreads.threadId, ids));
   const notices = await db
     .select({ id: juniorInboxItems.id })
     .from(juniorInboxItems)

@@ -130,7 +130,7 @@ describe("Space roots API", () => {
       .sql.db()
       .update(juniorThreads)
       .set({ kind: null })
-      .where(eq(juniorThreads.conversationId, legacy));
+      .where(eq(juniorThreads.threadId, legacy));
     expect(await spaceOf(await makeSpace(ana, legacy))).toMatchObject({
       name: "legacy-root",
     });

@@ -95,8 +95,8 @@ async function compat__setChildActor(
     })
     .where(
       and(
-        eq(juniorThreads.conversationId, threadId),
-        isNotNull(juniorThreads.parentConversationId),
+        eq(juniorThreads.threadId, threadId),
+        isNotNull(juniorThreads.parentThreadId),
         isNull(juniorThreads.actorIdentityId),
       ),
     );

@@ -55,9 +55,9 @@ export async function readThreadAccessRows(
   if (threadIds.length === 0) return [];
   return await db
     .select({
-      conversationId: juniorThreads.conversationId,
-      parentConversationId: juniorThreads.parentConversationId,
-      rootConversationId: juniorThreads.rootConversationId,
+      conversationId: juniorThreads.threadId,
+      parentConversationId: juniorThreads.parentThreadId,
+      rootConversationId: juniorThreads.rootThreadId,
       destinationId: juniorDestinations.id,
       visibility: juniorThreads.visibility,
       provider: juniorDestinations.provider,
@@ -68,7 +68,7 @@ export async function readThreadAccessRows(
       juniorDestinations,
       eq(juniorDestinations.id, juniorThreads.destinationId),
     )
-    .where(inArray(juniorThreads.conversationId, [...threadIds]));
+    .where(inArray(juniorThreads.threadId, [...threadIds]));
 }
 
 export function threadAccessFromRows(

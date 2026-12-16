@@ -147,7 +147,7 @@ export async function startTurnEngine(
   await fixture.sql
     .db()
     .insert(juniorThreads)
-    .values(buildJuniorSqlThread({ conversationId: THREAD_ID }));
+    .values(buildJuniorSqlThread({ threadId: THREAD_ID }));
   const turnId: string = randomUUID();
   await fixture.sql.db().insert(juniorTurns).values({
     id: turnId,

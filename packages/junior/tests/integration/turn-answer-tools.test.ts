@@ -44,7 +44,7 @@ async function automationHarness(tools = hostTurnTools(testApp())) {
     .db()
     .update(juniorThreads)
     .set({ kind: "automation" })
-    .where(eq(juniorThreads.conversationId, harness.conversationId));
+    .where(eq(juniorThreads.threadId, harness.conversationId));
   return harness;
 }
 

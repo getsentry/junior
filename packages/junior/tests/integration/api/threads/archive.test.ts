@@ -39,7 +39,7 @@ async function addParticipant(args: {
   if (!viewer) throw new Error(`missing viewer for ${args.email}`);
   await testApp().sql.db().insert(juniorThreadParticipants).values({
     lastMessageAt: args.lastMessageAt,
-    rootConversationId: args.conversationId,
+    rootThreadId: args.conversationId,
     userId: viewer.id,
   });
   return viewer;
@@ -230,7 +230,7 @@ describe("conversation archive API", () => {
       .sql.db()
       .update(juniorThreads)
       .set({ title: "Thread secret plan" })
-      .where(eq(juniorThreads.conversationId, threadId));
+      .where(eq(juniorThreads.threadId, threadId));
     const outsider = await resolveViewerUser(
       testApp(),
       "thread-outsider@example.com",
@@ -277,17 +277,17 @@ describe("conversation archive API", () => {
         .sql.db()
         .select({
           archivedAt: juniorThreads.archivedAt,
-          conversationId: juniorThreads.conversationId,
+          conversationId: juniorThreads.threadId,
           detailVersion: juniorThreads.detailVersion,
         })
         .from(juniorThreads)
         .where(
           and(
-            eq(juniorThreads.rootConversationId, rootId),
-            isNotNull(juniorThreads.parentConversationId),
+            eq(juniorThreads.rootThreadId, rootId),
+            isNotNull(juniorThreads.parentThreadId),
           ),
         )
-        .orderBy(juniorThreads.conversationId);
+        .orderBy(juniorThreads.threadId);
     const archivedChildIds = async () =>
       (await readChildRows())
         .filter((row) => row.archivedAt)

@@ -23,7 +23,7 @@ export async function readAgentConfig(
     .db()
     .select({ agentConfig: juniorThreads.agentConfig })
     .from(juniorThreads)
-    .where(eq(juniorThreads.conversationId, threadId));
+    .where(eq(juniorThreads.threadId, threadId));
   return row?.agentConfig
     ? agentConfigSchema.parse(row.agentConfig)
     : undefined;

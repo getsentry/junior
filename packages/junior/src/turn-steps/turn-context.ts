@@ -87,7 +87,7 @@ export async function readTurnDestination(
       .db()
       .select({ location: juniorThreads.location })
       .from(juniorThreads)
-      .where(eq(juniorThreads.conversationId, turn.conversationId)),
+      .where(eq(juniorThreads.threadId, turn.conversationId)),
   ]);
   const location = conversation?.location
     ? locationSchema.parse(conversation.location)

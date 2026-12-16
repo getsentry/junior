@@ -44,7 +44,7 @@ export async function loadThreadSlackTenantIds(
   const rows = await executor
     .db()
     .select({
-      conversationId: juniorThreads.conversationId,
+      conversationId: juniorThreads.threadId,
       provider: juniorDestinations.provider,
       providerTenantId: juniorDestinations.providerTenantId,
       sessionSource: juniorThreads.sessionSource,
@@ -54,7 +54,7 @@ export async function loadThreadSlackTenantIds(
       juniorDestinations,
       eq(juniorDestinations.id, juniorThreads.destinationId),
     )
-    .where(inArray(juniorThreads.conversationId, [...threadIds]));
+    .where(inArray(juniorThreads.threadId, [...threadIds]));
   const tenants = new Map<string, string>();
   for (const row of rows) {
     const tenantId = threadSlackTenantId(row);

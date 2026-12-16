@@ -73,7 +73,7 @@ export const juniorTurns = pgTable(
     foreignKey({
       name: "junior_turns_conversation_id_fk",
       columns: [table.conversationId],
-      foreignColumns: [juniorThreads.conversationId],
+      foreignColumns: [juniorThreads.threadId],
     }).onDelete("cascade"),
     check(
       "junior_turns_state_check",

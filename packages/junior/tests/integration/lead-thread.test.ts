@@ -93,16 +93,16 @@ async function treeRows(threadIds: string[]) {
   const rows = await testApp()
     .sql.db()
     .select({
-      conversationId: juniorThreads.conversationId,
-      parentConversationId: juniorThreads.parentConversationId,
-      rootConversationId: juniorThreads.rootConversationId,
+      conversationId: juniorThreads.threadId,
+      parentConversationId: juniorThreads.parentThreadId,
+      rootConversationId: juniorThreads.rootThreadId,
       spaceId: juniorThreads.spaceId,
       visibility: juniorThreads.visibility,
       destinationId: juniorThreads.destinationId,
       location: juniorThreads.location,
     })
     .from(juniorThreads)
-    .where(inArray(juniorThreads.conversationId, threadIds));
+    .where(inArray(juniorThreads.threadId, threadIds));
   return Object.fromEntries(rows.map((row) => [row.conversationId, row]));
 }
 

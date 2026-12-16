@@ -312,7 +312,7 @@ describe("core Turn tool review", () => {
       .sql.db()
       .update(juniorThreads)
       .set({ kind: "lead" })
-      .where(eq(juniorThreads.conversationId, harness.conversationId));
+      .where(eq(juniorThreads.threadId, harness.conversationId));
     const guardian = mockGuardianModel(["allow"]);
     await setModelReplies([
       callReply("send", "call-1"),

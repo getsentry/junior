@@ -358,11 +358,11 @@ async function seedThread(
     .insert(juniorThreads)
     .values(
       buildJuniorSqlThread({
-        conversationId: threadId,
+        threadId: threadId,
         ...(parentThreadId
           ? {
-              parentConversationId: parentThreadId,
-              rootConversationId: parentThreadId,
+              parentThreadId: parentThreadId,
+              rootThreadId: parentThreadId,
             }
           : undefined),
       }),
@@ -499,7 +499,7 @@ describe("SQL conversation storage", () => {
         .db()
         .insert(juniorThreadEvents)
         .values({
-          conversationId: THREAD_ID,
+          threadId: THREAD_ID,
           seq: 0,
           historyVersion: 0,
           schemaVersion: 1,
@@ -613,7 +613,7 @@ describe("SQL conversation storage", () => {
       .db()
       .update(juniorThreads)
       .set({ transcriptPurgedAt: new Date(2_500) })
-      .where(eq(juniorThreads.conversationId, THREAD_ID));
+      .where(eq(juniorThreads.threadId, THREAD_ID));
 
     const readThreadTimestamps = async () => {
       const [row] = await fixture.sql
@@ -624,7 +624,7 @@ describe("SQL conversation storage", () => {
           updatedAt: juniorThreads.updatedAt,
         })
         .from(juniorThreads)
-        .where(eq(juniorThreads.conversationId, THREAD_ID));
+        .where(eq(juniorThreads.threadId, THREAD_ID));
       return row;
     };
     const archived = await readThreadTimestamps();
@@ -1251,7 +1251,7 @@ INSERT INTO junior_thread_events (
         .db()
         .select({ lastActivityAt: juniorThreads.lastActivityAt })
         .from(juniorThreads)
-        .where(eq(juniorThreads.conversationId, THREAD_ID));
+        .where(eq(juniorThreads.threadId, THREAD_ID));
       return rows[0]!.lastActivityAt.getTime();
     }
 
@@ -1260,7 +1260,7 @@ INSERT INTO junior_thread_events (
       .db()
       .update(juniorThreads)
       .set({ lastActivityAt: new Date(1_000) })
-      .where(eq(juniorThreads.conversationId, THREAD_ID));
+      .where(eq(juniorThreads.threadId, THREAD_ID));
     const events = createSqlThreadEventStore(fixture.sql, testApp().state);
 
     await events.append(THREAD_ID, [
@@ -1350,11 +1350,11 @@ INSERT INTO junior_thread_events (
     const rows = await fixture.sql
       .db()
       .select({
-        conversationId: juniorThreads.conversationId,
+        conversationId: juniorThreads.threadId,
         transcriptPurgedAt: juniorThreads.transcriptPurgedAt,
       })
       .from(juniorThreads)
-      .where(eq(juniorThreads.conversationId, THREAD_ID));
+      .where(eq(juniorThreads.threadId, THREAD_ID));
     expect(rows).toHaveLength(1);
     expect(rows[0]?.transcriptPurgedAt).toBeInstanceOf(Date);
 
@@ -1381,7 +1381,7 @@ INSERT INTO junior_thread_events (
         transcriptPurgedAt: juniorThreads.transcriptPurgedAt,
       })
       .from(juniorThreads)
-      .where(eq(juniorThreads.conversationId, THREAD_ID));
+      .where(eq(juniorThreads.threadId, THREAD_ID));
     expect(reopened[0]?.transcriptPurgedAt).toBe(null);
   });
 });

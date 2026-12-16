@@ -241,7 +241,7 @@ describe("model message history", () => {
     const person = await signedInViewer(testApp(), "person@example.com");
     await testApp().sql.db().insert(juniorThreadParticipants).values({
       lastMessageAt: new Date(),
-      rootConversationId: agent.conversationId(),
+      rootThreadId: agent.conversationId(),
       userId: person.id,
     });
     const {

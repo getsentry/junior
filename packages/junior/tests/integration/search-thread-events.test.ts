@@ -649,7 +649,7 @@ describe("searchThreadEvents", () => {
     await appDb()
       .insert(juniorThreadEvents)
       .values({
-        conversationId: CURRENT_THREAD_ID,
+        threadId: CURRENT_THREAD_ID,
         seq: 0,
         historyVersion: 1,
         schemaVersion: 99,

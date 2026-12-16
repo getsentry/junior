@@ -21,7 +21,7 @@ type MessageLink = {
 };
 
 type LinkSourceRow = {
-  conversationId: string;
+  threadId: string;
   createdAt: Date;
   payload: Record<string, unknown>;
   seq: number;
@@ -46,7 +46,7 @@ function messageLinks(event: LinkSourceRow): MessageLink[] {
     const url = match[0].replace(trailingPunctuation, "");
     if (links.has(url) || Buffer.byteLength(url) > MAX_LINK_BYTES) continue;
     links.set(url, {
-      conversationId: event.conversationId,
+      conversationId: event.threadId,
       createdAt: event.createdAt,
       position,
       seq: event.seq,

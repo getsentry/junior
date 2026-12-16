@@ -48,13 +48,13 @@ async function forkHistoryBase(
   const e = juniorThreadEvents;
   const db = app.sql.db();
   const inCurrentVersion = and(
-    eq(e.conversationId, parentThreadId),
+    eq(e.threadId, parentThreadId),
     eq(
       e.historyVersion,
       db
         .select({ historyVersion: max(e.historyVersion) })
         .from(e)
-        .where(eq(e.conversationId, parentThreadId)),
+        .where(eq(e.threadId, parentThreadId)),
     ),
   );
   const [lastCall] = await db
@@ -129,7 +129,7 @@ export function legacyNotInheritedByForkChild(): SQL {
   return sql`not coalesce(${juniorThreadEvents.createdAt} < (
     select ${firstRow.createdAt}
     from ${juniorThreadEvents} as ${sql.identifier("first_event")}
-    where ${firstRow.conversationId} = ${juniorThreadEvents.conversationId}
+    where ${firstRow.threadId} = ${juniorThreadEvents.threadId}
       and ${firstRow.seq} < ${juniorThreadEvents.seq}
     order by ${firstRow.seq}
     limit 1

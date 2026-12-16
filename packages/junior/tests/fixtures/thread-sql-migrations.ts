@@ -52,7 +52,7 @@ export async function insertLegacyThread(
        $1, $2, $3::jsonb, $4::jsonb, $5, $6, $7, $8, $9, $10, $11
      )`,
     [
-      thread.conversationId,
+      thread.threadId,
       thread.source ?? null,
       JSON.stringify(thread.destination ?? null),
       JSON.stringify(thread.actor ?? null),
@@ -62,7 +62,7 @@ export async function insertLegacyThread(
       thread.lastActivityAt,
       thread.updatedAt,
       thread.executionStatus,
-      thread.rootConversationId ?? thread.conversationId,
+      thread.rootThreadId ?? thread.threadId,
     ],
   );
 }

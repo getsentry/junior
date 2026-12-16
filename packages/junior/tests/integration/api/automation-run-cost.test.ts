@@ -155,7 +155,7 @@ describe("Automation run cost", () => {
         .from(juniorAutomationRuns)
         .innerJoin(
           juniorThreads,
-          eq(juniorThreads.conversationId, juniorAutomationRuns.conversationId),
+          eq(juniorThreads.threadId, juniorAutomationRuns.conversationId),
         )
         .where(eq(juniorAutomationRuns.id, "cost-run"));
       expect(parity).toEqual({ conversation: 0.25, run: 250_000 });

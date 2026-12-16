@@ -17,9 +17,9 @@ export const juniorThreadParticipants = pgTable(
     userId: text("user_id")
       .notNull()
       .references(() => juniorUsers.id),
-    rootConversationId: text("root_thread_id")
+    rootThreadId: text("root_thread_id")
       .notNull()
-      .references(() => juniorThreads.conversationId),
+      .references(() => juniorThreads.threadId),
     lastMessageAt: timestamptz("last_message_at").notNull(),
     pinnedAt: timestamptz("pinned_at"),
     pinPosition: integer("pin_position"),
@@ -29,18 +29,18 @@ export const juniorThreadParticipants = pgTable(
   (table) => [
     primaryKey({
       name: "junior_thread_participants_user_root_pk",
-      columns: [table.userId, table.rootConversationId],
+      columns: [table.userId, table.rootThreadId],
     }),
     index("junior_thread_participants_user_activity_idx").on(
       table.userId,
       table.lastMessageAt.desc(),
     ),
-    index("junior_thread_participants_root_idx").on(table.rootConversationId),
+    index("junior_thread_participants_root_idx").on(table.rootThreadId),
     index("junior_thread_participants_auto_archive_idx")
       .on(table.userId)
       .where(sql`${table.autoArchive}`),
     index("junior_thread_participants_unsubscribed_idx")
-      .on(table.userId, table.rootConversationId)
+      .on(table.userId, table.rootThreadId)
       .where(sql`${table.leftAt} is not null`),
   ],
 );

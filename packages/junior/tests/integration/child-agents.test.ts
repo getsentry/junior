@@ -380,7 +380,7 @@ describe("child agents", () => {
         .sql.db()
         .select()
         .from(juniorThreads)
-        .where(eq(juniorThreads.conversationId, slackParentThreadId));
+        .where(eq(juniorThreads.threadId, slackParentThreadId));
       const finishedAt = new Date(1_700_000_000_000);
       await testApp()
         .sql.db()
@@ -389,11 +389,11 @@ describe("child agents", () => {
           Array.from({ length: 200 }, (_, index) => ({
             ...parent!,
             agentConfig: {},
-            conversationId: `agent:finished-${index}`,
+            threadId: `agent:finished-${index}`,
             executionUpdatedAt: finishedAt,
             kind: "task" as const,
-            parentConversationId: slackParentThreadId,
-            rootConversationId: slackParentThreadId,
+            parentThreadId: slackParentThreadId,
+            rootThreadId: slackParentThreadId,
             updatedAt: finishedAt,
           })),
         );

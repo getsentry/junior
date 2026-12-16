@@ -123,7 +123,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
     await fixture.sql
       .db()
       .insert(juniorThreads)
-      .values(buildJuniorSqlThread({ conversationId: THREAD_ID }));
+      .values(buildJuniorSqlThread({ threadId: THREAD_ID }));
     publishes = [];
     ended = [];
     vi.spyOn(testApp().queue, "send").mockImplementation(
@@ -640,7 +640,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
         .db()
         .select({ seq: juniorThreadEvents.seq })
         .from(juniorThreadEvents)
-        .where(eq(juniorThreadEvents.conversationId, THREAD_ID));
+        .where(eq(juniorThreadEvents.threadId, THREAD_ID));
     const before = await readEvents();
     const inputs = await readInputs();
 

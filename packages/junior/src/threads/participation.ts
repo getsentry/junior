@@ -67,7 +67,7 @@ async function setJoined(
         lastActivityAt: juniorThreads.lastActivityAt,
       })
       .from(juniorThreads)
-      .where(eq(juniorThreads.conversationId, rootThreadId))
+      .where(eq(juniorThreads.threadId, rootThreadId))
       .for("no key update");
     if (!root) return "not_participant";
     const leftAt = joined ? null : new Date();
@@ -76,14 +76,14 @@ async function setJoined(
       .insert(juniorThreadParticipants)
       .values({
         lastMessageAt: root.lastActivityAt,
-        rootConversationId: rootThreadId,
+        rootThreadId: rootThreadId,
         leftAt,
         userId: person.id,
       })
       .onConflictDoUpdate({
         target: [
           juniorThreadParticipants.userId,
-          juniorThreadParticipants.rootConversationId,
+          juniorThreadParticipants.rootThreadId,
         ],
         set: joined
           ? { leftAt }
@@ -126,14 +126,14 @@ async function leaveThreadAs(
     const [root] = await db
       .select({ archivedAt: juniorThreads.archivedAt })
       .from(juniorThreads)
-      .where(eq(juniorThreads.conversationId, rootThreadId))
+      .where(eq(juniorThreads.threadId, rootThreadId))
       .for("no key update");
     if (!root) return "not_participant";
     await db
       .delete(juniorThreadParticipants)
       .where(
         and(
-          eq(juniorThreadParticipants.rootConversationId, rootThreadId),
+          eq(juniorThreadParticipants.rootThreadId, rootThreadId),
           eq(juniorThreadParticipants.userId, person.id),
         ),
       );
@@ -150,13 +150,10 @@ async function archiveWhenNobodyJoined(
   rootThreadId: string,
 ): Promise<string | null> {
   const [spaceRoot] = await db
-    .select({ id: juniorThreads.conversationId })
+    .select({ id: juniorThreads.threadId })
     .from(juniorThreads)
     .where(
-      and(
-        eq(juniorThreads.conversationId, rootThreadId),
-        isSpaceRoot(juniorThreads),
-      ),
+      and(eq(juniorThreads.threadId, rootThreadId), isSpaceRoot(juniorThreads)),
     );
   if (spaceRoot) return null;
   if (await hasJoinedParticipant(db, rootThreadId)) return null;
@@ -249,7 +246,7 @@ async function addInvitedParticipants(
         lastActivityAt: juniorThreads.lastActivityAt,
       })
       .from(juniorThreads)
-      .where(eq(juniorThreads.conversationId, rootThreadId))
+      .where(eq(juniorThreads.threadId, rootThreadId))
       .for("no key update");
     if (!root) throwApiError(404, "Thread not found.");
     if (options.refuseArchived && root.archivedAt) {
@@ -260,7 +257,7 @@ async function addInvitedParticipants(
       .values(
         userIds.map((userId) => ({
           lastMessageAt: root.lastActivityAt,
-          rootConversationId: rootThreadId,
+          rootThreadId,
           leftAt: null,
           userId,
         })),
@@ -283,7 +280,7 @@ async function hasJoinedParticipant(
     .from(juniorThreadParticipants)
     .where(
       and(
-        eq(juniorThreadParticipants.rootConversationId, rootThreadId),
+        eq(juniorThreadParticipants.rootThreadId, rootThreadId),
         isNull(juniorThreadParticipants.leftAt),
       ),
     )
@@ -292,5 +289,5 @@ async function hasJoinedParticipant(
 }
 
 function inThreadTree(rootThreadId: string) {
-  return sql`(${eq(juniorThreads.conversationId, rootThreadId)} or ${eq(juniorThreads.rootConversationId, rootThreadId)})`;
+  return sql`(${eq(juniorThreads.threadId, rootThreadId)} or ${eq(juniorThreads.rootThreadId, rootThreadId)})`;
 }

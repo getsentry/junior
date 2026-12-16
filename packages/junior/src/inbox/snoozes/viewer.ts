@@ -53,11 +53,11 @@ async function rootThreadId(
   const [row] = await app.sql
     .db()
     .select({
-      conversationId: juniorThreads.conversationId,
-      rootConversationId: juniorThreads.rootConversationId,
+      conversationId: juniorThreads.threadId,
+      rootConversationId: juniorThreads.rootThreadId,
     })
     .from(juniorThreads)
-    .where(eq(juniorThreads.conversationId, threadId))
+    .where(eq(juniorThreads.threadId, threadId))
     .limit(1);
   return row ? (row.rootConversationId ?? row.conversationId) : undefined;
 }
@@ -70,11 +70,11 @@ async function rootThreadIds(
   const rows = await app.sql
     .db()
     .select({
-      conversationId: juniorThreads.conversationId,
-      rootConversationId: juniorThreads.rootConversationId,
+      conversationId: juniorThreads.threadId,
+      rootConversationId: juniorThreads.rootThreadId,
     })
     .from(juniorThreads)
-    .where(inArray(juniorThreads.conversationId, threadIds));
+    .where(inArray(juniorThreads.threadId, threadIds));
   return rows.map((row) => row.rootConversationId ?? row.conversationId);
 }
 

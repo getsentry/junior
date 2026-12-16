@@ -14,7 +14,7 @@ async function readHolds(app: Pick<AppContext, "sql">, threadId: string) {
       stoppedAt: juniorThreads.stoppedAt,
     })
     .from(juniorThreads)
-    .where(eq(juniorThreads.conversationId, threadId))
+    .where(eq(juniorThreads.threadId, threadId))
     .limit(1);
   return row;
 }
@@ -55,7 +55,7 @@ export async function setAutomatedTurnLimit(
     await tx
       .update(juniorThreads)
       .set({ automatedTurnLimitAt: at, detailVersion: nextDetailVersion })
-      .where(eq(juniorThreads.conversationId, threadId));
+      .where(eq(juniorThreads.threadId, threadId));
     await setThreadStatus(tx, [threadId], {
       status: "needs_input",
     });
@@ -75,19 +75,19 @@ export async function resumeThreadTree(
       const rows = await tx
         .select({
           automatedTurnLimitAt: juniorThreads.automatedTurnLimitAt,
-          conversationId: juniorThreads.conversationId,
+          conversationId: juniorThreads.threadId,
           stoppedAt: juniorThreads.stoppedAt,
         })
         .from(juniorThreads)
-        .where(inArray(juniorThreads.conversationId, subtree))
-        .orderBy(asc(juniorThreads.conversationId))
+        .where(inArray(juniorThreads.threadId, subtree))
+        .orderBy(asc(juniorThreads.threadId))
         .for("update");
       const own = rows.find((row) => row.conversationId === threadId);
       if (own?.automatedTurnLimitAt) {
         await tx
           .update(juniorThreads)
           .set({ automatedTurnLimitAt: null, detailVersion: nextDetailVersion })
-          .where(eq(juniorThreads.conversationId, threadId));
+          .where(eq(juniorThreads.threadId, threadId));
       }
       const stoppedAt = own?.stoppedAt;
       if (!stoppedAt || sentAtMs <= stoppedAt.getTime()) {
@@ -98,11 +98,11 @@ export async function resumeThreadTree(
         .set({ stoppedAt: null, detailVersion: nextDetailVersion })
         .where(
           and(
-            inArray(juniorThreads.conversationId, subtree),
+            inArray(juniorThreads.threadId, subtree),
             lte(juniorThreads.stoppedAt, stoppedAt),
           ),
         )
-        .returning({ conversationId: juniorThreads.conversationId });
+        .returning({ conversationId: juniorThreads.threadId });
       await setThreadStatus(
         tx,
         resumed.map((row) => row.conversationId),

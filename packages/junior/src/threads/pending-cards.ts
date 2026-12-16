@@ -120,7 +120,7 @@ async function readThreadOwner(
 ): Promise<User | undefined> {
   const db = app.sql.db();
   const spaceRoots = db
-    .select({ conversationId: juniorThreads.conversationId })
+    .select({ conversationId: juniorThreads.threadId })
     .from(juniorThreads)
     .where(isSpaceRoot(juniorThreads));
   const [row] = await db
@@ -128,11 +128,8 @@ async function readThreadOwner(
     .from(juniorThreads)
     .where(
       and(
-        sql<boolean>`${juniorThreads.conversationId} in ${threadAncestorsOrSelf(sql`${threadId}`)}`,
-        or(
-          topLevelThread(),
-          inArray(juniorThreads.parentConversationId, spaceRoots),
-        ),
+        sql<boolean>`${juniorThreads.threadId} in ${threadAncestorsOrSelf(sql`${threadId}`)}`,
+        or(topLevelThread(), inArray(juniorThreads.parentThreadId, spaceRoots)),
       ),
     )
     .orderBy(isSpaceRoot(juniorThreads))

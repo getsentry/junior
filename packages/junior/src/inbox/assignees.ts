@@ -53,13 +53,13 @@ export async function activeParticipantUserIds(
     .innerJoin(
       juniorThreads,
       eq(
-        juniorThreadParticipants.rootConversationId,
-        sql`coalesce(${juniorThreads.rootConversationId}, ${juniorThreads.conversationId})`,
+        juniorThreadParticipants.rootThreadId,
+        sql`coalesce(${juniorThreads.rootThreadId}, ${juniorThreads.threadId})`,
       ),
     )
     .where(
       and(
-        eq(juniorThreads.conversationId, threadId),
+        eq(juniorThreads.threadId, threadId),
         isNull(juniorThreadParticipants.leftAt),
       ),
     );

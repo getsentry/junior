@@ -55,7 +55,7 @@ export async function markSearchableEvents(
     .db()
     .update(juniorThreads)
     .set(set)
-    .where(eq(juniorThreads.conversationId, threadId));
+    .where(eq(juniorThreads.threadId, threadId));
 }
 
 export const PURGED_SEARCH_WATERMARK = {
@@ -69,7 +69,7 @@ export async function listUnindexedThreads(
 ): Promise<string[]> {
   const threads = juniorThreads;
   const rows = await db
-    .select({ conversationId: threads.conversationId })
+    .select({ conversationId: threads.threadId })
     .from(threads)
     .where(gt(threads.lastSearchableSeq, threads.searchIndexedSeq))
     .limit(limit);
@@ -86,7 +86,7 @@ export async function readSearchIndexedSeq(
     .from(threads)
     .where(
       and(
-        eq(threads.conversationId, threadId),
+        eq(threads.threadId, threadId),
         gt(threads.lastSearchableSeq, threads.searchIndexedSeq),
       ),
     );
@@ -109,17 +109,14 @@ export async function advanceSearchWatermark(
       .from(events)
       .leftJoin(
         lexemes,
-        and(
-          eq(lexemes.conversationId, events.conversationId),
-          eq(lexemes.seq, events.seq),
-        ),
+        and(eq(lexemes.threadId, events.threadId), eq(lexemes.seq, events.seq)),
       )
       .$dynamic();
     if (embedding) {
       unindexed = unindexed.leftJoin(
         embeddings,
         and(
-          eq(embeddings.conversationId, events.conversationId),
+          eq(embeddings.threadId, events.threadId),
           eq(embeddings.seq, events.seq),
           eq(embeddings.provider, embedding.provider),
           eq(embeddings.model, embedding.model),
@@ -128,7 +125,7 @@ export async function advanceSearchWatermark(
     }
     const firstUnindexed = unindexed.where(
       and(
-        eq(events.conversationId, threadId),
+        eq(events.threadId, threadId),
         gt(events.seq, threads.searchIndexedSeq),
         lte(events.seq, threads.lastSearchableSeq),
         inArray(events.type, [...SEARCHABLE_EVENT_TYPES]),
@@ -147,7 +144,7 @@ export async function advanceSearchWatermark(
       })
       .where(
         and(
-          eq(threads.conversationId, threadId),
+          eq(threads.threadId, threadId),
           gt(threads.lastSearchableSeq, threads.searchIndexedSeq),
         ),
       )
