@@ -13,7 +13,7 @@ const CONNECTION_HEADER = "Acp-Connection-Id";
 const SESSION_HEADER = "Acp-Session-Id";
 const DEFAULT_AUTH_METHOD_ID = "junior";
 const AUTH_REQUIRED_CODE = acp.RequestError.authRequired().code;
-const REMOTE_LOST = "AcpRemoteLost";
+const REMOTE_EXPIRED = "AcpRemoteExpired";
 const STREAM_IDLE_MS = 45_000;
 
 export type AcpBridgeOptions = {
@@ -117,14 +117,14 @@ function errorResponse(
   return { jsonrpc: "2.0", id, error: error.toErrorResponse() };
 }
 
-function remoteLostError(reason: string): Error {
+function remoteLostError(target: Remote, reason: string): Error {
   const error = new Error(`The remote ACP connection closed: ${reason}`);
-  error.name = REMOTE_LOST;
+  if (target.expired) error.name = REMOTE_EXPIRED;
   return error;
 }
 
-function isRemoteLost(error: unknown): boolean {
-  return error instanceof Error && error.name === REMOTE_LOST;
+function isRemoteExpired(error: unknown): boolean {
+  return error instanceof Error && error.name === REMOTE_EXPIRED;
 }
 
 function toRequestError(error: unknown): acp.RequestError {
@@ -261,7 +261,7 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
     sessionId?: string,
   ): Promise<void> {
     const run = posts.then(async () => {
-      if (target.lost) throw remoteLostError("connection closed");
+      if (target.lost) throw remoteLostError(target, "connection closed");
       const response = await fetchImpl(options.url, {
         method: "POST",
         headers: streamHeaders(target, sessionId, {
@@ -273,7 +273,7 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
       if (response.status === 401 || response.status === 404) {
         await response.body?.cancel();
         loseRemote(target, `HTTP ${response.status}`, true);
-        throw remoteLostError(`HTTP ${response.status}`);
+        throw remoteLostError(target, `HTTP ${response.status}`);
       }
       if (!response.ok) {
         const text = await response.text().catch(() => "");
@@ -471,7 +471,7 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
         if (opened) return;
         rejectOpen(
           rejected === undefined
-            ? remoteLostError("stream did not open")
+            ? remoteLostError(target, "stream did not open")
             : new Error(rejected),
         );
       })();
@@ -636,7 +636,7 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
     }
     const send = async () => await call(message, origin);
     const response = await send().catch(async (error: unknown) => {
-      if (!isRemoteLost(error)) throw error;
+      if (!isRemoteExpired(error)) throw error;
       return await send();
     });
     if (!isAuthRequired(response)) return response;
@@ -692,6 +692,7 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
     const target = await connect();
     const sessionId =
       "method" in message ? sessionIdOf(message.params) : undefined;
+    await target.streams.get(sessionId ?? "")?.catch(() => undefined);
     await post(target, message, sessionId);
   }
 

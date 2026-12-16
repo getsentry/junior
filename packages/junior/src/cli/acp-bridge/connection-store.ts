@@ -39,8 +39,8 @@ export function acpUrlPaths(
   };
 }
 
-export function connectionExpiry(nowMs = Date.now()): number {
-  return nowMs + CONNECTION_TTL_MS;
+export function connectionExpiry(): number {
+  return Date.now() + CONNECTION_TTL_MS;
 }
 
 export function createFileAcpConnectionStore(

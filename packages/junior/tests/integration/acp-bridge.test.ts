@@ -102,12 +102,14 @@ function startBridge(args: {
   store: AcpConnectionStore;
 }): {
   bridge: AcpBridge;
+  logs: string[];
   signIns: { message?: string | undefined; url: string }[];
 } {
+  const logs: string[] = [];
   const signIns: { message?: string | undefined; url: string }[] = [];
   const bridge = createAcpBridge({
     fetch: args.fetch,
-    log: () => undefined,
+    log: (line) => logs.push(line),
     signIn: async (request) => {
       signIns.push(request);
       await authorizeFromElicitation(args.appContext, {
@@ -127,7 +129,7 @@ function startBridge(args: {
     url: ACP_TEST_URL,
   });
   onTestFinished(() => bridge.close());
-  return { bridge, signIns };
+  return { bridge, logs, signIns };
 }
 
 type AttachedClient = {
@@ -458,6 +460,9 @@ describe("ACP stdio bridge", () => {
     expect(elicitations).toHaveLength(1);
     expect(first.signIns).toHaveLength(0);
     expect(restarted).toEqual({});
+    expect(
+      second.logs.filter((line) => line.includes("stream unavailable")),
+    ).toHaveLength(1);
     expect(second.signIns).toHaveLength(0);
   });
 
@@ -505,10 +510,23 @@ describe("ACP stdio bridge", () => {
     const transport = cuttableFetch(app);
     const store = await tempConnectionStore();
     let connectionId: string | undefined;
+    let slowSessionOpen = false;
+    const posted: string[] = [];
     const { bridge, signIns } = startBridge({
       appContext,
       email: fixture.actor.email,
-      fetch: transport.fetch,
+      fetch: async (input, init) => {
+        const headers = new Headers(init?.headers);
+        if (init?.method === "POST") {
+          const body: unknown = JSON.parse(String(init.body));
+          if (body && typeof body === "object" && "method" in body) {
+            posted.push(String(body.method));
+          }
+        } else if (slowSessionOpen && headers.has("Acp-Session-Id")) {
+          await new Promise((resolve) => setTimeout(resolve, 200));
+        }
+        return await transport.fetch(input, init);
+      },
       state: appContext.state,
       store: {
         ...store,
@@ -545,10 +563,30 @@ describe("ACP stdio bridge", () => {
       await expect(
         Promise.race([waiting.settled, Promise.resolve("waiting")]),
       ).resolves.toBe("waiting");
+
+      const stopped = await newSession(context);
+      slowSessionOpen = true;
+      void context
+        .request(acp.methods.agent.session.prompt, {
+          sessionId: stopped,
+          prompt: [{ type: "text", text: "Prompt to stop at once." }],
+        })
+        .catch(() => undefined);
+      await context.notify(acp.methods.agent.session.cancel, {
+        sessionId: stopped,
+      });
+      await vi.waitFor(() => {
+        expect(posted.slice(-2)).toContain(acp.methods.agent.session.cancel);
+        expect(posted.slice(-2)).toContain(acp.methods.agent.session.prompt);
+      });
+      expect(posted.slice(-2)).toEqual([
+        acp.methods.agent.session.prompt,
+        acp.methods.agent.session.cancel,
+      ]);
     });
 
     const sessionStreams = transport.opened("session");
-    expect(transport.cut("session")).toBe(1);
+    expect(transport.cut("session")).toBe(2);
     await new Promise((resolve) => setTimeout(resolve, 200));
     expect(transport.opened("session")).toBe(sessionStreams);
     expect(signIns).toHaveLength(1);
