@@ -6,6 +6,7 @@ import {
   type AcpConnectionStore,
   type StoredAcpConnection,
 } from "./connection-store";
+import { sleep } from "../../api/acp/sleep";
 import type { AcpSignIn } from "./sign-in";
 
 const CONNECTION_HEADER = "Acp-Connection-Id";
@@ -13,6 +14,7 @@ const SESSION_HEADER = "Acp-Session-Id";
 const DEFAULT_AUTH_METHOD_ID = "junior";
 const AUTH_REQUIRED_CODE = acp.RequestError.authRequired().code;
 const REMOTE_LOST = "AcpRemoteLost";
+const STREAM_IDLE_MS = 45_000;
 
 export type AcpBridgeOptions = {
   fetch?: typeof globalThis.fetch;
@@ -165,30 +167,22 @@ function responseCookies(response: Response): string {
     .join("; ");
 }
 
-function sleep(ms: number, signal: AbortSignal): Promise<void> {
-  return new Promise((resolve) => {
-    const timer = setTimeout(resolve, ms);
-    signal.addEventListener(
-      "abort",
-      () => {
-        clearTimeout(timer);
-        resolve();
-      },
-      { once: true },
-    );
-  });
-}
-
 async function* readSse(
   body: ReadableStream<Uint8Array>,
 ): AsyncGenerator<acp.AnyMessage> {
   const reader = body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
+  let idle: NodeJS.Timeout | undefined;
   try {
     while (true) {
+      idle = setTimeout(
+        () => void reader.cancel().catch(() => undefined),
+        STREAM_IDLE_MS,
+      );
       // oxlint-disable-next-line no-await-in-loop -- SSE events arrive in order on one stream.
       const chunk = await reader.read();
+      clearTimeout(idle);
       if (chunk.done) return;
       buffer += decoder
         .decode(chunk.value, { stream: true })
@@ -210,6 +204,7 @@ async function* readSse(
       }
     }
   } finally {
+    clearTimeout(idle);
     reader.releaseLock();
   }
 }
@@ -427,7 +422,7 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
             await sleep(
               retry.delayMs * Math.min(2 ** attempt, 16),
               target.abort.signal,
-            );
+            ).catch(() => undefined);
             attempt += 1;
             continue;
           }

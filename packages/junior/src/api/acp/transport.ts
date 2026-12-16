@@ -910,6 +910,7 @@ function createSseBody(args: {
             if (!delivered || abort.signal.aborted) return;
             if (promptAfterSeq !== undefined) {
               cursor = { itemId: item.id };
+              await retainLease();
               await writeStreamCursor(args.state, args.route, cursor);
             }
           }

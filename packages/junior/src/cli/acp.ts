@@ -59,6 +59,7 @@ function createLog(configDir: string): (line: string) => void {
 async function pipeStdio(socket: net.Socket): Promise<void> {
   await new Promise<void>((resolve) => {
     socket.once("close", () => resolve());
+    socket.once("error", () => socket.destroy());
     process.stdin.pipe(socket);
     socket.pipe(process.stdout);
   });
