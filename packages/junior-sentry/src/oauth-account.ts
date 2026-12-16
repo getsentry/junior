@@ -1,10 +1,3 @@
-/**
- * Sentry OAuth account.
- *
- * Sentry returns the authorized user in the OAuth token response. The Sentry
- * users API rejects OAuth app tokens, so Junior reads the account from that
- * response.
- */
 import type {
   PluginProviderAccount,
   ResolveOAuthAccountHookContext,
@@ -17,12 +10,6 @@ function nonBlankString(value: unknown): string | undefined {
   return typeof value === "string" && value.trim() ? value.trim() : undefined;
 }
 
-/**
- * Read the Sentry user from the OAuth token response.
- *
- * Sentry does not report whether the user email is verified, so the email is
- * only a label and never links the account.
- */
 export function resolveSentryOAuthAccount(
   ctx: ResolveOAuthAccountHookContext,
 ): PluginProviderAccount | undefined {

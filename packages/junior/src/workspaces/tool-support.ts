@@ -1,4 +1,3 @@
-/** Shared schemas, views, and write handling of the Workspace tools. */
 import type { AppContext } from "@/app/context-types";
 import * as z from "zod";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
@@ -6,7 +5,6 @@ import { workspaceRepoCheckoutPath } from "./checkout-path";
 import { WorkspaceValidationError } from "./store";
 import type { Workspace } from "./types";
 
-/** Catalog source of the deferred Workspace write tools. */
 export const WORKSPACES_TOOL_SOURCE = {
   id: "workspaces",
   description: "Create, replace, or delete Workspace recipes.",
@@ -17,7 +15,6 @@ const repoSchema = z.object({
   repo: z.string(),
   checkout_path: z.string(),
 });
-/** Model-visible fields of one Workspace. */
 export const workspaceSchema = z.object({
   id: z.string(),
   name: z.string(),
@@ -26,7 +23,6 @@ export const workspaceSchema = z.object({
   repos: z.array(repoSchema),
 });
 
-/** Return the model-visible fields of one Workspace. */
 export function workspaceView(workspace: Workspace) {
   return {
     id: workspace.id,
@@ -41,7 +37,6 @@ export function workspaceView(workspace: Workspace) {
   };
 }
 
-/** Return the plugins that can prepare a workspace, sorted, or none. */
 export function workspaceProviderNames(
   app: Pick<AppContext, "plugins">,
 ): [string, ...string[]] | undefined {
@@ -53,7 +48,6 @@ export function workspaceProviderNames(
   return providers as [string, ...string[]];
 }
 
-/** Build the input schema of the Workspace write tools for these providers. */
 export function workspaceWriteSchemas(providers: [string, ...string[]]) {
   const providerNames = providers
     .map((provider) => `\`${provider}\``)
@@ -104,12 +98,10 @@ export function workspaceWriteSchemas(providers: [string, ...string[]]) {
   return { providerNames, workspaceInputSchema };
 }
 
-/** Input of a Workspace create or replace. */
 export type WorkspaceWriteInput = z.infer<
   ReturnType<typeof workspaceWriteSchemas>["workspaceInputSchema"]
 >;
 
-/** Map write tool input to store input. */
 export function workspaceWriteInput(input: WorkspaceWriteInput) {
   return {
     name: input.name,
@@ -124,7 +116,6 @@ export function workspaceWriteInput(input: WorkspaceWriteInput) {
   };
 }
 
-/** Drop null optional fields before the input schema runs. */
 export function prepareWorkspaceWriteArguments(
   args: unknown,
 ): WorkspaceWriteInput {
@@ -139,7 +130,6 @@ export function prepareWorkspaceWriteArguments(
   return prepared;
 }
 
-/** Run a store write, and report validation failures to the model. */
 export async function workspaceWrite<T>(
   operation: () => Promise<T>,
 ): Promise<T> {
@@ -155,7 +145,6 @@ export async function workspaceWrite<T>(
   }
 }
 
-/** Describe a Workspace create or replace for action review. */
 export function describeWorkspaceWrite(
   action: "Create" | "Replace",
   input: WorkspaceWriteInput,

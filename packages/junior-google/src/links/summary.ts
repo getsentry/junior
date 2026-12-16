@@ -9,14 +9,9 @@ import { googleApiRequest } from "../google-api";
 
 type Node = DefaultTreeAdapterMap["node"];
 
-// Elements that end a line of text. Their text must not join the next word.
 const BREAKS = new Set(["br", "div", "li", "p", "tr", "h1", "h2", "h3"]);
 const HIDDEN = new Set(["script", "style", "template"]);
 
-/**
- * Make a card summary from a Calendar event description. Calendar stores
- * descriptions as HTML or plain text, so parse it and keep only the text.
- */
 export function htmlSummary(html: string | undefined): string | undefined {
   if (!html) return undefined;
   const parts: string[] = [];
@@ -57,15 +52,8 @@ const paragraphsSchema = z.object({
     .optional(),
 });
 
-// The title and headings name the Doc. The first body paragraph says what it
-// is about.
 const BODY_STYLES = new Set([undefined, "NORMAL_TEXT"]);
 
-/**
- * Read the first body paragraph of a Doc as a card summary. Call it only
- * after the viewer may open the Doc. A Docs API failure gives no summary,
- * so the card still shows.
- */
 export async function docSummary(
   ctx: ObjectLinkContext,
   file: FileReference,

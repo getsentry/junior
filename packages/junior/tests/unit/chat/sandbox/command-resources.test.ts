@@ -34,7 +34,6 @@ describe("commandResourceAttributes", () => {
   });
 
   it("keeps end-only values when the start snapshot is missing", () => {
-    // `memory.max` reads `max` when there is no limit.
     const output = [
       "end_uptime_s 102.00",
       "end_cpu_usage_usec 5000000",

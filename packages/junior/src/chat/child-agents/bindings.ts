@@ -13,7 +13,6 @@ function bindingFromRow(
   });
 }
 
-/** Read one named child binding in its parent-agent scope. */
 export async function getAgentBinding(
   app: Pick<AppContext, "sql">,
   args: {
@@ -34,10 +33,6 @@ export async function getAgentBinding(
   return rows[0] ? bindingFromRow(rows[0]) : undefined;
 }
 
-/**
- * Find a direct child agent of one parent by name or child Conversation id.
- * Each child agent stores its agent config.
- */
 export async function findChildAgentThreadId(
   app: Pick<AppContext, "sql">,
   args: {
@@ -54,12 +49,12 @@ export async function findChildAgentThreadId(
   }
   const rows = await app.sql
     .db()
-    .select({ conversationId: juniorThreads.conversationId })
+    .select({ conversationId: juniorThreads.threadId })
     .from(juniorThreads)
     .where(
       and(
-        eq(juniorThreads.parentConversationId, args.parentConversationId),
-        eq(juniorThreads.conversationId, args.target),
+        eq(juniorThreads.parentThreadId, args.parentConversationId),
+        eq(juniorThreads.threadId, args.target),
         isNotNull(juniorThreads.agentConfig),
       ),
     )

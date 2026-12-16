@@ -135,7 +135,7 @@ test("the matrix of project.yml has every module, read with yq", async (t) => {
     "JuniorState",
     "JuniorComponents",
     "JuniorInbox",
-    "JuniorConversations",
+    "JuniorThreads",
     "JuniorAutomations",
     "JuniorSettings",
   ]);

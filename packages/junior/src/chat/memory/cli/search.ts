@@ -88,7 +88,6 @@ async function runSearch(
   return 0;
 }
 
-/** Wire the memory search admin subcommand under the plugin namespace. */
 export function configureMemorySearchCommand(
   parent: Command,
   junior: PluginCliHost,

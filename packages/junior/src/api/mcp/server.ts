@@ -1,38 +1,21 @@
-/**
- * Own the MCP server behind `/api/mcp`. A tool that the REST API also serves
- * is an operation, registered by `tools/operation.ts`; each other tool
- * lives in its own file under `tools/`.
- *
- * Each request gets a new server and a stateless transport that answers with
- * JSON. No MCP session or SSE stream outlives the request, so the route works
- * on any app instance and is not limited by the live-stream duration.
- */
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { JUNIOR_VERSION } from "@/version";
 import { operations } from "../operations";
-import type { McpScope } from "./oauth/scopes";
+import type { McpScope } from "@/api/oauth/scopes";
 import type { McpToolContext } from "./tool-context";
 import { registerMcpOperationTool } from "./tools/operation";
 import { registerCreateThreadTool } from "./tools/create-thread";
 import { registerGetAutomationTool } from "./tools/get-automation";
-import { registerGetThreadTool } from "./tools/get-thread";
-import { registerListThreadMessagesTool } from "./tools/list-thread-messages";
 import { registerReadThreadAttachmentTool } from "./tools/read-thread-attachment";
 import { registerSearchThreadsTool } from "./tools/search-threads";
 import { registerSendMessageTool } from "./tools/send-message";
 
 type RegisterTool = (server: McpServer, context: McpToolContext) => void;
 
-/**
- * The hand-written tools that each scope unlocks. A client sees only its
- * granted tools.
- */
 const TOOLS_BY_SCOPE: Record<McpScope, readonly RegisterTool[]> = {
   "conversations:read": [
     registerSearchThreadsTool,
-    registerGetThreadTool,
-    registerListThreadMessagesTool,
     registerReadThreadAttachmentTool,
   ],
   "conversations:manage": [],
@@ -51,13 +34,6 @@ function writeInstructions(agentName: string): string {
   return `${agentName} is a Slack agent. These tools read and manage your ${agentName} threads and automations, and read your inbox items. createThread and sendMessage send a message as you, and ${agentName} works on it in the background. They return a \`cursor\`. Call getThread with \`after\` set to the newest \`cursor\` to read the new messages. Repeat until \`turnActive\` is false and \`hasMore\` is not set. \`authorization\` means a turn waits for you to connect an account. To answer an inbox item, use the dashboard link in a result.`;
 }
 
-/**
- * Each authenticated MCP response carries the server version, the same as
- * `initialize`, so a client sees a new release on its next call.
- */
-const MCP_SERVER_VERSION_HEADER = "x-junior-version";
-
-/** Build the MCP server for one authenticated user and granted scopes. */
 function createMcpServer(
   context: McpToolContext,
   scopes: readonly McpScope[],
@@ -81,7 +57,6 @@ function createMcpServer(
   return server;
 }
 
-/** Answer one Streamable HTTP POST for an authenticated user. */
 export async function handleMcpServerRequest(
   request: Request,
   args: McpToolContext & { scopes: readonly McpScope[] },
@@ -94,9 +69,7 @@ export async function handleMcpServerRequest(
   });
   await server.connect(transport);
   try {
-    const response = await transport.handleRequest(request);
-    response.headers.set(MCP_SERVER_VERSION_HEADER, JUNIOR_VERSION);
-    return response;
+    return await transport.handleRequest(request);
   } finally {
     await server.close();
   }

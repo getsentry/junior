@@ -14,7 +14,6 @@ import { juniorThreadParticipants, juniorThreads } from "@/db/schema";
 import { expectSqlBudget } from "../../../fixtures/sql-budget";
 import { createTestApp } from "../../../fixtures/test-app";
 
-/** A dashboard API signed in as one person. */
 async function signedIn(app: AppContext, email: string) {
   const viewer = await resolveViewerUser(app, email);
   if (!viewer) throw new Error(`missing viewer for ${email}`);
@@ -38,19 +37,19 @@ async function signedIn(app: AppContext, email: string) {
 
 async function thread(
   app: AppContext,
-  conversationId: string,
+  threadId: string,
   visibility: "public" | "private",
 ) {
   await app.stores.conversations.recordActivity({
-    conversationId,
+    conversationId: threadId,
     destination: {
-      channelId: conversationId.split(":")[1]!,
+      channelId: threadId.split(":")[1]!,
       platform: "slack",
       teamId: "T1",
     },
     nowMs: Date.parse("2026-08-20T12:00:00.000Z"),
     source: "internal",
-    title: conversationId,
+    title: threadId,
     visibility,
   });
 }
@@ -80,7 +79,6 @@ async function codeChange(
 }
 
 describe("code change search API", () => {
-  // The GitHub plugin builds the code links.
   let app: AppContext;
 
   beforeEach(async () => {
@@ -124,7 +122,7 @@ describe("code change search API", () => {
       .insert(juniorThreadParticipants)
       .values({
         lastMessageAt: new Date("2026-08-20T12:00:00.000Z"),
-        rootConversationId: "slack:D1:mine",
+        rootThreadId: "slack:D1:mine",
         userId: viewer.id,
       });
 
@@ -132,8 +130,6 @@ describe("code change search API", () => {
       statements: 4,
       serialRounds: 4,
     });
-    // An exact number comes first, then newest activity. A change linked
-    // only to another person's private Conversation never shows.
     expect(byNumber.map((change) => change.number)).toEqual([12, 1250, 1234]);
     expect(byNumber[0]).toEqual({
       number: 12,
@@ -152,7 +148,6 @@ describe("code change search API", () => {
       12,
     ]);
     expect(await search("secret")).toEqual([]);
-    // Punctuation is not tsquery syntax.
     expect(await search("&|!")).toEqual([]);
   });
 
@@ -166,21 +161,19 @@ describe("code change search API", () => {
         title: `Ship step ${number}`,
       });
     }
-    // Other Conversations, so a visibility check that reads every root for
-    // each matching change costs that read once per change.
     const [root] = await app.sql
       .db()
       .select()
       .from(juniorThreads)
-      .where(eq(juniorThreads.conversationId, "slack:C1:public"));
+      .where(eq(juniorThreads.threadId, "slack:C1:public"));
     await app.sql
       .db()
       .insert(juniorThreads)
       .values(
         Array.from({ length: 1_000 }, (_, index) => ({
           ...root!,
-          conversationId: `slack:C1:other-${index}`,
-          rootConversationId: `slack:C1:other-${index}`,
+          threadId: `slack:C1:other-${index}`,
+          rootThreadId: `slack:C1:other-${index}`,
         })),
       );
     await app.sql.query("analyze");

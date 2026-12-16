@@ -12,7 +12,7 @@ A user saves an instruction, and Junior runs it later: on a Schedule, on a match
 - `run-now` A user asks to run a Scheduled automation now. A run starts within a minute, and its next scheduled time does not change.
 - `no-action` The condition of the instruction is not met. The run completes and posts nothing.
 - `blocked` A run cannot work. Junior blocks the Automation, tells only its creator in a DM, and the Inbox lists it under "Blocked automations".
-- `needs-slack` A user asks for an Automation in a dashboard Conversation. Junior creates none and says to ask in a Slack channel or DM.
+- `needs-slack` A user asks for an Automation in a dashboard Thread. Junior creates none and says to ask in a Slack channel or DM.
 - `dashboard` A user opens an Automation. The page shows its runs and versions, and the user can edit, pause, resume, or delete it, or make an earlier version active.
 
 ## How to get to it (user POV)
@@ -20,7 +20,7 @@ A user saves an instruction, and Junior runs it later: on a Schedule, on a match
 - Slack: ask Junior in the channel or DM that gets the results.
 - Dashboard: `Automations` in the `Primary` navigation (`/automations`), `Runs` (`/automations/runs`), and an Automation page.
 - Dashboard: the `Inbox`, "Blocked automations".
-- A dashboard Conversation: the composer, where Junior refuses to create one.
+- A dashboard Thread: the composer, where Junior refuses to create one.
 
 ## Driving it with browse.mjs
 
@@ -31,7 +31,7 @@ Preconditions:
 - For the Slack sub-features: a Slack workspace with the app installed, a public tunnel to the instance, and a Slack user who is linked to the dashboard viewer. See Gotchas.
 - For the `dashboard` read steps without Slack: `instance.mjs launch --mock`, which serves fixed Automations, runs, and versions.
 
-- **Dashboard refuses (`needs-slack`).** Run `node $S/browse.mjs --out $E/needs-slack --timeout 300000 --goto / --fill 'role=textbox[name="Start a conversation"]=Create a scheduled automation that posts the line "verify-junior heartbeat" here every day at 09:00.' --press Enter --idle --expect 'text=/Slack channel or DM/' --snap reply --goto /automations --expect 'text=No automations yet.' --snap list`. Junior says that an Automation needs a Slack channel or DM. The Automations page is empty.
+- **Dashboard refuses (`needs-slack`).** Run `node $S/browse.mjs --out $E/needs-slack --timeout 300000 --goto / --fill 'role=textbox[name="Start a thread"]=Create a scheduled automation that posts the line "verify-junior heartbeat" here every day at 09:00.' --press Enter --idle --expect 'text=/Slack channel or DM/' --snap reply --goto /automations --expect 'text=No automations yet.' --snap list`. Junior says that an Automation needs a Slack channel or DM. The Automations page is empty.
 - **Create (`create-scheduled`).** In a Slack channel, send `@junior-example remind me in 2 minutes to check the canary deploy, as a scheduled automation.` Junior confirms without a question. Run `node $S/browse.mjs --out $E/create --goto /automations --expect 'role=link[name=/^Open automation/]' --snap list`. After 2 minutes and one heartbeat, the reminder shows in the Slack channel, and `/automations/runs` lists one completed run.
 - **Run now (`run-now`).** Create a daily Automation in Slack, then send `@junior-example run that automation now.` Run `node $S/browse.mjs --out $E/run-now --goto /automations --click 'role=link[name=/^Open automation/]' --expect 'role=region[name="Recent runs"]' --snap page`. Within a minute, "Recent runs" has a new run, and the next run time on the page is the same as before.
 - **Manage (`manage`).** In the same channel, send `@junior-example list my automations`, then `move it to 10:00`, `pause it`, `resume it`, and `delete it`, one at a time. After each message, run `node $S/browse.mjs --out $E/manage-<step> --goto /automations --snap list`. The list keeps one Automation that has the new time and state, and after the delete it is empty.
@@ -44,7 +44,7 @@ Preconditions:
 
 ## Gotchas
 
-- An Automation needs a Slack channel or DM as its Destination. A dashboard Conversation and `pnpm cli -- chat` cannot create one, so every sub-feature except `needs-slack` and the mock `dashboard` read needs Slack.
+- An Automation needs a Slack channel or DM as its Destination. A dashboard Thread and `pnpm cli -- chat` cannot create one, so every sub-feature except `needs-slack` and the mock `dashboard` read needs Slack.
 - Slack needs `SLACK_BOT_TOKEN` and `SLACK_SIGNING_SECRET` in `.env.local`, an app whose Event Subscriptions URL is a public tunnel to `/api/webhooks/slack` (`CLOUDFLARE_TUNNEL_TOKEN`, see `pnpm dev:env`), and a person or Slack user token to send the messages. This skill has no Slack harness.
 - `create-event` also needs a GitHub App with a webhook to `/api/webhooks/github` and a scratch repo. See `github.md`.
 - A recurring Schedule runs at most once a day. Junior asks again when a user wants it more often. Use a one-off delay for a fast run.

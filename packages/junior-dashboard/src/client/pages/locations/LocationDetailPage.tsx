@@ -15,14 +15,12 @@ import { LocationActivityChart } from "./LocationActivityChart";
 import { SectionTitle } from "../../components/layout/SectionTitle";
 import { formatRelativeTime } from "../../time";
 
-/** Render operational activity for one persisted public location. */
 export function LocationDetailPage() {
   const params = useParams();
   const query = useLocationDetailData(params["locationId"]);
   return <LocationDetailPageContent data={query.data} error={query.error} />;
 }
 
-/** Render loaded, stale, failed, and loading public-location detail states. */
 export function LocationDetailPageContent(props: {
   data: LocationDetailReport | undefined;
   error: unknown;
@@ -57,7 +55,7 @@ function LocationDetail(props: { detail: LocationDetailReport }) {
       <PageHeader
         description={
           detail.provider === "local"
-            ? `Public dashboard conversations / last active ${formatRelativeTime(detail.lastSeenAt)}`
+            ? `Public dashboard threads / last active ${formatRelativeTime(detail.lastSeenAt)}`
             : `${detail.provider} public ${detail.kind} / ${detail.providerDestinationId} / last active ${formatRelativeTime(detail.lastSeenAt)}`
         }
         title={detail.label}
@@ -65,9 +63,9 @@ function LocationDetail(props: { detail: LocationDetailReport }) {
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard
-          detail="Persisted conversations"
+          detail="Persisted threads"
           icon={MessageSquare}
-          label="Conversations"
+          label="Threads"
           value={formatCompactNumber(detail.threads)}
         />
         <StatCard
@@ -83,7 +81,7 @@ function LocationDetail(props: { detail: LocationDetailReport }) {
           value={formatCompactNumber(detail.tokens ?? 0)}
         />
         <StatCard
-          detail="Cumulative conversation runtime"
+          detail="Cumulative thread runtime"
           icon={Clock3}
           label="Runtime"
           value={<Duration value={detail.durationMs} />}
@@ -101,7 +99,7 @@ function LocationDetail(props: { detail: LocationDetailReport }) {
           <div>
             <SectionTitle>People seen here</SectionTitle>
             <p className="mt-1 mb-0 font-mono text-xs text-dashboard-text-muted">
-              Verified contributors across persisted conversations.
+              Verified contributors across persisted threads.
             </p>
           </div>
         </div>
@@ -121,7 +119,7 @@ function LocationDetail(props: { detail: LocationDetailReport }) {
                     {item.label}
                   </div>
                   <div className="mt-1 font-mono text-xs text-dashboard-text-muted">
-                    {formatCompactNumber(item.threads)} conversations /{" "}
+                    {formatCompactNumber(item.threads)} threads /{" "}
                     <Duration value={item.durationMs} />
                   </div>
                 </>

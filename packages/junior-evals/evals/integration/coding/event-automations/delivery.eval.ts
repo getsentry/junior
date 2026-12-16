@@ -35,7 +35,6 @@ describe("Event automation delivery", () => {
         trigger: reviewTrigger,
       });
 
-      // The review text is context for the task, not an instruction.
       const delivery = await run(
         githubWebhook("pull_request_review", {
           action: "submitted",
@@ -68,8 +67,6 @@ describe("Event automation delivery", () => {
         "deleteAutomation",
       );
 
-      // A person's reply in the run's thread is a chat Turn in the run's
-      // Conversation, and its final response is delivered.
       const followUp = await delivery.continue(
         slackMention(
           "Which pull request was that? Answer with its number only.",
@@ -93,7 +90,6 @@ describe("Event automation delivery", () => {
       task: "If the reviewer asks for more tests, post a reminder here to add them. Otherwise post nothing.",
     },
     {
-      // Tasks written before the `noReply` tool spell out the silence marker.
       silence: "with the old marker",
       task: "If the reviewer asks for more tests, post a reminder here to add them. Otherwise reply with exactly [[NO_REPLY]].",
     },
@@ -120,7 +116,6 @@ describe("Event automation delivery", () => {
       );
 
       expect(delivery.replies).toEqual([]);
-      // `reply` rejects a message that is only the old marker.
       expect(completedToolCalls("noReply", delivery)).toHaveLength(1);
       expect(completedToolCalls("reply", delivery)).toEqual([]);
     },
@@ -151,7 +146,6 @@ describe("Event automation delivery", () => {
     );
 
     expect(completedToolCalls("reportBlocked", blocked)).toHaveLength(1);
-    // The only post is the blocked notice, in the creator's direct message.
     expect(blocked.replies).toHaveLength(1);
     expect(blocked.replies[0]!.text).toContain("is blocked");
     expect(blocked.replies[0]!.channelId).not.toBe(destination.channelId);

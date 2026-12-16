@@ -23,12 +23,10 @@ export const skillReportSchema = z
     name: z.string(),
     description: z.string(),
     pluginProvider: z.string().optional(),
-    /** The skill runs only when invoked by name, such as from an Automation. */
     disableModelInvocation: z.boolean().optional(),
   })
   .strict();
 export const skillReportsSchema = z.array(skillReportSchema);
-/** One skill with its authored SKILL.md body, without frontmatter. */
 export const skillDetailReportSchema = skillReportSchema
   .extend({ body: z.string() })
   .strict();

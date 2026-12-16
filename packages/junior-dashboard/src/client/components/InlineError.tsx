@@ -3,7 +3,6 @@ import type { ReactNode } from "react";
 import { cn } from "../styles";
 import { Alert } from "./ui/alert";
 
-/** Render a compact error message with consistent alert semantics. */
 export function InlineError(props: {
   children: ReactNode;
   className?: string | undefined;

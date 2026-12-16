@@ -38,17 +38,14 @@ import { STATUS_INDICATOR_STATES, StatusIndicator } from "./StatusIndicator";
 import { HighlightText } from "./transcriptSearch";
 import { formatCompactAge, formatMessageTimestamp } from "../time";
 
-/** What one turn context view shows: who spoke, when, and the context. */
 export type TurnContext = {
   actor?: ActorIdentity | undefined;
   contexts: TranscriptViewTurnContext[];
   timestamp?: number | undefined;
 };
 
-/** The turn context that a page panel shows, keyed by its message. */
 export type TurnContextSelection = TurnContext & { id: string };
 
-/** Let the page that owns a panel show turn context there. */
 export type TurnContextPanel = {
   openId?: string | undefined;
   onToggle(selection: TurnContextSelection): void;
@@ -58,11 +55,6 @@ const TurnContextPanelContext = createContext<TurnContextPanel | undefined>(
   undefined,
 );
 
-/**
- * Route turn context in one transcript to its owner's panel. Without a
- * `panel`, turn context opens in a modal drawer. Each transcript sets this, so
- * a nested transcript does not use the panel of the page behind it.
- */
 export function TurnContextPanelProvider(props: {
   children: ReactNode;
   panel?: TurnContextPanel | undefined;
@@ -74,11 +66,6 @@ export function TurnContextPanelProvider(props: {
   );
 }
 
-/**
- * Show structured context attached to one transcript user message. The panel
- * keys context by `messageId`, so every control for one message, including a
- * remounted one, shows the same open state.
- */
 export function TranscriptTurnContextView(
   props: TurnContext & { messageId?: string | undefined },
 ) {
@@ -92,8 +79,6 @@ export function TranscriptTurnContextView(
     <>
       <Tooltip>
         <TooltipTrigger
-          // The open panel keeps focus here. Close the tooltip on click so
-          // Escape reaches the panel.
           closeOnClick
           render={
             <Button
@@ -153,7 +138,6 @@ export function TranscriptTurnContextView(
   );
 }
 
-/** Show turn context in the page panel: an aside, or a sheet on small screens. */
 export function TurnContextDetails(props: TurnContext & { onClose(): void }) {
   return (
     <DetailsPanel
@@ -176,7 +160,6 @@ export function TurnContextDetails(props: TurnContext & { onClose(): void }) {
   );
 }
 
-/** Show who spoke, then their customization, then plugin context. */
 function TurnContextBody(props: TurnContext) {
   const contexts = [...props.contexts].sort(
     (a, b) =>
@@ -273,15 +256,11 @@ function TurnContextCard(props: { context: TranscriptViewTurnContext }) {
   const related = relatedThreadsContent(props.context);
   if (related) {
     return (
-      <DetailsCard
-        count={related.conversations.length}
-        title="Related conversations"
-      >
+      <DetailsCard count={related.conversations.length} title="Related threads">
         <RelatedThreads conversations={related.conversations} />
       </DetailsCard>
     );
   }
-  // A plugin's own context has no known shape, so its data shows as is.
   const kind = props.context.kind.replaceAll("_", " ");
   return (
     <DetailsCard title={kind.charAt(0).toUpperCase() + kind.slice(1)}>
@@ -292,7 +271,6 @@ function TurnContextCard(props: { context: TranscriptViewTurnContext }) {
   );
 }
 
-// Each row links to the Conversation and shows the summary the model read.
 function RelatedThreads(props: {
   conversations: RelatedThreadsContent["conversations"];
 }) {
@@ -349,7 +327,6 @@ function RelatedThreads(props: {
   );
 }
 
-// Each row shows the full memory and links to the memory's page.
 function MemoryRecall(props: { memories: MemoryRecallContent["memories"] }) {
   return (
     <ul className="-mx-1.5 -mb-1.5 -mt-1 grid list-none divide-y divide-dashboard-border-subtle p-0">

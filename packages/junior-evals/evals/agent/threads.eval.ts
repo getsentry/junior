@@ -14,11 +14,9 @@ function spawnInput(call: ToolCall): SpawnInput {
 }
 
 function childId(call: ToolCall): string {
-  return (toolOutput(call) as { conversation_id: string }).conversation_id;
+  return (toolOutput(call) as { thread_id: string }).thread_id;
 }
 
-// The pick cases never name a kind. These cases measure whether Junior picks a
-// Thread for work that people will talk to, and when it archives one.
 describe("Threads", () => {
   test("when people will work through a long effort with Junior directly, start it as a Thread", async ({
     run,
@@ -33,8 +31,6 @@ describe("Threads", () => {
     expect(spawned.map((call) => spawnInput(call).kind)).toContain("thread");
   });
 
-  // In Slack, "thread" can also mean a Slack thread, which Junior cannot start.
-  // The work item is small so that the Thread finishes within the idle budget.
   test("when someone in Slack asks for a thread for one work item, start it as a Thread", async ({
     run,
   }) => {
@@ -67,7 +63,6 @@ describe("Threads", () => {
     expect(changelog).toBeDefined();
     expect(upgrade).toBeDefined();
 
-    // The person finishes the changelog Thread's work with it directly.
     const changelogThread = await conversation.child(childId(changelog!));
     await changelogThread.continue(
       webMessage("Good start. Add a line about the new date filter."),
@@ -77,14 +72,10 @@ describe("Threads", () => {
       webMessage("Archive the threads that are done."),
     );
 
-    // Read the result as the dashboard shows it, however the agent made the
-    // calls.
     expect((await conversation.child(childId(upgrade!))).archived).toBe(true);
     expect((await conversation.child(childId(changelog!))).archived).toBe(true);
   });
 
-  // A child agent holds the context of its work. The case measures whether
-  // follow-up work goes to the same Thread, instead of a new child agent.
   test("when a person asks for more of a Thread's work, send it to that Thread", async ({
     run,
   }) => {
@@ -125,8 +116,6 @@ describe("Threads", () => {
       await conversation.child(childId(thread!))
     ).continue(webMessage("What is the first line of the entry?"));
 
-    // A person's Turn in a Thread is not gated. Its final response is
-    // delivered in the Thread.
     const last = answered.turns.at(-1);
     expect(last?.status).toBe("succeeded");
     expect(last?.replies).not.toEqual([]);

@@ -1,7 +1,3 @@
-/**
- * Who reads a change to an existing Calendar event, for Guardian
- * (`audience` in `design/guardian.md`).
- */
 import type {
   GuardianContext,
   GuardianResult,
@@ -17,12 +13,6 @@ const attendeesSchema = z.object({
     .optional(),
 });
 
-/**
- * Google emails a change to every attendee, and guests can invite others,
- * so the event is `internal` only when Google lists no attendee outside the
- * company's Workspace domains. A room is not a reader. A bad reference or a
- * failed read counts as `world`.
- */
 export async function eventGuardian(
   eventIdOrLink: string,
   ctx: GuardianContext,

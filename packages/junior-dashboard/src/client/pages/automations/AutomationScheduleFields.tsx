@@ -25,7 +25,6 @@ import {
 } from "./automationDraft";
 import { formatTime } from "../../time";
 
-/** Edit calendar fields and preview the next run without saving. */
 export function AutomationScheduleFields(props: {
   automation: Extract<AutomationEdit, { kind: "scheduled" }>;
   value?: AutomationScheduleDraft | undefined;

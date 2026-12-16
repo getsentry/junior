@@ -7,7 +7,6 @@ import {
 
 type WebhookRunner = () => Promise<Response>;
 
-/** Run a platform webhook with shared request log context and error logging. */
 export async function handleWebhookRequest(
   request: Request,
   platform: string,

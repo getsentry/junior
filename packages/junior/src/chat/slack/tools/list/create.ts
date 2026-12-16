@@ -17,7 +17,6 @@ export const slackListCreateToolDefinition = zodToolDefinition({
     readOnlyHint: false,
   },
   approvalMode: "review",
-  // The new list is shared with no channel, so only this workspace sees it.
   guardian: ({ name }) => ({
     target: { ref: `new Slack list ${name}`, audience: "internal" },
   }),
@@ -28,7 +27,6 @@ export const slackListCreateToolDefinition = zodToolDefinition({
   outputSchema: juniorToolOutputSchema,
 });
 
-/** Create a tool that provisions a new Slack todo list. */
 export function createSlackListCreateTool(
   app: Pick<AppContext, "config">,
   state: ToolState,

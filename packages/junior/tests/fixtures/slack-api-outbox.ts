@@ -6,13 +6,11 @@ import {
   type SlackApiMethod,
 } from "../msw/handlers/slack-api";
 
-/** Read-only outbox for Slack MSW calls captured during a test. */
 export class SlackApiOutbox {
   calls(method?: SlackApiMethod): CapturedSlackApiCall[] {
     return getCapturedSlackApiCalls(method);
   }
 
-  /** Authorization links that Junior sent to `userId` in private, oldest first. */
   authorizationLinks(userId: string): string[] {
     return this.calls("chat.postEphemeral").flatMap((call) => {
       const blocks = (call.params["blocks"] ?? []) as Array<{

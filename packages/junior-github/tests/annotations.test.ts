@@ -5,7 +5,6 @@ import {
 import { describe, expect, it } from "vitest";
 import { githubSidebarAnnotations } from "../src/annotations";
 
-// The live card of a GitHub object, as core reads it for the sidebar.
 function annotation(
   repo: string,
   number: number,

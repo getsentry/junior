@@ -82,7 +82,6 @@ describe("Sentry Explore URLs", () => {
         ],
         logsAggregateSortBys: "count(message)",
         logsQuery: "severity:error",
-        // Only the samples table uses this sort.
         logsSortBys: "-timestamp",
       }),
     ).toMatchObject({
@@ -159,7 +158,6 @@ describe("Sentry Explore URLs", () => {
         end: link?.end,
       };
     };
-    // Sentry writes the bounds in UTC without a zone.
     expect(
       range({ start: "2026-11-13T00:00:00", end: "2026-11-13T12:00:00" }),
     ).toEqual({
@@ -167,7 +165,6 @@ describe("Sentry Explore URLs", () => {
       start: "2026-11-13T00:00:00.000Z",
       end: "2026-11-13T12:00:00.000Z",
     });
-    // A live period wins over stale bounds.
     expect(
       range({
         start: "2026-01-01T00:00:00",
@@ -175,7 +172,6 @@ describe("Sentry Explore URLs", () => {
         statsPeriod: "24h",
       }),
     ).toEqual({ statsPeriod: "24h", start: undefined, end: undefined });
-    // Bounds count only as a valid pair.
     for (const query of [
       { start: "2026-11-13T00:00:00" },
       { start: "2026-11-13T12:00:00", end: "2026-11-13T00:00:00" },

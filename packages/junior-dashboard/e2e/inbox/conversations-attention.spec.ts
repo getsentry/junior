@@ -4,13 +4,10 @@ import { mobile, screenshot } from "../screenshot";
 import { viewAsParticipant } from "./conversationMenu";
 
 test.describe("new UI", () => {
-  /** The Conversations bundle, which lists every Conversation with its menu. */
   function conversationsList(page: Page): Locator {
-    return page.getByRole("region", { name: "Conversations", exact: true });
+    return page.getByRole("region", { name: "Threads", exact: true });
   }
 
-  // A row's own link. Other rows' summaries can link the same Conversation
-  // by its title.
   function rowLink(scope: Page | Locator, title: string): Locator {
     const page = "page" in scope ? scope.page() : scope;
     return scope
@@ -18,7 +15,6 @@ test.describe("new UI", () => {
       .and(page.locator("a[data-inbox-head]"));
   }
 
-  /** Label of the list section that holds the first row matching `title`. */
   async function sectionOf(
     list: Locator,
     title: string,
@@ -46,7 +42,6 @@ test.describe("new UI", () => {
       const section = await sectionOf(list, title);
       await expect(list.getByRole("region", { name: "Pinned" })).toHaveCount(0);
 
-      // Pin from the row's hover action.
       const pinRequest = page.waitForRequest(
         (request) =>
           request.method() === "PATCH" && request.url().endsWith("/pin"),
@@ -55,7 +50,6 @@ test.describe("new UI", () => {
       await list.getByRole("button", { name: `Pin ${title}` }).click();
       expect((await pinRequest).postDataJSON()).toEqual({ pinned: true });
 
-      // The row stays in its time section, and In flight lists it.
       await row.hover();
       await expect(
         list.getByRole("button", { name: `Unpin ${title}` }),
@@ -68,10 +62,8 @@ test.describe("new UI", () => {
           .getByRole("link", { name: new RegExp(title) }),
       ).toBeVisible();
 
-      // Pinned shows only the pin, also after a reload.
-      // Pinned is a tab of the state filters, which start on All.
       const rowsToShow = page.getByRole("navigation", {
-        name: "Conversations to show",
+        name: "Threads to show",
       });
       const all = rowsToShow.getByRole("link", { exact: true, name: "All" });
       const pinnedTab = rowsToShow.getByRole("link", {
@@ -93,8 +85,6 @@ test.describe("new UI", () => {
         view: "desktop",
       });
 
-      // An unpin takes the row out of the list, and the empty state says
-      // how to pin.
       await row.hover();
       const unpin = list.getByRole("button", { name: `Unpin ${title}` });
       await expect(unpin).toHaveAttribute("aria-pressed", "true");
@@ -102,7 +92,6 @@ test.describe("new UI", () => {
       await expect(row).toHaveCount(0);
       await expect(page.getByText(/^Nothing pinned\./)).toBeVisible();
 
-      // All again, every row shows.
       await all.click();
       await expect(page).not.toHaveURL(/[?&]pinned=1/);
       await expect(row).toBeVisible();
@@ -126,12 +115,11 @@ test.describe("new UI", () => {
       await expect(working).toBeVisible();
       await expect(asking).toBeVisible();
       const filters = page.getByRole("navigation", {
-        name: "Conversations to show",
+        name: "Threads to show",
       });
       const filter = (name: string) =>
         filters.getByRole("link", { exact: true, name });
       await expect(filter("All")).toHaveAttribute("aria-current", "page");
-      // All, the default, is at the right edge, after Pinned.
       await expect(filters.getByRole("link")).toHaveText([
         /^Done$/,
         /^Watching$/,
@@ -144,7 +132,6 @@ test.describe("new UI", () => {
         lightTheme: true,
       });
 
-      // Needs you lists only the rows that wait on the viewer or failed.
       await filter("Needs you").click();
       await expect(page).toHaveURL(/[?&]state=needs_you/);
       await expect(asking).toBeVisible();
@@ -156,22 +143,19 @@ test.describe("new UI", () => {
       await expect(asking).toBeVisible();
       await expect(working).toHaveCount(0);
 
-      // Working lists the row whose Turn runs.
       await filter("Working").click();
       await expect(working).toBeVisible();
       await expect(asking).toHaveCount(0);
 
-      // Done lists neither.
       await filter("Done").click();
       await expect(rowLink(list, "Direct Message")).toBeVisible();
       await expect(working).toHaveCount(0);
       await expect(asking).toHaveCount(0);
       await expect(waiting).toHaveCount(0);
 
-      // Watching finds none here.
       await filter("Watching").click();
       await expect(
-        page.getByText("No conversations match these filters"),
+        page.getByText("No threads match these filters"),
       ).toBeVisible();
 
       await filter("All").click();
@@ -194,11 +178,7 @@ test.describe("new UI", () => {
       const menu = page.getByRole("menu");
       const rows = menu.getByRole("menuitem");
       await expect(menu).toBeVisible();
-      // The row menu shows the rows of the `⋯` menu, in the same order. It
-      // opens with them all, before the detail loads, so no row moves under
-      // the pointer when it does: read them once, with no retry.
       const opened = await rows.allTextContents();
-      // Copy as Markdown waits for the detail.
       await expect(
         menu.getByRole("menuitem", { name: "Copy as Markdown" }),
       ).not.toHaveAttribute("aria-disabled", "true");
@@ -229,7 +209,6 @@ test.describe("new UI", () => {
       const row = conversationsList(page).getByRole("link", {
         name: /Closed issue summary/,
       });
-      // A long press opens the row menu, as a right click does.
       await row.click({ button: "right" });
       const cancel = page.getByRole("menuitem", { name: "Cancel" });
       await expect(cancel).toBeVisible();
@@ -239,10 +218,9 @@ test.describe("new UI", () => {
       await cancel.click();
       await expect(page.getByRole("menu")).toHaveCount(0);
 
-      // A form dialog opens as a sheet with its own close button.
       await row.click({ button: "right" });
       await page.getByRole("menuitem", { name: "Rename" }).click();
-      const rename = page.getByRole("dialog", { name: "Rename conversation" });
+      const rename = page.getByRole("dialog", { name: "Rename thread" });
       await expect(page.getByRole("textbox", { name: "Title" })).toBeFocused();
       await screenshot(page, "conversation-rename-sheet", { view: "mobile" });
       await rename.getByRole("button", { exact: true, name: "Close" }).click();

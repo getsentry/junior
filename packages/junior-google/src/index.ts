@@ -1,11 +1,3 @@
-/**
- * Google plugin runtime boundary.
- *
- * Junior acts as its own Google Workspace account. A Junior admin connects
- * that account out of band, through the dashboard Admin page or the CLI.
- * Calendar, Docs, Sheets, and Slides tools and link cards use host-owned
- * egress, and the sandbox gets no Google credential.
- */
 import {
   defineJuniorPlugin,
   type PluginRegistration,
@@ -50,7 +42,6 @@ import { updateCalendarEventTool } from "./tools/update-event";
 import { updateGoogleSlidesTool } from "./tools/update-slides";
 import { googleInboxSubjectKinds } from "./inbox-subjects";
 
-/** Register Junior's Google Workspace plugin. */
 export function googlePlugin(): PluginRegistration {
   return defineJuniorPlugin({
     packageName: "@sentry/junior-google",

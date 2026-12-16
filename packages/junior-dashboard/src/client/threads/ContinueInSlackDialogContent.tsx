@@ -35,7 +35,6 @@ import { getDashboardAgentName } from "../agentName";
 import { invalidateThreadFeeds } from "./threadFeedCache";
 import type { ContinueInSlackDialogProps } from "./ContinueInSlackDialog";
 
-/** The Continue in Slack dialog, which `ContinueInSlackDialog` loads. */
 export function ContinueInSlackDialogContent(
   props: ContinueInSlackDialogProps,
 ) {
@@ -60,7 +59,6 @@ export function ContinueInSlackDialogContent(
     [channels, query],
   );
   const [locationId, setLocationId] = useState("");
-  // A filter that hides the picked channel moves the pick to the best match.
   const selected = rows.some((row) => row.channel.id === locationId)
     ? locationId
     : (rows[0]?.channel.id ?? "");
@@ -71,7 +69,6 @@ export function ContinueInSlackDialogContent(
         `/api/threads/${encodeURIComponent(props.threadId)}/continue-in-slack`,
         { locationId: id },
       ),
-    // The feed and Location pages list the conversation under its Location.
     onSuccess: () =>
       Promise.all([
         invalidateThreadFeeds(queryClient),
@@ -87,7 +84,7 @@ export function ContinueInSlackDialogContent(
   };
   const error = move.error
     ? (move.error instanceof DashboardApiError && move.error.apiError) ||
-      "Could not move the conversation. Try again."
+      "Could not move the thread. Try again."
     : directory.error
       ? "Could not load channels. Try again."
       : undefined;
@@ -96,7 +93,6 @@ export function ContinueInSlackDialogContent(
     <Dialog
       {...sheet.rootProps}
       onOpenChange={(nextOpen, details) => {
-        // The Slack thread is posted once; keep the dialog until it answers.
         if (!nextOpen && move.isPending) {
           details.cancel();
           return;
@@ -135,17 +131,13 @@ export function ContinueInSlackDialogContent(
           >
             <DialogTitle>Continue in Slack</DialogTitle>
             <Field>
-              {/* cmdk names its input from `label` and owns the input id. */}
               <FieldLabel>Channel</FieldLabel>
-              {/* Pointer moves do not change the pick; a click or the arrow keys do. */}
               <Command
                 className="rounded-lg border border-dashboard-border"
                 disablePointerSelection
                 label="Channel"
                 loop
                 onKeyDown={(event) => {
-                  // cmdk takes Enter to pick the row. The row is already
-                  // picked, so Enter and Cmd/Ctrl+Enter move instead.
                   if (event.key !== "Enter" || event.nativeEvent.isComposing) {
                     return;
                   }
@@ -201,8 +193,8 @@ export function ContinueInSlackDialogContent(
                 ) : null}
               </Command>
               <FieldDescription>
-                {getDashboardAgentName()} starts a thread there with this
-                conversation. You can move a conversation once.
+                {getDashboardAgentName()} moves this thread there as a new Slack
+                thread. You can move a thread once.
               </FieldDescription>
               <FieldError id={errorId}>{error}</FieldError>
             </Field>
@@ -228,12 +220,10 @@ export function ContinueInSlackDialogContent(
   );
 }
 
-// Large workspaces know thousands of channels; render the best matches.
 const ROW_LIMIT = 50;
 
 type ChannelRow<T> = { channel: T; matches?: number[] };
 
-/** Rank channels by quick-open match, like the conversation switcher. */
 function channelRows<T extends { label: string }>(
   channels: T[],
   query: string,

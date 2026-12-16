@@ -4,11 +4,8 @@ import * as z from "zod";
 import type { AgentPrompt } from "../../fixtures/ai-gateway";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
 
-// How images reach the model on both engines.
-
 const imageBlockSchema = z.object({ source: z.object({ data: z.string() }) });
 
-/** The width and height of each image that the model read, in order. */
 async function imageSizes(prompt: AgentPrompt): Promise<number[][]> {
   const images = prompt.messages.flatMap((message) =>
     Array.isArray(message.content)

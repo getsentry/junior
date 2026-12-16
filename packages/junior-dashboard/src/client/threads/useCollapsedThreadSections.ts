@@ -7,7 +7,6 @@ type CollapsedThreadSections = {
   toggle(key: string): void;
 };
 
-/** Keep the collapsed conversation sections of this browser. */
 export function useCollapsedThreadSections(): CollapsedThreadSections {
   const [collapsedKeys, setCollapsedKeys] = useState(readCollapsedKeys);
   const toggle = useCallback((key: string) => {
@@ -42,7 +41,5 @@ function writeCollapsedKeys(keys: ReadonlySet<string>): void {
 
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify([...keys]));
-  } catch {
-    // Keep in-memory collapse state usable when storage is unavailable.
-  }
+  } catch {}
 }

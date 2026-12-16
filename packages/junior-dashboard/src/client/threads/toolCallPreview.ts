@@ -6,10 +6,8 @@ const MAX_VALUE_LENGTH = 48;
 const MAX_PREVIEW_LENGTH = 120;
 const MAX_OBJECT_ENTRIES = 4;
 
-/** Any non-array object, such as tool call arguments. */
 const objectSchema = z.looseObject({});
 
-/** Format the useful arguments from a tool call for its collapsed transcript row. */
 export function toolCallPreview(name: string, input: unknown): string | null {
   if (name === "bash") {
     return fieldValue(input, "command");

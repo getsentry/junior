@@ -6,10 +6,8 @@ import { NOW_MS } from "./fixtures";
 
 const DAY_MS = 24 * 60 * 60 * 1_000;
 
-// Days older than warming have no counters.
 const WARMING_AGE_DAYS = 26;
 
-// A fixed shape, so screenshots stay the same. A few days lose money.
 function mockDay(index: number, date: string) {
   const idlePeriods = 30 + (index % 7) * 4;
   const hits = Math.round(idlePeriods * (0.35 + (index % 5) * 0.06));
@@ -30,7 +28,6 @@ function mockDay(index: number, date: string) {
   };
 }
 
-// A day before warming started: no counters.
 function emptyDay(date: string): ReturnType<typeof mockDay> {
   return {
     date,
@@ -45,7 +42,6 @@ function emptyDay(date: string): ReturnType<typeof mockDay> {
   };
 }
 
-/** Return fixed cache warming savings for the last `days` UTC days. */
 export function readMockCacheWarmingSavings(
   days: number,
 ): CacheWarmingSavingsReport {
@@ -78,11 +74,6 @@ export function readMockCacheWarmingSavings(
 
 const HOUR_MS = 60 * 60 * 1_000;
 
-/**
- * Return fixed cache health for the last 24 hours (hourly) or 7 days (6-hour
- * buckets). One afternoon hour has a burst of full rewrites, as when a
- * provider drops its cache.
- */
 export function readMockCacheHealth(window: "24h" | "7d"): CacheHealthReport {
   const bucketHours = window === "24h" ? 1 : 6;
   const count = window === "24h" ? 24 : 28;

@@ -1,6 +1,6 @@
 import type { Message, Thread as SlackThread } from "chat";
 import { toOptionalString } from "@/chat/coerce";
-import { isDmChannel, normalizeSlackConversationId } from "@/chat/slack/client";
+import { isDmChannel, normalizeSlackChannelId } from "@/chat/slack/client";
 import { getWorkspaceTeamId } from "@/chat/slack/workspace-context";
 import { isSlackTeamId } from "@/chat/slack/ids";
 import {
@@ -33,7 +33,6 @@ function readOptionalStringField(
 
 interface StripLeadingBotMentionOptions {
   botUserId?: string | undefined;
-  /** The bot name, as in `@name` or `<@U123|name>`. */
   botUserName: string;
   stripLeadingSlackMentionToken?: boolean;
 }
@@ -95,31 +94,16 @@ export function getChannelId(
   message: Message,
 ): string | undefined {
   return (
-    normalizeSlackConversationId(toOptionalString(slackThread.channelId)) ??
+    normalizeSlackChannelId(toOptionalString(slackThread.channelId)) ??
     resolveSlackChannelIdFromMessage(message)
   );
 }
 
-/**
- * Read the Slack thread timestamp from the raw Slack event of a message:
- * `thread_ts`, or `ts` for a thread root. Do not parse `Thread.id` or
- * `Message.threadId`: a top-level dispatched post has a channel-level id with
- * no timestamp, and the raw event is the Slack source of truth.
- */
 export function getSlackThreadTs(message: Message): SlackMessageTs | undefined {
   const rawContext = readSlackRawMessageContext(message);
   return rawContext?.threadTs ?? rawContext?.messageTs;
 }
 
-/**
- * Resolve Slack assistant-thread API context for the current turn.
- *
- * Slack assistant-thread methods must use the live inbound thread context
- * Slack provided on the current message. Slack's assistant utilities build
- * `setStatus`/`setTitle` from `message.channel` plus `message.thread_ts ?? message.ts`
- * for non-DM message events, while `message.im` still requires an explicit
- * `thread_ts`. Do not synthesize assistant-thread roots from persisted state.
- */
 export function getAssistantThreadContext(
   message: Message,
 ): { channelId: string; threadTs: string } | undefined {
@@ -136,7 +120,6 @@ export function getAssistantThreadContext(
   return undefined;
 }
 
-/** Resolve the native Slack timestamp for a message that can target Slack APIs. */
 export function getMessageTs(message: Message): SlackMessageTs | undefined {
   const directTs = readOptionalStringField(message, "ts");
   const parsedDirectTs = parseSlackMessageTs(directTs);
@@ -159,7 +142,6 @@ export function getMessageTs(message: Message): SlackMessageTs | undefined {
   return undefined;
 }
 
-/** Resolve the Slack workspace/team id from the raw inbound message payload. */
 export function getTeamId(message: Message): string | undefined {
   const rawContext = readSlackRawMessageContext(message);
   if (!rawContext) {

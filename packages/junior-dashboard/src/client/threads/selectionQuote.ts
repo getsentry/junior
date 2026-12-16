@@ -1,9 +1,5 @@
-// A slipped click or drag can select only a mark or a space. That is not
-// text to ask about or quote. One word is: people ask what a term means.
-// Finds words also in scripts that do not put spaces between words.
 const wordSegmenter = new Intl.Segmenter(undefined, { granularity: "word" });
 
-/** True when the selected text holds at least one word. */
 export function isDeliberateSelection(text: string): boolean {
   for (const segment of wordSegmenter.segment(text)) {
     if (segment.isWordLike) return true;
@@ -11,7 +7,6 @@ export function isDeliberateSelection(text: string): boolean {
   return false;
 }
 
-/** Format text as a Markdown blockquote. */
 export function markdownQuote(text: string): string {
   return text
     .split("\n")
@@ -19,9 +14,6 @@ export function markdownQuote(text: string): string {
     .join("\n");
 }
 
-// A selection inside one of these elements clones only its contents. Put the
-// element back around them, so a bold word stays bold and a selection across
-// list items keeps its list. Words inside one item quote as plain text.
 const CONTEXT_TAGS = new Set([
   "A",
   "B",
@@ -39,15 +31,9 @@ const CONTEXT_TAGS = new Set([
   "UL",
 ]);
 
-/**
- * Rebuild Markdown for a selection in rendered display text. The page shows
- * HTML, so `Selection.toString()` loses marks, links, lists, and code.
- */
 export function selectionMarkdown(range: Range): string {
   const start = range.commonAncestorContainer;
   let element = start instanceof Element ? start : start.parentElement;
-  // A drag from the padding of a code block selects from its wrapper, which
-  // holds the language. Quote only the code part.
   const pre =
     element?.closest("pre") ??
     element?.closest("[data-code-language]")?.querySelector("pre");
@@ -97,7 +83,6 @@ function render(node: Node): string {
     case "A": {
       const text = renderChildren(node);
       const href = node.getAttribute("href") ?? "";
-      // People links point into the dashboard. Keep only their label.
       const scheme = href.slice(0, 6).toLowerCase();
       return (scheme.startsWith("https:") || scheme.startsWith("http:")) &&
         text.trim() !== href
@@ -105,8 +90,6 @@ function render(node: Node): string {
         : text;
     }
     case "INPUT":
-      // React sets the `checked` property, not the attribute. A clone keeps
-      // the property.
       if (!(node instanceof HTMLInputElement) || node.type !== "checkbox") {
         return "";
       }
@@ -142,10 +125,8 @@ function renderChildren(node: Node): string {
   return Array.from(node.childNodes, render).join("");
 }
 
-// Source newlines in prose render as spaces. A `<br>` is the line break.
 function renderText(node: Node): string {
   const raw = node.textContent ?? "";
-  // The renderer puts a newline between blocks. Blocks add their own breaks.
   if (!raw.trim() && raw.includes("\n")) return "";
   let text = raw.replace(/\s+/g, " ");
   if (node.previousSibling?.nodeName === "BR") text = text.trimStart();
@@ -157,7 +138,6 @@ function block(text: string): string {
   return `\n\n${text.trim()}\n\n`;
 }
 
-// Keep spaces outside the marks: `** bold**` is not bold in Markdown.
 function mark(marker: string, text: string): string {
   const [, before = "", core = "", after = ""] =
     /^(\s*)([\s\S]*?)(\s*)$/.exec(text) ?? [];
@@ -191,8 +171,6 @@ function renderTable(table: Element): string {
       renderChildren(cell)
         .trim()
         .replace(/\s*\n\s*/g, " ")
-        // `\|` keeps a pipe in its cell. Double the backslashes before it,
-        // or `\\|` escapes the backslash and the pipe splits the cell.
         .replace(/(\\*)\|/g, "$1$1\\|"),
     ),
   );
@@ -200,7 +178,6 @@ function renderTable(table: Element): string {
   if (!width) return "";
   const line = (cells: string[]) =>
     `| ${Array.from({ length: width }, (_, index) => cells[index] ?? "").join(" | ")} |`;
-  // The renderer marks column alignment with a class on each header cell.
   const headerCells = Array.from(table.querySelector("tr")?.children ?? []);
   const align = Array.from({ length: width }, (_, index) => {
     const cell = headerCells[index];

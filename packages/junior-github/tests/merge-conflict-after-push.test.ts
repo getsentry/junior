@@ -14,7 +14,6 @@ import {
 const HEAD_SHA = "1111111111111111111111111111111111111111";
 const BOT = "sentry-junior[bot]";
 
-/** A push to pull request 946 by `sender`. */
 function pushRequest(input: { draft: boolean; sender: string }): Request {
   return signedRequest({
     deliveryId: `synchronize-${input.sender}`,
@@ -47,7 +46,6 @@ describe("merge conflict check after Junior's push", () => {
   let fixture: GitHubFixture;
   let h: PluginHarness;
   let stacks: () => Response;
-  /** When the pull request opened, its latest activity by a person. */
   let openedAt: Date;
 
   const conflicts = () =>
@@ -55,7 +53,6 @@ describe("merge conflict check after Junior's push", () => {
       (event) => event.eventType === "pull_request.merge_conflict",
     );
 
-  /** Deliver the push, then run its merge state patch. */
   async function push(input: { draft: boolean; sender: string }) {
     await h.deliver(pushRequest(input));
     const patches = h.startedTasks.filter(

@@ -1,14 +1,3 @@
-/**
- * One Junior app for one test, driven only through its routes.
- *
- * The agent, the model, Guardian, the turn router, titles, the reply policy,
- * compaction, Postgres, and Redis are real. Slack, Vercel Blob, and other
- * third-party APIs are MSW mocks. Other HTTP traffic goes through
- * Roach, the recording proxy, which replays model responses and the web pages that
- * `webFetch` reads. See `roach.json`. The fixture replaces only the
- * Vercel Queue transports and `waitUntil` with in-process versions, so it
- * knows when the agent is idle.
- */
 import { randomUUID } from "node:crypto";
 import { type HarnessRun } from "vitest-evals/harness";
 import { createApp, type JuniorAppOptions } from "@/app";
@@ -86,24 +75,11 @@ import {
   SLACK_TEAM_ID,
 } from "./slack";
 
-/**
- * Every call fails when the agent is not idle within this budget. The budget
- * does not include the time that a delivery waits for its delay.
- */
 const IDLE_TIMEOUT_MS = 60_000;
-/**
- * How long a model request waits after `onProgress` sent input. The product
- * checks for a stop every 500 ms and takes steering input at the next model
- * request. A replayed response comes back at once, so without this wait the
- * turn can go on before the product sees the input. A live model is slower,
- * so the recording run and the replay would take different paths.
- */
 const INPUT_SETTLE_MS = 1_500;
 
-/** Test hooks the fixture needs from Vitest. */
 export interface FixtureTestContext {
   task: {
-    /** The file, describe blocks, and name of the test. */
     fullName: string;
     meta: {
       harness?: { name: string; run: HarnessRun };
@@ -111,50 +87,26 @@ export interface FixtureTestContext {
   };
 }
 
-/**
- * A Conversation that an automation started. Its replies are the Slack posts
- * of the call. It takes no input until the automation posts; then it is the
- * Slack thread of the first post.
- */
 type AutomationThread = { conversationId: string; surface: "automation" };
 
-/** What the fixture knows about one Conversation of the test. */
 type ThreadRecord = (LoadedThread | AutomationThread) & {
-  /** Key of the request that creates a web Conversation. */
   idempotencyKey: string;
-  /** Whether an input or loaded history created the Conversation. */
   started: boolean;
-  /** Last event seen by an earlier call or by history loading. */
   lastSeq: number;
-  /** The person who started the Conversation reads its results. */
   viewerEmail: string;
-  /** User-visible messages so far, for the judge's context. */
   visibleMessages: VisibleMessage[];
 };
 
 export interface FixtureAgent {
-  /** Stop new deliveries and wait for running work. */
   close(): Promise<void>;
-  /**
-   * Replace the app with one that has these options, as a deploy does. Work
-   * that runs finishes on the old app first. Stores, mocks, and the
-   * Conversations of the test stay, so a Conversation continues on the new
-   * app.
-   */
   redeploy(options: JuniorAppOptions): Promise<void>;
   run: RunAgent;
-  /**
-   * Create a public Space as another person, from the Spaces page. The web
-   * person is not a member of it.
-   */
   createOtherSpace(name: string): Promise<{ id: string }>;
-  /** Read the Space of a Conversation as the web person sees it. */
   readConversationSpace(
     conversationId: string,
   ): Promise<{ id: string; name: string } | null>;
 }
 
-/** Create the Junior app for one test and the calls that drive it. */
 export async function createFixtureAgent(
   options: JuniorAppOptions,
   context: FixtureTestContext,
@@ -175,20 +127,14 @@ export async function createFixtureAgent(
   const blob = await installBlobMock();
   installWebReplay();
   const queueApiUrl = await coreQueueApiUrl(engine);
-  // The real sender drops a second send of one plugin task, and a core Turn's
-  // end tasks can be sent twice.
   const firstPluginTaskSend = createPluginTaskDedupe();
   const deploy = async (appOptions: JuniorAppOptions) => {
     const deployed = await createApp({
       ...appOptions,
       turnEngine: engine,
-      // The product waits 30 seconds after a watched event for more events.
-      // An eval sends its events as one batch, so the wait only adds time.
-      // `event-wake-delay.test.ts` in `packages/junior` covers the wait.
       limits: { ...appOptions.limits, eventWaitMs: 0 },
       queue: { ...appOptions.queue, apiUrl: queueApiUrl },
       conversationWorkQueue: (consume) => queue.connect(consume),
-      // Plugin tasks run in process. A call is idle only after they finish.
       pluginTaskQueue: (consume) => ({
         send: async (message, sendOptions) => {
           if (firstPluginTaskSend(message, sendOptions)) {
@@ -196,7 +142,6 @@ export async function createFixtureAgent(
           }
         },
       }),
-      // Background compaction jobs also run in process.
       backgroundCompactionQueue: (consume) => ({
         send: async (message) => track(consume(message)),
       }),
@@ -208,16 +153,12 @@ export async function createFixtureAgent(
       api: createViewerApi(deployed.context, queue),
     };
   };
-  // The context of the current deployment. Each deployment owns its own.
   let { app, api, appContext } = await deploy(options);
-  // On the core Turn engine, core's Turn messages reach the current app.
   const coreQueue = await startEvalCoreQueue(appContext, {
     run: appContext.config.turnEngine === "core",
     fetch: async (request) => await app.request(request),
     track,
   });
-  // The Conversations that got Turn work, in order: main sends each to its
-  // work queue, and core sends each a wake.
   const workConversationIds = () =>
     coreQueue?.wokenConversationIds() ?? queue.sentConversationIds();
 
@@ -232,8 +173,6 @@ export async function createFixtureAgent(
       closed = true;
       await coreQueue?.close();
       await blob.close();
-      // Each Slack person is also a dashboard person with their email. A web
-      // Actor id is the User id.
       const authors = slack.authors();
       const webUsers = await Promise.all(
         [WEB_VIEWER_EMAIL, ...authors.map(slackAuthorEmail)].map((email) =>
@@ -244,10 +183,6 @@ export async function createFixtureAgent(
         ...authors.map((author) => author.userId),
         ...webUsers.flatMap((user) => (user ? [user.id] : [])),
       ]);
-      // Redis outlives the Postgres reset of each test. The saved-photo mark
-      // means the Identity is linked to a User, and the next test loses that
-      // link, so delete the mark too. Otherwise the next Turn skips the link
-      // and its author gets no participant row.
       const state = appContext.state;
       await Promise.all(
         authors.map((author) =>
@@ -270,9 +205,6 @@ export async function createFixtureAgent(
     const startedAtMs = Date.now();
     for (;;) {
       const waitingDueAtMs = queue.waitingDueAtMs();
-      // The product delays some deliveries. For example, the worker checks
-      // a busy Conversation again after 15 seconds. The budget starts when
-      // the last delivery is due to start.
       const deadline =
         Math.max(
           startedAtMs,
@@ -282,7 +214,6 @@ export async function createFixtureAgent(
         ) + IDLE_TIMEOUT_MS;
       const running = [...queue.running(), ...background];
       if (running.length === 0) {
-        // Let work that a finished delivery started reach the queue.
         // oxlint-disable-next-line no-await-in-loop -- Wait for idle: each round checks the work that the round before started.
         await new Promise((resolve) => setTimeout(resolve, 0));
         if (queue.running().length > 0 || background.size > 0) continue;
@@ -291,16 +222,12 @@ export async function createFixtureAgent(
           await coreQueue.retryNow();
           continue;
         }
-        // Core's queue server pushes a delayed send on its own timer, just
-        // after it is due.
         const coreDueAtMs = (coreQueue?.dueAtMs() ?? 0) + 50;
         const dueAtMs =
           coreDueAtMs > Date.now()
             ? Math.min(queue.waitingDueAtMs() ?? coreDueAtMs, coreDueAtMs)
             : queue.waitingDueAtMs();
         if (dueAtMs === undefined) break;
-        // A delivery that asked for more time starts once its due time
-        // passes, as on Vercel.
         // oxlint-disable-next-line no-await-in-loop -- Wait for idle: each round checks the work that the round before started.
         await new Promise((resolve) =>
           setTimeout(resolve, Math.max(0, dueAtMs - Date.now())),
@@ -308,7 +235,6 @@ export async function createFixtureAgent(
         queue.startDueDeliveries();
         continue;
       }
-      // When only delayed deliveries are left, do not wait for the delay.
       if (background.size === 0 && queue.startDelayedDelivery()) continue;
       const remainingMs = deadline - Date.now();
       if (remainingMs <= 0) {
@@ -340,10 +266,6 @@ export async function createFixtureAgent(
     }
   };
 
-  /**
-   * Post one input through its app route. The first web input creates the
-   * Conversation, and the first Slack mention is the thread root.
-   */
   const sendInput = async (
     record: ThreadRecord,
     input: Input,
@@ -354,7 +276,6 @@ export async function createFixtureAgent(
       );
     }
     if (isAutomationInput(input)) {
-      // On a started Conversation, the automation input reaches its watches.
       if (!record.started) {
         throw new Error(`run(${input.kind}) starts its own Conversation`);
       }
@@ -362,7 +283,6 @@ export async function createFixtureAgent(
       return;
     }
     if (input.kind === "complete_auth") {
-      // The dashboard shows the prompt of a turn that its person started.
       const prompt =
         input.author || input.link
           ? undefined
@@ -387,7 +307,6 @@ export async function createFixtureAgent(
         app,
         link: slack
           .authorizationLinks({
-            // In a direct message, Junior sends the link as a normal message.
             directMessageChannel:
               record.surface === "slack" && record.channelType === "im"
                 ? record.channelId
@@ -424,7 +343,6 @@ export async function createFixtureAgent(
     record.started = true;
     if (input.kind === "web_message") {
       await postWebMessage(api, {
-        // The Lead exists before its first message.
         conversationId:
           started || input.lead ? record.conversationId : undefined,
         idempotencyKey: started
@@ -445,8 +363,6 @@ export async function createFixtureAgent(
     const author = slack.registerAuthor(
       fromApp ? SLACK_APP : (input.author ?? DEFAULT_SLACK_AUTHOR),
     );
-    // The first message of an assistant thread is under the thread that
-    // Slack started. Every other first message is the root of its thread.
     const inAssistantThread =
       !started && input.kind === "mention" && input.assistantThread === true;
     if (inAssistantThread) {
@@ -492,7 +408,6 @@ export async function createFixtureAgent(
     });
   };
 
-  /** Create the record for a new Conversation. It starts with its first input. */
   const newConversation = async (
     first: MessageInput | InboxItemActionInput,
     history: CallOptions["history"],
@@ -508,10 +423,7 @@ export async function createFixtureAgent(
         surface: "web",
       });
     }
-    // An Inbox action comes from the dashboard.
     if (first.kind === "web_message" || first.kind === "inbox_item_action") {
-      // The Conversation id comes from this key, and attachment ids come
-      // from the Conversation id.
       const idempotencyKey = fixtureId("web-conversation", 32);
       return newRecord({
         conversationId: createThreadId({
@@ -535,7 +447,6 @@ export async function createFixtureAgent(
     const channelId =
       mention?.channel?.channelId ?? slack.newChannelId(channelType);
     const threadTs = slack.nextTs();
-    // The person who posted first in the thread reads the results.
     const historyRoot = Array.isArray(history)
       ? history.find(
           (item): item is MentionInput | ThreadMessageInput =>
@@ -575,11 +486,6 @@ export async function createFixtureAgent(
     };
   };
 
-  /**
-   * Send the inputs of one call and wait until the agent is idle. A target
-   * function finds a Conversation that the call started, such as the one a
-   * due automation started.
-   */
   const call = async (
     target: ThreadRecord | (() => ThreadRecord),
     send: () => Promise<void>,
@@ -595,14 +501,10 @@ export async function createFixtureAgent(
             "send() needs a Conversation from slackMention() or webMessage()",
           );
         }
-        // The handler runs during a delivery of the worker.
         await queue.asInput(() => sendInput(target, input));
         sentInputs += 1;
       },
     };
-    // MSW logs an error that a request handler throws and answers with a
-    // failed response, which the product retries. Keep the first error of a
-    // hook that runs in a handler, and fail the call with it.
     let handlerError: { error: unknown } | undefined;
     const failCallOnError =
       <A extends unknown[]>(hook: (...args: A) => Promise<void>) =>
@@ -623,7 +525,6 @@ export async function createFixtureAgent(
         }
       };
       gateway.setProgressHook(failCallOnError(report));
-      // Main requeues a paused turn, and core yields its wake.
       const reportPause = async (conversationId: string) => {
         if (
           typeof target === "function" ||
@@ -631,9 +532,6 @@ export async function createFixtureAgent(
         ) {
           return;
         }
-        // The worker also queues work for a message that waits for its own
-        // turn. A turn is paused only when the reporting API still shows it
-        // as started.
         const { turns } = readCallEvents({
           afterSeq: BEFORE_FIRST_EVENT,
           conversationId,
@@ -660,8 +558,6 @@ export async function createFixtureAgent(
       await waitForIdle();
       if (handlerError) throw handlerError.error;
     } catch (error) {
-      // Keep the partial transcript before cleanup removes the test identities.
-      // A timeout must show the work that was still running, not an empty run.
       const failedRun = await readFailedCallRun({
         api,
         target,
@@ -670,10 +566,7 @@ export async function createFixtureAgent(
         usage: currentUsage(),
         startedAtMs,
       });
-      // Work must not outlive the test and reach closed stores.
       await close();
-      // Record the run, so the eval report counts the test as a failed eval.
-      // Without a run, the report gate fails hard, as for a broken setup.
       context.task.meta.harness = {
         name: "junior",
         run: failedRun,
@@ -698,9 +591,6 @@ export async function createFixtureAgent(
     });
     const earlier = [...record.visibleMessages];
     record.lastSeq = events.lastSeq;
-    // Slack people see thread posts, including posts Junior does not store,
-    // such as the opt-out acknowledgement. An automation posts to its
-    // destination, and it is the only work of its call.
     const callPosts = slack.posts().slice(slackPostIndex);
     const { replies, visibleMessages } =
       record.surface === "web"
@@ -770,7 +660,6 @@ export async function createFixtureAgent(
         record.viewerEmail,
       ),
     });
-    // A person can reply in the thread of the automation's first post.
     const [firstPost] = record.surface === "automation" ? callPosts : [];
     if (firstPost) {
       Object.assign(record, {
@@ -783,7 +672,6 @@ export async function createFixtureAgent(
     return result;
   };
 
-  /** Load history, then send the inputs as one call. */
   const converse = async (
     record: ThreadRecord,
     input: Input | Input[],
@@ -808,7 +696,6 @@ export async function createFixtureAgent(
     return await call(
       record,
       async () => {
-        // Inputs in one call arrive before the worker runs, as one batch.
         if (inputs.length > 1) {
           queue.hold();
           coreQueue?.hold();
@@ -853,15 +740,9 @@ export async function createFixtureAgent(
     const forked = startQuickQuestionResponseSchema.parse(
       await response.json(),
     );
-    // The person who asks owns the Quick question.
     return await openWebConversation(forked.threadId, record.viewerEmail);
   };
 
-  /**
-   * Open a web Conversation that already exists, such as a Quick question or
-   * a child, as one person. Its stored messages are the earlier messages of
-   * its calls.
-   */
   const openWebConversation = async (
     conversationId: string,
     viewerEmail: string,
@@ -921,7 +802,6 @@ export async function createFixtureAgent(
       ),
   });
 
-  /** Send an automation input and return the Conversation it started. */
   const runAutomation = async (
     input: AutomationInput,
     options: CallOptions,

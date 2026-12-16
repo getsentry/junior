@@ -32,7 +32,6 @@ describe("sendMessage MCP tool", () => {
       cursor: string;
       messageId: string;
     };
-    // No Turn ran, so both messages still wait in the mailbox.
     const read = await call("getThread", {
       threadId,
       after: cursor,
@@ -83,7 +82,6 @@ describe("sendMessage MCP tool", () => {
     };
     const { messageId } = (await call("sendMessage", send))
       .structuredContent as { messageId: string };
-    // A Turn reads the message and replies before the client retries.
     await appendMcpMessages(testApp(), threadId, [
       { messageId, role: "user", text: send.message },
       { role: "assistant", text: "Yes, it finished." },

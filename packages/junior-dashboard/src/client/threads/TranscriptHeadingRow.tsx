@@ -3,7 +3,6 @@ import type { ReactNode } from "react";
 import { MessageActions } from "../components/ui/message";
 import { cn } from "../styles";
 
-/** Align transcript labels and metadata as one centered heading row. Spans keep it valid inside a row button. */
 export function TranscriptHeadingRow(props: {
   className?: string;
   left: ReactNode;
@@ -43,7 +42,6 @@ export function TranscriptHeadingRow(props: {
   );
 }
 
-/** Keep message authors, timestamps, and actions together at the text edge. */
 export function TranscriptMessageHeading(props: {
   children: ReactNode;
   action?: ReactNode;
@@ -60,7 +58,6 @@ export function TranscriptMessageHeading(props: {
   );
 }
 
-/** Render compact transcript heading metadata without changing row alignment. */
 export function TranscriptHeadingMeta(props: {
   children: ReactNode;
   className?: string;

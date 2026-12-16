@@ -21,11 +21,6 @@ import {
   type ThreadReportEvent,
 } from "./schema/thread";
 
-/**
- * Where one page starts. Cursors come from earlier pages. A link target
- * (`event` seq, `turn` id, or `message` id) asks for the page around it, so
- * the dashboard opens a linked row with one request.
- */
 type ThreadEventsBoundary =
   | { after: string }
   | { around: string }
@@ -34,13 +29,12 @@ type ThreadEventsBoundary =
   | { message: string }
   | { turn: string };
 
-/** Read one bounded page of reporting events before, after, or around a boundary. */
 export async function readThreadEvents(
   app: Pick<
     AppContext,
     "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
   >,
-  conversationId: string,
+  threadId: string,
   boundary: ThreadEventsBoundary,
   options: {
     limit?: number;
@@ -49,21 +43,21 @@ export async function readThreadEvents(
 ): Promise<ThreadEventPage | undefined> {
   const executor = app.sql;
   const db = executor.db();
-  const record = await readThreadRecordFromSql(db, conversationId);
+  const record = await readThreadRecordFromSql(db, threadId);
   if (!record) return undefined;
 
-  const position = await boundaryPosition(app, db, conversationId, boundary);
-  const accessByConversation = await readThreadAccessFromSql(
+  const position = await boundaryPosition(app, db, threadId, boundary);
+  const accessByThread = await readThreadAccessFromSql(
     db,
-    [conversationId],
+    [threadId],
     options.viewer,
   );
-  const access = accessByConversation.get(conversationId);
+  const access = accessByThread.get(threadId);
   const canExposePayload = access?.canViewPrivateContent ?? false;
   const transcriptPurgedAtMs = record.conversation.transcriptPurgedAtMs;
   const pageArgs = {
     canExposePayload,
-    conversationId,
+    conversationId: threadId,
     limit: options.limit ?? THREAD_EVENT_PAGE_LIMIT,
   };
   const page: Awaited<ReturnType<typeof readThreadEventPageAround>> =
@@ -84,7 +78,7 @@ export async function readThreadEvents(
               beforeSeq: position.seq,
             });
   return await threadEventPageReport(app, executor, {
-    conversationId,
+    conversationId: threadId,
     eventHistory: threadEventHistory({
       canExposePayload,
       ...(transcriptPurgedAtMs === undefined
@@ -95,21 +89,20 @@ export async function readThreadEvents(
   });
 }
 
-/** Resolve a page boundary to a direction and an event seq. */
 async function boundaryPosition(
   app: Pick<AppContext, "config">,
   db: JuniorDatabase,
-  conversationId: string,
+  threadId: string,
   boundary: ThreadEventsBoundary,
 ): Promise<{ direction: "after" | "around" | "before"; seq: number }> {
   if ("event" in boundary) return { direction: "around", seq: boundary.event };
   if ("turn" in boundary) {
-    const seq = await readTurnStartedSeq(db, conversationId, boundary.turn);
+    const seq = await readTurnStartedSeq(db, threadId, boundary.turn);
     if (seq === undefined) throwApiError(404, "Turn not found.");
     return { direction: "around", seq };
   }
   if ("message" in boundary) {
-    const seq = await readMessageSeq(db, conversationId, boundary.message);
+    const seq = await readMessageSeq(db, threadId, boundary.message);
     if (seq === undefined) throwApiError(404, "Message not found.");
     return { direction: "around", seq };
   }
@@ -120,20 +113,16 @@ async function boundaryPosition(
         ? (["around", boundary.around] as const)
         : (["before", boundary.before] as const);
   const cursor = decodeThreadCursor(app, {
-    conversationId,
+    conversationId: threadId,
     cursor: value,
   });
   if (!cursor) throwApiError(400, "Invalid conversation cursor.");
   return { direction, seq: cursor.seq };
 }
 
-/**
- * Find the event that started a Turn. The `(conversation_id, type, seq)`
- * index reads only this Conversation's `turn_started` rows.
- */
 async function readTurnStartedSeq(
   db: JuniorDatabase,
-  conversationId: string,
+  threadId: string,
   turnId: string,
 ): Promise<number | undefined> {
   const [row] = await db
@@ -141,7 +130,7 @@ async function readTurnStartedSeq(
     .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorThreadEvents.conversationId, conversationId),
+        eq(juniorThreadEvents.threadId, threadId),
         eq(juniorThreadEvents.type, "turn_started"),
         sql`${juniorThreadEvents.payload}->>'turnId' = ${turnId}`,
       ),
@@ -150,13 +139,9 @@ async function readTurnStartedSeq(
   return row?.seq;
 }
 
-/**
- * Find the event that stored a Message. A fork copies its events with their
- * seq and payload, so the same id names one row in each Conversation.
- */
 async function readMessageSeq(
   db: JuniorDatabase,
-  conversationId: string,
+  threadId: string,
   messageId: string,
 ): Promise<number | undefined> {
   const [row] = await db
@@ -164,7 +149,7 @@ async function readMessageSeq(
     .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorThreadEvents.conversationId, conversationId),
+        eq(juniorThreadEvents.threadId, threadId),
         eq(juniorThreadEvents.type, "message"),
         sql`${juniorThreadEvents.payload}->>'messageId' = ${messageId}`,
       ),
@@ -173,7 +158,6 @@ async function readMessageSeq(
   return row?.seq;
 }
 
-/** Attach mentions and signed cursors to one bounded page of events. */
 export async function threadEventPageReport(
   app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "state">,
   executor: JuniorSqlDatabase,

@@ -1,8 +1,3 @@
-// The queue message that says a core Turn settled: the Turn-ended consumer
-// sent its replies, or gave them up, and wrote main's end event. The steps
-// that read those, such as Slack receipts, the work after a Turn and an
-// Automation run's dispatch outcome, read this message, so they run once
-// their input exists instead of retrying until it does.
 import * as z from "zod";
 import { logWarn } from "@/chat/logging";
 import type { QueueConsumer } from "@/queue/contract";
@@ -40,10 +35,6 @@ const turnSettledTopic = signedTopic<TurnEndedMessage>({
   }),
 });
 
-/**
- * Sends the message that the Turn settled. A rerun of the Turn-ended work
- * sends it again with the same key, and each reader is safe to run twice.
- */
 export async function publishTurnSettled(
   ctx: Pick<EngineContext, "queue" | "queueSecret" | "tracer">,
   message: TurnEndedMessage,
@@ -55,7 +46,6 @@ export async function publishTurnSettled(
   );
 }
 
-/** Reads the messages that a Turn settled, and calls `handle` for each. */
 export function readTurnSettledMessages(
   ctx: Pick<
     EngineContext,

@@ -1,7 +1,6 @@
 import type { ComponentProps } from "react";
 import { cn } from "@dashboard/lib/utils";
 
-/** Frame an empty state inside a page or list region. */
 function Empty({ className, ...props }: ComponentProps<"div">) {
   return (
     <div
@@ -15,7 +14,6 @@ function Empty({ className, ...props }: ComponentProps<"div">) {
   );
 }
 
-/** Hold the icon that names the kind of empty state. */
 function EmptyMedia({ className, ...props }: ComponentProps<"div">) {
   return (
     <div
@@ -30,7 +28,6 @@ function EmptyMedia({ className, ...props }: ComponentProps<"div">) {
   );
 }
 
-/** Name the empty state in a few words. */
 function EmptyTitle({ className, ...props }: ComponentProps<"div">) {
   return (
     <div
@@ -44,7 +41,6 @@ function EmptyTitle({ className, ...props }: ComponentProps<"div">) {
   );
 }
 
-/** Explain why the region is empty and what the user can do next. */
 function EmptyDescription({ className, ...props }: ComponentProps<"div">) {
   return (
     <div

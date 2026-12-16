@@ -1,11 +1,3 @@
-/**
- * Sandbox images in GitHub text.
- *
- * GitHub cannot read a sandbox file, so an image whose target is a sandbox
- * path renders broken. Junior publishes each one as a public image that does
- * not expire, because GitHub shows the image for as long as the text exists,
- * and puts the public URL in the text.
- */
 import { posix } from "node:path";
 import {
   PluginToolInputError,
@@ -21,13 +13,10 @@ const PUBLISH_CONCURRENCY = 4;
 
 interface ImageTarget {
   path: string;
-  /** Source offset of `path` in the text. */
   start: number;
 }
 
-/** Return each Markdown image in `text` whose target is a sandbox path. */
 function sandboxImageTargets(text: string): ImageTarget[] {
-  // Every Markdown image starts with `![`, so most strings need no parse.
   if (!text.includes("![")) return [];
   const targets: ImageTarget[] = [];
   const visit = (node: Nodes) => {
@@ -35,7 +24,6 @@ function sandboxImageTargets(text: string): ImageTarget[] {
       const start = node.position?.start.offset;
       const end = node.position?.end.offset;
       if (start === undefined || end === undefined) return;
-      // The target follows `(`, or `(<` when it is in angle brackets.
       const source = text.slice(start, end);
       const at = [`(${node.url}`, `(<${node.url}`]
         .map((opener) => source.indexOf(opener))
@@ -92,11 +80,6 @@ async function readImage(
   return bytes;
 }
 
-/**
- * Replace the sandbox path of each Markdown image in every string of
- * `value` with the URL of a public image of that file. A link that starts
- * with `http` stays as written.
- */
 export async function publishSandboxImages(
   ctx: ToolRegistrationHookContext,
   value: unknown,
@@ -118,8 +101,6 @@ export async function publishSandboxImages(
     );
   }
   const limit = pLimit(PUBLISH_CONCURRENCY);
-  // Read every image before any is published, so a bad path publishes
-  // nothing.
   const images = await limit.map(paths, (path) => readImage(ctx, path));
   const urls = new Map<string, string>();
   const published = await limit.map(paths, async (path, index) => {
@@ -133,7 +114,6 @@ export async function publishSandboxImages(
   });
   const failed = published.find((result) => result !== undefined);
   if (failed) {
-    // No text links these images yet, so stop serving them.
     await limit.map([...urls.values()], (url) =>
       publicImages.unpublishImage(url).catch(() => undefined),
     );

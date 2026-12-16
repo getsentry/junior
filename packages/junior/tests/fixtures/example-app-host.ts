@@ -1,8 +1,3 @@
-// Node runs this file in its own process, so it uses no path aliases or
-// non-erasable TypeScript. It loads the example app's entry point the way a
-// host does and sends the parent the response to each request.
-// `initSentry()` in the entry point sets up Sentry and logging once per
-// process, so it cannot run in a test worker that already set them up.
 import { pathToFileURL } from "node:url";
 
 const [entry, requests] = process.argv.slice(2);

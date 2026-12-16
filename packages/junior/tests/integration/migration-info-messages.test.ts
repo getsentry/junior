@@ -10,8 +10,6 @@ import {
 } from "../fixtures/sql";
 
 const PLUGIN_NAME = "info-message-test";
-// The second CREATE makes Postgres send its own NOTICE, which the operator
-// does not need to see.
 const REPORTING_MIGRATION = `CREATE TABLE IF NOT EXISTS "info_message_items" ("id" integer PRIMARY KEY);
 --> statement-breakpoint
 CREATE TABLE IF NOT EXISTS "info_message_items" ("id" integer PRIMARY KEY);

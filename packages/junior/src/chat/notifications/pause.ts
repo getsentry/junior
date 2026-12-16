@@ -5,15 +5,8 @@ import { isPausedBySlack } from "./slack";
 import { readNotificationSchedule } from "./store";
 import { resolveNotificationTimezone } from "./timezone";
 
-/** Why a push to a User waits for later or never sends. */
 export type NotificationPause = "outside_hours" | "slack_paused";
 
-/**
- * Return why pushes to this User are paused now, or undefined when Junior
- * can push. By default the linked Slack user's notification schedule
- * decides. The saved hours apply when the User turns that off or Slack
- * cannot answer.
- */
 export async function readNotificationPause(
   app: Pick<AppContext, "config" | "slackUsers" | "state">,
   db: JuniorDatabase,

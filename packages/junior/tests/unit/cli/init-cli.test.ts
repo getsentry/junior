@@ -37,14 +37,12 @@ function removeExampleOnlyServerConfig(source: string): string {
         "",
       )
       .replace('  import("./dashboard.ts"),\n', "")
-      // Only the example app can show live data in a Preview.
       .replace("  { withExampleLivePreview },\n", "")
       .replace('  import("./live-preview.ts"),\n', "")
       .replace(
         "export default withExampleLivePreview(app);",
         "export default app;",
       )
-      // The example deployment allows Sentry; the scaffold uses a placeholder.
       .replace(
         'allowedDomains: ["sentry.io"]',
         'allowedDomains: ["example.com"]',
@@ -131,13 +129,12 @@ describe("init cli", () => {
       "utf8",
     );
     expect(nitroConfig).toContain(
-      'import { juniorNitro, withSentryConfig } from "@sentry/junior/nitro";',
+      'import { juniorNitro } from "@sentry/junior/nitro";',
     );
     expect(nitroConfig).toContain('preset: "vercel"');
     expect(nitroConfig).toContain("juniorNitro({");
     expect(nitroConfig).toContain('plugins: "./plugins"');
     expect(nitroConfig).toContain('"/**": { handler: "./server.ts" }');
-    expect(nitroConfig).toContain("withSentryConfig(config");
 
     const tsConfig = readJsonFile<Record<string, unknown>>(
       path.join(target, "tsconfig.json"),
@@ -161,7 +158,7 @@ describe("init cli", () => {
     }>(path.join(target, "package.json"));
     expect(pkg.dependencies["@sentry/junior"]).toBe("latest");
     expect(pkg.dependencies["@sentry/junior-maintenance"]).toBe("latest");
-    expect(pkg.dependencies["@sentry/nitro"]).toBeUndefined();
+    expect(pkg.dependencies["@sentry/node"]).toBeUndefined();
     expect(pkg.devDependencies["nitro"]).toBeDefined();
     expect(pkg.devDependencies["vite"]).toBeUndefined();
     expect(pkg.devDependencies["vercel"]).toBeUndefined();
@@ -181,7 +178,6 @@ describe("init cli", () => {
     ) as PnpmWorkspace;
     expect(pnpmWorkspace.minimumReleaseAge).toBe(1440);
     expect(pnpmWorkspace.minimumReleaseAgeExclude).toEqual(["@sentry/*"]);
-    // Build script decisions match the ones this repo made.
     const repoWorkspace = parseYaml(
       fs.readFileSync(path.join(repoRoot, "pnpm-workspace.yaml"), "utf8"),
     ) as PnpmWorkspace;
@@ -278,16 +274,12 @@ describe("init cli", () => {
       examplePackage.devDependencies,
     );
     expect(scaffoldPackage.engines).toEqual(examplePackage.engines);
-    // The scaffold pins the pnpm release that this repo uses.
     const rootPackage = readJsonFile<{ packageManager: string }>(
       path.join(repoRoot, "package.json"),
     );
     expect(scaffoldPackage.packageManager).toBe(
       rootPackage.packageManager.split("+")[0],
     );
-
-    // tests/unit/vercel.test.ts checks the example Vercel config, which must
-    // build workspace packages before the scaffold build command.
 
     const scaffoldNitroConfig = fs.readFileSync(
       path.join(target, "nitro.config.ts"),

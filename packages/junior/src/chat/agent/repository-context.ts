@@ -1,7 +1,7 @@
 import type { ThreadMessageProvenance } from "@/threads/provenance";
 import type { UserContentPart } from "@/chat/agent/prompt";
 import type { PiMessage } from "@/core/model/pi-messages";
-import { withSpan } from "@/chat/logging";
+import { logException, withSpan } from "@/chat/logging";
 import {
   AGENTS_REMOVAL_NOTICE,
   AGENTS_REPLACEMENT_NOTICE,
@@ -11,7 +11,6 @@ import {
   type RepositoryInstructions,
 } from "@/chat/repository-instructions";
 
-/** Result of one AGENTS.md check before a model call. */
 type RepositoryInstructionsRefreshOutcome =
   | "added"
   | "none"
@@ -21,7 +20,6 @@ type RepositoryInstructionsRefreshOutcome =
 
 type RepositoryInstructionsContextOptions = {
   capture(): Promise<RepositoryInstructions | undefined>;
-  /** Commit history that ends with a new AGENTS.md message. */
   commit(messages: PiMessage[]): Promise<void>;
   hasSandbox(): boolean;
   onTransition?: (
@@ -30,7 +28,6 @@ type RepositoryInstructionsContextOptions = {
   restoredMessages?: PiMessage[] | undefined;
   restoredProvenance?: ThreadMessageProvenance[] | undefined;
   promptContextContentParts: UserContentPart[];
-  /** History before a new prompt. It can hold AGENTS.md from earlier Turns. */
   promptHistoryMessages: PiMessage[];
   setMessages(messages: PiMessage[]): void;
   shouldPromptAgent: boolean;
@@ -53,12 +50,9 @@ function findRestoredInstructions(
     : undefined;
 }
 
-/** Track model-visible AGENTS.md state and append updates before later samples. */
 export function createRepositoryInstructionsContext(
   options: RepositoryInstructionsContextOptions,
 ) {
-  // Compare against the text the model sees, not a fingerprint: a Turn that
-  // starts without a sandbox has no captured instructions to fingerprint.
   let visibleInstructions = options.shouldPromptAgent
     ? findVisibleAgentsInstructions([
         ...options.promptHistoryMessages,
@@ -72,10 +66,6 @@ export function createRepositoryInstructionsContext(
         options.restoredProvenance,
       );
   return {
-    /**
-     * Re-read AGENTS.md and append a context message to `messages` when it
-     * changed. Returns whether it set new messages.
-     */
     async applyUpdate(messages: PiMessage[]): Promise<boolean> {
       if (!options.hasSandbox()) {
         return false;
@@ -85,7 +75,13 @@ export function createRepositoryInstructionsContext(
         "agent.repository_instructions.refresh",
         {},
         async (setSpanAttributes) => {
-          const instructions = await options.capture();
+          let instructions: RepositoryInstructions | undefined;
+          try {
+            instructions = await options.capture();
+          } catch (error) {
+            logException(error, "agent.agents_instructions.read.failed");
+            return false;
+          }
           const outcome = refreshOutcome(instructions);
           setSpanAttributes({ "app.repository_instructions.outcome": outcome });
           if (outcome === "unchanged" || outcome === "none") {
@@ -128,8 +124,6 @@ export function createRepositoryInstructionsContext(
       : buildAgentsInstructionsMessage({ text: AGENTS_REMOVAL_NOTICE });
     const messages = [...currentMessages, message];
     options.setMessages(messages);
-    // A final response is committed directly after the current history, so
-    // this message must be committed first.
     await options.commit(messages);
     visibleInstructions = instructions
       ? {

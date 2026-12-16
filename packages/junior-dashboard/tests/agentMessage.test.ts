@@ -56,7 +56,6 @@ describe("sentAgentMessage", () => {
   it("keeps only the part of a refusal meant for a person", () => {
     const reason = (output: string) =>
       sentAgentMessage(call({ output, status: "error" }))?.reason;
-    // The row names the target, so the reason does not repeat it.
     expect(
       reason(
         '"reviewer" is not "parent" or a child agent of this conversation. Use listAgents to find an agent.',
@@ -142,7 +141,6 @@ describe("receivedAgentMessage", () => {
       text: "Check the cache too.",
       to: "parent",
     });
-    // A Watch Event that reached the child is not one.
     expect(
       receivedAgentMessage({
         eventType: "pull_request.checks.failed",
@@ -226,7 +224,6 @@ describe("agentMessageConversationTitle", () => {
         { threadId: "child-1", to: "child-1" },
       ),
     ).toBe("Review it");
-    // A sending call has no result yet, only the name it used.
     expect(agentMessageThreadTitle({ events }, { to: "reviewer" })).toBe(
       "Review it",
     );
@@ -257,7 +254,7 @@ describe("agentMessageConversationTitle", () => {
         { events: [subagent({ title: "Review it" })] },
         { threadId: "root-9", to: "root-9" },
       ),
-    ).toBe("Conversation");
+    ).toBe("Thread");
   });
 
   it("names a refused message by the target that it used", () => {
@@ -267,12 +264,11 @@ describe("agentMessageConversationTitle", () => {
         { delivery: "refused", to: "designer" },
       ),
     ).toBe("designer");
-    // A Conversation id is not a name, so a neutral label stands in.
     expect(
       agentMessageThreadTitle(
         { events: [] },
         { delivery: "refused", to: "slack:C123:1700000000.000100" },
       ),
-    ).toBe("Conversation");
+    ).toBe("Thread");
   });
 });

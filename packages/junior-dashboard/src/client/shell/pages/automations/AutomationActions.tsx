@@ -18,10 +18,6 @@ import { FormNotice } from "../../../components/FormNotice";
 import { DashboardApiError } from "../../../http";
 import { useAutomationLifecycle } from "../../../pages/automations/useAutomationLifecycle";
 
-/**
- * Header actions for one Automation: Edit, Pause or Resume, and Delete.
- * Lifecycle actions re-read the revision before they apply.
- */
 export function AutomationActions({
   automation,
   editPath,
@@ -30,7 +26,6 @@ export function AutomationActions({
 }: {
   automation: AutomationListItem;
   editPath: string;
-  /** Use "outline" when a notice on the page owns the main action. */
   editVariant: "default" | "outline";
   onDelete(source: HTMLButtonElement): void;
 }) {

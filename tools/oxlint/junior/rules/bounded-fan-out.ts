@@ -5,7 +5,6 @@ import type { Context, ESTree, Scope, Variable } from "@oxlint/plugins";
 const combinators = new Set(["all", "allSettled"]);
 const mappers = new Set(["map", "flatMap"]);
 
-/** Find the variable that an identifier names, from its own scope out. */
 function resolve(context: Context, node: ESTree.Node, name: string) {
   for (
     let scope: Scope | null = context.sourceCode.getScope(node);
@@ -18,7 +17,6 @@ function resolve(context: Context, node: ESTree.Node, name: string) {
   return undefined;
 }
 
-/** Return the only definition of a `const` binding or a parameter. */
 function definition(variable: Variable | undefined) {
   const [only, ...rest] = variable?.defs ?? [];
   if (!only || rest.length > 0) return undefined;
@@ -33,7 +31,6 @@ function definition(variable: Variable | undefined) {
   return undefined;
 }
 
-/** Say whether a node is an array literal with no spread. */
 function isArrayLiteral(node: ESTree.Node | null | undefined): boolean {
   return (
     node?.type === "ArrayExpression" &&
@@ -41,7 +38,6 @@ function isArrayLiteral(node: ESTree.Node | null | undefined): boolean {
   );
 }
 
-/** Say whether a written type has a fixed length: a tuple, or a readonly one. */
 function isTupleType(type: ESTree.Node | null | undefined): boolean {
   if (type?.type === "TSTupleType") {
     return type.elementTypes.every((element) => element.type !== "TSRestType");
@@ -53,7 +49,6 @@ function isTupleType(type: ESTree.Node | null | undefined): boolean {
   );
 }
 
-/** Say whether an expression fixes its length in the code, like `[a, b] as const`. */
 function isFixedExpression(node: ESTree.Node | null | undefined): boolean {
   if (isArrayLiteral(node)) return true;
   if (node?.type !== "TSAsExpression" && node?.type !== "TSSatisfiesExpression")
@@ -68,7 +63,6 @@ function isFixedExpression(node: ESTree.Node | null | undefined): boolean {
   );
 }
 
-/** Say whether a node is a number literal or a module-level `const` of one. */
 function isConstantNumber(context: Context, node: ESTree.Node | undefined) {
   if (node?.type === "Literal") return typeof node.value === "number";
   if (node?.type !== "Identifier") return false;
@@ -82,7 +76,6 @@ function isConstantNumber(context: Context, node: ESTree.Node | undefined) {
   );
 }
 
-/** Say whether a node is `list.slice(0, MAX)` with a constant `MAX`. */
 function isCappedSlice(context: Context, node: ESTree.Node | null | undefined) {
   if (
     node?.type !== "CallExpression" ||
@@ -101,13 +94,6 @@ function isCappedSlice(context: Context, node: ESTree.Node | null | undefined) {
   );
 }
 
-/**
- * Say whether a mapped list has a length that the code fixes: an array
- * literal, an `as const` or tuple-typed array, a binding whose written type is
- * a tuple, `list.slice(0, MAX)` with a constant `MAX`, or `{ length: 3 }`.
- * Oxlint JS plugins see no inferred types, so a tuple type counts only where
- * the code writes it.
- */
 function isFixedList(context: Context, node: ESTree.Node): boolean {
   if (isFixedExpression(node) || isCappedSlice(context, node)) return true;
   if (
@@ -131,22 +117,18 @@ function isFixedList(context: Context, node: ESTree.Node): boolean {
   if (isTupleType(typeAnnotationOf(def.name))) return true;
   if (def.node.type !== "VariableDeclarator") return false;
   const init = def.node.init;
-  // A plain array literal in a binding can grow with `push`, so only
-  // `as const` or a tuple type fixes its length.
   return (
     isCappedSlice(context, init) ||
     (init?.type !== "ArrayExpression" && isFixedExpression(init))
   );
 }
 
-/** Return the type written on a binding identifier, if any. */
 function typeAnnotationOf(identifier: ESTree.Node) {
   return "typeAnnotation" in identifier && identifier.typeAnnotation
     ? (identifier.typeAnnotation as ESTree.TSTypeAnnotation).typeAnnotation
     : undefined;
 }
 
-/** Return what an arrow callback returns, when its body is one expression. */
 function returned(callback: ESTree.ArrowFunctionExpression) {
   if (callback.body.type !== "BlockStatement") return callback.body;
   const [only, ...rest] = callback.body.body;
@@ -155,10 +137,6 @@ function returned(callback: ESTree.ArrowFunctionExpression) {
     : undefined;
 }
 
-/**
- * Say whether a callback can start async work per item: an async function,
- * an arrow that returns a call or an array of calls, or a function reference.
- */
 function startsWork(callback: ESTree.Node | undefined): boolean {
   if (!callback) return false;
   if (callback.type === "Identifier" || callback.type === "MemberExpression")
@@ -167,7 +145,6 @@ function startsWork(callback: ESTree.Node | undefined): boolean {
   if (callback.type !== "ArrowFunctionExpression") return false;
   if (callback.async) return true;
   const body = returned(callback);
-  // A `flatMap` callback can return several calls in an array.
   return (
     body?.type === "CallExpression" ||
     (body?.type === "ArrayExpression" &&
@@ -175,10 +152,6 @@ function startsWork(callback: ESTree.Node | undefined): boolean {
   );
 }
 
-/**
- * Return the list and the callback of `list.map(fn)`, `list.flatMap(fn)`, or
- * `Array.from(list, fn)`.
- */
 function mappedCall(node: ESTree.Node | null | undefined) {
   if (
     node?.type !== "CallExpression" ||
@@ -202,15 +175,6 @@ function mappedCall(node: ESTree.Node | null | undefined) {
   return undefined;
 }
 
-/**
- * Flag `Promise.all(list.map(work))` over a list whose length is not fixed in
- * the code. It covers `map`, `flatMap`, and `Array.from(list, work)`, a work
- * callback that is async, returns a call, or is a function reference, and a
- * `const` that holds the mapped promises. Each item starts its work at once,
- * so a long list opens as many database connections or provider requests as
- * it has items. A callback that runs its work through a `p-limit` limiter is
- * bounded.
- */
 export const boundedFanOutRule = defineRule({
   meta: {
     type: "problem",
@@ -227,10 +191,8 @@ export const boundedFanOutRule = defineRule({
     const limiters = new Set<string>();
     const limiterCalls: ESTree.Node[] = [];
     const pLimitNames = new Set<string>();
-    // Each mapped call, with the function whose body may call a limiter.
     const candidates: Array<{ node: ESTree.Node; work: ESTree.Node }> = [];
 
-    /** Return the function that a callback is or names, if it is local. */
     function workOf(callback: ESTree.Node): ESTree.Node {
       if (callback.type !== "Identifier") return callback;
       const def = definition(resolve(context, callback, callback.name));
@@ -243,7 +205,6 @@ export const boundedFanOutRule = defineRule({
         : callback;
     }
 
-    /** Add the mapped call that a `Promise.all` argument is or names. */
     function addCandidate(argument: ESTree.Node | undefined) {
       let mapped: ESTree.Node | null | undefined = argument;
       if (argument?.type === "Identifier") {
@@ -301,7 +262,6 @@ export const boundedFanOutRule = defineRule({
         }
       },
       "Program:exit"() {
-        // A work function is bounded when a limiter call is inside it.
         const limited = new Set<ESTree.Node>();
         for (const call of limiterCalls) {
           for (

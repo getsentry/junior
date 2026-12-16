@@ -32,7 +32,6 @@ const EXPLORE_URL = (() => {
   return url.href;
 })();
 
-// Each series: `[group, points]`. Sentry lists the top groups by `order`.
 function timeSeries(groups: Array<[string | null, Array<number | null>]>) {
   return {
     timeSeries: groups.map(([group, points], order) => ({
@@ -53,11 +52,6 @@ function timeSeries(groups: Array<[string | null, Array<number | null>]>) {
   };
 }
 
-/**
- * Fake Sentry's org and events-timeseries APIs.
- * A viewer token sees a project only when `projects` lists it for that
- * viewer. Like Sentry, a query over a project the token cannot see is 403.
- */
 function fakeSentry(
   projects: Record<string, string[]>,
   body: Record<string, unknown> = timeSeries([
@@ -171,8 +165,6 @@ describe("Sentry chart link cards", () => {
         },
       },
     ]);
-    // Alice's own token runs the Explore chart query on the region host.
-    // Junior's org read token reads no chart data.
     expect(queries).toEqual([
       `Bearer alice-token us.sentry.io/api/0/organizations/sentry/events-timeseries/?${new URLSearchParams(
         [
@@ -196,7 +188,6 @@ describe("Sentry chart link cards", () => {
     await connectSentry(app, alice, "alice");
     await connectSentry(app, bob, "bob");
 
-    // Alice's cached chart must not reach Bob.
     await readCards(app, alice, [EXPLORE_URL]);
     const { body, objects } = await readCards(app, bob, [EXPLORE_URL]);
 
@@ -204,7 +195,6 @@ describe("Sentry chart link cards", () => {
     for (const text of ["http.client", "p95(span.duration)", "30.1"]) {
       expect(body).not.toContain(text);
     }
-    // Only Bob's own token asks for him. Egress retries a 403 once.
     expect(new Set(queries.map((query) => query.split(" ")[1]))).toEqual(
       new Set(["alice-token", "bob-token"]),
     );
@@ -235,8 +225,6 @@ describe("Sentry chart link cards", () => {
   });
 
   it("draws across empty buckets and names a custom range in UTC", async () => {
-    // Sentry writes custom bounds in UTC without a zone. Junior's own zone
-    // must not shift them.
     vi.stubEnv("TZ", "America/New_York");
     const { queries } = fakeSentry(
       { alice: ["11"] },
@@ -253,7 +241,6 @@ describe("Sentry chart link cards", () => {
 
     expect(objects[0]?.object.facts).toMatchObject({
       range: "2026-11-13 00:00 to 2026-11-13 12:00 UTC",
-      // A bucket with no samples is not a zero.
       series: [{ label: "http.client", points: [12, 12, 15, 18, 18] }],
     });
     const sent = new URLSearchParams(queries[0]!.split("?")[1]);

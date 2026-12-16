@@ -11,7 +11,6 @@ import {
 
 type SearchInputSize = "compact" | "default";
 
-/** Render the dashboard's standard search input with distinct value and placeholder text. */
 export function SearchInput(props: {
   className?: string;
   inputRef?: Ref<HTMLInputElement>;
@@ -39,14 +38,12 @@ export function SearchInput(props: {
       <InputGroupAddon className={size.icon}>
         <Search aria-hidden="true" size={size.iconSize} strokeWidth={2.5} />
       </InputGroupAddon>
-      {/* The clear button keeps its space while hidden, so the field width does not change. */}
       <InputGroupAddon align="inline-end" className={size.clear}>
         <InputGroupButton
           aria-label="Clear search"
           className={props.value ? undefined : "invisible"}
           onClick={(event) => {
             props.onChange("");
-            // The button hides once the value is empty, so keep focus in the search box.
             event.currentTarget
               .closest("[data-slot=input-group]")
               ?.querySelector("input")
@@ -60,7 +57,6 @@ export function SearchInput(props: {
   );
 }
 
-// Match the icon, text, and clear button offsets of the bordered input.
 const sizeClass: Record<
   SearchInputSize,
   {

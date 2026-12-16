@@ -49,7 +49,6 @@ const FOLDER = {
 
 const EXCERPT = "Ship the launch on Monday after the security review.";
 
-// What the Docs API returns for the Doc: a title, a heading, then the body.
 const DOC_BODY = {
   body: {
     content: [
@@ -86,10 +85,6 @@ const DOMAIN = "visibility = 'domainWithLink'";
 
 type DriveQuery = typeof NAMED | typeof ANYONE | typeof DOMAIN;
 
-/**
- * Fake Google behind plugin egress. `file` is what Junior's account reads,
- * and `finds` lists the Drive queries that find the file.
- */
 function fakeGoogle(input: {
   doc?: unknown;
   docFails?: boolean;
@@ -127,14 +122,12 @@ function linkType(objectType: string): PluginObjectLinkDefinition {
   )!;
 }
 
-// A plugin cache in memory, the same for every call of one test.
 function memoryCache() {
   const entries = new Map<
     string,
     { fresh: boolean; staleIfError?: boolean; value: unknown }
   >();
   return {
-    /** Make every entry stale, as when its TTL passes. */
     expire() {
       for (const entry of entries.values()) entry.fresh = false;
     },
@@ -158,10 +151,6 @@ function memoryCache() {
   };
 }
 
-/**
- * Check access, then read the card, the same as Junior does. A page load
- * reads with `cacheOnly`, where egress throws.
- */
 async function resolveAs(
   email: string,
   google: ReturnType<typeof fakeGoogle>,
@@ -305,7 +294,6 @@ describe("Google link cards", () => {
       const google = fakeGoogle({ file, finds: [DOMAIN] });
 
       await resolveAs("alice@example.com", google, "document", DOC_URL);
-      // The owner moves the file to another domain within the cache time.
       file.owners = [{ displayName: "Eve", emailAddress: "eve@other.test" }];
 
       await expect(
@@ -325,7 +313,6 @@ describe("Google link cards", () => {
 
       expect(card).toBeUndefined();
       expect(JSON.stringify(card ?? null)).not.toContain(TITLE);
-      // The Doc text is not read before the viewer is allowed.
       expect(
         google.fetch.mock.calls.some(([{ request }]) =>
           request.url.includes("/v1/documents/"),
@@ -339,13 +326,10 @@ describe("Google link cards", () => {
       await expect(
         resolveAs("mallory@other.example", google, "document", DOC_URL),
       ).resolves.toBeUndefined();
-      // Junior does not ask Drive about the domain share at all.
       expect(google.queries.some((q) => q.includes(DOMAIN))).toBe(false);
     });
 
     it("hides a file shared only with a group", async () => {
-      // Drive matches `in readers` only for the group email, not for its
-      // members.
       const google = fakeGoogle({
         file: DOC,
         finds: [
@@ -378,13 +362,10 @@ describe("Google link cards", () => {
         resolveAs(email, google, "document", DOC_URL, { cacheOnly: true });
 
       expect(linkType("document").cacheOnlyReads).toBe(true);
-      // Nothing holds the file yet, so the page shows the stored title.
       await expect(pageLoad("alice@example.com")).resolves.toBeUndefined();
       await resolveAs("alice@example.com", google, "document", DOC_URL);
       const reads = google.fetch.mock.calls.length;
       google.cache.expire();
-      // A reader who can read the Conversation sees the last good file. The
-      // Doc summary is not cached, so it is left out.
       await expect(pageLoad("bob@example.com")).resolves.toMatchObject({
         facts: { summary: undefined },
         title: TITLE,
@@ -429,12 +410,10 @@ describe("Google link cards", () => {
         );
         return linkType("document").readTool?.(card!);
       };
-      // readGoogleFile reads a Doc, Sheet, or Slides file from any link.
       expect(await readTool(DOC, DOC_URL)).toBe("readGoogleFile");
       expect(await readTool(DOC, `${DRIVE}/file/d/${DOC_ID}/view`)).toBe(
         "readGoogleFile",
       );
-      // No tool reads another Drive file or a Calendar event.
       expect(await readTool(PDF, `${DRIVE}/file/d/${DOC_ID}/view`)).toBe(
         undefined,
       );
@@ -461,8 +440,6 @@ describe("Google link cards", () => {
     };
 
     it("claims every Drive link form ahead of the web page card", () => {
-      // Core's catch-all web page card matches any https link with no host,
-      // so a matching filter with a host wins over it.
       const [webPageHostRank = 0] = objectLinkFilterSpecificity({
         scheme: "https",
       });
@@ -517,7 +494,6 @@ describe("Google link cards", () => {
           url,
         );
         expect(card).toEqual({ ...pdfCard, url });
-        // The card names a Junior image path, never Google's link.
         expect(JSON.stringify(card)).not.toContain("googleusercontent");
       }
     });
@@ -576,7 +552,6 @@ describe("Google link cards", () => {
     });
 
     it("hides a Drive file shared only with a group", async () => {
-      // A group share names no viewer, so no Drive query finds the file.
       await expect(
         resolveAs(
           "alice@example.com",
@@ -610,7 +585,6 @@ describe("Google link cards", () => {
       google: ReturnType<typeof fakeGoogle>,
       ref = DOC_ID,
     ) {
-      // The token refresh is the only global fetch.
       const tokenFetch = vi.fn(async () =>
         Response.json({ access_token: "access-token", expires_in: 3600 }),
       );
@@ -717,9 +691,7 @@ describe("Google link cards", () => {
           when: "Mon, Oct 5, 10:00 – 10:30 PDT",
         },
       });
-      // The guest list stays hidden.
       expect(JSON.stringify(card)).not.toContain("@example.com");
-      // The access check and the card share one read.
       expect(google.fetch).toHaveBeenCalledOnce();
       expect(new URL(google.fetch.mock.calls[0][0].request.url).pathname).toBe(
         "/calendar/v3/calendars/primary/events/evt123abc",
@@ -779,7 +751,6 @@ describe("Google link cards", () => {
     });
 
     it("reads an eid that has a base64 plus sign", async () => {
-      // This address makes the eid `ZXZ0MTIzYWJjIGp+bmlvckBleGFtcGxlLmNvbQ==`.
       vi.stubEnv("GOOGLE_WORKSPACE_ACCOUNT_EMAIL", "j~nior@example.com");
       const url = `https://www.google.com/calendar/event?eid=${eid("j~nior@example.com")}`;
       expect(url).toContain("+");
@@ -870,7 +841,6 @@ describe("Google link cards", () => {
       const url = new URL("https://accounts.google.com/AccountChooser");
       url.searchParams.set("continue", DOC_URL);
 
-      // Calendar leaves the link to the type that claims its target.
       expect(
         linkType("calendar_event").filters.some((filter) =>
           objectLinkFilterMatches(filter, url),

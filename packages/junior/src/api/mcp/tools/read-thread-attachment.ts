@@ -10,10 +10,8 @@ import {
   type McpToolContext,
 } from "../tool-context";
 
-// The dashboard text preview reads the same amount.
 const MAX_TEXT_BYTES = 512 * 1024;
 
-// Read at most `limit` bytes of a body and stop the rest of the download.
 async function readPrefix(
   body: ReadableStream<Uint8Array>,
   limit: number,
@@ -35,8 +33,6 @@ async function readPrefix(
   return Buffer.concat(chunks).subarray(0, limit);
 }
 
-// Return the UTF-8 text of the bytes, or undefined for a binary file. A cut
-// file can end inside a character, which `stream` drops instead of failing.
 function decodeText(bytes: Uint8Array, cut: boolean): string | undefined {
   let text: string;
   try {
@@ -49,12 +45,6 @@ function decodeText(bytes: Uint8Array, cut: boolean): string | undefined {
   return text.includes("\u0000") ? undefined : text;
 }
 
-/**
- * Register `readThreadAttachment`, which returns the text of one file in a
- * Thread. MCP clients have no dashboard session for the attachment route,
- * and a signed download URL would put a bearer credential in the client's
- * model context.
- */
 export function registerReadThreadAttachmentTool(
   server: McpServer,
   { app, attachmentStorage, user }: McpToolContext,
@@ -100,7 +90,6 @@ export function registerReadThreadAttachmentTool(
           conversationId: threadId,
           download: true,
           headOnly: false,
-          // One byte past the cap tells a longer file from one at the cap.
           range: `bytes=0-${MAX_TEXT_BYTES}`,
           storage: attachmentStorage,
           viewer: user,
@@ -108,7 +97,6 @@ export function registerReadThreadAttachmentTool(
       } catch (error) {
         return apiToolError(error);
       }
-      // An empty file answers 416 with no body.
       const bytes = response.body
         ? await readPrefix(response.body, MAX_TEXT_BYTES + 1)
         : new Uint8Array();

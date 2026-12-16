@@ -1,10 +1,6 @@
 import * as z from "zod";
 import { defineOperation, readAnnotations } from "@/api/operation";
 
-/**
- * Read who signed in, for a client that only has an MCP token, such as the
- * iOS app.
- */
 export const getCurrentUserOperation = defineOperation({
   name: "getCurrentUser",
   description: "Read your own email and name.",

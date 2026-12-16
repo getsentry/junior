@@ -10,8 +10,6 @@ export interface SetupPostgresTemplateOptions extends PostgresHarnessOptions {
   migrateTemplate(connectionString: string): Promise<void>;
 }
 
-// Autoanalyze writes planner stats while tests run, so a statement cost then
-// depends on the tests before it. Worker databases copy these settings.
 async function disableAutovacuum(connectionString: string): Promise<void> {
   const client = new pg.Client({ connectionString });
   await client.connect();
@@ -36,7 +34,6 @@ END $$;
   }
 }
 
-/** Create a migrated Postgres template database for one Vitest run. */
 export async function setupPostgresTemplate(
   options: SetupPostgresTemplateOptions,
 ): Promise<PostgresHarnessConfig> {
@@ -52,7 +49,6 @@ export async function setupPostgresTemplate(
   return config;
 }
 
-/** Drop every database created for one Postgres test harness run. */
 export async function cleanupPostgresHarness(
   config: PostgresHarnessConfig,
 ): Promise<void> {

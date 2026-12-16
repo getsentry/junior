@@ -68,7 +68,6 @@ describe("cache warming telemetry", () => {
       message,
     );
 
-    // No tool waits are recorded, so the first warmup skips.
     await vi.advanceTimersByTimeAsync(5 * 60_000);
     warmer.stop();
 
@@ -90,17 +89,16 @@ describe("cache warming telemetry", () => {
 
   it("labels an idle warmup with the engine of the Turn that went idle", async () => {
     vi.useFakeTimers();
-    const conversationId = "local:test:cache-warming-telemetry-idle";
+    const threadId = "local:test:cache-warming-telemetry-idle";
     const recorder = createCacheWarmingRecorder(
       testApp(),
-      conversationId,
+      threadId,
       { ...turnOf(true), engine: "core" },
       definitionsKey,
     );
     void recorder.wrap((() => undefined) as never)(model, context, {});
     await recorder.record(finalReply);
 
-    // No reply gaps are recorded, so the first warmup skips.
     vi.advanceTimersByTime(4 * MINUTE);
     await runCacheWarmup(testApp(), scheduledWarmup(testApp()));
 
@@ -116,7 +114,7 @@ describe("cache warming telemetry", () => {
       }),
     ]);
     await testApp().state.delete(
-      `junior:cache_warming:conversation:${conversationId}`,
+      `junior:cache_warming:conversation:${threadId}`,
     );
   });
 });

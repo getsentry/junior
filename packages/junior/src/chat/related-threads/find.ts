@@ -1,8 +1,3 @@
-/**
- * Find the open Conversations that may cover the same work as a person's
- * first request in a root Conversation, so the agent can point the person to
- * work that someone already does. See `findRelatedWork`.
- */
 import type { AppContext } from "@/app/context-types";
 import type {
   RelatedWorkThread,
@@ -18,25 +13,25 @@ import { ProviderError } from "@/chat/services/provider-error";
 import { relatedThreadsContext } from "./prompt-context";
 import { findRelatedWork } from "./work";
 
-// Only the first request of a Conversation gets related work. Later Turns
-// already know what they work on.
 async function isFirstRequest(
   app: Pick<AppContext, "config" | "stores">,
   ctx: UserPromptContext,
-  conversationId: string,
+  threadId: string,
 ): Promise<boolean> {
-  const conversation = await app.stores.conversations.get({ conversationId });
+  const thread = await app.stores.conversations.get({
+    conversationId: threadId,
+  });
   if (
-    !conversation ||
+    !thread ||
     !turnBehavior({
-      kind: conversation.kind,
-      hasParent: !isTopLevel(conversation),
+      kind: thread.kind,
+      hasParent: !isTopLevel(thread),
       personInput: isPersonInput(ctx.source.kind),
     }).relatedConversations
   ) {
     return false;
   }
-  const { events } = await app.stores.events.query(conversationId, {
+  const { events } = await app.stores.events.query(threadId, {
     limit: 1,
     types: ["assistant_message"],
   });
@@ -46,13 +41,13 @@ async function isFirstRequest(
 async function rankRelatedThreads(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
   ctx: UserPromptContext,
-  conversationId: string,
+  threadId: string,
   query: string,
 ): Promise<RelatedWorkThread[]> {
   const { conversations, ranking } = await findRelatedWork(app, {
     embedder: ctx.embedder,
     query,
-    requesterConversationId: conversationId,
+    requesterConversationId: threadId,
     requesterUserId: async () => (await ctx.users.resolveActor())?.user?.id,
     reranker: ctx.reranker,
   });
@@ -67,26 +62,17 @@ async function rankRelatedThreads(
   return conversations;
 }
 
-/**
- * Return the related Conversations context for a person's first request in
- * a root Conversation, or nothing. The reranker decides relevance, so most
- * requests get none.
- */
 export async function findRelatedThreads(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
   ctx: UserPromptContext,
 ): Promise<UserPromptContribution[] | undefined> {
   const query = ctx.text.trim();
-  // The text holds only the request of the Turn. A Turn with none, such as
-  // an Event or a child agent result, gets no related work.
   if (!query || !ctx.threadId) return undefined;
   if (!(await isFirstRequest(app, ctx, ctx.threadId))) return undefined;
   let related: RelatedWorkThread[];
   try {
     related = await rankRelatedThreads(app, ctx, ctx.threadId, query);
   } catch (error) {
-    // A provider message can echo the request or other summaries, so log
-    // only its kind. Other failures reach the hook host, which logs them.
     if (!(error instanceof ProviderError)) throw error;
     ctx.log.warn("related_conversations_provider_failed", {
       "error.type": error.kind,

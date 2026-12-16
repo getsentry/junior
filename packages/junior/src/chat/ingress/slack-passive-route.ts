@@ -1,8 +1,3 @@
-// Core's reply decision for a Slack thread message with no mention. As main,
-// it comes after Slack's ack and after the thread's open Turn: ingress holds
-// the message, and this consumer decides each run of one author's messages
-// with main's reply policy. A decided message has a skipped Message or a
-// core input, so none is decided twice, and none leaves the list early.
 import { Message } from "chat";
 import * as z from "zod";
 import type { AppContext } from "@/app/context-types";
@@ -53,7 +48,7 @@ import {
 } from "@/chat/task-execution/state";
 import {
   parseSlackMetadata,
-  type SlackConversationMessageMetadata,
+  type SlackMessageMetadata,
 } from "@/chat/task-execution/slack-metadata";
 import type { EngineContext } from "@/core/engine-context";
 import { signedTopic } from "@/core/queue";
@@ -81,13 +76,10 @@ type PassiveRouteApp = Pick<
   | "stores"
 >;
 
-// Held messages live as long as main's mailbox keeps a pending message.
 const HELD_TTL_MS = 24 * 60 * 60 * 1000;
 const HELD_MAX = 100;
-// A drain waits this long for the drain that holds the route lock.
 const ROUTE_LOCK_WAIT_MS = 30_000;
 
-/** The Conversation whose held messages need a reply decision. */
 type PassiveRouteMessage = { conversationId: string };
 
 const passiveRouteMessageSchema = z
@@ -118,15 +110,10 @@ const passiveRouteTopic = signedTopic<PassiveRouteMessage>({
   }),
 });
 
-function heldKey(conversationId: string): string {
-  return `slack:passive-held:${conversationId}`;
+function heldKey(threadId: string): string {
+  return `slack:passive-held:${threadId}`;
 }
 
-/**
- * True when a subscribed-thread message is a `!!` interrupt and a Turn runs,
- * so it skips the decision and placement steers it, as main's steering
- * drain takes it. Main decides a `!!` reply with no running Turn.
- */
 export async function interruptsRunningTurn(
   app: Pick<AppContext, "config" | "queue" | "sql" | "state" | "stores">,
   inbound: InboundMessage,
@@ -139,11 +126,6 @@ export async function interruptsRunningTurn(
   return turns.some((turn) => turn.started && turn.state !== "waiting");
 }
 
-/**
- * Holds a Slack message of a subscribed thread with no mention until the
- * consumer decides whether Junior replies. Call it under the thread's
- * ingress lock, which orders the held messages.
- */
 export async function holdSubscribedSlackMessage(
   app: Pick<AppContext, "config" | "queue" | "sql" | "state" | "stores">,
   inbound: InboundMessage,
@@ -163,20 +145,15 @@ export async function holdSubscribedSlackMessage(
   await passiveRouteTopic.publish(engine, { conversationId });
 }
 
-/**
- * Asks for the reply decision of the messages that a Conversation's Turn
- * held back. Call it once the Turn ended.
- */
 export async function routeHeldSlackMessages(
   app: Pick<AppContext, "state">,
   engineCtx: EngineContext,
-  conversationId: string,
+  threadId: string,
 ): Promise<void> {
-  if ((await app.state.getList(heldKey(conversationId))).length === 0) return;
-  await passiveRouteTopic.publish(engineCtx, { conversationId });
+  if ((await app.state.getList(heldKey(threadId))).length === 0) return;
+  await passiveRouteTopic.publish(engineCtx, { conversationId: threadId });
 }
 
-/** The queue consumer that decides the held messages of a thread. */
 export function slackPassiveRouteConsumer(
   app: PassiveRouteApp,
   engineCtx: HostEngineContext,
@@ -202,7 +179,7 @@ export function slackPassiveRouteConsumer(
 type HeldMessage = {
   inbound: InboundMessage;
   message: Message;
-  saved: SlackConversationMessageMetadata;
+  saved: SlackMessageMetadata;
   text: TurnMessageText;
 };
 
@@ -212,20 +189,17 @@ async function routeHeldMessages(
   policy: ReturnType<typeof createSubscribedReplyPolicy>,
   { conversationId }: PassiveRouteMessage,
 ): Promise<void> {
-  // The Turn's end asks again once its replies are sent, so the decision
-  // sees them. An input that waits for its Turn starts one, so it waits too.
   if (await findOpenTurn(engineCtx, conversationId)) return;
   const waiting = await findWaitingInputs(engineCtx, conversationId);
   if (waiting.inputs.length > 0) return;
-  // A reply that waits to send throws, and the consumer retries after it.
   await assertRepliesSettled(engineCtx, conversationId);
-  const loadConversation = async () => {
-    const conversation = coerceThreadState(undefined);
-    await hydrateThreadMessages(app, { conversation, conversationId });
-    return conversation;
+  const loadThread = async () => {
+    const thread = coerceThreadState(undefined);
+    await hydrateThreadMessages(app, { conversation: thread, conversationId });
+    return thread;
   };
-  let conversation = await loadConversation();
-  const saved = new Set(conversation.messages.map((message) => message.id));
+  let thread = await loadThread();
+  const saved = new Set(thread.messages.map((message) => message.id));
   const read = await readHeld(app, conversationId);
   const held: HeldMessage[] = [];
   for (const inbound of read) {
@@ -242,13 +216,12 @@ async function routeHeldMessages(
       // oxlint-disable-next-line no-await-in-loop -- Save skips in arrival order.
       await skipBatch(app, conversationId, batch, BATCH_OPT_OUT);
     } else {
-      // As main's worker, each batch sees the skips saved before it.
       // oxlint-disable-next-line no-await-in-loop -- Decide batches in arrival order.
-      if (index > 0) conversation = await loadConversation();
+      if (index > 0) thread = await loadThread();
       // oxlint-disable-next-line no-await-in-loop -- Decide batches in arrival order.
       const decision = await decideBatch(app, policy, {
         batch,
-        conversationContext: buildThreadContext(conversation, {
+        conversationContext: buildThreadContext(thread, {
           assistantName: app.config.bot.name,
           excludeMessageIds: batch.map((entry) => entry.message.id),
         }).text,
@@ -257,14 +230,9 @@ async function routeHeldMessages(
       // oxlint-disable-next-line no-await-in-loop -- Apply decisions in arrival order.
       outcome = await applyDecision(app, { batch, conversationId, decision });
     }
-    // As main's worker, later batches wait for the Turn's reply: its end
-    // asks again.
     if (outcome === "replied" && index < batches.length - 1) return;
   }
   await compat__clearHeldMessages(app, conversationId);
-  // A message held after the read above waits for the route job that its
-  // hold published. Its hold could mark it before the clear, so mark it
-  // again: a hold that lands after this read marks it itself.
   const decided = new Set(read.map((inbound) => inbound.inboundMessageId));
   const later = await readHeld(app, conversationId);
   if (later.some((inbound) => !decided.has(inbound.inboundMessageId))) {
@@ -281,10 +249,10 @@ const BATCH_OPT_OUT: SubscribedReplyDecision = {
 
 async function readHeld(
   app: Pick<AppContext, "state">,
-  conversationId: string,
+  threadId: string,
 ): Promise<InboundMessage[]> {
   const byId = new Map<string, InboundMessage>();
-  for (const value of await app.state.getList(heldKey(conversationId))) {
+  for (const value of await app.state.getList(heldKey(threadId))) {
     const inbound = inboundMessageSchema.parse(value);
     byId.set(inbound.inboundMessageId, inbound);
   }
@@ -298,7 +266,6 @@ function heldMessage(
   const saved = parseSlackMetadata(inbound.input.metadata);
   if (!saved) throw new Error("Held Slack message has invalid metadata");
   const message = Message.fromJSON(saved.message);
-  // Main's Turn text: no steering override or leading bot mention.
   const content = parseContent(message);
   const userText = stripLeadingBotMention(
     stripLeadingSteeringOverride(content.topLevelText),
@@ -329,7 +296,6 @@ async function isAccepted(
   });
 }
 
-// As main's worker, one batch is a run of messages from one author.
 function authorBatches(held: readonly HeldMessage[]): HeldMessage[][] {
   const batches: HeldMessage[][] = [];
   for (const entry of held) {
@@ -413,13 +379,11 @@ async function applyDecision(
 
 async function skipBatch(
   app: Pick<AppContext, "config" | "slackUsers" | "stores">,
-  conversationId: string,
+  threadId: string,
   batch: readonly HeldMessage[],
   decision: SubscribedReplyDecision,
 ): Promise<void> {
   for (const entry of batch) {
-    // As main's worker, the skipped Message names its author with their
-    // Slack profile.
     const { destination } = entry.inbound;
     if (destination?.platform === "slack" && entry.message.author.userId) {
       // oxlint-disable-next-line no-await-in-loop -- Save skips in arrival order.
@@ -431,20 +395,19 @@ async function skipBatch(
     }
     // oxlint-disable-next-line no-await-in-loop -- Save skips in arrival order.
     await saveSkippedSlackMessage(app, {
-      conversationId,
+      conversationId: threadId,
       message: entry.message,
       skippedReason: decision.reason,
     });
   }
 }
 
-// As main's opt-out: end the thread's Watches, leave it, and say so.
 async function optOut(
   app: PassiveRouteApp,
-  conversationId: string,
-  saved: SlackConversationMessageMetadata,
+  threadId: string,
+  saved: SlackMessageMetadata,
 ): Promise<void> {
-  await cancelSubscriptions(app, { conversationId });
+  await cancelSubscriptions(app, { conversationId: threadId });
   await app.state.unsubscribe(saved.thread.id);
   const adapter = app.slackAdapter();
   await runWithSlackInstallation(app, {
@@ -454,8 +417,6 @@ async function optOut(
   });
 }
 
-// As a mention at ingress: the processing reactions, then the core inputs,
-// woken once, so the batch gets one Turn.
 async function acceptBatch(
   app: PassiveRouteApp,
   batch: readonly HeldMessage[],
@@ -489,7 +450,6 @@ async function acceptBatch(
       },
     );
   } catch (error) {
-    // No Turn receipt settles them, and the retry can skip the messages.
     await mapBounded(started, ({ entry, reaction }) =>
       runWithSlackInstallation(app, {
         adapter,

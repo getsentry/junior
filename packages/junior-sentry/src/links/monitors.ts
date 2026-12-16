@@ -1,19 +1,3 @@
-/**
- * Link cards for one Sentry monitor: a metric alert, a cron job, or an
- * uptime check.
- *
- * The viewer's own Sentry account reads the monitor, so Sentry decides who
- * may see it. The result is cached per viewer and monitor for a minute:
- * `canView` reads the monitor, its project name, and its trend, and
- * `resolve` draws the card from the same entry. Junior's org read token
- * only finds the org's region host.
- *
- * The state comes from what Sentry returns: a metric alert or an uptime
- * check is failing while the issue it opened is unresolved, and a cron job
- * takes the worst state of its environments. A metric alert draws a trend
- * only when it queries spans, logs, or trace metrics, never a Discover
- * dataset. A cron job draws the run time of its last check-ins.
- */
 import {
   objectSummary,
   type ObjectAnnotation,
@@ -32,22 +16,16 @@ import { sentryRegionOrigin } from "./region.js";
 
 type MonitorFacts = Extract<ObjectFacts, { type: "monitor" }>;
 
-// The same time as the card cache.
 const MONITOR_CACHE_TTL_MS = 60_000;
-// Sentry refuses a monitor that the token may not read, or a bad id.
 const REFUSED = [400, 401, 403, 404];
-// Points in a trend: windows of a metric alert, or cron check-ins.
 const TREND_POINTS = 48;
 
-// Metric alerts on these datasets query spans, logs, or trace metrics.
-// Any other dataset is Discover-backed, and draws no trend.
 const EAP_DATASETS: Record<string, "spans" | "logs" | "tracemetrics"> = {
   trace_item_span: "spans",
   trace_item_log: "logs",
   trace_item_metric: "tracemetrics",
 };
 
-/** What a monitor card shows, read with the viewer's own token. */
 interface SentryMonitor {
   name: string;
   status: string;
@@ -141,9 +119,6 @@ function isoTime(value: string | null | undefined): string | undefined {
   return Number.isNaN(time) ? undefined : new Date(time).toISOString();
 }
 
-// A window or check-in with no reading is a gap, not a zero: a latency
-// alert must not look like it dropped to zero. The line holds the last
-// reading across a gap and starts at the first reading.
 function trendOf(
   label: string,
   points: (number | null)[],
@@ -170,8 +145,6 @@ function cronSchedule(
     : undefined;
 }
 
-// A cron job takes the worst state of its environments. An environment
-// without a check-in yet is "active".
 function cronState(
   cron: z.infer<typeof cronSchema>,
 ): Pick<SentryMonitor, "status"> & Pick<MonitorFacts, "state"> {
@@ -187,7 +160,6 @@ function cronState(
   return { status: "Waiting", state: "pending" };
 }
 
-/** Read the run time of a cron job's last check-ins. */
 async function readCronTrend(
   ctx: ObjectLinkContext,
   origin: string,
@@ -204,7 +176,6 @@ async function readCronTrend(
   const data = sentryData(result, REFUSED, "check-in read");
   const parsed = data === null ? undefined : checkInsSchema.safeParse(data);
   if (!parsed?.success) return undefined;
-  // Sentry lists the newest check-in first.
   const durations = parsed.data
     .slice(0, TREND_POINTS)
     .map(({ duration }) => duration)
@@ -243,7 +214,6 @@ async function cronMonitor(
   };
 }
 
-/** Read the windows of a metric alert that queries spans, logs, or metrics. */
 async function readMetricTrend(
   ctx: ObjectLinkContext,
   origin: string,
@@ -284,7 +254,6 @@ async function readMetricTrend(
   );
 }
 
-/** Name the project of a monitor that only holds its id. */
 async function readProjectSlug(
   ctx: ObjectLinkContext,
   origin: string,
@@ -309,7 +278,6 @@ async function readProjectSlug(
     : undefined;
 }
 
-// A metric alert or an uptime check fails while its issue is unresolved.
 function issueState(
   detector: z.infer<typeof detectorSchema>,
   failing: string,
@@ -388,7 +356,6 @@ async function detectorMonitor(
         state: state.state,
         project: await project(),
         environment: text(detector.config?.environment),
-        // The query string can hold a token, so the card leaves it out.
         detail: target
           ? text(
               `${uptime.data.method ?? "GET"} ${target.origin}${target.pathname}`,
@@ -397,11 +364,9 @@ async function detectorMonitor(
       },
     };
   }
-  // Error and issue stream monitors check no schedule, so they get no card.
   return null;
 }
 
-/** Read the monitor with the viewer's token. Nothing when Sentry refuses. */
 async function readMonitor(
   ctx: ObjectLinkContext,
   origin: string,
@@ -437,7 +402,6 @@ function monitorKey(link: SentryMonitorLink): string {
     : `${link.org}:${link.detectorId}`;
 }
 
-/** Read the monitor for this viewer, cached per viewer and monitor. */
 async function viewerMonitor(
   ctx: ObjectLinkContext,
   url: URL,
@@ -482,7 +446,6 @@ async function resolveSentryMonitorLink(
   };
 }
 
-/** Sentry monitor links, on sentry.io and customer domains. */
 export const sentryMonitorLinks: PluginObjectLinkDefinition = {
   canView: canViewSentryMonitorLink,
   filters: SENTRY_MONITOR_LINK_FILTERS,

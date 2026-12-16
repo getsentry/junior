@@ -33,14 +33,6 @@ const createdSchema = z.object({
   title: z.string(),
 });
 
-/**
- * Create a Google Slides presentation and make the requester its owner.
- *
- * Unlike a new Doc, a deck takes many edits and layout checks, so Junior's
- * account stays an editor after the hand-over. That access lets nobody else
- * read or change the deck through Junior: the Slides read and edit tools
- * also check that the requester can open or edit it themselves.
- */
 export const createGoogleSlidesTool = definePluginTool({
   annotations: {
     destructiveHint: false,
@@ -51,8 +43,6 @@ export const createGoogleSlidesTool = definePluginTool({
   description:
     "Create a Google Slides presentation and hand it to the requester: they become the owner, and Google emails them about it. Your own Google account stays an editor, so build the deck next with readGoogleSlidesLayout, updateGoogleSlides, and getGoogleSlideThumbnail. A new deck has one title slide with empty placeholders. The requester can remove your account in the deck's sharing settings. Only works for requesters in the same Google Workspace organization as that account.",
   inputSchema,
-  // The new presentation goes to the requester, in the company's Workspace
-  // domains.
   describeProposal(input) {
     return `Create Google Slides presentation "${input.title}", make the requester its owner (Google emails them), and keep edit access for your own account.`;
   },
@@ -70,7 +60,6 @@ export const createGoogleSlidesTool = definePluginTool({
     }
     requireAllowedEmails([requester], ctx.allowedDomains);
 
-    // Google ignores every field but the title and adds one title slide.
     const response = await googleApiRequest(ctx, {
       body: { title: input.title },
       operation: "google.slides.presentation.create",
@@ -86,8 +75,6 @@ export const createGoogleSlidesTool = definePluginTool({
     const url = presentationUrl(created.presentationId);
 
     try {
-      // Google requires the email for an ownership transfer. Junior's
-      // account becomes a writer.
       await googleFileRequest(ctx, ref, {
         body: { emailAddress: requester, role: "owner", type: "user" },
         editable: file,
@@ -96,7 +83,6 @@ export const createGoogleSlidesTool = definePluginTool({
         query: { supportsAllDrives: "true", transferOwnership: "true" },
       });
     } catch (error) {
-      // No person owns a deck that was not handed over. Delete it.
       const deleted = await googleApiRequest(ctx, {
         editable: file,
         operation: "google.drive.file.delete",

@@ -71,7 +71,6 @@ const LOOP_CONFIG_KEYS = new Set([
   "transformContext",
 ]);
 
-/** A stream function that answers each call with the next message. */
 function replies(messages: AssistantMessage[]): {
   calls: Call[];
   streamFn: AgentRequestStreamFn;
@@ -97,7 +96,6 @@ function replies(messages: AssistantMessage[]): {
   return { calls, streamFn };
 }
 
-/** An agent wired like Junior's: its stream gets Junior's own request. */
 function createAgent(streamFn: AgentRequestStreamFn): Agent {
   const systemPrompt = "You are a helper.";
   const tools = [
@@ -124,8 +122,6 @@ describe("context summary", () => {
       assistant([{ type: "text", text: "Done." }]),
     ]);
     const agent = createAgent(streamFn);
-    // Capability sections before the first assistant message fold into the
-    // system prompt. The summary request must fold them the same way.
     agent.state.messages = writeAgentHistory(agent.state.messages, [
       {
         role: "system",
@@ -144,8 +140,6 @@ describe("context summary", () => {
     expect(request.model).toBe(model);
     expect(request.context).toEqual(calls[0]!.context);
     expect(request.context.messages.map(({ role }) => role)).toEqual(["user"]);
-    // Pi passes its whole loop config as options. Providers read only the
-    // request fields, so compare those and skip the loop hooks.
     const requestOptions = (options: SimpleStreamOptions) =>
       Object.fromEntries(
         Object.entries(options).filter(

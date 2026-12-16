@@ -7,7 +7,6 @@ import {
 } from "../drive/files";
 import type { GoogleToolContext } from "../google-api";
 
-/** Output fields of `readGoogleFile` for Slides. */
 export const slidesOutputFields = {
   slide_count: z.number().int().optional().describe("Only for Slides."),
   slides: z
@@ -103,7 +102,6 @@ function plainText(text: z.infer<typeof textSchema>): string {
     .trim();
 }
 
-/** Return the text of one page element, with tables as `|` rows. */
 function elementText(element: PageElement): string[] {
   if (element.shape) {
     return [plainText(element.shape.text)];
@@ -116,12 +114,6 @@ function elementText(element: PageElement): string[] {
   return (element.elementGroup?.children ?? []).flatMap(elementText);
 }
 
-/**
- * Read the text and speaker notes of each slide in one Google Slides file.
- *
- * This uses the Slides API to keep slide numbers and speaker notes. It
- * accepts the same `drive.readonly` scope as the Drive tools.
- */
 export async function readSlidesContent(
   ctx: GoogleToolContext,
   ref: FileReference,

@@ -25,9 +25,7 @@ new RuleTester({
     `const key = conversationDetailQueryKey(id);
     queryClient.resetQueries({ queryKey: key });`,
     "queryClient.invalidateQueries({ predicate: isTreeArchiveRead });",
-    // Filters from elsewhere are not checked here.
     "queryClient.invalidateQueries(filters);",
-    // Cancel and set do not start requests.
     `queryClient.cancelQueries({ queryKey: ["dashboard", "conversations"] });`,
     `queryClient.setQueriesData({ queryKey: ["dashboard", "conversations"] }, update);`,
   ],

@@ -5,7 +5,6 @@ import { automationEditSchema } from "../schema";
 import { automationIdInput } from "./agent-tool";
 import { mapAutomationErrors } from "./errors";
 
-/** Read the exact editable values of one Automation. */
 export const getAutomationEditOperation = defineOperation({
   name: "getAutomationEdit",
   description: "Read the editable values of one automation that you can see.",

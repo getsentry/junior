@@ -8,11 +8,7 @@ const outputSchema = juniorToolOutputSchema.extend({
   url: z.string().url(),
 });
 
-/**
- * Create a tool that gives a running sandbox server a public preview URL.
- *
- * @runBuilt createPreview
- */
+/** @runBuilt createPreview */
 export function createCreatePreviewTool(
   createPreview: NonNullable<SandboxWorkspace["createPreview"]>,
 ) {
@@ -41,7 +37,6 @@ export function createCreatePreviewTool(
       })
       .strict(),
     outputSchema,
-    // Anyone with the URL can open the server.
     guardian: ({ port }) => ({
       target: { ref: `public preview of port ${port}`, audience: "world" },
     }),

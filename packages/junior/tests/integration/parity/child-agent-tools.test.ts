@@ -1,5 +1,3 @@
-// The To-do, Watch, and Inbox tools of a parent and its child agents, on
-// each engine.
 import { describe, expect, it } from "vitest";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import {
@@ -29,10 +27,10 @@ type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
 const updateTodos = (args: Parameters<typeof calls>[0]["arguments"]) =>
   calls({ name: "todos_updateTodos", arguments: args });
 
-async function todosOf(fixture: Fixture, conversationId: string) {
+async function todosOf(fixture: Fixture, threadId: string) {
   const body = (await (
     await fixture.webRequest(
-      `/api/threads/${encodeURIComponent(conversationId)}/todos`,
+      `/api/threads/${encodeURIComponent(threadId)}/todos`,
       {},
     )
   ).json()) as {
@@ -46,11 +44,6 @@ async function todosOf(fixture: Fixture, conversationId: string) {
   return body.todos;
 }
 
-/**
- * A web root that starts the child `worker` and gives it a To-do, then
- * tries two To-do changes that fail. The child waits until the To-do exists,
- * lists its agents, closes the To-do, then tries to rename it.
- */
 async function workerWithTodo(engine: Engine) {
   const fixture = await createEngineFixture({ engine });
   const held = heldReply(calls(listAgents));
@@ -111,7 +104,7 @@ describe.each(ENGINES)(
           ],
         });
         expect(rootResults(prompts, 3)).toEqual([
-          'Unknown assignee "nobody-at-all". Use self, the name or conversation_id of a child agent from listAgents, or the email or mention of one person.',
+          'Unknown assignee "nobody-at-all". Use self, the name or thread_id of a child agent from listAgents, or the email or mention of one person.',
         ]);
         expect(todos).toEqual([
           expect.objectContaining({
@@ -198,7 +191,7 @@ describe.each(ENGINES)(
         await fixture.drain();
         const childId = JSON.parse(
           rootResults(fixture.model.agentPrompts(), 1)[0]!,
-        ).conversation_id;
+        ).thread_id;
         expect(await todosOf(fixture, rootId)).toEqual([
           expect.objectContaining({ status: "open" }),
         ]);
@@ -224,7 +217,6 @@ describe.each(ENGINES)(
         await fixture.webMessage({ conversationId: rootId, text: "ADD-AFTER" });
         await fixture.drain();
 
-        // Newest first.
         expect(await todosOf(fixture, rootId)).toEqual([
           expect.objectContaining({
             title: "After the archive",
@@ -341,7 +333,6 @@ describe.each(ENGINES)(
   },
 );
 
-/** A web root whose child `timer` sets a timer that is due a moment later. */
 async function childWithTimer(engine: Engine) {
   const fixture = await createEngineFixture({ engine });
   fixture.model.replyIn(

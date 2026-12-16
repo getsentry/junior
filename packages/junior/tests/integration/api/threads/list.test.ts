@@ -72,7 +72,7 @@ describe("conversation list API", () => {
         .db()
         .update(juniorThreads)
         .set({ stoppedAt: new Date() })
-        .where(eq(juniorThreads.conversationId, privateId));
+        .where(eq(juniorThreads.threadId, privateId));
       const viewer = await resolveViewerUser(testApp(), "viewer@example.com");
       expect(viewer).toBeDefined();
       await fixture.sql
@@ -80,14 +80,14 @@ describe("conversation list API", () => {
         .insert(juniorThreadParticipants)
         .values({
           lastMessageAt: new Date(1_000),
-          rootConversationId: archivedId,
+          rootThreadId: archivedId,
           userId: viewer!.id,
         });
       await fixture.sql
         .db()
         .update(juniorThreads)
         .set({ archivedAt: new Date(2_000) })
-        .where(eq(juniorThreads.conversationId, archivedId));
+        .where(eq(juniorThreads.threadId, archivedId));
       const app = createJuniorApi({ app: testApp() });
 
       const response = await app.request(
@@ -164,7 +164,7 @@ describe("conversation list API", () => {
     const unfinishedId = "slack:C123:unfinished-work";
     const finishedId = "slack:C123:finished-work";
     const finishedUpdatedId = "slack:C123:finished-updated";
-    const seenConversationIds: string[][] = [];
+    const seenThreadIds: string[][] = [];
     const nowMs = Date.now();
     try {
       await migrateSchema(fixture.sql);
@@ -213,7 +213,7 @@ describe("conversation list API", () => {
         .values([
           {
             actorIdentityId: "identity-follow-up",
-            conversationId: finishedUpdatedId,
+            threadId: finishedUpdatedId,
             createdAt: new Date(nowMs - 30_000),
             historyVersion: 0,
             payload: {
@@ -226,7 +226,7 @@ describe("conversation list API", () => {
             type: "message",
           },
           {
-            conversationId: finishedId,
+            threadId: finishedId,
             createdAt: new Date(nowMs - 30_000),
             historyVersion: 0,
             payload: {
@@ -241,10 +241,9 @@ describe("conversation list API", () => {
             seq: 0,
             type: "user_message",
           },
-          // An event Message has the system Identity as its author.
           {
             actorIdentityId: SYSTEM_IDENTITY_ID,
-            conversationId: finishedId,
+            threadId: finishedId,
             createdAt: new Date(nowMs - 30_000),
             historyVersion: 0,
             payload: {
@@ -259,12 +258,12 @@ describe("conversation list API", () => {
         ]);
       const change = (
         number: number,
-        conversationId: string,
+        threadId: string,
         finish?: { at: Date; state: "closed" | "merged" },
       ) =>
         recordCodeChange(fixture.sql.db(), "work", {
           closedAt: finish?.state === "closed" ? finish.at : undefined,
-          threadIds: [conversationId],
+          threadIds: [threadId],
           mergedAt: finish?.state === "merged" ? finish.at : undefined,
           number,
           openedAt: new Date(nowMs - 300_000),
@@ -282,7 +281,6 @@ describe("conversation list API", () => {
         at: new Date(nowMs - 90_000),
         state: "closed",
       });
-      // Another plugin's code change in the same Conversation is not work.
       await recordCodeChange(fixture.sql.db(), "other", {
         threadIds: [finishedId],
         number: 4,
@@ -301,9 +299,8 @@ describe("conversation list API", () => {
               description: "Unfinished work test plugin",
             },
             hooks: {
-              // The plugin reads its code changes from Junior's code index.
               async unfinishedWork(ctx) {
-                seenConversationIds.push([...ctx.threadIds]);
+                seenThreadIds.push([...ctx.threadIds]);
                 const changes = await ctx.codeChanges.list({
                   threadIds: ctx.threadIds,
                 });
@@ -352,7 +349,7 @@ describe("conversation list API", () => {
           }),
         ],
       });
-      expect(seenConversationIds).toEqual([
+      expect(seenThreadIds).toEqual([
         [finishedUpdatedId, unfinishedId, finishedId],
       ]);
     } finally {
@@ -363,25 +360,23 @@ describe("conversation list API", () => {
   test("treats a root with no stored visibility as private", async () => {
     const fixture = createConfiguredJuniorSqlFixture(testApp());
     const store = createSqlStore(fixture.sql, testApp().state);
-    const conversationId = "slack:C123:missing-visibility";
+    const threadId = "slack:C123:missing-visibility";
     try {
       await migrateSchema(fixture.sql);
       await store.recordActivity({
-        conversationId,
+        conversationId: threadId,
         destination: { platform: "slack", teamId: "T123", channelId: "C123" },
         nowMs: 1_000,
         source: "slack",
         visibility: "public",
       });
-      // A writer of an older deploy leaves the root null. Its public
-      // Destination does not widen access.
       const db = fixture.sql.db();
       await db
         .update(juniorThreads)
         .set({ visibility: null })
-        .where(eq(juniorThreads.conversationId, conversationId));
-      const access = await readThreadAccessFromSql(db, [conversationId]);
-      expect(access.get(conversationId)).toMatchObject({
+        .where(eq(juniorThreads.threadId, threadId));
+      const access = await readThreadAccessFromSql(db, [threadId]);
+      expect(access.get(threadId)).toMatchObject({
         canViewPrivateContent: false,
         visibility: null,
       });
@@ -451,8 +446,8 @@ describe("conversation list API", () => {
       await fixture.sql
         .db()
         .update(juniorThreads)
-        .set({ rootConversationId: null, usage: { totalTokens: 9 } })
-        .where(eq(juniorThreads.conversationId, "slack:C1:provider-name"));
+        .set({ rootThreadId: null, usage: { totalTokens: 9 } })
+        .where(eq(juniorThreads.threadId, "slack:C1:provider-name"));
 
       const feed = await readThreadFeedFromSql(testApp());
 
@@ -546,7 +541,6 @@ describe("conversation list API", () => {
         .update(juniorIdentities)
         .set({ emailVerified: false, userId: null })
         .where(eq(juniorIdentities.providerSubjectId, "U2"));
-      // Unlinked identities also drop durable participant membership.
       await fixture.sql
         .db()
         .delete(juniorThreadParticipants)
@@ -610,7 +604,6 @@ describe("conversation list API", () => {
         .limit(1);
       const linkedUserId = linkedUser[0]?.id;
       expect(linkedUserId).toBeDefined();
-      // A trusted account link gives the Slack Identity its User later.
       await upsertLinkedIdentity(testApp(), fixture.sql, linkedUserId!, {
         kind: "user",
         provider: "slack",
@@ -645,8 +638,6 @@ describe("conversation list API", () => {
           isParticipant: true,
         }),
       ]);
-      // Search keeps the same membership: a newer match from someone else
-      // must not use up the limit.
       await expect(
         readThreadFeedFromSql(testApp(), {
           viewer,
@@ -680,7 +671,6 @@ describe("conversation list API", () => {
           }),
         ],
       });
-      // New activity on an older root moves it to the top of the feed.
       await store.recordActivity({
         actor: {
           email: "morgan@example.com",
@@ -778,8 +768,6 @@ describe("conversation list API", () => {
           updatedAt: new Date(1_000),
           userId: participantUserId!,
         });
-      // Photos: the participant has Slack and Google photos, and the owner has
-      // only a Google photo. The Slack photo wins, and Google is the fallback.
       const [owner] = await fixture.sql
         .db()
         .select({ id: juniorUsers.id })
@@ -807,10 +795,9 @@ describe("conversation list API", () => {
         .db()
         .insert(juniorThreadEvents)
         .values([
-          // An event Message author is not a participant.
           {
             actorIdentityId: SYSTEM_IDENTITY_ID,
-            conversationId: "slack:C1:shared-thread",
+            threadId: "slack:C1:shared-thread",
             createdAt: new Date(5_300),
             historyVersion: 0,
             payload: {
@@ -823,7 +810,7 @@ describe("conversation list API", () => {
           },
           {
             actorIdentityId: "identity-participant-slack",
-            conversationId: "slack:C1:shared-thread",
+            threadId: "slack:C1:shared-thread",
             createdAt: new Date(5_500),
             historyVersion: 0,
             payload: {
@@ -844,7 +831,7 @@ describe("conversation list API", () => {
             type: "message",
           },
           {
-            conversationId: "slack:C1:shared-thread",
+            threadId: "slack:C1:shared-thread",
             createdAt: new Date(5_400),
             historyVersion: 0,
             payload: {
@@ -861,7 +848,7 @@ describe("conversation list API", () => {
         .insert(juniorThreadParticipants)
         .values({
           lastMessageAt: new Date(5_500),
-          rootConversationId: "slack:C1:shared-thread",
+          rootThreadId: "slack:C1:shared-thread",
           userId: participantUserId!,
         });
 
@@ -880,7 +867,6 @@ describe("conversation list API", () => {
       expect(feed.threads[0]).toMatchObject({
         activityPreview: {
           createdAt: new Date(5_400).toISOString(),
-          // Previews resolve mentions like transcript messages do.
           mentions: [
             {
               email: "participant@example.com",

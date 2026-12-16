@@ -4,7 +4,6 @@ import { defineOperation, writeAnnotations } from "@/api/operation";
 import { automationEditSchema } from "../schema";
 import { mapAutomationErrors } from "./errors";
 
-/** Create an Automation that delivers to a public Slack channel. */
 export const createAutomationOperation = defineOperation({
   name: "createAutomation",
   description:

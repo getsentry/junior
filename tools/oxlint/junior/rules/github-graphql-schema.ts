@@ -3,7 +3,6 @@ import { defineRule } from "@oxlint/plugins";
 
 import type { ESTree } from "@oxlint/plugins";
 
-/** Return the text of a string literal or a template without expressions. */
 function staticText(node: ESTree.Node | undefined): string | null {
   if (node?.type === "Literal" && typeof node.value === "string") {
     return node.value;
@@ -14,7 +13,6 @@ function staticText(node: ESTree.Node | undefined): string | null {
   return null;
 }
 
-/** Return GitHub's errors for one document, or its syntax error. */
 function schemaErrors(document: string): string[] {
   try {
     return validate(document).map((error) => error.message);
@@ -23,11 +21,6 @@ function schemaErrors(document: string): string[] {
   }
 }
 
-/**
- * Validate each `githubGraphql(...)` document against GitHub's public
- * schema, so a bad field fails lint instead of a GitHub request. The
- * document must be static text, so lint sees what GitHub receives.
- */
 export const githubGraphqlSchemaRule = defineRule({
   meta: {
     type: "problem",

@@ -2,15 +2,12 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import ts from "@typescript/typescript6";
 
-// Shared AST walk for the tool contract checks. It finds tool definitions and
-// follows schema names across files to the object literals that define them.
 const TOOL_CONSTRUCTORS = new Set([
   "definePluginTool",
   "tool",
   "zodTool",
   "zodToolDefinition",
 ]);
-// A file that never names a tool constructor cannot define a tool.
 const TOOL_CONSTRUCTOR_NAME = new RegExp(
   `\\b(?:${[...TOOL_CONSTRUCTORS].join("|")})\\b`,
 );
@@ -43,7 +40,6 @@ function callName(call) {
 }
 
 function resolveModule(fromFile, specifier, packageSrcRoot) {
-  // Plugin packages import TypeScript sources with a `.js` extension.
   const source = specifier.replace(/\.js$/, "");
   let base;
   if (source.startsWith("./") || source.startsWith("../")) {
@@ -63,9 +59,6 @@ function parseModule(source, filePath) {
     ts.ScriptTarget.Latest,
     true,
   );
-  // Names map to every declaration in the file, also ones inside function
-  // bodies, so a local `const inputSchema` is found. Checking a few extra
-  // declarations of the same name is safe.
   const declarations = new Map();
   const declare = (name, node) =>
     declarations.set(name, [...(declarations.get(name) ?? []), node]);
@@ -101,13 +94,7 @@ function parseModule(source, filePath) {
   return { declarations, imports, sourceFile };
 }
 
-/**
- * Index source files so tool definitions and the schemas and strings that
- * they name can be walked across files.
- */
 export function createToolSourceIndex(files, packageSrcRoots = {}) {
-  // Parsing every package source file costs most of the check time, so a
-  // file is parsed only when a tool definition or a schema name reaches it.
   const modules = new Map();
   function moduleOf(filePath) {
     if (!Object.hasOwn(files, filePath)) return undefined;
@@ -153,10 +140,6 @@ export function createToolSourceIndex(files, packageSrcRoots = {}) {
     );
   }
 
-  /**
-   * Walk a schema expression. `onKey` gets each object schema property and
-   * `onDescribe` gets each `.describe(...)` call with the nearest key.
-   */
   function walkSchema(filePath, root, { onKey, onDescribe }) {
     const seen = new Set();
 
@@ -187,7 +170,6 @@ export function createToolSourceIndex(files, packageSrcRoots = {}) {
 
     function visit(filePath, node, key) {
       if (!node) return;
-      // A schema helper function: check what it returns, not its whole body.
       if (ts.isFunctionDeclaration(node)) {
         ts.forEachChild(node.body, (child) =>
           visitReturns(filePath, child, key),
@@ -201,8 +183,6 @@ export function createToolSourceIndex(files, packageSrcRoots = {}) {
       if (ts.isFunctionLike(node)) return;
       if (ts.isIdentifier(node)) {
         for (const found of lookup(filePath, node.text) ?? []) {
-          // One schema can serve several keys, such as a shared param, so
-          // each key walks it once.
           const id = `${found.filePath}#${found.node.pos}#${key ?? ""}`;
           if (seen.has(id)) continue;
           seen.add(id);
@@ -252,7 +232,6 @@ export function createToolSourceIndex(files, packageSrcRoots = {}) {
     visit(filePath, root);
   }
 
-  /** List each tool definition with its top-level property values. */
   function toolDefinitions() {
     const definitions = [];
     for (const [filePath, source] of Object.entries(files)) {
@@ -301,7 +280,6 @@ async function sourceFiles(directory) {
   return files;
 }
 
-/** Read every package `src` file, keyed by repo-relative path. */
 export async function readRepoToolSources(repoRoot) {
   const packagesRoot = path.join(repoRoot, "packages");
   const files = {};

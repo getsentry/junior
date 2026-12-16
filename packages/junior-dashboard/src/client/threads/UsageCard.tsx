@@ -4,30 +4,25 @@ import { ShimmerText } from "../components/ShimmerText";
 export type UsageCardRow = {
   label: string;
   live?: boolean;
-  /** Render the label in the code face, such as a model id. */
   code?: boolean;
   value: string;
 };
 
 export type UsageCardSection = {
-  /** Rows rolled up into one "N more" line, with their combined value. */
   more?: { count: number; value: string };
   rows: UsageCardRow[];
   title: string;
-  /** Section total shown after the title, such as all auxiliary cost. */
   total?: string;
 };
 
 export type UsageCardSplit = {
   count: number;
   self: string;
-  /** Share of the total that belongs to this agent, from 0 to 1. */
   selfShare: number;
   subagents: string;
 };
 
 export type UsageCardProps = {
-  /** Muted detail after the title, such as a compaction count. */
   note?: string | undefined;
   sections: UsageCardSection[];
   split?: UsageCardSplit | undefined;
@@ -47,11 +42,6 @@ function Swatch(props: { className: string }) {
   );
 }
 
-/**
- * Summarize one usage total: the total up top, how it splits between this
- * agent and its subagents, then the largest contributors. Long lists roll
- * their tail into one "N more" row so the card never needs to scroll.
- */
 export function UsageCard(props: UsageCardProps) {
   const selfPercent = Math.min(
     100,
@@ -101,7 +91,7 @@ export function UsageCard(props: UsageCardProps) {
               </span>
               <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
                 <Swatch className={SUBAGENT_FILL} />
-                {props.split.count} child conversation
+                {props.split.count} child thread
                 {props.split.count === 1 ? "" : "s"}
                 <span className="font-medium text-dashboard-text">
                   {props.split.subagents}

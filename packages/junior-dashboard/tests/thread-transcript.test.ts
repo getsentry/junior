@@ -34,7 +34,7 @@ function detail(): ThreadDetailReport {
     actorIdentity: { email: "stale@example.com" },
     threadId: "conversation-1",
     cumulativeDurationMs: 10,
-    displayTitle: "Conversation",
+    displayTitle: "Thread",
     eventHistory: { status: "available" },
     events: [event(3), event(4)],
     generatedAt,
@@ -90,7 +90,7 @@ describe("conversation transcript", () => {
     ];
 
     expect(buildThreadTranscript(detail(), historyPages)).toMatchObject({
-      displayTitle: "Conversation",
+      displayTitle: "Thread",
       events: [event(1), event(2), event(3), event(4)],
       previousCursor: undefined,
     });
@@ -281,7 +281,6 @@ describe("conversation transcript", () => {
 
     const result = reuseThreadEventReferences(previous, next);
     expect(result.annotations).toBe(previous.annotations);
-    // Memoized footer and message views compare authors by reference.
     expect(result.authors).toBe(previous.authors);
     expect(result.events).toBe(previous.events);
     expect(result.generatedAt).toBe("2026-07-23T00:00:02.000Z");

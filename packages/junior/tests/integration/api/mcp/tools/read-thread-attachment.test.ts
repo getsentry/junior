@@ -17,10 +17,6 @@ const THREAD_ID = "slack:C123:1700000000.000300";
 const OTHER_THREAD_ID = "slack:C123:1700000000.000400";
 const MAX_TEXT_BYTES = 512 * 1024;
 
-/**
- * Connect a client with only `conversations:read` and return a function
- * that stores one file in a Thread and one that calls a tool.
- */
 async function connectReader() {
   const { app, context } = await createMcpTestApp({
     allowedDomains: MCP_TEST_ALLOWED_DOMAINS,
@@ -79,7 +75,6 @@ describe("readThreadAttachment MCP tool", () => {
       title: "Viewer incident",
     });
     const { call, store } = await connectReader();
-    // The cut falls inside the last two-byte character.
     const text = "a".repeat(MAX_TEXT_BYTES - 1) + "é" + "tail";
     const attachmentId = await store(THREAD_ID, {
       data: Buffer.from(text),
@@ -92,7 +87,6 @@ describe("readThreadAttachment MCP tool", () => {
       attachmentId,
     });
 
-    // Compare sizes, so a failure does not print 512 KiB of text.
     const { text: read, ...rest } = (result.structuredContent ?? {}) as {
       text?: string;
     };

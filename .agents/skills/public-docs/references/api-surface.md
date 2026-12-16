@@ -49,8 +49,7 @@ Use redirects in `astro.config.mjs` when moving pages or replacing old routes.
 
 ## Public API documentation
 
-Public TypeScript interfaces and their code comments are the canonical API
-documentation. Inspect package exports and source directly; do not add generated
+Public TypeScript interfaces are the canonical API documentation. Inspect package exports and source directly; do not add generated
 API reference pages or link narrative docs to generated symbol routes.
 
 ## Validation commands

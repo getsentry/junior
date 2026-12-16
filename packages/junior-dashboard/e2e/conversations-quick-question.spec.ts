@@ -6,14 +6,8 @@ import { mockThreadDetail } from "./mock-reports";
 
 const threadId = "slack:CQA123:1770003600.000200";
 
-// Wide enough for details to open beside the chat by default.
 test.use({ viewport: { height: 900, width: 1440 } });
 
-/**
- * Select text in the newest Junior reply, as a mouse drag would: 12
- * characters, or one whole word with `word`. With `touch`, no mouseup
- * ends the selection, as on a touch screen.
- */
 async function selectReplyText(
   page: Page,
   options: { touch?: boolean; word?: boolean } = {},
@@ -29,7 +23,6 @@ async function selectReplyText(
       node = walker.nextNode();
     }
     node!.parentElement!.scrollIntoView({ block: "center" });
-    // A scroll hides the button. Select after the scroll settles.
     await new Promise((resolve) => setTimeout(resolve, 200));
     const text = node!.textContent!;
     const match = word ? /\p{L}{4,}/u.exec(text)! : /\S/.exec(text)!;
@@ -46,7 +39,6 @@ async function selectReplyText(
   }, options);
 }
 
-/** Select all of the newest Junior reply, as a triple-click drag would. */
 async function selectWholeReply(page: Page) {
   await page.evaluate(async () => {
     const replies = document.querySelectorAll(
@@ -54,7 +46,6 @@ async function selectWholeReply(page: Page) {
     );
     const reply = replies[replies.length - 1];
     reply.scrollIntoView({ block: "start" });
-    // A scroll hides the button. Select after the scroll settles.
     await new Promise((resolve) => setTimeout(resolve, 200));
     const range = document.createRange();
     range.selectNodeContents(reply);
@@ -65,10 +56,6 @@ async function selectWholeReply(page: Page) {
   });
 }
 
-/**
- * Serve a hidden fork from the source Conversation of the mock API: the
- * history through the selected reply, then `messages`. Mocks run no model.
- */
 async function serveQuickQuestionFork(
   page: Page,
   forks: ReadonlyArray<{ messageId: string }>,
@@ -81,7 +68,6 @@ async function serveQuickQuestionFork(
     async (route) => {
       if (route.request().method() !== "GET") return route.fallback();
       const url = new URL(route.request().url());
-      // The source answers the fork's other reads.
       if (url.pathname !== fork) {
         return route.fallback({ url: url.toString().replace(fork, source) });
       }
@@ -135,7 +121,6 @@ test("asks a quick question about selected reply text", async ({
     },
   );
   const messages: Array<{ role: "assistant" | "user"; text: string }> = [];
-  // Hold the first ask, to check the panel while it is sent.
   let acceptFirstAsk!: () => void;
   const firstAskAccepted = new Promise<void>((resolve) => {
     acceptFirstAsk = resolve;
@@ -185,7 +170,6 @@ test("asks a quick question about selected reply text", async ({
   await panel
     .getByRole("button", { name: "Explain this", exact: true })
     .click();
-  // The failed question stays in the thread, with a retry.
   const failed = panel.getByRole("alert");
   await expect(failed).toContainText("The model is busy.");
   await expect(failed.getByRole("button", { name: "Retry" })).toBeVisible();
@@ -193,7 +177,6 @@ test("asks a quick question about selected reply text", async ({
   const composer = panel.getByRole("textbox", { name: "Quick question" });
   await composer.fill("Why?");
   await composer.press("Enter");
-  // A new question replaces the failed one, and shows before it is accepted.
   await expect.poll(() => asks).toBe(1);
   await expect(composer).toHaveText("", { useInnerText: true });
   await expect(panel.getByText("Why?", { exact: true })).toBeVisible();
@@ -219,7 +202,6 @@ test("asks a quick question about selected reply text", async ({
   );
   await composer.press("Enter");
   await expect(panel.getByText("Answer 2.")).toBeVisible();
-  // The retry finds the same fork. Follow-ups go to that fork.
   expect(forks).toEqual([
     {
       idempotencyKey: forks[0].idempotencyKey,
@@ -251,7 +233,7 @@ test("a quick question finds this workspace's people, and closing it shows detai
     `${dashboard.baseURL}/conversations/${encodeURIComponent(threadId)}`,
   );
   const details = page.getByRole("complementary", {
-    name: "Conversation details",
+    name: "Thread details",
   });
   await expect(details).toBeVisible();
   await expect(
@@ -280,7 +262,6 @@ test("a quick question finds this workspace's people, and closing it shows detai
   expect(searches.length).toBeGreaterThan(0);
   expect(new Set(searches)).toEqual(new Set([threadId]));
 
-  // The first Escape closes the mention menu, the next the quick question.
   await page.keyboard.press("Escape");
   await expect(page.getByRole("listbox", { name: "Mentions" })).toBeHidden();
   await page.keyboard.press("Escape");
@@ -300,10 +281,9 @@ test("quotes selected reply text in the message box", async ({
   ).toBeVisible();
   const respond = page.getByRole("button", { name: "Respond", exact: true });
   const composer = page.getByRole("textbox", {
-    name: "Continue this conversation",
+    name: "Continue this thread",
   });
 
-  // One word is enough: people ask what a term means.
   await selectReplyText(page, { word: true });
   await expect(respond).toBeVisible();
 
@@ -313,7 +293,6 @@ test("quotes selected reply text in the message box", async ({
   await respond.click();
   await expect(composer).toBeFocused();
   await composer.pressSequentially("Why?");
-  // The quote keeps the Markdown of the reply: marks, lists, tables, code.
   await selectWholeReply(page);
   await respond.click();
   await expect(composer).toHaveText(
@@ -373,19 +352,13 @@ test.describe("on a touch screen", () => {
     );
     const reply = page.locator("[data-quick-question-message-id]").last();
     await expect(reply).toBeVisible();
-    // A tap in the transcript counts as reading, so the page saves the read
-    // position.
     const readSaved = waitForReadPosition(page, 0);
-    // The last pointer is a finger. Touch selection sends no mouseup.
     await reply.locator("p").first().tap();
     const quote = await selectReplyText(page, { touch: true });
-    // Visual QA covers the menu position below the selection.
     const respond = page.getByRole("button", { name: "Respond", exact: true });
     await expect(respond).toBeVisible();
     await screenshot(page, "conversation-selection-touch", { view: "mobile" });
 
-    // iOS clears the selection when a tap lands outside it. The tap uses
-    // the selection that the menu showed for.
     await page.evaluate(() =>
       document.addEventListener(
         "pointerdown",
@@ -395,7 +368,7 @@ test.describe("on a touch screen", () => {
     );
     await respond.tap();
     await expect(
-      page.getByRole("textbox", { name: "Continue this conversation" }),
+      page.getByRole("textbox", { name: "Continue this thread" }),
     ).toHaveText(`> ${quote}\n\n`, { useInnerText: true });
     await readSaved;
   });

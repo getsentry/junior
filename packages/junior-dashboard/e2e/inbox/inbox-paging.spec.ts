@@ -1,4 +1,3 @@
-/** The Inbox lists' pages: next pages, To do's own paging, and failed pages. */
 import type { Page } from "@playwright/test";
 import { NOW_MS } from "../../src/mock-reporting/fixtures";
 import { holdRequests } from "../harness";
@@ -17,8 +16,6 @@ import { expect, test } from "../test";
 import { mockFeedPage } from "../mock-reports";
 import { scrollListUntil, scrollToLastStatus } from "./scroll-until";
 
-// A GitHub notice about a pull request that waits on no one, so Code has a
-// Waiting on others pile. An agent's notice that cites one is not on Code.
 const prNotice = {
   ...prReady,
   subject: pullRequestSubject({
@@ -38,7 +35,6 @@ test.describe("new UI", () => {
       open: [prReview, prMerge, prNotice],
       pageSize: 1,
     });
-    // No code changes, so the asks are the whole list and its end shows.
     await mockViewerCodeChanges(page, []);
     const cursors: string[] = [];
     page.on("request", (request) => {
@@ -47,7 +43,6 @@ test.describe("new UI", () => {
         cursors.push(cursor);
     });
     await page.goto(`${dashboard.baseURL}/code`);
-    // Each PR is on its own page; the list loads the next as its end shows.
     await expect(
       page.locator("section[aria-label] section[aria-label]"),
     ).toHaveText([/^Waiting on you/, /^Waiting on others/]);
@@ -71,7 +66,6 @@ test.describe("new UI", () => {
     page,
   }) => {
     await mockInboxItems(page, { open: [] });
-    // The server lists the longest idle first, so the freshest come last.
     await mockViewerCodeChanges(page, [
       ...Array.from({ length: 100 }, (_, index) => ({
         idleDays: 3 + index / 100,
@@ -96,12 +90,10 @@ test.describe("new UI", () => {
     dashboard,
     page,
   }) => {
-    // The ask for #91 is on the second page of asks.
     await mockInboxItems(page, {
       open: [prMerge, { ...prReview, createdAt: "2026-08-01T00:00:00.000Z" }],
       pageSize: 1,
     });
-    // Enough changes that the end of the list stays out of view.
     await mockViewerCodeChanges(page, [
       ...Array.from({ length: 40 }, (_, index) => ({
         idleDays: 0.5,
@@ -131,7 +123,6 @@ test.describe("new UI", () => {
       open: [prReview, prMerge, prNotice],
       pageSize: 1,
     });
-    // No code changes, so the asks are the whole list and its end shows.
     await mockViewerCodeChanges(page, []);
     let attempts = 0;
     await page.route(/\/api\/inbox-items\?.*cursor=1(?:&|$)/, (route) => {
@@ -143,7 +134,6 @@ test.describe("new UI", () => {
     await page.goto(`${dashboard.baseURL}/code`);
     const retry = page.getByRole("button", { name: "Try again" });
     await expect(page.getByText("Could not load more.")).toBeVisible();
-    // Two frames later, the list has not asked again on its own.
     await page.evaluate(
       () =>
         new Promise((resolve) =>
@@ -152,14 +142,12 @@ test.describe("new UI", () => {
     );
     expect(attempts).toBe(1);
     await retry.click();
-    // The retried page loads, and the pages after it load on their own.
     await expect(
       page.locator("section[aria-label] section[aria-label]"),
     ).toHaveText([/^Waiting on you/, /^Waiting on others/]);
     await expect(retry).toHaveCount(0);
   });
 
-  /** 30 old notices, each in its own Conversation, and one new ask. */
   function askBehindNotices() {
     const notices = Array.from({ length: 30 }, (_, index) => ({
       ...prReady,
@@ -184,7 +172,6 @@ test.describe("new UI", () => {
     return { ask, notices };
   }
 
-  /** Later pages of the Inbox item list never load. */
   async function holdLaterInboxItemPages(page: Page) {
     await holdRequests(page, /\/api\/inbox-items\?.*cursor=/);
   }
@@ -201,8 +188,6 @@ test.describe("new UI", () => {
     await todo.getByRole("button", { name: /^To do/ }).click();
     await expect(todo.locator("[data-inbox-row]")).toHaveCount(0);
 
-    // First-page reads only. Later pages are held, so an expanded row can
-    // come only from the first page.
     const reads: string[] = [];
     page.on("request", (request) => {
       const url = request.url();
@@ -210,7 +195,6 @@ test.describe("new UI", () => {
         reads.push(url);
     });
     await page.reload();
-    // The first page is in: the newest notice on it shows below To do.
     await expect(
       page.locator("[data-inbox-row]").filter({ hasText: "Deploy note 29" }),
     ).toBeVisible();
@@ -242,7 +226,6 @@ test.describe("new UI", () => {
       title: `Approve rollout step ${index}`,
     }));
     await mockInboxItems(page, { open: asks, pageSize: 10 });
-    // The count only feeds the badge, so its failure cannot stop To do.
     await page.route("**/api/inbox-items/count**", (route) =>
       route.fulfill({ json: { error: "Count failed" }, status: 500 }),
     );
@@ -253,12 +236,8 @@ test.describe("new UI", () => {
     const rows = page
       .getByRole("region", { name: "To do" })
       .locator("[data-inbox-row]");
-    // Ten rows do not fill the viewport, so the second page can load before
-    // the first is counted. Only the scroll to the end names a stable state.
     await scrollListUntil(() => scrollToTodoEnd(page), rows, rows.nth(29));
     await expect(rows).toHaveCount(30);
-    // A count that never answers cannot stop To do either. Later pages are
-    // held, so the first page is all that can list.
     await page.unroute("**/api/inbox-items/count**");
     await holdRequests(page, "**/api/inbox-items/count**");
     await holdLaterInboxItemPages(page);
@@ -289,7 +268,6 @@ test.describe("new UI", () => {
     dashboard,
     page,
   }) => {
-    // Each ask is in its own Conversation, and only the first page loads.
     const decisions = Array.from({ length: 12 }, (_, index) => ({
       ...license,
       owner: {
@@ -307,7 +285,6 @@ test.describe("new UI", () => {
       createdAt: new Date(NOW_MS - (20 + index) * 60_000).toISOString(),
     }));
     const asleep = decisions.at(-1)!;
-    // A row on a later page sleeps until tomorrow.
     await mockInboxItems(page, {
       open: [...decisions, ...prs],
       pageSize: 2,
@@ -325,7 +302,6 @@ test.describe("new UI", () => {
     await expect(
       page.getByRole("region", { name: "To do" }).locator("[data-inbox-row]"),
     ).toHaveCount(2);
-    // The server counts every page, and leaves out the snoozed row.
     await expect(filters.getByRole("link", { name: /^Decisions/ })).toHaveText(
       /^Decisions\s*11$/,
     );
@@ -372,7 +348,6 @@ test.describe("new UI", () => {
     );
     await page.goto(`${dashboard.baseURL}/inbox`);
     const nav = page.getByRole("navigation", { name: "Primary" });
-    // The same server count as the badge, not the list that failed to load.
     await expect(nav.getByRole("link", { name: /^Automations/ })).toHaveText(
       /^Automations\s*3$/,
     );
@@ -410,15 +385,13 @@ test.describe("new UI", () => {
     await expect(page.getByRole("list", { name: "In flight" })).toHaveCount(0);
     expect(olderReads).toBe(0);
 
-    // Conversations still lists them. Their summaries read the cards of
-    // their links.
     const cardsRead = page.waitForResponse(
       (response) => new URL(response.url()).pathname === "/api/objects",
     );
     await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
     await expect(
       page
-        .getByRole("region", { exact: true, name: "Conversations" })
+        .getByRole("region", { exact: true, name: "Threads" })
         .locator("[data-inbox-row]")
         .first(),
     ).toBeVisible();
@@ -429,7 +402,6 @@ test.describe("new UI", () => {
     dashboard,
     page,
   }) => {
-    // The first page holds no running Conversation; the next page does.
     let releaseOlder = () => {};
     const olderHeld = new Promise<void>((resolve) => {
       releaseOlder = resolve;
@@ -437,7 +409,6 @@ test.describe("new UI", () => {
     await page.route(/\/api\/threads(\?|$)/, async (route) => {
       const url = new URL(route.request().url());
       const older = url.searchParams.has("cursor");
-      // Both pages split the mock's first page.
       url.searchParams.delete("cursor");
       const body = await mockFeedPage(route, url);
       const running = (conversation: {
@@ -466,16 +437,15 @@ test.describe("new UI", () => {
     );
     const list = page.getByRole("region", {
       exact: true,
-      name: "Conversations",
+      name: "Threads",
     });
     await older;
-    await expect(list.getByText("No conversations match")).toHaveCount(0);
+    await expect(list.getByText("No threads match")).toHaveCount(0);
     releaseOlder();
     await expect(rowHead(list, "Investigate checkout latency")).toBeVisible();
-    await expect(list.getByText("No conversations match")).toHaveCount(0);
+    await expect(list.getByText("No threads match")).toHaveCount(0);
   });
 
-  /** Twelve questions, each in its own Conversation, two to a page. */
   function questionsByPage() {
     return Array.from({ length: 12 }, (_, index) => ({
       ...license,
@@ -491,10 +461,6 @@ test.describe("new UI", () => {
     }));
   }
 
-  /**
-   * Bring the end of To do into view: the status line after its rows, which
-   * asks for the next page. The last row can show while that line does not.
-   */
   async function scrollToTodoEnd(page: Page) {
     await scrollToLastStatus(page.getByRole("region", { name: "To do" }));
   }

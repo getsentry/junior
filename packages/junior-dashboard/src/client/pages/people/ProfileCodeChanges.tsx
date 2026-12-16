@@ -24,10 +24,6 @@ const OPENED_OPTIONS = [
   { label: "Last 90 days", value: "90" },
 ] as const;
 
-/**
- * List one person's recent code changes. Open changes show first, and the
- * person can filter by state and by the date the change was opened.
- */
 export function ProfileCodeChanges(props: {
   changes: CodeChangeSummaryReport[];
   generatedAt: string;

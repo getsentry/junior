@@ -5,7 +5,6 @@ import { gitHubGetPullRequestTool } from "../src/tools/get-pull-request";
 import { createGitHubApiTestAdapter } from "./github-api-adapter";
 const HEAD_SHA = "c610b5d6a88c9da5d65627a1cdb3829b05c14f75";
 
-/** A GraphQL checks response for the head commit. */
 function checksResponse(
   rollup: { contexts: unknown[]; hasNextPage?: boolean } | null,
   pullRequest: Record<string, unknown> = {},
@@ -49,7 +48,6 @@ function checkRun(
   return { __typename: "CheckRun", conclusion, isRequired, name, status };
 }
 
-/** The REST response for pull request #691. */
 function pullRequestResponse() {
   return {
     body: {
@@ -170,8 +168,6 @@ describe("getPullRequest", () => {
 
     const result = await execute();
 
-    // GitHub's id of the pull request, so a renamed repository still finds
-    // the conversations that named it by its old name.
     expect(searches).toEqual([
       {
         limit: 10,
@@ -181,15 +177,15 @@ describe("getPullRequest", () => {
     ]);
     expect(result.related_conversations).toEqual([
       {
-        conversation_id: "agent:child",
-        root_conversation_id: "slack:C1:1700000000.100000",
+        thread_id: "agent:child",
+        root_thread_id: "slack:C1:1700000000.100000",
         status: "working",
         summary: `${"x".repeat(300)}…`,
         title: "Fix the flaky test",
         updated_at: "2026-09-01T12:00:00.000Z",
       },
       {
-        conversation_id: "slack:C2:1700000000.100000",
+        thread_id: "slack:C2:1700000000.100000",
         status: "idle",
         updated_at: "2026-09-25T12:00:00.000Z",
       },

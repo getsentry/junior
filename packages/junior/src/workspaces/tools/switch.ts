@@ -16,7 +16,6 @@ import {
 import { getWorkspaceByName } from "../store";
 import { workspaceSchema, workspaceView } from "../tool-support";
 
-/** Return building status and any already-created snapshot subscription. */
 function buildingWorkspaceResult(input: {
   workspace: z.infer<typeof workspaceSchema>;
   subscription?: Pick<WatchResult, "id" | "events"> | null | undefined;
@@ -35,7 +34,6 @@ function buildingWorkspaceResult(input: {
   };
 }
 
-/** Static definition of `switchWorkspace`. */
 export const switchWorkspaceToolDefinition = zodToolDefinition({
   exposure: "modelOnly",
   annotations: {
@@ -62,7 +60,6 @@ export const switchWorkspaceToolDefinition = zodToolDefinition({
   }),
 });
 
-/** Build `switchWorkspace` for the Run's Conversation and Workspace switcher. */
 export function createSwitchWorkspaceTool(
   app: Pick<
     AppContext,
@@ -89,15 +86,15 @@ export function createSwitchWorkspaceTool(
           `Workspace not found: ${name}. Use listWorkspaces to find its name.`,
         );
 
-      const conversationId = context.conversationId.trim();
-      if (conversationId) {
+      const threadId = context.conversationId.trim();
+      if (threadId) {
         await cancelOtherPendingSwitches(app, {
-          conversationId,
+          conversationId: threadId,
           workspaceId: workspace.id,
         });
       }
-      const subscription = conversationId
-        ? await watchPendingSwitch(app, { conversationId, workspace })
+      const subscription = threadId
+        ? await watchPendingSwitch(app, { conversationId: threadId, workspace })
         : undefined;
 
       let keepWatch = false;
@@ -130,9 +127,9 @@ export function createSwitchWorkspaceTool(
           status: "ready" as const,
         };
       } finally {
-        if (!keepWatch && subscription && conversationId) {
+        if (!keepWatch && subscription && threadId) {
           await stopPendingSwitch(app, {
-            conversationId,
+            conversationId: threadId,
             id: subscription.id,
           });
         }

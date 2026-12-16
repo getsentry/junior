@@ -1,4 +1,3 @@
-/** Owns one unsaved draft. Query refreshes must never replace it. */
 import { useEffect, useRef, useState } from "react";
 import { Link, useBlocker, useNavigate } from "react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -31,7 +30,6 @@ import {
 import { refreshChangedAutomation } from "../../../inbox/inboxQueries";
 import { getDashboardAgentName } from "../../../agentName";
 
-/** Keep edits until the user saves or discards them. */
 export function AutomationEditor(props: {
   automation: AutomationEdit;
   summary: AutomationSummary;
@@ -43,7 +41,6 @@ export function AutomationEditor(props: {
   );
   const [fields, setFields] = useState<Record<string, string[]>>({});
   const [latest, setLatest] = useState<AutomationEdit>();
-  // Undo remounts the fields, so fields with local state show the saved value.
   const [undoCount, setUndoCount] = useState(0);
   const form = useRef<HTMLFormElement>(null);
   const allowLeave = useRef(false);
@@ -127,8 +124,6 @@ export function AutomationEditor(props: {
   const triggerField = original.kind === "scheduled" ? "schedule" : "trigger";
   const owned = original.ownedByViewer;
   const creator = props.summary.createdBy;
-  // Core switches a non-creator's execution or outcome change to system
-  // credentials.
   const dropsCreatorCredentials =
     !owned &&
     original.credentialMode === "creator" &&

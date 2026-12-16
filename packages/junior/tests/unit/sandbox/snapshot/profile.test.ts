@@ -135,7 +135,6 @@ describe("snapshot dependency profile", () => {
   });
 
   it("keeps workspace profile hashes stable without localeCompare", () => {
-    // Code-point order differs from some locales for mixed case / symbols.
     const reposA = [
       {
         provider: "github",

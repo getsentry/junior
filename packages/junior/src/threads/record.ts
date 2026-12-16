@@ -1,6 +1,6 @@
 import { eq, inArray } from "drizzle-orm";
 import type { Thread } from "@/threads/store";
-import { threadKindFromRow } from "@/threads/sql/thread-row";
+import { threadKindOf } from "@/threads/sql/thread-row";
 import { locationFromRow } from "@/threads/sql/location";
 import { parseSessionSource } from "@/chat/source";
 import type { JuniorDatabase } from "@/db/db";
@@ -14,7 +14,6 @@ import { rootSpaceIdSql } from "@/spaces/tree-space";
 import { threadStatusColumn } from "@/threads/sql/stored-status";
 import { threadExecutionStatusSql } from "@/threads/sql/status";
 
-/** The columns of one Conversation record, for `selectThreadRecords`. */
 export const threadRecordColumns = () => ({
   conversation: juniorThreads,
   executionStatus: threadExecutionStatusSql(juniorThreads),
@@ -30,17 +29,12 @@ export const threadRecordColumns = () => ({
   spaceId: rootSpaceIdSql(juniorThreads),
 });
 
-/** Left-join conditions from a Conversation to its record tables. */
 export const threadRecordJoins = {
   location: eq(juniorDestinations.id, juniorThreads.destinationId),
   identity: eq(juniorIdentities.id, juniorThreads.actorIdentityId),
   user: eq(juniorUsers.id, juniorIdentities.userId),
 };
 
-/**
- * Select Conversation rows with their Location and Actor names. Callers add
- * the filter, order, and limit.
- */
 export function selectThreadRecords(db: JuniorDatabase) {
   return db
     .select(threadRecordColumns())
@@ -50,22 +44,22 @@ export function selectThreadRecords(db: JuniorDatabase) {
     .leftJoin(juniorUsers, threadRecordJoins.user);
 }
 
-/** One row from `selectThreadRecords`. */
 export type ThreadRecordRow = Awaited<
   ReturnType<ReturnType<typeof selectThreadRecords>["where"]>
 >[number];
 
-/** Decode a conversation row with the linked user name and identity-scoped provider fields. */
 export function threadFromRecordRow(row: ThreadRecordRow): Thread {
   const value = row.conversation;
-  // TODO(dcramer): Remove this source_json decode after locationFromRow drops
-  // its legacy SessionSource fallback.
+  /*
+   * TODO(dcramer): Remove this source_json decode after locationFromRow drops
+   * its legacy SessionSource fallback.
+   */
   const legacySessionSource =
     value.sessionSource === null
       ? undefined
       : parseSessionSource(value.sessionSource);
   if (value.sessionSource !== null && !legacySessionSource) {
-    throw new Error("Conversation legacy source_json is invalid");
+    throw new Error("Thread legacy source_json is invalid");
   }
   const actorFullName = row.userDisplayName?.trim()
     ? row.userDisplayName
@@ -94,9 +88,9 @@ export function threadFromRecordRow(row: ThreadRecordRow): Thread {
   );
   return {
     schemaVersion: 1,
-    conversationId: value.conversationId,
+    conversationId: value.threadId,
     createdAtMs: value.createdAt.getTime(),
-    kind: threadKindFromRow(value),
+    kind: threadKindOf(value.kind, value.parentThreadId),
     lastActivityAtMs: value.lastActivityAt.getTime(),
     updatedAtMs: value.updatedAt.getTime(),
     execution: {
@@ -106,8 +100,8 @@ export function threadFromRecordRow(row: ThreadRecordRow): Thread {
         ? { updatedAtMs: value.executionUpdatedAt.getTime() }
         : undefined),
     },
-    ...(value.parentConversationId
-      ? { parentConversationId: value.parentConversationId }
+    ...(value.parentThreadId
+      ? { parentConversationId: value.parentThreadId }
       : undefined),
     ...(row.spaceId ? { spaceId: row.spaceId } : undefined),
     ...(value.archivedAt
@@ -131,7 +125,6 @@ export function threadFromRecordRow(row: ThreadRecordRow): Thread {
   };
 }
 
-/** One Conversation with the stored totals that its detail shows. */
 export type ThreadRecord = {
   conversation: Thread;
   durationMs: number;
@@ -141,7 +134,6 @@ export type ThreadRecord = {
   rootConversationId: string | null;
 };
 
-/** Decode one `selectThreadRecords` row into a Conversation record. */
 export function threadRecordFromRow(row: ThreadRecordRow): ThreadRecord {
   return {
     conversation: threadFromRecordRow(row),
@@ -151,33 +143,26 @@ export function threadRecordFromRow(row: ThreadRecordRow): ThreadRecord {
       : undefined),
     status: row.status,
     usage: row.conversation.usage,
-    rootConversationId: row.conversation.rootConversationId,
+    rootConversationId: row.conversation.rootThreadId,
   };
 }
 
-/** Read one normalized conversation record directly from its SQL row. */
 export async function readThreadRecordFromSql(
   db: JuniorDatabase,
-  conversationId: string,
+  threadId: string,
 ): Promise<ThreadRecord | undefined> {
-  return (await readThreadRecordsFromSql(db, [conversationId])).get(
-    conversationId,
-  );
+  return (await readThreadRecordsFromSql(db, [threadId])).get(threadId);
 }
 
-/** Read the records of many Conversations in one statement, by id. */
 export async function readThreadRecordsFromSql(
   db: JuniorDatabase,
-  conversationIds: readonly string[],
+  threadIds: readonly string[],
 ): Promise<Map<string, ThreadRecord>> {
-  if (conversationIds.length === 0) return new Map();
+  if (threadIds.length === 0) return new Map();
   const rows = await selectThreadRecords(db).where(
-    inArray(juniorThreads.conversationId, [...conversationIds]),
+    inArray(juniorThreads.threadId, [...threadIds]),
   );
   return new Map(
-    rows.map((row) => [
-      row.conversation.conversationId,
-      threadRecordFromRow(row),
-    ]),
+    rows.map((row) => [row.conversation.threadId, threadRecordFromRow(row)]),
   );
 }

@@ -1,5 +1,3 @@
-// A thread reply that starts with `!!` is an interrupt even without a
-// mention, with passive routing on.
 import { describe, expect, it } from "vitest";
 import { heldReply, messageTexts } from "../../fixtures/ai-gateway";
 import {
@@ -12,10 +10,6 @@ const THREAD_TS = "1712345.001700";
 const REPLY_TS = "1712345.001800";
 const OTHER_USER = "U0OTHER";
 
-/**
- * A thread whose first Turn waits after one step while `reply` arrives.
- * `decide` answers main's passive decision of the reply.
- */
 async function replyWhileRunning(
   engine: Engine,
   reply: { text: string; user?: string },
@@ -40,7 +34,6 @@ async function replyWhileRunning(
   const prompts = fixture.model.agentPrompts().map(messageTexts);
   const events = await fixture.events(fixture.conversationId(THREAD_TS));
   return {
-    // Per model request: whether it has the first message, and the reply.
     requests: prompts.map((texts) => [
       texts.some((text) => text.includes("check the deploy")),
       texts.some((text) => text.includes(marker)),
@@ -72,7 +65,6 @@ describe.each(ENGINES)("`!!` replies on %s", { timeout: 60_000 }, (engine) => {
         "reply",
       );
 
-      // The first Turn ends with no reply.
       expect(starts).toBe(2);
       expect(requests).toEqual([
         [true, false],
@@ -81,7 +73,6 @@ describe.each(ENGINES)("`!!` replies on %s", { timeout: 60_000 }, (engine) => {
       expect(posts).toEqual(["FIRST-DONE"]);
     });
 
-    // Decided 2026-12-03 (Thomas Jiang): "Keep core's".
     it("answers both messages on core where main's decision skips another person's `!!` reply", async () => {
       const { requests, starts, posts } = await replyWhileRunning(
         engine,
@@ -89,7 +80,6 @@ describe.each(ENGINES)("`!!` replies on %s", { timeout: 60_000 }, (engine) => {
         "stay_quiet",
       );
 
-      // On main the first Turn ends with no reply, and no Turn answers.
       const answers = engine === "core";
       expect(starts).toBe(answers ? 2 : 1);
       expect(requests).toEqual(

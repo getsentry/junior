@@ -14,7 +14,6 @@ test.describe("new UI", () => {
     ).toBeVisible();
     await screenshot(page, "automations-landing", { lightTheme: true });
 
-    // Filters open in a column beside the list, and every option is visible.
     await page.getByRole("button", { name: /^Filters/ }).click();
     const filters = page.getByRole("complementary", { name: "Filters" });
     await filters
@@ -31,13 +30,10 @@ test.describe("new UI", () => {
       .click();
     await expect(page).not.toHaveURL(/[?&]type=/);
 
-    // A long instruction stays in the main column, clamped until expanded.
     await page.goto(`${dashboard.baseURL}/automations/post-merge-cleanup`);
     await expect(
       page.getByRole("button", { name: "Expand instruction", exact: true }),
     ).toBeVisible();
-    // The screenshot uses this size. A resize would move the pointer off the
-    // chart and close its tooltip.
     await page.setViewportSize(desktop);
     await page
       .getByRole("region", { name: "Recent runs" })

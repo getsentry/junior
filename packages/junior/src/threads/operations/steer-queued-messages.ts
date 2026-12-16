@@ -6,7 +6,6 @@ import {
 import { steerThreadPendingMessagesForViewer } from "../steer-pending-messages";
 import { threadIdInput } from "./inputs";
 
-/** Send waiting Messages into the running Turn now. */
 export const steerQueuedMessagesOperation = defineOperation({
   name: "steerQueuedMessages",
   description:

@@ -2,10 +2,6 @@ import { index, pgTable, text, uniqueIndex } from "drizzle-orm/pg-core";
 import { juniorUsers } from "./users";
 import { timestamptz } from "./timestamps";
 
-/**
- * One browser Web Push subscription for one user. A user can have one row for
- * each browser or installed dashboard app. The push service owns the endpoint.
- */
 export const juniorPushSubscriptions = pgTable(
   "junior_push_subscriptions",
   {

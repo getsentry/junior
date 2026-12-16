@@ -52,7 +52,6 @@ export function authTestOk(
     bot_id: input.botId ?? "B_TEST_BOT",
     team_id: input.teamId ?? "T123",
     user: input.userName ?? "junior",
-    // Not the default person: Junior skips its own user's messages.
     user_id: input.userId ?? TEST_BOT_USER_ID,
   });
 }
@@ -109,7 +108,6 @@ export function chatGetPermalinkOk(input: { permalink?: string } = {}): {
   });
 }
 
-/** Builds the successful Slack response used when opening a DM conversation. */
 export function threadsOpenOk(input: { channelId?: string } = {}): {
   ok: true;
   channel: { id: string };
@@ -372,7 +370,6 @@ export function threadsInfoOk(
     isMpim?: boolean;
     isGroup?: boolean;
     isMember?: boolean;
-    /** Shared with another organization (Slack Connect). */
     isExtShared?: boolean;
   } = {},
 ): {
@@ -470,10 +467,6 @@ export function threadsListPage(
   });
 }
 
-/**
- * Model https://docs.slack.dev/reference/methods/dnd.info/ for a bot token.
- * Slack returns 1 for both timestamps when Do Not Disturb is off.
- */
 export function dndInfoOk(window?: { startMs: number; endMs: number }) {
   return slackOk({
     dnd_enabled: window !== undefined,
@@ -482,15 +475,10 @@ export function dndInfoOk(window?: { startMs: number; endMs: number }) {
   });
 }
 
-/**
- * Model https://docs.slack.dev/reference/methods/users.getPresence/ for
- * another user: Slack returns only `presence`.
- */
 export function usersGetPresenceOk(presence: "active" | "away" = "away") {
   return slackOk({ presence });
 }
 
-/** Model the bot fields from https://docs.slack.dev/reference/methods/bots.info/. */
 export function botsInfoOk(
   input: {
     botId?: string | undefined;
@@ -510,7 +498,6 @@ export function botsInfoOk(
   });
 }
 
-/** Model the user fields from https://docs.slack.dev/reference/methods/users.info/. */
 export function usersInfoOk(
   input: {
     userId?: string | undefined;
@@ -523,10 +510,8 @@ export function usersInfoOk(
     statusEmoji?: string;
     isBot?: boolean;
     deleted?: boolean;
-    /** A multi-channel guest. */
     isRestricted?: boolean;
     tz?: string;
-    /** Whether the person set their own photo instead of Slack's default. */
     isCustomImage?: boolean;
     fields?: Record<string, { value?: string; alt?: string; label?: string }>;
   } = {},

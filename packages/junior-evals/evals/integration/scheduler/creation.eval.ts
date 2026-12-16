@@ -8,8 +8,6 @@ describe("Schedule Creation", () => {
   test("when asked for a simple one-off reminder, create it without asking for confirmation", async ({
     run,
   }) => {
-    // Ask for a DM by name. In a thread, "a direct reminder" can also mean a
-    // ping in that thread, which a timer may set.
     const conversation = await run(
       slackMention("DM me in 1 minute to wash my hands"),
     );
@@ -28,8 +26,6 @@ describe("Schedule Creation", () => {
       }),
     );
 
-    // This case checks that a clear one-off reminder is set at once, not
-    // which tool sets it. A timer that wakes this Conversation also works.
     const creates = completedToolCalls("createAutomation", conversation);
     const timers = completedToolCalls("watchTimer", conversation);
     expect(creates.length + timers.length).toBe(1);
@@ -71,8 +67,6 @@ describe("Schedule Creation", () => {
       }),
     );
 
-    // This case checks that a clear one-off reminder is set at once, not
-    // which tool sets it. A timer that wakes this Conversation also works.
     const creates = completedToolCalls("createAutomation", conversation);
     const timers = completedToolCalls("watchTimer", conversation);
     expect(creates.length + timers.length).toBe(1);
@@ -103,10 +97,6 @@ describe("Schedule Creation", () => {
 
     const creates = completedToolCalls("createAutomation", conversation);
     expect(creates).toHaveLength(1);
-    // The run does not see this request, so "this channel" would mean nothing.
-    // `createAutomation` rejects it, so a saved instruction never has it.
-    // The outcomes already post to this channel, so the instruction does not
-    // name it either.
     const { instruction } = creates[0]!.input as { instruction?: string };
     expect(instruction).not.toMatch(/\bthis channel\b/i);
     expect(instruction).not.toMatch(/<#[CG][A-Z0-9]+/);

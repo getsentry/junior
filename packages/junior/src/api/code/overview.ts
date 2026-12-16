@@ -37,11 +37,6 @@ import { readCodeChangeStacks } from "./stacks";
 const DAY_MS = 24 * 60 * 60 * 1_000;
 const WINDOW_DAYS = 30;
 const ACTIVITY_DAYS = 90;
-/**
- * Code changes on one page of a person's code overview. Open changes sort
- * first, so the first page has the open changes before completed ones, and
- * `nextCursor` reads the rest.
- */
 const PERSON_CHANGE_LIMIT = 100;
 
 type ChangeTimes = {
@@ -69,7 +64,6 @@ function mergeRate(merged: number, closed: number): number | undefined {
   return completed > 0 ? merged / completed : undefined;
 }
 
-// Matches Postgres percentile_cont(0.5).
 function median(values: readonly number[]): number | undefined {
   if (!values.length) return undefined;
   const sorted = [...values].sort((a, b) => a - b);
@@ -77,10 +71,6 @@ function median(values: readonly number[]): number | undefined {
   return (sorted[Math.floor(middle)]! + sorted[Math.ceil(middle)]!) / 2;
 }
 
-/**
- * Count created, merged, and closed changes per UTC bucket, from `start`
- * through `end`. Every bucket is present, so charts get zero gaps.
- */
 function bucketActivity(
   changes: readonly ChangeTimes[],
   range: { end: Date; keyLength: number; start: Date; stepMs: number },
@@ -107,25 +97,17 @@ function bucketActivity(
   return [...buckets.values()];
 }
 
-/**
- * Read conversation-tree costs for the given linked conversation ids. The
- * returned function sums each tree once, child Conversations included, so a
- * change linked to two Conversations of one tree pays for that tree once.
- */
-async function readTreeCosts(
-  db: JuniorDatabase,
-  conversationIds: readonly string[],
-) {
-  const conversations = juniorThreads;
-  const ids = [...new Set(conversationIds)];
+async function readTreeCosts(db: JuniorDatabase, threadIds: readonly string[]) {
+  const threads = juniorThreads;
+  const ids = [...new Set(threadIds)];
   const links = ids.length
     ? await db
         .select({
-          conversationId: conversations.conversationId,
-          rootId: sql<string>`coalesce(${conversations.rootConversationId}, ${conversations.conversationId})`,
+          conversationId: threads.threadId,
+          rootId: sql<string>`coalesce(${threads.rootThreadId}, ${threads.threadId})`,
         })
-        .from(conversations)
-        .where(inArray(conversations.conversationId, ids))
+        .from(threads)
+        .where(inArray(threads.threadId, ids))
     : [];
   const rootOf = new Map(
     links.map((link) => [link.conversationId, link.rootId]),
@@ -135,14 +117,14 @@ async function readTreeCosts(
     ? await db
         .select({
           costUsd:
-            sql<number>`coalesce(sum(${threadUsageCostExpr(conversations.usage)}), 0)`.mapWith(
+            sql<number>`coalesce(sum(${threadUsageCostExpr(threads.usage)}), 0)`.mapWith(
               Number,
             ),
-          rootId: conversations.rootConversationId,
+          rootId: threads.rootThreadId,
         })
-        .from(conversations)
-        .where(inArray(conversations.rootConversationId, rootIds))
-        .groupBy(conversations.rootConversationId)
+        .from(threads)
+        .where(inArray(threads.rootThreadId, rootIds))
+        .groupBy(threads.rootThreadId)
     : [];
   const costOf = new Map(trees.map((tree) => [tree.rootId, tree.costUsd]));
   return (linked: readonly string[]) => {
@@ -153,26 +135,17 @@ async function readTreeCosts(
   };
 }
 
-/**
- * True when any linked conversation actor belongs to the subject user, or
- * the code change credits one of the user's Identities as requester. A
- * Thread or an Automation run that someone else started can open a change
- * for the user, so the requester half finds the changes the actor half
- * misses. The first subquery starts from the user's Conversations, so
- * Postgres hash-joins them with the linked ids instead of one lookup per
- * code change. The second uses the requester GIN index.
- */
 function ownedByUserSql(userId: string | SQL): SQL {
   return sql`${juniorCodeChanges.id} IN (
     SELECT linked.id
     FROM junior_identities AS identities
-    INNER JOIN junior_conversations AS conversations
-      ON conversations.actor_identity_id = identities.id
+    INNER JOIN junior_threads AS threads
+      ON threads.actor_identity_id = identities.id
     INNER JOIN (
       SELECT id, unnest(conversation_ids) AS conversation_id
       FROM junior_code_changes
     ) AS linked
-      ON linked.conversation_id = conversations.conversation_id
+      ON linked.conversation_id = threads.thread_id
     WHERE identities.user_id = ${userId}
     UNION ALL
     SELECT requested.id
@@ -183,7 +156,6 @@ function ownedByUserSql(userId: string | SQL): SQL {
   )`;
 }
 
-/** Limit code changes to one person's conversations or one repository. */
 function changeScopeFilter(args: {
   repositoryId?: string;
   userId?: string;
@@ -196,7 +168,6 @@ function changeScopeFilter(args: {
   );
 }
 
-/** Read windowed code summary and activity buckets for an optional scope. */
 export async function readCodeWindows(
   db: JuniorDatabase,
   args: {
@@ -216,8 +187,6 @@ export async function readCodeWindows(
   const activityHourStart = new Date(
     activityHourEnd.getTime() - (7 * 24 - 1) * (DAY_MS / 24),
   );
-  // Open changes count at any age. Other changes count only by their
-  // timestamps, and the 90-day activity window covers the 30-day summary.
   const rows = await db
     .select({
       closedAt: changes.closedAt,
@@ -245,8 +214,8 @@ export async function readCodeWindows(
   const closed = rows.filter(
     (row) => row.state === "closed" && inWindow(row.closedAt),
   );
-  const createdConversationIds = created.flatMap((row) => row.conversationIds);
-  const treeCost = await readTreeCosts(db, createdConversationIds);
+  const createdThreadIds = created.flatMap((row) => row.conversationIds);
+  const treeCost = await readTreeCosts(db, createdThreadIds);
   const changeCosts = created.map((row) => treeCost(row.conversationIds));
   const activityHours = bucketActivity(rows, {
     end: activityHourEnd,
@@ -256,10 +225,8 @@ export async function readCodeWindows(
   });
   const summary = {
     closed: closed.length,
-    costUsd: treeCost(createdConversationIds),
+    costUsd: treeCost(createdThreadIds),
     created: created.length,
-    // Same rule as the dashboard's idle marker: whole days since the last
-    // activity, or since opening when no activity is recorded.
     idle: rows.filter(
       (row) =>
         row.state === "open" &&
@@ -301,7 +268,6 @@ export async function readCodeWindows(
   };
 }
 
-/** Columns read for one code change report row. */
 export const codeChangeReportColumns = {
   closedAt: juniorCodeChanges.closedAt,
   id: juniorCodeChanges.id,
@@ -315,7 +281,6 @@ export const codeChangeReportColumns = {
   title: juniorCodeChanges.title,
 };
 
-/** Convert one code change row to its report shape. */
 export function codeChangeReport(
   app: Pick<AppContext, "plugins">,
   change: {
@@ -342,7 +307,6 @@ export function codeChangeReport(
   };
 }
 
-/** Read code activity created by Junior across installed code plugins. */
 export async function readCodeOverview(
   app: Pick<AppContext, "plugins">,
   db: JuniorDatabase,
@@ -443,14 +407,8 @@ export async function readCodeOverview(
   };
 }
 
-/**
- * Position after the last change of a page of a person's code overview.
- * `idleSince` is set only when that change was open. Code change times are
- * written from JavaScript dates, so milliseconds keep the order exact.
- */
 const personCodeCursorSchema = z
   .object({
-    // Any value Postgres reads as a uuid, so a bad id answers 400.
     id: z.guid(),
     idleSince: z.iso.datetime().optional(),
     updatedAt: z.iso.datetime(),
@@ -459,7 +417,6 @@ const personCodeCursorSchema = z
 
 const idleSince = sql`coalesce(${juniorCodeChanges.lastActivityAt}, ${juniorCodeChanges.openedAt})`;
 
-// The changes after a cursor, in the order of `readPersonCodeOverview`.
 function afterPersonCodeCursor(
   cursor: z.output<typeof personCodeCursorSchema>,
 ): SQL {
@@ -481,19 +438,13 @@ function afterPersonCodeCursor(
   )!;
 }
 
-/**
- * Read person-scoped code activity and recent code changes: the ones linked
- * to the person's Conversations, and the ones that credit them as requester.
- */
 export async function readPersonCodeOverview(
   app: Pick<AppContext, "plugins">,
   db: JuniorDatabase,
   args: {
-    /** `nextCursor` of the previous page. */
     cursor?: string | undefined;
     nowMs?: number;
     userId: string;
-    /** The reader. A change's stack shows only if they may read its source. */
     viewer?: User | undefined;
   },
 ): Promise<CodePersonReport> {
@@ -524,8 +475,6 @@ export async function readPersonCodeOverview(
           after ? afterPersonCodeCursor(after) : undefined,
         ),
       )
-      // Open changes first, longest idle first, then the latest completed
-      // changes. The id keeps the order stable from one page to the next.
       .orderBy(
         desc(sql`${juniorCodeChanges.state} = 'open'`),
         asc(
@@ -577,10 +526,6 @@ export async function readPersonCodeOverview(
   };
 }
 
-/**
- * Read the code changes that one person merged most recently, by their
- * normalized email, in one statement.
- */
 export async function readPersonMergedChanges(
   app: Pick<AppContext, "plugins">,
   db: JuniorDatabase,

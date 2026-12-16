@@ -2,12 +2,9 @@ import { escapeSlackMrkdwnText, formatSlackLink } from "@/chat/slack/mrkdwn";
 import type { KnownBlock } from "@slack/types";
 import type { OAuthAuthorizationRequest } from "@/chat/oauth-authorization";
 
-// User OAuth connects only the requester's account. Provider consent screens
-// can look like an install for the whole workspace.
 const ACCOUNT_SCOPE_NOTE =
   "This connects only your account. I can see only what you can see.";
 
-/** Present private OAuth authorization with a clear action and text fallback. */
 export function buildSlackOAuthAuthorizationMessage(
   args: OAuthAuthorizationRequest,
 ): { text: string; blocks: KnownBlock[] } {

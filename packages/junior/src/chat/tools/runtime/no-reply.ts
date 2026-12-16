@@ -29,7 +29,6 @@ export const noReplyToolDefinition = zodToolDefinition({
   }),
 });
 
-/** Create the tool that ends a Turn with no reply. */
 export function createNoReplyTool() {
   return zodTool({
     ...noReplyToolDefinition,

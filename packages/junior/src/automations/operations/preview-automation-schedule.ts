@@ -8,7 +8,6 @@ import {
 import { automationIdInput } from "./agent-tool";
 import { mapAutomationErrors } from "./errors";
 
-/** Preview a schedule draft of one Automation without saving it. */
 export const previewAutomationScheduleOperation = defineOperation({
   name: "previewAutomationSchedule",
   description:

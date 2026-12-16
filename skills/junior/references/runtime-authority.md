@@ -36,7 +36,7 @@ Skills describe behavior. Plugins declare authority.
 
 ## Dependencies
 
-- Sandbox OS is Amazon Linux 2023.
+- Sandbox OS is Ubuntu 26.04. System packages install with `apt-get`.
 - Runtime packages and postinstall steps are manifest-owned.
 - If a declared CLI is unavailable, report `<plugin> plugin runtime setup failure`.
 

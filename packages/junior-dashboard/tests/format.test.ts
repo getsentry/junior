@@ -50,7 +50,7 @@ function transcript(
     kind: "thread",
     threadId: "conversation-1",
     cumulativeDurationMs: 0,
-    displayTitle: "Conversation",
+    displayTitle: "Thread",
     eventHistory: { status: "available" },
     events,
     generatedAt: startedAt,
@@ -132,7 +132,7 @@ describe("dashboard conversation formatting", () => {
         kind: "thread",
         threadId: "slack:C1:123",
         cumulativeDurationMs: 7_000,
-        displayTitle: "Conversation",
+        displayTitle: "Thread",
         isParticipant: false,
         lastProgressAt: "2026-06-01T10:02:29.000Z",
         lastSeenAt: "2026-06-01T10:02:29.000Z",
@@ -152,7 +152,7 @@ describe("dashboard conversation formatting", () => {
         kind: "thread",
         threadId: "slack:C1:123",
         cumulativeDurationMs: 0,
-        displayTitle: "Conversation",
+        displayTitle: "Thread",
         isParticipant: false,
         lastProgressAt: "2026-06-01T10:02:29.000Z",
         lastSeenAt: "not-a-date",
@@ -200,7 +200,6 @@ describe("dashboard conversation formatting", () => {
         sourceSeq: 1,
       }),
     ).toBe(owner);
-    // An author who is not in the Conversation yet keeps the saved identity.
     expect(
       transcriptMessageActor(conversation, {
         actorIdentity: { fullName: "New Person" },
@@ -220,7 +219,6 @@ describe("dashboard conversation formatting", () => {
           messageId: "user",
           role: "user",
           text: "run search",
-          // A web send carries an email, but the label is the name.
           actorIdentity: {
             email: "taylor@example.com",
             fullName: "Taylor Chen",
@@ -288,7 +286,6 @@ describe("dashboard conversation formatting", () => {
   });
 
   it("labels parent agent input without the conversation actor", () => {
-    // Alice started the child agent, but its parent agent wrote the input.
     const conversation = transcript(
       [
         event(0, {

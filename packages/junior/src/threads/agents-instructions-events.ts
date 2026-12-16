@@ -1,4 +1,3 @@
-/** Records AGENTS.md bootstrap transitions as host transcript metadata. */
 import type { AppContext } from "@/app/context-types";
 import {
   agentsInstructionsUpdatedContentSchema,
@@ -21,7 +20,7 @@ type AgentsEventContent = {
 
 async function loadAgentsEvent(
   app: Pick<AppContext, "stores">,
-  conversationId: string,
+  threadId: string,
 ): Promise<
   | {
       content: AgentsEventContent;
@@ -30,7 +29,7 @@ async function loadAgentsEvent(
   | undefined
 > {
   const event = await app.stores.events.loadLatestStructuredEvent(
-    conversationId,
+    threadId,
     JUNIOR_NATIVE_EVENT_NAMESPACE,
     agentsInstructionsUpdatedEvent.eventName,
   );
@@ -54,7 +53,6 @@ function agentsInstructionsIdempotencyKey(args: {
   );
 }
 
-/** Record one AGENTS.md bootstrap transition as host transcript metadata. */
 export async function recordAgentsInstructionsUpdated(
   app: Pick<AppContext, "stores">,
   args: AgentsInstructionsTransitionArgs,

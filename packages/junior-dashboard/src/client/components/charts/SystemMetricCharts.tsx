@@ -83,7 +83,6 @@ function metricValue(day: ThreadMetricDay, metric: Metric): number {
   return day[metric] ?? 0;
 }
 
-/** Plot model usage, spend, and runtime in complementary chart forms. */
 export function SystemMetricCharts(props: {
   bucketUnit?: TimeRangeBucketUnit;
   cacheBreakdown?: boolean;

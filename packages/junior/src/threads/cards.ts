@@ -10,15 +10,12 @@ import {
   type AutomationCard,
 } from "@/automations/card";
 
-/** Facts for delivery and display. Messages store only references. */
 export type MessageCard = OwnedObjectAnnotation | AutomationCard;
 
-// Stored Messages can still contain receipt cards written before Work Objects.
 const storedCardSchema = automationCardSchema.extend({
   operation: z.enum(["created", "updated", "deleted"]).optional(),
 });
 
-/** Render each built-in card with its own text format. */
 export function messageCardText(card: MessageCard): string {
   switch (card.kind) {
     case "object":
@@ -41,25 +38,21 @@ export function messageCardText(card: MessageCard): string {
   }
 }
 
-/** Identify a deleted object whose pending card must be omitted. */
 export const removedCardSchema = z
   .object({ plugin: z.string().min(1), key: z.string().min(1) })
   .strict();
 
-/** Store only the annotation identity with a Message. */
 export const messageCardRefSchema = removedCardSchema.extend({
   kind: z.literal("object"),
 });
 export type MessageCardRef = z.output<typeof messageCardRefSchema>;
 
-/** Remove display facts before saving or reporting a Message card. */
 export function messageCardRef(card: MessageCard): MessageCardRef {
   return card.kind === "object"
     ? { kind: "object", plugin: card.plugin, key: card.key }
     : { kind: "object", plugin: "junior", key: card.id };
 }
 
-/** Read references, including identities from older saved card snapshots. */
 export function readMessageCardRefs(value: {
   cards?: unknown;
   objectCards?: unknown;
@@ -78,7 +71,6 @@ export function readMessageCardRefs(value: {
   ];
 }
 
-/** Match each reference to the Annotation as it was read, in reference order. */
 export function resolveMessageCards(
   refs: readonly MessageCardRef[],
   annotations: readonly LiveAnnotation[],
@@ -87,8 +79,6 @@ export function resolveMessageCards(
     const named = annotations.filter(
       (item) => item.plugin === ref.plugin && item.key === ref.key,
     );
-    // An object that the viewer cannot read comes back as its label and
-    // link, with the `resource_link` kind.
     const annotation =
       named.find((item) => item.kind === ref.kind) ??
       named.find((item) => item.kind === "resource_link");
@@ -105,11 +95,6 @@ export function resolveMessageCards(
   });
 }
 
-/**
- * Return the card of a read Annotation without its timestamps, for Message
- * delivery. An Annotation that shows only its label gets that label as its
- * title.
- */
 export function annotationCard(
   annotation: LiveAnnotation,
 ): OwnedObjectAnnotation {

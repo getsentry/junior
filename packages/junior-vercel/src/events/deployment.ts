@@ -15,7 +15,6 @@ export const VERCEL_DEPLOYMENT_SUGGESTED_EVENTS = [
   "deployment.canceled",
 ];
 
-/** The deployment targets that Vercel webhooks report. */
 export const VERCEL_DEPLOYMENT_TARGETS = [
   "preview",
   "production",
@@ -24,12 +23,6 @@ export const VERCEL_DEPLOYMENT_TARGETS = [
 
 export type VercelDeploymentTarget = (typeof VERCEL_DEPLOYMENT_TARGETS)[number];
 
-/**
- * Trusted values that every Vercel deployment event sets. `commitSha` is left
- * out when the deployment has no Git commit, so a filter on it does not match.
- * Vercel ids keep the case that Vercel sends, the same as identifiers,
- * because they are case-sensitive.
- */
 export const VERCEL_DEPLOYMENT_MATCH_FIELDS = eventMatchFieldsSchema.parse({
   projectId: {
     kind: "string",
@@ -56,7 +49,6 @@ export const VERCEL_DEPLOYMENT_MATCH_FIELDS = eventMatchFieldsSchema.parse({
   },
 });
 
-/** Build the stable deployment identity shared by tools and webhooks. */
 export function vercelDeploymentResource(input: {
   commitSha?: string | undefined;
   projectId: string;
@@ -84,19 +76,13 @@ export function vercelDeploymentResource(input: {
   };
 }
 
-/**
- * Describe a deployment resource that a conversation can watch.
- * Return undefined when the host cannot create Watches.
- */
 export function vercelDeploymentSubscribable(input: {
-  /** `ctx.events.canSubscribe` from the tool context. */
   canSubscribe: boolean;
   commitSha?: string | undefined;
   projectId: string;
   target?: VercelDeploymentTarget | undefined;
 }): SubscribableResource | undefined {
   if (!input.canSubscribe) return undefined;
-  // Commit-scoped watches require a target so the identity stays unambiguous.
   if (input.commitSha && !input.target) return undefined;
   return {
     ...vercelDeploymentResource(input),

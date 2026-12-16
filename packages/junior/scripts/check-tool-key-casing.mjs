@@ -5,25 +5,19 @@ import {
   readRepoToolSources,
 } from "./tool-schema-ast.mjs";
 
-// Model-facing tool inputs and results use snake_case keys, so each value
-// has one name in both directions. See design/tools.md.
 const SCHEMA_PROPERTIES = ["inputSchema", "outputSchema"];
 const SNAKE_CASE_KEY = /^[a-z0-9_]+$/;
-// Card fields that tool results carry for the dashboard and Slack cards.
 const ALLOWED_KEYS = new Set([
   "objectAnnotations",
   "objectCards",
   "removedCards",
 ]);
 
-// `askUserQuestion` and the questions of `updateInboxItem` keep the keys of
-// Claude Code's `AskUserQuestion`, the shape that models are trained on.
 const ALLOWED_QUESTION_KEYS = new Set(["multiSelect"]);
 const QUESTION_TOOL_FILES = new Set([
   "packages/junior/src/inbox/tool-support.ts",
 ]);
 
-/** Check tool input and output schemas in a set of source files. */
 export function checkToolKeyCasingSources(files, packageSrcRoots = {}) {
   const index = createToolSourceIndex(files, packageSrcRoots);
   const errors = new Set();
@@ -45,7 +39,6 @@ export function checkToolKeyCasingSources(files, packageSrcRoots = {}) {
   return [...errors].sort();
 }
 
-/** Check that every repo tool schema uses snake_case keys. */
 export async function checkRepoToolKeyCasing(repoRoot) {
   const { files, packageSrcRoots } = await readRepoToolSources(repoRoot);
   return checkToolKeyCasingSources(files, packageSrcRoots);

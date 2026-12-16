@@ -2,8 +2,6 @@ import type { AppContext } from "@/app/context-types";
 import type { PluginMarkdownFormat } from "@/chat/plugins/hooks/prompt";
 import { isTableRow, normalizeSlackReplyMarkdown } from "@/chat/slack/mrkdwn";
 
-// Slack recommends at most 4,000 characters of message text, and all markdown
-// blocks in one payload share a 12,000 character limit.
 const MAX_INLINE_CHARS = 4000;
 
 type FenceContinuation = {
@@ -74,19 +72,12 @@ function takePrefix(
   return { prefix, rest: text.slice(prefix.length).trimStart() };
 }
 
-/**
- * Keep a pipe table readable when a split lands inside it. Each post renders
- * on its own, so rows without the header and delimiter rows show as text.
- * Move a table that starts mid-post to the next post. Repeat the header rows
- * when one table is longer than a post.
- */
 function splitOutsideTable(
   text: string,
   prefix: string,
   rest: string,
 ): { chunk: string; rest: string } {
   const lines = prefix.split("\n");
-  // A blank line between the split rows means two tables, not one.
   const gap = text.slice(prefix.length, text.length - rest.length);
   if (
     !isTableRow(lines.at(-1) ?? "") ||
@@ -105,15 +96,12 @@ function splitOutsideTable(
   if (before) {
     return { chunk: before, rest: `${table.join("\n")}\n${rest}` };
   }
-  // Repeat the header only when this post also has data rows, so every post
-  // moves the reply forward.
   if (table.length <= 2) {
     return { chunk: prefix, rest };
   }
   return { chunk: prefix, rest: `${table.slice(0, 2).join("\n")}\n${rest}` };
 }
 
-/** Take one post that fits the budget, closing a code fence it leaves open. */
 function takeChunk(text: string): { chunk: string; rest: string } {
   let { prefix, rest } = takePrefix(text, MAX_INLINE_CHARS);
   let carryover = getFenceContinuation(prefix);
@@ -136,10 +124,6 @@ function takeChunk(text: string): { chunk: string; rest: string } {
   };
 }
 
-/**
- * Split Slack text into pieces of at most `maxChars`, at a line break or a
- * space when one fits, so no piece breaks a block's text limit.
- */
 export function splitSlackText(text: string, maxChars: number): string[] {
   const pieces: string[] = [];
   let remaining = text;
@@ -154,7 +138,6 @@ export function splitSlackText(text: string, maxChars: number): string[] {
   return pieces;
 }
 
-/** Split a normalized Slack reply into thread posts that fit Slack limits. */
 export function splitSlackReplyText(
   app: Pick<AppContext, "config" | "plugins">,
   text: string,

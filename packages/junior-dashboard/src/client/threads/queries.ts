@@ -16,7 +16,7 @@ import type {
 } from "@sentry/junior/api/schema";
 import {
   THREAD_DETAIL_VERSION_HEADER,
-  CONVERSATION_VERSION_HEADER,
+  THREAD_VERSION_HEADER,
   webMessageId,
   cancelThreadPendingMessagesResponseSchema,
   threadDetailReportSchema,
@@ -64,40 +64,25 @@ import {
   type ThreadHistoryPage,
 } from "./transcript";
 
-/** Return the stable cache key for one conversation detail resource. */
 export function threadDetailQueryKey(threadId: string | undefined) {
   return ["conversation", threadId, "detail"] as const;
 }
 
-/**
- * Read reports for one conversation share this scope, so they reach the
- * server one at a time, in order. A slow older report then cannot put an
- * older position in the cache after a newer one.
- */
 export function threadReadScope(threadId: string) {
   return { id: `conversation:${threadId}:read` };
 }
 
-// Right after a send, Junior usually reads the message within a few seconds.
-// Poll fast for that window only, then fall back to the normal live interval.
 const FAST_POLL_INTERVAL_MS = 500;
 const FAST_POLL_WINDOW_MS = 6_000;
 
-/** The cached detail report with its mailbox and revalidation ETag. */
 export type ThreadSnapshot = ThreadDetailReport & {
   mailbox?: ThreadPendingMessagesReport;
-  /** Client time when this snapshot started its mailbox read. */
   mailboxReadAtMs?: number;
   detailEtag?: string;
-  /** Tree token that the report was built from, for the versions poll. */
   conversationVersion?: string;
-  /** Set by a list hover prefetch, so the next visit can use it as its open fetch. */
   prefetchedAtMs?: number;
 };
 
-// A hover prefetch this recent is the open fetch of the next visit. The
-// reader has not opened the Conversation since, so its read position and
-// unread page are still the ones that the open would get.
 const PREFETCH_OPEN_WINDOW_MS = 30_000;
 
 function dropPrefetchMark(client: QueryClient, threadId: string) {
@@ -105,7 +90,6 @@ function dropPrefetchMark(client: QueryClient, threadId: string) {
   const state = client.getQueryState<ThreadSnapshot>(key);
   if (!state?.data?.prefetchedAtMs) return;
   const { prefetchedAtMs: _prefetchedAtMs, ...rest } = state.data;
-  // Keep the fetch time, so the copy goes stale as it would have.
   client.setQueryData<ThreadSnapshot>(key, rest, {
     updatedAt: state.dataUpdatedAt,
   });
@@ -118,10 +102,6 @@ function isOpenPrefetch(snapshot: ThreadSnapshot | undefined) {
   );
 }
 
-/**
- * Whether the detail polls by itself: a Turn runs, input waits in the
- * mailbox, or the viewer must authorize a connection.
- */
 export function threadDetailIsLive(
   snapshot: ThreadSnapshot | undefined,
 ): boolean {
@@ -132,19 +112,14 @@ export function threadDetailIsLive(
   );
 }
 
-/** Refresh history and mailbox as one visible snapshot, including idle input. */
 export function threadDetailQueryOptions(
   threadId: string | undefined,
   options?: {
     awaitingMessage?: boolean;
-    /** Poll fast until this time so a new send reaches history quickly. */
     fastPollUntilMs?: number | undefined;
-    /** Also read the page around the read position. */
     unreadPage?: boolean;
   },
 ) {
-  // `unreadPage` adds a page to one fetch. The detail in the cache is the
-  // same, so it stays out of the key.
   // oxlint-disable-next-line @tanstack/query/exhaustive-deps
   return queryOptions({
     enabled: Boolean(threadId),
@@ -153,8 +128,6 @@ export function threadDetailQueryOptions(
       const previous = client.getQueryData<ThreadSnapshot>(
         threadDetailQueryKey(threadId),
       );
-      // The server reads the mailbox before history, so acknowledged input
-      // is in at least one of them.
       const next = await readThreadData(threadId!, signal, previous, {
         mailbox: true,
         unreadPage: options?.unreadPage,
@@ -173,8 +146,7 @@ export function threadDetailQueryOptions(
         ),
       );
     },
-    // While idle, the versions poll refreshes every mounted detail.
-    // oxlint-disable-next-line query-invalidation/no-refetch-interval -- The open Conversation polls fast while a reply streams in.
+    // oxlint-disable-next-line query-invalidation/no-refetch-interval -- The open Thread polls fast while a reply streams in.
     refetchInterval: (query) =>
       options?.fastPollUntilMs && Date.now() < options.fastPollUntilMs
         ? FAST_POLL_INTERVAL_MS
@@ -185,13 +157,6 @@ export function threadDetailQueryOptions(
   });
 }
 
-/**
- * Read positions only move forward. A poll that started before a read report
- * finished must not put an older position back in the cache, nor the unread
- * cursor of that older position. The cache already holds the cursor for the
- * newer position: a read does not change the detail version, so no later poll
- * would bring it back.
- */
 function keepLatestReadPosition(
   previous: ThreadSnapshot,
   next: ThreadSnapshot,
@@ -209,7 +174,6 @@ function keepLatestReadPosition(
   };
 }
 
-/** Create one dashboard conversation and refresh the personal feed. */
 export function useCreateThread() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -227,7 +191,6 @@ export function useCreateThread() {
             ...threadOutboxMessageForSubmit({
               ...args,
               actorIdentity: outboxActorIdentity(queryClient),
-              // A new Conversation has no Turn or queue yet.
               inline: true,
               messageId: accepted.messageId,
             }),
@@ -244,7 +207,6 @@ export function useCreateThread() {
   });
 }
 
-/** Add one dashboard message and refresh the shared transcript. */
 export function useAppendThreadMessage(threadId: string) {
   const queryClient = useQueryClient();
   const outboxQueryKey = threadOutboxQueryKey(threadId);
@@ -254,7 +216,6 @@ export function useAppendThreadMessage(threadId: string) {
       ...body
     }: {
       idempotencyKey: string;
-      /** Show the send in the transcript instead of the queue. */
       inline?: boolean;
       message: string;
       files?: File[] | undefined;
@@ -266,8 +227,6 @@ export function useAppendThreadMessage(threadId: string) {
         threadId,
       ),
     onMutate: async (args) => {
-      // Use the durable id from the first render. No server read is needed,
-      // and a poll that beats POST cannot create a second copy.
       const messageId = await webMessageId({
         threadId,
         idempotencyKey: args.idempotencyKey,
@@ -307,7 +266,6 @@ export function useAppendThreadMessage(threadId: string) {
   });
 }
 
-/** Cancel accepted human-facing mailbox rows for the open conversation. */
 export function useCancelThreadPendingMessages(threadId: string) {
   const queryClient = useQueryClient();
   return useMutation({
@@ -356,8 +314,6 @@ export function useCancelThreadPendingMessages(threadId: string) {
         );
       }
     },
-    // Do not await the refreshes. An edit waits for this mutation before its
-    // files join the composer.
     onSettled: () => {
       void invalidateThreadFeeds(queryClient);
       void queryClient.invalidateQueries({
@@ -368,7 +324,6 @@ export function useCancelThreadPendingMessages(threadId: string) {
   });
 }
 
-/** Ask Junior to read the viewer's own queued web messages now. */
 export function useSteerThreadPendingMessages(threadId: string) {
   const queryClient = useQueryClient();
   return useMutation({
@@ -381,8 +336,6 @@ export function useSteerThreadPendingMessages(threadId: string) {
     onSuccess: async (result) => {
       const steered = new Set(result.steeredInboundMessageIds);
       if (steered.size === 0) return;
-      // A live poll that read the mailbox before the steer would restore
-      // `defer`. Cancel it; onSettled refetches after the write.
       await queryClient.cancelQueries({
         exact: true,
         queryKey: threadDetailQueryKey(threadId),
@@ -414,16 +367,10 @@ export function useSteerThreadPendingMessages(threadId: string) {
   });
 }
 
-/**
- * Local cache of queued rows that a stop removed. The worker drops them only
- * when it observes the stop, so the mailbox can still list them for a while.
- * Inbound ids are unique, so the cache never needs to forget one.
- */
 function stoppedMessageIdsQueryKey(threadId: string | undefined) {
   return ["conversation", threadId, "stopped-messages"] as const;
 }
 
-/** Stop the active Turn and hide its removed queued rows until polls agree. */
 export function useStopThreadTurn(threadId: string) {
   const queryClient = useQueryClient();
   return useMutation({
@@ -440,8 +387,6 @@ export function useStopThreadTurn(threadId: string) {
         stoppedMessageIdsQueryKey(threadId),
         (current) => [...(current ?? []), ...stopped],
       );
-      // A web row keeps its Message id as its inbound id. Drop local sends the
-      // stop removed so they do not wait for a mailbox row that never comes.
       queryClient.setQueryData<ThreadOutboxMessage[]>(
         threadOutboxQueryKey(threadId),
         (current) =>
@@ -457,23 +402,15 @@ export function useStopThreadTurn(threadId: string) {
   });
 }
 
-/** The open Conversation's data, from `useThreadData`. */
 export type ThreadData = ReturnType<typeof useThreadData>;
 
-/** Fetch a bounded conversation snapshot and older pages on demand. */
 export function useThreadData(
   threadId: string | undefined,
   options?: {
-    /**
-     * Ask the first fetch of this visit for the page around the read
-     * position. Polls do not ask, so the server reads that page once.
-     */
     unreadPageAtOpen?: boolean;
   },
 ) {
   const queryClient = useQueryClient();
-  // The shell keeps one hook across Conversations, so a new Conversation
-  // starts a new visit. A recent hover prefetch is the open fetch of the visit.
   const startVisit = () => {
     const prefetched = isOpenPrefetch(
       queryClient.getQueryData<ThreadSnapshot>(threadDetailQueryKey(threadId)),
@@ -488,7 +425,6 @@ export function useThreadData(
   const openedFromPrefetch = visit.threadId === threadId && visit.prefetched;
   const outbox = useQuery({
     enabled: Boolean(threadId),
-    // Local-only cache. Never replace optimistic rows with an empty fetch result.
     queryFn: async (): Promise<ThreadOutboxMessage[]> =>
       queryClient.getQueryData<ThreadOutboxMessage[]>(
         threadOutboxQueryKey(threadId),
@@ -500,7 +436,6 @@ export function useThreadData(
   });
   const stoppedMessageIds = useQuery({
     enabled: Boolean(threadId),
-    // Local-only cache written by useStopConversationTurn.
     queryFn: async (): Promise<readonly string[]> =>
       queryClient.getQueryData<readonly string[]>(
         stoppedMessageIdsQueryKey(threadId),
@@ -526,33 +461,21 @@ export function useThreadData(
       unreadPage: Boolean(options?.unreadPageAtOpen) && !fetchedAtOpen,
     }),
   });
-  // A reopened Conversation shows the cached copy at once, but it can miss
-  // messages that arrived while the reader was away. Fetch it once at the
-  // start of each visit, even when the cached copy is still fresh. A fetch
-  // that is already running counts, such as a hover prefetch. After a done
-  // prefetch, this fetch only checks for newer events.
   const refetchDetail = detail.refetch;
   useEffect(() => {
     if (!threadId) return;
     void refetchDetail({ cancelRefetch: false });
-    // After a visit, the read position can move past the prefetched one.
     return () => dropPrefetchMark(queryClient, threadId);
   }, [threadId, queryClient, refetchDetail]);
   if (!fetchedAtOpen && detail.isFetchedAfterMount && !detail.isFetching) {
     setVisit({ threadId, fetched: true, prefetched: openedFromPrefetch });
   }
-  // Defer the whole server snapshot, not history alone. Queue removal and the
-  // matching transcript must paint together while composer input stays urgent.
   const deferredDetail = useDeferredValue(detail.data);
-  // Defer refreshes only within this Conversation. First load and navigation
-  // must use the current query, never an empty or different Conversation snapshot.
   const detailData =
     deferredDetail && deferredDetail.threadId === threadId
       ? deferredDetail
       : detail.data;
   const mailbox = detailData?.mailbox;
-  // Accept is not visibility. Keep a local row until the server snapshot
-  // shows it. History and mailbox arrive in one render.
   useEffect(() => {
     if (!mailbox || !detailData) return;
     queryClient.setQueryData<ThreadOutboxMessage[]>(
@@ -566,9 +489,6 @@ export function useThreadData(
         }),
     );
   }, [threadId, detailData, mailbox, outbox.data, queryClient]);
-  // The title is generated after the first message, and only the open
-  // Conversation polls. Copy a newer title into loaded feeds, such as the
-  // sidebar and the home list, so they do not keep the old one.
   const displayTitle = detail.data?.displayTitle;
   const detailUpdatedAt = detail.dataUpdatedAt;
   useEffect(() => {
@@ -623,9 +543,6 @@ export function useThreadData(
         : undefined,
     [detailData, historyPages],
   );
-  // Live polls mint fresh server arrays every 2s. Reuse the previous list when
-  // visible mailbox rows are unchanged so the reply footer can skip work while
-  // the reader types.
   const pendingMessagesRef = useRef<ThreadMailboxMessage[] | undefined>(
     undefined,
   );
@@ -633,8 +550,6 @@ export function useThreadData(
     undefined,
   );
   const { inlineMessages, pendingMessages } = useMemo(() => {
-    // Hide stopped rows from both sources, or the outbox copy of a stopped
-    // send would look unseen and come back.
     const stopped = stoppedMessageIds.data;
     const server = stopped.length
       ? mailbox?.messages.filter(
@@ -701,12 +616,7 @@ export function useThreadData(
 
   return {
     data,
-    /**
-     * The latest page alone, without earlier pages. It is not deferred, so it
-     * matches `fetchedDetail` and the read position that came with it.
-     */
     latest: detail.data,
-    /** The deferred snapshot that `data` comes from, with its mailbox. */
     snapshot: detailData,
     error: detail.error,
     historyError,
@@ -715,9 +625,7 @@ export function useThreadData(
       ? history.hasNextPage
       : Boolean(detailData?.previousCursor),
     isPending: detail.isPending,
-    /** The first fetch of this visit has ended. */
     fetchedAtOpen,
-    /** The latest detail after a fetch in this visit, before it is deferred. */
     fetchedDetail:
       openedFromPrefetch || (detail.isFetchedAfterMount && !detail.isFetching)
         ? detail.data
@@ -725,12 +633,11 @@ export function useThreadData(
     isLoadingPreviousPage,
     pendingAuthorization: mailbox?.authorization,
     pendingGeneratedAt: mailbox?.generatedAt,
-    /** The reader's own sends that the transcript shows before history has them. */
     inlineMessages,
     pendingMessages,
     loadCompleteTranscript: () => {
       if (!threadId || !detailData) {
-        throw new Error("Cannot load a conversation without an id");
+        throw new Error("Cannot load a thread without an id");
       }
       return loadCompleteThreadTranscript({
         detail: detailData,
@@ -743,21 +650,17 @@ export function useThreadData(
         ? history.hasNextPage
         : Boolean(detailData?.previousCursor);
       if (threadId && hasPreviousPage) {
-        // A second call joins the read in flight. By default it cancels
-        // that read and starts the same read again.
         void history.fetchNextPage({ cancelRefetch: false });
       }
     },
   };
 }
 
-/** Reuse the cached detail when the server reports no change. */
 export async function readThreadData(
   threadId: string,
   signal?: AbortSignal,
   previous?: ThreadSnapshot,
   options?: {
-    /** Also read the mailbox, before history, in the same request. */
     mailbox?: boolean;
     unreadPage?: boolean | undefined;
   },
@@ -765,8 +668,6 @@ export async function readThreadData(
   const query = new URLSearchParams();
   if (options?.unreadPage) query.set("unreadPage", "true");
   if (options?.mailbox) query.set("mailbox", "true");
-  // A poll asks only for the events after the cached ones. The unread page
-  // needs the latest page, so a read that asks for it reads that page.
   const after = options?.unreadPage ? undefined : previous?.appendCursor;
   if (after) query.set("after", after);
   const search = query.size ? `?${query}` : "";
@@ -781,7 +682,7 @@ export async function readThreadData(
     async (response, detailEtag) => {
       const tokens = {
         conversationVersion:
-          response.headers.get(CONVERSATION_VERSION_HEADER) ?? undefined,
+          response.headers.get(THREAD_VERSION_HEADER) ?? undefined,
         detailEtag,
       };
       if (!options?.mailbox) {
@@ -807,29 +708,21 @@ export async function readThreadData(
           mailboxReadAtMs,
         };
       }
-      // Only a request that sent a version can get this answer.
       if (!previous) throw new Error("Unchanged detail without a cached copy");
       return { ...previous, mailbox: report.mailbox, mailboxReadAtMs };
     },
   );
 }
 
-/**
- * Put the cached events before the newer events of an `appended` report.
- * The cached detail keeps its cursors: they still point before its events.
- */
 function withCachedEvents(
   report: ThreadSnapshot,
   previous: ThreadSnapshot | undefined,
 ): ThreadSnapshot {
   if (!report.appended) return report;
-  // Only a request that sent an `appendCursor` can get this answer.
   if (!previous) throw new Error("Appended detail without a cached copy");
   const { appended: _appended, ...rest } = report;
   const lastSeq = previous.events.at(-1)?.seq ?? -1;
   const firstSeq = previous.events[0]?.seq;
-  // Like the server, keep the unread cursor while the reader is behind the
-  // first event.
   const behind =
     rest.readPosition !== undefined &&
     firstSeq !== undefined &&
@@ -849,7 +742,6 @@ function withCachedEvents(
   };
 }
 
-/** Read one bounded page of events before the supplied history cursor. */
 export function readThreadEvents(
   threadId: string,
   before: string,
@@ -862,7 +754,7 @@ export function readThreadEvents(
     signal,
   ).then((page) => {
     if (page.previousCursor === before) {
-      throw new Error("Conversation history cursor did not advance");
+      throw new Error("Thread history cursor did not advance");
     }
     return page;
   });

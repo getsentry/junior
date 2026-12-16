@@ -7,7 +7,6 @@ import { expect, test } from "../test";
 import { mobile, screenshot } from "../screenshot";
 
 test.describe("new UI", () => {
-  /** Hold new Conversation creates until the returned function runs. */
   async function holdCreate(page: Page): Promise<() => void> {
     let release!: () => void;
     const released = new Promise<void>((resolve) => {
@@ -72,7 +71,6 @@ test.describe("new UI", () => {
       view: "mobile",
     });
 
-    // A downward swipe puts the keyboard away. An upward swipe keeps it.
     const touch = await page.context().newCDPSession(page);
     const swipe = async (from: { x: number; y: number }, dy: number) => {
       const send = (
@@ -93,14 +91,6 @@ test.describe("new UI", () => {
     await touch.detach();
   });
 
-  /**
-   * Focused composers must stay in the bottom of the visual viewport.
-   * Hit-test near the bottom edge so a mid-screen/centered regression fails
-   * without using banned bounding-box layout APIs.
-   *
-   * Sample in layout coordinates: shell top is offsetTop, height is visualHeight,
-   * so the visible bottom is offsetTop + visualHeight.
-   */
   async function expectFocusedComposerAtVisualViewportBottom(
     composer: import("@playwright/test").Locator,
     visualHeightPx: number,
@@ -115,7 +105,6 @@ test.describe("new UI", () => {
             if (!(node instanceof HTMLElement) || !form) return "missing-form";
             if (document.activeElement !== node) return "not-focused";
 
-            // Sample just above the bottom edge of the simulated visual viewport.
             const sampleY = geometry.offsetTopPx + geometry.heightPx - 12;
             const sampleX = Math.max(24, Math.floor(window.innerWidth / 2));
             const hit = document.elementFromPoint(sampleX, sampleY);
@@ -136,20 +125,18 @@ test.describe("new UI", () => {
     dashboard,
   }) => {
     await page.setViewportSize({ height: 844, width: 390 });
-    // A phone opens on the Inbox entries; "+" opens the composer.
     await page.goto(`${dashboard.baseURL}/inbox`);
-    await page.getByRole("button", { name: "New conversation" }).click();
+    await page.getByRole("button", { name: "New thread" }).click();
     await expect(page).toHaveURL(`${dashboard.baseURL}/conversations/new`);
 
     const heading = page.getByRole("heading", { name: "What do you need?" });
-    const composer = page.getByLabel("Start a conversation");
+    const composer = page.getByLabel("Start a thread");
     await expect(heading).toBeVisible();
     await expect(page.getByRole("button", { name: "Public" })).toBeVisible();
     await expect(composer).toBeVisible();
     await composer.focus();
     await expect(composer).toBeFocused();
 
-    // The composer is its own page, with a Back to the list it came from.
     await expect(
       page.getByRole("link", { name: "Back to Inbox" }),
     ).toBeVisible();
@@ -157,7 +144,7 @@ test.describe("new UI", () => {
       .poll(() =>
         composer.evaluate((node) => {
           const form = node.closest("form");
-          const section = node.closest('[aria-label="New conversation"]');
+          const section = node.closest('[aria-label="New thread"]');
           const title = section?.querySelector("h2");
           if (!form || !(title instanceof HTMLElement) || !section) {
             return "missing-compose-stack";
@@ -175,17 +162,14 @@ test.describe("new UI", () => {
       )
       .toBe("landing-compose");
 
-    // A short new transcript must not leave the reply composer mid-screen.
     const releaseCreate = await holdCreate(page);
     await composer.fill("Check the deploy");
     await composer.press("Enter");
-    // The new Conversation shows its chrome before its route exists, so the
-    // header does not flash the composer's first.
     await expect(
       page.getByRole("button", { name: "Back to Inbox" }),
     ).toBeDisabled();
     await expect(
-      page.getByRole("heading", { level: 1, name: "New conversation" }),
+      page.getByRole("heading", { level: 1, name: "New thread" }),
     ).toBeVisible();
     await expect(
       page.getByRole("button", { name: "Open navigation" }),
@@ -208,7 +192,7 @@ test.describe("new UI", () => {
       await page.setViewportSize(mobile);
       await page.goto(`${dashboard.baseURL}/conversations/new`);
 
-      const composer = page.getByLabel("Start a conversation");
+      const composer = page.getByLabel("Start a thread");
       await expect(composer).toHaveAttribute("enterkeyhint", "enter");
       await composer.fill("First line");
       await composer.press("Enter");
@@ -248,13 +232,11 @@ test.describe("new UI", () => {
     }) => {
       await page.setViewportSize(mobile);
       await page.goto(`${dashboard.baseURL}/conversations/new`);
-      const composer = page.getByLabel("Start a conversation");
+      const composer = page.getByLabel("Start a thread");
       await expect(composer).toBeFocused();
 
-      // A browser back and forward is not a request to type. A direct link
-      // has no origin, so Back goes to Conversations.
       const conversationsUrl = `${dashboard.baseURL}/inbox?view=conversations`;
-      await page.getByRole("link", { name: "Back to Conversations" }).click();
+      await page.getByRole("link", { name: "Back to Threads" }).click();
       await expect(page).toHaveURL(conversationsUrl);
       await page.goBack();
       await page.goForward();
@@ -263,9 +245,8 @@ test.describe("new UI", () => {
       await expect(composer).toBeVisible();
       await expect(composer).not.toBeFocused();
 
-      // "+" asks to type.
-      await page.getByRole("link", { name: "Back to Conversations" }).click();
-      await page.getByRole("button", { name: "New conversation" }).click();
+      await page.getByRole("link", { name: "Back to Threads" }).click();
+      await page.getByRole("button", { name: "New thread" }).click();
       await expect(page).toHaveURL(`${dashboard.baseURL}/conversations/new`);
       await expect(composer).toBeFocused();
     });
@@ -287,11 +268,10 @@ test.describe("new UI", () => {
     });
     await page.goto(`${dashboard.baseURL}/conversations`);
     await expect(page).toHaveURL(`${dashboard.baseURL}/inbox`);
-    // A phone opens on the Inbox entries: the list of lists.
     const entries = page.getByRole("navigation", { name: "Primary" });
     await expect(entries.getByRole("link", { name: /^Inbox/ })).toBeVisible();
     await expect(
-      entries.getByRole("link", { name: "Conversations", exact: true }),
+      entries.getByRole("link", { name: "Threads", exact: true }),
     ).toBeVisible();
     await expect(
       entries.getByRole("link", { name: "Code", exact: true }),
@@ -316,7 +296,6 @@ test.describe("new UI", () => {
     await expect(spendCallout).toBeVisible();
     await expect(spendCallout.getByText("7d $0.46")).toBeVisible();
     await expect(spendCallout.getByText("30d $0.46")).toBeVisible();
-    // Spend sits above every destination, including primary nav.
     const spendAbovePrimary = await spendCallout.evaluate((node) => {
       const dialog = node.closest('[role="dialog"]');
       const primary = dialog?.querySelector('nav[aria-label="Primary"]');
@@ -334,7 +313,6 @@ test.describe("new UI", () => {
     await expect(page.getByRole("link", { name: "My profile" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Settings" })).toBeVisible();
     const accountMenu = page.getByLabel("Account menu for Dashboard User");
-    // Code is an Inbox entry, under Conversations, not an account page.
     await expect(
       accountMenu.getByRole("link", { name: "Code", exact: true }),
     ).toHaveCount(0);
@@ -348,15 +326,12 @@ test.describe("new UI", () => {
     });
     await expect(closeNavigation).toBeVisible();
     await closeNavigation.click();
-    // Compact mobile composer needs a participant fixture. In flight lists
-    // the running Conversation one tap away.
     await entries
       .getByRole("link", { name: /Investigate checkout latency/ })
       .click();
     await expect(page).toHaveURL(
       `${dashboard.baseURL}/conversations/${encodeURIComponent("slack:CQA123:1770003600.000200")}`,
     );
-    // One shell row: back + title + overflow. No duplicate title chrome.
     await expect(
       page.getByRole("heading", { name: "Investigate checkout latency" }),
     ).toBeVisible();
@@ -372,10 +347,8 @@ test.describe("new UI", () => {
     await expect(
       page.getByRole("group", { name: "Transcript view" }),
     ).toBeHidden();
-    const menu = page.getByRole("button", { name: "Conversation menu" });
+    const menu = page.getByRole("button", { name: "Thread menu" });
     await expect(menu).toBeVisible();
-    // The phone menu is a bottom sheet, with no App menu row: Back leads to
-    // the list, which has the navigation button.
     await menu.click();
     const menuSheet = page.getByRole("dialog", {
       name: "Investigate checkout latency",
@@ -390,14 +363,12 @@ test.describe("new UI", () => {
       menuSheet.getByRole("button", { name: "App menu" }),
     ).toHaveCount(0);
     await menuSheet
-      .getByRole("button", { name: "Conversation details", exact: true })
+      .getByRole("button", { name: "Thread details", exact: true })
       .click();
-    const details = page.getByRole("dialog", { name: "Conversation details" });
+    const details = page.getByRole("dialog", { name: "Thread details" });
     await expect(details).toHaveAttribute("aria-modal", "true");
-    // The sheet moves focus inside it.
     await expect(details.locator(":focus")).toHaveCount(1);
     await page.keyboard.press("Shift+Tab");
-    // Details lead with the cost and the location.
     await expect(
       details.getByRole("link", { name: /#proj-checkout/ }),
     ).toBeVisible();
@@ -411,27 +382,25 @@ test.describe("new UI", () => {
     await expect(menu).toBeFocused();
     await menu.click();
     await menuSheet
-      .getByRole("button", { name: "Conversation details", exact: true })
+      .getByRole("button", { name: "Thread details", exact: true })
       .click();
     await details.getByRole("button", { name: "Close", exact: true }).click();
     await expect(details).toBeHidden();
     await expect(menu).toBeFocused();
     await menu.click();
     await menuSheet
-      .getByRole("button", { name: "Conversation details", exact: true })
+      .getByRole("button", { name: "Thread details", exact: true })
       .click();
-    // The sheet moves focus inside it.
     await expect(details.locator(":focus")).toHaveCount(1);
     await page.mouse.click(8, 8);
     await expect(details).toBeHidden();
     await expect(menu).toBeFocused();
-    const transcript = page.getByLabel("Conversation transcript");
+    const transcript = page.getByLabel("Thread transcript");
     await expect(transcript.getByText("1.9k tokens")).toBeHidden();
     await expect(page.getByRole("note")).toBeHidden();
 
     const pending = page.getByLabel("Pending messages");
     await expect(pending).toBeVisible();
-    // Mobile collapsed control owns the total count.
     const expand = pending.getByRole("button", { name: "7 queued messages" });
     await expect(expand).toBeVisible();
     await expect(expand).toHaveAttribute("aria-expanded", "false");
@@ -447,7 +416,6 @@ test.describe("new UI", () => {
     await expect(
       pending.getByRole("button", { name: "Show fewer queued messages" }),
     ).toHaveAttribute("aria-expanded", "true");
-    // Footer growth must keep a completed conversation at its latest message.
     await expect
       .poll(() =>
         transcript.evaluate(
@@ -464,8 +432,6 @@ test.describe("new UI", () => {
     await expect(composer).toBeFocused();
 
     const shell = page.locator("main").first();
-    // Rubber-band pans can change visualViewport.offsetTop while the keyboard is
-    // closed. The fixed shell must stay pinned to the layout viewport.
     await page.evaluate(() => {
       Object.defineProperties(window.visualViewport, {
         height: { configurable: true, value: window.innerHeight },
@@ -490,7 +456,6 @@ test.describe("new UI", () => {
       )
       .toBe(true);
 
-    // Open keyboard: shell follows live visual geometry (height + offset).
     await page.evaluate(() => {
       Object.defineProperties(window.visualViewport, {
         height: { configurable: true, value: 520 },
@@ -519,7 +484,6 @@ test.describe("new UI", () => {
         ),
       )
       .toBe("1");
-    // Reply threads must use the dock owner, not the create landing scroll path.
     await expect
       .poll(() =>
         composer.evaluate((node) => {
@@ -533,7 +497,6 @@ test.describe("new UI", () => {
           ) {
             return "missing-chat-scroll";
           }
-          // Dock is a sibling of the scroll region under ChatLayout, not inside it.
           if (form.closest("[data-chat-scroll]"))
             return "composer-inside-chat-scroll";
           return "reply-dock";
@@ -541,12 +504,8 @@ test.describe("new UI", () => {
       )
       .toBe("reply-dock");
 
-    // Focused reply input must stay docked at the bottom of the visual viewport.
     await expectFocusedComposerAtVisualViewportBottom(composer, 520, 140);
 
-    // iOS 18 Safari shrinks innerHeight with the keyboard but keeps
-    // documentElement.clientHeight tall and pans the visual viewport down. The
-    // shell must follow that pan, or it slides up off screen.
     await page.evaluate(() => {
       Object.defineProperty(window, "innerHeight", {
         configurable: true,
@@ -567,9 +526,6 @@ test.describe("new UI", () => {
       .toBe("140px");
     await expectFocusedComposerAtVisualViewportBottom(composer, 520, 140);
 
-    // When the whole page shrank for the keyboard (resizes-content), a leftover
-    // visual offset must not shove the fixed shell down (composer under the
-    // keyboard).
     await page.evaluate(() => {
       Object.defineProperty(document.documentElement, "clientHeight", {
         configurable: true,
@@ -593,7 +549,6 @@ test.describe("new UI", () => {
       .toBe("0px");
     await expectFocusedComposerAtVisualViewportBottom(composer, 520, 0);
 
-    // Restore classic visual-dock geometry for the remaining checks.
     await page.evaluate(() => {
       Reflect.deleteProperty(document.documentElement, "clientHeight");
       Object.defineProperty(window, "innerHeight", {
@@ -614,7 +569,6 @@ test.describe("new UI", () => {
       )
       .toBe("140px");
 
-    // Later visual updates still follow live geometry (no freeze lock-in).
     await page.evaluate(() => {
       Object.defineProperties(window.visualViewport, {
         height: { configurable: true, value: 500 },
@@ -639,8 +593,6 @@ test.describe("new UI", () => {
     await expectFocusedComposerAtVisualViewportBottom(composer, 500, 150);
 
     await composer.blur();
-    // Closed keyboard must snap the shell back to the layout top even if a stale
-    // visual offset remains for a frame after blur.
     await page.evaluate(() => {
       Object.defineProperties(window.visualViewport, {
         height: { configurable: true, value: window.innerHeight },
@@ -663,7 +615,6 @@ test.describe("new UI", () => {
       )
       .toBe("0");
 
-    // Open-keyboard pans with no focused editor may follow visual offset.
     await page.evaluate(() => {
       Object.defineProperties(window.visualViewport, {
         height: { configurable: true, value: 520 },
@@ -698,7 +649,6 @@ test.describe("new UI", () => {
       )
       .toBeLessThanOrEqual(1);
 
-    // Keyboard resize keeps the latest message above the focused composer.
     await page.evaluate(() => {
       Object.defineProperty(window.visualViewport, "height", {
         configurable: true,
@@ -730,7 +680,6 @@ test.describe("new UI", () => {
 
     await menu.click();
     await menuSheet.getByRole("button", { name: "Search transcript" }).click();
-    // The search field keeps focus after the sheet closes.
     await expect(menuSheet).toBeHidden();
     await expect(page.getByPlaceholder("Search transcript…")).toBeFocused();
     await menu.click();
@@ -738,14 +687,13 @@ test.describe("new UI", () => {
       .getByRole("button", { name: "Open event log", exact: true })
       .click();
     const eventLog = page.getByRole("region", {
-      name: "Conversation event log",
+      name: "Thread event log",
     });
     await expect(eventLog).toBeVisible();
     await expect(page.getByPlaceholder("Search transcript…")).toBeHidden();
 
-    // Back leaves the event log for its Conversation, then the list.
     await page
-      .getByRole("button", { name: "Back to conversation", exact: true })
+      .getByRole("button", { name: "Back to thread", exact: true })
       .click();
     await expect(eventLog).toBeHidden();
     await expect(page).toHaveURL(/\/conversations\//);
@@ -753,7 +701,6 @@ test.describe("new UI", () => {
     await expect(page).toHaveURL(`${dashboard.baseURL}/inbox`);
     await expect(entries).toBeVisible();
 
-    // Log out must POST and dismiss the sheet before the response completes.
     let finishSignOut: (() => void) | undefined;
     const signOutGate = new Promise<void>((resolve) => {
       finishSignOut = resolve;
@@ -774,8 +721,6 @@ test.describe("new UI", () => {
     await openNavigationSheet.getByRole("button", { name: "Log out" }).click();
     await signOutRequest;
     await expect(openNavigationSheet).toBeHidden();
-    // Sign-out reloads the page. Wait for the reload, so the test does not
-    // end while the document request is in flight.
     const reloaded = page.waitForEvent("load");
     finishSignOut?.();
     await reloaded;
@@ -859,23 +804,16 @@ test.describe("new UI", () => {
       });
     });
 
-    // A scroll event fires on the next frame, before its animation frame
-    // callbacks. The transcript records the reader's place there, so wait for it
-    // before the layout changes. Otherwise the place it records already
-    // includes the change.
     const scrollEventHandled = () =>
       page.evaluate(
         () => new Promise((resolve) => requestAnimationFrame(resolve)),
       );
 
     await page.goto(`${dashboard.baseURL}/conversations/long-history`);
-    const transcript = page.getByLabel("Conversation transcript");
+    const transcript = page.getByLabel("Thread transcript");
     const latest = transcript.getByText("Transcript message 79 ");
     await expect(latest).toBeInViewport();
 
-    // Scroll to the top to load earlier history. The reader keeps scrolling
-    // while the page loads, so their place is where they stop, not where the
-    // load started.
     await transcript.evaluate((element) => {
       element.scrollTop = 0;
     });
@@ -889,7 +827,6 @@ test.describe("new UI", () => {
     const reading = transcript.getByText("Transcript message 43 ");
     await expect(reading).toBeInViewport({ ratio: 1 });
     releaseEarlierPage?.();
-    // Rows far above the reader do not mount, so wait for the load to end.
     await expect(transcript.getByText("Loading earlier messages…")).toHaveCount(
       0,
     );
@@ -898,9 +835,6 @@ test.describe("new UI", () => {
       transcript.getByText("Transcript message 39 "),
     ).not.toBeInViewport();
 
-    // Rows keep their real size while the reader scrolls up through them, so
-    // the transcript never corrects the reader's own scroll. On phones, such
-    // corrections make the transcript jump.
     await transcript.evaluate((element) => {
       const scrollTo = element.scrollTo.bind(element);
       element.dataset["scrollCorrections"] = "0";
@@ -925,9 +859,6 @@ test.describe("new UI", () => {
       .scrollIntoViewIfNeeded();
     await scrollEventHandled();
 
-    // Content that grows above the reader, such as an image that loads late,
-    // must not push the message they are reading out of view. The row must be
-    // one that mounts near the reader.
     await transcript.getByText("Transcript message 35 ").evaluate((element) => {
       const spacer = document.createElement("div");
       spacer.style.height = "1200px";

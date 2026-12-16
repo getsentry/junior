@@ -122,7 +122,6 @@ describe("getThread MCP tool", () => {
           url: "https://github.com/getsentry/junior/pull/35",
         },
         {
-          // No plugin reads the link, so it has no type or title.
           plugin: "github",
           key: "getsentry/junior#36",
           objectType: "item",
@@ -154,7 +153,7 @@ describe("getThread MCP tool", () => {
       .sql.db()
       .update(juniorThreads)
       .set({ executionStatus: "running" })
-      .where(eq(juniorThreads.conversationId, THREAD_ID));
+      .where(eq(juniorThreads.threadId, THREAD_ID));
     const running = await call("getThread", {
       threadId: THREAD_ID,
       includeReasoning: true,
@@ -188,16 +187,16 @@ describe("getThread MCP tool", () => {
       email: MCP_TEST_VIEWER,
       title: "Viewer incident",
     });
-    const childConversationId = "agent:mcp-asking-child";
+    const childThreadId = "agent:mcp-asking-child";
     await testApp().stores.conversations.createChild({
-      childConversationId,
+      childConversationId: childThreadId,
       kind: "task",
       parentConversationId: THREAD_ID,
     });
     await setThreadStatus(testApp().sql.db(), [THREAD_ID], {
       status: "done",
     });
-    await setThreadStatus(testApp().sql.db(), [childConversationId], {
+    await setThreadStatus(testApp().sql.db(), [childThreadId], {
       status: "needs_input",
     });
     const call = await connectMcpTools();

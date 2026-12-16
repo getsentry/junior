@@ -51,6 +51,9 @@ returns a result that shows the model its next step.
 - Code adds the attribution, not the model. A `via` footer on the text that
   Junior writes is one way, and a provider's own author field is another.
 - A write with no Work owner names nobody. Junior never guesses one.
+- A skill may list the catalog tools that it calls. Loading the skill
+  returns their schemas, so the model does not search for them. The list
+  grants no tool: a tool that the Turn cannot call stays out.
 
 ## Gaps
 
@@ -68,3 +71,6 @@ returns a result that shows the model its next step.
 - `userLookup` finds a person by a plain name through pages of the Slack
   member list. In a large workspace it can miss the person. This breaks "it
   never pages through a provider's whole list to find a name".
+- A skill that a person invokes with `$name` returns no tool schemas: its
+  `<invoked-skill>` block renders before the Turn's tools exist. This breaks
+  "loading the skill returns their schemas".

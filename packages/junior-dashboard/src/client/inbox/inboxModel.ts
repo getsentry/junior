@@ -15,11 +15,6 @@ import {
   inboxItemStatusLabel,
 } from "./inboxItemFormat";
 
-/**
- * The Inbox entries in the pane, as in Google Inbox. Each one names a list
- * in the main area: the Inbox, Snoozed, Done, Conversations, then the asks
- * by type. The viewer's pull requests are in Code.
- */
 export type InboxView =
   | "conversations"
   | "decisions"
@@ -35,37 +30,29 @@ const INBOX_VIEWS: readonly InboxView[] = [
   "snoozed",
 ];
 
-/** The list heading of each entry. The Inbox itself has no heading. */
 export const INBOX_VIEW_LABELS: Record<InboxView, string> = {
-  conversations: "Conversations",
+  conversations: "Threads",
   decisions: "Decisions",
   done: "Done",
   inbox: "Inbox",
   snoozed: "Snoozed",
 };
 
-/** Read the entry from `?view=`. The Inbox is the default. */
 export function parseInboxView(value: string | null): InboxView {
   return INBOX_VIEWS.find((view) => view === value) ?? "inbox";
 }
 
-/** Read the entry of a list path, such as the return path of a Back. */
 export function inboxViewOfPath(path: string): InboxView {
   return parseInboxView(
     new URLSearchParams(parsePath(path).search).get("view"),
   );
 }
 
-/**
- * The list path of an entry, with one item's row expanded when given, and
- * its snooze dialog open when `snooze` is set.
- */
 export function inboxViewPath(
   view: InboxView,
   options: { itemId?: string; snooze?: boolean } = {},
 ): string {
   const params = new URLSearchParams();
-  // Phones show the entries at `/inbox`, so an item link names its entry.
   if (view !== "inbox" || options.itemId) params.set("view", view);
   if (options.itemId) params.set("item", options.itemId);
   if (options.itemId && options.snooze) params.set("snooze", "1");
@@ -73,11 +60,6 @@ export function inboxViewPath(
   return search ? `/inbox?${search}` : "/inbox";
 }
 
-/**
- * A plugin's own ask or notice about a code change, such as a GitHub pull
- * request. A plugin subject kind has the plugin's name and a colon. An
- * agent's question or notice that cites one is not one.
- */
 export function isCodeChangeItem(item: InboxItemPayload): boolean {
   return (
     item.subject?.objectType === "code_change" &&
@@ -85,17 +67,14 @@ export function isCodeChangeItem(item: InboxItemPayload): boolean {
   );
 }
 
-/** A question or approval that Junior asks with a form. */
 export function isDecisionItem(item: InboxItemPayload): boolean {
   return Boolean(inboxItemQuestion(item.request));
 }
 
-/** An item that shows a To-do for the viewer. */
 export function isTodoItem(item: InboxItemPayload): boolean {
   return item.todoId !== undefined;
 }
 
-/** Keep the items that one bundle holds. */
 export function itemsInView(
   items: readonly InboxItemPayload[],
   view: "decisions" | "prs",
@@ -103,7 +82,6 @@ export function itemsInView(
   return items.filter(view === "prs" ? isCodeChangeItem : isDecisionItem);
 }
 
-/** A row for one item, as a stack or an item view shows it. */
 export function singleRow(item: InboxItemPayload): InboxBundle {
   return {
     threadId: item.rootThreadId,
@@ -115,7 +93,6 @@ export function singleRow(item: InboxItemPayload): InboxBundle {
   };
 }
 
-/** What waits on the viewer first, then the longest wait. */
 function queueOrder(a: InboxBundle, b: InboxBundle): number {
   return (
     Number(b.needsYou) - Number(a.needsYou) ||
@@ -124,7 +101,6 @@ function queueOrder(a: InboxBundle, b: InboxBundle): number {
   );
 }
 
-/** Build the rows of a bundle of items: one row per item, queue order. */
 export function viewRows(
   items: readonly InboxItemPayload[],
   view: "decisions" | "prs",
@@ -132,16 +108,8 @@ export function viewRows(
   return itemsInView(items, view).map(singleRow).sort(queueOrder);
 }
 
-/**
- * Fold each open notice about the subject of an open action item into that
- * item, matched by subject id or URL, so the item's row shows it as a status
- * line. The notice stays open on its own: closing the action item does not
- * close it, and it then shows on its own again.
- */
 export function foldNotices(items: readonly InboxItemPayload[]): {
-  /** The notices that fold into each action item, by the item's id. */
   folded: ReadonlyMap<string, InboxItemPayload[]>;
-  /** Every other item, in the same order. */
   shown: InboxItemPayload[];
 } {
   const subjectKeys = (item: InboxItemPayload) =>
@@ -169,11 +137,6 @@ export function foldNotices(items: readonly InboxItemPayload[]): {
   return { folded, shown };
 }
 
-/**
- * The FYI list: the open notices, stacked by root Conversation, and the
- * stack with the newest notice first. Notices wait on no one, so they are
- * not in To do.
- */
 export function fyiRows(items: readonly InboxItemPayload[]): InboxBundle[] {
   return inboxBundles(
     items.filter((item) => item.status === "open" && item.kind === "notice"),
@@ -184,26 +147,18 @@ export function fyiRows(items: readonly InboxItemPayload[]): InboxBundle[] {
   );
 }
 
-/**
- * The status line of a notice folded into an item, such as "Checks failed".
- * The item's card already names the subject, so the reference that plugin
- * titles add after ` · ` drops out.
- */
 export function foldedNoticeLabel(notice: InboxItemPayload): string {
   return notice.title.split(" · ")[0] || notice.title;
 }
 
-/** One labelled group of rows in the stream. */
 type InboxSection = { key: string; label: string; rows: InboxBundle[] };
 
-/** The time sections of a stream, newest first. */
 export const TIME_SECTIONS = [
   { key: "today", label: "Today" },
   { key: "week", label: "This week" },
   { key: "earlier", label: "Earlier" },
 ] as const;
 
-/** Put a time in Today, This week, or Earlier. */
 export function timeSectionAt(iso: string, nowMs: number): string {
   const at = Date.parse(iso);
   const startOfToday = new Date(nowMs);
@@ -213,7 +168,6 @@ export function timeSectionAt(iso: string, nowMs: number): string {
   return "earlier";
 }
 
-/** Split rows into Today, This week, and Earlier, keeping their order. */
 export function timeGroups<Row>(
   rows: readonly Row[],
   timeOf: (row: Row) => string,
@@ -227,10 +181,6 @@ export function timeGroups<Row>(
   })).filter((section) => section.rows.length > 0);
 }
 
-/**
- * Group closed items for Done: Today, This week, and Earlier, by when they
- * closed, newest closed first as the list reads them. Empty groups drop out.
- */
 export function doneSections(
   items: readonly InboxItemPayload[],
   nowMs: number,
@@ -244,10 +194,6 @@ export function doneSections(
   })).filter((section) => section.items.length > 0);
 }
 
-/**
- * The ask on a pull request, such as `Review requested`, as its plugin
- * stores it. Other pull request items share one group.
- */
 const PULL_REQUEST_STATES = ["Review requested", "Ready to merge"] as const;
 
 function pullRequestState(
@@ -258,10 +204,6 @@ function pullRequestState(
   return PULL_REQUEST_STATES.find((known) => known === state) ?? "Other";
 }
 
-// The GitHub plugin's text for each state names the pull request by its
-// number only (`junior-github` `showAction`). The number is always the
-// item's own pull request, which the head already names. Text that says
-// more, such as "#91 has new commits since you requested changes.", stays.
 const PULL_REQUEST_STATE_TEXT: Record<
   (typeof PULL_REQUEST_STATES)[number],
   RegExp
@@ -270,22 +212,14 @@ const PULL_REQUEST_STATE_TEXT: Record<
   "Review requested": /^GitHub asks you to review #\d+\.$/,
 };
 
-/**
- * Whether an item's text only says what its row's head shows: the pull
- * request state and number, as in "GitHub asks you to review #91." under
- * "Review requested · getsentry/junior#91 Fix the thing". `text` leaves
- * out the subject URL.
- */
-export function textRepeatsHead(item: InboxItemPayload, text: string): boolean {
+export function legacyTextRepeatsHead(
+  item: InboxItemPayload,
+  text: string,
+): boolean {
   const state = pullRequestState(item);
   return state !== "Other" && PULL_REQUEST_STATE_TEXT[state].test(text.trim());
 }
 
-/**
- * What one item is, as its row says: Question, Approval, the pull request
- * state that a plugin ask names, To do for you, or FYI. A closed item says
- * how it closed.
- */
 export function inboxItemKind(item: InboxItemPayload): string {
   if (item.status !== "open") return inboxItemStatusLabel(item);
   if (item.todoId !== undefined) return "To do for you";
@@ -295,10 +229,6 @@ export function inboxItemKind(item: InboxItemPayload): string {
   return state === "Other" ? "Approval" : state;
 }
 
-/**
- * Group rows by Conversation, or by another owner's stack. The group that
- * waited longest comes first, so groups do not move while the reader works.
- */
 function byThread(
   rows: readonly InboxBundle[],
   titleOf: (threadId: string | undefined) => string | undefined,
@@ -316,8 +246,6 @@ function byThread(
     )
     .map(([key, group]) => ({
       key: `c:${key}`,
-      // The rows lead with their item titles, so the heading never falls
-      // back to one.
       label:
         titleOf(group[0]!.threadId) ??
         group[0]!.newest.subject.object?.title ??
@@ -326,10 +254,6 @@ function byThread(
     }));
 }
 
-/**
- * Group the rows of the Decisions bundle by Conversation. Empty groups drop
- * out. Pull requests group by code change instead (`pullRequestSections`).
- */
 export function viewSections(
   rows: readonly InboxBundle[],
   titleOf: (threadId: string | undefined) => string | undefined,
@@ -337,17 +261,11 @@ export function viewSections(
   return byThread(rows, titleOf).filter((section) => section.rows.length > 0);
 }
 
-/** Why an Automation needs attention. */
 type AutomationAttentionGroup =
   | "Blocked"
   | "Trigger unavailable"
   | "Last run failed or blocked";
 
-/**
- * Say why an Automation needs attention. It mirrors the `attention` scope
- * of the Automation list: blocked, an unavailable trigger, or a last run
- * that failed or blocked.
- */
 export function automationAttentionGroup(
   automation: AutomationListItem,
 ): AutomationAttentionGroup {
@@ -357,12 +275,6 @@ export function automationAttentionGroup(
   return "Last run failed or blocked";
 }
 
-/**
- * What a sweep would dismiss in some rows: the notices (FYI) that the
- * viewer can dismiss. Every action item stays, including one assigned to
- * Everyone. An Automation alert is an action item, so it stays too. A pin
- * keeps its Conversation, not its notices.
- */
 export function sweepOf(rows: readonly InboxBundle[]): InboxItemPayload[] {
   return rows
     .flatMap((row) => row.items)
@@ -371,18 +283,10 @@ export function sweepOf(rows: readonly InboxBundle[]): InboxItemPayload[] {
     );
 }
 
-/** Count FYIs in words, such as "1 FYI" or "4 FYIs". */
 export function fyiCount(count: number): string {
   return `${count} FYI${count === 1 ? "" : "s"}`;
 }
 
-/**
- * The second line of a row for one item: what it is about, then its
- * Conversation. A part that repeats the item title drops out, and with no
- * part left the row has no second line. A subject that ends with what the
- * title says, as "Fix it (#12)" under "Review requested · #12", drops that
- * end.
- */
 export function itemRowSubtitle(
   item: Partial<Pick<InboxItemPayload, "subject">> &
     Pick<InboxItemPayload, "title">,
@@ -400,10 +304,6 @@ export function itemRowSubtitle(
   return parts.length > 0 ? parts.join(" · ") : undefined;
 }
 
-/**
- * Where an item sits, for a row on its own: its root's title, then the
- * sub-thread that added it, as "Triage deploys › Read the agent logs".
- */
 export function childOf(
   rootTitle: string | undefined,
   item: Pick<InboxItemPayload, "addedByLabel">,
@@ -413,11 +313,6 @@ export function childOf(
   return `${rootTitle} › ${child}`;
 }
 
-/**
- * The key of the Inbox row that shows a linked open item: its own row, in
- * Up for grabs or To do. The Inbox lists no Conversations, so an item in
- * neither has no row here.
- */
 function linkedInboxRowKey(
   item: InboxItemPayload,
   rows: { grabs: readonly InboxBundle[]; todo: readonly InboxBundle[] },
@@ -434,11 +329,6 @@ function linkedInboxRowKey(
   );
 }
 
-/**
- * The row that a link to one item opens in a list, and the open item that
- * the row shows. A snoozed item opens its row in Snoozed. A notice folded
- * into an ask opens the ask's row.
- */
 export function linkedRowOf(
   view: InboxView,
   linkedId: string | undefined,
@@ -457,7 +347,6 @@ export function linkedRowOf(
   snoozedKey?: string;
 } {
   if (!linkedId) return {};
-  // A notice folded into an ask's row opens that row, awake or snoozed.
   const hostId = [...rows.foldedNotices].find(([, notices]) =>
     notices.some((notice) => notice.id === linkedId),
   )?.[0];

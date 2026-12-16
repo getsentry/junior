@@ -22,9 +22,9 @@ async function authenticatedApi(email: string) {
   return { app, viewer };
 }
 
-async function readTodos(app: Hono<JuniorApiEnv>, conversationId: string) {
+async function readTodos(app: Hono<JuniorApiEnv>, threadId: string) {
   const response = await app.request(
-    `http://localhost/api/threads/${conversationId}/todos`,
+    `http://localhost/api/threads/${threadId}/todos`,
   );
   expect(response.status).toBe(200);
   return threadTodosReportSchema.parse(await response.json()).todos;
@@ -32,10 +32,10 @@ async function readTodos(app: Hono<JuniorApiEnv>, conversationId: string) {
 
 describe("conversation To-dos API", () => {
   it("shows To-do content only to viewers who can see the Conversation", async () => {
-    const conversationId = "local:test:todos";
+    const threadId = "local:test:todos";
     await testApp().stores.conversations.recordActivity({
-      conversationId,
-      destination: { platform: "local", conversationId },
+      conversationId: threadId,
+      destination: { platform: "local", conversationId: threadId },
       nowMs: 1_000,
       source: "internal",
       visibility: "private",
@@ -47,14 +47,14 @@ describe("conversation To-dos API", () => {
       .insert(juniorThreadParticipants)
       .values({
         lastMessageAt: new Date(1_000),
-        rootConversationId: conversationId,
+        rootThreadId: threadId,
         userId: owner.viewer.id,
       });
-    const self = { conversationId };
+    const self = { conversationId: threadId };
     const {
       todos: [draft, approve],
     } = await changeTodos(testApp(), testApp().sql, {
-      conversationId,
+      conversationId: threadId,
       nowMs: 1_000,
       change: {
         add: [
@@ -75,8 +75,7 @@ describe("conversation To-dos API", () => {
       },
     });
 
-    // Titles and notes are conversation content.
-    expect(await readTodos(outsider.app, conversationId)).toEqual([
+    expect(await readTodos(outsider.app, threadId)).toEqual([
       {
         id: draft!.id,
         status: "open",
@@ -92,14 +91,13 @@ describe("conversation To-dos API", () => {
         updatedAt: new Date(1_000).toISOString(),
       },
     ]);
-    expect(await readTodos(owner.app, conversationId)).toEqual([
+    expect(await readTodos(owner.app, threadId)).toEqual([
       expect.objectContaining({
         title: "Draft the brief",
         notes: "Use the release notes.",
       }),
       expect.objectContaining({
         title: "Approve the brief",
-        // The viewer's own To-do says so, so the dashboard can show "You".
         assignee: { kind: "user", name: "owner@example.com", viewer: true },
       }),
     ]);

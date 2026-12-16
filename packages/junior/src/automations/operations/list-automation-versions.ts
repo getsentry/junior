@@ -15,7 +15,6 @@ import {
 } from "./agent-tool";
 import { mapAutomationErrors } from "./errors";
 
-// One saved version as the agent reads it.
 const agentVersionSchema = z
   .object({
     version: z.number().int().positive(),
@@ -47,7 +46,6 @@ const agentVersionSchema = z
   })
   .strict();
 
-/** List the saved versions of one Automation. */
 export const listAutomationVersionsOperation = defineOperation({
   name: "listAutomationVersions",
   description:

@@ -107,18 +107,18 @@ jobs:
           - 5432:5432
         options: >-
           --health-cmd "pg_isready -U junior -d junior"
-          --health-interval 10s
+          --health-interval 1s
           --health-timeout 5s
-          --health-retries 5
+          --health-retries 50
       redis:
         image: redis:7-alpine
         ports:
           - 6379:6379
         options: >-
           --health-cmd "redis-cli ping"
-          --health-interval 10s
+          --health-interval 1s
           --health-timeout 5s
-          --health-retries 5
+          --health-retries 50
     env:
       JUNIOR_EVAL_REDIS_URL: redis://127.0.0.1:6379
       DATABASE_URL: postgres://junior:junior@localhost:5432/junior

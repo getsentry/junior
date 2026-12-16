@@ -32,15 +32,9 @@ type EvalGlobalProject = Parameters<typeof setupPostgres>[0] & {
   provide(key: "juniorEvalContext", value: EvalInvocationContext): void;
 };
 
-/**
- * Set up shared Postgres and public sandbox egress for one eval invocation.
- * `@sentry/roach/vitest` runs before this, so this process already sends
- * its traffic through Roach.
- */
 export default async function setup(
   project: EvalGlobalProject,
 ): Promise<() => Promise<void>> {
-  // Global setup runs before case timeouts and result reporting can help.
   process.stdout.write("[evals] Preparing Postgres template\n");
   const teardownPostgres = await setupPostgres(project);
   process.stdout.write("[evals] Postgres template ready\n");
@@ -62,7 +56,6 @@ export default async function setup(
     ]),
   );
 
-  /** Release every invocation-wide resource while preserving all cleanup errors. */
   const cleanup = async () => {
     const errors: unknown[] = [];
     for (const task of [
@@ -101,8 +94,6 @@ export default async function setup(
     }
     const packages = ["@sentry/junior-github", "@sentry/junior-sentry"];
     const runtimePlugins = evalRuntimePlugins(packages);
-    // The egress process adds plugin credentials to sandbox requests, so it
-    // needs the plugins of every suite that uses credentials.
     const pluginConfig = pluginCatalogConfigFromPluginSet(
       defineJuniorPlugins([
         ...packages,
@@ -110,8 +101,6 @@ export default async function setup(
         ...authSuitePlugins,
       ]),
     );
-    // Config snapshots plugin env, so the egress OAuth broker needs the
-    // fixture client credentials before the app exists.
     Object.assign(process.env, fixtureEnv);
     appContext = createAppContext({
       config: loadConfig({ env: process.env }),
@@ -122,12 +111,8 @@ export default async function setup(
     });
     mswServer.listen({ onUnhandledRequest: "bypass" });
     mswListening = true;
-    // The Vercel Sandbox client gives `fetch` its own agent.
     useGlobalDispatcherForFetch();
     process.stdout.write("[evals] Starting public egress\n");
-    // The worker makes egress tokens, leases, and fixture credentials with
-    // the eval clock, and this process checks them. Until the first test
-    // sets it, the clock is real, so snapshot warmup below uses real time.
     const evalClock = installTestClock();
     egress = await startEvalEgress({
       app: appContext,
@@ -142,7 +127,6 @@ export default async function setup(
         resetTestEvalOAuthHttpFixtures();
         resetTestGitHubHttpFixtures();
       },
-      // Vercel signs real OIDC tokens with real times.
       verifyOidc: async (token) => {
         const { verifyVercelSandboxOidcToken } =
           await import("@/chat/sandbox/egress/oidc");
@@ -171,7 +155,6 @@ export default async function setup(
     process.stdout.write(`[evals] Public egress ready at ${egress.baseUrl}\n`);
     return cleanup;
   } catch (error) {
-    // Cleanup can also stall; retain the original setup error first.
     console.error("[evals] Global setup failed; releasing resources", error);
     try {
       await cleanup();

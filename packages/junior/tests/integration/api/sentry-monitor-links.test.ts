@@ -191,11 +191,6 @@ const WORKFLOWS: Record<string, unknown> = {
   },
 };
 
-/**
- * Fake Sentry's org, monitor, alert, check-in, project, and timeseries APIs.
- * Like Sentry, a token reads monitors only in the projects that `projects`
- * lists for its viewer, and Junior's org read token reads none.
- */
 function fakeSentry(projects: Record<string, string[]>) {
   const queries: string[] = [];
   const viewerOf = (request: Request) => {
@@ -234,7 +229,6 @@ function fakeSentry(projects: Record<string, string[]>) {
     http.get(`${ORG_API}/monitors/:slug/checkins/`, ({ request }) =>
       canRead(request)
         ? HttpResponse.json(
-            // Newest first, as Sentry lists them.
             [4200, null, 3900].map((duration, index) => ({
               id: `k${index}`,
               environment: "production",
@@ -345,8 +339,6 @@ describe("Sentry monitor link cards", () => {
         },
       },
     ]);
-    // Alice's own token reads the monitor and its trend on the region
-    // host, over 48 of its windows. Junior's org read token reads neither.
     const trend = new URL(
       `https://${queries.find((query) => query.includes("events-timeseries"))?.split(" ")[2]}`,
     ).searchParams;
@@ -408,7 +400,6 @@ describe("Sentry monitor link cards", () => {
         },
       ],
     ]);
-    // An uptime URL's query string can hold a token.
     expect(body).not.toContain("secret-value");
   });
 
@@ -447,7 +438,6 @@ describe("Sentry monitor link cards", () => {
     await connectSentry(app, alice, "alice");
     await connectSentry(app, bob, "bob");
 
-    // Alice's cached monitor must not reach Bob.
     expect((await readCards(app, alice, [LATENCY_URL])).objects).toHaveLength(
       1,
     );
@@ -534,10 +524,7 @@ describe("Sentry alert link cards", () => {
         },
       })),
     );
-    // A notification target can be an email address.
     expect(body).not.toContain("ops@example.com");
-    // Alice's own token reads the alert, its monitors, and their project
-    // once, on the region host.
     expect(queries).toEqual([
       "Bearer alice-token us.sentry.io/api/0/organizations/sentry/workflows/301/",
       "Bearer alice-token us.sentry.io/api/0/organizations/sentry/detectors/?id=201",
@@ -552,7 +539,6 @@ describe("Sentry alert link cards", () => {
     await connectSentry(app, alice, "alice");
     await connectSentry(app, bob, "bob");
 
-    // Alice's cached alert must not reach Bob.
     expect((await readCards(app, alice, [ALERT_URL])).objects).toHaveLength(1);
     const { body, objects } = await readCards(app, bob, [ALERT_URL]);
 

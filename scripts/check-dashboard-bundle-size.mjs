@@ -4,14 +4,6 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import zlib from "node:zlib";
 
-/**
- * Gzip budget for the dashboard first load (`dist/client-manifest.json`). The
- * size must match the baseline within `NOISE_BYTES`, and the baseline may grow
- * at most `GROWTH_LIMIT` over the merge base with `origin/main` (CI needs full
- * history). It reads the last build. Run `--update` in the change that moves
- * the size; of two growing changes, the second to merge updates again.
- */
-
 const REPO_ROOT = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   "..",
@@ -22,15 +14,10 @@ const BASELINE_PATH = "scripts/dashboard-bundle-size-baseline.json";
 const BASE_BRANCH = "origin/main";
 const UPDATE_COMMAND = "pnpm dashboard-bundle-size:check --update";
 
-// CI runs this check in its own job, after the dashboard build.
 export const lint = false;
 const GROWTH_LIMIT = 0.02;
-// Two clean builds of one commit give the same bytes, and CI prints the same
-// sizes as a local build. The tolerance covers zlib output that can differ
-// across platforms. It is far below the growth limit (about 13 KB).
 const NOISE_BYTES = 1024;
 
-/** Sum the gzip bytes of the entry and its static imports. */
 export function measureFirstLoad(manifest, readPublicFile) {
   return {
     dashboard: [manifest.entry, ...manifest.imports].reduce(
@@ -51,11 +38,6 @@ function change(from, to) {
   return `${sign}${kb(Math.abs(delta))}, ${sign}${percent}%`;
 }
 
-/**
- * Compare measured sizes with the committed baseline, and the committed
- * baseline with the baseline at the merge base. Returns one diff line per
- * entry, hints to tighten the baseline, and errors.
- */
 export function compareBundleSizes({ base, baseline, sizes }) {
   const lines = [];
   const hints = [];
@@ -105,8 +87,6 @@ function git(args) {
   });
 }
 
-// The committed baseline at the merge base with main, or no entries when the
-// file is new there.
 function readBaseBaseline() {
   let base;
   try {
@@ -124,7 +104,6 @@ function readBaseBaseline() {
   }
 }
 
-/** Compare the first load to the baseline, or rewrite it with `--update`. */
 export function run({ args }) {
   const manifestPath = path.join(REPO_ROOT, MANIFEST_PATH);
   if (!fs.existsSync(manifestPath)) {

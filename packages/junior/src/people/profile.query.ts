@@ -101,15 +101,15 @@ function surfaceExpression(table: typeof turnRoot) {
       THEN ${table.source}
     -- Dashboard Conversations share the product api surface label.
     WHEN ${table.source} = 'web' THEN 'api'
-    WHEN ${table.conversationId} LIKE 'slack:%' THEN 'slack'
-    WHEN ${table.conversationId} LIKE 'scheduler:%' THEN 'scheduler'
-    WHEN ${table.conversationId} LIKE 'api:%' THEN 'api'
+    WHEN ${table.threadId} LIKE 'slack:%' THEN 'slack'
+    WHEN ${table.threadId} LIKE 'scheduler:%' THEN 'scheduler'
+    WHEN ${table.threadId} LIKE 'api:%' THEN 'api'
     ELSE 'internal'
   END`;
 }
 
 function channelExpression(table: typeof turnRoot) {
-  return sql<string>`SPLIT_PART(${table.conversationId}, ':', 2)`;
+  return sql<string>`SPLIT_PART(${table.threadId}, ':', 2)`;
 }
 
 function locationLabel(row: {
@@ -120,12 +120,12 @@ function locationLabel(row: {
 }): string {
   if (row.surface !== "slack")
     return surfaceLabel(row.surface as "api" | "internal" | "scheduler");
-  if (row.visibility !== "public") return "Private Conversation";
+  if (row.visibility !== "public") return "Private Thread";
   return (
     slackLocationLabel({
       channel: row.channel || undefined,
       channelName: row.channelName ?? undefined,
-    }) ?? "Conversation"
+    }) ?? "Thread"
   );
 }
 
@@ -147,12 +147,6 @@ function activityBuckets(
   );
 }
 
-/**
- * Sum one person's Turns into UTC day or hour buckets since `since`. A root
- * counts once in each bucket where the person ran a Turn in it. Its current
- * status counts only in the bucket of their last Turn in that root, so a
- * status change does not mark every past bucket.
- */
 function rootBucketRows(
   db: JuniorDatabase,
   args: {
@@ -162,11 +156,9 @@ function rootBucketRows(
   },
 ) {
   const metrics = juniorThreadMetrics;
-  // A literal, so the grouped and selected bucket expressions match.
   const unit = sql.raw(`'${args.unit}'`);
   const bucket = sql<Date>`date_trunc(${unit}, ${metrics.occurredAt} AT TIME ZONE 'UTC')`;
   const format = args.unit === "day" ? "YYYY-MM-DD" : 'YYYY-MM-DD"T"HH24';
-  // All of the person's Turns, so the last Turn of each root is known.
   const rootBuckets = db
     .select({
       bucket: bucket.as("bucket_start"),
@@ -182,10 +174,7 @@ function rootBucketRows(
       eq(juniorIdentities.id, metrics.actorIdentityId),
     )
     .innerJoin(juniorUsers, eq(juniorUsers.id, juniorIdentities.userId))
-    .innerJoin(
-      juniorThreads,
-      eq(juniorThreads.conversationId, metrics.conversationId),
-    )
+    .innerJoin(juniorThreads, eq(juniorThreads.threadId, metrics.threadId))
     .where(
       and(
         verifiedActorWhere(args.email),
@@ -198,7 +187,6 @@ function rootBucketRows(
     )
     .groupBy(bucket, threadRootId)
     .as("person_root_buckets");
-  // The window reads one row per bucket and root, not one per metric row.
   const buckets = db
     .select({
       bucket: rootBuckets.bucket,
@@ -228,17 +216,13 @@ function rootBucketRows(
       tokens: sql<number | null>`sum(${buckets.tokens})::double precision`,
     })
     .from(buckets)
-    .innerJoin(
-      turnRoot,
-      eq(turnRoot.conversationId, buckets.rootConversationId),
-    )
+    .innerJoin(turnRoot, eq(turnRoot.threadId, buckets.rootConversationId))
     .where(
       sql`${buckets.bucket} >= (${args.since.toISOString()}::timestamptz AT TIME ZONE 'UTC')`,
     )
     .groupBy(buckets.bucket);
 }
 
-/** Load one complete person profile while bounding only its recent-conversation list. */
 export async function readPeopleProfileFromSql(
   app: Pick<AppContext, "sql">,
   db: JuniorDatabase,
@@ -260,9 +244,6 @@ export async function readPeopleProfileFromSql(
   const hourWindow = trailingUtcHourWindow(nowMs, 7 * 24);
   const [totalsRows, dayRows, hourRows, locationRows, surfaceRows, recentRows] =
     await Promise.all([
-      // `roots` holds one person, but Postgres cannot see that through its
-      // grouping. Without the email match it plans one group, and one
-      // active-days subquery, for each user in the table.
       db
         .select(personTotalColumns(db, roots))
         .from(roots)
@@ -320,15 +301,15 @@ export async function readPeopleProfileFromSql(
       row,
     );
   }
-  const recentConversationIds = recentRows.map((row) => row.conversationId);
+  const recentThreadIds = recentRows.map((row) => row.conversationId);
   const [
     accessByConversation,
     metricsByRoot,
     automationTitleByConversation,
     firstHumanMessageTextByConversation,
   ] = await Promise.all([
-    readThreadAccessFromSql(db, recentConversationIds, options.viewer),
-    readThreadTreeMetricsFromSql(db, recentConversationIds),
+    readThreadAccessFromSql(db, recentThreadIds, options.viewer),
+    readThreadTreeMetricsFromSql(db, recentThreadIds),
     readAutomationTitlesByThreadId(app, recentRows),
     readFirstHumanMessageTexts(db, recentRows),
   ]);

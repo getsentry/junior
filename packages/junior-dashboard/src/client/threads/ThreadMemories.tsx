@@ -4,7 +4,6 @@ import { Button } from "../components/ui/button";
 import type { ThreadMemoryEntry } from "./threadMemory";
 import { PrivateMemoryIcon } from "./MemoryIcons";
 
-/** One memory with its full text, its visibility, and a jump to its Turn. */
 function MemoryCard(props: {
   entry: ThreadMemoryEntry;
   onSelect(entry: ThreadMemoryEntry): void;
@@ -12,7 +11,6 @@ function MemoryCard(props: {
   const { entry } = props;
   return (
     <li className="grid overflow-hidden rounded-lg border border-dashboard-border-subtle bg-dashboard-surface-panel">
-      {/* Break long URLs so the card keeps the panel width. */}
       <p className="m-0 whitespace-pre-wrap px-3 py-2.5 text-sm leading-relaxed text-dashboard-text [overflow-wrap:anywhere]">
         {entry.memory.content}
       </p>
@@ -36,10 +34,6 @@ function MemoryCard(props: {
   );
 }
 
-/**
- * List every memory that a Conversation recalled or captured, with its full
- * text. Selecting one shows its Turn in the transcript.
- */
 export function ThreadMemoryEntries(props: {
   entries: ThreadMemoryEntry[];
   onSelect(entry: ThreadMemoryEntry): void;

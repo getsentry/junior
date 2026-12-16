@@ -1,7 +1,3 @@
-// The event search index. Each event write raises its Conversation's search
-// watermark, and the event search heartbeat queues one index run for each
-// Conversation with searchable events above it. No Turn end indexes, so
-// every path that writes events gets indexed.
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { spawnChildAgent } from "@/chat/child-agents/create";
@@ -50,8 +46,7 @@ import {
 
 const THREAD_ID = "slack:C123:1700000000.500000";
 
-/** Searchable events of one Conversation, and those with stored rows. */
-async function indexed(app: AppContext, conversationId: string) {
+async function indexed(app: AppContext, threadId: string) {
   const db = app.sql.db();
   const [events, lexemes, vectors] = await Promise.all([
     db
@@ -59,18 +54,18 @@ async function indexed(app: AppContext, conversationId: string) {
       .from(juniorThreadEvents)
       .where(
         and(
-          eq(juniorThreadEvents.conversationId, conversationId),
+          eq(juniorThreadEvents.threadId, threadId),
           inArray(juniorThreadEvents.type, [...SEARCHABLE_EVENT_TYPES]),
         ),
       ),
     db
       .select({ seq: juniorThreadEventLexemes.seq })
       .from(juniorThreadEventLexemes)
-      .where(eq(juniorThreadEventLexemes.conversationId, conversationId)),
+      .where(eq(juniorThreadEventLexemes.threadId, threadId)),
     db
       .select({ seq: juniorThreadEventEmbeddings.seq })
       .from(juniorThreadEventEmbeddings)
-      .where(eq(juniorThreadEventEmbeddings.conversationId, conversationId)),
+      .where(eq(juniorThreadEventEmbeddings.threadId, threadId)),
   ]);
   return {
     events: events.length,
@@ -79,8 +74,7 @@ async function indexed(app: AppContext, conversationId: string) {
   };
 }
 
-/** The search watermark of one Conversation. */
-async function watermark(app: AppContext, conversationId: string) {
+async function watermark(app: AppContext, threadId: string) {
   const [row] = await app.sql
     .db()
     .select({
@@ -88,7 +82,7 @@ async function watermark(app: AppContext, conversationId: string) {
       last: juniorThreads.lastSearchableSeq,
     })
     .from(juniorThreads)
-    .where(eq(juniorThreads.conversationId, conversationId));
+    .where(eq(juniorThreads.threadId, threadId));
   return row;
 }
 
@@ -124,7 +118,6 @@ describe("event search index", () => {
     const harness = await createHarness(testApp());
     try {
       const threadId = await startThread(testApp(), harness, "index-thread");
-      // The heartbeat indexes what a running Turn wrote so far.
       let duringTurn: Awaited<ReturnType<typeof indexed>> | undefined;
       harness.onRun(async (run) => {
         await runEventSearchHeartbeat(testApp(), harness.queue);
@@ -134,7 +127,6 @@ describe("event search index", () => {
       await harness.drain(threadId);
       expect(duringTurn?.events).toBeGreaterThan(0);
       expect(duringTurn?.lexemes).toBe(duringTurn?.events);
-      // The Turn's end wrote more events above the watermark.
       const ended = await watermark(testApp(), threadId);
       expect(ended!.last).toBeGreaterThan(ended!.indexed);
       await runEventSearchHeartbeat(testApp(), harness.queue);
@@ -145,7 +137,6 @@ describe("event search index", () => {
         last: ended!.last,
       });
 
-      // A Task whose every try fails.
       const { childConversationId: taskId } = await spawnChildAgent(
         testApp(),
         {
@@ -164,7 +155,6 @@ describe("event search index", () => {
       harness.onRun(undefined);
       for (let tries = 0; tries < THREAD_WORK_MAX_RETRIES; tries++) {
         await harness.drain(taskId);
-        // The heartbeat recovers the try and indexes what it wrote.
         vi.setSystemTime(Date.now() + THREAD_WORK_LEASE_TTL_MS + 1);
         await runEventSearchHeartbeat(testApp(), harness.queue);
       }
@@ -200,7 +190,7 @@ describe("event search index", () => {
       .from(events)
       .where(
         and(
-          eq(events.conversationId, harness.conversationId),
+          eq(events.threadId, harness.conversationId),
           inArray(events.type, [...SEARCHABLE_EVENT_TYPES]),
         ),
       )
@@ -210,14 +200,12 @@ describe("event search index", () => {
     const [row] = await db
       .select({ last: juniorThreads.lastSearchableSeq })
       .from(juniorThreads)
-      .where(eq(juniorThreads.conversationId, harness.conversationId));
+      .where(eq(juniorThreads.threadId, harness.conversationId));
     expect(row?.last).toBe(newest?.seq);
   });
 
   it("indexes events written outside a Turn, and only searchable events raise the watermark", async () => {
     await recordThread(testApp());
-    // A cost event has no searchable text, such as the cost of a run's
-    // embeddings, so it starts no run.
     await testApp().stores.events.append(THREAD_ID, [
       {
         createdAtMs: 1,
@@ -258,8 +246,6 @@ describe("event search index", () => {
     await recordThread(testApp());
     await appendMessages(testApp(), 2);
     await runEventSearchHeartbeat(testApp());
-    // A run that read the watermark before this write, and indexed nothing
-    // after it.
     await appendMessages(testApp(), 1, 2);
     await advanceSearchWatermark(testApp().sql, THREAD_ID, undefined);
     await expect(watermark(testApp(), THREAD_ID)).resolves.toEqual({
@@ -267,8 +253,6 @@ describe("event search index", () => {
       last: 2,
     });
 
-    // The move waits for a write that holds the event lock, and then sees
-    // its events.
     await runEventSearchHeartbeat(testApp());
     const executor = (applicationName: string) =>
       createPostgresJuniorSqlExecutor({
@@ -346,7 +330,6 @@ describe("event search index", () => {
 
   it("moves the watermark past the events that a run stored before its limit", async () => {
     await recordThread(testApp());
-    // One more event than a run stores lexemes for.
     await appendMessages(testApp(), 2_001);
     await runEventSearchHeartbeat(testApp());
     await expect(indexed(testApp(), THREAD_ID)).resolves.toMatchObject({
@@ -390,12 +373,11 @@ describe("event search index", () => {
   it("indexes a Conversation from before the watermark from its next write on", async () => {
     await recordThread(testApp());
     await appendMessages(testApp(), 3);
-    // The migration leaves older rows like this: no watermark, and no index.
     await testApp()
       .sql.db()
       .update(juniorThreads)
       .set({ lastSearchableSeq: null, searchIndexedSeq: -2 })
-      .where(eq(juniorThreads.conversationId, THREAD_ID));
+      .where(eq(juniorThreads.threadId, THREAD_ID));
     await expect(queueEventSearchRuns(testApp())).resolves.toEqual([]);
 
     await appendMessages(testApp(), 1, 3);
@@ -427,31 +409,28 @@ describe("event search index with event embeddings", () => {
       lexemes: 600,
       vectors: 600,
     });
-    // The run's embedding cost events have no searchable text.
     await expect(watermark(testApp(), THREAD_ID)).resolves.toEqual({
       indexed: 599,
       last: 599,
     });
 
-    // The vectors of an older model.
     const vectors = juniorThreadEventEmbeddings;
     const [current] = await testApp()
       .sql.db()
       .select({ provider: vectors.provider, model: vectors.model })
       .from(vectors)
-      .where(eq(vectors.conversationId, THREAD_ID))
+      .where(eq(vectors.threadId, THREAD_ID))
       .limit(1);
     await testApp()
       .sql.db()
       .update(vectors)
       .set({ model: "older-embedding-model" })
-      .where(eq(vectors.conversationId, THREAD_ID));
-    // An event with lexemes, but only an older model's vector, stops the move.
+      .where(eq(vectors.threadId, THREAD_ID));
     await testApp()
       .sql.db()
       .update(juniorThreads)
       .set({ searchIndexedSeq: 598 })
-      .where(eq(juniorThreads.conversationId, THREAD_ID));
+      .where(eq(juniorThreads.threadId, THREAD_ID));
     await advanceSearchWatermark(testApp().sql, THREAD_ID, current);
     await expect(watermark(testApp(), THREAD_ID)).resolves.toEqual({
       indexed: 598,
@@ -465,12 +444,11 @@ describe("event search index with event embeddings", () => {
       .from(vectors)
       .where(
         and(
-          eq(vectors.conversationId, THREAD_ID),
+          eq(vectors.threadId, THREAD_ID),
           eq(vectors.model, "older-embedding-model"),
         ),
       );
     expect(older).toEqual([]);
-    // The cost events of the first run's embeddings came before the message.
     const moved = await watermark(testApp(), THREAD_ID);
     expect(moved!.last).toBeGreaterThan(599);
     expect(moved!.indexed).toBe(moved!.last);
@@ -480,7 +458,6 @@ describe("event search index with event embeddings", () => {
     await routeEmbeddings();
     await recordThread(testApp());
     await appendMessages(testApp(), 1);
-    // The embedding input limit falls between the halves of the emoji.
     await testApp().stores.events.append(THREAD_ID, [
       {
         createdAtMs: 2,

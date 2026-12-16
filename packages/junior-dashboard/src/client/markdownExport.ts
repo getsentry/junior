@@ -33,18 +33,17 @@ import type {
 import { memoryRecallContent } from "./threads/turnContext";
 import { formatDuration, formatElapsedDuration } from "./time";
 
-/** Build a clipboard Markdown transcript from the already-authorized dashboard report. */
 export function buildThreadMarkdown(
   detail: ThreadTranscript,
   conversation?: Thread,
 ): string {
   if (detail.previousCursor) {
-    throw new Error("Cannot export a partial conversation transcript");
+    throw new Error("Cannot export a partial thread transcript");
   }
   const lines: string[] = [];
 
   lines.push(`# ${headingText(threadTitle(detail, conversation))}`, "");
-  addMetaLine(lines, "Conversation ID", inlineCode(detail.threadId));
+  addMetaLine(lines, "Thread ID", inlineCode(detail.threadId));
   addMetaLine(lines, "Generated", detail.generatedAt);
   addMetaLine(lines, "Actor", threadActor(conversation, detail));
   addMetaLine(lines, "Location", threadLocation(conversation, detail));
@@ -81,10 +80,7 @@ function appendThreadTranscript(
     conversationTranscript.eventHistory.status === "redacted" &&
     transcript.length
   ) {
-    lines.push(
-      "",
-      "Transcript hidden because this conversation is not public.",
-    );
+    lines.push("", "Transcript hidden because this thread is not public.");
     appendTranscriptMessages(lines, conversationTranscript, transcript, true);
     return;
   }
@@ -444,7 +440,7 @@ function threadTitle(
 ): string {
   const title = detail.displayTitle.trim();
   if (title) return title;
-  return conversation ? threadDisplayTitle(conversation) : "Conversation";
+  return conversation ? threadDisplayTitle(conversation) : "Thread";
 }
 
 function threadActor(

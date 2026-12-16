@@ -7,12 +7,6 @@ import { cn } from "../../styles";
 import { PluginBarChart } from "../system/PluginBarChart";
 import { PluginReportRecordSet } from "../system/PluginReportRecordSet";
 
-/**
- * Render person-scoped plugin reports as peer profile sections.
- *
- * Each report owns one section title. Do not wrap them in a parent section or
- * system-style ops card — that stacks badly once multiple plugins contribute.
- */
 export function ProfilePluginReports(props: {
   range?: TimeRangeDays;
   reports: PluginOperationalReport[];
@@ -113,8 +107,6 @@ function ProfilePluginReport(props: {
 function metricToneClass(
   tone: "danger" | "good" | "neutral" | "warning" | undefined,
 ): string | undefined {
-  // Match system PluginReports: tone is an inset accent, not text color.
-  // Child value/label classes own text color and would override parent text-*.
   if (tone === "danger") return "shadow-[inset_0_2px_0_rgba(251,113,133,0.65)]";
   if (tone === "warning") return "shadow-[inset_0_2px_0_rgba(251,191,36,0.65)]";
   if (tone === "good") return "shadow-[inset_0_2px_0_rgba(110,231,183,0.55)]";

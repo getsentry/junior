@@ -1,21 +1,15 @@
 import { randomUUID } from "node:crypto";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { encodeThreadCursor } from "@/threads/cursor";
 import { appendThreadMessageForViewer } from "@/threads/create";
-import {
-  readThreadLastEventSeq,
-  readThreadMessageEventSeq,
-} from "@/threads/event-page";
+import { readThreadLastEventSeq } from "@/threads/event-page";
 import { threadPendingMessageDeliverySchema } from "@/threads/schema/pending-messages";
-import { getDashboardThreadLink } from "@/chat/dashboard-link";
 import {
-  mcpAcceptedMessageSchema,
+  mcpToolAcceptedMessage,
+  mcpToolAcceptedMessageSchema,
   mcpThreadIdSchema,
   mcpIdempotencyKeySchema,
   mcpMessageTextSchema,
-  mcpSendInputError,
-  mcpUploadIdsSchema,
-  readMcpPendingWorkAfterSend,
+  readSentMessageFollowUp,
 } from "../thread";
 import {
   apiToolError,
@@ -25,10 +19,6 @@ import {
   type McpToolContext,
 } from "../tool-context";
 
-/**
- * Register `sendMessage`, which adds the user's message to a Conversation.
- * Junior reads it in a new Turn, or after the running Turn.
- */
 export function registerSendMessageTool(
   server: McpServer,
   { app, attachmentStorage, queue, user }: McpToolContext,
@@ -43,14 +33,13 @@ export function registerSendMessageTool(
         threadId: mcpThreadIdSchema,
         message: mcpMessageTextSchema,
         idempotencyKey: mcpIdempotencyKeySchema,
-        uploadIds: mcpUploadIdsSchema.optional(),
         delivery: threadPendingMessageDeliverySchema
           .default("defer")
           .describe(
             "`defer` waits for the running turn to end. `interrupt` joins the running turn at its next safe step. Use it to correct or add to the work in progress.",
           ),
       },
-      outputSchema: mcpAcceptedMessageSchema,
+      outputSchema: mcpToolAcceptedMessageSchema,
       annotations: {
         destructiveHint: false,
         idempotentHint: false,
@@ -58,17 +47,10 @@ export function registerSendMessageTool(
         readOnlyHint: false,
       },
     },
-    async ({ threadId, delivery, idempotencyKey, message, uploadIds }) => {
-      const inputError = mcpSendInputError({
-        idempotencyKey,
-        message,
-        uploadIds,
-      });
-      if (inputError) return mcpToolError(inputError);
+    async ({ threadId, delivery, idempotencyKey, message }) => {
       if (!(await isThreadParticipant(app.sql.db(), user, threadId))) {
         return mcpToolError("Thread not found.");
       }
-      // Read the position before the send, so the reply always comes after it.
       const lastSeq = await readThreadLastEventSeq(app.sql, threadId);
       let accepted;
       try {
@@ -79,7 +61,6 @@ export function registerSendMessageTool(
           {
             idempotencyKey: idempotencyKey ?? randomUUID(),
             message,
-            ...(uploadIds ? { uploadIds } : undefined),
           },
           { attachmentStorage, queue },
           delivery,
@@ -87,25 +68,12 @@ export function registerSendMessageTool(
       } catch (error) {
         return apiToolError(error);
       }
-      // A retry can come after a Turn read the message and replied. Start
-      // before the message then, so the cursor does not skip the reply.
-      const messageSeq =
-        accepted.status === "duplicate"
-          ? await readThreadMessageEventSeq(
-              app.sql,
-              accepted.threadId,
-              accepted.messageId,
-            )
-          : undefined;
-      return mcpToolResult({
-        ...accepted,
-        ...(await readMcpPendingWorkAfterSend(app, user, accepted.threadId)),
-        cursor: encodeThreadCursor(app, {
-          conversationId: threadId,
-          seq: messageSeq === undefined ? lastSeq : messageSeq - 1,
+      return mcpToolResult(
+        mcpToolAcceptedMessage({
+          ...accepted,
+          ...(await readSentMessageFollowUp(app, user, accepted, lastSeq)),
         }),
-        url: getDashboardThreadLink(app, accepted.threadId),
-      });
+      );
     },
   );
 }

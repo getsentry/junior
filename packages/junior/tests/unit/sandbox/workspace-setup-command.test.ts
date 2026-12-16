@@ -31,6 +31,7 @@ describe("Workspace snapshot setup command", () => {
         calls.push("route removed");
       }),
       writeFiles: vi.fn(),
+      writeFileStream: vi.fn(),
     };
 
     await prepareWorkspaceRepositories({

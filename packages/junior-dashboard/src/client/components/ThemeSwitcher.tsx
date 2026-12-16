@@ -10,7 +10,6 @@ const themeChoices = [
   { Icon: Moon, label: "Dark", value: "dark" },
 ] as const satisfies ReadonlyArray<PreferenceChoice<DashboardThemeChoice>>;
 
-/** Choose the dashboard theme for this browser: system, light, or dark. */
 export function ThemeSwitcher(props: { className?: string; menu?: boolean }) {
   const [choice, setChoice] = useDashboardThemeChoice();
   return (

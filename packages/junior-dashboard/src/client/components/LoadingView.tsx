@@ -2,7 +2,6 @@ import { JuniorLogo } from "./JuniorLogo";
 import { dashboardRainbowProgressClass } from "../../dashboardLoader";
 import { cn, dashboardContainerClass } from "../styles";
 
-/** Render the full-page loading treatment before the first dashboard payload lands. */
 export function LoadingView(props: { label: string }) {
   return (
     <div

@@ -1,9 +1,5 @@
-// File uploads of the mock MCP server: the `createAttachmentUpload` tool and
-// the send check that `uploadIds` need, the same as the real operation in
-// `packages/junior/src/threads/operations` and `mcpSendInputError`.
 import { threadId, idempotencyKey, MANAGE } from "./mock-mcp-inputs.mjs";
 
-/** Refuse a send that cannot form one message, like `mcpSendInputError`. */
 export function requireSendInput({ key, message, uploadIds }) {
   if (!uploadIds?.length) {
     if (!message) throw new Error("Add a message or a file.");
@@ -14,10 +10,6 @@ export function requireSendInput({ key, message, uploadIds }) {
   }
 }
 
-/**
- * Build `createAttachmentUpload` over the mock dashboard upload routes.
- * `apiJson` calls the mock dashboard API, and `origin` is the mock server.
- */
 export function createAttachmentUploadTool({ apiJson, origin }) {
   return {
     name: "createAttachmentUpload",
@@ -49,7 +41,7 @@ export function createAttachmentUploadTool({ apiJson, origin }) {
         ...threadId,
         optional: true,
         description:
-          "Conversation that the message goes to. Omit it for the first message of a new conversation.",
+          "Thread that the message goes to. Omit it for the first message of a new thread.",
       },
       idempotencyKey: {
         ...idempotencyKey,
@@ -60,8 +52,6 @@ export function createAttachmentUploadTool({ apiJson, origin }) {
     },
     async run(file) {
       const upload = await apiJson("POST", "/attachment-uploads", file);
-      // The mock takes the bytes at its own route, so the target is a full
-      // URL, as a signed storage URL is.
       return {
         ...upload,
         target: { ...upload.target, url: `${origin}${upload.target.url}` },

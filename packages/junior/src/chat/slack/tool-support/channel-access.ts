@@ -39,15 +39,6 @@ function deny(
   return { allowed: false, reason, error };
 }
 
-/**
- * Decide whether the model may read Slack content from a target channel.
- *
- * The current conversation is always readable. Any other channel first checks
- * persisted visibility in the same workspace. Cross-channel reads require live
- * `conversations.info` proof that the destination is public. Stale persisted
- * public rows are not enough, so a channel that later becomes private fails
- * closed. Channel-id prefixes alone cannot prove a channel public.
- */
 export async function checkSlackChannelReadAccess(
   app: Pick<AppContext, "config" | "stores">,
   args: {
@@ -72,8 +63,6 @@ export async function checkSlackChannelReadAccess(
     return deny("private", DENIED_PRIVATE);
   }
 
-  // Live Slack metadata is the only proof a non-current channel is public.
-  // Persisted public visibility may be stale after a channel is converted.
   try {
     const info = await getThreadInfo(app, args.targetChannelId);
     if (!isPublicSlackChannel(info)) {
@@ -103,11 +92,6 @@ export async function checkSlackChannelReadAccess(
   }
 }
 
-/**
- * Join one public channel when a read failed because the bot is not a member.
- *
- * Callers should try the read first, then use this helper on `not_in_channel`.
- */
 export async function joinPublicChannelForRead(
   app: Pick<AppContext, "config">,
   args: {

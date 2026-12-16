@@ -4,7 +4,6 @@ import type { AppContext } from "@/app/context";
 import type { JuniorApiEnv } from "@/api/route";
 import { signedInViewer } from "./user";
 
-/** Serve the Junior API to one signed-in viewer, as the dashboard does. */
 export async function signedInJuniorApi(
   app: AppContext,
   email: string,

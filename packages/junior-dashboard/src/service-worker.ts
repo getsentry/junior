@@ -1,22 +1,8 @@
-/** Public path of the dashboard service worker script. */
 export const DASHBOARD_SERVICE_WORKER_PATH = "/_junior/dashboard/sw.js";
 
-/**
- * Cache Storage entry that holds the URL of the last tapped notification.
- * The key is a cache key only; no route serves it.
- */
 export const NOTIFICATION_TARGET_CACHE = "junior-notification-target";
 export const NOTIFICATION_TARGET_KEY = "/_junior/dashboard/notification-target";
 
-/**
- * The service worker only shows push notifications. It has no `fetch`
- * handler, so it never caches or changes dashboard requests. Its one cache
- * entry holds the last tapped notification URL for the page to open.
- *
- * Every push shows a notification. Safari and Chrome penalize a push that
- * shows nothing. When the user already looks at the same page, the
- * notification is silent.
- */
 function serviceWorkerSource(agentName: string): string {
   return String.raw`
 const AGENT_NAME = ${JSON.stringify(agentName)};
@@ -170,10 +156,6 @@ self.addEventListener("pushsubscriptionchange", (event) => {
 `;
 }
 
-/**
- * Serve the service worker. `Service-Worker-Allowed` lets a script under
- * `/_junior/dashboard/` control the whole dashboard base path.
- */
 export function renderServiceWorker(
   basePath: string,
   agentName: string,

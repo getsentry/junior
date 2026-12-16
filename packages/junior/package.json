@@ -1,6 +1,6 @@
 {
   "name": "@sentry/junior",
-  "version": "0.341.0",
+  "version": "0.350.1",
   "private": false,
   "publishConfig": {
     "access": "public"
@@ -90,9 +90,7 @@
     "@sentry/api": "3.2.0",
     "@sentry/http": "1.0.0",
     "@sentry/junior-plugin-api": "workspace:*",
-    "@sentry/nitro": "catalog:",
     "@sentry/node": "catalog:",
-    "@sentry/server-utils": "catalog:",
     "@sinclair/typebox": "^0.34.49",
     "@slack/types": "^3.3.0",
     "@slack/web-api": "^7.16.0",
@@ -100,7 +98,7 @@
     "@vercel/functions": "^3.6.0",
     "@vercel/oidc": "^3.8.5",
     "@vercel/queue": "^0.2.0",
-    "@vercel/sandbox": "4.0.0",
+    "@vercel/sandbox": "5.3.0",
     "ai": "^7.0.153",
     "aws4fetch": "^1.0.20",
     "better-auth": "^1.7.14",

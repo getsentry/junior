@@ -5,7 +5,6 @@ export const COMPACTION_SUMMARY_PREFIX =
   "Another language model started to solve this problem and produced a summary of its thinking process. You also have access to the state of the tools that were used by that language model. Use this to build on the work that has already been done and avoid duplicating work. Here is the summary produced by the other language model, use the information in this summary to assist with your own analysis:";
 export const ACTIVE_TURN_COMPACTION_SUMMARY_PREFIX = COMPACTION_SUMMARY_PREFIX;
 
-/** Return whether text is one of Junior's durable compacted-context markers. */
 export function isCompactionSummaryText(text: string): boolean {
   const normalized = (unwrapCurrentInstruction(text) ?? text).trimStart();
   return (
@@ -14,7 +13,6 @@ export function isCompactionSummaryText(text: string): boolean {
   );
 }
 
-/** Return whether model-visible history contains a durable compacted context marker. */
 export function hasCompactedThreadContext(messages: PiMessage[]): boolean {
   return messages.some((message) => {
     const content = (message as { content?: unknown }).content;

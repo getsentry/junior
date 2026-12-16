@@ -1,11 +1,10 @@
 import * as z from "zod";
 
 const slackTeamIdSchema = z.string().regex(/^T[A-Z0-9]+$/);
-const slackConversationIdSchema = z.string().regex(/^(C|G|D)[A-Z0-9]+$/);
+const slackChannelIdSchema = z.string().regex(/^(C|G|D)[A-Z0-9]+$/);
 const localThreadIdSchema = z
   .string()
   .regex(/^local:[a-z0-9_-]+:[a-z0-9][a-z0-9_-]*$/);
-/** Exact non-blank actor user id that rejects the sentinel "unknown". */
 export const actorUserIdSchema = z
   .string()
   .min(1)
@@ -21,44 +20,37 @@ const exactNonBlankStringSchema = nonBlankStringSchema.refine(
   (value) => value === value.trim(),
 );
 
-/** Fields shared by every Location. */
 const baseLocationSchema = z
   .object({
-    /** Stable SQL identity used by Location configuration and reporting. */
     id: nonBlankStringSchema,
     provider: exactNonBlankStringSchema,
   })
   .strict();
 
-/** Complete Slack Location associated with a Thread. */
 export const slackLocationSchema = baseLocationSchema
   .extend({
     provider: z.literal("slack"),
     teamId: slackTeamIdSchema,
-    channelId: slackConversationIdSchema,
+    channelId: slackChannelIdSchema,
     threadTs: exactNonBlankStringSchema.optional(),
   })
   .strict();
 
-/** Complete Location types supported by Junior. */
 export const locationSchema = z.discriminatedUnion("provider", [
   slackLocationSchema,
 ]);
 
-/** Runtime platform names supported by plugin public contracts. */
 export const platformSchema = z.enum(["slack", "local"]);
 
-/** Runtime source visibility visible to plugins. */
 export const sourceVisibilitySchema = z.enum(["public", "private"]);
 
-/** Provider-neutral visibility of a routed destination. */
 export const destinationVisibilitySchema = z.enum(["public", "private"]);
 
 const slackAddressSchema = z
   .object({
     platform: z.literal("slack"),
     teamId: slackTeamIdSchema.describe("Slack workspace ID, such as T123."),
-    channelId: slackConversationIdSchema.describe(
+    channelId: slackChannelIdSchema.describe(
       "Slack channel or DM ID, such as C123 or D123.",
     ),
     threadTs: exactNonBlankStringSchema
@@ -67,10 +59,8 @@ const slackAddressSchema = z
   })
   .strict();
 
-/** Runtime-owned Slack address for routing future work or side effects. */
 export const slackDestinationSchema = slackAddressSchema;
 
-/** Runtime-owned local CLI conversation address. */
 export const localDestinationSchema = z
   .object({
     platform: z.literal("local"),
@@ -78,17 +68,11 @@ export const localDestinationSchema = z
   })
   .strict();
 
-/** Runtime-owned provider-neutral address for routing future work or side effects. */
 export const destinationSchema = z.discriminatedUnion("platform", [
   slackDestinationSchema,
   localDestinationSchema,
 ]);
 
-/**
- * The key of the exact place that a Destination names, such as one Slack
- * thread, so a message goes to each place once. A Slack thread and its
- * channel get different keys.
- */
 export function exactDestinationKey(
   destination: z.output<typeof destinationSchema>,
 ): string {
@@ -98,7 +82,6 @@ export function exactDestinationKey(
   return `slack:${destination.teamId}:${destination.channelId}:${destination.threadTs ?? ""}`;
 }
 
-/** One visible effect after successful automated work. */
 export const taskOutcomeSchema = z
   .object({
     action: z.literal("send_message"),
@@ -106,19 +89,17 @@ export const taskOutcomeSchema = z
   })
   .strict();
 
-/** Runtime-owned Slack input Source. */
 export const slackSourceSchema = z
   .object({
     kind: z.literal("slack"),
     teamId: slackTeamIdSchema,
-    channelId: slackConversationIdSchema,
+    channelId: slackChannelIdSchema,
     visibility: sourceVisibilitySchema,
     messageTs: nonBlankStringSchema.optional(),
     threadTs: nonBlankStringSchema.optional(),
   })
   .strict();
 
-/** Runtime-owned local CLI input Source. */
 export const localSourceSchema = z
   .object({
     kind: z.literal("local"),
@@ -127,17 +108,14 @@ export const localSourceSchema = z
   })
   .strict();
 
-/** Runtime-owned dashboard input Source. */
 export const webSourceSchema = z
   .object({
     kind: z.literal("web"),
     visibility: sourceVisibilitySchema,
-    // Web can continue any existing conversation id, including Slack roots.
     conversationId: exactNonBlankStringSchema,
   })
   .strict();
 
-/** Runtime-owned Event input Source. */
 export const eventSourceSchema = z
   .object({
     kind: z.literal("event"),
@@ -148,13 +126,11 @@ export const eventSourceSchema = z
   })
   .strict();
 
-// Stored automation Sources from before these fields existed omit them.
 const automationSourceFields = {
   automationId: exactNonBlankStringSchema.optional(),
   automationRunId: exactNonBlankStringSchema.optional(),
 };
 
-/** Runtime-owned Scheduled automation input Source. */
 export const scheduledAutomationSourceSchema = z
   .object({
     kind: z.literal("scheduled_automation"),
@@ -162,7 +138,6 @@ export const scheduledAutomationSourceSchema = z
   })
   .strict();
 
-/** Runtime-owned Event automation input Source. */
 export const eventAutomationSourceSchema = z
   .object({
     kind: z.literal("event_automation"),
@@ -170,16 +145,13 @@ export const eventAutomationSourceSchema = z
   })
   .strict();
 
-/** Runtime-owned Plugin dispatch input Source. */
 export const pluginDispatchSourceSchema = z
   .object({ kind: z.literal("plugin_dispatch") })
   .strict();
 
-/** Runtime-owned Source of a parent agent's task or message to a child agent. */
 export const parentMessageSourceSchema = z
   .object({
     kind: z.literal("parent_message"),
-    // The parent Thread that sent it. Sources that main stored omit it.
     parentConversationId: exactNonBlankStringSchema.optional(),
   })
   .strict();
@@ -224,15 +196,15 @@ function normalizeStoredSource(value: unknown): unknown {
   return { ...fields, kind };
 }
 
-/** Runtime-owned input Source. Stored `platform` and Location fields normalize on read. */
-// TODO(dcramer): Remove stored Source normalization after deployed SQL, Redis,
-// queue, and OAuth values can only contain `kind` and no Location copy.
+/*
+ * TODO(dcramer): Remove stored Source normalization after deployed SQL, Redis,
+ * queue, and OAuth values can only contain `kind` and no Location copy.
+ */
 export const sourceSchema = z.preprocess(
   normalizeStoredSource,
   currentSourceSchema,
 );
 
-/** Stable user credential subject shape accepted from plugins. */
 export const pluginCredentialSubjectSchema = z.discriminatedUnion(
   "allowedWhen",
   [
@@ -254,7 +226,6 @@ export const pluginCredentialSubjectSchema = z.discriminatedUnion(
   ],
 );
 
-/** Shared exact actor profile fields for platform-scoped actors. */
 const actorProfileSchema = {
   email: nonBlankStringSchema.optional(),
   fullName: nonBlankStringSchema.optional(),
@@ -291,9 +262,10 @@ export const systemActorSchema = z
   })
   .strict();
 
-// TODO(dcramer): Separate actor kind from provider platform.
-// System actors should not use `platform: "system"`.
-/** Runtime-provided actor identity visible to plugin hooks. */
+/*
+ * TODO(dcramer): Separate actor kind from provider platform. System actors
+ * should not use `platform: "system"`.
+ */
 export const actorSchema = z.discriminatedUnion("platform", [
   slackActorSchema,
   localActorSchema,
@@ -301,7 +273,6 @@ export const actorSchema = z.discriminatedUnion("platform", [
   systemActorSchema,
 ]);
 
-/** Core-owned provider account linked to a user when verified. */
 export const identitySchema = z
   .object({
     displayName: nonBlankStringSchema.optional(),
@@ -313,14 +284,12 @@ export const identitySchema = z
   })
   .strict();
 
-/** Core-owned person with every linked provider identity. */
 export const userSchema = z
   .object({
     displayName: nonBlankStringSchema.optional(),
     email: nonBlankStringSchema.max(320),
     id: exactNonBlankStringSchema,
     identities: z.array(identitySchema).max(100),
-    /** True only for Junior admins. Missing means not an admin. */
     isAdmin: z.literal(true).optional(),
   })
   .strict();
@@ -376,7 +345,6 @@ const dispatchMetadataSchema = z
     }
   });
 
-/** Compact destination-visible context explaining what produced a reply. */
 export const replyAttributionSchema = z
   .object({
     label: exactNonBlankStringSchema
@@ -394,17 +362,6 @@ const identityDispatchFields = {
   input: nonBlankStringSchema.pipe(z.string().max(32_000)),
 };
 
-/**
- * Plugin request to start work for one person. `input` becomes that person's
- * first Message in a new public Thread, so it must be what they asked
- * for, not text that someone else wrote. Name the person by exactly one of:
- *
- * - `subjectId`: the provider account id that the OAuth account-linking flow
- *   stored. Core binds the provider to the calling plugin.
- * - `verifiedEmail`: an address that the plugin proved this person sent from,
- *   such as the From address of an email that passed DMARC. Never an address
- *   that only appears in content.
- */
 export const identityDispatchOptionsSchema = z.union([
   z
     .object({
@@ -420,7 +377,6 @@ export const identityDispatchOptionsSchema = z.union([
     .strict(),
 ]);
 
-/** Plugin dispatch request accepted by Junior core. */
 export const dispatchOptionsSchema = z
   .object({
     idempotencyKey: nonBlankStringSchema.pipe(z.string().max(512)),
@@ -430,7 +386,6 @@ export const dispatchOptionsSchema = z
     input: nonBlankStringSchema.pipe(z.string().max(32_000)),
     metadata: dispatchMetadataSchema.optional(),
     replyAttribution: replyAttributionSchema.optional(),
-    /** Saved title. Title generation runs only when it is omitted. */
     title: nonBlankStringSchema.pipe(z.string().max(200)).optional(),
   })
   .strict();

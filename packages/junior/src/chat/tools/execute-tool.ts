@@ -17,7 +17,6 @@ const executeToolDefinition = zodToolDefinition({
   outputSchema: juniorToolOutputSchema,
 });
 
-/** Create the model-visible dispatcher schema for catalog tools. */
 export function createExecuteToolTool() {
   return zodTool({
     ...executeToolDefinition,
