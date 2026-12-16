@@ -13,6 +13,7 @@ import { inviteToThreadOperation } from "./operations/invite-to-thread";
 import { joinThreadOperation } from "./operations/join-thread";
 import { leaveThreadOperation } from "./operations/leave-thread";
 import { listThreadAgentsOperation } from "./operations/list-thread-agents";
+import { listThreadMessagesOperation } from "./operations/list-thread-messages";
 import { listThreadQuestionsOperation } from "./operations/list-thread-questions";
 import { listThreadWatchesOperation } from "./operations/list-thread-watches";
 import { listQueuedMessagesOperation } from "./operations/list-queued-messages";
@@ -39,6 +40,7 @@ export const threadOperations: readonly SignedInOperation[] = [
   inviteToThreadOperation,
   joinThreadOperation,
   listThreadAgentsOperation,
+  listThreadMessagesOperation,
   listThreadQuestionsOperation,
   listThreadWatchesOperation,
   listQueuedMessagesOperation,
