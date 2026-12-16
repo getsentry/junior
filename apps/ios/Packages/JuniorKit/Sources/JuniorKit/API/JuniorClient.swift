@@ -104,11 +104,12 @@ public actor JuniorClient {
   }
 
   /// The bytes of a profile photo that a tool result names by path. Only a
-  /// path on this server gets the bearer token.
+  /// path on this server that the sign-in's API serves gets the bearer token.
   public func photo(_ path: String) async throws -> Data {
     let base = server.baseURL
+    let prefix = credentials?.api == .rest ? "/api/people/avatars/" : "/api/mcp/"
     guard let url = server.page(path), url.scheme == base.scheme, url.host() == base.host(), url.port == base.port,
-      url.path().hasPrefix("/api/mcp/")
+      url.path().hasPrefix(prefix)
     else { throw JuniorAPIError.decoding("Not a photo path on this server.") }
     var token = try await accessToken()
     for attempt in 0..<2 {
