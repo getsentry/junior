@@ -11,6 +11,7 @@ import {
   type RouteCase,
 } from "../../fixtures/passive-routing/cases";
 import { DEV_ROUTE_CASES } from "../../fixtures/passive-routing/dev-cases";
+import { PATTERN_ROUTE_CASES } from "../../fixtures/passive-routing/pattern-cases";
 
 class DeciderReached extends Error {}
 
@@ -53,6 +54,7 @@ async function route(ctx: RouteInboundMessageContext) {
 describe.each([
   ["main", ROUTE_CASES],
   ["dev", DEV_ROUTE_CASES],
+  ["pattern", PATTERN_ROUTE_CASES],
 ] as const)("passive routing rules: %s cases", (_set, cases) => {
   const ruleCases = cases.filter((entry) => entry.expect.reason !== "model");
   const modelCases = cases.filter((entry) => entry.expect.reason === "model");
@@ -77,7 +79,7 @@ describe.each([
 });
 
 describe("passive routing model policy", () => {
-  const routeCase = ROUTE_CASES.find((entry) => entry.id === "R03")!;
+  const routeCase = PATTERN_ROUTE_CASES.find((entry) => entry.id === "R03")!;
 
   it("replies only when the model gives reply a probability of at least 0.7", async () => {
     const sure = answeringDecider("reply", 0.7);

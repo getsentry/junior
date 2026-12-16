@@ -12,7 +12,6 @@ import { isHeldInputMessage } from "@/threads/held-input";
 
 export interface SlackRouteAssistant {
   name: string;
-  slackUserName: string;
   userId?: string | undefined;
 }
 
@@ -30,17 +29,6 @@ const ASSISTANT_AUTHOR_ID = "assistant";
 const SLACK_MENTION_RE = /<@([A-Z0-9]+)(?:\|([^<>]*))?>/g;
 const STEERING_PREFIX_RE = /^\s*!!\s*/;
 
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-function leadingNameRe(assistant: SlackRouteAssistant): RegExp {
-  const names = [...new Set([assistant.name, assistant.slackUserName])]
-    .filter(Boolean)
-    .map(escapeRegExp);
-  return new RegExp(`^@?(?:${names.join("|")})(?=$|[\\s,:;!?.—–-])`, "i");
-}
-
 function toRouteMessage(
   line: SlackLine,
   assistant: SlackRouteAssistant,
@@ -55,9 +43,7 @@ function toRouteMessage(
     !line.isAssistant &&
     (line.explicitMention ||
       steering ||
-      (assistant.userId !== undefined &&
-        mentioned.includes(assistant.userId)) ||
-      leadingNameRe(assistant).test(body));
+      (assistant.userId !== undefined && mentioned.includes(assistant.userId)));
   return {
     authorId: line.authorId,
     ...(line.authorName ? { authorName: line.authorName } : undefined),

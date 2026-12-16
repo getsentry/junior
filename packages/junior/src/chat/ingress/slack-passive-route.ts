@@ -335,7 +335,6 @@ async function decideBatch(
     route: buildSlackRouteInput({
       assistant: {
         name: app.config.bot.name,
-        slackUserName: app.config.bot.slackUserName,
         userId: app.slackAdapter().botUserId,
       },
       history: args.history,

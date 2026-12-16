@@ -12,6 +12,7 @@ import {
   ROUTE_CASES,
 } from "../../fixtures/passive-routing/cases";
 import { DEV_ROUTE_CASES } from "../../fixtures/passive-routing/dev-cases";
+import { PATTERN_ROUTE_CASES } from "../../fixtures/passive-routing/pattern-cases";
 
 const testApp = useAppContext();
 
@@ -29,9 +30,11 @@ function makeInput(
 }
 
 function routedInput(id: string): SubscribedDecisionInput {
-  const routeCase = [...ROUTE_CASES, ...DEV_ROUTE_CASES].find(
-    (entry) => entry.id === id,
-  );
+  const routeCase = [
+    ...ROUTE_CASES,
+    ...DEV_ROUTE_CASES,
+    ...PATTERN_ROUTE_CASES,
+  ].find((entry) => entry.id === id);
   if (!routeCase) throw new Error(`No route case ${id}`);
   const { latest, messages } = routeCaseInput(routeCase);
   return makeInput({

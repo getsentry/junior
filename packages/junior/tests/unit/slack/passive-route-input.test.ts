@@ -3,7 +3,7 @@ import { buildSlackRouteInput } from "@/chat/providers/slack/passive-route-input
 import type { ThreadMessage } from "@/chat/state/thread";
 import { createTestMessage } from "../../fixtures/slack-harness";
 
-const ASSISTANT = { name: "Junior", slackUserName: "jr", userId: "U0BOT" };
+const ASSISTANT = { name: "Junior", userId: "U0BOT" };
 
 function saved(
   id: string,
@@ -80,7 +80,7 @@ describe("buildSlackRouteInput", () => {
     expect(input.latest).toMatchObject({ authorId: "U0BOB", text: "sure" });
   });
 
-  it("combines a burst of latest messages and finds a plain-text address", () => {
+  it("combines a burst of latest messages into one", () => {
     const input = buildSlackRouteInput({
       assistant: ASSISTANT,
       history: [],
@@ -95,7 +95,7 @@ describe("buildSlackRouteInput", () => {
       authorName: "Bob",
       isAssistant: false,
       isBot: false,
-      addressesAssistant: true,
+      addressesAssistant: false,
       mentionedAuthorIds: [],
       text: "jr rerun that check\nfor last week too",
     });
@@ -103,9 +103,9 @@ describe("buildSlackRouteInput", () => {
 
   it.each([
     ["!! stop and use staging", true],
-    ["Junior, which region?", true],
-    ["Junior's plan looks fine", false],
-    ["juniors should pair on this", false],
+    ["<@U0BOT> ^", true],
+    ["Junior, which region?", false],
+    ["jr found it faster than me", false],
   ])("treats %j as addressed: %s", (text, addressed) => {
     const input = buildSlackRouteInput({
       assistant: ASSISTANT,

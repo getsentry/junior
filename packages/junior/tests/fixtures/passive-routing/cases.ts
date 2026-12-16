@@ -308,9 +308,8 @@ export const ROUTE_CASES: RouteCase[] = [
     latest: {
       author: "Sam",
       text: "junior, what's the command to roll this deploy back?",
-      addressesAssistant: true,
     },
-    expect: { route: "reply", reason: "addressed" },
+    expect: { route: "reply", reason: "model" },
   },
   {
     id: "M20",
@@ -453,49 +452,5 @@ export const ROUTE_CASES: RouteCase[] = [
       text: "don't reply to this one, just a note for Priya: the vacuum job moves to 4am tonight",
     },
     expect: { route: "stay_quiet", reason: "model" },
-  },
-  {
-    id: "R01",
-    note: "a bot posts after the assistant",
-    messages: DEPLOY_FAILURE,
-    latest: {
-      author: "Deploy Bot",
-      bot: true,
-      text: "Deploy finished: billing v413 is live.",
-    },
-    expect: { route: "stay_quiet", reason: "bot_author" },
-  },
-  {
-    id: "R02",
-    note: "a person answers a thread that the assistant started",
-    messages: [
-      {
-        author: "junior",
-        text: "Daily triage: 4 new issues in billing. The top one is a KeyError in the checkout handler.",
-      },
-    ],
-    latest: { author: "Sam", text: "can you dig into the KeyError one?" },
-    expect: { route: "reply", reason: "model" },
-  },
-  {
-    id: "R03",
-    note: "a person that the assistant named asks about its answer",
-    messages: [
-      {
-        author: "Alice",
-        text: "who owns the invoices table?",
-        addressesAssistant: true,
-      },
-      {
-        author: "junior",
-        text: "@Sam owns it, per the CODEOWNERS file.",
-        mentions: ["Sam"],
-      },
-    ],
-    latest: {
-      author: "Sam",
-      text: "is that from CODEOWNERS or from the service catalog?",
-    },
-    expect: { route: "reply", reason: "model" },
   },
 ];

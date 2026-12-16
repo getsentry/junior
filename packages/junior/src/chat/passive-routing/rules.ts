@@ -17,7 +17,6 @@ function lastIndex(
 }
 
 function isEngaged({ messages, latest }: RouteRuleInput): boolean {
-  if (messages[0]?.isAssistant) return true;
   return messages.some((message) =>
     message.isAssistant
       ? message.mentionedAuthorIds.includes(latest.authorId)

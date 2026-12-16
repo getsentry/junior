@@ -5,6 +5,7 @@ import {
   type RouteCase,
 } from "@junior-tests/fixtures/passive-routing/cases";
 import { DEV_ROUTE_CASES } from "@junior-tests/fixtures/passive-routing/dev-cases";
+import { PATTERN_ROUTE_CASES } from "@junior-tests/fixtures/passive-routing/pattern-cases";
 import { describeEval } from "vitest-evals";
 import { createPassiveRouteEvals } from "../../src/passive-route-harness";
 
@@ -25,6 +26,14 @@ describeEval("Passive Reply Routing", passiveRouteEvals, (it) => {
 
 describeEval("Passive Reply Routing dev set", passiveRouteEvals, (it) => {
   for (const routeCase of modelCases(DEV_ROUTE_CASES)) {
+    it(`${routeCase.id}: ${routeCase.note}`, async ({ run }) => {
+      await run(routeCase);
+    });
+  }
+});
+
+describeEval("Passive Reply Routing patterns", passiveRouteEvals, (it) => {
+  for (const routeCase of modelCases(PATTERN_ROUTE_CASES)) {
     it(`${routeCase.id}: ${routeCase.note}`, async ({ run }) => {
       await run(routeCase);
     });

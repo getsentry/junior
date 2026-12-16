@@ -1071,7 +1071,6 @@ export function createSlackTurnRuntime<
               route: buildSlackRouteInput({
                 assistant: {
                   name: deps.app.config.bot.name,
-                  slackUserName: deps.app.config.bot.slackUserName,
                   userId: deps.getBotUserId(),
                 },
                 history: deps.getPreparedThreadMessages(preparedState),

@@ -313,6 +313,17 @@ export const DEV_ROUTE_CASES: RouteCase[] = [
     expect: { route: "stay_quiet", reason: "not_engaged" },
   },
   {
+    id: "B16",
+    note: "explicit 'humans only', quiet",
+    messages: RELAY_502,
+    latest: {
+      author: "Carol",
+      text: "junior don't reply to this one pls — @Alice @Bob can we sync on the postmortem owner?",
+      mentions: ["Alice", "Bob"],
+    },
+    expect: { route: "stay_quiet", reason: "mentions_other" },
+  },
+  {
     id: "B17",
     note: "brb, quiet",
     messages: [
@@ -358,7 +369,7 @@ export const DEV_ROUTE_CASES: RouteCase[] = [
   },
   {
     id: "B20",
-    note: "plain-text name, summarize, reply",
+    note: "plain-text name, summarize; accepted miss, floor_taken stays quiet",
     messages: [
       { author: "Bob", text: "relay is throwing 502s in us-east again :sob:" },
       {
@@ -378,32 +389,8 @@ export const DEV_ROUTE_CASES: RouteCase[] = [
     latest: {
       author: "Alice",
       text: "junior can you summarize where we landed for the postmortem?",
-      addressesAssistant: true,
     },
-    expect: { route: "reply", reason: "addressed" },
-  },
-  {
-    id: "B21",
-    note: "jr nickname, rerun, reply",
-    messages: [
-      { author: "Bob", text: "relay is throwing 502s in us-east again :sob:" },
-      {
-        author: "Alice",
-        text: "can you check what changed in relay us-east in the last 2h?",
-        addressesAssistant: true,
-      },
-      {
-        author: "junior",
-        text: "Two things shipped in that window: getsentry/relay@4f2a9c1 (bumps the envelope buffer limit) at 14:02 UTC and a config change to `relay.upstream_timeout` at 14:10. The 502s start at 14:11, so the timeout change is the likelier suspect. p50 latency to upstream went from 180ms to 2.4s. Want me to open an issue with this?",
-      },
-      { author: "Bob", text: "502s still there after rollback" },
-    ],
-    latest: {
-      author: "Alice",
-      text: "jr rerun that check for the last 30 min",
-      addressesAssistant: true,
-    },
-    expect: { route: "reply", reason: "addressed" },
+    expect: { route: "stay_quiet", reason: "floor_taken" },
   },
   {
     id: "B22",
@@ -424,7 +411,7 @@ export const DEV_ROUTE_CASES: RouteCase[] = [
   },
   {
     id: "B23",
-    note: "spanish addressed to junior, reply",
+    note: "spanish addressed to junior; accepted miss, not_engaged stays quiet",
     messages: [
       { author: "Bob", text: "relay is throwing 502s in us-east again :sob:" },
       {
@@ -441,13 +428,12 @@ export const DEV_ROUTE_CASES: RouteCase[] = [
     latest: {
       author: "Carol",
       text: "junior, ¿puedes revisar los logs de relay de la última hora?",
-      addressesAssistant: true,
     },
-    expect: { route: "reply", reason: "addressed" },
+    expect: { route: "stay_quiet", reason: "not_engaged" },
   },
   {
     id: "B24",
-    note: "plain-text @junior, reply",
+    note: "plain-text @junior; accepted miss, floor_taken stays quiet",
     messages: [
       { author: "Bob", text: "relay is throwing 502s in us-east again :sob:" },
       {
@@ -461,11 +447,40 @@ export const DEV_ROUTE_CASES: RouteCase[] = [
       },
       { author: "Bob", text: "rollback done" },
     ],
+    latest: { author: "Alice", text: "@junior what's the p99 now" },
+    expect: { route: "stay_quiet", reason: "floor_taken" },
+  },
+  {
+    id: "B25",
+    note: "other person accepts junior's offer; accepted miss, not_engaged stays quiet",
+    messages: RELAY_502,
+    latest: {
+      author: "Bob",
+      text: "yes please open the issue, I'm the owner for relay upstream",
+    },
+    expect: { route: "stay_quiet", reason: "not_engaged" },
+  },
+  {
+    id: "B26",
+    note: "quote junior's line, asks it; accepted miss, floor_taken stays quiet",
+    messages: [
+      { author: "Bob", text: "relay is throwing 502s in us-east again :sob:" },
+      {
+        author: "Alice",
+        text: "can you check what changed in relay us-east in the last 2h?",
+        addressesAssistant: true,
+      },
+      {
+        author: "junior",
+        text: "Two things shipped in that window: getsentry/relay@4f2a9c1 (bumps the envelope buffer limit) at 14:02 UTC and a config change to `relay.upstream_timeout` at 14:10. The 502s start at 14:11, so the timeout change is the likelier suspect. p50 latency to upstream went from 180ms to 2.4s. Want me to open an issue with this?",
+      },
+      { author: "Bob", text: "looking" },
+      { author: "Carol", text: "same" },
+    ],
     latest: {
       author: "Alice",
-      text: "@junior what's the p99 now",
-      addressesAssistant: true,
+      text: "> The 502s start at 14:11\nis that UTC? our dashboard says 07:11",
     },
-    expect: { route: "reply", reason: "addressed" },
+    expect: { route: "stay_quiet", reason: "floor_taken" },
   },
 ];
