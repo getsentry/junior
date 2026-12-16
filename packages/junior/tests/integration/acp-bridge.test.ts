@@ -359,7 +359,7 @@ describe("ACP stdio bridge", () => {
     ).toHaveLength(3);
   });
 
-  it("forwards sign-in to a client that supports URL elicitation and routes session messages", async () => {
+  it("forwards sign-in to a client that supports URL elicitation and keeps it for other clients when that client leaves", async () => {
     const { app, appContext, fixture } = await createBridgeTarget();
     const { bridge, signIns } = startBridge({
       appContext,
@@ -369,32 +369,50 @@ describe("ACP stdio bridge", () => {
       store: await tempConnectionStore(),
     });
     const elicitations: acp.CreateElicitationRequest[] = [];
+    let elicit!: (params: acp.CreateElicitationRequest) => void;
+    const elicited = new Promise<acp.CreateElicitationRequest>((resolve) => {
+      elicit = resolve;
+    });
+    let join!: () => void;
+    const joined = new Promise<void>((resolve) => {
+      join = resolve;
+    });
+    const signIn = (context: acp.ClientContext) =>
+      context.request(acp.methods.agent.authenticate, { methodId: "junior" });
 
-    const loaded = await withBridgeClient(
+    const leaving = withBridgeClient(
       bridge,
       async (context) => {
         await context.request(acp.methods.agent.initialize, {
           protocolVersion: acp.PROTOCOL_VERSION,
           clientCapabilities: { elicitation: { url: {} } },
         });
-        const signIn = () =>
-          context.request(acp.methods.agent.authenticate, {
-            methodId: "junior",
-          });
-        await Promise.all([signIn(), signIn()]);
-        return await loadSession(context, await newSession(context));
+        void signIn(context).catch(() => undefined);
+        await joined;
       },
       {
         onElicitation: async (params) => {
           elicitations.push(params);
-          return await authorizeFromElicitation(appContext, {
-            email: fixture.actor.email,
-            params,
-            state: appContext.state,
-          });
+          elicit(params);
+          return { action: "accept" };
         },
       },
     );
+    const loaded = await withBridgeClient(bridge, async (context) => {
+      const params = await elicited;
+      await initializeWithoutElicitation(context);
+      const signedIn = signIn(context);
+      await initializeWithoutElicitation(context);
+      join();
+      await leaving;
+      await authorizeFromElicitation(appContext, {
+        email: fixture.actor.email,
+        params,
+        state: appContext.state,
+      });
+      await signedIn;
+      return await loadSession(context, await newSession(context));
+    });
 
     expect(loaded).toEqual({});
     expect(elicitations).toHaveLength(1);

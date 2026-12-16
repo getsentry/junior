@@ -222,6 +222,7 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
   let remote: Remote | undefined;
   let connecting: Promise<Remote> | undefined;
   let authenticating: Promise<acp.AnyResponse> | undefined;
+  const signInWaiters = new Set<Origin>();
   let closed = false;
 
   function resolvePending(
@@ -303,18 +304,23 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
 
   function handleElicitation(target: Remote, message: acp.AnyRequest): void {
     const parsed = forwardedElicitationSchema.safeParse(message.params);
-    const origin = parsed.success
-      ? pending.get(parsed.data.requestId)?.origin
+    const entry = parsed.success
+      ? pending.get(parsed.data.requestId)
       : undefined;
-    if (
-      parsed.success &&
-      origin?.client.handlesUrlElicitation &&
-      clients.has(origin.client)
-    ) {
-      elicitationOwners.set(parsed.data.elicitationId, origin.client);
-      origin.client.send({
+    const candidates = entry?.origin
+      ? [entry.origin]
+      : entry
+        ? [...signInWaiters]
+        : [];
+    const owner = candidates.find(
+      (candidate) =>
+        candidate.client.handlesUrlElicitation && clients.has(candidate.client),
+    );
+    if (parsed.success && owner) {
+      elicitationOwners.set(parsed.data.elicitationId, owner.client);
+      owner.client.send({
         ...message,
-        params: { ...parsed.data, requestId: origin.id },
+        params: { ...parsed.data, requestId: owner.id },
       });
       return;
     }
@@ -608,22 +614,24 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
   }
 
   async function authenticate(origin: Origin): Promise<acp.AnyResponse> {
+    signInWaiters.add(origin);
     authenticating ??= connect()
       .then(
         async (target) =>
-          await call(
-            {
-              jsonrpc: "2.0",
-              method: acp.methods.agent.authenticate,
-              params: { methodId: authMethodId(target.initializeResult) },
-            },
-            origin,
-          ),
+          await call({
+            jsonrpc: "2.0",
+            method: acp.methods.agent.authenticate,
+            params: { methodId: authMethodId(target.initializeResult) },
+          }),
       )
       .finally(() => {
         authenticating = undefined;
       });
-    return await authenticating;
+    try {
+      return await authenticating;
+    } finally {
+      signInWaiters.delete(origin);
+    }
   }
 
   async function callWithRecovery(
