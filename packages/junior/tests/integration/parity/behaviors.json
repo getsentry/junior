@@ -14190,7 +14190,7 @@
     "sources": [
       "packages/junior/src/chat/providers/slack/turn.ts:1174-1178",
       "packages/junior/src/chat/services/plugin-auth-orchestration.ts:205-207",
-      "packages/junior/src/turn-steps/auth-gate.ts:withAuthGate"
+      "packages/junior/src/turn-steps/auth-gate.ts:createAuthGate"
     ],
     "entryPoints": ["plugin tool", "bash", "bot app_mention"],
     "mainCases": [
@@ -14249,7 +14249,7 @@
       "packages/junior/src/chat/services/plugin-auth-orchestration.ts:296-315 (maybeHandleAuthSignal)",
       "packages/junior/src/chat/services/mcp-auth-orchestration.ts:132-134",
       "packages/junior/src/chat/agent-dispatch/types.ts:107",
-      "packages/junior/src/turn-steps/auth-gate.ts:withAuthGate"
+      "packages/junior/src/turn-steps/auth-gate.ts:createAuthGate"
     ],
     "entryPoints": [
       "plugin tool",

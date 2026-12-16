@@ -119,10 +119,3 @@ export function parseSandboxEgressAuthRequiredSignal(
   const result = sandboxEgressAuthRequiredSignalSchema.safeParse(value);
   return result.success ? result.data : undefined;
 }
-
-export function parseSandboxEgressPermissionDeniedSignal(
-  value: unknown,
-): SandboxEgressPermissionDeniedSignal | undefined {
-  const result = sandboxEgressPermissionDeniedSignalSchema.safeParse(value);
-  return result.success ? result.data : undefined;
-}
