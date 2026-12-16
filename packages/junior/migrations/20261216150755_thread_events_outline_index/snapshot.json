@@ -1,0 +1,62 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "fe07350b-2834-468f-9909-c5d436d3230a",
+  "prevIds": ["0887548d-9435-4159-96cf-7242f06cd74b"],
+  "footprints": [
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "junior_thread_events",
+        "junior_thread_events_outline_idx"
+      ],
+      "writes": [
+        "s|idx|public.junior_thread_events_outline_idx",
+        "n|idx|public.junior_thread_events_outline_idx",
+        "e|idx|public.junior_thread_events_outline_idx",
+        "n|rel|public.junior_thread_events_outline_idx"
+      ],
+      "reads": [
+        "n|tbl|public.junior_thread_events",
+        "n|sch|public",
+        "n|col|public.junior_thread_events.thread_id",
+        "n|col|public.junior_thread_events.seq"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_thread_events",
+        "name": "junior_thread_events_outline_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "thread_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "seq",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": "\"type\" = 'message' and \"payload\"->>'role' = 'user' and \"payload\"->'meta'->>'eventType' is null and coalesce(\"payload\"->'meta'->>'explicitMention', 'true') <> 'false'",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    }
+  ]
+}
