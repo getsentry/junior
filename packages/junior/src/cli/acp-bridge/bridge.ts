@@ -32,7 +32,6 @@ type Remote = {
   expired: boolean;
   initializeResult: Record<string, unknown>;
   lost: boolean;
-  lastEventIds: Map<string, string>;
   streams: Map<string, Promise<void>>;
 };
 
@@ -170,7 +169,7 @@ function responseCookies(response: Response): string {
 
 async function* readSse(
   body: ReadableStream<Uint8Array>,
-): AsyncGenerator<{ id?: string; message?: acp.AnyMessage }> {
+): AsyncGenerator<acp.AnyMessage> {
   const reader = body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
@@ -190,19 +189,17 @@ async function* readSse(
         .replaceAll("\r\n", "\n");
       let boundary = buffer.indexOf("\n\n");
       while (boundary >= 0) {
-        const lines = buffer.slice(0, boundary).split("\n");
+        const event = buffer.slice(0, boundary);
         buffer = buffer.slice(boundary + 2);
-        const field = (name: string) =>
-          lines
-            .filter((line) => line.startsWith(`${name}:`))
-            .map((line) => line.slice(name.length + 1).replace(/^ /, ""));
-        const id = field("id").at(-1);
-        const data = field("data").join("\n");
-        const parsed: unknown = data ? JSON.parse(data) : undefined;
-        const event: { id?: string; message?: acp.AnyMessage } = {};
-        if (id !== undefined) event.id = id;
-        if (isAnyMessage(parsed)) event.message = parsed;
-        if (event.id !== undefined || event.message) yield event;
+        const data = event
+          .split("\n")
+          .filter((line) => line.startsWith("data:"))
+          .map((line) => line.slice(5).replace(/^ /, ""))
+          .join("\n");
+        if (data) {
+          const message: unknown = JSON.parse(data);
+          if (isAnyMessage(message)) yield message;
+        }
         boundary = buffer.indexOf("\n\n");
       }
     }
@@ -401,16 +398,11 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
         };
         /* oxlint-disable no-await-in-loop -- Reconnect one stream at a time. */
         while (!target.lost && !closed) {
-          const headers = streamHeaders(target, sessionId, {
-            Accept: "text/event-stream",
-          });
-          const lastEventId = target.lastEventIds.get(key);
-          if (lastEventId !== undefined) {
-            headers.set("Last-Event-ID", lastEventId);
-          }
           const response = await fetchImpl(options.url, {
             method: "GET",
-            headers,
+            headers: streamHeaders(target, sessionId, {
+              Accept: "text/event-stream",
+            }),
             signal: target.abort.signal,
           }).catch(() => undefined);
           if (target.lost || closed) {
@@ -460,14 +452,9 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
           resolveOpen();
           let received = false;
           try {
-            for await (const event of readSse(response.body)) {
-              if (event.id !== undefined) {
-                target.lastEventIds.set(key, event.id);
-              }
-              if (event.message) {
-                received = true;
-                handleServerMessage(target, event.message);
-              }
+            for await (const message of readSse(response.body)) {
+              received = true;
+              handleServerMessage(target, message);
             }
           } catch {}
           if (target.lost || closed) break;
@@ -512,7 +499,6 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
       expired: false,
       initializeResult: stored.initializeResult,
       lost: false,
-      lastEventIds: new Map(),
       streams: new Map(),
     };
   }

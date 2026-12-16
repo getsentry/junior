@@ -718,7 +718,6 @@ export function createAcpHttpHandler(
         if (sessionId) route.sessionId = sessionId;
         const stream: Parameters<typeof openAcpSse>[0] = {
           conversations: options.conversations,
-          lastEventId: request.headers.get("Last-Event-ID") ?? undefined,
           onError: options.onError,
           requestSignal: request.signal,
           route,

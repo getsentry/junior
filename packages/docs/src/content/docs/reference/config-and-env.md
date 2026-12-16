@@ -318,13 +318,10 @@ sign-in flow. Personal tokens do not grant access to this route.
 ACP stores short-lived connection, authorization, and stream records in the
 configured `StateAdapter`. Production Redis state lets requests reach different
 app instances. It does not need process affinity. Memory state remains local to
-one process. A live SSE request ends at the deployment request limit. Each
-stream event has an SSE `id`. A client that opens the stream again with
-`Last-Event-ID` continues after the last event it got, also in the middle of a
-prompt. Without that header, the stream continues after the last event that the
-server sent. Each stream has one reader. A new GET for the same stream replaces
-the earlier one, which closes before it delivers more messages. Run
-`pnpm acp:local` in this
+one process. A live SSE request ends at the deployment request limit. A client
+that opens the session stream again gets the rest of a prompt in progress. Each
+stream has one reader. A new GET for the same stream replaces the earlier one,
+which closes before it delivers more messages. Run `pnpm acp:local` in this
 repository for a loopback test with the official ACP SDK client. ACP remains a
 pre-stable surface.
 
