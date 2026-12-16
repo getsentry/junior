@@ -11,13 +11,32 @@ const testApp = useAppContext();
 
 const DAY_MS = 24 * 60 * 60 * 1_000;
 
-const backfill = readMigrationFiles({
+const THREAD_TABLE_RENAMES: ReadonlyArray<readonly [string, string]> = [
+  ['"junior_conversations"', '"junior_threads"'],
+  ['"junior_conversation_events"', '"junior_thread_events"'],
+  ['"events"."conversation_id",', '"events"."thread_id" AS "conversation_id",'],
+  [
+    '"events"."conversation_id" = "conversations"."conversation_id"',
+    '"events"."thread_id" = "conversations"."thread_id"',
+  ],
+  ['GROUP BY "events"."conversation_id"', 'GROUP BY "events"."thread_id"'],
+];
+
+function onThreadTables(statement: string): string {
+  return THREAD_TABLE_RENAMES.reduce((renamed, [from, to]) => {
+    if (!renamed.includes(from)) throw new Error(`Backfill lacks ${from}`);
+    return renamed.replace(from, to);
+  }, statement);
+}
+
+const backfillStatement = readMigrationFiles({
   migrationsFolder: fileURLToPath(new URL("../../migrations", import.meta.url)),
 })
   .flatMap((migration) => migration.sql)
   .find((statement) =>
     statement.includes('INSERT INTO "junior_message_attachments"'),
   );
+const backfill = backfillStatement && onThreadTables(backfillStatement);
 
 const longUrl = `https://long.example/${Array.from({ length: 50 }, (_, index) =>
   createHash("sha256").update(String(index)).digest("hex"),
