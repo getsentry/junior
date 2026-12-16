@@ -243,7 +243,7 @@ export function createSignInHelpers(
       .sql.db()
       .select({ status: juniorThreads.status })
       .from(juniorThreads)
-      .where(eq(juniorThreads.conversationId, current().conversationId));
+      .where(eq(juniorThreads.threadId, current().conversationId));
     return row?.status;
   }
   async function authorizationEvents(

@@ -29,7 +29,7 @@ export const juniorAutomationRuns = pgTable(
       .references(() => juniorAutomations.id, { onDelete: "cascade" }),
     conversationId: text("conversation_id")
       .unique()
-      .references(() => juniorThreads.conversationId),
+      .references(() => juniorThreads.threadId),
     status: text("status").$type<AutomationRunStatus>().notNull(),
     automationVersion: integer("automation_version"),
     scheduledForMs: bigint("scheduled_for_ms", { mode: "number" }),

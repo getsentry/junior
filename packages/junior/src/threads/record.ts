@@ -1,6 +1,6 @@
 import { eq, inArray } from "drizzle-orm";
 import type { Thread } from "@/threads/store";
-import { threadKindFromRow } from "@/threads/sql/thread-row";
+import { threadKindOf } from "@/threads/sql/thread-row";
 import { locationFromRow } from "@/threads/sql/location";
 import { parseSessionSource } from "@/chat/source";
 import type { JuniorDatabase } from "@/db/db";
@@ -88,9 +88,9 @@ export function threadFromRecordRow(row: ThreadRecordRow): Thread {
   );
   return {
     schemaVersion: 1,
-    conversationId: value.conversationId,
+    conversationId: value.threadId,
     createdAtMs: value.createdAt.getTime(),
-    kind: threadKindFromRow(value),
+    kind: threadKindOf(value.kind, value.parentThreadId),
     lastActivityAtMs: value.lastActivityAt.getTime(),
     updatedAtMs: value.updatedAt.getTime(),
     execution: {
@@ -100,8 +100,8 @@ export function threadFromRecordRow(row: ThreadRecordRow): Thread {
         ? { updatedAtMs: value.executionUpdatedAt.getTime() }
         : undefined),
     },
-    ...(value.parentConversationId
-      ? { parentConversationId: value.parentConversationId }
+    ...(value.parentThreadId
+      ? { parentConversationId: value.parentThreadId }
       : undefined),
     ...(row.spaceId ? { spaceId: row.spaceId } : undefined),
     ...(value.archivedAt
@@ -143,7 +143,7 @@ export function threadRecordFromRow(row: ThreadRecordRow): ThreadRecord {
       : undefined),
     status: row.status,
     usage: row.conversation.usage,
-    rootConversationId: row.conversation.rootConversationId,
+    rootConversationId: row.conversation.rootThreadId,
   };
 }
 
@@ -160,12 +160,9 @@ export async function readThreadRecordsFromSql(
 ): Promise<Map<string, ThreadRecord>> {
   if (threadIds.length === 0) return new Map();
   const rows = await selectThreadRecords(db).where(
-    inArray(juniorThreads.conversationId, [...threadIds]),
+    inArray(juniorThreads.threadId, [...threadIds]),
   );
   return new Map(
-    rows.map((row) => [
-      row.conversation.conversationId,
-      threadRecordFromRow(row),
-    ]),
+    rows.map((row) => [row.conversation.threadId, threadRecordFromRow(row)]),
   );
 }

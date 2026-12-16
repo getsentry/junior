@@ -184,7 +184,7 @@ function activityRows(db: JuniorDatabase, since: Date, read: "day" | "hour") {
       identityId: sql<string>`${metrics.actorIdentityId}`.as(
         "turn_identity_id",
       ),
-      conversationId: sql<string>`${metrics.conversationId}`.as(
+      conversationId: sql<string>`${metrics.threadId}`.as(
         "turn_conversation_id",
       ),
     })
@@ -192,7 +192,7 @@ function activityRows(db: JuniorDatabase, since: Date, read: "day" | "hour") {
     .where(
       and(eq(metrics.metric, "duration_ms"), gte(metrics.occurredAt, since)),
     )
-    .groupBy(readBucket, metrics.actorIdentityId, metrics.conversationId)
+    .groupBy(readBucket, metrics.actorIdentityId, metrics.threadId)
     .as("activity_bucket_turns");
   const turns = db.$with("activity_turns").as(
     db
@@ -209,7 +209,7 @@ function activityRows(db: JuniorDatabase, since: Date, read: "day" | "hour") {
       .innerJoin(juniorUsers, eq(juniorUsers.id, juniorIdentities.userId))
       .innerJoin(
         juniorThreads,
-        eq(juniorThreads.conversationId, bucketTurns.conversationId),
+        eq(juniorThreads.threadId, bucketTurns.conversationId),
       )
       .where(verifiedActorWhere())
       .groupBy(bucketTurns.bucket, juniorUsers.id, threadRootId),
@@ -314,7 +314,7 @@ function personRangeThreads(db: JuniorDatabase, nowMs: number, since: Date) {
       identityId: sql<string>`${metrics.actorIdentityId}`.as(
         "recent_identity_id",
       ),
-      conversationId: sql<string>`${metrics.conversationId}`.as(
+      conversationId: sql<string>`${metrics.threadId}`.as(
         "recent_conversation_id",
       ),
       lastAt: sql<Date>`max(${metrics.occurredAt})`.as("recent_last_at"),
@@ -327,7 +327,7 @@ function personRangeThreads(db: JuniorDatabase, nowMs: number, since: Date) {
         gte(metrics.occurredAt, since),
       ),
     )
-    .groupBy(metrics.actorIdentityId, metrics.conversationId)
+    .groupBy(metrics.actorIdentityId, metrics.threadId)
     .as("person_recent_turns");
   const roots = db
     .select({
@@ -336,10 +336,7 @@ function personRangeThreads(db: JuniorDatabase, nowMs: number, since: Date) {
     })
     .from(turns)
     .innerJoin(juniorIdentities, eq(juniorIdentities.id, turns.identityId))
-    .innerJoin(
-      juniorThreads,
-      eq(juniorThreads.conversationId, turns.conversationId),
-    )
+    .innerJoin(juniorThreads, eq(juniorThreads.threadId, turns.conversationId))
     .groupBy(juniorIdentities.userId, threadRootId)
     .as("person_recent_roots");
   const count = (range: Range) =>

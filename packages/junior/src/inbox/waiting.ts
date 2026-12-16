@@ -87,12 +87,12 @@ export function inboxItemsNeedingUserVersionQuery(
 }
 
 const waitingRootId =
-  sql<string>`coalesce(${juniorThreads.rootConversationId}, ${juniorInboxItemThreads.conversationId})`.as(
+  sql<string>`coalesce(${juniorThreads.rootThreadId}, ${juniorInboxItemThreads.threadId})`.as(
     "waiting_root_id",
   );
 
 function waitingTodoRootId() {
-  return sql<string>`coalesce(${juniorThreads.rootConversationId}, ${juniorInboxItems.ownerId})`.as(
+  return sql<string>`coalesce(${juniorThreads.rootThreadId}, ${juniorInboxItems.ownerId})`.as(
     "waiting_root_id",
   );
 }
@@ -100,10 +100,10 @@ function waitingTodoRootId() {
 const itemHead = eq(juniorInboxItemHeads.itemId, juniorInboxItems.id);
 const linkedItem = eq(juniorInboxItems.id, juniorInboxItemThreads.itemId);
 const linkedThread = eq(
-  juniorThreads.conversationId,
-  juniorInboxItemThreads.conversationId,
+  juniorThreads.threadId,
+  juniorInboxItemThreads.threadId,
 );
-const todoOwner = inboxItemOwnedByThread(juniorThreads.conversationId);
+const todoOwner = inboxItemOwnedByThread(juniorThreads.threadId);
 
 function waitingItemsQuery(db: JuniorDatabase, userId: string) {
   const columns = {

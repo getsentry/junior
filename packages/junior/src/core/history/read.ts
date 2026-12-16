@@ -48,7 +48,7 @@ export async function loadAgentHistory(
   const currentHistoryVersionQuery = db
     .select({ historyVersion: max(juniorThreadEvents.historyVersion) })
     .from(juniorThreadEvents)
-    .where(eq(juniorThreadEvents.conversationId, threadId));
+    .where(eq(juniorThreadEvents.threadId, threadId));
   const rows = await withHistoryBaseRows(
     executor,
     await db
@@ -56,7 +56,7 @@ export async function loadAgentHistory(
       .from(juniorThreadEvents)
       .where(
         and(
-          eq(juniorThreadEvents.conversationId, threadId),
+          eq(juniorThreadEvents.threadId, threadId),
           eq(juniorThreadEvents.historyVersion, currentHistoryVersionQuery),
           inArray(juniorThreadEvents.type, READ_TYPES),
         ),

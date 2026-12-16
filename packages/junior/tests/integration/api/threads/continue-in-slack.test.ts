@@ -249,12 +249,12 @@ describe("continue a dashboard conversation in Slack", () => {
     const rows = await testApp()
       .sql.db()
       .select({
-        conversationId: juniorThreads.conversationId,
+        conversationId: juniorThreads.threadId,
         destinationId: juniorThreads.destinationId,
         location: juniorThreads.location,
       })
       .from(juniorThreads)
-      .where(eq(juniorThreads.rootConversationId, conversationId));
+      .where(eq(juniorThreads.rootThreadId, conversationId));
     const place = {
       destinationId: locationId,
       location: expect.objectContaining({

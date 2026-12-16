@@ -273,7 +273,7 @@ describe("Conversation mailbox Turn work", () => {
       .sql.db()
       .update(juniorThreads)
       .set({ visibility: null })
-      .where(eq(juniorThreads.conversationId, unknown.threadId))
+      .where(eq(juniorThreads.threadId, unknown.threadId))
       .returning({ destinationId: juniorThreads.destinationId });
     await testApp()
       .sql.db()

@@ -202,7 +202,7 @@ describe("child Turns on the Conversation loop", () => {
             .sql.db()
             .select({ at: juniorThreads.lastMessageAt })
             .from(juniorThreads)
-            .where(eq(juniorThreads.conversationId, threadId))
+            .where(eq(juniorThreads.threadId, threadId))
         )[0]?.at;
       const lastMessageBefore = await lastMessageAt();
       const latestInstructionBefore =

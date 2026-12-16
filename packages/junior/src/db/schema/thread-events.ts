@@ -18,7 +18,7 @@ import { timestamptz } from "./timestamps";
 export const juniorThreadEvents = pgTable(
   "junior_thread_events",
   {
-    conversationId: text("thread_id").notNull(),
+    threadId: text("thread_id").notNull(),
     seq: integer("seq").notNull(),
     historyVersion: integer("history_version").notNull(),
     schemaVersion: integer("schema_version").default(1).notNull(),
@@ -36,20 +36,20 @@ export const juniorThreadEvents = pgTable(
   (table) => [
     primaryKey({
       name: "junior_thread_events_thread_id_seq_pk",
-      columns: [table.conversationId, table.seq],
+      columns: [table.threadId, table.seq],
     }),
     foreignKey({
       name: "junior_thread_events_thread_id_fk",
-      columns: [table.conversationId],
-      foreignColumns: [juniorThreads.conversationId],
+      columns: [table.threadId],
+      foreignColumns: [juniorThreads.threadId],
     }),
     index("junior_thread_events_history_version_idx").on(
-      table.conversationId,
+      table.threadId,
       table.historyVersion,
       table.seq,
     ),
     index("junior_thread_events_type_idx").on(
-      table.conversationId,
+      table.threadId,
       table.type,
       table.seq,
     ),
@@ -64,46 +64,46 @@ export const juniorThreadEvents = pgTable(
       .on(table.createdAt)
       .where(sql`${table.type} = 'guardian_action_reviewed'`),
     index("junior_thread_events_authorization_request_idx")
-      .on(table.conversationId, table.createdAt)
+      .on(table.threadId, table.createdAt)
       .where(sql`${table.type} = 'authorization_requested'`),
     index("junior_thread_events_plugin_thread_idx")
       .on(
-        table.conversationId,
+        table.threadId,
         sql`(${table.payload}->>'namespace')`,
         sql`(${table.payload}->>'name')`,
         table.seq,
       )
       .where(sql`${table.type} = 'structured_event'`),
     index("junior_thread_events_tool_start_idx")
-      .on(table.conversationId, sql`(${table.payload}->>'toolCallId')`)
+      .on(table.threadId, sql`(${table.payload}->>'toolCallId')`)
       .where(sql`${table.type} = 'tool_execution_started'`),
     index("junior_thread_events_actor_identity_idx").on(
       table.actorIdentityId,
-      table.conversationId,
+      table.threadId,
       table.seq,
     ),
     index("junior_thread_events_turn_idx")
       .on(table.turnId, table.seq)
       .where(sql`${table.turnId} is not null`),
     index("junior_thread_events_author_idx")
-      .on(table.conversationId, table.actorIdentityId, table.seq)
+      .on(table.threadId, table.actorIdentityId, table.seq)
       .where(sql`${table.actorIdentityId} is not null`),
     index("junior_thread_events_message_role_idx")
       .on(
-        table.conversationId,
+        table.threadId,
         sql`(${table.payload}->>'role')`,
         table.createdAt,
         table.seq,
       )
       .where(sql`${table.type} = 'message'`),
     index("junior_thread_events_message_role_seq_idx")
-      .on(table.conversationId, sql`(${table.payload}->>'role')`, table.seq)
+      .on(table.threadId, sql`(${table.payload}->>'role')`, table.seq)
       .where(sql`${table.type} = 'message'`),
     index("junior_thread_events_message_search_idx")
       .using("gin", sql`to_tsvector('english', ${table.payload}->>'text')`)
       .where(sql`${table.type} = 'message'`),
     uniqueIndex("junior_thread_events_idempotency_idx").on(
-      table.conversationId,
+      table.threadId,
       table.idempotencyKey,
     ),
   ],

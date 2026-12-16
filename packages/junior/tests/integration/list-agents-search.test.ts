@@ -351,7 +351,7 @@ describe("listAgents query", () => {
         throughSeq: 1,
       });
       await db.insert(juniorThreadEmbeddings).values({
-        conversationId: threadId,
+        threadId: threadId,
         dimensions: 3,
         embedding: [1, 0, 0],
         model: "retired-embedding-model",
@@ -392,12 +392,12 @@ describe("listAgents query", () => {
     await expect(
       db
         .select({
-          conversationId: juniorThreadEmbeddings.conversationId,
+          conversationId: juniorThreadEmbeddings.threadId,
           dimensions: juniorThreadEmbeddings.dimensions,
           model: juniorThreadEmbeddings.model,
         })
         .from(juniorThreadEmbeddings)
-        .orderBy(asc(juniorThreadEmbeddings.conversationId)),
+        .orderBy(asc(juniorThreadEmbeddings.threadId)),
     ).resolves.toEqual([
       {
         conversationId: kafka,
@@ -613,7 +613,7 @@ describe("listAgents query", () => {
           archivedAt: args.archived ? new Date(args.activityAtMs) : null,
           status: args.status ?? "idle",
         })
-        .where(eq(juniorThreads.conversationId, threadId));
+        .where(eq(juniorThreads.threadId, threadId));
       if (args.summary) {
         await storeThreadMetadataFixture(db, {
           conversationId: threadId,

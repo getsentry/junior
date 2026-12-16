@@ -9,5 +9,5 @@ export function costMicroUsdExpr(usage: AnyPgColumn): SQL<number | null> {
 }
 
 export function threadCostOf(threadId: SQL | string): SQL<number | null> {
-  return sql`(select ${costMicroUsdExpr(juniorThreads.usage)} from ${juniorThreads} where ${juniorThreads.conversationId} = ${threadId})`;
+  return sql`(select ${costMicroUsdExpr(juniorThreads.usage)} from ${juniorThreads} where ${juniorThreads.threadId} = ${threadId})`;
 }

@@ -367,7 +367,7 @@ describe("loadAttachment tool", () => {
           .db()
           .update(juniorThreads)
           .set({ transcriptPurgedAt: new Date(2) })
-          .where(eq(juniorThreads.conversationId, THREAD_ID));
+          .where(eq(juniorThreads.threadId, THREAD_ID));
       },
     },
   ])(

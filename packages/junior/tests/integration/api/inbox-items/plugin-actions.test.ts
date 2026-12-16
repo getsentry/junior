@@ -58,7 +58,7 @@ async function person(
     .insert(juniorThreadParticipants)
     .values({
       lastMessageAt: new Date(1),
-      rootConversationId: THREAD_ID,
+      rootThreadId: THREAD_ID,
       userId: user.id,
     });
   return { identityId: identity.id, user: { ...user, identities: [identity] } };

@@ -131,12 +131,12 @@ export async function setFirstThreadLocation(
     })
     .where(
       and(
-        eq(juniorThreads.conversationId, args.conversationId),
-        isNull(juniorThreads.parentConversationId),
+        eq(juniorThreads.threadId, args.conversationId),
+        isNull(juniorThreads.parentThreadId),
         isNull(juniorThreads.location),
       ),
     )
-    .returning({ conversationId: juniorThreads.conversationId });
+    .returning({ conversationId: juniorThreads.threadId });
   if (rows.length === 0) return false;
   await db
     .update(juniorThreads)
@@ -147,8 +147,8 @@ export async function setFirstThreadLocation(
     })
     .where(
       and(
-        eq(juniorThreads.rootConversationId, args.conversationId),
-        ne(juniorThreads.conversationId, args.conversationId),
+        eq(juniorThreads.rootThreadId, args.conversationId),
+        ne(juniorThreads.threadId, args.conversationId),
       ),
     );
   const [destination] = await db
@@ -176,7 +176,7 @@ export async function startLocationSlackThread(
     })
     .where(
       and(
-        eq(juniorThreads.conversationId, binding.conversationId),
+        eq(juniorThreads.threadId, binding.conversationId),
         sql`${location}->>'provider' = ${binding.provider}`,
         sql`${location}->>'teamId' = ${binding.providerTenantId}`,
         sql`${location}->>'channelId' = ${binding.providerDestinationId}`,

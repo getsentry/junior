@@ -48,7 +48,7 @@ export const juniorTurnInbox = pgTable(
     foreignKey({
       name: "junior_turn_inbox_conversation_id_fk",
       columns: [table.conversationId],
-      foreignColumns: [juniorThreads.conversationId],
+      foreignColumns: [juniorThreads.threadId],
     }).onDelete("cascade"),
     check(
       "junior_turn_inbox_payload_check",

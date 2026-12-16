@@ -39,7 +39,7 @@ export async function seedMcpThread(
   const viewer = await requireViewer(app, args.email);
   await sql.db().insert(juniorThreadParticipants).values({
     lastMessageAt: new Date(),
-    rootConversationId: args.conversationId,
+    rootThreadId: args.conversationId,
     userId: viewer.id,
   });
 }

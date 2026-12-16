@@ -77,11 +77,11 @@ async function setPin(
       archivedAt: juniorThreads.archivedAt,
       kind: juniorThreads.kind,
       lastActivityAt: juniorThreads.lastActivityAt,
-      parentConversationId: juniorThreads.parentConversationId,
-      rootConversationId: juniorThreads.rootConversationId,
+      parentConversationId: juniorThreads.parentThreadId,
+      rootConversationId: juniorThreads.rootThreadId,
     })
     .from(juniorThreads)
-    .where(eq(juniorThreads.conversationId, threadId))
+    .where(eq(juniorThreads.threadId, threadId))
     .limit(1)
     .for("no key update");
   if (!conversation) throwApiError(404, "Thread not found.");
@@ -99,7 +99,7 @@ async function setPin(
       .where(
         and(
           eq(juniorThreadParticipants.userId, viewer.id),
-          eq(juniorThreadParticipants.rootConversationId, threadId),
+          eq(juniorThreadParticipants.rootThreadId, threadId),
         ),
       );
     return { pinnedAt: null };
@@ -115,13 +115,13 @@ async function setPin(
     .values({
       lastMessageAt: conversation.lastActivityAt,
       pinnedAt,
-      rootConversationId: threadId,
+      rootThreadId: threadId,
       userId: viewer.id,
     })
     .onConflictDoUpdate({
       target: [
         juniorThreadParticipants.userId,
-        juniorThreadParticipants.rootConversationId,
+        juniorThreadParticipants.rootThreadId,
       ],
       set: { pinnedAt, pinPosition: null, leftAt: null },
     });
@@ -143,12 +143,12 @@ export async function reorderPinnedThreads(
     .db()
     .update(participants)
     .set({
-      pinPosition: sql`case ${participants.rootConversationId} ${positions} else ${participants.pinPosition} + ${ids.length}::integer end`,
+      pinPosition: sql`case ${participants.rootThreadId} ${positions} else ${participants.pinPosition} + ${ids.length}::integer end`,
     })
     .where(
       and(eq(participants.userId, viewer.id), isNotNull(participants.pinnedAt)),
     )
-    .returning({ rootConversationId: participants.rootConversationId });
+    .returning({ rootConversationId: participants.rootThreadId });
   recordPinUsage("reorder", updated.length);
   const updatedIds = new Set(updated.map((row) => row.rootConversationId));
   return { threadIds: ids.filter((id) => updatedIds.has(id)) };

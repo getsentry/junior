@@ -4,7 +4,7 @@ import { and, desc, eq, gte, inArray, isNull, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { storedMessageJson } from "@/threads/sql/message-json";
 import { isTopLevel, turnBehavior } from "@/threads/kind-behavior";
-import { threadKindFromRow } from "@/threads/sql/thread-row";
+import { threadKindOf } from "@/threads/sql/thread-row";
 import type { ThreadKind } from "@/threads/store";
 import { JUNIOR_NATIVE_EVENT_NAMESPACE } from "@/threads/structured-events";
 import { logInfo, withSpan } from "@/chat/logging";
@@ -98,9 +98,9 @@ const inWindow = (windowStartMs: number) =>
   );
 
 const threadColumns = {
-  conversationId: juniorThreads.conversationId,
+  conversationId: juniorThreads.threadId,
   kind: juniorThreads.kind,
-  parentConversationId: juniorThreads.parentConversationId,
+  parentConversationId: juniorThreads.parentThreadId,
 };
 
 async function loadThreads(
@@ -112,7 +112,7 @@ async function loadThreads(
     .select(threadColumns)
     .from(juniorThreads)
     .where(inWindow(windowStartMs))
-    .orderBy(desc(juniorThreads.lastActivityAt), juniorThreads.conversationId);
+    .orderBy(desc(juniorThreads.lastActivityAt), juniorThreads.threadId);
 }
 
 const isWarmupEvent = and(
@@ -132,7 +132,7 @@ async function loadEvents(
   const input = alias(events, inputName);
   const hasPersonInput = sql`EXISTS (
     SELECT 1 FROM ${events} AS ${sql.identifier(inputName)}
-    WHERE ${input.conversationId} = ${events.conversationId}
+    WHERE ${input.threadId} = ${events.threadId}
       AND ${input.type} = 'message'
       AND (${events.payload}->'inputMessageIds') @> jsonb_build_array(${input.payload}->>'messageId')
       AND (${input.payload}->'meta'->>'source') IN ('slack', 'web')
@@ -149,7 +149,7 @@ async function loadEvents(
   return await app.sql
     .db()
     .select({
-      conversationId: events.conversationId,
+      conversationId: events.threadId,
       type: sql<
         EventRow["type"]
       >`CASE WHEN ${isStructuredEvent} THEN 'warmup' ELSE ${events.type} END`,
@@ -170,13 +170,10 @@ async function loadEvents(
       >`CASE WHEN ${isStructuredEvent} THEN (EXTRACT(EPOCH FROM ${events.createdAt}) * 1000)::bigint END`,
     })
     .from(events)
-    .innerJoin(
-      juniorThreads,
-      eq(juniorThreads.conversationId, events.conversationId),
-    )
+    .innerJoin(juniorThreads, eq(juniorThreads.threadId, events.threadId))
     .where(
       and(
-        inArray(events.conversationId, threadIds),
+        inArray(events.threadId, threadIds),
         or(
           eq(events.type, "assistant_message"),
           and(
@@ -197,7 +194,7 @@ async function loadEvents(
         gte(events.createdAt, juniorThreads.createdAt),
       ),
     )
-    .orderBy(events.conversationId, events.seq);
+    .orderBy(events.threadId, events.seq);
 }
 
 interface ChildAgentRow {
@@ -214,7 +211,7 @@ async function loadChildAgents(
   const rows = await app.sql
     .db()
     .select({
-      conversationId: events.conversationId,
+      conversationId: events.threadId,
       createdAt: events.createdAt,
       markerId: sql<string | null>`${events.payload}->>'subagentInvocationId'`,
       type: events.type,
@@ -222,7 +219,7 @@ async function loadChildAgents(
     .from(events)
     .where(
       and(
-        inArray(events.conversationId, threadIds),
+        inArray(events.threadId, threadIds),
         inArray(events.type, ["subagent_started", "subagent_ended"]),
       ),
     );
@@ -440,7 +437,7 @@ async function replayThreads(
     for (const thread of batch) {
       const replayed = replayThread(
         {
-          kind: threadKindFromRow(thread),
+          kind: threadKindOf(thread.kind, thread.parentConversationId),
           hasParent: !isTopLevel({
             parentConversationId: thread.parentConversationId ?? undefined,
           }),

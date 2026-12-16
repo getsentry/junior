@@ -48,7 +48,7 @@ function metricRows() {
     .db()
     .select()
     .from(juniorThreadMetrics)
-    .where(eq(juniorThreadMetrics.conversationId, harness.conversationId))
+    .where(eq(juniorThreadMetrics.threadId, harness.conversationId))
     .orderBy(juniorThreadMetrics.metric);
 }
 

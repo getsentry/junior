@@ -156,7 +156,7 @@ describe("conversation messages API", () => {
     const newcomerRoots = await testApp()
       .sql.db()
       .select({
-        rootConversationId: juniorThreadParticipants.rootConversationId,
+        rootConversationId: juniorThreadParticipants.rootThreadId,
       })
       .from(juniorThreadParticipants)
       .where(eq(juniorThreadParticipants.userId, newcomer.id));

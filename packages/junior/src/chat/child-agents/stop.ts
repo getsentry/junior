@@ -184,9 +184,9 @@ export async function dropOwnUnreadLoopReplies(
 ): Promise<void> {
   const parents = await app.sql
     .db()
-    .select({ id: juniorThreads.parentConversationId })
+    .select({ id: juniorThreads.parentThreadId })
     .from(juniorThreads)
-    .where(eq(juniorThreads.conversationId, threadId));
+    .where(eq(juniorThreads.threadId, threadId));
   await dropUnreadLoopReplies(
     app,
     parents.flatMap((parent) => (parent.id ? [parent.id] : [])),
@@ -318,11 +318,11 @@ async function lockAgentThreadTree(
     }
     const rows = await executor
       .db()
-      .select({ childConversationId: juniorThreads.conversationId })
+      .select({ childConversationId: juniorThreads.threadId })
       .from(juniorThreads)
       .where(
         and(
-          inArray(juniorThreads.parentConversationId, parents),
+          inArray(juniorThreads.parentThreadId, parents),
           isNotNull(juniorThreads.agentConfig),
         ),
       );
@@ -344,16 +344,16 @@ async function withChildAgentsCreatedAfter(
   const links = await app.sql
     .db()
     .select({
-      childConversationId: juniorThreads.conversationId,
-      parentConversationId: juniorThreads.parentConversationId,
+      childConversationId: juniorThreads.threadId,
+      parentConversationId: juniorThreads.parentThreadId,
     })
     .from(juniorThreads)
     .where(
       and(
-        inArray(juniorThreads.parentConversationId, [...threadIds]),
+        inArray(juniorThreads.parentThreadId, [...threadIds]),
         isNotNull(juniorThreads.agentConfig),
         or(
-          ne(juniorThreads.parentConversationId, threadId),
+          ne(juniorThreads.parentThreadId, threadId),
           gt(juniorThreads.createdAt, new Date(createdAfterMs)),
         ),
       ),
@@ -381,12 +381,12 @@ async function lockOwnedChildAgentTree(
 ): Promise<string[] | undefined> {
   const [child] = await app.sql
     .db()
-    .select({ conversationId: juniorThreads.conversationId })
+    .select({ conversationId: juniorThreads.threadId })
     .from(juniorThreads)
     .where(
       and(
-        eq(juniorThreads.conversationId, args.childConversationId),
-        eq(juniorThreads.parentConversationId, args.parentConversationId),
+        eq(juniorThreads.threadId, args.childConversationId),
+        eq(juniorThreads.parentThreadId, args.parentConversationId),
         isNotNull(juniorThreads.agentConfig),
       ),
     );

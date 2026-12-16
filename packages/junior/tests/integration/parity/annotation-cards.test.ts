@@ -196,7 +196,7 @@ describe.each(ENGINES)(
           .sql.db()
           .select()
           .from(juniorThreadAnnotations)
-          .where(eq(juniorThreadAnnotations.conversationId, threadId));
+          .where(eq(juniorThreadAnnotations.threadId, threadId));
         expect(rows).toMatchObject([
           {
             plugin: "tickets",

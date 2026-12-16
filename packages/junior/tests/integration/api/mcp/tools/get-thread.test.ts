@@ -146,7 +146,7 @@ describe("getThread MCP tool", () => {
       .sql.db()
       .update(juniorThreads)
       .set({ executionStatus: "running" })
-      .where(eq(juniorThreads.conversationId, THREAD_ID));
+      .where(eq(juniorThreads.threadId, THREAD_ID));
     const running = await call("getThread", {
       threadId: THREAD_ID,
       includeReasoning: true,

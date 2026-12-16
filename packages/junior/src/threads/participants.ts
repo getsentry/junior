@@ -89,7 +89,7 @@ async function readParticipantRows(
 ): Promise<ThreadParticipantRow[]> {
   const authors = db
     .select({
-      conversationId: juniorThreadEvents.conversationId,
+      conversationId: juniorThreadEvents.threadId,
       actorIdentityId: juniorThreadEvents.actorIdentityId,
       seq: sql<number>`min(${juniorThreadEvents.seq})`
         .mapWith(Number)
@@ -98,19 +98,16 @@ async function readParticipantRows(
     .from(juniorThreadEvents)
     .where(
       and(
-        inArray(juniorThreadEvents.conversationId, [...threadIds]),
+        inArray(juniorThreadEvents.threadId, [...threadIds]),
         isNotNull(juniorThreadEvents.actorIdentityId),
       ),
     )
-    .groupBy(
-      juniorThreadEvents.conversationId,
-      juniorThreadEvents.actorIdentityId,
-    )
+    .groupBy(juniorThreadEvents.threadId, juniorThreadEvents.actorIdentityId)
     .as("authors");
   const [rootRows, eventRows] = await Promise.all([
     db
       .select({
-        conversationId: juniorThreads.conversationId,
+        conversationId: juniorThreads.threadId,
         ...identityColumns,
       })
       .from(juniorThreads)
@@ -120,7 +117,7 @@ async function readParticipantRows(
       )
       .leftJoin(juniorUsers, eq(juniorUsers.id, juniorIdentities.userId))
       .leftJoin(userPhotos, userPhotoJoin)
-      .where(inArray(juniorThreads.conversationId, [...threadIds])),
+      .where(inArray(juniorThreads.threadId, [...threadIds])),
     db
       .select({
         conversationId: authors.conversationId,
@@ -136,19 +133,19 @@ async function readParticipantRows(
       .leftJoin(userPhotos, userPhotoJoin)
       .innerJoin(
         juniorThreads,
-        eq(juniorThreads.conversationId, authors.conversationId),
+        eq(juniorThreads.threadId, authors.conversationId),
       )
       .innerJoin(
         juniorThreadParticipants,
         and(
           eq(juniorThreadParticipants.userId, juniorIdentities.userId),
           eq(
-            juniorThreadParticipants.rootConversationId,
-            sql`coalesce(${juniorThreads.rootConversationId}, ${juniorThreads.conversationId})`,
+            juniorThreadParticipants.rootThreadId,
+            sql`coalesce(${juniorThreads.rootThreadId}, ${juniorThreads.threadId})`,
           ),
         ),
       )
-      .where(inArray(juniorThreads.conversationId, [...threadIds])),
+      .where(inArray(juniorThreads.threadId, [...threadIds])),
   ]);
   return [
     ...rootRows,

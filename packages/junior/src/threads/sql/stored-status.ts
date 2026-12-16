@@ -103,7 +103,7 @@ export async function setThreadStatus(
       .set({ status: "needs_input", detailVersion: nextDetailVersion })
       .where(
         and(
-          inArray(thread.conversationId, blocked),
+          inArray(thread.threadId, blocked),
           sql`${thread.status} is distinct from 'needs_input'`,
           sql`${thread.stoppedAt} is null`,
         ),
@@ -116,7 +116,7 @@ export async function setThreadStatus(
     .set({ status: write.status, detailVersion: nextDetailVersion })
     .where(
       and(
-        inArray(thread.conversationId, rest),
+        inArray(thread.threadId, rest),
         sql`${thread.status} is distinct from ${write.status}`,
         write.status === "stopped"
           ? undefined
@@ -139,17 +139,17 @@ async function waitingForPerson(
     .from(juniorTurns)
     .where(
       and(
-        eq(juniorTurns.conversationId, thread.conversationId),
+        eq(juniorTurns.conversationId, thread.threadId),
         eq(juniorTurns.state, "waiting"),
         sql`exists (select 1 from jsonb_array_elements_text(${juniorTurns.waitReasons}) as reason where reason like ${`${AUTH_WAIT_REASON_PREFIX}%`})`,
       ),
     );
   const rows = await db
-    .select({ conversationId: thread.conversationId })
+    .select({ conversationId: thread.threadId })
     .from(thread)
     .where(
       and(
-        inArray(thread.conversationId, [...threadIds]),
+        inArray(thread.threadId, [...threadIds]),
         or(isNotNull(thread.automatedTurnLimitAt), exists(signInWait)),
       ),
     );
@@ -158,7 +158,7 @@ async function waitingForPerson(
 
 function laterTurnStart(turnId: string) {
   const events = juniorThreadEvents;
-  const onThread = eq(events.conversationId, juniorThreads.conversationId);
+  const onThread = eq(events.threadId, juniorThreads.threadId);
   return sql`select 1 from ${events}
     where ${and(onThread, eq(events.type, "turn_started"))}
     and ${events.seq} > (
@@ -177,7 +177,7 @@ export async function settleStaleWorkingThreads(
     string | null
   >`(select ${events.type} from ${events}
     where ${and(
-      eq(events.conversationId, thread.conversationId),
+      eq(events.threadId, thread.threadId),
       inArray(events.type, ["turn_started", "turn_completed", "turn_failed"]),
     )}
     order by ${events.seq} desc limit 1)`;
@@ -185,10 +185,10 @@ export async function settleStaleWorkingThreads(
     eq(thread.status, "working"),
     sql`${thread.stoppedAt} is null`,
     sql`not ${mainExecutionIsActiveSql(thread)}`,
-    sql`not exists (select 1 from ${juniorTurnInbox} where ${coreInputWaitsWhere(thread.conversationId)})`,
+    sql`not exists (select 1 from ${juniorTurnInbox} where ${coreInputWaitsWhere(thread.threadId)})`,
     sql`${latestTurnEvent} in ('turn_completed', 'turn_failed')`,
     sql`not exists (select 1 from ${juniorTurns} where ${and(
-      eq(juniorTurns.conversationId, thread.conversationId),
+      eq(juniorTurns.conversationId, thread.threadId),
       inArray(juniorTurns.state, ["queued", "running", "waiting"]),
     )})`,
   );
@@ -201,9 +201,9 @@ export async function settleStaleWorkingThreads(
     .where(
       and(
         inArray(
-          thread.conversationId,
+          thread.threadId,
           db
-            .select({ conversationId: thread.conversationId })
+            .select({ conversationId: thread.threadId })
             .from(thread)
             .where(stale)
             .limit(limit),
@@ -211,6 +211,6 @@ export async function settleStaleWorkingThreads(
         stale,
       ),
     )
-    .returning({ conversationId: thread.conversationId });
+    .returning({ conversationId: thread.threadId });
   return settled.length;
 }

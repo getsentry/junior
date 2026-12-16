@@ -165,19 +165,19 @@ export async function stopThreadTree(
     }
     const locked = await tx
       .select({
-        conversationId: juniorThreads.conversationId,
+        conversationId: juniorThreads.threadId,
         stoppedAt: juniorThreads.stoppedAt,
       })
       .from(juniorThreads)
-      .where(inArray(juniorThreads.conversationId, [...threadIds]))
-      .orderBy(asc(juniorThreads.conversationId))
+      .where(inArray(juniorThreads.threadId, [...threadIds]))
+      .orderBy(asc(juniorThreads.threadId))
       .for("update");
     await tx
       .update(juniorThreads)
       .set({ stoppedAt, detailVersion: nextDetailVersion })
       .where(
         and(
-          inArray(juniorThreads.conversationId, [...threadIds]),
+          inArray(juniorThreads.threadId, [...threadIds]),
           or(
             isNull(juniorThreads.stoppedAt),
             lt(juniorThreads.stoppedAt, stoppedAt),

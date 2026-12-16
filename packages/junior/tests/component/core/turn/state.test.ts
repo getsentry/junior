@@ -73,7 +73,7 @@ describe("Turn state", () => {
     await fixture.sql
       .db()
       .insert(juniorThreads)
-      .values(buildJuniorSqlThread({ conversationId: THREAD_ID }));
+      .values(buildJuniorSqlThread({ threadId: THREAD_ID }));
     turnId = randomUUID();
     await fixture.sql.db().insert(juniorTurns).values({
       id: turnId,
@@ -326,7 +326,7 @@ describe("Turn state", () => {
         .db()
         .select({ turnId: juniorThreadEvents.turnId })
         .from(juniorThreadEvents)
-        .where(eq(juniorThreadEvents.conversationId, THREAD_ID)),
+        .where(eq(juniorThreadEvents.threadId, THREAD_ID)),
     ).resolves.toEqual([{ turnId }, { turnId }]);
   });
 

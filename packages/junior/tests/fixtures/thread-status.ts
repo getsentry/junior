@@ -65,7 +65,7 @@ export async function lastSeq(
     .db()
     .select({ seq: max(juniorThreadEvents.seq) })
     .from(juniorThreadEvents)
-    .where(eq(juniorThreadEvents.conversationId, threadId));
+    .where(eq(juniorThreadEvents.threadId, threadId));
   return row?.seq ?? -1;
 }
 

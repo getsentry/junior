@@ -27,7 +27,7 @@ export type ThreadMetric = (typeof THREAD_METRICS)[number];
 export const juniorThreadMetrics = pgTable(
   "junior_thread_metrics",
   {
-    conversationId: text("thread_id").notNull(),
+    threadId: text("thread_id").notNull(),
     runId: text("run_id").notNull(),
     metric: text("metric").$type<ThreadMetric>().notNull(),
     actorIdentityId: text("actor_identity_id").references(
@@ -40,12 +40,12 @@ export const juniorThreadMetrics = pgTable(
   (table) => [
     primaryKey({
       name: "junior_thread_metrics_thread_id_run_id_metric_pk",
-      columns: [table.conversationId, table.runId, table.metric],
+      columns: [table.threadId, table.runId, table.metric],
     }),
     foreignKey({
       name: "junior_thread_metrics_thread_id_fk",
-      columns: [table.conversationId],
-      foreignColumns: [juniorThreads.conversationId],
+      columns: [table.threadId],
+      foreignColumns: [juniorThreads.threadId],
     }),
     index("junior_thread_metrics_actor_identity_occurred_at_idx").on(
       table.actorIdentityId,
@@ -66,7 +66,7 @@ export const juniorThreadMetrics = pgTable(
         table.metric,
         table.occurredAt,
         table.actorIdentityId,
-        table.conversationId,
+        table.threadId,
         table.value,
       )
       .where(

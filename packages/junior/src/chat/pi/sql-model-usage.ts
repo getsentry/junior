@@ -157,7 +157,7 @@ async function sumModelUsage(
   return await executor
     .db()
     .select({
-      conversationId: juniorThreadEvents.conversationId,
+      conversationId: juniorThreadEvents.threadId,
       modelId,
       inputTokens: summed(inputTokens),
       outputTokens: summed(outputTokens),
@@ -192,7 +192,7 @@ async function sumModelUsage(
         sql`coalesce(${modelText}, '') <> ''`,
       ),
     )
-    .groupBy(juniorThreadEvents.conversationId, modelId);
+    .groupBy(juniorThreadEvents.threadId, modelId);
 }
 
 const modelUsageCacheSchema = z.object({

@@ -103,11 +103,11 @@ async function readTreeCosts(db: JuniorDatabase, threadIds: readonly string[]) {
   const links = ids.length
     ? await db
         .select({
-          conversationId: threads.conversationId,
-          rootId: sql<string>`coalesce(${threads.rootConversationId}, ${threads.conversationId})`,
+          conversationId: threads.threadId,
+          rootId: sql<string>`coalesce(${threads.rootThreadId}, ${threads.threadId})`,
         })
         .from(threads)
-        .where(inArray(threads.conversationId, ids))
+        .where(inArray(threads.threadId, ids))
     : [];
   const rootOf = new Map(
     links.map((link) => [link.conversationId, link.rootId]),
@@ -120,11 +120,11 @@ async function readTreeCosts(db: JuniorDatabase, threadIds: readonly string[]) {
             sql<number>`coalesce(sum(${threadUsageCostExpr(threads.usage)}), 0)`.mapWith(
               Number,
             ),
-          rootId: threads.rootConversationId,
+          rootId: threads.rootThreadId,
         })
         .from(threads)
-        .where(inArray(threads.rootConversationId, rootIds))
-        .groupBy(threads.rootConversationId)
+        .where(inArray(threads.rootThreadId, rootIds))
+        .groupBy(threads.rootThreadId)
     : [];
   const costOf = new Map(trees.map((tree) => [tree.rootId, tree.costUsd]));
   return (linked: readonly string[]) => {

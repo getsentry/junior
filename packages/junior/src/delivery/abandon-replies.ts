@@ -84,7 +84,7 @@ async function abandonStream(
     .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorThreadEvents.conversationId, turn.conversationId),
+        eq(juniorThreadEvents.threadId, turn.conversationId),
         inArray(
           juniorThreadEvents.seq,
           rows.map((row) => row.eventSeq),

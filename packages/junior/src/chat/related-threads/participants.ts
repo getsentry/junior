@@ -22,7 +22,7 @@ export async function listRelatedParticipants(
   const rows = await db
     .select({
       identityName: juniorIdentities.displayName,
-      rootConversationId: juniorThreadParticipants.rootConversationId,
+      rootConversationId: juniorThreadParticipants.rootThreadId,
       userId: juniorThreadParticipants.userId,
       userName: juniorUsers.displayName,
     })
@@ -36,10 +36,7 @@ export async function listRelatedParticipants(
       ),
     )
     .where(
-      inArray(
-        juniorThreadParticipants.rootConversationId,
-        args.rootConversationIds,
-      ),
+      inArray(juniorThreadParticipants.rootThreadId, args.rootConversationIds),
     )
     .orderBy(desc(juniorThreadParticipants.lastMessageAt));
   const grouped = new Map<string, Map<string, string | undefined>>();

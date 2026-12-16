@@ -111,7 +111,7 @@ export async function recordAgentUpdate(
     .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorThreadEvents.conversationId, turn.conversationId),
+        eq(juniorThreadEvents.threadId, turn.conversationId),
         eq(juniorThreadEvents.idempotencyKey, idempotencyKey),
       ),
     );

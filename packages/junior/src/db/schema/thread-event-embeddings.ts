@@ -15,7 +15,7 @@ import { embeddingHalfvec } from "@/db/embeddings";
 export const juniorThreadEventEmbeddings = pgTable(
   "junior_thread_event_embeddings",
   {
-    conversationId: text("thread_id").notNull(),
+    threadId: text("thread_id").notNull(),
     seq: integer("seq").notNull(),
     provider: text("provider").notNull(),
     model: text("model").notNull(),
@@ -26,22 +26,19 @@ export const juniorThreadEventEmbeddings = pgTable(
   (table) => [
     primaryKey({
       name: "junior_thread_event_embeddings_pk",
-      columns: [table.conversationId, table.seq],
+      columns: [table.threadId, table.seq],
     }),
     foreignKey({
       name: "junior_thread_event_embeddings_event_fk",
-      columns: [table.conversationId, table.seq],
-      foreignColumns: [
-        juniorThreadEvents.conversationId,
-        juniorThreadEvents.seq,
-      ],
+      columns: [table.threadId, table.seq],
+      foreignColumns: [juniorThreadEvents.threadId, juniorThreadEvents.seq],
     }).onDelete("cascade"),
     check(
       "junior_thread_event_embeddings_dimensions_check",
       sql`vector_dims(${table.embedding}) = ${table.dimensions}`,
     ),
     index("junior_thread_event_embeddings_model_idx").on(
-      table.conversationId,
+      table.threadId,
       table.provider,
       table.model,
       table.seq,

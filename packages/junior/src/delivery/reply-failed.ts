@@ -53,7 +53,7 @@ export async function recordReplyFailed(
     .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorThreadEvents.conversationId, args.conversationId),
+        eq(juniorThreadEvents.threadId, args.conversationId),
         eq(juniorThreadEvents.idempotencyKey, idempotencyKey),
       ),
     );
@@ -115,7 +115,7 @@ export async function findRefusedReplySeqs(
 
 function replyFailedConditions(threadId: string) {
   return [
-    eq(juniorThreadEvents.conversationId, threadId),
+    eq(juniorThreadEvents.threadId, threadId),
     eq(juniorThreadEvents.type, "structured_event"),
     eq(
       sql`${juniorThreadEvents.payload}->>'namespace'`,

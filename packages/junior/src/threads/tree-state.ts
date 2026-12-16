@@ -30,11 +30,11 @@ const rollUp = sql<ThreadReportStatus>`case
     ),
     sql` `,
   )}
-  when bool_or(${juniorThreads.conversationId} = ${scopeId} and ${status} = 'stopped') then 'stopped'
+  when bool_or(${juniorThreads.threadId} = ${scopeId} and ${status} = 'stopped') then 'stopped'
   else 'done'
 end`;
 const watchable = sql<string[] | null>`(array_agg(${
-  juniorThreads.conversationId
+  juniorThreads.threadId
 } order by ${desc(juniorThreads.lastActivityAt)}) filter (where ${isNull(
   juniorThreads.stoppedAt,
 )}))[1:${WATCH_LOOKUP_LIMIT}]`;
@@ -49,13 +49,10 @@ function treeRows<T extends Record<string, SQL>>(
     .from(juniorThreads)
     .innerJoin(
       threadSubtree(scope),
-      eq(threadSubtreeColumns.conversationId, juniorThreads.conversationId),
+      eq(threadSubtreeColumns.conversationId, juniorThreads.threadId),
     )
     .where(
-      or(
-        eq(juniorThreads.conversationId, scopeId),
-        isNull(juniorThreads.archivedAt),
-      ),
+      or(eq(juniorThreads.threadId, scopeId), isNull(juniorThreads.archivedAt)),
     )
     .groupBy(scopeId);
 }
@@ -78,7 +75,7 @@ export function rollUpNeedsPerson(
     rootThreadId,
     db
       .select({
-        rootConversationId: sql<string>`coalesce(${member.rootConversationId}, ${member.conversationId})`,
+        rootConversationId: sql<string>`coalesce(${member.rootThreadId}, ${member.threadId})`,
       })
       .from(member)
       .where(

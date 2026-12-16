@@ -21,7 +21,7 @@ export async function getThreadIdByProviderThread(
 ): Promise<string | undefined> {
   const rows = await executor
     .db()
-    .select({ conversationId: juniorThreadBindings.conversationId })
+    .select({ conversationId: juniorThreadBindings.threadId })
     .from(juniorThreadBindings)
     .where(
       and(
@@ -31,10 +31,7 @@ export async function getThreadIdByProviderThread(
           juniorThreadBindings.providerDestinationId,
           args.providerDestinationId,
         ),
-        eq(
-          juniorThreadBindings.providerConversationId,
-          args.providerConversationId,
-        ),
+        eq(juniorThreadBindings.providerThreadId, args.providerConversationId),
       ),
     )
     .limit(1);
@@ -48,9 +45,16 @@ export async function claimProviderThreadOwner(
   const rows = await executor
     .db()
     .insert(juniorThreadBindings)
-    .values({ ...args, createdAt: new Date() })
+    .values({
+      threadId: args.conversationId,
+      provider: args.provider,
+      providerDestinationId: args.providerDestinationId,
+      providerTenantId: args.providerTenantId,
+      providerThreadId: args.providerConversationId,
+      createdAt: new Date(),
+    })
     .onConflictDoNothing()
-    .returning({ conversationId: juniorThreadBindings.conversationId });
+    .returning({ conversationId: juniorThreadBindings.threadId });
   const ownerId =
     rows[0]?.conversationId ??
     (await getThreadIdByProviderThread(executor, args));

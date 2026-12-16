@@ -58,7 +58,7 @@ async function addParticipant(args: {
   if (!viewer) throw new Error(`missing viewer for ${args.email}`);
   await testApp().sql.db().insert(juniorThreadParticipants).values({
     lastMessageAt: args.lastMessageAt,
-    rootConversationId: args.conversationId,
+    rootThreadId: args.conversationId,
     userId: viewer.id,
   });
   return viewer;
@@ -134,7 +134,7 @@ describe("conversation auto-archive API", () => {
         .values({
           lastMessageAt: new Date(nowMs - 48 * hour),
           pinnedAt: threadId === pinnedId ? new Date(nowMs) : null,
-          rootConversationId: threadId,
+          rootThreadId: threadId,
           userId: viewer.id,
         });
     }
@@ -234,7 +234,7 @@ describe("conversation auto-archive API", () => {
       (
         await created.sql
           .db()
-          .select({ conversationId: juniorThreads.conversationId })
+          .select({ conversationId: juniorThreads.threadId })
           .from(juniorThreads)
           .where(isNotNull(juniorThreads.archivedAt))
       )
@@ -355,7 +355,7 @@ describe("conversation auto-archive API", () => {
         .values({
           autoArchive: threadId === optedOutId ? false : null,
           lastMessageAt: new Date(activityMsById(threadId)),
-          rootConversationId: threadId,
+          rootThreadId: threadId,
           userId: viewer.id,
         });
     }
@@ -395,20 +395,20 @@ describe("conversation auto-archive API", () => {
       .sql.db()
       .update(juniorThreads)
       .set({ lastActivityAt: new Date(staleMs) })
-      .where(eq(juniorThreads.conversationId, lead.conversationId));
+      .where(eq(juniorThreads.threadId, lead.conversationId));
     await testApp()
       .sql.db()
       .insert(juniorThreadParticipants)
       .values({
         lastMessageAt: new Date(staleMs),
-        rootConversationId: lead.conversationId,
+        rootThreadId: lead.conversationId,
         userId: viewer.id,
       })
       .onConflictDoUpdate({
         set: { lastMessageAt: new Date(staleMs) },
         target: [
           juniorThreadParticipants.userId,
-          juniorThreadParticipants.rootConversationId,
+          juniorThreadParticipants.rootThreadId,
         ],
       });
     const finishedAt = new Date(staleMs).toISOString();
@@ -469,7 +469,7 @@ describe("conversation auto-archive API", () => {
       .db()
       .select({ archivedAt: juniorThreads.archivedAt })
       .from(juniorThreads)
-      .where(eq(juniorThreads.conversationId, lead.conversationId));
+      .where(eq(juniorThreads.threadId, lead.conversationId));
     expect(leadRow?.archivedAt).toBeNull();
   });
 
@@ -549,7 +549,7 @@ describe("conversation auto-archive API", () => {
         .insert(juniorThreadParticipants)
         .values({
           lastMessageAt: new Date(nowMs - 3 * hour),
-          rootConversationId: threadId,
+          rootThreadId: threadId,
           userId: viewer.id,
         });
     }
@@ -761,7 +761,7 @@ describe("conversation auto-archive API", () => {
     });
     const archived = await created.sql
       .db()
-      .select({ conversationId: juniorThreads.conversationId })
+      .select({ conversationId: juniorThreads.threadId })
       .from(juniorThreads)
       .where(isNotNull(juniorThreads.archivedAt));
     expect(archived.map((row) => row.conversationId).sort()).toEqual(

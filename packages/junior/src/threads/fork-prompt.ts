@@ -18,7 +18,7 @@ export async function loadForkPromptLocation(
     .db()
     .select({ location: juniorThreads.location })
     .from(juniorThreads)
-    .where(eq(juniorThreads.conversationId, session));
+    .where(eq(juniorThreads.threadId, session));
   const location = source?.location
     ? locationSchema.parse(source.location)
     : undefined;

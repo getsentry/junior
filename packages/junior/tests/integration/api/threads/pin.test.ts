@@ -50,7 +50,7 @@ async function addParticipant(threadId: string, userId: string) {
     .insert(juniorThreadParticipants)
     .values({
       lastMessageAt: new Date(1_000),
-      rootConversationId: threadId,
+      rootThreadId: threadId,
       userId,
     });
 }
@@ -216,7 +216,7 @@ describe("conversation pin API", () => {
       .sql.db()
       .update(juniorThreads)
       .set({ kind: "automation" })
-      .where(eq(juniorThreads.conversationId, newer));
+      .where(eq(juniorThreads.threadId, newer));
     expect((await setPin(app, newer, true)).status).toBe(200);
     expect(
       threadDetailReportSchema.parse(
@@ -227,7 +227,7 @@ describe("conversation pin API", () => {
       .sql.db()
       .update(juniorThreads)
       .set({ kind: "lead" })
-      .where(eq(juniorThreads.conversationId, older));
+      .where(eq(juniorThreads.threadId, older));
     expect((await setPin(app, older, false)).status).toBe(200);
     expect(
       threadDetailReportSchema.parse(

@@ -136,7 +136,7 @@ async function storedMessages() {
     .sql.db()
     .select({
       actorIdentityId: juniorThreadEvents.actorIdentityId,
-      conversationId: juniorThreadEvents.conversationId,
+      conversationId: juniorThreadEvents.threadId,
       payload: juniorThreadEvents.payload,
     })
     .from(juniorThreadEvents)

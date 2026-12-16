@@ -34,14 +34,14 @@ function personCardTurns(db: JuniorDatabase, email: string, since: Date) {
     .select({
       occurredAt: juniorThreadMetrics.occurredAt,
       rootConversationId: sql<string>`coalesce(
-        ${juniorThreads.rootConversationId},
-        ${juniorThreads.conversationId}
+        ${juniorThreads.rootThreadId},
+        ${juniorThreads.threadId}
       )`.as("card_root_conversation_id"),
     })
     .from(juniorThreadMetrics)
     .innerJoin(
       juniorThreads,
-      eq(juniorThreads.conversationId, juniorThreadMetrics.conversationId),
+      eq(juniorThreads.threadId, juniorThreadMetrics.threadId),
     )
     .innerJoin(
       juniorIdentities,
@@ -81,7 +81,7 @@ async function readPersonActivity(
     .select({
       archivedAt: juniorThreads.archivedAt,
       channelName: juniorThreads.channelName,
-      conversationId: juniorThreads.conversationId,
+      conversationId: juniorThreads.threadId,
       createdAt: juniorThreads.createdAt,
       durationMs: juniorThreads.durationMs,
       executionStatus: threadExecutionStatusSql(juniorThreads),
@@ -91,7 +91,7 @@ async function readPersonActivity(
       lastTurnAt: sql`${lastTurns.lastTurnAt}`.mapWith(
         juniorThreadMetrics.occurredAt,
       ),
-      parentConversationId: juniorThreads.parentConversationId,
+      parentConversationId: juniorThreads.parentThreadId,
       source: juniorThreads.source,
       status: threadStatusColumn(juniorThreads),
       stoppedAt: juniorThreads.stoppedAt,
@@ -102,9 +102,9 @@ async function readPersonActivity(
     .from(lastTurns)
     .innerJoin(
       juniorThreads,
-      eq(juniorThreads.conversationId, lastTurns.rootConversationId),
+      eq(juniorThreads.threadId, lastTurns.rootConversationId),
     )
-    .orderBy(desc(lastTurns.lastTurnAt), asc(juniorThreads.conversationId))
+    .orderBy(desc(lastTurns.lastTurnAt), asc(juniorThreads.threadId))
     .limit(RECENT_CANDIDATES);
   const access = await readThreadAccessFromSql(
     db,

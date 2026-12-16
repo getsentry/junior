@@ -30,7 +30,7 @@ export function engineStores(app: AppContext) {
           payload: juniorThreadEvents.payload,
         })
         .from(juniorThreadEvents)
-        .where(eq(juniorThreadEvents.conversationId, threadId))
+        .where(eq(juniorThreadEvents.threadId, threadId))
         .orderBy(asc(juniorThreadEvents.seq)),
     unindexedEvents: (threadId: string) =>
       readUnindexedEventTypes(app.sql.db(), threadId),

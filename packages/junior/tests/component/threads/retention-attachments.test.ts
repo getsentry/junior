@@ -201,7 +201,7 @@ describe("retention purge job: attachments", () => {
       .db()
       .update(juniorThreads)
       .set({ transcriptPurgedAt: new Date(BASE_MS + DAY_MS) })
-      .where(eq(juniorThreads.conversationId, "purged-owner"));
+      .where(eq(juniorThreads.threadId, "purged-owner"));
     await fixture.sql
       .db()
       .insert(juniorAttachments)
@@ -241,7 +241,7 @@ describe("retention purge job: attachments", () => {
       .db()
       .update(juniorThreads)
       .set({ transcriptPurgedAt: new Date(BASE_MS + DAY_MS) })
-      .where(eq(juniorThreads.conversationId, "purged-owner"));
+      .where(eq(juniorThreads.threadId, "purged-owner"));
     const storage = createMemoryAttachmentStorage();
 
     await expect(
@@ -279,7 +279,7 @@ describe("retention purge job: attachments", () => {
           .db()
           .update(juniorThreads)
           .set({ transcriptPurgedAt: new Date(BASE_MS + DAY_MS) })
-          .where(eq(juniorThreads.conversationId, "race-owner"));
+          .where(eq(juniorThreads.threadId, "race-owner"));
       },
     };
 
@@ -328,7 +328,7 @@ describe("retention purge job: attachments", () => {
       .db()
       .update(juniorThreads)
       .set({ transcriptPurgedAt: new Date(BASE_MS + DAY_MS) })
-      .where(eq(juniorThreads.conversationId, "purged-owner"));
+      .where(eq(juniorThreads.threadId, "purged-owner"));
     await fixture.sql
       .db()
       .update(juniorAttachments)

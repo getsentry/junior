@@ -177,7 +177,7 @@ ORDER BY conversation_id
       await applyCoreMigrations(fixture, 0, ownershipMigrationIndex);
 
       const threadId = "internal:legacy-mcp-connection";
-      const thread = buildJuniorSqlThread({ conversationId: threadId });
+      const thread = buildJuniorSqlThread({ threadId: threadId });
       await insertLegacyThread(fixture, thread);
       await insertLegacyThreadEvent(fixture, {
         conversationId: threadId,
@@ -227,7 +227,7 @@ ORDER BY conversation_id
       await applyCoreMigrations(fixture, 0, nativeHistoryMigrationIndex);
 
       const threadId = "internal:native-history-migration";
-      const thread = buildJuniorSqlThread({ conversationId: threadId });
+      const thread = buildJuniorSqlThread({ threadId: threadId });
       await insertLegacyThread(fixture, thread);
       for (const event of [
         {
@@ -411,7 +411,7 @@ ORDER BY conversation_id
         .db()
         .insert(juniorThreadEvents)
         .values({
-          conversationId: threadId,
+          threadId: threadId,
           seq: 4,
           historyVersion: 1,
           schemaVersion: 1,
@@ -732,7 +732,7 @@ VALUES ('host-migration', 9999999999999)
       expect(migrationLock).not.toHaveBeenCalled();
 
       const thread = buildJuniorSqlThread({
-        conversationId: "slack:C123:1718123456.000000",
+        threadId: "slack:C123:1718123456.000000",
       });
 
       await fixture.sql.execute(
@@ -751,7 +751,7 @@ INSERT INTO junior_conversations (
 ) VALUES ($1, $2, $3::jsonb, $4::jsonb, $5, $6, $7, $8, $9, $10)
 `,
         [
-          thread.conversationId,
+          thread.threadId,
           thread.source,
           JSON.stringify(thread.destination),
           JSON.stringify(thread.actor),

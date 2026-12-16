@@ -139,7 +139,7 @@ describe("Conversation search", () => {
           lastActivityAt: updatedAt,
           transcriptPurgedAt: new Date("2026-07-03T12:00:00.000Z"),
         })
-        .where(eq(juniorThreads.conversationId, targetThreadId));
+        .where(eq(juniorThreads.threadId, targetThreadId));
       await createPluginAnnotations({
         conversationId: targetThreadId,
         db,
@@ -208,7 +208,7 @@ describe("Conversation search", () => {
       await db
         .update(juniorThreads)
         .set({ archivedAt: new Date("2026-07-04T12:00:00.000Z") })
-        .where(eq(juniorThreads.conversationId, targetThreadId));
+        .where(eq(juniorThreads.threadId, targetThreadId));
       const childSearch = {
         limit: 10,
         query: "child deployment decision",
@@ -233,7 +233,7 @@ describe("Conversation search", () => {
       await db
         .update(juniorThreads)
         .set({ archivedAt: null })
-        .where(eq(juniorThreads.conversationId, targetThreadId));
+        .where(eq(juniorThreads.threadId, targetThreadId));
 
       const matches = await searchThreads(testApp(), db, {
         requesterConversationId: currentThreadId,

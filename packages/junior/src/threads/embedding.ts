@@ -98,7 +98,7 @@ async function writeThreadEmbedding(
     const [current] = await tx
       .select({ metadataThroughSeq: juniorThreads.metadataThroughSeq })
       .from(juniorThreads)
-      .where(eq(juniorThreads.conversationId, item.conversationId))
+      .where(eq(juniorThreads.threadId, item.conversationId))
       .for("share");
     const throughSeq = current?.metadataThroughSeq;
     if (throughSeq === null || throughSeq === undefined) return;
@@ -106,7 +106,7 @@ async function writeThreadEmbedding(
     await tx
       .insert(table)
       .values({
-        conversationId: item.conversationId,
+        threadId: item.conversationId,
         dimensions: batch.dimensions,
         embedding: vector,
         model: batch.model,
@@ -114,7 +114,7 @@ async function writeThreadEmbedding(
         throughSeq: item.throughSeq,
       })
       .onConflictDoUpdate({
-        target: table.conversationId,
+        target: table.threadId,
         set: {
           dimensions: sql`excluded.dimensions`,
           embedding: sql`excluded.embedding`,
@@ -151,11 +151,11 @@ export async function storeThreadEmbedding(
   }
   const table = juniorThreadEmbeddings;
   const [current] = await db
-    .select({ conversationId: table.conversationId })
+    .select({ conversationId: table.threadId })
     .from(table)
     .where(
       and(
-        eq(table.conversationId, args.conversationId),
+        eq(table.threadId, args.conversationId),
         hasCurrentVector(embedder, throughSeq),
       ),
     )
@@ -196,7 +196,7 @@ export async function backfillThreadEmbeddings(args: {
     listMissing: async ({ after, limit }) => {
       const rows = await args.db
         .select({
-          conversationId: threads.conversationId,
+          conversationId: threads.threadId,
           summary: threads.summary,
           throughSeq: threads.metadataThroughSeq,
           title: threads.title,
@@ -205,7 +205,7 @@ export async function backfillThreadEmbeddings(args: {
         .leftJoin(
           embeddings,
           and(
-            eq(embeddings.conversationId, threads.conversationId),
+            eq(embeddings.threadId, threads.threadId),
             hasCurrentVector(args.embedder, threads.metadataThroughSeq),
           ),
         )
@@ -213,13 +213,11 @@ export async function backfillThreadEmbeddings(args: {
           and(
             isNotNull(threads.summary),
             isNotNull(threads.metadataThroughSeq),
-            isNull(embeddings.conversationId),
-            after
-              ? gt(threads.conversationId, after.conversationId)
-              : undefined,
+            isNull(embeddings.threadId),
+            after ? gt(threads.threadId, after.conversationId) : undefined,
           ),
         )
-        .orderBy(asc(threads.conversationId))
+        .orderBy(asc(threads.threadId))
         .limit(limit);
       return rows.flatMap((row) =>
         row.summary && row.throughSeq !== null

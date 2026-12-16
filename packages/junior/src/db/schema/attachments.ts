@@ -17,7 +17,7 @@ export const juniorAttachments = pgTable(
     kind: text("kind").notNull().default("file"),
     conversationId: text("conversation_id")
       .notNull()
-      .references(() => juniorThreads.conversationId, {
+      .references(() => juniorThreads.threadId, {
         onDelete: "cascade",
       }),
     storageProvider: text("storage_provider"),

@@ -50,7 +50,7 @@ export async function readThreadRunMetrics(
     .from(juniorThreadMetrics)
     .where(
       and(
-        eq(juniorThreadMetrics.conversationId, args.conversationId),
+        eq(juniorThreadMetrics.threadId, args.conversationId),
         eq(juniorThreadMetrics.runId, args.runId),
       ),
     );
@@ -102,7 +102,7 @@ export async function replaceThreadMetrics(
     .from(juniorThreadMetrics)
     .where(
       and(
-        eq(juniorThreadMetrics.conversationId, args.conversationId),
+        eq(juniorThreadMetrics.threadId, args.conversationId),
         eq(juniorThreadMetrics.runId, args.runId),
       ),
     )
@@ -114,7 +114,7 @@ export async function replaceThreadMetrics(
     .delete(juniorThreadMetrics)
     .where(
       and(
-        eq(juniorThreadMetrics.conversationId, args.conversationId),
+        eq(juniorThreadMetrics.threadId, args.conversationId),
         eq(juniorThreadMetrics.runId, args.runId),
       ),
     );
@@ -129,7 +129,7 @@ export async function replaceThreadMetrics(
       : [
           {
             actorIdentityId: args.actorIdentityId ?? null,
-            conversationId: args.conversationId,
+            threadId: args.conversationId,
             runId: args.runId,
             metric,
             value,
@@ -144,7 +144,7 @@ export async function replaceThreadMetrics(
   const metric = (name: ThreadMetric) => sql<number>`(
     select sum(${juniorThreadMetrics.value})
     from ${juniorThreadMetrics}
-    where ${juniorThreadMetrics.conversationId} = ${args.conversationId}
+    where ${juniorThreadMetrics.threadId} = ${args.conversationId}
       and ${juniorThreadMetrics.metric} = ${name}
   )`;
   const totalTokens = metric("total_tokens");
@@ -189,7 +189,7 @@ export async function replaceThreadMetrics(
       end`,
         detailVersion: nextDetailVersion,
       })
-      .where(eq(juniorThreads.conversationId, args.conversationId))
+      .where(eq(juniorThreads.threadId, args.conversationId))
       .returning({
         costMicroUsd: costMicroUsdExpr(juniorThreads.usage).as(
           "cost_micro_usd",

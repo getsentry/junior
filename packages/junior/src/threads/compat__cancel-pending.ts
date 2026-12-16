@@ -89,11 +89,11 @@ async function settleDroppedWork(
   const db = app.sql.db();
   if (await compat__coreWorkOpen(db, threadId)) return;
   const [mainActive] = await db
-    .select({ id: juniorThreads.conversationId })
+    .select({ id: juniorThreads.threadId })
     .from(juniorThreads)
     .where(
       and(
-        eq(juniorThreads.conversationId, threadId),
+        eq(juniorThreads.threadId, threadId),
         mainExecutionIsActiveSql(juniorThreads),
       ),
     )

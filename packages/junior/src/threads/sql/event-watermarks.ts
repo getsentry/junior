@@ -18,7 +18,7 @@ export async function readSubtreeEventWatermarks(
   db: JuniorDatabase,
   scope: ThreadSubtreeScope,
 ): Promise<ThreadEventWatermark[]> {
-  const thread = juniorThreads.conversationId;
+  const thread = juniorThreads.threadId;
   return await db
     .select({
       scopeConversationId: threadSubtreeColumns.scopeConversationId,
@@ -58,7 +58,7 @@ export function seqRangeJoin(ranges: readonly SeqRange[]): [SQL, SQL] {
   );
   return [
     sql`(values ${rows}) as seq_range(thread_id, from_seq, to_seq)`,
-    sql`seq_range.thread_id = ${juniorThreadEvents.conversationId}
+    sql`seq_range.thread_id = ${juniorThreadEvents.threadId}
       and ${juniorThreadEvents.seq} > seq_range.from_seq
       and ${juniorThreadEvents.seq} <= seq_range.to_seq`,
   ];

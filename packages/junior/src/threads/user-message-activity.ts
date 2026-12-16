@@ -12,12 +12,12 @@ export async function readLastUserMessageAtByThread(
   const message = latestUserMessageQuery(db).as("latest_user_message");
   const rows = await db
     .select({
-      conversationId: juniorThreads.conversationId,
+      conversationId: juniorThreads.threadId,
       messageAt: message.createdAt,
     })
     .from(juniorThreads)
     .leftJoinLateral(message, sql`true`)
-    .where(inArray(juniorThreads.conversationId, threadIds));
+    .where(inArray(juniorThreads.threadId, threadIds));
 
   const result = new Map<string, string>();
   for (const { conversationId, messageAt } of rows) {

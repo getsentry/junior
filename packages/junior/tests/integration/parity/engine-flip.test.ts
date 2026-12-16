@@ -181,11 +181,11 @@ describe.each(ENGINES)(
         const [read] = await db
           .select({ lastReadSeq: juniorThreadReadPositions.lastReadSeq })
           .from(juniorThreadReadPositions)
-          .where(eq(juniorThreadReadPositions.conversationId, first.threadId));
+          .where(eq(juniorThreadReadPositions.threadId, first.threadId));
         const [last] = await db
           .select({ seq: max(juniorThreadEvents.seq) })
           .from(juniorThreadEvents)
-          .where(eq(juniorThreadEvents.conversationId, first.threadId));
+          .where(eq(juniorThreadEvents.threadId, first.threadId));
         expect(read?.lastReadSeq).toBe(last?.seq);
         expect(fixture.model.agentRequests()).toBe(2);
       });
