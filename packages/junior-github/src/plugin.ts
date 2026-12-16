@@ -79,6 +79,10 @@ import {
   GITHUB_RELEASE_SUGGESTED_EVENTS,
 } from "./events/release.js";
 import {
+  GITHUB_WORKFLOW_RUN_EVENTS,
+  GITHUB_WORKFLOW_RUN_IDENTIFIER,
+} from "./events/workflow-run.js";
+import {
   GITHUB_REPOSITORY_EVENTS,
   GITHUB_REPOSITORY_IDENTIFIER,
   GITHUB_REPOSITORY_SUGGESTED_EVENTS,
@@ -288,6 +292,11 @@ export function githubPlugin(
           supportedEvents: [...GITHUB_RELEASE_EVENTS],
           suggestedEvents: [...GITHUB_RELEASE_SUGGESTED_EVENTS],
           matchFields: GITHUB_RELEASE_MATCH_FIELDS,
+        },
+        {
+          type: "workflow_run",
+          identifier: GITHUB_WORKFLOW_RUN_IDENTIFIER,
+          supportedEvents: [...GITHUB_WORKFLOW_RUN_EVENTS],
         },
         {
           type: "repository",

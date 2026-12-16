@@ -138,6 +138,33 @@ describe("Watches", () => {
     );
   });
 
+  test("watches a dispatched workflow run instead of waiting in bash", async ({
+    run,
+  }) => {
+    const runId = 40_737_324_986;
+    const conversation = await run(
+      slackMention(
+        `I just started the release workflow: https://github.com/getsentry/junior/actions/runs/${runId}. Tell me here when it finishes and whether it passed.`,
+      ),
+    );
+
+    expect(
+      completedToolCalls("watchEvents", conversation).map((call) => call.input),
+    ).toContainEqual(
+      expect.objectContaining({
+        events: expect.arrayContaining(["workflow_run.completed"]),
+        identifier: `workflow-run:getsentry/junior:${runId}`,
+        namespace: "github",
+        resource_type: "workflow_run",
+      }),
+    );
+    expect(
+      completedToolCalls("bash", conversation).filter((call) =>
+        /gh run watch|--watch|\bsleep\b/.test(JSON.stringify(call.input)),
+      ),
+    ).toEqual([]);
+  });
+
   test("when a PR can emit the requested events, subscribe instead of polling", async ({
     run,
   }) => {

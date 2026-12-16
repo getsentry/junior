@@ -77,8 +77,8 @@ If Junior should receive events or report PR/issue outcomes, also:
 2. Set the webhook secret to the same value as `GITHUB_WEBHOOK_SECRET`.
 3. Subscribe the App to: Check run, Check suite, Deployment, Deployment
    status, Issues, Issue comment, Pull request, Pull request review, Pull
-   request review comment, Push, and Release. Check run events keep the
-   check counts on pull request cards current.
+   request review comment, Push, Release, and Workflow run. Check run events
+   keep the check counts on pull request cards current.
 
 Keep the App writable if Junior should create issues, push branches, or open
 pull requests. Junior scopes write tokens to the target repository and still
@@ -725,6 +725,23 @@ A release was published.
 Every deployment, issue, and pull request in `owner/repo`. Supports the same
 `deployment`, `issue`, and `pull_request` events listed above. Check suites with no pull request also
 publish here, so you can match branch builds with `head_branch`.
+
+#### `workflow_run`
+
+One GitHub Actions run, such as a run that `gh workflow run` dispatched.
+Identifier: `workflow-run:owner/repo:<run-id>`. Only a watch can use it, not
+an event automation.
+
+<details class="event">
+<summary><code>workflow_run.completed</code></summary>
+
+The run finished, with any conclusion. The Watch ends after this event.
+Trusted data includes `repo`, `workflow_run_id`, `workflow_path`,
+`conclusion`, `head_branch`, and `commit_sha`. The workflow name is untrusted
+provider content. GitHub sends this event only when the App subscribes to
+Workflow run.
+
+</details>
 
 ## Verify
 

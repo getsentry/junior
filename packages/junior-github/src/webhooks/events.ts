@@ -28,6 +28,7 @@ import {
   titleAndBodyText,
 } from "./event-targets.js";
 import { normalizeIssueUpdateEvents } from "./issue-update.js";
+import { normalizeWorkflowRunEvents } from "./workflow-run.js";
 
 export type {
   GitHubCheckSuiteFacts,
@@ -930,6 +931,8 @@ export function normalizeGitHubEvents(args: {
       );
     case "release":
       return normalizeReleaseEvent(args.deliveryId, args.body);
+    case "workflow_run":
+      return normalizeWorkflowRunEvents(args.deliveryId, args.body);
     default:
       return [];
   }

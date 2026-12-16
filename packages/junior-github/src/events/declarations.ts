@@ -9,6 +9,7 @@ import {
   type GitHubPullRequestEvent,
 } from "./pull-request.js";
 import { GITHUB_RELEASE_EVENTS } from "./release.js";
+import { GITHUB_WORKFLOW_RUN_EVENTS } from "./workflow-run.js";
 
 const NEEDS_REPO: EventReach = { anyOf: ["repo"] };
 
@@ -37,6 +38,7 @@ const GITHUB_EVENT_PHRASES: Record<string, string> = {
   "pull_request.review_comment.created": "gets an inline review comment",
   "pull_request.review_requested": "gets a review request",
   "pull_request.synchronized": "gets new commits",
+  "workflow_run.completed": "finishes",
 };
 
 const GITHUB_CHECK_EVENT_COVERS: Partial<
@@ -58,6 +60,12 @@ export function gitHubEventDeclarations(
   }
   for (const eventType of GITHUB_RELEASE_EVENTS) {
     declarations[eventType] = { reach: NEEDS_REPO };
+  }
+  for (const eventType of GITHUB_WORKFLOW_RUN_EVENTS) {
+    declarations[eventType] = {
+      phrase: GITHUB_EVENT_PHRASES[eventType],
+      reach: "resource",
+    };
   }
   for (const eventType of GITHUB_ISSUE_EVENTS) {
     declarations[eventType] = {

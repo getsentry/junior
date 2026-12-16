@@ -205,6 +205,20 @@ function fixtureDeliveries(
       },
     },
     releaseDelivery(scope.repo, scope.tag),
+    {
+      eventName: "workflow_run",
+      body: {
+        action: "completed",
+        repository,
+        workflow_run: {
+          conclusion: "success",
+          head_branch: "main",
+          head_sha: scope.checkSha,
+          id: 7001,
+          path: ".github/workflows/release.yml",
+        },
+      },
+    },
   ];
 }
 
@@ -392,7 +406,9 @@ describe("GitHub event data", () => {
             ? ["repo", "issue"]
             : eventType.startsWith("deployment.")
               ? ["repo", "commitSha", "deploymentId", "environment"]
-              : ["repo", "tag"];
+              : eventType.startsWith("workflow_run.")
+                ? ["repo", "workflowRunId"]
+                : ["repo", "tag"];
     const missing = events.flatMap((event) =>
       requiredKeys(event.eventType)
         .filter((key) => event.data?.[key] === undefined)
@@ -410,7 +426,8 @@ describe("GitHub event data", () => {
   });
 
   it("turns each identifier and each subscribable match into filters that select only its events", async () => {
-    const events = [
+    const declarations = githubPlugin().events!.events;
+    const published = [
       ...(await publish(fixtureDeliveries(BASE_SCOPE), "base")),
       ...(await publish(fixtureDeliveries(SIBLING_SCOPE), "sibling")),
       ...(await publish(
@@ -422,6 +439,9 @@ describe("GitHub event data", () => {
       ...mergeConflictEvents(SIBLING_SCOPE),
       ...mergeConflictEvents(OTHER_REPO_SCOPE),
     ];
+    const events = published.filter(
+      (event) => declarations[event.eventType]?.reach !== "resource",
+    );
 
     expect(
       identifierMatchMismatches({

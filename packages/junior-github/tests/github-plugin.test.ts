@@ -30,6 +30,7 @@ import { gitHubDeploymentSourceResource } from "../src/events/deployment";
 import { gitHubIssueResource } from "../src/events/issue";
 import { gitHubPullRequestResource } from "../src/events/pull-request";
 import { gitHubReleaseSourceResource } from "../src/events/release";
+import { gitHubWorkflowRunResource } from "../src/events/workflow-run";
 import { gitHubRepositoryResource } from "../src/events/repository";
 import type { GitHubDb } from "../src/db/database";
 import { createGitHubFixture, type GitHubFixture } from "./github-db";
@@ -787,6 +788,7 @@ describe("github plugin", () => {
       pull_request: gitHubPullRequestResource({ number: 691, repo }),
       release_source: gitHubReleaseSourceResource({ repo, tag: "v1.2.0" }),
       repository: gitHubRepositoryResource({ repo }),
+      workflow_run: gitHubWorkflowRunResource({ repo, runId: 40_737_324_986 }),
     };
     const fitting = Object.fromEntries(
       Object.entries(built).map(([type, resource]) => [
@@ -807,6 +809,7 @@ describe("github plugin", () => {
       pull_request: ["issue", "pull_request"],
       release_source: ["release_source"],
       repository: ["repository"],
+      workflow_run: ["workflow_run"],
     });
   });
 
@@ -816,6 +819,10 @@ describe("github plugin", () => {
       { identifier: "getsentry/junior", resourceType: "repository" },
       { identifier: "getsentry/junior#691", resourceType: "pull_request" },
       { identifier: "getsentry/junior#208", resourceType: "issue" },
+      {
+        identifier: "workflow-run:getsentry/junior:40737324986",
+        resourceType: "workflow_run",
+      },
     ];
     for (const resource of resources) {
       expect(events.resourceForUrl!(events.resourceUrl!(resource)!)).toEqual(
