@@ -5,6 +5,7 @@ import {
   textCharsForTokens,
 } from "@/chat/services/token-estimate";
 import { isProviderRetryError } from "@/chat/services/provider-error";
+import { SKIPPED_MARKER_PREFIX } from "@/chat/services/thread-memory";
 import {
   buildSubscribedReplyRouterQuestions,
   type SubscribedReplyRoute,
@@ -15,7 +16,6 @@ import type { AppContext } from "@/app/context-types";
 export const SubscribedReplyReason = {
   ThreadOptOut: "thread_opt_out",
   ExplicitMention: "explicit_mention",
-  DirectedFollowUp: "directed_follow_up",
   DirectedToOtherParty: "directed_to_other_party",
   EmptyMessage: "empty_message",
   Classifier: "llm_classifier",
@@ -29,6 +29,7 @@ export type SubscribedReplyReason =
   (typeof SubscribedReplyReason)[keyof typeof SubscribedReplyReason];
 
 export interface SubscribedDecisionInput {
+  author?: { isBot: boolean; name?: string | undefined } | undefined;
   rawText: string;
   text: string;
   conversationContext?: string | undefined;
@@ -45,6 +46,7 @@ export interface SubscribedDecisionInput {
 
 export interface SubscribedDecisionResult {
   costUsd?: number;
+  replyProbability?: number;
   shouldReply: boolean;
   shouldUnsubscribe?: boolean;
   reason: SubscribedReplyReason;
@@ -60,8 +62,6 @@ interface TranscriptMessage {
 interface RouterEvidence {
   assistantWasLastSpeaker: boolean;
   currentMessageHasAttachments: boolean;
-  currentMessageHasDirectedFollowUpCue: boolean;
-  currentMessageIsTerseClarification: boolean;
   entries: TranscriptMessage[];
   humanMessagesSinceLastAssistant?: number | undefined;
   latestPriorAssistantMessage: string;
@@ -69,7 +69,7 @@ interface RouterEvidence {
   omittedEntries: number;
 }
 
-const ROUTER_CONFIDENCE_THRESHOLD = 0.7;
+export const ROUTER_CONFIDENCE_THRESHOLD = 0.7;
 const MAX_MESSAGE_TRANSCRIPT_TOKENS = 10_000;
 const MAX_MESSAGE_ENTRY_TOKENS = 2_000;
 const RECENT_ASSISTANT_ENTRY_LIMIT = 40;
@@ -77,15 +77,15 @@ const LEADING_SLACK_MENTION_RE = /^\s*<@([A-Z0-9]+)(?:\|([^>]+))?>[\s,:-]*/i;
 const LEADING_NAMED_MENTION_RE = /^\s*@([a-z0-9._-]+)\b[\s,:-]*/i;
 const TRANSCRIPT_MESSAGE_LINE_RE =
   /^\[(assistant|user)\]\s+([^:]+):\s+([\s\S]+)$/i;
+const SKIPPED_MARKER_RE = new RegExp(
+  `\\(${SKIPPED_MARKER_PREFIX}[^;)]*(;[^)]*)?\\)$`,
+);
+const SKIPPED_MARKER = "(assistant did not reply$1)";
 const BANG_STOP_RE = /(?:^|\s)!stop(?=\s|$|[.!?,;:])/i;
 const LEADING_ADDRESS_RE = /^(?:(?:<@[^>]+>|@[\w.-]+)\s*[,:\-–—]?\s*)+/i;
 const BARE_STOP_RE = /^stop(?:\s*[.!…]+)?$/i;
 const ACKNOWLEDGMENT_ONLY_RE =
   /^(?:thanks(?: you)?|thank you|thx|ty|got it|sounds good|sgtm|lgtm|ok(?:ay)?|cool|nice|perfect|awesome|great|makes sense|understood|roger|yep|yup|kk|on it|will do)(?:[.!]+)?$/i;
-const DIRECTED_FOLLOW_UP_CUE_RE =
-  /\b(?:you said|you just said|your last response|your last answer|what did you just say|what do you mean|what did you mean|explain(?: that| this| it| more)?|clarify(?: that| this| it)?|expand(?: on)?(?: that| this| it)?|elaborate(?: on)?(?: that| this| it)?|say more)\b/i;
-const TERSE_CLARIFICATION_RE =
-  /^(?:which one|which ones|why|how so|what do you mean|what did you mean|say more|explain that|clarify that|expand on that|elaborate on that)\??$/i;
 
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -184,14 +184,6 @@ function isAcknowledgmentOnly(text: string): boolean {
   return ACKNOWLEDGMENT_ONLY_RE.test(text.trim());
 }
 
-function hasDirectedFollowUpCue(text: string): boolean {
-  return DIRECTED_FOLLOW_UP_CUE_RE.test(text.trim());
-}
-
-function isTerseClarification(text: string): boolean {
-  return TERSE_CLARIFICATION_RE.test(text.trim());
-}
-
 function truncateEvidenceText(text: string, maxTokens: number): string {
   const tokenCount = estimateTextTokens(text);
   if (tokenCount <= maxTokens) {
@@ -238,7 +230,7 @@ function parseTranscriptMessages(
     messages.push({
       role,
       author: match[2]?.trim() || "unknown",
-      text: match[3]?.trim() || "",
+      text: (match[3]?.trim() || "").replace(SKIPPED_MARKER_RE, SKIPPED_MARKER),
     });
   }
 
@@ -329,8 +321,6 @@ function buildRouterEvidence(input: SubscribedDecisionInput): RouterEvidence {
   return {
     assistantWasLastSpeaker: latestPriorMessage?.role === "assistant",
     currentMessageHasAttachments: Boolean(input.hasAttachments),
-    currentMessageHasDirectedFollowUpCue: hasDirectedFollowUpCue(input.text),
-    currentMessageIsTerseClarification: isTerseClarification(input.text),
     entries: candidates.flatMap(({ entry }, index) =>
       included[index] ? [entry] : [],
     ),
@@ -341,7 +331,17 @@ function buildRouterEvidence(input: SubscribedDecisionInput): RouterEvidence {
   };
 }
 
-function buildRouterPrompt(rawText: string, evidence: RouterEvidence): string {
+function describeAuthor(author: SubscribedDecisionInput["author"]): string {
+  if (!author) {
+    return "unknown";
+  }
+  return `${author.name ?? "unknown"} (${author.isBot ? "a bot" : "a person"})`;
+}
+
+function buildRouterPrompt(
+  input: SubscribedDecisionInput,
+  evidence: RouterEvidence,
+): string {
   const transcript =
     evidence.entries.length > 0
       ? evidence.entries
@@ -365,12 +365,6 @@ function buildRouterPrompt(rawText: string, evidence: RouterEvidence): string {
       evidence.humanMessagesSinceLastAssistant ?? "none"
     }`,
     `latest_prior_message_role=${evidence.latestPriorMessageRole}`,
-    `current_message_has_directed_follow_up_cue=${
-      evidence.currentMessageHasDirectedFollowUpCue ? "true" : "false"
-    }`,
-    `current_message_is_terse_clarification=${
-      evidence.currentMessageIsTerseClarification ? "true" : "false"
-    }`,
     `current_message_has_attachments=${
       evidence.currentMessageHasAttachments ? "true" : "false"
     }`,
@@ -380,7 +374,8 @@ function buildRouterPrompt(rawText: string, evidence: RouterEvidence): string {
     ">>> LATEST PRIOR ASSISTANT MESSAGE END",
     ">>> LATEST MESSAGE START",
     "Assess whether the assistant should reply to the exact latest message below.",
-    rawText.trim() || "[attachment-only message]",
+    `Author: ${describeAuthor(input.author)}`,
+    input.rawText.trim() || "[attachment-only message]",
     ">>> LATEST MESSAGE END",
   ]
     .filter((part): part is string => part !== undefined)
@@ -489,26 +484,10 @@ export async function decideSubscribedSlackThreadReply(
   }
 
   const evidence = buildRouterEvidence(args.input);
-  if (
-    evidence.assistantWasLastSpeaker &&
-    evidence.humanMessagesSinceLastAssistant === 0 &&
-    !evidence.currentMessageHasAttachments &&
-    (evidence.currentMessageHasDirectedFollowUpCue ||
-      evidence.currentMessageIsTerseClarification)
-  ) {
-    return {
-      shouldReply: true,
-      reason: SubscribedReplyReason.DirectedFollowUp,
-      reasonDetail: evidence.currentMessageIsTerseClarification
-        ? "immediate terse clarification"
-        : "immediate directed follow-up cue",
-    };
-  }
-
   try {
     const result = await args.completeDecision({
       modelId: args.modelId,
-      state: buildRouterPrompt(rawText, evidence),
+      state: buildRouterPrompt(args.input, evidence),
       questions: buildSubscribedReplyRouterQuestions(args.botUserName),
       metadata: {
         modelId: args.modelId,
@@ -551,17 +530,21 @@ function routeDecisionResult(answer: {
   if (!isSubscribedReplyRoute(route)) {
     throw new Error(`Decision model returned unknown route: ${route}`);
   }
-  const probability = answer.probabilities?.[route] ?? 1;
-  const detail = `${route} p=${probability.toFixed(2)}`;
+  const probability = answer.probabilities?.[route];
+  const detail = `${route} p=${probability?.toFixed(2) ?? "none"}`;
+  const replyProbability = answer.probabilities?.["reply"];
+  const scored = replyProbability === undefined ? {} : { replyProbability };
   if (route === "stay_quiet") {
     return {
+      ...scored,
       shouldReply: false,
       reason: SubscribedReplyReason.SideConversation,
       reasonDetail: detail,
     };
   }
-  if (probability < ROUTER_CONFIDENCE_THRESHOLD) {
+  if (probability === undefined || probability < ROUTER_CONFIDENCE_THRESHOLD) {
     return {
+      ...scored,
       shouldReply: false,
       reason: SubscribedReplyReason.LowConfidence,
       reasonDetail: detail,
@@ -569,6 +552,7 @@ function routeDecisionResult(answer: {
   }
   if (route === "unsubscribe") {
     return {
+      ...scored,
       shouldReply: false,
       shouldUnsubscribe: true,
       reason: SubscribedReplyReason.ThreadOptOut,
@@ -576,6 +560,7 @@ function routeDecisionResult(answer: {
     };
   }
   return {
+    ...scored,
     shouldReply: true,
     reason: SubscribedReplyReason.Classifier,
     reasonDetail: detail,
