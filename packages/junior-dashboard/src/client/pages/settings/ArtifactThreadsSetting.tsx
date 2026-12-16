@@ -1,5 +1,6 @@
 import { useState } from "react";
 
+import { Badge } from "../../components/ui/badge";
 import { Checkbox } from "../../components/ui/checkbox";
 import {
   Field,
@@ -12,6 +13,7 @@ import { SettingFrame } from "./SettingFrame";
 
 export function ArtifactThreadsSetting() {
   const [enabled, setEnabled] = useState(true);
+  const agentName = getDashboardAgentName();
   return (
     <SettingFrame anchor="artifacts" title="Artifacts">
       <Field className="mt-4" orientation="horizontal">
@@ -23,12 +25,15 @@ export function ArtifactThreadsSetting() {
         />
         <FieldContent>
           <FieldLabel htmlFor="artifact-threads">
-            Build each artifact in its own Thread
+            Build artifacts with a dedicated agent{" "}
+            <Badge variant="outline">Experimental</Badge>
           </FieldLabel>
           <FieldDescription id="artifact-threads-help">
-            When you ask for an artifact, {getDashboardAgentName()} starts a
-            Thread just for it, with only the brief and the design rules in
-            context. Change the artifact by messaging that Thread. Experimental.
+            When you ask for an artifact, {agentName} hands it to a separate
+            agent in its own Thread. That agent does not share {agentName}
+            &apos;s context. It starts from your brief and instructions tuned
+            for designing and building artifacts. Message its Thread to change
+            the artifact.
           </FieldDescription>
         </FieldContent>
       </Field>
