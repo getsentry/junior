@@ -117,7 +117,7 @@ describe("ACP prompts on the core Turn engine", () => {
       state,
     });
     let turnReads = 0;
-    const openSessionStream = async () => {
+    const openSessionStream = async (lastEventId?: string) => {
       const response = await openAcpSse({
         conversations: {
           ...threads,
@@ -126,6 +126,7 @@ describe("ACP prompts on the core Turn engine", () => {
             return await threads.readTurn(args);
           },
         },
+        lastEventId,
         requestSignal: new AbortController().signal,
         route: { connectionId, sessionId: threadId },
         state,
@@ -187,6 +188,12 @@ describe("ACP prompts on the core Turn engine", () => {
     await resumed.cancel();
     expect(streamed).toContain("The deploy is green.");
     expect(streamed).toContain('"id":"prompt"');
+
+    const resumedFrom = /^id: (.+)$/m.exec(streamed)?.[1];
+    const replayed = await openSessionStream(resumedFrom);
+    const restreamed = await readSseUntil(replayed, '"stopReason"');
+    await replayed.cancel();
+    expect(restreamed).toContain("The deploy is green.");
   });
 
   it("ends a prompt that a stop dropped before placement as cancelled", async () => {

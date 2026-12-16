@@ -496,7 +496,7 @@ describe("ACP stdio bridge", () => {
     expect(next.signIns).toHaveLength(0);
   });
 
-  it("reconnects ended streams and keeps waiting for a prompt", async () => {
+  it("reconnects ended streams while a client waits for a prompt", async () => {
     const { app, appContext, fixture } = await createBridgeTarget();
     const transport = cuttableFetch(app);
     const store = await tempConnectionStore();
@@ -540,6 +540,10 @@ describe("ACP stdio bridge", () => {
       ).resolves.toBe("waiting");
     });
 
+    const sessionStreams = transport.opened("session");
+    expect(transport.cut("session")).toBe(1);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(transport.opened("session")).toBe(sessionStreams);
     expect(signIns).toHaveLength(1);
   });
 });

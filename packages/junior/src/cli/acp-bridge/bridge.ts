@@ -169,7 +169,7 @@ function responseCookies(response: Response): string {
 
 async function* readSse(
   body: ReadableStream<Uint8Array>,
-): AsyncGenerator<acp.AnyMessage> {
+): AsyncGenerator<{ id?: string; message?: acp.AnyMessage }> {
   const reader = body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
@@ -189,17 +189,19 @@ async function* readSse(
         .replaceAll("\r\n", "\n");
       let boundary = buffer.indexOf("\n\n");
       while (boundary >= 0) {
-        const event = buffer.slice(0, boundary);
+        const lines = buffer.slice(0, boundary).split("\n");
         buffer = buffer.slice(boundary + 2);
-        const data = event
-          .split("\n")
-          .filter((line) => line.startsWith("data:"))
-          .map((line) => line.slice(5).replace(/^ /, ""))
-          .join("\n");
-        if (data) {
-          const message: unknown = JSON.parse(data);
-          if (isAnyMessage(message)) yield message;
-        }
+        const field = (name: string) =>
+          lines
+            .filter((line) => line.startsWith(`${name}:`))
+            .map((line) => line.slice(name.length + 1).replace(/^ /, ""));
+        const id = field("id").at(-1);
+        const data = field("data").join("\n");
+        const parsed: unknown = data ? JSON.parse(data) : undefined;
+        const event: { id?: string; message?: acp.AnyMessage } = {};
+        if (id !== undefined) event.id = id;
+        if (isAnyMessage(parsed)) event.message = parsed;
+        if (event.id !== undefined || event.message) yield event;
         boundary = buffer.indexOf("\n\n");
       }
     }
@@ -384,16 +386,21 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
   function openStream(target: Remote, sessionId?: string): Promise<void> {
     return new Promise<void>((resolveOpen, rejectOpen) => {
       let opened = false;
+      let lastEventId: string | undefined;
       void (async () => {
         let attempt = 0;
         let windowStartedAt = Date.now();
         /* oxlint-disable no-await-in-loop -- Reconnect one stream at a time. */
         while (!target.lost && !closed) {
+          const headers = streamHeaders(target, sessionId, {
+            Accept: "text/event-stream",
+          });
+          if (lastEventId !== undefined) {
+            headers.set("Last-Event-ID", lastEventId);
+          }
           const response = await fetchImpl(options.url, {
             method: "GET",
-            headers: streamHeaders(target, sessionId, {
-              Accept: "text/event-stream",
-            }),
+            headers,
             signal: target.abort.signal,
           }).catch(() => undefined);
           if (target.lost || closed) {
@@ -429,8 +436,9 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
           opened = true;
           resolveOpen();
           try {
-            for await (const message of readSse(response.body)) {
-              handleServerMessage(target, message);
+            for await (const event of readSse(response.body)) {
+              if (event.id !== undefined) lastEventId = event.id;
+              if (event.message) handleServerMessage(target, event.message);
             }
           } catch {}
           if (target.lost || closed) break;
@@ -683,6 +691,10 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
 
   function detach(client: Client): void {
     clients.delete(client);
+    resolvePending(
+      (entry) => entry.origin?.client === client,
+      "The ACP client disconnected",
+    );
     for (const [key, owner] of sessionOwners) {
       if (owner === client) sessionOwners.delete(key);
     }

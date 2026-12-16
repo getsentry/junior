@@ -348,11 +348,36 @@ class AcpStreamFullError extends Error {
   }
 }
 
-type EmitAcpMessage = (message: acp.AnyMessage) => Promise<boolean>;
+type EmitAcpMessage = (
+  message: acp.AnyMessage,
+  eventId: string,
+) => Promise<boolean>;
+
+const STREAM_START_EVENT_ID = "start";
+
+function eventIdOf(cursor: AcpStreamCursor | undefined): string {
+  if (!cursor) return STREAM_START_EVENT_ID;
+  return cursor.promptAfterSeq === undefined
+    ? cursor.itemId
+    : `${cursor.itemId}#${cursor.promptAfterSeq}`;
+}
+
+function cursorFromEventId(
+  eventId: string,
+  items: readonly StoredAcpStreamItem[],
+): { cursor: AcpStreamCursor | undefined } | undefined {
+  if (eventId === STREAM_START_EVENT_ID) return { cursor: undefined };
+  const match = /^(.+?)(?:#(\d+))?$/.exec(eventId);
+  const itemId = match?.[1];
+  if (!itemId || !items.some((item) => item.id === itemId)) return undefined;
+  const cursor: AcpStreamCursor = { itemId };
+  if (match[2] !== undefined) cursor.promptAfterSeq = Number(match[2]);
+  return { cursor };
+}
 
 async function streamSessionReplay(args: {
   conversations: AcpThreads;
-  emit: EmitAcpMessage;
+  emit: (message: acp.AnyMessage) => Promise<boolean>;
   sessionId: string;
   signal: AbortSignal;
 }): Promise<boolean> {
@@ -591,6 +616,7 @@ async function streamPrompt(args: {
   conversations: AcpThreads;
   connectionId: string;
   emit: EmitAcpMessage;
+  itemId: string;
   output: AcpPromptStreamOutput;
   saveProgress: (afterSeq: number) => Promise<void>;
   sessionId: string;
@@ -603,6 +629,7 @@ async function streamPrompt(args: {
   /* oxlint-disable no-await-in-loop -- Poll the Turn, then stream its messages in order. */
   while (!args.signal.aborted) {
     if (!(await connectionIsLive(args.state, args.connectionId))) return false;
+    const pageStart = cursor;
     const page = await args.conversations.readTurn({
       afterCursor: cursor,
       conversationId: args.sessionId,
@@ -615,22 +642,28 @@ async function streamPrompt(args: {
       continue;
     }
 
-    for (const message of page.messages) {
-      if (sentMessageIds.has(message.id)) continue;
+    const fresh = page.messages.filter(
+      (message) => !sentMessageIds.has(message.id),
+    );
+    for (const [index, message] of fresh.entries()) {
       sentMessageIds.add(message.id);
+      const afterSeq = index === fresh.length - 1 ? cursor : pageStart;
       if (
-        !(await args.emit({
-          jsonrpc: "2.0",
-          method: acp.methods.client.session.update,
-          params: {
-            sessionId: args.sessionId,
-            update: {
-              sessionUpdate: "agent_message_chunk",
-              content: { type: "text", text: message.text },
-              messageId: message.id,
+        !(await args.emit(
+          {
+            jsonrpc: "2.0",
+            method: acp.methods.client.session.update,
+            params: {
+              sessionId: args.sessionId,
+              update: {
+                sessionUpdate: "agent_message_chunk",
+                content: { type: "text", text: message.text },
+                messageId: message.id,
+              },
             },
           },
-        }))
+          `${args.itemId}#${afterSeq}`,
+        ))
       ) {
         return false;
       }
@@ -642,6 +675,7 @@ async function streamPrompt(args: {
           stopReason:
             page.terminal.outcome === "cancelled" ? "cancelled" : "end_turn",
         } satisfies acp.PromptResponse),
+        args.itemId,
       );
     }
     if (page.terminal?.status === "failed") {
@@ -653,6 +687,7 @@ async function streamPrompt(args: {
             "Turn failed",
           ),
         ),
+        args.itemId,
       );
     }
   }
@@ -660,8 +695,17 @@ async function streamPrompt(args: {
   return false;
 }
 
-function serializeSseMessage(message: acp.AnyMessage): Uint8Array {
-  return new TextEncoder().encode(`data: ${JSON.stringify(message)}\n\n`);
+function serializeSseMessage(
+  message: acp.AnyMessage,
+  eventId: string,
+): Uint8Array {
+  return new TextEncoder().encode(
+    `id: ${eventId}\ndata: ${JSON.stringify(message)}\n\n`,
+  );
+}
+
+function serializeSseEventId(eventId: string): Uint8Array {
+  return new TextEncoder().encode(`id: ${eventId}\n\n`);
 }
 
 function serializeSseKeepAlive(): Uint8Array {
@@ -680,6 +724,7 @@ async function takeOverStreamLock(
 
 export async function openAcpSse(args: {
   conversations: AcpThreads;
+  lastEventId?: string | undefined;
   maintain?: () => Promise<void>;
   onError?: ReportAcpError | undefined;
   requestSignal: AbortSignal;
@@ -704,6 +749,7 @@ export async function openAcpSse(args: {
 
 function createSseBody(args: {
   conversations: AcpThreads;
+  lastEventId?: string | undefined;
   lock: AcpLock;
   maintain?: () => Promise<void>;
   onError?: ReportAcpError | undefined;
@@ -815,7 +861,7 @@ function createSseBody(args: {
       }, ACP_SSE_LEASE_RENEW_INTERVAL_MS);
       heartbeat.unref?.();
 
-      const emit: EmitAcpMessage = async (message) => {
+      const emit: EmitAcpMessage = async (message, eventId) => {
         while (!abort.signal.aborted && (controller.desiredSize ?? 0) <= 0) {
           // oxlint-disable-next-line no-await-in-loop -- Wait until the stream has room for the next message.
           await sleep(EVENT_POLL_INTERVAL_MS, abort.signal);
@@ -828,12 +874,20 @@ function createSseBody(args: {
           return false;
         }
         await retainLease();
-        controller.enqueue(serializeSseMessage(message));
+        controller.enqueue(serializeSseMessage(message, eventId));
         return true;
       };
 
       const pump = async (): Promise<void> => {
         let cursor = await readStreamCursor(args.state, args.route);
+        if (args.lastEventId !== undefined) {
+          const resumed = cursorFromEventId(
+            args.lastEventId,
+            await readStreamItems(args.state, args.route),
+          );
+          if (resumed) cursor = resumed.cursor;
+        }
+        controller.enqueue(serializeSseEventId(eventIdOf(cursor)));
         /* oxlint-disable no-await-in-loop -- Pump stream items in order, one at a time. */
         while (!abort.signal.aborted) {
           if (!(await connectionIsLive(args.state, args.route.connectionId))) {
@@ -873,7 +927,7 @@ function createSseBody(args: {
             await writeStreamCursor(args.state, args.route, cursor);
             let delivered: boolean;
             if (item.output.kind === "message") {
-              delivered = await emit(item.output.message);
+              delivered = await emit(item.output.message, item.id);
             } else {
               const sessionId = args.route.sessionId;
               if (!sessionId) {
@@ -885,7 +939,7 @@ function createSseBody(args: {
                 item.output.kind === "replay"
                   ? await streamSessionReplay({
                       conversations: args.conversations,
-                      emit,
+                      emit: async (message) => await emit(message, item.id),
                       sessionId,
                       signal: abort.signal,
                     })
@@ -894,6 +948,7 @@ function createSseBody(args: {
                       conversations: args.conversations,
                       connectionId: args.route.connectionId,
                       emit,
+                      itemId: item.id,
                       output: item.output,
                       saveProgress: async (afterSeq) => {
                         await retainLease();

@@ -86,8 +86,7 @@ describe("remote ACP HTTP streams", () => {
 
     requestAbort.abort();
 
-    await expect(reader.closed).resolves.toBeUndefined();
-    reader.releaseLock();
+    await expect(readSseText(reader)).resolves.not.toContain("data:");
   });
 
   it("closes an SSE stream after it loses its shared lease", async () => {
