@@ -42,6 +42,8 @@ export const TranscriptMessageView = memo(
     message: TranscriptViewMessage;
     conversation: ThreadTranscript;
   }) {
+    const reaction =
+      props.conversation.lead?.reactions[props.message.sourceSeq];
     const rawText = messageRawText(props.message);
     const roleKind = transcriptRoleKind(props.message.role);
     const chatText = roleKind === "assistant" || roleKind === "user";
@@ -115,8 +117,11 @@ export const TranscriptMessageView = memo(
         {props.message.files?.length ? (
           <TranscriptLocalFiles files={props.message.files} />
         ) : null}
-        {props.message.reactions?.length ? (
-          <TranscriptReactions reactions={props.message.reactions} />
+        {reaction || props.message.reactions?.length ? (
+          <TranscriptReactions
+            reactions={props.message.reactions ?? []}
+            receipt={reaction}
+          />
         ) : null}
         {props.message.cards?.map((card) => {
           switch (card.kind) {
@@ -156,6 +161,8 @@ export const TranscriptMessageView = memo(
     );
   },
   (previous, next) =>
+    previous.conversation.lead?.reactions[previous.message.sourceSeq] ===
+      next.conversation.lead?.reactions[next.message.sourceSeq] &&
     previous.footer === next.footer &&
     previous.message === next.message &&
     previous.conversation.threadId === next.conversation.threadId &&

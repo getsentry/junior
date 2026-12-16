@@ -537,7 +537,7 @@ export async function wireAgentTools(
         await readAncestorAndDescendantIds(db, args.run.conversationId),
       plugins: { registrations: app.plugins, catalog: app.catalog },
       credentialContext: args.run.credentialContext,
-      lead: args.behavior.promptMode === "lead",
+      lead: args.behavior.promptMode === "lead" && Boolean(args.spaceId),
       source: runSource,
       userIntent: args.currentUserIntent,
       evidence: () => buildToolActionEvidence(args.currentAgentMessages()),
@@ -621,7 +621,12 @@ export async function wireAgentTools(
       ? args.state.pendingAuth.provider
       : undefined;
 
-  if (credentialUserId) {
+  // Conversation history records prior capability use, not authority for the
+  // current turn. Restore only providers this credential subject connected.
+  // Shared Pi history mixes people and must not grant provider authority.
+  // Intentional use still connects on demand through searchMcpTools under the
+  // current credential subject.
+  if (credentialUserId && args.behavior.promptMode !== "lead") {
     for (const provider of args.connectedMcpProviders) {
       if (provider === pendingMcpProvider) {
         continue;
@@ -696,11 +701,14 @@ export async function wireAgentTools(
     conversationPrivacy: args.conversationPrivacy,
     onToolResult,
     actionReview,
-    codeMode: {
-      countToolCall: args.resume.countToolCall,
-      maxToolCallsPerTurn: args.app.config.bot.maxToolCallsPerTurn,
-      workspace: agentSandbox.workspace,
-    },
+    codeMode:
+      args.behavior.promptMode === "lead"
+        ? undefined
+        : {
+            countToolCall: args.resume.countToolCall,
+            maxToolCallsPerTurn: args.app.config.bot.maxToolCallsPerTurn,
+            workspace: agentSandbox.workspace,
+          },
   });
   const missingToolRoutes = {
     catalogTools: plannedToolExposure.catalogTools,
@@ -735,7 +743,10 @@ export async function wireAgentTools(
     },
     explainMissingToolResults: (messages, toolResults) =>
       explainMissingToolResults(messages, toolResults, missingToolRoutes),
-    scriptTools: renderScriptTools(plannedToolExposure.scriptTools),
+    scriptTools:
+      args.behavior.promptMode === "lead"
+        ? ""
+        : renderScriptTools(plannedToolExposure.scriptTools),
     toolGuidance,
     toolRuntimeContext,
   };
@@ -747,7 +758,7 @@ export function bindTurnTools(
   maxAgentDepth: number,
 ): Pick<
   ToolRuntimeContext,
-  "listedTools" | "messageAgent" | "spawnAgent" | "turnTools"
+  "listedTools" | "messageAgent" | "spawnAgent" | "turnTools" | "lead"
 > {
   /*
    * TODO(dcramer): Remove the `undefined` case and the same check in
@@ -756,6 +767,7 @@ export function bindTurnTools(
    * have passed the 7-day state TTL.
    */
   return {
+    lead: behavior.promptMode === "lead",
     turnTools: {
       ...behavior.tools,
       ...(run.dispatch?.outcomes?.length === 0 ? { reply: false } : undefined),

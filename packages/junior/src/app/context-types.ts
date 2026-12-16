@@ -57,12 +57,16 @@ export interface AppContext {
   stepToolPlans: WeakMap<
     ClaimedTurn,
     ToolPlan & {
+      lead: boolean;
       activeMcpCatalogs: ActiveMcpCatalogSummary[];
       repliesOnWeb: boolean;
-      sandbox: Pick<
-        AgentSandbox,
-        "captureRepositoryInstructions" | "sandboxRef"
-      >;
+      sandbox:
+        | Pick<AgentSandbox, "captureRepositoryInstructions" | "sandboxRef">
+        | undefined;
+      /**
+       * The task facts that the prompt shows for each snapshot ready Event
+       * that the step switched for, by input id.
+       */
       switchedEvents: ReadonlyMap<string, EventTaskFacts>;
     }
   >;

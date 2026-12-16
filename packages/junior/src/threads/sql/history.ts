@@ -37,7 +37,13 @@ import {
   resolveEventActorIdentityId,
   stripPayloadAuthorIdentityId,
 } from "./event-actor";
-import { juniorThreadEvents } from "@/db/schema";
+import {
+  juniorIdentities,
+  juniorLeadRequests,
+  juniorThreadEvents,
+  juniorThreads,
+} from "@/db/schema";
+import { isLead } from "../kind-behavior";
 import {
   encodeAgentHistoryPayload,
   isAgentHistoryData,
@@ -248,6 +254,7 @@ class SqlThreadEventStore implements ThreadEventStore {
           await this.recordTurnInputParticipants(
             threadId,
             event.data.inputMessageIds,
+            event.data.turnId,
           );
         }
       }
@@ -271,20 +278,13 @@ class SqlThreadEventStore implements ThreadEventStore {
   private async recordTurnInputParticipants(
     threadId: string,
     inputMessageIds: readonly string[],
+    turnId: string,
   ): Promise<void> {
-    const rows = await this.executor
-      .db()
-      .select()
-      .from(juniorThreadEvents)
-      .where(
-        and(
-          eq(juniorThreadEvents.threadId, threadId),
-          eq(juniorThreadEvents.type, "message"),
-          inArray(sql<string>`${juniorThreadEvents.payload}->>'messageId'`, [
-            ...inputMessageIds,
-          ]),
-        ),
-      );
+    const rows = await recordTurnInputs(
+      this.executor.db(),
+      { conversationId: threadId, turnId },
+      inputMessageIds,
+    );
     const rootArchived = await rootThreadIsArchived(this.executor, threadId);
     let restores = false;
     /* oxlint-disable no-await-in-loop -- Writes share the caller's executor and follow event order. */
@@ -701,4 +701,52 @@ export function createSqlThreadEventStore(
   state: StateAdapter,
 ): ThreadEventStore {
   return new SqlThreadEventStore(executor, state);
+}
+
+/** Record each accepted human input, including Messages that join mid-Turn. */
+export async function recordTurnInputs(
+  db: JuniorDatabase,
+  { conversationId, turnId }: { conversationId: string; turnId: string },
+  inputMessageIds: readonly string[],
+) {
+  if (!inputMessageIds.length) return [];
+  const rows = await db
+    .select({
+      row: juniorThreadEvents,
+      kind: juniorThreads.kind,
+      author: juniorIdentities.kind,
+    })
+    .from(juniorThreadEvents)
+    .innerJoin(
+      juniorThreads,
+      eq(juniorThreads.threadId, juniorThreadEvents.threadId),
+    )
+    .leftJoin(
+      juniorIdentities,
+      eq(juniorIdentities.id, juniorThreadEvents.actorIdentityId),
+    )
+    .where(
+      and(
+        eq(juniorThreadEvents.threadId, conversationId),
+        eq(juniorThreadEvents.type, "message"),
+        inArray(sql<string>`${juniorThreadEvents.payload}->>'messageId'`, [
+          ...inputMessageIds,
+        ]),
+      ),
+    );
+
+  const inputs = rows.flatMap(({ row, kind, author }) => {
+    if (!isLead(kind) || author !== "user") return [];
+    const { data } = eventFromRow(row);
+    return data.type === "message" &&
+      data.role === "user" &&
+      !data.meta?.["eventType"] &&
+      !data.meta?.["reviewItemChanges"]
+      ? [{ leadId: conversationId, messageSeq: row.seq, openedByTurn: turnId }]
+      : [];
+  });
+  if (inputs.length) {
+    await db.insert(juniorLeadRequests).values(inputs).onConflictDoNothing();
+  }
+  return rows.map(({ row }) => row);
 }

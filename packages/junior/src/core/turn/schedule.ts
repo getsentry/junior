@@ -148,14 +148,16 @@ export async function placeInputs(
       if (inputs.length === 0) {
         return undefined;
       }
+      const openTurns = await findOpenTurns({ executor }, threadId);
       const { decisions } = await rules.decide(threadId, inputs, {
         executor,
+        openTurns,
         nowMs,
       });
       const plan = planPlacement({
         inputs,
         decisions,
-        openTurns: await findOpenTurns({ executor }, threadId),
+        openTurns,
         endsWait: rules.endsWait,
       });
       const placedIds = new Set(plan.steps.map((step) => step.inputId));

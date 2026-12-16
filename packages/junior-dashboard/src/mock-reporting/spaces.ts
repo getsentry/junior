@@ -29,8 +29,13 @@ import {
   readMockLeadFeedRows,
   setMockThreadArchived,
 } from "./fixtures";
-import { mockLeadEvents } from "./lead-transcript";
-import { createMockLead, mockLeadId, mockLeadSpaceId } from "./sends";
+import { mockLeadEvents, mockLeadReport } from "./lead-transcript";
+import {
+  createMockLead,
+  mockLeadId,
+  mockLeadSpaceId,
+  BILLING_SPACE_ID,
+} from "./sends";
 
 type MockMember = {
   avatarUrl: string | null;
@@ -39,6 +44,8 @@ type MockMember = {
 };
 
 type MockSpace = {
+  kind?: "lead" | "thread";
+  /** Conversations that the Space's archive archived, for its restore. */
   archived: string[];
   archivedAt: string | null;
   createdAt: string;
@@ -63,7 +70,7 @@ const RILEY: MockMember = {
 };
 
 const MOCK_SPACE_IDS = {
-  billing: "6f1c2a7e-3b4d-4e5f-8a6b-7c8d9e0f1a21",
+  billing: BILLING_SPACE_ID,
   docs: "6f1c2a7e-3b4d-4e5f-8a6b-7c8d9e0f1a23",
   ios: "6f1c2a7e-3b4d-4e5f-8a6b-7c8d9e0f1a22",
   pricing: "6f1c2a7e-3b4d-4e5f-8a6b-7c8d9e0f1a24",
@@ -80,6 +87,7 @@ function seedSpaces(): MockSpace[] {
       instructions:
         "Move invoicing to the new billing provider without double charges.",
       id: MOCK_SPACE_IDS.billing,
+      kind: "lead",
       name: "Billing migration",
       others: [AVERY],
       viewerMember: true,
@@ -231,7 +239,13 @@ export function withMockSpace<T extends ThreadDetailReport>(detail: T): T {
   return {
     ...detail,
     ...(leadSpace
-      ? { archivedAt: leadSpace.archivedAt, displayTitle: leadSpace.name }
+      ? {
+          archivedAt: leadSpace.archivedAt,
+          displayTitle: leadSpace.name,
+          ...(leadSpace.kind === "lead"
+            ? { kind: "lead" as const, lead: mockLeadReport(detail.events) }
+            : undefined),
+        }
       : undefined),
     ...(movedSpace
       ? {
@@ -582,6 +596,7 @@ export function createMockSpaceRoutes(): Hono<{
       archivedAt: null,
       createdAt: new Date().toISOString(),
       instructions: body.data.instructions ?? null,
+      kind: body.data.kind,
       id: crypto.randomUUID(),
       name: body.data.name,
       others: [],

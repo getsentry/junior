@@ -16,7 +16,7 @@ import type { EngineTracer, Span } from "@/core/telemetry";
 import type { CaptureFailure, ModelRetry } from "@/core/turn/failure";
 import type { TurnFailure } from "@/core/turn/state";
 import type { StepFact } from "@/core/turn/step-facts";
-import { assistantVisibleText } from "@/core/turn/replies";
+import { assistantVisibleText, hasToolCall } from "@/core/turn/replies";
 import type {
   StepTools,
   ToolExecutionHooks,
@@ -36,6 +36,7 @@ export type StepInput<T, R extends StepRequest<T> = StepRequest<T>> = {
   request: () => Promise<R | { wait: TurnWait }>;
   tools: ToolDefinition[];
   hooks?: ToolExecutionHooks;
+  acceptsEmptyStop?: StepTools["acceptsEmptyStop"];
   onTextStop?: StepTools["onTextStop"];
   onSilentEnd: StepTools["onSilentEnd"];
   afterReply: StepTools["afterReply"];
@@ -261,16 +262,13 @@ async function silentEndFact(
   return next && { kind: "continuation", ...next };
 }
 
-function hasToolCall(message: AssistantMessage): boolean {
-  return message.content.some((block) => block.type === "toolCall");
-}
-
 type ModelInput = Pick<
   StepInput<unknown>,
   | "client"
   | "session"
   | "tools"
   | "signal"
+  | "acceptsEmptyStop"
   | "onTextStop"
   | "onSilentEnd"
   | "facts"
@@ -303,7 +301,8 @@ async function requestModel(
     return settled({ outcome: "continue", messages: [reply] });
   }
   if (reply.stopReason === "stop") {
-    if (assistantVisibleText(reply)) {
+    // A legacy no-reply marker is text, so it still ends the Turn quietly.
+    if (input.acceptsEmptyStop || assistantVisibleText(reply)) {
       const next = input.onTextStop
         ? await input.onTextStop(reply, signal)
         : "complete";

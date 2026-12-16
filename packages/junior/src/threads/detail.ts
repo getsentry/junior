@@ -1,3 +1,5 @@
+import { leadReport, readLeadState } from "@/lead/report";
+import { isLead } from "./kind-behavior";
 import { listThreadSidebarAnnotations } from "@/chat/plugins/thread-sidebar";
 import type { User } from "@sentry/junior-plugin-api";
 import type { Thread } from "@/threads/store";
@@ -54,6 +56,7 @@ function projectThreadDetail(
     annotations: NonNullable<ThreadDetailReport["annotations"]>;
     sidebarAnnotations?: ThreadDetailReport["sidebarAnnotations"] | undefined;
     events: ThreadDetailReport["events"];
+    lead?: ThreadDetailReport["lead"];
     locationId?: string;
     modelUsage: NonNullable<ThreadDetailReport["modelUsage"]>;
     participants: NonNullable<ThreadDetailReport["participants"]>;
@@ -102,6 +105,7 @@ function projectThreadDetail(
       ? { summaryMentions: args.summaryMentions }
       : undefined),
     events: args.events,
+    ...(canExposePayload && args.lead ? { lead: args.lead } : undefined),
     ...(args.appended ? { appended: true as const } : undefined),
     ...(args.appendCursor ? { appendCursor: args.appendCursor } : undefined),
     ...(canExposePayload && args.participants.length > 0
@@ -221,6 +225,7 @@ async function readThreadDetailFromSql(
     sourceTask,
     teamDomainByTeamId,
     treeStateByConversation,
+    lead,
     page,
   ] = await Promise.all([
     readThreadAgentTree(
@@ -269,6 +274,9 @@ async function readThreadDetailFromSql(
         : [],
     ),
     readThreadTreeStates(app, db, subtree),
+    canExposePayload && !isPurged && isLead(record.conversation.kind)
+      ? readLeadState(db, threadId)
+      : undefined,
     readPage(),
   ]);
   const firstSeq = page.events[0]?.seq;
@@ -318,6 +326,7 @@ async function readThreadDetailFromSql(
   const childAgentTotals = childAgentTotalsReport(metrics, auxiliaryCosts);
   const detail: Parameters<typeof projectThreadDetail>[1] = {
     ...record,
+    lead: lead ? leadReport(lead, annotations) : undefined,
     access,
     ...(page.appended ? { appended: true } : undefined),
     ...(isPurged

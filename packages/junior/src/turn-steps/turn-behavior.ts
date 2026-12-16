@@ -19,12 +19,14 @@ export async function readTurnThread(
     .select({
       kind: juniorThreads.kind,
       location: juniorThreads.location,
+      spaceId: juniorThreads.spaceId,
       parentConversationId: juniorThreads.parentThreadId,
       visibility: juniorThreads.visibility,
     })
     .from(juniorThreads)
     .where(eq(juniorThreads.threadId, turn.conversationId));
   return {
+    spaceId: conversation?.spaceId ?? undefined,
     location: conversation?.location
       ? locationSchema.parse(conversation.location)
       : undefined,

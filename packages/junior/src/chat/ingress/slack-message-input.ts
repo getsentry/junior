@@ -1,3 +1,11 @@
+// Persisting one Slack message: its Conversation, its mailbox input, and
+// its processing reaction, or the hold of core's reply decision.
+import {
+  leadSession,
+  setLeadStatus,
+} from "@/chat/providers/slack/lead-signals";
+import { readLocationConfigurationValues } from "@/chat/configuration/sql";
+import { LEAD_ENABLED_KEY } from "@/chat/configuration/validation";
 import type { SlackAdapter } from "@chat-adapter/slack";
 import {
   ThreadImpl as SlackThreadImpl,
@@ -15,10 +23,7 @@ import {
   normalizeIncomingSlackThreadId,
   withNormalizedSlackThreadId,
 } from "@/chat/ingress/message-router";
-import {
-  startProcessingReaction,
-  type ProcessingReaction,
-} from "@/chat/providers/slack/processing-reaction";
+import { startProcessingReaction } from "@/chat/providers/slack/processing-reaction";
 import type { SlackInstallationContext } from "@/chat/slack/adapter-context";
 import { parseSlackThreadId } from "@/chat/slack/context";
 import { findSlackThreadOwnerId } from "@/chat/slack/thread-owner";
@@ -100,7 +105,19 @@ export async function resolveThreadIdForSlackThread(
   if (args.claimAtMs === undefined || !args.installation.teamId) {
     return args.canonicalSlackThreadId;
   }
+  // Claim the thread now, not at the first reply. Otherwise another
+  // Thread that posts here first takes the thread, and later replies
+  // split between the two.
+  const settings = await readLocationConfigurationValues({
+    db: app.sql.db(),
+    destination: {
+      platform: "slack",
+      teamId: args.installation.teamId,
+      channelId: providerSlackThread.channelId,
+    },
+  });
   return await threadStore.claimProviderConversation({
+    kind: settings[LEAD_ENABLED_KEY] === true ? "lead" : "thread",
     atMs: args.claimAtMs,
     conversationId: args.canonicalSlackThreadId,
     provider: "slack",
@@ -189,14 +206,29 @@ export async function persistSlackMessage(
       messageId: args.message.id,
       state: args.state,
     });
-  let receipt: ProcessingReaction | undefined;
-  if ((args.route === "mention" || coreSubscribed) && !(await isSaved())) {
-    receipt = await startProcessingReaction(app, {
-      message: args.message,
-      slackThread: thread,
-      timeoutMs: 1_000,
-    });
-  }
+  const newInput =
+    (args.route === "mention" || coreSubscribed) && !(await isSaved());
+  const session = newInput
+    ? await leadSession(app, threadId, args.message)
+    : undefined;
+  // A click resumes work. Its timestamp belongs to the card, not a Request.
+  const react =
+    newInput &&
+    !(session && (args.facts?.reviewItemChange || args.message.author.isBot));
+  // Finish both signals before publishing so a fast worker cannot leave
+  // behind a processing reaction or status after it completes the work.
+  const [receipt] = await Promise.all([
+    react
+      ? startProcessingReaction(app, {
+          message: args.message,
+          slackThread: thread,
+          timeoutMs: 1_000,
+        })
+      : undefined,
+    session && !args.message.author.isBot
+      ? setLeadStatus(app, session, "processing")
+      : undefined,
+  ]);
   const appended = await appendAndEnqueueInboundMessage(app, {
     message: inbound,
     conversationStore: args.conversationStore,
@@ -209,6 +241,7 @@ export async function persistSlackMessage(
     const kept = await isSaved();
     if (!kept) {
       await receipt?.stop();
+      if (session) await setLeadStatus(app, session, "active");
     }
     throw new SlackEventPersistenceError(error, kept);
   });

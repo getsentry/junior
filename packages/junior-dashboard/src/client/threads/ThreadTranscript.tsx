@@ -31,6 +31,7 @@ import type {
   TranscriptViewMessage,
   TranscriptViewSubagentPart,
 } from "../types";
+import { LeadWork, leadChatEntries } from "./LeadWork";
 import { TranscriptTasksLine } from "./TranscriptTasksLine";
 import { TranscriptThreadCard } from "./TranscriptThreadCard";
 import { TranscriptContextEventView } from "./TranscriptContextEventView";
@@ -199,11 +200,23 @@ export const ThreadTranscriptView = memo(
                 onOpenSubagentTranscript={props.onOpenSubagentTranscript}
                 conversation={props.conversation}
                 messages={messages}
-                responding={props.responding}
+                responding={props.responding && !props.conversation.lead}
                 revealSeq={props.revealSeq}
                 scrollAnchorKey={props.scrollAnchorKey}
                 unread={props.unread}
               />
+              {props.conversation.lead ? (
+                <LeadWork
+                  messages={messages}
+                  lead={props.conversation.lead}
+                  open={(part) =>
+                    props.onOpenSubagentTranscript?.({
+                      part,
+                      conversation: props.conversation,
+                    })
+                  }
+                />
+              ) : null}
             </section>
           </KnownObjectsProvider>
         </TranscriptImagesProvider>
@@ -337,10 +350,11 @@ const VisibleTranscriptEntries = memo(function VisibleTranscriptEntries(
     unread?: TranscriptUnreadRange | undefined;
   },
 ) {
-  const entries = useMemo(
-    () => groupTranscriptMessages(props.transcript),
-    [props.transcript],
-  );
+  const lead = Boolean(props.conversation.lead);
+  const entries = useMemo(() => {
+    const all = groupTranscriptMessages(props.transcript);
+    return lead ? leadChatEntries(all) : all;
+  }, [props.transcript, lead]);
   return (
     <TranscriptEntryList
       dayLabels={isSpaceRoot(props.conversation)}

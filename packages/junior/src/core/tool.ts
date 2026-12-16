@@ -45,6 +45,13 @@ export type StepTools = {
   definitions: ToolDefinition[];
   client: ModelClient;
   hooks?: ToolExecutionHooks;
+  /** A silent stop is valid even when the model gave no visible text. */
+  acceptsEmptyStop?: boolean;
+  /**
+   * When the model stops with accepted text and no tool call. "continue"
+   * commits the reply and runs another step, whose prompt must add a
+   * message after it. "complete", or no hook, ends the Turn.
+   */
   onTextStop?(
     reply: AssistantMessage,
     signal: AbortSignal,

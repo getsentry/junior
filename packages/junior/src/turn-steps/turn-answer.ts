@@ -1,10 +1,7 @@
 import { logWarn } from "@/chat/logging";
 import type { PiMessage } from "@/core/model/pi-messages";
-import {
-  isMissingAnswerReminder,
-  MISSING_ANSWER_REMINDER,
-  readTurnAnswer,
-} from "@/chat/turn-answer";
+import { answerReminder } from "@/chat/turn-answer";
+import type { TurnBehavior } from "@/threads/kind-behavior";
 import { fragment, loader, skip } from "@/core/prompt/layout";
 import { loadTurnAgentHistory } from "@/core/history/read";
 import type { StepTools } from "@/core/tool";
@@ -14,14 +11,6 @@ import type { TurnContextDeps } from "./turn-context";
 
 const LOAD_TIMEOUT_MS = 5_000;
 
-export function answerReminderDue(turnMessages: readonly PiMessage[]): boolean {
-  return (
-    endsWithTextStop(turnMessages) &&
-    !readTurnAnswer(turnMessages) &&
-    !turnMessages.some(isMissingAnswerReminder)
-  );
-}
-
 function endsWithTextStop(messages: readonly PiMessage[]): boolean {
   const last = messages.at(-1);
   return last?.role === "assistant" && last.stopReason === "stop";
@@ -30,11 +19,14 @@ function endsWithTextStop(messages: readonly PiMessage[]): boolean {
 export function answerTextStop(
   deps: Pick<TurnContextDeps, "executor">,
   turnId: string,
+  behavior: TurnBehavior,
 ): NonNullable<StepTools["onTextStop"]> {
   return async (reply) => {
     const committed = await loadTurnAgentHistory(deps, turnId);
     const messages = [...committed, reply];
-    if (!endsWithTextStop(committed) && answerReminderDue(messages)) {
+    // A step after the Turn's own text stop carries the reminder in its
+    // prompt, which commits only with `reply`.
+    if (!endsWithTextStop(committed) && answerReminder(messages, behavior)) {
       logWarn("agent.turn.answer.reminded", {});
       return "continue";
     }
@@ -55,10 +47,12 @@ export function answerReminderFragment(deps: TurnContextDeps) {
           turn,
           requester.requester,
         );
-        return (
-          behavior.gated &&
-          answerReminderDue(await loadTurnAgentHistory(deps, turn.turnId))
-        );
+        return behavior.gated
+          ? answerReminder(
+              await loadTurnAgentHistory(deps, turn.turnId),
+              behavior,
+            )
+          : undefined;
       },
       { timeoutMs: LOAD_TIMEOUT_MS },
     ),
@@ -66,7 +60,7 @@ export function answerReminderFragment(deps: TurnContextDeps) {
       due
         ? {
             role: "user" as const,
-            content: [{ type: "text" as const, text: MISSING_ANSWER_REMINDER }],
+            content: [{ type: "text" as const, text: due }],
           }
         : skip("The Turn has an answer or had its reminder"),
   });

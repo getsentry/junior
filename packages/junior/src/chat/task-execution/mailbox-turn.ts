@@ -1,3 +1,4 @@
+import { leadUpdateWaitMs } from "@/lead/updates";
 import type { AppContext } from "@/app/context-types";
 import pLimit from "p-limit";
 import { FAN_OUT_CONCURRENCY, mapBounded } from "@/fan-out";
@@ -331,7 +332,10 @@ export function getEventBatchDelayMs(
   if (!first || !isEventMailboxMetadata(first.input.metadata)) {
     return 0;
   }
-  const waitMs = eventBatchWaitMs(messages.length, eventWaitMs);
+  const waitMs =
+    first.input.metadata["leadUpdate"] === true
+      ? leadUpdateWaitMs(eventWaitMs)
+      : eventBatchWaitMs(messages.length, eventWaitMs);
   return Math.max(0, first.receivedAtMs + waitMs - nowMs);
 }
 

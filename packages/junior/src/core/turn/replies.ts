@@ -59,10 +59,19 @@ export function assistantVisibleText(message: AssistantMessage): string {
   ).trim();
 }
 
+/** Text beside a tool call is part of that step's work. */
+export function hasToolCall(message: AssistantMessage): boolean {
+  return message.content.some((block) => block.type === "toolCall");
+}
+
+/**
+ * The text that an assistant message delivers to a person, or undefined when
+ * it is no reply. Text next to a tool call is the model working, not a reply.
+ */
 export function assistantReplyText(
   message: AssistantMessage,
 ): string | undefined {
-  if (message.content.some((part) => part.type === "toolCall")) {
+  if (hasToolCall(message)) {
     return undefined;
   }
   const text = assistantVisibleText(message);

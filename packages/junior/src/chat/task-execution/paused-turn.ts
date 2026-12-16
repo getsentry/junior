@@ -679,6 +679,7 @@ async function failStrandedTurnWithFallback(
     | "gatewayProviderCopies"
     | "plugins"
     | "queue"
+    | "slackAdapter"
     | "slackUsers"
     | "sql"
     | "state"

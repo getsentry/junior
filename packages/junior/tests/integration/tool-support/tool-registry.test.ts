@@ -355,7 +355,9 @@ describe("static tool registry", () => {
     );
   });
 
-  it("sends a Lead the tools of a root", async () => {
+  // A Lead reads and checks for itself, and hands the work to child agents.
+  // A person's Turn and a Watch Turn send the same tools and system prompt.
+  it("limits the Lead to coordination and reads", async () => {
     const threadId = "local:web:lead";
     const [person, watch, root] = await Promise.all([
       ...[true, false].map((personInput) =>
@@ -382,21 +384,35 @@ describe("static tool registry", () => {
     ]).then((turns) => turns as [SentTurn, SentTurn, SentTurn]);
 
     expectSameCachedPrefix([person, watch]);
-    expect(Object.keys(person.tools)).toEqual(Object.keys(root.tools));
-    expect(modelFacing(person.tools)).toEqual(modelFacing(root.tools));
-    expect(person.disabled).toEqual(
-      expect.arrayContaining(["joinThread", "leaveThread", "reportBlocked"]),
-    );
-    expect(person.disabled).toContain("setConfiguration");
-    expect(watch.disabled).toEqual(
-      expect.arrayContaining(["updateThread", "setConfiguration"]),
-    );
-    await expect(
-      callTool(watch, "updateThread", {
-        thread_id: "local:web:other",
-        space: null,
-      }),
-    ).rejects.toThrow("updateThread is disabled in this Turn.");
+    for (const name of [
+      "reply",
+      "react",
+      "askUserQuestion",
+      "startAgent",
+      "messageAgent",
+      "listAgents",
+      "slackThreadRead",
+      "github_getPullRequest",
+    ]) {
+      expect(person.tools).toHaveProperty(name);
+    }
+    for (const name of [
+      "bash",
+      "readFile",
+      "editFile",
+      "setConfiguration",
+      "createSpace",
+      "addReaction",
+      "noReply",
+      "reportBlocked",
+      "watchTimer",
+      "callMcpTool",
+      "github_cloneRepository",
+      "github_createPullRequest",
+    ]) {
+      expect(root.tools).toHaveProperty(name);
+      expect(person.tools).not.toHaveProperty(name);
+    }
   });
 
   it("builds every run-built tool for a run with each capability", () => {

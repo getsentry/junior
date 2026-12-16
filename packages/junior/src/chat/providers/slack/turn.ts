@@ -136,6 +136,8 @@ import {
 import { persistWithRetry } from "@/chat/services/persist-retry";
 import { trimTrailingAssistantMessages } from "@/chat/pi/transcript";
 import { requireSlackDestination, sameDestination } from "@/chat/destination";
+import { setLeadStatus } from "./lead-signals";
+import { recordTurnInputs } from "@/threads/sql/history";
 import { persistThreadMessages } from "@/threads/messages";
 import { toThreadMessage } from "@/chat/runtime/thread-message";
 import { createTurnLifecycle } from "@/threads/turn-lifecycle";
@@ -150,7 +152,11 @@ import {
   finishedRunReply,
   runDispatchOutcome,
 } from "@/automations/dispatch-result";
-import { deliversFinalText, postsRunNotices } from "@/threads/kind-behavior";
+import {
+  deliversFinalText,
+  isLead,
+  postsRunNotices,
+} from "@/threads/kind-behavior";
 import type {
   DispatchTurnContext,
   DispatchTurnResult,
@@ -732,9 +738,28 @@ export function createSlackTurn(deps: SlackTurnDeps) {
           !canReadImages(bot) && hasPotentialImageAttachment(turnAttachments)
             ? countPotentialImageAttachments(turnAttachments)
             : 0;
+        const thread = await deps.app.stores.conversations.get({
+          conversationId,
+        });
+        // Ingress starts mentions. A passive reply starts only after routing.
+        if (
+          isLead(thread?.kind) &&
+          !options.explicitMention &&
+          !options.execution &&
+          !message.author.isBot &&
+          threadTs
+        ) {
+          await setLeadStatus(
+            deps.app,
+            { channelId: destination.channelId, threadTs },
+            "processing",
+          );
+        }
         const status = createSlackAdapterAssistantStatusSession({
           channelId: assistantThreadContext?.channelId,
-          threadTs: assistantThreadContext?.threadTs,
+          threadTs: isLead(thread?.kind)
+            ? undefined
+            : assistantThreadContext?.threadTs,
           getSlackAdapter: deps.getSlackAdapter,
           loadingMessages: bot.loadingMessages,
         });
@@ -1030,6 +1055,13 @@ export function createSlackTurn(deps: SlackTurnDeps) {
                       conversation: preparedState.conversation,
                       conversationId,
                     });
+                    if (isLead(thread?.kind)) {
+                      await recordTurnInputs(
+                        deps.app.sql.db(),
+                        { conversationId, turnId },
+                        queuedMessages.map((queued) => queued.message.id),
+                      );
+                    }
                     await accept(acceptedMessages);
                   },
                   { conversationContext: preparedState.conversationContext },
@@ -1039,9 +1071,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
                 );
               }
             : undefined;
-          const location = (
-            await deps.app.stores.conversations.get({ conversationId })
-          )?.location;
+          const location = thread?.location;
           const savedInput = await savedInputInstruction(deps.app, {
             runtime: Boolean(options.execution?.dispatch),
             reviewItemChange: getMessageInboxItemChange(message),

@@ -117,3 +117,46 @@ export async function delegate(
     },
   };
 }
+
+export const MEMBER_TEXT = "Check the deploys.";
+
+export const releaseQuestion = {
+  question: "Ship today?",
+  header: "Schedule",
+  options: [
+    { label: "Ship", description: "Ship now." },
+    { label: "Wait", description: "Wait until tomorrow." },
+  ],
+};
+
+/** Give the Lead one child and route its result back to the Lead. */
+export async function leadWithWorker(
+  engine: Engine,
+  childStep: AgentStep | string,
+  ...resultSteps: (AgentStep | string)[]
+) {
+  const fixture = await createEngineFixture({ engine });
+  fixture.model.replyIn(
+    "LEAD-CHILD-DONE",
+    ...resultSteps,
+    "LEAD-FINAL",
+    ...SPARE_STEPS,
+  );
+  fixture.model.replyIn(
+    "TASK-LEAD",
+    childStep,
+    "LEAD-CHILD-DONE",
+    ...SPARE_STEPS,
+  );
+  fixture.model.reply(
+    calls(startAgent({ task: "TASK-LEAD.", name: "worker" })),
+    "Started.",
+    ...SPARE_STEPS,
+  );
+  const lead = await fixture.createLead({ name: "Deploys" });
+  await fixture.webMessage({
+    text: MEMBER_TEXT,
+    conversationId: lead.leadId,
+  });
+  return { fixture, ...lead };
+}

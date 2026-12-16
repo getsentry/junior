@@ -25,6 +25,8 @@ import {
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
+import { linkRequestWork, openRequests } from "@/lead/requests";
+import { requestId } from "@/lead/decision";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import { saveObjectAnnotations } from "@/threads/annotation-results";
 import { postsStartCard } from "@/threads/kind-behavior";
@@ -120,6 +122,26 @@ export const startAgentToolDefinition = zodToolDefinition({
   outputSchema: startAgentOutputSchema,
 });
 
+export const leadStartAgentToolDefinition = zodToolDefinition({
+  ...startAgentToolDefinition,
+  annotations: {
+    destructiveHint: false,
+    idempotentHint: true,
+    openWorldHint: false,
+    readOnlyHint: false,
+  },
+  description:
+    "Start a child agent for one outcome. Give it the work, including changes and Watches. Its updates come to you. Reuse an existing child with messageAgent when it owns this work.",
+  inputSchema: childInputSchema.extend({
+    request: requestId
+      .optional()
+      .describe(
+        "Open Request id that this work serves. Omit for the single current Request.",
+      ),
+  }),
+});
+
+/** Create the `startAgent` tool that starts child agents of one Turn. */
 export function createStartAgentTool(
   app: Pick<
     AppContext,
@@ -128,9 +150,10 @@ export function createStartAgentTool(
   conversationId: string,
   spawnAgent: NonNullable<ToolRuntimeContext["spawnAgent"]>,
   titleModel: { cost: ThreadModelCost; modelId: string },
+  lead?: ToolRuntimeContext,
 ) {
   return zodTool({
-    ...startAgentToolDefinition,
+    ...(lead ? leadStartAgentToolDefinition : startAgentToolDefinition),
     execute: async (input, options) => {
       const { toolCallId } = options;
       if (!toolCallId) {
@@ -138,6 +161,13 @@ export function createStartAgentTool(
           "startAgent requires an active tool call ID. No change to the call can fix this.",
         );
       }
+      const seq = lead
+        ? (await openRequests(lead)).select(
+            "request" in input && typeof input.request === "string"
+              ? input.request
+              : undefined,
+          )
+        : undefined;
       const title = await resolveTaskTitle(app, {
         completeText,
         cost: titleModel.cost,
@@ -192,6 +222,8 @@ export function createStartAgentTool(
         }
         throw error;
       }
+      if (lead && seq !== undefined)
+        await linkRequestWork(lead, seq, result.childConversationId);
       const url = getDashboardThreadLink(app, result.childConversationId);
       const objectCards =
         postsStartCard(input.kind ?? undefined) && url
@@ -213,6 +245,12 @@ export function createStartAgentTool(
           : undefined;
       return {
         thread_id: result.childConversationId,
+        ...(lead
+          ? {
+              next_step:
+                "The child will send its result later. Start any other independent work or ask for a needed decision, then finish with private assistant text and no further tool calls.",
+            }
+          : undefined),
         ...(url ? { url } : undefined),
         ...(objectCards ? { objectCards } : undefined),
       };

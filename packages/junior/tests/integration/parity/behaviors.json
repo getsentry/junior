@@ -584,21 +584,21 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/agent/lead.eval.ts",
-        "line": 21,
+        "line": 91,
         "name": "when a person asks their Lead for work, it starts a child Conversation for it and does not do it itself",
         "path": "switchable"
       },
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/agent/lead.eval.ts",
-        "line": 36,
+        "line": 107,
         "name": "when a member tells their Lead about a worry, it starts a child Conversation for it without asking first",
         "path": "switchable"
       },
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/agent/lead.eval.ts",
-        "line": 156,
+        "line": 234,
         "name": "when a member asks their Lead to dig into something, it starts a Thread without asking first",
         "path": "switchable"
       }
@@ -609,12 +609,8 @@
     "id": "agent-teams:lead-child-update-starts-turn",
     "domain": "agent-teams",
     "area": "lead",
-    "behavior": "Every child update to a Lead, done included, is Turn input in the Lead's mailbox; a done result (and a child message) to any root parent carries a reminder to end with noReply when there is no news.",
-    "sources": [
-      "src/chat/child-agents/result.ts:renderResultInput, withNoReplyReminder",
-      "src/chat/child-agents/child-input.ts:readChildThreadSender (parentIsRoot)",
-      "design/lead.md Rules \"A child's done update reaches the Lead as a Conversation note and starts no Turn\"; Gaps \"Every child update starts a Lead Turn, also done\" (getsentry/junior#4413)"
-    ],
+    "behavior": "A child result enters its Lead's mailbox. Nearby updates share a Turn. The Lead can end that Turn silently.",
+    "sources": ["src/chat/child-agents/result.ts", "src/lead/updates.ts"],
     "entryPoints": ["child Turn end"],
     "mainCases": [
       {
@@ -625,25 +621,22 @@
         "path": "main-only"
       }
     ],
-    "note": "Core sends each ended child Turn's update to its parent's core inbox (src/turn-steps/agent-update.ts:77; src/delivery/thread.ts:23-70). Parity case: parity/agent-team-results.test.ts:138.",
-    "decision": "Decided 2026-11-28 (Thomas Jiang): match main. Every child update, done included, starts a Lead Turn, and the Lead acts on a done result (getsentry/junior#4413, getsentry/junior#4623). The design/lead.md rule that done is only a note is stale."
+    "note": "Both engines deliver child results to the Lead. See parity/agent-team-results.test.ts."
   },
   {
-    "id": "agent-teams:lead-final-text-posts-on-runtime-turn",
+    "id": "agent-teams:lead-reply-only",
     "domain": "agent-teams",
     "area": "lead",
-    "behavior": "On a Lead Turn that a child, an Event, or an Inbox answer started, the Lead's final text is delivered to its Space like a member's Turn (delivery \"location\").",
+    "behavior": "On each Lead Turn only reply sends an answer. A person's Message gets one reminder if it received no answer, question, work, or reaction.",
     "sources": [
-      "src/threads/kind-behavior.ts:LEAD_RUNTIME_TURN (= LEAD, delivery location)",
-      "design/lead.md Rules \"When a child, an Event, or an Inbox answer starts a Turn, final text does not post\"; Gaps \"On a Turn that a child or an Event started, the Lead's final text posts\"",
-      "packages/junior/src/threads/kind-behavior.ts (LEAD_RUNTIME_TURN inherits delivery=location)",
-      "packages/junior/src/chat/task-execution/thread-turn.ts deliverToProvider",
-      "design/lead.md Gap: \"On a Turn that a child or an Event started, the Lead's final text posts. This breaks \\\"quiet by default\\\".\""
+      "src/threads/kind-behavior.ts:LEAD",
+      "src/chat/turn-answer.ts",
+      "src/lead/tools/reply.ts"
     ],
     "entryPoints": ["Lead Turn end", "Lead event/child Turn"],
     "mainCases": [],
     "mergedIds": ["delivery:lead-runtime-turn-final-text-posts"],
-    "note": "The parity test in tests/integration/parity/leads.test.ts pins current behavior on both engines: the Lead's final text on a child result Turn reaches the Space. design/lead.md lists this as a gap. Parity case: parity/leads.test.ts:135, with shared asserts on both engines."
+    "note": "Parity cases in parity/leads.test.ts exercise Slack and web delivery, reactions, and the reminder."
   },
   {
     "id": "agent-teams:lead-one-per-space",
@@ -675,20 +668,17 @@
     "id": "agent-teams:lead-runtime-turn-no-settings",
     "domain": "agent-teams",
     "area": "lead",
-    "behavior": "A Lead Turn that no member sent (a child result, an Event, an agent message) lists setConfiguration, createSpace, removeSpace, and updateSpace but cannot use them; only a member's Turn changes settings, changes the Space, or moves a Conversation.",
-    "sources": [
-      "src/threads/kind-behavior.ts:LEAD_RUNTIME_TURN",
-      "design/lead.md Rules \"Only a member's Turn changes settings or moves a Conversation.\""
-    ],
+    "behavior": "Lead Turns cannot use tools that change settings or move Threads, even by catalog name.",
+    "sources": ["src/chat/tool-support/create-tools.ts", "src/lead/allowed.ts"],
     "entryPoints": ["Lead Turn"],
     "mainCases": [],
-    "note": "The parity test in tests/integration/parity/leads.test.ts checks on both engines that the Lead's Turn for a child result lists setConfiguration, createSpace, removeSpace, and updateSpace as disabled. Parity case: parity/leads.test.ts:86, with shared asserts on both engines."
+    "note": "Parity case in parity/leads.test.ts checks both engines with guessed tool names."
   },
   {
     "id": "agent-teams:lead-steering-evals",
     "domain": "agent-teams",
     "area": "lead",
-    "behavior": "A Lead hands change work to Threads instead of doing it, re-scopes running work with one messageAgent to that Thread, runs same-file changes one after another and independent changes in parallel, and reads provider state itself.",
+    "behavior": "A Lead reacts to thanks, answers directly with reply, delegates changes, reuses children, and sequences dependent work.",
     "sources": [
       "design/lead.md Intent \"The Lead manages and does not do the work\""
     ],
@@ -697,28 +687,28 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/agent/lead.eval.ts",
-        "line": 172,
+        "line": 250,
         "name": "when a member asks about the state of a pull request, the Lead reads it itself and reports the result",
         "path": "switchable"
       },
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/agent/lead.eval.ts",
-        "line": 186,
+        "line": 264,
         "name": "when a member re-scopes running work, the Lead sends the Thread only that change",
         "path": "switchable"
       },
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/agent/lead.eval.ts",
-        "line": 228,
+        "line": 306,
         "name": "when two changes edit the same file, the Lead runs them one after the other",
         "path": "switchable"
       },
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/agent/lead.eval.ts",
-        "line": 247,
+        "line": 325,
         "name": "when two changes are independent, the Lead starts a Thread for each at once",
         "path": "switchable"
       }
@@ -743,25 +733,20 @@
     "id": "agent-teams:lead-tool-list",
     "domain": "agent-teams",
     "area": "lead",
-    "behavior": "A Lead's Turn lists the tools of a root, with joinThread, leaveThread, reply, and reportBlocked disabled, and its steering tools (listAgents, conversation search/read, searchInboxItems, watch tools, setConfiguration) behind searchTools like every Turn's; a person's Turn and a Watch Turn list the same tools.",
-    "sources": [
-      "src/threads/kind-behavior.ts:LEAD, LISTED_TURN_TOOLS",
-      "design/lead.md Rules Tools \"The Lead lists the same tools as a root\"",
-      "packages/junior/src/chat/tool-support/registry.ts:coreToolSlots",
-      "packages/junior/src/threads/kind-behavior.ts:LISTED_TURN_TOOLS"
-    ],
+    "behavior": "A Lead has the same coordination and read tools on all Turns. Its children can use a Sandbox.",
+    "sources": ["src/lead/allowed.ts", "src/chat/tool-support/create-tools.ts"],
     "entryPoints": ["Lead Turn", "createTools"],
     "mainCases": [
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-registry.test.ts",
-        "line": 358,
-        "name": "sends a Lead the tools of a root",
+        "line": 360,
+        "name": "limits the Lead to coordination and reads",
         "path": "main-only"
       }
     ],
     "mergedIds": ["tools-guardian:lead-steering-tools-only"],
-    "note": "The parity test in tests/integration/parity/leads.test.ts checks on both engines that a member's Lead Turn and a child's result Turn list the same tools, with the agent, catalog, sandbox, and skill tools. Parity case: parity/leads.test.ts:67, with shared asserts on both engines."
+    "note": "Parity case in parity/leads.test.ts compares the tool lists on a member's Message and a child result."
   },
   {
     "id": "agent-teams:listagents-parent-todos",
@@ -826,7 +811,7 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/agent/lead.eval.ts",
-        "line": 51,
+        "line": 122,
         "name": "when a person asks their Lead about work they started, it searches their Conversations",
         "path": "switchable"
       }
@@ -13632,7 +13617,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/configuration.test.ts",
-        "line": 103,
+        "line": 156,
         "name": "sets a Space's configuration from its Conversation, and the Space's next Conversation reads it",
         "path": "switchable"
       }
@@ -13663,7 +13648,7 @@
     "id": "product-features:space-move-conversation-tool",
     "domain": "product-features",
     "area": "spaces",
-    "behavior": "In a person's Turn, updateThread with space moves a public top-level Conversation and its child agents into, between, or out of a public Space with the dashboard's checks; a Space the person is not in or a private target is refused and nothing moves.",
+    "behavior": "A Lead directs members to Move to Space. In an ordinary Thread, updateThread with space moves a public top-level Conversation and its child agents into, between, or out of a public Space with the dashboard's checks; a Space the person is not in or a private target is refused and nothing moves.",
     "sources": [
       "packages/junior/src/threads/operations/update-thread.ts:updateThreadOperation",
       "design/spaces.md: \"A Conversation joins a Space only when a person puts it there, or asks the Lead to.\""
@@ -13680,21 +13665,21 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/agent/lead.eval.ts",
-        "line": 88,
-        "name": "when a person asks their Lead to move work into its Space, it moves the Conversation",
+        "line": 159,
+        "name": "when a member asks to move work, the Lead points them to Move to Space",
         "path": "switchable"
       },
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/agent/lead.eval.ts",
-        "line": 107,
+        "line": 185,
         "name": "when a person asks their Lead to move work into a Space they are not in, it tells them and moves nothing",
         "path": "switchable"
       },
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/agent/lead.eval.ts",
-        "line": 135,
+        "line": 213,
         "name": "when a person names a Space without a link, their Lead finds it and moves nothing into a Space they are not in",
         "path": "switchable"
       }
@@ -14068,7 +14053,7 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/agent/lead.eval.ts",
-        "line": 75,
+        "line": 146,
         "name": "when the Space's instructions set a reply rule, the Lead follows it",
         "path": "switchable"
       },
@@ -14501,7 +14486,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/guardian-proposals.test.ts",
-        "line": 462,
+        "line": 488,
         "name": "gives a child's Guardian its parent's task as the user's instruction",
         "path": "switchable"
       }
@@ -15432,28 +15417,28 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/guardian-proposals.test.ts",
-        "line": 157,
+        "line": 158,
         "name": "gives Guardian the exact call and the person's request",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/guardian-proposals.test.ts",
-        "line": 180,
+        "line": 181,
         "name": "names the MCP tool behind callMcpTool, with its server's marks",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/guardian-proposals.test.ts",
-        "line": 224,
+        "line": 225,
         "name": "marks a call of a Space's Lead",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/guardian-proposals.test.ts",
-        "line": 248,
+        "line": 274,
         "name": "gives a plugin the channel of a thread reply as its Destination",
         "path": "switchable"
       }
@@ -15830,14 +15815,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/guardian-proposals.test.ts",
-        "line": 400,
+        "line": 426,
         "name": "reads the Slack person's Inbox answer on the web as theirs, since its Identity links to their User",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/guardian-proposals.test.ts",
-        "line": 419,
+        "line": 445,
         "name": "reads another person's Inbox answer as theirs, and as an instruction",
         "path": "switchable"
       }
@@ -16530,7 +16515,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/guardian-proposals.test.ts",
-        "line": 343,
+        "line": 369,
         "name": "labels each person's line as an instruction and the agent's question as context, in order",
         "path": "switchable"
       }
@@ -16756,14 +16741,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/guardian-proposals.test.ts",
-        "line": 297,
+        "line": 323,
         "name": "shows a later review the Turn's earlier call, and not the call under review",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/guardian-proposals.test.ts",
-        "line": 316,
+        "line": 342,
         "name": "keeps the rejection when the Turn goes on in a new worker",
         "path": "switchable"
       }
@@ -17148,7 +17133,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-registry.test.ts",
-        "line": 402,
+        "line": 418,
         "name": "builds every run-built tool for a run with each capability",
         "path": "main-only"
       }
@@ -17247,7 +17232,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/sandbox-tools.test.ts",
-        "line": 102,
+        "line": 109,
         "name": "makes no Sandbox for a Turn without sandbox tools, and keeps the first one for later Turns",
         "path": "switchable"
       }
@@ -17709,7 +17694,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/guardian-proposals.test.ts",
-        "line": 439,
+        "line": 465,
         "name": "gives an Event Turn's review the Event only as context",
         "path": "switchable"
       }
@@ -18659,7 +18644,7 @@
     "behavior": "A dashboard message from the running Turn's author joins that Turn at its next step, and each message stays its own transcript message.",
     "sources": [
       "packages/junior/src/threads/routes.ts:285-291 ('A dashboard message steers the running Turn', delivery 'interrupt')",
-      "packages/junior/src/chat/task-execution/web-steering.ts:createWebSteeringDrain"
+      "packages/junior/src/chat/task-execution/mailbox-steering.ts:createMailboxSteeringDrain"
     ],
     "entryPoints": ["POST /api/threads/:id/messages"],
     "mainCases": [
@@ -18747,7 +18732,7 @@
     "area": "steering",
     "behavior": "A dashboard message from another participant does not join or end the running Turn; it starts its own Turn after that Turn ends.",
     "sources": [
-      "packages/junior/src/chat/task-execution/web-steering.ts:createWebSteeringDrain ('Steered messages from another participant stay pending and start their own Turn next')"
+      "packages/junior/src/chat/task-execution/mailbox-steering.ts:createMailboxSteeringDrain"
     ],
     "entryPoints": ["POST /api/threads/:id/messages"],
     "mainCases": [],
@@ -20900,7 +20885,7 @@
     "area": "steering",
     "behavior": "Steered input that a Turn already took is not given to it again after a failed acknowledgement or lease recovery.",
     "sources": [
-      "packages/junior/src/chat/task-execution/web-steering.ts:createWebSteeringDrain (withoutSavedSteeringMessages)"
+      "packages/junior/src/chat/task-execution/mailbox-steering.ts:createMailboxSteeringDrain (withoutSavedSteeringMessages)"
     ],
     "entryPoints": ["Slack mention", "dashboard message"],
     "mainCases": [

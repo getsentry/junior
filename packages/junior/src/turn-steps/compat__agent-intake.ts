@@ -1,3 +1,8 @@
+// Compat: delete with main's mailbox. Each new task, message and update goes
+// to the intake of its target's engine (`compat__engineFor`), so the
+// exclusivity check hands each Conversation to that engine as the other
+// engine's Turns end (`compat__whileCoreIdle`, `compat__holdWhileMainRuns`).
+import { leadUpdateWaitMs } from "@/lead/updates";
 import type { AppContext } from "@/app/context-types";
 import type {
   MessageAgent,
@@ -85,7 +90,10 @@ export async function compat__enqueueUpdateOnMain(
   await enqueueAutomatedInput(app, {
     message,
     queue,
-    queueDelayMs: app.config.bot.eventWaitMs,
+    queueDelayMs:
+      message.input.metadata?.["leadUpdate"] === true
+        ? leadUpdateWaitMs(app.config.bot.eventWaitMs)
+        : app.config.bot.eventWaitMs,
     state: app.state,
   });
 }

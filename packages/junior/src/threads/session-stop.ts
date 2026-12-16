@@ -8,7 +8,9 @@ import { toStoredThreadMessage } from "@/threads/messages";
 import { instructionForInputs } from "@/chat/agent/prompt";
 import type { ThreadStore } from "@/threads/store";
 import { readParentMessage } from "@/chat/child-agents/parent-message-input";
-import { isPersonInput } from "@/threads/kind-behavior";
+import { isLead, isPersonInput } from "@/threads/kind-behavior";
+import { stopRequests } from "@/lead/requests";
+import { syncLeadSignals } from "@/chat/providers/slack/lead-signals";
 import {
   eventBatchMessageMeta,
   renderEventBatchInputs,
@@ -157,7 +159,9 @@ export async function stopThreadTree(
   const engine = createEngineContext(app);
   const coreStops = new Map<string, UnsettledStop>();
   const priorStoppedAt = new Map<string, number | undefined>();
-  const reported = await app.sql.transaction(async () => {
+  const { reported, stoppedLeads } = await app.sql.transaction(async () => {
+    // The executor's transaction nests as a savepoint inside a caller's
+    // lock. A Drizzle transaction would commit the caller's.
     const tx = app.sql.db();
     for (const threadId of [...threadIds].sort()) {
       // oxlint-disable-next-line no-await-in-loop -- Locks go in id order.
@@ -165,6 +169,7 @@ export async function stopThreadTree(
     }
     const locked = await tx
       .select({
+        kind: juniorThreads.kind,
         conversationId: juniorThreads.threadId,
         stoppedAt: juniorThreads.stoppedAt,
       })
@@ -185,6 +190,11 @@ export async function stopThreadTree(
         ),
       );
     await setThreadStatus(tx, threadIds, { status: "stopped" });
+    const stoppedLeads = await stopRequests(
+      tx,
+      locked.filter((row) => isLead(row.kind)).map((row) => row.conversationId),
+      options.sentAtOrBeforeMs,
+    );
     for (const threadId of threadIds) {
       coreStops.set(
         threadId,
@@ -199,11 +209,16 @@ export async function stopThreadTree(
     for (const row of locked) {
       priorStoppedAt.set(row.conversationId, row.stoppedAt?.getTime());
     }
-    return locked.flatMap((row) =>
+    // A Conversation that was running reports this stop. A retry of a stop
+    // that failed before its report finds its own stop time and reports it
+    // again; the Event key holds the stop time, so it delivers once. A later
+    // stop of a stopped Conversation reports nothing.
+    const reported = locked.flatMap((row) =>
       !row.stoppedAt || row.stoppedAt.getTime() === stoppedAt.getTime()
         ? [row.conversationId]
         : [],
     );
+    return { reported, stoppedLeads };
   });
   const state = options.state ?? app.state;
   const onStopSaved = once(options.onStopSaved);
@@ -245,6 +260,7 @@ export async function stopThreadTree(
         ] as const,
     ),
   );
+  await mapBounded(stoppedLeads, (lead) => syncLeadSignals(app, lead));
   const queue = options.queue ?? createVercelThreadWorkQueue(app);
   await mapBounded(reported, (threadId) =>
     publishAgentUpdate(

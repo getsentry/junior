@@ -308,6 +308,7 @@ export function createSlackThreadWorker(
     | "conversationTitles"
     | "plugins"
     | "queue"
+    | "slackAdapter"
     | "slackUsers"
     | "sql"
     | "state"

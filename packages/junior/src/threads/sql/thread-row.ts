@@ -1,7 +1,7 @@
 import { sql, type SQL } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { JuniorSqlDatabase } from "@/db/db";
-import type { ThreadKind } from "@/threads/store";
+import type { ThreadKind, TopLevelThreadKind } from "@/threads/store";
 import { juniorThreads } from "@/db/schema";
 import {
   lastSearchableSeq,
@@ -16,6 +16,8 @@ export async function ensureThreadRow(
   atMs: number,
   options: {
     activity?: "preserve";
+    kind?: TopLevelThreadKind | undefined;
+    /** The write's events. Searchable ones raise the search watermark. */
     events?: WrittenEvents;
   } = {},
 ): Promise<void> {
@@ -31,7 +33,8 @@ export async function ensureThreadRow(
       lastActivityAt: at,
       updatedAt: at,
       executionStatus: "idle",
-      kind: "thread",
+      // A first-contact row has no parent, and a parent cannot be added later.
+      kind: options.kind ?? "thread",
       lastSearchableSeq: options.events && lastSearchableSeq(options.events),
     });
   if (options.activity === "preserve") {

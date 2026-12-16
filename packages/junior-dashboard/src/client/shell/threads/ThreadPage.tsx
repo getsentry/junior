@@ -108,6 +108,7 @@ import {
 } from "../../threads/ChatLayout";
 import type { ThreadComposerHandle } from "../../threads/ThreadComposer";
 import { ThreadOutline, useThreadOutline } from "../../threads/ThreadOutline";
+import { useThreadQuestions } from "../../threads/threadQuestions";
 import {
   QuickQuestionPanel,
   QuickQuestionSelectionButton,
@@ -245,6 +246,13 @@ export function ThreadPage(props: {
     setLinkStart(undefined);
   }, []);
   const memoryList = useThreadMemories(threadId).data;
+  // A Lead's cards share this read with the rest of the page's details.
+  useThreadQuestions(
+    threadId,
+    view === "rich" && detail.data?.lead ? detail.data.events : undefined,
+  );
+  // The outline needs only the id, so it starts with the page's other
+  // reads, not after the transcript's first render, which can be slower.
   useThreadOutline(
     threadId,
     view === "rich" &&

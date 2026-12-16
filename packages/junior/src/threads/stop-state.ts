@@ -4,12 +4,14 @@ import { nextDetailVersion } from "@/threads/sql/detail-version";
 import { setThreadStatus } from "@/threads/sql/stored-status";
 import { threadSubtree, threadSubtreeColumns } from "@/threads/sql/subtree";
 import { withThreadEventLock } from "@/thread-events/lock";
+import { isLead } from "./kind-behavior";
 import { juniorThreads } from "@/db/schema";
 
 async function readHolds(app: Pick<AppContext, "sql">, threadId: string) {
   const [row] = await app.sql
     .db()
     .select({
+      kind: juniorThreads.kind,
       automatedTurnLimitAt: juniorThreads.automatedTurnLimitAt,
       stoppedAt: juniorThreads.stoppedAt,
     })
@@ -29,9 +31,14 @@ export async function getThreadStoppedAtMs(
 export async function getThreadHolds(
   app: Pick<AppContext, "sql">,
   threadId: string,
-): Promise<{ stoppedAtMs: number | undefined; atTurnLimit: boolean }> {
+): Promise<{
+  stoppedAtMs: number | undefined;
+  atTurnLimit: boolean;
+  lead: boolean;
+}> {
   const row = await readHolds(app, threadId);
   return {
+    lead: isLead(row?.kind),
     stoppedAtMs: row?.stoppedAt?.getTime(),
     atTurnLimit: Boolean(row?.automatedTurnLimitAt),
   };

@@ -6,6 +6,7 @@ import {
 import { eq } from "drizzle-orm";
 import { describe, expect, it, vi } from "vitest";
 import * as z from "zod";
+import { getLocationConfigurationService } from "@/chat/runtime/thread-state";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import { juniorInboxItems } from "@/db/schema/inbox-items";
 import { SPARE_STEPS, calls, startAgent } from "../../fixtures/agent-teams";
@@ -245,6 +246,31 @@ describe.each(ENGINES)(
         ]);
       });
 
+      it("does not give a Slack channel the policy of a Space's Lead", async () => {
+        const reviews = mockGuardianModel(["allow"]);
+        const fixture = await createEngineFixture({ engine });
+        await getLocationConfigurationService(testApp(), {
+          platform: "slack",
+          teamId: TEAM_ID,
+          channelId: TEST_CHANNEL_ID,
+        }).set({ key: "lead.enabled", value: true });
+        fixture.model.replyIn("TASK-LEAD", "WORKER-DONE", ...SPARE_STEPS);
+        fixture.model.reply(
+          calls(startAgent({ task: "TASK-LEAD: check the deploy." })),
+          "Handed off.",
+          ...SPARE_STEPS,
+        );
+        await fixture.mention({ text: "Check the deploy.", ts: THREAD_TS });
+        await fixture.drain();
+        expect(reviews).toHaveLength(1);
+        expect(reviews[0]!.messages).not.toContain(
+          "[context] [This Run is a Space's Lead.]",
+        );
+      });
+
+      // Plugins get the same tool Destination in their invocation context
+      // (chat/plugins/hooks/tools.ts:271-314), from the channel that main's
+      // Slack Turn sets (chat/providers/slack/turn.ts:1055).
       it("gives a plugin the channel of a thread reply as its Destination", async () => {
         mockGuardianModel(["allow"]);
         const seen: unknown[] = [];

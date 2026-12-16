@@ -3,6 +3,8 @@ import {
   compat__turnEngineSchema,
 } from "@/chat/configuration/compat__turn-engine";
 
+export const LEAD_ENABLED_KEY = "lead.enabled";
+
 const CONFIG_KEY_RE = /^[a-z0-9]+(?:\.[a-z0-9-]+)+$/;
 const SECRET_KEY_RE =
   /(?:^|[_.-])(token|secret|password|passphrase|api[-_]?key|private[-_]?key|credential|auth)(?:$|[_.-])/i;
@@ -68,6 +70,9 @@ export function validateConfigValue(
     !compat__turnEngineSchema.safeParse(value).success
   ) {
     return `Configuration key "${key}" takes one of: ${compat__turnEngineSchema.options.join(", ")}`;
+  }
+  if (key.trim() === LEAD_ENABLED_KEY && typeof value !== "boolean") {
+    return "lead.enabled takes true or false.";
   }
   const stringValues: string[] = [];
   collectStringValues(value, stringValues);

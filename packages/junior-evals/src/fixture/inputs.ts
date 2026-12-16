@@ -56,13 +56,14 @@ export interface WebMessageInput {
   files?: FileInput[];
   lead?: boolean;
   spaceInstructions?: string;
+  spaceVisibility?: "public" | "private";
   text: string;
 }
 
 export interface InboxItemActionInput {
   kind: "inbox_item_action";
   action: "submit" | "dismiss";
-  item: InboxItem;
+  item: InboxItem | { id: string };
   values?: Record<string, string[]>;
 }
 
@@ -167,13 +168,17 @@ export function appHomeUnlink(
 
 export function webMessage(
   text: string,
-  options: Pick<WebMessageInput, "files" | "lead" | "spaceInstructions"> = {},
+  options: Pick<
+    WebMessageInput,
+    "files" | "lead" | "spaceInstructions" | "spaceVisibility"
+  > = {},
 ): WebMessageInput {
   return { kind: "web_message", text, ...options };
 }
 
+/** Submit a choice on a real card or a seeded Inbox item. */
 export function inboxItemAnswer(
-  item: InboxItem,
+  item: InboxItemActionInput["item"],
   values: Record<string, string[]>,
 ): InboxItemActionInput {
   return { kind: "inbox_item_action", action: "submit", item, values };

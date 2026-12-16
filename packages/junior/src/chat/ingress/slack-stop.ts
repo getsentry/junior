@@ -1,4 +1,5 @@
 import type { AppContext } from "@/app/context-types";
+import { isLead } from "@/threads/kind-behavior";
 import type { SlackAdapter } from "@chat-adapter/slack";
 import {
   ThreadImpl as SlackThreadImpl,
@@ -81,6 +82,12 @@ export async function handleSlackStop(
       skippedReason: `${SubscribedReplyReason.ThreadOptOut}:${args.stopMessage.stopReason}`,
     });
   }
+  const thread = await (args.conversationStore ?? app.stores.conversations).get(
+    {
+      conversationId: args.conversationId,
+    },
+  );
+  const lead = isLead(thread?.kind);
   let duplicate = false;
   let stopped: StopThreadResult;
   try {
@@ -93,7 +100,9 @@ export async function handleSlackStop(
     });
     duplicate = stopped.status === "duplicate";
   } finally {
-    if (!duplicate) {
+    // The person asked to stop, so Slack stops showing the status either way.
+    // A duplicate leaves the status of newer work alone.
+    if (!duplicate && !lead) {
       await createSlackWebApiStatusSender(app, {
         channelId: args.slackThread?.channelId,
         threadTs: args.slackThread?.threadTs,
@@ -111,7 +120,8 @@ export async function handleSlackStop(
     });
   }
 
-  if (!args.stopMessage && stopped.status !== "requested") {
+  if (lead || (!args.stopMessage && stopped.status !== "requested")) {
+    // Stopping a Lead already cleared the status and the open receipts.
     return;
   }
 

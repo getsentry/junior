@@ -93,6 +93,7 @@ async function finishTurn(
     await lifecycle.complete({
       ...common,
       ...(saved.answer ? { answer: saved.answer } : undefined),
+      ...(result.lead ? { lead: result.lead } : undefined),
       ...(result.awaitingAnswer && saved.outcome !== "blocked"
         ? { awaitingAnswer: true }
         : undefined),

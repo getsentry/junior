@@ -1,3 +1,12 @@
+/**
+ * Resume a Slack Turn from saved Run state.
+ *
+ * Resumed Turns load their saved Run while holding the Slack thread lock.
+ * Status notices are best effort. Completed assistant replies and
+ * authorization pause notices use `sendSlackReply` so the footer stays
+ * consistent.
+ */
+import { isLead } from "@/threads/kind-behavior";
 import type { AppContext } from "@/app/context-types";
 import { loadPendingMessageCards } from "@/threads/pending-cards";
 import { resolveThreadConfiguration } from "@/chat/configuration/thread";
@@ -37,7 +46,10 @@ import {
   getAgentTurnDiagnosticsAttributes,
   requireTurnFailureEventId,
 } from "@/chat/services/turn-failure-response";
-import { createTurnLifecycle } from "@/threads/turn-lifecycle";
+import {
+  createTurnLifecycle,
+  type ThreadTurnApp,
+} from "@/threads/turn-lifecycle";
 import type { ThreadTurnFailureCode } from "@/threads/history";
 import {
   recordTurnSummary,
@@ -87,6 +99,10 @@ async function postRunNotice(
   if (!postsRunNotices(resume.run?.dispatch)) {
     return;
   }
+  const thread = await resume.app.stores.conversations.get({
+    conversationId: resume.conversationId,
+  });
+  if (isLead(thread?.kind)) return;
   await sendSlackReply(resume.app, {
     channelId: resume.channelId,
     conversationId: resume.conversationId,
@@ -208,10 +224,7 @@ type ResumeFailure = {
 };
 
 async function failResumedTurn(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
-  >,
+  app: ThreadTurnApp,
   args: ResumeFailure,
 ): Promise<void> {
   const turnLifecycle = createTurnLifecycle(app);
@@ -373,9 +386,16 @@ export async function resumeSlackTurn(
 async function resumeSlackTurnInContext(
   args: ResumeSlackTurnArgs,
 ): Promise<boolean> {
+  const lead = isLead(
+    (
+      await args.app.stores.conversations.get({
+        conversationId: args.conversationId,
+      })
+    )?.kind,
+  );
   const status = createSlackWebApiAssistantStatusSession(args.app, {
     channelId: args.channelId,
-    threadTs: args.threadTs,
+    threadTs: lead ? undefined : args.threadTs,
     loadingMessages: args.app.config.bot.loadingMessages,
   });
   let processingReaction: ProcessingReaction | undefined;
@@ -805,7 +825,7 @@ async function resumeSlackTurnInContext(
     }
   } finally {
     if (runResultHandled) {
-      await processingReaction?.complete();
+      if (!lead) await processingReaction?.complete();
     } else {
       await processingReaction?.stop();
     }

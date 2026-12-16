@@ -33,6 +33,10 @@ import {
   createSubscribedReplyPolicy,
   type SubscribedReplyDecision,
 } from "@/chat/services/subscribed-reply-policy";
+import {
+  leadSession,
+  setLeadStatus,
+} from "@/chat/providers/slack/lead-signals";
 import { runWithSlackInstallation } from "@/chat/slack/adapter-context";
 import {
   parseContent,
@@ -422,20 +426,38 @@ async function acceptBatch(
   batch: readonly HeldMessage[],
 ): Promise<void> {
   const adapter = app.slackAdapter();
+  const first = batch[0]!;
+  const session = await leadSession(
+    app,
+    first.inbound.conversationId,
+    first.message,
+  );
   const started: { entry: HeldMessage; reaction: ProcessingReaction }[] = [];
   for (const entry of batch) {
     const messageTs = getMessageTs(entry.message);
-    if (!messageTs || entry.message.author.isMe) continue;
+    if (
+      !messageTs ||
+      entry.message.author.isMe ||
+      (session && entry.message.author.isBot)
+    )
+      continue;
     // oxlint-disable-next-line no-await-in-loop -- React in arrival order.
     const reaction = await runWithSlackInstallation(app, {
       adapter,
       installation: entry.saved.installation ?? {},
-      task: () =>
-        startProcessingReactionForMessage(app, {
-          channelId: entry.saved.thread.channelId,
-          timestamp: messageTs,
-          timeoutMs: 1_000,
-        }),
+      task: async () => {
+        const [reaction] = await Promise.all([
+          startProcessingReactionForMessage(app, {
+            channelId: entry.saved.thread.channelId,
+            timestamp: messageTs,
+            timeoutMs: 1_000,
+          }),
+          session && !started.length
+            ? setLeadStatus(app, session, "processing")
+            : undefined,
+        ]);
+        return reaction;
+      },
     });
     started.push({ entry, reaction });
   }
@@ -454,7 +476,11 @@ async function acceptBatch(
       runWithSlackInstallation(app, {
         adapter,
         installation: entry.saved.installation ?? {},
-        task: () => reaction.stop(),
+        task: async () => {
+          await reaction.stop();
+          if (session && started[0]?.entry === entry)
+            await setLeadStatus(app, session, "active");
+        },
       }),
     );
     throw error;

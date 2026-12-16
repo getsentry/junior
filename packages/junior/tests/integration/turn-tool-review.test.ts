@@ -8,7 +8,9 @@ import { runTimerWatchHeartbeat } from "@/chat/events/timers";
 import type { WatchCreator } from "@/chat/events/watch-creator";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
 import { TURN_WAKE_TOPIC } from "@/core/turn/topic";
-import { juniorThreads, juniorTurnInbox } from "@/db/schema";
+import { juniorTurnInbox } from "@/db/schema";
+import { makeSpaceRoot } from "@/spaces/space-root";
+import { signedInViewer } from "../fixtures/user";
 import { turnToolHooks } from "@/turn-steps/tool-hooks";
 import { findTurnRequester } from "@/turn-steps/requester";
 import { createTurnToolReview } from "@/turn-steps/tool-review";
@@ -308,11 +310,13 @@ describe("core Turn tool review", () => {
 
   it("tells Guardian that a Lead's Turn is a Lead's", async () => {
     const { harness } = await startHarness(testApp());
-    await testApp()
-      .sql.db()
-      .update(juniorThreads)
-      .set({ kind: "lead" })
-      .where(eq(juniorThreads.threadId, harness.conversationId));
+    const creator = await signedInViewer(testApp(), "deploys@example.com");
+    await makeSpaceRoot(testApp(), {
+      name: "Deploys",
+      conversationId: harness.conversationId,
+      creatorUserId: creator.id,
+      kind: "lead",
+    });
     const guardian = mockGuardianModel(["allow"]);
     await setModelReplies([
       callReply("send", "call-1"),

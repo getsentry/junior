@@ -43,7 +43,7 @@ function changedInstructionsText(
 async function readChangedInstructions(
   app: Pick<AppContext, "stores">,
   turn: { conversationId: string; turnId: string },
-  sandbox: AgentsSandbox | undefined,
+  sandbox: AgentsSandbox,
   history: Message[],
   removal: boolean,
   signal?: AbortSignal,

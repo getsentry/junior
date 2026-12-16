@@ -128,6 +128,8 @@ import type {
   ToolState,
 } from "@/chat/tool-support/types";
 import type { PluginSandbox } from "@sentry/junior-plugin-api";
+import { createLeadReplyTool } from "@/lead/tools/reply";
+import { createReactTool } from "@/lead/tools/react";
 import { getPluginTools } from "@/chat/plugins/hooks/tools";
 import { createWebFetchTool } from "@/chat/tools/web/fetch-tool";
 import { systemHostnameLookup } from "@/chat/tool-support/web/network";
@@ -265,7 +267,7 @@ const STATIC_TOOL_BINDERS = {
       run.hooks.toolOverrides?.webSearch,
     ),
   webFetch: (run) =>
-    createWebFetchTool(run.hooks, {
+    createWebFetchTool(run.context.lead ? {} : run.hooks, {
       canSendFilesToActiveConversation: run.canSendFilesToActiveConversation,
       lookup: systemHostnameLookup,
     }),
@@ -377,6 +379,7 @@ const STATIC_TOOL_BINDERS = {
             cost: run.modelCost,
             modelId: run.context.app.config.bot.fastModelId,
           },
+          run.context.lead ? run.context : undefined,
         )
       : undefined,
   stopAgent: (run) =>
@@ -405,9 +408,14 @@ const STATIC_TOOL_BINDERS = {
     }),
   messageAgent: (run) =>
     run.context.messageAgent
-      ? createMessageAgentTool(run.context.messageAgent)
+      ? createMessageAgentTool(
+          run.context.messageAgent,
+          run.context.lead ? run.context : undefined,
+        )
       : undefined,
-  [REPLY_TOOL_NAME]: () => createReplyTool(),
+  react: ({ context }) => createReactTool(context),
+  [REPLY_TOOL_NAME]: ({ context }) =>
+    context.lead ? createLeadReplyTool(context) : createReplyTool(),
   [REPORT_BLOCKED_TOOL_NAME]: () => createReportBlockedTool(),
   [NO_REPLY_TOOL_NAME]: () => createNoReplyTool(),
   slackCanvasRead: (run) => createSlackCanvasReadTool(run.context.app),
@@ -837,15 +845,19 @@ export function createTools(
   const forkRun = forkSlack ? { ...run, slack: forkSlack } : undefined;
   const ownStaticTools = new Set(
     forkRun
-      ? coreToolSlots({ app: context.app, platform: "local", listedTools }).map(
-          (slot) => slot.name,
-        )
+      ? coreToolSlots({
+          app: context.app,
+          platform: "local",
+          listedTools,
+          lead: context.lead,
+        }).map((slot) => slot.name)
       : [],
   );
   for (const slot of coreToolSlots({
     app: context.app,
     platform: slack || forkSlack ? "slack" : "local",
     listedTools,
+    lead: context.lead,
   })) {
     const tool =
       slot.kind === "static"

@@ -725,6 +725,17 @@ export const THREAD_VERSION_HEADER = "x-junior-conversation-version";
 
 export const threadDetailReportSchema = threadSummaryReportSchema
   .extend({
+    lead: z
+      .object({
+        reactions: z.record(z.string(), z.string().min(1)),
+        statusLine: z.string().min(1).optional(),
+      })
+      .strict()
+      .optional(),
+    /**
+     * The parent chain of a child Conversation, root first, with this
+     * Conversation last. Root Conversations omit it.
+     */
     agentTree: z.array(threadAgentTreeNodeSchema).min(2).optional(),
     annotations: z.array(threadAnnotationReportSchema).optional(),
     autoArchive: z.boolean().optional(),

@@ -1,7 +1,7 @@
 import type { AppContext } from "@/app/context-types";
 import pLimit from "p-limit";
 import { FAN_OUT_CONCURRENCY } from "@/fan-out";
-import type { User } from "@sentry/junior-plugin-api";
+import type { Actor, User } from "@sentry/junior-plugin-api";
 import { and, inArray, isNull } from "drizzle-orm";
 import {
   acceptsWebMessages,
@@ -196,6 +196,38 @@ async function recordInboxItemChange(
   ]);
 }
 
+/** Return a card choice to its child and keep a handled record on the Lead. */
+export async function sendChildAnswer(
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+  >,
+  args: {
+    actor: Actor;
+    change: Extract<InboxItemChange, { kind: "submitted" }>;
+    conversationId: string;
+    item: InboxItem;
+    nowMs: number;
+    queue: ThreadWorkQueue;
+    text: string;
+  },
+) {
+  const childId = inboxItemQuestion(args.item.request)?.answerToChildId;
+  if (!childId || args.conversationId !== args.item.owner.id) return false;
+  const { routeLeadAnswer } = await import("@/lead/answers");
+  if (!(await routeLeadAnswer(app, { ...args, childId }))) return false;
+  await recordInboxItemChange(app, {
+    ...args,
+    authorIdentityId: await resolveActorIdentityId(
+      app,
+      app.sql,
+      args.actor,
+      args.nowMs,
+    ),
+  });
+  return true;
+}
+
 async function sendOne(
   app: Pick<
     AppContext,
@@ -211,6 +243,15 @@ async function sendOne(
     text: string;
   },
 ): Promise<void> {
+  if (
+    args.change.kind === "submitted" &&
+    (await sendChildAnswer(app, {
+      ...args,
+      actor: webActorFromUser(args.change.user),
+      change: args.change,
+    }))
+  )
+    return;
   const recorded = recordedChange(args.item, args.change);
   if (recorded) {
     await recordInboxItemChange(app, {

@@ -1,5 +1,8 @@
 import type { AppContext } from "@/app/context-types";
-import { createTurnLifecycle } from "@/threads/turn-lifecycle";
+import {
+  createTurnLifecycle,
+  type ThreadTurnApp,
+} from "@/threads/turn-lifecycle";
 import { deleteWebAuthorization } from "@/threads/web-authorization";
 
 import { hydrateThreadMessages } from "@/threads/messages";
@@ -20,10 +23,7 @@ import { getPausedTurnRequest } from "@/chat/task-execution/turn-wake";
 import type { InboundMessage } from "@/chat/task-execution/store";
 
 export async function supersedeOpenMailboxTurns(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
-  >,
+  app: ThreadTurnApp,
   args: {
     conversation: ThreadState;
     conversationId: string;
@@ -40,10 +40,7 @@ export async function supersedeOpenMailboxTurns(
 }
 
 export async function supersedeTurns(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
-  >,
+  app: ThreadTurnApp,
   args: {
     conversation: ThreadState;
     conversationId: string;
@@ -98,6 +95,7 @@ export async function supersedeTurnForInput(
     | "gatewayProviderCopies"
     | "plugins"
     | "queue"
+    | "slackAdapter"
     | "slackUsers"
     | "sql"
     | "state"

@@ -2,7 +2,10 @@ import { and, eq, isNotNull, isNull } from "drizzle-orm";
 import { compat__recordCoreProgress } from "@/threads/sql/compat__core-work";
 import { nextDetailVersion } from "@/threads/sql/detail-version";
 import { juniorThreads } from "@/db/schema";
-import { createSqlThreadEventStore } from "@/threads/sql/history";
+import {
+  createSqlThreadEventStore,
+  recordTurnInputs,
+} from "@/threads/sql/history";
 import { projectThreadMessages } from "@/threads/message-projection";
 import { turnStartedKey } from "@/threads/turn-keys";
 import { NON_TEXT_MESSAGE_TEXT } from "@/chat/runtime/thread-message";
@@ -47,6 +50,11 @@ export async function compat__writeTurnStarted(
   inputs: UnreadInput[],
 ): Promise<void> {
   if (!(await readsFirstTurnInputs({ executor }, turn, inputs))) {
+    await recordTurnInputs(
+      executor.db(),
+      turn,
+      inputs.map(compat__personMessageId),
+    );
     return;
   }
   const started = {

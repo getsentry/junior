@@ -5,7 +5,6 @@ import {
   createEventSource,
   createSlackSource,
   createWebSource,
-  exactDestinationKey,
   type Actor,
   type Source,
 } from "@sentry/junior-plugin-api";
@@ -28,6 +27,7 @@ import {
   isTopLevel,
   showsWorkingWhenAccepted,
   steersOnlyOwnTurn,
+  isLead,
   turnBehavior,
 } from "@/threads/kind-behavior";
 import type { ThreadStore } from "@/threads/store";
@@ -153,12 +153,14 @@ async function slackFacts(
   if (destination?.platform !== "slack" || !authorId) {
     throw new Error("Slack input requires a Slack Destination and an author");
   }
-  assertThreadTakesDestination(
-    await app.stores.conversations.get({
-      conversationId: message.conversationId,
-    }),
-    destination,
-  );
+  // As main's mailbox (chat/task-execution/state.ts:1359): a thread of
+  // another workspace's channel is rejected before it is stored, so Slack
+  // retries it, instead of failing each Turn.
+  const thread = await app.stores.conversations.get({
+    conversationId: message.conversationId,
+  });
+  assertThreadTakesDestination(thread, destination);
+  // The Slack message as ingress saved it, with the event's raw fields.
   const saved = parseSlackMetadata(metadata);
   if (!saved) throw new Error("Slack input has invalid metadata");
   const slackMessage = Message.fromJSON(saved.message);
@@ -194,8 +196,12 @@ async function slackFacts(
     actor,
     actorIdentityId: message.input.authorIdentityId,
     ...(slackMessage.author.isBot === true ? { authorIsBot: true } : undefined),
-    destination: slackThreadDestination,
-    destinationKey: exactDestinationKey(slackThreadDestination),
+    ...(isLead(thread?.kind)
+      ? {
+          ...withDestinationKey(null),
+          answerDestinations: keyedDestinations([slackThreadDestination]),
+        }
+      : withDestinationKey(slackThreadDestination)),
     slackChannel: {
       ...(channelFacts.name ? { name: channelFacts.name } : undefined),
       ...(visibility ? { visibility } : undefined),
@@ -212,6 +218,10 @@ async function slackFacts(
     },
     ...((saved.route === "mention" || context.slackReceipt) &&
     !slackMessage.author.isMe &&
+    !(
+      isLead(thread?.kind) &&
+      (message.input.reviewItemChange || slackMessage.author.isBot)
+    ) &&
     raw?.messageTs
       ? { slackReceipt: true }
       : undefined),
@@ -606,9 +616,13 @@ async function coreInput(
     destination: facts.destination,
     destinationKey: facts.destinationKey,
     delivery:
-      message.delivery === "interrupt" && steersOnlyOwnTurn(message.source)
+      message.source === "event" &&
+      message.input.metadata?.["leadUpdate"] === true
         ? ("steer" as const)
-        : message.delivery,
+        : message.delivery === "interrupt" && steersOnlyOwnTurn(message.source)
+          ? ("steer" as const)
+          : message.delivery,
+    // Main's mailbox carries the Sentry headers; core's tracer reads `trace`.
     ...(message.traceContext
       ? {
           traceContext: {

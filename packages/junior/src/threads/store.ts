@@ -126,6 +126,7 @@ export interface ThreadStore {
   }): Promise<void>;
   claimProviderConversation(args: {
     atMs: number;
+    kind?: TopLevelThreadKind;
     conversationId: string;
     provider: string;
     providerDestinationId: string;

@@ -46,6 +46,7 @@ const PRIVATE_FILE_DOWNLOAD_KEY = "__files.download.private__";
 export const SUPPORTED_SLACK_API_METHODS = [
   "assistant.search.context",
   "assistant.threads.setStatus",
+  "agents.sessions.setStatus",
   "auth.test",
   "bots.info",
   "team.info",
@@ -221,6 +222,7 @@ const DEFAULT_SLACK_API_BODIES = {
     results: { messages: [], next_cursor: "" },
   }),
   "assistant.threads.setStatus": () => slackOk(),
+  "agents.sessions.setStatus": () => slackOk(),
   "assistant.threads.setSuggestedPrompts": () => slackOk(),
   "assistant.threads.setTitle": () => slackOk(),
   "auth.test": () => authTestOk(),

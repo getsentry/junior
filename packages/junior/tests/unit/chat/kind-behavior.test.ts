@@ -185,19 +185,17 @@ describe("turnBehavior", () => {
     ).toThrow("A task Thread cannot have a person's input");
   });
 
-  it("gives every Turn of a Lead the same tools, and settings only to a person's", () => {
-    const personTurn = turnBehavior({
-      kind: "lead",
-      hasParent: false,
-      personInput: true,
-    });
-    expect(
-      turnBehavior({ kind: "lead", hasParent: false, personInput: false }),
-    ).toEqual({
-      ...personTurn,
-      tools: { ...personTurn.tools, settings: false },
-    });
-    expect(personTurn.promptMode).toBe("lead");
+  it("gates both Lead senders and disables settings and noReply", () => {
+    for (const personInput of [true, false]) {
+      expect(
+        turnBehavior({ kind: "lead", hasParent: false, personInput }),
+      ).toMatchObject({
+        promptMode: "lead",
+        gated: true,
+        delivery: "conversation",
+        tools: { settings: false, noReply: false, reply: true },
+      });
+    }
   });
 
   it("counts only Slack and web input as a person's", () => {

@@ -82,6 +82,12 @@ interface BaseToolRuntimeContext {
   turnId?: string;
   requesterMessageId?: string | undefined;
   turnTools: TurnBehavior["tools"];
+  lead?: boolean;
+  /**
+   * Tools that the Turn lists, from its Prompt mode. A Thread lists the tools
+   * of every sender, and the ones that `turnTools` does not allow are
+   * disabled. Omitted means `turnTools`.
+   */
   listedTools?: TurnBehavior["tools"];
   parentConversationId?: string;
   location?: Location;

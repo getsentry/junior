@@ -176,13 +176,20 @@ export async function turnWakeConsumer(
               await receipts.afterScriptCall(call, result);
             },
           );
-          status = await showStepStatus(app, engineCtx, {
-            turnId: turn.turnId,
-            inputs,
-            loadingMessages: bot.loadingMessages,
-          });
+          status = built.lead
+            ? undefined
+            : await showStepStatus(app, engineCtx, {
+                turnId: turn.turnId,
+                inputs,
+                loadingMessages: bot.loadingMessages,
+              });
           if (status) statuses.set(turn, status);
-          receipts = await showStepReceipts(app, engineCtx, turn, inputs);
+          receipts = await showStepReceipts(
+            app,
+            engineCtx,
+            turn,
+            built.lead ? [] : inputs,
+          );
           const { onTextStop } = built;
           return receipts.watch({
             ...built,
@@ -302,4 +309,6 @@ export type TurnToolsBuilder = (
     sandboxes: WakeSandboxes,
     afterScriptCall?: ScriptCallObserver,
   ]
-) => ReturnType<AdvanceTurnOptions["tools"]>;
+) => Promise<
+  Awaited<ReturnType<AdvanceTurnOptions["tools"]>> & { lead?: boolean }
+>;

@@ -2,6 +2,7 @@ import * as z from "zod";
 import { isUserActor } from "@/chat/actor";
 import { configValueSchema } from "@/chat/configuration/types";
 import {
+  LEAD_ENABLED_KEY,
   validateConfigKey,
   validateConfigValue,
 } from "@/chat/configuration/validation";
@@ -51,7 +52,9 @@ export const setConfigurationToolDefinition = zodToolDefinition({
         .trim()
         .min(1)
         .max(200)
-        .describe("The configuration key, such as `github.repo`."),
+        .describe(
+          "The configuration key, such as `github.repo`. Set `lead.enabled` to true or false for new Slack threads in this channel.",
+        ),
       value: configValueSchema
         .nullable()
         .describe("The new value. null removes the key, so a default applies."),
@@ -91,9 +94,16 @@ export function createSetConfigurationTool(
     async execute(input) {
       const { key, value } = input;
       const location = context.locationConfiguration;
-      const spaceId = (
-        await readThreadSpace(context.app, context.conversationId)
-      )?.id;
+      // A move earlier in the Turn can change the Space, so read it now.
+      const spaceId =
+        key === LEAD_ENABLED_KEY
+          ? undefined
+          : (await readThreadSpace(context.app, context.conversationId))?.id;
+      if (key === LEAD_ENABLED_KEY && !location) {
+        throw new ToolInputError(
+          "lead.enabled applies to new Slack threads. Select Coordinator when you create a Space.",
+        );
+      }
       if (!location && !spaceId) {
         throw new ToolInputError(
           "This conversation has no Slack channel or Space, so it has no configuration to change.",
@@ -171,8 +181,10 @@ function unknownKeyWarning(
   app: Pick<AppContext, "catalog">,
   key: string,
 ): string | undefined {
+  // The runtime reads these two keys itself.
   const knownKeys = [
     compat__TURN_ENGINE_KEY,
+    LEAD_ENABLED_KEY,
     ...app.catalog
       .getProviders()
       .flatMap((plugin) => [...plugin.manifest.configKeys]),

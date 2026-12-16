@@ -7,6 +7,7 @@ import {
   mockReceivedAgentMessage,
   mockSentAgentMessage,
 } from "./agent-messages";
+import { readMockInboxItem } from "./inbox-items";
 import { NOW_MS } from "./fixtures";
 
 type MockEventData = ThreadReportEvent["data"];
@@ -36,6 +37,7 @@ const deploy: MockStart = {
   title: "Deployment investigation failed",
 };
 
+/** Two members share a Lead. One Request fails and one needs a decision. */
 export function mockLeadEvents(
   actorIdentity: ActorIdentity,
   otherMember: ActorIdentity,
@@ -52,10 +54,11 @@ export function mockLeadEvents(
     atMs: number;
     id: string;
     input: MockEventData & { type: "message" };
-    reply: string;
+    reply?: string;
+    question?: string;
+    /** Messages to Conversations that the Lead started. */
     sends?: { text: string; to: MockStart }[];
     starts?: MockStart[];
-    watches?: MockStart[];
   }) => {
     let at = args.atMs;
     const step = () => (at += 1_000);
@@ -95,7 +98,14 @@ export function mockLeadEvents(
         task: start.task,
         title: start.title,
         parentToolCallId: toolCallId,
-        status: "running",
+        status:
+          start === deploy
+            ? "error"
+            : start === sentaur
+              ? "blocked"
+              : start === triage
+                ? "completed"
+                : "running",
       });
       push(step(), {
         type: "tool_calls",
@@ -107,43 +117,6 @@ export function mockLeadEvents(
             startedAt,
             startedSeq,
             output: { conversation_id: start.threadId },
-          },
-        ],
-      });
-    }
-    for (const [index, watched] of (args.watches ?? []).entries()) {
-      const toolCallId = `${args.id}-watch-${index}`;
-      const startedAt = new Date(step()).toISOString();
-      const startedSeq = events.length;
-      push(at, {
-        type: "tool_calls",
-        calls: [
-          {
-            toolCallId,
-            name: "watchEvents",
-            status: "running",
-            startedAt,
-            startedSeq,
-            input: {
-              events: ["agent.update"],
-              identifier: watched.threadId,
-              intent: "Tell the person when it needs them or ends.",
-              label: `Conversation ${watched.title}`,
-              namespace: "junior",
-              resource_type: "agent",
-            },
-          },
-        ],
-      });
-      push(step(), {
-        type: "tool_calls",
-        calls: [
-          {
-            toolCallId,
-            name: "watchEvents",
-            status: "completed",
-            startedAt,
-            startedSeq,
           },
         ],
       });
@@ -160,12 +133,26 @@ export function mockLeadEvents(
       push(at, sending);
       push(step(), sent);
     }
-    push(step(), {
-      type: "message",
-      messageId: `${args.id}-reply`,
-      role: "assistant",
-      text: args.reply,
-    });
+    if (args.question)
+      push(step(), {
+        type: "tool_calls",
+        calls: [
+          {
+            name: "askUserQuestion",
+            input: { questions: [{ question: args.question }] },
+            output: JSON.stringify({ item: { id: "qa-sentaur-restart" } }),
+            status: "completed",
+            toolCallId: "add-qa-sentaur-restart",
+          },
+        ],
+      });
+    if (args.reply)
+      push(step(), {
+        type: "message",
+        messageId: `${args.id}-reply`,
+        role: "assistant",
+        text: args.reply,
+      });
     push(step(), {
       type: "turn_lifecycle",
       turnId: args.id,
@@ -186,7 +173,6 @@ export function mockLeadEvents(
     eventNamespace: "junior",
     eventIdentifier: watched.threadId,
     eventStatus: status,
-    eventWatchId: `mock-lead-watch-${watched.threadId}`,
     trustedSummary: summary,
     text,
   });
@@ -202,10 +188,7 @@ export function mockLeadEvents(
       actorIdentity: otherMember,
       text: "Triage last night's checkout latency alert, and find out why the snuba deploy failed.",
     },
-    reply:
-      "I started both. I'm watching the deploy investigation and will tell you how it ends.",
     starts: [triage, deploy],
-    watches: [deploy],
   });
   turn({
     atMs: NOW_MS - 55 * MINUTE_MS,
@@ -218,8 +201,6 @@ export function mockLeadEvents(
       actorIdentity,
       text: "Checkout got slow again this morning. Find out why, and triage the Sentaur GoCD failures. Tell me when either needs me.",
     },
-    reply:
-      "Started both and watching them. I'll report back here when one needs you or finishes.",
     sends: [
       {
         to: triage,
@@ -227,7 +208,6 @@ export function mockLeadEvents(
       },
     ],
     starts: [latency, sentaur],
-    watches: [latency, sentaur],
   });
   turn({
     atMs: NOW_MS - 50 * MINUTE_MS,
@@ -236,12 +216,10 @@ export function mockLeadEvents(
       messageId: "mock-lead-triage-message-input",
       sender: {
         threadId: triage.threadId,
-        source: "top_level_agent",
+        source: "child_agent",
       },
       text: "No. Last night's spike came from the cache eviction bug, and its fix shipped at 2 AM. This morning's rise is only in the EU region, so it has another cause.",
     }),
-    reply:
-      "Last night's cause is fixed, so this morning's EU-only rise is new. The latency investigation is on it.",
   });
   for (const [n, minutesAgo] of [42, 38].entries()) {
     push(
@@ -264,8 +242,7 @@ export function mockLeadEvents(
       `"${sentaur.title}" waits on the person.`,
       "Restarting the stuck canary agents needs your approval.",
     ),
-    reply:
-      "The Sentaur triage wants your approval to restart the stuck canary agents. It has four more questions after that.",
+    question: "Restart the two stuck canary agents?",
   });
   turn({
     atMs: NOW_MS - 35 * MINUTE_MS,
@@ -277,7 +254,38 @@ export function mockLeadEvents(
       "Lost access to the GoCD API halfway through the investigation.",
     ),
     reply:
-      "The deploy investigation failed: it lost access to the GoCD API halfway through. Tell me if you want it retried.",
+      "The checkout spike came from a cache eviction. I couldn’t verify the deploy failure because GoCD denied access.",
   });
   return events;
+}
+
+/** Keep the sample Lead's receipts and status in sync with its card. */
+export function mockLeadReport(events: ThreadReportEvent[]) {
+  const reactions: Record<string, string> = {};
+  const replies = new Set(
+    events.flatMap(({ data }) =>
+      data.type === "message" && data.role === "assistant"
+        ? [data.messageId]
+        : [],
+    ),
+  );
+  let statusLine: string | undefined;
+  for (const { data, seq } of events) {
+    if (data.type !== "message" || data.role !== "user" || data.eventType)
+      continue;
+    if (data.messageId === "mock-lead-morning-request") {
+      reactions[seq] = "❌";
+    } else if (data.messageId === "mock-lead-latency-request") {
+      reactions[seq] = "👀";
+      const waiting =
+        readMockInboxItem(NOW_MS, "qa-sentaur-restart")?.status === "open";
+      statusLine = waiting ? "Needs your input" : "Checking results";
+    } else if (replies.has("mock-reply:" + data.messageId)) {
+      reactions[seq] = "✅";
+    } else {
+      reactions[seq] = "👀";
+      statusLine ??= "Working";
+    }
+  }
+  return { reactions, statusLine };
 }

@@ -53,15 +53,27 @@ import { listWatchesToolDefinition } from "@/chat/tools/list-watches";
 import { runOperatorSqlToolDefinition } from "@/chat/tools/operator-sql";
 import { readThreadEventToolDefinition } from "@/chat/tools/read-thread-event";
 import { updateInboxItemToolDefinition } from "@/inbox/tools/update";
-import { askUserQuestionToolDefinition } from "@/inbox/tools/ask-user-question";
+import {
+  askUserQuestionToolDefinition,
+  leadAskUserQuestionToolDefinition,
+} from "@/inbox/tools/ask-user-question";
 import { archiveAgentToolDefinition } from "@/chat/tools/runtime/archive-agent";
-import { messageAgentToolDefinition } from "@/chat/tools/runtime/message-agent";
+import {
+  messageAgentToolDefinition,
+  leadMessageAgentToolDefinition,
+} from "@/chat/tools/runtime/message-agent";
 import { noReplyToolDefinition } from "@/chat/tools/runtime/no-reply";
+import { reactToolDefinition } from "@/lead/tools/react";
+import { leadReplyToolDefinition } from "@/lead/tools/reply";
+import { leadAllowsTool } from "@/lead/allowed";
 import { replyToolDefinition } from "@/chat/tools/runtime/reply";
 import { reportBlockedToolDefinition } from "@/chat/tools/runtime/report-blocked";
 import { reportProgressToolDefinition } from "@/chat/tools/runtime/report-progress";
 import { listAgentsToolDefinition } from "@/chat/tools/runtime/list-agents";
-import { startAgentToolDefinition } from "@/chat/tools/runtime/start-agent";
+import {
+  startAgentToolDefinition,
+  leadStartAgentToolDefinition,
+} from "@/chat/tools/runtime/start-agent";
 import { stopAgentToolDefinition } from "@/chat/tools/runtime/stop-agent";
 import { bashToolDefinition } from "@/chat/tools/sandbox/bash";
 import { editFileToolDefinition } from "@/chat/tools/sandbox/edit-file";
@@ -91,6 +103,7 @@ export interface ToolDefinitionsKey {
 }
 
 export interface ToolRegistryScope {
+  lead?: boolean | undefined;
   app: Pick<
     AppContext,
     "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
@@ -233,7 +246,8 @@ const CORE_TOOLS = {
   transcribeAudio: RUN_BUILT,
   startAgent: {
     when: hasChildAgents,
-    definition: () => startAgentToolDefinition,
+    definition: ({ lead }) =>
+      lead ? leadStartAgentToolDefinition : startAgentToolDefinition,
   },
   stopAgent: {
     when: hasChildAgents,
@@ -250,10 +264,18 @@ const CORE_TOOLS = {
         platform === "slack" ? slackThreadSearchChannelFilter : undefined,
       ),
   },
-  messageAgent: always(messageAgentToolDefinition),
+  messageAgent: {
+    definition: ({ lead }) =>
+      lead ? leadMessageAgentToolDefinition : messageAgentToolDefinition,
+  },
+  react: {
+    when: ({ lead }) => Boolean(lead),
+    definition: () => reactToolDefinition,
+  },
   [REPLY_TOOL_NAME]: {
     when: ({ listedTools }) => listedTools.reply,
-    definition: () => replyToolDefinition,
+    definition: ({ lead }) =>
+      lead ? leadReplyToolDefinition : replyToolDefinition,
   },
   [REPORT_BLOCKED_TOOL_NAME]: {
     when: ({ listedTools }) => listedTools.reportBlocked !== "none",
@@ -321,7 +343,10 @@ const CORE_TOOLS = {
     definition: () => slackChannelListMessagesToolDefinition,
   },
   addReaction: RUN_BUILT,
-  askUserQuestion: always(askUserQuestionToolDefinition),
+  askUserQuestion: {
+    definition: ({ lead }) =>
+      lead ? leadAskUserQuestionToolDefinition : askUserQuestionToolDefinition,
+  },
   searchInboxItems: always(searchInboxItemsToolDefinition),
   updateInboxItem: always(updateInboxItemToolDefinition),
   getStats: always(agentOperationToolDefinition(getStatsOperation)),
@@ -367,6 +392,7 @@ const CORE_TOOL_ENTRIES = Object.entries(CORE_TOOLS) as Array<
 export function coreToolSlots(scope: ToolRegistryScope): CoreToolSlot[] {
   const slots: CoreToolSlot[] = [];
   for (const [key, entry] of CORE_TOOL_ENTRIES) {
+    if (scope.lead && !leadAllowsTool(key)) continue;
     if (isRunBuilt(entry)) {
       slots.push({
         kind: "run_built",

@@ -31,6 +31,7 @@ export const threadIdsSchema = z
 
 export type InboxItemToolContext = Pick<
   ToolRuntimeContext,
+  | "lead"
   | "actorIsApp"
   | "app"
   | "conversationId"
@@ -108,7 +109,12 @@ function requestResult({
   ...question
 }: InboxItemRequest | InboxItemNoticeRequest) {
   return {
-    ...question,
+    ...("fields" in question
+      ? {
+          fields: question.fields,
+          ...(question.question ? { question: question.question } : undefined),
+        }
+      : question),
     ...(related
       ? {
           related: related.map(({ conversationId, ...entry }) => ({

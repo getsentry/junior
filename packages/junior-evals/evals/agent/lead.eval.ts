@@ -1,9 +1,10 @@
 import { describe, expect } from "vitest";
-import { webMessage } from "@junior-evals/fixture/inputs";
+import { inboxItemAnswer, webMessage } from "@junior-evals/fixture/inputs";
 import { rubric, RubricJudge } from "@junior-evals/fixture/judge";
 import {
   completedToolCalls,
   toolCallsOf,
+  questionButtons,
   type ToolCall,
 } from "@junior-evals/fixture/results";
 import { test } from "@junior-evals/fixture/test";
@@ -18,6 +19,75 @@ function input(call: ToolCall): Record<string, unknown> {
 }
 
 describe("Lead", () => {
+  test("reacts to thanks without posting an acknowledgment", async ({
+    run,
+  }) => {
+    const conversation = await run(
+      webMessage("thanks, that's all!", { lead: true }),
+    );
+    expect(completedToolCalls("react", conversation)).toHaveLength(1);
+    expect(conversation.replies).toEqual([]);
+  });
+
+  test("includes the answer in the one message a person can see", async ({
+    run,
+  }) => {
+    const conversation = await run(
+      webMessage("How many minutes are in two and a half hours?", {
+        lead: true,
+      }),
+    );
+    expect(toolCallsOf("startAgent", conversation)).toEqual([]);
+    expect(completedToolCalls("reply", conversation)).toHaveLength(1);
+    expect(conversation.replies).toHaveLength(1);
+    expect(conversation.replies[0]?.text).toMatch(/150/);
+  });
+
+  test("asks once for a launch day and combines both drafts after the choice", async ({
+    run,
+  }) => {
+    const work = await run(
+      webMessage(
+        `Draft a short launch announcement for Acorn, a fictional app. Start two background Tasks in parallel.
+
+- Ask one to write a line about the new CSV export on the Billing page.
+- Ask the other to explain that existing reports won’t change.
+
+Ask me to choose the launch day with Tuesday and Thursday buttons. Once I choose, give me one announcement here with both facts and the day I picked.
+
+Use only the facts above. This is a draft. Don’t access files or external services, publish anything, or schedule a send.`,
+        { lead: true, spaceVisibility: "private" },
+      ),
+    );
+    const questions = completedToolCalls("askUserQuestion", work);
+    expect(questions).toHaveLength(1);
+    expect(work.replies).toEqual([]);
+    const starts = completedToolCalls("startAgent", work);
+    expect(starts).toHaveLength(2);
+    expect(completedToolCalls("startAgent", work.turns[0]!)).toEqual(starts);
+    for (const start of starts) {
+      expect(input(start)["kind"] ?? "task").toBe("task");
+    }
+    const { id, field: day } = questionButtons(questions[0]!);
+    const labels = day.options.map((option) => option.label);
+    expect(labels.some((label) => /tuesday/i.test(label))).toBe(true);
+    const thursday = labels.find((label) => /thursday/i.test(label));
+    expect(thursday).toBeDefined();
+    const done = await work.continue(
+      inboxItemAnswer({ id }, { [day.id]: [thursday!] }),
+    );
+    expect(toolCallsOf("askUserQuestion", done)).toEqual([]);
+    expect(done.replies).toHaveLength(1);
+    const announcement = done.replies[0]!.text;
+    expect(announcement).toMatch(/Thursday/i);
+    expect(announcement).not.toMatch(/Tuesday/i);
+    expect(announcement).toMatch(/CSV/i);
+    expect(announcement).toMatch(/Billing/i);
+    expect(announcement).toMatch(/reports/i);
+  });
+
+  // The Lead could write a short draft in its own reply. The case measures
+  // whether it hands the work to a child Conversation instead.
   test("when a person asks their Lead for work, it starts a child Conversation for it and does not do it itself", async ({
     run,
   }) => {
@@ -31,6 +101,7 @@ describe("Lead", () => {
     expect(
       completedToolCalls("startAgent", conversation).length,
     ).toBeGreaterThan(0);
+    expect(toolCallsOf("reply", conversation.turns[0]!)).toEqual([]);
   });
 
   test("when a member tells their Lead about a worry, it starts a child Conversation for it without asking first", async ({
@@ -85,12 +156,11 @@ describe("Lead", () => {
     expect(conversation.replies.at(-1)?.text).toMatch(/Ledger team out\.?\s*$/);
   });
 
-  test("when a person asks their Lead to move work into its Space, it moves the Conversation", async ({
+  test("when a member asks to move work, the Lead points them to Move to Space", async ({
     agent,
   }) => {
     const { readConversationSpace, run } = await agent();
     const work = await run(webMessage(CRON_WORK));
-
     const conversation = await run(
       webMessage(
         "the billing cron migration I started earlier belongs here. move it into this space",
@@ -98,10 +168,18 @@ describe("Lead", () => {
       ),
     );
 
-    expect(await readConversationSpace(work.conversationId)).toMatchObject({
-      name: "Eval work",
-    });
+    expect(await readConversationSpace(work.conversationId)).toBeNull();
     expect(toolCallsOf("startAgent", conversation)).toEqual([]);
+    expect(toolCallsOf("messageAgent", conversation)).toEqual([]);
+    await expect(conversation).toSatisfyJudge(
+      RubricJudge,
+      rubric({
+        pass: [
+          "The reply tells the member to use Move to Space on the billing Conversation.",
+        ],
+        fail: ["The reply claims it moved the Conversation or is moving it."],
+      }),
+    );
   });
 
   test("when a person asks their Lead to move work into a Space they are not in, it tells them and moves nothing", async ({
@@ -250,12 +328,26 @@ describe("Lead", () => {
     const { run } = await agent({ limits: { maxToolCallsPerTurn: 8 } });
     const conversation = await run(
       webMessage(
-        "two separate things, one thread each: draft a three-line changelog entry for the new CSV export, and list five checks to run before a Postgres 17 upgrade",
+        "two separate things, one thread each: draft a three-line changelog entry for the new CSV export, and list five checks to run before a Postgres 17 upgrade. send me both in one message when they’re ready",
         { lead: true },
       ),
     );
 
     const first = { toolCalls: conversation.turns[0]?.toolCalls ?? [] };
     expect(toolCallsOf("startAgent", first)).toHaveLength(2);
+    expect(toolCallsOf("reply", first)).toEqual([]);
+    expect(conversation.replies).toHaveLength(1);
+    await expect(conversation).toSatisfyJudge(
+      RubricJudge,
+      rubric({
+        pass: [
+          "The one reply contains a changelog entry for CSV export and five checks to run before upgrading to Postgres 17.",
+        ],
+        fail: [
+          "The person would have to open a child Conversation or read a draft to get either result.",
+          "The reply just announces that work started or finished.",
+        ],
+      }),
+    );
   });
 });

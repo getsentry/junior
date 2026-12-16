@@ -1,5 +1,6 @@
 import type { InboxItemPayload } from "@sentry/junior/api/schema";
 import { PULL_REQUEST_RESOURCE } from "./snooze-resources";
+import { BILLING_SPACE_ID, mockLeadId } from "./sends";
 
 export const MOCK_QUESTION_THREAD_ID = "internal:question-qa";
 export const MOCK_QUESTIONS_THREAD_ID = "internal:questions-qa";
@@ -328,6 +329,7 @@ export function seeds(nowMs: number): MockItemSeed[] {
       threadId: SENTAUR_THREAD_ID,
       createdAt: at(36),
       id: "qa-sentaur-restart",
+      linkedConversationIds: [mockLeadId(BILLING_SPACE_ID)],
       request: {
         question: "Restart the two stuck canary agents?",
         fields: [

@@ -4,6 +4,9 @@ import {
   AgentMessageTargetError,
   AgentStoppedError,
 } from "@/chat/child-agents/errors";
+import { findChildAgentThreadId } from "@/chat/child-agents/bindings";
+import { linkRequestWork, openRequests } from "@/lead/requests";
+import { requestId } from "@/lead/decision";
 import { PARENT_AGENT_TARGET } from "@/chat/child-agents/types";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
@@ -53,15 +56,62 @@ export const messageAgentToolDefinition = zodToolDefinition({
   outputSchema: messageAgentOutputSchema,
 });
 
+export const leadMessageAgentToolDefinition = zodToolDefinition({
+  ...messageAgentToolDefinition,
+  annotations: {
+    destructiveHint: false,
+    idempotentHint: true,
+    openWorldHint: false,
+    readOnlyHint: false,
+  },
+  description:
+    "Give an existing child agent work, an answer or a correction. Its result will come back to you.",
+  inputSchema: messageAgentToolDefinition.inputSchema.extend({
+    to: z
+      .string()
+      .trim()
+      .min(1)
+      .describe("Name or thread_id of your own child agent."),
+    request: requestId
+      .optional()
+      .describe(
+        "Open Request id for this work. Omit for the single current Request.",
+      ),
+  }),
+});
+
+/**
+ * Create the tool that sends one message to the parent, a child agent, or
+ * another top-level agent.
+ */
 export function createMessageAgentTool(
   messageAgent: NonNullable<ToolRuntimeContext["messageAgent"]>,
+  lead?: ToolRuntimeContext,
 ) {
   return zodTool({
-    ...messageAgentToolDefinition,
+    ...(lead ? leadMessageAgentToolDefinition : messageAgentToolDefinition),
     execute: async (input, options) => {
       if (!options.toolCallId) {
         throw new ToolInputError(
           "messageAgent requires an active tool call ID. No change to the call can fix this.",
+        );
+      }
+      const seq = lead
+        ? (await openRequests(lead)).select(
+            "request" in input && typeof input.request === "string"
+              ? input.request
+              : undefined,
+          )
+        : undefined;
+      if (
+        lead &&
+        !(await findChildAgentThreadId(lead.app, {
+          parentConversationId: lead.conversationId,
+          target: input.to,
+        }))
+      ) {
+        throw new ToolInputError(
+          "Choose a child of this Lead from listAgents.",
         );
       }
       let result;
@@ -94,6 +144,8 @@ export function createMessageAgentTool(
         }
         throw error;
       }
+      if (lead && seq !== undefined && result.delivery !== "noted")
+        await linkRequestWork(lead, seq, result.conversationId);
       return {
         thread_id: result.conversationId,
         delivery: result.delivery,

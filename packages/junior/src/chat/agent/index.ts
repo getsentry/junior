@@ -18,6 +18,7 @@ import {
   type SetSpanAttributes,
 } from "@/chat/logging";
 import { resolveThreadConfiguration } from "@/chat/configuration/thread";
+import { leadContext } from "@/lead/context";
 import { readThreadSpace } from "@/spaces/configuration";
 import { SkillSandbox } from "@/chat/sandbox/skill-sandbox";
 import { findSkillByName, parseSkillInvocations } from "@/chat/skills";
@@ -77,6 +78,7 @@ import {
 import {
   isAnswerToolName,
   readTurnAnswer,
+  leadReactions,
   remindMissingAnswer,
 } from "@/chat/turn-answer";
 import { decideReply } from "@/chat/services/assistant-reply";
@@ -395,7 +397,7 @@ async function executeAgentRunInPrivacyContext(
         }
       : undefined,
   };
-  const delivery = run.delivery;
+  const delivery = behavior.gated ? undefined : run.delivery;
   const authorization = run.authorization;
   const durability = run.durability ?? {};
 
@@ -642,7 +644,12 @@ async function executeAgentRunInPrivacyContext(
     closeTools = async () => runSandbox.agentSandbox.close();
     getSandboxRef = () => runSandbox.agentSandbox.sandboxRef();
 
-    const { switchPendingWorkspaces } = run.instruction;
+    // ── Prompt input ─────────────────────────────────────────────────
+    // A pending Workspace switch runs before the prompt and AGENTS.md read.
+    const switchPendingWorkspaces =
+      behavior.promptMode === "lead"
+        ? undefined
+        : run.instruction.switchPendingWorkspaces;
     const instruction = switchPendingWorkspaces
       ? {
           ...run.instruction,
@@ -657,15 +664,17 @@ async function executeAgentRunInPrivacyContext(
       instruction,
       invokedSkills,
     });
-    const repositoryInstructionsPromise = runSandbox.agentSandbox.sandboxRef()
-      ? runSandbox.agentSandbox
-          .captureRepositoryInstructions()
-          .catch((error: unknown) => {
-            logException(error, "agent.agents_instructions.read.failed");
-            return undefined;
-          })
-      : Promise.resolve(undefined);
+    const repositoryInstructionsPromise =
+      behavior.promptMode !== "lead" && runSandbox.agentSandbox.sandboxRef()
+        ? runSandbox.agentSandbox
+            .captureRepositoryInstructions()
+            .catch((error: unknown) => {
+              logException(error, "agent.agents_instructions.read.failed");
+              return undefined;
+            })
+        : Promise.resolve(undefined);
     const promptTurnContextPromise = loadPromptTurnContext(app, {
+      lead: behavior.promptMode === "lead",
       context: createPromptHookContext({ actor, app, run }),
       currentActor: actor,
       existingTurnMessages: currentTurnMessages,
@@ -816,7 +825,8 @@ async function executeAgentRunInPrivacyContext(
       async commit(messages) {
         await runResume.persistSafeBoundary(messages, [contextProvenance]);
       },
-      hasSandbox: () => Boolean(wiring.getSandboxRef()),
+      hasSandbox: () =>
+        behavior.promptMode !== "lead" && Boolean(wiring.getSandboxRef()),
       onTransition: recordAgentsTransition,
       promptContextContentParts,
       promptHistoryMessages,
@@ -968,6 +978,17 @@ async function executeAgentRunInPrivacyContext(
           const piMessages = messages.map(buildSteeringPiMessage);
           if (piMessages.length === 0) {
             return;
+          }
+          const last = piMessages.at(-1);
+          if (
+            behavior.promptMode === "lead" &&
+            last?.role === "user" &&
+            Array.isArray(last.content)
+          ) {
+            last.content.push({
+              type: "text",
+              text: await leadContext(app.sql.db(), run.conversationId),
+            });
           }
           await runResume.requireDurableInputCheckpoint(
             [...currentAgentMessages(), ...piMessages],
@@ -1520,7 +1541,11 @@ async function executeAgentRunInPrivacyContext(
                 answerReminderUsed ||
                 failedAnswerCallsPastLimit >= MAX_FAILED_ANSWER_CALLS_PAST_LIMIT
                   ? undefined
-                  : remindMissingAnswer(currentAgentMessages(), turnMessages());
+                  : remindMissingAnswer(
+                      currentAgentMessages(),
+                      turnMessages(),
+                      behavior,
+                    );
               if (answerReminder) {
                 answerReminderUsed = true;
                 setAgentHistory(answerReminder);
@@ -1529,6 +1554,12 @@ async function executeAgentRunInPrivacyContext(
                 run = agent!.continue();
                 continue;
               }
+
+              if (
+                behavior.promptMode === "lead" &&
+                lastAssistant?.stopReason === "stop"
+              )
+                break;
 
               const emptyOutputContinuation = nextEmptyOutputContinuation({
                 attempt: emptyOutputAttempt,
@@ -1640,9 +1671,16 @@ async function executeAgentRunInPrivacyContext(
       reasoningLevel,
       assistantUserName: bot.name,
       modelId: activeModelId,
+      ...(behavior.promptMode === "lead"
+        ? { leadReactions: leadReactions(turnMessages()) }
+        : undefined),
       ...(behavior.gated
         ? {
-            answer: readTurnAnswer(turnMessages()) ?? "missing",
+            answer:
+              readTurnAnswer(turnMessages()) ??
+              (behavior.promptMode === "lead" ? "silent" : "missing"),
+            // The dispatch Turn of an Automation run fails without an
+            // answer, so the run history shows it.
             missingAnswerError: run.dispatch
               ? "Automation run ended without an answer."
               : undefined,

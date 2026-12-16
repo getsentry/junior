@@ -49,6 +49,7 @@ import { createSlackDirectCredentialSubject } from "@/chat/credentials/subject";
 import { resolveChannelCapabilities } from "@/chat/slack/tool-support/channel-capabilities";
 import { createPluginCodeChanges } from "@/chat/code/plugin-code-changes";
 import { createPluginPublicImages } from "@/chat/plugins/public-images";
+import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { pluginMcpContext } from "./context";
 import { getRegistrations } from "./registry";
 
@@ -107,6 +108,13 @@ export function getStaticPluginToolDefinitions(
   return definitions;
 }
 
+function noSandbox(): never {
+  throw new ToolInputError(
+    "This tool needs a Sandbox. Give the work to a child agent.",
+  );
+}
+
+/** Collect turn-scoped tools exposed by plugins. */
 export function getPluginTools(
   context: ToolRuntimeContext,
   sandbox: PluginSandbox = createSandboxCapability(context.workspace),
@@ -208,7 +216,14 @@ export function getPluginTools(
         onCost,
       }),
       events,
-      sandbox,
+      sandbox: context.lead
+        ? {
+            ...sandbox,
+            readFile: noSandbox,
+            run: noSandbox,
+            writeFile: noSandbox,
+          }
+        : sandbox,
       state: createPluginState(context.app, pluginName),
       users: {
         resolveActor,
@@ -331,6 +346,13 @@ export function getPluginTools(
         | PluginToolDefinition["execute"]
         | undefined;
       const source = pluginTools[localName];
+      if (
+        context.lead &&
+        (source?.requiresSandbox ||
+          definition.annotations?.readOnlyHint !== true)
+      )
+        continue;
+      // Keep the receiver of the plugin's object, like `execute`.
       const guardian = source?.guardian?.bind(source);
       const disabledReason = disabled[localName];
       tools[name] = {

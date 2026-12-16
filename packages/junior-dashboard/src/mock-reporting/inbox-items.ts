@@ -325,7 +325,8 @@ export function readMockThreadQuestions(
     questions: all
       .filter(
         (seed) =>
-          seed.threadId === threadId &&
+          (seed.threadId === threadId ||
+            seed.linkedConversationIds?.includes(threadId)) &&
           subjectOf(seed).kind === "question" &&
           ids.includes(seed.id),
       )

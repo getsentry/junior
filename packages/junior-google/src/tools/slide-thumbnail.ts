@@ -39,6 +39,7 @@ const thumbnailSchema = z.object({
 const THUMBNAIL_HOST_SUFFIX = ".googleusercontent.com";
 
 export const getGoogleSlideThumbnailTool = definePluginTool({
+  requiresSandbox: true,
   annotations: {
     destructiveHint: false,
     idempotentHint: true,

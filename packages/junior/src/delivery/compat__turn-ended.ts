@@ -1,3 +1,9 @@
+// Compat: exists only so main's readers keep working; delete it once they
+// read `junior_turns`. Core writes only agent history, but the dashboard,
+// status, ACP and the eval fixture read the visible messages and Turn
+// lifecycle events. This writes them for a core Turn's replies and end, with
+// main's shapes and idempotency keys, as `commitAcceptedReply` does.
+import { closeRequests, failTurnRequests } from "@/lead/requests";
 import type { AppContext } from "@/app/context-types";
 import { destinationSchema, type Destination } from "@sentry/junior-plugin-api";
 import { and, eq, inArray } from "drizzle-orm";
@@ -17,8 +23,8 @@ import {
 } from "@/threads/sql/stored-status";
 import { turnTerminalKey } from "@/threads/turn-lifecycle";
 import { listWatches } from "@/chat/events/store";
-import { readTurnAnswer } from "@/chat/turn-answer";
-import { loadTurnAgentHistory } from "@/core/history/read";
+import { leadReactions, readTurnAnswer } from "@/chat/turn-answer";
+import { loadTurnAgentHistoryEntries } from "@/core/history/read";
 import { mapBounded } from "@/fan-out";
 import { normalizeThreadText } from "@/chat/services/thread-memory";
 import { asksPerson } from "@/chat/services/turn-result";
@@ -351,6 +357,12 @@ export async function compat__writeTurnEnded(
   );
   const unrouted =
     (await findTurnDestination({ executor }, turn.turnId)) === null;
+  const entries =
+    turn.state === "completed"
+      ? await loadTurnAgentHistoryEntries({ executor }, turn.turnId)
+      : undefined;
+  const history = entries?.map((entry) => entry.message);
+  const answer = history && readTurnAnswer(history);
   const undeliveredRows = [
     ...(unrouted
       ? replies
@@ -363,14 +375,30 @@ export async function compat__writeTurnEnded(
       ? [{ eventSeq: row.seq, text, createdAtMs: row.createdAt.getTime() }]
       : [];
   });
+  // A web Lead has no outbox Destination. Only its accepted answer
+  // becomes a Message. The call id and seq come from the same history.
+  if (
+    behavior.promptMode === "lead" &&
+    !settled.length &&
+    answer &&
+    "reply" in answer
+  ) {
+    const call = entries?.find(
+      ({ message }) =>
+        message.role === "toolResult" &&
+        message.toolCallId === answer.reply.toolCallId,
+    );
+    if (call)
+      undelivered.push({
+        eventSeq: call.seq,
+        text: answer.reply.text,
+        createdAtMs: endedAt.getTime(),
+      });
+  }
   const replied =
     replies.length > 0 ||
+    undelivered.length > 0 ||
     settled.some((row) => row.state === "sent" || row.state === "skipped");
-  const history =
-    turn.state === "completed"
-      ? await loadTurnAgentHistory({ executor }, turn.turnId)
-      : undefined;
-  const answer = history && readTurnAnswer(history);
   const blocked = answer !== undefined && "blocked" in answer;
   const replyFailure = await findReplyFailure({ executor }, turn);
   const liveWatch =
@@ -410,6 +438,17 @@ export async function compat__writeTurnEnded(
         liveWatch,
       }),
     );
+    if (behavior.promptMode === "lead") {
+      if (turn.state !== "completed" || replyFailure) {
+        await failTurnRequests(executor.db(), turn.conversationId, turn.turnId);
+      } else if (history) {
+        await closeRequests(executor.db(), turn.conversationId, turn.turnId, {
+          requests:
+            answer && "reply" in answer ? answer.reply.requests : undefined,
+          reactions: leadReactions(history),
+        });
+      }
+    }
     await compat__recordCoreProgress(
       executor.db(),
       turn.conversationId,

@@ -1,4 +1,13 @@
-import type { AppContext } from "@/app/context-types";
+/**
+ * Slack provider runtime.
+ *
+ * This module owns inbound Slack routing decisions for mentions, subscribed
+ * messages, assistant lifecycle events, and retryable turn pauses. It should
+ * normalize text/queued context and decide reply vs silence while keeping
+ * Pi/MCP internals and durable session storage behind injected services.
+ */
+import { getMessageInboxItemChange } from "@/inbox/message-change";
+import { isLead } from "@/threads/kind-behavior";
 import type { Message, MessageContext, Thread as SlackThread } from "chat";
 import type { Destination } from "@sentry/junior-plugin-api";
 import { isExperimentalFeatureEnabled } from "@/chat/experimental";
@@ -28,6 +37,7 @@ import {
   replaceTopLevelText,
 } from "@/chat/slack/message/content";
 import {
+  noProcessingReaction,
   shouldKeepProcessingReactionForToolInvocation,
   startProcessingReaction,
   type ProcessingReaction,
@@ -58,6 +68,7 @@ import {
 import { getMessageActorIdentity } from "@/chat/services/message-actor-identity";
 import {
   createTurnLifecycle,
+  type ThreadTurnApp,
   type FailThreadTurnInput,
 } from "@/threads/turn-lifecycle";
 import { mapBounded } from "@/fan-out";
@@ -128,10 +139,8 @@ type RuntimeLogContext = Record<string, unknown> & {
 };
 
 export interface SlackTurnRuntimeDependencies<TPreparedState> {
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
-  >;
+  /** Records Turn starts and ends in the Conversation events. */
+  app: ThreadTurnApp;
   assistantUserName: string;
   cancelWatches: (input: { conversationId: string }) => Promise<void>;
   getBotUserId: () => string | undefined;
@@ -430,15 +439,29 @@ export function createSlackTurnRuntime<
     await mapBounded(processingReactions, (reaction) => reaction.complete());
   };
 
-  const createProcessingReactionTracker = (slackThread: SlackThread) => {
+  const createProcessingReactionTracker = (
+    slackThread: SlackThread,
+    conversationId: string,
+  ) => {
     const processingReactions: ProcessingReaction[] = [];
     const processingReactionByMessage = new Map<string, ProcessingReaction>();
+    let lead: Promise<boolean> | undefined;
+    const ownsReceipts = () =>
+      (lead ??= deps.app.stores.conversations
+        .get({ conversationId })
+        .then((thread) => isLead(thread?.kind)));
 
     return {
       start: async (
         _context: RuntimeLogContext,
         targetMessage: Message,
       ): Promise<ProcessingReaction> => {
+        if (
+          (targetMessage.author.isBot ||
+            getMessageInboxItemChange(targetMessage)) &&
+          (await ownsReceipts())
+        )
+          return noProcessingReaction;
         const channelId = getChannelId(slackThread, targetMessage);
         const messageTs = getMessageTs(targetMessage);
         const reactionKey =
@@ -460,7 +483,10 @@ export function createSlackTurnRuntime<
         }
         return started;
       },
-      completeAll: () => completeProcessingReactions(processingReactions),
+      completeAll: async () => {
+        if (!(await ownsReceipts()))
+          await completeProcessingReactions(processingReactions);
+      },
       stopAll: () => stopProcessingReactions(processingReactions),
     };
   };
@@ -476,6 +502,10 @@ export function createSlackTurnRuntime<
       | "subscribed_message.handler.failure_reply_post.failed";
   }): Promise<void> => {
     try {
+      const thread = await deps.app.stores.conversations.get({
+        conversationId: args.conversationId,
+      });
+      if (isLead(thread?.kind)) return;
       const channelId = getChannelId(args.slackThread, args.message);
       if (!channelId) {
         throw new Error("Slack fallback error reply requires a channel id");
@@ -704,7 +734,10 @@ export function createSlackTurnRuntime<
       hooks: SlackTurnOptions,
     ): Promise<void> {
       const { conversationId } = hooks;
-      const processingReactions = createProcessingReactionTracker(slackThread);
+      const processingReactions = createProcessingReactionTracker(
+        slackThread,
+        conversationId,
+      );
       let processingReaction: ProcessingReaction | undefined;
       const skippedSteeringMessages: SteeringMessageDecision[] = [];
       let completed = false;
@@ -901,7 +934,10 @@ export function createSlackTurnRuntime<
       hooks: SlackTurnOptions,
     ): Promise<void> {
       const { conversationId } = hooks;
-      const processingReactions = createProcessingReactionTracker(slackThread);
+      const processingReactions = createProcessingReactionTracker(
+        slackThread,
+        conversationId,
+      );
       let processingReaction: ProcessingReaction | undefined;
       const skippedSteeringMessages: SteeringMessageDecision[] = [];
       let completed = false;

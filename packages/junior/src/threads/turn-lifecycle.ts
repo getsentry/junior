@@ -1,3 +1,6 @@
+import { closeRequests, failTurnRequests } from "@/lead/requests";
+import { syncLeadSignals } from "@/chat/providers/slack/lead-signals";
+import type { LeadOutcome } from "@/lead/decision";
 import type { AppContext } from "@/app/context-types";
 import type { Actor } from "@sentry/junior-plugin-api";
 import type { StateAdapter } from "chat";
@@ -14,6 +17,19 @@ import { isEventInboundMessageId } from "@/chat/events/inbound-message-id";
 import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import { createVercelThreadWorkQueue } from "@/chat/task-execution/vercel-queue";
 
+export type ThreadTurnApp = Pick<
+  AppContext,
+  | "config"
+  | "plugins"
+  | "queue"
+  | "slackAdapter"
+  | "slackUsers"
+  | "sql"
+  | "state"
+  | "stores"
+>;
+
+/** Product-owned inputs for opening one correlated conversation turn. */
 export interface StartThreadTurnInput {
   conversationId: string;
   createdAtMs: number;
@@ -26,6 +42,7 @@ export interface StartThreadTurnInput {
 export type TurnAnswerText = { kind: "final_text" | "note"; text: string };
 
 export interface CompleteThreadTurnInput {
+  lead?: LeadOutcome;
   conversationId: string;
   createdAtMs: number;
   answer?: TurnAnswerText | undefined;
@@ -73,10 +90,7 @@ export interface ThreadTurnLifecycle {
 }
 
 export class ThreadTurnLifecycleService implements ThreadTurnLifecycle {
-  private readonly app: Pick<
-    AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
-  >;
+  private readonly app: ThreadTurnApp;
   private readonly events: ThreadEventStore;
   private readonly watchQueue: () => ThreadWorkQueue;
   private readonly state: StateAdapter | undefined;
@@ -84,16 +98,7 @@ export class ThreadTurnLifecycleService implements ThreadTurnLifecycle {
   constructor(
     events: ThreadEventStore,
     options: {
-      app: Pick<
-        AppContext,
-        | "config"
-        | "plugins"
-        | "queue"
-        | "slackUsers"
-        | "sql"
-        | "state"
-        | "stores"
-      >;
+      app: ThreadTurnApp;
       state?: StateAdapter | undefined;
       watchQueue: () => ThreadWorkQueue;
     },
@@ -175,6 +180,7 @@ export class ThreadTurnLifecycleService implements ThreadTurnLifecycle {
   }
 
   private async publishTerminal(input: {
+    lead?: LeadOutcome;
     conversationId: string;
     createdAtMs: number;
     answer?: TurnAnswerText | undefined;
@@ -192,6 +198,27 @@ export class ThreadTurnLifecycleService implements ThreadTurnLifecycle {
       input.conversationId,
       turnTerminalKey(input.turnId),
     );
+    const failed =
+      stored?.data.type === "turn_failed" ||
+      (stored?.data.type === "turn_completed" &&
+        stored.data.outcome === "cancelled");
+    if (failed || input.lead) {
+      if (failed) {
+        await failTurnRequests(
+          this.app.sql.db(),
+          input.conversationId,
+          input.turnId,
+        );
+      } else if (input.lead && stored?.data.type === "turn_completed") {
+        await closeRequests(
+          this.app.sql.db(),
+          input.conversationId,
+          input.turnId,
+          input.lead,
+        );
+      }
+      await syncLeadSignals(this.app, input);
+    }
     if (stored?.data.type === "turn_failed") {
       const { failureCode } = stored.data;
       await publishAgentUpdate(
@@ -253,10 +280,7 @@ export function turnTerminalKey(turnId: string): string {
 }
 
 export function createTurnLifecycle(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
-  >,
+  app: ThreadTurnApp,
 ): ThreadTurnLifecycleService {
   return new ThreadTurnLifecycleService(app.stores.events, {
     app,
