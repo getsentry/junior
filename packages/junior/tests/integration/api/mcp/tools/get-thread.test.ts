@@ -229,7 +229,7 @@ describe("getThread MCP tool", () => {
     });
   });
 
-  it("marks Event messages in live updates and in history", async () => {
+  it("leaves Event counts to the REST API", async () => {
     await seedMcpThread(testApp(), {
       conversationId: THREAD_ID,
       email: MCP_TEST_VIEWER,
@@ -297,15 +297,29 @@ describe("getThread MCP tool", () => {
       threadId: THREAD_ID,
       limit: 5,
     });
+    const rest = (await (
+      await restApi().request(
+        `http://localhost/api/threads/${encodeURIComponent(THREAD_ID)}/state?after=${encodeURIComponent(cursor)}`,
+      )
+    ).json()) as { messages: { text: string; events?: number }[] };
     const { messages } = newer.structuredContent as { messages: McpMessage[] };
-    expect(messages.map(({ text, events }) => [text, events])).toEqual([
+    expect(messages.map(({ text }) => text)).toEqual([
+      "Check output: the relay is down.",
+      "Two checks completed.",
+      "I found the bad deploy.",
+      "Roll it back.",
+      "The rollback is done.",
+    ]);
+    for (const message of messages)
+      expect(message).not.toHaveProperty("events");
+    expect(history.structuredContent).toMatchObject({ messages });
+    expect(rest.messages.map(({ text, events }) => [text, events])).toEqual([
       ["Check output: the relay is down.", 1],
       ["Two checks completed.", 2],
       ["I found the bad deploy.", undefined],
       ["Roll it back.", undefined],
       ["The rollback is done.", undefined],
     ]);
-    expect(history.structuredContent).toMatchObject({ messages });
     expect(newer.structuredContent).not.toHaveProperty("lastReply");
     expect(caughtUp.structuredContent).toMatchObject({
       cursor: next,
