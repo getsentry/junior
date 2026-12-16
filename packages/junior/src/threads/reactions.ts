@@ -20,7 +20,7 @@ export async function readMessageReactions(
     .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorThreadEvents.conversationId, threadId),
+        eq(juniorThreadEvents.threadId, threadId),
         eq(juniorThreadEvents.type, "reaction_added"),
         inArray(sql<string>`${juniorThreadEvents.payload}->>'messageId'`, [
           ...messageIds,
