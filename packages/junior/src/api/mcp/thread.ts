@@ -8,10 +8,7 @@ import {
   type ThreadReportEvent,
   type ThreadSummaryReport,
 } from "@/threads/schema/thread";
-import {
-  MAX_INPUT_ATTACHMENTS,
-  type MessageAttachment,
-} from "@/chat/attachments/input";
+import type { MessageAttachment } from "@/chat/attachments/input";
 import { getDashboardThreadLink } from "@/chat/dashboard-link";
 import { AVATAR_PATH_PREFIX } from "@/chat/identities/avatar";
 import { logException } from "@/chat/logging";
@@ -330,28 +327,9 @@ export function mcpMessages(
 export const mcpMessageTextSchema = z
   .string()
   .trim()
+  .min(1)
   .max(32_000)
-  .describe("Message text. It can be empty when the message attaches files.");
-
-export const mcpUploadIdsSchema = z
-  .array(z.string().min(1).max(64))
-  .max(MAX_INPUT_ATTACHMENTS)
-  .describe(
-    "Files to attach: each `uploadId` from createAttachmentUpload, reserved with the same `idempotencyKey`.",
-  );
-
-export function mcpSendInputError(input: {
-  idempotencyKey?: string;
-  message: string;
-  uploadIds?: readonly string[];
-}): string | undefined {
-  if (!input.uploadIds?.length) {
-    return input.message ? undefined : "Add a message or a file.";
-  }
-  return input.idempotencyKey
-    ? undefined
-    : "Pass the `idempotencyKey` that reserved the uploads.";
-}
+  .describe("Message text.");
 
 export const mcpIdempotencyKeySchema = z
   .string()
