@@ -17,6 +17,27 @@ struct RESTRoute: Sendable {
   /// The runs of one Automation, which `getAutomation` reads with it.
   static let automationExecutions = RESTRoute("GET", "/api/automations/:id/executions")
 
+  /// The path arguments of a request to this route, or nil for another
+  /// route.
+  func match(method: String, path: String) -> [String: JSONValue]? {
+    guard method == self.method else { return nil }
+    let template = self.path.split(separator: "/", omittingEmptySubsequences: false)
+    let segments = path.split(separator: "/", omittingEmptySubsequences: false)
+    guard template.count == segments.count else { return nil }
+    var arguments: [String: JSONValue] = [:]
+    for (expected, segment) in zip(template, segments) {
+      if expected.hasPrefix(":") {
+        arguments[String(expected.dropFirst())] = .string(segment.removingPercentEncoding ?? String(segment))
+      } else if expected != segment {
+        return nil
+      }
+    }
+    return arguments
+  }
+
+  /// How many `:name` segments the path has.
+  var parameterCount: Int { path.split(separator: "/").filter { $0.hasPrefix(":") }.count }
+
   /// The request of one call. Path arguments fill the path. A GET sends the
   /// other arguments as the query, and other methods as the JSON body.
   func request(base: URL, arguments: [String: JSONValue]) throws -> URLRequest {

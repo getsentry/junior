@@ -63,6 +63,10 @@ public actor JuniorClient {
   /// The API of the sign-in, or nil when signed out.
   public var api: JuniorAPI? { credentials?.api }
 
+  /// The demo answers only REST routes, also for a demo sign-in saved before
+  /// it did.
+  private var usesREST: Bool { credentials?.api == .rest || server.isDemo }
+
   public func signIn(_ credentials: OAuthCredentials) {
     self.credentials = credentials
     store.save(credentials)
@@ -92,10 +96,10 @@ public actor JuniorClient {
   public func call<Result: Decodable & Sendable>(
     _ tool: Tool, _ arguments: [String: JSONValue] = [:], as type: Result.Type = Result.self
   ) async throws -> Result {
-    let api = credentials?.api
+    let rest = usesREST
     let name = tool.rawValue
     return try await logged(name) { traceHeaders in
-      if api == .rest {
+      if rest {
         let data: Data
         if tool == .getAutomation {
           data = try await restAutomationDetail(arguments, traceHeaders: traceHeaders)
@@ -122,7 +126,7 @@ public actor JuniorClient {
   /// path on this server that the sign-in's API serves gets the bearer token.
   public func photo(_ path: String) async throws -> Data {
     let base = server.baseURL
-    let prefix = credentials?.api == .rest ? "/api/people/avatars/" : "/api/mcp/"
+    let prefix = usesREST ? "/api/people/avatars/" : "/api/mcp/"
     guard let url = server.page(path), url.scheme == base.scheme, url.host() == base.host(), url.port == base.port,
       url.path().hasPrefix(prefix)
     else { throw JuniorAPIError.decoding("Not a photo path on this server.") }
@@ -177,9 +181,9 @@ public actor JuniorClient {
   /// signed-in user's REST read, or from MCP `initialize`.
   public func serverInfo() async throws -> ServerInfo {
     struct Initialized: Decodable, Sendable { var serverInfo: ServerInfo }
-    let api = credentials?.api
+    let rest = usesREST
     let info = try await logged("initialize") { traceHeaders in
-      if api == .rest {
+      if rest {
         let request = try Tool.getCurrentUser.restRoute.request(base: server.baseURL, arguments: [:])
         let (_, response) = try await authorized(request, name: "initialize", traceHeaders: traceHeaders)
         guard (200..<300).contains(response.statusCode) else {
