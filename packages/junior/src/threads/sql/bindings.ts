@@ -83,3 +83,15 @@ export async function bindProviderThread(
     );
   }
 }
+
+export const WHOLE_CHANNEL_THREAD_ID = "*";
+
+export async function getThreadIdByWholeChannel(
+  executor: JuniorSqlDatabase,
+  args: Omit<ProviderThreadReference, "providerConversationId">,
+): Promise<string | undefined> {
+  return await getThreadIdByProviderThread(executor, {
+    ...args,
+    providerConversationId: WHOLE_CHANNEL_THREAD_ID,
+  });
+}

@@ -24,6 +24,7 @@ import {
 import { readAgentConfig } from "@/threads/agent-config";
 import { resolveDestinationVisibility } from "@/threads/destination-visibility";
 import { assertThreadTakesDestination } from "@/threads/destination-rule";
+import { ownsCodeChannel } from "@/chat/slack/code-channel/thread";
 import {
   isTopLevel,
   showsWorkingWhenAccepted,
@@ -164,7 +165,13 @@ async function slackFacts(
   const slackMessage = Message.fromJSON(saved.message);
   const text = slackInputText(slackMessage, context);
   const raw = readSlackRawMessageContext(saved.message);
-  const threadTs = raw?.threadTs ?? raw?.messageTs;
+  const threadTs = (await ownsCodeChannel(app, {
+    channelId: destination.channelId,
+    conversationId: message.conversationId,
+    teamId: destination.teamId,
+  }))
+    ? undefined
+    : (raw?.threadTs ?? raw?.messageTs);
   const channelFacts = await resolveSlackChannelFacts(
     app,
     slackMessage,

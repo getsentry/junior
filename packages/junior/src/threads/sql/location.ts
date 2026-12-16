@@ -1,12 +1,19 @@
 import { destinationVisibility } from "./destination-upsert";
 import { fillMissingTreeVisibility } from "./privacy";
 import type { Destination } from "@sentry/junior-plugin-api";
-import { and, eq, isNull, ne, sql } from "drizzle-orm";
+import { and, eq, isNull, ne, notExists, sql } from "drizzle-orm";
 import { locationSchema, type Location } from "@/threads/location";
 import type { SessionSource } from "@/chat/source";
 import type { JuniorSqlDatabase } from "@/db/db";
-import { juniorThreads, juniorDestinations } from "@/db/schema";
-import type { ProviderThreadBinding } from "./bindings";
+import {
+  juniorDestinations,
+  juniorThreadBindings,
+  juniorThreads,
+} from "@/db/schema";
+import {
+  WHOLE_CHANNEL_THREAD_ID,
+  type ProviderThreadBinding,
+} from "./bindings";
 import { nextDetailVersion } from "./detail-version";
 
 type LocationRow = typeof juniorDestinations.$inferSelect;
@@ -181,6 +188,21 @@ export async function startLocationSlackThread(
         sql`${location}->>'teamId' = ${binding.providerTenantId}`,
         sql`${location}->>'channelId' = ${binding.providerDestinationId}`,
         isNull(sql`${location}->>'threadTs'`),
+        notExists(
+          executor
+            .db()
+            .select({ threadId: juniorThreadBindings.threadId })
+            .from(juniorThreadBindings)
+            .where(
+              and(
+                eq(juniorThreadBindings.threadId, binding.conversationId),
+                eq(
+                  juniorThreadBindings.providerThreadId,
+                  WHOLE_CHANNEL_THREAD_ID,
+                ),
+              ),
+            ),
+        ),
       ),
     );
 }

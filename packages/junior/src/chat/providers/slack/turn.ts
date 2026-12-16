@@ -136,6 +136,7 @@ import {
 import { persistWithRetry } from "@/chat/services/persist-retry";
 import { trimTrailingAssistantMessages } from "@/chat/pi/transcript";
 import { requireSlackDestination, sameDestination } from "@/chat/destination";
+import { ownsCodeChannel } from "@/chat/slack/code-channel/thread";
 import { persistThreadMessages } from "@/threads/messages";
 import { toThreadMessage } from "@/chat/runtime/thread-message";
 import { createTurnLifecycle } from "@/threads/turn-lifecycle";
@@ -299,10 +300,17 @@ export function createSlackTurn(deps: SlackTurnDeps) {
     });
     const destinationVisibility =
       threadVisibilityFromSlackChannelType(slackChannelType);
-    const assistantThreadContext = getAssistantThreadContext(message);
-    const threadTs = getSlackThreadTs(message);
-    const messageTs = getMessageTs(message);
     const teamId = destination.teamId;
+    const inCodeChannel = await ownsCodeChannel(deps.app, {
+      channelId: channelId ?? destination.channelId,
+      conversationId: options.conversationId,
+      teamId,
+    });
+    const assistantThreadContext = inCodeChannel
+      ? undefined
+      : getAssistantThreadContext(message);
+    const threadTs = inCodeChannel ? undefined : getSlackThreadTs(message);
+    const messageTs = getMessageTs(message);
     const source =
       options.execution?.source ??
       createSlackSource({

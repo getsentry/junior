@@ -254,6 +254,9 @@ const { app } = await createApp({
     // with the saveUserCustomization tool. Junior adds it to each Turn of
     // that user as <user-customization>.
     "user-customization": true,
+    // Slack code channels. Junior can move long work from a public channel
+    // to its own code channel. Needs the `code_channels:manage` scope.
+    "code-channels": true,
   },
 });
 ```
@@ -325,6 +328,14 @@ pre-stable surface.
 
 `passive-routing` turns on replies to non-mention messages in threads Junior
 already joined. Leave it unset in production unless you are testing that path.
+
+`code-channels` gives a root Turn in a public Slack channel the
+`openCodeChannel` tool. The tool asks Slack to make a
+[code channel](https://docs.slack.dev/ai/slack-code/) for the work, and starts
+a new Thread there with the task. Slack posts a card in the origin Slack
+thread. In the code channel, every message goes to that Thread, with no
+mention, and Junior posts its replies at the top level. A code channel stays
+bound to its Thread when the flag turns off.
 
 ## Allowed domains
 

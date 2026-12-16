@@ -2,6 +2,7 @@ import * as z from "zod";
 import { optionCheck } from "@/config/fields";
 
 const EXPERIMENTAL_FEATURES = [
+  "code-channels",
   "operator-tools",
   "passive-routing",
   "user-customization",

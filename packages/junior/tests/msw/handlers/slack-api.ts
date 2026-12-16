@@ -44,6 +44,7 @@ const EXTERNAL_UPLOAD_KEY = "__files.upload.external__";
 const PRIVATE_FILE_DOWNLOAD_KEY = "__files.download.private__";
 
 export const SUPPORTED_SLACK_API_METHODS = [
+  "agents.conversations.create",
   "assistant.search.context",
   "assistant.threads.setStatus",
   "auth.test",
@@ -216,6 +217,10 @@ async function parseSlackApiRequestBody(
 }
 
 const DEFAULT_SLACK_API_BODIES = {
+  "agents.conversations.create": () => ({
+    ok: true,
+    channel_id: "C0CODE001",
+  }),
   "assistant.search.context": () => ({
     ok: true,
     results: { messages: [], next_cursor: "" },
