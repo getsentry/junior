@@ -84,7 +84,7 @@ function useAutoOpenArtifactPreview(props: {
               )
               .at(-1)
           : undefined;
-      if (own) open(own, true);
+      if (own) open(own, false);
       return;
     }
     const card = detail.events

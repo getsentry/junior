@@ -17,6 +17,7 @@ const artifactThreadCard = {
   key: `thread:${MOCK_ARTIFACT_THREAD_ID}`,
   objectType: "conversation" as const,
   label: "Artifact Thread",
+  subject: { id: MOCK_ARTIFACT_SLUG, kind: "artifact_thread" },
   title: ARTIFACT_TITLE,
   url: `${MOCK_DASHBOARD_ORIGIN}/conversations/${encodeURIComponent(MOCK_ARTIFACT_THREAD_ID)}`,
 };
@@ -223,14 +224,24 @@ export function mockArtifactThread(nowMs: number) {
   };
 }
 
-export function mockArtifactVersions(nowMs: number, draftBuildUrl: string) {
+export function mockArtifactVersions(nowMs: number, origin: string) {
+  const at = (minutes: number) =>
+    new Date(nowMs - minutes * 60_000).toISOString();
   return {
     canPublish: true,
     canUnpublish: true,
-    draftBuildUrl,
-    draftSavedAt: new Date(nowMs - 5 * 60_000).toISOString(),
+    draftBuildUrl: `${origin}/mock-artifact-draft.html`,
+    draftSavedAt: at(5),
     publish: null,
-    versions: [],
+    versions: [
+      {
+        commitSha: "3f9c2a1",
+        createdAt: at(12),
+        message: "First draft",
+        published: true,
+        url: `${origin}/mock-artifact-live.html`,
+      },
+    ],
   };
 }
 

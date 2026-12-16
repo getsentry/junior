@@ -757,10 +757,7 @@ export function createMockReportingApi(): Hono<{
     c.req.param("slug") === MOCK_ARTIFACT_SLUG
       ? jsonResponse(
           artifactVersionsSchema,
-          mockArtifactVersions(
-            Date.now(),
-            new URL("/mock-artifact-draft.html", c.req.url).href,
-          ),
+          mockArtifactVersions(Date.now(), new URL(c.req.url).origin),
         )
       : errorResponse("Artifact not found.", 404),
   );
