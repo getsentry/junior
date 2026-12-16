@@ -6,8 +6,8 @@ import Testing
 @Suite struct DemoServerTests {
   private func demo(_ clock: ManualClock = ManualClock()) -> JuniorClient {
     let credentials = OAuthCredentials(
-      server: .demo, clientID: "demo", tokenEndpoint: JuniorServer.demo.page("/api/mcp/oauth/token")!,
-      accessToken: "demo", refreshToken: nil, expiresAt: .distantFuture, scope: nil)
+      server: .demo, clientID: "demo", tokenEndpoint: JuniorServer.demo.page("/api/oauth/token")!,
+      accessToken: "demo", refreshToken: nil, expiresAt: .distantFuture, scope: nil, api: .rest)
     let server = DemoServer(now: { clock.now })
     return JuniorClient(server: .demo, store: MemoryStore(credentials), transport: server.transport)
   }
@@ -22,6 +22,8 @@ import Testing
     let clock = ManualClock()
     let client = demo(clock)
     _ = try await client.serverInfo()
+    let user = try await client.call(.getCurrentUser, as: CurrentUser.self)
+    #expect(user.email == "demo@example.com")
     let active = try await client.call(.searchThreads, as: ThreadList.self)
     let archived = try await client.call(.searchThreads, ["status": "archived"], as: ThreadList.self)
     #expect(!archived.threads.isEmpty && archived.threads.allSatisfy { $0.archivedAt != nil })

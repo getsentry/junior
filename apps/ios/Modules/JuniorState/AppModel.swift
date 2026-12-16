@@ -187,8 +187,8 @@ public final class AppModel {
     await connect(
       server,
       OAuthCredentials(
-        server: server, clientID: Self.oauthClientID, tokenEndpoint: server.page("/api/mcp/oauth/token")!,
-        accessToken: "demo", refreshToken: nil, expiresAt: .distantFuture, scope: nil))
+        server: server, clientID: Self.oauthClientID, tokenEndpoint: server.page("/api/oauth/token")!,
+        accessToken: "demo", refreshToken: nil, expiresAt: .distantFuture, scope: nil, api: .rest))
   }
 
   private func connect(_ server: JuniorServer, _ credentials: OAuthCredentials) async {
