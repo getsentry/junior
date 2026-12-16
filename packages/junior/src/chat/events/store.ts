@@ -50,6 +50,7 @@ const subscriptionSchema = z
     namespace: z.string().min(1),
     identifier: z.string().min(1),
     quietEvents: z.array(eventTypeSchema).min(1).optional(),
+    quietWakes: z.number().int().positive().optional(),
     resourceType: z.string().min(1),
     status: subscriptionStatusSchema,
     switchesWorkspace: z.literal(true).optional(),
@@ -436,6 +437,7 @@ export async function createTimerWatch(
     toolCallId: string;
     afterMs: number;
     intent: string;
+    quietWakes?: number | undefined;
   },
 ): Promise<Watch> {
   const state = app.state;
@@ -465,6 +467,7 @@ export async function createTimerWatch(
       ...selector,
       ...(input.creator ? { creator: input.creator } : undefined),
       ...(credentialSubject ? { credentialSubject } : undefined),
+      ...(input.quietWakes ? { quietWakes: input.quietWakes } : undefined),
       id,
       firesAtMs,
       expiresAtMs,
@@ -509,6 +512,20 @@ export async function createTimerWatch(
       },
     );
     return record;
+  });
+}
+
+export async function getTimerWatch(
+  app: Pick<AppContext, "state">,
+  input: { conversationId: string; identifier: string },
+): Promise<Watch | undefined> {
+  return await getWatch(app, {
+    id: buildSubscriptionId({
+      conversationId: input.conversationId,
+      namespace: "junior",
+      identifier: input.identifier,
+      events: ["timer.fired"],
+    }),
   });
 }
 
