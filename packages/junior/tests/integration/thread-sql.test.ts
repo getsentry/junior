@@ -651,7 +651,7 @@ VALUES ('host-migration', 9999999999999)
   });
 
   it.skipIf(!hasJuniorPostgresTestDatabase())(
-    "cancels runtime queries after the configured statement timeout",
+    "cancels runtime queries after the configured statement timeout and overrides a role default when it is off",
     async () => {
       const fixture = await createEmptyJuniorPostgresFixture();
       const executor = createPostgresJuniorSqlExecutor({
@@ -663,6 +663,27 @@ VALUES ('host-migration', 9999999999999)
         await expect(
           executor.query("SELECT pg_sleep(0.05)"),
         ).rejects.toMatchObject({ code: "57014" });
+
+        const [database] = await executor.query<{ name: string }>(
+          "SELECT current_database() AS name",
+        );
+        await executor.execute(
+          `ALTER ROLE CURRENT_USER IN DATABASE "${database!.name}" SET statement_timeout = 10`,
+        );
+        const untimed = createPostgresJuniorSqlExecutor({
+          connectionString: fixture.connectionString,
+          statementTimeoutMs: false,
+        });
+        try {
+          await expect(
+            untimed.query("SELECT pg_sleep(0.05)"),
+          ).resolves.toHaveLength(1);
+        } finally {
+          await untimed.close();
+          await executor.execute(
+            `ALTER ROLE CURRENT_USER IN DATABASE "${database!.name}" RESET statement_timeout`,
+          );
+        }
       } finally {
         await executor.close();
         await fixture.close();

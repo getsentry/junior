@@ -12,6 +12,7 @@ import type { MigrationConfig } from "drizzle-orm/migrator";
 import { Agent } from "undici";
 import type { JuniorDatabase, JuniorSqlExecutor } from "./db";
 import { forwardInfoMessages } from "./info-messages";
+import { turnOffStatementTimeout } from "./statement-timeout";
 import { applyMigrations, waitForMigrationLock } from "./migrate";
 import { logWarn } from "@/chat/logging";
 import * as Sentry from "@/chat/sentry";
@@ -357,6 +358,9 @@ export function createNeonJuniorSqlExecutor(args: {
   pool.on("error", (error: unknown) => {
     warnWebSocketFailure("db.pool.client.failed", error, "idle client failed");
   });
+  if (args.statementTimeoutMs === false) {
+    turnOffStatementTimeout(pool);
+  }
   if (onInfo) {
     forwardInfoMessages(pool, onInfo);
   }

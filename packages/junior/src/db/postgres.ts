@@ -8,6 +8,7 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import type { MigrationConfig } from "drizzle-orm/migrator";
 import type { JuniorDatabase, JuniorSqlExecutor } from "./db";
 import { forwardInfoMessages } from "./info-messages";
+import { turnOffStatementTimeout } from "./statement-timeout";
 import { applyMigrations, waitForMigrationLock } from "./migrate";
 import { logException } from "@/chat/logging";
 
@@ -177,6 +178,9 @@ export function createPostgresJuniorSqlExecutor(args: {
       "app.db.driver": "postgres",
     });
   });
+  if (args.statementTimeoutMs === false) {
+    turnOffStatementTimeout(pool);
+  }
   if (args.onInfo) {
     forwardInfoMessages(pool, args.onInfo);
   }
