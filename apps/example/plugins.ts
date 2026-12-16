@@ -1,4 +1,4 @@
-import { defineJuniorPlugins } from "@sentry/junior";
+import { defineJuniorPlugins } from "@sentry/junior/plugins";
 import { githubPlugin } from "@sentry/junior-github";
 import { googlePlugin } from "@sentry/junior-google";
 import { hexPlugin } from "@sentry/junior-hex";

@@ -328,7 +328,7 @@ Install the plugin next to `@sentry/junior`, then add the package name to a
 runtime-safe plugin set:
 
 ```ts title="plugins.ts"
-import { defineJuniorPlugins } from "@sentry/junior";
+import { defineJuniorPlugins } from "@sentry/junior/plugins";
 
 export const plugins = defineJuniorPlugins(["@acme/junior-my-provider"]);
 ```
@@ -390,7 +390,7 @@ skills into the deployment bundle.
 Enable the plugin from the app plugin module:
 
 ```ts title="plugins.ts"
-import { defineJuniorPlugins } from "@sentry/junior";
+import { defineJuniorPlugins } from "@sentry/junior/plugins";
 import { myProviderPlugin } from "@acme/junior-my-provider";
 
 export const plugins = defineJuniorPlugins([myProviderPlugin()]);

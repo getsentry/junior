@@ -18,6 +18,7 @@ export default defineConfig({
     import: "src/import.ts",
     instrumentation: "src/instrumentation.ts",
     nitro: "src/nitro.ts",
+    plugins: "src/plugins.ts",
     vercel: "src/vercel.ts",
     version: "src/version.ts",
   },
