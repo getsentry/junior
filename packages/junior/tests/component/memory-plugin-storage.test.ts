@@ -309,7 +309,7 @@ WHERE table_name = 'junior_github_pull_requests'
         connectionString: fixture.connectionString,
         statementTimeoutMs: 60_000,
       });
-      await admin.query(`${roleInDatabase} SET statement_timeout = 1`);
+      await admin.query(`${roleInDatabase} SET statement_timeout = 10`);
       try {
         await runUpgrade(io, { env, pluginSet });
       } finally {

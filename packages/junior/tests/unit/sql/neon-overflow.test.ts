@@ -363,14 +363,22 @@ describe("Neon pool overflow", () => {
       ).toHaveLength(wire.clientsOpened);
 
       wire.failSet = true;
-      await expect(
-        Promise.all([
-          migration.query("select 'c'"),
-          migration.query("select 'd'"),
-          migration.query("select 'e'"),
-          migration.query("select 'f'"),
-        ]),
-      ).rejects.toThrow("permission denied to set parameter");
+      const results = await Promise.allSettled([
+        migration.query("select 'c'"),
+        migration.query("select 'd'"),
+        migration.query("select 'e'"),
+      ]);
+
+      expect(results.map((result) => result.status)).toEqual([
+        "fulfilled",
+        "fulfilled",
+        "rejected",
+      ]);
+      expect(results[2]).toMatchObject({
+        reason: { message: "permission denied to set parameter" },
+      });
+      expect(wire.clientsOpened).toBe(3);
+      expect(wire.clientsOpened - wire.clientsClosed).toBe(2);
     } finally {
       await migration.close();
     }
