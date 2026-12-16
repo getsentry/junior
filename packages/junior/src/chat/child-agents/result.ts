@@ -25,6 +25,7 @@ import { getAgentMessageId, getAgentReplyMessageId } from "./ids";
 import { listChildMessages, type ChildMessage } from "./child-message";
 import { childAgentStillWorks } from "./store";
 import { renderDataTag } from "@/chat/input-tags";
+import { labelMentions } from "@/api/mentions";
 import { NO_REPLY_TOOL_NAME } from "@/chat/no-reply";
 import {
   listUnreportedCoreSiblingAgents,
@@ -68,7 +69,7 @@ function renderResultInput(
 }
 
 const MENTION_USE =
-  'It names people by their Slack mention. Write to a person that it names as "you", not in the third person.';
+  'It names people by their Slack mention, with the name after `|` when the runtime knows it. Do not guess a name for a mention without one. Write to a person that it names as "you", not in the third person.';
 
 const STATUS_USE: Record<AgentUpdateStatus, string> = {
   blocked:
@@ -247,7 +248,7 @@ type StarterUpdate = {
 };
 
 async function buildStarterUpdate(
-  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
+  app: Pick<AppContext, "config" | "slackUsers" | "sql" | "state" | "stores">,
   args: StarterUpdate,
   openSiblings: readonly ChildAgent[] = [],
 ) {
@@ -255,7 +256,10 @@ async function buildStarterUpdate(
   const senderId = args.sender.childThreadId;
   const { status } = args.update;
   const inboundMessageId = getAgentReplyMessageId(senderId, args.messageKey);
-  const rendered = { output: args.update.text, status };
+  const rendered = {
+    output: await labelMentions(app, args.update.text),
+    status,
+  };
   const stillWorks =
     status === "done" &&
     (args.stillWorks ?? (await childAgentStillWorks(app, senderId)));
@@ -328,7 +332,7 @@ export async function enqueueStarterUpdate(
 }
 
 export async function starterUpdateInput(
-  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
+  app: Pick<AppContext, "config" | "slackUsers" | "sql" | "state" | "stores">,
   args: StarterUpdate,
 ): Promise<InboundMessage | undefined> {
   const senderId = args.sender.childThreadId;

@@ -1621,6 +1621,28 @@
     "note": "Core records each ended Turn's agent update, with an outbox row for the child's parent and one for each Watch (src/turn-steps/agent-update.ts:recordAgentUpdate), so the note that core sends no agent update is stale. The parity test checks that the result is an agent-result input and the person's instruction stays the latest one."
   },
   {
+    "id": "agent-teams:result-names-people",
+    "domain": "agent-teams",
+    "area": "results",
+    "behavior": "Each <@U…> mention in a child's message or result reaches the parent with the name that a stored Identity has, as <@U…|Name>, replacing any label the child wrote. Mentions that no Identity knows stay as written, and no Slack lookup runs.",
+    "sources": [
+      "src/chat/child-agents/result.ts:buildStarterUpdate",
+      "src/chat/child-agents/message.ts:bindMessageAgent",
+      "src/api/mentions.ts:labelMentions"
+    ],
+    "entryPoints": ["child Turn end", "messageAgent to parent"],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/child-agent-results.test.ts",
+        "line": 285,
+        "name": "labels each mention in a child's message and result with the name that a stored Identity has",
+        "path": "switchable"
+      }
+    ],
+    "note": "Parity case: parity/child-agent-results.test.ts:285, with shared asserts on both engines."
+  },
+  {
     "id": "agent-teams:result-nested-propagation",
     "domain": "agent-teams",
     "area": "results",
