@@ -506,6 +506,7 @@ describe("Pi tool adapter", () => {
       commandEnv: vi.fn(async () => ({})),
       prepareSandbox: vi.fn(),
       prepareWorkspace: vi.fn(),
+      routeInboundMessage: vi.fn(),
     } as PluginHookRunner;
     const [demoTool] = createPiAgentTools(
       testApp(),

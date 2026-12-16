@@ -1,5 +1,5 @@
 import type * as z from "zod";
-import type { PluginContext } from "./context";
+import type { PluginContext, PluginDecider } from "./context";
 import type { AnnotatedObject } from "./object-annotations";
 import type {
   ThreadSidebarHookContext,
@@ -117,7 +117,32 @@ export interface ThreadTitleContextHookContext extends PluginContext {
   text: string;
 }
 
+export interface RouteMessage {
+  addressesAssistant: boolean;
+  authorId: string;
+  authorName?: string | undefined;
+  isAssistant: boolean;
+  isBot: boolean;
+  mentionedAuthorIds: string[];
+  text: string;
+}
+
+export interface RouteInboundMessageContext {
+  assistant: { name: string };
+  decider: PluginDecider;
+  latest: RouteMessage;
+  messages: RouteMessage[];
+}
+
+export interface InboundMessageRoute {
+  reason: string;
+  route: "reply" | "stay_quiet";
+}
+
 export interface PluginHooks {
+  routeInboundMessage?(
+    ctx: RouteInboundMessageContext,
+  ): Promise<InboundMessageRoute | undefined> | InboundMessageRoute | undefined;
   threadTitleContext?(
     ctx: ThreadTitleContextHookContext,
   ): Promise<string[] | undefined> | string[] | undefined;

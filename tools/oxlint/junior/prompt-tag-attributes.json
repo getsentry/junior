@@ -46,9 +46,6 @@
       "slack_ts"
     ]
   },
-  "packages/junior/src/chat/services/subscribed-decision.ts": {
-    "truncated": ["omitted_approx_tokens"]
-  },
   "packages/junior/src/chat/system-prompt-rules.ts": {
     "*": ["for", "format"]
   },

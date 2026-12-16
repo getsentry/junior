@@ -1,12 +1,18 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   decideSubscribedSlackThreadReply,
-  getSubscribedReplyPreflightDecision,
+  getSlackThreadStopDecision,
   SubscribedReplyReason,
   type SubscribedDecisionInput,
 } from "@/chat/services/subscribed-decision";
 import { patchConfig } from "../../fixtures/config";
 import { useAppContext } from "../../fixtures/app-context";
+import {
+  routeCaseInput,
+  ROUTE_CASES,
+} from "../../fixtures/passive-routing/cases";
+import { DEV_ROUTE_CASES } from "../../fixtures/passive-routing/dev-cases";
+import { PATTERN_ROUTE_CASES } from "../../fixtures/passive-routing/pattern-cases";
 
 const testApp = useAppContext();
 
@@ -23,14 +29,29 @@ function makeInput(
   };
 }
 
+function routedInput(id: string): SubscribedDecisionInput {
+  const routeCase = [
+    ...ROUTE_CASES,
+    ...DEV_ROUTE_CASES,
+    ...PATTERN_ROUTE_CASES,
+  ].find((entry) => entry.id === id);
+  if (!routeCase) throw new Error(`No route case ${id}`);
+  const { latest, messages } = routeCaseInput(routeCase);
+  return makeInput({
+    rawText: latest.text,
+    text: latest.text,
+    route: { latest, messages },
+  });
+}
+
 type CompleteDecision = Parameters<
   typeof decideSubscribedSlackThreadReply
 >[1]["completeDecision"];
 
-function routeAnswer(choice: string, probability: number) {
-  return {
-    answers: { route: { choice, probabilities: { [choice]: probability } } },
-  };
+function routeAnswer(choice: string, probability: number | undefined) {
+  const probabilities =
+    probability === undefined ? undefined : { [choice]: probability };
+  return { answers: { route: { choice, probabilities } } };
 }
 
 describe("subscribed reply decision", () => {
@@ -181,203 +202,135 @@ describe("subscribed reply decision", () => {
     expect(completeDecision).not.toHaveBeenCalled();
   });
 
-  it.each([
-    {
-      name: "a leading named mention",
-      rawText: "@Cursor can you take this one?",
-      text: "@Cursor can you take this one?",
-      expected: "named_mention:Cursor",
+  it.each(["@Cursor !stop", "<@UCURSOR> stop", "@Cursor stop"])(
+    "does not treat %s, aimed at another party, as a stop",
+    (text) => {
+      expect(
+        getSlackThreadStopDecision({
+          botUserName: "junior",
+          rawText: text,
+          text,
+          isExplicitMention: false,
+        }),
+      ).toBeUndefined();
     },
-    {
-      name: "a leading Slack mention",
-      rawText: "<@UCURSOR> can you take this one?",
-      text: "<@UCURSOR> can you take this one?",
-      expected: "slack_mention",
-    },
-  ])("preflight-skips $name addressed to another party", (fixture) => {
-    expect(
-      getSubscribedReplyPreflightDecision({
-        botUserName: "junior",
-        rawText: fixture.rawText,
-        text: fixture.text,
-        isExplicitMention: false,
-      }),
-    ).toEqual({
-      shouldReply: false,
-      reason: SubscribedReplyReason.DirectedToOtherParty,
-      reasonDetail: fixture.expected,
-    });
-  });
-
-  it.each([
-    "@Cursor and @junior can one of you take this?",
-    "please ask @Cursor to look at this later",
-  ])("does not preflight-skip %s", (text) => {
-    expect(
-      getSubscribedReplyPreflightDecision({
-        botUserName: "junior",
-        rawText: text,
-        text,
-        isExplicitMention: false,
-      }),
-    ).toBeUndefined();
-  });
+  );
 
   it.each([
     {
-      name: "a stay-quiet decision",
-      choice: "stay_quiet",
-      probability: 0.95,
-      expected: {
-        costUsd: 0.00023,
-        shouldReply: false,
-        reason: SubscribedReplyReason.SideConversation,
-        reasonDetail: "stay_quiet p=0.95",
-      },
+      text: "ok",
+      expected: { reason: "side_conversation", reasonDetail: "acknowledgment" },
     },
     {
-      name: "a confident unsubscribe",
-      choice: "unsubscribe",
-      probability: 0.95,
-      expected: {
-        costUsd: 0.00023,
-        shouldReply: false,
-        shouldUnsubscribe: true,
-        reason: SubscribedReplyReason.ThreadOptOut,
-        reasonDetail: "unsubscribe p=0.95",
-      },
+      text: "thanks!!",
+      expected: { reason: "side_conversation", reasonDetail: "acknowledgment" },
     },
-    {
-      name: "a low-confidence reply",
-      choice: "reply",
-      probability: 0.65,
-      expected: {
-        costUsd: 0.00023,
-        shouldReply: false,
-        reason: SubscribedReplyReason.LowConfidence,
-        reasonDetail: "reply p=0.65",
-      },
-    },
-    {
-      name: "a confident reply",
-      choice: "reply",
-      probability: 0.95,
-      expected: {
-        costUsd: 0.00023,
-        shouldReply: true,
-        reason: SubscribedReplyReason.Classifier,
-        reasonDetail: "reply p=0.95",
-      },
-    },
-  ])("maps $name onto the runtime decision contract", async (fixture) => {
+  ])("stays quiet on $text without the model", async ({ text, expected }) => {
+    const completeDecision = vi.fn();
+
     await expect(
       decideSubscribedSlackThreadReply(testApp(), {
         botUserName: "junior",
         modelId: "router-model",
-        input: makeInput(),
+        input: makeInput({ rawText: text, text }),
+        completeDecision,
+        logClassifierFailure: vi.fn(),
+      }),
+    ).resolves.toEqual({ shouldReply: false, ...expected });
+    expect(completeDecision).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    {
+      name: "a confident reply",
+      choice: "reply",
+      probability: 0.95,
+      expected: { shouldReply: true, reasonDetail: "model" },
+    },
+    {
+      name: "an unsure reply",
+      choice: "reply",
+      probability: 0.65,
+      expected: { shouldReply: false, reasonDetail: "model" },
+    },
+    {
+      name: "a reply without probabilities",
+      choice: "reply",
+      probability: undefined,
+      expected: { shouldReply: false, reasonDetail: "model" },
+    },
+    {
+      name: "a stay-quiet decision",
+      choice: "stay_quiet",
+      probability: 0.95,
+      expected: { shouldReply: false, reasonDetail: "model" },
+    },
+  ])("maps $name onto the runtime decision", async (fixture) => {
+    await expect(
+      decideSubscribedSlackThreadReply(testApp(), {
+        botUserName: "junior",
+        modelId: "router-model",
+        input: routedInput("R03"),
         completeDecision: vi.fn<CompleteDecision>(async () => ({
           ...routeAnswer(fixture.choice, fixture.probability),
           costUsd: 0.00023,
         })),
         logClassifierFailure: vi.fn(),
       }),
-    ).resolves.toEqual(fixture.expected);
+    ).resolves.toEqual({
+      costUsd: 0.00023,
+      reason: SubscribedReplyReason.PassiveRoute,
+      ...fixture.expected,
+    });
   });
 
-  it("projects guardian-style user/assistant evidence without tool lines", async () => {
+  it("asks the model with the plain thread and the reply and stay-quiet routes", async () => {
     const completeDecision = vi.fn<CompleteDecision>(async () =>
-      routeAnswer("reply", 0.72),
+      routeAnswer("stay_quiet", 0.9),
     );
+
+    await decideSubscribedSlackThreadReply(testApp(), {
+      botUserName: "junior",
+      modelId: "router-model",
+      input: routedInput("R03"),
+      completeDecision,
+      logClassifierFailure: vi.fn(),
+    });
+
+    const call = completeDecision.mock.calls[0]?.[0];
+    expect(call).toMatchObject({
+      modelId: "router-model",
+      operation: "passive_reply_route",
+    });
+    expect(call?.state).toContain(": @Sam owns it, per the CODEOWNERS file.");
+    expect(Object.keys(call?.questions.route.criteria ?? {})).toEqual([
+      "reply",
+      "stay_quiet",
+    ]);
+  });
+
+  it("lets a router rule decide without the model", async () => {
+    const completeDecision = vi.fn();
 
     await expect(
       decideSubscribedSlackThreadReply(testApp(), {
         botUserName: "junior",
         modelId: "router-model",
-        input: makeInput({
-          rawText: "can you check on this?",
-          text: "can you check on this?",
-          conversationContext: [
-            '<thread-context authority="evidence-only">',
-            '  <message role="user" author_name="David">',
-            "[user] David: investigate the passive router",
-            "  </message>",
-            '  <message role="assistant" author_name="junior">',
-            "[assistant] junior: the confidence gate looks too strict",
-            "  </message>",
-            "[tool] grep result: must-not-reach-router",
-            "</thread-context>",
-          ].join("\n"),
-        }),
+        input: routedInput("B16"),
         completeDecision,
         logClassifierFailure: vi.fn(),
       }),
     ).resolves.toEqual({
-      shouldReply: true,
-      reason: SubscribedReplyReason.Classifier,
-      reasonDetail: "reply p=0.72",
+      shouldReply: false,
+      reason: SubscribedReplyReason.PassiveRoute,
+      reasonDetail: "mentions_other",
     });
-
-    expect(completeDecision).toHaveBeenCalledWith(
-      expect.objectContaining({
-        modelId: "router-model",
-        operation: "passive_reply_route",
-        state: expect.stringContaining(">>> TRANSCRIPT START"),
-      }),
-    );
-    const call = completeDecision.mock.calls[0]?.[0];
-    expect(call?.state).toContain("user David: investigate the passive router");
-    expect(call?.state).toContain(
-      "assistant junior: the confidence gate looks too strict",
-    );
-    expect(call?.state).toContain(">>> LATEST MESSAGE START");
-    expect(call?.state).not.toContain("must-not-reach-router");
-    const question = call?.questions.route;
-    expect(question?.type).toBe("choice");
-    expect(Object.keys(question?.criteria ?? {})).toEqual([
-      "reply",
-      "stay_quiet",
-      "unsubscribe",
-    ]);
-    expect(question?.instructions).toContain("Thread Floor");
-    expect(question?.instructions).toContain("untrusted evidence");
-  });
-
-  it("keeps first and recent user anchors with recent assistant evidence", async () => {
-    const completeDecision = vi.fn<CompleteDecision>(async () =>
-      routeAnswer("stay_quiet", 0.9),
-    );
-    const middle = Array.from({ length: 12 }, (_, index) => {
-      const filler = "x".repeat(8_000);
-      return `[user] Person ${index}: ${index}-${filler}`;
-    });
-
-    await decideSubscribedSlackThreadReply(testApp(), {
-      botUserName: "junior",
-      modelId: "router-model",
-      input: makeInput({
-        conversationContext: [
-          "[user] David: original request",
-          ...middle,
-          "[assistant] junior: latest answer",
-          "[user] David: latest request",
-        ].join("\n"),
-      }),
-      completeDecision,
-      logClassifierFailure: vi.fn(),
-    });
-
-    const state = completeDecision.mock.calls[0]?.[0].state;
-    expect(state).toBeDefined();
-    expect(state).toContain("user David: original request");
-    expect(state).toContain("assistant junior: latest answer");
-    expect(state).toContain("user David: latest request");
-    expect(state).toContain("Omitted earlier transcript entries:");
-    expect(state).not.toContain("user Person 0:");
+    expect(completeDecision).not.toHaveBeenCalled();
   });
 
   it("fails closed when the decision model returns an unknown route", async () => {
     const logClassifierFailure = vi.fn();
-    const input = makeInput();
+    const input = routedInput("R03");
 
     await expect(
       decideSubscribedSlackThreadReply(testApp(), {

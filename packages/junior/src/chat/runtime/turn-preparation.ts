@@ -12,7 +12,6 @@ import {
   trimThreadMessages,
   upsertThreadMessage,
 } from "@/chat/services/thread-memory";
-import { buildThreadContext } from "@/chat/slack/thread-context";
 import {
   hasPendingImageHydration,
   hasPotentialImageAttachment,
@@ -47,7 +46,6 @@ export interface PreparedTurnState {
   configuration?: Record<string, unknown>;
   locationConfiguration?: LocationConfigurationService;
   conversation: ThreadState;
-  conversationContext?: string | undefined;
   sandboxRef?: SandboxRef | undefined;
   userMessageAlreadyReplied?: boolean;
   userMessageId?: string;
@@ -255,11 +253,6 @@ export function createPrepareTurnState(
       });
     }
 
-    const threadContext = buildThreadContext(thread, {
-      assistantName: deps.bot.name,
-      excludeMessageIds: [userMessageId],
-    }).text;
-
     setSpanAttributes({
       "app.backfill_source": backfillSource ?? "none",
       "app.context_tokens_estimated": estimateThreadMessagesTokens(
@@ -273,7 +266,6 @@ export function createPrepareTurnState(
       locationConfiguration,
       conversation: thread,
       sandboxRef,
-      conversationContext: threadContext,
       userMessageAlreadyReplied,
       userMessageId,
     };

@@ -2,15 +2,14 @@ import type { BotConfig } from "@/chat/config";
 import { logWarn } from "@/chat/logging";
 import {
   decideSubscribedSlackThreadReply,
+  type CompleteRouteDecision,
+  type InboundRouteApp,
   type SubscribedDecisionInput,
 } from "@/chat/services/subscribed-decision";
-import type { AppContext } from "@/app/context-types";
 
 export interface SubscribedReplyPolicyDeps {
   bot: Pick<BotConfig, "decisionModelId" | "slackUserName">;
-  completeDecision: Parameters<
-    typeof decideSubscribedSlackThreadReply
-  >[1]["completeDecision"];
+  completeDecision: CompleteRouteDecision;
 }
 
 export interface SubscribedReplyDecision {
@@ -25,7 +24,7 @@ export type SubscribedReplyPolicy = (
 ) => Promise<SubscribedReplyDecision>;
 
 export function createSubscribedReplyPolicy(
-  app: Pick<AppContext, "config">,
+  app: InboundRouteApp,
   deps: SubscribedReplyPolicyDeps,
 ): SubscribedReplyPolicy {
   return async (args) => {

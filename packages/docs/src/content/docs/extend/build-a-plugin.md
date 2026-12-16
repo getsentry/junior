@@ -416,6 +416,7 @@ Use the smallest surface that matches the deterministic boundary your plugin nee
 | `heartbeat(ctx)`         | Run bounded periodic work from Junior's internal heartbeat route.                                                                                                                                                              |
 | `apiRoutes(ctx)`         | Return a Hono or fetch-compatible app mounted under `/api/plugins/:pluginName/*` with auth already applied. Use `ctx.users.resolve(email)` only when the route must link work to one person.                                   |
 | `searchUsers(ctx)`       | Return the provider accounts that match `ctx.query`, such as an exact login. `userLookup` links each account to a known person. A search that fails is logged and left out of the result.                                      |
+| `routeInboundMessage(ctx)` | Decide whether Junior replies to a thread message that does not @mention it. `ctx` has the earlier messages, the latest message, and `ctx.decider`. Return `{ route: "reply" \| "stay_quiet", reason }`, or `undefined` to let the next router decide. It runs only when the experimental `passive-routing` feature is on. |
 | `tasks`                  | Register plugin-owned background tasks. A task without `payload` runs after each completed session and loads bounded run context with `ctx.run.load()`. A task with `payload` runs only when `ctx.tasks.start(...)` starts it. |
 
 When a hook, tool, or task belongs to a Thread, Junior records the cost

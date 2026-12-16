@@ -1,3 +1,4 @@
+import type { ThreadMessage } from "@/chat/state/thread";
 import type { AppContext } from "@/app/context";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -47,7 +48,7 @@ function createMockDeps(
       shouldReply: true,
       reason: "test",
     } satisfies SubscribedReplyDecision),
-    getPreparedConversationContext: vi.fn(() => undefined),
+    getPreparedThreadMessages: vi.fn(() => []),
     ...overrides,
   };
 }
@@ -277,13 +278,24 @@ describe("createSlackTurnRuntime", () => {
       );
     });
 
-    it("passes conversationContext from getPreparedConversationContext to decideSubscribedReply", async () => {
+    it("passes the saved thread messages to decideSubscribedReply", async () => {
       const deps = createMockDeps(testApp(), {
-        getPreparedConversationContext: vi.fn(() => "some context"),
+        getPreparedThreadMessages: vi.fn((): ThreadMessage[] => [
+          {
+            id: "1700000000.100",
+            role: "assistant",
+            text: "earlier answer",
+            createdAtMs: 0,
+            meta: { slackTs: "1700000000.100" },
+          },
+        ]),
       });
       const runtime = createSlackTurnRuntime<TestState>(deps);
       const slackThread = await createTestSlackThread(testApp(), {});
-      const message = createTestMessage({});
+      const message = createTestMessage({
+        id: "1700000000.200",
+        text: "follow-up",
+      });
 
       await runtime.handleSubscribedMessage(slackThread, message, {
         conversationId: slackThread.id,
@@ -291,7 +303,17 @@ describe("createSlackTurnRuntime", () => {
       });
 
       expect(deps.decideSubscribedReply).toHaveBeenCalledWith(
-        expect.objectContaining({ conversationContext: "some context" }),
+        expect.objectContaining({
+          route: {
+            messages: [
+              expect.objectContaining({
+                isAssistant: true,
+                text: "earlier answer",
+              }),
+            ],
+            latest: expect.objectContaining({ text: "follow-up" }),
+          },
+        }),
       );
     });
   });

@@ -33,6 +33,12 @@ async function prepare(slackThread: TestSlackThread, message: Message) {
   });
 }
 
+function earlierTexts(prepared: Awaited<ReturnType<typeof prepare>>) {
+  return prepared.conversation.messages
+    .filter((message) => message.id !== prepared.userMessageId)
+    .map((message) => message.text);
+}
+
 describe("turn state preparation", () => {
   it("reports a redelivered message that already has a delivered reply", async () => {
     const threadId = "slack:C0PREPREPLAY:1700000000.000";
@@ -93,7 +99,7 @@ describe("turn state preparation", () => {
     );
 
     expect(prepared.userMessageAlreadyReplied).toBe(false);
-    expect(prepared.conversationContext).toBeUndefined();
+    expect(earlierTexts(prepared)).toEqual([]);
   });
 
   it("gives the first turn the earlier thread messages without the current message", async () => {
@@ -125,15 +131,10 @@ describe("turn state preparation", () => {
 
     const prepared = await prepare(slackThread, current);
 
-    expect(prepared.conversationContext).toContain(
+    expect(earlierTexts(prepared)).toEqual([
       "Original production issue summary.",
-    );
-    expect(prepared.conversationContext).toContain(
       "Automated deployment context.",
-    );
-    expect(prepared.conversationContext).not.toContain(
-      "Can you include the regression window?",
-    );
+    ]);
   });
 
   it("leaves thread messages that are newer than the current message out of the context", async () => {
@@ -165,6 +166,6 @@ describe("turn state preparation", () => {
 
     const prepared = await prepare(slackThread, current);
 
-    expect(prepared.conversationContext).toBeUndefined();
+    expect(earlierTexts(prepared)).toEqual([]);
   });
 });

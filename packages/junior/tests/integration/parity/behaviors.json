@@ -6421,7 +6421,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/watched-message-behavior.test.ts",
-        "line": 433,
+        "line": 475,
         "name": "routes attachment-only passive messages through the classifier",
         "path": "main-only"
       }
@@ -6649,7 +6649,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/watched-message-behavior.test.ts",
-        "line": 179,
+        "line": 219,
         "name": "treats queued explicit mentions as part of the subscribed turn",
         "path": "main-only"
       }
@@ -7029,9 +7029,11 @@
     "id": "intake:slack-passive-reply-classified",
     "domain": "intake",
     "area": "slack-routing",
-    "behavior": "With passive-routing on, a non-mention reply in a subscribed thread goes to the worker. A classifier decides whether Junior replies, and acknowledgment-only text is skipped without the classifier.",
+    "behavior": "With passive-routing on, a non-mention reply in a subscribed thread goes to the worker. The inbound message router decides whether Junior replies: fixed rules first, then the decision model. Acknowledgment-only text is skipped without the router.",
     "sources": [
       "packages/junior/src/chat/services/subscribed-decision.ts",
+      "packages/junior/src/chat/passive-routing/rules.ts",
+      "packages/junior/src/chat/passive-routing/policy.ts",
       "packages/junior/src/chat/providers/slack/runtime.ts:handleSubscribedMessage"
     ],
     "entryPoints": [
@@ -7041,14 +7043,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/watched-message-behavior.test.ts",
-        "line": 68,
-        "name": "skips reply when classifier says not to reply",
+        "line": 95,
+        "name": "stays quiet on a bot's post without asking the decision model",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/watched-message-behavior.test.ts",
-        "line": 361,
+        "line": 401,
         "name": "short-circuits acknowledgment messages without calling the classifier",
         "path": "main-only"
       },
@@ -7074,7 +7076,31 @@
         "path": "switchable"
       }
     ],
-    "note": "The parity tests, with passive-routing on, check on both engines that the decision model's stay_quiet, reply, and unsubscribe answers skip, answer, or leave a thread message with no mention, also for messages held during a Turn. Core decides them after the ack in src/chat/ingress/slack-passive-route.ts (getsentry/junior#5156). A skipped held message names its author with their Slack profile in later thread contexts, as main's worker binds it (src/chat/task-execution/slack-work.ts bindSlackActorIdentities); the case that decides messages held during a Turn checks it. The acknowledgment skip is not tested. Core decides passive replies since getsentry/junior#5156, which ended the 2026-11-30 park."
+    "note": "The parity tests, with passive-routing on, check on both engines that the decision model's stay_quiet and reply answers skip or answer a thread message with no mention, and that a router rule skips messages from people who are not engaged with Junior, also for messages held during a Turn. Core decides them after the ack in src/chat/ingress/slack-passive-route.ts (getsentry/junior#5156). A skipped held message names its author with their Slack profile in later thread contexts, as main's worker binds it (src/chat/task-execution/slack-work.ts bindSlackActorIdentities); the case that decides messages held during a Turn checks it. The acknowledgment skip is not tested. Core decides passive replies since getsentry/junior#5156, which ended the 2026-11-30 park."
+  },
+  {
+    "id": "intake:slack-inbound-message-route-hook",
+    "domain": "intake",
+    "area": "slack-routing",
+    "behavior": "With passive-routing on, both decide points run the routeInboundMessage plugin hooks with the thread messages built from Slack state. The first defined result wins, plugins before core, and Junior honors its route.",
+    "sources": [
+      "packages/junior/src/chat/plugins/hooks/runner.ts:createPluginHookRunner (routeInboundMessage)",
+      "packages/junior/src/chat/providers/slack/passive-route-input.ts:buildSlackRouteInput",
+      "packages/junior/src/chat/ingress/slack-passive-route.ts"
+    ],
+    "entryPoints": [
+      "POST /api/webhooks/slack message in subscribed thread (experimental passive-routing)"
+    ],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/passive-routing.test.ts",
+        "line": 381,
+        "name": "routes a thread message by a plugin's routeInboundMessage hook",
+        "path": "switchable"
+      }
+    ],
+    "note": "The parity case registers a test plugin router. On both engines it answers a message that core's rules would skip, and skips a follow-up that core would send to the decision model."
   },
   {
     "id": "intake:slack-reaction-events-ignored",
@@ -10193,14 +10219,14 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/runtime/turn-preparation.test.ts",
-        "line": 99,
+        "line": 105,
         "name": "gives the first turn the earlier thread messages without the current message",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/runtime/turn-preparation.test.ts",
-        "line": 139,
+        "line": 140,
         "name": "leaves thread messages that are newer than the current message out of the context",
         "path": "main-only"
       },
@@ -14233,7 +14259,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 883,
+        "line": 884,
         "name": "rethrows disabled authorization errors",
         "path": "main-only"
       }
@@ -15163,7 +15189,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 554,
+        "line": 555,
         "name": "reviews each attempt and interrupts after three consecutive rejections",
         "path": "main-only"
       }
@@ -16637,7 +16663,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 801,
+        "line": 802,
         "name": "rethrows plugin auth pauses",
         "path": "main-only"
       },
@@ -17064,7 +17090,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 656,
+        "line": 657,
         "name": "escalates unavailable Guardian review to the run boundary",
         "path": "main-only"
       },
@@ -17121,7 +17147,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 766,
+        "line": 767,
         "name": "runs reviewed tools and sandbox bash in parallel",
         "path": "main-only"
       },
@@ -17858,7 +17884,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/tool-support/pi-tool-adapter.test.ts",
-        "line": 698,
+        "line": 699,
         "name": "reports thrown tool errors to observers",
         "path": "main-only"
       }
@@ -20296,9 +20322,8 @@
         "path": "main-only"
       }
     ],
-    "note": "Proved by parity/bang-bang-steer.test.ts and parity/passive-routing.test.ts, with passive-routing on. The author's `!!` reply joins the running Turn at its next step (main: slack-work.ts drainSteeringMessages). Another person's `!!` makes main's running Turn yield at its next boundary; the next Run supersedes it (supersedeTurnForInput), so it ends with no reply, and decides the `!!` reply with the passive decision. A reply Turn answers both messages. Core supersedes the running Turn by placement and runs the `!!` reply's Turn with no decision, so where main's decision would skip it, main answers neither message and core answers both.",
-    "decision": "Decided 2026-12-03 (Thomas Jiang): \"Keep core's\" for another person's `!!` reply that main's decision skips.",
-    "coreFlag": "intended-difference"
+    "note": "Proved by parity/bang-bang-steer.test.ts and parity/passive-routing.test.ts, with passive-routing on. The author's `!!` reply joins the running Turn at its next step (main: slack-work.ts drainSteeringMessages). Another person's `!!` makes main's running Turn yield at its next boundary; the next Run supersedes it (supersedeTurnForInput), so it ends with no reply, and routes the `!!` reply: the passive router's `addressed` rule replies to it without the decision model. A reply Turn answers both messages. Core supersedes the running Turn by placement and runs the `!!` reply's Turn with no decision, so both engines answer both messages.",
+    "decision": "Decided 2026-12-03 (Thomas Jiang): \"Keep core's\" for another person's `!!` reply that main's decision skips. Main now matches it."
   },
   {
     "id": "turn-lifecycle:slack-batch-same-owner",
@@ -20450,7 +20475,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/watched-message-behavior.test.ts",
-        "line": 253,
+        "line": 293,
         "name": "forces unsubscribe on !stop, cancels the owning Conversation's Watches, and only re-engages on a later direct mention",
         "path": "main-only"
       },
