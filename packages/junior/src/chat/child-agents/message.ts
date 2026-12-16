@@ -45,7 +45,7 @@ export function bindMessageAgent(
   run: Pick<
     AgentRun,
     "actor" | "conversationId" | "credentialContext" | "dispatch" | "turnId"
-  >,
+  > & { actorIdentityId?: string | undefined },
   options: MessageOptions,
 ): MessageAgent | undefined {
   const actor = actorFromRun(run);
@@ -112,6 +112,9 @@ export function bindMessageAgent(
       app,
       {
         actor,
+        ...(run.actorIdentityId
+          ? { actorIdentityId: run.actorIdentityId }
+          : undefined),
         childConversationId: childThreadId,
         ...(run.credentialContext
           ? { credentialContext: run.credentialContext }
