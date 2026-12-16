@@ -10,7 +10,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agents.test.ts",
-        "line": 637,
+        "line": 639,
         "name": "refuses an ancestor's timer grant on input that is not a parent message",
         "path": "main-only"
       },
@@ -848,7 +848,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agents.test.ts",
-        "line": 318,
+        "line": 319,
         "name": "shows the child's status from its mailbox and Turns",
         "path": "main-only"
       },
@@ -912,7 +912,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agents.test.ts",
-        "line": 686,
+        "line": 688,
         "name": "accepts a parent message while five already wait",
         "path": "main-only"
       },
@@ -1494,7 +1494,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agents.test.ts",
-        "line": 205,
+        "line": 206,
         "name": "delivers the child's reply to its parent as the child's Actor",
         "path": "main-only"
       },
@@ -1756,7 +1756,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agents.test.ts",
-        "line": 205,
+        "line": 206,
         "name": "delivers the child's reply to its parent as the child's Actor",
         "path": "main-only"
       },
@@ -1995,14 +1995,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agents.test.ts",
-        "line": 410,
+        "line": 411,
         "name": "counts children with open tasks against the parent's limit",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agents.test.ts",
-        "line": 375,
+        "line": 376,
         "name": "counts a child with open work behind 200 older finished children",
         "path": "main-only"
       },
@@ -2060,7 +2060,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agents.test.ts",
-        "line": 146,
+        "line": 147,
         "name": "runs a parent task as the parent Turn's Actor, grants, and agent config",
         "path": "main-only"
       },
@@ -2277,7 +2277,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agents.test.ts",
-        "line": 465,
+        "line": 466,
         "name": "starts a fork with its parent's history",
         "path": "main-only"
       }
@@ -2575,14 +2575,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agents.test.ts",
-        "line": 559,
+        "line": 561,
         "name": "refuses a spawn from a child agent whose run sees its stop late",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agents.test.ts",
-        "line": 710,
+        "line": 712,
         "name": "gives no work to child agents while the child is stopped",
         "path": "main-only"
       },
@@ -2687,7 +2687,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agents.test.ts",
-        "line": 280,
+        "line": 281,
         "name": "drops an unread reply by its sender fields when its parent stops the child",
         "path": "main-only"
       },
@@ -2826,7 +2826,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agents.test.ts",
-        "line": 244,
+        "line": 245,
         "name": "drops the child's unread reply when its parent stops it",
         "path": "main-only"
       },
@@ -2883,14 +2883,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agents.test.ts",
-        "line": 515,
+        "line": 517,
         "name": "drops a parent message that names another parent",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agents.test.ts",
-        "line": 620,
+        "line": 622,
         "name": "drops a parent message with another author id",
         "path": "main-only"
       },
@@ -2954,7 +2954,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agents.test.ts",
-        "line": 426,
+        "line": 427,
         "name": "summarizes a Thread after its parent's task, but not a Task",
         "path": "main-only"
       }
@@ -5501,21 +5501,21 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agents.test.ts",
-        "line": 515,
+        "line": 517,
         "name": "drops a parent message that names another parent",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agents.test.ts",
-        "line": 620,
+        "line": 622,
         "name": "drops a parent message with another author id",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agents.test.ts",
-        "line": 686,
+        "line": 688,
         "name": "accepts a parent message while five already wait",
         "path": "main-only"
       },
@@ -5544,7 +5544,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agents.test.ts",
-        "line": 205,
+        "line": 206,
         "name": "delivers the child's reply to its parent as the child's Actor",
         "path": "main-only"
       },
@@ -7481,7 +7481,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agents.test.ts",
-        "line": 637,
+        "line": 639,
         "name": "refuses an ancestor's timer grant on input that is not a parent message",
         "path": "main-only"
       },
@@ -14480,7 +14480,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agents.test.ts",
-        "line": 579,
+        "line": 581,
         "name": "resumes a parent task as the instruction that Guardian reads",
         "path": "main-only"
       },
@@ -18521,7 +18521,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agents.test.ts",
-        "line": 180,
+        "line": 181,
         "name": "resets the child's automated-turn count after a parent task, as a person's Message does",
         "path": "main-only"
       },
@@ -20682,7 +20682,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agents.test.ts",
-        "line": 375,
+        "line": 376,
         "name": "counts a child with open work behind 200 older finished children",
         "path": "main-only"
       },
@@ -21537,7 +21537,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agents.test.ts",
-        "line": 533,
+        "line": 535,
         "name": "stops a helper that a child agent spawned before its run saw its stop",
         "path": "main-only"
       },

@@ -12,6 +12,7 @@ import {
   requireDetail,
 } from "../fixtures/dashboard-reporting";
 import { useAppContext } from "../fixtures/app-context";
+import { expectStoredEventWatermark } from "../fixtures/event-watermark";
 
 const testApp = useAppContext();
 
@@ -90,6 +91,7 @@ describe("dashboard model usage reporting", () => {
         ],
       },
     });
+    await expectStoredEventWatermark(testApp(), threadId);
 
     expect((await requireDetail(testApp(), threadId)).modelUsage).toEqual([
       {
@@ -117,6 +119,7 @@ describe("dashboard model usage reporting", () => {
         createdAtMs: 1_001,
       },
     ]);
+    await expectStoredEventWatermark(testApp(), threadId);
     expect((await requireDetail(testApp(), threadId)).modelUsage).toEqual([
       {
         modelId: "openai/gpt-5",
@@ -261,6 +264,7 @@ describe("dashboard model usage reporting", () => {
     await purgeThread(testApp(), childThreadId, {
       nowMs: 50,
     });
+    await expectStoredEventWatermark(testApp(), childThreadId);
     // @ts-expect-error non-overlapping boundary cast; rule forbids as-unknown-as chains
     const laterChildMessage = {
       role: "assistant",
@@ -281,6 +285,7 @@ describe("dashboard model usage reporting", () => {
         createdAtMs: 60 + index,
       })),
     );
+    await expectStoredEventWatermark(testApp(), childThreadId);
     expect((await requireDetail(testApp(), rootThreadId)).modelUsage).toEqual([
       {
         modelId: "openai/gpt-5",

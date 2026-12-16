@@ -1,7 +1,7 @@
-import { and, eq, inArray, sql } from "drizzle-orm";
-import type { JuniorSqlDatabase } from "@/db/db";
+import { and, asc, eq, inArray, sql, type SQLWrapper } from "drizzle-orm";
+import type { JuniorDatabase, JuniorSqlDatabase } from "@/db/db";
 import { sanitizePostgresJson } from "@/db/postgres-json";
-import { juniorThreadEvents } from "@/db/schema";
+import { juniorThreadEvents, juniorThreads } from "@/db/schema";
 
 type EventRowInsert = typeof juniorThreadEvents.$inferInsert;
 
@@ -118,5 +118,34 @@ async function insertAt(
   if (values.length === 0) return [];
   // oxlint-disable-next-line junior/touch-conversation-detail -- Each writer touches the detail: main's history store, and the host after a core step.
   await executor.db().insert(juniorThreadEvents).values(values);
+  await storeEventWatermark(executor, threadId, values.at(-1)!.seq);
   return values;
+}
+
+export function firstEventAtQuery(
+  db: JuniorDatabase,
+  threadId: SQLWrapper | string,
+) {
+  return db
+    .select({ createdAt: juniorThreadEvents.createdAt })
+    .from(juniorThreadEvents)
+    .where(eq(juniorThreadEvents.threadId, threadId))
+    .orderBy(asc(juniorThreadEvents.seq))
+    .limit(1);
+}
+
+async function storeEventWatermark(
+  executor: JuniorSqlDatabase,
+  threadId: string,
+  lastSeq: number,
+): Promise<void> {
+  const db = executor.db();
+  // oxlint-disable-next-line junior/touch-conversation-detail -- The caller touches the detail after its event insert.
+  await db
+    .update(juniorThreads)
+    .set({
+      lastEventSeq: sql`greatest(${juniorThreads.lastEventSeq}, ${lastSeq})`,
+      firstEventAt: sql`coalesce(${juniorThreads.firstEventAt}, (${firstEventAtQuery(db, threadId)}))`,
+    })
+    .where(eq(juniorThreads.threadId, threadId));
 }

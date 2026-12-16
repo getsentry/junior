@@ -380,6 +380,8 @@ export async function purgeThreadTree(
             .set({
               transcriptPurgedAt: new Date(args.nowMs),
               ...PURGED_SEARCH_WATERMARK,
+              lastEventSeq: null,
+              firstEventAt: null,
               ...(scrubMetadata
                 ? {
                     title: null,
