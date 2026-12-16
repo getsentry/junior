@@ -473,7 +473,7 @@ describe("Slack tool registration", () => {
     );
   });
 
-  it("does not register Slack tools for local destinations", () => {
+  it("registers only slackThreadRead for local destinations", () => {
     const tools = createTools(
       [],
       {},
@@ -494,7 +494,7 @@ describe("Slack tool registration", () => {
 
     expect(
       Object.keys(tools).filter((name) => name.startsWith("slack")),
-    ).toEqual([]);
+    ).toEqual(["slackThreadRead"]);
     expect(tools["createAutomation"]?.disabledReason).toBeDefined();
     expect(tools["runAutomationNow"]?.disabledReason).toBeDefined();
     expect(tools).not.toHaveProperty("attachFile");
