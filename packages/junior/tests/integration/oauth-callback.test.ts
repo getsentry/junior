@@ -112,7 +112,7 @@ describe("oauth callback integration", () => {
         provider: "eval-oauth",
         destination: {
           platform: "local",
-          conversationId: threadId,
+          threadId,
         },
         source: createLocalSource(threadId),
         scope: "read",
@@ -176,7 +176,7 @@ describe("oauth callback integration", () => {
         userId: "local-cli",
         actor: { platform: "local", userId: "local-cli" },
         provider: "eval-oauth",
-        destination: { platform: "local", conversationId: threadId },
+        destination: { platform: "local", threadId },
         source: createLocalSource(threadId),
         scope: "read",
       });

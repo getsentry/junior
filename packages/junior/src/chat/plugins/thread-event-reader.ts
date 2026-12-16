@@ -8,6 +8,7 @@ import type {
 import { and, asc, desc, eq, sql, type SQL } from "drizzle-orm";
 import { readThreadAccessFromSql } from "@/threads/access";
 import { juniorThreadEvents } from "@/db/schema";
+import { readLegacyThreadKeys } from "@/threads/legacy-keys";
 
 function registeredEventName(
   plugin: PluginRegistration,
@@ -51,7 +52,7 @@ export function createPluginThreadEventReader(
 export function createPluginTurnEventReader(
   app: Pick<AppContext, "sql">,
   args: {
-    conversationId: string;
+    threadId: string;
     plugin: PluginRegistration;
     turnId: string;
   },
@@ -61,7 +62,7 @@ export function createPluginTurnEventReader(
       return await listPluginEvents(app, {
         eventName: registeredEventName(args.plugin, input.eventName),
         filters: [
-          eq(juniorThreadEvents.threadId, args.conversationId),
+          eq(juniorThreadEvents.threadId, args.threadId),
           sql`${juniorThreadEvents.payload}->>'turnId' = ${args.turnId}`,
         ],
         newestFirst: false,
@@ -106,7 +107,7 @@ async function listPluginEvents(
         : asc(juniorThreadEvents.seq),
     );
   return rows.map((row) => ({
-    content: row.content,
+    content: readLegacyThreadKeys(row.content),
     createdAt: row.createdAt.toISOString(),
     seq: row.seq,
     ...(row.turnId ? { turnId: row.turnId } : undefined),

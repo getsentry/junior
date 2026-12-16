@@ -16,7 +16,7 @@ import { getThreadWorkState } from "@/chat/task-execution/store";
 async function resolveSlackResumeUserActor(
   app: Pick<AppContext, "state">,
   args: {
-    conversationId: string;
+    threadId: string;
     teamId: string;
     userId: string;
   },
@@ -24,7 +24,7 @@ async function resolveSlackResumeUserActor(
   try {
     const work = await getThreadWorkState({
       state: app.state,
-      conversationId: args.conversationId,
+      threadId: args.threadId,
     });
     const workActor = work?.actor;
     if (
@@ -59,7 +59,7 @@ export async function resolveResumeExecutionIdentity(
   app: Pick<AppContext, "state">,
   args: {
     actor?: Actor | undefined;
-    conversationId: string;
+    threadId: string;
     routingContext?:
       | Pick<AgentRun, "actor" | "credentialContext" | "dispatch" | "surface">
       | undefined;
@@ -91,7 +91,7 @@ export async function resolveResumeExecutionIdentity(
   }
   if (!actor && args.userMessage.author?.userId) {
     actor = await resolveSlackResumeUserActor(app, {
-      conversationId: args.conversationId,
+      threadId: args.threadId,
       teamId: args.teamId,
       userId: args.userMessage.author.userId,
     });

@@ -52,10 +52,10 @@ export async function prefetchThreadLinks(
       ? getDashboardThreadLink(app, threadId)
       : undefined;
     return threadId && canonicalUrl
-      ? [{ canonicalUrl, conversationId: threadId, href: url.href }]
+      ? [{ canonicalUrl, threadId, href: url.href }]
       : [];
   });
-  const ids = [...new Set(links.map((link) => link.conversationId))];
+  const ids = [...new Set(links.map((link) => link.threadId))];
   const [records, accesses] = await Promise.all([
     readThreadRecordsFromSql(db, ids),
     readThreadAccessFromSql(db, ids, viewer),
@@ -70,18 +70,14 @@ export async function prefetchThreadLinks(
     readAutomationTitlesByThreadId(app, threads),
     readThreadParticipants(
       db,
-      threads.map((thread) => thread.conversationId),
+      threads.map((thread) => thread.threadId),
     ),
   ]);
   return new Map(
     links.map(
-      ({
-        canonicalUrl,
-        conversationId,
-        href,
-      }): [string, PrefetchedObjectCard] => {
-        const access = accesses.get(conversationId);
-        const record = records.get(conversationId);
+      ({ canonicalUrl, threadId, href }): [string, PrefetchedObjectCard] => {
+        const access = accesses.get(threadId);
+        const record = records.get(threadId);
         if (!access?.canViewPrivateContent) return [href, { canView: false }];
         if (!record) return [href, { canView: true }];
         const { conversation } = record;
@@ -91,13 +87,13 @@ export async function prefetchThreadLinks(
             canView: true,
             object: threadObjectCard({
               description: conversation.summary,
-              participants: participants.get(conversationId) ?? [],
+              participants: participants.get(threadId) ?? [],
               summary: threadSummaryFromStoredThread({
                 access,
-                automationTitle: automationTitles.get(conversationId),
+                automationTitle: automationTitles.get(threadId),
                 conversation,
                 durationMs: 0,
-                firstHumanMessageText: firstTexts.get(conversationId),
+                firstHumanMessageText: firstTexts.get(threadId),
                 status: record.status,
               }),
               url: canonicalUrl,

@@ -54,13 +54,13 @@ describe("event wake delay", () => {
     });
     await recordWebThreadActivity(testApp(), {
       actor,
-      conversationId: threadId,
+      threadId,
       conversationStore,
       nowMs: 1,
     });
     await conversationStore.recordActivity({
       activityAtMs: 1,
-      conversationId: threadId,
+      threadId,
       nowMs: 1,
       title: "Events",
     });
@@ -78,7 +78,7 @@ describe("event wake delay", () => {
     }) =>
       createWatch(
         testApp(),
-        { conversationId: threadId, expiresAtMs: baseMs + 3_600_000, ...input },
+        { threadId, expiresAtMs: baseMs + 3_600_000, ...input },
         { nowMs: baseMs, state },
       );
     const prWatch = await watch({
@@ -169,7 +169,7 @@ describe("event wake delay", () => {
       testApp(),
       {
         actor,
-        conversationId: threadId,
+        threadId,
         idempotencyKey: "human-message",
         message: "Please check now",
       },

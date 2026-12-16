@@ -203,7 +203,7 @@ async function startThreadWork(harness: ReturnType<typeof ingress>) {
   return await startRunningChildAgent(testApp(), {
     conversationStore: testApp().stores.conversations,
     idempotencyKey: "slack-stop-child",
-    parentConversationId: THREAD_ID,
+    parentThreadId: THREAD_ID,
     queue,
     state,
   });
@@ -214,12 +214,12 @@ async function expectThreadWorkStopped(
   state: ReturnType<typeof ingress>["state"],
 ) {
   const work = await getThreadWorkState({
-    conversationId: THREAD_ID,
+    threadId: THREAD_ID,
     state,
   });
   await expect(
     hasThreadStop({
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       runId: work?.execution.runId ?? "",
       state,
     }),
@@ -341,7 +341,7 @@ describe("Slack ingress: thread messages", () => {
     await expect(harness.send(stop)).resolves.toMatchObject({ status: 200 });
 
     const work = await getThreadWorkState({
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       state: harness.state,
     });
     const [first, newer] = work?.execution.pendingMessages ?? [];

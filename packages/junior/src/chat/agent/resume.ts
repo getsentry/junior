@@ -52,7 +52,7 @@ interface ResumeStateArgs {
   recordActiveMcpProviders: () => Promise<void>;
   actor?: Actor | undefined;
   runSource: Source;
-  conversationId: string;
+  threadId: string;
   turnId: string;
   checkpoint: TurnCheckpoint;
   startedAtMs: number;
@@ -136,7 +136,7 @@ export function createResumeState(
     promptSaved ||
     (promptMessageCount !== undefined && messages.length >= promptMessageCount);
   const writeBase = (messages: readonly PiMessage[]) => ({
-    conversationId: args.conversationId,
+    threadId: args.threadId,
     turnId: args.turnId,
     channelName: args.channelName,
     credentialSubject: args.credentialSubject,
@@ -275,7 +275,7 @@ export function createResumeState(
       );
       if (!persisted && args.durability.onInputCommitted) {
         throw new TurnInputCommitLostError(
-          `Durable turn input could not be checkpointed for conversation=${args.conversationId} turn=${args.turnId}`,
+          `Durable turn input could not be checkpointed for conversation=${args.threadId} turn=${args.turnId}`,
         );
       }
       return persisted;
@@ -320,7 +320,7 @@ export function createResumeState(
           errorMessage: pause.message,
         });
         if (!record) {
-          throw new AuthPausePersistenceError(args.conversationId, args.turnId);
+          throw new AuthPausePersistenceError(args.threadId, args.turnId);
         }
         return {
           status: "awaiting_auth",
@@ -337,11 +337,7 @@ export function createResumeState(
         ) {
           throw error;
         }
-        throw new AuthPausePersistenceError(
-          args.conversationId,
-          args.turnId,
-          error,
-        );
+        throw new AuthPausePersistenceError(args.threadId, args.turnId, error);
       }
     },
     async translateSuspension(ending: {
@@ -378,7 +374,7 @@ export function createResumeState(
         parkKey === resumedBoundaryKey
       ) {
         logWarn("agent.turn.no_progress.failed", {
-          "app.ai.resume_conversation_id": args.conversationId,
+          "app.ai.resume_conversation_id": args.threadId,
           "app.ai.resume_session_id": args.turnId,
           "app.ai.resume_slice_id": currentSliceId,
           "app.ai.resume_reason": reason,
@@ -393,7 +389,7 @@ export function createResumeState(
             "Turn made no progress: continue parked at the same boundary",
         });
         throw new Error(
-          `Turn made no progress for conversation=${args.conversationId} turn=${args.turnId}`,
+          `Turn made no progress for conversation=${args.threadId} turn=${args.turnId}`,
         );
       }
 
@@ -414,7 +410,7 @@ export function createResumeState(
       });
       if (!record) {
         throw new Error(
-          `Failed to persist continuation for conversation=${args.conversationId} turn=${args.turnId}`,
+          `Failed to persist continuation for conversation=${args.threadId} turn=${args.turnId}`,
         );
       }
       if (record.state === "paused") {

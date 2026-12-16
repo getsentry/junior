@@ -21,7 +21,7 @@ function threadDetailsVersionQuery(
   );
   const byId = db
     .select({
-      byId: sql`coalesce(jsonb_object_agg(${versions.conversationId}, ${versions.version}), '{}'::jsonb)`,
+      byId: sql`coalesce(jsonb_object_agg(${versions.threadId}, ${versions.version}), '{}'::jsonb)`,
     })
     .from(versions);
   return sql<Record<string, string>>`(${byId})`;

@@ -4,18 +4,18 @@ import { hasInput } from "@/core/turn/inbox";
 
 export async function compat__webMessageSaved(
   app: Pick<AppContext, "config" | "sql" | "state">,
-  args: { conversationId: string; messageId: string },
+  args: { threadId: string; messageId: string },
 ): Promise<boolean> {
   await app.state.connect();
   const work = await getThreadWorkState({
-    conversationId: args.conversationId,
+    threadId: args.threadId,
     state: app.state,
   });
   return (
     work?.execution.inboundMessageIds.includes(args.messageId) === true ||
     (await hasInput(
       { executor: app.sql },
-      { conversationId: args.conversationId, idempotencyKey: args.messageId },
+      { threadId: args.threadId, idempotencyKey: args.messageId },
     ))
   );
 }

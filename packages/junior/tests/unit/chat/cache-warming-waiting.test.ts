@@ -47,7 +47,7 @@ describe("cache warming of idle periods that wait on other work", () => {
     const state = testApp().state;
     mockTitleModel("", { cacheReadTokens: 60_000 });
     const timer = await createTimerWatch(testApp(), {
-      conversationId: timerThreadId,
+      threadId: timerThreadId,
       toolCallId: "timer-80",
       afterMs: 80 * MINUTE,
       intent: "Check the deploy.",
@@ -70,7 +70,7 @@ describe("cache warming of idle periods that wait on other work", () => {
       ]);
     } finally {
       await cancelWatch(testApp(), {
-        conversationId: timerThreadId,
+        threadId: timerThreadId,
         id: timer.id,
       });
       await state.delete("junior:cache_warming:gaps:user:1:none");
@@ -97,7 +97,7 @@ describe("cache warming of idle periods that wait on other work", () => {
     };
     const withoutTimer = await warmupsAfterTurn();
     const timer = await createTimerWatch(testApp(), {
-      conversationId: timerThreadId,
+      threadId: timerThreadId,
       toolCallId: "timer-150",
       afterMs: 150 * MINUTE,
       intent: "Check the deploy.",
@@ -107,7 +107,7 @@ describe("cache warming of idle periods that wait on other work", () => {
       expect(await warmupsAfterTurn()).toEqual(withoutTimer);
     } finally {
       await cancelWatch(testApp(), {
-        conversationId: timerThreadId,
+        threadId: timerThreadId,
         id: timer.id,
       });
       await state.delete("junior:cache_warming:gaps:user:1:none");

@@ -419,7 +419,7 @@ async function recordEventAutomationExecution(
   const eventAutomationId = next.metadata?.["eventAutomationId"];
   if (!eventAutomationId) return;
   await recordAutomationExecution(app, eventAutomationId, {
-    conversationId: getDispatchThreadId(next),
+    threadId: getDispatchThreadId(next),
     errorMessage: next.errorMessage,
     executionId: next.id,
     nowMs: next.updatedAtMs,

@@ -8,7 +8,7 @@ import { topLevelThread } from "@/threads/sql/listed";
 import { threadAncestorsOrSelf } from "@/threads/sql/subtree";
 
 export function canPauseThreadDelivery(
-  thread: Pick<Thread, "location" | "parentConversationId">,
+  thread: Pick<Thread, "location" | "parentThreadId">,
 ): boolean {
   return isTopLevel(thread) && thread.location !== undefined;
 }
@@ -25,7 +25,7 @@ export async function pauseThreadDelivery(
     .update(juniorThreads)
     .set({ deliveryPausedAt: new Date(), detailVersion: nextDetailVersion })
     .where(and(rootThread(threadId), isNull(juniorThreads.deliveryPausedAt)))
-    .returning({ conversationId: juniorThreads.threadId });
+    .returning({ threadId: juniorThreads.threadId });
   return rows.length > 0;
 }
 
@@ -38,7 +38,7 @@ export async function resumeThreadDelivery(
     .update(juniorThreads)
     .set({ deliveryPausedAt: null, detailVersion: nextDetailVersion })
     .where(and(rootThread(threadId), isNotNull(juniorThreads.deliveryPausedAt)))
-    .returning({ conversationId: juniorThreads.threadId });
+    .returning({ threadId: juniorThreads.threadId });
   return rows.length > 0;
 }
 

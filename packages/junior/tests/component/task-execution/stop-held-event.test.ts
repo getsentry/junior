@@ -55,7 +55,7 @@ describe("a stop of an attempt that took an Event", () => {
     });
     await recordWebThreadActivity(testApp(), {
       actor,
-      conversationId: threadId,
+      threadId,
       conversationStore: threadStore,
       nowMs: clock(),
     });
@@ -69,7 +69,7 @@ describe("a stop of an attempt that took an Event", () => {
           occurredAtMs: clock(),
           trustedSummary: "The deploy check failed.",
         },
-        subscription: { conversationId: threadId, id: "watch-1" },
+        subscription: { threadId, id: "watch-1" },
         text: "The deploy check failed.",
       }),
       queue,
@@ -84,7 +84,7 @@ describe("a stop of an attempt that took an Event", () => {
       state,
       run: async (context) => {
         if (stops++ === 0) {
-          await stopThread(testApp(), { conversationId: threadId, queue });
+          await stopThread(testApp(), { threadId, queue });
         }
         return await run(context);
       },
@@ -101,7 +101,7 @@ describe("a stop of an attempt that took an Event", () => {
       (
         await getThreadWorkState({
           state: testApp().state,
-          conversationId: threadId,
+          threadId,
         })
       )?.execution.pendingMessages,
     ).toEqual([]);

@@ -15,7 +15,7 @@ import { resolveViewerTaskCandidate, type TaskCandidate } from "./read";
 type ResolvedActor = { identity: Identity; user?: User };
 
 export interface AutomationToolContext {
-  conversationId: string;
+  threadId: string;
   actor?: UserActor;
   destination?: AutomationDestination;
   titleModelId: string;
@@ -60,7 +60,7 @@ export function automationToolContext(
   const location = getSlackToolContext(context);
   const { source } = context;
   return {
-    conversationId: context.conversationId,
+    threadId: context.threadId,
     ...(actor ? { actor } : undefined),
     ...(location
       ? {

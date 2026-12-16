@@ -57,7 +57,7 @@ describe("conversation index Redis storage", () => {
     const { commands } = await measureRedis(() =>
       requestThreadWork(testApp(), {
         state: redisState,
-        conversationId: "conversation-redis",
+        threadId: "conversation-redis",
         destination: SLACK_DESTINATION,
         nowMs: 1_000,
       }),
@@ -84,7 +84,7 @@ describe("conversation index Redis storage", () => {
     const redisState = openRedisState();
     await requestThreadWork(testApp(), {
       state: redisState,
-      conversationId: "conversation-redis",
+      threadId: "conversation-redis",
       destination: SLACK_DESTINATION,
       nowMs: 1_000,
     });
@@ -103,9 +103,7 @@ describe("conversation index Redis storage", () => {
 
     expect(result).toEqual({
       active: ["conversation-redis"],
-      byActivity: [
-        expect.objectContaining({ conversationId: "conversation-redis" }),
-      ],
+      byActivity: [expect.objectContaining({ threadId: "conversation-redis" })],
     });
     expect(commands).toContainEqual(
       `ZRANGEBYSCORE ${keyPrefix}:${THREAD_ACTIVE_INDEX_KEY} -inf 2000 WITHSCORES LIMIT 0 5`,

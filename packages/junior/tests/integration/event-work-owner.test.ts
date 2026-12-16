@@ -153,7 +153,7 @@ describe("Work owner of an Event Turn on core", { timeout: 60_000 }, () => {
     await fixture.mention({ text: "watch the change", ts: THREAD_TS });
     await fixture.drain();
     await fixture.watch({
-      conversationId: fixture.conversationId(THREAD_TS),
+      threadId: fixture.threadId(THREAD_TS),
       events: ["change.comment.created"],
       expiresAtMs: Date.now() + 3_600_000,
       identifier: CHANGE,

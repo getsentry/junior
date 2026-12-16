@@ -8,8 +8,8 @@ import {
 } from "./subtree";
 
 export interface ThreadEventWatermark {
-  scopeConversationId: string;
-  conversationId: string;
+  scopeThreadId: string;
+  threadId: string;
   seq: number | null;
   originMs: number | null;
 }
@@ -21,8 +21,8 @@ export async function readSubtreeEventWatermarks(
   const thread = juniorThreads.threadId;
   return await db
     .select({
-      scopeConversationId: threadSubtreeColumns.scopeConversationId,
-      conversationId: thread,
+      scopeThreadId: threadSubtreeColumns.scopeThreadId,
+      threadId: thread,
       seq: sql<number | null>`(
         select max(watermark.seq) from junior_thread_events watermark
         where watermark.thread_id = ${thread}
@@ -36,14 +36,11 @@ export async function readSubtreeEventWatermarks(
       )`,
     })
     .from(juniorThreads)
-    .innerJoin(
-      threadSubtree(scope),
-      eq(threadSubtreeColumns.conversationId, thread),
-    );
+    .innerJoin(threadSubtree(scope), eq(threadSubtreeColumns.threadId, thread));
 }
 
 export interface SeqRange {
-  conversationId: string;
+  threadId: string;
   fromSeq: number;
   toSeq: number;
 }
@@ -52,7 +49,7 @@ export function seqRangeJoin(ranges: readonly SeqRange[]): [SQL, SQL] {
   const rows = sql.join(
     ranges.map(
       (range) =>
-        sql`(${range.conversationId}::text, ${range.fromSeq}::integer, ${range.toSeq}::integer)`,
+        sql`(${range.threadId}::text, ${range.fromSeq}::integer, ${range.toSeq}::integer)`,
     ),
     sql`, `,
   );

@@ -556,10 +556,10 @@ test("rejects a new kind branch outside kind-behavior.ts", () => {
 
 test("counts each form of a kind branch", () => {
   const branches = [
-    "if (x.parentConversationId) {}",
-    "if (!parentConversationId) {}",
-    "const child = Boolean(row && row.parentConversationId);",
-    "const root = conversation?.parentConversationId ? a : b;",
+    "if (x.parentThreadId) {}",
+    "if (!parentThreadId) {}",
+    "const child = Boolean(row && row.parentThreadId);",
+    "const root = conversation?.parentThreadId ? a : b;",
     "if (invocation.parentToolCallId !== undefined) {}",
     "const messages = spawnAgent || run.agentInvocationId;",
     'if (message.source === "web") {}',
@@ -571,12 +571,12 @@ test("counts each form of a kind branch", () => {
     "if (!isTopLevelKind(conversation.kind)) {}",
   ];
   const notBranches = [
-    "parentConversationId?: string;",
+    "parentThreadId?: string;",
     "declaresResult?: boolean;",
-    "const row = { parentConversationId: id, declaresResult: true };",
+    "const row = { parentThreadId: id, declaresResult: true };",
     'const ts = source.kind === "slack" ? source.threadTs : undefined;',
-    "const parent = run.parentConversationId ?? root;",
-    "// if (x.parentConversationId) is a comment.",
+    "const parent = run.parentThreadId ?? root;",
+    "// if (x.parentThreadId) is a comment.",
   ];
   const count = (contents) =>
     checkAgentTestArchitecture(

@@ -59,7 +59,7 @@ export async function writeMessageLinks(
       .delete(juniorMessageAttachments)
       .where(
         and(
-          eq(juniorMessageAttachments.conversationId, threadId),
+          eq(juniorMessageAttachments.threadId, threadId),
           inArray(juniorMessageAttachments.seq, replacedSeqs),
         ),
       );
@@ -87,7 +87,7 @@ async function insertLinks(
     withIds.map((link) => [
       link.attachmentId,
       {
-        conversationId: threadId,
+        threadId,
         createdAt: link.createdAt,
         id: link.attachmentId,
         kind: "url",
@@ -105,7 +105,7 @@ async function insertLinks(
     .values(
       withIds.map(({ attachmentId, position, seq }) => ({
         attachmentId,
-        conversationId: threadId,
+        threadId,
         position,
         seq,
       })),
@@ -120,5 +120,5 @@ export async function deleteMessageLinks(
   await executor
     .db()
     .delete(juniorMessageAttachments)
-    .where(inArray(juniorMessageAttachments.conversationId, [...threadIds]));
+    .where(inArray(juniorMessageAttachments.threadId, [...threadIds]));
 }

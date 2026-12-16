@@ -39,7 +39,7 @@ describe("conversation steer pending messages API", () => {
       testApp(),
       {
         actor,
-        conversationId: created.threadId,
+        threadId: created.threadId,
         idempotencyKey: "steer-api-second",
         message: "second",
       },
@@ -49,7 +49,7 @@ describe("conversation steer pending messages API", () => {
       testApp(),
       {
         actor: { ...actor, userId: legacyWebActorUserId(actor.email) },
-        conversationId: created.threadId,
+        threadId: created.threadId,
         idempotencyKey: "steer-api-legacy",
         message: "legacy",
       },

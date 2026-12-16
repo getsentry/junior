@@ -245,11 +245,11 @@ function Shell() {
   const conversationsQuery = useThreadsData();
   const pageSpaceId = spaceIdFromPath(location.pathname);
   const pageSpace = useSpaceData(pageSpaceId);
-  const openConversationId = threadId ?? pageSpace.data?.rootThreadId;
-  const conversationDetail = useThreadData(openConversationId, {
+  const openThreadId = threadId ?? pageSpace.data?.rootThreadId;
+  const conversationDetail = useThreadData(openThreadId, {
     unreadPageAtOpen: readThreadStartPosition() === "unread",
   });
-  useVersionsPoll(openConversationId, Boolean(data));
+  useVersionsPoll(openThreadId, Boolean(data));
   const mobileConversation = useMemo(() => {
     if (!threadId) return undefined;
     return buildThreads(conversationsQuery.data?.threads ?? []).find(
@@ -341,7 +341,7 @@ function Shell() {
       >
         <ShellCommandPalette
           pathname={location.pathname}
-          currentConversationId={threadId}
+          currentThreadId={threadId}
           navItems={[...primaryNavItems, ...profileNavItems]}
           onOpenChange={setCommandPaletteOpen}
           open={commandPaletteOpen}

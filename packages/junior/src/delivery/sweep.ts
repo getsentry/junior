@@ -33,7 +33,7 @@ export async function sweepDeliveries(
         await publishDeliveryRetry(
           ctx,
           {
-            conversationId: delivery.conversationId,
+            threadId: delivery.threadId,
             destinationKey: delivery.destinationKey,
           },
           { delayMs: 0 },
@@ -43,7 +43,7 @@ export async function sweepDeliveries(
         });
         logWarn("turn.sweep.requeued", {
           "app.turn.id": delivery.turnId,
-          "gen_ai.conversation.id": delivery.conversationId,
+          "gen_ai.conversation.id": delivery.threadId,
           "app.turn.sweep.reason": "delivery_lost",
           "app.turn.sweep.stalled_ms": delivery.stalledMs,
         });
@@ -58,7 +58,7 @@ export async function sweepDeliveries(
 }
 
 type StalledDelivery = {
-  conversationId: string;
+  threadId: string;
   destinationKey: string;
   turnId: string;
   stalledMs: number;
@@ -73,7 +73,7 @@ async function findStalledDeliveries(
   const rows = await executor
     .db()
     .select({
-      conversationId: juniorTurnOutbox.conversationId,
+      threadId: juniorTurnOutbox.threadId,
       destinationKey: juniorTurnOutbox.destinationKey,
       turnId: juniorTurnOutbox.turnId,
       updatedAt: juniorTurnOutbox.updatedAt,
@@ -98,7 +98,7 @@ async function findStalledDeliveries(
             .from(earlier)
             .where(
               and(
-                eq(earlier.conversationId, juniorTurnOutbox.conversationId),
+                eq(earlier.threadId, juniorTurnOutbox.threadId),
                 eq(earlier.destinationKey, juniorTurnOutbox.destinationKey),
                 eq(earlier.state, "pending"),
                 lt(earlier.eventSeq, juniorTurnOutbox.eventSeq),
@@ -110,7 +110,7 @@ async function findStalledDeliveries(
     .limit(limit);
   const nowMs = Date.now();
   return rows.map((row) => ({
-    conversationId: row.conversationId,
+    threadId: row.threadId,
     destinationKey: row.destinationKey,
     turnId: row.turnId,
     stalledMs: Math.max(0, nowMs - row.updatedAt.getTime()),

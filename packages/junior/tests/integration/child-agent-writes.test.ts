@@ -58,7 +58,7 @@ async function startParentTurn(turnId = "parent-turn") {
     app: testApp(),
     watchQueue: createThreadWorkQueueTestAdapter,
   }).start({
-    conversationId: slackParentThreadId,
+    threadId: slackParentThreadId,
     createdAtMs: Date.now(),
     inputMessageIds: [`${turnId}:input`],
     surface: "slack",
@@ -87,16 +87,16 @@ describe("spawn and messageAgent", () => {
       await expect(
         getAgentBinding(testApp(), {
           name: harness.agentName,
-          parentConversationId: slackParentThreadId,
+          parentThreadId: slackParentThreadId,
         }),
-      ).resolves.toMatchObject({ childConversationId: childId });
+      ).resolves.toMatchObject({ childThreadId: childId });
       await expect(
-        harness.conversationStore.get({ conversationId: childId }),
+        harness.conversationStore.get({ threadId: childId }),
       ).resolves.toMatchObject({ kind: "thread", title: "Deploy check" });
       const run = harness.runs.at(-1)!;
       expect(run).toMatchObject({
         actor: slackSpawnInput.actor,
-        conversationId: childId,
+        threadId: childId,
         credentialContext: parentRun().credentialContext,
         instruction: { provenance: { authority: "instruction" } },
         reasoning: "high",
@@ -119,7 +119,7 @@ describe("spawn and messageAgent", () => {
           type: "subagent_started",
           subagentInvocationId: markerId,
           subagentKind: "agent",
-          childConversationId: childId,
+          childThreadId: childId,
           agentName: harness.agentName,
           parentToolCallId: "call-1",
           task: "Check the deploy.",
@@ -186,7 +186,7 @@ describe("spawn and messageAgent", () => {
             state: harness.state,
           },
         )!({ task: "Check the rollback." }, { toolCallId: "call-1" }),
-      ).resolves.toEqual({ childConversationId: first });
+      ).resolves.toEqual({ childThreadId: first });
       harness.onRun((run) => finishRun(testApp(), run));
       await harness.processUntilRun(first);
 
@@ -216,7 +216,7 @@ describe("spawn and messageAgent", () => {
         "Check the deploy.",
       ]);
       await expect(
-        harness.conversationStore.get({ conversationId: childId! }),
+        harness.conversationStore.get({ threadId: childId! }),
       ).resolves.toBeUndefined();
 
       await harness.drain(childId!);
@@ -330,7 +330,7 @@ describe("spawn and messageAgent", () => {
 
       const { messages } = await readRootThread(testApp(), {
         actor: undefined,
-        conversationId: childId,
+        threadId: childId,
       });
       expect(messages.map((entry) => entry.author)).toEqual(
         messages.map(() => "user"),
@@ -354,7 +354,7 @@ describe("spawn and messageAgent", () => {
       await expect(
         message(testApp(), harness, childId, "call-2"),
       ).resolves.toEqual({
-        conversationId: childId,
+        threadId: childId,
         delivery: "queued",
       });
       await expect(mailboxTexts(harness, childId)).resolves.toEqual([
@@ -385,7 +385,7 @@ describe("spawn and messageAgent", () => {
       await expect(
         message(testApp(), harness, childId, "call-2"),
       ).resolves.toEqual({
-        conversationId: childId,
+        threadId: childId,
         delivery: "started",
       });
       await expect(getThreadStoppedAtMs(testApp(), childId)).resolves.toBe(
@@ -418,7 +418,7 @@ describe("spawn and messageAgent", () => {
         locked.resolve();
         await release.promise;
         await addThreadNote(testApp(), {
-          conversationId: childId,
+          threadId: childId,
           createdAtMs: Date.now(),
           key: "lock-order",
           text: "Written under the lock.",
@@ -431,7 +431,7 @@ describe("spawn and messageAgent", () => {
       await writer;
 
       await expect(sending).resolves.toEqual({
-        conversationId: childId,
+        threadId: childId,
         delivery: "started",
       });
       await expect(getThreadStoppedAtMs(testApp(), childId)).resolves.toBe(
@@ -485,9 +485,9 @@ describe("spawn and messageAgent", () => {
     const harness = await createHarness(testApp());
     try {
       const childId = await spawn(testApp(), harness, "call-1");
-      const childRun = { ...parentRun("child-turn"), conversationId: childId };
+      const childRun = { ...parentRun("child-turn"), threadId: childId };
       const deps = { queue: harness.queue, state: harness.state };
-      const { childConversationId: grandchildId } = await bindSpawnAgent(
+      const { childThreadId: grandchildId } = await bindSpawnAgent(
         testApp(),
         childRun,
         {
@@ -577,7 +577,7 @@ describe("spawn and messageAgent", () => {
       const childId = await spawn(testApp(), harness, "call-1");
       await startParentTurn();
       await stopThreadAndChildAgents(testApp(), {
-        conversationId: slackParentThreadId,
+        threadId: slackParentThreadId,
         nowMs: Date.now(),
         queue: harness.queue,
         state: harness.state,
@@ -611,7 +611,7 @@ describe("spawn and messageAgent", () => {
       expect(harness.runs).toHaveLength(1);
       await expect(
         loadTurnThreadNotes(testApp(), {
-          conversationId: childId,
+          threadId: childId,
           turnId: harness.runs[0]!.turnId,
         }),
       ).resolves.toEqual([
@@ -636,7 +636,7 @@ describe("spawn and messageAgent", () => {
       );
       const tool = createStartAgentTool(
         testApp(),
-        parentRun().conversationId,
+        parentRun().threadId,
         bindSpawnAgent(testApp(), parentRun(), {
           maxAgentDepth: testApp().config.bot.maxAgentDepth,
           conversationStore: harness.conversationStore,
@@ -701,7 +701,7 @@ describe("spawn and messageAgent", () => {
 
       await expect(
         message(testApp(), harness, threadId, "call-2", "parent-turn-2"),
-      ).resolves.toEqual({ conversationId: threadId, delivery: "queued" });
+      ).resolves.toEqual({ threadId, delivery: "queued" });
       await expect(mailboxTexts(harness, threadId)).resolves.toEqual([
         "Check the deploy.",
         "Check it again.",
@@ -743,7 +743,7 @@ describe("spawn and messageAgent", () => {
         state: harness.state,
       });
       await stopThreadWork(testApp(), {
-        conversationId: slackParentThreadId,
+        threadId: slackParentThreadId,
         state: harness.state,
       });
 
@@ -751,7 +751,7 @@ describe("spawn and messageAgent", () => {
       await expect(
         message(testApp(), harness, childId, "call-2"),
       ).resolves.toEqual({
-        conversationId: childId,
+        threadId: childId,
         delivery: "noted",
       });
       await expect(getThreadStoppedAtMs(testApp(), childId)).resolves.toBe(
@@ -783,7 +783,7 @@ describe("spawn and messageAgent", () => {
         state: harness.state,
       });
       await stopThreadWork(testApp(), {
-        conversationId: slackParentThreadId,
+        threadId: slackParentThreadId,
         state: harness.state,
       });
       vi.setSystemTime(1_800_000_002_000);
@@ -792,7 +792,7 @@ describe("spawn and messageAgent", () => {
       await expect(
         message(testApp(), harness, childId, "call-2"),
       ).resolves.toEqual({
-        conversationId: childId,
+        threadId: childId,
         delivery: "noted",
       });
       await expect(spawn(testApp(), harness, "call-3")).rejects.toBeInstanceOf(

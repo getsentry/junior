@@ -33,7 +33,7 @@ export type InboxItemToolContext = Pick<
   ToolRuntimeContext,
   | "actorIsApp"
   | "app"
-  | "conversationId"
+  | "threadId"
   | "resolveActorIdentity"
   | "source"
   | "turnId"
@@ -83,7 +83,7 @@ export function itemResult(app: Pick<AppContext, "config">, item: InboxItem) {
       ...(item.assignedToEveryone ? [EVERYONE_ASSIGNEE] : []),
       ...item.assignees.map((assignee) => assignee.email),
     ],
-    thread_ids: item.conversationIds,
+    thread_ids: item.threadIds,
     visibility: item.visibility,
     updated_at: item.updatedAt.toISOString(),
     subject: item.subject,
@@ -111,9 +111,9 @@ function requestResult({
     ...question,
     ...(related
       ? {
-          related: related.map(({ conversationId, ...entry }) => ({
+          related: related.map(({ threadId, ...entry }) => ({
             ...entry,
-            ...(conversationId ? { thread_id: conversationId } : undefined),
+            ...(threadId ? { thread_id: threadId } : undefined),
           })),
         }
       : undefined),

@@ -109,7 +109,7 @@ function parseCredentialResult(
 
 export interface EgressGrantInput {
   bodyText?: string;
-  conversationId?: string;
+  threadId?: string;
   gitPush?: PluginGitPush;
   graphql?: PluginGraphqlRequest;
   method: string;
@@ -134,9 +134,7 @@ export async function selectPluginGrant(
       ...(input.bodyText !== undefined
         ? { bodyText: input.bodyText }
         : undefined),
-      ...(input.conversationId
-        ? { threadId: input.conversationId }
-        : undefined),
+      ...(input.threadId ? { threadId: input.threadId } : undefined),
       ...(input.gitPush ? { gitPush: input.gitPush } : undefined),
       ...(input.graphql ? { graphql: input.graphql } : undefined),
       method: input.method,
@@ -151,7 +149,7 @@ export async function selectPluginGrant(
 }
 
 export interface EgressResponseInput {
-  conversationId?: string;
+  threadId?: string;
   grant: PluginGrant;
   method: string;
   operation?: string;
@@ -193,9 +191,7 @@ export async function onPluginEgressResponse(
       permissionDenied = { message: trimmed };
     },
     request: {
-      ...(input.conversationId
-        ? { threadId: input.conversationId }
-        : undefined),
+      ...(input.threadId ? { threadId: input.threadId } : undefined),
       method: input.method,
       ...(input.operation ? { operation: input.operation } : undefined),
       url: input.upstreamUrl.toString(),

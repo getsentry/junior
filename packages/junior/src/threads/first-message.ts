@@ -5,19 +5,19 @@ import { juniorThreadEvents } from "@/db/schema";
 export async function readFirstHumanMessageTexts(
   db: JuniorDatabase,
   threads: ReadonlyArray<{
-    conversationId: string;
+    threadId: string;
     title?: string | null | undefined;
   }>,
 ): Promise<Map<string, string>> {
   const untitledIds = threads.flatMap((thread) =>
-    thread.title ? [] : [thread.conversationId],
+    thread.title ? [] : [thread.threadId],
   );
   if (untitledIds.length === 0) return new Map();
 
   const text = sql<string>`${juniorThreadEvents.payload}->>'text'`;
   const rows = await db
     .selectDistinctOn([juniorThreadEvents.threadId], {
-      conversationId: juniorThreadEvents.threadId,
+      threadId: juniorThreadEvents.threadId,
       text: text.as("text"),
     })
     .from(juniorThreadEvents)
@@ -36,5 +36,5 @@ export async function readFirstHumanMessageTexts(
       asc(juniorThreadEvents.seq),
     );
 
-  return new Map(rows.map((row) => [row.conversationId, row.text]));
+  return new Map(rows.map((row) => [row.threadId, row.text]));
 }

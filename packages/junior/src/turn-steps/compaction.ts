@@ -53,7 +53,7 @@ export function turnCompaction(
                 summarySignal ?? signal,
               ),
             ),
-          async (_app, _conversationId, chosen) => {
+          async (_app, _threadId, chosen) => {
             plan = chosen;
             return { compacted: true };
           },
@@ -122,7 +122,7 @@ function compactionArgs(
   );
   return {
     app,
-    conversationId: turn.conversationId,
+    threadId: turn.threadId,
     modelId: request.model.id,
     contextWindowTokens: bot.contextWindowTokens,
     mode: startsTurn ? "blocking" : "active",

@@ -45,7 +45,7 @@ function runtimeContext() {
       teamId,
       userId: "UQUALITY",
     },
-    conversationId: `slack:${channelId}:${threadTs}`,
+    threadId: `slack:${channelId}:${threadTs}`,
     source: createSlackSource({
       channelId,
       messageTs: threadTs,

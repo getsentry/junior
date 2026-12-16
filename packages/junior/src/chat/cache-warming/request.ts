@@ -179,7 +179,7 @@ export async function sendWarmup(
   >,
   state: ConnectedState,
   params: {
-    conversationId: string;
+    threadId: string;
     modelId: string;
     context: Context;
     reasoning?: ThinkingLevel;
@@ -190,7 +190,7 @@ export async function sendWarmup(
   costUsd: number;
   attributes: Record<string, unknown>;
 }> {
-  const { conversationId, modelId, context, prefixTokens } = params;
+  const { threadId, modelId, context, prefixTokens } = params;
   const { message: result } = await completeText(app, {
     modelId,
     system: context.systemPrompt,
@@ -200,10 +200,10 @@ export async function sendWarmup(
     cacheRetention: CACHE_RETENTION,
     maxTokens: 1,
     messageAttributeMode: "metadata",
-    metadata: { conversationId },
+    metadata: { threadId },
     operation: "cache_warmup",
-    cost: { conversationId },
-    sessionId: await loadModelSession(app.sql, conversationId),
+    cost: { threadId },
+    sessionId: await loadModelSession(app.sql, threadId),
   }).catch(async (error: unknown) => {
     if (warmupFailureCountsAsMiss(error)) {
       await countOutcome(state, modelId, true);

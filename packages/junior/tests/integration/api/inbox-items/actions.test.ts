@@ -60,10 +60,10 @@ describe("inbox item actions API", () => {
 
     await slackConversation(testApp(), "slack:CPUB:1.000004");
     await testApp().stores.conversations.createChild({
-      childConversationId: "agent:child-of-4",
+      childThreadId: "agent:child-of-4",
       kind: "task",
       nowMs: Date.parse("2026-10-01T12:00:00.000Z"),
-      parentConversationId: "slack:CPUB:1.000004",
+      parentThreadId: "slack:CPUB:1.000004",
     });
     await insertInboxItem(testApp(), testApp().sql.db(), {
       subject: { id: "fair-source:entry:initech", kind: "question" },
@@ -71,7 +71,7 @@ describe("inbox item actions API", () => {
       assignedToEveryone: false,
       assigneeUserIds: [ana.id],
       body: "The initech entry changed its license.",
-      conversationIds: ["agent:child-of-4"],
+      threadIds: ["agent:child-of-4"],
       kind: "action",
       nowMs: Date.now(),
       request: {
@@ -128,7 +128,7 @@ describe("inbox item actions API", () => {
         slackUserId: "UBEA1",
         teamId: "T123",
       },
-      conversationId: "slack:CPUB:1.000001",
+      threadId: "slack:CPUB:1.000001",
       destination: { platform: "slack", teamId: "T123", channelId: "CPUB" },
       nowMs: Date.parse("2026-10-01T12:00:00.000Z"),
       source: "slack",
@@ -497,7 +497,7 @@ describe("inbox item actions API", () => {
     });
     const fixture = await createThreadFixture(app);
     const viewer = (await resolveViewerUser(app, fixture.actor.email))!;
-    const { threadId: conversationId } = await createAndEnqueueThread(
+    const { threadId } = await createAndEnqueueThread(
       app,
       {
         actor: { ...fixture.actor, userId: viewer.id },
@@ -510,10 +510,10 @@ describe("inbox item actions API", () => {
       assignedToEveryone: false,
       assigneeUserIds: [viewer.id],
       body: "The acme entry changed its license.",
-      conversationIds: [conversationId],
+      threadIds: [threadId],
       kind: "action",
       nowMs: Date.now(),
-      owner: { id: conversationId, kind: "conversation" },
+      owner: { id: threadId, kind: "conversation" },
       request: REQUEST,
       subject: { id: "ask:acme", kind: "question" },
       title: "Review acme entry",
@@ -530,7 +530,7 @@ describe("inbox item actions API", () => {
     );
     expect(submitted.status).toBe(200);
     expect(
-      (await pendingMessages(app, conversationId)).map(
+      (await pendingMessages(app, threadId)).map(
         (message) => message.input.reviewItemChange,
       ),
     ).toContainEqual({ kind: "submitted", reviewItemId: item!.id });
@@ -542,31 +542,31 @@ describe("inbox item actions API", () => {
     const nowMs = Date.parse("2026-10-01T12:00:00.000Z");
     await slackConversation(testApp(), "slack:CPUB:1.000005");
     await testApp().stores.conversations.createChild({
-      childConversationId: "agent:thread-of-5",
+      childThreadId: "agent:thread-of-5",
       kind: "thread",
       nowMs,
-      parentConversationId: "slack:CPUB:1.000005",
+      parentThreadId: "slack:CPUB:1.000005",
       title: "Check the release notes",
     });
     await testApp().stores.conversations.createChild({
-      childConversationId: "agent:task-of-thread-of-5",
+      childThreadId: "agent:task-of-thread-of-5",
       kind: "task",
       nowMs,
-      parentConversationId: "agent:thread-of-5",
+      parentThreadId: "agent:thread-of-5",
       title: "Read the canary logs",
     });
     await testApp().stores.conversations.recordActivity({
-      conversationId: "slack:CPRIV:1.000006",
+      threadId: "slack:CPRIV:1.000006",
       destination: { platform: "slack", teamId: "T123", channelId: "CPRIV" },
       nowMs,
       source: "slack",
       visibility: "private",
     });
     await testApp().stores.conversations.createChild({
-      childConversationId: "agent:thread-of-6",
+      childThreadId: "agent:thread-of-6",
       kind: "thread",
       nowMs,
-      parentConversationId: "slack:CPRIV:1.000006",
+      parentThreadId: "slack:CPRIV:1.000006",
       title: "Rotate the private key",
     });
     const add = async (threadId: string, title: string) => {
@@ -576,7 +576,7 @@ describe("inbox item actions API", () => {
         assignedToEveryone: false,
         assigneeUserIds: [ana.id],
         body: `${title}.`,
-        conversationIds: [threadId],
+        threadIds: [threadId],
         kind: "notice",
         nowMs,
         title,
@@ -655,7 +655,7 @@ describe("inbox item actions API", () => {
         assignedToEveryone: false,
         assigneeUserIds: [ana.id],
         body: `Item ${index}.`,
-        conversationIds: ["slack:CPUB:1.000001"],
+        threadIds: ["slack:CPUB:1.000001"],
         ...(kind === "action"
           ? {
               kind,
@@ -761,7 +761,7 @@ describe("inbox item actions API", () => {
         assignedToEveryone: false,
         assigneeUserIds: [(input.assignee ?? ana).id],
         body: `Item ${index}.`,
-        conversationIds: ["slack:CPUB:1.000001"],
+        threadIds: ["slack:CPUB:1.000001"],
         ...(input.kind === "decision"
           ? {
               kind: "action",

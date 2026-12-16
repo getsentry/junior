@@ -27,12 +27,12 @@ function resetText(resetAtMs: number, nowMs: number): string {
   return `${time} UTC (in ${minutes} min)`;
 }
 
-function conversationKey(conversationId: string, hourStartMs: number): string {
-  return `graphql-budget:${conversationId}:${hourStartMs}`;
+function conversationKey(threadId: string, hourStartMs: number): string {
+  return `graphql-budget:${threadId}:${hourStartMs}`;
 }
 
-function inFlightKey(conversationId: string): string {
-  return `graphql-in-flight:${conversationId}`;
+function inFlightKey(threadId: string): string {
+  return `graphql-in-flight:${threadId}`;
 }
 
 function heldSlots(starts: number[] | undefined, nowMs: number): number[] {
@@ -41,11 +41,11 @@ function heldSlots(starts: number[] | undefined, nowMs: number): number[] {
 
 async function takeInFlightSlot(
   ctx: EgressHookContext,
-  conversationId: string,
+  threadId: string,
   nowMs: number,
 ): Promise<void> {
   let taken = false;
-  await ctx.cache.update<number[]>(inFlightKey(conversationId), (current) => {
+  await ctx.cache.update<number[]>(inFlightKey(threadId), (current) => {
     const held = heldSlots(current, nowMs);
     if (held.length >= GITHUB_SANDBOX_GRAPHQL_IN_FLIGHT_LIMIT) {
       return { ttlMs: IN_FLIGHT_SLOT_MS, value: held };
@@ -86,17 +86,15 @@ export async function assertGitHubSandboxGraphqlBudgetLeft(
       `GitHub GraphQL request denied: the App installation has ${rateLimit.remaining} GraphQL points left this hour, and Sandbox requests leave ${GITHUB_GRAPHQL_HOST_RESERVE} for host calls. It resets at ${resetText(rateLimit.resetAtMs, nowMs)}. Use REST endpoints such as \`gh api repos/{owner}/{repo}/pulls/{number}\` until then. Do not retry GraphQL before the reset.`,
     );
   }
-  const { threadId: conversationId } = ctx.request;
-  if (!conversationId) {
+  const { threadId } = ctx.request;
+  if (!threadId) {
     return;
   }
   const hourStartMs = nowMs - (nowMs % HOUR_MS);
   const spent =
-    (await ctx.cache.get<number>(
-      conversationKey(conversationId, hourStartMs),
-    )) ?? 0;
+    (await ctx.cache.get<number>(conversationKey(threadId, hourStartMs))) ?? 0;
   if (spent < GITHUB_SANDBOX_GRAPHQL_CONVERSATION_BUDGET) {
-    await takeInFlightSlot(ctx, conversationId, nowMs);
+    await takeInFlightSlot(ctx, threadId, nowMs);
     return;
   }
   throw new EgressPolicyDenied(
@@ -108,14 +106,12 @@ export async function recordGitHubGraphqlSpend(
   ctx: EgressResponseHookContext,
 ): Promise<void> {
   const nowMs = Date.now();
-  const { threadId: conversationId } = ctx.request;
-  const sandboxConversationId =
-    conversationId && spendsSandboxBudget(ctx.request)
-      ? conversationId
-      : undefined;
-  if (sandboxConversationId && ctx.response.status !== 403) {
+  const { threadId } = ctx.request;
+  const sandboxThreadId =
+    threadId && spendsSandboxBudget(ctx.request) ? threadId : undefined;
+  if (sandboxThreadId && ctx.response.status !== 403) {
     await ctx.cache.update<number[]>(
-      inFlightKey(sandboxConversationId),
+      inFlightKey(sandboxThreadId),
       (current) => ({
         ttlMs: IN_FLIGHT_SLOT_MS,
         value: heldSlots(current, nowMs).slice(1),
@@ -154,12 +150,12 @@ export async function recordGitHubGraphqlSpend(
       };
     },
   );
-  if (!sandboxConversationId || cost === 0) {
+  if (!sandboxThreadId || cost === 0) {
     return;
   }
   const hourStartMs = nowMs - (nowMs % HOUR_MS);
   await ctx.cache.update<number>(
-    conversationKey(sandboxConversationId, hourStartMs),
+    conversationKey(sandboxThreadId, hourStartMs),
     (spent = 0) => ({
       ttlMs: hourStartMs + HOUR_MS - nowMs,
       value: spent + cost,

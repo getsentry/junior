@@ -43,7 +43,7 @@ function watchTarget(input: { events: string[]; quietEvents?: string[] }) {
   return createWatch(
     testApp(),
     {
-      conversationId: WATCHER_ID,
+      threadId: WATCHER_ID,
       expiresAtMs: NOW_MS + 60_000,
       identifier: TARGET_ID,
       intent: "Tell me when it finishes.",
@@ -73,7 +73,7 @@ async function watcherNotes() {
 
 async function watcherInputs() {
   const state = await getThreadWorkState({
-    conversationId: WATCHER_ID,
+    threadId: WATCHER_ID,
     state: testApp().state,
   });
   return state?.execution.pendingMessages ?? [];
@@ -159,7 +159,7 @@ describe("an agent update to a Watch that marks it quiet", () => {
         { executor: testApp().sql, state: testApp().state },
         {
           rowId: crypto.randomUUID(),
-          conversationId: TARGET_ID,
+          threadId: TARGET_ID,
           eventSeq,
           turnId: "turn-1",
           watchId: watch.id,

@@ -1,6 +1,6 @@
 export interface ThreadMessageSearchResult {
   channelName?: string;
-  conversationId: string;
+  threadId: string;
   excerpt: string;
   messageCreatedAtMs: number;
   messageId: string;
@@ -18,7 +18,7 @@ export interface ThreadMessageSearchFilters {
 
 export interface ThreadMessageSearchStore {
   search(args: {
-    currentConversationId: string;
+    currentThreadId: string;
     filters: ThreadMessageSearchFilters;
     limit: number;
   }): Promise<ThreadMessageSearchResult[]>;

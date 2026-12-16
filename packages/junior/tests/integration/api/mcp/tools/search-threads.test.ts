@@ -16,12 +16,12 @@ const testApp = useAppContext();
 describe("searchThreads MCP tool", () => {
   it("returns only the Conversations that the viewer takes part in", async () => {
     await seedMcpThread(testApp(), {
-      conversationId: "slack:C123:1700000000.000100",
+      threadId: "slack:C123:1700000000.000100",
       email: MCP_TEST_VIEWER,
       title: "Viewer launch plan",
     });
     await seedMcpThread(testApp(), {
-      conversationId: "slack:C123:1700000000.000200",
+      threadId: "slack:C123:1700000000.000200",
       email: MCP_TEST_OTHER_VIEWER,
       title: "Other person's roadmap",
     });
@@ -55,17 +55,17 @@ describe("searchThreads MCP tool", () => {
 
   it("matches the query against the viewer's Conversations only", async () => {
     await seedMcpThread(testApp(), {
-      conversationId: "slack:C123:1700000000.000300",
+      threadId: "slack:C123:1700000000.000300",
       email: MCP_TEST_VIEWER,
       title: "Budget review",
     });
     await seedMcpThread(testApp(), {
-      conversationId: "slack:C123:1700000000.000400",
+      threadId: "slack:C123:1700000000.000400",
       email: MCP_TEST_VIEWER,
       title: "Launch plan",
     });
     await seedMcpThread(testApp(), {
-      conversationId: "slack:C123:1700000000.000500",
+      threadId: "slack:C123:1700000000.000500",
       email: MCP_TEST_OTHER_VIEWER,
       title: "Budget forecast",
     });
@@ -84,7 +84,7 @@ describe("searchThreads MCP tool", () => {
 
   it("labels a Space that the viewer is a member of", async () => {
     await seedMcpThread(testApp(), {
-      conversationId: "slack:C123:1700000000.000600",
+      threadId: "slack:C123:1700000000.000600",
       email: MCP_TEST_VIEWER,
       title: "Billing notes",
     });
@@ -115,7 +115,7 @@ describe("searchThreads MCP tool", () => {
     expect(labels).toEqual(
       expect.arrayContaining([
         {
-          threadId: lead.conversationId,
+          threadId: lead.threadId,
           kind: "thread",
           space: { id: space.id, name: "Billing migration" },
         },

@@ -359,12 +359,12 @@ describe("artifact hosts", () => {
     await publish(context, slug, "b".repeat(40), {
       "index.html": "<h1>second</h1>",
     });
-    for (const [conversationId, email] of [
+    for (const [threadId, email] of [
       ["c-ada", "ada@example.com"],
       ["c-grace", "grace@example.com"],
     ] as const) {
       await seedMcpThread(context, {
-        conversationId,
+        threadId,
         email,
         title: email,
         visibility: "private",
@@ -372,7 +372,7 @@ describe("artifact hosts", () => {
     }
     const db = context.sql.db();
     await db.insert(juniorArtifactPreviews).values({
-      conversationId: "c-ada",
+      threadId: "c-ada",
       sandboxId: "sbx-1",
       slug,
       updatedAt: new Date(),
@@ -426,7 +426,7 @@ describe("artifact hosts", () => {
     expect((await get(versionHost, "/")).status).toBe(200);
     await db
       .update(juniorArtifactPreviews)
-      .set({ conversationId: "c-grace" })
+      .set({ threadId: "c-grace" })
       .where(eq(juniorArtifactPreviews.slug, slug));
     expect((await get(versionHost, "/")).status).toBe(404);
     expect((await get(draftHost, "/")).status).toBe(404);
@@ -444,12 +444,12 @@ describe("artifact hosts", () => {
     const devHost = `dev--${slug}.${DOMAIN}`;
     const db = context.sql.db();
     await db.insert(juniorArtifacts).values({ createdAt: new Date(), slug });
-    for (const [conversationId, email] of [
+    for (const [threadId, email] of [
       ["c-ada", "ada@example.com"],
       ["c-grace", "grace@example.com"],
     ] as const) {
       await seedMcpThread(context, {
-        conversationId,
+        threadId,
         email,
         title: email,
         visibility: "private",
@@ -458,7 +458,7 @@ describe("artifact hosts", () => {
     const preview = { sandboxId: "sbx-1", slug };
     await db.insert(juniorArtifactPreviews).values({
       ...preview,
-      conversationId: "c-ada",
+      threadId: "c-ada",
       updatedAt: new Date(),
       upstreamUrl: "https://sb-1.vercel.run",
     });
@@ -504,14 +504,14 @@ describe("artifact hosts", () => {
 
     await db
       .update(juniorArtifactPreviews)
-      .set({ conversationId: "c-grace" })
+      .set({ threadId: "c-grace" })
       .where(eq(juniorArtifactPreviews.slug, slug));
     expect((await get()).status).toBe(404);
     expect(devServer).toHaveBeenCalledTimes(1);
 
     await db
       .update(juniorArtifactPreviews)
-      .set({ conversationId: "c-ada" })
+      .set({ threadId: "c-ada" })
       .where(eq(juniorArtifactPreviews.slug, slug));
     devServer.mockResolvedValue(
       new Response("This sandbox isn't listening", { status: 502 }),
@@ -551,7 +551,7 @@ describe("artifact hosts", () => {
       .insert(juniorArtifacts)
       .values({ createdAt: new Date(), slug });
     await seedMcpThread(context, {
-      conversationId: "c-ada",
+      threadId: "c-ada",
       email: "ada@example.com",
       title: "Ada",
       visibility: "private",
@@ -599,7 +599,7 @@ describe("artifact hosts", () => {
       .insert(juniorArtifactPreviews)
       .values({
         ...preview,
-        conversationId: "c-ada",
+        threadId: "c-ada",
         updatedAt: new Date(),
         upstreamUrl: `https://localhost:${devServer.port}`,
       });

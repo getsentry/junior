@@ -146,7 +146,7 @@ export async function buildTurnThreadContext(
   args: {
     assistantName: string;
     conversation: ThreadState;
-    conversationId: string;
+    threadId: string;
     excludeMessageIds: readonly string[];
     hasHistory: boolean;
     turnId: string;
@@ -154,7 +154,7 @@ export async function buildTurnThreadContext(
 ): Promise<string | undefined> {
   const afterSeq = args.hasHistory
     ? await loadThreadContextCursor(app, {
-        conversationId: args.conversationId,
+        threadId: args.threadId,
         turnId: args.turnId,
       })
     : undefined;

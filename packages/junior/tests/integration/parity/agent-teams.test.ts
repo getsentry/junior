@@ -94,7 +94,7 @@ describe.each(ENGINES)("child agents on %s", { timeout: 120_000 }, (engine) => {
       const child = JSON.parse(result!).thread_id;
       expect(promptWith(prompts, "TASK-QUIET")).toBeDefined();
       const ran = new Set(runs.map((each) => each.threadId));
-      expect(ran).toEqual(new Set([fixture.conversationId(THREAD_TS)]));
+      expect(ran).toEqual(new Set([fixture.threadId(THREAD_TS)]));
       expect(ran).not.toContain(child);
     });
   });
@@ -388,7 +388,7 @@ describe.each(ENGINES)("child agents on %s", { timeout: 120_000 }, (engine) => {
 
       const [sent] = resultsIn(prompts, "TASK-REPORTER");
       expect(JSON.parse(sent!)).toEqual({
-        thread_id: fixture.conversationId(THREAD_TS),
+        thread_id: fixture.threadId(THREAD_TS),
         delivery: "queued",
       });
       const note = promptWith(prompts, "HALFWAY-NOTE\n</agent-message>");
@@ -476,7 +476,7 @@ describe.each(ENGINES)("child agents on %s", { timeout: 120_000 }, (engine) => {
   describe("agent-teams:top-level-message-delivery", () => {
     it("adds the message to the other root as the Event system Actor", async () => {
       const fixture = await createEngineFixture({ engine });
-      const other = fixture.conversationId("1712345.000900");
+      const other = fixture.threadId("1712345.000900");
       fixture.model.replyIn("OTHER-ROOT", "Waiting.", ...SPARE_STEPS);
       fixture.model.replyIn(
         PERSON_TEXT,
@@ -499,11 +499,11 @@ describe.each(ENGINES)("child agents on %s", { timeout: 120_000 }, (engine) => {
       });
       const note = promptWith(prompts, "CROSS-NOTE\n</agent-message>");
       expect(messageTexts(note!).join()).toContain(
-        `<agent-message thread_id="${fixture.conversationId(THREAD_TS)}" source="top_level_agent">`,
+        `<agent-message thread_id="${fixture.threadId(THREAD_TS)}" source="top_level_agent">`,
       );
       expect(messageTexts(note!).join()).toContain("OTHER-ROOT");
 
-      const sender = fixture.conversationId(THREAD_TS);
+      const sender = fixture.threadId(THREAD_TS);
       const peersOf = async (threadId: string) =>
         threadDetailReportSchema
           .parse(
@@ -537,7 +537,7 @@ describe.each(ENGINES)("child agents on %s", { timeout: 120_000 }, (engine) => {
   describe("agent-teams:top-level-message-access", () => {
     it("refuses a message to itself and from a child to another root", async () => {
       const fixture = await createEngineFixture({ engine });
-      const rootId = fixture.conversationId(THREAD_TS);
+      const rootId = fixture.threadId(THREAD_TS);
       fixture.model.reply(
         calls(
           messageAgent(rootId, "SELF-NOTE"),

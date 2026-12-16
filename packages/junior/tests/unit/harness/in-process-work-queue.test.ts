@@ -4,7 +4,7 @@ import { createInProcessWorkQueue } from "../../fixtures/in-process-work-queue";
 
 const message = (threadId: string) => ({
   schemaVersion: 2 as const,
-  conversationId: threadId,
+  threadId,
 });
 
 async function drain(queue: ReturnType<typeof createInProcessWorkQueue>) {
@@ -59,8 +59,8 @@ describe("createInProcessWorkQueue", () => {
     let finishFirst = () => {};
     const delivered: string[] = [];
     queue.connect(async (message) => {
-      delivered.push(message.conversationId);
-      if (message.conversationId === "c1") {
+      delivered.push(message.threadId);
+      if (message.threadId === "c1") {
         await new Promise<void>((resolve) => {
           finishFirst = resolve;
         });
@@ -113,14 +113,14 @@ describe("createInProcessWorkQueue", () => {
   it("runs later deliveries on the worker that connected last", async () => {
     const queue = createInProcessWorkQueue();
     const delivered: string[] = [];
-    queue.connect(async ({ conversationId }) => {
-      delivered.push(`old ${conversationId}`);
+    queue.connect(async ({ threadId }) => {
+      delivered.push(`old ${threadId}`);
     });
     await queue.send(message("c1"));
     await drain(queue);
 
-    queue.connect(async ({ conversationId }) => {
-      delivered.push(`new ${conversationId}`);
+    queue.connect(async ({ threadId }) => {
+      delivered.push(`new ${threadId}`);
     });
     await queue.send(message("c1"));
     await drain(queue);

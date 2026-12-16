@@ -17,7 +17,7 @@ export async function eventDestinations(
   destination: Destination | null;
   answerDestinations?: TurnInputPayload["answerDestinations"];
 }> {
-  const thread = await threadStore.get({ conversationId: threadId });
+  const thread = await threadStore.get({ threadId });
   if (!thread) return { destination: null };
   const { location } = thread;
   const behavior = turnBehavior({

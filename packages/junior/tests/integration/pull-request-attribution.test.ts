@@ -43,7 +43,7 @@ const checksFailedSource = createEventSource({
 function systemRun(threadId: string, turnId: string): AgentRun {
   return {
     actor: EVENT_SYSTEM_ACTOR,
-    conversationId: threadId,
+    threadId,
     credentialContext: credentialContextForActor(EVENT_SYSTEM_ACTOR),
     destination:
       threadId === slackParentThreadId ? slackDestination : destination,
@@ -77,7 +77,7 @@ async function prepare() {
       slackUserId: person.userId,
       teamId: person.teamId,
     },
-    conversationId: slackParentThreadId,
+    threadId: slackParentThreadId,
     destination: slackDestination,
     nowMs: 2_000,
     source: "slack",
@@ -105,14 +105,14 @@ async function prepare() {
           { ...(name ? { name } : undefined), task: "Open a pull request." },
           { toolCallId },
         )
-      ).childConversationId,
+      ).childThreadId,
     );
   const message = async (run: AgentRun, to: string, toolCallId: string) => {
-    const { conversationId } = await bindMessageAgent(app, run, {
+    const { threadId } = await bindMessageAgent(app, run, {
       queue,
       state,
     })!({ text: "Fix the failing check.", to }, { toolCallId });
-    return await runOf(conversationId);
+    return await runOf(threadId);
   };
 
   const opened: Array<{ body: string }> = [];
@@ -120,7 +120,7 @@ async function prepare() {
     await getPluginTools({
       app,
       actor: run.actor,
-      conversationId: run.conversationId,
+      threadId: run.threadId,
       destination: run.destination,
       egress: {
         fetch: async ({ request }) => {
@@ -155,7 +155,7 @@ async function prepare() {
         repo: "getsentry/junior",
         title: "fix: Check",
       },
-      { toolCallId: `create-${run.conversationId}-${run.turnId}` },
+      { toolCallId: `create-${run.threadId}-${run.turnId}` },
     );
   return { app, createPullRequest, fixture, message, opened, spawn };
 }
@@ -167,7 +167,7 @@ describe("pull request attribution", () => {
     try {
       const personRun: AgentRun = {
         actor: person,
-        conversationId: slackParentThreadId,
+        threadId: slackParentThreadId,
         credentialContext: credentialContextForActor(person),
         destination: slackDestination,
         instruction: { text: "Fix the check." },
@@ -261,7 +261,7 @@ describe("pull request attribution", () => {
       );
       const threadId = getDispatchThreadId(dispatch);
       await appContext.stores.conversations.recordActivity({
-        conversationId: threadId,
+        threadId,
         destination,
         nowMs: 1_000,
         source: "scheduler",
@@ -294,7 +294,7 @@ describe("pull request attribution", () => {
         });
       await appContext.sql.db().insert(juniorAutomationRuns).values({
         automationId: "sched_1",
-        conversationId: threadId,
+        threadId,
         id: "run_1",
         status: "running",
       });
@@ -331,7 +331,7 @@ describe("pull request attribution", () => {
       );
       const threadId = getDispatchThreadId(dispatch);
       await appContext.stores.conversations.recordActivity({
-        conversationId: threadId,
+        threadId,
         destination,
         nowMs: 1_000,
         source: "scheduler",

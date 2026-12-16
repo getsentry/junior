@@ -50,7 +50,7 @@ export async function saveObjectAnnotations(
   }
   await app.sql.db().transaction(async (db) => {
     const store = createPluginAnnotations({
-      conversationId: threadId,
+      threadId,
       plugin,
       db,
     });
@@ -59,7 +59,7 @@ export async function saveObjectAnnotations(
       await upsertPluginAnnotation(db, {
         action,
         annotation,
-        conversationId: threadId,
+        threadId,
         plugin,
       });
       await store.remove("resource_link", annotation.key);

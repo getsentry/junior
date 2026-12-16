@@ -160,7 +160,7 @@ describe("canReusePendingAuthLink", () => {
 describe("abandonReplacedPendingAuth", () => {
   it("abandons a prior blocked session after replacement succeeds", async () => {
     await upsertTurnRecord(testApp(), {
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       turnId: "run_old",
       sliceId: 1,
       source: createLocalSource(THREAD_ID),
@@ -170,7 +170,7 @@ describe("abandonReplacedPendingAuth", () => {
     });
 
     await abandonReplacedPendingAuth(testApp(), {
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       previousPendingAuth: pendingAuthState("run_old"),
       nextPendingAuth: pendingAuthState("run_new"),
     });

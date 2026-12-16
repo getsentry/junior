@@ -103,7 +103,7 @@ describe.each(ENGINES)(
         const { id } = createdSchema.parse(
           JSON.parse(created!.content),
         ).automation;
-        const threadId = fixture.conversationId(THREAD_TS);
+        const threadId = fixture.threadId(THREAD_TS);
         const detail = detailSchema.parse(
           await (
             await fixture.webRequest(
