@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import type { AcpState } from "@/api/acp/state";
 import { createAcpThreads } from "@/api/acp/threads";
 import {
   completeAcpRequest,
@@ -117,6 +118,21 @@ describe("ACP prompts on the core Turn engine", () => {
       state,
     });
     let turnReads = 0;
+    let itemReads = 0;
+    const streamState: AcpState = {
+      acquireLock: state.acquireLock.bind(state),
+      appendToList: state.appendToList.bind(state),
+      delete: state.delete.bind(state),
+      extendLock: state.extendLock.bind(state),
+      forceReleaseLock: state.forceReleaseLock.bind(state),
+      get: state.get.bind(state),
+      getList: async (key) => {
+        itemReads += 1;
+        return await state.getList(key);
+      },
+      releaseLock: state.releaseLock.bind(state),
+      set: state.set.bind(state),
+    };
     const openSessionStream = async (turnEnds = true) => {
       const response = await openAcpSse({
         conversations: {
@@ -131,7 +147,7 @@ describe("ACP prompts on the core Turn engine", () => {
         },
         requestSignal: new AbortController().signal,
         route: { connectionId, sessionId: threadId },
-        state,
+        state: streamState,
       });
       const reader = response.body?.getReader();
       if (!reader) throw new Error("ACP GET returned no stream body");
@@ -194,9 +210,18 @@ describe("ACP prompts on the core Turn engine", () => {
     await resumed.cancel();
     const finished = await openSessionStream();
     const streamed = await readSseUntil(finished, '"stopReason"');
+    const readsAfterResult = itemReads;
+    await vi.waitFor(() => {
+      expect(itemReads).toBeGreaterThan(readsAfterResult);
+    });
     await finished.cancel();
+    const replaced = await openSessionStream();
+    const resent = await readSseUntil(replaced, '"stopReason"');
+    await replaced.cancel();
     expect(streamed).not.toContain("The deploy is green.");
     expect(streamed).toContain('"id":"prompt"');
+    expect(resent).not.toContain("The deploy is green.");
+    expect(resent).toContain('"id":"prompt"');
   });
 
   it("ends a prompt that a stop dropped before placement as cancelled", async () => {

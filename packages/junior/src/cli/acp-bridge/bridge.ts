@@ -214,9 +214,18 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
   const retry = options.streamRetry ?? { delayMs: 500, maxWaitMs: 90_000 };
   const idPrefix = `bridge-${randomUUID().slice(0, 8)}`;
   const pending = new Map<acp.JsonRpcId, Pending>();
+  const lastSends = new Map<string, Promise<void>>();
   const clients = new Set<Client>();
   const sessionOwners = new Map<string, Client>();
-  const elicitationOwners = new Map<string, Client>();
+  const elicitationOwners = new Map<
+    string,
+    {
+      client: Client;
+      message: acp.AnyRequest;
+      requestId: acp.JsonRpcId;
+      target: Remote;
+    }
+  >();
   let nextId = 0;
   let posts = Promise.resolve();
   let remote: Remote | undefined;
@@ -317,7 +326,12 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
         candidate.client.handlesUrlElicitation && clients.has(candidate.client),
     );
     if (parsed.success && owner) {
-      elicitationOwners.set(parsed.data.elicitationId, owner.client);
+      elicitationOwners.set(parsed.data.elicitationId, {
+        client: owner.client,
+        message,
+        requestId: parsed.data.requestId,
+        target,
+      });
       owner.client.send({
         ...message,
         params: { ...parsed.data, requestId: owner.id },
@@ -365,7 +379,7 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
         if (!parsed.success) return;
         const owner = elicitationOwners.get(parsed.data.elicitationId);
         elicitationOwners.delete(parsed.data.elicitationId);
-        owner?.send(message);
+        owner?.client.send(message);
         return;
       }
       if (sessionIdOf(message.params)) {
@@ -387,112 +401,112 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
     );
   }
 
-  function openStream(target: Remote, sessionId?: string): Promise<void> {
-    return new Promise<void>((resolveOpen, rejectOpen) => {
-      let opened = false;
-      let rejected: string | undefined;
-      const key = sessionId ?? "";
-      void (async () => {
-        let attempt = 0;
-        let windowStartedAt = Date.now();
-        const backOff = async () => {
-          await sleep(
-            retry.delayMs * Math.min(2 ** attempt, 16),
-            target.abort.signal,
-          ).catch(() => undefined);
-          attempt += 1;
-        };
-        /* oxlint-disable no-await-in-loop -- Reconnect one stream at a time. */
-        while (!target.lost && !closed) {
-          const response = await fetchImpl(options.url, {
-            method: "GET",
-            headers: streamHeaders(target, sessionId, {
-              Accept: "text/event-stream",
-            }),
-            signal: target.abort.signal,
-          }).catch(() => undefined);
-          if (target.lost || closed) {
-            await response?.body?.cancel().catch(() => undefined);
-            break;
-          }
-          if (response?.status === 401 || response?.status === 404) {
-            await response.body?.cancel().catch(() => undefined);
-            loseRemote(target, `HTTP ${response.status}`, true);
-            break;
-          }
-          if (!response?.ok || !response.body) {
-            await response?.body?.cancel().catch(() => undefined);
-            const status = response?.status;
-            if (
-              status !== undefined &&
-              status < 500 &&
-              status !== 409 &&
-              status !== 429 &&
-              !response?.ok
-            ) {
-              rejected = `The ACP stream returned HTTP ${status}`;
-              resolvePending(
-                (entry) =>
-                  entry.remote === target && entry.sessionId === sessionId,
-                rejected,
-              );
-              target.streams.delete(key);
-              break;
-            }
-            if (Date.now() - windowStartedAt > retry.maxWaitMs) {
-              loseRemote(
-                target,
-                `stream unavailable (HTTP ${response?.status ?? "error"})`,
-              );
-              break;
-            }
-            if (attempt === 0) {
-              options.log(
-                `ACP stream returned HTTP ${response?.status ?? "error"}; retrying`,
-              );
-            }
-            await backOff();
-            continue;
-          }
-          opened = true;
-          resolveOpen();
-          let received = false;
-          try {
-            for await (const message of readSse(response.body)) {
-              received = true;
-              handleServerMessage(target, message);
-            }
-          } catch {}
-          if (target.lost || closed) break;
-          if (!hasPending(target, sessionId)) {
-            target.streams.delete(key);
-            break;
-          }
-          if (received) attempt = 0;
-          windowStartedAt = Date.now();
-          options.log("ACP stream ended; reconnecting");
-          await backOff();
-        }
-        /* oxlint-enable no-await-in-loop */
-        if (opened) return;
-        rejectOpen(
-          rejected === undefined
-            ? remoteLostError(target, "stream did not open")
-            : new Error(rejected),
+  async function backOff(target: Remote, attempt: number): Promise<void> {
+    await sleep(
+      retry.delayMs * Math.min(2 ** attempt, 16),
+      target.abort.signal,
+    ).catch(() => undefined);
+  }
+
+  async function openOnce(
+    target: Remote,
+    sessionId?: string,
+  ): Promise<ReadableStream<Uint8Array>> {
+    const startedAt = Date.now();
+    /* oxlint-disable no-await-in-loop -- Retry one stream at a time. */
+    for (let attempt = 0; ; attempt += 1) {
+      const response = await fetchImpl(options.url, {
+        method: "GET",
+        headers: streamHeaders(target, sessionId, {
+          Accept: "text/event-stream",
+        }),
+        signal: target.abort.signal,
+      }).catch(() => undefined);
+      if (!target.lost && !closed && response?.ok && response.body) {
+        return response.body;
+      }
+      await response?.body?.cancel().catch(() => undefined);
+      const status = response?.status;
+      if (target.lost || closed) {
+        throw remoteLostError(target, "stream did not open");
+      }
+      if (status === 401 || status === 404) {
+        loseRemote(target, `HTTP ${status}`, true);
+        throw remoteLostError(target, "stream did not open");
+      }
+      if (
+        status !== undefined &&
+        status < 500 &&
+        status !== 409 &&
+        status !== 429 &&
+        !response?.ok
+      ) {
+        const rejected = `The ACP stream returned HTTP ${status}`;
+        resolvePending(
+          (entry) => entry.remote === target && entry.sessionId === sessionId,
+          rejected,
         );
-      })();
-    });
+        throw new Error(rejected);
+      }
+      if (Date.now() - startedAt > retry.maxWaitMs) {
+        loseRemote(target, `stream unavailable (HTTP ${status ?? "error"})`);
+        throw remoteLostError(target, "stream did not open");
+      }
+      if (attempt === 0) {
+        options.log(`ACP stream returned HTTP ${status ?? "error"}; retrying`);
+      }
+      await backOff(target, attempt);
+    }
+    /* oxlint-enable no-await-in-loop */
+  }
+
+  async function readStreams(
+    target: Remote,
+    sessionId: string | undefined,
+    first: ReadableStream<Uint8Array>,
+    entry: Promise<void>,
+  ): Promise<void> {
+    const key = sessionId ?? "";
+    let body = first;
+    let quietEnds = 0;
+    try {
+      /* oxlint-disable no-await-in-loop -- Reconnect one stream at a time. */
+      while (true) {
+        let received = false;
+        try {
+          for await (const message of readSse(body)) {
+            received = true;
+            handleServerMessage(target, message);
+          }
+        } catch {}
+        if (target.lost || closed || !hasPending(target, sessionId)) return;
+        quietEnds = received ? 0 : quietEnds + 1;
+        options.log("ACP stream ended; reconnecting");
+        await backOff(target, quietEnds);
+        body = await openOnce(target, sessionId);
+      }
+      /* oxlint-enable no-await-in-loop */
+    } finally {
+      if (target.streams.get(key) === entry) target.streams.delete(key);
+    }
   }
 
   async function ensureStream(target: Remote, sessionId?: string) {
     const key = sessionId ?? "";
     let ready = target.streams.get(key);
     if (!ready) {
-      ready = openStream(target, sessionId);
-      target.streams.set(key, ready);
-      ready.catch(() => {
-        if (target.streams.get(key) === ready) target.streams.delete(key);
-      });
+      const opened = openOnce(target, sessionId);
+      const entry = opened.then(() => undefined);
+      ready = entry;
+      target.streams.set(key, entry);
+      opened.then(
+        (body) => {
+          readStreams(target, sessionId, body, entry).catch(() => undefined);
+        },
+        () => {
+          if (target.streams.get(key) === entry) target.streams.delete(key);
+        },
+      );
     }
     await ready;
   }
@@ -594,9 +608,13 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
       if (sessionId) entry.sessionId = sessionId;
       pending.set(id, entry);
     });
-    try {
+    const sent = (async () => {
       await ensureStream(target, sessionId);
       await post(target, { ...message, id }, sessionId);
+    })();
+    lastSends.set(sessionId ?? "", sent);
+    try {
+      await sent;
     } catch (error) {
       pending.delete(id);
       throw error;
@@ -700,7 +718,7 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
     const target = await connect();
     const sessionId =
       "method" in message ? sessionIdOf(message.params) : undefined;
-    await target.streams.get(sessionId ?? "")?.catch(() => undefined);
+    await lastSends.get(sessionId ?? "")?.catch(() => undefined);
     await post(target, message, sessionId);
   }
 
@@ -728,7 +746,11 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
       if (owner === client) sessionOwners.delete(key);
     }
     for (const [key, owner] of elicitationOwners) {
-      if (owner === client) elicitationOwners.delete(key);
+      if (owner.client !== client) continue;
+      elicitationOwners.delete(key);
+      if (pending.has(owner.requestId)) {
+        handleElicitation(owner.target, owner.message);
+      }
     }
   }
 
