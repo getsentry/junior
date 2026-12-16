@@ -5,7 +5,7 @@ import SwiftUI
 import UIKit
 
 /// Settings (`SettingsPage.tsx` General), over the window: the theme,
-/// dictation, done Conversations, and the Junior this app is signed in to.
+/// dictation, done Threads, and the Junior this app is signed in to.
 public struct SettingsScreen: View {
   @Environment(AppModel.self) private var app
   private let close: () -> Void
@@ -89,8 +89,8 @@ public struct SettingsScreen: View {
             }
           }
           card(
-            "Done conversations",
-            description: "Archive your completed conversations now. Archive applies to everyone in them."
+            "Done threads",
+            description: "Archive your completed threads now. Archive applies to everyone in them."
           ) {
             Button(archiving ? "Archiving…" : "Archive done now", action: archiveDone)
               .buttonStyle(.dashboard(.outline))
@@ -142,15 +142,15 @@ public struct SettingsScreen: View {
   }
 
   private func archiveDone() {
-    struct Archived: Decodable, Sendable { var conversations: [JSONValue] }
+    struct Archived: Decodable, Sendable { var threads: [JSONValue] }
     archiving = true
     archiveResult = nil
     Task {
       defer { archiving = false }
       do {
         let result = try await app.call("archiveThreads", ["filter": "done"], as: Archived.self)
-        let count = result.conversations.count
-        archiveResult = count == 1 ? "Archived 1 conversation." : "Archived \(count) conversations."
+        let count = result.threads.count
+        archiveResult = count == 1 ? "Archived 1 thread." : "Archived \(count) threads."
         app.didWrite()
       } catch {
         archiveResult = (error as? JuniorAPIError)?.localizedDescription ?? "Could not archive."

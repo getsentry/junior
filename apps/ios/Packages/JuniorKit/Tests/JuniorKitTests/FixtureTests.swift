@@ -12,17 +12,17 @@ func fixture<T: Decodable>(_ name: String, as type: T.Type = T.self) throws -> T
 
 @Suite struct FixtureTests {
   @Test func decodesEveryToolResult() throws {
-    let list = try fixture("searchThreads", as: ConversationList.self)
-    #expect(!list.conversations.isEmpty)
-    #expect(list.conversations.contains { $0.treeState == .needsInput })
-    let state = try fixture("getThread", as: ConversationState.self)
-    #expect(state.conversation.summary?.isEmpty == false)
+    let list = try fixture("searchThreads", as: ThreadList.self)
+    #expect(!list.threads.isEmpty)
+    #expect(list.threads.contains { $0.treeState == .needsInput })
+    let state = try fixture("getThread", as: ThreadState.self)
+    #expect(state.thread.summary?.isEmpty == false)
     #expect(state.lastReply?.isAssistant == true)
     #expect(state.messages == nil)
     let pullRequest = try #require(state.linkedWork?.first)
     #expect(pullRequest.objectType == "code_change" && pullRequest.isPending)
     #expect(pullRequest.reference == "getsentry/payments#42")
-    let after = try fixture("getThread-after", as: ConversationState.self)
+    let after = try fixture("getThread-after", as: ThreadState.self)
     #expect(after.lastReply == nil)
     #expect(after.messages != nil)
     let page = try fixture("listThreadMessages", as: MessagePage.self)
@@ -35,9 +35,9 @@ func fixture<T: Decodable>(_ name: String, as type: T.Type = T.self) throws -> T
     // A reply notice lists for its starter, but the badge does not count it.
     let notice = try #require(items.items.first { $0.kind == "notice" })
     #expect(notice.canAct && !notice.needsViewer)
-    // A To-do is an action with no question and no Conversation.
+    // A To-do is an action with no question and no Thread.
     let todo = try #require(items.items.first { $0.id == "qa-todo-preview-deploy" })
-    #expect(todo.question == nil && todo.conversationIds.isEmpty && todo.needsViewer)
+    #expect(todo.question == nil && todo.threadIds.isEmpty && todo.needsViewer)
     _ = try fixture("getInboxItem", as: InboxItemResult.self)
     let automations = try fixture("searchAutomations", as: AutomationList.self)
     #expect(automations.total >= automations.automations.count)
@@ -53,9 +53,9 @@ func fixture<T: Decodable>(_ name: String, as type: T.Type = T.self) throws -> T
       "cumulativeDurationMs":0,"archivedAt":null,"pinnedAt":null,"channelName":"private-channel",
       "channelNameRedacted":true,"threads":[]}],"source":"live","generatedAt":"2026-01-02T00:00:00.000Z"}
       """#
-    let list = try JSONDecoder.junior.decode(ConversationList.self, from: Data(feed.utf8))
-    let row = try #require(list.conversations.first)
-    #expect(row.conversationId == "t1" && row.title == "Fix the deploy")
+    let list = try JSONDecoder.junior.decode(ThreadList.self, from: Data(feed.utf8))
+    let row = try #require(list.threads.first)
+    #expect(row.threadId == "t1" && row.title == "Fix the deploy")
     #expect(row.archivedAt == nil && row.channelName == nil && row.locationLabel == "Slack")
   }
 
@@ -65,7 +65,7 @@ func fixture<T: Decodable>(_ name: String, as type: T.Type = T.self) throws -> T
       "assignees":[{"userId":"u1","email":"ada@example.com","displayName":"Ada"},{"userId":"u2","email":"bo@example.com"}],
       "canAct":true,"canAnswer":true,"canTake":false,"needsViewer":true,"threadIds":["t1"],
       "createdAt":"2026-01-01T00:00:00.000Z","updatedAt":"2026-01-01T00:00:00.000Z",
-      "owner":{"id":"t1","kind":"conversation"},"visibility":"private",
+      "owner":{"id":"t1","kind":"thread"},"visibility":"private",
       "request":{"fields":[{"id":"f1","kind":"text","label":"Name"},{"id":"f2","kind":"text","label":"Why",
       "description":"Say why"}]},
       "subject":{"id":"s1","kind":"github:pull_request_review","url":"https://github.com/x/y/pull/1",
@@ -77,7 +77,7 @@ func fixture<T: Decodable>(_ name: String, as type: T.Type = T.self) throws -> T
     #expect(item.assignees == ["Ada", "bo@example.com"])
     #expect(item.question == "Name\n\nSay why")
     #expect(item.subject == InboxItem.Subject(id: "s1", title: "Fix it", url: "https://github.com/x/y/pull/1"))
-    #expect(item.conversationIds == ["t1"] && item.needsViewer)
+    #expect(item.threadIds == ["t1"] && item.needsViewer)
     #expect(item.url == "https://junior.example.com/inbox?item=i1")
   }
 
@@ -101,7 +101,7 @@ func fixture<T: Decodable>(_ name: String, as type: T.Type = T.self) throws -> T
     let list = try decoder.decode(AutomationList.self, from: Data(json.utf8))
     let scheduled = list.automations[0]
     #expect(scheduled.trigger == "0 9 * * 1 (UTC)" && scheduled.destination == "#eng" && scheduled.ownedByYou)
-    #expect(scheduled.lastConversationId == "t1" && scheduled.url == "https://junior.example.com/automations/a1")
+    #expect(scheduled.lastThreadId == "t1" && scheduled.url == "https://junior.example.com/automations/a1")
     let event = list.automations[1]
     #expect(event.trigger == "issue.opened on repository; label is bug; skip when author is bot")
     #expect(event.destination == "#ops" && !event.ownedByYou && event.nextRunAt == nil)
@@ -135,15 +135,15 @@ func fixture<T: Decodable>(_ name: String, as type: T.Type = T.self) throws -> T
     #expect(subject.label == subject.title)
   }
 
-  @Test func readsConversationsFromAnOlderJunior() throws {
+  @Test func readsThreadsFromAnOlderJunior() throws {
     // Junior 0.310 and older send their old statuses, and no `turnActive` or
     // `treeState`.
-    func row(_ status: String) throws -> MCPConversation {
+    func row(_ status: String) throws -> MCPThread {
       let json = """
         {"threadId":"c1","title":"T","status":"\(status)","surface":"api",\
         "startedAt":"2026-08-07T12:00:00Z","lastSeenAt":"2026-08-07T12:00:00Z"}
         """
-      return try JSONDecoder.junior.decode(MCPConversation.self, from: Data(json.utf8))
+      return try JSONDecoder.junior.decode(MCPThread.self, from: Data(json.utf8))
     }
     #expect(try row("active").turnActive)
     #expect(try !row("completed").turnActive)
@@ -154,8 +154,8 @@ func fixture<T: Decodable>(_ name: String, as type: T.Type = T.self) throws -> T
 
   @Test func archiveKeepsTheExactLastSeenAt() throws {
     // Archive compares `lastSeenAt` to the millisecond, so it must round-trip.
-    let list = try fixture("searchThreads", as: ConversationList.self)
-    let raw = try #require(list.conversations.first?.lastSeenAt.raw)
+    let list = try fixture("searchThreads", as: ThreadList.self)
+    let raw = try #require(list.threads.first?.lastSeenAt.raw)
     let json = try String(
       contentsOf: #require(
         Bundle.module.url(forResource: "searchThreads", withExtension: "json", subdirectory: "Fixtures")),
@@ -164,11 +164,11 @@ func fixture<T: Decodable>(_ name: String, as type: T.Type = T.self) throws -> T
   }
 
   @Test func groupsHomeSections() throws {
-    let list = try fixture("searchThreads", as: ConversationList.self)
+    let list = try fixture("searchThreads", as: ThreadList.self)
     let clock = DisplayClock(now: Date.junior("2026-08-07T12:00:00Z")!)
-    let sections = conversationSections(list.conversations, clock: clock)
-    #expect(sections.flatMap(\.rows).count == list.conversations.count)
-    if list.conversations.contains(where: { $0.pinnedAt != nil }) { #expect(sections.first?.id == "pinned") }
+    let sections = threadSections(list.threads, clock: clock)
+    #expect(sections.flatMap(\.rows).count == list.threads.count)
+    if list.threads.contains(where: { $0.pinnedAt != nil }) { #expect(sections.first?.id == "pinned") }
     for section in sections where section.id != "pinned" {
       let dates = section.rows.compactMap(\.lastSeenAt.date)
       #expect(dates == dates.sorted(by: >))
@@ -176,7 +176,7 @@ func fixture<T: Decodable>(_ name: String, as type: T.Type = T.self) throws -> T
   }
 
   @Test func foldsEventRunsIntoOneRow() throws {
-    let state = try fixture("getThread-after", as: ConversationState.self)
+    let state = try fixture("getThread-after", as: ThreadState.self)
     let messages = try #require(state.messages)
     let rows = transcriptRows(messages)
     #expect(rows.map(\.id) == [12, 16, 17, 19, 20])

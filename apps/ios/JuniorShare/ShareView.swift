@@ -3,7 +3,7 @@ import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 
-/// The shared images, a message, and the visibility of the Conversation
+/// The shared images, a message, and the visibility of the Thread
 /// that Send starts (`createThread`), as Messages' share sheet sends
 /// photos with a message. It uses the app's sign-in from the Keychain.
 struct ShareView: View {
@@ -21,7 +21,7 @@ struct ShareView: View {
   @State private var images: [SharedImage] = []
   @State private var loading = true
   @State private var text = ""
-  @State private var visibility: ConversationVisibility = .private
+  @State private var visibility: ThreadVisibility = .private
   @State private var sending = false
   @State private var error: String?
   @State private var idempotencyKey = UUID()
@@ -87,8 +87,8 @@ struct ShareView: View {
           .focused($focused)
           .disabled(sending)
         Picker("Visibility", selection: $visibility) {
-          Text("Private").tag(ConversationVisibility.private)
-          Text("Public").tag(ConversationVisibility.public)
+          Text("Private").tag(ThreadVisibility.private)
+          Text("Public").tag(ThreadVisibility.public)
         }
         .pickerStyle(.segmented)
         .disabled(sending)
@@ -125,7 +125,7 @@ struct ShareView: View {
     error = nil
     Task {
       do {
-        _ = try await client.startConversation(
+        _ = try await client.startThread(
           message, files: files, visibility: visibility, idempotencyKey: idempotencyKey)
         onSent()
       } catch {

@@ -21,12 +21,12 @@ public struct Automation: Decodable, Sendable, Hashable, Identifiable {
   public var lastRunAt: Timestamp?
   /// `blocked`, `completed`, or `failed`.
   public var lastRunStatus: String?
-  public var lastConversationId: String?
+  public var lastThreadId: String?
   public var url: String?
 
   private enum CodingKeys: String, CodingKey {
     case id, kind, title, task, status, statusReason, trigger, schedule, timezone, resource, nextRunAt
-    case destination, createdBy, ownedByYou, ownedByViewer, lastRunAt, lastRunStatus, lastConversationId, url
+    case destination, createdBy, ownedByYou, ownedByViewer, lastRunAt, lastRunStatus, lastThreadId, url
   }
 
   /// The events and filters of a REST event Automation.
@@ -73,7 +73,7 @@ public struct Automation: Decodable, Sendable, Hashable, Identifiable {
       ?? container.decode(Bool.self, forKey: .ownedByViewer)
     lastRunAt = try container.decodeIfPresent(Timestamp.self, forKey: .lastRunAt)
     lastRunStatus = try container.decodeIfPresent(String.self, forKey: .lastRunStatus)
-    lastConversationId = try container.decodeIfPresent(String.self, forKey: .lastConversationId)
+    lastThreadId = try container.decodeIfPresent(String.self, forKey: .lastThreadId)
     url =
       try container.decodeIfPresent(String.self, forKey: .url)
       ?? dashboardLink(decoder, "/automations/\(formEncode(id))")
