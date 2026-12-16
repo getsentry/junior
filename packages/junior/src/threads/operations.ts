@@ -6,6 +6,7 @@ import { catchUpOnThreadOperation } from "./operations/catch-up-on-thread";
 import { continueThreadInSlackOperation } from "./operations/continue-thread-in-slack";
 import { createAttachmentUploadOperation } from "./operations/create-attachment-upload";
 import { createThreadOperation } from "./operations/create-thread";
+import { getThreadOperation } from "./operations/get-thread";
 import { getThreadOutlineOperation } from "./operations/get-thread-outline";
 import { getThreadStatsOperation } from "./operations/get-thread-stats";
 import { inviteToThreadOperation } from "./operations/invite-to-thread";
@@ -32,6 +33,7 @@ export const threadOperations: readonly SignedInOperation[] = [
   continueThreadInSlackOperation,
   createAttachmentUploadOperation,
   createThreadOperation,
+  getThreadOperation,
   getThreadOutlineOperation,
   getThreadStatsOperation,
   inviteToThreadOperation,
