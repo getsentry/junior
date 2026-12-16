@@ -10,7 +10,7 @@ import {
   mcpMessages,
   mcpMessageSchema,
   withMcpReactions,
-  mcpToolMessage,
+  mcpToolMessages,
   mcpToolMessageSchema,
 } from "@/api/mcp/thread";
 import { isThreadParticipant } from "@/api/mcp/tool-context";
@@ -106,7 +106,7 @@ export const listThreadMessagesOperation = defineOperation({
       }),
       toOutput: ({ messages, ...page }) => ({
         ...page,
-        messages: messages.map(mcpToolMessage),
+        messages: mcpToolMessages(messages),
       }),
     },
   },

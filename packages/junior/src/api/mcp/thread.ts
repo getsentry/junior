@@ -285,12 +285,6 @@ export const mcpToolMessageSchema = z
       .describe(
         "Emoji alias names that the agent reacted to the message with, such as `thumbsup`.",
       ),
-    cards: z
-      .array(z.object({ plugin: z.string(), key: z.string() }).strict())
-      .optional()
-      .describe(
-        "Objects that the message shows as cards, by the `plugin` and `key` of a `linkedWork` entry from getThread.",
-      ),
     events: z
       .number()
       .int()
@@ -304,7 +298,7 @@ export const mcpToolMessageSchema = z
 
 type McpToolMessage = z.output<typeof mcpToolMessageSchema>;
 
-export function mcpToolMessage(message: McpMessage): McpToolMessage {
+function mcpToolMessage(message: McpMessage): McpToolMessage {
   return {
     seq: message.seq,
     messageId: message.messageId,
@@ -314,9 +308,16 @@ export function mcpToolMessage(message: McpMessage): McpToolMessage {
     text: message.text,
     ...(message.attachments ? { attachments: message.attachments } : undefined),
     ...(message.reactions ? { reactions: message.reactions } : undefined),
-    ...(message.cards ? { cards: message.cards } : undefined),
     ...(message.events ? { events: message.events } : undefined),
   };
+}
+
+export function mcpToolMessages(
+  messages: readonly McpMessage[],
+): McpToolMessage[] {
+  return messages
+    .filter((message) => message.text || message.attachments)
+    .map(mcpToolMessage);
 }
 
 export function mcpMessages(
