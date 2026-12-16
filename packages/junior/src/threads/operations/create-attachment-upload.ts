@@ -1,5 +1,4 @@
 import { defineOperation, writeAnnotations } from "@/api/operation";
-import { throwApiError } from "@/api/http";
 import {
   attachmentUploadSchema,
   createAttachmentUploadBodySchema,
@@ -24,18 +23,5 @@ export const createAttachmentUploadOperation = defineOperation({
     method: "POST",
     path: "/api/attachment-uploads",
     bodyLimit: 8_192,
-  },
-  mcp: {
-    title: "Create attachment upload",
-    scope: "conversations:write",
-    input: {
-      schema: createAttachmentUploadBodySchema,
-      toInput: (body, services) => {
-        if (!services.attachmentStorage.createUploadTarget) {
-          throwApiError(409, "This server cannot take files over MCP.");
-        }
-        return body;
-      },
-    },
   },
 });

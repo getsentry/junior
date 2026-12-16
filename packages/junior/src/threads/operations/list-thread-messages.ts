@@ -9,8 +9,9 @@ import {
   mcpThreadIdSchema,
   mcpMessages,
   mcpMessageSchema,
-  withMcpAvatarPaths,
   withMcpReactions,
+  mcpToolMessage,
+  mcpToolMessageSchema,
 } from "@/api/mcp/thread";
 import { isThreadParticipant } from "@/api/mcp/tool-context";
 
@@ -99,6 +100,14 @@ export const listThreadMessagesOperation = defineOperation({
   mcp: {
     title: "List thread messages",
     scope: "conversations:read",
-    output: { schema: messagePageSchema, toOutput: withMcpAvatarPaths },
+    output: {
+      schema: messagePageSchema.extend({
+        messages: z.array(mcpToolMessageSchema),
+      }),
+      toOutput: ({ messages, ...page }) => ({
+        ...page,
+        messages: messages.map(mcpToolMessage),
+      }),
+    },
   },
 });
