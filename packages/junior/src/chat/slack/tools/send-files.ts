@@ -67,6 +67,7 @@ export function createSlackSendFilesTool(
     },
     description:
       "Send one or more sandbox files into the active Slack conversation.",
+    executionMode: "sequential",
     inputSchema: sendFilesInputSchema,
     outputSchema: sendFilesResultSchema,
     execute: (input, options) =>
