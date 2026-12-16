@@ -122,7 +122,7 @@ describe("code change search API", () => {
       .insert(juniorThreadParticipants)
       .values({
         lastMessageAt: new Date("2026-08-20T12:00:00.000Z"),
-        rootConversationId: "slack:D1:mine",
+        rootThreadId: "slack:D1:mine",
         userId: viewer.id,
       });
 
@@ -165,15 +165,15 @@ describe("code change search API", () => {
       .db()
       .select()
       .from(juniorThreads)
-      .where(eq(juniorThreads.conversationId, "slack:C1:public"));
+      .where(eq(juniorThreads.threadId, "slack:C1:public"));
     await app.sql
       .db()
       .insert(juniorThreads)
       .values(
         Array.from({ length: 1_000 }, (_, index) => ({
           ...root!,
-          conversationId: `slack:C1:other-${index}`,
-          rootConversationId: `slack:C1:other-${index}`,
+          threadId: `slack:C1:other-${index}`,
+          rootThreadId: `slack:C1:other-${index}`,
         })),
       );
     await app.sql.query("analyze");

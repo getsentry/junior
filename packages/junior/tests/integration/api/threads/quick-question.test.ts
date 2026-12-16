@@ -249,7 +249,7 @@ describe("Quick questions", () => {
       .sql.db()
       .update(juniorThreads)
       .set({ title: "Blue option plan" })
-      .where(eq(juniorThreads.conversationId, source));
+      .where(eq(juniorThreads.threadId, source));
     const app = await authenticatedApi(OWNER_EMAIL);
     const url = `/api/threads/${encodeURIComponent(source)}/quick-questions`;
     const responses = await Promise.all([
@@ -306,11 +306,11 @@ describe("Quick questions", () => {
       .sql.db()
       .select()
       .from(juniorThreads)
-      .where(eq(juniorThreads.conversationId, forkId));
+      .where(eq(juniorThreads.threadId, forkId));
     expect(row).toMatchObject({
-      forkedFromConversationId: source,
-      rootConversationId: forkId,
-      parentConversationId: null,
+      forkedFromThreadId: source,
+      rootThreadId: forkId,
+      parentThreadId: null,
       executionStatus: "idle",
     });
     const readDetail = async (id: string) =>
@@ -417,7 +417,7 @@ describe("Quick questions", () => {
     await testApp()
       .sql.db()
       .delete(juniorThreadEvents)
-      .where(eq(juniorThreadEvents.conversationId, source));
+      .where(eq(juniorThreadEvents.threadId, source));
     await expect(
       openThreadProjection(testApp(), { conversationId: forkId }),
     ).rejects.toBeInstanceOf(HistoryBaseMissingError);
@@ -478,7 +478,7 @@ describe("Quick questions", () => {
         .sql.db()
         .select()
         .from(juniorThreads)
-        .where(eq(juniorThreads.forkedFromConversationId, source)),
+        .where(eq(juniorThreads.forkedFromThreadId, source)),
     ).toEqual([]);
     const result = startQuickQuestionResponseSchema.parse(
       await (await owner.request(url, askRequest("reply"))).json(),

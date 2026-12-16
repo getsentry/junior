@@ -146,7 +146,7 @@ async function locationDestinations(
     .db()
     .select({ location: juniorThreads.location })
     .from(juniorThreads)
-    .where(eq(juniorThreads.conversationId, threadId));
+    .where(eq(juniorThreads.threadId, threadId));
   const location = conversation?.location;
   if (location?.provider !== "slack") {
     return [];

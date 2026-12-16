@@ -211,7 +211,7 @@ export async function createTurnHarness(
     const parentThreadId = `parent:${randomUUID()}`;
     await db.insert(juniorThreads).values(
       buildJuniorSqlThread({
-        conversationId: parentThreadId,
+        threadId: parentThreadId,
         kind: "thread",
         destination: null,
         actor: null,
@@ -220,10 +220,10 @@ export async function createTurnHarness(
     await db
       .update(juniorThreads)
       .set({
-        parentConversationId: parentThreadId,
-        rootConversationId: parentThreadId,
+        parentThreadId: parentThreadId,
+        rootThreadId: parentThreadId,
       })
-      .where(eq(juniorThreads.conversationId, threadId));
+      .where(eq(juniorThreads.threadId, threadId));
     return parentThreadId;
   }
   const actorIdentityId = await addActor();
@@ -243,7 +243,7 @@ export async function createTurnHarness(
     .onConflictDoNothing();
   await db.insert(juniorThreads).values(
     buildJuniorSqlThread({
-      conversationId: threadId,
+      threadId: threadId,
       location,
       kind: "thread",
       destination: null,

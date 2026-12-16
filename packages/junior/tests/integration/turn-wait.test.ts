@@ -177,7 +177,7 @@ describe("a waiting Turn", () => {
       state: "waiting",
     });
     const db = testApp().sql.db();
-    const thread = eq(juniorThreads.conversationId, harness.conversationId);
+    const thread = eq(juniorThreads.threadId, harness.conversationId);
     await db.update(juniorThreads).set({ status: "working" }).where(thread);
     await harness.send({
       text: "Hello?",

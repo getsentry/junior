@@ -33,7 +33,7 @@ async function readHolds(threadId: string) {
       automatedTurnLimitAt: juniorThreads.automatedTurnLimitAt,
     })
     .from(juniorThreads)
-    .where(eq(juniorThreads.conversationId, threadId));
+    .where(eq(juniorThreads.threadId, threadId));
   return row;
 }
 
@@ -70,11 +70,9 @@ async function startChild(engine: Engine) {
   await fixture.drain();
   const [child] = await testApp()
     .sql.db()
-    .select({ id: juniorThreads.conversationId })
+    .select({ id: juniorThreads.threadId })
     .from(juniorThreads)
-    .where(
-      eq(juniorThreads.parentConversationId, fixture.conversationId(THREAD_TS)),
-    );
+    .where(eq(juniorThreads.parentThreadId, fixture.conversationId(THREAD_TS)));
   return { fixture, childId: child!.id };
 }
 

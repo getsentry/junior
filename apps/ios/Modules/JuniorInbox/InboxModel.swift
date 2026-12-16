@@ -85,7 +85,7 @@ public final class InboxModel {
     var arguments: [String: JSONValue] = ["limit": .number(Double(limit)), "sort": "waiting"]
     if !search.isEmpty { arguments["q"] = .string(search) }
     if let cursor { arguments["cursor"] = .string(cursor) }
-    return try await app.call("searchInboxItems", arguments, as: InboxItemList.self)
+    return try await app.call(.searchInboxItems, arguments, as: InboxItemList.self)
   }
 
   /// The open items of a page that `kept` does not hold yet. A search also

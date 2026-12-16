@@ -1,12 +1,12 @@
 import Foundation
 
-/// One piece of outside work that a Conversation links to
+/// One piece of outside work that a Thread links to
 /// (`mcpLinkedWorkSchema`), such as a pull request.
 public struct LinkedWork: Decodable, Sendable, Hashable, Identifiable {
   /// With `key`, names the entry in a message's `cards`.
   public var plugin: String
   public var key: String
-  /// `code_change`, `task`, `conversation`, and so on. A type from a newer
+  /// `code_change`, `task`, `thread`, and so on. A type from a newer
   /// Junior decodes as it is.
   public var objectType: String
   /// Short reference, such as `getsentry/junior#35`.

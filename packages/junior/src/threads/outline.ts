@@ -101,7 +101,7 @@ function readMessages(
     .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorThreadEvents.conversationId, threadId),
+        eq(juniorThreadEvents.threadId, threadId),
         sql`${juniorThreadEvents.type} = 'message'`,
         sql`${payload}->>'role' = ${role}`,
         ...filters,

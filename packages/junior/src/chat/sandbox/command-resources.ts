@@ -1,22 +1,22 @@
 import { randomUUID } from "node:crypto";
+import { SANDBOX_CGROUP_ROOT } from "@/chat/sandbox/paths";
 import type { SandboxSession } from "@/chat/sandbox/workspace";
 
 export const MIN_MEASURED_COMMAND_MS = 1_000;
 const READ_TIMEOUT_MS = 5_000;
-const CGROUP = "/sys/fs/cgroup";
 
 const COUNTERS_SCRIPT = [
   `printf 'uptime_s %s\\n' "$(cut -d' ' -f1 /proc/uptime)"`,
-  `awk '$1=="usage_usec"||$1=="throttled_usec"{print "cpu_"$1, $2}' ${CGROUP}/cpu.stat`,
-  `awk -F'total=' '/^some/{print "cpu_pressure_usec", $2}' ${CGROUP}/cpu.pressure`,
-  `awk -F'total=' '/^some/{print "memory_pressure_usec", $2}' ${CGROUP}/memory.pressure`,
+  `awk '$1=="usage_usec"||$1=="throttled_usec"{print "cpu_"$1, $2}' ${SANDBOX_CGROUP_ROOT}/cpu.stat`,
+  `awk -F'total=' '/^some/{print "cpu_pressure_usec", $2}' ${SANDBOX_CGROUP_ROOT}/cpu.pressure`,
+  `awk -F'total=' '/^some/{print "memory_pressure_usec", $2}' ${SANDBOX_CGROUP_ROOT}/memory.pressure`,
 ].join("; ");
 
 const END_ONLY_SCRIPT = [
   `printf 'cpu_count %s\\n' "$(nproc)"`,
-  `printf 'memory_peak_bytes %s\\n' "$(cat ${CGROUP}/memory.peak)"`,
-  `printf 'memory_limit_bytes %s\\n' "$(cat ${CGROUP}/memory.max)"`,
-  `awk '$1=="anon"{print "memory_anon_bytes", $2}' ${CGROUP}/memory.stat`,
+  `printf 'memory_peak_bytes %s\\n' "$(cat ${SANDBOX_CGROUP_ROOT}/memory.peak)"`,
+  `printf 'memory_limit_bytes %s\\n' "$(cat ${SANDBOX_CGROUP_ROOT}/memory.max)"`,
+  `awk '$1=="anon"{print "memory_anon_bytes", $2}' ${SANDBOX_CGROUP_ROOT}/memory.stat`,
 ].join("; ");
 
 export interface CommandResourceProbe {

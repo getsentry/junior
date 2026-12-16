@@ -275,7 +275,7 @@ export async function storeThreadStop(
     .db()
     .update(juniorThreads)
     .set({ stoppedAt: new Date(stoppedAtMs) })
-    .where(eq(juniorThreads.conversationId, threadId));
+    .where(eq(juniorThreads.threadId, threadId));
 }
 
 export async function stoppedThreadMessageTexts(

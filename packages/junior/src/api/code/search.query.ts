@@ -87,18 +87,18 @@ export async function readCodeChangeSearchFromSql(
       );
   const visible = exists(
     db
-      .select({ conversationId: juniorThreads.conversationId })
+      .select({ conversationId: juniorThreads.threadId })
       .from(linked)
       .innerJoin(
         juniorThreads,
         eq(
-          juniorThreads.conversationId,
-          sql`coalesce(${linked.rootConversationId}, ${linked.conversationId})`,
+          juniorThreads.threadId,
+          sql`coalesce(${linked.rootThreadId}, ${linked.threadId})`,
         ),
       )
       .where(
         and(
-          sql`${linked.conversationId} = any(${juniorCodeChanges.conversationIds})`,
+          sql`${linked.threadId} = any(${juniorCodeChanges.conversationIds})`,
           listedThread(),
           threadVisibleTo(juniorThreads, viewerUserId),
         ),

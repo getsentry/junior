@@ -232,7 +232,7 @@ describe("conversation tree roll-up", () => {
       .sql.db()
       .select({ lastActivityAt: juniorThreads.lastActivityAt })
       .from(juniorThreads)
-      .where(eq(juniorThreads.conversationId, childThreadId));
+      .where(eq(juniorThreads.threadId, childThreadId));
     await expect(
       setThreadArchive(testApp(), {
         applyToChildren: true,
@@ -344,7 +344,7 @@ describe("conversation tree roll-up", () => {
       .sql.db()
       .select({ lastActivityAt: juniorThreads.lastActivityAt })
       .from(juniorThreads)
-      .where(eq(juniorThreads.conversationId, conversationId));
+      .where(eq(juniorThreads.threadId, conversationId));
     await setThreadArchive(testApp(), {
       applyToChildren: false,
       archived: true,

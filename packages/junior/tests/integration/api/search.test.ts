@@ -229,7 +229,7 @@ async function rootThread(args: {
   if (args.participantId) {
     await testApp().sql.db().insert(juniorThreadParticipants).values({
       lastMessageAt: new Date(),
-      rootConversationId: args.conversationId,
+      rootThreadId: args.conversationId,
       userId: args.participantId,
     });
   }

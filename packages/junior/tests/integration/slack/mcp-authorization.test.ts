@@ -129,7 +129,7 @@ describe("Slack MCP authorization", () => {
       .from(juniorThreadEvents)
       .where(
         and(
-          eq(juniorThreadEvents.conversationId, `slack:C123:${threadTs}`),
+          eq(juniorThreadEvents.threadId, `slack:C123:${threadTs}`),
           inArray(juniorThreadEvents.type, [
             "authorization_requested",
             "authorization_completed",

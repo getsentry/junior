@@ -4,7 +4,6 @@ import { type InboxItemPayload } from "@/inbox/schema";
 import { inboxItemQuestion } from "@/inbox/request";
 import { userInputQuestionText } from "@/inbox/user-input-request";
 import type { AppContext } from "@/app/context-types";
-import type { User } from "@sentry/junior-plugin-api";
 
 export const mcpInboxItemSchema = z
   .object({
@@ -41,7 +40,6 @@ export const mcpInboxItemSchema = z
 export function mcpInboxItem(
   app: Pick<AppContext, "config">,
   item: InboxItemPayload,
-  viewer: Pick<User, "id">,
 ): z.input<typeof mcpInboxItemSchema> {
   const question = inboxItemQuestion(item.request);
   const url = getDashboardInboxItemLink(app, item.id);
@@ -57,11 +55,7 @@ export function mcpInboxItem(
       ? []
       : item.assignees.map((person) => person.displayName ?? person.email),
     canAct: item.canAct,
-    needsViewer:
-      item.status === "open" &&
-      item.kind === "action" &&
-      item.assignees.some((person) => person.userId === viewer.id) &&
-      !item.snoozedByViewer,
+    needsViewer: item.needsViewer,
     threadIds: item.threadIds,
     ...(item.subject.url
       ? {

@@ -159,14 +159,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/automated-turn-limit-holds.test.ts",
-        "line": 86,
+        "line": 84,
         "name": "holds a child's next Watch Event at the limit, with no stop",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/automated-turn-limit-holds.test.ts",
-        "line": 107,
+        "line": 105,
         "name": "ends a child's hold when its parent sends new work",
         "path": "switchable"
       }
@@ -743,7 +743,7 @@
     "id": "agent-teams:lead-tool-list",
     "domain": "agent-teams",
     "area": "lead",
-    "behavior": "A Lead's Turn lists the tools of a root, with joinConversation, leaveConversation, reply, and reportBlocked disabled, and its steering tools (listAgents, conversation search/read, searchInboxItems, watch tools, setConfiguration) behind searchTools like every Turn's; a person's Turn and a Watch Turn list the same tools.",
+    "behavior": "A Lead's Turn lists the tools of a root, with joinThread, leaveThread, reply, and reportBlocked disabled, and its steering tools (listAgents, conversation search/read, searchInboxItems, watch tools, setConfiguration) behind searchTools like every Turn's; a person's Turn and a Watch Turn list the same tools.",
     "sources": [
       "src/threads/kind-behavior.ts:LEAD, LISTED_TURN_TOOLS",
       "design/lead.md Rules Tools \"The Lead lists the same tools as a root\"",
@@ -3806,14 +3806,14 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/src/fixture/history.eval.ts",
-        "line": 159,
+        "line": 157,
         "name": "matches the rows of a real web turn",
         "path": "switchable"
       },
       {
         "kind": "eval",
         "file": "packages/junior-evals/src/fixture/history.eval.ts",
-        "line": 169,
+        "line": 167,
         "name": "matches the rows of a real Slack turn",
         "path": "switchable"
       }
@@ -5773,21 +5773,21 @@
       {
         "kind": "component-test",
         "file": "packages/junior-github/tests/webhook-outcomes.test.ts",
-        "line": 2039,
+        "line": 2074,
         "name": "does not mark a review without a body",
         "path": "engine-neutral"
       },
       {
         "kind": "component-test",
         "file": "packages/junior-github/tests/webhook-outcomes.test.ts",
-        "line": 2078,
+        "line": 2113,
         "name": "ignores comments and reviews written by the Junior bot",
         "path": "engine-neutral"
       },
       {
         "kind": "component-test",
         "file": "packages/junior-github/tests/webhook-outcomes.test.ts",
-        "line": 2138,
+        "line": 2173,
         "name": "publishes comment events when the reviewing reaction fails",
         "path": "engine-neutral"
       }
@@ -5808,14 +5808,14 @@
       {
         "kind": "component-test",
         "file": "packages/junior-github/tests/webhook-outcomes.test.ts",
-        "line": 2177,
+        "line": 2212,
         "name": "rejects unsigned deliveries before touching storage",
         "path": "engine-neutral"
       },
       {
         "kind": "component-test",
         "file": "packages/junior-github/tests/webhook-outcomes.test.ts",
-        "line": 2198,
+        "line": 2233,
         "name": "ignores signed deliveries from another installation",
         "path": "engine-neutral"
       }
@@ -5985,7 +5985,7 @@
     "behavior": "The public MCP server at /api/mcp takes only OAuth grants (CIMD client or the iOS app). It rejects personal tokens and tokens for a domain that is no longer allowed, and lists only the tools the granted scopes allow.",
     "sources": [
       "packages/junior/src/api/mcp/route.ts",
-      "packages/junior/src/api/mcp/oauth/",
+      "packages/junior/src/api/oauth/",
       "packages/docs/src/content/docs/operate/mcp-server.md"
     ],
     "entryPoints": ["/api/mcp"],
@@ -6000,14 +6000,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/mcp/route.test.ts",
-        "line": 388,
+        "line": 439,
         "name": "rejects a personal token and a token for a domain that is no longer allowed",
         "path": "engine-neutral"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/mcp/route.test.ts",
-        "line": 513,
+        "line": 564,
         "name": "shows the requested scopes and lists only their tools",
         "path": "engine-neutral"
       },
@@ -7963,7 +7963,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/threads/messages.test.ts",
-        "line": 219,
+        "line": 332,
         "name": "gives a core input the privacy of its dashboard conversation",
         "path": "switchable"
       },
@@ -9174,7 +9174,7 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/src/fixture/history.eval.ts",
-        "line": 169,
+        "line": 167,
         "name": "matches the rows of a real Slack turn",
         "path": "switchable"
       }
@@ -13645,7 +13645,7 @@
     "area": "spaces",
     "behavior": "listSpaces lists the public Spaces and the person's own; a private Space's name and id show only inside it, and a person with no linked User gets a tool error.",
     "sources": [
-      "packages/junior/src/chat/tools/list-spaces.ts:createListSpacesTool"
+      "packages/junior/src/spaces/operations/list-spaces.ts:listSpacesOperation"
     ],
     "entryPoints": ["listSpaces tool"],
     "mainCases": [
@@ -13665,7 +13665,6 @@
     "area": "spaces",
     "behavior": "In a person's Turn, updateThread with space moves a public top-level Conversation and its child agents into, between, or out of a public Space with the dashboard's checks; a Space the person is not in or a private target is refused and nothing moves.",
     "sources": [
-      "packages/junior/src/chat/tools/move-thread-to-space.ts",
       "packages/junior/src/threads/operations/update-thread.ts:updateThreadOperation",
       "design/spaces.md: \"A Conversation joins a Space only when a person puts it there, or asks the Lead to.\""
     ],
@@ -14032,24 +14031,24 @@
     "id": "product-features:user-customization-tool",
     "domain": "product-features",
     "area": "user-customization",
-    "behavior": "When the app enables user-customization, a person's Turn can save that person's own customization with updateUserCustomization; it is never offered to child agents or agent-written input, and a person with no linked User gets a tool error.",
+    "behavior": "When the app enables user-customization, a person's Turn can save that person's own customization with saveUserCustomization; it is never offered to child agents or agent-written input, and a person with no linked User gets a tool error.",
     "sources": [
-      "packages/junior/src/chat/tools/user-customization.ts:createUpdateUserCustomizationTool",
-      "packages/junior/src/chat/tool-support/create-tools.ts: TURN_TOOL_LIMITS.updateUserCustomization"
+      "packages/junior/src/api/user-customization/operations.ts:saveUserCustomizationOperation",
+      "packages/junior/src/chat/tool-support/create-tools.ts: TURN_TOOL_LIMITS.saveUserCustomization"
     ],
-    "entryPoints": ["updateUserCustomization tool"],
+    "entryPoints": ["saveUserCustomization tool"],
     "mainCases": [
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/user-customization-tool.test.ts",
-        "line": 60,
+        "line": 64,
         "name": "exists only when the app opts in, and never for child agents",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/user-customization-tool.test.ts",
-        "line": 90,
+        "line": 94,
         "name": "replaces the current user's text and rejects people without a user",
         "path": "main-only"
       }
@@ -14203,7 +14202,7 @@
         "path": "main-only"
       }
     ],
-    "note": "Parity case: parity/sign-in-without-person.test.ts, a bot's Turn through a plugin tool and a sandbox command, with shared asserts on both engines. Main's silent end (src/chat/providers/slack/runtime.ts:850-852, 1239-1241) runs only when AuthorizationFlowDisabledError ends the Turn, and the error reaches the model as the tool's result, so it is not reached. The MCP case is tools-guardian:auth-disabled-no-prompt."
+    "note": "Parity case: parity/sign-in-without-person.test.ts, a bot's Turn through a plugin tool and a sandbox command, with shared asserts on both engines. On core, the sandbox command's result keeps its own output before the error. Main's silent end (src/chat/providers/slack/runtime.ts:850-852, 1239-1241) runs only when AuthorizationFlowDisabledError ends the Turn, and the error reaches the model as the tool's result, so it is not reached. The MCP case is tools-guardian:auth-disabled-no-prompt."
   },
   {
     "id": "tools-guardian:auth-disabled-no-prompt",
@@ -14274,7 +14273,7 @@
         "path": "main-only"
       }
     ],
-    "note": "Parity case: parity/sign-in-without-person.test.ts, an Automation run on system credentials through a plugin tool, a sandbox command (through the local Sandbox's egress fixture), and an MCP provider, with shared asserts on both engines. Main's AuthorizationFlowDisabledError reaches Pi as the tool's error, so main's dispatch block (src/chat/agent-dispatch/work.ts:416-457) is not reached. Main gives '<provider> credentials are required. Please connect your <provider> account and try again.' (plugin-auth-orchestration.test.ts:433) only with interactive auth on and no actor, and every Turn that cannot wait turns interactive auth off (agent-dispatch/types.ts:107, providers/slack/turn.ts:1176, task-execution/conversation-turn.ts:390-392)."
+    "note": "Parity case: parity/sign-in-without-person.test.ts, an Automation run on system credentials through a plugin tool, a sandbox command (through the local Sandbox's egress fixture), and an MCP provider, with shared asserts on both engines. On core, the sandbox command's result keeps its own output before the error. Main's AuthorizationFlowDisabledError reaches Pi as the tool's error, so main's dispatch block (src/chat/agent-dispatch/work.ts:416-457) is not reached. Main gives '<provider> credentials are required. Please connect your <provider> account and try again.' (plugin-auth-orchestration.test.ts:433) only with interactive auth on and no actor, and every Turn that cannot wait turns interactive auth off (agent-dispatch/types.ts:107, providers/slack/turn.ts:1176, task-execution/conversation-turn.ts:390-392)."
   },
   {
     "id": "tools-guardian:auto-select-skill",
@@ -14381,7 +14380,7 @@
     "id": "tools-guardian:bash-runs-command",
     "domain": "tools-guardian",
     "area": "sandbox-tools",
-    "behavior": "bash runs one command in the Conversation's sandbox through a noninteractive shell, in the given cwd, and returns its output; commands run one at a time.",
+    "behavior": "bash runs one command in the Conversation's sandbox through a noninteractive shell, in the given cwd, and returns its output; commands run at the same time.",
     "sources": [
       "packages/junior/src/chat/tools/sandbox/bash.ts",
       "packages/junior/src/chat/sandbox/tool-executors.ts"
@@ -14401,9 +14400,16 @@
         "line": 1845,
         "name": "runs bash in an explicit workspace cwd",
         "path": "main-only"
+      },
+      {
+        "kind": "component-test",
+        "file": "packages/junior/tests/component/misc/sandbox-executor.test.ts",
+        "line": 2280,
+        "name": "runs bash calls at the same time, and gives a signal to each call that ran when egress recorded it",
+        "path": "main-only"
       }
     ],
-    "note": "The parity test in tests/integration/parity/bash-tool.test.ts checks on both engines that bash runs a command in the given cwd of the fixture's Sandbox and returns its stdout, stderr and exit code. That commands run one at a time is not checked here."
+    "note": "The parity test in tests/integration/parity/bash-tool.test.ts checks on both engines that bash runs a command in the given cwd of the fixture's Sandbox and returns its stdout, stderr and exit code."
   },
   {
     "id": "tools-guardian:bash-timeout",
@@ -14516,7 +14522,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/sandbox-egress-proxy.test.ts",
-        "line": 2504,
+        "line": 2492,
         "name": "sandbox-credentials#browser-none: adds no credential to a browser request",
         "path": "engine-neutral"
       }
@@ -15038,21 +15044,21 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/handlers/sandbox-egress-proxy.test.ts",
-        "line": 496,
+        "line": 494,
         "name": "issues separate user credentials per actor",
         "path": "engine-neutral"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/handlers/sandbox-egress-proxy.test.ts",
-        "line": 797,
+        "line": 799,
         "name": "rejects credential context tokens from a different sandbox session",
         "path": "engine-neutral"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/handlers/sandbox-egress-proxy.test.ts",
-        "line": 810,
+        "line": 812,
         "name": "rejects tampered credential tokens",
         "path": "engine-neutral"
       }
@@ -15255,14 +15261,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/sandbox-egress-proxy.test.ts",
-        "line": 1877,
+        "line": 1871,
         "name": "denies raw GitHub REST issue creation before credential injection",
         "path": "engine-neutral"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/sandbox-egress-proxy.test.ts",
-        "line": 2031,
+        "line": 2024,
         "name": "denies raw GitHub pull request creation before credential injection",
         "path": "engine-neutral"
       }
@@ -15281,7 +15287,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/sandbox-egress-proxy.test.ts",
-        "line": 449,
+        "line": 450,
         "name": "fails a stalled upstream at its deadline instead of waiting on it",
         "path": "engine-neutral"
       }
@@ -15493,14 +15499,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/sandbox-egress-proxy.test.ts",
-        "line": 1541,
+        "line": 1539,
         "name": "denies a Git push to the default branch with a policy signal",
         "path": "engine-neutral"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/sandbox-egress-proxy.test.ts",
-        "line": 1478,
+        "line": 1476,
         "name": "forwards a Git branch push with its pack bytes and records its refs",
         "path": "engine-neutral"
       }
@@ -15521,7 +15527,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/sandbox-egress-proxy.test.ts",
-        "line": 1266,
+        "line": 1264,
         "name": "charges a Conversation's Sandbox GraphQL from GitHub's rate limit headers",
         "path": "engine-neutral"
       }
@@ -15676,7 +15682,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/agent/sandbox.test.ts",
-        "line": 175,
+        "line": 178,
         "name": "handles jr-rpc commands without touching the provider sandbox",
         "path": "main-only"
       }
@@ -15720,14 +15726,14 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/misc/sandbox-executor.test.ts",
-        "line": 3317,
+        "line": 3245,
         "name": "replaces a session near the provider's session cap when a Turn starts (stop fails: $stopFails)",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/misc/sandbox-executor.test.ts",
-        "line": 3354,
+        "line": 3282,
         "name": "keeps an old session when a later Run resumes the Turn",
         "path": "main-only"
       }
@@ -15859,28 +15865,28 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tools/load-attachment.test.ts",
-        "line": 410,
+        "line": 425,
         "name": "refuses a Slack file over the file limit before it downloads it",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tools/load-attachment.test.ts",
-        "line": 442,
+        "line": 457,
         "name": "reports a deleted Slack file as a tool error",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tools/load-attachment.test.ts",
-        "line": 483,
+        "line": 498,
         "name": "loads an attachment of its parent Conversation",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tools/load-attachment.test.ts",
-        "line": 528,
+        "line": 543,
         "name": "starts a Slack download only from a row this conversation can read",
         "path": "main-only"
       },
@@ -16474,7 +16480,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/sandbox-egress-proxy.test.ts",
-        "line": 2454,
+        "line": 2442,
         "name": "sandbox-credentials#own-credential-kept: keeps a credential that the request carries",
         "path": "engine-neutral"
       }
@@ -16568,7 +16574,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/sandbox-egress-proxy.test.ts",
-        "line": 2407,
+        "line": 2396,
         "name": "sandbox-credentials#placeholder-only: adds the credential only to a request that sends the placeholder",
         "path": "engine-neutral",
         "note": "egress proxy route, no Turn engine"
@@ -16576,7 +16582,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/sandbox-egress-proxy.test.ts",
-        "line": 2431,
+        "line": 2420,
         "name": "sandbox-credentials#placeholder-only: asks nobody to connect for a request without the placeholder",
         "path": "engine-neutral"
       }
@@ -16638,7 +16644,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/sandbox-egress-proxy.test.ts",
-        "line": 496,
+        "line": 497,
         "name": "returns auth-required via canonical egress credential error when broker has no user token",
         "path": "engine-neutral",
         "note": "proxy side only"
@@ -16687,7 +16693,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/sandbox-egress-proxy.test.ts",
-        "line": 2535,
+        "line": 2523,
         "name": "sandbox-credentials#policy-any-credential: applies the plugin's egress policy to a request that carries its own credential",
         "path": "engine-neutral"
       }
@@ -17142,7 +17148,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-registry.test.ts",
-        "line": 406,
+        "line": 402,
         "name": "builds every run-built tool for a run with each capability",
         "path": "main-only"
       }
@@ -17873,7 +17879,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/sandbox-egress-proxy.test.ts",
-        "line": 2484,
+        "line": 2472,
         "name": "sandbox-credentials#tools-send-none: adds the credential to a bare request only when the plugin's tools send none",
         "path": "engine-neutral"
       }
@@ -17954,7 +17960,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/user-customization-tool.test.ts",
-        "line": 60,
+        "line": 64,
         "name": "exists only when the app opts in, and never for child agents",
         "path": "main-only"
       }
@@ -19403,7 +19409,7 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/src/fixture/history.eval.ts",
-        "line": 179,
+        "line": 177,
         "name": "matches the rows of a real Slack turn without a reply",
         "path": "switchable"
       },

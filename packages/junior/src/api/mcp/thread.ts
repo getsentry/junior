@@ -17,10 +17,15 @@ import { AVATAR_PATH_PREFIX } from "@/chat/identities/avatar";
 import { logException } from "@/chat/logging";
 import { objectTypeSchema, type User } from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context-types";
+import type { JuniorDatabase } from "@/db/db";
 import { readThreadAuthors } from "@/threads/participants";
+import { readMessageReactions } from "@/threads/reactions";
+import { encodeThreadCursor } from "@/threads/cursor";
+import { readThreadMessageEventSeq } from "@/threads/event-page";
 import { readThreadPendingMessages } from "@/threads/pending-messages";
+import type { AcceptedThreadMessage } from "@/threads/schema/create";
 import { threadPendingMessageDeliverySchema } from "@/threads/schema/pending-messages";
-import { MCP_AVATAR_PATH_PREFIX } from "./oauth/metadata";
+import { MCP_AVATAR_PATH_PREFIX } from "./paths";
 
 export const mcpThreadSchema = z
   .object({
@@ -192,10 +197,37 @@ function mcpAuthor(
   return {
     ...(author ? { author } : undefined),
     ...(photo?.startsWith(AVATAR_PATH_PREFIX)
-      ? {
-          authorAvatarUrl:
-            MCP_AVATAR_PATH_PREFIX + photo.slice(AVATAR_PATH_PREFIX.length),
-        }
+      ? { authorAvatarUrl: photo }
+      : undefined),
+  };
+}
+
+type WithAuthorAvatar = { authorAvatarUrl?: string };
+
+function atMcpEdge<T extends WithAuthorAvatar>(message: T): T {
+  const photo = message.authorAvatarUrl;
+  return photo?.startsWith(AVATAR_PATH_PREFIX)
+    ? {
+        ...message,
+        authorAvatarUrl:
+          MCP_AVATAR_PATH_PREFIX + photo.slice(AVATAR_PATH_PREFIX.length),
+      }
+    : message;
+}
+
+export function withMcpAvatarPaths<
+  T extends {
+    lastReply?: WithAuthorAvatar;
+    messages?: WithAuthorAvatar[];
+    pendingMessages?: WithAuthorAvatar[];
+  },
+>(view: T): T {
+  return {
+    ...view,
+    ...(view.lastReply ? { lastReply: atMcpEdge(view.lastReply) } : undefined),
+    ...(view.messages ? { messages: view.messages.map(atMcpEdge) } : undefined),
+    ...(view.pendingMessages
+      ? { pendingMessages: view.pendingMessages.map(atMcpEdge) }
       : undefined),
   };
 }
@@ -224,6 +256,12 @@ export const mcpMessageSchema = z
     authorAvatarUrl: mcpAuthorAvatarUrlSchema,
     text: z.string(),
     attachments: mcpAttachmentsSchema,
+    reactions: z
+      .array(z.string())
+      .optional()
+      .describe(
+        "Emoji alias names that the agent reacted to the message with, such as `thumbsup`.",
+      ),
     cards: z
       .array(z.object({ plugin: z.string(), key: z.string() }).strict())
       .optional()
@@ -242,6 +280,22 @@ export const mcpMessageSchema = z
   .strict();
 
 export type McpMessage = z.output<typeof mcpMessageSchema>;
+
+export async function withMcpReactions(
+  db: JuniorDatabase,
+  threadId: string,
+  messages: McpMessage[],
+): Promise<McpMessage[]> {
+  const reactions = await readMessageReactions(
+    db,
+    threadId,
+    messages.map((message) => message.messageId),
+  );
+  return messages.map((message) => {
+    const emojis = reactions.get(message.messageId);
+    return emojis ? { ...message, reactions: emojis } : message;
+  });
+}
 
 export function mcpMessages(
   events: readonly ThreadReportEvent[],
@@ -384,7 +438,7 @@ export async function readMcpPendingWork(
   };
 }
 
-export async function readMcpPendingWorkAfterSend(
+async function readMcpPendingWorkAfterSend(
   app: Pick<AppContext, "config" | "slackUsers" | "sql" | "state">,
   user: User,
   threadId: string,
@@ -397,6 +451,27 @@ export async function readMcpPendingWorkAfterSend(
     });
     return {};
   }
+}
+
+export async function readSentMessageFollowUp(
+  app: Pick<AppContext, "config" | "slackUsers" | "sql" | "state">,
+  user: User,
+  accepted: AcceptedThreadMessage,
+  lastSeq: number,
+) {
+  const { messageId, threadId } = accepted;
+  const messageSeq =
+    accepted.status === "duplicate"
+      ? await readThreadMessageEventSeq(app.sql, threadId, messageId)
+      : undefined;
+  return {
+    ...(await readMcpPendingWorkAfterSend(app, user, threadId)),
+    cursor: encodeThreadCursor(app, {
+      conversationId: threadId,
+      seq: messageSeq === undefined ? lastSeq : messageSeq - 1,
+    }),
+    url: getDashboardThreadLink(app, threadId),
+  };
 }
 
 export const mcpCursorSchema = z

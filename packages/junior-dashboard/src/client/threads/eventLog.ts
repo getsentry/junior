@@ -69,6 +69,7 @@ const EVENT_SUMMARIES = {
   attachments_delivered: (data) =>
     data.attachments.map((attachment) => attachment.filename).join(", "),
   reply_posted: (data) => `${data.plugin} · ${data.url ?? data.text}`,
+  reaction_added: (data) => `:${data.emoji}: · ${data.messageId}`,
   compaction: (data) => data.summary ?? "Agent history compacted",
   subagent: (data) =>
     `${data.agentName ?? data.subagentKind} · ${data.status} · ${data.childThreadId}`,

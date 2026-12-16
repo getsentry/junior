@@ -16,7 +16,7 @@ export const SEND = {
 export const threadId = {
   type: "string",
   min: 1,
-  description: "Conversation id from searchThreads or createThread.",
+  description: "Thread id from searchThreads or createThread.",
 };
 export const messageText = {
   type: "string",
@@ -32,7 +32,7 @@ export const uploadIds = {
   description:
     "Files to attach: each `uploadId` from createAttachmentUpload, reserved with the same `idempotencyKey`.",
 };
-export const conversationTitle = {
+export const threadTitle = {
   type: "string",
   trim: true,
   min: 1,

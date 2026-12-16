@@ -281,7 +281,7 @@ describe("the Inbox item of an issue that Junior created", () => {
         .insert(juniorThreadAnnotations)
         .values({
           annotation: { key: "getsentry/junior#4254", kind: "resource_link" },
-          conversationId: "slack:C999:1.0001",
+          threadId: "slack:C999:1.0001",
           createdAt: new Date(0),
           key: "getsentry/junior#4254",
           kind: "resource_link",
@@ -405,7 +405,7 @@ describe("the Inbox item of an issue that Junior created", () => {
           },
           kind: "object",
         })
-        .where(eq(juniorThreadAnnotations.conversationId, "slack:C999:1.0001"));
+        .where(eq(juniorThreadAnnotations.threadId, "slack:C999:1.0001"));
       await sendGitHubWebhook(
         "issues",
         issueEvent(body, "assigned", ["pat"], { assignee: { login: "pat" } }),

@@ -18,19 +18,19 @@ export async function readSubtreeEventWatermarks(
   db: JuniorDatabase,
   scope: ThreadSubtreeScope,
 ): Promise<ThreadEventWatermark[]> {
-  const thread = juniorThreads.conversationId;
+  const thread = juniorThreads.threadId;
   return await db
     .select({
       scopeConversationId: threadSubtreeColumns.scopeConversationId,
       conversationId: thread,
       seq: sql<number | null>`(
-        select max(watermark.seq) from junior_conversation_events watermark
-        where watermark.conversation_id = ${thread}
+        select max(watermark.seq) from junior_thread_events watermark
+        where watermark.thread_id = ${thread}
       )`,
       originMs: sql<number | null>`(
         select (extract(epoch from origin.created_at) * 1000)::double precision
-        from junior_conversation_events origin
-        where origin.conversation_id = ${thread}
+        from junior_thread_events origin
+        where origin.thread_id = ${thread}
         order by origin.seq
         limit 1
       )`,
@@ -57,8 +57,8 @@ export function seqRangeJoin(ranges: readonly SeqRange[]): [SQL, SQL] {
     sql`, `,
   );
   return [
-    sql`(values ${rows}) as seq_range(conversation_id, from_seq, to_seq)`,
-    sql`seq_range.conversation_id = ${juniorThreadEvents.conversationId}
+    sql`(values ${rows}) as seq_range(thread_id, from_seq, to_seq)`,
+    sql`seq_range.thread_id = ${juniorThreadEvents.threadId}
       and ${juniorThreadEvents.seq} > seq_range.from_seq
       and ${juniorThreadEvents.seq} <= seq_range.to_seq`,
   ];

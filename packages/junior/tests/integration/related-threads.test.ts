@@ -81,7 +81,7 @@ describe("related conversations", () => {
       .values(
         [requester!, other!].map((user, index) => ({
           lastMessageAt: new Date(Date.now() - index * 1_000),
-          rootConversationId: INBOX_THREAD_ID,
+          rootThreadId: INBOX_THREAD_ID,
           userId: user.id,
         })),
       );

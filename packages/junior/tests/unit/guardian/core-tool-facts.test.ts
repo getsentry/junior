@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { saveUserCustomizationOperation } from "@/api/user-customization/operations";
 import { deleteAutomationOperation } from "@/automations/operations/delete-automation";
 import { createSpaceOperation } from "@/spaces/operations/create-space";
 import { removeSpaceOperation } from "@/spaces/operations/remove-space";
@@ -11,7 +12,6 @@ import { runOperatorSqlToolDefinition } from "@/chat/tools/operator-sql";
 import { setConfigurationToolDefinition } from "@/chat/tools/set-configuration";
 import { submitFeedbackToolDefinition } from "@/chat/tools/submit-feedback";
 import { createUnpublishImageTool } from "@/chat/tools/unpublish-image";
-import { updateUserCustomizationToolDefinition } from "@/chat/tools/user-customization";
 import { createWorkspaceToolDefinition } from "@/workspaces/tools/create";
 import { deleteWorkspaceToolDefinition } from "@/workspaces/tools/delete";
 import { updateWorkspaceToolDefinition } from "@/workspaces/tools/update";
@@ -50,10 +50,11 @@ describe("core tool Guardian facts", () => {
       { ref: "configuration key github.repo", audience: "internal" },
     ],
     [
-      "updateUserCustomization",
-      updateUserCustomizationToolDefinition.guardian?.({
-        customization: "Keep replies short.",
-      }),
+      "saveUserCustomization",
+      createAgentOperationTool(
+        saveUserCustomizationOperation,
+        {} as never,
+      ).guardian?.({ customization: "Keep replies short." }),
       { ref: "the requester's customization", audience: "internal" },
     ],
     [

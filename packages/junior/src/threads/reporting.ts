@@ -1,6 +1,6 @@
 import type { StoredSlackActor } from "@/chat/actor";
 import type { ThreadReportStatus } from "./schema/status";
-import { threadKindFromRow } from "@/threads/sql/thread-row";
+import { threadKindOf } from "@/threads/sql/thread-row";
 import type { juniorThreads } from "@/db/schema";
 import type { ThreadAccess } from "./access";
 import { threadSummaryFromStoredThread } from "./summary";
@@ -86,7 +86,7 @@ export function summaryFromRow(
   const thread = {
     conversationId: row.conversationId,
     createdAtMs: row.createdAt.getTime(),
-    kind: threadKindFromRow(row),
+    kind: threadKindOf(row.kind, row.parentConversationId),
     lastActivityAtMs: row.lastActivityAt.getTime(),
     updatedAtMs: row.updatedAt.getTime(),
     execution: {

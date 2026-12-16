@@ -47,7 +47,7 @@ describe("conversation To-dos API", () => {
       .insert(juniorThreadParticipants)
       .values({
         lastMessageAt: new Date(1_000),
-        rootConversationId: threadId,
+        rootThreadId: threadId,
         userId: owner.viewer.id,
       });
     const self = { conversationId: threadId };

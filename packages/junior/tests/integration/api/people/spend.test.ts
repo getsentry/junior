@@ -256,11 +256,11 @@ describe("personal spend API", () => {
       });
       await fixture.sql.db().insert(juniorThreads).values({
         actorIdentityId: "system-identity",
-        conversationId: "local:system-spend",
+        threadId: "local:system-spend",
         createdAt: now,
         executionStatus: "idle",
         lastActivityAt: now,
-        rootConversationId: "local:system-spend",
+        rootThreadId: "local:system-spend",
         schemaVersion: 1,
         source: "local",
         updatedAt: now,

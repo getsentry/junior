@@ -355,6 +355,7 @@ export async function createEngineFixture({
           startedAtMs,
           workQueue.latestStartAtMs(),
           coreDelays?.dueAtMs() ?? 0,
+          model.lastPromptAtMs(),
         ) + IDLE_TIMEOUT_MS;
       const remainingMs = deadline - Date.now();
       if (remainingMs <= 0) {
@@ -744,6 +745,7 @@ export async function createEngineFixture({
       created: sandbox.created,
       resumed: sandbox.resumed,
       failNextCreate: sandbox.failNextCreate,
+      failResumes: sandbox.failResumes,
       stopped: sandbox.stopped,
     },
     state: deployed.context.state,

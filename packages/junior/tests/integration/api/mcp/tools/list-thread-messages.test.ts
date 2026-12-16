@@ -1,6 +1,9 @@
+import { Hono } from "hono";
 import { http, HttpResponse } from "msw";
 import sharp from "sharp";
 import { describe, expect, it } from "vitest";
+import { createJuniorApi } from "@/api";
+import type { JuniorApiEnv } from "@/api/route";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { juniorIdentities } from "@/db/schema";
 import {
@@ -19,6 +22,7 @@ import {
   seedMcpThread,
 } from "../../../../fixtures/mcp-tools";
 import { useAppContext } from "../../../../fixtures/app-context";
+import { signedInViewer } from "../../../../fixtures/user";
 
 const testApp = useAppContext();
 
@@ -60,6 +64,58 @@ describe("listThreadMessages MCP tool", () => {
     expect(older.structuredContent).toEqual({
       messages: [
         expect.objectContaining({ role: "user", text: "What broke?" }),
+      ],
+    });
+  });
+
+  it("shows the agent's reactions on the message, also on a page before the reaction", async () => {
+    await seedMcpThread(testApp(), {
+      conversationId: THREAD_ID,
+      email: MCP_TEST_VIEWER,
+      title: "Viewer incident",
+    });
+    await testApp().stores.events.append(THREAD_ID, [
+      {
+        createdAtMs: Date.now(),
+        data: {
+          messageId: "person-1",
+          role: "user",
+          text: "Roll it back.",
+          type: "message",
+        },
+      },
+    ]);
+    await appendMcpMessages(testApp(), THREAD_ID, [
+      { role: "assistant", text: "The rollback is done." },
+    ]);
+    await testApp().stores.events.append(
+      THREAD_ID,
+      ["tada", "eyes"].map((emoji) => ({
+        createdAtMs: Date.now(),
+        data: { emoji, messageId: "person-1", type: "reaction_added" as const },
+      })),
+    );
+    const call = await connectMcpTools();
+
+    const newest = await call("listThreadMessages", {
+      threadId: THREAD_ID,
+      limit: 1,
+    });
+    const older = await call("listThreadMessages", {
+      before: (newest.structuredContent as { nextCursor: string }).nextCursor,
+      threadId: THREAD_ID,
+    });
+
+    expect(newest.structuredContent).toEqual({
+      messages: [expect.not.objectContaining({ reactions: expect.anything() })],
+      nextCursor: expect.any(String),
+    });
+    expect(older.structuredContent).toEqual({
+      messages: [
+        expect.objectContaining({
+          messageId: "person-1",
+          reactions: ["tada", "eyes"],
+        }),
       ],
     });
   });
@@ -144,6 +200,21 @@ describe("listThreadMessages MCP tool", () => {
     expect(photo.status).toBe(200);
     expect(photo.headers.get("content-type")).toBe("image/webp");
     expect(signedOut.status).toBe(401);
+
+    const api = new Hono<JuniorApiEnv>();
+    api.use("*", async (context, next) => {
+      context.set("viewer", await signedInViewer(testApp(), MCP_TEST_VIEWER));
+      await next();
+    });
+    api.route("/", createJuniorApi({ app: testApp(), waitUntil: () => {} }));
+    const page = (await (
+      await api.request(
+        `http://localhost/api/threads/${encodeURIComponent(THREAD_ID)}/messages`,
+      )
+    ).json()) as { messages: { authorAvatarUrl?: string }[] };
+    expect(page.messages[0]?.authorAvatarUrl).toMatch(
+      /^\/api\/people\/avatars\/slack-viewer\?v=[0-9a-f]{16}$/,
+    );
   });
 
   it("rejects a cursor from another Conversation and hides other Conversations", async () => {

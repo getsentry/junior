@@ -289,7 +289,7 @@ function webhookRoute(
   markFeedbackReviewing: Parameters<
     typeof createGitHubWebhookRoute
   >[0]["markFeedbackReviewing"] = async () => {},
-  hasMatch: () => Promise<boolean> = async () => true,
+  hasMatch: (events: EventInput[]) => Promise<boolean> = async () => true,
   stored: Record<string, ThreadAnnotationInput[]> = {},
 ) {
   const stores: PluginThreadAnnotations = {
@@ -1954,6 +1954,41 @@ describe("GitHub-owned pull request outcomes", () => {
           pull_request: { url: "https://api.github.com/pulls/946" },
         },
         comment: { body: "status", id: 101 },
+      };
+      expect(
+        (await route.handler(signedRequest(body, "issue_comment"))).status,
+      ).toBe(202);
+      expect(markFeedbackReviewing).not.toHaveBeenCalled();
+      expect(published).toHaveLength(2);
+    } finally {
+      await fixture.close();
+    }
+  });
+
+  it("does not mark pull request comments that only a repository watch matches", async () => {
+    const fixture = await createGitHubFixture();
+    const published: EventInput[] = [];
+    const markFeedbackReviewing = vi.fn(async () => {});
+    try {
+      const route = webhookRoute(
+        fixture,
+        published,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        markFeedbackReviewing,
+        async (events) =>
+          events.some((event) => event.identifier === "getsentry/junior"),
+      );
+      const body = {
+        action: "created",
+        repository: { full_name: "getsentry/junior" },
+        issue: {
+          number: 946,
+          pull_request: { url: "https://api.github.com/pulls/946" },
+        },
+        comment: { body: "story previews", id: 101 },
       };
       expect(
         (await route.handler(signedRequest(body, "issue_comment"))).status,

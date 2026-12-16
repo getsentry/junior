@@ -32,7 +32,7 @@ async function runMetrics(threadId: string) {
       value: juniorThreadMetrics.value,
     })
     .from(juniorThreadMetrics)
-    .where(eq(juniorThreadMetrics.conversationId, threadId));
+    .where(eq(juniorThreadMetrics.threadId, threadId));
   expect(new Set(rows.map(({ runId }) => runId)).size).toBe(1);
   return Object.fromEntries(rows.map(({ metric, value }) => [metric, value]));
 }

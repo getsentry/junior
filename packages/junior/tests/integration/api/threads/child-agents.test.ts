@@ -107,7 +107,7 @@ describe("conversation child agents API", () => {
       .sql.db()
       .update(juniorThreads)
       .set({ archivedAt: new Date(4_000) })
-      .where(eq(juniorThreads.conversationId, thread));
+      .where(eq(juniorThreads.threadId, thread));
     await testApp()
       .sql.db()
       .update(juniorThreads)
@@ -117,7 +117,7 @@ describe("conversation child agents API", () => {
         status: "stopped",
         stoppedAt: new Date(3_000),
       })
-      .where(eq(juniorThreads.conversationId, stopped));
+      .where(eq(juniorThreads.threadId, stopped));
 
     await testApp()
       .sql.db()
@@ -126,7 +126,7 @@ describe("conversation child agents API", () => {
         durationMs: 42_000,
         usage: { cost: { total: 0.02 }, inputTokens: 900, outputTokens: 100 },
       })
-      .where(eq(juniorThreads.conversationId, reviewer));
+      .where(eq(juniorThreads.threadId, reviewer));
     const helper = await spawn(conversationStore, {
       idempotencyKey: "child-agents-reviewer-helper",
       nowMs: 1_500,
@@ -140,7 +140,7 @@ describe("conversation child agents API", () => {
         durationMs: 8_000,
         usage: { cost: { total: 0.01 }, inputTokens: 300, outputTokens: 50 },
       })
-      .where(eq(juniorThreads.conversationId, helper));
+      .where(eq(juniorThreads.threadId, helper));
 
     await testApp().stores.events.append(reviewer, [
       {

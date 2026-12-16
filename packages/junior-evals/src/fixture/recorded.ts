@@ -186,7 +186,7 @@ export async function insertRecordedEvents(
     .insert(juniorThreadEvents)
     .values(
       recording.events.map((row) => ({
-        conversationId,
+        threadId: conversationId,
         createdAt: new Date(row.createdAtMs),
         historyVersion: row.historyVersion,
         idempotencyKey: row.idempotencyKey,

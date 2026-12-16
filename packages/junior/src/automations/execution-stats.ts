@@ -128,7 +128,7 @@ function emptyStatusDay(date: string): AutomationExecutionStatusDay {
 }
 
 export function existingThreadId(threadId: string): SQL {
-  return sql`(select ${juniorThreads.conversationId} from ${juniorThreads} where ${juniorThreads.conversationId} = ${threadId})`;
+  return sql`(select ${juniorThreads.threadId} from ${juniorThreads} where ${juniorThreads.threadId} = ${threadId})`;
 }
 
 export async function linkAutomationRunThread(
@@ -528,7 +528,7 @@ const executionColumns = {
 };
 
 function executionThread(): SQL {
-  return eq(juniorThreads.conversationId, juniorAutomationRuns.conversationId);
+  return eq(juniorThreads.threadId, juniorAutomationRuns.conversationId);
 }
 
 function executionVersion(): SQL {

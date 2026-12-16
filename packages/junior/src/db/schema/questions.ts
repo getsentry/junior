@@ -29,7 +29,7 @@ export const juniorQuestions = pgTable(
     id: text("id").primaryKey(),
     conversationId: text("conversation_id")
       .notNull()
-      .references(() => juniorThreads.conversationId, {
+      .references(() => juniorThreads.threadId, {
         onDelete: "cascade",
       }),
     turnId: text("turn_id"),

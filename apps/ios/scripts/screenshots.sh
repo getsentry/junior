@@ -16,18 +16,18 @@ usage() {
 out="$1"
 orientation="${2:-portrait}"
 scripts="$(dirname "$0")"
-conversation="/conversations/slack:CQA123:1770003600.000200"
+thread="/conversations/slack:CQA123:1770003600.000200"
 # Two people ask here; one has a profile photo.
 people="/conversations/slack:CQA456:1770025200.000700"
 
 set -- \
-  "conversations__dark|/|dark" \
-  "conversations__light|/|light" \
-  "conversation__dark|$conversation|dark" \
-  "conversation-details__dark|$conversation?details=1|dark" \
-  "conversation-rename__dark|$conversation?rename=1|dark" \
-  "conversation-rename__light|$conversation?rename=1|light" \
-  "conversation-people__dark|$people|dark" \
+  "threads__dark|/|dark" \
+  "threads__light|/|light" \
+  "thread__dark|$thread|dark" \
+  "thread-details__dark|$thread?details=1|dark" \
+  "thread-rename__dark|$thread?rename=1|dark" \
+  "thread-rename__light|$thread?rename=1|light" \
+  "thread-people__dark|$people|dark" \
   "inbox__dark|/inbox|dark" \
   "inbox-item__dark|/inbox?item=qa-rollout|dark" \
   "automations__dark|/automations|dark" \

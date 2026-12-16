@@ -97,7 +97,7 @@ async function participant(threadId: string, member: User) {
     .insert(juniorThreadParticipants)
     .values({
       lastMessageAt: new Date("2026-10-01T12:05:00.000Z"),
-      rootConversationId: threadId,
+      rootThreadId: threadId,
       userId: member.id,
     });
 }
@@ -357,7 +357,7 @@ describe("inbox item tools", () => {
       .insert(juniorThreadParticipants)
       .values({
         lastMessageAt: new Date(1),
-        rootConversationId: "slack:DRUN:1.000001",
+        rootThreadId: "slack:DRUN:1.000001",
         userId: ana.id,
       });
     await testApp()
@@ -457,7 +457,7 @@ describe("inbox item tools", () => {
       .insert(juniorThreadParticipants)
       .values({
         lastMessageAt: new Date("2026-10-01T12:05:00.000Z"),
-        rootConversationId: "local:web:shared",
+        rootThreadId: "local:web:shared",
         userId: ben.id,
       });
     const eventTurn = (threadId: string) =>
@@ -493,7 +493,7 @@ describe("inbox item tools", () => {
       .insert(juniorThreadParticipants)
       .values({
         lastMessageAt: new Date("2026-10-01T12:05:00.000Z"),
-        rootConversationId: "slack:CPUB:1.000002",
+        rootThreadId: "slack:CPUB:1.000002",
         userId: app.id,
       });
     const appTurn = tools({

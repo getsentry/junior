@@ -43,16 +43,16 @@ struct Drawer: View {
 
       ScrollView {
         VStack(alignment: .leading, spacing: 4) {
-          NavRow(label: "Go to conversation", icon: "search", active: false) {
-            window.go(.conversations)
+          NavRow(label: "Go to thread", icon: "search", active: false) {
+            window.go(.threads)
             window.focusSearch = true
           }
-          // Beside the list, an open Conversation keeps Conversations current.
+          // Beside the list, an open Thread keeps Threads current.
           NavRow(
-            label: "Conversations",
-            active: window.place == .conversations && (split || window.path.isEmpty)
+            label: "Threads",
+            active: window.place == .threads && (split || window.path.isEmpty)
           ) {
-            window.go(.conversations)
+            window.go(.threads)
           }
           NavRow(label: "Inbox", count: app.inboxCount, countCapped: app.inboxCountCapped, active: window.place == .inbox) {
             window.go(.inbox)

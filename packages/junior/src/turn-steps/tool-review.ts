@@ -68,7 +68,7 @@ async function readRejectionCounts(
     .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorThreadEvents.conversationId, turn.conversationId),
+        eq(juniorThreadEvents.threadId, turn.conversationId),
         gte(juniorThreadEvents.seq, startSeq),
         eq(juniorThreadEvents.type, "guardian_action_reviewed"),
         sql`${juniorThreadEvents.payload}->>'turnId' = ${turn.turnId}`,

@@ -388,10 +388,10 @@ describe("dashboard canonical event reporting", () => {
       .update(juniorThreads)
       .set({
         kind: "task",
-        parentConversationId: cyclicChild,
+        parentThreadId: cyclicChild,
         visibility: null,
       })
-      .where(eq(juniorThreads.conversationId, cyclicRoot));
+      .where(eq(juniorThreads.threadId, cyclicRoot));
 
     await expect(
       readThreadDetail(freshApp, cyclicRoot, {
@@ -417,7 +417,7 @@ describe("dashboard canonical event reporting", () => {
       .db()
       .update(juniorThreads)
       .set({ destinationId: null })
-      .where(eq(juniorThreads.conversationId, destinationlessRoot));
+      .where(eq(juniorThreads.threadId, destinationlessRoot));
 
     const destinationlessViewer = await resolveViewerUser(
       freshApp,
@@ -458,8 +458,8 @@ describe("dashboard canonical event reporting", () => {
     await freshApp.sql
       .db()
       .update(juniorThreads)
-      .set({ rootConversationId: foreignRoot })
-      .where(eq(juniorThreads.conversationId, malformedTopLevel));
+      .set({ rootThreadId: foreignRoot })
+      .where(eq(juniorThreads.threadId, malformedTopLevel));
 
     const foreignViewer = await resolveViewerUser(
       freshApp,
@@ -563,7 +563,7 @@ describe("dashboard canonical event reporting", () => {
     const releaseTables = deferred();
     const blockerDone = blocker.transaction(async () => {
       await blocker.execute(
-        "LOCK TABLE junior_conversation_events IN ACCESS EXCLUSIVE MODE",
+        "LOCK TABLE junior_thread_events IN ACCESS EXCLUSIVE MODE",
       );
       tablesLocked.resolve();
       await releaseTables.promise;
@@ -588,7 +588,7 @@ describe("dashboard canonical event reporting", () => {
       await waitUntilApplicationWaitsOnLock(
         observer,
         "junior-append-purge-writer",
-        "junior_conversation_events",
+        "junior_thread_events",
       );
 
       const purgePromise = purgeThread(
@@ -615,7 +615,7 @@ describe("dashboard canonical event reporting", () => {
           .db()
           .select()
           .from(juniorThreadEvents)
-          .where(eq(juniorThreadEvents.conversationId, threadId));
+          .where(eq(juniorThreadEvents.threadId, threadId));
         expect(events).toEqual([]);
       }
     } finally {

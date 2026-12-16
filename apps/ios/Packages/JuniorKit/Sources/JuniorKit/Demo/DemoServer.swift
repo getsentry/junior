@@ -4,30 +4,30 @@ import Foundation
 /// Junior to sign in to, such as App Review. The tools follow the real ones
 /// closely enough that every screen works; a new message gets a canned
 /// reply. `scripts/export-demo-data.mjs` writes the data from the mock
-/// server, so the demo and the UI tests show the same Conversations.
+/// server, so the demo and the UI tests show the same Threads.
 public actor DemoServer {
-  private var conversations: [DemoConversation]
+  private var threads: [DemoThread]
   private var inboxItems: [JSONObject]
   /// `getAutomation` results: `{ automation, runs }`.
   private var automations: [JSONObject]
   /// Idempotency keys of sent messages, so a retry sends nothing.
-  private var sent: [String: (conversationId: String, messageId: String)] = [:]
+  private var sent: [String: (threadId: String, messageId: String)] = [:]
   private let now: @Sendable () -> Date
 
   /// How long Junior "works" before the canned reply.
   static let replyDelay: TimeInterval = 2
   static let reply =
-    "This is the demo, so I can't act on that here. In your workspace, I work on the request with your tools and reply in this conversation."
+    "This is the demo, so I can't act on that here. In your workspace, I work on the request with your tools and reply in this thread."
 
   public init(now: @escaping @Sendable () -> Date = { Date() }) {
     let data = DemoData.load(movedTo: now())
-    conversations = data.conversations
+    threads = data.threads
     inboxItems = data.inboxItems
     automations = data.automations
     self.now = now
   }
 
-  /// A transport for `MCPClient` that answers from this server.
+  /// A transport for `JuniorClient` that answers from this server.
   public nonisolated var transport: HTTPTransport {
     { request in try await self.respond(to: request) }
   }
@@ -71,32 +71,32 @@ public actor DemoServer {
 
   private func call(_ name: String, _ arguments: JSONObject) throws -> JSONValue {
     switch name {
-    case "searchThreads": return searchConversations(arguments)
-    case "getThread": return try getConversation(arguments)
+    case "searchThreads": return searchThreads(arguments)
+    case "getThread": return try getThread(arguments)
     case "listThreadMessages": return try listMessages(arguments)
-    case "createThread": return try createConversation(arguments)
+    case "createThread": return try createThread(arguments)
     case "sendMessage": return try sendMessage(arguments)
     case "createAttachmentUpload": throw DemoToolError("The demo cannot send images.")
     case "archiveThreads": return try archive(arguments)
     case "pinThread": return try pin(arguments)
     case "updateThread": return try update(arguments)
     case "setThreadAutoArchive":
-      _ = try conversationIndex(arguments)
+      _ = try threadIndex(arguments)
       return .object(["autoArchive": .bool(arguments.flag("autoArchive") ?? true)])
     case "joinThread": return try setJoined(arguments, true)
     case "leaveThread": return try setJoined(arguments, false)
     case "markThreadRead":
-      let index = try conversationIndex(arguments)
-      let lastReadSeq = arguments.integer("lastReadSeq") ?? conversations[index].lastSeq
+      let index = try threadIndex(arguments)
+      let lastReadSeq = arguments.integer("lastReadSeq") ?? threads[index].lastSeq
       return .object(["lastReadSeq": .number(Double(lastReadSeq))])
     case "stopThread": return try stop(arguments)
     case "cancelQueuedMessages":
-      let index = try conversationIndex(arguments)
-      let ids = conversations[index].pending.compactMap { $0["messageId"] }
-      conversations[index].pending = []
+      let index = try threadIndex(arguments)
+      let ids = threads[index].pending.compactMap { $0["messageId"] }
+      threads[index].pending = []
       return .object([
         "cancelledCount": .number(Double(ids.count)), "cancelledInboundMessageIds": .array(ids),
-        "threadId": .string(conversations[index].id),
+        "threadId": .string(threads[index].id),
       ])
     case "searchInboxItems": return searchInboxItems(arguments)
     case "getInboxItem":
@@ -114,12 +114,12 @@ public actor DemoServer {
     }
   }
 
-  // MARK: Conversations
+  // MARK: Threads
 
-  private func searchConversations(_ arguments: JSONObject) -> JSONValue {
-    var rows = conversations.filter(\.listed)
+  private func searchThreads(_ arguments: JSONObject) -> JSONValue {
+    var rows = threads.filter(\.listed)
     if let query = arguments.text("q")?.lowercased() {
-      // A search finds archived Conversations too.
+      // A search finds archived Threads too.
       rows = rows.filter { $0.searchText.contains(query) }
     } else {
       let archived = arguments.text("status") == "archived"
@@ -129,30 +129,30 @@ public actor DemoServer {
     return .object(["threads": .array(rows.prefix(50).map { JSONValue.object($0.summary) })])
   }
 
-  private func getConversation(_ arguments: JSONObject) throws -> JSONValue {
-    let conversation = try conversations[conversationIndex(arguments)]
-    var result = conversation.state
+  private func getThread(_ arguments: JSONObject) throws -> JSONValue {
+    let thread = try threads[threadIndex(arguments)]
+    var result = thread.state
     if let after = arguments.text("after") {
       guard let afterSeq = cursorSeq(after) else {
         throw DemoToolError("The cursor is not valid. Omit `after` to read the current state.")
       }
-      let newer = conversation.messages.filter { messageSeq($0) > afterSeq }
+      let newer = thread.messages.filter { messageSeq($0) > afterSeq }
       let page = Array(newer.prefix(20))
       result["messages"] = .array(page.map { JSONValue.object($0) })
       if newer.count > page.count { result["hasMore"] = true }
       result["cursor"] = cursor(page.last.map(messageSeq) ?? afterSeq)
     } else {
-      if let reply = conversation.messages.last(where: { $0["role"]?.string == "assistant" }) {
+      if let reply = thread.messages.last(where: { $0["role"]?.string == "assistant" }) {
         result["lastReply"] = .object(reply)
       }
-      result["cursor"] = cursor(conversation.lastSeq)
+      result["cursor"] = cursor(thread.lastSeq)
     }
     return .object(result)
   }
 
   private func listMessages(_ arguments: JSONObject) throws -> JSONValue {
-    let conversation = try conversations[conversationIndex(arguments)]
-    var older = conversation.messages
+    let thread = try threads[threadIndex(arguments)]
+    var older = thread.messages
     if let before = arguments.text("before") {
       guard let beforeSeq = cursorSeq(before) else {
         throw DemoToolError("The cursor is not valid. Omit `before` to read the newest messages.")
@@ -165,96 +165,96 @@ public actor DemoServer {
     return .object(result)
   }
 
-  private func createConversation(_ arguments: JSONObject) throws -> JSONValue {
+  private func createThread(_ arguments: JSONObject) throws -> JSONValue {
     let message = try messageText(arguments)
     if let duplicate = try duplicate(arguments) { return duplicate }
     let id = "demo:\(UUID().uuidString.lowercased())"
     let stamp = timestamp(now())
-    var conversation = DemoConversation(
+    var thread = DemoThread(
       summary: [
         "threadId": .string(id), "title": .string(arguments.text("title") ?? title(for: message)),
         "status": "working", "turnActive": true, "treeState": "working", "surface": "api",
         "startedAt": stamp, "lastSeenAt": stamp,
         "url": .string(JuniorServer.demo.page("/conversations/\(id)")!.absoluteString),
       ], messages: [], pending: [], authorization: nil, listed: true)
-    let messageId = append(message, to: &conversation)
-    conversations.insert(conversation, at: 0)
+    let messageId = append(message, to: &thread)
+    threads.insert(thread, at: 0)
     remember(arguments, id, messageId)
-    return accepted(conversation, messageId: messageId, status: "accepted", cursor: -1)
+    return accepted(thread, messageId: messageId, status: "accepted", cursor: -1)
   }
 
   private func sendMessage(_ arguments: JSONObject) throws -> JSONValue {
-    let index = try conversationIndex(arguments)
+    let index = try threadIndex(arguments)
     let message = try messageText(arguments)
     if let duplicate = try duplicate(arguments) { return duplicate }
-    let lastSeq = conversations[index].lastSeq
-    let messageId = append(message, to: &conversations[index])
-    remember(arguments, conversations[index].id, messageId)
-    return accepted(conversations[index], messageId: messageId, status: "accepted", cursor: lastSeq)
+    let lastSeq = threads[index].lastSeq
+    let messageId = append(message, to: &threads[index])
+    remember(arguments, threads[index].id, messageId)
+    return accepted(threads[index], messageId: messageId, status: "accepted", cursor: lastSeq)
   }
 
   /// A person's message: Junior starts working, and a new message restores
-  /// an archived Conversation.
-  private func append(_ text: String, to conversation: inout DemoConversation) -> String {
+  /// an archived Thread.
+  private func append(_ text: String, to thread: inout DemoThread) -> String {
     let messageId = UUID().uuidString.lowercased()
     let stamp = timestamp(now())
-    conversation.messages.append([
-      "seq": .number(Double(conversation.lastSeq + 1)), "messageId": .string(messageId), "createdAt": stamp,
+    thread.messages.append([
+      "seq": .number(Double(thread.lastSeq + 1)), "messageId": .string(messageId), "createdAt": stamp,
       "role": "user", "author": "You", "text": .string(text),
     ])
-    conversation.summary["status"] = "working"
-    conversation.summary["turnActive"] = true
-    conversation.summary["treeState"] = "working"
-    conversation.summary["lastSeenAt"] = stamp
-    conversation.summary["archivedAt"] = nil
-    conversation.replyAt = now().addingTimeInterval(Self.replyDelay)
+    thread.summary["status"] = "working"
+    thread.summary["turnActive"] = true
+    thread.summary["treeState"] = "working"
+    thread.summary["lastSeenAt"] = stamp
+    thread.summary["archivedAt"] = nil
+    thread.replyAt = now().addingTimeInterval(Self.replyDelay)
     return messageId
   }
 
   /// The canned replies that are due, as a finished Turn.
   private func deliverReplies() {
     let date = now()
-    for index in conversations.indices {
-      guard let replyAt = conversations[index].replyAt, replyAt <= date else { continue }
+    for index in threads.indices {
+      guard let replyAt = threads[index].replyAt, replyAt <= date else { continue }
       let stamp = timestamp(date)
-      conversations[index].messages.append([
-        "seq": .number(Double(conversations[index].lastSeq + 1)), "messageId": .string(UUID().uuidString.lowercased()),
+      threads[index].messages.append([
+        "seq": .number(Double(threads[index].lastSeq + 1)), "messageId": .string(UUID().uuidString.lowercased()),
         "createdAt": stamp, "role": "assistant", "author": "Junior", "text": .string(Self.reply),
       ])
-      conversations[index].summary["status"] = "done"
-      conversations[index].summary["turnActive"] = false
-      conversations[index].summary["treeState"] = "done"
-      conversations[index].summary["lastSeenAt"] = stamp
-      conversations[index].replyAt = nil
+      threads[index].summary["status"] = "done"
+      threads[index].summary["turnActive"] = false
+      threads[index].summary["treeState"] = "done"
+      threads[index].summary["lastSeenAt"] = stamp
+      threads[index].replyAt = nil
     }
   }
 
-  private func accepted(_ conversation: DemoConversation, messageId: String, status: String, cursor seq: Int)
+  private func accepted(_ thread: DemoThread, messageId: String, status: String, cursor seq: Int)
     -> JSONValue
   {
     var result: JSONObject = [
-      "threadId": .string(conversation.id), "messageId": .string(messageId), "status": .string(status),
-      "pendingMessages": .array(conversation.pending), "cursor": cursor(seq),
+      "threadId": .string(thread.id), "messageId": .string(messageId), "status": .string(status),
+      "pendingMessages": .array(thread.pending), "cursor": cursor(seq),
     ]
-    result["url"] = conversation.summary["url"]
-    result["authorization"] = conversation.authorization
+    result["url"] = thread.summary["url"]
+    result["authorization"] = thread.authorization
     return .object(result)
   }
 
   private func duplicate(_ arguments: JSONObject) throws -> JSONValue? {
     guard let key = arguments.text("idempotencyKey"), let sent = sent[key],
-      let conversation = conversations.first(where: { $0.id == sent.conversationId })
+      let thread = threads.first(where: { $0.id == sent.threadId })
     else { return nil }
     // The cursor starts before the message, so a follow still reads its reply.
-    let seq = conversation.messages.first { $0["messageId"]?.string == sent.messageId }.map(messageSeq) ?? 0
-    return accepted(conversation, messageId: sent.messageId, status: "duplicate", cursor: seq - 1)
+    let seq = thread.messages.first { $0["messageId"]?.string == sent.messageId }.map(messageSeq) ?? 0
+    return accepted(thread, messageId: sent.messageId, status: "duplicate", cursor: seq - 1)
   }
 
-  private func remember(_ arguments: JSONObject, _ conversationId: String, _ messageId: String) {
-    if let key = arguments.text("idempotencyKey") { sent[key] = (conversationId, messageId) }
+  private func remember(_ arguments: JSONObject, _ threadId: String, _ messageId: String) {
+    if let key = arguments.text("idempotencyKey") { sent[key] = (threadId, messageId) }
   }
 
-  /// Archive or restore the listed Conversations, or archive the done ones.
+  /// Archive or restore the listed Threads, or archive the done ones.
   private func archive(_ arguments: JSONObject) throws -> JSONValue {
     let archived = arguments.flag("archived") ?? true
     let changed: [Int]
@@ -270,88 +270,88 @@ public actor DemoServer {
       "threads": .array(
         changed.map { index in
           .object([
-            "threadId": .string(conversations[index].id),
-            "archivedAt": conversations[index].summary["archivedAt"] ?? .null,
+            "threadId": .string(threads[index].id),
+            "archivedAt": threads[index].summary["archivedAt"] ?? .null,
           ])
         })
     ])
   }
 
   private func archive(_ row: JSONObject, archived: Bool) throws -> Int {
-    let index = try conversationIndex(row)
+    let index = try threadIndex(row)
     // Like the real tool, archive takes the newest activity time.
-    if archived, row.text("lastSeenAt").flatMap(Date.junior) != conversations[index].lastSeenAt {
-      throw DemoToolError("Conversation received new activity.")
+    if archived, row.text("lastSeenAt").flatMap(Date.junior) != threads[index].lastSeenAt {
+      throw DemoToolError("Thread received new activity.")
     }
-    conversations[index].summary["archivedAt"] = archived ? timestamp(now()) : nil
+    threads[index].summary["archivedAt"] = archived ? timestamp(now()) : nil
     return index
   }
 
-  /// Done Conversations that nobody pinned and that wait on nobody.
+  /// Done Threads that nobody pinned and that wait on nobody.
   private func archiveDone() -> [Int] {
     var changed: [Int] = []
-    for index in conversations.indices {
-      let summary = conversations[index].summary
-      guard conversations[index].listed, summary["status"]?.string == "done", summary["turnActive"]?.bool != true,
+    for index in threads.indices {
+      let summary = threads[index].summary
+      guard threads[index].listed, summary["status"]?.string == "done", summary["turnActive"]?.bool != true,
         !summary.has("pinnedAt"), !summary.has("archivedAt")
       else { continue }
-      conversations[index].summary["archivedAt"] = timestamp(now())
+      threads[index].summary["archivedAt"] = timestamp(now())
       changed.append(index)
     }
     return changed
   }
 
   private func pin(_ arguments: JSONObject) throws -> JSONValue {
-    let index = try conversationIndex(arguments)
+    let index = try threadIndex(arguments)
     let pinned = arguments.flag("pinned") ?? true
-    conversations[index].summary["pinnedAt"] = pinned ? timestamp(now()) : nil
-    // A pin restores an archived Conversation.
-    if pinned { conversations[index].summary["archivedAt"] = nil }
-    return .object(["pinnedAt": conversations[index].summary["pinnedAt"] ?? .null])
+    threads[index].summary["pinnedAt"] = pinned ? timestamp(now()) : nil
+    // A pin restores an archived Thread.
+    if pinned { threads[index].summary["archivedAt"] = nil }
+    return .object(["pinnedAt": threads[index].summary["pinnedAt"] ?? .null])
   }
 
   /// The demo changes only the title, the one field that the app sets.
   private func update(_ arguments: JSONObject) throws -> JSONValue {
-    let index = try conversationIndex(arguments)
-    guard let title = arguments.text("title"), title.utf16.count <= conversationTitleMaxLength else {
-      throw DemoToolError("The title must have 1 to \(conversationTitleMaxLength) characters.")
+    let index = try threadIndex(arguments)
+    guard let title = arguments.text("title"), title.utf16.count <= threadTitleMaxLength else {
+      throw DemoToolError("The title must have 1 to \(threadTitleMaxLength) characters.")
     }
-    conversations[index].summary["title"] = .string(title)
+    threads[index].summary["title"] = .string(title)
     return .object(["title": .string(title)])
   }
 
-  /// Join puts the Conversation in the viewer's feed, and Leave removes it.
+  /// Join puts the Thread in the viewer's feed, and Leave removes it.
   private func setJoined(_ arguments: JSONObject, _ joined: Bool) throws -> JSONValue {
-    let index = try conversationIndex(arguments)
-    conversations[index].listed = joined
-    if !joined { conversations[index].summary["pinnedAt"] = nil }
-    return .object(["archivedAt": conversations[index].summary["archivedAt"] ?? .null])
+    let index = try threadIndex(arguments)
+    threads[index].listed = joined
+    if !joined { threads[index].summary["pinnedAt"] = nil }
+    return .object(["archivedAt": threads[index].summary["archivedAt"] ?? .null])
   }
 
   private func stop(_ arguments: JSONObject) throws -> JSONValue {
-    let index = try conversationIndex(arguments)
-    let id = JSONValue.string(conversations[index].id)
-    guard conversations[index].summary["turnActive"]?.bool == true else {
+    let index = try threadIndex(arguments)
+    let id = JSONValue.string(threads[index].id)
+    guard threads[index].summary["turnActive"]?.bool == true else {
       return .object([
         "threadId": id, "status": "no_work", "stoppedInboundMessageIds": .array([]),
         "stoppedMessages": .array([]),
       ])
     }
-    let dropped = conversations[index].pending.compactMap { $0["messageId"] }
-    conversations[index].pending = []
-    conversations[index].replyAt = nil
-    conversations[index].summary["turnActive"] = false
-    conversations[index].summary["status"] = "done"
-    conversations[index].summary["treeState"] = "done"
+    let dropped = threads[index].pending.compactMap { $0["messageId"] }
+    threads[index].pending = []
+    threads[index].replyAt = nil
+    threads[index].summary["turnActive"] = false
+    threads[index].summary["status"] = "done"
+    threads[index].summary["treeState"] = "done"
     return .object([
       "threadId": id, "status": "requested", "stoppedInboundMessageIds": .array(dropped),
       "stoppedMessages": .array([]),
     ])
   }
 
-  private func conversationIndex(_ arguments: JSONObject) throws -> Int {
-    guard let index = conversations.firstIndex(where: { $0.id == arguments.text("threadId") }) else {
-      throw DemoToolError("Conversation not found.")
+  private func threadIndex(_ arguments: JSONObject) throws -> Int {
+    guard let index = threads.firstIndex(where: { $0.id == arguments.text("threadId") }) else {
+      throw DemoToolError("Thread not found.")
     }
     return index
   }
@@ -361,7 +361,7 @@ public actor DemoServer {
     return String(message.prefix(32_000))
   }
 
-  /// Junior titles a new Conversation from its first message.
+  /// Junior titles a new Thread from its first message.
   private func title(for message: String) -> String {
     let line = message.split(whereSeparator: \.isNewline).first.map(String.init) ?? message
     return line.count > 60 ? "\(line.prefix(59))…" : line
@@ -371,7 +371,7 @@ public actor DemoServer {
 
   private func searchInboxItems(_ arguments: JSONObject) -> JSONValue {
     let words = arguments.text("q")?.lowercased()
-    let conversationId = arguments.text("threadId")
+    let threadId = arguments.text("threadId")
     let limit = min(max(arguments.integer("limit") ?? 50, 1), 100)
     let items = inboxItems.filter { item in
       guard item["status"]?.string == "open" else { return false }
@@ -379,8 +379,8 @@ public actor DemoServer {
         let text = "\(item["title"]?.string ?? "")\n\(item["body"]?.string ?? "")"
         guard text.lowercased().contains(words) else { return false }
       }
-      if let conversationId {
-        guard item["threadIds"]?.array?.contains(.string(conversationId)) == true else { return false }
+      if let threadId {
+        guard item["threadIds"]?.array?.contains(.string(threadId)) == true else { return false }
       }
       return true
     }

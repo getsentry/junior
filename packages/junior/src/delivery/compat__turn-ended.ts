@@ -222,7 +222,7 @@ export async function compat__hasFailureNotice(
     .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorThreadEvents.conversationId, turn.conversationId),
+        eq(juniorThreadEvents.threadId, turn.conversationId),
         eq(
           juniorThreadEvents.idempotencyKey,
           `message:${failureNoticeMessageId(turn.turnId)}`,
@@ -279,7 +279,7 @@ export async function compat__writeFailureNotice(
     .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorThreadEvents.conversationId, args.conversationId),
+        eq(juniorThreadEvents.threadId, args.conversationId),
         eq(juniorThreadEvents.idempotencyKey, idempotencyKey),
       ),
     );
@@ -445,7 +445,7 @@ async function findAnswerEvents(
     .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorThreadEvents.conversationId, threadId),
+        eq(juniorThreadEvents.threadId, threadId),
         inArray(juniorThreadEvents.seq, seqs),
       ),
     );
@@ -474,7 +474,7 @@ async function compatReplyEvents(
     .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorThreadEvents.conversationId, threadId),
+        eq(juniorThreadEvents.threadId, threadId),
         inArray(
           juniorThreadEvents.idempotencyKey,
           inputMessageIds.map((id) => `message:${id}`),
@@ -608,7 +608,7 @@ export async function compat__hasWrittenTurnEnd(
     .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorThreadEvents.conversationId, turn.conversationId),
+        eq(juniorThreadEvents.threadId, turn.conversationId),
         eq(juniorThreadEvents.idempotencyKey, turnTerminalKey(turn.turnId)),
       ),
     )
@@ -634,7 +634,7 @@ export async function compat__loadReplyAgentMessage(
     .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorThreadEvents.conversationId, threadId),
+        eq(juniorThreadEvents.threadId, threadId),
         eq(juniorThreadEvents.seq, Number(seq)),
         eq(juniorThreadEvents.type, "assistant_message"),
       ),

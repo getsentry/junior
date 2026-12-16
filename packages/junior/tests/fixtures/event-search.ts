@@ -14,7 +14,7 @@ export async function readUnindexedEventTypes(
     .from(events)
     .where(
       and(
-        eq(events.conversationId, threadId),
+        eq(events.threadId, threadId),
         inArray(events.type, [...SEARCHABLE_EVENT_TYPES]),
         notExists(
           db
@@ -22,7 +22,7 @@ export async function readUnindexedEventTypes(
             .from(lexemes)
             .where(
               and(
-                eq(lexemes.conversationId, events.conversationId),
+                eq(lexemes.threadId, events.threadId),
                 eq(lexemes.seq, events.seq),
               ),
             ),

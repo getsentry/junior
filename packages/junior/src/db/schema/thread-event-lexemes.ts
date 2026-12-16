@@ -12,32 +12,29 @@ import { timestamptz } from "./timestamps";
 import { tsvector } from "./tsvector";
 
 export const juniorThreadEventLexemes = pgTable(
-  "junior_conversation_event_lexemes",
+  "junior_thread_event_lexemes",
   {
-    conversationId: text("conversation_id").notNull(),
+    threadId: text("thread_id").notNull(),
     seq: integer("seq").notNull(),
     lexemes: tsvector("lexemes").notNull(),
     createdAt: timestamptz("created_at").defaultNow().notNull(),
   },
   (table) => [
     primaryKey({
-      name: "junior_conversation_event_lexemes_pk",
-      columns: [table.conversationId, table.seq],
+      name: "junior_thread_event_lexemes_pk",
+      columns: [table.threadId, table.seq],
     }),
     foreignKey({
-      name: "junior_conversation_event_lexemes_event_fk",
-      columns: [table.conversationId, table.seq],
-      foreignColumns: [
-        juniorThreadEvents.conversationId,
-        juniorThreadEvents.seq,
-      ],
+      name: "junior_thread_event_lexemes_event_fk",
+      columns: [table.threadId, table.seq],
+      foreignColumns: [juniorThreadEvents.threadId, juniorThreadEvents.seq],
     }).onDelete("cascade"),
-    index("junior_conversation_event_lexemes_lexemes_idx").using(
+    index("junior_thread_event_lexemes_lexemes_idx").using(
       "gin",
       table.lexemes,
     ),
-    index("junior_conversation_event_lexemes_text_idx")
-      .on(table.conversationId, table.seq)
+    index("junior_thread_event_lexemes_text_idx")
+      .on(table.threadId, table.seq)
       .where(sql`length(${table.lexemes}) > 0`),
   ],
 );

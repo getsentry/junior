@@ -53,7 +53,7 @@ private func sendReplyRating(_ rating: ReplyRating) {
   let label = rating.value == .good ? "Good reply" : "Bad reply"
   let tags = [
     "app.reply.rating": rating.value.rawValue,
-    "gen_ai.conversation.id": rating.conversationId,
+    "gen_ai.conversation.id": rating.threadId,
     "messaging.message.id": rating.messageId,
   ]
   let feedback = SentryFeedback(

@@ -9,7 +9,7 @@ import { batchMessageLinks, urlAttachmentId } from "../message-links";
 import { threadDetailTouch } from "./detail-version";
 
 type EventRow = {
-  conversationId: string;
+  threadId: string;
   createdAt: Date;
   payload: Record<string, unknown>;
   seq: number;
@@ -35,7 +35,7 @@ async function readEditedMessageSeqs(
     .from(e)
     .where(
       and(
-        eq(e.conversationId, threadId),
+        eq(e.threadId, threadId),
         eq(e.type, "message"),
         inArray(messageId, messageIds),
       ),

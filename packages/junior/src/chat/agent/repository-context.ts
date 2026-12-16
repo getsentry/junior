@@ -1,7 +1,7 @@
 import type { ThreadMessageProvenance } from "@/threads/provenance";
 import type { UserContentPart } from "@/chat/agent/prompt";
 import type { PiMessage } from "@/core/model/pi-messages";
-import { withSpan } from "@/chat/logging";
+import { logException, withSpan } from "@/chat/logging";
 import {
   AGENTS_REMOVAL_NOTICE,
   AGENTS_REPLACEMENT_NOTICE,
@@ -75,7 +75,13 @@ export function createRepositoryInstructionsContext(
         "agent.repository_instructions.refresh",
         {},
         async (setSpanAttributes) => {
-          const instructions = await options.capture();
+          let instructions: RepositoryInstructions | undefined;
+          try {
+            instructions = await options.capture();
+          } catch (error) {
+            logException(error, "agent.agents_instructions.read.failed");
+            return false;
+          }
           const outcome = refreshOutcome(instructions);
           setSpanAttributes({ "app.repository_instructions.outcome": outcome });
           if (outcome === "unchanged" || outcome === "none") {

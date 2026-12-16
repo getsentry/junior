@@ -34,12 +34,14 @@ function toolsFor(email: string | undefined, ...responses: Response[]) {
     writeFileStream: vi.fn(
       async (input: {
         bytes: number;
-        content: ReadableStream<Uint8Array>;
+        open(): Promise<ReadableStream<Uint8Array>>;
         path: string;
       }) => {
         streamed.push({
           bytes: input.bytes,
-          content: Buffer.from(await new Response(input.content).arrayBuffer()),
+          content: Buffer.from(
+            await new Response(await input.open()).arrayBuffer(),
+          ),
           path: input.path,
         });
       },
@@ -466,7 +468,7 @@ describe("Google Docs, Sheets, and Slides tools", () => {
     );
     await expect(
       run(tools, "readGoogleFile", { file: SLIDES_ID }),
-    ).rejects.toThrow('"Meet recording" is larger than 2 GB');
+    ).rejects.toThrow('"Meet recording" is larger than 2 GiB');
     expect(fetch).toHaveBeenCalledTimes(4);
   });
 

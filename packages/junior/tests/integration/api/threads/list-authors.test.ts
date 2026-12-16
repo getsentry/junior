@@ -100,9 +100,7 @@ describe("conversation list authors", () => {
           actorIdentityId: juniorThreadEvents.actorIdentityId,
         })
         .from(juniorThreadEvents)
-        .where(
-          eq(juniorThreadEvents.conversationId, "slack:C1:dashboard-author"),
-        )
+        .where(eq(juniorThreadEvents.threadId, "slack:C1:dashboard-author"))
         .limit(1);
       expect(event?.actorIdentityId).toBe("identity-dashboard-participant");
 
@@ -116,7 +114,7 @@ describe("conversation list authors", () => {
             .from(juniorThreadParticipants)
             .where(
               eq(
-                juniorThreadParticipants.rootConversationId,
+                juniorThreadParticipants.rootThreadId,
                 "slack:C1:dashboard-author",
               ),
             )

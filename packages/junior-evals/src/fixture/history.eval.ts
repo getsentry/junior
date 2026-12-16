@@ -33,9 +33,7 @@ function stripVolatile(value: unknown): unknown {
             part &&
             typeof part === "object" &&
             "type" in part &&
-            part.type === "thinking" &&
-            "thinking" in part &&
-            part.thinking === ""
+            part.type === "thinking"
           ),
       )
       .map(stripVolatile);

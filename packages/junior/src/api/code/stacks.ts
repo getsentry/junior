@@ -23,11 +23,11 @@ export async function readCodeChangeStacks(
       ? []
       : await db
           .select({
-            conversationId: juniorThreads.conversationId,
+            conversationId: juniorThreads.threadId,
             createdAt: juniorThreads.createdAt,
           })
           .from(juniorThreads)
-          .where(inArray(juniorThreads.conversationId, linkedIds))
+          .where(inArray(juniorThreads.threadId, linkedIds))
     ).map((row) => [row.conversationId, row.createdAt.getTime()]),
   );
   const firstIds = new Map(
@@ -63,22 +63,19 @@ export async function readCodeChangeStacks(
             automationKind: juniorAutomations.kind,
             automationTask: sql<unknown>`${juniorAutomations.record}->'task'`,
             automationTitle: juniorAutomations.title,
-            conversationId: juniorThreads.conversationId,
+            conversationId: juniorThreads.threadId,
             title: juniorThreads.title,
           })
           .from(juniorThreads)
           .leftJoin(
             juniorAutomationRuns,
-            eq(
-              juniorAutomationRuns.conversationId,
-              juniorThreads.conversationId,
-            ),
+            eq(juniorAutomationRuns.conversationId, juniorThreads.threadId),
           )
           .leftJoin(
             juniorAutomations,
             eq(juniorAutomations.id, juniorAutomationRuns.automationId),
           )
-          .where(inArray(juniorThreads.conversationId, rootIds));
+          .where(inArray(juniorThreads.threadId, rootIds));
   const stackOfRoot = new Map(
     roots.map((root): [string, CodeChangeStack] => [
       root.conversationId,

@@ -41,10 +41,7 @@ import { GET as mcpOauthCallbackGET } from "@/handlers/mcp-oauth-callback";
 import { GET as mcpOauthClientMetadataGET } from "@/handlers/mcp-oauth-client-metadata";
 import { GET as oauthCallbackGET } from "@/handlers/oauth-callback";
 import { handleSandboxEgressRoute } from "@/handlers/sandbox-egress-route";
-import {
-  DELETE as sandboxEgressSignalsDELETE,
-  GET as sandboxEgressSignalsGET,
-} from "@/handlers/sandbox-egress-signals";
+import { GET as sandboxEgressSignalsGET } from "@/handlers/sandbox-egress-signals";
 import { POST as slackWebhookPOST } from "@/handlers/slack-webhook";
 import {
   JUNIOR_AUTO_ARCHIVE_ROUTE,
@@ -122,9 +119,12 @@ import { receiveLocalOAuthCredential } from "@/chat/local/credential-sync";
 import type { StateAdapter } from "chat";
 import { createAcpThreads } from "@/api/acp/threads";
 import { createAcpHttpHandler } from "@/api/acp/route";
-import { handleMcpConsentPage } from "@/api/mcp/oauth/consent-page";
-import { MCP_CONSENT_PATH } from "@/api/mcp/oauth/metadata";
 import { createMcpHttpHandler, MCP_ROUTE_PATHS } from "@/api/mcp/route";
+import {
+  mountOAuthRoutes,
+  OAUTH_ROUTE_PATHS,
+  oauthConsentRoutes,
+} from "@/api/oauth/route";
 import {
   ACP_AUTHORIZATION_PATH,
   handleAcpAuthorizationPage,
@@ -563,18 +563,11 @@ async function mountApp({
     return acpRuntime;
   };
   const mcpEnabled = dashboardRequiresSignIn(context, dashboard);
-  const mcpConsentRoute: AuthenticatedRoute = {
-    handler: (request, user) =>
-      handleMcpConsentPage({
-        agentName: config.bot.name,
-        baseURL: context.config.deployment.baseUrl,
-        request,
-        state: context.state,
-        user,
-      }),
-    method: ["GET", "POST"],
-    path: MCP_CONSENT_PATH,
-  };
+  const consentRoutes = oauthConsentRoutes({
+    agentName: config.bot.name,
+    baseURL: context.config.deployment.baseUrl,
+    state: context.state,
+  });
   const artifactsBaseUrl = config.deployment.baseUrl;
   const artifactsDomain =
     dashboard && !dashboard.disabled && artifactsBaseUrl
@@ -603,7 +596,7 @@ async function mountApp({
             method: ["GET", "POST"],
             path: ACP_AUTHORIZATION_PATH,
           },
-          ...(mcpEnabled ? [mcpConsentRoute] : []),
+          ...(mcpEnabled ? consentRoutes : []),
           ...(artifactsDomain && signInConfig
             ? [
                 createArtifactOpenRoute(
@@ -617,7 +610,9 @@ async function mountApp({
       : [];
   validateDashboardRouteOwnership({
     authenticatedRoutes,
-    coreRoutePaths: mcpEnabled ? MCP_ROUTE_PATHS : [],
+    coreRoutePaths: mcpEnabled
+      ? [...MCP_ROUTE_PATHS, ...OAUTH_ROUTE_PATHS]
+      : [],
     dashboard,
     routes: pluginRoutes,
   });
@@ -692,6 +687,10 @@ async function mountApp({
       });
       return handleMcpRequest(c.req.raw);
     });
+    mountOAuthRoutes(app, {
+      baseURL: context.config.deployment.baseUrl,
+      state: context.state,
+    });
   }
   mountRoutes(app, pluginRoutes);
   mountRoutes(
@@ -758,10 +757,6 @@ async function mountApp({
 
   app.get("/api/internal/sandbox-egress/signals", (c) => {
     return sandboxEgressSignalsGET(context, c.req.raw);
-  });
-
-  app.delete("/api/internal/sandbox-egress/signals", (c) => {
-    return sandboxEgressSignalsDELETE(context, c.req.raw);
   });
 
   app.post("/api/internal/local-oauth-credentials", (c) => {

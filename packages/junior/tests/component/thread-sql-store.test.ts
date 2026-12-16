@@ -136,15 +136,15 @@ describe("conversation SQL store", () => {
       await migrateSchema(fixture.sql);
       const at = new Date(1);
       await fixture.sql.db().insert(juniorThreads).values({
-        conversationId: "parent-without-root",
+        threadId: "parent-without-root",
         createdAt: at,
         lastActivityAt: at,
         updatedAt: at,
         executionStatus: "idle",
       });
       await fixture.sql.db().insert(juniorThreads).values({
-        conversationId: "child:missing-parent",
-        parentConversationId: "parent-without-root",
+        threadId: "child:missing-parent",
+        parentThreadId: "parent-without-root",
         createdAt: at,
         lastActivityAt: at,
         updatedAt: at,
@@ -218,15 +218,13 @@ describe("conversation SQL store", () => {
           .insert(juniorThreads)
           .values({
             ...row,
-            conversationId: "agent:kind-lead-child",
+            threadId: "agent:kind-lead-child",
             kind: "lead",
-            parentConversationId: "kind-root",
+            parentThreadId: "kind-root",
           }),
       ).rejects.toMatchObject({
         cause: {
-          message: expect.stringContaining(
-            "junior_conversations_kind_parent_check",
-          ),
+          message: expect.stringContaining("junior_threads_kind_parent_check"),
         },
       });
       await expect(
@@ -235,14 +233,12 @@ describe("conversation SQL store", () => {
           .insert(juniorThreads)
           .values({
             ...row,
-            conversationId: "kind-task-root",
+            threadId: "kind-task-root",
             kind: "task",
           }),
       ).rejects.toMatchObject({
         cause: {
-          message: expect.stringContaining(
-            "junior_conversations_kind_parent_check",
-          ),
+          message: expect.stringContaining("junior_threads_kind_parent_check"),
         },
       });
       await expect(
@@ -251,13 +247,13 @@ describe("conversation SQL store", () => {
           .insert(juniorThreads)
           .values({
             ...row,
-            conversationId: "agent:kind-unknown",
+            threadId: "agent:kind-unknown",
             kind: "unknown" as "task",
-            parentConversationId: "kind-root",
+            parentThreadId: "kind-root",
           }),
       ).rejects.toMatchObject({
         cause: {
-          message: expect.stringContaining("junior_conversations_kind_check"),
+          message: expect.stringContaining("junior_threads_kind_check"),
         },
       });
 
@@ -405,7 +401,7 @@ describe("conversation SQL store", () => {
           juniorIdentities,
           eq(juniorIdentities.id, juniorThreads.actorIdentityId),
         )
-        .where(eq(juniorThreads.conversationId, THREAD_ID));
+        .where(eq(juniorThreads.threadId, THREAD_ID));
       expect(linkedRows).toEqual([
         {
           actorIdentityId: linkedRows[0]?.actorIdentityId,
@@ -447,7 +443,7 @@ describe("conversation SQL store", () => {
             slackUserId: "U-stale",
           },
         })
-        .where(eq(juniorThreads.conversationId, THREAD_ID));
+        .where(eq(juniorThreads.threadId, THREAD_ID));
 
       await expect(
         store.get({ conversationId: THREAD_ID }),
@@ -1106,8 +1102,8 @@ describe("conversation SQL store", () => {
       await migrateSchema(fixture.sql);
       await fixture.sql.execute(
         `
-INSERT INTO junior_conversations (
-  conversation_id,
+INSERT INTO junior_threads (
+  thread_id,
   destination_json,
   actor_json,
   created_at,
@@ -1128,8 +1124,8 @@ INSERT INTO junior_conversations (
       );
       await fixture.sql.execute(
         `
-INSERT INTO junior_conversations (
-  conversation_id,
+INSERT INTO junior_threads (
+  thread_id,
   actor_json,
   created_at,
   last_activity_at,
@@ -1315,8 +1311,8 @@ SELECT
   execution_duration_ms AS "executionDurationMs",
   metric_run_id AS "metricRunId",
   usage_json AS usage
-FROM junior_conversations
-WHERE conversation_id = $1
+FROM junior_threads
+WHERE thread_id = $1
 `,
         [THREAD_ID],
       );
@@ -1334,8 +1330,8 @@ WHERE conversation_id = $1
         await fixture.sql.query<{ metric: string; value: number }>(
           `
 SELECT metric, value
-FROM junior_conversation_metrics
-WHERE conversation_id = $1 AND run_id = 'run-1'
+FROM junior_thread_metrics
+WHERE thread_id = $1 AND run_id = 'run-1'
 ORDER BY metric
 `,
           [THREAD_ID],
@@ -1598,7 +1594,7 @@ ORDER BY metric
         .db()
         .select({ executionStatus: juniorThreads.executionStatus })
         .from(juniorThreads)
-        .where(eq(juniorThreads.conversationId, THREAD_ID));
+        .where(eq(juniorThreads.threadId, THREAD_ID));
       expect(row?.executionStatus).toBe("paused");
     } finally {
       await fixture.close();

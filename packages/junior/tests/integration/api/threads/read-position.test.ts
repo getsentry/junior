@@ -57,7 +57,7 @@ async function seedThread(
     .insert(juniorThreadEvents)
     .values(
       Array.from({ length: eventCount }, (_, seq) => ({
-        conversationId: threadId,
+        threadId,
         createdAt: new Date(1_000 + seq),
         historyVersion: 0,
         payload: {

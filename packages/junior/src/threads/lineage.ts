@@ -1,7 +1,7 @@
 import type { AppContext } from "@/app/context-types";
 import { desc, eq, sql } from "drizzle-orm";
 import { juniorThreads } from "@/db/schema";
-import { threadKindFromRow } from "./sql/thread-row";
+import { threadKindOf } from "./sql/thread-row";
 import type { ThreadKind } from "./store";
 
 export interface ThreadLineageEntry {
@@ -15,37 +15,34 @@ export async function readThreadLineage(
   threadId: string,
 ): Promise<ThreadLineageEntry[]> {
   const lineage = sql`(
-    with recursive lineage(conversation_id, parent_conversation_id, depth, path) as (
-      select selected.conversation_id, selected.parent_conversation_id, 0, array[selected.conversation_id]
-      from junior_conversations selected
-      where selected.conversation_id = ${threadId}
+    with recursive lineage(thread_id, parent_thread_id, depth, path) as (
+      select selected.thread_id, selected.parent_thread_id, 0, array[selected.thread_id]
+      from junior_threads selected
+      where selected.thread_id = ${threadId}
       union all
-      select parent.conversation_id, parent.parent_conversation_id, lineage.depth + 1, lineage.path || parent.conversation_id
-      from junior_conversations parent
-      join lineage on parent.conversation_id = lineage.parent_conversation_id
-      where parent.conversation_id <> all(lineage.path)
+      select parent.thread_id, parent.parent_thread_id, lineage.depth + 1, lineage.path || parent.thread_id
+      from junior_threads parent
+      join lineage on parent.thread_id = lineage.parent_thread_id
+      where parent.thread_id <> all(lineage.path)
     )
-    select conversation_id, depth from lineage
-  ) conversation_lineage`;
+    select thread_id, depth from lineage
+  ) thread_lineage`;
   const rows = await app.sql
     .db()
     .select({
-      conversationId: juniorThreads.conversationId,
+      conversationId: juniorThreads.threadId,
       kind: juniorThreads.kind,
-      parentConversationId: juniorThreads.parentConversationId,
+      parentConversationId: juniorThreads.parentThreadId,
     })
     .from(juniorThreads)
     .innerJoin(
       lineage,
-      eq(
-        sql`conversation_lineage.conversation_id`,
-        juniorThreads.conversationId,
-      ),
+      eq(sql`thread_lineage.thread_id`, juniorThreads.threadId),
     )
-    .orderBy(desc(sql`conversation_lineage.depth`));
+    .orderBy(desc(sql`thread_lineage.depth`));
   return rows.map((row) => ({
     conversationId: row.conversationId,
-    kind: threadKindFromRow(row),
+    kind: threadKindOf(row.kind, row.parentConversationId),
     ...(row.parentConversationId
       ? { parentConversationId: row.parentConversationId }
       : undefined),

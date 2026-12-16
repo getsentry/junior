@@ -34,6 +34,8 @@ export async function resolveWorkOwner(
   if (actor && actor.platform !== "system") {
     return { kind: "person", actor, ...(await input.resolveActor()) };
   }
+  const eventAuthor = await input.resolveActor();
+  if (eventAuthor?.user) return { kind: "person", ...eventAuthor };
   const root = await readRootActorIdentity(app, conversationId);
   if (root) return { kind: "person", ...root };
   const run = await readRootAutomationRun(app, conversationId);

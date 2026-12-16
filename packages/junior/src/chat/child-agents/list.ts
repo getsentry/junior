@@ -45,9 +45,9 @@ export async function listChildAgents(
     .select({
       agentName: juniorAgentBindings.name,
       archivedAt: juniorThreads.archivedAt,
-      conversationId: juniorThreads.conversationId,
-      coreWork: hasOpenWorkSql(juniorThreads.conversationId),
-      workingSince: turnStartedAtSql(juniorThreads.conversationId),
+      conversationId: juniorThreads.threadId,
+      coreWork: hasOpenWorkSql(juniorThreads.threadId),
+      workingSince: turnStartedAtSql(juniorThreads.threadId),
       executionUpdatedAt: juniorThreads.executionUpdatedAt,
       kind: juniorThreads.kind,
       lastTurnOutcome: threadLastTurnOutcomeSql(juniorThreads),
@@ -59,11 +59,11 @@ export async function listChildAgents(
     .from(juniorThreads)
     .leftJoin(
       juniorAgentBindings,
-      eq(juniorAgentBindings.childConversationId, juniorThreads.conversationId),
+      eq(juniorAgentBindings.childConversationId, juniorThreads.threadId),
     )
     .where(
       and(
-        eq(juniorThreads.parentConversationId, parentThreadId),
+        eq(juniorThreads.parentThreadId, parentThreadId),
         isNotNull(juniorThreads.agentConfig),
       ),
     )
@@ -123,12 +123,12 @@ export async function listChildAgents(
   return children.sort((left, right) => right.updatedAtMs - left.updatedAtMs);
 }
 
-function turnStartedAtSql(conversationId: AnyPgColumn) {
+function turnStartedAtSql(threadId: AnyPgColumn) {
   const events = juniorThreadEvents;
   return sql<Date | null>`(select case when ${events.type} = 'turn_started' then ${events.createdAt} end
     from ${events}
     where ${and(
-      eq(events.conversationId, conversationId),
+      eq(events.threadId, threadId),
       inArray(events.type, ["turn_started", "turn_completed", "turn_failed"]),
     )}
     order by ${events.seq} desc limit 1)`.mapWith(events.createdAt);
@@ -232,20 +232,20 @@ export async function listDescendantAgents(
   const rows = await app.sql
     .db()
     .select({
-      conversationId: juniorThreads.conversationId,
+      conversationId: juniorThreads.threadId,
       name: juniorAgentBindings.name,
     })
     .from(juniorThreads)
     .innerJoin(
       threadSubtree([threadId]),
-      eq(threadSubtreeColumns.conversationId, juniorThreads.conversationId),
+      eq(threadSubtreeColumns.conversationId, juniorThreads.threadId),
     )
     .leftJoin(
       juniorAgentBindings,
-      eq(juniorAgentBindings.childConversationId, juniorThreads.conversationId),
+      eq(juniorAgentBindings.childConversationId, juniorThreads.threadId),
     )
-    .where(ne(juniorThreads.conversationId, threadId))
-    .orderBy(juniorThreads.conversationId);
+    .where(ne(juniorThreads.threadId, threadId))
+    .orderBy(juniorThreads.threadId);
   return rows.map((row) => ({
     conversationId: row.conversationId,
     ...(row.name ? { name: row.name } : undefined),
@@ -303,7 +303,7 @@ async function readParentAgent(
       updatedAt: juniorThreads.updatedAt,
     })
     .from(juniorThreads)
-    .where(eq(juniorThreads.conversationId, threadId));
+    .where(eq(juniorThreads.threadId, threadId));
   return (
     row && {
       conversationId: threadId,

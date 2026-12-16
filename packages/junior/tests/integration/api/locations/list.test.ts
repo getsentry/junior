@@ -77,7 +77,7 @@ describe("locations API", () => {
       const aggregateNow = new Date(nowMs - 1_000);
       const aggregateThreads = Array.from({ length: 5_000 }, (_, index) =>
         buildJuniorSqlThread({
-          conversationId: `slack:C1:aggregate:${index}`,
+          threadId: `slack:C1:aggregate:${index}`,
           destinationId: destination?.id,
           visibility: "public",
           durationMs: 2,
@@ -98,7 +98,7 @@ describe("locations API", () => {
         .insert(juniorThreads)
         .values(
           buildJuniorSqlThread({
-            conversationId: "internal:private",
+            threadId: "internal:private",
             destination: null,
             destinationId: null,
             source: "internal",
@@ -112,7 +112,7 @@ describe("locations API", () => {
         .insert(juniorThreads)
         .values(
           buildJuniorSqlThread({
-            conversationId: "slack:C1:was-private",
+            threadId: "slack:C1:was-private",
             destinationId: destination?.id,
             visibility: "private",
             durationMs: 1_000,
@@ -126,9 +126,9 @@ describe("locations API", () => {
         .insert(juniorThreads)
         .values(
           buildJuniorSqlThread({
-            conversationId: "child:location-usage",
-            parentConversationId: "slack:C1:seed",
-            rootConversationId: "slack:C1:seed",
+            threadId: "child:location-usage",
+            parentThreadId: "slack:C1:seed",
+            rootThreadId: "slack:C1:seed",
             durationMs: 4,
             usage: { totalTokens: 7 },
             createdAt: now,
@@ -138,20 +138,20 @@ describe("locations API", () => {
         );
 
       const failureRoots: Partial<JuniorSqlThreadInsert>[] = [
-        { conversationId: "slack:C1:failed" },
+        { threadId: "slack:C1:failed" },
         {
-          conversationId: "slack:C1:failed-sibling",
-          parentConversationId: "slack:C1:failed",
-          rootConversationId: "slack:C1:failed",
+          threadId: "slack:C1:failed-sibling",
+          parentThreadId: "slack:C1:failed",
+          rootThreadId: "slack:C1:failed",
         },
-        { conversationId: "slack:C1:retried" },
+        { threadId: "slack:C1:retried" },
         {
-          conversationId: "slack:C1:retried-child",
+          threadId: "slack:C1:retried-child",
           executionStatus: "failed",
-          parentConversationId: "slack:C1:retried",
-          rootConversationId: "slack:C1:retried",
+          parentThreadId: "slack:C1:retried",
+          rootThreadId: "slack:C1:retried",
         },
-        { conversationId: "slack:C1:failed-stopped", stoppedAt: now },
+        { threadId: "slack:C1:failed-stopped", stoppedAt: now },
       ];
       await fixture.sql
         .db()

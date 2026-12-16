@@ -49,12 +49,12 @@ export async function findChildAgentThreadId(
   }
   const rows = await app.sql
     .db()
-    .select({ conversationId: juniorThreads.conversationId })
+    .select({ conversationId: juniorThreads.threadId })
     .from(juniorThreads)
     .where(
       and(
-        eq(juniorThreads.parentConversationId, args.parentConversationId),
-        eq(juniorThreads.conversationId, args.target),
+        eq(juniorThreads.parentThreadId, args.parentConversationId),
+        eq(juniorThreads.threadId, args.target),
         isNotNull(juniorThreads.agentConfig),
       ),
     )

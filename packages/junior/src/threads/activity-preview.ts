@@ -30,7 +30,7 @@ function latestMessage(
     .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorThreadEvents.conversationId, juniorThreads.conversationId),
+        eq(juniorThreadEvents.threadId, juniorThreads.threadId),
         eq(juniorThreadEvents.type, "message"),
         sql`${juniorThreadEvents.payload}->>'role' = ${role}`,
         isNotNull(sql`nullif(btrim(${text}), '')`),
@@ -51,7 +51,7 @@ export function latestMessageSeqQuery(
     .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorThreadEvents.conversationId, threadId),
+        eq(juniorThreadEvents.threadId, threadId),
         eq(juniorThreadEvents.type, "message"),
         sql`${juniorThreadEvents.payload}->>'role' = ${role}`,
       ),
@@ -70,7 +70,7 @@ export async function readThreadActivityPreviews(
   const user = latestMessage(db, "user");
   const rows = await db
     .select({
-      conversationId: juniorThreads.conversationId,
+      conversationId: juniorThreads.threadId,
       assistantAt: assistant.createdAt,
       assistantText: assistant.text,
       userAt: user.createdAt,
@@ -79,7 +79,7 @@ export async function readThreadActivityPreviews(
     .from(juniorThreads)
     .leftJoinLateral(assistant, sql`true`)
     .leftJoinLateral(user, sql`true`)
-    .where(inArray(juniorThreads.conversationId, threadIds));
+    .where(inArray(juniorThreads.threadId, threadIds));
 
   const previews = new Map<string, ThreadActivityPreview>();
   for (const row of rows) {

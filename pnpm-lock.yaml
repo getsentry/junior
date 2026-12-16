@@ -199,13 +199,7 @@ catalogs:
     '@sentry/browser':
       specifier: 11.27.0
       version: 11.27.0
-    '@sentry/nitro':
-      specifier: 11.27.0
-      version: 11.27.0
     '@sentry/node':
-      specifier: 11.27.0
-      version: 11.27.0
-    '@sentry/server-utils':
       specifier: 11.27.0
       version: 11.27.0
     '@sentry/starlight-theme':
@@ -466,13 +460,7 @@ importers:
       '@sentry/junior-plugin-api':
         specifier: workspace:*
         version: link:../junior-plugin-api
-      '@sentry/nitro':
-        specifier: 'catalog:'
-        version: 11.27.0(nitro@3.0.260522-beta(@vercel/blob@2.8.0)(@vercel/functions@3.6.0)(@vercel/queue@0.2.0)(aws4fetch@1.0.20)(drizzle-orm@1.0.0-rc.6(@neondatabase/serverless@1.1.0)(@sinclair/typebox@0.34.49)(@types/pg@8.15.6)(pg@8.21.0)(zod@4.6.7))(jiti@2.7.0))
       '@sentry/node':
-        specifier: 'catalog:'
-        version: 11.27.0
-      '@sentry/server-utils':
         specifier: 'catalog:'
         version: 11.27.0
       '@sinclair/typebox':
@@ -839,7 +827,7 @@ importers:
       '@sentry/junior-vimeo':
         specifier: workspace:*
         version: link:../junior-vimeo
-      '@sentry/nitro':
+      '@sentry/node':
         specifier: 'catalog:'
         version: 11.27.0
       '@sentry/roach':
@@ -5050,12 +5038,6 @@ packages:
     hasBin: true
     peerDependencies:
       nitro: 3.0.260415-beta || 3.0.260429-beta || 3.0.260522-beta || 3.0.260603-beta || 3.0.260610-beta || 3.0.260903-beta
-
-  '@sentry/nitro@11.27.0':
-    resolution: {integrity: sha512-V19ajjDBjZc6R1QLinLnMFUynMPEsxpzizRoQxdpnixnsMIRo/9NhMlYDZj+ufURqWebE17LzD0aVVhPVz9k8w==}
-    engines: {node: '>=20.19.0 <22.0.0 || >=22.12.0 <23.0.0 || >=23.2.0'}
-    peerDependencies:
-      nitro: '>=3.0.0-0 <4.0.0 || 3.0.260311-beta || 3.0.260415-beta || 3.0.260429-beta || 3.0.260522-beta || 3.0.260603-beta || 3.0.260610-beta || 3.0.260903-beta'
 
   '@sentry/node@11.27.0':
     resolution: {integrity: sha512-fFXRJ1vsioUq6X6RPfuDCtbSHp6LKwGm8fLidaC3Sario+bk3vBRF1UFm2oxOpId4aOmNafpKBlzUcLCXk/ERA==}
@@ -15030,9 +15012,7 @@ snapshots:
       '@sentry/api': 3.2.0(typescript@7.0.2)(zod@4.6.7)
       '@sentry/http': 1.0.0
       '@sentry/junior-plugin-api': file:packages/junior-plugin-api
-      '@sentry/nitro': 11.27.0(nitro@3.0.260522-beta(jiti@2.7.0))
       '@sentry/node': 11.27.0
-      '@sentry/server-utils': 11.27.0
       '@sinclair/typebox': 0.34.52
       '@slack/types': 3.3.0
       '@slack/web-api': 7.16.0
@@ -15163,9 +15143,7 @@ snapshots:
       '@sentry/api': 3.2.0(typescript@7.0.2)(zod@4.6.7)
       '@sentry/http': 1.0.0
       '@sentry/junior-plugin-api': file:packages/junior-plugin-api
-      '@sentry/nitro': 11.27.0(nitro@3.0.260522-beta)
       '@sentry/node': 11.27.0
-      '@sentry/server-utils': 11.27.0
       '@sinclair/typebox': 0.34.52
       '@slack/types': 3.3.0
       '@slack/web-api': 7.16.0
@@ -15296,9 +15274,7 @@ snapshots:
       '@sentry/api': 3.2.0(typescript@7.0.2)(zod@4.6.7)
       '@sentry/http': 1.0.0
       '@sentry/junior-plugin-api': file:packages/junior-plugin-api
-      '@sentry/nitro': 11.27.0
       '@sentry/node': 11.27.0
-      '@sentry/server-utils': 11.27.0
       '@sinclair/typebox': 0.34.52
       '@slack/types': 3.3.0
       '@slack/web-api': 7.16.0
@@ -15410,53 +15386,6 @@ snapshots:
       - vue
       - webpack
       - ws
-
-  '@sentry/nitro@11.27.0':
-    dependencies:
-      '@sentry/bundler-plugins': 11.27.0
-      '@sentry/core': 11.27.0
-      '@sentry/node': 11.27.0
-      '@sentry/server-runtime-injection': 11.27.0
-      '@sentry/server-utils': 11.27.0
-    transitivePeerDependencies:
-      - rollup
-      - webpack
-
-  '@sentry/nitro@11.27.0(nitro@3.0.260522-beta(@vercel/blob@2.8.0)(@vercel/functions@3.6.0)(@vercel/queue@0.2.0)(aws4fetch@1.0.20)(drizzle-orm@1.0.0-rc.6(@neondatabase/serverless@1.1.0)(@sinclair/typebox@0.34.49)(@types/pg@8.15.6)(pg@8.21.0)(zod@4.6.7))(jiti@2.7.0))':
-    dependencies:
-      '@sentry/bundler-plugins': 11.27.0
-      '@sentry/core': 11.27.0
-      '@sentry/node': 11.27.0
-      '@sentry/server-runtime-injection': 11.27.0
-      '@sentry/server-utils': 11.27.0
-      nitro: 3.0.260522-beta(@vercel/blob@2.8.0)(@vercel/functions@3.6.0)(@vercel/queue@0.2.0)(aws4fetch@1.0.20)(drizzle-orm@1.0.0-rc.6(@neondatabase/serverless@1.1.0)(@sinclair/typebox@0.34.49)(@types/pg@8.15.6)(pg@8.21.0)(zod@4.6.7))(jiti@2.7.0)
-    transitivePeerDependencies:
-      - rollup
-      - webpack
-
-  '@sentry/nitro@11.27.0(nitro@3.0.260522-beta(jiti@2.7.0))':
-    dependencies:
-      '@sentry/bundler-plugins': 11.27.0
-      '@sentry/core': 11.27.0
-      '@sentry/node': 11.27.0
-      '@sentry/server-runtime-injection': 11.27.0
-      '@sentry/server-utils': 11.27.0
-      nitro: 3.0.260522-beta(jiti@2.7.0)
-    transitivePeerDependencies:
-      - rollup
-      - webpack
-
-  '@sentry/nitro@11.27.0(nitro@3.0.260522-beta)':
-    dependencies:
-      '@sentry/bundler-plugins': 11.27.0
-      '@sentry/core': 11.27.0
-      '@sentry/node': 11.27.0
-      '@sentry/server-runtime-injection': 11.27.0
-      '@sentry/server-utils': 11.27.0
-      nitro: 3.0.260522-beta
-    transitivePeerDependencies:
-      - rollup
-      - webpack
 
   '@sentry/node@11.27.0':
     dependencies:

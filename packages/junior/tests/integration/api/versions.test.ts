@@ -234,7 +234,7 @@ describe("versions API", () => {
       .sql.db()
       .select({ actorIdentityId: juniorThreads.actorIdentityId })
       .from(juniorThreads)
-      .where(eq(juniorThreads.conversationId, OWN));
+      .where(eq(juniorThreads.threadId, OWN));
     const actorIdentityId = root!.actorIdentityId ?? undefined;
     await testApp().stores.conversations.recordExecution({
       actorIdentityId,
@@ -460,7 +460,7 @@ describe("versions API", () => {
       .from(juniorThreadEvents)
       .where(
         and(
-          eq(juniorThreadEvents.conversationId, OWN),
+          eq(juniorThreadEvents.threadId, OWN),
           eq(juniorThreadEvents.type, "message"),
         ),
       );
@@ -485,14 +485,14 @@ describe("versions API", () => {
     await db
       .update(juniorThreads)
       .set({ lastActivityAt: new Date(nowMs - 60 * 60_000) })
-      .where(eq(juniorThreads.conversationId, OWN));
+      .where(eq(juniorThreads.threadId, OWN));
     for (let index = 0; index < 50; index += 1) {
       const threadId = `slack:CVERSIONS:newer-${index}`;
       await recordRoot(testApp(), threadId, "private", SLACK_ACTOR);
       await db
         .update(juniorThreads)
         .set({ lastActivityAt: new Date(nowMs - index * 60_000) })
-        .where(eq(juniorThreads.conversationId, threadId));
+        .where(eq(juniorThreads.threadId, threadId));
     }
     const taskId = `${OWN}:child`;
     await createChild(testApp(), {

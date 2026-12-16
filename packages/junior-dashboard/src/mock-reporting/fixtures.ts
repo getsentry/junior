@@ -1969,7 +1969,15 @@ function manyTurnsThread(nowMs: number): ThreadDetailReport {
           ].join("\n"),
         },
       ),
-    ]).flat(),
+    ])
+      .flat()
+      .concat(
+        reportEvent(48, iso(Date.parse(startedAt), 23 * 60_000 + 25_000), {
+          type: "reaction_added",
+          messageId: "many-turns-user-23",
+          emoji: "white_check_mark",
+        }),
+      ),
   });
 }
 

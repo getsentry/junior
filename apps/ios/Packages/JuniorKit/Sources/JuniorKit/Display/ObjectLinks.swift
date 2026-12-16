@@ -1,6 +1,6 @@
 import Foundation
 
-/// The linked work of one Conversation, by link and by card reference, so
+/// The linked work of one Thread, by link and by card reference, so
 /// its transcript shows each object's saved title and state
 /// (`display-text/knownObjects.ts`).
 public struct KnownObjects: Sendable, Equatable {

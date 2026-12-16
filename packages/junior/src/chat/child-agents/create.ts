@@ -295,7 +295,7 @@ export async function spawnChildAgent(
           agentConfig: spawnAgentConfig(input),
           detailVersion: nextDetailVersion,
         })
-        .where(eq(juniorThreads.conversationId, childThreadId));
+        .where(eq(juniorThreads.threadId, childThreadId));
       if (input.fork) {
         await commitForkHistory(app, {
           childConversationId: childThreadId,

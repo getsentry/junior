@@ -106,7 +106,7 @@ export async function readOverheadSpendDays(
   const threadDays = db
     .select({
       date: day.as("overhead_day_date"),
-      conversationId: sql<string>`${metrics.conversationId}`.as(
+      conversationId: sql<string>`${metrics.threadId}`.as(
         "overhead_day_conversation_id",
       ),
       costMicroUsd: sql<number>`sum(${metrics.value})`.as(
@@ -127,7 +127,7 @@ export async function readOverheadSpendDays(
         sql`NOT coalesce(${verifiedActorWhere()}, false)`,
       ),
     )
-    .groupBy(day, metrics.conversationId)
+    .groupBy(day, metrics.threadId)
     .as("overhead_conversation_days");
   const category = sql<string>`CASE
     WHEN ${root.kind} = 'automation' THEN 'automation'
@@ -146,13 +146,13 @@ export async function readOverheadSpendDays(
     .from(threadDays)
     .innerJoin(
       juniorThreads,
-      eq(juniorThreads.conversationId, threadDays.conversationId),
+      eq(juniorThreads.threadId, threadDays.conversationId),
     )
     .leftJoin(
       root,
       eq(
-        root.conversationId,
-        sql`coalesce(${juniorThreads.rootConversationId}, ${juniorThreads.conversationId})`,
+        root.threadId,
+        sql`coalesce(${juniorThreads.rootThreadId}, ${juniorThreads.threadId})`,
       ),
     )
     .leftJoin(juniorIdentities, eq(juniorIdentities.id, root.actorIdentityId))

@@ -80,7 +80,7 @@ export async function withHistoryBaseRows(
   const inherited = (await loadBaseRows(executor, base, hostTypes)).map(
     (source): EventRow => ({
       ...source,
-      conversationId: baseRow.conversationId,
+      threadId: baseRow.threadId,
       historyVersion: baseRow.historyVersion,
       turnId: null,
     }),
@@ -115,7 +115,7 @@ async function selectSourceRows(
     .from(e)
     .where(
       and(
-        eq(e.conversationId, base.sourceConversationId),
+        eq(e.threadId, base.sourceConversationId),
         eq(e.historyVersion, base.historyVersion),
         lte(e.seq, base.throughSeq),
         inArray(e.type, [...types]),
@@ -178,7 +178,7 @@ export async function historyBaseSession(
     .from(e)
     .where(
       and(
-        eq(e.conversationId, base.sourceConversationId),
+        eq(e.threadId, base.sourceConversationId),
         eq(e.type, HISTORY_BASE_TYPE),
         eq(e.historyVersion, base.historyVersion),
         lte(e.seq, base.throughSeq),
@@ -199,7 +199,7 @@ export async function loadModelSession(
     .db()
     .select()
     .from(e)
-    .where(and(eq(e.conversationId, threadId), eq(e.type, HISTORY_BASE_TYPE)))
+    .where(and(eq(e.threadId, threadId), eq(e.type, HISTORY_BASE_TYPE)))
     .limit(1);
   if (!baseRow) return threadId;
   const { historyVersion } = await readEventCursor(executor, threadId);
@@ -218,7 +218,7 @@ export async function loadHistoryBaseRow(
     .db()
     .select()
     .from(e)
-    .where(and(eq(e.conversationId, threadId), eq(e.type, HISTORY_BASE_TYPE)))
+    .where(and(eq(e.threadId, threadId), eq(e.type, HISTORY_BASE_TYPE)))
     .limit(1);
   const base = baseRow ? historyBaseFromRow(baseRow) : undefined;
   if (!base || base.throughSeq < seq) return undefined;
@@ -228,7 +228,7 @@ export async function loadHistoryBaseRow(
     .from(e)
     .where(
       and(
-        eq(e.conversationId, base.sourceConversationId),
+        eq(e.threadId, base.sourceConversationId),
         eq(e.seq, seq),
         inArray(e.type, BASE_TYPES),
       ),
@@ -238,5 +238,5 @@ export async function loadHistoryBaseRow(
     row && row.type !== HISTORY_BASE_TYPE
       ? row
       : await loadHistoryBaseRow(executor, base.sourceConversationId, seq);
-  return found && { ...found, conversationId: threadId, turnId: null };
+  return found && { ...found, threadId: threadId, turnId: null };
 }

@@ -77,7 +77,7 @@ describe("conversation delivery API", () => {
       .values(
         [threadId, webThreadId].map((rootThreadId) => ({
           lastMessageAt: new Date(1_000),
-          rootConversationId: rootThreadId,
+          rootThreadId,
           userId: owner.viewer.id,
         })),
       );
@@ -145,17 +145,17 @@ describe("conversation delivery API", () => {
       .sql.db()
       .insert(juniorThreads)
       .values([
-        buildJuniorSqlThread({ conversationId: lead, kind: "lead" }),
+        buildJuniorSqlThread({ threadId: lead, kind: "lead" }),
         buildJuniorSqlThread({
-          conversationId: thread,
-          parentConversationId: lead,
-          rootConversationId: lead,
+          threadId: thread,
+          parentThreadId: lead,
+          rootThreadId: lead,
         }),
         buildJuniorSqlThread({
-          conversationId: task,
+          threadId: task,
           kind: "task",
-          parentConversationId: thread,
-          rootConversationId: lead,
+          parentThreadId: thread,
+          rootThreadId: lead,
         }),
       ]);
     const pause = (threadId: string, at: Date | null) =>
@@ -163,7 +163,7 @@ describe("conversation delivery API", () => {
         .sql.db()
         .update(juniorThreads)
         .set({ deliveryPausedAt: at })
-        .where(eq(juniorThreads.conversationId, threadId));
+        .where(eq(juniorThreads.threadId, threadId));
 
     await pause(lead, new Date(1_000));
     await expect(isThreadDeliveryPaused(testApp(), thread)).resolves.toBe(true);

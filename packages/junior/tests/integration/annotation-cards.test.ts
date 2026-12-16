@@ -246,7 +246,7 @@ it("saves plugin object results once per reply, rejects them from reads, leaves 
         subjectKind: juniorThreadAnnotations.subjectKind,
       })
       .from(juniorThreadAnnotations)
-      .where(eq(juniorThreadAnnotations.conversationId, conversationId)),
+      .where(eq(juniorThreadAnnotations.threadId, conversationId)),
   ).resolves.toEqual([
     { action: "created", subjectId: "1", subjectKind: "objects:change" },
   ]);

@@ -223,6 +223,7 @@ const EVENT_TAIL_VERSIONS = {
       ":",
     ),
   reply_posted: (data, event) => `${data.type}:${event.seq}`,
+  reaction_added: (data) => [data.type, data.messageId, data.emoji].join(":"),
 } satisfies EventTailVersions;
 
 function dataTailVersion<T extends ThreadReportEvent["data"]["type"]>(

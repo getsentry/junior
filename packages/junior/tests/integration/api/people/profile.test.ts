@@ -121,21 +121,21 @@ describe("people profile API", () => {
         .update(juniorThreads)
         .set({
           kind: "task",
-          parentConversationId: rootThreadId,
-          rootConversationId: rootThreadId,
+          parentThreadId: rootThreadId,
+          rootThreadId: rootThreadId,
           visibility: null,
         })
-        .where(eq(juniorThreads.conversationId, childThreadId));
+        .where(eq(juniorThreads.threadId, childThreadId));
       await fixture.sql
         .db()
         .update(juniorThreads)
         .set({
           kind: "task",
-          parentConversationId: rootThreadId,
-          rootConversationId: rootThreadId,
+          parentThreadId: rootThreadId,
+          rootThreadId: rootThreadId,
           visibility: null,
         })
-        .where(eq(juniorThreads.conversationId, ownerChildThreadId));
+        .where(eq(juniorThreads.threadId, ownerChildThreadId));
       const owner = { email: "owner@example.com", slackUserId: "U-owner" };
       const child = { email: "child@example.com", slackUserId: "U-child" };
       for (const [conversationId, actor, durationMs, totalTokens] of [
@@ -258,8 +258,8 @@ describe("people profile API", () => {
       await fixture.sql
         .db()
         .update(juniorThreads)
-        .set({ rootConversationId: rootThreadId })
-        .where(eq(juniorThreads.conversationId, malformedThreadId));
+        .set({ rootThreadId: rootThreadId })
+        .where(eq(juniorThreads.threadId, malformedThreadId));
       await recordTurn(testApp(), fixture, {
         actor: { email: "malformed@example.com", slackUserId: "U-malformed" },
         atMs: Date.now(),
@@ -506,7 +506,7 @@ describe("people profile API", () => {
       const threads = Array.from({ length: 5_000 }, (_, index) =>
         buildJuniorSqlThread({
           actorIdentityId: identity?.id,
-          conversationId: `slack:C1:aggregate:${index}`,
+          threadId: `slack:C1:aggregate:${index}`,
           destination: null,
           destinationId: null,
           createdAt: now,
@@ -514,7 +514,7 @@ describe("people profile API", () => {
           updatedAt: now,
         }),
       );
-      const metrics = threads.flatMap(({ conversationId }) =>
+      const metrics = threads.flatMap(({ threadId }) =>
         (
           [
             ["duration_ms", 2],
@@ -522,10 +522,10 @@ describe("people profile API", () => {
           ] as const
         ).map(([metric, value]) => ({
           actorIdentityId: identity?.id,
-          conversationId,
+          threadId,
           metric,
           occurredAt: now,
-          runId: `${conversationId}:turn`,
+          runId: `${threadId}:turn`,
           updatedAt: now,
           value,
         })),

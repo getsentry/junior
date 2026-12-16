@@ -178,7 +178,7 @@ async function savedTicket(app: AppContext, threadId: string) {
       updatedAt: juniorThreadAnnotations.updatedAt,
     })
     .from(juniorThreadAnnotations)
-    .where(eq(juniorThreadAnnotations.conversationId, threadId));
+    .where(eq(juniorThreadAnnotations.threadId, threadId));
 }
 
 describe("Linear issue link cards", () => {

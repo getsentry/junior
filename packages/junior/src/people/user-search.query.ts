@@ -127,7 +127,7 @@ function memberSql(
       .from(participants)
       .where(
         and(
-          eq(participants.rootConversationId, target.rootConversationId),
+          eq(participants.rootThreadId, target.rootConversationId),
           eq(participants.userId, userId),
         ),
       ),

@@ -74,7 +74,7 @@ export function threadAggregateColumns(sources?: {
   const metrics = sources?.metrics ?? juniorThreads;
   const roots = sources?.roots ?? juniorThreads;
   const threadCount = sources
-    ? sql`COUNT(DISTINCT ${roots.conversationId})`
+    ? sql`COUNT(DISTINCT ${roots.threadId})`
     : sql`COUNT(*)`;
   return {
     active: sql<number>`${threadCount} FILTER (
