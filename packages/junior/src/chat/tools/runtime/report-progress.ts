@@ -17,7 +17,6 @@ export const reportProgressToolDefinition = zodToolDefinition({
   outputSchema: juniorToolOutputSchema,
 });
 
-/** Create the internal tool the model uses for sparse progress updates. */
 export function createReportProgressTool() {
   return zodTool({
     ...reportProgressToolDefinition,

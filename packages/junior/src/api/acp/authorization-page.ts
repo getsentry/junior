@@ -1,4 +1,3 @@
-/** Own the dashboard-authenticated ACP confirmation page. */
 import type { User } from "@sentry/junior-plugin-api";
 import { escapeHtml, renderHtmlPage, requestHasSameOrigin } from "@/api/html";
 import { completeAcpAuthorization } from "./auth";
@@ -78,7 +77,6 @@ function transactionIdFromRequest(request: Request): string | undefined {
     : undefined;
 }
 
-/** Complete one ACP browser authorization for a host-authenticated user. */
 export async function handleAcpAuthorizationPage(args: {
   agentName: string;
   request: Request;
@@ -98,9 +96,7 @@ export async function handleAcpAuthorizationPage(args: {
   try {
     const value = (await args.request.formData()).get("code");
     userCode = typeof value === "string" ? value : undefined;
-  } catch {
-    // Invalid form input is handled as a rejected verification code.
-  }
+  } catch {}
   if (!userCode?.trim()) return renderResult(args.agentName, "invalid");
 
   const result = await completeAcpAuthorization({

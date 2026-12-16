@@ -6,11 +6,6 @@ import { GitHubMark } from "./GitHubMark";
 import { StatusIndicator } from "./StatusIndicator";
 import { codeChangeLabel, type ComposerReference } from "./composerReferences";
 
-/**
- * The icon of a reference: the status indicator of a Conversation, a bot for
- * a Task or Thread, a brain for a memory, a file, or the GitHub mark in the
- * color of the pull request state. A channel has none: its `#` says what it is.
- */
 export function ReferenceIcon(props: {
   className?: string;
   reference: ComposerReference;
@@ -20,7 +15,6 @@ export function ReferenceIcon(props: {
   switch (reference.kind) {
     case "conversation":
       return reference.state ? (
-        // It has its own size.
         <StatusIndicator className={props.className} state={reference.state} />
       ) : (
         <MessageSquare aria-hidden="true" className={className} />
@@ -47,7 +41,6 @@ export function ReferenceIcon(props: {
   }
 }
 
-/** The name that a reference chip and its menu row show. */
 export function referenceName(reference: ComposerReference): string {
   switch (reference.kind) {
     case "conversation":
@@ -63,11 +56,6 @@ export function referenceName(reference: ComposerReference): string {
   }
 }
 
-/**
- * A Conversation, Task, memory, file, pull request, or channel in the
- * composer: its icon and name, cut off with an ellipsis at about 14rem. A
- * pull request shows `repo#123`. The full name is its tooltip.
- */
 export function ComposerReferenceChip(props: { reference: ComposerReference }) {
   const { reference } = props;
   const fullName = referenceName(reference);

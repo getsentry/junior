@@ -31,9 +31,6 @@ const RATE_LIMIT_HEADERS = [
   "x-ratelimit-used",
 ];
 
-// Pi drives these provider SDKs. The SDK skips their spans inside a pi-ai
-// span, but core's model client records its own span around them.
-// `createSentryOptions` adds `PiAi` and `VercelAI` back with Junior's hooks.
 const MANUAL_GEN_AI_INTEGRATIONS = new Set([
   "Anthropic_AI",
   "Google_GenAI",
@@ -67,7 +64,6 @@ function getTracesSampleRate(env: NodeJS.ProcessEnv): number {
   return getSampleRate(env["SENTRY_TRACES_SAMPLE_RATE"], 1);
 }
 
-/** Browser SDK settings and the current request's trace, for an HTML page. */
 export interface BrowserSentryConfig {
   baggage?: string | undefined;
   dsn: string;
@@ -77,10 +73,6 @@ export interface BrowserSentryConfig {
   tracesSampleRate: number;
 }
 
-/**
- * Read the settings a served page needs to send browser spans to the same
- * project, continuing the trace of the request that rendered it.
- */
 export function getBrowserSentryConfig(): BrowserSentryConfig | undefined {
   const dsn = process.env["SENTRY_DSN"]?.trim();
   if (!dsn) return undefined;
@@ -95,7 +87,6 @@ export function getBrowserSentryConfig(): BrowserSentryConfig | undefined {
   };
 }
 
-// Runs for every AI SDK span, in the async context of the call.
 function setAiSdkSpanAttributes(span: Sentry.Span): void {
   span.setAttribute(
     "app.conversation.privacy",
@@ -103,13 +94,10 @@ function setAiSdkSpanAttributes(span: Sentry.Span): void {
   );
 }
 
-/** Junior's Sentry SDK options for `env`. `initSentry()` passes them to `Sentry.init`. */
 export function createSentryOptions(
   env: NodeJS.ProcessEnv,
 ): Sentry.NodeOptions {
   const dsn = env["SENTRY_DSN"];
-  // `SENTRY_SPOTLIGHT` sends events to a local server, such as the Sentry
-  // Local server that `pnpm dev` starts. Logs go there too.
   const enableLogs = getBoolean(
     env["SENTRY_ENABLE_LOGS"],
     Boolean(dsn || env["SENTRY_SPOTLIGHT"]?.trim()),
@@ -121,17 +109,10 @@ export function createSentryOptions(
     release: getDeploymentServiceVersion(env),
     tracesSampleRate: getTracesSampleRate(env),
     ignoreSpans: [
-      // Vercel health checks
       { op: "http.server", attributes: { "url.path": "/_vercel/ping" } },
     ],
     dataCollection: {
-      // Request and response bodies carry model prompts, webhook payloads,
-      // signed callbacks, and sandbox egress content. Collect none.
       httpBodies: [],
-      // Other request headers carry credentials and full upstream paths:
-      // `forwarded` holds a Vercel bearer, `vercel-forwarded-path` and
-      // `referer` keep query strings, and webhooks send HMAC signatures. The
-      // SDK matches these terms as substrings of the header name.
       httpHeaders: {
         request: {
           allow: [
@@ -152,7 +133,6 @@ export function createSentryOptions(
         },
       },
       urlQueryParams: false,
-      // Query spans must not carry bound parameter values.
       databaseQueryData: false,
     },
     beforeSend: scrubPrivateSentryEvent,
@@ -162,22 +142,13 @@ export function createSentryOptions(
       ...defaultIntegrations.filter(
         (integration) =>
           !MANUAL_GEN_AI_INTEGRATIONS.has(integration.name) &&
-          // Dedupe drops an error event that matches the previous one, after
-          // `captureException` has returned its id. A failed Turn shows that
-          // id to the person as its reference, so each capture must send its
-          // event. Sentry still groups the events into one issue.
           integration.name !== "Dedupe" &&
           integration.name !== "NodeFetch" &&
           integration.name !== "Redis",
       ),
-      // As cache spans, state value commands stay out of the db issue
-      // detectors, which would open one issue per key.
       Sentry.redisIntegration({
         cachePrefixes: [REDIS_STATE_VALUE_KEY_PREFIX],
       }),
-      // Providers report their remaining request budget in these headers.
-      // On each outgoing fetch span they show which caller spent a shared
-      // budget, such as the GitHub App installation's GraphQL points.
       Sentry.nativeNodeFetchIntegration({
         headersToSpanAttributes: { responseHeaders: RATE_LIMIT_HEADERS },
       }),
@@ -196,10 +167,6 @@ export function createSentryOptions(
   };
 }
 
-/**
- * Set up Sentry and logging for the Junior runtime, once per process. Call it
- * at the top of your entry point, before `createApp()`.
- */
 export function initSentry(): void {
   if (Sentry.getClient()) {
     return;
@@ -207,12 +174,9 @@ export function initSentry(): void {
 
   Sentry.init(createSentryOptions(process.env));
 
-  // Keep deployment identity centralized so every emitted span, log, and metric carries it.
   Sentry.getGlobalScope().setAttributes(
     getDeploymentTelemetryAttributes(process.env),
   );
-  // `beforeSend` sees only error events. User feedback from `submitFeedback`
-  // carries the same request and breadcrumb data, so scrub it the same way.
   Sentry.getGlobalScope().addEventProcessor((event) =>
     event.type === "feedback" ? scrubPrivateSentryEvent(event) : event,
   );

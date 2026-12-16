@@ -1,26 +1,16 @@
-/**
- * Browser side of push notifications: service worker registration and the
- * Web Push subscription for this device.
- */
 import {
   DASHBOARD_SERVICE_WORKER_PATH,
   NOTIFICATION_TARGET_CACHE,
   NOTIFICATION_TARGET_KEY,
 } from "../../service-worker";
 
-/** What this browser can do with push notifications. */
-export type PushSupport =
-  | "supported"
-  /** iPhone and iPad allow Web Push only from a Home Screen app. */
-  | "needs-install"
-  | "unsupported";
+export type PushSupport = "supported" | "needs-install" | "unsupported";
 
-/** Match the manifest scope, so the worker covers every dashboard page. */
 function dashboardScope(): string {
   return window.__JUNIOR_DASHBOARD_BASE_PATH__ ?? "/";
 }
 
-function isStandalone(): boolean {
+export function isStandalone(): boolean {
   return (
     window.matchMedia?.("(display-mode: standalone)").matches ||
     (navigator as Navigator & { standalone?: boolean }).standalone === true
@@ -34,7 +24,6 @@ function isAppleMobile(): boolean {
   );
 }
 
-/** Report whether this browser can receive push notifications now. */
 export function pushSupport(): PushSupport {
   if (!window.isSecureContext || !("serviceWorker" in navigator)) {
     return isAppleMobile() && !isStandalone() ? "needs-install" : "unsupported";
@@ -47,7 +36,6 @@ export function pushSupport(): PushSupport {
 
 let registration: Promise<ServiceWorkerRegistration> | undefined;
 
-/** Register the dashboard service worker once per page load. */
 export function registerDashboardServiceWorker():
   | Promise<ServiceWorkerRegistration>
   | undefined {
@@ -84,7 +72,6 @@ function sameKey(
   );
 }
 
-/** Return this device's current subscription without registering a worker. */
 export async function currentPushSubscription(): Promise<
   PushSubscription | undefined
 > {
@@ -96,15 +83,9 @@ export async function currentPushSubscription(): Promise<
   return (await existing?.pushManager.getSubscription()) ?? undefined;
 }
 
-/**
- * Ask for permission and subscribe this device. A subscription made with an
- * older server key is replaced.
- */
 export async function subscribeThisDevice(
   publicKey: string,
 ): Promise<PushSubscriptionJSON> {
-  // Start the worker install before the permission prompt. A long gap after
-  // the click can make iOS reject the subscribe call.
   const ready = registerDashboardServiceWorker();
   if (!ready) throw new Error("Service workers are not available.");
   const permission = await Notification.requestPermission();
@@ -123,7 +104,6 @@ export async function subscribeThisDevice(
   return subscription.toJSON();
 }
 
-/** Unsubscribe this device and return its endpoint. */
 export async function unsubscribeThisDevice(): Promise<string | undefined> {
   const subscription = await currentPushSubscription();
   if (!subscription) return undefined;
@@ -132,7 +112,6 @@ export async function unsubscribeThisDevice(): Promise<string | undefined> {
   return endpoint;
 }
 
-/** Clear the Home Screen badge after the user opens the app. */
 export function clearAppBadge(): void {
   const badgeNavigator = navigator as Navigator & {
     clearAppBadge?: () => Promise<void>;
@@ -140,10 +119,8 @@ export function clearAppBadge(): void {
   void badgeNavigator.clearAppBadge?.().catch(() => undefined);
 }
 
-/** A tap older than this belongs to an earlier visit; do not act on it. */
 const NOTIFICATION_TARGET_MAX_AGE_MS = 2 * 60_000;
 
-/** Open a notification URL when it is on this origin and not open already. */
 export function openNotificationTarget(value: string): void {
   const url = new URL(value, window.location.href);
   if (url.origin !== window.location.origin) return;
@@ -152,10 +129,6 @@ export function openNotificationTarget(value: string): void {
   window.location.assign(url.href);
 }
 
-/**
- * Open the URL of a notification that was just tapped. The worker saves it
- * because iOS can lose its navigate() call and message to a suspended app.
- */
 export async function openTappedNotificationTarget(): Promise<void> {
   if (typeof caches === "undefined") return;
   const cache = await caches.open(NOTIFICATION_TARGET_CACHE);

@@ -25,7 +25,6 @@ function createAuth(allowedDomains: string[]) {
   });
 }
 
-// Fake Google: the token endpoint returns this ID token.
 function useGoogleIdToken(idToken: string) {
   mswServer.use(
     http.post("https://oauth2.googleapis.com/token", () =>
@@ -34,7 +33,6 @@ function useGoogleIdToken(idToken: string) {
   );
 }
 
-// Unsigned Google ID token with these claims.
 type GoogleTestClaims = { email: string; hd?: string; picture?: string };
 
 function googleIdToken(claims: GoogleTestClaims): string {
@@ -70,10 +68,6 @@ async function startSignIn(auth: ReturnType<typeof createAuth>) {
   return { google: new URL(started.headers.get("location")!), started };
 }
 
-/**
- * Start a Google sign-in and come back with a code, like a browser. Pass the
- * cookies of another started sign-in to act like a second tab.
- */
 async function signIn(
   auth: ReturnType<typeof createAuth>,
   otherTab?: Response,
@@ -96,8 +90,6 @@ async function signIn(
 
 describe("Google sign-in", () => {
   it("accepts only Google Workspace accounts on the allowed domains", async () => {
-    // One domain limits the account chooser to it. More domains limit it to
-    // Workspace accounts.
     expect(
       (await startSignIn(createAuth(["example.com"]))).google.searchParams.get(
         "hd",
@@ -106,8 +98,6 @@ describe("Google sign-in", () => {
     const auth = createAuth(["example.com", "example.org"]);
     expect((await startSignIn(auth)).google.searchParams.get("hd")).toBe("*");
 
-    // `hd` decides, not the email: a personal Google account can use any
-    // email address, and only Workspace accounts have `hd`.
     for (const claims of [
       { email: "person@example.com" },
       { email: "person@example.com", hd: "contractor.dev" },
@@ -120,7 +110,6 @@ describe("Google sign-in", () => {
       expect(await auth.getSession(rejected.session)).toBeNull();
     }
 
-    // A malformed ID token is a normal sign-in error, not a server error.
     useGoogleIdToken("not-a-jwt");
     const malformed = await signIn(auth);
     expect(malformed.location).toContain("error=unable_to_get_user_info");
@@ -137,13 +126,10 @@ describe("Google sign-in", () => {
       user: { email: "person@example.org", emailVerified: true },
     });
 
-    // A second tab replaces the state cookie, so the first tab's callback
-    // fails. Better Auth then uses the retry URL in the cookie, not `/`.
     const { started: secondTab } = await startSignIn(auth);
     const staleTab = await signIn(auth, secondTab);
     expect(staleTab.location).toContain(`${RETRY_URL}&error=`);
 
-    // Each sign-in saves the current Google photo on the Google identity.
     const savedPhoto = async () =>
       await testApp()
         .sql.db()
@@ -165,8 +151,6 @@ describe("Google sign-in", () => {
     await signIn(auth);
     expect(await savedPhoto()).toEqual([{ avatarUrl: null }]);
 
-    // Direct ID-token sign-in is off, so a client cannot submit its own
-    // token, even with claims on an allowed domain.
     const direct = await auth.handler(
       new Request(`${BASE_URL}/api/auth/sign-in/social`, {
         method: "POST",

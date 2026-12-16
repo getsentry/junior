@@ -5,7 +5,6 @@ import { automationExecutionListSchema } from "../schema";
 import { automationIdInput } from "./agent-tool";
 import { mapAutomationErrors } from "./errors";
 
-/** Read the newest finished executions of one Automation. */
 export const listAutomationExecutionsOperation = defineOperation({
   name: "listAutomationExecutions",
   description:

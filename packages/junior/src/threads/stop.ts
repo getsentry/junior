@@ -17,25 +17,14 @@ import {
   type StopThreadWorkResult,
 } from "@/chat/task-execution/store";
 
-/**
- * The message or button press that asked for a stop. Its id dedupes
- * redeliveries, and the time it was sent is the stop time.
- */
 export type StopRequest = InboundMessageClaim & { createdAtMs: number };
 
-/** Result of a person's stop. A `duplicate` stop message changed nothing. */
 export type StopThreadResult = StopThreadWorkResult | { status: "duplicate" };
 
-/**
- * Stop a Conversation for a person on every path; a Turn waiting for sign-in
- * ends too. A message or button stop claims its id first, so a redelivery gets
- * `duplicate`. Only a failure before the stop request is saved frees the claim.
- * Only person input sent by the stop's send time drops. Children and sessions
- * stop first, even with no Turn, so a failure leaves work to retry.
- */
 export async function stopThread(
   app: Pick<
     AppContext,
+    | "attachmentStorage"
     | "catalog"
     | "config"
     | "conversationTitles"
@@ -51,20 +40,12 @@ export async function stopThread(
   args: {
     conversationId: string;
     conversationStore?: ThreadStore | undefined;
-    /** The message or button press that asked for the stop, if any. */
     message?: StopRequest | undefined;
     queue: ThreadWorkQueue;
-    /**
-     * When a stop with no message was asked for, such as an archive. Without
-     * it or a message, the stop drops all person input.
-     */
     sentAtMs?: number | undefined;
     state?: StateAdapter;
   },
 ): Promise<StopThreadResult> {
-  // The claim stays outside the try. A failed claim leaves no claim of this
-  // call, because the claim releases its own write when a later step fails.
-  // So a redelivery whose claim check fails keeps the first delivery's claim.
   if (
     args.message &&
     (
@@ -79,13 +60,9 @@ export async function stopThread(
   }
   let stopSaved = false;
   try {
-    // One stop time for the whole tree, so a late cascade of a child agent
-    // knows which Conversations this stop already reached.
     const nowMs = Date.now();
     const sentAtMs = args.message?.createdAtMs ?? args.sentAtMs;
     const stoppedAtMs = sentAtMs ?? nowMs;
-    // The report goes first: a retry after a later step fails finds the
-    // work that this stop cuts, and the report's key makes it send once.
     await reportPersonStopToParent(app, args.conversationId, {
       queue: args.queue,
       state: args.state ?? app.state,
@@ -126,15 +103,10 @@ export async function stopThread(
   }
 }
 
-/**
- * Stop a Conversation and every child agent below it, for a person's stop.
- * Children stop first, so a failure leaves the Conversation running for a
- * retry. Its waiting parent messages drop before the stop request is saved,
- * so no stop request outlives the stop.
- */
 export async function stopThreadAndChildAgents(
   app: Pick<
     AppContext,
+    | "attachmentStorage"
     | "catalog"
     | "config"
     | "conversationTitles"

@@ -25,37 +25,25 @@ import { SlackMark } from "./SlackMark";
 import { useShareThreadLink } from "./useShareThreadLink";
 import { isSpaceRoot } from "../spaces/spaceRoot";
 
-/** One conversation menu row. Each menu renders it with its own primitive. */
 export type ThreadMenuItem = ActionSheetItem & {
-  /** The label flips to the opposite action after a click. */
   toggle?: boolean;
 };
 
-/** What a conversation menu acts on, and what each row does. */
 export type ThreadMenu = {
-  /** Each toggle gets the state to set. */
   actions: {
     archive(): void;
     continueInSlack(): void;
     delivery(paused: boolean): void;
-    /**
-     * Set on a Space's root, whose name is its Space's. Edit Space takes
-     * the place of Rename and also edits the instructions.
-     */
     editSpace?: (() => void) | undefined;
     eventLog(): void;
-    /** Set where the menu can confirm leaving a private Conversation. */
     leave?: (() => void) | undefined;
-    /** Set where the menu can move the Conversation to a Space. */
     moveToSpace?: (() => void) | undefined;
     pin(pinned: boolean): void;
     rename(): void;
     join(joined: boolean): void;
   };
-  /** Unset until the Conversation loads. */
   conversation: Thread | undefined;
   threadId: string;
-  /** Unset until the detail loads. Rows that need it are greyed out. */
   detail:
     | Pick<
         ThreadDetailReport,
@@ -69,9 +57,7 @@ export type ThreadMenu = {
         | "turnActive"
       >
     | undefined;
-  /** The page shows its event log, so the row goes back to the conversation. */
   eventLogOpen?: boolean;
-  /** Set on a pinned row that the viewer can reorder. */
   move?: PinnedRowMove | undefined;
   getMarkdown?: (() => Promise<string>) | undefined;
   pending: {
@@ -82,17 +68,12 @@ export type ThreadMenu = {
   };
 };
 
-/**
- * Whether the dashboard offers Pin and Unpin for a Conversation. A Space is
- * always in the pane, so its root has neither.
- */
 export function canPinThread(
   conversation: Pick<Thread, "parentThreadId" | "space"> | undefined,
 ): boolean {
   return !isSpaceRoot(conversation);
 }
 
-/** The API takes pins, renames, and other changes only from participants. */
 export function isThreadParticipant(
   menu: Pick<ThreadMenu, "conversation" | "detail">,
 ): boolean {
@@ -102,11 +83,6 @@ export function isThreadParticipant(
   );
 }
 
-/**
- * List the rows of the conversation `⋯` menu and the sidebar row menu, in
- * groups that the menus divide with a separator. Both menus render this
- * list, so their rows, order, labels, icons, and enabled rules stay the same.
- */
 export function useThreadMenuItems(menu: ThreadMenu): ThreadMenuItem[][] {
   const share = useShareThreadLink(menu.threadId);
   const copy = useCopyText({
@@ -120,8 +96,6 @@ export function useThreadMenuItems(menu: ThreadMenu): ThreadMenuItem[][] {
   const participant = isThreadParticipant(menu);
   const live = threadTurnIsActive(detail, conversation);
 
-  // Most used first: act on the conversation, then its notifications and
-  // Slack delivery, then other views of it, then Archive on its own.
   const actItems: ThreadMenuItem[] = [
     {
       disabled: share.disabled,
@@ -133,11 +107,8 @@ export function useThreadMenuItems(menu: ThreadMenu): ThreadMenuItem[][] {
       stayOpen: true,
     },
   ];
-  // A pin restores an archived conversation for everyone, so archived
-  // conversations restore first.
   if (!archived && canPinThread(conversation)) {
     actItems.push({
-      // Threads and Tasks use their root's pin.
       disabled:
         !participant || Boolean(conversation?.parentThreadId) || pending.pin,
       icon: pinned ? PinOff : Pin,
@@ -147,7 +118,6 @@ export function useThreadMenuItems(menu: ThreadMenu): ThreadMenuItem[][] {
       toggle: true,
     });
   }
-  // A touch has no drag, so the menu reorders pins too.
   if (menu.move) {
     actItems.push(
       {
@@ -173,9 +143,6 @@ export function useThreadMenuItems(menu: ThreadMenu): ThreadMenuItem[][] {
       ? { key: "edit-space", label: "Edit Space", onClick: actions.editSpace }
       : { key: "rename", label: "Rename", onClick: actions.rename }),
   });
-  // A root with no Space or a Space root's child moves, as in the API. A
-  // deeper child is in the Space of its root, and a Space's root never moves.
-  // Only a public Conversation can join a Space, so private work never moves.
   if (
     actions.moveToSpace &&
     (conversation?.kind === "thread" || conversation?.kind === "automation") &&
@@ -202,14 +169,7 @@ export function useThreadMenuItems(menu: ThreadMenu): ThreadMenuItem[][] {
   });
 
   const notifyItems: ThreadMenuItem[] = [];
-  // Which rows show comes from the row, so a menu opens with every row and
-  // none moves when the detail loads. A row that waits for the detail shows
-  // greyed out until then. The detail is fresher once it loads.
   const flags = detail ?? conversation;
-  // Leave takes it out of your feed, and Join puts it back. A private
-  // Participant always gets Leave, which ends access, so only a menu with
-  // its dialog offers it. A reader who is not a Participant of a private
-  // root gets no Join. A child follows its root's.
   const joinedState = detail?.joined ?? conversation?.joined;
   const joined = joinedState === true;
   const leaveEndsAccess = flags?.leaveEndsAccess === true;
@@ -236,7 +196,6 @@ export function useThreadMenuItems(menu: ThreadMenu): ThreadMenuItem[][] {
   }
   if (flags?.canContinueInSlack) {
     notifyItems.push({
-      // The API refuses while a Turn runs.
       disabled: Boolean(live),
       icon: SlackIcon,
       key: "continue-in-slack",
@@ -244,7 +203,6 @@ export function useThreadMenuItems(menu: ThreadMenu): ThreadMenuItem[][] {
       onClick: actions.continueInSlack,
     });
   }
-  // Only a viewer who can detach the conversation gets `deliveryPaused`.
   const deliveryPaused = flags?.deliveryPaused;
   if (deliveryPaused !== undefined) {
     notifyItems.push({
@@ -265,8 +223,6 @@ export function useThreadMenuItems(menu: ThreadMenu): ThreadMenuItem[][] {
       onClick: actions.eventLog,
     },
     {
-      // Greyed out until the detail gives the link, and where Sentry is
-      // not set up.
       disabled: !detail?.sentryConversationUrl,
       href: detail?.sentryConversationUrl,
       icon: SentryGlyph,
@@ -286,7 +242,6 @@ export function useThreadMenuItems(menu: ThreadMenu): ThreadMenuItem[][] {
         : "Archive",
     onClick: actions.archive,
   };
-  // An empty group, such as notify on a child, would draw two separators.
   return [actItems, notifyItems, viewItems, [archiveItem]].filter(
     (items) => items.length > 0,
   );
@@ -300,7 +255,6 @@ function SlackIcon(props: { className?: string }) {
   );
 }
 
-/** Draw the Sentry glyph in the current text color. */
 function SentryGlyph(props: { className?: string }) {
   return (
     <svg

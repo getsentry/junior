@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import {
   THREAD_DETAIL_VERSION_HEADER,
-  CONVERSATION_VERSION_HEADER,
+  THREAD_VERSION_HEADER,
 } from "@sentry/junior/api/schema";
 import { openAsk } from "./askSheet";
 import { openThreadInApp, withRequestedMailbox } from "./harness";
@@ -9,7 +9,6 @@ import { mockThreadDetail } from "./mock-reports";
 import { desktop, mobile, screenshot } from "./screenshot";
 import { expect, test } from "./test";
 
-// Mock Conversations with open Inbox items that wait on the viewer.
 const ONE_QUESTION_ID = "internal:question-qa";
 const THREE_QUESTIONS_ID = "internal:questions-qa";
 
@@ -17,7 +16,6 @@ async function openThread(page: Page, baseURL: string, id: string) {
   await page.goto(`${baseURL}/conversations/${encodeURIComponent(id)}`);
 }
 
-/** Record the body of each Inbox item action that the page sends. */
 function recordActions(page: Page) {
   const actions: unknown[] = [];
   page.on("request", (request) => {
@@ -42,16 +40,10 @@ for (const view of [desktop, mobile]) {
     });
     await expect(card).toContainText("Waiting");
     if (view === desktop) {
-      // The answered question above reads its closed item after the list,
-      // and its row then grows. A click while the transcript follows that
-      // growth finds a moving button, and Playwright's retry scrolls the
-      // button to the bottom edge, which leaves the latest message. A phone
-      // shows the form in a sheet, out of the transcript.
       await expect(
         page.getByRole("region", { name: "Asked Pick the canary region" }),
       ).toBeVisible();
     }
-    // Nothing docks over the message box, and nothing takes the focus.
     await expect(page.getByRole("region", { name: /^Question:/ })).toHaveCount(
       0,
     );
@@ -63,22 +55,16 @@ for (const view of [desktop, mobile]) {
     expect(
       await card.evaluate((node) => node.contains(document.activeElement)),
     ).toBe(false);
-    // A card in full view needs no pill.
     await card.scrollIntoViewIfNeeded();
     await expect(
       page.getByRole("button", { name: /questions? waiting$/ }),
     ).toHaveCount(0);
 
-    // A phone shows the card as one line, and a tap opens the ask in a
-    // sheet.
     const ask = await openAsk(card, view === mobile);
     const question = ask.getByRole("region", { name: "Question" });
     await expect(question).toContainText(
       "Roll out payments-v42 to every region?",
     );
-    // Junior's message of that Turn is right above the card in the
-    // transcript, so the card does not show it again. A phone sheet covers
-    // the transcript, so the sheet shows it.
     await expect(
       ask.getByRole("region", { name: "Junior's message" }),
     ).toHaveCount(view === mobile ? 1 : 0);
@@ -86,7 +72,6 @@ for (const view of [desktop, mobile]) {
       page.getByText("I need your go-ahead before I roll out to every region."),
     ).toHaveCount(view === mobile ? 2 : 1);
 
-    // A click picks a choice. Only Send answers, with the note.
     const rollOut = ask.getByRole("button", { name: /Roll out/ });
     const send = ask.getByRole("button", { name: "Send", exact: true });
     await expect(send).toBeDisabled();
@@ -112,7 +97,6 @@ for (const view of [desktop, mobile]) {
           },
         },
       ]);
-    // The card goes back to one line with the answer, and a sheet closes.
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(card.getByRole("region", { name: "Question" })).toHaveCount(0);
     await expect(card).toContainText("Answered");
@@ -121,7 +105,6 @@ for (const view of [desktop, mobile]) {
 }
 
 test.describe("with a slow server", () => {
-  // No versions poll runs, so only the answer can read the Conversation.
   test.use({ controlTimers: true });
 
   test("an answer closes the card before the server answers, and the Conversation reads again when it does", async ({
@@ -135,7 +118,6 @@ test.describe("with a slow server", () => {
       await held;
       await route.fallback();
     });
-    // A change to the Conversation moves its token and its detail version.
     const detailPath = `/api/threads/${encodeURIComponent(ONE_QUESTION_ID)}`;
     let token = "1:1";
     await page.route("**/api/versions*", (route) =>
@@ -154,7 +136,7 @@ test.describe("with a slow server", () => {
         await route.fulfill({
           headers: {
             [THREAD_DETAIL_VERSION_HEADER]: `detail-${token}`,
-            [CONVERSATION_VERSION_HEADER]: token,
+            [THREAD_VERSION_HEADER]: token,
           },
           json: withRequestedMailbox(route, await mockThreadDetail(route)),
         });
@@ -175,8 +157,6 @@ test.describe("with a slow server", () => {
     await expect(card).toContainText("Answered");
     await expect(card).toContainText("Roll out");
 
-    // The Conversation changes while the answer is in flight. Its questions
-    // read again, and the server still has the question open.
     token = "1:2";
     const questionsRead = page.waitForResponse((response) =>
       new URL(response.url()).pathname.endsWith(`${detailPath}/questions`),
@@ -220,7 +200,6 @@ test.describe("with a slow server", () => {
     await card.getByRole("button", { name: /Roll out/ }).click();
     await expect(thinking).toHaveCount(0);
     await card.getByRole("button", { name: "Send", exact: true }).click();
-    // A Turn asked the question, so the answer starts a Turn.
     await expect(card.getByRole("region", { name: "Question" })).toHaveCount(0);
     await expect(card).toContainText("Answered");
     await expect(thinking).toBeVisible();
@@ -256,7 +235,6 @@ test("a second click takes the pick back, and a note alone answers", async ({
   await expect(hold).toHaveAttribute("aria-pressed", "false");
   const send = card.getByRole("button", { name: "Send", exact: true });
   await expect(send).toBeDisabled();
-  // Enter adds a line to the notes. Cmd or Ctrl with Enter sends them.
   const note = card.getByRole("textbox", { name: "Additional notes" });
   await note.fill("Wait for the EU team on Monday.");
   await note.press("Enter");
@@ -277,8 +255,6 @@ test("a second click takes the pick back, and a note alone answers", async ({
   await expect(card).toContainText("Wait for the EU team on Monday.");
 });
 
-// A phone shows each card as one line, so this short transcript fits on
-// the screen there and needs no pill.
 test("the questions pill goes to each waiting question", async ({
   dashboard,
   page,
@@ -290,20 +266,16 @@ test("the questions pill goes to each waiting question", async ({
   const windowCard = card("Pick the billing migration window");
   const pill = page.getByRole("button", { name: "3 questions waiting" });
   await expect(pill).toBeVisible();
-  // The transcript opens at the latest message, not at a question.
   await expect(windowCard).not.toBeInViewport();
   await screenshot(page, "conversation-questions-pill", {
     lightTheme: true,
     view: desktop.name,
   });
 
-  // The pill shows the oldest card not in full view.
   await pill.click();
   await expect(windowCard).toBeInViewport();
-  // Only the transcript scrolls, not the page.
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
 
-  // An answer leaves two, and the pill counts them.
   await windowCard.getByRole("button", { name: /Tuesday 14:00 UTC/ }).click();
   await windowCard.getByRole("button", { name: "Send", exact: true }).click();
   await expect(windowCard).toContainText("Answered");
@@ -342,7 +314,6 @@ test("Respond quotes into the message box beside a question", async ({
   });
   await expect(card.getByRole("region", { name: "Question" })).toBeVisible();
 
-  // Select the start of Junior's last reply, as a reader's drag does.
   const reply = page.locator("[data-quick-question-message-id]").last();
   await reply.scrollIntoViewIfNeeded();
   const quote = await reply.evaluate((element) => {

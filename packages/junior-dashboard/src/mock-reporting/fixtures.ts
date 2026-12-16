@@ -1,4 +1,3 @@
-/** Deterministic reporting fixtures for local dashboard development and QA. */
 import type {
   ActorDirectoryReport,
   ActorDirectoryWindows,
@@ -50,7 +49,6 @@ import { mockObjectCardsThread } from "./object-cards-thread";
 import { mockWatchEventThread } from "./watch-event-thread";
 import { isUnlistedMockThread, mockLeadSpaceId, withMockSends } from "./sends";
 
-/** The body of the mock release pull request, as GitHub returns it. */
 export const PIN_PULL_REQUEST_DESCRIPTION = [
   "The release train read the latest payments build on each run, so a late merge could ship without review.",
   "",
@@ -72,12 +70,9 @@ export const PIN_PULL_REQUEST_DESCRIPTION = [
   "Merge after the 4.2 deploy is done. The next train picks up the pin. To roll back, revert this PR; the train reads the branch head again.",
 ].join("\n");
 
-/** Fixed current time for mock reports and browser tests. */
 export const NOW = "2026-08-07T12:00:00.000Z";
-/** Milliseconds for {@link NOW}. */
 export const NOW_MS = Date.parse(NOW);
 
-/** Count open changes idle past {@link IDLE_CHANGE_DAYS}, as the API does. */
 export function mockIdleCount(
   changes: readonly CodeOverviewReport["changes"][number][],
   nowMs = NOW_MS,
@@ -92,8 +87,6 @@ export function mockIdleCount(
   ).length;
 }
 
-// The live sizes of some mock changes, by number. #519 counts no
-// deletions, so that part hides.
 const MOCK_CHANGE_SIZES: Record<number, CodeChangeSize> = {
   42: { additions: 86, changedFiles: 4, deletions: 12 },
   85: { additions: 2, changedFiles: 1, deletions: 2 },
@@ -105,10 +98,6 @@ const MOCK_CHANGE_SIZES: Record<number, CodeChangeSize> = {
   2440: { additions: 12_480, changedFiles: 87, deletions: 3_210 },
 };
 
-/**
- * The live card of a mock code change in the Code overview or a person's
- * Code, as the GitHub plugin resolves it: its draft state and size.
- */
 export function mockCodeChangeLiveCard(
   url: string,
 ): OwnedObjectAnnotation | undefined {
@@ -133,7 +122,6 @@ export function mockCodeChangeLiveCard(
   };
 }
 
-/** Build code activity for local dashboard development and QA. */
 export function readMockCodeOverview(nowMs = NOW_MS): CodeOverviewReport {
   const windowEnd = new Date(nowMs).toISOString();
   const windowStart = new Date(nowMs - 30 * 86_400_000).toISOString();
@@ -202,7 +190,6 @@ export function readMockCodeOverview(nowMs = NOW_MS): CodeOverviewReport {
       closed: 1,
       costUsd: 18.4,
       created: 8,
-      // The listed open change is two days old.
       idle: 0,
       medianCostUsd: 3.5,
       medianMergeTimeMs: 2 * 86_400_000,
@@ -216,18 +203,9 @@ export function readMockCodeOverview(nowMs = NOW_MS): CodeOverviewReport {
 }
 
 export const ACTIVE_THREAD_ID = "slack:CQA123:1770003600.000200";
-// Mock text links to dashboard pages on this origin.
 const MOCK_DASHBOARD_ORIGIN = "https://junior.example.com";
-/**
- * A PR preview image. The mock serves it under /api/images; the feed takes
- * only absolute URLs, so the fixtures name it on the placeholder origin.
- */
 export const CHECKOUT_PREVIEW_IMAGE_URL = `${MOCK_DASHBOARD_ORIGIN}/api/images/checkout-p95`;
 
-/**
- * Point the feed's preview images at the server that answers, which serves
- * them. Fixtures name them on a placeholder origin that does not exist.
- */
 export function withMockImageOrigin(
   feed: ThreadFeed,
   origin: string,
@@ -258,43 +236,32 @@ const SENTAUR_THREAD_ID = "slack:CQA456:1770028800.000900";
 const SENTAUR_RUNS_THREAD_ID = "slack:CQA456:1770028800.000901";
 const SENTAUR_LOGS_THREAD_ID = "slack:CQA456:1770028800.000902";
 const SCHEDULER_THREAD_ID = "scheduler:daily-ops-digest";
-/** Event automation run. Its trigger message id equals the conversation id. */
 const EVENT_AUTOMATION_RUN_THREAD_ID = "agent-dispatch:event-1";
 export const DASHBOARD_QA_ROOT_THREAD_ID = "internal:dashboard-qa";
 export const ARCHIVED_THREAD_ID = "internal:archived-restore-qa";
 export const DASHBOARD_QA_PLAN_ID = "junior:internal:dashboard-qa:advisor-plan";
 const DASHBOARD_QA_REVIEW_ID = "junior:internal:dashboard-qa:advisor-review";
-/** A Slack thread outside the QA tree that messages the QA agent. */
 const DASHBOARD_QA_PEER_ID = "slack:CQA789:1770028800.000300";
 const DASHBOARD_QA_PLAN_CHECK_ID =
   "junior:internal:dashboard-qa:advisor-plan:claim-check";
 export const DASHBOARD_QA_THREAD_ID = "junior:internal:dashboard-qa:thread";
 export const DASHBOARD_QA_ARCHIVED_THREAD_ID =
   "junior:internal:dashboard-qa:archived-thread";
-/** A Thread whose parent is the Thread above, not the root. */
 export const DASHBOARD_QA_NESTED_THREAD_ID =
   "junior:internal:dashboard-qa:thread:nested";
-/** Process-local pins so the Pinned section can be exercised in visual QA. */
 const mockPinnedThreadIds = new Set<string>();
-/** Process-local Pinned order from drag reorders. */
 const mockPinPositions = new Map<string, number>();
 
-/** Process-local renames so rename can be exercised in visual QA. */
 const mockTitles = new Map<string, string>();
 
-/** Process-local auto-archive choices for mock visual QA. */
 const mockAutoArchiveByThreadId = new Map<string, boolean>();
 
-/** Process-local Leaves for mock visual QA. */
 const mockLeftThreadIds = new Set<string>();
 
-/** Process-local Joins of public roots for mock visual QA. */
 const mockJoinedThreadIds = new Set<string>();
 
-/** Process-local Slack detaches for mock visual QA. */
 const mockDeliveryPausedThreadIds = new Set<string>();
 
-/** Process-local archives. Like the API, an archive applies to everyone. */
 const initialMockArchives: [string, string][] = [
   [ARCHIVED_THREAD_ID, iso(NOW_MS, -3 * 24 * 60 * 60_000)],
   [DASHBOARD_QA_ARCHIVED_THREAD_ID, iso(NOW_MS, -2 * 60 * 60_000)],
@@ -302,16 +269,11 @@ const initialMockArchives: [string, string][] = [
 const mockArchivedAt = new Map(initialMockArchives);
 let mockArchiveCount = 0;
 
-/** Process-local Slack channels from Continue in Slack. */
 const mockSlackChannelByThreadId = new Map<
   string,
   { channel: string; channelName: string }
 >();
 
-/**
- * Restore process-local archive, pin, and auto-archive state so
- * tests sharing a worker do not leak state.
- */
 export function resetMockThreadViewerState(): void {
   mockPinnedThreadIds.clear();
   mockPinPositions.clear();
@@ -326,10 +288,6 @@ export function resetMockThreadViewerState(): void {
   mockSlackChannelByThreadId.clear();
 }
 
-/**
- * Add the mock archive, the viewer's pin, and any rename to
- * one conversation. Like the API, a child reports the pin of its root.
- */
 function withMockViewerState<
   T extends { threadId: string; displayTitle: string; status: string },
 >(
@@ -399,7 +357,6 @@ type DetailOptions = Omit<
   | "turnActive"
 > & {
   cumulativeDurationMs?: number;
-  /** Defaults to a running Turn on `working`. */
   turnActive?: boolean;
   displayTitle: string;
   eventHistory?: ThreadDetailReport["eventHistory"];
@@ -451,7 +408,6 @@ function activeThread(nowMs: number): ThreadDetailReport {
     threadId: ACTIVE_THREAD_ID,
     displayTitle: "Investigate checkout latency",
     ...mockSummary("live"),
-    // Visual QA needs the composer + pending mailbox stack attached above it.
     isParticipant: true,
     startedAt,
     lastProgressAt: iso(nowMs, -20_000),
@@ -678,7 +634,6 @@ function activeThread(nowMs: number): ThreadDetailReport {
           model: { modelId: "openai/gpt-5.6-sol" },
         },
       ),
-      // Mixed markdown keeps font/legibility QA honest for long assistant replies.
       reportEvent(6, iso(Date.parse(startedAt), 22_000), {
         type: "message",
         messageId: "active-assistant",
@@ -715,7 +670,6 @@ function activeThread(nowMs: number): ThreadDetailReport {
         type: "message",
         messageId: "active-user-followup",
         role: "user",
-        // Quoted reply keeps blockquote and nested-list rendering in visual QA.
         text: [
           "> error volume is flat, so this looks like slow path not hard fail",
           "",
@@ -744,7 +698,6 @@ function activeThread(nowMs: number): ThreadDetailReport {
             },
           },
         ],
-        // The running step shows its reasoning while the activity is closed.
         assistant: {
           parts: [
             {
@@ -794,7 +747,6 @@ function activeThread(nowMs: number): ThreadDetailReport {
 }
 
 function dashboardQaThread(nowMs: number): ThreadDetailReport {
-  // Finished work stays in Today even when it was active in the last 24 hours.
   const startedAt = iso(nowMs, -5 * 60 * 60_000);
   return detail(nowMs, {
     threadId: DASHBOARD_QA_ROOT_THREAD_ID,
@@ -803,7 +755,6 @@ function dashboardQaThread(nowMs: number): ThreadDetailReport {
     lastSeenAt: iso(nowMs, -4 * 60 * 60_000),
     lastProgressAt: iso(nowMs, -4 * 60 * 60_000),
     actorIdentity: actor("dev@example.com", "Morgan Lee", "morgan"),
-    // Comfortable rows show the other human; the child agents count below.
     participants: [
       actor("dev@example.com", "Morgan Lee", "morgan"),
       actor("avery@sentry.io", "Avery Chen", "avery"),
@@ -811,8 +762,6 @@ function dashboardQaThread(nowMs: number): ThreadDetailReport {
     assignedWork: true,
     unfinishedWork: true,
     isPriority: true,
-    // Newest-first GitHub sidebar order with mixed finished/unfinished work for
-    // the same label. Badges keep every status icon under one shared label.
     sidebarAnnotations: [
       {
         icon: "git-merge",
@@ -885,7 +834,6 @@ function dashboardQaThread(nowMs: number): ThreadDetailReport {
         updatedAt: iso(Date.parse(startedAt), 20_000),
       },
     ],
-    // Totals include all three subagents, like the API.
     childAgentTotals: {
       count: 3,
       cumulativeDurationMs: 88_400,
@@ -915,7 +863,6 @@ function dashboardQaThread(nowMs: number): ThreadDetailReport {
             contentType: "image/png",
             bytes: 6400,
           },
-          // Large Slack files that Junior has not stored yet.
           {
             id: "qa-recording-pending",
             filename: "standup-recording.mp4",
@@ -1229,8 +1176,6 @@ Run targeted tests before broad suites, and keep durable explanations beside the
         role: "assistant",
         text: "I mean the empty, loading, and failed transcript states.",
       }),
-      // The reviewer card already shows this result, so the transcript
-      // hides the row.
       reportEvent(20, iso(Date.parse(startedAt), 70_000), {
         type: "message",
         messageId: "qa-reviewer-result",
@@ -1257,8 +1202,6 @@ Run targeted tests before broad suites, and keep durable explanations beside the
         text: "Yes. The empty state now reuses the loading skeleton.",
         url: "https://github.com/getsentry/getsentry/pull/21572#discussion_r7",
       }),
-      // Threads render as link cards. The archived one is not in the feed,
-      // so its card falls back to what the parent recorded.
       reportEvent(23, iso(Date.parse(startedAt), 90_000), {
         type: "subagent",
         startedSeq: 23,
@@ -1281,10 +1224,6 @@ Run targeted tests before broad suites, and keep durable explanations beside the
         title: "Compare sidebar badges",
         status: "completed",
       }),
-      // Messages to and from child agents show as message rows: one that
-      // started a Task again, its reply, a long one to a blocked Task, and
-      // one that no agent got. Then a message from a Slack thread outside
-      // the tree, sent for a person, and the reply to it.
       ...dashboardQaAgentMessages(startedAt, 25),
     ],
   });
@@ -1341,8 +1280,6 @@ function dashboardQaAgentMessages(
         '"designer" is not "parent", a child agent of this conversation, or a top-level agent that you can message. Use listAgents to find an agent.',
     },
   });
-  // A top-level agent outside this tree messages it for a person. The API
-  // names that Conversation and the person, and the reply goes back.
   const peer = {
     threadId: DASHBOARD_QA_PEER_ID,
     title: "Guardian false positive on a direct ask",
@@ -1400,10 +1337,7 @@ function advisorThread(
   const conversation = detail(nowMs, {
     threadId,
     displayTitle: "Advisor review",
-    // The viewer takes part, so QA shows that a Task still has no composer.
     isParticipant: true,
-    // A child keeps the Actor who started it, but that person did not write
-    // the task that its parent agent gave it.
     actorIdentity: actor("dev@example.com", "Morgan Lee", "morgan"),
     startedAt,
     lastSeenAt: iso(Date.parse(startedAt), 18_000),
@@ -1433,10 +1367,6 @@ function advisorThread(
   };
 }
 
-/**
- * A Thread in the dashboard QA tree. The parent agent starts its first Turn,
- * and a person starts the next one.
- */
 function mockChildThread(
   nowMs: number,
   threadId: string,
@@ -1450,7 +1380,6 @@ function mockChildThread(
     threadId,
     displayTitle,
     kind: "thread",
-    // The viewer takes part, so QA shows that a person can message a Thread.
     isParticipant: true,
     parentThreadId: parentThreadId,
     archivedAt: mockArchivedAt.get(threadId) ?? null,
@@ -1490,10 +1419,6 @@ function mockChildThread(
   });
 }
 
-/**
- * Attach files to a Thread's follow-up message, so the composer can mention
- * files that are already in the Conversation.
- */
 function withFollowUpFiles(conversation: MockThread): MockThread {
   const followUp = `${conversation.threadId}:follow-up`;
   return {
@@ -1525,10 +1450,6 @@ function withFollowUpFiles(conversation: MockThread): MockThread {
   };
 }
 
-/**
- * Add a Watch Event that reached a child after its last reply. No person
- * wrote it, so the input names the Event and not the child's Actor.
- */
 function withChildWatchEvent(conversation: MockThread): MockThread {
   const last = conversation.events.at(-1)!;
   const at = iso(Date.parse(last.createdAt), 60_000);
@@ -1631,15 +1552,12 @@ function longThread(nowMs: number): ThreadDetailReport {
         type: "message",
         messageId: "release-assistant",
         role: "assistant",
-        // Links to the Annotations below show as a link, a hover card, and a
-        // full card.
         text: [
           "Released the package.",
           "Opened the update pull request https://github.com/getsentry/junior/pull/2201. The [relay fix](https://github.com/getsentry/relay/pull/44) is merged.",
           "",
           "https://github.com/getsentry/payments/pull/91",
           "",
-          // No Annotations: the API resolves these dashboard links.
           `Deployment is ready. Next, ${MOCK_DASHBOARD_ORIGIN}/people/dev%40example.com picks up ${MOCK_DASHBOARD_ORIGIN}/conversations/${encodeURIComponent(ACTIVE_THREAD_ID)}.`,
           "Track it in https://docs.google.com/document/d/1MockReleaseChecklist_0123456789/edit before https://www.google.com/calendar/event?eid=cmVsNDJnb25vZ28ganVuaW9yQGV4YW1wbGUuY29t",
           "Metrics are in https://drive.google.com/file/d/1MockReleaseMetricsPdf_0123456789/view, and the assets are in https://drive.google.com/drive/folders/1MockReleaseAssets_0123456789",
@@ -1661,10 +1579,6 @@ function longThread(nowMs: number): ThreadDetailReport {
           "",
           "https://blog.example.com/posts/release-4-2",
           "",
-          // Alone on their lines: the video shows only its thumbnail, the
-          // Slack message, the chart, the trace, the event, the release, the
-          // dashboard, the monitor, the alert, and the Linear issue show a
-          // card, and the repeated pull request shows no second card.
           "https://www.youtube.com/watch?v=MockLaunchDemo",
           "",
           "https://acme.slack.com/archives/CQA456/p1770021700000100",
@@ -1766,10 +1680,7 @@ function longThread(nowMs: number): ThreadDetailReport {
         plugin: "github",
         status: "open",
         url: "https://github.com/getsentry/payments/pull/91",
-        // A long body, so its hover card at the bottom of the reply must
-        // scroll when "More details" opens.
         description: PIN_PULL_REQUEST_DESCRIPTION,
-        // The API names description images by Junior image paths.
         previewImages: ["payments-91-before", "payments-91-after"].map(
           (id) => ({
             src: `/api/images/${id}?w=320`,
@@ -1823,7 +1734,6 @@ function incidentThread(nowMs: number): ThreadDetailReport {
     threadId: INCIDENT_THREAD_ID,
     displayTitle: "Checkout latency triage",
     ...mockSummary("expired"),
-    // Composer QA types here, and only a Participant has a composer.
     isParticipant: true,
     startedAt,
     lastSeenAt: iso(nowMs, -41 * 60_000),
@@ -1833,7 +1743,6 @@ function incidentThread(nowMs: number): ThreadDetailReport {
     channel: "CQA123",
     channelName: "proj-checkout",
     actorIdentity: actor("dev@example.com", "Morgan Lee", "morgan"),
-    // Finished links show the final annotation state in the sidebar.
     assignedWork: true,
     finishedWorkAt: iso(nowMs, -42 * 60_000),
     sidebarAnnotations: [
@@ -1899,7 +1808,6 @@ function privateThread(nowMs: number): ThreadDetailReport {
     surface: "slack",
     visibility: "private",
     channel: "DQA123",
-    // Participant-visible private DM: type label, not a privacy restatement.
     channelName: "Direct Message",
     channelNameRedacted: true,
     actorIdentity: actor("avery@sentry.io", "Avery Chen", "avery"),
@@ -1996,7 +1904,6 @@ function failedThread(nowMs: number): ThreadDetailReport {
   });
 }
 
-/** A Conversation longer than its detail page, for the outline. */
 function manyTurnsThread(nowMs: number): ThreadDetailReport {
   const startedAt = iso(nowMs, -26 * 60 * 60_000);
   const topics = [
@@ -2009,7 +1916,6 @@ function manyTurnsThread(nowMs: number): ThreadDetailReport {
   return detail(nowMs, {
     threadId: MANY_TURNS_THREAD_ID,
     displayTitle: "Quarterly reliability review",
-    // A public root that the viewer has not joined, for Join QA.
     visibility: "public",
     surface: "slack",
     channel: "CQA456",
@@ -2020,7 +1926,6 @@ function manyTurnsThread(nowMs: number): ThreadDetailReport {
       actor("dev@example.com", "Morgan Lee", "morgan"),
       actor("riley@sentry.io", "Riley Park", "riley"),
     ],
-    // Two people ask, so the outline previews show who asked each question.
     authors: {
       "many-turns-jordan": {
         ...actor("jordan@example.com", "Jordan Blake", "jordan"),
@@ -2055,8 +1960,6 @@ function manyTurnsThread(nowMs: number): ThreadDetailReport {
             "- No change blocks the next release.",
             "",
             "I will flag it in the weekly summary if the trend changes.",
-            // The newest reply links two web pages, one with a long title,
-            // so the Inbox row shows them as lines that must not overlap.
             ...(turn === 23
               ? [
                   "",
@@ -2066,7 +1969,15 @@ function manyTurnsThread(nowMs: number): ThreadDetailReport {
           ].join("\n"),
         },
       ),
-    ]).flat(),
+    ])
+      .flat()
+      .concat(
+        reportEvent(48, iso(Date.parse(startedAt), 23 * 60_000 + 25_000), {
+          type: "reaction_added",
+          messageId: "many-turns-user-23",
+          emoji: "white_check_mark",
+        }),
+      ),
   });
 }
 
@@ -2083,7 +1994,6 @@ function simpleThread(
     status?: ThreadDetailReport["status"];
   },
 ): ThreadDetailReport {
-  // Finished work stays in Today even when it was active in the last 24 hours.
   const startedAt = iso(nowMs, -5 * 60 * 60_000);
   return detail(nowMs, {
     ...options,
@@ -2112,10 +2022,6 @@ const BUSY_TOPICS = [
   "Quiet the summary links",
 ];
 
-/**
- * A Conversation with about 90 pull requests and a dozen images, so its
- * Inbox row shows the linked-work cap, "+N more" and the image strip.
- */
 function busyThread(nowMs: number): ThreadDetailReport {
   const startedAt = iso(nowMs, -30 * 60 * 60_000);
   const images = (from: number) =>
@@ -2125,7 +2031,6 @@ function busyThread(nowMs: number): ThreadDetailReport {
       contentType: "image/png",
       bytes: 6400,
     }));
-  // Not a mock repository, so the Code pages keep their rows.
   const repos = ["sentry", "sentry", "sentry", "sentry", "relay", "snuba"];
   const statuses = ["open", "draft", "merged", "merged", "closed", "merged"];
   return detail(nowMs, {
@@ -2138,11 +2043,9 @@ function busyThread(nowMs: number): ThreadDetailReport {
     channel: "CQA456",
     channelName: "proj-release",
     actorIdentity: actor("riley@sentry.io", "Riley Park", "riley"),
-    // Newest first, like saved Annotations.
     sidebarAnnotations: Array.from({ length: 90 }, (_, index) => {
       const number = 3400 - index;
       const repo = repos[index % repos.length]!;
-      // The newest few are open; most older ones are done.
       const status = index < 4 ? "open" : statuses[index % statuses.length]!;
       return {
         icon: status === "merged" ? "git-merge" : "git-pull-request",
@@ -2225,12 +2128,6 @@ const SENTAUR_ISSUE_TITLES = [
   "Update the Sentaur deploy runbook",
 ];
 
-/**
- * A Conversation shaped like a live triage row: a long title, a long
- * summary, pull requests from two repos, Linear issues with and
- * without titles, a running outcome and Threads. Its Inbox row shows one
- * cap across every kind of linked work.
- */
 function sentaurThread(nowMs: number): ThreadDetailReport {
   const startedAt = iso(nowMs, -26 * 60 * 60_000);
   return detail(nowMs, {
@@ -2242,15 +2139,11 @@ function sentaurThread(nowMs: number): ThreadDetailReport {
     surface: "slack",
     channel: "CQA456",
     channelName: "proj-release",
-    // The viewer takes part, so the row has its pin and archive actions.
     isParticipant: true,
     actorIdentity: actor("michael@sentry.io", "Michael Hart", "michael"),
     summary:
       "Sentaur deploys failed three times overnight in the canary stage. Two failures came from a lost GoCD agent during the canary, and one came from a soak health check that read a stale metric. The retry change and the soak gate are open for review. The stage template is merged. The old deploy webhook was dropped. Linear has the follow-ups for the agent pool, the alert routing and the runbook, and the Threads are checking the last ten pipeline runs and the agent logs.",
-    // Newest first, like saved Annotations. Not a mock repository, so the
-    // Code pages keep their rows.
     sidebarAnnotations: [
-      // The review ask's pull request, with its size for the ask's head.
       {
         icon: "git-pull-request",
         objectType: "code_change",
@@ -2272,7 +2165,6 @@ function sentaurThread(nowMs: number): ThreadDetailReport {
         title,
         url: `https://github.com/getsentry/${repo}/pull/${number}`,
       })),
-      // Linear issues; the older ones have no saved title.
       ...Array.from({ length: 9 }, (_, index) => {
         const key = `DI-${2877 - index}`;
         const issue: SidebarAnnotation = {
@@ -2316,10 +2208,6 @@ const HISTORY_TOPICS = [
   "SDK changelog summary",
 ];
 
-/**
- * Older finished conversations from the last 80 days. They fill more than one
- * feed page, so the conversation list loads pages as the reader scrolls.
- */
 function historyThreads(nowMs: number): ThreadDetailReport[] {
   return Array.from({ length: 64 }, (_, index) => {
     const threadId = `internal:history-${index + 1}`;
@@ -2379,7 +2267,6 @@ function eventAutomationRunThread(nowMs: number): ThreadDetailReport {
           type: "message",
           messageId: EVENT_AUTOMATION_RUN_THREAD_ID,
           role: "user",
-          // Dispatch input is authored by the dispatch owner, not a person.
           actorIdentity: {
             fullName: "junior",
             slackUserId: "junior",
@@ -2411,7 +2298,6 @@ function eventAutomationRunThread(nowMs: number): ThreadDetailReport {
           role: "assistant",
           text: "<@U123> ACME-42 is closed. The saved-card checkout failure was fixed by the token refresh change and verified in production. cc <@U456> and <@U999> in <#C42|proj-checkout>.",
         },
-        // U456 has no People profile, and U999 is not resolved.
         {
           mentions: [
             MOCK_MENTION_MORGAN,
@@ -2445,7 +2331,6 @@ function usage(cost: number) {
   };
 }
 
-/** Fixture Conversations with the mock sends of this process. */
 function mockThreads(nowMs: number): MockThread[] {
   return withMockSends(fixtureThreads(nowMs));
 }
@@ -2519,7 +2404,6 @@ function fixtureThreads(nowMs: number): MockThread[] {
           ),
         ),
       ),
-      // The nested Thread below.
       childAgentTotals: { count: 1, cumulativeDurationMs: 12_000 },
     },
     {
@@ -2531,7 +2415,6 @@ function fixtureThreads(nowMs: number): MockThread[] {
         -2.9 * 60 * 60_000,
         DASHBOARD_QA_THREAD_ID,
       ),
-      // QA shows a Thread whose Inbox item waits on a person.
       status: "needs_input" as const,
     },
     mockChildThread(
@@ -2569,7 +2452,6 @@ function fixtureThreads(nowMs: number): MockThread[] {
       displayTitle: "Sandbox validation",
       surface: "slack",
       channel: "CQA999",
-      // A root whose Inbox item waits on a person.
       status: "needs_input",
     }),
     simpleThread(nowMs, {
@@ -2633,7 +2515,6 @@ function summaryFromThread(conversation: MockThread): ThreadSummaryReport {
     sourceTask: _sourceTask,
     ...summary
   } = conversation;
-  // Like the API: the newest Turn lifecycle Event failed.
   const latestTurn = [...conversation.events]
     .reverse()
     .find((event) => event.data.type === "turn_lifecycle");
@@ -2652,10 +2533,6 @@ function summaryFromThread(conversation: MockThread): ThreadSummaryReport {
     : withViewerState;
 }
 
-/**
- * Find where a mock Thread nests, like the API: its nearest Thread or root
- * ancestor. Returns undefined when an ancestor child is archived.
- */
 function mockThreadPlacement(
   byId: ReadonlyMap<string, MockThread>,
   thread: MockThread,
@@ -2675,8 +2552,6 @@ function mockThreadPlacement(
   return undefined;
 }
 
-/** Group shown mock Threads by where they nest. */
-/** A feed row: the summary with its newest files and links. */
 function feedItemFromThread(conversation: MockThread): ThreadFeedItem {
   return {
     ...summaryFromThread(conversation),
@@ -2686,10 +2561,6 @@ function feedItemFromThread(conversation: MockThread): ThreadFeedItem {
   };
 }
 
-/**
- * What the Conversation menu offers, on feed rows and the detail alike, as
- * in the API.
- */
 function mockMenuFlags(
   conversation: Pick<
     MockThread,
@@ -2700,7 +2571,6 @@ function mockMenuFlags(
   const movedChannel = mockSlackChannelByThreadId.get(threadId);
   const channel = movedChannel?.channel ?? conversation.channel;
   return {
-    // Stands in for a public dashboard conversation.
     ...(threadId === DASHBOARD_QA_ROOT_THREAD_ID && !movedChannel
       ? { canContinueInSlack: true as const }
       : undefined),
@@ -2739,10 +2609,6 @@ function mockThreadsByPlacement(
   return threadsByPlacement;
 }
 
-/**
- * Match the API feed: roots only, each with its shown Threads nested under
- * their nearest shown ancestor.
- */
 function mockThreadFeed(nowMs: number): ThreadFeed {
   const conversations = mockThreads(nowMs);
   const threadsByPlacement = mockThreadsByPlacement(conversations);
@@ -2767,25 +2633,16 @@ function mockThreadFeed(nowMs: number): ThreadFeed {
   };
 }
 
-/** Like the API, an Automation run has no parent, so it is a root too. */
 function isMockRootKind(kind: ThreadDetailReport["kind"]): boolean {
   return kind === "thread" || kind === "automation";
 }
 
-/**
- * The mock Space roots as feed rows. Only a search finds them, as in the
- * API.
- */
 export function readMockLeadFeedRows(): ThreadFeedItem[] {
   return mockThreads(NOW_MS)
     .filter((conversation) => mockLeadSpaceId(conversation.threadId))
     .map(feedItemFromThread);
 }
 
-/**
- * Active root summaries used by mock aggregates and directories. Like the
- * feed, they leave out unlisted Conversations.
- */
 function activeMockSummaries(nowMs: number): ThreadSummaryReport[] {
   return mockThreads(nowMs)
     .filter(
@@ -2798,7 +2655,6 @@ function activeMockSummaries(nowMs: number): ThreadSummaryReport[] {
     .filter((summary) => !summary.archivedAt);
 }
 
-/** Root ids whose latest Turn failed, so their stored status is `failed`. */
 function mockTurnFailedIds(nowMs: number): Set<string> {
   const ids = new Set<string>();
   for (const conversation of mockThreads(nowMs)) {
@@ -2813,7 +2669,6 @@ function mockTurnFailedIds(nowMs: number): Set<string> {
   return ids;
 }
 
-/** Count a running Turn as active and a failed latest Turn as failed. */
 function addTurnCounts(
   target: { active: number; failed: number },
   summary: ThreadSummaryReport,
@@ -2882,7 +2737,6 @@ function windowBounds(nowMs: number) {
   };
 }
 
-/** Add two mock merged code changes, with split conversation cost. */
 function addMockMergedCodeChanges(
   buckets: Map<string, ThreadStatsReport["metricDays"][number]>,
   nowMs: number,
@@ -2936,7 +2790,6 @@ function threadMetricDays(
   return [...days.values()];
 }
 
-/** Split mock daily spend by verified person, from the same summaries. */
 function mockPersonSpendDays(
   nowMs: number,
   summaries: ThreadSummaryReport[],
@@ -2957,7 +2810,6 @@ function mockPersonSpendDays(
     byDate.set(date, day);
     const costUsd = summary.cumulativeUsage?.cost?.total ?? 0;
     const email = summary.actorIdentity?.email?.toLowerCase();
-    // Mock summaries keep no root Actor, so a child stands in for an Event.
     const overhead: Overhead =
       summary.kind === "automation"
         ? "automationCostUsd"
@@ -3100,7 +2952,6 @@ function mockGuardianStats(nowMs: number): ThreadStatsReport["guardian"] {
 
 const RECENT_ARCHIVE_WINDOW_MS = 48 * 60 * 60 * 1000;
 
-/** Return the explicit canonical-event visual-QA feed, optionally scoped by actor. */
 export function readMockThreadFeed(
   actorEmail?: string,
   status: "active" | "archived" = "active",
@@ -3121,7 +2972,6 @@ export function readMockThreadFeed(
         conversation.actorIdentity?.email?.toLowerCase() ===
           actorEmail.toLowerCase(),
     );
-  // As in the API, the viewer's active feed marks the roots they joined.
   return {
     ...feed,
     threads:
@@ -3135,10 +2985,6 @@ export function readMockThreadFeed(
   };
 }
 
-/**
- * Archive or restore one mock conversation for local dashboard visual QA,
- * with the API's tree rules. Like the API, an archive applies to everyone.
- */
 export function setMockThreadArchived(
   threadId: string,
   archived: boolean,
@@ -3152,7 +2998,6 @@ export function setMockThreadArchived(
   const parentOf = new Map(
     conversations.map((item) => [item.threadId, item.parentThreadId]),
   );
-  // Nearest first.
   const ancestorsOf = (id: string) => {
     const ancestors: string[] = [];
     for (let parent = parentOf.get(id); parent; parent = parentOf.get(parent)) {
@@ -3173,15 +3018,12 @@ export function setMockThreadArchived(
             : `${unarchived.length} child conversations are not archived. Pass applyToChildren to archive them too.`,
       };
     }
-    // Like the API, one archive writes one time, so a restore can tell what
-    // this archive wrote.
     const archivedAt = new Date(NOW_MS + ++mockArchiveCount).toISOString();
     for (const id of [threadId, ...unarchived]) {
       mockArchivedAt.set(id, archivedAt);
     }
     return { archivedAt };
   }
-  // Name the topmost archived ancestor, like the API.
   const archivedAncestorId = ancestorsOf(threadId)
     .reverse()
     .find((id) => mockArchivedAt.has(id));
@@ -3201,17 +3043,12 @@ export function setMockThreadArchived(
   ]) {
     mockArchivedAt.delete(id);
   }
-  // Match the API: a manual root restore turns auto-archive off.
   if (conversation.kind === "thread" && !conversation.parentThreadId) {
     mockAutoArchiveByThreadId.set(threadId, false);
   }
   return { archivedAt: null };
 }
 
-/**
- * Pin or unpin one mock conversation for local dashboard visual QA. Like the
- * API, it refuses a child and names its root.
- */
 export function setMockThreadPinned(
   threadId: string,
   pinned: boolean,
@@ -3226,11 +3063,9 @@ export function setMockThreadPinned(
       error: `A child conversation cannot be pinned or unpinned. It uses its root's pin: ${rootId}.`,
     };
   }
-  // Match the API: a new or removed pin has no place.
   mockPinPositions.delete(threadId);
   if (pinned) {
     mockPinnedThreadIds.add(threadId);
-    // Match the API: a pin also restores an archived conversation.
     mockArchivedAt.delete(threadId);
   } else {
     mockPinnedThreadIds.delete(threadId);
@@ -3238,7 +3073,6 @@ export function setMockThreadPinned(
   return { pinnedAt: pinned ? NOW : null };
 }
 
-/** Rename one mock conversation for local dashboard visual QA. */
 export function setMockThreadTitle(
   threadId: string,
   title: string,
@@ -3251,7 +3085,6 @@ export function setMockThreadTitle(
   return { title };
 }
 
-/** Save the mock Pinned order, like the pin-order API. */
 export function setMockPinOrder(threadIds: string[]): {
   threadIds: string[];
 } {
@@ -3263,7 +3096,6 @@ export function setMockPinOrder(threadIds: string[]): {
   return { threadIds: placed };
 }
 
-/** Archive every done mock conversation once, like the `done` filter. */
 export function archiveMockDoneThreads(): {
   threads: { archivedAt: string; threadId: string }[];
 } {
@@ -3288,11 +3120,6 @@ export function archiveMockDoneThreads(): {
   return { threads: conversations };
 }
 
-/**
- * Join or leave one mock root for local dashboard visual QA. Like the API,
- * Leave drops the pin. The mock viewer is never the last joined Participant,
- * so it never archives.
- */
 export function setMockThreadJoined(
   threadId: string,
   joined: boolean,
@@ -3313,11 +3140,6 @@ export function setMockThreadJoined(
   return { archivedAt: mockArchivedAt.get(rootId) ?? null, joined };
 }
 
-/**
- * Detach a mock root from its Slack thread, or attach it again, for local
- * dashboard visual QA. Like the API, only a participant's root with a Slack
- * thread can change.
- */
 export function setMockThreadDeliveryPaused(
   threadId: string,
   paused: boolean,
@@ -3335,7 +3157,6 @@ export function setMockThreadDeliveryPaused(
   return { paused };
 }
 
-/** Save a mock auto-archive choice for local dashboard visual QA. */
 export function setMockThreadAutoArchive(
   threadId: string,
   autoArchive: boolean,
@@ -3348,7 +3169,6 @@ export function setMockThreadAutoArchive(
   return { autoArchive };
 }
 
-/** Return accepted mailbox rows for local dashboard visual QA. */
 export function readMockThreadPendingMessages(
   threadId: string,
 ): ThreadPendingMessagesReport | undefined {
@@ -3456,7 +3276,6 @@ export function readMockThreadPendingMessages(
   };
 }
 
-/** Return the child agents of one mock Conversation, matching its transcript. */
 export function readMockThreadChildAgents(
   threadId: string,
 ): ThreadChildAgentsReport | undefined {
@@ -3466,8 +3285,6 @@ export function readMockThreadChildAgents(
   );
   if (!conversation) return undefined;
   const startedAtMs = NOW_MS - 5 * 60 * 60_000;
-  // Match the API: each row has the usage of its child Conversation and of
-  // that child's own subagents.
   const childMetrics = (childThreadId: string) => {
     const child = conversations.find(
       (candidate) => candidate.threadId === childThreadId,
@@ -3499,7 +3316,6 @@ export function readMockThreadChildAgents(
       threadId,
     };
   }
-  // Match the API: archived children stay in the report.
   const thread = (childThreadId: string) => {
     const child = conversations.find(
       (candidate) => candidate.threadId === childThreadId,
@@ -3520,7 +3336,6 @@ export function readMockThreadChildAgents(
       threadId,
     };
   }
-  // Both Sentaur Threads have Inbox items that wait on the viewer.
   if (threadId === SENTAUR_THREAD_ID) {
     return {
       agents: [SENTAUR_RUNS_THREAD_ID, SENTAUR_LOGS_THREAD_ID].map((id) => ({
@@ -3561,7 +3376,6 @@ export function readMockThreadChildAgents(
   };
 }
 
-/** Agent types and forks of mock children. Other children start fresh. */
 const MOCK_CHILD_AGENTS: Readonly<
   Record<string, { agentType?: string; fork?: true }>
 > = {
@@ -3570,7 +3384,6 @@ const MOCK_CHILD_AGENTS: Readonly<
   [DASHBOARD_QA_PLAN_CHECK_ID]: { fork: true },
 };
 
-/** Build the agent tree of a mock child Conversation, like the API. */
 function mockAgentTree(
   conversation: MockThread,
 ): ThreadDetailReport["agentTree"] {
@@ -3609,7 +3422,6 @@ function mockAgentTree(
   });
 }
 
-/** Return one canonical-event visual-QA conversation detail fixture. */
 export function readMockThreadDetail(
   threadId: string,
   limit = 500,
@@ -3625,13 +3437,11 @@ export function readMockThreadDetail(
   const detail = {
     ...conversation,
     ...(agentTree ? { agentTree } : undefined),
-    // Match the API: only readable root Conversations have Quick questions.
     canAskQuickQuestion:
       !conversation.parentThreadId &&
       !isUnlistedMockThread(threadId) &&
       conversation.eventHistory.status !== "redacted",
     isParticipant,
-    // Match the API: only a Participant may Invite.
     ...(isParticipant && conversation.visibility === "public"
       ? { canInvite: true as const }
       : undefined),
@@ -3640,8 +3450,7 @@ export function readMockThreadDetail(
           autoArchive: mockAutoArchiveByThreadId.get(threadId) ?? false,
           joined: !mockLeftThreadIds.has(rootId),
         }
-      : // Match the API: a reader of a public root can Join it.
-        !conversation.parentThreadId && conversation.visibility === "public"
+      : !conversation.parentThreadId && conversation.visibility === "public"
         ? { joined: false }
         : undefined),
   };
@@ -3667,7 +3476,6 @@ export function readMockThreadDetail(
     : withDelivery;
 }
 
-/** Move the mock dashboard conversation to a mock channel thread, once. */
 export function continueMockThreadInSlack(
   threadId: string,
   locationId: string,
@@ -3690,7 +3498,6 @@ export function continueMockThreadInSlack(
   };
 }
 
-/** Return the deterministic older page used to exercise transcript pagination. */
 export function readMockThreadEvents(
   threadId: string,
   before: string,
@@ -3726,7 +3533,6 @@ export function readMockThreadEvents(
   };
 }
 
-/** Return every event of a mock Conversation, with its earlier page. */
 export function readMockThreadAllEvents(
   threadId: string,
 ): ThreadEventPage | undefined {
@@ -3741,7 +3547,6 @@ export function readMockThreadAllEvents(
   };
 }
 
-/** The fixed earlier page of a Conversation that has a previous cursor. */
 function mockEarlierEvents(
   conversation: ThreadDetailReport,
 ): ThreadReportEvent[] {
@@ -3756,10 +3561,6 @@ function mockEarlierEvents(
   ];
 }
 
-/**
- * Return the page around a linked event or Turn. Mock transcripts fit one
- * page, so it holds every event of the Conversation.
- */
 export function readMockThreadEventsAround(
   threadId: string,
   link: { event: number } | { message: string } | { turn: string },
@@ -3810,14 +3611,8 @@ export function readMockThreadEventsAround(
   };
 }
 
-/**
- * Mock transcripts fit one page, except one that pages by 3 Turns, like the
- * API, so the outline lists messages that have not loaded.
- */
 function mockPageLimit(threadId: string, limit: number): number {
   if (threadId === MANY_TURNS_THREAD_ID) return Math.min(limit, 6);
-  // One event a page, so the Inbox image strip reads several batches, and
-  // the newest batch has no images.
   if (threadId === BUSY_THREAD_ID) return Math.min(limit, 1);
   return limit;
 }
@@ -3836,7 +3631,6 @@ function parseMockBeforeCursor(
   return Number.isInteger(seq) && seq >= 0 ? seq : undefined;
 }
 
-/** Build mock dashboard stats from canonical-event mock conversations. */
 export function readMockThreadStats(): ThreadStatsReport {
   const nowMs = NOW_MS;
   const windowStartMs = statsWindowStartMs(nowMs);
@@ -3963,7 +3757,6 @@ function emptyMockWindowMetrics(): ActorWindowMetrics {
   };
 }
 
-/** Inclusive start and exclusive end for one mock directory window. */
 function mockWindowBounds(
   nowMs: number,
   range: 1 | 7 | 30 | 90,
@@ -4098,7 +3891,6 @@ function activityDates(nowMs: number, days = PEOPLE_ACTIVITY_DAYS): string[] {
   });
 }
 
-/** Build mock People analytics from canonical-event mock conversations. */
 export function readMockPeopleDirectory(): ActorDirectoryReport {
   const nowMs = NOW_MS;
   const summaries = activeMockSummaries(nowMs);
@@ -4150,7 +3942,6 @@ export function readMockPeopleDirectory(): ActorDirectoryReport {
   };
 }
 
-/** Build one mock People profile from canonical-event mock conversations. */
 export function readMockPeopleProfile(
   email: string,
 ): ActorProfileReport | undefined {
@@ -4248,7 +4039,6 @@ export function readMockPeopleProfile(
   };
 }
 
-/** Build mock System operational reports for local dashboard QA. */
 export function readMockPluginReports(): PluginOperationalReportFeed {
   const categories = activityDates(NOW_MS, 90).map((date, index) => {
     const memories = index < 60 ? 0 : index % 6 === 0 ? 4 : (index % 3) + 1;
@@ -4291,7 +4081,6 @@ export function readMockPluginReports(): PluginOperationalReportFeed {
   };
 }
 
-/** Build mock person-scoped plugin reports for local profile QA. */
 export function readMockPeoplePluginReports(
   _email: string,
 ): PluginOperationalReportFeed {
@@ -4303,7 +4092,6 @@ export function readMockPeoplePluginReports(
   };
 }
 
-/** Build mock person-scoped code activity for local profile QA. */
 export function readMockPeopleCode(
   email: string,
 ): CodePersonReport | undefined {
@@ -4313,8 +4101,6 @@ export function readMockPeopleCode(
   );
   if (!person) return undefined;
   const overview = readMockCodeOverview();
-  // Two weeks of merges and several open changes, so the home summary shows
-  // a weekly delta and a stale change.
   const merges = [0, 1, 0, 1, 0, 1, 0, 1, 0, 2, 0, 1, 1, 0];
   const activityDays = overview.activityDays.map((day, index) => ({
     ...day,
@@ -4352,8 +4138,6 @@ export function readMockPeopleCode(
       ? { mergedAt: daysAgo(done.merged), state: "merged" as const }
       : { closedAt: daysAgo(done.closed), state: "closed" as const }),
   });
-  // Two changes from one Conversation and two from one Automation, so
-  // Code · Mine shows a stack of each.
   const checkout = {
     stack: {
       id: ACTIVE_THREAD_ID,
@@ -4397,7 +4181,6 @@ export function readMockPeopleCode(
       ...openChange(61, "getsentry/payments", "Drop legacy refund path", 8, 30),
       ...checkout,
     },
-    // Recorded before code changes stored titles.
     {
       ...openChange(
         523,
@@ -4410,7 +4193,6 @@ export function readMockPeopleCode(
     },
     openChange(2350, "getsentry/junior", "Migrate memory schema", 320, 2),
   ];
-  // Merges land on the days that `merges` counts in the last 7 days.
   const doneThisWeek = [
     doneChange(2330, "getsentry/junior", "Stream tool output in Slack", 9, {
       merged: 6,
@@ -4431,7 +4213,6 @@ export function readMockPeopleCode(
       merged: 1,
     }),
   ];
-  // Older changes stay off the home day strip, so its counts match `merges`.
   const weekStartMs = Date.parse(activityDays.at(-7)!.date);
   const beforeWeek = (change: (typeof overview.changes)[number]) =>
     [change.openedAt, change.mergedAt, change.closedAt].every(
@@ -4457,7 +4238,6 @@ export function readMockPeopleCode(
   };
 }
 
-/** Build mock rolling spend from the same personal activity used by People. */
 export function readMockPersonalSpend(
   email: string,
 ): PersonalSpendReport | undefined {
@@ -4479,7 +4259,6 @@ export function readMockPersonalSpend(
   };
 }
 
-/** Find conversation time bounds without relying on feed order. */
 export function threadTimeBounds(
   summaries: readonly [ThreadSummaryReport, ...ThreadSummaryReport[]],
 ): Pick<LocationSummaryReport, "firstSeenAt" | "lastSeenAt"> {
@@ -4525,7 +4304,6 @@ function publicLocation(
   };
 }
 
-/** Build the mock public-location directory from canonical-event summaries. */
 export function readMockLocationDirectory(): LocationDirectoryReport {
   const nowMs = NOW_MS;
   const summaries = activeMockSummaries(nowMs);
@@ -4579,7 +4357,6 @@ export function readMockLocationDirectory(): LocationDirectoryReport {
   };
 }
 
-/** Build one mock public-location detail from canonical-event summaries. */
 export function readMockLocationDetail(
   locationId: string,
 ): LocationDetailReport | undefined {
@@ -4647,7 +4424,6 @@ export function readMockLocationDetail(
   };
 }
 
-/** Recent runs for the list strip, oldest first, one per `everyMs`. */
 function mockRecentRuns(
   results: string,
   lastAtMs: number,
@@ -4725,7 +4501,6 @@ function mockTasks(): AutomationSummary[] {
       kind: "scheduled",
       lastThreadId: "scheduler:daily-ops-digest",
       lastRunAt: "2026-08-07T15:00:00.000Z",
-      // A failed last run needs the owner.
       lastRunStatus: "failed",
       nextRunAt: "2026-08-08T15:00:00.000Z",
       credentialMode: "creator",
@@ -4808,7 +4583,6 @@ function mockTasks(): AutomationSummary[] {
         exclude: [],
         problems: [],
       },
-      // A blocked Automation needs the owner.
       status: "blocked",
       statusReason: "GitHub access expired. Reconnect GitHub to resume.",
     },
@@ -4855,7 +4629,6 @@ function mockTasks(): AutomationSummary[] {
   ];
 }
 
-/** Build the mock Automation summaries for local dashboard development. */
 export function readMockAutomationList(): { automations: AutomationSummary[] } {
   return { automations: mockTasks() };
 }
@@ -4875,7 +4648,6 @@ function mockStatusDays(
   });
 }
 
-/** Build mock terminal executions for one viewer-visible task. */
 export function readMockAutomationExecutions(
   id: string,
   nowMs = NOW_MS,

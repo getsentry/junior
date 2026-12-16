@@ -9,8 +9,8 @@ import {
 } from "../api";
 import { ConnectionBanner } from "../components/ConnectionBanner";
 import { LoadingView } from "../components/LoadingView";
-import { VersionDriftBanner } from "../components/VersionDriftBanner";
 import { PageContentSkeleton } from "../components/PageContentSkeleton";
+import { UpdateAvailableToast } from "../components/UpdateAvailableToast";
 import { FeedbackDialog } from "./components/FeedbackDialog";
 import { ProfileMenu, SpendSummary } from "./components/ProfileMenu";
 import {
@@ -60,7 +60,7 @@ import { VisualViewportShell } from "../components/layout/VisualViewportShell";
 import { buildThreads, threadDetailTitle, threadDisplayTitle } from "../format";
 import { useSpaceData } from "../spaces/queries";
 import { isSpacePath, spaceIdFromPath } from "../spaces/spaceRoutes";
-import { useDashboardServerVersion } from "../dashboard-version";
+import { useDashboardServerBuild } from "../dashboard-version";
 import { ThreadWorkspace } from "./threads/ThreadWorkspace";
 import { ThreadWorkspaceLoading } from "./threads/ThreadWorkspaceLoading";
 import { useThreadData } from "../threads/queries";
@@ -102,8 +102,6 @@ import { useVersionsPoll } from "../versions";
 import { getDashboardAgentName } from "../agentName";
 import { canSendFeedback } from "../sentry";
 
-// Pages outside the conversation workspace load on first visit, so the
-// workspace's first paint skips their code and the chart library.
 const RepositoryPage = lazy(() =>
   import("./pages/code/RepositoryPage").then((module) => ({
     default: module.RepositoryPage,
@@ -190,8 +188,6 @@ const dashboardNoise = {
     "url(\"data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitchTiles'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.7'/%3E%3C/svg%3E\")",
 };
 
-// The Settings sections used to be pages. Their old links open the section.
-// They keep their query, such as the token name that `?name=` prefills.
 function LegacySettingsRedirect(props: { anchor: string }) {
   const { search } = useLocation();
   return <Navigate replace to={`/settings${search}#${props.anchor}`} />;
@@ -203,10 +199,7 @@ const legacySettingsPaths = [
   ["/settings/mcp", "mcp"],
 ] as const;
 
-/** Render the dashboard SPA shell and route-level loading states. */
 function InboxRoutes() {
-  // The Inbox list keeps its place while a Conversation replaces it, and
-  // the phone header's Back returns to it.
   return (
     <InboxListProvider>
       <ShellInboxData>
@@ -216,10 +209,6 @@ function InboxRoutes() {
   );
 }
 
-/**
- * One Inbox read feeds the pane on every page, the phone navigation, and
- * the Inbox lists.
- */
 function ShellInboxData(props: { children: ReactNode }) {
   const signedIn = Boolean(useDashboardCoreData().data?.me.user.email);
   return (
@@ -236,11 +225,9 @@ function Shell() {
   const query = useDashboardCoreData();
   const userPagesQuery = usePluginUserPagesData();
   const data = query.data;
-  const serverVersion = useDashboardServerVersion(data?.config.version);
+  const serverBuild = useDashboardServerBuild();
   const userPages = userPagesQuery.data ?? [];
   const loading = !data && !query.error;
-  // With auth off, the server still resolves the local viewer for every API
-  // read, so that viewer counts as signed in.
   const loggedIn = Boolean(data?.me.user.email);
   const personalSpendQuery = usePersonalSpendData(loggedIn);
   const [paneOpen, setPaneOpen] = useThreadSidebarOpen();
@@ -256,14 +243,9 @@ function Shell() {
   useDensityRoot();
   const threadId = threadIdFromPath(location.pathname);
   const conversationsQuery = useThreadsData();
-  // A Space's page shows its Lead, which the Space read names. That read
-  // starts here, not after the lazy page loads.
   const pageSpaceId = spaceIdFromPath(location.pathname);
   const pageSpace = useSpaceData(pageSpaceId);
   const openConversationId = threadId ?? pageSpace.data?.rootThreadId;
-  // The shell owns the open Conversation's data, and the page reads it. On a
-  // direct load, this fetch runs beside the dashboard core reads, before the
-  // page mounts. One fetch for each visit also brings the unread page.
   const conversationDetail = useThreadData(openConversationId, {
     unreadPageAtOpen: readThreadStartPosition() === "unread",
   });
@@ -274,13 +256,10 @@ function Shell() {
       (item) => item.id === threadId,
     );
   }, [threadId, conversationsQuery.data?.threads]);
-  // Create mode is a landing page (normal app chrome), not a thread destination.
-  // Only open conversations use the mobile back chevron + title row.
   const mobileConversationTitle = threadId
     ? (threadDetailTitle(conversationDetail.data) ??
       threadDisplayTitle(mobileConversation))
     : undefined;
-  // To do's own count, so the header and the tab match its cards.
   const inboxCount = useInboxData().todoCount;
   useInboxTabCount(inboxCount);
   const primaryNavItems = buildPrimaryNavItems({
@@ -300,10 +279,6 @@ function Shell() {
         userPages.filter((page) => page.navigation === "profile"),
       )
     : [];
-  // Away from the destinations, the pane lists the area's pages. Phones
-  // show that list first at the area's root, then each page with a way
-  // back to it.
-  // An area of sections on one page, such as Settings, opens that page.
   const sidebarFits = useSidebarFits();
   const area = areaForPath(
     location.pathname,
@@ -324,8 +299,6 @@ function Shell() {
   }, [location.pathname]);
 
   async function signOut() {
-    // Better Auth rejects a request body without a JSON content type. On
-    // Vercel, a bodiless POST still arrives with an empty body.
     const response = await fetch(
       `${data?.config.authPath ?? "/api/auth"}/sign-out`,
       {
@@ -343,6 +316,7 @@ function Shell() {
 
   return (
     <DashboardChromeProvider>
+      <UpdateAvailableToast serverBuild={serverBuild} />
       <PaneNavProvider
         navItems={primaryNavItems}
         onOpenChange={setPaneOpen}
@@ -372,8 +346,6 @@ function Shell() {
           onOpenChange={setCommandPaletteOpen}
           open={commandPaletteOpen}
         />
-        {/* The Inbox mounts its own pane. An area lists its pages; every
-            other page lists the destinations. */}
         {workspace ? null : (
           <div
             className={cn(
@@ -410,8 +382,6 @@ function Shell() {
           }
         >
           <InboxDashboardChrome
-            // Conversation pages, the Automations list, and Code put these
-            // in their own header.
             desktopControls={
               workspace ||
               location.pathname === "/automations" ||
@@ -420,12 +390,7 @@ function Shell() {
                 <PaneCollapsedControls />
               )
             }
-            banner={
-              <>
-                <VersionDriftBanner serverVersion={serverVersion} />
-                <ConnectionBanner />
-              </>
-            }
+            banner={<ConnectionBanner />}
             header={
               <DashboardHeader
                 mobileBackTo={areaBack ? area?.root : inboxHeader.backTo}
@@ -868,10 +833,6 @@ function Shell() {
   );
 }
 
-/**
- * The command palette, with Zen mode among its actions where it exists, and
- * Send feedback where the profile menu offers it.
- */
 function ShellCommandPalette({
   pathname,
   ...props
@@ -882,7 +843,6 @@ function ShellCommandPalette({
   const eventLogShown = useEventLogShown();
   const reader = useDashboardCoreData().data?.me.user;
   const [feedbackOpen, setFeedbackOpen] = useState(false);
-  // The profile menu's own rule: a signed-in viewer and a DSN to send to.
   const feedback = Boolean(reader?.email) && canSendFeedback();
   return (
     <>
@@ -923,7 +883,6 @@ function ShellCommandPalette({
   );
 }
 
-/** Render the dashboard UI with its providers. */
 export function DashboardShell() {
   const [density] = useThreadDensity();
   return (

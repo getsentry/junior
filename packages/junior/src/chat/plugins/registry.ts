@@ -2,7 +2,7 @@ import type { AppContext, AppPaths } from "@/app/context-types";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import type { CredentialBroker } from "@/chat/credentials/broker";
-import { logInfo, logWarn, setSpanAttributes } from "@/chat/logging";
+import { logWarn, setSpanAttributes } from "@/chat/logging";
 import { parseInlinePluginManifest, parsePluginManifest } from "./manifest";
 import { createOAuthBearerBroker } from "./auth/oauth-bearer-broker";
 import { createApiHeadersBroker } from "./auth/api-headers-broker";
@@ -46,8 +46,6 @@ interface PluginCatalogSource {
 interface PluginCatalogRuntimeState {
   paths: Pick<AppPaths, "cwd" | "pluginRoots">;
   loadedPluginState?: LoadedPluginState;
-  /** Plugins already logged, so a reload logs only new ones. */
-  loggedPluginNames: Set<string>;
   pluginConfig?: PluginCatalogConfig | undefined;
 }
 
@@ -103,8 +101,6 @@ function providerDomains(manifest: PluginDefinition["manifest"]): string[] {
   ].sort((left, right) => left.localeCompare(right));
 }
 
-// Every plugin's command env merges into one Sandbox env, so a shared name
-// would let one plugin silently overwrite another's value.
 function sandboxEnvNames(manifest: PluginDefinition["manifest"]): string[] {
   return [
     ...new Set([
@@ -146,8 +142,6 @@ function registerPluginManifest(
     }
   }
 
-  // All plugins federate as one Vercel principal. One identity per plugin
-  // keeps a manifest from minting tokens for another plugin's identity.
   const identity =
     manifest.credentials?.type === "workload-identity"
       ? workloadIdentityKey(manifest.credentials)
@@ -203,7 +197,6 @@ function registerYamlPluginManifest(
       return false;
     }
   })();
-  // Declarative manifests are manifest-only; code registrations claim migrations.
   registerPluginManifest(
     state,
     manifest,
@@ -431,7 +424,7 @@ function buildLoadedPluginState(
       try {
         raw = readFileSync(manifestPath, "utf8");
       } catch {
-        continue; // No manifest — skip
+        continue;
       }
 
       registerYamlPluginManifest(state, raw, pluginDir, config);
@@ -449,29 +442,6 @@ function buildLoadedPluginState(
   return state;
 }
 
-function logLoadedPlugins(
-  state: LoadedPluginState,
-  loggedPluginNames: Set<string>,
-): void {
-  for (const plugin of [...state.pluginDefinitions].sort((left, right) =>
-    left.manifest.name.localeCompare(right.manifest.name),
-  )) {
-    if (loggedPluginNames.has(plugin.manifest.name)) {
-      continue;
-    }
-    loggedPluginNames.add(plugin.manifest.name);
-    logInfo("plugin.manifest.loaded", {
-      "app.plugin.name": plugin.manifest.name,
-      "app.plugin.config_key_count": plugin.manifest.configKeys.length,
-      "app.plugin.has_mcp": Boolean(plugin.manifest.mcp),
-      "file.directory": plugin.dir,
-      ...(plugin.skillsDir
-        ? { "app.file.skill_directory": plugin.skillsDir }
-        : undefined),
-    });
-  }
-}
-
 function ensurePluginsLoaded(
   runtime: PluginCatalogRuntimeState,
 ): LoadedPluginState {
@@ -486,21 +456,13 @@ function ensurePluginsLoaded(
     runtime.paths.cwd,
   );
   runtime.loadedPluginState = state;
-  logLoadedPlugins(state, runtime.loggedPluginNames);
   return state;
 }
 
-/**
- * Create a plugin catalog that reads local plugins from `paths.pluginRoots`
- * and resolves plugin packages from `paths.cwd`.
- */
 export function createPluginCatalogRuntime(
   paths: Pick<AppPaths, "cwd" | "pluginRoots">,
 ): PluginCatalogRuntime {
-  const runtime: PluginCatalogRuntimeState = {
-    paths,
-    loggedPluginNames: new Set(),
-  };
+  const runtime: PluginCatalogRuntimeState = { paths };
   return {
     setConfig(config) {
       const previousConfig = clonePluginCatalogConfig(runtime.pluginConfig);

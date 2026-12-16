@@ -15,7 +15,6 @@ import { Button } from "./ui/button";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "./ui/dialog";
 import { useSheet } from "./ui/useSheet";
 
-/** Return true when an image link click should open the inline preview. */
 export function shouldPreviewImageAttachment(
   event: Pick<
     MouseEvent<HTMLAnchorElement>,
@@ -37,7 +36,6 @@ export function shouldPreviewImageAttachment(
   );
 }
 
-/** One image that a preview can show. */
 export type PreviewImage = {
   context?: string | undefined;
   filename: string;
@@ -48,10 +46,6 @@ function samePreviewImage(a: PreviewImage, b: PreviewImage): boolean {
   return a.src === b.src && a.filename === b.filename;
 }
 
-/**
- * Render an image attachment that opens in a responsive modal on a normal
- * click. With a gallery that holds this image, the modal pages through it.
- */
 export function ImageAttachment(
   props: {
     context?: string;
@@ -110,11 +104,6 @@ export function ImageAttachment(
 const PREVIEW_NAV_BUTTON_CLASS =
   "h-10 w-10 border-0 bg-transparent p-0 text-dashboard-text-muted hover:bg-dashboard-fill-hover hover:text-dashboard-text";
 
-/**
- * Show images above the page, one at a time. `useSheet` shares the document
- * scroll lock with sheets and keeps Escape and backdrop dismissal on the
- * front modal.
- */
 export function ImagePreview(props: {
   images: readonly PreviewImage[];
   initialIndex: number;
@@ -122,8 +111,6 @@ export function ImagePreview(props: {
 }) {
   const sheet = useSheet(props.onClose);
   const actions = useRef<DialogPrimitive.Root.Actions>(null);
-  // Track the shown image, not its position. Transcript rows can load above
-  // it while the preview is open, which moves its index.
   const [current, setCurrent] = useState(props.images[props.initialIndex]!);
   const count = props.images.length;
   const index = Math.max(
@@ -131,8 +118,6 @@ export function ImagePreview(props: {
     0,
   );
   const image = props.images[index]!;
-  // Wrap at the ends. A disabled button would drop focus out of the dialog
-  // and stop the arrow keys.
   const show = (next: number) =>
     setCurrent(props.images[(next + count) % count]!);
 
@@ -223,46 +208,28 @@ export function ImagePreview(props: {
   );
 }
 
-/** Least zoom limit. A larger image can zoom to its natural size. */
 const MAX_ZOOM = 4;
-/** Least zoom of a click or double tap. Most images zoom to natural size. */
 const DETAIL_ZOOM = 2.5;
-/** Zoom per wheel delta unit, for ctrl+wheel and trackpad pinches. */
 const WHEEL_ZOOM_RATE = 0.01;
-/** A mouse wheel notch is about 100. Clamp it so one notch zooms one step. */
 const WHEEL_ZOOM_MAX_DELTA = 50;
 const DOUBLE_TAP_MS = 300;
-/** Distance before a one-finger drag picks its axis. */
 const SWIPE_LOCK_PX = 10;
-/** Distance that pages or dismisses on release. Shorter drags spring back. */
 const SWIPE_COMMIT_PX = 64;
-/** Downward distance that fades the image to its lowest opacity. */
 const SWIPE_FADE_PX = 320;
 
 type Zoom = { scale: number; x: number; y: number };
 type Point = { x: number; y: number };
 type Gesture = {
-  /** Untransformed image center. The transform scales around it. */
   center: Point;
   distance: number;
   start: Point;
   zoom: Zoom;
 };
-/** What a released swipe asks the preview to do. */
 type SwipeAction = "dismiss" | "next" | "previous";
-/** A one-finger drag on an unzoomed image. `settling` springs it back. */
 type Swipe = { axis: "x" | "y"; offset: number; settling?: boolean };
 
 const NO_ZOOM: Zoom = { scale: 1, x: 0, y: 0 };
 
-/**
- * Fit one image to the frame and let readers zoom it. A click or a double tap
- * on the image zooms to its natural size at that point, and the next one
- * zooms back out. Pinch and ctrl+wheel zoom; a drag or the wheel pans. The
- * page viewport blocks browser zoom, so the preview owns these gestures. On
- * an unzoomed image, a sideways touch swipe pages and a downward touch swipe
- * dismisses.
- */
 function ZoomableImage(props: {
   alt: string;
   onSwipe(action: SwipeAction): void;
@@ -271,18 +238,13 @@ function ZoomableImage(props: {
 }) {
   const [zoom, setZoom] = useState(NO_ZOOM);
   const [swipe, setSwipe] = useState<Swipe>();
-  // True while a click or double-tap zoom animates. Pinch, drag, and wheel
-  // follow the input, so they do not animate.
   const [animate, setAnimate] = useState(false);
   const frame = useRef<HTMLDivElement>(null);
   const image = useRef<HTMLImageElement>(null);
   const pointers = useRef(new Map<number, Point>());
   const gesture = useRef<Gesture>(undefined);
-  // "none" holds a touch that no swipe uses, such as an upward drag or a
-  // pinch, until every finger lifts.
   const swipeAxis = useRef<"none" | "x" | "y">(undefined);
   const lastTapAt = useRef(0);
-  // Where a mouse press started, until it moves far enough to be a drag.
   const click = useRef<Point>(undefined);
 
   const startGesture = (from: Zoom) => {
@@ -293,10 +255,6 @@ function ZoomableImage(props: {
     );
   };
 
-  /**
-   * Stop a click or double-tap animation at the zoom it shows now, so input
-   * that interrupts it starts from what the reader sees. Returns that zoom.
-   */
   const interruptZoom = useCallback((): Zoom => {
     if (!animate) return zoom;
     const shown = renderedZoom(image.current!);
@@ -305,10 +263,6 @@ function ZoomableImage(props: {
     return shown;
   }, [animate, zoom]);
 
-  /**
-   * Zoom in from `from` on the image point under `point`, or zoom out to fit.
-   * An unzoomed image ignores points beside it. Returns the zoom it set.
-   */
   const toggleZoom = (point: Point, from: Zoom): Zoom | undefined => {
     const element = image.current!;
     if (from.scale === 1 && !contains(element.getBoundingClientRect(), point)) {
@@ -328,8 +282,6 @@ function ZoomableImage(props: {
     return next;
   };
 
-  // React wheel listeners are passive, so they cannot stop the page or the
-  // browser from zooming.
   useEffect(() => {
     const element = frame.current!;
     const onWheel = (event: WheelEvent) => {
@@ -337,7 +289,6 @@ function ZoomableImage(props: {
       const point = clientPoint(event);
       const from = interruptZoom();
       const start = gestureAt([point], from, image.current!);
-      // Trackpad pinches arrive as ctrl+wheel.
       if (event.ctrlKey) {
         const delta = clamp(
           event.deltaY,
@@ -353,8 +304,6 @@ function ZoomableImage(props: {
           ),
         );
       } else if (from.scale > 1) {
-        // Other wheel input scrolls the zoomed image, like a page. zoomAt at
-        // the same scale pans and keeps the edges in the frame.
         setZoom(
           zoomAt(
             start,
@@ -372,17 +321,13 @@ function ZoomableImage(props: {
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
     const mouse = event.pointerType === "mouse";
     if (mouse && event.button !== 0) return;
-    // Keep move and end events when a pointer slides out of the frame.
     event.currentTarget.setPointerCapture(event.pointerId);
     const point = clientPoint(event);
     pointers.current.set(event.pointerId, point);
-    // A mouse drag only pans. Swipes to page or dismiss are for touch.
     swipeAxis.current = mouse || pointers.current.size > 1 ? "none" : undefined;
     if (swipe) setSwipe(undefined);
     const from = interruptZoom();
     click.current = mouse ? point : undefined;
-    // A mouse zooms on one click, in onPointerEnd. Touch needs a double tap,
-    // because one tap also starts a swipe or a pan.
     if (
       !mouse &&
       pointers.current.size === 1 &&
@@ -403,7 +348,6 @@ function ZoomableImage(props: {
     if (!start || !pointers.current.has(event.pointerId)) return;
     pointers.current.set(event.pointerId, clientPoint(event));
     const points = [...pointers.current.values()];
-    // A drag, pan, or swipe is not a click or the first tap of a double tap.
     if (
       points.length === 1 &&
       pointDistance([points[0]!, start.start]) >= SWIPE_LOCK_PX
@@ -411,7 +355,6 @@ function ZoomableImage(props: {
       lastTapAt.current = 0;
       click.current = undefined;
     }
-    // A mouse press pans only once it is a drag, so a click stays a click.
     if (click.current) return;
     if (
       points.length === 1 &&
@@ -456,8 +399,6 @@ function ZoomableImage(props: {
   };
 
   return (
-    // Explicit tracks give the image a definite area, so `max-h-full` fits a
-    // tall image to the frame instead of clipping it.
     <div
       className={cn(
         "grid min-h-0 touch-none grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] place-items-center overflow-hidden p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:p-6",
@@ -505,15 +446,11 @@ function ZoomableImage(props: {
   );
 }
 
-/** Start a gesture at `points` from zoom `from`. */
 function gestureAt(
   points: readonly Point[],
   from: Zoom,
   element: HTMLElement,
 ): Gesture {
-  // Read the shown transform, not zoom state: it can differ for one render
-  // after a double tap, or for a whole animation. The transform scales around
-  // the center, so only its translation moves it.
   const rect = element.getBoundingClientRect();
   const shown = renderedZoom(element);
   return {
@@ -527,16 +464,11 @@ function gestureAt(
   };
 }
 
-/** Read the zoom that the image shows now, also partway through a transition. */
 function renderedZoom(element: HTMLElement): Zoom {
   const matrix = new DOMMatrixReadOnly(getComputedStyle(element).transform);
   return { scale: matrix.a, x: matrix.e, y: matrix.f };
 }
 
-/**
- * Zoom that shows the image at its natural size. An image that is still
- * loading has no size yet, so it reports 1.
- */
 function naturalZoom(element: HTMLImageElement): number {
   if (!element.naturalWidth || !element.offsetWidth) return 1;
   return element.naturalWidth / element.offsetWidth;
@@ -555,7 +487,6 @@ function contains(rect: DOMRect, point: Point): boolean {
   );
 }
 
-/** Pick the axis of a one-finger drag once it moves far enough. */
 function lockSwipeAxis(
   dx: number,
   dy: number,
@@ -566,18 +497,12 @@ function lockSwipeAxis(
   return dy > 0 ? "y" : "none";
 }
 
-/** Return the action of a released swipe, or nothing when it is too short. */
 function swipeAction(swipe: Swipe): SwipeAction | undefined {
   if (Math.abs(swipe.offset) < SWIPE_COMMIT_PX) return undefined;
   if (swipe.axis === "y") return "dismiss";
-  // Drag the image left to bring in the next one.
   return swipe.offset < 0 ? "next" : "previous";
 }
 
-/**
- * Zoom so the image point under `gesture.start` moves to `point`. This keeps
- * the detail under the reader's fingers while they pinch or drag.
- */
 function zoomAt(
   gesture: Gesture,
   point: Point,
@@ -594,7 +519,6 @@ function zoomAt(
     point.y -
     gesture.center.y -
     ratio * (gesture.start.y - gesture.center.y - gesture.zoom.y);
-  // Keep the image edges inside the frame.
   const maxX = ((next - 1) * element.offsetWidth) / 2;
   const maxY = ((next - 1) * element.offsetHeight) / 2;
   return {

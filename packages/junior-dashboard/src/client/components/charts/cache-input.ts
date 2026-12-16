@@ -19,7 +19,6 @@ export type CacheInput = Pick<
   "cachedInputTokens" | "cacheCreationTokens" | "inputTokens"
 >;
 
-/** Add disjoint SQL input counters. Missing fields are not known zeroes. */
 export function cacheInputTotal(input: CacheInput): number | undefined {
   if (CACHE_INPUT_SERIES.some(({ key }) => input[key] === undefined)) {
     return undefined;
@@ -27,7 +26,6 @@ export function cacheInputTotal(input: CacheInput): number | undefined {
   return CACHE_INPUT_SERIES.reduce((sum, { key }) => sum + input[key]!, 0);
 }
 
-/** Format a share without rounding a nonzero miss rate up to 100%. */
 export function formatCacheShare(
   value: number | undefined,
   total: number | undefined,
@@ -39,7 +37,6 @@ export function formatCacheShare(
   return `${percent.toFixed(1)}%`;
 }
 
-/** Distinguish unused periods from periods with missing input counters. */
 export function hasCacheActivity(day: ThreadMetricDay): boolean {
   return (
     CACHE_INPUT_SERIES.some(({ key }) => day[key] !== undefined) ||
@@ -49,7 +46,6 @@ export function hasCacheActivity(day: ThreadMetricDay): boolean {
   );
 }
 
-/** Sum reported values but suppress shares when an active period lacks a field. */
 export function summarizeCacheInput(days: ThreadMetricDay[]) {
   const active = days.filter(hasCacheActivity);
   const input: CacheInput = {};

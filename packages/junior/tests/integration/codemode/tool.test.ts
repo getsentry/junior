@@ -33,14 +33,12 @@ const DESTINATION = {
 const SOURCE = createLocalSource(THREAD_ID);
 const CODEMODE_CALL_ID = "call-codemode";
 
-/** Guardian's model review is the only faked edge. It denies every post. */
 const denyPosts = vi.fn<ProposalReviewer["review"]>(async () => ({
   decision: "deny",
   reason: "The user did not ask for a post.",
   rule: "unrequested",
 }));
 
-/** A reviewed write that never runs, because Guardian denies it. */
 const post = tool({
   annotations: {
     destructiveHint: false,
@@ -126,8 +124,6 @@ describe("codemode tool", () => {
     if (!codemode) {
       throw new Error("codemode was not registered");
     }
-    // `<script-tools>` lists the tools, so another tool set keeps the same
-    // tool definition and the provider prompt cache.
     expect(
       createPiAgentTools(
         testApp(),
@@ -163,15 +159,12 @@ describe("codemode tool", () => {
       `,
     })) as AgentToolResult<unknown>;
 
-    // Each nested call takes the normal path, so its hooks run. The
-    // redirected executeTool call never runs.
     expect(started).toEqual([
       CODEMODE_TOOL_NAME,
       "systemTime",
       "listWatches",
       "post",
     ]);
-    // The 3 nested calls that ran count toward the Turn's tool-call total.
     expect(resume.countToolCall()).toBe(4);
     expect(result.details).toMatchObject({
       ok: true,

@@ -1,30 +1,13 @@
 import * as z from "zod";
 
-/**
- * Child agent types. A type is plain data: when to pick it and what the child
- * reads with its task. Runtime code reads only these fields, never a type
- * name, so types can later come from configuration. Types do not limit tools:
- * Guardian reviews each child action against the root user's messages, as for
- * any child. A child keeps its type for every later task. How a child
- * starts, fresh or forked from its parent's history, is not a type: see
- * `fork` in its agent config.
- */
 export const AGENT_TYPES = ["explore", "reviewer"] as const;
 
-/**
- * Stored name of a child agent type. A stored name stays readable after its
- * type is removed; the runtime then treats the child as a
- * child without a type.
- */
 export const agentTypeSchema = z.string().regex(/^[a-z][a-z0-9_-]*$/);
 
-/** Name of one child agent type. */
 export type AgentType = z.output<typeof agentTypeSchema>;
 
 type AgentTypeDefinition = {
-  /** Model-facing guidance on when the parent should pick this type. */
   whenToUse: string;
-  /** Instructions that the child reads with each task. */
   instructions: string;
 };
 
@@ -54,14 +37,12 @@ function agentTypeDefinition(
     : undefined;
 }
 
-/** Model-facing list of child agent types, short enough for a param. */
 export function formatAgentTypes(): string {
   return AGENT_TYPES.map(
     (type) => `${type}: ${AGENT_TYPE_DEFINITIONS[type].whenToUse}`,
   ).join(" ");
 }
 
-/** Return the instructions that a child of this type reads with its task. */
 export function agentTypeInstructions(
   type: AgentType | undefined,
 ): string | undefined {

@@ -4,7 +4,7 @@ import JuniorKit
 import JuniorState
 import SwiftUI
 
-/// Shown while the app has no sign-in. Sign-in runs Junior's MCP OAuth flow:
+/// Shown while the app has no sign-in. Sign-in runs Junior's OAuth flow:
 /// Google sign-in and a consent page in the browser sheet.
 public struct ConnectScreen: View {
   @Environment(AppModel.self) private var app
@@ -46,7 +46,7 @@ public struct ConnectScreen: View {
         .padding(20)
         .panelCard(radius: 10)
         Text(
-          "The app reads your Conversations, Inbox items, and Automations, and sends messages as you. Answer Inbox items and change Automations on the web."
+          "The app reads your Threads, Inbox items, and Automations, and sends messages as you. Answer Inbox items and change Automations on the web."
         )
         .type(.xs, lineHeight: 1.625)
         .foregroundStyle(Tokens.textMuted)

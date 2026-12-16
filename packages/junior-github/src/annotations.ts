@@ -14,7 +14,6 @@ function githubObjectType(annotation: LiveAnnotation): "task" | "code_change" {
   ) {
     return annotation.objectType;
   }
-  // Older resource links have no type. Only the provider interprets its URLs.
   return annotation.url &&
     /^\/[^/]+\/[^/]+\/pull\/\d+(?:\/|$)/.test(new URL(annotation.url).pathname)
     ? "code_change"
@@ -30,7 +29,6 @@ function repositoryName(annotation: LiveAnnotation): string | undefined {
   }
 }
 
-/** Return GitHub annotations for a conversation row, newest first. */
 export function githubSidebarAnnotations(
   annotations: LiveAnnotation[],
 ): ThreadSidebarAnnotation[] {
@@ -58,33 +56,20 @@ export function githubSidebarAnnotations(
     .map(({ annotation }) => annotation);
 }
 
-// The start of the Annotation key and the link of each issue and pull
-// request of one repository.
 function repositoryPrefix(repo: string): AnnotationPrefix {
   return { key: `${repo.toLowerCase()}#`, url: `https://github.com/${repo}/` };
 }
 
-/** Return the Annotation key of a GitHub issue or pull request. */
 export function githubObjectKey(repo: string, number: number): string {
   return `${repositoryPrefix(repo).key}${number}`;
 }
 
-/**
- * Return the move of the Annotations of each issue and pull request of a
- * repository that GitHub renamed or transferred, by its full names.
- */
 export function githubRepositoryMove(from: string, to: string) {
   return { from: repositoryPrefix(from), to: repositoryPrefix(to) };
 }
 
 type RepositoryRename = readonly [from: string, to: string];
 
-/**
- * Order repository renames so that each runs before the rename into its old
- * name: `a→b` after `b→c`, or the keys of `a` would end on `c`. Renames in
- * a cycle, such as two repositories that swapped names, have no safe order
- * and are returned apart.
- */
 export function orderRepositoryRenames(renames: Iterable<RepositoryRename>): {
   cyclic: RepositoryRename[];
   ordered: RepositoryRename[];
@@ -99,9 +84,6 @@ export function orderRepositoryRenames(renames: Iterable<RepositoryRename>): {
   }
 }
 
-// GitHub answers a renamed repository's old name, and its link names the
-// repository now. So the key follows the link, and a tool call by the old
-// name keeps the Annotation on the new key.
 function currentRepository(url: string, repo: string): string {
   const parsed = URL.parse(url);
   const [owner, name] =
@@ -111,14 +93,9 @@ function currentRepository(url: string, repo: string): string {
   return owner && name ? `${owner}/${name}` : repo;
 }
 
-/** Build the Annotation that GitHub create and update tools return. */
 export function githubAnnotatedObject(input: {
   repo: string;
   number: number;
-  /**
-   * GitHub's id of the issue or pull request (`databaseId`), which a
-   * rename keeps. It names the object with the kind of its Inbox items.
-   */
   id?: string | undefined;
   title: string;
   url: string;
@@ -147,11 +124,9 @@ export function githubAnnotatedObject(input: {
   };
 }
 
-/** Build the live card of a GitHub issue or pull request. */
 export function githubObjectCard(input: {
   repo: string;
   number: number;
-  /** GitHub's `databaseId` of the object, as in `githubAnnotatedObject`. */
   id?: number | undefined;
   title: string;
   url: string;

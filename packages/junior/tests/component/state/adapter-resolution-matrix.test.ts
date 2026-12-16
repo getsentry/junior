@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readChatConfig } from "@/chat/config";
 
-/** The test env, with each key set to its value, or removed when undefined. */
 function envWith(
   values: Record<string, string | undefined>,
 ): NodeJS.ProcessEnv {

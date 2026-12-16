@@ -45,7 +45,6 @@
   "tests/integration/api/mcp/tools/activate-automation-version.test.ts": 284,
   "tests/integration/api/mcp/tools/archive-threads.test.ts": 1764,
   "tests/integration/api/mcp/tools/cancel-queued-messages.test.ts": 265,
-  "tests/integration/api/mcp/tools/create-attachment-upload.test.ts": 863,
   "tests/integration/api/mcp/tools/create-automation.test.ts": 589,
   "tests/integration/api/mcp/tools/create-thread.test.ts": 558,
   "tests/integration/api/mcp/tools/delete-automation.test.ts": 223,

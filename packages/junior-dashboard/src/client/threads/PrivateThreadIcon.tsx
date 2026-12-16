@@ -2,7 +2,6 @@ import { LockKeyhole } from "lucide-react";
 
 import { cn } from "../styles";
 
-/** Mark a private Conversation in a list row. */
 export function PrivateThreadIcon(props: { className?: string }) {
   return (
     <LockKeyhole

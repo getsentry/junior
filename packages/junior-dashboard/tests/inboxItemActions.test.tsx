@@ -10,7 +10,6 @@ import { InboxItemActions } from "../src/client/inbox/InboxItemActions";
 import { readMockInboxItems } from "../src/mock-reporting/inbox-items";
 
 const items = readMockInboxItems(Date.now(), {});
-// A notice that links nothing, so its card shows only its actions.
 const { related: _related, request: _request, ...first } = items[0]!;
 const item: InboxItemPayload = {
   ...first,
@@ -37,7 +36,6 @@ function buttons(
   props: { dismiss?: boolean; take?: string | false },
   shown: InboxItemPayload = item,
 ) {
-  // A button's label is the text after its icon.
   return [
     ...render(props, shown).matchAll(/<button[^>]*>(.*?)<\/button>/g),
   ].map(([, content]) => content!.split(">").at(-1));
@@ -45,7 +43,6 @@ function buttons(
 
 describe("inbox item actions", () => {
   it("shows Take and Dismiss unless the caller leaves them out", () => {
-    // Snooze loads after the card, so a static render shows its placeholder.
     expect(buttons({})).toEqual(["Take", "Dismiss", "Snooze"]);
     expect(buttons({ dismiss: false, take: "Take it" })).toEqual(["Take it"]);
     expect(buttons({ dismiss: false, take: false })).toEqual([]);

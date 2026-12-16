@@ -1,8 +1,3 @@
-/**
- * Junior finishes its own drafts in code, so no Turn starts only to mark one
- * ready. `design/github.md` owns the rules. The check suite and review
- * webhooks run this in the next action sync.
- */
 import type { PluginLogger, PluginState } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import { readDraftReadiness } from "../draft-readiness.js";
@@ -23,13 +18,6 @@ import type { GitHubPullRequestMergeState } from "./pull-request-merge-state.js"
 import { sameLogin } from "./pull-request-next-action.js";
 import type { GitHubPullRequestTarget } from "./pull-request-people.js";
 
-/**
- * Mark an open Junior draft ready, or ask only its requester to review it,
- * and return whether GitHub changed. Approval marks it ready. Otherwise it
- * waits for passing required checks, no change request, and no open ask of
- * the requester. The requester's choice, or else code owners or a mention of
- * drafts in AGENTS.md, can hold it for the requester.
- */
 export async function finishJuniorDraft(
   args: {
     env: GitHubInstallationEnv;
@@ -105,11 +93,6 @@ const convertedToDraftSchema = z.object({
   sender: z.object({ type: z.string() }),
 });
 
-/**
- * Leave a pull request that a person converted to a draft to people, so code
- * does not mark it ready again. Junior's own conversion leaves the choice as
- * it is.
- */
 export async function keepDraftThatPersonConverted(args: {
   body: unknown;
   eventName: string;

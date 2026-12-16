@@ -43,7 +43,6 @@ export const slackListAddItemsToolDefinition = zodToolDefinition({
   outputSchema: juniorToolOutputSchema,
 });
 
-/** Create a tool that appends items to an explicit Slack list. */
 export function createSlackListAddItemsTool(
   app: Pick<AppContext, "config">,
   state: ToolState,

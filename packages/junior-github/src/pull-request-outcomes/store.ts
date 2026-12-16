@@ -10,7 +10,6 @@ import {
   juniorGitHubPullRequests,
 } from "../db/schema.js";
 
-/** One pull request lifecycle outcome, as the webhook and reconcile read it. */
 export const githubPullRequestOutcomeInputSchema = z
   .object({
     candidateOwned: z.boolean(),
@@ -32,20 +31,11 @@ export type GitHubPullRequestOutcomeInput = z.output<
   typeof githubPullRequestOutcomeInputSchema
 >;
 
-/** Conversations that a pull request body links to its pull request. */
 export interface GitHubPullRequestConversationsInput {
   conversationIds: string[];
   pullRequestId: string;
 }
 
-/**
- * Record one Junior-owned pull request. The lifecycle goes to Junior's code
- * index, and this row keeps what Junior records for the pull request. An
- * ownership-qualified opening or terminal recovery inserts; later events
- * update existing rows, and older provider timestamps cannot regress it.
- * Returns whether the row changed, so follow-up enrichment can remain
- * idempotent.
- */
 export async function recordGitHubPullRequestOutcome(
   db: GitHubDb,
   input: GitHubPullRequestOutcomeInput,
@@ -87,10 +77,6 @@ export async function recordGitHubPullRequestOutcome(
   };
 }
 
-/**
- * Read one Junior pull request from Junior's code index, by repository name,
- * in any case, and number.
- */
 export async function findGitHubPullRequest(
   codeChanges: Pick<PluginCodeChanges, "list">,
   ref: { number: number; repositoryFullName: string },
@@ -101,14 +87,6 @@ export async function findGitHubPullRequest(
   return change;
 }
 
-/**
- * Ask to check the next action of a Junior pull request, and claim the check
- * when no other webhook runs one. A claim older than `staleMs` is free.
- * Return the claim and the saved action, `held` when another webhook runs
- * the check, or undefined when Junior does not own the pull request. The
- * webhook that runs the check sees the new request in
- * `releaseGitHubPullRequestReadySync`.
- */
 export async function claimGitHubPullRequestReadySync(
   db: GitHubDb,
   pullRequestId: string,
@@ -129,7 +107,6 @@ export async function claimGitHubPullRequestReadySync(
     .update(t)
     .set({
       readySyncRequests: sql`${t.readySyncRequests} + 1`,
-      // Each request has its own number, so it is the id of the claim.
       readySyncId: sql`case when ${free} then ${t.readySyncRequests} + 1 else ${t.readySyncId} end`,
       readySyncAt: sql`case when ${free} then ${options.now.toISOString()}::timestamptz else ${t.readySyncAt} end`,
     })
@@ -148,7 +125,6 @@ export async function claimGitHubPullRequestReadySync(
   };
 }
 
-/** Save the next action of a Junior pull request. */
 export async function setGitHubPullRequestNextAction(
   db: GitHubDb,
   pullRequestId: string,
@@ -160,11 +136,6 @@ export async function setGitHubPullRequestNextAction(
     .where(eq(juniorGitHubPullRequests.pullRequestId, pullRequestId));
 }
 
-/**
- * End a claimed check. When a webhook asked again during the check, keep the
- * claim and return the new request count, so the caller checks once more.
- * Return undefined when the claim ended or another webhook took it.
- */
 export async function releaseGitHubPullRequestReadySync(
   db: GitHubDb,
   pullRequestId: string,

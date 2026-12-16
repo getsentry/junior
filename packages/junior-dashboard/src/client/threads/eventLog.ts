@@ -10,7 +10,6 @@ import {
   summarizeCost,
 } from "../format";
 
-/** Show call usage once and never repeat it on tool results. */
 export function eventLogUsage(event: ThreadReportEvent): string {
   const usage = event.modelCall?.usage;
   const cost = summarizeCost(usage);
@@ -70,12 +69,12 @@ const EVENT_SUMMARIES = {
   attachments_delivered: (data) =>
     data.attachments.map((attachment) => attachment.filename).join(", "),
   reply_posted: (data) => `${data.plugin} · ${data.url ?? data.text}`,
+  reaction_added: (data) => `:${data.emoji}: · ${data.messageId}`,
   compaction: (data) => data.summary ?? "Agent history compacted",
   subagent: (data) =>
     `${data.agentName ?? data.subagentKind} · ${data.status} · ${data.childThreadId}`,
 } satisfies EventSummaries;
 
-/** Summarize an event without merging it with earlier or later events. */
 export function eventLogSummary<T extends ThreadReportEventData["type"]>(
   data: EventData<T>,
 ): string {
@@ -83,7 +82,6 @@ export function eventLogSummary<T extends ThreadReportEventData["type"]>(
   return summarize(data);
 }
 
-/** Use status color only for failures and decisions that need attention. */
 export function eventLogTone(data: ThreadReportEventData): string {
   if (
     (data.type === "turn_lifecycle" && data.state === "failed") ||
@@ -105,14 +103,12 @@ export function eventLogTone(data: ThreadReportEventData): string {
   return "text-dashboard-text-subtle";
 }
 
-/** One event log entry with its display text. */
 export type EventLogRow = {
   event: ThreadReportEvent;
   summary: string;
   metadata: string;
 };
 
-/** Build the display text for each event log entry. */
 export function eventLogRows(
   events: readonly ThreadReportEvent[],
 ): EventLogRow[] {
@@ -127,10 +123,6 @@ export function eventLogRows(
   });
 }
 
-/**
- * Keep the rows that match a trimmed, lowercase search query. The match
- * includes the full event payload, so large payloads are serialized here.
- */
 export function filterEventLogRows(
   rows: EventLogRow[],
   normalizedQuery: string,
@@ -143,7 +135,6 @@ export function filterEventLogRows(
   );
 }
 
-/** Find the visible rows before and after the selected event. */
 export function adjacentEventLogSeqs(
   rows: readonly EventLogRow[],
   seq: number | undefined,

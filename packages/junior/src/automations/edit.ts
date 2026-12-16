@@ -1,7 +1,3 @@
-/**
- * Web edits and lifecycle actions. Anyone who can read an Automation can
- * manage it. Creator credential rules still apply.
- */
 import type { AppContext } from "@/app/context-types";
 import { getFirstRunAtMs } from "@/automations/schedules/cadence";
 import {
@@ -61,7 +57,6 @@ type OwnedAutomation =
   | { kind: "scheduled"; task: ScheduledAutomation }
   | { kind: "event"; task: StoredEventAutomation };
 
-/** Creators and public Destination readers can manage. Others get not found. */
 async function requireEditableAutomation(
   app: Pick<AppContext, "sql">,
   user: Viewer,
@@ -72,10 +67,6 @@ async function requireEditableAutomation(
   return candidate;
 }
 
-/**
- * Return the editor that a new version names: the creator, or the viewer's
- * account for the Destination provider and workspace.
- */
 export function automationEditor(
   viewer: Viewer,
   automation: TaskCandidate,
@@ -132,10 +123,6 @@ function editView(
   };
 }
 
-/**
- * Create an Automation for an API request. The viewer is its creator, and it
- * delivers to the public Slack channel that the request names.
- */
 export async function createViewerAutomation(
   app: Pick<
     AppContext,
@@ -172,10 +159,8 @@ export async function createViewerAutomation(
     creator,
     destination,
     visibility,
-    // Keeps API keys apart from the tool-call IDs of the agent tool.
     operationKey: `api:${input.idempotencyKey}`,
     task: input.task,
-    // The schema requires the field of the kind.
     trigger:
       input.kind === "scheduled"
         ? { type: "schedule", schedule: input.schedule! }
@@ -184,15 +169,12 @@ export async function createViewerAutomation(
             trigger: requireEventAutomationTrigger(
               buildEventCatalog(app),
               slackChannelMessageTrigger(input.trigger!, destination.channelId),
-              // API requests send filters as their plugin declares them.
               { inputKeys: false },
             ),
           },
     credentialMode: input.credentialMode ?? "system",
     outcomes: input.outcomes,
     title: input.title,
-    // An API request has no Conversation to pay for a generated title, so
-    // its cost stays on the span.
     titleCost: { owner: "none" },
     titleModelId: app.config.bot.fastModelId,
     userId: user.id,
@@ -201,7 +183,6 @@ export async function createViewerAutomation(
   return editView(created, true);
 }
 
-/** Load exact editable values by ID, independent of list filters. */
 export async function readViewerAutomationEdit(
   app: Pick<AppContext, "sql">,
   user: User,
@@ -211,7 +192,6 @@ export async function readViewerAutomationEdit(
   return editView(automation, automation.ownedByViewer);
 }
 
-/** Save a partial edit against the read revision, without dispatching work. */
 export async function updateViewerAutomation(
   app: Pick<
     AppContext,
@@ -235,7 +215,6 @@ export async function updateViewerAutomation(
   return saveViewerEdit(app, user, current, input);
 }
 
-/** `restored` carries version values that edit input cannot express, such as a cleared title. */
 async function saveViewerEdit(
   app: Pick<
     AppContext,
@@ -272,7 +251,6 @@ async function saveViewerEdit(
       input,
       isCreator,
       buildEventCatalog(app),
-      // Dashboard edits send filters as their plugin declares them.
       { inputKeys: false },
     );
     const task = await saveEventAutomation(
@@ -292,7 +270,6 @@ function scheduleIntent(
   schedule: ScheduledAutomation["schedule"],
 ): ScheduleIntent {
   const recurrence = schedule.recurrence;
-  // A one-off version does not keep its run time, so it cannot be replayed.
   if (schedule.kind !== "recurring" || !recurrence) {
     throw new AutomationEditError(
       "A one-time Schedule cannot be restored. Set a new time in the editor.",
@@ -312,11 +289,6 @@ function scheduleIntent(
   };
 }
 
-/**
- * Turn saved outcomes back into edit input. Messages to the Automation
- * Destination or the creator DM are always allowed again. Other stored
- * Destinations must still be on the Automation.
- */
 async function restorableOutcomes(
   app: Pick<AppContext, "config">,
   current: TaskCandidate,
@@ -352,10 +324,6 @@ async function restorableOutcomes(
   return restored;
 }
 
-/**
- * Make a saved version active. This saves its definition as a new version
- * through the same edit rules, so history is never rewritten.
- */
 export async function activateViewerAutomationVersion(
   app: Pick<
     AppContext,
@@ -400,7 +368,6 @@ export async function activateViewerAutomationVersion(
     const restored: RestoredValues = { title };
     const { schedule } = saved.definition;
     if (!sameDefinitionValue(schedule, current.task.schedule)) {
-      // Compile the Schedule for its next run, then keep its saved text.
       update.schedule = scheduleIntent(schedule);
       restored.schedule = schedule;
     }
@@ -419,7 +386,6 @@ export async function activateViewerAutomationVersion(
   throw new ViewerTaskNotFoundError();
 }
 
-/** Pause or resume future triggers from the dashboard. */
 export async function changeViewerAutomationLifecycle(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   user: User,
@@ -434,10 +400,6 @@ export async function changeViewerAutomationLifecycle(
   return editView(next, next.ownedByViewer);
 }
 
-/**
- * Pause or resume future triggers. Already-claimed work can finish. A
- * non-creator cannot resume work that uses creator credentials.
- */
 export async function changeAutomationLifecycle(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   current: TaskCandidate,
@@ -474,7 +436,6 @@ export async function changeAutomationLifecycle(
       next.statusReason ??=
         "A requirement blocked this Automation. Inspect its executions before resuming.";
   } else {
-    // A pause must not erase an unresolved block. Resume blocked work explicitly.
     next.status =
       status === "paused" && next.statusReason ? "blocked" : "active";
     if (next.status === "active") {
@@ -503,11 +464,6 @@ export async function changeAutomationLifecycle(
   return { kind: "scheduled", task, ownedByViewer };
 }
 
-/**
- * Queue an active scheduled Automation to run as soon as possible, without
- * changing its schedule. The run-now tool and an alert's Run again use it.
- * Event Automations run only when a matching event arrives.
- */
 export async function runAutomationNow(
   app: Pick<AppContext, "config" | "plugins" | "sql">,
   current: TaskCandidate,
@@ -538,7 +494,6 @@ export async function runAutomationNow(
   };
 }
 
-/** Queue one scheduled Automation that the viewer can manage to run now. */
 export async function runViewerAutomationNow(
   app: Pick<AppContext, "config" | "plugins" | "sql">,
   user: Viewer,
@@ -551,10 +506,6 @@ export async function runViewerAutomationNow(
   return editView(next, next.ownedByViewer);
 }
 
-/**
- * Take the step that a person picked on an Automation alert: Run again or
- * Pause. The person must be able to manage the Automation.
- */
 export async function takeViewerAutomationAlertStep(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   user: User,
@@ -572,7 +523,6 @@ export async function takeViewerAutomationAlertStep(
   });
 }
 
-/** Delete one Automation from the dashboard. */
 export async function deleteViewerTask(
   app: Pick<AppContext, "config" | "plugins" | "sql">,
   user: Viewer,
@@ -587,19 +537,11 @@ export async function deleteViewerTask(
     throw new ViewerTaskNotFoundError();
 }
 
-/**
- * Delete one Automation that the caller may manage. The row stays for
- * history. No run can act on its open Inbox items after the delete, so the
- * same transaction dismisses them. Returns undefined when it was already
- * deleted.
- */
 async function deleteAutomation(
   app: Pick<AppContext, "config" | "plugins" | "sql">,
   current: TaskCandidate,
 ): Promise<TaskCandidate | undefined> {
   return await app.sql.db().transaction(async (tx) => {
-    // The delete takes the lock of the Automation. It holds until this
-    // transaction ends, so the dismiss runs under it.
     const dismissItems = () =>
       dismissOpenInboxItems(tx, {
         automationId: current.task.id,

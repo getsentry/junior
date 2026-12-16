@@ -4,8 +4,6 @@ import type { ESTree } from "@oxlint/plugins";
 
 const EMPHASIS_MARKERS = ["*", "_", "~", "`"];
 
-// The character classes of a regex source, such as `[*_~]`, without their
-// brackets.
 function characterClasses(pattern: string): string[] {
   const classes: string[] = [];
   let start: number | undefined;
@@ -23,8 +21,6 @@ function characterClasses(pattern: string): string[] {
   return classes;
 }
 
-// A code fence, a link or image, or a class of three emphasis markers means
-// the regex reads Markdown syntax.
 function readsMarkdown(pattern: string): boolean {
   return (
     pattern.includes("```") ||
@@ -52,12 +48,6 @@ function isRegExpCall(node: ESTree.CallExpression | ESTree.NewExpression) {
   return node.callee.type === "Identifier" && node.callee.name === "RegExp";
 }
 
-/**
- * Ban regexes that read Markdown, such as ones that strip emphasis, code
- * fences, or links to get plain text. A regex misses nesting, escapes, and
- * code spans. Use the shared helpers in `@sentry/junior-plugin-api`:
- * `parseMarkdown`, `markdownNodes`, `markdownText`, and `markdownPlainText`.
- */
 export const noRegexMarkdownRule = defineRule({
   meta: {
     type: "problem",

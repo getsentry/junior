@@ -33,10 +33,6 @@ import {
   type PushNotificationPayload,
 } from "./web-push";
 
-/**
- * Return the stored reply of the Turn: the text that the person sees. The
- * run transcript has the raw model text, which can be a no-reply marker.
- */
 async function readTurnReply(
   app: Pick<AppContext, "stores">,
   run: PluginRunContext,
@@ -53,13 +49,6 @@ async function readTurnReply(
     .at(-1);
 }
 
-/**
- * Return the starter: the User of the root's actor. Only a root runs
- * session tasks, so the run's Conversation is the root. A root from before
- * Conversations stored their actor has none, so the Actor of the run, who
- * sent the message, stands in. A dashboard Actor carries the verified
- * sign-in email, so read its user by that email.
- */
 async function starterUserId(
   app: Pick<AppContext, "state">,
   db: JuniorDatabase,
@@ -72,7 +61,7 @@ async function starterUserId(
       juniorIdentities,
       eq(juniorIdentities.id, juniorThreads.actorIdentityId),
     )
-    .where(eq(juniorThreads.conversationId, run.threadId))
+    .where(eq(juniorThreads.threadId, run.threadId))
     .limit(1);
   if (root?.userId) return root.userId;
   if (run.actorUserId) return run.actorUserId;
@@ -82,12 +71,12 @@ async function starterUserId(
 
 async function readThreadTitle(
   db: JuniorDatabase,
-  conversationId: string,
+  threadId: string,
 ): Promise<string | undefined> {
   const rows = await db
     .select({ title: juniorThreads.title })
     .from(juniorThreads)
-    .where(eq(juniorThreads.conversationId, conversationId))
+    .where(eq(juniorThreads.threadId, threadId))
     .limit(1);
   return rows[0]?.title?.trim() || undefined;
 }
@@ -114,17 +103,6 @@ function skip(reason: SkipReason): void {
   });
 }
 
-/**
- * Turn the reply of a finished Turn into the reply notice of its starter,
- * and push the notice to them.
- *
- * Only Conversations without a Location qualify. A Conversation with a
- * Location, such as a Slack thread, already notifies people there. A Turn
- * that a provider Event started, such as a pull request review, adds no
- * notice: the Event goes to the agent and takes no attention. A core Event,
- * such as a child agent's update, still does: its reply can be the result
- * that the starter waits for.
- */
 async function notifyReply(
   app: Pick<
     AppContext,
@@ -146,8 +124,6 @@ async function notifyReply(
   const userId = await starterUserId(app, db, run);
   if (!userId) return skip("no_user");
 
-  // A starter who watched the reply arrive has read it already. Their read
-  // came before the notice, so it closes the open one now.
   if (await hasReadLatestReply(db, run.threadId, userId)) {
     await closeReadReplyNotice(db, {
       conversationId: run.threadId,
@@ -157,9 +133,6 @@ async function notifyReply(
     return skip("read");
   }
 
-  // An open action that waits on the starter, such as a question card or a
-  // review request, already has their attention. The check reads the wait
-  // as "Waiting on you" does, so the two agree.
   if (await isThreadWaitingOnUser(db, run.threadId, userId)) {
     await closeWaitingReplyNotice(db, {
       conversationId: run.threadId,
@@ -169,8 +142,6 @@ async function notifyReply(
     return skip("waiting");
   }
 
-  // The notice and the push hold only a short plain-text preview. Logs
-  // hold only counts.
   const title =
     (await readThreadTitle(db, run.threadId)) ?? app.config.bot.name;
   const body = notificationPreview(reply.text) || "New reply";
@@ -196,15 +167,11 @@ async function notifyReply(
     userId,
   });
   if (pause) return skip(pause);
-  // The starter can read the reply before the record. That close cleared
-  // no row, so clear it now and send nothing.
   if (!(await isInboxItemOpen(db, itemId))) {
     await clearInboxItemDeliveries(db, [itemId], Date.now());
     return skip("read");
   }
 
-  // The notice's tag replaces the push of an earlier reply on the device,
-  // and the push goes away when the starter reads the reply.
   const payload: PushNotificationPayload = { body, tag: itemId, title, url };
   const result = await sendPushNotificationToUser({
     config,
@@ -213,9 +180,6 @@ async function notifyReply(
     payload,
     userId,
   });
-  // The wait that the user sees: from the completed Turn to the end of the
-  // pushes. A queued task can run on another host, so a negative value is
-  // clock skew and is left out.
   const replyLagMs = Date.now() - run.completedAtMs;
   setSpanAttributes({
     "app.notification.outcome": "sent",
@@ -229,10 +193,8 @@ async function notifyReply(
   });
 }
 
-/** The registration name of this core feature. */
 export const NOTIFICATIONS_REGISTRATION_NAME = "notifications";
 
-/** Core task that sends reply notifications to installed dashboard apps. */
 export function notificationsTaskRegistration(
   app: Pick<
     AppContext,

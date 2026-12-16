@@ -4,19 +4,12 @@ import { routeEmbeddings } from "./ai-gateway";
 
 const GATEWAY_URL = "https://ai-gateway.vercel.sh/v4/ai";
 
-/** One reranking request that the model service received. */
 export type RerankRequest = { documents: string[]; query: string };
 
 type RetrievalModelOptions = {
-  /** Score for one document, or nothing to reject the request. */
   rerank: (query: string, document: string) => number | undefined;
 };
 
-/**
- * Answer every embedding call of the model service with `vectorFor(text)`.
- * Each text uses `tokensPerText` tokens. Returns the texts of each call. For
- * one vector for every text, use `routeEmbeddings`.
- */
 export function mockEmbeddings(
   vectorFor: (text: string) => readonly number[],
   options: { tokensPerText?: number } = {},
@@ -37,10 +30,6 @@ export function mockEmbeddings(
   return calls;
 }
 
-/**
- * Injected fault: the model service rejects the next embedding call, so the
- * client does not retry it.
- */
 export function rejectNextEmbedding(): void {
   mswServer.use(
     http.post(
@@ -55,11 +44,6 @@ export function rejectNextEmbedding(): void {
   );
 }
 
-/**
- * Answer embedding and reranking calls of the model service. Every text gets
- * the same vector, so only word matches and reranking scores rank results.
- * Returns the reranking requests it received.
- */
 export async function mockRetrievalModels(
   options: RetrievalModelOptions,
 ): Promise<RerankRequest[]> {
@@ -77,7 +61,6 @@ export async function mockRetrievalModels(
         options.rerank(body.query, document),
       );
       if (scores.some((score) => score === undefined)) {
-        // A rejected request, which the client does not retry.
         return HttpResponse.json(
           { error: { message: "invalid request", type: "invalid_request" } },
           { status: 400 },

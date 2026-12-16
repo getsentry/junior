@@ -1,6 +1,6 @@
 import JuniorAutomations
 import JuniorComponents
-import JuniorConversations
+import JuniorThreads
 import JuniorInbox
 import JuniorSettings
 import JuniorState
@@ -279,7 +279,7 @@ struct RootView: View {
 
   @ViewBuilder private var placeRoot: some View {
     switch window.place {
-    case .conversations: HomeScreen().sentryTrace("Home")
+    case .threads: HomeScreen().sentryTrace("Home")
     case .inbox: InboxScreen().sentryTrace("Inbox")
     case .automations: AutomationsScreen().sentryTrace("Automations")
     }

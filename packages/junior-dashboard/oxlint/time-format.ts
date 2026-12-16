@@ -10,10 +10,6 @@ const DATE_LOCALE_METHODS = new Set([
   "toLocaleTimeString",
 ]);
 
-/**
- * Keep dashboard time labels in one module. Raw Intl time formatters and Date
- * locale methods use the browser locale, but the dashboard UI is English only.
- */
 export const noRawTimeFormatRule = defineRule({
   meta: {
     type: "problem",
@@ -46,7 +42,6 @@ export const noRawTimeFormatRule = defineRule({
   },
 });
 
-/** Dashboard Oxlint rule that routes time formatting through client/time.ts. */
 export default eslintCompatPlugin({
   meta: { name: "time-format" },
   rules: { "no-raw-time-format": noRawTimeFormatRule },

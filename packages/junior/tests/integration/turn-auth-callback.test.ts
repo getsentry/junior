@@ -27,12 +27,10 @@ import {
 } from "../fixtures/turn-sign-in";
 import type { AppContext } from "@/app/context";
 import { MOVE_EVERY_INPUT } from "../fixtures/turn-engine";
+import { patchConfig } from "../fixtures/config";
 
-// The app with the eval OAuth provider, which resetSignInTest builds.
 let app: AppContext;
 const testApp = () => app;
-
-// A person finishes a core Turn's sign-in through the real OAuth callback.
 
 let harness: TurnHarness;
 const { linkState, completeSignIn, conversationStatus, authorizationEvents } =
@@ -94,6 +92,9 @@ describe("the sign-in callback of a core Turn", () => {
   });
 
   it("continues a web Turn and closes its sign-in prompt", async () => {
+    app = patchConfig(app, {
+      dashboard: { baseURL: "https://junior.example.com" },
+    });
     await startHarness(({ credentialContext }) =>
       egressBash(testApp(), credentialContext),
     );
@@ -119,7 +120,13 @@ describe("the sign-in callback of a core Turn", () => {
     const page = await completeSignIn(await linkState(actor.userId));
     await harness.runUntilIdle();
 
-    await expect(page.text()).resolves.toContain("Your request is continuing");
+    const body = await page.text();
+    expect(body).toContain(
+      `Your request is continuing in ${testApp().config.bot.name}.`,
+    );
+    expect(body).toContain(
+      `href="https://junior.example.com/conversations/${encodeURIComponent(harness.conversationId)}"`,
+    );
     await expect(
       getWebAuthorization(testApp(), {
         actorId: actor.userId,
@@ -246,7 +253,6 @@ describe("the sign-in callback of a core Turn", () => {
       waitReasons: [otherReason],
     });
 
-    // The first person's sign-in continues only their Turn.
     await completeSignIn(firstLink);
     await harness.runUntilIdle();
 
@@ -387,7 +393,6 @@ describe("the sign-in callback of a core Turn", () => {
         state: "completed",
       });
     }
-    // A sign-in wait has no end, so it leaves no wake.
     expect(harness.queue.pending().filter(({ due }) => !due)).toHaveLength(0);
     await expect(
       authorizationEvents("authorization_completed"),
@@ -408,8 +413,6 @@ describe("the sign-in callback of a core Turn", () => {
       }),
     ).resolves.toBeUndefined();
 
-    // The web Turn's own link still connects the account and continues
-    // nothing.
     const page = await completeSignIn(webLink!);
     await harness.runUntilIdle();
     expect(page.status).toBe(200);

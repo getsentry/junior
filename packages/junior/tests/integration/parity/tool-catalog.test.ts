@@ -1,5 +1,3 @@
-// The tool catalog on each engine: searchTools finds catalog tools, and
-// executeTool runs one or fails with main's error that names the next call.
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { toolResults } from "../../fixtures/agent-teams";
@@ -14,7 +12,6 @@ const call = (name: string, args: Record<string, unknown>) => ({
   toolCalls: [{ name, arguments: args }],
 });
 
-/** The result text of each call, in order, when a Turn makes the calls. */
 async function resultsOf(
   engine: Engine,
   ...calls: Array<ReturnType<typeof call>>
@@ -76,7 +73,7 @@ describe.each(ENGINES)("tool catalog on %s", { timeout: 60_000 }, (engine) => {
       const badArguments = { item_id: "inbox_1", status: "done" };
       const mismatch = [
         'Invalid tool arguments: id: Invalid input: expected string, received undefined; root: Unrecognized key: "item_id".',
-        'Expected arguments: id: string, questions?: ({ question: string, header: string, options: { label: string, description: string }[], multiSelect?: boolean | null })[] | null, conversation_ids?: string[] | null, status?: "done" | "dismissed" | null, reason?: string | null',
+        'Expected arguments: id: string, questions?: ({ question: string, header: string, options: { label: string, description: string }[], multiSelect?: boolean | null })[] | null, thread_ids?: string[] | null, status?: "done" | "dismissed" | null, reason?: string | null',
       ].join(" ");
       const [executed, scripted, notObject] = await resultsOf(
         engine,

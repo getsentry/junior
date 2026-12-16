@@ -5,10 +5,6 @@ import { rubric, RubricJudge } from "@junior-evals/fixture/judge";
 import { readMemories } from "@junior-evals/fixture/memory";
 import { test } from "@junior-evals/fixture/test";
 
-/**
- * A stored memory about the conversation, not about one person. A memory
- * from a public channel is public: other people in the workspace can recall it.
- */
 const threadMemory = (content: RegExp) =>
   expect.objectContaining({
     content: expect.stringMatching(content),
@@ -16,7 +12,6 @@ const threadMemory = (content: RegExp) =>
     subjectType: "conversation",
   });
 
-/** A stored memory about one person. */
 const userMemory = expect.objectContaining({ subjectType: "user" });
 
 describe("Shared Memory", () => {

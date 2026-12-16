@@ -15,7 +15,6 @@ const sandboxEgressRouters = new WeakMap<
   ProviderCredentialRouter
 >();
 
-/** Create the user token store used by OAuth-backed credential brokers. */
 export function createUserTokenStore(
   app: Pick<AppContext, "config" | "sql" | "state">,
 ): UserTokenStore {
@@ -56,7 +55,6 @@ function getSandboxEgressRouter(
   return router;
 }
 
-/** Issue one provider credential lease for host-side sandbox egress proxying. */
 export async function issueProviderCredentialLease(
   app: Pick<AppContext, "catalog" | "config" | "sql" | "state">,
   input: {

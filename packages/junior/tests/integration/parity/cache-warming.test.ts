@@ -1,6 +1,3 @@
-// Cache warming: the end of a person's Turn starts an idle period, which the
-// next Turn's first request ends, a long tool records and warms its wait,
-// and the kill switch stops it, on both engines.
 import {
   defineJuniorPlugin,
   definePluginTool,
@@ -27,14 +24,8 @@ import {
 
 type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
 
-// Every Conversation's tool waits go in one list
-// (chat/cache-warming/tool-wait.ts).
 const TOOL_WAIT_GAPS_KEY = `${KEY_PREFIX}:gaps:tool_wait`;
 
-/**
- * A plugin whose `build` tool runs until `finish`, which moves the clock
- * `buildMs` on. `started` resolves when the tool starts.
- */
 function buildPlugin(buildMs: number) {
   let start!: () => void;
   const started = new Promise<void>((resolve) => {
@@ -84,12 +75,9 @@ function buildPlugin(buildMs: number) {
 
 const THREAD_TS = "1712345.000900";
 const NEXT_TS = "1712345.001000";
-// When the first warmup of an idle period comes due.
 const WARMUP_DUE_SECONDS =
   (providerCacheTtlMs(AGENT_MODEL)! - WARMUP_MARGIN_MS) / 1000;
 
-// The cache state that main's recorder keeps for the Conversation
-// (chat/cache-warming/warmup.ts:recordModelCall).
 async function cacheState(fixture: Fixture) {
   await fixture.state.connect();
   return await fixture.state.get<{
@@ -98,8 +86,6 @@ async function cacheState(fixture: Fixture) {
   }>(`${KEY_PREFIX}:conversation:${fixture.conversationId(THREAD_TS)}`);
 }
 
-// 20 earlier waits on `key` that ended after `gapMs`. After 7 minutes, a
-// warmup at the first slot is worth it.
 async function seedReturns(fixture: Fixture, key: string, gapMs = 420_000) {
   await fixture.state.connect();
   for (let index = 0; index < 20; index++) {
@@ -110,10 +96,6 @@ async function seedReturns(fixture: Fixture, key: string, gapMs = 420_000) {
   }
 }
 
-/**
- * A Turn whose prefix is large enough to warm, after earlier idle periods
- * of its segment that a person ended.
- */
 async function warmableTurn(engine: Engine) {
   const fixture = await createEngineFixture({
     engine,
@@ -150,8 +132,6 @@ describe.each(ENGINES)("cache warming on %s", { timeout: 60_000 }, (engine) => {
         threadTs: THREAD_TS,
       });
       await fixture.drain();
-      // The next Turn's request ended the first idle period and started its
-      // own.
       const next = await cacheState(fixture);
       expect(next).toMatchObject({ endedTurns: 2 });
       expect(next?.idle.generation).not.toBe(first?.idle.generation);
@@ -197,7 +177,6 @@ describe.each(ENGINES)("cache warming on %s", { timeout: 60_000 }, (engine) => {
   });
 
   describe("model-prompt:tool-wait-warming", () => {
-    // Records the one wait of a Turn whose `build` call takes `buildMs`.
     async function recordedWaits(buildMs: number) {
       const build = buildPlugin(buildMs);
       const fixture = await createEngineFixture({
@@ -224,7 +203,6 @@ describe.each(ENGINES)("cache warming on %s", { timeout: 60_000 }, (engine) => {
 
     it("records the wait of a tool that runs past the cache TTL", async () => {
       const buildMs = 3 * 60_000;
-      // One wait, from the request that called the tool to the next one.
       const waits = await recordedWaits(buildMs);
       expect(waits).toHaveLength(1);
       expect(waits[0]).toBeGreaterThanOrEqual(buildMs);
@@ -232,9 +210,6 @@ describe.each(ENGINES)("cache warming on %s", { timeout: 60_000 }, (engine) => {
     });
 
     it("records the wait once when the next request runs in a later wake", async () => {
-      // The default 12-minute Turn time leaves less than core's 2-minute
-      // step budget after the tool, so core's next step runs in a new wake,
-      // with a new recorder (src/turn-steps/compat__cache-warming.ts).
       const buildMs = 11 * 60_000;
       const waits = await recordedWaits(buildMs);
       expect(waits).toHaveLength(1);
@@ -255,7 +230,6 @@ describe.each(ENGINES)("cache warming on %s", { timeout: 60_000 }, (engine) => {
               description: "Wait for the deploy to finish.",
               inputSchema: z.object({}),
               outputSchema: z.object({ finished: z.boolean() }),
-              // The deploy finishes only after the warmup.
               execute: async () => {
                 toolRan = true;
                 await fixture.model.warmedUp();
@@ -279,7 +253,6 @@ describe.each(ENGINES)("cache warming on %s", { timeout: 60_000 }, (engine) => {
 
       await fixture.mention({ text: "wait for the deploy", ts: THREAD_TS });
       await waitCall.requested;
-      // The request ends when its warmup is due.
       installTestClock().set(Date.now() + WARMUP_DUE_SECONDS * 1000);
       waitCall.release();
       await fixture.drain();
@@ -301,12 +274,6 @@ describe.each(ENGINES)("cache warming on %s", { timeout: 60_000 }, (engine) => {
     const SUMMARY = "The person checked the deploy.";
     const NEXT_ASK = "and the logs";
 
-    /**
-     * A Turn whose cached prefix is above the background mark, so a
-     * background summary of it is ready when its idle period starts. Earlier
-     * idle periods of its segment ended 50 minutes in, so warming until then
-     * costs more than a write of the compacted prefix.
-     */
     async function idleAboveMark() {
       vi.stubEnv("AI_MODEL_CONTEXT_WINDOW_TOKENS", String(CONTEXT_WINDOW));
       const fixture = await createEngineFixture({
@@ -334,8 +301,6 @@ describe.each(ENGINES)("cache warming on %s", { timeout: 60_000 }, (engine) => {
 
       expect(await compactions()).toHaveLength(1);
       expect(fixture.model.warmupPrompts()).toEqual([]);
-      // The next Turn reads the summary. Its request is above the mark too,
-      // so a background summary can follow it.
       fixture.model.reply("Logs are clean.", `<summary>${SUMMARY}</summary>`);
       await fixture.mention({
         text: NEXT_ASK,

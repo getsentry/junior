@@ -1,17 +1,14 @@
 import { defineRule, eslintCompatPlugin } from "@oxlint/plugins";
 import type { ESTree } from "@oxlint/plugins";
 
-// Redirects send the reader on; no menu shows them.
 const REDIRECT_ELEMENTS = new Set(["Navigate"]);
 
-/** Return the JSX element name, with the last part of a member name. */
 function elementName(node: ESTree.JSXOpeningElement): string | undefined {
   if (node.name.type === "JSXIdentifier") return node.name.name;
   if (node.name.type === "JSXMemberExpression") return node.name.property.name;
   return undefined;
 }
 
-/** True when the value is a dashboard path that the code spells out. */
 function literalPath(node: ESTree.Node | null | undefined): boolean {
   if (node?.type === "JSXExpressionContainer")
     return literalPath(node.expression);
@@ -31,11 +28,6 @@ function propertyName(key: ESTree.Node, computed: boolean): string | undefined {
   return undefined;
 }
 
-/**
- * Make every dashboard page that a link names come from `navPages.ts`. The
- * command palette lists every page there, so a link with its own path is a
- * page that the palette cannot find.
- */
 export const listedPagePathRule = defineRule({
   meta: {
     type: "problem",
@@ -72,7 +64,6 @@ export const listedPagePathRule = defineRule({
   },
 });
 
-/** Dashboard Oxlint rule that keeps every linked page in the command palette. */
 export default eslintCompatPlugin({
   meta: { name: "nav-pages" },
   rules: { "listed-page-path": listedPagePathRule },

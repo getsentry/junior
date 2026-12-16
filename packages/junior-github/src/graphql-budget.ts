@@ -1,36 +1,20 @@
-/**
- * Hourly GitHub GraphQL budgets for Sandbox requests: each Conversation gets a
- * share of the installation's points, and a reserve stays for host calls.
- * Spend is the rise in `x-ratelimit-used`, so unseen spend overcharges, never
- * undercharges. Few requests fly at once, since spend is known only on
- * response. Counts live in the shared cache; a lost entry only resets one.
- */
 import {
   EgressPolicyDenied,
   type EgressHookContext,
   type EgressResponseHookContext,
 } from "@sentry/junior-plugin-api";
 
-/** Points that one Conversation's Sandbox may spend in one clock hour. */
 const GITHUB_SANDBOX_GRAPHQL_CONVERSATION_BUDGET = 2_000;
 
-/** Installation points that Sandbox requests leave for host calls. */
 const GITHUB_GRAPHQL_HOST_RESERVE = 2_000;
 
-/** Sandbox GraphQL requests that one Conversation may have in flight. */
 const GITHUB_SANDBOX_GRAPHQL_IN_FLIGHT_LIMIT = 2;
 
-/**
- * How long a request holds its in-flight slot when no response frees it,
- * such as when the upstream fetch fails. GitHub stops a GraphQL query after
- * 10 seconds.
- */
 const IN_FLIGHT_SLOT_MS = 60_000;
 
 const HOUR_MS = 60 * 60 * 1000;
 const RATE_LIMIT_CACHE_KEY = "graphql-rate-limit";
 
-/** The installation's GraphQL rate limit, from the last response headers. */
 interface GitHubGraphqlRateLimit {
   remaining: number;
   resetAtMs: number;
@@ -51,7 +35,6 @@ function inFlightKey(conversationId: string): string {
   return `graphql-in-flight:${conversationId}`;
 }
 
-// Start times of the requests that hold a slot, without the expired ones.
 function heldSlots(starts: number[] | undefined, nowMs: number): number[] {
   return (starts ?? []).filter((start) => nowMs - start < IN_FLIGHT_SLOT_MS);
 }
@@ -62,8 +45,6 @@ async function takeInFlightSlot(
   nowMs: number,
 ): Promise<void> {
   let taken = false;
-  // The update runs under the cache's cross-instance lock, so parallel
-  // requests cannot take the same slot.
   await ctx.cache.update<number[]>(inFlightKey(conversationId), (current) => {
     const held = heldSlots(current, nowMs);
     if (held.length >= GITHUB_SANDBOX_GRAPHQL_IN_FLIGHT_LIMIT) {
@@ -76,13 +57,10 @@ async function takeInFlightSlot(
     return;
   }
   throw new EgressPolicyDenied(
-    `GitHub GraphQL request denied: this Conversation already has ${GITHUB_SANDBOX_GRAPHQL_IN_FLIGHT_LIMIT} Sandbox GraphQL requests in flight. Wait for them to finish, and send GraphQL requests one after another, not in parallel.`,
+    `GitHub GraphQL request denied: this Thread already has ${GITHUB_SANDBOX_GRAPHQL_IN_FLIGHT_LIMIT} Sandbox GraphQL requests in flight. Wait for them to finish, and send GraphQL requests one after another, not in parallel.`,
   );
 }
 
-// Host tool requests name an egress operation, and a request that carries
-// its own credential spends its own budget. Neither spends the Sandbox's
-// share of the installation budget.
 function spendsSandboxBudget(request: {
   operation?: string;
   withoutCredential?: true;
@@ -90,10 +68,6 @@ function spendsSandboxBudget(request: {
   return !request.operation && !request.withoutCredential;
 }
 
-/**
- * Deny a Sandbox GitHub GraphQL request when its Conversation has spent its
- * hourly budget, or when the installation has only the host reserve left.
- */
 export async function assertGitHubSandboxGraphqlBudgetLeft(
   ctx: EgressHookContext,
 ): Promise<void> {
@@ -126,15 +100,10 @@ export async function assertGitHubSandboxGraphqlBudgetLeft(
     return;
   }
   throw new EgressPolicyDenied(
-    `GitHub GraphQL request denied: this Conversation has used ${spent} of its ${GITHUB_SANDBOX_GRAPHQL_CONVERSATION_BUDGET} Sandbox GraphQL points for this hour. The budget resets at ${resetText(hourStartMs + HOUR_MS, nowMs)}. Use REST endpoints such as \`gh api repos/{owner}/{repo}/pulls/{number}\` until then.`,
+    `GitHub GraphQL request denied: this Thread has used ${spent} of its ${GITHUB_SANDBOX_GRAPHQL_CONVERSATION_BUDGET} Sandbox GraphQL points for this hour. The budget resets at ${resetText(hourStartMs + HOUR_MS, nowMs)}. Use REST endpoints such as \`gh api repos/{owner}/{repo}/pulls/{number}\` until then.`,
   );
 }
 
-/**
- * Keep the installation's GraphQL rate limit from a GraphQL response's
- * headers. When the response answers a Sandbox request, free its in-flight
- * slot and charge what it cost to its Conversation's hourly budget.
- */
 export async function recordGitHubGraphqlSpend(
   ctx: EgressResponseHookContext,
 ): Promise<void> {
@@ -144,9 +113,6 @@ export async function recordGitHubGraphqlSpend(
     conversationId && spendsSandboxBudget(ctx.request)
       ? conversationId
       : undefined;
-  // Egress sends a request again after an HTTP 403, so a 403 response frees
-  // no slot: one request must not free the slot of another. A request that
-  // ends on a 403 holds its slot until it expires.
   if (sandboxConversationId && ctx.response.status !== 403) {
     await ctx.cache.update<number[]>(
       inFlightKey(sandboxConversationId),
@@ -174,19 +140,13 @@ export async function recordGitHubGraphqlSpend(
     return;
   }
   let cost = 0;
-  // The update runs under the cache's cross-instance lock, so parallel
-  // responses cannot count the same points twice.
   await ctx.cache.update<GitHubGraphqlRateLimit>(
     RATE_LIMIT_CACHE_KEY,
     (current) => {
       const sameWindow = current?.resetAtMs === resetAtMs;
       if (sameWindow && used <= current.used) {
-        // A response that arrives after a later one: the later response
-        // already counted its points.
         return undefined;
       }
-      // Without an earlier response in this window, the points used before
-      // are unknown, so the response costs the least that GitHub charges.
       cost = sameWindow ? used - current.used : 1;
       return {
         ttlMs: resetAtMs - nowMs,

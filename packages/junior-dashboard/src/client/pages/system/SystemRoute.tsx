@@ -14,10 +14,7 @@ const SystemPage = lazy(() =>
   })),
 );
 
-/** Render the System pages, starting the slow overview stats at once. */
 export function SystemRoute() {
-  // The query starts while the page chunk loads. The Suspense boundary lets
-  // this route commit, which starts it.
   useThreadStatsData({
     enabled: normalizeSystemPath(useLocation().pathname) === "/system",
   });
@@ -28,7 +25,6 @@ export function SystemRoute() {
   );
 }
 
-/** Hold the System page layout while its chunk or the dashboard data loads. */
 export function SystemRouteFallback() {
   if (normalizeSystemPath(useLocation().pathname) === "/system") {
     return <SystemOverviewRouteLoading />;

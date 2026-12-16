@@ -1,10 +1,8 @@
-/** The Event resources of mock pages, which a mock snooze can wait on. */
 import type {
   InboxSnoozeCreateBody,
   InboxViewerSnooze,
 } from "@sentry/junior/api/schema";
 
-// How the GitHub plugin says each Event reads after its page's name.
 const PHRASES: Record<string, string> = {
   "issue.closed": "is closed",
   "issue.comment.created": "gets a new comment",
@@ -31,7 +29,6 @@ const PHRASES: Record<string, string> = {
   "pull_request.synchronized": "gets new commits",
 };
 
-// The Events of a GitHub pull request, as the API lists them.
 export const PULL_REQUEST_RESOURCE = {
   events: [
     "pull_request.checks.completed",
@@ -59,7 +56,6 @@ export const PULL_REQUEST_RESOURCE = {
   resourceType: "pull_request",
 };
 
-// The Events of a GitHub issue, as the API lists them.
 const ISSUE_RESOURCE = {
   events: [
     "issue.comment.created",
@@ -72,11 +68,6 @@ const ISSUE_RESOURCE = {
   resourceType: "issue",
 };
 
-/**
- * The Events of a page that the viewer names for a snooze, like
- * `GET /api/inbox/snoozes/resource`. The viewer can see the pull requests
- * and issues of `getsentry` repositories only.
- */
 export function readMockSnoozeResource(url: string) {
   const parsed = URL.parse(url);
   const [owner, , kind, number] = parsed?.pathname.split("/").slice(1) ?? [];
@@ -87,18 +78,12 @@ export function readMockSnoozeResource(url: string) {
   return kind === "issues" ? ISSUE_RESOURCE : undefined;
 }
 
-// A GitHub page's Event resource, such as `getsentry/junior#12`, as the
-// GitHub plugin names it.
 function resourceName(url: string): string {
   const [owner, repo, , number] =
     URL.parse(url)?.pathname.split("/").slice(1) ?? [];
   return owner && repo && number ? `${owner}/${repo}#${number}` : url;
 }
 
-/**
- * A mock snooze as its viewer reads it, like the API's `snoozedByViewer`.
- * An Event without a page waits on the item's subject at `subjectUrl`.
- */
 export function mockViewerSnooze(
   body: Pick<InboxSnoozeCreateBody, "triggers" | "untilClosed" | "wakeAt">,
   subjectUrl: string | undefined,

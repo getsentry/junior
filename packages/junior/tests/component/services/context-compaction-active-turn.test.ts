@@ -146,17 +146,17 @@ describe("active-turn context compaction", () => {
       await import("@/chat/services/context-compaction");
     const { commitMessages, loadThreadProjection } =
       await import("@/threads/projection");
-    const conversationId = "conversation-active-capacity";
+    const threadId = "conversation-active-capacity";
     await commitMessages(testApp(), {
-      conversationId,
+      conversationId: threadId,
       messages: [user("Make the requested edit.", 1)],
     });
     const { changeTodos } = await import("@/chat/todos/store");
-    const self = { conversationId };
+    const self = { conversationId: threadId };
     const {
       todos: [edit, test],
     } = await changeTodos(testApp(), testApp().sql, {
-      conversationId,
+      conversationId: threadId,
       nowMs: 1,
       change: {
         add: [
@@ -219,7 +219,7 @@ describe("active-turn context compaction", () => {
     const args: ActiveContextCompactionArgs = {
       app: testApp(),
       contextWindowTokens: testApp().config.bot.contextWindowTokens,
-      conversationId,
+      conversationId: threadId,
       mode: "active",
       modelId: "openai/gpt-5.4",
       pendingMessages: [
@@ -259,7 +259,6 @@ describe("active-turn context compaction", () => {
       "<current-instruction>\nAlso run the focused test.\n</current-instruction>",
     );
     expect(textOf(result.piMessages![2]!)).toContain("No outstanding asks.");
-    // One snapshot of the open To-dos replaces them in summarized history.
     const summary = textOf(result.piMessages![2]!);
     expect(
       summary.split('<plugin-contribution plugin="todos"').length - 1,
@@ -280,15 +279,16 @@ describe("active-turn context compaction", () => {
     );
     await expect(
       commitMessages(testApp(), {
-        conversationId,
+        conversationId: threadId,
         messages: result.piMessages!,
       }),
     ).resolves.toBeDefined();
-    const durable = (await loadThreadProjection(testApp(), { conversationId }))
-      .messages;
+    const durable = (
+      await loadThreadProjection(testApp(), { conversationId: threadId })
+    ).messages;
     expect(durable).toEqual(result.piMessages);
     const projection = await loadThreadProjection(testApp(), {
-      conversationId,
+      conversationId: threadId,
     });
     expect(projection.provenance[0]).toEqual({ authority: "context" });
     expect(projection.provenance[1]).toMatchObject({
@@ -297,7 +297,7 @@ describe("active-turn context compaction", () => {
     });
     expect(projection.provenance[2]).toEqual({ authority: "context" });
     const compactionEvent = (
-      await testApp().stores.events.loadHistory(conversationId)
+      await testApp().stores.events.loadHistory(threadId)
     ).find((event) => event.data.type === "compaction");
     expect(compactionEvent?.data).toMatchObject({
       type: "compaction",

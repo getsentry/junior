@@ -10,7 +10,6 @@ import { useSentryCapture } from "../../fixtures/sentry";
 const records = useLogRecords();
 const sentry = useSentryCapture();
 
-/** Run the handler inside a tool span and return that span's attributes. */
 async function handleInSpan(
   ...args: Parameters<typeof handleToolExecutionError>
 ): Promise<Record<string, unknown> | undefined> {

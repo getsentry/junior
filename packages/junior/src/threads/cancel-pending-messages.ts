@@ -9,34 +9,34 @@ import type {
 } from "./schema/pending-messages";
 import { readThreadAccessFromSql } from "./access";
 
-/** Cancel accepted human-facing mailbox rows for one conversation participant. */
 export async function cancelThreadPendingMessagesForViewer(
   app: Pick<
     AppContext,
     "config" | "queue" | "slackAdapter" | "sql" | "state" | "stores"
   >,
   viewer: User,
-  conversationId: string,
+  threadId: string,
   body: CancelThreadPendingMessagesBody = {},
 ): Promise<CancelThreadPendingMessagesResponse> {
-  const conversation = await app.stores.conversations.get({ conversationId });
-  if (!conversation) {
-    throwApiError(404, "Conversation not found.");
+  const thread = await app.stores.conversations.get({
+    conversationId: threadId,
+  });
+  if (!thread) {
+    throwApiError(404, "Thread not found.");
   }
 
   const access = await readThreadAccessFromSql(
     app.sql.db(),
-    [conversationId],
+    [threadId],
     viewer,
   );
-  // A non-participant learns nothing, not even that the Conversation exists.
-  if (!access.get(conversationId)?.isParticipant) {
-    throwApiError(404, "Conversation not found.");
+  if (!access.get(threadId)?.isParticipant) {
+    throwApiError(404, "Thread not found.");
   }
 
   try {
     const result = await compat__cancelPendingMessages(app, {
-      conversationId,
+      conversationId: threadId,
       ...(body.inboundMessageIds
         ? { inboundMessageIds: body.inboundMessageIds }
         : undefined),
@@ -52,7 +52,7 @@ export async function cancelThreadPendingMessagesForViewer(
     return {
       cancelledCount: result.cancelledInboundMessageIds.length,
       cancelledInboundMessageIds: result.cancelledInboundMessageIds,
-      threadId: conversationId,
+      threadId,
     };
   } catch (error) {
     throwApiError(500, "Unable to cancel queued messages.", error);

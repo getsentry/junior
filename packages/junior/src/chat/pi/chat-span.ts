@@ -24,7 +24,6 @@ import {
   getProviderErrorAttributes,
 } from "@/chat/services/provider-error";
 
-// Sentry drops attributes whose value is undefined.
 type TraceAttributes = Record<
   string,
   string | number | boolean | string[] | undefined
@@ -32,24 +31,16 @@ type TraceAttributes = Record<
 type PiAiOptions = NonNullable<Parameters<typeof Sentry.piAiIntegration>[0]>;
 type PiAiSpanResult = Parameters<NonNullable<PiAiOptions["onSpanEnd"]>>[2];
 
-/** Junior attributes for the `gen_ai.chat` spans of one model request. */
 interface ChatRequestTelemetry {
-  /** Attributes known before the request, such as `gen_ai.prompt.name`. */
   attributes?: TraceAttributes;
-  /** Attributes from the final message. */
   endAttributes?: (message: AssistantMessage) => TraceAttributes | undefined;
-  /** `metadata` drops content even in a public Conversation. */
   messageAttributeMode?: "metadata";
 }
 
-// The provider stream reads the telemetry of the request that started it.
 const chatRequestStorage = new AsyncLocalStorage<ChatRequestTelemetry>();
 
-// The `sentry.origin` of the `gen_ai.chat` span that the SDK's
-// `piAiIntegration` starts around each pi-ai request.
 const PI_AI_SPAN_ORIGIN = "auto.ai.pi_ai";
 
-/** Run one model request with the telemetry its `gen_ai.chat` span gets. */
 export function withChatRequestTelemetry<T>(
   telemetry: ChatRequestTelemetry,
   callback: () => T,
@@ -57,7 +48,6 @@ export function withChatRequestTelemetry<T>(
   return chatRequestStorage.run(telemetry, callback);
 }
 
-/** Give each request of an agent loop stream function the same telemetry. */
 export function withChatStreamTelemetry(
   telemetry: ChatRequestTelemetry,
   base: AgentRequestStreamFn,
@@ -66,11 +56,6 @@ export function withChatStreamTelemetry(
     withChatRequestTelemetry(telemetry, () => base(model, context, options));
 }
 
-/**
- * Whether the AI integrations record the prompt and response of the current
- * call: only in a public Conversation, and not for a request that drops
- * content. They ask when each call starts.
- */
 export function shouldRecordChatContent(): boolean {
   return (
     getCurrentThreadPrivacy() === "public" &&
@@ -87,11 +72,7 @@ function activePiAiChatSpan(): Sentry.Span | undefined {
   return attributes["sentry.origin"] === PI_AI_SPAN_ORIGIN ? span : undefined;
 }
 
-// The `piAiIntegration` span has the request, response, usage, and cost. These
-// are the Junior facts that it does not have.
 function buildStartAttributes(messages: Message[]): TraceAttributes {
-  // Pi folds `Context.systemPrompt` and `Context.tools` into a leading system
-  // message. Skip it, so the counts describe the conversation messages only.
   const system = getInitialSystemMessage(messages);
   const transcript = system ? messages.slice(1) : messages;
   return {
@@ -113,14 +94,8 @@ function buildEndAttributes(message: AssistantMessage): TraceAttributes {
       : undefined;
   return {
     ...toGenAiMessagesTraceAttributes("gen_ai.output", [message]),
-    // The 1h-retention part of the cache write. The 5m part is the rest of
-    // `gen_ai.usage.cache_creation.input_tokens`. The key avoids "token",
-    // because Sentry scrubs keys that contain it.
     "app.ai.usage.cache_write_1h": cacheWrite1h,
-    // The cost key of Junior's other model spans, which eval reports sum.
     "app.cost.total_usd": message.usage.cost.total,
-    // Per-call ratio, because metric monitors cannot divide two sums. The
-    // prompt cache detector reads it.
     "gen_ai.usage.cache_hit_ratio":
       inputTokens > 0 ? cacheRead / inputTokens : undefined,
     ...(providerError && {
@@ -130,10 +105,6 @@ function buildEndAttributes(message: AssistantMessage): TraceAttributes {
   };
 }
 
-// Records request facts from the Pi hooks of one request, and calls the
-// caller's hooks. `onPayload` returns the caller's result, so the body is
-// unchanged. High event loop utilization means Junior's busy event loop could
-// have delayed the request.
 function traceRequestHooks(
   span: Sentry.Span,
   options: SimpleStreamOptions | undefined,
@@ -161,10 +132,6 @@ function traceRequestHooks(
   };
 }
 
-/**
- * `piAiIntegration` hook that adds the privacy and the caller's attributes to
- * the `gen_ai.chat` span of each pi-ai request.
- */
 export function setChatSpanStartAttributes(span: Sentry.Span): void {
   span.setAttributes({
     "app.conversation.privacy": getCurrentThreadPrivacy() ?? "private",
@@ -172,17 +139,12 @@ export function setChatSpanStartAttributes(span: Sentry.Span): void {
   });
 }
 
-// The SDK types the message structurally, because it does not depend on pi-ai.
 function isAssistantMessage(
   message: PiAiSpanResult["response"],
 ): message is AssistantMessage {
   return message?.role === "assistant" && message.usage !== undefined;
 }
 
-/**
- * `piAiIntegration` hook that adds the Junior attributes of the final message
- * to the `gen_ai.chat` span of a pi-ai request, right before the span ends.
- */
 export function setChatSpanEndAttributes(
   span: Sentry.Span,
   _call: unknown,
@@ -194,13 +156,6 @@ export function setChatSpanEndAttributes(
   span.setAttributes(buildEndAttributes(response));
 }
 
-/**
- * Adds Junior attributes to the `gen_ai.chat` span that the SDK's
- * `piAiIntegration` starts for each request. Register the result as the
- * provider's `streamSimple`: Pi calls it inside that span. Without the span,
- * for example when the build has no Sentry instrumentation, it calls `base`
- * unchanged.
- */
 export function withChatSpanAttributes(
   base: StreamFunction<"anthropic-messages", SimpleStreamOptions>,
 ): StreamFunction<"anthropic-messages", SimpleStreamOptions> {
@@ -214,7 +169,6 @@ export function withChatSpanAttributes(
     const stream = base(model, context, traceRequestHooks(span, options));
     const endAttributes = telemetry?.endAttributes;
     if (endAttributes) {
-      // This reaction is registered before the SDK's, which ends the span.
       void stream.result().then((message) => {
         span.setAttributes(endAttributes(message) ?? {});
       });

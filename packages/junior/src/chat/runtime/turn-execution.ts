@@ -12,7 +12,6 @@ import type { AgentRunOutcome } from "@/chat/runtime/agent-run-outcome";
 import type { AgentRunner } from "@/chat/runtime/agent-runner";
 import type { AgentRunResult } from "@/chat/services/turn-result";
 
-/** How a Turn ends after its result is saved. */
 export type SavedTurnResult =
   | {
       answer?: CompleteThreadTurnInput["answer"];
@@ -32,7 +31,6 @@ type TurnExecutionOutcome =
   | Exclude<AgentRunOutcome, { status: "completed" }>
   | { status: "completed" };
 
-/** An error thrown while the agent advances a Run. */
 export class AgentRunError extends Error {
   constructor(cause: unknown) {
     super(cause instanceof Error ? cause.message : "Agent Run failed", {
@@ -42,13 +40,6 @@ export class AgentRunError extends Error {
   }
 }
 
-/**
- * Run the agent and finish the Turn after the caller saves its result.
- *
- * A paused Run, or a Run waiting for authorization, leaves the Turn open. A
- * save error also leaves the Turn open so the worker can retry or recover it.
- * `lifecycle` records the end and sends its agent update.
- */
 export async function executeTurn(
   app: Pick<AppContext, "config" | "state">,
   agentRunner: AgentRunner,
@@ -66,8 +57,6 @@ export async function executeTurn(
     return outcome;
   }
 
-  // Read before the save, so a failed read cannot fail a Turn that already
-  // delivered its result.
   const liveWatch =
     (await listWatches(app, { conversationId: run.conversationId })).length > 0;
   const saved = await saveResult(outcome.result);
@@ -75,8 +64,6 @@ export async function executeTurn(
   return { status: "completed" };
 }
 
-// Record the terminal lifecycle event of a Turn from its saved result. The
-// update of a child's Turn reaches its starter as the Turn's Actor.
 async function finishTurn(
   lifecycle: ThreadTurnLifecycle,
   run: AgentRun,
@@ -115,7 +102,6 @@ async function finishTurn(
   }
 }
 
-/** Run the agent and finish a Turn after its caller saves the result. */
 export type ExecuteTurn = (
   run: AgentRun,
   saveResult: (result: AgentRunResult) => Promise<SavedTurnResult>,

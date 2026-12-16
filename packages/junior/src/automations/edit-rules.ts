@@ -1,4 +1,3 @@
-/** Shared edit rules. Transport access checks run before these rules. */
 import { isDeepStrictEqual } from "node:util";
 import type { AutomationEditFields } from "./edit-schema";
 import { resolveTaskOutcomes } from "@/chat/task-outcomes";
@@ -19,11 +18,6 @@ export class AutomationEditError extends ToolInputError {
   }
 }
 
-/**
- * Only the creator can start work with creator credentials. Anyone who can
- * manage the Automation can switch it to system credentials, and then resume
- * it or run it now.
- */
 export function requireCredentialStart(
   automation: EventAutomation | ScheduledAutomation,
   isCreator: boolean,
@@ -36,7 +30,6 @@ export function requireCredentialStart(
   );
 }
 
-/** Return true when an edit changes what a run does. */
 export function changesAutomationTask(
   current: AutomationTask,
   input: AutomationEditFields,
@@ -44,11 +37,6 @@ export function changesAutomationTask(
   return input.task !== undefined && !isDeepStrictEqual(input.task, current);
 }
 
-/**
- * Require a newly selected skill to be installed. A kept skill that is gone
- * stays, so other fields can still be saved; its runs block until someone
- * picks another skill.
- */
 export async function requireAutomationSkill(
   app: Pick<AppContext, "catalog" | "config" | "paths" | "skillDiscovery">,
   task: AutomationTask,
@@ -63,13 +51,6 @@ export async function requireAutomationSkill(
   );
 }
 
-/**
- * Apply shared title, task, outcome, and creator credential rules.
- * Anyone who can manage the Automation can change any field except turning on
- * creator credentials. A non-creator change to execution or outcomes switches
- * it to system credentials, so creator credential output stays where the
- * creator approved.
- */
 export async function editAutomationFields(
   app: Pick<AppContext, "catalog" | "config" | "paths" | "skillDiscovery">,
   current: EventAutomation | ScheduledAutomation,
@@ -86,7 +67,6 @@ export async function editAutomationFields(
   }
   let outcomes = current.outcomes;
   if (input.outcomes !== undefined) {
-    // Validate all retained Destinations before resolving any new creator DM.
     for (const outcome of input.outcomes) {
       if (
         typeof outcome.destination !== "string" &&

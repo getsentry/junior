@@ -1,5 +1,3 @@
-// The names of the people that a request mentions, in its Turn context, on
-// each engine.
 import { describe, expect, it } from "vitest";
 import { messageTexts } from "../../fixtures/ai-gateway";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
@@ -13,7 +11,6 @@ describe.each(ENGINES)(
       it("names each mentioned person that Junior knows, and leaves out the rest", async () => {
         const fixture = await createEngineFixture({ engine });
         fixture.model.reply("Hi.", "Asked.");
-        // The Slack Turn stores the Identity of the Slack user.
         await fixture.mention({ text: "hi", ts: "1712345.000100" });
         await fixture.drain();
 

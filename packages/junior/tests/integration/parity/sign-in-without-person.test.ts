@@ -1,7 +1,3 @@
-// A sign-in that a Turn with no person behind it cannot start, on each
-// engine: a plugin tool, a sandbox command, or an MCP provider fails with a
-// tool error, the Turn goes on, and the model's answer posts. Main's code
-// that blocks a dispatch or ends a bot's Turn on that error is not reached.
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -21,8 +17,6 @@ import {
 } from "../../msw/handlers/eval-mcp-auth";
 import { mswServer } from "../../msw/server";
 
-// The eval OAuth provider at a domain that never resolves, so a Sandbox
-// request reaches it only through the fixture's egress.
 const ISSUES_HOST = "issues.example.test";
 const sandboxIssuesPlugin = defineJuniorPlugin({
   manifest: {
@@ -57,7 +51,6 @@ const THREAD_TS = "1712345.000100";
 const DISABLED = (provider: string) =>
   `Authorization is required for ${provider}, but this turn cannot start an authorization flow.`;
 
-// The ways a Turn reaches a provider that needs a sign-in, and main's error.
 const PLUGIN_TOOL = {
   via: "a plugin tool",
   plugin: evalOAuthPlugin,
@@ -67,7 +60,6 @@ const PLUGIN_TOOL = {
 const SANDBOX_COMMAND = {
   via: "a sandbox command",
   plugin: sandboxIssuesPlugin,
-  // The public placeholder asks the egress for the credential.
   step: call("bash", {
     command: `curl -sS --max-time 10 -H "Authorization: Bearer ${HOST_MANAGED_CREDENTIAL_PLACEHOLDER}" http://${ISSUES_HOST}/api/issues`,
   }),
@@ -80,9 +72,23 @@ const MCP_PROVIDER = {
     provider: EVAL_MCP_AUTH_PROVIDER,
     intent: "look up the budget",
   }),
-  // With no person, main makes no OAuth client for the provider.
   error: "MCP provider connect failed",
 };
+
+function modelResult(
+  engine: (typeof ENGINES)[number],
+  { via, error }: { via: string; error: string },
+): string {
+  if (engine !== "core" || via !== SANDBOX_COMMAND.via) return error;
+  const output = JSON.stringify({
+    cwd: "/vercel/sandbox",
+    exit_code: 0,
+    stderr: "",
+    stdout:
+      "junior-auth-required provider=eval-oauth grant=default access=read 401 unauthorized\nNo eval-oauth credentials available.",
+  });
+  return `${output}\n${error}`;
+}
 
 describe.each(ENGINES)(
   "sign-ins without a person on %s",
@@ -97,7 +103,8 @@ describe.each(ENGINES)(
     describe("tools-guardian:auth-disabled-turn-continues", () => {
       it.each([PLUGIN_TOOL, SANDBOX_COMMAND, MCP_PROVIDER])(
         "gives an Automation run on system credentials main's error from $via, and posts its answer",
-        async ({ plugin, step, error }) => {
+        async (path) => {
+          const { plugin, step } = path;
           const fixture = await createEngineFixture({
             engine,
             plugins: [plugin],
@@ -111,7 +118,9 @@ describe.each(ENGINES)(
           await fixture.heartbeat();
           await fixture.drain();
 
-          expect(toolResults(fixture.model.agentPrompts()[1])).toEqual([error]);
+          expect(toolResults(fixture.model.agentPrompts()[1])).toEqual([
+            modelResult(engine, path),
+          ]);
           expect(await fixture.automationRuns(automationId)).toEqual([
             {
               status: "completed",
@@ -133,14 +142,14 @@ describe.each(ENGINES)(
     describe("tools-guardian:auth-disabled-bot-plugin-answers", () => {
       it.each([PLUGIN_TOOL, SANDBOX_COMMAND])(
         "gives another app's bot main's error from $via, and posts the answer",
-        async ({ plugin, step, error }) => {
+        async (path) => {
+          const { plugin, step } = path;
           const fixture = await createEngineFixture({
             engine,
             plugins: [plugin],
             allowedBotUserIds: ["UBOT"],
           });
           fixture.model.reply(step, ANSWER);
-          // Bot profiles have no email.
           mswServer.use(
             http.post(
               "https://slack.com/api/users.info",
@@ -166,7 +175,9 @@ describe.each(ENGINES)(
           });
           await fixture.drain();
 
-          expect(toolResults(fixture.model.agentPrompts()[1])).toEqual([error]);
+          expect(toolResults(fixture.model.agentPrompts()[1])).toEqual([
+            modelResult(engine, path),
+          ]);
           expect(fixture.slackPosts(THREAD_TS)).toEqual([ANSWER]);
           expect(slackApiOutbox.calls("chat.postEphemeral")).toEqual([]);
         },

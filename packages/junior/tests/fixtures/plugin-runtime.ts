@@ -7,10 +7,6 @@ type PluginRuntime = Pick<
   "runtimeDependencies" | "runtimePostinstall"
 >;
 
-/**
- * An app context input with one plugin that declares these sandbox runtime
- * dependencies and postinstall commands.
- */
 export function pluginRuntime(runtime: PluginRuntime): TestAppContextInput {
   return {
     pluginConfig: {
@@ -29,10 +25,6 @@ export function pluginRuntime(runtime: PluginRuntime): TestAppContextInput {
   };
 }
 
-/**
- * Build an app context for the current test with one plugin that declares
- * these sandbox runtime dependencies and postinstall commands.
- */
 export function installPluginRuntime(runtime: PluginRuntime): AppContext {
   return createTestAppContext(pluginRuntime(runtime));
 }

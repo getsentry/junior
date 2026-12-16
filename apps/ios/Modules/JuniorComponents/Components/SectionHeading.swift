@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Sticky-style section heading with a disclosure chevron
-/// (`ConversationSectionHeading.tsx`). The count shows only while collapsed.
+/// (`ThreadSectionHeading.tsx`). The count shows only while collapsed.
 public struct SectionHeading: View {
   public let title: String
   public let count: Int

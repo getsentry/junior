@@ -1,18 +1,3 @@
-/**
- * Compile-time shape of a log event name.
- *
- * An event name is two or more dot-separated segments. A segment starts with
- * a-z, then has only a-z, 0-9, and `_`, and does not end with `_`. This
- * matches what `normalizeEventName` accepts. The last segment is an observed
- * outcome, not a base verb or a direction. Lowercase dotted names let one
- * telemetry query match every event under a prefix.
- *
- * `tsc` checks each literal, each member of a literal union, and each
- * template literal whose holes are literal unions. It rejects a wide `string`
- * and template literals with `string` or `number` holes, because their value
- * is unknown. Narrow a runtime name to a declared union of names.
- */
-
 type LowerLetter =
   | "a"
   | "b"
@@ -89,7 +74,6 @@ type BaseVerb =
   | "unlink"
   | "warn";
 
-/** Outcomes that name an action or a direction instead of what happened. */
 type ImperativeOutcome =
   | BaseVerb
   | `${string}_${BaseVerb}`
@@ -98,10 +82,6 @@ type ImperativeOutcome =
   | "fallback"
   | "wrap_up";
 
-/**
- * `N` when every member of `N` is a valid event name. Otherwise a string
- * literal that says what is wrong, so the `tsc` error explains the fix.
- */
 export type LogEventName<N extends string> = N extends string
   ? Record<never, never> extends Record<N, true>
     ? "log event name must be a string literal or a union of literals, not a runtime string"

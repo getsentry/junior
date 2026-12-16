@@ -14,7 +14,6 @@ new RuleTester({
   valid: [
     `findTag(text, "summary")?.body;`,
     `startsWithTag(text, ["agent-result"]);`,
-    // Named groups, back references, and Slack syntax are not tags.
     `/^(?<login>[^@]+)@users\\.noreply\\.github\\.com$/;`,
     `/(?<word>\\w+) \\k<word>/;`,
     `/<(https?:[^>|]+)(?:\\|([^>]+))?>/;`,

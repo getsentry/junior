@@ -7,26 +7,15 @@ import {
   readRepoToolSources,
 } from "./tool-schema-ast.mjs";
 
-// Tool descriptions say what a tool does and returns. Field meaning lives in
-// `describe()` on the param, and every input field has one. See
-// design/tools.md.
-//
-// 512 fits Anthropic's "3-4 sentences" guidance with room to spare and is half
-// of OpenAI's hard 1,024-character limit on a function description.
 export const MAX_TOOL_DESCRIPTION_CHARS = 512;
-// No provider limits a param description. One or two sentences fit in 256.
 export const MAX_PARAM_DESCRIPTION_CHARS = 256;
 
 const BASELINE_RELATIVE_PATH =
   "packages/junior/scripts/tool-descriptions-baseline.txt";
-// A text baseline ratchets as one total, so a rule added later keeps its
-// entries in its own file.
 const PARAM_BASELINE_RELATIVE_PATH =
   "packages/junior/scripts/tool-param-descriptions-baseline.txt";
 const SUBJECT_PREFIX_CHARS = 48;
 
-// Agents read this text as the fix instruction, so it names the fix and the
-// shortcuts that only hide the problem.
 const GUIDANCE = {
   "tool-description-length": `Cut the description to what the tool does and returns, and move field meaning into describe() on the param. Do not split it into promptGuidelines or a computed string to pass.`,
   "param-description-length": `Cut it to what the value is and its format or constraint. Move behavior that spans fields into fixed validation or a shorter cross-field note.`,
@@ -34,7 +23,6 @@ const GUIDANCE = {
   "param-missing-description": `Add describe() on the param: what the value is, what happens when it is left out, and its limits.`,
 };
 
-// Strip parentheses and type-only wrappers such as `as const` and `satisfies`.
 function unwrap(node) {
   let current = node;
   while (
@@ -52,11 +40,6 @@ function unwrap(node) {
 
 const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-/**
- * True when tool description text names an input field: the key in a code
- * span, or a snake_case key as a bare word. A plain word such as "query" in
- * prose is not a field reference.
- */
 export function namesParam(text, key) {
   const escaped = escapeRegExp(key);
   if (new RegExp(`\`${escaped}(?![\\w-])`).test(text)) return true;
@@ -70,16 +53,9 @@ function subjectOf(text) {
     : flat;
 }
 
-/**
- * Collect description violations as baseline signatures:
- * `path<TAB>rule<TAB>subject`. A description built at runtime (for example by
- * a render function) has no static text and is skipped.
- */
 export function collectToolDescriptionIssues(files, packageSrcRoots = {}) {
   const index = createToolSourceIndex(files, packageSrcRoots);
 
-  // Fold a string expression to its static text. `complete` is false when a
-  // part could not be resolved, so the text is a lower bound.
   function staticText(filePath, input, depth = 0) {
     const unknown = { text: "", complete: false };
     const node = unwrap(input);
@@ -184,7 +160,6 @@ export function collectToolDescriptionIssues(files, packageSrcRoots = {}) {
   return [...issues].sort();
 }
 
-/** Parse the approved baseline, ignoring blank lines and comments. */
 export function parseBaseline(text) {
   return [
     ...new Set(
@@ -207,7 +182,6 @@ function issueMessage(entry) {
   return `${filePath}: ${rule}${limit}: "${subject}" ${GUIDANCE[rule]}`;
 }
 
-/** Compare current issues with the baseline: new issues and stale entries. */
 export function diffBaseline(current, baseline) {
   const currentSet = new Set(current);
   const baselineSet = new Set(baseline);
@@ -217,7 +191,6 @@ export function diffBaseline(current, baseline) {
   };
 }
 
-/** Check that no new tool description issues land in repo packages. */
 export async function checkRepoToolDescriptions(repoRoot) {
   const { files, packageSrcRoots } = await readRepoToolSources(repoRoot);
   const current = collectToolDescriptionIssues(files, packageSrcRoots);

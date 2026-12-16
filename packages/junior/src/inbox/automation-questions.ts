@@ -4,14 +4,8 @@ import { juniorInboxItems, juniorQuestions } from "@/db/schema";
 import { inboxItemAddedByAutomation } from "./access";
 import { itemQuestion } from "./question-content";
 
-// A run's task lists at most this many open questions of earlier runs.
 const OPEN_AUTOMATION_QUESTION_LIMIT = 20;
 
-/**
- * List the open questions that the runs of one Automation asked, oldest
- * first, by item id and title. A later run of the Automation gets them in
- * its task, so it changes one by its id instead of asking it again.
- */
 export async function listOpenAutomationQuestions(
   db: JuniorDatabase,
   automationId: string,

@@ -7,12 +7,9 @@ import { parseAllDocuments } from "yaml";
 const RULES_DIRECTORY = "ast-grep/rules";
 const execFileAsync = promisify(execFile);
 
-// `ast-grep:lint` runs this check after the ast-grep scan.
 export const lint = false;
 
 // ast-grep reports unused inline `ast-grep-ignore` comments, but not a
-// rule-level `ignores` glob that exempts nothing. Without this check, a stale
-// allowlist entry stays forever and reads as a place to add more files.
 function readRulesWithIgnores(root) {
   const directory = path.join(root, RULES_DIRECTORY);
   return fs
@@ -27,13 +24,9 @@ function readRulesWithIgnores(root) {
     );
 }
 
-// Scanning through ast-grep keeps its glob semantics: `*` also matches `/`.
-// One scan runs all the given rules, each under its own id, so the tree is
-// walked once and not once per rule. Returns the finding files of each id.
 async function scanFindingFiles(root, rules, paths) {
   const files = new Map(rules.map(({ id }) => [id, []]));
   if (rules.length === 0) return files;
-  // Hint severity keeps the exit code 0 when the scan finds matches.
   const { stdout } = await execFileAsync(
     "ast-grep",
     [
@@ -56,9 +49,6 @@ async function scanFindingFiles(root, rules, paths) {
   return files;
 }
 
-// Scan only the directories that the rules' `files` globs start with. A
-// directory inside another one is dropped: ast-grep reports a file again
-// for each path that contains it.
 function scanRoots(rules) {
   const roots = rules.flatMap((rule) =>
     (rule.files ?? ["."]).map((glob) => {
@@ -79,10 +69,6 @@ function scanRoots(rules) {
   );
 }
 
-// A rule with `metadata.baseline` maps each file that it ignores to the
-// number of findings that the file may keep, so an ignored file cannot gain a
-// finding. Its ignores are exact paths, so a file with no finding is a stale
-// entry. A count that is too high must go down, so the baseline only shrinks.
 function checkBaselineCounts({ file, ignores, baseline, unignored }, findings) {
   const errors = [];
   const actual = new Map();
@@ -120,13 +106,7 @@ function checkBaselineCounts({ file, ignores, baseline, unignored }, findings) {
   return errors;
 }
 
-/**
- * Report rule-level ast-grep ignores that exempt no finding of their rule,
- * and ignored files whose findings do not match the rule's baseline counts.
- */
 export async function checkAstGrepIgnores(root) {
-  // Metadata does not change what a rule matches, and a baseline can be too
-  // long to pass to ast-grep as an argument.
   const entries = readRulesWithIgnores(root).map(
     ({ file, rule: { ignores, metadata, ...unignored } }, index) => ({
       file,
@@ -141,8 +121,6 @@ export async function checkAstGrepIgnores(root) {
     entries.map(({ id, unignored }) => ({ id, rule: unignored })),
     scanRoots(entries.map(({ unignored }) => unignored)),
   );
-  // An ignore is stale when the rule keeps every finding with only that
-  // ignore set. Every finding file of every rule is scanned once more.
   const probes = entries.flatMap(({ id, ignores, baseline, unignored }) =>
     baseline || findings.get(id).length === 0
       ? []
@@ -170,7 +148,6 @@ export async function checkAstGrepIgnores(root) {
   });
 }
 
-/** Check that rule-level ast-grep ignores and baseline counts are current. */
 export async function run({ root }) {
   const errors = await checkAstGrepIgnores(root);
   if (errors.length === 0) return [];

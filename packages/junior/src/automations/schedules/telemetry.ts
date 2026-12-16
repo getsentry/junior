@@ -1,8 +1,6 @@
-/** Safe structured telemetry attributes for scheduled-automation lifecycle events. */
 import { logInfo } from "@/chat/logging";
 import type { ScheduledRun, ScheduledAutomation } from "./types";
 
-/** Correlation attributes shared by scheduled-automation create and run events. */
 export function scheduledAutomationAttributes(
   task: Pick<
     ScheduledAutomation,
@@ -35,7 +33,6 @@ export function scheduledAutomationAttributes(
   };
 }
 
-/** Correlation attributes for one scheduled-automation run transition. */
 export function scheduledAutomationRunAttributes(
   task: Pick<
     ScheduledAutomation,
@@ -65,7 +62,6 @@ export function scheduledAutomationRunAttributes(
   });
 }
 
-/** Emit the lifecycle event for one skipped scheduled-automation run. */
 export function logScheduledAutomationRunSkipped(
   task: Pick<
     ScheduledAutomation,

@@ -1,6 +1,6 @@
 import type { StoredSlackActor } from "@/chat/actor";
 import type { ThreadReportStatus } from "./schema/status";
-import { threadKindFromRow } from "@/threads/sql/thread-row";
+import { threadKindOf } from "@/threads/sql/thread-row";
 import type { juniorThreads } from "@/db/schema";
 import type { ThreadAccess } from "./access";
 import { threadSummaryFromStoredThread } from "./summary";
@@ -29,7 +29,6 @@ export type ReportingThreadRow = {
   usage: (typeof juniorThreads.$inferSelect)["usage"];
 };
 
-/** Return the dashboard label for a conversation surface. */
 export function surfaceLabel(surface: ThreadSurface): string {
   if (surface === "scheduler") return "Scheduler";
   if (surface === "api") return "API";
@@ -37,7 +36,6 @@ export function surfaceLabel(surface: ThreadSurface): string {
   return "Thread";
 }
 
-/** Return the dashboard-safe Slack location label for a conversation. */
 export function slackLocationLabel(args: {
   channel?: string | undefined;
   channelName?: string | undefined;
@@ -70,7 +68,6 @@ function actorFromRow(row: ReportingThreadRow): StoredSlackActor | undefined {
   return Object.keys(actor).length ? actor : undefined;
 }
 
-/** Project one SQL conversation row into a privacy-safe API summary. */
 export function summaryFromRow(
   row: ReportingThreadRow,
   options: {
@@ -86,10 +83,10 @@ export function summaryFromRow(
   } = {},
 ): ThreadSummaryReport {
   const actor = actorFromRow(row);
-  const conversation = {
+  const thread = {
     conversationId: row.conversationId,
     createdAtMs: row.createdAt.getTime(),
-    kind: threadKindFromRow(row),
+    kind: threadKindOf(row.kind, row.parentConversationId),
     lastActivityAtMs: row.lastActivityAt.getTime(),
     updatedAtMs: row.updatedAt.getTime(),
     execution: {
@@ -112,7 +109,7 @@ export function summaryFromRow(
   return threadSummaryFromStoredThread({
     access: options.access,
     automationTitle: options.automationTitle,
-    conversation,
+    conversation: thread,
     durationMs: options.metrics?.durationMs ?? row.durationMs,
     firstHumanMessageText: options.firstHumanMessageText,
     status: row.status,

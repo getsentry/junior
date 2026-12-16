@@ -1,14 +1,8 @@
-// The person's App Home in Slack, for an engine fixture: Slack sends the
-// interactions of its view to the app's Slack webhook.
 import { TEST_USER_ID } from "./slack/factories/ids";
 import { createSlackWebhookTestClient } from "./slack/webhook-client";
 
 const SLACK_TEAM_ID = "T123";
 
-/**
- * The test user presses Disconnect for `provider` on their App Home. Sends
- * it to `request`, the fixture's app.
- */
 export async function disconnectOnAppHome(
   request: (path: string, init: RequestInit) => Promise<Response>,
   provider: string,

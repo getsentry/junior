@@ -19,7 +19,6 @@ import { revalidatedJsonQuery } from "../revalidation";
 import { threadSideReadQueryKey } from "./threadSideReads";
 import { threadDetailQueryOptions } from "./queries";
 
-/** The asks that the loaded tool calls of a transcript added, in order. */
 export function transcriptAsks(
   events: readonly ThreadReportEvent[] | undefined,
 ): InboxItemAsk[] {
@@ -33,12 +32,6 @@ export function transcriptAsks(
   );
 }
 
-/**
- * Read the questions of the asks in a Conversation's loaded events. It reads
- * only those questions, up to the newest `THREAD_QUESTIONS_MAX_IDS`,
- * so a long Conversation reads no more. Callers with the same events share
- * one read, and a detail change refreshes it.
- */
 export function useThreadQuestions(
   threadId: string | undefined,
   events: readonly ThreadReportEvent[] | undefined,
@@ -54,8 +47,6 @@ export function useThreadQuestions(
   const select = useClosingQuestions(threadId);
   const query = useQuery({
     enabled: Boolean(threadId) && ids.length > 0,
-    // A new ask changes the ids. The cards keep the last read until the
-    // next one lands, so they do not blank.
     placeholderData: keepPreviousData,
     queryFn: revalidatedJsonQuery(
       threadQuestionsReportSchema,
@@ -71,13 +62,6 @@ export function useThreadQuestions(
   return { asks, query };
 }
 
-/**
- * Read the question of the item that a loaded tool call of the Conversation
- * added. In the transcript it reads the loaded events; elsewhere, such as
- * the queue above the composer, the cached detail. `unavailable` is true
- * when no loaded tool call added the item, or the viewer cannot read its
- * question.
- */
 export function useAskedQuestion(
   threadId: string,
   itemId: string,
@@ -98,24 +82,14 @@ export function useAskedQuestion(
   const settled = query.data !== undefined && !query.isPlaceholderData;
   return {
     ...(question ? { question } : undefined),
-    // A failed refetch keeps the last read, so the card stays.
     unavailable: !ask || (!question && (query.isError || settled)),
   };
 }
 
-/**
- * True while a question waits for an answer: it has a form and has not
- * closed. It waits on anyone who can see it.
- */
 export function questionWaits(question: ThreadQuestion): boolean {
   return !question.closedAt && Boolean(inboxItemQuestion(question.request));
 }
 
-/**
- * Build the item of an open question for the Inbox item actions, which act
- * on the item. The question carries the viewer's rights on it. The fields
- * that only the item has, such as assignees, hold placeholders.
- */
 export function openQuestionItem(
   question: ThreadQuestion,
   ask: { threadId: string; itemId: string },
@@ -127,6 +101,7 @@ export function openQuestionItem(
     canAct: question.canAct ?? false,
     canAnswer: question.canAnswer ?? false,
     canTake: false,
+    needsViewer: false,
     threadIds: [ask.threadId],
     createdAt: question.createdAt,
     id: ask.itemId,

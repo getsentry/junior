@@ -1,12 +1,3 @@
-/**
- * `junior chat --engine core -p`: one message through the core Turn engine.
- *
- * The CLI is the Source. It runs a local Vercel Queues server that pushes
- * each wake, Turn-ended and Turn-settled message to their consumers in this
- * process, and reads the reply from the stored history when the Turn ends.
- * The Turn has no Destination, so the history is the only place that has
- * the reply.
- */
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { localDestinationSchema } from "@sentry/junior-plugin-api";
@@ -47,21 +38,16 @@ const LOCAL_ACTOR: TurnInputPayload["actor"] = {
 
 const TURN_POLL_INTERVAL_MS = 250;
 
-// The local queue server pushes to this URL, and this process answers it
-// without a network call.
 const TURN_WAKE_CALLBACK_URL = `http://cli.localhost/${TURN_WAKE_TOPIC}`;
 const TURN_ENDED_CALLBACK_URL = `http://cli.localhost/${TURN_ENDED_TOPIC}`;
 const TURN_SETTLED_CALLBACK_URL = `http://cli.localhost/${TURN_SETTLED_TOPIC}`;
 
-// The CLI's Turn has no Destination, so Delivery has no reply to send.
 const NO_DELIVERY: Delivery = {
   send: async () => {
     throw new Error("The CLI has no Destination to send a reply to");
   },
 };
 
-// This stops the wait for an input whose Turn never ends, such as when its
-// wake never arrives.
 const TURN_WAIT_TIMEOUT_MS = 10 * 60_000;
 
 const ENDED_STATES: ReadonlySet<TurnState> = new Set([
@@ -70,15 +56,12 @@ const ENDED_STATES: ReadonlySet<TurnState> = new Set([
   "cancelled",
 ]);
 
-/** The reply of a completed Turn, or why the Turn did not complete. */
 export type CoreEngineResult =
   | { outcome: "completed"; reply: string }
   | { outcome: "failed" | "cancelled"; reason: string };
 
 type EndedTurn = { state: TurnState; endReason: string | null };
 
-// The input waits for placement first, so the CLI finds its Turn by the
-// input, then waits for that Turn to end.
 async function waitForInputTurnEnd(
   { executor }: Pick<EngineContext, "executor">,
   input: { conversationId: string; idempotencyKey: string },
@@ -106,12 +89,12 @@ async function waitForInputTurnEnd(
 
 async function lastAssistantText(
   { executor, state }: Pick<HostEngineContext, "executor" | "state">,
-  conversationId: string,
+  threadId: string,
 ): Promise<string> {
   const events = await createSqlThreadEventStore(
     executor,
     state,
-  ).loadCurrentHistory(conversationId);
+  ).loadCurrentHistory(threadId);
   const reply = projectThreadEvents(events)
     .messages.filter((message) => message.role === "assistant")
     .at(-1);
@@ -120,16 +103,11 @@ async function lastAssistantText(
     .join("");
 }
 
-/**
- * Sends one message to a new local Conversation through the core Turn
- * engine, and returns the reply when its Turn ends.
- */
 export async function runCoreEnginePrompt(
   app: AppContext,
   args: {
     conversationId: string;
     message: string;
-    /** Where the CLI reads Sandbox egress signals, as main's CLI does. */
     sandboxEgressSignals: SandboxEgressSignalTransport;
   },
 ): Promise<CoreEngineResult> {
@@ -160,9 +138,6 @@ export async function runCoreEnginePrompt(
       ),
     }),
   );
-  // The server stops its pushes when it closes, so the CLI waits until the
-  // work after the Turn ran. The Turn-ended consumer writes the end event,
-  // then sends the Turn-settled message that the work after the Turn reads.
   let endHandled = false;
   const turnEndedCallback = engineCtx.queue.createCallback(
     turnEndedConsumer(
@@ -234,13 +209,11 @@ export async function runCoreEnginePrompt(
     };
     await appendInput(engineCtx, {
       ...input,
-      // The local CLI has no per-person id, so it uses the system Identity.
       actorIdentityId: SYSTEM_IDENTITY_ID,
       groupKey: turnGroupKey(SYSTEM_IDENTITY_ID, source),
       payload,
       sentAt: new Date(),
       source,
-      // The CLI reads the Conversation history, so that is the answer.
       destination: null,
       destinationKey: null,
       delivery: "defer",

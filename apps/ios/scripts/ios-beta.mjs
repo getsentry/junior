@@ -1,22 +1,8 @@
-/**
- * `actions/github-script` steps that start an iOS beta from a pull request
- * label and keep its status in the pull request description.
- *
- * The `trigger-ios-beta` label runs `.github/workflows/ios-beta-label.yml`.
- * It removes the label, so adding it again starts another beta, and
- * dispatches `.github/workflows/ios-beta.yml` on the pull request's branch.
- * That run reports when it starts and when it ends.
- */
-
 const BETA_LABEL = "trigger-ios-beta";
 const WORKFLOW = "ios-beta.yml";
 const START = "<!-- ios-beta:start -->";
 const END = "<!-- ios-beta:end -->";
 
-/**
- * Return `body` with its iOS beta status block set to `line`. The block goes
- * at the end the first time.
- */
 export function withBetaStatus(body, line) {
   const block = `${START}\n${line}\n${END}`;
   const text = body ?? "";
@@ -26,7 +12,6 @@ export function withBetaStatus(body, line) {
   return text.slice(0, start) + block + text.slice(end + END.length);
 }
 
-/** The status line for one state of a beta. */
 export function betaStatusLine({ state, sha, build, runUrl }) {
   const commit = sha ? `\`${sha.slice(0, 7)}\`` : "";
   const run = `[run](${runUrl})`;
@@ -61,10 +46,6 @@ async function setBetaStatus({ github, context, pullNumber, line }) {
   });
 }
 
-/**
- * On the `trigger-ios-beta` label: remove it, dispatch the beta on the pull
- * request's branch, and show the beta as queued.
- */
 export async function dispatchBeta({ github, context, core }) {
   const { owner, repo } = context.repo;
   const pullRequest = context.payload.pull_request;
@@ -76,7 +57,6 @@ export async function dispatchBeta({ github, context, core }) {
       name: BETA_LABEL,
     });
   } catch (error) {
-    // Someone removed it already.
     if (error.status !== 404) throw error;
   }
   const runUrl = `${context.serverUrl}/${owner}/${repo}/actions/workflows/${WORKFLOW}`;
@@ -89,11 +69,8 @@ export async function dispatchBeta({ github, context, core }) {
       inputs: { pull_request: String(pullRequest.number) },
     });
   } catch (error) {
-    // GitHub answers 422 "Unexpected inputs provided".
     if (error.status !== 422 || !/unexpected inputs/i.test(error.message))
       throw error;
-    // The dispatch runs the branch's own ios-beta.yml. A branch from before
-    // the `pull_request` input has an older one, which rejects the input.
     await setBetaStatus({
       github,
       context,
@@ -111,10 +88,6 @@ export async function dispatchBeta({ github, context, core }) {
   });
 }
 
-/**
- * From the beta run: write its state to the pull request description.
- * `state` is `building`, or the result of the TestFlight job.
- */
 export async function reportBeta({
   github,
   context,

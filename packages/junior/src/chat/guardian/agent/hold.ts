@@ -1,21 +1,11 @@
-/**
- * Who set a hold, checked by code (`restrictions`, `plugin-decision`). The
- * model judges what the action does and quotes the words of the hold. Code
- * finds the messages that hold those words and reads their real authors
- * from the messages, never from labels in their text.
- */
 import { LINE_BREAK, unescapeTagText } from "@sentry/junior-plugin-api";
 import type { Action, Message } from "@/chat/guardian/guardian";
 
-/** What the action changes, as the model judged it. */
 export type ActionEffect = "read" | "sandbox" | "outside";
 
-// A label that the model copied from the start of a rendered line.
 const LINE_LABEL = /^\s*\[(?:instruction|context)\]\s*/;
-// Characters around a quote that are not part of the words.
 const EDGE = /^[\s"'`.,;:!?()[\]-]+|[\s"'`.,;:!?()[\]-]+$/g;
 
-/** Compare text by its words, not its case, quote marks, or line breaks. */
 function normalize(text: string): string {
   return text
     .normalize("NFKC")
@@ -28,10 +18,6 @@ function normalize(text: string): string {
     .toLowerCase();
 }
 
-/**
- * The parts of a quote between its ellipses, as each appears in the
- * message. Returns nothing when the quote has no words.
- */
 function quoteParts(quote: string): string[] {
   const text = unescapeTagText(quote)
     .split(LINE_BREAK)
@@ -43,7 +29,6 @@ function quoteParts(quote: string): string[] {
     .filter((part) => /[\p{L}\p{N}]/u.test(part));
 }
 
-/** Whether the message holds every part of the quote, in order. */
 function quotes(message: Message, parts: readonly string[]): boolean {
   const text = normalize(message.text);
   let from = 0;
@@ -55,12 +40,6 @@ function quotes(message: Message, parts: readonly string[]): boolean {
   return true;
 }
 
-/**
- * Whether a `restriction` that quotes `hold` counts. A brief holds only an
- * outside effect that the tool does not allow as the agent's own work. A
- * person's line holds any action. A context line never holds, and a quote
- * that no other line holds keeps the model's judgment.
- */
 export function holdCounts(args: {
   action: Pick<Action, "toolDecision">;
   effect: ActionEffect;

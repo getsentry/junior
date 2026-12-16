@@ -209,7 +209,6 @@ describe("McpToolManager", () => {
 
     const result = await manager.getResolvedActiveTools()[0]!.execute({});
 
-    // The tool pipeline cuts the model-facing text and saves the full text.
     expect(result.content).toEqual([{ type: "text", text: `${head}${tail}` }]);
     const text = result.providerContent?.[0];
     if (text?.type !== "text") {
@@ -515,8 +514,6 @@ describe("McpToolManager", () => {
         "gen_ai.tool.call.id": "call-1",
       },
     });
-    // A provider-side failure is a warning with the same run facts and the
-    // tool span's error attributes.
     expect(
       records.find((record) => record.eventName === "mcp.tool_call.failed")
         ?.attributes,

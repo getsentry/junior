@@ -135,13 +135,10 @@ describe("personal spend API", () => {
         "http://localhost/api/people/me/spend",
       );
       const first = personalSpendReportSchema.parse(await firstResponse.json());
-      // Seeded Turns cost 0.25 and 0.17. The older Turn adds 0.4.
       expect(first).toMatchObject({
         sevenDaysUsd: 0.42,
         thirtyDaysUsd: 0.82,
       });
-      // A later read of unchanged spend keeps the token, so it comes back
-      // empty.
       const version = firstResponse.headers.get(CONTENT_VERSION_HEADER)!;
       const readWithVersion = () =>
         app.request("http://localhost/api/people/me/spend", {
@@ -212,7 +209,7 @@ describe("personal spend API", () => {
 
     try {
       await seedPeople(testApp(), fixture);
-      const webConversationId = createThreadId({
+      const webThreadId = createThreadId({
         actorEmail: "alice@example.com",
         idempotencyKey: "web-spend",
       });
@@ -224,7 +221,7 @@ describe("personal spend API", () => {
       } satisfies WebActor;
       await recordWebThreadActivity(testApp(), {
         actor: webAlice,
-        conversationId: webConversationId,
+        conversationId: webThreadId,
         conversationStore: store,
         nowMs: Date.parse("2026-06-14T09:00:00.000Z"),
       });
@@ -234,12 +231,11 @@ describe("personal spend API", () => {
           fixture.sql,
           webAlice,
         ),
-        conversationId: webConversationId,
+        conversationId: webThreadId,
         costUsd: 0.05,
         atMs: Date.parse("2026-06-14T09:00:00.000Z"),
       });
 
-      // A system identity never counts as a person, even when linked.
       const [alice] = await fixture.sql
         .db()
         .select({ id: juniorUsers.id })
@@ -260,11 +256,11 @@ describe("personal spend API", () => {
       });
       await fixture.sql.db().insert(juniorThreads).values({
         actorIdentityId: "system-identity",
-        conversationId: "local:system-spend",
+        threadId: "local:system-spend",
         createdAt: now,
         executionStatus: "idle",
         lastActivityAt: now,
-        rootConversationId: "local:system-spend",
+        rootThreadId: "local:system-spend",
         schemaVersion: 1,
         source: "local",
         updatedAt: now,
@@ -276,7 +272,6 @@ describe("personal spend API", () => {
         atMs: now.getTime(),
       });
 
-      // Seeded Slack spend is 0.25 + 0.17; the web conversation adds 0.05.
       expect(
         await readPersonalSpendFromSql(
           testApp().sql.db(),

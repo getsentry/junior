@@ -6,9 +6,6 @@ import {
 } from "../../fixtures/ai-gateway";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
 
-// Sandbox tools on both engines. The fixture's Sandbox is a temp directory
-// on this host, so each tool really reads and writes files.
-
 const THREAD_TS = "1712345.000100";
 const NEXT_TS = "1712345.000200";
 const LATER_TS = "1712345.000300";
@@ -20,7 +17,6 @@ function call(name: string, args: Record<string, unknown>): AgentStep {
   return { text: "", toolCalls: [{ name, arguments: args }] };
 }
 
-/** The tool result that the model read after each tool step, in order. */
 function toolResults(prompts: readonly AgentPrompt[]): unknown[] {
   return prompts.flatMap((prompt) => {
     const content = prompt.messages.at(-1)?.content;
@@ -33,14 +29,12 @@ function toolResults(prompts: readonly AgentPrompt[]): unknown[] {
   });
 }
 
-/** A bash step that writes the demo repository's AGENTS.md. */
 function writeAgents(text: string): AgentStep {
   return call("bash", {
     command: `mkdir -p ${REPO} && cd ${REPO} && git init -q && printf '%s' '${text}' > AGENTS.md`,
   });
 }
 
-/** The AGENTS.md blocks that a model request shows, in order. */
 function agentsBlocks(prompt: AgentPrompt | undefined): string[] {
   return (prompt ? messageTexts(prompt) : []).filter((text) =>
     text.startsWith("# AGENTS.md instructions"),
@@ -188,8 +182,6 @@ describe.each(ENGINES)("sandbox tools on %s", { timeout: 60_000 }, (engine) => {
       fixture.flipEngine();
       await turn("Read the notes.", LATER_TS);
 
-      // Core took the middle Turn when main started, and the outer two
-      // when core started.
       expect(
         await fixture.turnInputs(fixture.conversationId(THREAD_TS)),
       ).toHaveLength(engine === "main" ? 1 : 2);
@@ -297,7 +289,6 @@ describe.each(ENGINES)("sandbox tools on %s", { timeout: 60_000 }, (engine) => {
       await fixture.mention({ text: "Set up the repository.", ts: THREAD_TS });
       await fixture.drain();
 
-      // The repository goes between Turns, with no call of Junior's.
       await fixture.sandbox.removePath(REPO);
       await fixture.mention({
         text: "What is there now?",
@@ -316,6 +307,24 @@ describe.each(ENGINES)("sandbox tools on %s", { timeout: 60_000 }, (engine) => {
       expect(fixture.slackPosts(THREAD_TS)).toEqual(["Set up.", "Done."]);
     });
 
+    it("keeps the AGENTS.md copy and replies when the Sandbox cannot resume", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply(writeAgents("Use pnpm."), "Set up.", "Still here.");
+      await fixture.mention({ text: "Set up the repository.", ts: THREAD_TS });
+      await fixture.drain();
+
+      fixture.sandbox.failResumes(new Error("Sandbox resume failed"));
+      await fixture.mention({
+        text: "Anything new?",
+        ts: NEXT_TS,
+        threadTs: THREAD_TS,
+      });
+      await fixture.drain();
+
+      expect(agentsBlocks(fixture.model.agentPrompts().at(-1))).toHaveLength(1);
+      expect(fixture.slackPosts(THREAD_TS)).toEqual(["Set up.", "Still here."]);
+    });
+
     it("says AGENTS.md no longer applies in the Turn after a text-only reply that finds the repository gone", async () => {
       const fixture = await createEngineFixture({ engine });
       fixture.model.reply(
@@ -327,7 +336,6 @@ describe.each(ENGINES)("sandbox tools on %s", { timeout: 60_000 }, (engine) => {
       await fixture.mention({ text: "Set up the repository.", ts: THREAD_TS });
       await fixture.drain();
 
-      // The repository goes between Turns, with no call of Junior's.
       await fixture.sandbox.removePath(REPO);
       await fixture.mention({
         text: "Anything new?",

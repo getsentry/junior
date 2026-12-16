@@ -1,17 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 
-// Core's package discovery accepts a plugin package only when it ships one of
-// these. See `discoverDeclaredPackages` in package-discovery.ts.
 const CONTENT_ENTRIES = ["plugin.yaml", "migrations", "plugins", "skills"];
 
-/**
- * Report plugin factories that declare their own package as `packageName`
- * when that package publishes no plugin content. Core then fails
- * `junior check` and app startup for every app that registers the factory.
- * `packages` lists `{ dir, name, files, sources }`: the package directory,
- * its package.json `name` and `files`, and its source files with their text.
- */
 export function checkPluginPackageContent(packages) {
   const errors = [];
   for (const pkg of packages) {
@@ -31,7 +22,6 @@ export function checkPluginPackageContent(packages) {
   return errors;
 }
 
-/** Check every workspace package under `packages/`. */
 export function run({ root, files }) {
   const manifests = files.filter((file) =>
     /^packages\/[^/]+\/package\.json$/.test(file),

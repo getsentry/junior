@@ -83,7 +83,6 @@ describe("userLookup without a provider", () => {
       has_user: true,
       matched_providers: ["github"],
     });
-    // A Slack name hit that Junior has no User for.
     expect(result.users[1]).toMatchObject({
       provider: "slack",
       has_user: false,
@@ -133,7 +132,6 @@ describe("userLookup without a provider", () => {
   });
 
   it("links accounts that a plugin search finds", async () => {
-    // createApp installs its plugins; the next test starts without them.
     const configured = createTestAppContext();
     await seedLinkedIdentities(configured, {
       githubId: "12345",
@@ -188,7 +186,6 @@ describe("userLookup without a provider", () => {
   });
 
   it("leaves out a plugin search that fails", async () => {
-    // createApp installs its plugins; the next test starts without them.
     const configured = createTestAppContext();
     await seedLinkedIdentities(configured, {
       githubId: "12345",
@@ -232,7 +229,6 @@ describe("userLookup without a provider", () => {
   });
 });
 
-// Reads in the first seconds after an Identity write skip the cache.
 function passIdentityWriteWindow() {
   vi.useFakeTimers({ now: Date.now(), toFake: ["Date"] });
   vi.setSystemTime(Date.now() + 60_000);
@@ -350,7 +346,6 @@ describe("findLinkedHandle", () => {
         (identity) => identity.provider === "github",
       )?.handle;
     const found = { status: "found", handle: "dcramer" };
-    // Both lookups are cached before the unlink.
     await findGitHubHandle(testApp(), "<@U039RR91S>");
     await expect(findGitHubHandle(testApp(), "<@U039RR91S>")).resolves.toEqual(
       found,
@@ -390,7 +385,6 @@ describe("findLinkedHandle", () => {
       handle: "dcramer",
     });
 
-    // A second Slack user with the same verified email joins the same User.
     await upsertIdentity(testApp(), testApp().sql, {
       kind: "user",
       provider: "slack",
@@ -421,7 +415,6 @@ describe("findLinkedHandle", () => {
     await expect(findGitHubHandle(testApp(), "<@U039RR91S>")).resolves.toEqual(
       found,
     );
-    // Past the TTL, so the next lookup asks Slack again.
     vi.setSystemTime(Date.now() + 2 * 60 * 60 * 1000);
     queueSlackApiError("users.info", { error: "fatal_error" });
 

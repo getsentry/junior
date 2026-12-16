@@ -1,7 +1,3 @@
-/**
- * Durable message attribution shared by storage and projections.
- * Attribution never grants credential authority.
- */
 import { actorSchema, type Actor } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 
@@ -10,7 +6,6 @@ const threadMessageAuthoritySchema = z.union([
   z.literal("context"),
 ]);
 
-/** Canonical authority and actor metadata for one durable message event. */
 export const threadMessageProvenanceSchema = z
   .object({
     authority: threadMessageAuthoritySchema,
@@ -18,12 +13,10 @@ export const threadMessageProvenanceSchema = z
   })
   .strict();
 
-/** Actor and authority metadata aligned with one durable message event. */
 export type ThreadMessageProvenance = z.output<
   typeof threadMessageProvenanceSchema
 >;
 
-/** Build instruction provenance for an optional actor. */
 export function instructionProvenanceFor(
   actor: Actor | undefined,
 ): ThreadMessageProvenance {
@@ -32,16 +25,10 @@ export function instructionProvenanceFor(
     : { authority: "instruction" };
 }
 
-/**
- * Provenance of an instruction that an agent wrote, such as a parent agent
- * task in a child Conversation. It has no Actor: it is user intent only for a
- * Run whose instructions an agent writes.
- */
 export const agentInstructionProvenance: ThreadMessageProvenance = {
   authority: "instruction",
 };
 
-/** Unattributed ambient-context provenance for non-instruction messages. */
 export const contextProvenance: ThreadMessageProvenance = {
   authority: "context",
 };
@@ -55,7 +42,6 @@ function actorIdentityKey(actor: Actor): string {
     : `${actor.platform}\u0000${actor.userId}`;
 }
 
-/** Compare two actors by runtime identity only, never by display metadata. */
 export function sameActorIdentity(
   left: Actor | undefined,
   right: Actor | undefined,
@@ -65,10 +51,6 @@ export function sameActorIdentity(
   );
 }
 
-/**
- * Return distinct instruction actors in first-seen order for attribution only.
- * Never use this list as credential authority.
- */
 export function instructionActors(
   provenance: ThreadMessageProvenance[],
 ): Actor[] {

@@ -63,17 +63,12 @@ function TooltipLines(props: { lines: MetricTooltipLine[] }) {
   );
 }
 
-/**
- * Render compact metadata text with an optional styled hover/focus tooltip.
- * With `onClick`, the value is a button.
- */
 export function MetricValue(props: {
   align?: "left" | "right" | undefined;
   children: ReactNode;
   className?: string;
   onClick?: (() => void) | undefined;
   tooltip?: MetricTooltipLine[] | undefined;
-  /** Custom tooltip content, such as a usage summary, instead of lines. */
   tooltipCard?: ReactNode | undefined;
   tooltipPlacement?: "above" | "below";
 }) {

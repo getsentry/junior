@@ -1,10 +1,3 @@
-/**
- * Sentry org read access.
- *
- * An internal integration token can read the Sentry organization that
- * installed the integration. Junior uses it for Sentry API reads. Writes use
- * the requesting user's OAuth token.
- */
 import type {
   EgressHookContext,
   IssueCredentialHookContext,
@@ -22,7 +15,6 @@ function orgReadToken(): string | undefined {
   return process.env["SENTRY_READ_TOKEN"]?.trim() || undefined;
 }
 
-// `/api/0/users/` requests stay on user OAuth because the token has no user.
 function isOrgReadRequest(request: EgressHookContext["request"]): boolean {
   if (!READ_METHODS.has(request.method.toUpperCase())) {
     return false;
@@ -35,11 +27,6 @@ function isOrgReadRequest(request: EgressHookContext["request"]): boolean {
   return api === "api" && version === "0" && !!resource && resource !== "users";
 }
 
-/**
- * Select the org read grant for Sentry API reads.
- *
- * Return undefined for other requests so the host uses the user's OAuth token.
- */
 export function sentryGrantForEgress(
   ctx: EgressHookContext,
 ): PluginGrant | undefined {
@@ -53,7 +40,6 @@ export function sentryGrantForEgress(
   };
 }
 
-/** Issue the org read token for the org read grant. */
 export function issueSentryCredential(
   ctx: IssueCredentialHookContext,
 ): PluginCredentialResult {

@@ -1,29 +1,17 @@
-/**
- * Opaque, signed ids for images that Junior serves. A browser never gets the
- * address of the image, and it cannot ask for an image that Junior did not
- * name.
- */
 import { createHmac, timingSafeEqual } from "node:crypto";
 import * as z from "zod";
 import type { AppContext } from "@/app/context-types";
 
 const IMAGE_ID_CONTEXT = "junior-image-id";
 
-/**
- * Widths that the image route serves. A fixed set keeps the cache small.
- * Callers ask for at least 2x the CSS width, so images stay sharp on
- * high-density screens.
- */
 export const IMAGE_WIDTHS = [64, 128, 320, 640, 1280] as const;
 
-/** One width that the image route serves. */
 export type ImageWidth = (typeof IMAGE_WIDTHS)[number];
 
 const imageIdPayloadSchema = z
   .object({ ref: z.string().min(1), source: z.string().min(1) })
   .strict();
 
-/** The source that serves an image, and its reference in that source. */
 export type ImageRef = z.infer<typeof imageIdPayloadSchema>;
 
 function signature(app: Pick<AppContext, "config">, payload: string): string {
@@ -34,7 +22,6 @@ function signature(app: Pick<AppContext, "config">, payload: string): string {
     .digest("base64url");
 }
 
-/** Return the signed id of one image. */
 export function encodeImageId(
   app: Pick<AppContext, "config">,
   image: ImageRef,
@@ -46,7 +33,6 @@ export function encodeImageId(
   return `${payload}.${signature(app, payload)}`;
 }
 
-/** Return the image of a signed id, or nothing when the id is not valid. */
 export function decodeImageId(
   app: Pick<AppContext, "config">,
   id: string,
@@ -68,10 +54,6 @@ export function decodeImageId(
   }
 }
 
-/**
- * Return the Junior API path of one image at one width. `version` changes
- * the path when the image changes, so a browser can keep each path.
- */
 export function imagePath(
   app: Pick<AppContext, "config">,
   image: ImageRef,

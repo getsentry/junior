@@ -11,7 +11,6 @@ import {
 import { useAppContext } from "../fixtures/app-context";
 import { freeLocalPort } from "../fixtures/local-port";
 
-// Each test starts its own local queue server on this port.
 const port = await freeLocalPort();
 const testApp = useAppContext({
   options: { queue: { apiUrl: `http://127.0.0.1:${port}` } },
@@ -28,7 +27,6 @@ function uniqueTopic(name: string): string {
   return `junior_test_${name}_${randomUUID()}`;
 }
 
-// Push messages to the consumer's callback the way the app routes them.
 async function startConsumer(
   topic: string,
   handler: QueueConsumer["handler"],
@@ -43,7 +41,6 @@ async function startConsumer(
       request.url === url
         ? callback(request)
         : new Response(null, { status: 404 }),
-    // The SDK leases each message for at least 30 seconds.
     maxLeaseSeconds: 1,
     port,
   });

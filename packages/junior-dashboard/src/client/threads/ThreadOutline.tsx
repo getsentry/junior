@@ -49,26 +49,9 @@ import { markTranscriptRow } from "./useMessageLinkJump";
 
 const NO_EVENTS: ThreadReportEvent[] = [];
 
-/** Room above a selected message, so it does not touch the viewport edge. */
 const JUMP_MARGIN_PX = 12;
 
-/**
- * Show the person messages of a Conversation in an outline beside the
- * transcript. The item of the message being read is active, and a click puts
- * the message at the top of the transcript viewport. It shows two or more
- * messages only.
- *
- * The transcript loads only some pages, so the items come from the outline
- * of the whole Conversation and from the loaded rows. `onSelect` must make
- * the transcript load and mount the row of the seq, because the transcript
- * mounts only the rows near the viewport.
- *
- * When the person scrolls with the outline, it stands in for the scrollbar
- * while it shows: it marks the items on screen, a drag along it jumps, and
- * `ChatLayout` hides the scrollbar of the region.
- */
 export function ThreadOutline(props: {
-  /** Names the authors. Previews show no author before it loads. */
   conversation: ThreadTranscript | undefined;
   threadId: string;
   events: ThreadReportEvent[];
@@ -76,11 +59,8 @@ export function ThreadOutline(props: {
   scrollRef: RefObject<HTMLDivElement | null>;
 }) {
   const { scrollRef } = props;
-  // The transcript paints first. The outline builds after it, without
-  // blocking input.
   const events = useDeferredValue(props.events, NO_EVENTS);
   const outline = useThreadOutline(props.threadId).data;
-  // Items show text only, so they need no cards or annotations.
   const items = useMemo(
     () =>
       mergeThreadOutlineItems(
@@ -97,9 +77,6 @@ export function ThreadOutline(props: {
     scrollsWithOutline && items.length >= 2,
   );
   const [jumpSeq, setJumpSeq] = useState<number>();
-  // In place of the scrollbar, a jump shows its message at once: the item
-  // stands in for its rows until they land, so no page read sits between
-  // the input and the first frame.
   const [standInSeq, setStandInSeq] = useState<number>();
   const standInIndex =
     replacesScrollbar && props.conversation && standInSeq !== undefined
@@ -122,11 +99,7 @@ export function ThreadOutline(props: {
     [activeIndex, lastIndex, replacesScrollbar],
   );
 
-  // The latest jump. A row that lands for an older jump does not move the
-  // transcript.
   const jumpedSeqRef = useRef<number>(undefined);
-  // A click or release marks the row it lands on, like a message link. A
-  // drag marks no row on the way.
   const jumpToMountedRow = (seq: number, mark: boolean): boolean => {
     const scroll = scrollRef.current;
     const row = scroll?.querySelector(`[data-transcript-seq="${seq}"]`);
@@ -146,15 +119,11 @@ export function ThreadOutline(props: {
     }
     if (jumpToMountedRow(seq, true)) return;
     setStandInSeq(seq);
-    // The transcript renders the rows after the stand-in paints.
     startTransition(() => {
       props.onSelect(seq);
       setJumpSeq(seq);
     });
   };
-  // A drag moves the transcript to mounted rows and shows other items as
-  // stand-ins, so no transcript render or page read waits in it. The
-  // release goes to the last item.
   const scrubSeqRef = useRef<number>(undefined);
   const scrub = (seq: number) => {
     scrubSeqRef.current = seq;
@@ -169,8 +138,6 @@ export function ThreadOutline(props: {
     if (seq !== undefined) select(seq);
   };
 
-  // A message outside the loaded rows renders after its page loads, so the
-  // jump waits for new events.
   useEffect(() => {
     if (jumpSeq === undefined) return;
     const scroll = scrollRef.current;
@@ -188,14 +155,9 @@ export function ThreadOutline(props: {
     };
     align();
     markTranscriptRow(landed);
-    // In the next frame, the rows of a page that rendered with the jump
-    // measure, and the transcript moves back to the place it held. So the
-    // jump aligns again after that frame, unless a newer jump started. Then
-    // the rows hold still, and the stand-in goes.
     requestAnimationFrame(() =>
       requestAnimationFrame(() => {
         if (!align()) return;
-        // The measure can mount the row again, without its mark.
         const settled = rowAt();
         if (settled && settled !== landed) markTranscriptRow(settled);
         setStandInSeq((seq) => (seq === jumpSeq ? undefined : seq));
@@ -203,8 +165,6 @@ export function ThreadOutline(props: {
     );
   }, [events, jumpSeq, scrollRef]);
 
-  // A person who scrolls takes over from the jump: the stand-in goes, and
-  // the rows that land later do not move the transcript.
   const dismissStandIn = () => {
     jumpedSeqRef.current = undefined;
     setJumpSeq(undefined);
@@ -219,9 +179,6 @@ export function ThreadOutline(props: {
     return () => scroll.removeEventListener("keydown", dismiss);
   }, [scrollRef, standInSeq]);
 
-  // The pages of the pointed item and its neighbours load before a click,
-  // so the click finds them. One read runs at a time, and a newly pointed
-  // item replaces the reads that have not started.
   const queryClient = useQueryClient();
   const prefetchRef = useRef<{ reading: boolean; seqs: number[] }>({
     reading: false,
@@ -246,7 +203,6 @@ export function ThreadOutline(props: {
       },
     );
   };
-  // A read that lands goes on with the events of the latest render.
   const readNextPageRef = useRef(readNextPage);
   useEffect(() => {
     readNextPageRef.current = readNextPage;
@@ -259,7 +215,6 @@ export function ThreadOutline(props: {
   };
 
   if (items.length < 2) return null;
-  // In place of the scrollbar, the rail sits where the scrollbar would.
   const side = scrollsWithOutline ? "right" : "left";
   return (
     <>
@@ -272,12 +227,9 @@ export function ThreadOutline(props: {
         />
       ) : null}
       <MessageOutline
-        // `ChatLayout` hides the scrollbar beside this attribute.
         data-replaces-scrollbar={replacesScrollbar ? "" : undefined}
         activeIndex={activeIndex}
         aria-label="Thread outline"
-        // From `md`, the transcript has side padding that holds the rail, so
-        // it shows beside narrow transcripts too.
         className={cn(
           "absolute inset-y-8 z-20 hidden md:flex",
           side === "left"
@@ -294,12 +246,10 @@ export function ThreadOutline(props: {
               }
             : undefined
         }
-        // A release bubbles up from the list.
         onPointerUp={endScrub}
         ref={navRef}
         side={side}
       >
-        {/* The list's inner padding would cover text in a narrow transcript. */}
         <MessageOutlineList
           className={
             side === "left"
@@ -326,15 +276,9 @@ export function ThreadOutline(props: {
   );
 }
 
-/**
- * Read the outline of the whole Conversation once per mount. It does not
- * poll: messages that arrive later come with the transcript.
- */
 export function useThreadOutline(threadId: string, enabled = true) {
   return useQuery({
     enabled,
-    // A new visit reads the outline again, so a cached copy cannot miss
-    // messages that arrived while the reader was away.
     gcTime: 0,
     queryFn: ({ signal }) =>
       fetchDashboardJson(
@@ -348,10 +292,6 @@ export function useThreadOutline(threadId: string, enabled = true) {
   });
 }
 
-/**
- * Preview the pointed message, who sent it and when, and Junior's reply.
- * The author has the same name as on the message's transcript row.
- */
 function ThreadOutlinePreview(props: {
   conversation: ThreadTranscript | undefined;
   items: readonly ThreadOutlineItem[];
@@ -394,12 +334,6 @@ function ThreadOutlinePreview(props: {
   );
 }
 
-/**
- * Track the item whose section holds the top of the transcript viewport,
- * and with `withBottom` the one that holds the bottom. The transcript mounts
- * only rows near the viewport, so this reads the seqs of the mounted rows,
- * not the item rows themselves.
- */
 function useOutlineSeqsInView(
   items: readonly ThreadOutlineItem[],
   scrollRef: RefObject<HTMLDivElement | null>,
@@ -434,8 +368,6 @@ function useOutlineSeqsInView(
     const itemSeq = (seq: number | undefined) =>
       seq === undefined ? undefined : outlineItemAtSeq(items, seq)?.seq;
     setTop(itemSeq(topRowSeq));
-    // The bottom item changes the outline only when it marks a thumb, so
-    // the default outline does not render on its change.
     setBottom(withBottom ? itemSeq(bottomRowSeq) : undefined);
   }, [items, scrollRef, withBottom]);
 
@@ -449,7 +381,6 @@ function useOutlineSeqsInView(
     };
     schedule();
     scroll.addEventListener("scroll", schedule, { passive: true });
-    // A resize moves rows in and out of view without a scroll.
     const observer = new ResizeObserver(schedule);
     observer.observe(scroll);
     return () => {
@@ -462,10 +393,6 @@ function useOutlineSeqsInView(
   return { bottom, top };
 }
 
-/**
- * Tell whether an element shows. The outline hides itself with CSS where
- * the transcript is narrow, so this reads the rendered box.
- */
 function useDisplayed(
   ref: RefObject<HTMLElement | null>,
   enabled: boolean,
@@ -474,7 +401,6 @@ function useDisplayed(
   useEffect(() => {
     const element = ref.current;
     if (!enabled || !element) return;
-    // A change to or from `display: none` resizes the box.
     const observer = new ResizeObserver(() =>
       setDisplayed(element.getClientRects().length > 0),
     );
@@ -487,7 +413,6 @@ function useDisplayed(
   return enabled && displayed;
 }
 
-/** Put a row at the top of the transcript viewport, below a small margin. */
 function alignRow(scroll: HTMLElement, row: Element) {
   scroll.scrollTop +=
     row.getBoundingClientRect().top -

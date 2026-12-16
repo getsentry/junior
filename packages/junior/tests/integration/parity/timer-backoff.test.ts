@@ -1,6 +1,3 @@
-// A chain of timer Turns that set the next timer and leave no Message that a
-// reader would notice backs off, and stops at its limit, on each engine. A
-// visible reply or a person's message starts a new chain.
 import { describe, expect, it } from "vitest";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import type { AgentPrompt } from "../../fixtures/ai-gateway";
@@ -25,7 +22,6 @@ const setTimer = call("watchTimer", {
 });
 const noReply = call("noReply", {});
 
-/** The newest watchTimer result in the prompts. */
 function timerResult(prompts: readonly AgentPrompt[]): string {
   const result = prompts
     .flatMap(toolResults)
@@ -37,22 +33,18 @@ function timerResult(prompts: readonly AgentPrompt[]): string {
   return result;
 }
 
-/** A Slack thread whose person asked to watch a deploy, and its timer chain. */
 async function timerChain(engine: Engine) {
   const fixture = await createEngineFixture({ engine });
   let firesAtMs = 0;
-  /** The delay of the newest timer, read from its result. */
   const readTimer = () => {
     const result = timerResult(fixture.model.agentPrompts());
     const firesAt = /"fires_at":"([^"]+)"/.exec(result)?.[1];
     if (firesAt) firesAtMs = Date.parse(firesAt);
-    // The clock runs during the Turn, so round to the second.
     const afterMs = firesAt
       ? Math.round((firesAtMs - Date.now()) / 1000) * 1000
       : undefined;
     return { result, afterMs };
   };
-  /** The newest timer fires, and its Turn takes these model steps. */
   const wake = async (...steps: Parameters<typeof fixture.model.reply>) => {
     fixture.model.reply(...steps);
     await fixture.advanceTime(Math.ceil((firesAtMs - Date.now()) / 1000));
@@ -65,7 +57,6 @@ async function timerChain(engine: Engine) {
   await fixture.mention({ text: "watch the deploy", ts: THREAD_TS });
   await fixture.drain();
   readTimer();
-  /** Timer Turns that each set the next timer and call noReply. */
   const quietWakes = async (count: number) => {
     const delays: Array<number | undefined> = [];
     for (let index = 0; index < count; index += 1) {

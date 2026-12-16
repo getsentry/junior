@@ -63,7 +63,6 @@ describe("object link types", () => {
       "any-path",
       "subdomains",
       "http",
-      // Core's web page link type takes any URL that nothing else claims.
       "junior",
     ]);
   });
@@ -106,7 +105,6 @@ describe("object link types", () => {
       ]),
     ).not.toThrow();
 
-    // A sign-in page that opens different pages claims different URLs.
     const chooser = (host: string) => ({
       host: "accounts.example.com",
       path: "/choose",
@@ -124,7 +122,6 @@ describe("object link types", () => {
         plugin("second", [chooser("calendar.example.com")]),
       ]),
     ).toThrow(/claim the same URLs/);
-    // A broader target claims the URLs of a narrower one.
     const chooserOf = (target: Omit<ObjectLinkFilter, "target">) => ({
       host: "accounts.example.com",
       path: "/choose",

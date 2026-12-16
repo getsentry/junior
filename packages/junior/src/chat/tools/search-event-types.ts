@@ -20,14 +20,10 @@ const searchedResourceTypeSchema = z
     identifier_format: z.string().optional(),
     supported_events: z.array(z.string()),
     suggested_events: z.array(z.string()).optional(),
-    // Use the plugin contract schema, so new filter field keys such as
-    // `events` reach the agent instead of failing this output.
     match_fields: z.record(z.string(), eventMatchFieldSchema).optional(),
   })
   .strict();
 
-// The reach of each event, once for each namespace in the results. Filter
-// names are the snake_case match keys that the tools accept.
 const searchedNamespaceSchema = z
   .object({
     namespace: z.string(),
@@ -65,7 +61,6 @@ function normalizeSearchText(value: string): string {
     .trim();
 }
 
-// The reach of the events of these resource types, once for each namespace.
 function namespaceReach(
   catalog: EventCatalog,
   resourceTypes: readonly { namespace: string; supported_events: string[] }[],
@@ -112,7 +107,6 @@ function searchableResourceTypes(catalog: EventCatalog) {
     );
 }
 
-/** Static definition of `searchEventTypes` for the deployment event catalog. */
 export function searchEventTypesToolDefinition(catalog: EventCatalog) {
   return zodToolDefinition({
     exposure: "deferred",
@@ -152,7 +146,6 @@ export function searchEventTypesToolDefinition(catalog: EventCatalog) {
   });
 }
 
-/** Create the read-only tool that searches enabled event types. */
 export function createSearchEventTypesTool(catalog: EventCatalog) {
   return zodTool({
     ...searchEventTypesToolDefinition(catalog),
@@ -162,8 +155,6 @@ export function createSearchEventTypesTool(catalog: EventCatalog) {
       const candidates = searchableResourceTypes(catalog).filter(
         (resourceType) => !namespace || resourceType.namespace === namespace,
       );
-      // A query is free text, so words such as "events" name nothing in the
-      // catalog. One matching term is enough; more matching terms rank first.
       const matches =
         terms.length === 0
           ? candidates

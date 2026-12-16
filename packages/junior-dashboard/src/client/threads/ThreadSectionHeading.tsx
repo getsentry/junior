@@ -2,13 +2,6 @@ import { ChevronRight } from "lucide-react";
 
 import { cn, dashboardCountClass } from "../styles";
 
-/**
- * Render a conversation section label that collapses its rows. The chevron
- * takes the same glyph column and gap as sidebar rows, so the label starts on
- * the row title edge (`sidebarGrid`).
- * A `heading` is a step larger than the card titles under it, for a list
- * of cards such as the Inbox's.
- */
 export function ThreadSectionHeading(props: {
   className?: string;
   collapsed: boolean;

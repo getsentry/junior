@@ -8,7 +8,6 @@ import { mockFeedPage } from "../mock-reports";
 
 const ARCHIVE_PATH = "/api/threads/archive";
 
-/** The archive reply for each Conversation that a mocked request names. */
 function archiveReply(route: Route, archivedAt: string | null) {
   const { threads } = route.request().postDataJSON() as {
     threads: { threadId: string }[];
@@ -23,12 +22,6 @@ function archiveReply(route: Route, archivedAt: string | null) {
   };
 }
 
-/**
- * Rest the pointer on an Inbox row's head until the row stops moving, so
- * its hover actions take a click. A row that still moves under the pointer
- * makes a click retry with a forced scroll, which moves the row out from
- * under the pointer, and its hidden actions then take no click.
- */
 async function restOnRow(head: Locator) {
   await head.hover();
   const row = head.locator("xpath=ancestor::*[@data-inbox-row][1]");
@@ -36,7 +29,6 @@ async function restOnRow(head: Locator) {
   await expect
     .poll(
       async () => {
-        // Spinners loop forever, so only transitions and height runs count.
         const now = await row.evaluate(
           (element) =>
             `${(element as HTMLElement).style.transform}:${
@@ -53,14 +45,12 @@ async function restOnRow(head: Locator) {
         last = now;
         return settled;
       },
-      // Longer than the card transition, so a moving row shows as moving.
       { intervals: [250] },
     )
     .toBe(true);
 }
 
 test.describe("new UI", () => {
-  // Only participants can archive or restore.
   test.beforeEach(async ({ page }) => viewAsParticipant(page));
 
   test("finds an old archived conversation by title and restores it", async ({
@@ -95,15 +85,11 @@ test.describe("new UI", () => {
     expect((await restoreRequest).postDataJSON()).toMatchObject({
       archived: false,
     });
-    // The menu offers Archive again only after the restore settles, which
-    // waits for the reads that it refreshes. Leave the page after that, so
-    // the navigation does not cut those reads off.
     await page.getByRole("button", { name: "Thread menu" }).click();
     await expect(
       page.getByRole("menuitem", { name: "Archive", exact: true }),
     ).toBeEnabled();
     await page.keyboard.press("Escape");
-    // The list shows the row again.
     await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
     await expect(sidebarLink).toBeVisible();
   });
@@ -113,8 +99,6 @@ test.describe("new UI", () => {
     dashboard,
   }) => {
     await page.setViewportSize({ height: 900, width: 1600 });
-    // A Conversation outside the feed comes back while it has open asks, so
-    // this one has none.
     await mockInboxItems(page, { open: [] });
     let archived = false;
     await page.route(/\/api\/threads(?:\?.*)?$/, async (route) => {
@@ -122,7 +106,6 @@ test.describe("new UI", () => {
       await route.fulfill({
         json: {
           ...feed,
-          // This route replaces the `viewAsParticipant` one.
           threads: feed.threads
             .filter(
               (conversation: { displayTitle: string }) =>
@@ -170,8 +153,6 @@ test.describe("new UI", () => {
     await expect(undoNotice).toBeVisible();
     await expect(undoNotice).toContainText("Dashboard QA edge cases");
 
-    // Undo immediately so the 6s expiry cannot race this path. Dedicated clock
-    // tests cover expiry; keep this test on archive/restore behavior only.
     const restoreRequestPromise = page.waitForRequest(
       (request) =>
         request.method() === "POST" && request.url().endsWith(ARCHIVE_PATH),
@@ -213,12 +194,10 @@ test.describe("new UI", () => {
       page.getByRole("heading", { name: "Dashboard QA edge cases" }),
     ).toBeVisible();
 
-    // The list must report the result even while it is hidden.
     await page.getByRole("button", { name: "Hide sidebar" }).click();
     await page.getByRole("button", { name: "Thread menu" }).click();
     await page.getByRole("menuitem", { name: "Archive", exact: true }).click();
 
-    // The list shows before the archive request finishes.
     await expect(page).toHaveURL(
       `${dashboard.baseURL}/inbox?view=conversations`,
     );
@@ -300,7 +279,6 @@ test.describe("new UI", () => {
       applyToChildren: true,
       archived: true,
     });
-    // A direct link has no origin, so the archive returns to Conversations.
     await expect(page).toHaveURL(
       `${dashboard.baseURL}/inbox?view=conversations`,
     );
@@ -332,9 +310,6 @@ test.describe("new UI", () => {
         name: /Dashboard QA edge cases/,
       });
       await conversationLink.hover();
-      // Stop the clock, so the time that the page takes to render the
-      // archive does not count against the undo timer. The clock started at
-      // NOW_MS within this test's timeout, so this time is still ahead.
       await page.clock.pauseAt(NOW_MS + test.info().timeout);
       await page
         .getByRole("button", { name: "Archive Dashboard QA edge cases" })
@@ -347,7 +322,6 @@ test.describe("new UI", () => {
       await page.clock.fastForward(5_000);
       await expect(undo).toBeVisible();
       await page.clock.fastForward(1_000);
-      // The closed toast leaves on the next frames.
       await page.clock.resume();
       await expect(undo).toHaveCount(0);
     });
@@ -384,9 +358,6 @@ test.describe("new UI", () => {
       await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
 
       await page.getByRole("link", { name: /Dashboard QA edge cases/ }).hover();
-      // Stop the clock, so the time that the page takes to render the
-      // archive does not count against the undo timer. The clock started at
-      // NOW_MS within this test's timeout, so this time is still ahead.
       await page.clock.pauseAt(NOW_MS + test.info().timeout);
       await page
         .getByRole("button", { name: "Archive Dashboard QA edge cases" })
@@ -399,7 +370,6 @@ test.describe("new UI", () => {
       await expect(undo).toHaveText("Restoring…");
       await expect(undo).toBeDisabled();
 
-      // A pending restore outlives the undo window.
       await page.clock.fastForward(3_000);
       await expect(undo).toHaveText("Restoring…");
 
@@ -409,7 +379,6 @@ test.describe("new UI", () => {
       });
       await expect(restoreError).toContainText("Dashboard QA edge cases");
       await expect(undo).toHaveText("Undo");
-      // The closed toast leaves on the next frames.
       await page.clock.resume();
       await undo.click();
       await expect(undo).toHaveCount(0);
@@ -439,10 +408,7 @@ test.describe("new UI", () => {
       });
       await expect(firstUndo).toBeVisible();
 
-      // Burn most of the first notice's timer, then archive a second conversation.
       await page.clock.fastForward(5_000);
-      // The row still moves as the pointer's focus lands on it, so let it
-      // settle before its hidden Archive takes a click.
       await restOnRow(
         page.getByRole("link", { name: /Checkout latency triage/ }),
       );
@@ -456,7 +422,6 @@ test.describe("new UI", () => {
       await expect(secondUndo).toBeVisible();
       await expect(firstUndo).toHaveCount(0);
 
-      // A reused first-notice timer would dismiss here; a reset timer must remain.
       await page.clock.fastForward(2_000);
       await expect(secondUndo).toBeVisible();
       await page.clock.fastForward(4_000);
@@ -472,7 +437,6 @@ test.describe("new UI", () => {
     let archiveRequests = 0;
     await page.route("**/api/threads/archive", async (route) => {
       archiveRequests += 1;
-      // The first and third archives fail; the second succeeds.
       if (archiveRequests !== 2) {
         await new Promise((resolve) => setTimeout(resolve, 250));
         await route.fulfill({
@@ -500,7 +464,6 @@ test.describe("new UI", () => {
     await expect(archiveError).toBeVisible();
     await expect(archiveError).toContainText("Dashboard QA edge cases");
 
-    // Hover again: the first hover's tooltip can cover the returned row.
     await page.mouse.move(0, 0);
     await conversationLink.hover();
     await page
@@ -512,7 +475,6 @@ test.describe("new UI", () => {
     await expect(undo).toBeVisible();
     await expect(archiveError).toHaveCount(0);
 
-    // Another failed archive keeps the undo for the first.
     await page.getByRole("link", { name: /Checkout latency triage/ }).hover();
     await page
       .getByRole("button", { name: "Archive Checkout latency triage" })

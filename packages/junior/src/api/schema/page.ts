@@ -1,9 +1,5 @@
 import * as z from "zod";
 
-/**
- * The input fields of a paged list read. Each list takes `cursor` and
- * `limit`, and returns `nextCursor` while more rows follow.
- */
 export function pageInputFields(limit: { default: number; max: number }) {
   return {
     cursor: z
@@ -22,7 +18,6 @@ export function pageInputFields(limit: { default: number; max: number }) {
   };
 }
 
-/** The position of the next page, while more rows follow. */
 export const nextCursorSchema = z
   .string()
   .min(1)

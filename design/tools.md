@@ -71,3 +71,6 @@ returns a result that shows the model its next step.
 - `userLookup` finds a person by a plain name through pages of the Slack
   member list. In a large workspace it can miss the person. This breaks "it
   never pages through a provider's whole list to find a name".
+- A skill that a person invokes with `$name` returns no tool schemas: its
+  `<invoked-skill>` block renders before the Turn's tools exist. This breaks
+  "loading the skill returns their schemas".

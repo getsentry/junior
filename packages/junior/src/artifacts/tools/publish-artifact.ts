@@ -1,36 +1,15 @@
-import path from "node:path";
 import { ownedObjectAnnotationSchema } from "@sentry/junior-plugin-api";
 import * as z from "zod";
-import type { AttachmentStorage } from "@/chat/attachments/storage";
 import { normalizeSandboxPath } from "@/chat/sandbox/file-uploads";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
-import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { zodTool } from "@/chat/tool-support/zod-tool";
-import { mapBounded } from "@/fan-out";
-import {
-  commitChanges,
-  currentBranch,
-  installDependencies,
-  LONG_COMMAND_TIMEOUT_MS,
-  logTail,
-  pushArtifactBranch,
-  runArtifactStep,
-  updateArtifactBranch,
-} from "../checkout";
-import { publishArtifactVersion, readPublishedCommit } from "../store";
+import { publishArtifactCheckout, type ArtifactPublishArgs } from "../publish";
 import {
   ARTIFACTS_TOOL_SOURCE,
-  annotateArtifact,
-  artifactBranch,
-  artifactDirectory,
   artifactUrl,
-  GIT_TIMEOUT_MS,
-  pageTitle,
   requireArtifact,
   requireArtifactCheckout,
-  type ArtifactToolArgs,
 } from "../tool-support";
-import { uploadArtifactFiles, type BuiltFile } from "../upload";
 
 const outputSchema = juniorToolOutputSchema.extend({
   commit_sha: z.string().min(1),
@@ -40,29 +19,8 @@ const outputSchema = juniorToolOutputSchema.extend({
   url: z.string().url(),
 });
 
-function stalePublish(branch: string) {
-  return new ToolInputError(
-    `A newer commit of ${branch} was published meanwhile. Publish again to merge it in.`,
-    { reason: "artifact_publish_stale" },
-  );
-}
-
-/**
- * Create a tool that builds the pushed commit of an artifact's checkout and
- * makes it the artifact's published version.
- *
- * @runBuilt publishArtifact
- */
-export function createPublishArtifactTool(
-  args: ArtifactToolArgs & { storage: Pick<AttachmentStorage, "put"> },
-) {
-  const { workspace } = args;
-  const run = (
-    cwd: string,
-    cmd: string,
-    cmdArgs: string[],
-    timeoutMs: number,
-  ) => workspace.runCommand({ args: cmdArgs, cmd, cwd, timeoutMs });
+/** @runBuilt publishArtifact */
+export function createPublishArtifactTool(args: ArtifactPublishArgs) {
   return zodTool({
     exposure: "deferred",
     source: ARTIFACTS_TOOL_SOURCE,
@@ -75,7 +33,6 @@ export function createPublishArtifactTool(
     approvalMode: "review",
     description:
       "Commit the changes in an artifact's checkout, merge in the latest default branch and commits pushed by others, run the repository's publish checks, push the artifact's branch, build it, and serve that build at the artifact's URL. A failed step stops the publish and returns its output. Returns the URL and the commit it serves.",
-    // Anyone who can sign in to the dashboard can open the URL.
     guardian: ({ slug }) => ({
       target: { ref: `artifact ${slug}`, audience: "internal" },
     }),
@@ -101,152 +58,16 @@ export function createPublishArtifactTool(
     async execute({ message, slug, path: checkoutPath }) {
       await requireArtifact(args.app.sql, slug);
       const cwd = normalizeSandboxPath(checkoutPath);
-      const branch = artifactBranch(slug);
       await requireArtifactCheckout(args, cwd);
-      if ((await currentBranch(workspace, cwd)) === branch) {
-        await commitChanges(workspace, cwd, message);
-      }
-      await updateArtifactBranch(workspace, cwd, slug);
-      const directory = artifactDirectory(slug);
-      const layout = await run(cwd, "test", ["-d", directory], GIT_TIMEOUT_MS);
-      if (layout.exitCode !== 0) {
-        throw new ToolInputError(
-          `${branch} has no ${directory}. Scaffold it with \`pnpm new\`, then publish again.`,
-          { reason: "artifact_checkout_wrong_branch" },
-        );
-      }
-      await installDependencies(workspace, cwd);
-      const checked = await runArtifactStep(workspace, "check", {
-        args: ["check:publish"],
-        cmd: "pnpm",
+      const result = await publishArtifactCheckout(args, {
         cwd,
-        timeoutMs: LONG_COMMAND_TIMEOUT_MS,
-      });
-      if (checked.exitCode !== 0) {
-        throw new ToolInputError(
-          `pnpm check:publish failed. Fix what it reports, then publish again.\n${logTail(checked)}`,
-          { reason: "artifact_checks_failed" },
-        );
-      }
-      await pushArtifactBranch(workspace, cwd, slug);
-      const head = await run(cwd, "git", ["rev-parse", "HEAD"], GIT_TIMEOUT_MS);
-      const commitSha = head.stdout.trim();
-      // The published version must match a commit that git keeps.
-      const remote = await run(
-        cwd,
-        "git",
-        ["ls-remote", "origin", `refs/heads/${branch}`],
-        GIT_TIMEOUT_MS,
-      );
-      if (
-        head.exitCode !== 0 ||
-        remote.stdout.split(/\s/, 1)[0] !== commitSha
-      ) {
-        throw new ToolInputError(
-          `${branch} on origin is not at HEAD (${commitSha}) after the push. Publish again.`,
-          { reason: "artifact_not_pushed" },
-        );
-      }
-      // The newest change names the version, not a merge of the framework.
-      const subject = await run(
-        cwd,
-        "git",
-        ["log", "-1", "--no-merges", "--format=%s", "HEAD"],
-        GIT_TIMEOUT_MS,
-      );
-
-      const build = await runArtifactStep(workspace, "build", {
-        args: ["build:publish"],
-        cmd: "pnpm",
-        cwd,
-        timeoutMs: LONG_COMMAND_TIMEOUT_MS,
-      });
-      if (build.exitCode !== 0) {
-        throw new ToolInputError(
-          `pnpm build:publish failed. Fix the build, then publish again.\n${logTail(build)}`,
-          { reason: "artifact_build_failed" },
-        );
-      }
-      // Files are read by path, so a link could point outside the build.
-      const links = await run(
-        cwd,
-        "find",
-        ["dist", "-type", "l"],
-        GIT_TIMEOUT_MS,
-      );
-      if (links.exitCode !== 0 || links.stdout.trim()) {
-        throw new ToolInputError(
-          `The build output has symbolic links, which cannot publish:\n${links.stdout.trim()}`,
-          { reason: "artifact_build_links" },
-        );
-      }
-      const listed = await run(
-        cwd,
-        "find",
-        ["dist", "-type", "f"],
-        GIT_TIMEOUT_MS,
-      );
-      if (listed.exitCode !== 0) {
-        throw new ToolInputError(
-          `Could not list the build output in dist/. Publish again.\n${logTail(listed)}`,
-          { reason: "artifact_build_unreadable" },
-        );
-      }
-      const paths = listed.stdout
-        .split("\n")
-        .filter(Boolean)
-        .map((listedPath) => path.posix.relative("dist", listedPath));
-      const files = await mapBounded(
-        paths,
-        async (filePath): Promise<BuiltFile> => {
-          const body = await workspace.readFileToBuffer({
-            path: path.posix.join(cwd, "dist", filePath),
-          });
-          if (!body) {
-            throw new ToolInputError(
-              `dist/${filePath} disappeared while publishing. Publish again.`,
-              { reason: "artifact_build_unreadable" },
-            );
-          }
-          return { body, path: filePath };
-        },
-      );
-      // The published version only moves forward through the branch's
-      // history, so a slow publish cannot undo a newer one.
-      const published = await readPublishedCommit(args.app.sql, slug);
-      if (published && published !== commitSha) {
-        const ancestor = await run(
-          cwd,
-          "git",
-          ["merge-base", "--is-ancestor", published, commitSha],
-          GIT_TIMEOUT_MS,
-        );
-        if (ancestor.exitCode !== 0) throw stalePublish(branch);
-      }
-      const manifest = await uploadArtifactFiles({
-        files,
+        message,
         slug,
-        storage: args.storage,
-      });
-      const updated = await publishArtifactVersion(args.app.sql, {
-        commitSha,
-        expectedCommitSha: published,
-        manifest,
-        message: (subject.exitCode === 0 && subject.stdout.trim()) || null,
-        slug,
-      });
-      if (!updated) throw stalePublish(branch);
-      const index = files.find((file) => file.path === "index.html");
-      const objectCards = await annotateArtifact(args, {
-        action: published ? "changed" : "created",
-        slug,
-        // The page title names the artifact on its card, else the slug does.
-        title: pageTitle(index?.body) ?? slug,
       });
       return {
-        commit_sha: commitSha,
-        files: files.length,
-        objectCards,
+        commit_sha: result.commitSha,
+        files: result.files,
+        objectCards: result.objectCards,
         slug,
         url: artifactUrl(args.domain, slug),
       };

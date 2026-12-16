@@ -1,17 +1,10 @@
-/**
- * Hex plugin runtime boundary.
- *
- * Junior reads Hex through Hex's hosted MCP server with each person's own
- * MCP login. Threads run through `runQuery`, which starts or continues a
- * thread and waits for Hex's agent in code.
- */
 import {
   defineJuniorPlugin,
   type PluginRegistration,
 } from "@sentry/junior-plugin-api";
+import { hexGetThreadTool } from "./tools/get-thread.js";
 import { hexRunQueryTool } from "./tools/run-query.js";
 
-// Hex MCP tools known to have no effect. Their calls skip Guardian review.
 const readTools = [
   "search_projects",
   "get_me",
@@ -24,7 +17,6 @@ const readTools = [
   "list_data_connections",
 ];
 
-/** Register Junior's Hex plugin. */
 export function hexPlugin(): PluginRegistration {
   return defineJuniorPlugin({
     packageName: "@sentry/junior-hex",
@@ -39,18 +31,14 @@ export function hexPlugin(): PluginRegistration {
       mcp: {
         transport: "http",
         url: "${HEX_MCP_URL}",
-        // Read-only on purpose: Hex's editing tools change live project
-        // drafts.
         allowedTools: readTools,
-        // `runQuery` owns threads. Its calls are reviewed, because a thread
-        // runs Hex's agent.
         wrappedTools: ["create_thread", "get_thread", "continue_thread"],
         guardian: { skipReview: readTools },
       },
     },
     hooks: {
       tools() {
-        return { runQuery: hexRunQueryTool };
+        return { getThread: hexGetThreadTool, runQuery: hexRunQueryTool };
       },
     },
   });

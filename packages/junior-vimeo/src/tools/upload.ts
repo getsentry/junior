@@ -17,7 +17,6 @@ import {
   type VimeoSettings,
 } from "../tool-support/vimeo-api.js";
 
-/** Upload a sandbox video into a Vimeo folder as a private video. */
 export function vimeoUploadTool(settings: VimeoSettings) {
   return definePluginTool({
     annotations: {
@@ -28,11 +27,8 @@ export function vimeoUploadTool(settings: VimeoSettings) {
     },
     description:
       "Upload a video file from the sandbox into a Vimeo folder as a private video: hidden from vimeo.com or unlisted, embeddable only on allowed domains, not downloadable. Returns the video ID, the privacy hash for unlisted videos, and the embed URL once the bytes are sent; Vimeo finishes processing later. Each call creates a new video. To change the file of an existing video, use vimeo_replaceFile.",
-    // Review may see the raw input, before defaults apply.
     describeProposal: (input) =>
       `Upload ${input.path} to Vimeo folder ${input.folder} as "${input.title}" (${input.view ?? "disable"}, embeds on ${(input.embed_domains ?? settings.embedDomains).join(", ") || "no domain"})`,
-    // Vimeo plays the video in embeds on outside sites, and an unlisted
-    // video has a public link.
     guardian: async (input) => ({
       target: `Vimeo folder ${input.folder}`,
       audience: "world",
@@ -75,8 +71,6 @@ export function vimeoUploadTool(settings: VimeoSettings) {
       const bytes = await readVideo(input.path, ctx.sandbox);
       const signal = options.signal;
       const client = vimeoClient(ctx.egress, VIMEO_OPERATIONS.upload, signal);
-      // Team members upload to the team owner's account. Vimeo applies the
-      // privacy settings when it creates the video, before any bytes arrive.
       const created = uploadAttemptSchema.parse(
         await client.api(
           "POST",
@@ -98,7 +92,6 @@ export function vimeoUploadTool(settings: VimeoSettings) {
         ),
       );
       const id = videoIdFromUri(created.uri ?? "");
-      // From here the video exists, so every error names it.
       try {
         await tusUpload(created.upload.upload_link, bytes, signal);
       } catch (error) {
@@ -108,7 +101,6 @@ export function vimeoUploadTool(settings: VimeoSettings) {
         );
       }
       const uploaded = { bytes: bytes.byteLength, folder_uri: folder.uri };
-      // The bytes landed, so a failed lookup must not invite a second upload.
       try {
         return { ...describeVideo(await client.getVideo(id)), ...uploaded };
       } catch (error) {

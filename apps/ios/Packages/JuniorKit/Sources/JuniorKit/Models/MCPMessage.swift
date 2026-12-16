@@ -14,7 +14,7 @@ public struct MCPMessage: Decodable, Sendable, Hashable, Identifiable {
   public var text: String
   public var attachments: [Attachment]?
   /// Objects that the message shows as cards, each one an entry of the
-  /// Conversation's `linkedWork`.
+  /// Thread's `linkedWork`.
   public var cards: [MessageCardRef]?
   /// How many Events delivered this message, such as Watch Events. Absent
   /// for chat messages.

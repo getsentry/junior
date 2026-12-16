@@ -71,8 +71,6 @@ export const GEN_AI_SERVER_PORT = 443;
 const GEN_AI_OPERATION_CHAT = "chat" as const;
 const GEN_AI_OPERATION_EMBEDDINGS = "embeddings" as const;
 const GEN_AI_OPERATION_RERANK = "rerank" as const;
-// AI Gateway input rates in USD per million tokens. Keep estimates
-// model-specific so unlisted configured models remain explicitly unknown.
 const EMBEDDING_INPUT_COST_USD_PER_MILLION_TOKENS: Readonly<
   Record<string, number>
 > = {
@@ -89,7 +87,6 @@ const EMBEDDING_INPUT_COST_USD_PER_MILLION_TOKENS: Readonly<
   "voyage/voyage-4-large": 0.12,
   "voyage/voyage-4-lite": 0.02,
 };
-// Decision models bill input tokens only.
 const DECISION_INPUT_COST_USD_PER_MILLION_TOKENS: Readonly<
   Record<string, number>
 > = {
@@ -125,11 +122,6 @@ function inputCostAttributes(costUsd: number | undefined) {
   });
 }
 
-/**
- * `ai` runs `onStart` and `onEnd` inside the span that the SDK's
- * `vercelAIIntegration` starts for the call. Spans are sent when they end, so
- * call attributes must be set here, not after the call returns.
- */
 function aiSdkSpanCallbacks<TEndEvent>(
   attributes: Record<string, unknown>,
   endAttributes?: (event: TEndEvent) => Record<string, unknown>,
@@ -151,19 +143,12 @@ function extractText(message: {
     .trim();
 }
 
-/**
- * Execute a direct chat completion. The SDK's `piAiIntegration` records its
- * `gen_ai.chat` span.
- */
 export async function completeText(params: {
-  /** AI Gateway API key from config, for when Vercel OIDC is unavailable. */
   gatewayApiKey: string | undefined;
   modelId: string;
   system?: string | undefined;
   messages: Message[];
-  /** Tool definitions to send. They are part of the cached prompt prefix. */
   tools?: Tool[];
-  /** `metadata` drops content even in a public Conversation. */
   messageAttributeMode?: "metadata";
   cacheRetention?: CacheRetention;
   thinkingLevel?: ThinkingLevel;
@@ -171,9 +156,7 @@ export async function completeText(params: {
   signal?: AbortSignal | undefined;
   metadata?: Record<string, unknown>;
   promptName?: string;
-  /** AI Gateway session ID. Pass the Conversation ID to share its session. */
   sessionId?: string;
-  /** The model stream of the app that makes the call. */
   stream: (
     ...args: Parameters<ModelStream>
   ) => Pick<ReturnType<ModelStream>, "result">;
@@ -189,9 +172,6 @@ export async function completeText(params: {
           {
             attributes: {
               "gen_ai.prompt.name": params.promptName,
-              // A named side call, such as a Guardian review, is not the
-              // Conversation's agent. Without its own name, Sentry gives it
-              // the name of the agent span above it.
               "gen_ai.agent.name": params.promptName,
               "gen_ai.provider.auth_mode": credential.mode,
             },
@@ -245,12 +225,12 @@ function logContextFromMetadata(
   modelId: string,
   metadata: Record<string, unknown> | undefined,
 ): LogContext {
-  const conversationId =
+  const threadId =
     typeof metadata?.["conversationId"] === "string" &&
     metadata["conversationId"]
       ? metadata["conversationId"]
       : undefined;
-  const messageConversationId =
+  const messageThreadId =
     typeof metadata?.["threadId"] === "string"
       ? metadata["threadId"]
       : undefined;
@@ -263,8 +243,10 @@ function logContextFromMetadata(
 
   return {
     modelId,
-    ...(conversationId ? { conversationId } : undefined),
-    ...(messageConversationId ? { messageConversationId } : undefined),
+    ...(threadId ? { conversationId: threadId } : undefined),
+    ...(messageThreadId
+      ? { messageConversationId: messageThreadId }
+      : undefined),
     ...(destinationName ? { destinationName } : undefined),
     ...(runId ? { runId } : undefined),
   };
@@ -293,7 +275,6 @@ function objectCompletionCost(
   }).total;
 }
 
-/** Estimate cost without changing the outcome of a successful completion. */
 function bestEffortObjectCompletionCost(
   modelId: string,
   usage: LanguageModelUsage,
@@ -310,22 +291,18 @@ function bestEffortObjectCompletionCost(
   }
 }
 
-/** Execute a schema-constrained completion using the AI SDK structured output path. */
 export async function completeObject<TSchema extends ZodTypeAny>(params: {
-  /** AI Gateway API key from config, for when Vercel OIDC is unavailable. */
   gatewayApiKey: string | undefined;
   modelId: string;
   schema: TSchema;
   system?: string;
   prompt: string;
   thinkingLevel?: ThinkingLevel;
-  /** Tokens for the object itself. Reasoning gets its own room on top. */
   maxTokens?: number;
   signal?: AbortSignal | undefined;
   metadata?: Record<string, unknown>;
   promptName?: string;
 }): Promise<{ costUsd?: number; object: z.infer<TSchema> }> {
-  // Plugins can name a model outside the catalog, so a miss sends the sum.
   const maxOutputTokens = structuredOutputTokenLimit(
     params.maxTokens,
     findGatewayModel(params.modelId)?.maxTokens,
@@ -359,9 +336,6 @@ export async function completeObject<TSchema extends ZodTypeAny>(params: {
           }),
         }),
     );
-    // When the budget runs out before any text, the SDK parses no output and
-    // `result.output` throws a NoOutputGeneratedError without the finish
-    // reason. Report it as a spent budget, like a truncated object.
     if (result.finishReason === "length" && result.text.length === 0) {
       throw createProviderError(structuredOutputLengthError(), {
         kind: "invalid_response",
@@ -394,11 +368,9 @@ export async function completeObject<TSchema extends ZodTypeAny>(params: {
   }
 }
 
-/** Answer typed decision questions with an AI Gateway decision model, such as Jev. */
 export async function completeDecision<
   const TQuestions extends Record<string, Experimental_DecisionQuestion>,
 >(params: {
-  /** AI Gateway API key from config, for when Vercel OIDC is unavailable. */
   gatewayApiKey: string | undefined;
   modelId: string;
   state: Experimental_DecisionState;
@@ -451,7 +423,6 @@ export async function completeDecision<
   }
 }
 
-/** Map the input type to the provider option for models that embed queries and documents differently. */
 function embeddingProviderOptions(
   modelId: string,
   inputType: "document" | "query" | undefined,
@@ -462,7 +433,6 @@ function embeddingProviderOptions(
   return { voyage: { inputType } };
 }
 
-/** The vector size, when there is one vector per text and all have it. */
 function embeddingDimensions(
   embeddings: unknown[],
   count: number,
@@ -479,9 +449,7 @@ function embeddingDimensions(
     : undefined;
 }
 
-/** Generate text embeddings through the host-owned AI Gateway provider. */
 export async function embedTexts(params: {
-  /** AI Gateway API key from config, for when Vercel OIDC is unavailable. */
   gatewayApiKey: string | undefined;
   inputType?: "document" | "query";
   modelId: string;
@@ -565,7 +533,6 @@ export async function embedTexts(params: {
   }
 }
 
-/** Read the billed cost that AI Gateway reports in provider metadata. */
 export function gatewayCostUsd(providerMetadata: unknown): number | undefined {
   const cost = (
     providerMetadata as { gateway?: { cost?: unknown } } | undefined
@@ -576,9 +543,7 @@ export function gatewayCostUsd(providerMetadata: unknown): number | undefined {
     : undefined;
 }
 
-/** Score documents against one query through the host-owned AI Gateway provider. */
 export async function rerankTexts(params: {
-  /** AI Gateway API key from config, for when Vercel OIDC is unavailable. */
   gatewayApiKey: string | undefined;
   documents: string[];
   modelId: string;
@@ -605,7 +570,6 @@ export async function rerankTexts(params: {
           }),
         }),
     );
-    // The SDK sorts by score. Plugins get scores in input order.
     const scores = params.documents.map(() => Number.NaN);
     for (const { originalIndex, score } of result.ranking) {
       scores[originalIndex] = score;
@@ -643,9 +607,7 @@ export async function rerankTexts(params: {
 
 const WEB_SEARCH_TOOL_NAME = "parallelSearch";
 
-/** Run one AI Gateway parallel search. */
 export async function searchWeb(params: {
-  /** AI Gateway API key from config, for when Vercel OIDC is unavailable. */
   gatewayApiKey: string | undefined;
   modelId: string;
   query: string;
@@ -653,9 +615,6 @@ export async function searchWeb(params: {
   signal: AbortSignal;
   promptName?: string;
 }) {
-  // Use Junior's shared resolver so OIDC wins over a leftover team API key.
-  // createGatewayProvider() alone prefers AI_GATEWAY_API_KEY and would keep
-  // project attribution as unknown while the key remains set.
   const credential = await resolveGatewayCredential(params.gatewayApiKey);
   const provider = createGatewayProvider({ apiKey: credential.token });
   const response = await generateText({
@@ -687,12 +646,9 @@ export async function searchWeb(params: {
   };
 }
 
-/** Generate or edit images with an AI Gateway image model. */
 export async function generateImages(params: {
-  /** AI Gateway API key from config, for when Vercel OIDC is unavailable. */
   gatewayApiKey: string | undefined;
   modelId: string;
-  /** Input images make this an edit of those images. */
   prompt: string | { text: string; images: Buffer[] };
   fetch?: typeof fetch | undefined;
 }): Promise<{ costUsd?: number; images: GeneratedFile[] }> {

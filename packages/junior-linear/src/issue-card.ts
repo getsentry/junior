@@ -1,9 +1,3 @@
-/**
- * Linear issue cards from hosted Linear MCP results.
- *
- * `save_issue` and `get_issue` return the same issue shape, so a saved
- * issue and a live link card show the same fields.
- */
 import type {
   ObjectAnnotation,
   PluginMcpContent,
@@ -30,8 +24,6 @@ const issueSchema = z
   .object({
     identifier: issueIdentifier.optional(),
     id: z.string().optional(),
-    // Linear's own id. Unlike the identifier, it stays when the issue moves
-    // to another team.
     uuid: z.uuid().optional(),
     url: z.url(),
     title: z.string().optional(),
@@ -48,7 +40,6 @@ const issueSchema = z
     updatedAt: z.iso.datetime({ offset: true }).nullish(),
   })
   .transform((issue, ctx) => {
-    // Hosted MCP puts the display identifier in id. A UUID is not a key.
     const identifier = issueIdentifier.safeParse(issue.identifier ?? issue.id);
     if (!identifier.success) {
       ctx.addIssue({ code: "custom", message: "Missing issue identifier" });
@@ -62,21 +53,28 @@ const issueResultSchema = z.union([
   z.object({ issue: issueSchema }).transform(({ issue }) => issue),
 ]);
 
-/** One Linear issue as the hosted Linear MCP returns it. */
 export type LinearIssue = z.output<typeof issueSchema>;
 
-/** Return whether a value looks like a Linear issue key, like `ENG-123`. */
 export function isLinearIssueIdentifier(value: string): boolean {
   return issueIdentifier.safeParse(value).success;
 }
 
-/** Read Linear's JSON issue result without inferring issue facts from prose. */
 export function readLinearIssue(result: {
   content?: PluginMcpContent[] | undefined;
   structuredContent?: unknown;
 }) {
+  return readLinearResult(result, issueResultSchema);
+}
+
+export function readLinearResult<T extends z.ZodType>(
+  result: {
+    content?: PluginMcpContent[] | undefined;
+    structuredContent?: unknown;
+  },
+  schema: T,
+): z.ZodSafeParseResult<z.output<T>> {
   if (result.structuredContent !== undefined) {
-    return issueResultSchema.safeParse(result.structuredContent);
+    return schema.safeParse(result.structuredContent);
   }
   for (const part of result.content ?? []) {
     if (part.type !== "text") continue;
@@ -87,27 +85,24 @@ export function readLinearIssue(result: {
       if (error instanceof SyntaxError) continue;
       throw error;
     }
-    const parsed = issueResultSchema.safeParse(value);
+    const parsed = schema.safeParse(value);
     if (parsed.success) return parsed;
   }
-  return issueResultSchema.safeParse(undefined);
+  return schema.safeParse(undefined);
 }
 
-/** Return what Junior saves for a Linear issue: subject, title, and link. */
 export function linearSavedIssue(issue: LinearIssue): SavedObjectAnnotation {
   const identifier = issue.identifier;
   return {
     kind: "object",
     objectType: "task",
     key: identifier,
-    // A result without the uuid keeps the identifier, as older cards do.
     subject: { id: issue.uuid ?? identifier, kind: LINEAR_SUBJECT_KINDS.issue },
     title: (issue.title || identifier).slice(0, 512),
     url: issue.url,
   };
 }
 
-/** Build the live task card of one Linear issue. */
 export function linearIssueAnnotation(issue: LinearIssue): ObjectAnnotation {
   const identifier = issue.identifier;
   return {

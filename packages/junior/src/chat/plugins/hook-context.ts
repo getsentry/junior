@@ -22,7 +22,6 @@ import type {
   SandboxWorkspace,
 } from "@/chat/sandbox/workspace";
 
-/** Build the context fields that every plugin hook receives. */
 export function basePluginContext(
   app: Pick<AppContext, "config" | "sql" | "state">,
   plugin: PluginRegistration,
@@ -36,7 +35,6 @@ export function basePluginContext(
   };
 }
 
-/** Read the active Workspace and the Workspaces that include a repository. */
 export function createPluginWorkspaces(
   app: Parameters<typeof getWorkspace>[0],
   db: JuniorDatabase,
@@ -55,7 +53,6 @@ export function createPluginWorkspaces(
   };
 }
 
-/** Pick one plugin's string config values and drop the plugin name prefix. */
 export function pluginConfigValues(
   pluginName: string,
   configuration: Record<string, unknown>,
@@ -70,13 +67,13 @@ export function pluginConfigValues(
   );
 }
 
-/** Time one plugin hook call so slow plugins show up in turn traces. */
 export async function withPluginHookSpan<T>(
   pluginName: string,
   hookName:
     | "afterToolExecute"
     | "beforeMcpTool"
     | "beforeToolExecute"
+    | "commandEnv"
     | "sandboxPrepare"
     | "userPrompt",
   callback: (setSpanAttributes: SetSpanAttributes) => Promise<T>,
@@ -102,7 +99,6 @@ function preparationSignal(
   return AbortSignal.any([inputSignal, ownerSignal]);
 }
 
-/** Expose a sandbox to plugin hooks; `ownerSignal` cancels its commands. */
 export function createSandboxCapability(
   workspace: SandboxWorkspace,
   ownerSignal?: AbortSignal,
@@ -133,6 +129,9 @@ export function createSandboxCapability(
           ...(input.mode !== undefined ? { mode: input.mode } : undefined),
         },
       ]);
+    },
+    async writeFileStream(input) {
+      await workspace.writeFileStream(input);
     },
   };
 }

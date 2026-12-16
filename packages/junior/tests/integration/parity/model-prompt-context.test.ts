@@ -1,6 +1,3 @@
-// The runtime context and person input that a Turn's prompt carries on each
-// engine, for a Slack mention and a dashboard message, and what stays the
-// same from one Turn to the next.
 import { describe, expect, it } from "vitest";
 import { messageTexts } from "../../fixtures/ai-gateway";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
@@ -10,7 +7,6 @@ const HEADER =
   "Runtime context for this request. `<context-trust>` in the system prompt says how much authority each block has. The static system prompt remains authoritative.";
 const TIMEZONE = "<asker-timezone>\nAmerica/Los_Angeles\n</asker-timezone>";
 
-/** Messages with the cache marks left out, which move to the newest one. */
 const withoutCacheMarks = (messages: unknown[]): unknown =>
   JSON.parse(
     JSON.stringify(messages, (key, value: unknown) =>
@@ -18,7 +14,6 @@ const withoutCacheMarks = (messages: unknown[]): unknown =>
     ),
   );
 
-/** Two Slack Turns in one thread, then one dashboard Turn. */
 async function runTurns(engine: (typeof ENGINES)[number]) {
   const fixture = await createEngineFixture({ engine });
   fixture.model.reply("One.", "Two.", "Three.");
@@ -65,7 +60,7 @@ describe.each(ENGINES)(
             "",
             "<runtime>",
             "- sandbox.workspace_root: /vercel/sandbox",
-            "- slack.conversation.type: public_channel",
+            "- slack.channel.type: public_channel",
             "- slack.bot_user_id: U0BOT",
             "</runtime>",
             "",

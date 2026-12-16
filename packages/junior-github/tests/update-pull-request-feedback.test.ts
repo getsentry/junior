@@ -14,7 +14,6 @@ function response(body: unknown, status = 200) {
   });
 }
 
-/** GitHub replies that show PR 7 is by `authorId` and the comment is on it. */
 function pullRequestLookup(
   commentKind: "conversation" | "review",
   authorId = BOT_USER_ID,
@@ -29,7 +28,6 @@ function pullRequestLookup(
   return [response({ user: { id: authorId } }), response(parentUrl)];
 }
 
-/** One page of review threads, each named by the id of its first comment. */
 function reviewThreadsPage(
   threads: Array<{ id: string; isResolved?: boolean; rootId: number }>,
   endCursor: string | null = null,
@@ -157,14 +155,12 @@ describe("updatePullRequestFeedback", () => {
     expect(listRequest.url).toContain(
       "/repos/getsentry/junior/pulls/comments/77/reactions",
     );
-    // A declined comment keeps its thread open.
     expect(fetch).toHaveBeenCalledTimes(4);
   });
 
   it("resolves the thread of an inline review comment it marks addressed", async () => {
     const { fetch, tool, warn } = toolContext([
       response({ user: { id: BOT_USER_ID } }),
-      // The marked comment is a reply in the thread that comment 70 starts.
       response({
         in_reply_to_id: 70,
         pull_request_url:
@@ -258,8 +254,6 @@ describe("updatePullRequestFeedback", () => {
     );
   });
 
-  // The model supplies the target, so every case comes from untrusted input.
-  // Each comment kind gets the same checks.
   it.each([
     {
       name: "a review comment on a pull request that the bot did not author",
@@ -322,7 +316,6 @@ describe("updatePullRequestFeedback", () => {
         ),
       ).rejects.toThrow(error);
 
-      // No reaction was listed or written.
       expect(fetch).toHaveBeenCalledTimes(calls);
     },
   );
@@ -416,7 +409,6 @@ describe("updatePullRequestFeedback", () => {
       response({
         data: {
           node: {
-            // A human reactor is not a Bot, so it has no databaseId here.
             reactionGroups: [
               { content: "EYES", reactors: { nodes: [bot] } },
               { content: "HEART", reactors: { nodes: [bot] } },
@@ -458,7 +450,6 @@ describe("updatePullRequestFeedback", () => {
     expect(reviewRequest.url).toContain(
       "/repos/getsentry/junior/pulls/7/reviews/303",
     );
-    // Only Junior's EYES state reaction is removed, not its HEART.
     expect(fetch.mock.calls[3]?.[0]).toMatchObject({
       operation: "github.pull.review-reaction.update:getsentry/junior",
     });

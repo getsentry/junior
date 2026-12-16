@@ -17,22 +17,8 @@ import { searchInboxItems, type InboxItem } from "@/inbox/store";
 import { inboxItemPayloads } from "../payload";
 import { mcpInboxItem, mcpInboxItemSchema } from "./mcp-inbox-item";
 
-// A list of open items shows at most this many archived matches, with the
-// first page. Open items page oldest first. Creation time never changes, and
-// an item that closes while a person reads only leaves the open order, so a
-// cursor never skips or repeats an item. A `status` list of closed items
-// pages newest closed first: an item closes once, so its place never moves.
-// The `waiting` sort pages what waits on the viewer first, newest first, so
-// the first page holds what needs them now. An item that starts or stops
-// waiting on the viewer while they read can move between the two groups;
-// the next read of the first page shows it.
 const ARCHIVED_LIMIT = 50;
 
-/**
- * The list that a cursor belongs to. `status` names the closed statuses of
- * a closed list, such as `done,dismissed`; an open list has none. `sort`
- * names the waiting-first order of an open list.
- */
 type ListFilters = Pick<
   InboxItemFilters,
   "conversationId" | "forUserId" | "ownerKind" | "query" | "snoozedForUserId"
@@ -57,10 +43,6 @@ const cursorSchema = z
 
 const INVALID_CURSOR = "Invalid inbox item cursor.";
 
-/**
- * Encode the last item of a page as the cursor of the next page. The
- * cursor names its list, so it cannot page through a different list.
- */
 function encodeCursor(
   item: InboxItem,
   filters: ListFilters,
@@ -80,7 +62,6 @@ function encodeCursor(
   });
 }
 
-/** Decode a cursor of the same list, or stop the request with a 400. */
 function decodeCursor(
   cursor: string,
   filters: ListFilters,
@@ -111,7 +92,6 @@ function decodeCursor(
   };
 }
 
-/** Search the Inbox items that the viewer can see. */
 export const searchInboxItemsOperation = defineOperation({
   name: "searchInboxItems",
   description:
@@ -137,7 +117,6 @@ export const searchInboxItemsOperation = defineOperation({
       ? decodeCursor(input.cursor, filters)
       : undefined;
     const db = app.sql.db();
-    // A person in the Conversation sees every item linked to it.
     const reader = filters.conversationId
       ? await inboxItemReaderForUserInThread(
           app,
@@ -145,7 +124,6 @@ export const searchInboxItemsOperation = defineOperation({
           filters.conversationId,
         )
       : inboxItemReaderForUser(viewer);
-    // Read one more item than a page to learn whether more follow.
     if (filters.status) {
       const closed = await searchInboxItems(db, reader, {
         ...filters,
@@ -165,13 +143,9 @@ export const searchInboxItemsOperation = defineOperation({
           : undefined),
       };
     }
-    // The archived matches come once, with the first page. They do not
-    // depend on the open page, so both reads run at once.
     const [open, archived] = await Promise.all([
       searchInboxItems(db, reader, {
         ...filters,
-        // The viewer's Inbox hides the rows they snoozed until they wake. A
-        // Conversation's own list and a search still show them.
         ...(input.for === "viewer" &&
         !filters.conversationId &&
         !filters.query &&
@@ -234,8 +208,8 @@ export const searchInboxItemsOperation = defineOperation({
             .describe("Set when more items follow. Pass it as `cursor`."),
         })
         .strict(),
-      toOutput: ({ items, nextCursor }, { app }, viewer) => ({
-        items: items.map((item) => mcpInboxItem(app, item, viewer)),
+      toOutput: ({ items, nextCursor }, { app }) => ({
+        items: items.map((item) => mcpInboxItem(app, item)),
         ...(nextCursor ? { nextCursor } : undefined),
       }),
     },

@@ -38,7 +38,7 @@ describe("appendHostEvents", () => {
       .from(juniorThreadEvents)
       .where(
         and(
-          eq(juniorThreadEvents.conversationId, harness.conversationId),
+          eq(juniorThreadEvents.threadId, harness.conversationId),
           eq(juniorThreadEvents.idempotencyKey, NOTE.idempotencyKey),
         ),
       );

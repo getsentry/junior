@@ -12,10 +12,6 @@ type EmptyOutputContinuation =
     }
   | { kind: "exhausted" };
 
-/**
- * Decide whether empty assistant output gets one continuation after a
- * history replacement.
- */
 export function nextEmptyOutputContinuation(args: {
   attempt: number;
   lastAssistant?: AssistantMessage | undefined;
@@ -50,8 +46,6 @@ export function nextEmptyOutputContinuation(args: {
   if (args.messages.at(-1) !== args.lastAssistant) {
     return { kind: "exhausted" };
   }
-  // Earlier assistant messages may already be delivered. Remove only the
-  // empty message, then continue only if the remaining tail is safe.
   const messages = args.messages.slice(0, -1);
   return isContinuablePiBoundary(messages)
     ? { kind: "retry", messages }

@@ -1,5 +1,3 @@
-// How an Automation run that fails ends, on both Turn engines: the run
-// stores the error that failed it, which the creator's alert shows.
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { describe, expect, it } from "vitest";
 import { juniorInboxItems } from "@/db/schema/inbox-items";
@@ -11,8 +9,6 @@ type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
 
 const testApp = useAppContext();
 
-// A Scheduled automation comes due and its run ends. The next heartbeat
-// records the settled dispatch on the run. Returns the Automation's id.
 async function runToEnd(fixture: Fixture): Promise<string> {
   const automationId = await fixture.scheduledRunDue("Post the weekly digest.");
   await fixture.drain();
@@ -21,8 +17,6 @@ async function runToEnd(fixture: Fixture): Promise<string> {
   return automationId;
 }
 
-// A plugin whose tools hook throws while `state.broken`, so each try of a
-// run fails before the model.
 function brokenToolsPlugin(state: { broken: boolean }) {
   return defineJuniorPlugin({
     manifest: {
@@ -52,7 +46,6 @@ describe.each(ENGINES)(
           engine,
           plugins: [brokenToolsPlugin(tools)],
         });
-        // A mention gives the creator a User, who gets the alert.
         fixture.model.reply("Hi.");
         await fixture.mention({ text: "Hello.", ts: "hello" });
         await fixture.drain();
@@ -101,7 +94,6 @@ describe.each(ENGINES)(
     describe("product-features:auto-run-refused-post-fails", () => {
       it("fails a run whose outcome post Slack refuses, and the creator's alert shows Slack's error", async () => {
         const fixture = await createEngineFixture({ engine });
-        // A mention gives the creator a User, who gets the alert.
         fixture.model.reply("Hi.");
         await fixture.mention({ text: "Hello.", ts: "hello" });
         await fixture.drain();
@@ -111,7 +103,6 @@ describe.each(ENGINES)(
             { name: "reply", arguments: { text: "The weekly digest." } },
           ],
         });
-        // Each try of main's run posts again, so Slack refuses each.
         for (let post = 0; post < 10; post += 1) {
           queueSlackApiError("chat.postMessage", {
             error: "channel_not_found",

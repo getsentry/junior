@@ -1,4 +1,3 @@
-/** Render the compact monochrome Slack mark used for transcript source metadata. */
 export function SlackMark(props: { className?: string | undefined }) {
   return (
     <svg
@@ -8,7 +7,6 @@ export function SlackMark(props: { className?: string | undefined }) {
       role="img"
       viewBox="0 0 127 127"
     >
-      {/* Keep the geometry from packages/docs/public/integrations/slack.svg. */}
       <path
         className="[--slack-mark-color:#E01E5A]"
         d="M27.2 80c0 7.3-5.9 13.2-13.2 13.2C6.7 93.2.8 87.3.8 80c0-7.3 5.9-13.2 13.2-13.2h13.2V80zm6.6 0c0-7.3 5.9-13.2 13.2-13.2 7.3 0 13.2 5.9 13.2 13.2v33c0 7.3-5.9 13.2-13.2 13.2-7.3 0-13.2-5.9-13.2-13.2V80z"

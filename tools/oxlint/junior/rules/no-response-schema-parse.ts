@@ -14,12 +14,6 @@ const parseMethods = new Set([
 const REPO_ROOT = fileURLToPath(new URL("../../../../", import.meta.url));
 const SRC = path.join(REPO_ROOT, "packages/junior/src");
 
-/**
- * Tell if an import source names a response schema module: `api/schema.ts`,
- * a file in `api/schema/`, or a feature module's `schema.ts` or `schema/`,
- * such as `inbox/schema.ts`. `db/` holds tables and `api/acp` the ACP wire
- * format, so neither counts.
- */
 function isResponseSchemaSource(source: string, filename: string): boolean {
   let resolved: string;
   if (source.startsWith("@/")) resolved = path.join(SRC, source.slice(2));
@@ -42,11 +36,6 @@ function memberName(node: ESTree.MemberExpression): string | null {
     : null;
 }
 
-/**
- * Report a parse of a response schema. `jsonResponse` parses
- * every REST response against its schema, so a reader that parses the same
- * value first does the work twice.
- */
 export const noResponseSchemaParseRule = defineRule({
   meta: {
     type: "problem",

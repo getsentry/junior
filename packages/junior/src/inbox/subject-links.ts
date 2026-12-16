@@ -1,11 +1,3 @@
-/**
- * The web links of Inbox item subjects. A question has none: its related
- * links show on its card, but they do not decide it. A subject whose id
- * is a web URL is its own link. A plugin kind that names a code change (`codeChange`) has
- * the code change's provider id, so its link comes from the code change
- * records, which follow a renamed or moved repository. The item stores no
- * link.
- */
 import type { AppContext } from "@/app/context-types";
 import type { PluginRegistration } from "@sentry/junior-plugin-api";
 import { and, eq, inArray } from "drizzle-orm";
@@ -20,15 +12,10 @@ import {
   type InboxItemSubject,
 } from "./subjects";
 
-/** The key of one subject in a map. */
 export function subjectKey(subject: InboxItemSubject): string {
   return `${subject.kind}\n${subject.id}`;
 }
 
-/**
- * Return the provider of a subject kind whose id is a code change's
- * provider id: the plugin that registered the kind with `codeChange`.
- */
 export function codeChangeSubjectProvider(
   kind: string,
   plugins: readonly PluginRegistration[],
@@ -42,10 +29,6 @@ export function codeChangeSubjectProvider(
   return registered?.codeChange ? plugin : undefined;
 }
 
-/**
- * Return the subject kinds whose ids are code change provider ids, such as
- * `github:pull_request`.
- */
 export function codeChangeSubjectKinds(
   plugins: readonly PluginRegistration[],
 ): string[] {
@@ -58,10 +41,6 @@ export function codeChangeSubjectKinds(
   );
 }
 
-/**
- * Read the link of each item's subject that has one, by `subjectKey`. One
- * query reads the code changes of every code change kind.
- */
 export async function readSubjectLinks(
   app: Pick<AppContext, "plugins">,
   db: JuniorDatabase,
@@ -109,7 +88,6 @@ export async function readSubjectLinks(
     }),
   );
   for (const { provider, subject } of changes) {
-    // A legacy item whose code change Junior could not find kept its URL.
     const url = urls.get(`${provider}\n${subject.id}`) ?? subjectLink(subject);
     if (url) links.set(subjectKey(subject), url);
   }

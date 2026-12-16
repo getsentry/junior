@@ -1,5 +1,3 @@
-// The tools that a root Slack Turn lists on each engine, and the tools that
-// each kind of Turn disables. Core lists main's tools from main's registry.
 import { describe, expect, it } from "vitest";
 import {
   callEach,
@@ -31,15 +29,11 @@ const SLACK_SEARCH =
   "Slack gives a search token only for a new message or mention.";
 const PERSON_TURN = "It needs a Turn that a person started.";
 const POSTS_NOTHING =
-  "This Turn answers in its Conversation and posts nothing to Slack.";
+  "This Turn answers in its Thread and posts nothing to Slack.";
 const NO_INBOX =
   "A child agent cannot use the Inbox. Use reportBlocked to tell the parent agent what needs a person.";
-const MEMORY =
-  "Only a person's message in a public Conversation can write memory.";
+const MEMORY = "Only a person's message in a public Thread can write memory.";
 
-// Each tool that a child cannot use, with the reason that its call returns.
-// The calls have no arguments, so each refusal comes before the argument
-// check.
 const NO_REPLY = "An agent's Turn reports to its parent with its final text.";
 const CHILD_DIRECT = {
   slackPublicSearch: SLACK_SEARCH,
@@ -48,15 +42,15 @@ const CHILD_DIRECT = {
 const CHILD_DEFERRED = {
   createAutomation: PERSON_TURN,
   activateAutomationVersion: PERSON_TURN,
-  joinConversation: "Only a person's Turn can join a conversation.",
-  leaveConversation: "Only a person's Turn can leave a conversation.",
-  moveConversationToSpace:
-    "Only a person's request moves a conversation to a Space.",
-  setConversationSpaceRoot: "Only a person's request makes or removes a Space.",
+  joinThread: "Only a person's Turn can join a conversation.",
+  leaveThread: "Only a person's Turn can leave a conversation.",
+  createSpace: "Only a person's request makes a Space.",
+  removeSpace: "Only a person's request removes a Space.",
   updateSpace: "Only a person's request changes a Space.",
   setConfiguration: "Only a person's request changes configuration.",
+  updateThread: "Only a person's request changes a conversation.",
   slackCanvasCreate: POSTS_NOTHING,
-  addReaction: POSTS_NOTHING,
+  addReaction: "It needs a person's message in this Turn to react to.",
   searchInboxItems: NO_INBOX,
   updateInboxItem: NO_INBOX,
   memory_createMemory: MEMORY,
@@ -67,7 +61,6 @@ describe.each(ENGINES)("tool list on %s", { timeout: 30_000 }, (engine) => {
     it("disables each tool that the Turn's sender and kind cannot use, with its reason", async () => {
       const { fixture, run } = await delegate(
         engine,
-        // An answer tool must be the only call of its step.
         callEach(["reportBlocked"]),
         callEach(["reply"]),
         callEach(["slackPublicSearch"]),
@@ -93,7 +86,6 @@ describe.each(ENGINES)("tool list on %s", { timeout: 30_000 }, (engine) => {
       await fixture.drain();
 
       const prompts = fixture.model.agentPrompts();
-      // The tools that the requests of one Conversation refused.
       const refused = (text: string, not?: string) =>
         Object.assign(
           {},
@@ -115,7 +107,6 @@ describe.each(ENGINES)("tool list on %s", { timeout: 30_000 }, (engine) => {
           reportBlocked: REPORT_BLOCKED,
           slackPublicSearch: SLACK_SEARCH,
         },
-        // Every Turn lists the same tools, so a fork reads its source's cache.
         child: {
           ...CHILD_DIRECT,
           ...CHILD_DEFERRED,
