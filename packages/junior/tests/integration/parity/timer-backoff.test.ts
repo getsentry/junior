@@ -41,7 +41,7 @@ async function timerChain(engine: Engine) {
     const firesAt = /"fires_at":"([^"]+)"/.exec(result)?.[1];
     if (firesAt) firesAtMs = Date.parse(firesAt);
     const afterMs = firesAt
-      ? Math.round((firesAtMs - Date.now()) / 1000) * 1000
+      ? Math.ceil((firesAtMs - Date.now()) / 1000) * 1000
       : undefined;
     return { result, afterMs };
   };

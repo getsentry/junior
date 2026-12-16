@@ -45,11 +45,10 @@ export function answerReminderFragment(deps: TurnContextDeps) {
           turn,
           requester.requester,
         );
-        return behavior.gated
-          ? answerReminder(
-              await loadTurnAgentHistory(deps, turn.turnId),
-              behavior,
-            )
+        if (!behavior.gated) return undefined;
+        const history = await loadTurnAgentHistory(deps, turn.turnId);
+        return endsWithTextStop(history)
+          ? answerReminder(history, behavior)
           : undefined;
       },
       { timeoutMs: LOAD_TIMEOUT_MS },
