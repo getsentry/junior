@@ -114,16 +114,6 @@ export const DEV_ROUTE_CASES: RouteCase[] = [
     expect: { route: "reply", reason: "model" },
   },
   {
-    id: "A14",
-    note: "pasted stack trace, reply",
-    messages: RELAY_502,
-    latest: {
-      author: "Alice",
-      text: "now getting this after the revert:\n```\nthread 'tokio-runtime-worker' panicked at relay-server/src/services/upstream.rs:412:9:\ncalled `Result::unwrap()` on an `Err` value: SendError { .. }\nnote: run with `RUST_BACKTRACE=1`\n```",
-    },
-    expect: { route: "reply", reason: "model" },
-  },
-  {
     id: "A15",
     note: "why question, typo, reply",
     messages: RELAY_502,

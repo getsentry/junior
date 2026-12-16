@@ -11,7 +11,6 @@ export type InboundRouteApp = Parameters<typeof createPluginHookRunner>[0];
 export const SubscribedReplyReason = {
   ThreadOptOut: "thread_opt_out",
   ExplicitMention: "explicit_mention",
-  DirectedToOtherParty: "directed_to_other_party",
   EmptyMessage: "empty_message",
   PassiveRoute: "passive_route",
   SideConversation: "side_conversation",
@@ -71,38 +70,27 @@ function containsAssistantInvocation(
   return plainNameMentionRe.test(text) || labeledEntityMentionRe.test(text);
 }
 
-function detectLeadingOtherPartyAddress(
-  rawText: string,
-  text: string,
-  botUserName: string,
-): string | undefined {
+function addressesOtherParty(args: {
+  botUserName: string;
+  rawText: string;
+  text: string;
+  isExplicitMention?: boolean | undefined;
+}): boolean {
+  const rawText = args.rawText.trim();
+  const text = args.text.trim();
   if (
-    containsAssistantInvocation(rawText, botUserName) ||
-    containsAssistantInvocation(text, botUserName)
+    args.isExplicitMention ||
+    containsAssistantInvocation(rawText, args.botUserName) ||
+    containsAssistantInvocation(text, args.botUserName)
   ) {
-    return undefined;
+    return false;
   }
-
-  const leadingSlackMention = rawText.match(LEADING_SLACK_MENTION_RE);
-  if (leadingSlackMention) {
-    const label = leadingSlackMention[2]?.trim();
-    return label ? `slack_mention:${label}` : "slack_mention";
-  }
-
-  const leadingNamedMention = text.match(LEADING_NAMED_MENTION_RE);
-  if (!leadingNamedMention) {
-    return undefined;
-  }
-
-  const directedName = leadingNamedMention[1]?.trim();
-  if (
-    !directedName ||
-    directedName.toLowerCase() === botUserName.toLowerCase()
-  ) {
-    return undefined;
-  }
-
-  return `named_mention:${directedName}`;
+  if (LEADING_SLACK_MENTION_RE.test(rawText)) return true;
+  const directedName = text.match(LEADING_NAMED_MENTION_RE)?.[1]?.trim();
+  return (
+    directedName !== undefined &&
+    directedName.toLowerCase() !== args.botUserName.toLowerCase()
+  );
 }
 
 function hasBangStop(rawText: string, text: string): boolean {
@@ -122,7 +110,7 @@ export function getSlackThreadStopDecision(args: {
   text: string;
   isExplicitMention?: boolean | undefined;
 }): SubscribedDecisionResult | undefined {
-  if (getSubscribedReplyPreflightDecision(args)) {
+  if (addressesOtherParty(args)) {
     return undefined;
   }
   const text = args.text.trim();
@@ -148,35 +136,6 @@ export function getSlackThreadStopDecision(args: {
 
 function isAcknowledgmentOnly(text: string): boolean {
   return ACKNOWLEDGMENT_ONLY_RE.test(text.trim());
-}
-
-export function getSubscribedReplyPreflightDecision(args: {
-  botUserName: string;
-  rawText: string;
-  text: string;
-  isExplicitMention?: boolean | undefined;
-}): SubscribedDecisionResult | undefined {
-  const text = args.text.trim();
-  const rawText = args.rawText.trim();
-
-  if (args.isExplicitMention) {
-    return undefined;
-  }
-
-  const leadingOtherPartyAddress = detectLeadingOtherPartyAddress(
-    rawText,
-    text,
-    args.botUserName,
-  );
-  if (!leadingOtherPartyAddress) {
-    return undefined;
-  }
-
-  return {
-    shouldReply: false,
-    reason: SubscribedReplyReason.DirectedToOtherParty,
-    reasonDetail: leadingOtherPartyAddress,
-  };
 }
 
 export type RouteDecisionQuestions = {
@@ -273,15 +232,6 @@ export async function decideSubscribedSlackThreadReply(
   });
   if (stopDecision) {
     return stopDecision;
-  }
-  const preflightDecision = getSubscribedReplyPreflightDecision({
-    botUserName: args.botUserName,
-    rawText,
-    text,
-    isExplicitMention: args.input.isExplicitMention,
-  });
-  if (preflightDecision) {
-    return preflightDecision;
   }
   if (!text && !args.input.hasAttachments) {
     return { shouldReply: false, reason: SubscribedReplyReason.EmptyMessage };

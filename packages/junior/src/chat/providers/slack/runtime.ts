@@ -2,10 +2,7 @@ import type { AppContext } from "@/app/context-types";
 import type { Message, MessageContext, Thread as SlackThread } from "chat";
 import type { Destination } from "@sentry/junior-plugin-api";
 import { isExperimentalFeatureEnabled } from "@/chat/experimental";
-import {
-  getSubscribedReplyPreflightDecision,
-  getSlackThreadStopDecision,
-} from "@/chat/services/subscribed-decision";
+import { getSlackThreadStopDecision } from "@/chat/services/subscribed-decision";
 import { isProviderRetryError } from "@/chat/services/provider-error";
 import { AuthorizationFlowDisabledError } from "@/chat/services/auth-pause";
 import { SlackActionError } from "@/chat/slack/client";
@@ -995,28 +992,6 @@ export function createSlackTurnRuntime<
             });
             return;
           }
-          const preflightDecision = getSubscribedReplyPreflightDecision({
-            botUserName: deps.assistantUserName,
-            rawText: combinedText.rawText,
-            text: combinedText.userText,
-            isExplicitMention: turnIsExplicitMention,
-          });
-
-          if (preflightDecision && !preflightDecision.shouldReply) {
-            const reason = preflightDecision.reasonDetail
-              ? `${preflightDecision.reason}:${preflightDecision.reasonDetail}`
-              : preflightDecision.reason;
-            await skipSubscribedMessage({
-              conversationId,
-              message,
-              decision: { shouldReply: false, reason },
-              context: threadContext,
-              ack: hooks.ack,
-              text: combinedText,
-            });
-            return;
-          }
-
           if (
             !turnIsExplicitMention &&
             !isExperimentalFeatureEnabled(deps.app, "passive-routing")

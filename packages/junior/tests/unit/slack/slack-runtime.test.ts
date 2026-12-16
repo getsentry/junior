@@ -292,7 +292,10 @@ describe("createSlackTurnRuntime", () => {
       });
       const runtime = createSlackTurnRuntime<TestState>(deps);
       const slackThread = await createTestSlackThread(testApp(), {});
-      const message = createTestMessage({ text: "follow-up" });
+      const message = createTestMessage({
+        id: "1700000000.200",
+        text: "follow-up",
+      });
 
       await runtime.handleSubscribedMessage(slackThread, message, {
         conversationId: slackThread.id,

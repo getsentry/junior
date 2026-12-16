@@ -6421,7 +6421,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/watched-message-behavior.test.ts",
-        "line": 464,
+        "line": 475,
         "name": "routes attachment-only passive messages through the classifier",
         "path": "main-only"
       }
@@ -6649,7 +6649,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/watched-message-behavior.test.ts",
-        "line": 209,
+        "line": 219,
         "name": "treats queued explicit mentions as part of the subscribed turn",
         "path": "main-only"
       }
@@ -7043,14 +7043,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/watched-message-behavior.test.ts",
-        "line": 86,
+        "line": 95,
         "name": "stays quiet on a bot's post without asking the decision model",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/watched-message-behavior.test.ts",
-        "line": 391,
+        "line": 401,
         "name": "short-circuits acknowledgment messages without calling the classifier",
         "path": "main-only"
       },
@@ -7084,7 +7084,7 @@
     "area": "slack-routing",
     "behavior": "With passive-routing on, both decide points run the routeInboundMessage plugin hooks with the thread messages built from Slack state. The first defined result wins, plugins before core, and Junior honors its route.",
     "sources": [
-      "packages/junior/src/chat/plugins/inbound-message-route.ts:routeInboundMessage",
+      "packages/junior/src/chat/plugins/hooks/runner.ts:createPluginHookRunner (routeInboundMessage)",
       "packages/junior/src/chat/providers/slack/passive-route-input.ts:buildSlackRouteInput",
       "packages/junior/src/chat/ingress/slack-passive-route.ts"
     ],
@@ -20475,7 +20475,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/watched-message-behavior.test.ts",
-        "line": 283,
+        "line": 293,
         "name": "forces unsubscribe on !stop, cancels the owning Conversation's Watches, and only re-engages on a later direct mention",
         "path": "main-only"
       },

@@ -271,4 +271,20 @@ export const PATTERN_ROUTE_CASES: RouteCase[] = [
     },
     expect: { route: "stay_quiet", reason: "model" },
   },
+  {
+    id: "P20",
+    note: "the requester adds to their own request while others chat during the Turn; their @mention exempts them from the floor rule",
+    messages: [
+      ...CANARY,
+      {
+        author: "Priya",
+        text: "@junior check the billing deploy too",
+        addressesAssistant: true,
+      },
+      { author: "Omar", text: "lunch after this?" },
+      { author: "Sam", text: "sure, noon works" },
+    ],
+    latest: { author: "Priya", text: "also check the logs" },
+    expect: { route: "reply", reason: "model" },
+  },
 ];

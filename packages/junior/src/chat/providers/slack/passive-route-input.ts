@@ -7,6 +7,7 @@ import { isEventThreadMessage } from "@/chat/events/actor";
 import { getMessageActorIdentity } from "@/chat/services/message-actor-identity";
 import { parseContent } from "@/chat/slack/message/content";
 import { getMessageTimestamp } from "@/chat/slack/message/identity";
+import { parseSlackMessageTs } from "@/chat/slack/timestamp";
 import type { ThreadMessage } from "@/chat/state/thread";
 import { isHeldInputMessage } from "@/threads/held-input";
 
@@ -63,9 +64,15 @@ function toRouteMessage(
   };
 }
 
-function slackTsSeconds(ts: string | undefined, fallbackMs: number): number {
-  const seconds = ts ? Number(ts) : Number.NaN;
-  return Number.isFinite(seconds) ? seconds : fallbackMs / 1000;
+function slackTsSeconds(
+  candidates: readonly unknown[],
+  fallbackMs: number,
+): number {
+  for (const candidate of candidates) {
+    const ts = parseSlackMessageTs(candidate);
+    if (ts) return Number(ts);
+  }
+  return fallbackMs / 1000;
 }
 
 function historyLine(message: ThreadMessage): SlackLine | undefined {
@@ -85,7 +92,10 @@ function historyLine(message: ThreadMessage): SlackLine | undefined {
     isAssistant,
     isBot: !isAssistant && message.author?.isBot === true,
     text: message.text,
-    ts: slackTsSeconds(message.meta?.slackTs, message.createdAtMs),
+    ts: slackTsSeconds(
+      [message.meta?.slackTs, message.id],
+      message.createdAtMs,
+    ),
   };
 }
 
@@ -104,7 +114,7 @@ function latestLine(message: Message): SlackLine {
     isBot: message.author.isBot === true,
     text: parseContent(message).text,
     ts: slackTsSeconds(
-      getMessageTimestamp(message),
+      [getMessageTimestamp(message), message.id],
       message.metadata.dateSent.getTime(),
     ),
   };
@@ -133,11 +143,13 @@ export function buildSlackRouteInput(args: {
   }
   const latestIds = new Set(args.latest.map((message) => message.id));
   const byTs = (a: SlackLine, b: SlackLine) => a.ts - b.ts;
+  const latest = args.latest.map(latestLine).sort(byTs);
+  const cutoff = latest[0]!.ts;
   const history = args.history
     .filter((message) => !latestIds.has(message.id))
     .flatMap((message) => historyLine(message) ?? [])
+    .filter((line) => line.ts < cutoff)
     .sort(byTs);
-  const latest = args.latest.map(latestLine).sort(byTs);
   const names = new Map<string, string>();
   for (const line of [...history, ...latest]) {
     if (line.authorName) names.set(line.authorId, line.authorName);

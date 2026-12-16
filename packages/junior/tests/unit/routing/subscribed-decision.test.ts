@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   decideSubscribedSlackThreadReply,
-  getSubscribedReplyPreflightDecision,
+  getSlackThreadStopDecision,
   SubscribedReplyReason,
   type SubscribedDecisionInput,
 } from "@/chat/services/subscribed-decision";
@@ -202,56 +202,21 @@ describe("subscribed reply decision", () => {
     expect(completeDecision).not.toHaveBeenCalled();
   });
 
-  it.each([
-    {
-      name: "a leading named mention",
-      rawText: "@Cursor can you take this one?",
-      text: "@Cursor can you take this one?",
-      expected: "named_mention:Cursor",
+  it.each(["@Cursor !stop", "<@UCURSOR> stop", "@Cursor stop"])(
+    "does not treat %s, aimed at another party, as a stop",
+    (text) => {
+      expect(
+        getSlackThreadStopDecision({
+          botUserName: "junior",
+          rawText: text,
+          text,
+          isExplicitMention: false,
+        }),
+      ).toBeUndefined();
     },
-    {
-      name: "a leading Slack mention",
-      rawText: "<@UCURSOR> can you take this one?",
-      text: "<@UCURSOR> can you take this one?",
-      expected: "slack_mention",
-    },
-  ])("preflight-skips $name addressed to another party", (fixture) => {
-    expect(
-      getSubscribedReplyPreflightDecision({
-        botUserName: "junior",
-        rawText: fixture.rawText,
-        text: fixture.text,
-        isExplicitMention: false,
-      }),
-    ).toEqual({
-      shouldReply: false,
-      reason: SubscribedReplyReason.DirectedToOtherParty,
-      reasonDetail: fixture.expected,
-    });
-  });
+  );
 
   it.each([
-    {
-      text: "<@U0BOB> can you take a look at the timeout change when you get a sec? you reviewed it",
-      expected: {
-        reason: "directed_to_other_party",
-        reasonDetail: "slack_mention",
-      },
-    },
-    {
-      text: "<@U0BOB> did the rollback finish? want to unblock the deploy queue",
-      expected: {
-        reason: "directed_to_other_party",
-        reasonDetail: "slack_mention",
-      },
-    },
-    {
-      text: "<@U0BOB> ¿ya terminaste con el rollback? te espero para mergear",
-      expected: {
-        reason: "directed_to_other_party",
-        reasonDetail: "slack_mention",
-      },
-    },
     {
       text: "ok",
       expected: { reason: "side_conversation", reasonDetail: "acknowledgment" },
@@ -273,20 +238,6 @@ describe("subscribed reply decision", () => {
       }),
     ).resolves.toEqual({ shouldReply: false, ...expected });
     expect(completeDecision).not.toHaveBeenCalled();
-  });
-
-  it.each([
-    "@Cursor and @junior can one of you take this?",
-    "please ask @Cursor to look at this later",
-  ])("does not preflight-skip %s", (text) => {
-    expect(
-      getSubscribedReplyPreflightDecision({
-        botUserName: "junior",
-        rawText: text,
-        text,
-        isExplicitMention: false,
-      }),
-    ).toBeUndefined();
   });
 
   it.each([

@@ -65,6 +65,15 @@ function replyForRun(selectText: (run: AgentRun) => string) {
   );
 }
 
+function laterInThread(thread: TestSlackThread) {
+  const [, channel, threadTs] = thread.id.split(":");
+  return {
+    channel,
+    thread_ts: threadTs,
+    ts: (Number(threadTs) + 1).toFixed(6),
+  };
+}
+
 async function mentionFirst(
   slackRuntime: ReturnType<typeof createRuntime>["slackRuntime"],
   thread: TestSlackThread,
@@ -159,6 +168,7 @@ describe("Slack behavior: subscribed messages", () => {
       text: "can you check this?",
       isMention: false,
       slackThreadId: thread.id,
+      raw: laterInThread(thread),
       author: { userId: "U0TESTER" },
     });
 
@@ -446,6 +456,7 @@ describe("Slack behavior: subscribed messages", () => {
       text: "thanks!",
       isMention: false,
       slackThreadId: thread.id,
+      raw: laterInThread(thread),
       author: { userId: "U0TESTER" },
       attachments: [
         {
@@ -485,6 +496,7 @@ describe("Slack behavior: subscribed messages", () => {
       text: "",
       isMention: false,
       slackThreadId: thread.id,
+      raw: laterInThread(thread),
       author: { userId: "U0TESTER" },
       attachments: [
         {
@@ -529,7 +541,7 @@ describe("Slack behavior: subscribed messages", () => {
       author: { userId: "U0TESTER" },
       raw: {
         channel: "C0BEHAVIOR",
-        ts: "1700002003.275",
+        ts: "1700002004.275",
         thread_ts: "1700002003.275",
         attachments: [
           {
@@ -587,6 +599,7 @@ describe("Slack behavior: subscribed messages", () => {
         text: "can you check on this?",
         isMention: false,
         slackThreadId: thread.id,
+        raw: laterInThread(thread),
         author: { userId: "U0TESTER" },
       }),
       opts(thread),
@@ -638,6 +651,7 @@ describe("Slack behavior: subscribed messages", () => {
         text: "can you check on this?",
         isMention: false,
         slackThreadId: thread.id,
+        raw: laterInThread(thread),
         author: { userId: "U0TESTER" },
         attachments: [
           {
@@ -681,6 +695,7 @@ describe("Slack behavior: subscribed messages", () => {
         text,
         isMention: false,
         slackThreadId: thread.id,
+        raw: laterInThread(thread),
         author: { userId: "U0TESTER" },
       });
 
@@ -700,7 +715,7 @@ describe("Slack behavior: subscribed messages", () => {
             text,
             meta: expect.objectContaining({
               replied: false,
-              skippedReason: "directed_to_other_party:named_mention:Cursor",
+              skippedReason: "passive_route:not_engaged",
             }),
           }),
         ]),
@@ -752,6 +767,7 @@ describe("Slack behavior: subscribed messages", () => {
         text: "what did you just say about the budget?",
         isMention: false,
         slackThreadId: thread.id,
+        raw: laterInThread(thread),
         author: { userId: "U0TESTER" },
       }),
       opts(thread),
@@ -802,6 +818,7 @@ describe("Slack behavior: subscribed messages", () => {
         text: "which one?",
         isMention: false,
         slackThreadId: thread.id,
+        raw: laterInThread(thread),
         author: { userId: "U0TESTER" },
       }),
       opts(thread),

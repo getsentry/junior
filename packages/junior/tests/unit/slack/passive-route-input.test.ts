@@ -80,6 +80,46 @@ describe("buildSlackRouteInput", () => {
     expect(input.latest).toMatchObject({ authorId: "U0BOB", text: "sure" });
   });
 
+  it("keeps only messages sent before the latest one, timing replies without a Slack ts by when they were saved", () => {
+    const input = buildSlackRouteInput({
+      assistant: ASSISTANT,
+      history: [
+        saved("1700000000.100", "user", "why did the deploy fail?", {
+          explicitMention: true,
+        }),
+        {
+          id: "turn-1:assistant:1",
+          role: "assistant",
+          text: "The migration timed out.",
+          createdAtMs: 1_700_000_000_200,
+        },
+        {
+          id: "1700000000.150",
+          role: "user",
+          text: "it failed on canary",
+          createdAtMs: 0,
+          author: { userId: "U0ALICE", fullName: "Alice" },
+        },
+        saved("1700000000.500", "user", "<@U0BOT> can you check staging?", {
+          explicitMention: true,
+        }),
+        {
+          id: "turn-2:assistant:1",
+          role: "assistant",
+          text: "Staging is fine.",
+          createdAtMs: 1_700_000_000_600,
+        },
+      ],
+      latest: [latest("1700000000.400", "lunch?")],
+    });
+
+    expect(input.messages.map((message) => message.text)).toEqual([
+      "why did the deploy fail?",
+      "it failed on canary",
+      "The migration timed out.",
+    ]);
+  });
+
   it("combines a burst of latest messages into one", () => {
     const input = buildSlackRouteInput({
       assistant: ASSISTANT,
