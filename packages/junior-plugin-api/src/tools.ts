@@ -71,7 +71,7 @@ export interface PluginSandbox {
   }): Promise<void>;
   writeFileStream(input: {
     bytes: number;
-    content: ReadableStream<Uint8Array>;
+    open(): Promise<ReadableStream<Uint8Array>>;
     path: string;
   }): Promise<void>;
 }

@@ -17,7 +17,9 @@ import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
 import { upsertIdentity } from "@/chat/identities/sql";
 import { getPluginTools } from "@/chat/plugins/hooks/tools";
 import { migratePluginSchemas } from "@/chat/plugins/migrations";
-import { readActorIdentity } from "@/chat/plugins/viewer";
+import { readActorIdentity, readIdentityById } from "@/chat/plugins/viewer";
+import { resolveActorIdentityId } from "@/chat/identities/actor";
+import { seedLinkedPerson } from "../fixtures/slack-user";
 import { createAgentDispatchTestRecord } from "../fixtures/agent-dispatch";
 import { createThreadWorkHarness } from "../fixtures/thread-work";
 import {
@@ -114,7 +116,7 @@ async function prepare() {
   };
 
   const opened: Array<{ body: string }> = [];
-  const createPullRequest = async (run: AgentRun) =>
+  const createPullRequest = async (run: AgentRun, actorIdentityId?: string) =>
     await getPluginTools({
       app,
       actor: run.actor,
@@ -135,7 +137,9 @@ async function prepare() {
         },
       },
       resolveActorIdentity: async () =>
-        await readActorIdentity(app, run.actor!),
+        actorIdentityId
+          ? await readIdentityById(app, actorIdentityId)
+          : await readActorIdentity(app, run.actor!),
       source: { kind: "parent_message" },
       turnTools: turnBehavior({
         kind: "task",
@@ -201,6 +205,36 @@ describe("pull request attribution", () => {
         }),
       ).rejects.toThrow("Ask them to link their GitHub account");
       expect(opened).toHaveLength(2);
+    } finally {
+      await fixture.close();
+    }
+  });
+
+  it("names the verified person whose Event started a system Turn", async () => {
+    const { app, createPullRequest, fixture, opened } = await prepare();
+    try {
+      await seedLinkedPerson(app, {
+        email: "reviewer@example.com",
+        linked: {
+          handle: "reviewer-gh",
+          provider: "github",
+          subjectId: "2002",
+        },
+        slackUserId: "U456",
+      });
+      const reviewer = await resolveActorIdentityId(app, app.sql, {
+        platform: "slack",
+        teamId: "T123",
+        userId: "U456",
+      });
+
+      await createPullRequest(
+        systemRun(slackParentThreadId, "review-turn"),
+        reviewer,
+      );
+      expect(opened.map(({ body }) => body)).toEqual([
+        expect.stringContaining("via @reviewer-gh."),
+      ]);
     } finally {
       await fixture.close();
     }

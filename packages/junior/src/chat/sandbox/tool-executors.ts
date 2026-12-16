@@ -4,6 +4,7 @@ import {
 } from "@/chat/sandbox/command-resources";
 import { buildNonInteractiveShellScript } from "@/chat/sandbox/noninteractive-command";
 import {
+  SANDBOX_AGENT_CGROUP,
   SANDBOX_COMMAND_PATH,
   SANDBOX_WORKSPACE_ROOT,
 } from "@/chat/sandbox/paths";
@@ -17,6 +18,7 @@ const MAX_CAPTURED_OUTPUT_CHARS = 1_000_000;
 export const DEFAULT_BASH_COMMAND_TIMEOUT_MS = 5 * 60 * 1000;
 const SANDBOX_TIMEOUT_GRACE_MS = 30 * 1000;
 const SIGNAL_EXIT_CODES = new Set([137, 143]);
+const JOIN_AGENT_CGROUP = `{ printf '%s\\n' "$$" | sudo -n tee ${SANDBOX_AGENT_CGROUP}/cgroup.procs >/dev/null; } 2>/dev/null || :`;
 
 export interface SandboxToolExecutors {
   sandboxId: string;
@@ -121,7 +123,7 @@ export function createToolExecutors(
         if (input.signal?.aborted) {
           return getCommandAbortedResult();
         }
-        const script = `${probe.startScript}\n${buildNonInteractiveShellScript(
+        const script = `${JOIN_AGENT_CGROUP}\n${probe.startScript}\n${buildNonInteractiveShellScript(
           input.command,
           {
             env: { ...sandboxCommandEnv, ...(input.env ?? {}) },

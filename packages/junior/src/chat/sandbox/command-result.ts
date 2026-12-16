@@ -26,6 +26,7 @@ function modelFields(details: Record<string, unknown>) {
       ([key, value]) =>
         key !== "command" &&
         key !== "target" &&
+        key !== "auth_required" &&
         value !== null &&
         value !== false,
     ),

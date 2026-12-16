@@ -27,7 +27,7 @@ const SETTINGS = [
   "updateSpace",
   "setConfiguration",
 ];
-const LEAD_DISABLED = ["joinConversation", "leaveConversation"];
+const LEAD_DISABLED = ["joinThread", "leaveThread"];
 
 const toolNames = (prompt: AgentPrompt | undefined) =>
   prompt?.tools.map(({ name }) => name);

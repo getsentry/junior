@@ -5,10 +5,19 @@ import type {
 
 export const SANDBOX_EGRESS_AUTH_REQUIRED_MARKER = "junior-auth-required";
 
+export interface SandboxEgressSignalWindow {
+  endedAtMs: number;
+  startedAtMs: number;
+}
+
+export interface SandboxEgressSignals {
+  authRequired?: SandboxEgressAuthRequiredSignal;
+  permissionDenied?: SandboxEgressPermissionDeniedSignal;
+}
+
 export interface SandboxEgressSignalTransport {
-  clear: (credentialToken: string) => Promise<void>;
-  consume: (credentialToken: string) => Promise<{
-    authRequired?: SandboxEgressAuthRequiredSignal;
-    permissionDenied?: SandboxEgressPermissionDeniedSignal;
-  }>;
+  read: (
+    credentialToken: string,
+    window: SandboxEgressSignalWindow,
+  ) => Promise<SandboxEgressSignals>;
 }

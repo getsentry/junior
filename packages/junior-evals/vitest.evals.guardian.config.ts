@@ -55,7 +55,7 @@ export default defineConfig({
   },
   test: {
     environment: "node",
-    execArgv: ["--import", import.meta.resolve("@sentry/nitro/import")],
+    execArgv: ["--import", import.meta.resolve("@sentry/node/import")],
     fileParallelism: false,
     globalSetup: [
       "@sentry/roach/vitest",

@@ -264,8 +264,8 @@ describe("static tool registry", () => {
     expect(person.disabled).not.toContain("listAgents");
     expect(agent.disabled).toEqual(
       expect.arrayContaining([
-        "joinConversation",
-        "leaveConversation",
+        "joinThread",
+        "leaveThread",
         "updateThread",
         "askUserQuestion",
         "searchInboxItems",
@@ -282,8 +282,8 @@ describe("static tool registry", () => {
       );
     }
 
-    await expect(callTool(agent, "joinConversation", {})).rejects.toThrow(
-      "joinConversation is disabled in this Turn.",
+    await expect(callTool(agent, "joinThread", {})).rejects.toThrow(
+      "joinThread is disabled in this Turn.",
     );
     await expect(callTool(agent, "askUserQuestion")).rejects.toThrow(
       "askUserQuestion is disabled in this Turn.",
@@ -385,11 +385,7 @@ describe("static tool registry", () => {
     expect(Object.keys(person.tools)).toEqual(Object.keys(root.tools));
     expect(modelFacing(person.tools)).toEqual(modelFacing(root.tools));
     expect(person.disabled).toEqual(
-      expect.arrayContaining([
-        "joinConversation",
-        "leaveConversation",
-        "reportBlocked",
-      ]),
+      expect.arrayContaining(["joinThread", "leaveThread", "reportBlocked"]),
     );
     expect(person.disabled).toContain("setConfiguration");
     expect(watch.disabled).toEqual(

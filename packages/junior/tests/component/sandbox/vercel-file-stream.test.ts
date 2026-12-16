@@ -105,7 +105,7 @@ describe("writeFileStream on Vercel", () => {
 
     await session.writeFileStream({
       bytes: 9 * MIB,
-      content: chunked(9),
+      open: async () => chunked(9),
       path: ".junior/attachments/a1/clip.mp4",
     });
 
@@ -128,7 +128,7 @@ describe("writeFileStream on Vercel", () => {
 
     await session.writeFileStream({
       bytes: 48 * MIB,
-      content: chunked(48),
+      open: async () => chunked(48),
       path: ".junior/attachments/a1/clip.mp4",
     });
 
@@ -142,7 +142,7 @@ describe("writeFileStream on Vercel", () => {
     await expect(
       session.writeFileStream({
         bytes: 4 * MIB,
-        content: chunked(3),
+        open: async () => chunked(3),
         path: "clip.mp4",
       }),
     ).rejects.toThrow(
@@ -161,7 +161,7 @@ describe("writeFileStream on Vercel", () => {
     await expect(
       session.writeFileStream({
         bytes: 40 * MIB,
-        content: chunked(40),
+        open: async () => chunked(40),
         path: ".junior/attachments/a1/clip.mp4",
       }),
     ).rejects.toThrow("Request Entity Too Large");

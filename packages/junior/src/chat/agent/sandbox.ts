@@ -107,9 +107,11 @@ export function createPluginToolSandbox(
         ...(input.signal ? { signal: input.signal } : undefined),
       });
       const normalized = normalizeToolResult(result, { toolName: "bash" });
-      await options.handleAuthSignal(normalized.details);
-      input.signal?.throwIfAborted();
       const details = record(normalized.details);
+      if (details["exit_code"] !== 0) {
+        await options.handleAuthSignal(normalized.details);
+      }
+      input.signal?.throwIfAborted();
       if (details["status"] === "building") {
         const message =
           typeof details["message"] === "string" && details["message"].trim()
