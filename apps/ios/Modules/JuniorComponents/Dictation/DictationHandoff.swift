@@ -1,3 +1,4 @@
+import JuniorKit
 import Observation
 
 /// Moves a running dictation from the composer that started a Thread
