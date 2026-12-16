@@ -574,10 +574,6 @@ export async function createTestSlackThread(
   return slackThread;
 }
 
-type AssertAssignable<_TSub extends TSuper, TSuper> = true;
-
-type _ThreadCheck = AssertAssignable<TestSlackThread, SlackThread>;
-
 export function toPostedText(value: unknown): string {
   if (typeof value === "string") {
     return value;
