@@ -1,6 +1,6 @@
 {
   "name": "@sentry/junior-pagerduty",
-  "version": "0.350.1",
+  "version": "0.351.0",
   "private": false,
   "publishConfig": {
     "access": "public"
