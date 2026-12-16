@@ -359,75 +359,89 @@ describe("ACP stdio bridge", () => {
     ).toHaveLength(3);
   });
 
-  it("forwards sign-in to a client that supports URL elicitation and sends it again to another client when that client leaves", async () => {
-    const { app, appContext, fixture } = await createBridgeTarget();
-    const { bridge, signIns } = startBridge({
-      appContext,
-      email: fixture.actor.email,
-      fetch: cuttableFetch(app).fetch,
-      state: appContext.state,
-      store: await tempConnectionStore(),
-    });
-    const elicitations: acp.CreateElicitationRequest[] = [];
-    let elicit!: () => void;
-    const elicited = new Promise<void>((resolve) => {
-      elicit = resolve;
-    });
-    let join!: () => void;
-    const joined = new Promise<void>((resolve) => {
-      join = resolve;
-    });
-    const signIn = (context: acp.ClientContext) =>
-      context.request(acp.methods.agent.authenticate, { methodId: "junior" });
-    const initialize = (context: acp.ClientContext) =>
-      context.request(acp.methods.agent.initialize, {
-        protocolVersion: acp.PROTOCOL_VERSION,
-        clientCapabilities: { elicitation: { url: {} } },
+  it.each([
+    { answered: false, prompts: 2 },
+    { answered: true, prompts: 1 },
+  ])(
+    "forwards sign-in to a client that supports URL elicitation and, when that client leaves, sends it again to another client only if it was not answered (answered: $answered)",
+    async ({ answered, prompts }) => {
+      const { app, appContext, fixture } = await createBridgeTarget();
+      const { bridge, signIns } = startBridge({
+        appContext,
+        email: fixture.actor.email,
+        fetch: cuttableFetch(app).fetch,
+        state: appContext.state,
+        store: await tempConnectionStore(),
       });
+      const elicitations: acp.CreateElicitationRequest[] = [];
+      let elicit!: (params: acp.CreateElicitationRequest) => void;
+      const elicited = new Promise<acp.CreateElicitationRequest>((resolve) => {
+        elicit = resolve;
+      });
+      let join!: () => void;
+      const joined = new Promise<void>((resolve) => {
+        join = resolve;
+      });
+      const signIn = (context: acp.ClientContext) =>
+        context.request(acp.methods.agent.authenticate, { methodId: "junior" });
+      const initialize = (context: acp.ClientContext) =>
+        context.request(acp.methods.agent.initialize, {
+          protocolVersion: acp.PROTOCOL_VERSION,
+          clientCapabilities: { elicitation: { url: {} } },
+        });
 
-    const leaving = withBridgeClient(
-      bridge,
-      async (context) => {
-        await initialize(context);
-        void signIn(context).catch(() => undefined);
-        await joined;
-      },
-      {
-        onElicitation: async (params) => {
-          elicitations.push(params);
-          elicit();
-          return { action: "accept" };
+      const leaving = withBridgeClient(
+        bridge,
+        async (context) => {
+          await initialize(context);
+          void signIn(context).catch(() => undefined);
+          await joined;
         },
-      },
-    );
-    const loaded = await withBridgeClient(
-      bridge,
-      async (context) => {
-        await elicited;
-        await initialize(context);
-        const signedIn = signIn(context);
-        await initialize(context);
-        join();
-        await leaving;
-        await signedIn;
-        return await loadSession(context, await newSession(context));
-      },
-      {
-        onElicitation: async (params) => {
-          elicitations.push(params);
-          return await authorizeFromElicitation(appContext, {
-            email: fixture.actor.email,
-            params,
-            state: appContext.state,
-          });
+        {
+          onElicitation: async (params) => {
+            elicitations.push(params);
+            elicit(params);
+            if (answered) return { action: "accept" };
+            return await new Promise<never>(() => undefined);
+          },
         },
-      },
-    );
+      );
+      const loaded = await withBridgeClient(
+        bridge,
+        async (context) => {
+          await elicited;
+          await initialize(context);
+          const signedIn = signIn(context);
+          await initialize(context);
+          join();
+          await leaving;
+          if (answered) {
+            await authorizeFromElicitation(appContext, {
+              email: fixture.actor.email,
+              params: await elicited,
+              state: appContext.state,
+            });
+          }
+          await signedIn;
+          return await loadSession(context, await newSession(context));
+        },
+        {
+          onElicitation: async (params) => {
+            elicitations.push(params);
+            return await authorizeFromElicitation(appContext, {
+              email: fixture.actor.email,
+              params,
+              state: appContext.state,
+            });
+          },
+        },
+      );
 
-    expect(loaded).toEqual({});
-    expect(elicitations).toHaveLength(2);
-    expect(signIns).toHaveLength(0);
-  });
+      expect(loaded).toEqual({});
+      expect(elicitations).toHaveLength(prompts);
+      expect(signIns).toHaveLength(0);
+    },
+  );
 
   it("shares one signed-in connection between clients and keeps it through an outage and a restart", async () => {
     const { app, appContext, fixture } = await createBridgeTarget();

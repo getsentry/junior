@@ -220,6 +220,7 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
   const elicitationOwners = new Map<
     string,
     {
+      answered: boolean;
       client: Client;
       message: acp.AnyRequest;
       requestId: acp.JsonRpcId;
@@ -327,6 +328,7 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
     );
     if (parsed.success && owner) {
       elicitationOwners.set(parsed.data.elicitationId, {
+        answered: false,
         client: owner.client,
         message,
         requestId: parsed.data.requestId,
@@ -731,6 +733,13 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
       void forwardRequest(client, message);
       return;
     }
+    if (!("method" in message)) {
+      for (const owner of elicitationOwners.values()) {
+        if (owner.client === client && owner.message.id === message.id) {
+          owner.answered = true;
+        }
+      }
+    }
     void forwardWithoutResponse(message).catch((error: unknown) => {
       options.log(`Could not forward a client message: ${String(error)}`);
     });
@@ -748,7 +757,7 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
     for (const [key, owner] of elicitationOwners) {
       if (owner.client !== client) continue;
       elicitationOwners.delete(key);
-      if (pending.has(owner.requestId)) {
+      if (!owner.answered && pending.has(owner.requestId)) {
         handleElicitation(owner.target, owner.message);
       }
     }
