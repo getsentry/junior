@@ -293,7 +293,7 @@ runRequiredChild("pnpm", ["exec", "junior", "upgrade"], {
 
 spawnChild(
   "pnpm",
-  ["exec", "tsdown", "--watch", "--logLevel", "warn", "--no-clean"],
+  ["exec", "tsdown", "--watch", "--logLevel", "warn", "--no-clean", "--no-dts"],
   { cwd: juniorPackageDir },
 );
 spawnChild("pnpm", ["exec", "tsup", "--watch", "--silent", "--no-clean"], {
