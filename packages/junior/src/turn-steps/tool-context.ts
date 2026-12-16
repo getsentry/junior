@@ -223,6 +223,7 @@ function agentToolsFor(
   const { maxAgentDepth } = deps.app.config.bot;
   const run = {
     actor: requester.payload.actor,
+    actorIdentityId: requester.actorIdentityId ?? undefined,
     conversationId: turn.conversationId,
     credentialContext,
     turnId: turn.turnId,

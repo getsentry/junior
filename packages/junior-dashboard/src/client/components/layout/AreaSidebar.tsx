@@ -68,14 +68,14 @@ export function AreaSidebar(props: { area: Area; phone?: boolean }) {
     >
       <nav
         aria-label="Primary"
-        className="flex items-center gap-2 px-3.5 pt-3.5 pb-2.5"
+        className="flex min-w-0 items-center gap-2 px-3.5 pt-3.5 pb-2.5"
       >
         <div className="flex min-w-0 flex-1 items-baseline gap-1.5 font-display text-lg font-medium leading-tight tracking-tight">
           <Link
-            className="min-w-0 truncate rounded text-dashboard-text-muted no-underline transition-colors hover:text-dashboard-text focus-visible:outline-2 focus-visible:outline-dashboard-focus"
+            className="relative min-w-0 rounded text-dashboard-text-muted no-underline transition-colors hover:text-dashboard-text focus-visible:outline-2 focus-visible:outline-dashboard-focus pointer-coarse:after:absolute pointer-coarse:after:top-1/2 pointer-coarse:after:right-0 pointer-coarse:after:-left-3.5 pointer-coarse:after:h-11 pointer-coarse:after:-translate-y-1/2"
             to={back.to}
           >
-            {back.label}
+            <span className="block truncate">{back.label}</span>
           </Link>
           <span aria-hidden="true" className="text-dashboard-text-faint">
             /
@@ -85,7 +85,7 @@ export function AreaSidebar(props: { area: Area; phone?: boolean }) {
         {inboxCount ? (
           <Link
             aria-label={`Inbox, ${inboxCount} waiting`}
-            className="inline-flex shrink-0 items-center gap-1 rounded-md font-sans text-xs font-medium tabular-nums text-dashboard-text-muted no-underline hover:text-dashboard-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-dashboard-focus"
+            className="relative inline-flex shrink-0 items-center gap-1 rounded-md font-sans text-xs font-medium tabular-nums text-dashboard-text-muted no-underline hover:text-dashboard-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-dashboard-focus pointer-coarse:after:absolute pointer-coarse:after:top-1/2 pointer-coarse:after:-right-3.5 pointer-coarse:after:h-11 pointer-coarse:after:w-[max(calc(100%+0.875rem),2.75rem)] pointer-coarse:after:-translate-y-1/2"
             to={NAV_PAGES.inbox.to}
           >
             <Inbox aria-hidden="true" size={11} strokeWidth={2.2} />

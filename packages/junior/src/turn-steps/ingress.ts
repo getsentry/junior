@@ -461,11 +461,9 @@ async function parentMessageFacts(
   const config = await readAgentConfig(app, message.conversationId);
   return {
     actor: parentMessage.actor,
-    actorIdentityId: await resolveActorIdentityId(
-      app,
-      app.sql,
-      parentMessage.actor,
-    ),
+    actorIdentityId:
+      parentMessage.actorIdentityId ??
+      (await resolveActorIdentityId(app, app.sql, parentMessage.actor)),
     destination: null,
     destinationKey: null,
     groupPartition: parentMessagePartition(parentMessage),

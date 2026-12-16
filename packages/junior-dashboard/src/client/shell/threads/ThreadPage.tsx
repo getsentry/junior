@@ -833,6 +833,7 @@ export function ThreadPage(props: {
                 live={live}
                 onEngage={engageComposer}
                 onFocusRequestDone={setReplyFocusDoneKey}
+                onOpenTask={subagent.open}
                 onPinRequest={requestPin}
                 ref={replyRef}
                 view={view}

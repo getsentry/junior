@@ -142,6 +142,18 @@ describe("conversation child agents API", () => {
       })
       .where(eq(juniorThreads.threadId, helper));
 
+    await testApp().stores.events.append(reviewer, [
+      {
+        data: {
+          type: "turn_started",
+          turnId: "child-agents-reviewer-turn",
+          inputMessageIds: ["child-agents-reviewer"],
+          surface: "internal",
+        },
+        createdAtMs: 1_200,
+      },
+    ]);
+
     const response = await expectSqlBudget(
       await childAgentsRequest(slackParentThreadId),
       { statements: 9, serialRounds: 6 },
@@ -189,6 +201,7 @@ describe("conversation child agents API", () => {
           treeState: "working",
           updatedAt: new Date(1_000).toISOString(),
           watching: false,
+          workingSince: new Date(1_200).toISOString(),
         },
         {
           threadId: thread,
