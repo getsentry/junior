@@ -1,5 +1,5 @@
 import { fileURLToPath } from "node:url";
-import { eq, getTableColumns, getTableName } from "drizzle-orm";
+import { getTableColumns, getTableName } from "drizzle-orm";
 import { readMigrationFiles } from "drizzle-orm/migrator";
 import { describe, expect, it, vi } from "vitest";
 import { migrateSchema } from "@/threads/sql/migrations";
@@ -313,6 +313,63 @@ ORDER BY conversation_id
         await fixture.sql.execute(statement);
       }
 
+      const readLegacyEvent = async (seq: number) =>
+        (
+          await fixture.sql.query<{ type: string; payload: unknown }>(
+            "SELECT type, payload FROM junior_conversation_events WHERE conversation_id = $1 AND seq = $2",
+            [threadId, seq],
+          )
+        )[0];
+      const runNativeHistoryMigration = async () => {
+        for (const statement of nativeHistoryMigration.sql) {
+          await fixture.sql.execute(statement);
+        }
+      };
+      await insertLegacyThreadEvent(fixture, {
+        conversationId: threadId,
+        createdAt: new Date(1_004),
+        historyVersion: 1,
+        payload: { message: { role: "system" } },
+        seq: 4,
+        type: "agent_step",
+      });
+      await expect(runNativeHistoryMigration()).rejects.toThrow(
+        "Cannot migrate malformed agent_step",
+      );
+      expect(await readLegacyEvent(4)).toEqual({
+        type: "agent_step",
+        payload: { message: { role: "system" } },
+      });
+
+      const malformedReplacement = {
+        modelProfile: "standard",
+        modelId: "openai/gpt-5.4",
+        replacementHistory: [{}],
+      };
+      await fixture.sql.execute(
+        "DELETE FROM junior_conversation_events WHERE conversation_id = $1 AND seq = 4",
+        [threadId],
+      );
+      await insertLegacyThreadEvent(fixture, {
+        conversationId: threadId,
+        createdAt: new Date(1_004),
+        historyVersion: 1,
+        payload: malformedReplacement,
+        seq: 4,
+        type: "compaction",
+      });
+      await expect(runNativeHistoryMigration()).rejects.toThrow(
+        "Cannot migrate malformed replacement history items",
+      );
+      expect(await readLegacyEvent(4)).toEqual({
+        type: "compaction",
+        payload: malformedReplacement,
+      });
+      await fixture.sql.execute(
+        "DELETE FROM junior_conversation_events WHERE conversation_id = $1 AND seq = 4",
+        [threadId],
+      );
+
       await applyCoreMigrations(fixture, nativeHistoryMigrationIndex + 1);
 
       const rows = await fixture.sql
@@ -374,78 +431,6 @@ ORDER BY conversation_id
           },
         },
       ]);
-
-      await insertLegacyThreadEvent(fixture, {
-        conversationId: threadId,
-        createdAt: new Date(1_004),
-        historyVersion: 1,
-        payload: { message: { role: "system" } },
-        seq: 4,
-        type: "agent_step",
-      });
-      await expect(
-        (async () => {
-          for (const statement of nativeHistoryMigration.sql) {
-            await fixture.sql.execute(statement);
-          }
-        })(),
-      ).rejects.toThrow("Cannot migrate malformed agent_step");
-      const [malformed] = await fixture.sql
-        .db()
-        .select({
-          type: juniorThreadEvents.type,
-          payload: juniorThreadEvents.payload,
-        })
-        .from(juniorThreadEvents)
-        .where(eq(juniorThreadEvents.seq, 4));
-      expect(malformed).toEqual({
-        type: "agent_step",
-        payload: { message: { role: "system" } },
-      });
-
-      await fixture.sql
-        .db()
-        .delete(juniorThreadEvents)
-        .where(eq(juniorThreadEvents.seq, 4));
-      await fixture.sql
-        .db()
-        .insert(juniorThreadEvents)
-        .values({
-          threadId: threadId,
-          seq: 4,
-          historyVersion: 1,
-          schemaVersion: 1,
-          type: "compaction",
-          payload: {
-            modelProfile: "standard",
-            modelId: "openai/gpt-5.4",
-            replacementHistory: [{}],
-          },
-          createdAt: new Date(1_004),
-        });
-      await expect(
-        (async () => {
-          for (const statement of nativeHistoryMigration.sql) {
-            await fixture.sql.execute(statement);
-          }
-        })(),
-      ).rejects.toThrow("Cannot migrate malformed replacement history items");
-      const [malformedReplacement] = await fixture.sql
-        .db()
-        .select({
-          type: juniorThreadEvents.type,
-          payload: juniorThreadEvents.payload,
-        })
-        .from(juniorThreadEvents)
-        .where(eq(juniorThreadEvents.seq, 4));
-      expect(malformedReplacement).toEqual({
-        type: "compaction",
-        payload: {
-          modelProfile: "standard",
-          modelId: "openai/gpt-5.4",
-          replacementHistory: [{}],
-        },
-      });
     } finally {
       await fixture.close();
     }
@@ -737,8 +722,8 @@ VALUES ('host-migration', 9999999999999)
 
       await fixture.sql.execute(
         `
-INSERT INTO junior_conversations (
-  conversation_id,
+INSERT INTO junior_threads (
+  thread_id,
   source,
   destination_json,
   actor_json,
@@ -766,7 +751,7 @@ INSERT INTO junior_conversations (
 
       const rows = await fixture.sql.query<{
         channel_name: string;
-        conversation_id: string;
+        thread_id: string;
         destination_json: unknown;
         execution_status: string;
         actor_json: unknown;
@@ -774,9 +759,9 @@ INSERT INTO junior_conversations (
         title: string;
       }>(
         `
-SELECT conversation_id, source, destination_json, actor_json, channel_name, title, execution_status
-FROM junior_conversations
-WHERE conversation_id = $1
+SELECT thread_id, source, destination_json, actor_json, channel_name, title, execution_status
+FROM junior_threads
+WHERE thread_id = $1
 `,
         ["slack:C123:1718123456.000000"],
       );
@@ -787,7 +772,7 @@ WHERE conversation_id = $1
       expect(migrationRows?.count).toBe(coreMigrations.length);
       expect(rows).toHaveLength(1);
       expect(rows[0]).toMatchObject({
-        conversation_id: "slack:C123:1718123456.000000",
+        thread_id: "slack:C123:1718123456.000000",
         source: "slack",
         channel_name: "eng-runtime",
         title: "Metadata migration test",
@@ -948,8 +933,8 @@ CREATE TABLE junior_conversations (
 SELECT
   duration_ms::integer AS "durationMs",
   usage_json AS usage
-FROM junior_conversations
-WHERE conversation_id = 'agent-dispatch:dispatch_scheduler_run'
+FROM junior_threads
+WHERE thread_id = 'agent-dispatch:dispatch_scheduler_run'
 `);
       expect(metrics).toMatchObject({
         durationMs: 3_500,
@@ -964,9 +949,9 @@ WHERE conversation_id = 'agent-dispatch:dispatch_scheduler_run'
         subject: string | null;
       }>(`
 SELECT DISTINCT m.run_id AS "runId", i.provider_subject_id AS subject
-FROM junior_conversation_metrics m
+FROM junior_thread_metrics m
 LEFT JOIN junior_identities i ON i.id = m.actor_identity_id
-WHERE m.conversation_id = 'agent-dispatch:dispatch_scheduler_run'
+WHERE m.thread_id = 'agent-dispatch:dispatch_scheduler_run'
 ORDER BY m.run_id
 `);
       expect(turnActors).toEqual([
