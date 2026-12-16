@@ -27,14 +27,17 @@ public struct MCPConversation: Decodable, Sendable, Hashable, Identifiable {
   public var id: String { conversationId }
 
   private enum CodingKeys: String, CodingKey {
-    case conversationId, title, summary, status, turnActive, treeState, surface, channelName, locationUrl, startedAt
-    case lastSeenAt, archivedAt, pinnedAt, url
+    case conversationId, title, displayTitle, summary, status, turnActive, treeState, surface, channelName
+    case channelNameRedacted, locationUrl, startedAt, lastSeenAt, archivedAt, pinnedAt, url
   }
 
   public init(from decoder: Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
     conversationId = try container.decode(String.self, forKey: .conversationId)
-    title = try container.decode(String.self, forKey: .title)
+    // A REST feed row names its title `displayTitle`.
+    title =
+      try container.decodeIfPresent(String.self, forKey: .title)
+      ?? container.decode(String.self, forKey: .displayTitle)
     summary = try container.decodeIfPresent(String.self, forKey: .summary)
     status = try container.decode(ConversationStatus.self, forKey: .status)
     // Junior 0.310 and older send no `turnActive`; their `active` status
@@ -48,7 +51,10 @@ public struct MCPConversation: Decodable, Sendable, Hashable, Identifiable {
       try container.decodeIfPresent(ConversationStatus.self, forKey: .treeState)
       ?? (status == .needsInput ? .needsInput : turnActive ? .working : .done)
     surface = try container.decode(String.self, forKey: .surface)
-    channelName = try container.decodeIfPresent(String.self, forKey: .channelName)
+    // A REST feed row keeps a channel name that the viewer may not see, and
+    // marks it redacted.
+    let redacted = try container.decodeIfPresent(Bool.self, forKey: .channelNameRedacted) == true
+    channelName = try redacted ? nil : container.decodeIfPresent(String.self, forKey: .channelName)
     locationUrl = try container.decodeIfPresent(String.self, forKey: .locationUrl)
     startedAt = try container.decode(Timestamp.self, forKey: .startedAt)
     lastSeenAt = try container.decode(Timestamp.self, forKey: .lastSeenAt)
