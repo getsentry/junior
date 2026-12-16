@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.351.0
+
+### New Features ✨
+
+- (nitro) Pass Sentry upload options through juniorNitro() by @sentry-junior in [#5742](https://github.com/getsentry/junior/pull/5742)
+
+### Bug Fixes 🐛
+
+- (linear) Give a comment on an issue UUID the issue's team audience by @chargome with @sentry-junior in [#5583](https://github.com/getsentry/junior/pull/5583)
+
+### Documentation 📚
+
+- (ios) Say the app uses only the REST API by @armcknight with @sentry-junior in [#5801](https://github.com/getsentry/junior/pull/5801)
+
+### Internal Changes 🔧
+
+#### iOS
+
+- Name REST routes after server operations by @armcknight with @sentry-junior in [#5800](https://github.com/getsentry/junior/pull/5800)
+- Use only the REST API by @armcknight with @sentry-junior in [#5799](https://github.com/getsentry/junior/pull/5799)
+- Serve the REST API from the mock server by @armcknight with @sentry-junior in [#5797](https://github.com/getsentry/junior/pull/5797)
+- Answer the demo over the REST API by @armcknight with @sentry-junior in [#5796](https://github.com/getsentry/junior/pull/5796)
+
+#### Other
+
+- (dashboard) Refresh a Thread's memories only when they can change by @MathurAditya724 with @sentry-junior in [#5805](https://github.com/getsentry/junior/pull/5805)
+- (dev) Skip declaration emit in the core watch build by @thomasjiangcy with @sentry-junior in [#5809](https://github.com/getsentry/junior/pull/5809)
+- (nitro) Load plugin sets without the Junior runtime by @thomasjiangcy with @sentry-junior in [#5813](https://github.com/getsentry/junior/pull/5813)
+- (telemetry) Share secret patterns between the logger and the payload filter by @mydea with @sentry-junior in [#5802](https://github.com/getsentry/junior/pull/5802)
+- (threads) Speed up a big Thread's outline and child agent list by @MathurAditya724 with @sentry-junior in [#5810](https://github.com/getsentry/junior/pull/5810)
+
 ## 0.350.1
 
 ### Bug Fixes 🐛
