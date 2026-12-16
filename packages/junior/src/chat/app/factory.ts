@@ -96,8 +96,8 @@ export function createSlackRuntime(options: CreateSlackRuntimeOptions) {
         conversation: preparedState.conversation,
       });
     },
-    getPreparedConversationContext: (preparedState) =>
-      preparedState.conversationContext,
+    getPreparedThreadMessages: (preparedState) =>
+      preparedState.conversation.messages,
     decideSubscribedReply: async (args) => {
       const decision = await services.subscribedReplyPolicy(args);
       if (decision.costUsd !== undefined && args.context.runId) {

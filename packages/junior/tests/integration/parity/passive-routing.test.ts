@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
+import {
+  defineJuniorPlugin,
+  type RouteInboundMessageContext,
+} from "@sentry/junior-plugin-api";
 import { heldReply, messageTexts } from "../../fixtures/ai-gateway";
 import {
   createEngineFixture,
@@ -146,30 +149,6 @@ describe.each(ENGINES)(
         expect(fixture.slackReactionsShown(FOLLOW_UP_TS)).toEqual(COMPLETED);
       });
 
-      it("leaves the thread when the decision opts out", async () => {
-        const fixture = await answeredThread(engine);
-        fixture.model.decide({ route: "unsubscribe" });
-
-        await fixture.threadMessage({
-          text: "junior, stop following this thread",
-          ts: CHATTER_TS,
-          threadTs: THREAD_TS,
-        });
-        await fixture.drain();
-        await fixture.threadMessage({
-          text: "can you roll it back?",
-          ts: LATER_TS,
-          threadTs: THREAD_TS,
-        });
-        await fixture.drain();
-
-        const events = await fixture.events(fixture.conversationId(THREAD_TS));
-        expect(turnsStarted(events)).toBe(1);
-        const posts = fixture.slackPosts(THREAD_TS);
-        expect(posts).toHaveLength(2);
-        expect(posts[1]).toContain("I'll stay out of this thread");
-      });
-
       it("decides thread messages that arrive during a Turn after it ends", async () => {
         const fixture = await createEngineFixture({
           engine,
@@ -184,11 +163,7 @@ describe.each(ENGINES)(
           "Checked the deploy.",
           "Checked the logs too.",
         );
-        fixture.model.decide(
-          { route: "stay_quiet" },
-          { route: "stay_quiet" },
-          { route: "reply" },
-        );
+        fixture.model.decide({ route: "reply" });
 
         await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
         await step.requested;
@@ -327,7 +302,6 @@ describe.each(ENGINES)(
           ],
         });
         fixture.model.reply(step);
-        fixture.model.decide({ route: "stay_quiet" });
 
         await fixture.mention({ text: "what's the budget?", ts: THREAD_TS });
         await step.requested;
@@ -343,7 +317,7 @@ describe.each(ENGINES)(
         expect(slackApiOutbox.authorizationLinks(TEST_USER_ID)).toHaveLength(1);
         const events = await fixture.events(fixture.conversationId(THREAD_TS));
         expect(skipReason(events, "lunch after this?")).toBe(
-          "side_conversation:stay_quiet p=1.00",
+          "passive_route:not_engaged",
         );
       });
 
@@ -400,6 +374,72 @@ describe.each(ENGINES)(
           "Deploy is done.",
           "It finished at noon.",
         ]);
+      });
+    });
+
+    describe("intake:slack-inbound-message-route-hook", () => {
+      it("routes a thread message by a plugin's routeInboundMessage hook", async () => {
+        const routed: RouteInboundMessageContext[] = [];
+        const fixture = await createEngineFixture({
+          engine,
+          experimental: { "passive-routing": true },
+          plugins: [
+            defineJuniorPlugin({
+              manifest: {
+                name: "test-router",
+                displayName: "Test router",
+                description: "Routes test messages",
+              },
+              hooks: {
+                routeInboundMessage: (ctx) => {
+                  routed.push(ctx);
+                  return ctx.latest.text === "plugin picks this"
+                    ? { route: "reply", reason: "test_router" }
+                    : { route: "stay_quiet", reason: "test_router" };
+                },
+              },
+            }),
+          ],
+        });
+        fixture.model.reply("Deploy is done.", "Picked up.");
+        await fixture.mention({ text: "is the deploy done?", ts: THREAD_TS });
+        await fixture.drain();
+
+        await fixture.threadMessage({
+          text: "plugin picks this",
+          ts: CHATTER_TS,
+          threadTs: THREAD_TS,
+          user: OTHER_USER,
+        });
+        await fixture.drain();
+        await fixture.threadMessage({
+          text: "can you roll it back?",
+          ts: FOLLOW_UP_TS,
+          threadTs: THREAD_TS,
+        });
+        await fixture.drain();
+
+        const events = await fixture.events(fixture.conversationId(THREAD_TS));
+        expect(turnsStarted(events)).toBe(2);
+        expect(fixture.slackPosts(THREAD_TS)).toEqual([
+          "Deploy is done.",
+          "Picked up.",
+        ]);
+        expect(skipReason(events, "can you roll it back?")).toBe(
+          "passive_route:test_router",
+        );
+        expect(routed[0]?.latest).toMatchObject({
+          authorId: OTHER_USER,
+          isAssistant: false,
+          isBot: false,
+          text: "plugin picks this",
+        });
+        expect(routed[0]?.messages).toContainEqual(
+          expect.objectContaining({
+            isAssistant: true,
+            text: "Deploy is done.",
+          }),
+        );
       });
     });
 

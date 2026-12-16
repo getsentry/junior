@@ -45,6 +45,7 @@ jobs:
               - 'packages/junior-evals/src/inbox-item-reply-harness.ts'
               - 'packages/junior-evals/src/pr-description-check-harness.ts'
               - 'packages/junior-evals/src/passive-route-harness.ts'
+              - 'packages/junior/tests/fixtures/passive-routing/**'
               - 'packages/junior-evals/src/eval-ai-gateway-dispatcher.ts'
               - 'packages/junior-evals/vitest.evals.classifiers.config.ts'
               - 'packages/junior-evals/package.json'

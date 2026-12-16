@@ -74,6 +74,7 @@ export async function withPluginHookSpan<T>(
     | "beforeMcpTool"
     | "beforeToolExecute"
     | "commandEnv"
+    | "routeInboundMessage"
     | "sandboxPrepare"
     | "userPrompt",
   callback: (setSpanAttributes: SetSpanAttributes) => Promise<T>,

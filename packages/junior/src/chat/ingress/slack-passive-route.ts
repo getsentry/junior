@@ -19,6 +19,7 @@ import {
   type ProcessingReaction,
   startProcessingReactionForMessage,
 } from "@/chat/providers/slack/processing-reaction";
+import { buildSlackRouteInput } from "@/chat/providers/slack/passive-route-input";
 import { SLACK_THREAD_OPTOUT_ACK } from "@/chat/providers/slack/runtime";
 import type { QueueConsumer } from "@/queue/contract";
 import {
@@ -39,8 +40,7 @@ import {
   replaceTopLevelText,
 } from "@/chat/slack/message/content";
 import { stripLeadingSteeringOverride } from "@/chat/slack/message-control";
-import { buildThreadContext } from "@/chat/slack/thread-context";
-import { coerceThreadState } from "@/chat/state/thread";
+import { coerceThreadState, type ThreadMessage } from "@/chat/state/thread";
 import { withLock } from "@/chat/state/locks";
 import {
   inboundMessageSchema,
@@ -66,9 +66,11 @@ import { appendCoreInboundMessages } from "@/turn-steps/ingress";
 
 type PassiveRouteApp = Pick<
   AppContext,
+  | "catalog"
   | "config"
   | "plugins"
   | "queue"
+  | "sandboxProvider"
   | "slackAdapter"
   | "slackUsers"
   | "sql"
@@ -212,6 +214,8 @@ async function routeHeldMessages(
   let outcome: BatchOutcome = "skipped";
   const batches = authorBatches(held);
   for (const [index, batch] of batches.entries()) {
+    // oxlint-disable-next-line no-await-in-loop -- Name authors in arrival order.
+    await bindActorIdentities(app, batch);
     if (outcome === "opted_out") {
       // oxlint-disable-next-line no-await-in-loop -- Save skips in arrival order.
       await skipBatch(app, conversationId, batch, BATCH_OPT_OUT);
@@ -221,11 +225,8 @@ async function routeHeldMessages(
       // oxlint-disable-next-line no-await-in-loop -- Decide batches in arrival order.
       const decision = await decideBatch(app, policy, {
         batch,
-        conversationContext: buildThreadContext(thread, {
-          assistantName: app.config.bot.name,
-          excludeMessageIds: batch.map((entry) => entry.message.id),
-        }).text,
         conversationId,
+        history: thread.messages,
       });
       // oxlint-disable-next-line no-await-in-loop -- Apply decisions in arrival order.
       outcome = await applyDecision(app, { batch, conversationId, decision });
@@ -317,8 +318,8 @@ async function decideBatch(
   policy: ReturnType<typeof createSubscribedReplyPolicy>,
   args: {
     batch: HeldMessage[];
-    conversationContext: string | undefined;
     conversationId: string;
+    history: readonly ThreadMessage[];
   },
 ): Promise<SubscribedReplyDecision> {
   const { batch, conversationId } = args;
@@ -331,7 +332,15 @@ async function decideBatch(
   const decision = await policy({
     rawText: text.rawText,
     text: text.userText,
-    conversationContext: args.conversationContext,
+    route: buildSlackRouteInput({
+      assistant: {
+        name: app.config.bot.name,
+        slackUserName: app.config.bot.slackUserName,
+        userId: app.slackAdapter().botUserId,
+      },
+      history: args.history,
+      latest: batch.map((entry) => entry.message),
+    }),
     hasAttachments: batch.some((entry) => entry.message.attachments.length > 0),
     context: {
       conversationId,
@@ -377,6 +386,23 @@ async function applyDecision(
   return "replied";
 }
 
+async function bindActorIdentities(
+  app: Pick<AppContext, "config" | "slackUsers" | "stores">,
+  batch: readonly HeldMessage[],
+): Promise<void> {
+  for (const entry of batch) {
+    const { destination } = entry.inbound;
+    if (destination?.platform === "slack" && entry.message.author.userId) {
+      // oxlint-disable-next-line no-await-in-loop -- A batch holds few messages.
+      await ensureSlackMessageActorIdentity(
+        entry.message,
+        destination.teamId,
+        (teamId, userId) => lookupSlackUser(app, teamId, userId),
+      );
+    }
+  }
+}
+
 async function skipBatch(
   app: Pick<AppContext, "config" | "slackUsers" | "stores">,
   threadId: string,
@@ -384,15 +410,6 @@ async function skipBatch(
   decision: SubscribedReplyDecision,
 ): Promise<void> {
   for (const entry of batch) {
-    const { destination } = entry.inbound;
-    if (destination?.platform === "slack" && entry.message.author.userId) {
-      // oxlint-disable-next-line no-await-in-loop -- Save skips in arrival order.
-      await ensureSlackMessageActorIdentity(
-        entry.message,
-        destination.teamId,
-        (teamId, userId) => lookupSlackUser(app, teamId, userId),
-      );
-    }
     // oxlint-disable-next-line no-await-in-loop -- Save skips in arrival order.
     await saveSkippedSlackMessage(app, {
       conversationId: threadId,

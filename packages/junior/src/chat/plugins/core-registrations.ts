@@ -20,6 +20,10 @@ import {
 } from "@/chat/notifications/task";
 import { readWebPushConfig } from "@/chat/notifications/web-push";
 import {
+  PASSIVE_ROUTING_REGISTRATION_NAME,
+  passiveRoutingRegistration,
+} from "@/chat/passive-routing/registration";
+import {
   RELATED_THREADS_REGISTRATION_NAME,
   relatedThreadsRegistration,
 } from "@/chat/related-threads/registration";
@@ -35,6 +39,7 @@ const CORE_REGISTRATION_NAMES: ReadonlySet<string> = new Set([
   MEMORY_REGISTRATION_NAME,
   MENTIONED_PEOPLE_REGISTRATION_NAME,
   NOTIFICATIONS_REGISTRATION_NAME,
+  PASSIVE_ROUTING_REGISTRATION_NAME,
   RELATED_THREADS_REGISTRATION_NAME,
   SPACE_INSTRUCTIONS_REGISTRATION_NAME,
   TODOS_REGISTRATION_NAME,
@@ -64,6 +69,7 @@ export function coreRegistrations(
     }),
     memoryRegistration(app),
     mentionedPeopleRegistration(app),
+    passiveRoutingRegistration(),
     relatedThreadsRegistration(app),
     spaceInstructionsRegistration(app),
     todosRegistration(app),

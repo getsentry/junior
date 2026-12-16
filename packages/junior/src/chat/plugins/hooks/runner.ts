@@ -1,8 +1,10 @@
 import type { AppContext } from "@/app/context-types";
 import type { PluginModelIds } from "@/chat/plugins/model";
 import type {
+  InboundMessageRoute,
   OwnedObjectAnnotation,
   PluginMcpContent,
+  RouteInboundMessageContext,
 } from "@sentry/junior-plugin-api";
 import { createPluginAnnotations } from "@/chat/plugins/annotations";
 import {
@@ -87,6 +89,9 @@ export interface PluginHookRunner {
   beforeToolExecute(input: ToolHookInput): Promise<ToolHookResult>;
   commandEnv(): Promise<Record<string, string>>;
   prepareSandbox(workspace: SandboxWorkspace): Promise<void>;
+  routeInboundMessage(
+    ctx: RouteInboundMessageContext,
+  ): Promise<InboundMessageRoute>;
   prepareWorkspace(
     workspace: SandboxWorkspace,
     repos: Array<{
@@ -96,6 +101,11 @@ export interface PluginHookRunner {
     signal?: AbortSignal,
   ): Promise<() => Promise<void>>;
 }
+
+const UNROUTED: InboundMessageRoute = {
+  route: "stay_quiet",
+  reason: "unrouted",
+};
 
 function normalizeEnv(value: unknown): Record<string, string> {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
@@ -134,6 +144,20 @@ export function createPluginHookRunner(
   const loaded = getRegistrations(app);
 
   return {
+    async routeInboundMessage(ctx) {
+      for (const plugin of loaded) {
+        const hook = plugin.hooks?.routeInboundMessage;
+        if (!hook) continue;
+        // oxlint-disable-next-line no-await-in-loop -- The first router that decides wins.
+        const routed = await withPluginHookSpan(
+          plugin.manifest.name,
+          "routeInboundMessage",
+          async () => await hook(ctx),
+        );
+        if (routed) return routed;
+      }
+      return UNROUTED;
+    },
     async afterToolExecute(tool) {
       if (!input.toolRun) return [];
       const { models, sandbox, ...turn } = input.toolRun;

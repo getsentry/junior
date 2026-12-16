@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { TurnInputCommitLostError } from "@/chat/runtime/turn";
 import type { JuniorRuntimeServiceOverrides } from "@/chat/app/services";
-import type { SubscribedReplyRoute } from "@/chat/services/subscribed-reply-router-policy";
 import { createProviderError } from "@/chat/services/provider-error";
 import { bindMessageActorIdentity } from "@/chat/services/message-actor-identity";
 import { createSlackActor } from "@/chat/actor";
@@ -52,7 +51,7 @@ function opts(thread: TestSlackThread, threadId = thread.id) {
   };
 }
 
-function routeDecision(route: SubscribedReplyRoute, probability = 1) {
+function routeDecision(route: "reply" | "stay_quiet", probability = 1) {
   return {
     answers: {
       route: { choice: route, probabilities: { [route]: probability } },
@@ -66,8 +65,25 @@ function replyForRun(selectText: (run: AgentRun) => string) {
   );
 }
 
+async function mentionFirst(
+  slackRuntime: ReturnType<typeof createRuntime>["slackRuntime"],
+  thread: TestSlackThread,
+) {
+  await slackRuntime.handleNewMention(
+    thread,
+    createTestMessage({
+      id: `${thread.id}:mention`,
+      text: "<@U0APP> check the deploy",
+      isMention: true,
+      slackThreadId: thread.id,
+      author: { userId: "U0TESTER" },
+    }),
+    opts(thread),
+  );
+}
+
 describe("Slack behavior: subscribed messages", () => {
-  it("skips reply when classifier says not to reply, and shows it the author", async () => {
+  it("stays quiet on a bot's post without asking the decision model", async () => {
     const classifierCalls: string[] = [];
 
     const { slackRuntime } = createTestChatRuntime(testApp(), {
@@ -101,14 +117,20 @@ describe("Slack behavior: subscribed messages", () => {
 
     await slackRuntime.handleSubscribedMessage(thread, message, turn);
 
-    expect(classifierCalls).toHaveLength(1);
-    expect(classifierCalls[0]).toContain("Author: Deploy Bot (a bot)");
+    expect(classifierCalls).toHaveLength(0);
     expect(thread.posts).toHaveLength(0);
-    const events = await testApp().stores.events.loadHistory(
-      turn.conversationId,
-    );
-    expect(events.map((event) => event.data)).toContainEqual(
-      expect.objectContaining({ name: "passive_reply_routed" }),
+    const conversation = coerceThreadState((await thread.state) ?? {});
+    await hydrateThreadMessages(testApp(), {
+      conversation,
+      conversationId: turn.conversationId,
+    });
+    expect(conversation.messages).toContainEqual(
+      expect.objectContaining({
+        id: "m-subscribed-skip",
+        meta: expect.objectContaining({
+          skippedReason: "passive_route:bot_author",
+        }),
+      }),
     );
   });
 
@@ -124,13 +146,14 @@ describe("Slack behavior: subscribed messages", () => {
             throw providerError;
           },
         },
-        agentRunner: neverRunAgentRunner(),
+        agentRunner: replyForRun(() => "Checked."),
       },
     });
 
     const thread = await createTestSlackThread(testApp(), {
       id: "slack:C0BEHAVIOR:1700002000.001",
     });
+    await mentionFirst(slackRuntime, thread);
     const message = createTestMessage({
       id: "m-subscribed-provider-retry",
       text: "can you check this?",
@@ -142,7 +165,7 @@ describe("Slack behavior: subscribed messages", () => {
     await expect(
       slackRuntime.handleSubscribedMessage(thread, message, opts(thread)),
     ).rejects.toBe(providerError);
-    expect(thread.posts).toHaveLength(0);
+    expect(thread.posts).toHaveLength(1);
   });
 
   it("replies directly to explicit mentions in subscribed threads", async () => {
@@ -266,7 +289,7 @@ describe("Slack behavior: subscribed messages", () => {
         subscribedReplyPolicy: {
           completeDecision: async () => {
             classifierCalled = true;
-            return routeDecision("unsubscribe");
+            return routeDecision("stay_quiet");
           },
         },
         agentRunner: replyForRun((run) => {
@@ -410,13 +433,14 @@ describe("Slack behavior: subscribed messages", () => {
             return routeDecision("stay_quiet", 0.95);
           },
         },
-        agentRunner: neverRunAgentRunner(),
+        agentRunner: replyForRun(() => "Checked."),
       },
     });
 
     const thread = await createTestSlackThread(testApp(), {
       id: "slack:C0BEHAVIOR:1700002003.125",
     });
+    await mentionFirst(slackRuntime, thread);
     const message = createTestMessage({
       id: "m-subscribed-ack-attachment",
       text: "thanks!",
@@ -434,7 +458,7 @@ describe("Slack behavior: subscribed messages", () => {
     await slackRuntime.handleSubscribedMessage(thread, message, opts(thread));
 
     expect(classifierCalled).toBe(true);
-    expect(thread.posts).toHaveLength(0);
+    expect(thread.posts).toHaveLength(1);
   });
 
   it("routes attachment-only passive messages through the classifier", async () => {
@@ -448,13 +472,14 @@ describe("Slack behavior: subscribed messages", () => {
             return routeDecision("stay_quiet", 0.95);
           },
         },
-        agentRunner: neverRunAgentRunner(),
+        agentRunner: replyForRun(() => "Checked."),
       },
     });
 
     const thread = await createTestSlackThread(testApp(), {
       id: "slack:C0BEHAVIOR:1700002003.250",
     });
+    await mentionFirst(slackRuntime, thread);
     const message = createTestMessage({
       id: "m-subscribed-attachment-only",
       text: "",
@@ -472,7 +497,7 @@ describe("Slack behavior: subscribed messages", () => {
     await slackRuntime.handleSubscribedMessage(thread, message, opts(thread));
 
     expect(classifierCalled).toBe(true);
-    expect(thread.posts).toHaveLength(0);
+    expect(thread.posts).toHaveLength(1);
   });
 
   it("routes legacy attachment-only passive messages through the classifier", async () => {
@@ -488,13 +513,14 @@ describe("Slack behavior: subscribed messages", () => {
             return routeDecision("stay_quiet", 0.95);
           },
         },
-        agentRunner: neverRunAgentRunner(),
+        agentRunner: replyForRun(() => "Checked."),
       },
     });
 
     const thread = await createTestSlackThread(testApp(), {
       id: "slack:C0BEHAVIOR:1700002003.275",
     });
+    await mentionFirst(slackRuntime, thread);
     const message = createTestMessage({
       id: "m-subscribed-legacy-attachment-only",
       text: "",
@@ -517,7 +543,7 @@ describe("Slack behavior: subscribed messages", () => {
     await slackRuntime.handleSubscribedMessage(thread, message, opts(thread));
 
     expect(classifierCalled).toBe(true);
-    expect(thread.posts).toHaveLength(0);
+    expect(thread.posts).toHaveLength(1);
   });
 
   it("routes generic immediate follow-up questions through the classifier", async () => {
@@ -886,7 +912,7 @@ describe("Slack behavior: subscribed messages", () => {
     const { slackRuntime } = createRuntime({
       services: {
         subscribedReplyPolicy: {
-          completeDecision: async () => routeDecision("unsubscribe"),
+          completeDecision: async () => routeDecision("stay_quiet"),
         },
       },
     });
