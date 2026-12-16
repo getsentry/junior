@@ -24,7 +24,10 @@ import {
   readThreadData,
   readThreadEvents,
 } from "../src/client/threads/queries";
-import { threadSideReadQueryKey } from "../src/client/threads/threadSideReads";
+import {
+  refreshSideReadsOnChange,
+  threadSideReadQueryKey,
+} from "../src/client/threads/threadSideReads";
 import {
   INBOX_ITEMS_QUERY_KEY,
   inboxItemListQueryKey,
@@ -243,6 +246,7 @@ describe("dashboard client API", () => {
     const sideReads = [
       threadSideReadQueryKey(ARCHIVED_THREAD_ID, "agents"),
       threadSideReadQueryKey(ARCHIVED_THREAD_ID, "questions"),
+      threadSideReadQueryKey(ARCHIVED_THREAD_ID, "memories"),
       inboxItemListQueryKey({ threadId: ARCHIVED_THREAD_ID }),
       inbox,
       [...INBOX_ITEMS_QUERY_KEY, "detail", "item-1"],
@@ -283,6 +287,7 @@ describe("dashboard client API", () => {
         false,
         false,
         false,
+        false,
       ]);
       expect(reads).toEqual([
         [`${detailPath}?mailbox=true`, 200],
@@ -300,6 +305,7 @@ describe("dashboard client API", () => {
       expect(sideReadsInvalidated()).toEqual([
         true,
         true,
+        false,
         true,
         true,
         false,
@@ -321,6 +327,61 @@ describe("dashboard client API", () => {
     } finally {
       client.clear();
       resetMockThreadViewerState();
+    }
+  });
+
+  it("refreshes a Thread's memories only when a Turn starts or ends, or a capture arrives", () => {
+    const client = new QueryClient();
+    const memories = threadSideReadQueryKey("slack:C1:123", "memories");
+    const questions = threadSideReadQueryKey("slack:C1:123", "questions");
+    const capture = (seq: number) => ({
+      seq,
+      data: {
+        type: "structured_event",
+        namespace: "memory",
+        name: "memories_captured",
+      },
+    });
+    const reply = (seq: number) => ({ seq, data: { type: "reply_posted" } });
+    const refreshed = (
+      previous: Parameters<typeof refreshSideReadsOnChange>[2],
+      next: Parameters<typeof refreshSideReadsOnChange>[3],
+    ) => {
+      client.setQueryData(memories, {});
+      client.setQueryData(questions, {});
+      refreshSideReadsOnChange(client, "slack:C1:123", previous, next);
+      return [
+        client.getQueryState(memories)?.isInvalidated,
+        client.getQueryState(questions)?.isInvalidated,
+      ];
+    };
+    try {
+      expect(
+        refreshed(
+          { detailEtag: "1", events: [reply(1)], turnActive: true },
+          { detailEtag: "2", events: [reply(1), reply(2)], turnActive: true },
+        ),
+      ).toEqual([false, true]);
+      expect(
+        refreshed(
+          { detailEtag: "2", turnActive: false },
+          { detailEtag: "3", turnActive: true },
+        ),
+      ).toEqual([true, true]);
+      expect(
+        refreshed(
+          { detailEtag: "3", events: [reply(2)], turnActive: true },
+          { detailEtag: "4", events: [reply(2)], turnActive: false },
+        ),
+      ).toEqual([true, true]);
+      expect(
+        refreshed(
+          { detailEtag: "4", events: [reply(2)] },
+          { detailEtag: "5", events: [reply(2), capture(3)] },
+        ),
+      ).toEqual([true, true]);
+    } finally {
+      client.clear();
     }
   });
 
