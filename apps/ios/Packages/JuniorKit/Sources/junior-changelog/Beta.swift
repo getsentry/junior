@@ -21,7 +21,7 @@ func betaCommit(notes: String) -> String? {
 }
 
 /// The squash-merge subject of a commit that changes `apps/ios`, such as
-/// `feat(ios): Rename a conversation (#4044)`. Squash-merge subjects are PR
+/// `feat(ios): Rename a thread (#4044)`. Squash-merge subjects are PR
 /// titles, which Craft also reads. The scope does not matter.
 struct IOSCommit: Equatable {
   /// Craft's changelog category, such as `New Features ✨`.

@@ -29,7 +29,7 @@ public struct InboxItem: Decodable, Sendable, Hashable, Identifiable {
   /// snooze. The Inbox badge and "Needs you" count these, as the dashboard
   /// does.
   public var needsViewer: Bool
-  public var conversationIds: [String]
+  public var threadIds: [String]
   public var subject: Subject?
   public var createdAt: Timestamp
   public var updatedAt: Timestamp
@@ -37,7 +37,7 @@ public struct InboxItem: Decodable, Sendable, Hashable, Identifiable {
 
   private enum CodingKeys: String, CodingKey {
     case id, kind, status, title, body, question, assignees, assignedToEveryone, canAct, needsViewer
-    case conversationIds, subject, createdAt, updatedAt, url, request
+    case threadIds, subject, createdAt, updatedAt, url, request
   }
 
   /// A person that a REST item names.
@@ -90,7 +90,7 @@ public struct InboxItem: Decodable, Sendable, Hashable, Identifiable {
     }
     canAct = try container.decode(Bool.self, forKey: .canAct)
     needsViewer = try container.decode(Bool.self, forKey: .needsViewer)
-    conversationIds = try container.decode([String].self, forKey: .conversationIds)
+    threadIds = try container.decode([String].self, forKey: .threadIds)
     subject = try container.decodeIfPresent(WireSubject.self, forKey: .subject).flatMap { wire in
       wire.url.map { Subject(id: wire.id, title: wire.title ?? wire.object?.title, url: $0) }
     }

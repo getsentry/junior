@@ -47,17 +47,17 @@ public final class AppModel {
   /// The app is in front; refreshes stop otherwise.
   public var isActive = true
   /// The Ask Junior App Intent, or `LaunchArgument.askJunior`, asks for a
-  /// Conversation by voice. The first window that sees it clears it and shows
+  /// Thread by voice. The first window that sees it clears it and shows
   /// the dictation sheet.
   public var dictationRequested = LaunchArgument.askJunior.isOn
   /// Badges the drawer's Changelog after an install or update, until the person opens it.
   public var changelogBadge = false
 
   /// Bumps when lists should reload: on the refresh tick and after a write.
-  public private(set) var conversationsVersion = 0
+  public private(set) var threadsVersion = 0
   public private(set) var inboxItemsVersion = 0
   /// The latest title that a rename from a list saved. `savedTitleVersion`
-  /// bumps with each one, so the open Conversation shows it at once.
+  /// bumps with each one, so the open Thread shows it at once.
   public private(set) var savedTitle: SavedTitle?
   public private(set) var savedTitleVersion = 0
 
@@ -137,15 +137,15 @@ public final class AppModel {
   }
 
   /// Upload the files of one message, in order. Returns their ids for
-  /// `uploadIds`. `conversationId` is nil for the first message of a new
-  /// Conversation.
+  /// `uploadIds`. `threadId` is nil for the first message of a new
+  /// Thread.
   public func upload(
-    _ files: [AttachmentFile], conversationId: String?, idempotencyKey: String
+    _ files: [AttachmentFile], threadId: String?, idempotencyKey: String
   ) async throws -> [String] {
     var ids: [String] = []
     do {
       for file in files {
-        ids.append(try await client.upload(file, conversationId: conversationId, idempotencyKey: idempotencyKey))
+        ids.append(try await client.upload(file, threadId: threadId, idempotencyKey: idempotencyKey))
       }
     } catch JuniorAPIError.signedOut {
       signedIn = false
@@ -154,14 +154,14 @@ public final class AppModel {
     return ids
   }
 
-  /// Start a Conversation with its first message (`createThread`),
+  /// Start a Thread with its first message (`createThread`),
   /// after the upload of its `files`.
-  public func startConversation(
-    _ message: String, files: [AttachmentFile] = [], visibility: ConversationVisibility, idempotencyKey: UUID
+  public func startThread(
+    _ message: String, files: [AttachmentFile] = [], visibility: ThreadVisibility, idempotencyKey: UUID
   ) async throws -> AcceptedMessage {
     let accepted: AcceptedMessage
     do {
-      accepted = try await client.startConversation(
+      accepted = try await client.startThread(
         message, files: files, visibility: visibility, idempotencyKey: idempotencyKey)
     } catch JuniorAPIError.signedOut {
       signedIn = false
@@ -290,7 +290,7 @@ public final class AppModel {
         let idle = Date().timeIntervalSince(self?.lastInput ?? Date()) > 300
         try? await Task.sleep(for: .seconds(idle ? 60 : 15))
         guard let self, !Task.isCancelled, self.signedIn else { continue }
-        self.conversationsVersion += 1
+        self.threadsVersion += 1
         self.inboxItemsVersion += 1
         await self.refreshInboxCount()
       }
@@ -306,7 +306,7 @@ public final class AppModel {
     lastInput = Date()
   }
 
-  /// Tell the open Conversation about a title that a list saved.
+  /// Tell the open Thread about a title that a list saved.
   public func didRename(_ saved: SavedTitle) {
     savedTitle = saved
     savedTitleVersion += 1
@@ -314,7 +314,7 @@ public final class AppModel {
 
   /// Tell screens that data changed after a local write.
   public func didWrite() {
-    conversationsVersion += 1
+    threadsVersion += 1
     inboxItemsVersion += 1
   }
 }

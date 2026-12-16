@@ -146,12 +146,12 @@ public actor JuniorClient {
   /// (`createAttachmentUpload`), then write its bytes. Returns the id that
   /// the message passes in `uploadIds`. The bytes go to signed storage, not
   /// to Junior, so that request has no access token.
-  public func upload(_ file: AttachmentFile, conversationId: String?, idempotencyKey: String) async throws -> String {
+  public func upload(_ file: AttachmentFile, threadId: String?, idempotencyKey: String) async throws -> String {
     var arguments: [String: JSONValue] = [
       "filename": .string(file.filename), "contentType": .string(file.contentType),
       "bytes": .number(Double(file.data.count)), "idempotencyKey": .string(idempotencyKey),
     ]
-    if let conversationId { arguments["threadId"] = .string(conversationId) }
+    if let threadId { arguments["threadId"] = .string(threadId) }
     let upload = try await call("createAttachmentUpload", arguments, as: AttachmentUpload.self)
     try await logged("upload") { _ in
       var request = URLRequest(url: upload.target.url)
@@ -258,7 +258,7 @@ public actor JuniorClient {
   }
 
   /// Call the REST route of one tool. A refusal, such as an unknown
-  /// Conversation or a stale cursor, throws `.tool` with its message, as an
+  /// Thread or a stale cursor, throws `.tool` with its message, as an
   /// MCP tool error does.
   private func rest(
     _ tool: String, _ arguments: [String: JSONValue], traceHeaders: [String: String]
@@ -370,7 +370,7 @@ public actor JuniorClient {
     do {
       envelope = try JSONDecoder.junior.decode(type, from: data)
     } catch let error as DecodingError {
-      // The body holds conversation text, so only an attached debugger sees it.
+      // The body holds thread text, so only an attached debugger sees it.
       Log.api.debug("\(tool, privacy: .public) body: \(excerpt(data), privacy: .private)")
       throw JuniorAPIError.decoding("\(tool): \(describe(error))")
     }

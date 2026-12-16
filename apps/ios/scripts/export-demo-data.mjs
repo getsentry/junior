@@ -49,7 +49,7 @@ async function allMessages(threadId) {
   return messages;
 }
 
-async function conversation(threadId, listed) {
+async function thread(threadId, listed) {
   const state = await call("getThread", { threadId });
   if (!state) return undefined;
   return {
@@ -84,22 +84,22 @@ const linked = new Set([
     ...runs.map(({ threadId }) => threadId),
   ]),
 ]);
-const conversations = [];
-for (const id of listed) conversations.push(await conversation(id, true));
+const threads = [];
+for (const id of listed) threads.push(await thread(id, true));
 for (const id of linked) {
   if (!id || listed.has(id)) continue;
-  const found = await conversation(id, false);
-  if (found) conversations.push(found);
+  const found = await thread(id, false);
+  if (found) threads.push(found);
 }
 
 const data = {
   now: FIXTURE_NOW,
-  threads: conversations,
+  threads: threads,
   inboxItems,
   automations,
 };
 const json = JSON.stringify(data, null, 2).replaceAll(server, DEMO_ORIGIN);
 await writeFile(output, `${json}\n`);
 console.log(
-  `Wrote ${conversations.length} conversations, ${inboxItems.length} inbox items, and ${automations.length} automations to ${output}`,
+  `Wrote ${threads.length} threads, ${inboxItems.length} inbox items, and ${automations.length} automations to ${output}`,
 );

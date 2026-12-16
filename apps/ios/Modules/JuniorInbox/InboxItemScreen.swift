@@ -4,7 +4,7 @@ import JuniorState
 import SwiftUI
 
 /// Route `/inbox?item=…` on a phone (`InboxItemView.tsx`): the item, its
-/// question, and the Conversations it came from. The public API reads Review
+/// question, and the Threads it came from. The public API reads Review
 /// items; answering one happens on the web.
 public struct InboxItemScreen: View {
   @Environment(AppModel.self) private var app
@@ -32,7 +32,7 @@ public struct InboxItemScreen: View {
               MarkdownView(blocks: parseMarkdown(item.body), step: .sm, color: Tokens.text)
             }
             card(item)
-            if !item.conversationIds.isEmpty { conversations(item) }
+            if !item.threadIds.isEmpty { threads(item) }
             if let next = inbox.next(after: item.id) {
               Button {
                 window.path.removeLast()
@@ -78,18 +78,18 @@ public struct InboxItemScreen: View {
       let loaded = try await app.call("getInboxItem", ["id": .string(itemId)], as: InboxItemResult.self).item
       item = loaded
       error = nil
-      await loadTitles(loaded.conversationIds)
+      await loadTitles(loaded.threadIds)
     } catch let failure as JuniorAPIError {
       if item == nil { error = failure }
     } catch {}
   }
 
-  /// Titles of the linked Conversations that the viewer takes part in.
+  /// Titles of the linked Threads that the viewer takes part in.
   private func loadTitles(_ ids: [String]) async {
     for id in ids.prefix(5) where titles[id] == nil {
-      if let state = try? await app.call("getThread", ["threadId": .string(id)], as: ConversationState.self)
+      if let state = try? await app.call("getThread", ["threadId": .string(id)], as: ThreadState.self)
       {
-        titles[id] = state.conversation.title
+        titles[id] = state.thread.title
       }
     }
   }
@@ -170,16 +170,16 @@ public struct InboxItemScreen: View {
     return "For " + ListFormatter.localizedString(byJoining: item.assignees) + "."
   }
 
-  private func conversations(_ item: InboxItem) -> some View {
+  private func threads(_ item: InboxItem) -> some View {
     VStack(alignment: .leading, spacing: 8) {
       Text("From").type(.xs, .semibold).foregroundStyle(Tokens.text).accessibilityAddTraits(.isHeader)
-      ForEach(item.conversationIds, id: \.self) { id in
+      ForEach(item.threadIds, id: \.self) { id in
         Button {
-          window.path.append(.conversation(id))
+          window.path.append(.thread(id))
         } label: {
           HStack(spacing: 8) {
             Icon("message-square", size: 14).foregroundStyle(Tokens.textMuted)
-            Text(titles[id] ?? "Conversation").type(.sm, .medium).foregroundStyle(Tokens.text).lineLimit(1)
+            Text(titles[id] ?? "Thread").type(.sm, .medium).foregroundStyle(Tokens.text).lineLimit(1)
             Spacer(minLength: 0)
             Icon("chevron-right", size: 14).foregroundStyle(Tokens.textMuted)
           }
