@@ -46,9 +46,9 @@ final class ThreadModel {
   func open(_ app: AppModel) async {
     do {
       async let opened = app.call(
-        "getThread", ["threadId": id, "includeReasoning": true], as: ThreadState.self)
+        .getThread, ["threadId": id, "includeReasoning": true], as: ThreadState.self)
       async let page = app.call(
-        "listThreadMessages", ["threadId": id, "limit": 30], as: MessagePage.self)
+        .listThreadMessages, ["threadId": id, "limit": 30], as: MessagePage.self)
       let (state, newest) = try await (opened, page)
       self.state = state
       cursor = state.cursor
@@ -73,7 +73,7 @@ final class ThreadModel {
     do {
       for _ in 0..<5 {
         let next = try await app.call(
-          "getThread", ["threadId": id, "after": .string(after), "includeReasoning": true],
+          .getThread, ["threadId": id, "after": .string(after), "includeReasoning": true],
           as: ThreadState.self)
         messages = mergeMessages(messages, next.messages ?? [])
         // The thread and its summary come with every read.
@@ -99,7 +99,7 @@ final class ThreadModel {
     guard let before = olderCursor else { return }
     do {
       let page = try await app.call(
-        "listThreadMessages", ["threadId": id, "before": .string(before), "limit": 30],
+        .listThreadMessages, ["threadId": id, "before": .string(before), "limit": 30],
         as: MessagePage.self)
       messages = mergeMessages(messages, page.messages)
       olderCursor = page.nextCursor
@@ -116,7 +116,7 @@ final class ThreadModel {
     struct Read: Decodable, Sendable { var lastReadSeq: Int }
     // A failed report only leaves the Thread unread elsewhere.
     if let read = try? await app.call(
-      "markThreadRead", ["threadId": id, "lastReadSeq": .number(Double(newest))], as: Read.self)
+      .markThreadRead, ["threadId": id, "lastReadSeq": .number(Double(newest))], as: Read.self)
     {
       reportedSeq = max(reportedSeq, read.lastReadSeq)
     }
@@ -160,7 +160,7 @@ final class ThreadModel {
         let ids = try await app.upload(files, threadId: threadId, idempotencyKey: draftKey)
         arguments["uploadIds"] = .array(ids.map { .string($0) })
       }
-      let accepted = try await app.call("sendMessage", arguments, as: AcceptedMessage.self)
+      let accepted = try await app.call(.sendMessage, arguments, as: AcceptedMessage.self)
       draftKey = UUID().uuidString
       actionError = nil
       if let pending = accepted.pendingMessages { state?.pendingMessages = pending }
@@ -179,7 +179,7 @@ final class ThreadModel {
     stopping = true
     defer { stopping = false }
     do {
-      _ = try await app.call("stopThread", ["threadId": id], as: Stopped.self)
+      _ = try await app.call(.stopThread, ["threadId": id], as: Stopped.self)
       await refresh(app)
     } catch {
       actionError = (error as? JuniorAPIError)?.localizedDescription ?? "Could not stop."
@@ -190,7 +190,7 @@ final class ThreadModel {
   func cancelQueued(_ app: AppModel) async {
     struct Cancelled: Decodable, Sendable { var cancelledCount: Int }
     do {
-      _ = try await app.call("cancelQueuedMessages", ["threadId": id], as: Cancelled.self)
+      _ = try await app.call(.cancelQueuedMessages, ["threadId": id], as: Cancelled.self)
       await refresh(app)
     } catch {
       actionError = (error as? JuniorAPIError)?.localizedDescription ?? "Could not cancel."
@@ -202,7 +202,7 @@ final class ThreadModel {
   /// `withThreadId` is false, for a tool that names it in its arguments.
   @discardableResult
   func write<Result: Decodable & Sendable>(
-    _ tool: String, _ arguments: [String: JSONValue], as type: Result.Type, app: AppModel,
+    _ tool: Tool, _ arguments: [String: JSONValue], as type: Result.Type, app: AppModel,
     withThreadId: Bool = true
   ) async -> Bool {
     do {

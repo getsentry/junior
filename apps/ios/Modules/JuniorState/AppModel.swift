@@ -109,7 +109,7 @@ public final class AppModel {
 
   /// Call one tool. A call that finds the sign-in gone shows Sign in.
   public func call<Result: Decodable & Sendable>(
-    _ tool: String, _ arguments: [String: JSONValue] = [:], as type: Result.Type = Result.self
+    _ tool: Tool, _ arguments: [String: JSONValue] = [:], as type: Result.Type = Result.self
   ) async throws -> Result {
     do {
       let result = try await client.call(tool, arguments, as: type)
@@ -240,7 +240,7 @@ public final class AppModel {
     } catch let error as JuniorAPIError {
       shellError = error
     } catch {}
-    currentUser = try? await call("getCurrentUser", as: CurrentUser.self)
+    currentUser = try? await call(.getCurrentUser, as: CurrentUser.self)
     await refreshInboxCount()
   }
 
@@ -260,7 +260,7 @@ public final class AppModel {
   func refreshInboxCount() async {
     if await client.api == .rest {
       struct Count: Decodable, Sendable { var needsViewer: Int }
-      guard let count = try? await call("countInboxItems", as: Count.self) else { return }
+      guard let count = try? await call(.countInboxItems, as: Count.self) else { return }
       inboxCount = count.needsViewer
       inboxCountCapped = false
       return
@@ -270,7 +270,7 @@ public final class AppModel {
     for _ in 0..<Self.badgePages {
       var arguments: [String: JSONValue] = ["limit": 100, "sort": "waiting", "for": "viewer"]
       if let cursor { arguments["cursor"] = .string(cursor) }
-      guard let list = try? await call("searchInboxItems", arguments, as: InboxItemList.self) else { return }
+      guard let list = try? await call(.searchInboxItems, arguments, as: InboxItemList.self) else { return }
       count += list.items.filter(\.needsViewer).count
       cursor = list.items.last?.needsViewer == true ? list.nextCursor : nil
       if cursor == nil { break }

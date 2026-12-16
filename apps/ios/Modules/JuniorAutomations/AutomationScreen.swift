@@ -48,7 +48,7 @@ public struct AutomationScreen: View {
 
   private func load() async {
     do {
-      detail = try await app.call("getAutomation", ["id": .string(automationId)], as: AutomationDetail.self)
+      detail = try await app.call(.getAutomation, ["id": .string(automationId)], as: AutomationDetail.self)
       error = nil
     } catch let failure as JuniorAPIError {
       if detail == nil { error = failure }

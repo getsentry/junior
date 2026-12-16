@@ -29,7 +29,7 @@ let tokens = #"{"access_token":"a2","token_type":"Bearer","expires_in":3600,"ref
   @Test func callsATool() async throws {
     let session = StubServer.serve { _ in (200, emptyFeed) }
     let client = JuniorClient(server: server, store: MemoryStore(credentials()), session: session)
-    let list = try await client.call("searchThreads", ["status": "archived"], as: ThreadList.self)
+    let list = try await client.call(.searchThreads, ["status": "archived"], as: ThreadList.self)
     #expect(list.threads.isEmpty)
     let request = try #require(StubServer.requests.first)
     #expect(request.url.absoluteString == "https://junior.example.com/api/mcp")
@@ -54,12 +54,12 @@ let tokens = #"{"access_token":"a2","token_type":"Bearer","expires_in":3600,"ref
           headerFields: version.map { ["x-junior-version": $0] })!
         return (Data(emptyFeed.utf8), response)
       })
-    _ = try await client.call("searchThreads", as: ThreadList.self)
+    _ = try await client.call(.searchThreads, as: ThreadList.self)
     #expect(await client.serverVersion == "0.314.0")
     // A response without the header, such as from an older deploy, keeps it.
-    _ = try await client.call("searchThreads", as: ThreadList.self)
+    _ = try await client.call(.searchThreads, as: ThreadList.self)
     #expect(await client.serverVersion == "0.314.0")
-    _ = try await client.call("searchThreads", as: ThreadList.self)
+    _ = try await client.call(.searchThreads, as: ThreadList.self)
     #expect(await client.serverVersion == "0.315.0")
   }
 
@@ -79,11 +79,17 @@ let tokens = #"{"access_token":"a2","token_type":"Bearer","expires_in":3600,"ref
   @Test func callsAToolsRESTRoute() async throws {
     let session = StubServer.serve { _ in (200, #"{"email":"a@example.com","name":"Ada"}"#) }
     let client = JuniorClient(server: server, store: MemoryStore(credentials(api: .rest)), session: session)
-    let user = try await client.call("getCurrentUser", as: CurrentUser.self)
+    let user = try await client.call(.getCurrentUser, as: CurrentUser.self)
     #expect(user == CurrentUser(email: "a@example.com", name: "Ada"))
     let request = try #require(StubServer.requests.first)
     #expect(request.url.absoluteString == "https://junior.example.com/api/people/me")
     #expect(request.headers["Authorization"] == "Bearer a1")
+  }
+
+  @Test func leavesAThreadOnTheRESTAPI() throws {
+    let request = try Tool.leaveThread.restRoute.request(base: server.baseURL, arguments: ["threadId": "t1"])
+    #expect(request.httpMethod == "DELETE")
+    #expect(request.url?.path() == "/api/threads/t1/participants/me")
   }
 
   @Test func readsARESTResponseAsTheMCPResultKeyThatWrapsIt() async throws {
@@ -91,7 +97,7 @@ let tokens = #"{"access_token":"a2","token_type":"Bearer","expires_in":3600,"ref
       #"{"id":"i1","kind":"notice","status":"open","title":"T","body":"B","assignedToEveryone":true,"assignees":[],"canAct":true,"needsViewer":false,"threadIds":[],"createdAt":"2026-01-01T00:00:00.000Z","updatedAt":"2026-01-01T00:00:00.000Z"}"#
     let session = StubServer.serve { _ in (200, item) }
     let client = JuniorClient(server: server, store: MemoryStore(credentials(api: .rest)), session: session)
-    let result = try await client.call("getInboxItem", ["id": "i1"], as: InboxItemResult.self)
+    let result = try await client.call(.getInboxItem, ["id": "i1"], as: InboxItemResult.self)
     #expect(result.item.id == "i1" && result.item.url == "https://junior.example.com/inbox?item=i1")
     #expect(StubServer.requests.first?.url.absoluteString == "https://junior.example.com/api/inbox-items/i1")
   }
@@ -105,7 +111,7 @@ let tokens = #"{"access_token":"a2","token_type":"Bearer","expires_in":3600,"ref
       request.url.path.hasSuffix("/executions") ? (200, executions) : (200, automation)
     }
     let client = JuniorClient(server: server, store: MemoryStore(credentials(api: .rest)), session: session)
-    let detail = try await client.call("getAutomation", ["id": "a1"], as: AutomationDetail.self)
+    let detail = try await client.call(.getAutomation, ["id": "a1"], as: AutomationDetail.self)
     #expect(detail.automation.trigger == "0 9 * * 1 (UTC)")
     #expect(detail.runs == [AutomationRun(executedAt: Timestamp(raw: "2026-01-01T09:00:00.000Z"), status: "failed", error: "Boom", threadId: "t1")])
     #expect(StubServer.requests.map(\.url.path) == ["/api/automations/a1", "/api/automations/a1/executions"])
@@ -115,7 +121,7 @@ let tokens = #"{"access_token":"a2","token_type":"Bearer","expires_in":3600,"ref
     let session = StubServer.serve { _ in (404, #"{"error":"Thread not found."}"#) }
     let client = JuniorClient(server: server, store: MemoryStore(credentials(api: .rest)), session: session)
     await #expect(throws: JuniorAPIError.tool("Thread not found.")) {
-      try await client.call("getCurrentUser", as: CurrentUser.self)
+      try await client.call(.getCurrentUser, as: CurrentUser.self)
     }
   }
 
@@ -123,7 +129,7 @@ let tokens = #"{"access_token":"a2","token_type":"Bearer","expires_in":3600,"ref
     let session = StubServer.serve { _ in (200, notFound) }
     let client = JuniorClient(server: server, store: MemoryStore(credentials()), session: session)
     await #expect(throws: JuniorAPIError.tool("Thread not found.")) {
-      try await client.call("getThread", ["threadId": "x"], as: ThreadState.self)
+      try await client.call(.getThread, ["threadId": "x"], as: ThreadState.self)
     }
   }
 
@@ -199,9 +205,9 @@ let tokens = #"{"access_token":"a2","token_type":"Bearer","expires_in":3600,"ref
     let client = JuniorClient(
       server: server, store: MemoryStore(credentials()), session: session,
       reportError: { error, call in reports.append(error, call: call) })
-    _ = try? await client.call("getThread", ["threadId": "x"], as: ThreadState.self)
+    _ = try? await client.call(.getThread, ["threadId": "x"], as: ThreadState.self)
     #expect(reports.calls.isEmpty)
-    _ = try? await client.call("searchThreads", as: ThreadList.self)
+    _ = try? await client.call(.searchThreads, as: ThreadList.self)
     #expect(reports.calls == ["searchThreads"])
   }
 
@@ -212,7 +218,7 @@ let tokens = #"{"access_token":"a2","token_type":"Bearer","expires_in":3600,"ref
     }
     let store = MemoryStore(credentials())
     let client = JuniorClient(server: server, store: store, session: session)
-    _ = try await client.call("searchThreads", as: ThreadList.self)
+    _ = try await client.call(.searchThreads, as: ThreadList.self)
     let refresh = try #require(StubServer.requests.first { $0.url.path == "/api/mcp/oauth/token" })
     #expect(refresh.form["grant_type"] == "refresh_token")
     #expect(refresh.form["refresh_token"] == "r1")
@@ -230,7 +236,7 @@ let tokens = #"{"access_token":"a2","token_type":"Bearer","expires_in":3600,"ref
     let client = JuniorClient(server: server, store: store, session: session)
     // The share extension refreshed, so r1 is spent.
     store.save(credentials(access: "a3", refresh: "r3"))
-    _ = try await client.call("searchThreads", as: ThreadList.self)
+    _ = try await client.call(.searchThreads, as: ThreadList.self)
     #expect(!StubServer.requests.contains { $0.url.path == "/api/mcp/oauth/token" })
     #expect(store.load()?.refreshToken == "r3")
   }
@@ -242,7 +248,7 @@ let tokens = #"{"access_token":"a2","token_type":"Bearer","expires_in":3600,"ref
     let client = JuniorClient(server: server, store: MemoryStore(credentials(expiresIn: 10)), session: session)
     try await withThrowingTaskGroup(of: Void.self) { group in
       for _ in 0..<5 {
-        group.addTask { _ = try await client.call("searchThreads", as: ThreadList.self) }
+        group.addTask { _ = try await client.call(.searchThreads, as: ThreadList.self) }
       }
       try await group.waitForAll()
     }
@@ -260,7 +266,7 @@ let tokens = #"{"access_token":"a2","token_type":"Bearer","expires_in":3600,"ref
     let store = MemoryStore(credentials())
     let client = JuniorClient(server: server, store: store, session: session)
     await #expect(throws: JuniorAPIError.signedOut) {
-      try await client.call("searchThreads", as: ThreadList.self)
+      try await client.call(.searchThreads, as: ThreadList.self)
     }
     #expect(store.load() == nil)
     #expect(await client.isSignedIn == false)

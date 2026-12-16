@@ -75,7 +75,7 @@ public struct InboxItemScreen: View {
 
   private func load() async {
     do {
-      let loaded = try await app.call("getInboxItem", ["id": .string(itemId)], as: InboxItemResult.self).item
+      let loaded = try await app.call(.getInboxItem, ["id": .string(itemId)], as: InboxItemResult.self).item
       item = loaded
       error = nil
       await loadTitles(loaded.threadIds)
@@ -87,7 +87,7 @@ public struct InboxItemScreen: View {
   /// Titles of the linked Threads that the viewer takes part in.
   private func loadTitles(_ ids: [String]) async {
     for id in ids.prefix(5) where titles[id] == nil {
-      if let state = try? await app.call("getThread", ["threadId": .string(id)], as: ThreadState.self)
+      if let state = try? await app.call(.getThread, ["threadId": .string(id)], as: ThreadState.self)
       {
         titles[id] = state.thread.title
       }

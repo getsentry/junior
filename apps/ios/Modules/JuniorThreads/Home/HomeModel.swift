@@ -40,7 +40,7 @@ final class HomeModel {
     let trimmed = String(query.trimmingCharacters(in: .whitespaces).prefix(200))
     do {
       let list = try await app.call(
-        "searchThreads", trimmed.isEmpty ? [:] : ["q": .string(trimmed)], as: ThreadList.self)
+        .searchThreads, trimmed.isEmpty ? [:] : ["q": .string(trimmed)], as: ThreadList.self)
       guard ticket > appliedLoad else { return }
       appliedLoad = ticket
       rows = list.threads
@@ -63,7 +63,7 @@ final class HomeModel {
       // `lastSeenAt` is the exact text from the server; archive compares it to
       // the millisecond and fails when the Thread has newer activity.
       _ = try await app.call(
-        "archiveThreads",
+        .archiveThreads,
         ArchiveResult.arguments(threadId: row.threadId, archived: archived, lastSeenAt: row.lastSeenAt),
         as: ArchiveResult.self)
     } catch {
@@ -75,14 +75,14 @@ final class HomeModel {
   func setPinned(_ row: MCPThread, pinned: Bool, app: AppModel) async throws {
     struct Pinned: Decodable, Sendable { var pinnedAt: Timestamp? }
     let result = try await app.call(
-      "pinThread", ["threadId": .string(row.threadId), "pinned": .bool(pinned)], as: Pinned.self)
+      .pinThread, ["threadId": .string(row.threadId), "pinned": .bool(pinned)], as: Pinned.self)
     update(row.threadId) { $0.pinnedAt = result.pinnedAt }
   }
 
   func rename(_ row: MCPThread, title: String, app: AppModel) async throws {
     struct Renamed: Decodable, Sendable { var title: String }
     let result = try await app.call(
-      "updateThread", ["threadId": .string(row.threadId), "title": .string(title)], as: Renamed.self)
+      .updateThread, ["threadId": .string(row.threadId), "title": .string(title)], as: Renamed.self)
     update(row.threadId) { $0.title = result.title }
     app.didRename(SavedTitle(threadId: row.threadId, title: result.title))
   }
