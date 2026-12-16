@@ -1,7 +1,7 @@
 // swift-tools-version: 6.2
 import PackageDescription
 
-// Platform-independent Junior logic: the MCP client and OAuth, tool models,
+// Platform-independent Junior logic: the API client and OAuth, tool models,
 // markdown parsing, display rules, and the built-in demo. Its tests run on
 // macOS with `swift test`.
 let package = Package(

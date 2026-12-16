@@ -43,6 +43,7 @@ import {
 import { checkSuitePullRequestFactsNeed } from "./check-suite-pull-requests.js";
 import { startGitHubCommitChecks } from "./commit-checks-task.js";
 import { normalizeGitHubEvents } from "./events.js";
+import { gitHubPullRequestResource } from "../events/pull-request.js";
 import {
   loadGitHubMergeConflictEvents,
   type GitHubPullRequestRef,
@@ -147,11 +148,19 @@ type FeedbackTarget = z.output<typeof feedbackTargetSchema>;
 
 function pullRequestFeedbackTarget(
   events: EventInput[],
-): FeedbackTarget | undefined {
+): { events: EventInput[]; target: FeedbackTarget } | undefined {
   for (const event of events) {
     if (!event.eventType.startsWith("pull_request.")) continue;
     const parsed = feedbackTargetSchema.safeParse(event.data);
-    if (parsed.success) return parsed.data;
+    if (!parsed.success) continue;
+    const { identifier } = gitHubPullRequestResource({
+      number: parsed.data.pullRequest,
+      repo: parsed.data.repo,
+    });
+    return {
+      events: events.filter((candidate) => candidate.identifier === identifier),
+      target: parsed.data,
+    };
   }
   return undefined;
 }
@@ -432,18 +441,16 @@ export function createGitHubWebhookRoute(args: {
           : undefined),
         log: args.log,
       });
-      const feedbackTarget = pullRequestFeedbackTarget(events);
-      const feedbackHasMatch =
-        feedbackTarget && hasMatch ? await hasMatch(events) : false;
-      if (feedbackTarget && feedbackHasMatch) {
+      const feedback = pullRequestFeedbackTarget(events);
+      if (feedback && hasMatch && (await hasMatch(feedback.events))) {
         try {
-          await args.markFeedbackReviewing(feedbackTarget);
+          await args.markFeedbackReviewing(feedback.target);
         } catch (error) {
           args.log?.error("GitHub pull request feedback reaction failed", {
-            commentId: feedbackTarget.commentId,
+            commentId: feedback.target.commentId,
             deliveryId,
             errorType: error instanceof Error ? error.name : "UnknownError",
-            repository: feedbackTarget.repo,
+            repository: feedback.target.repo,
           });
         }
       }

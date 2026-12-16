@@ -563,7 +563,7 @@ describe("dashboard canonical event reporting", () => {
     const releaseTables = deferred();
     const blockerDone = blocker.transaction(async () => {
       await blocker.execute(
-        "LOCK TABLE junior_conversation_events IN ACCESS EXCLUSIVE MODE",
+        "LOCK TABLE junior_thread_events IN ACCESS EXCLUSIVE MODE",
       );
       tablesLocked.resolve();
       await releaseTables.promise;
@@ -588,7 +588,7 @@ describe("dashboard canonical event reporting", () => {
       await waitUntilApplicationWaitsOnLock(
         observer,
         "junior-append-purge-writer",
-        "junior_conversation_events",
+        "junior_thread_events",
       );
 
       const purgePromise = purgeThread(

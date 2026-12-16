@@ -22,7 +22,7 @@ to its pull request, or run the workflow from the Actions tab.
   the same commits as the notes.
 
 An iOS commit is a commit that changes `apps/ios`, whatever the scope of its
-subject. A `ref(conversations)` pull request that changes the app shows, and
+subject. A `ref(threads)` pull request that changes the app shows, and
 a `ci(ios)` pull request that changes only a workflow does not.
 
 ## Promote to External Testers

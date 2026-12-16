@@ -23,8 +23,8 @@ import type {
   LocationConfigurationStorage,
 } from "@/chat/configuration/types";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
-import { createListSpacesTool } from "@/chat/tools/list-spaces";
 import { createAgentOperationTool } from "@/chat/tools/operation";
+import { listSpacesOperation } from "@/spaces/operations/list-spaces";
 import { updateThreadOperation } from "@/threads/operations/update-thread";
 import { createSetConfigurationTool } from "@/chat/tools/set-configuration";
 import { juniorThreadParticipants } from "@/db/schema";
@@ -256,7 +256,7 @@ describe("Spaces API", () => {
       `create function fail_lead_rename() returns trigger language plpgsql as $$ begin raise exception 'rename failed'; end $$`,
     );
     await sql.query(
-      `create trigger fail_lead_rename before update of title on junior_conversations for each row execute function fail_lead_rename()`,
+      `create trigger fail_lead_rename before update of title on junior_threads for each row execute function fail_lead_rename()`,
     );
     try {
       const failed = await send(ana, "PATCH", `/${space.id}`, {
@@ -265,7 +265,7 @@ describe("Spaces API", () => {
       });
       expect(failed.status).toBe(500);
     } finally {
-      await sql.query(`drop trigger fail_lead_rename on junior_conversations`);
+      await sql.query(`drop trigger fail_lead_rename on junior_threads`);
       await sql.query(`drop function fail_lead_rename()`);
     }
     expect(
@@ -466,8 +466,8 @@ describe("Spaces API", () => {
     ).rejects.toThrow("A conversation can't move into a private Space.");
 
     const list = (input: { membership?: "all" | "member" }, spaceId?: string) =>
-      createListSpacesTool({
-        app: testApp(),
+      createAgentOperationTool(listSpacesOperation, {
+        ...context(testApp()),
         resolveActorIdentity: async () => ({
           identity: { id: `identity:${anaUser.id}` } as Identity,
           user: anaUser,

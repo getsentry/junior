@@ -4,9 +4,13 @@ import { deleteAutomationOperation } from "@/automations/operations/delete-autom
 import { searchAutomationsOperation } from "@/automations/operations/search-automations";
 import { listAutomationVersionsOperation } from "@/automations/operations/list-automation-versions";
 import { runAutomationNowOperation } from "@/automations/operations/run-automation-now";
+import { saveUserCustomizationOperation } from "@/api/user-customization/operations";
 import { createSpaceOperation } from "@/spaces/operations/create-space";
+import { listSpacesOperation } from "@/spaces/operations/list-spaces";
 import { removeSpaceOperation } from "@/spaces/operations/remove-space";
 import { updateSpaceOperation } from "@/spaces/operations/update-space";
+import { joinThreadOperation } from "@/threads/operations/join-thread";
+import { leaveThreadOperation } from "@/threads/operations/leave-thread";
 import { updateThreadOperation } from "@/threads/operations/update-thread";
 import {
   getCacheHealthOperation,
@@ -79,10 +83,6 @@ import { userLookupIdentityProviders } from "@/chat/identities/lookup-providers"
 import { createSystemTimeTool } from "@/chat/tools/system-time";
 import { createSubmitFeedbackTool } from "@/chat/tools/submit-feedback";
 import { createRunOperatorSqlTool } from "@/chat/tools/operator-sql";
-import { createUpdateUserCustomizationTool } from "@/chat/tools/user-customization";
-import { createJoinThreadTool } from "@/chat/tools/join-thread";
-import { createLeaveThreadTool } from "@/chat/tools/leave-thread";
-import { createListSpacesTool } from "@/chat/tools/list-spaces";
 import { createSetConfigurationTool } from "@/chat/tools/set-configuration";
 import type { TurnBehavior } from "@/threads/kind-behavior";
 import type {
@@ -325,11 +325,14 @@ const STATIC_TOOL_BINDERS = {
       : undefined,
   runOperatorSql: (run) =>
     isPublic(run) ? undefined : createRunOperatorSqlTool(run.context.app),
-  updateUserCustomization: (run) =>
-    createUpdateUserCustomizationTool(run.context),
-  joinConversation: (run) => createJoinThreadTool(run.context),
-  leaveConversation: (run) => createLeaveThreadTool(run.context),
-  listSpaces: (run) => createListSpacesTool(run.context),
+  saveUserCustomization: (run) =>
+    createAgentOperationTool(saveUserCustomizationOperation, run.context),
+  joinThread: (run) =>
+    createAgentOperationTool(joinThreadOperation, run.context),
+  leaveThread: (run) =>
+    createAgentOperationTool(leaveThreadOperation, run.context),
+  listSpaces: (run) =>
+    createAgentOperationTool(listSpacesOperation, run.context),
   createSpace: (run) =>
     createAgentOperationTool(createSpaceOperation, run.context),
   removeSpace: (run) =>
@@ -490,15 +493,15 @@ const TURN_TOOL_LIMITS: Partial<
     turnTools.noReply
       ? undefined
       : "An agent's Turn reports to its parent with its final text.",
-  updateUserCustomization: (turnTools) =>
+  saveUserCustomization: (turnTools) =>
     turnTools.userCustomization
       ? undefined
       : "Only a person's Turn can change user customization.",
-  joinConversation: (turnTools) =>
+  joinThread: (turnTools) =>
     turnTools.joinLeave
       ? undefined
       : "Only a person's Turn can join a conversation.",
-  leaveConversation: (turnTools) =>
+  leaveThread: (turnTools) =>
     turnTools.joinLeave
       ? undefined
       : "Only a person's Turn can leave a conversation.",

@@ -475,8 +475,8 @@ describe.each(ENGINES)(
         );
         await failFirstCommit(
           testApp().sql,
-          "junior_conversations",
-          "new.parent_conversation_id is not null",
+          "junior_threads",
+          "new.parent_thread_id is not null",
         );
 
         await run();

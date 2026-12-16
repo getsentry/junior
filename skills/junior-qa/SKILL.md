@@ -295,7 +295,7 @@ pnpm --filter @sentry/junior-evals evals:integration evals/integration/auth
 For SQL conversation storage changes, verify the resumed turn rebuilds context
 from SQL, not `thread-state` mirrors: conversation context must hydrate from
 `junior_conversation_messages` (`hydrateThreadMessages`) and pi history
-from `junior_conversation_events` through the Pi adapter
+from `junior_thread_events` through the Pi adapter
 (`loadThreadProjection`). In those tests, transcripts seeded only into
 `thread-state` must also be persisted to SQL (`persistThreadMessages`)
 before the callback runs, and the resumed agent-run input
@@ -306,7 +306,7 @@ before the callback runs, and the resumed agent-run input
 If local chat fails because credentials are missing or expired, refresh the
 environment when appropriate with `pnpm dev:env`, then rerun the same command.
 If local chat fails with a `junior_conversation_messages` or
-`junior_conversation_events` query error, the local Postgres schema predates the
+`junior_thread_events` query error, the local Postgres schema predates the
 SQL conversation storage cutover; run `pnpm cli -- upgrade`, then rerun.
 If commands in a Docker sandbox fail certificate checks for a host that the
 Vercel Sandbox proxies, the extra CA is not set. See "Inside a Vercel Sandbox".

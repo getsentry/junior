@@ -2,7 +2,7 @@ import Foundation
 
 /// `sendMessage` and `createThread`.
 public struct AcceptedMessage: Decodable, Sendable {
-  public var conversationId: String
+  public var threadId: String
   public var messageId: String
   /// `accepted`, or `duplicate` when the idempotency key was already used.
   public var status: String

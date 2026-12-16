@@ -203,6 +203,119 @@ describe("conversation messages API", () => {
       }),
     ]);
   });
+
+  it("serves the getThread view as a REST route", async () => {
+    const { actor } = await createThreadFixture(testApp());
+    const api = apiFor(actor.email);
+    const created = (await (
+      await api.request("http://localhost/api/threads", {
+        body: JSON.stringify({ idempotencyKey: "state-rest", message: "Hi" }),
+        headers: { "content-type": "application/json" },
+        method: "POST",
+      })
+    ).json()) as { messageId: string; threadId: string };
+    const state = `http://localhost/api/threads/${encodeURIComponent(created.threadId)}/state`;
+
+    const opened = await api.request(`${state}?includeReasoning=true`);
+    expect(opened.status).toBe(200);
+    const view = (await opened.json()) as { cursor: string };
+    expect(view).toMatchObject({
+      cursor: expect.any(String),
+      pendingMessages: [
+        expect.objectContaining({ messageId: created.messageId }),
+      ],
+      thread: expect.objectContaining({ threadId: created.threadId }),
+    });
+
+    const after = await api.request(
+      `${state}?after=${encodeURIComponent(view.cursor)}`,
+    );
+    expect(after.status).toBe(200);
+    expect(await after.json()).toMatchObject({ messages: [] });
+
+    expect((await api.request(`${state}?after=bogus`)).status).toBe(400);
+  });
+
+  it("serves the listThreadMessages page as a REST route", async () => {
+    const { actor } = await createThreadFixture(testApp());
+    const api = apiFor(actor.email);
+    const created = (await (
+      await api.request("http://localhost/api/threads", {
+        body: JSON.stringify({ idempotencyKey: "page-rest", message: "Hi" }),
+        headers: { "content-type": "application/json" },
+        method: "POST",
+      })
+    ).json()) as { threadId: string };
+
+    const page = await api.request(
+      `http://localhost/api/threads/${encodeURIComponent(created.threadId)}/messages?limit=5`,
+    );
+    expect(page.status).toBe(200);
+    expect(await page.json()).toEqual({ messages: [] });
+  });
+
+  it("returns what a REST client needs to follow a new conversation", async () => {
+    const { actor } = await createThreadFixture(testApp());
+    const api = apiFor(actor.email);
+    const created = await api.request("http://localhost/api/threads", {
+      body: JSON.stringify({ idempotencyKey: "follow-rest", message: "Hi" }),
+      headers: { "content-type": "application/json" },
+      method: "POST",
+    });
+    expect(created.status).toBe(200);
+    const accepted = (await created.json()) as {
+      cursor: string;
+      messageId: string;
+      threadId: string;
+    };
+    expect(accepted).toMatchObject({
+      cursor: expect.any(String),
+      pendingMessages: [
+        expect.objectContaining({ messageId: accepted.messageId }),
+      ],
+    });
+
+    const state = await api.request(
+      `http://localhost/api/threads/${encodeURIComponent(accepted.threadId)}/state?after=${encodeURIComponent(accepted.cursor)}`,
+    );
+    expect(state.status).toBe(200);
+    expect(await state.json()).toMatchObject({ messages: [] });
+  });
+
+  it("sends a REST message that waits for the running Turn and returns how to follow it", async () => {
+    const { actor } = await createThreadFixture(testApp());
+    const api = apiFor(actor.email);
+    const created = (await (
+      await api.request("http://localhost/api/threads", {
+        body: JSON.stringify({ idempotencyKey: "send-first", message: "Hi" }),
+        headers: { "content-type": "application/json" },
+        method: "POST",
+      })
+    ).json()) as { threadId: string };
+    const sent = await api.request(
+      `http://localhost/api/threads/${encodeURIComponent(created.threadId)}/messages`,
+      {
+        body: JSON.stringify({
+          delivery: "defer",
+          idempotencyKey: "send-rest",
+          message: "And this",
+        }),
+        headers: { "content-type": "application/json" },
+        method: "POST",
+      },
+    );
+    expect(sent.status).toBe(200);
+    const accepted = (await sent.json()) as { messageId: string };
+    expect(accepted).toMatchObject({
+      cursor: expect.any(String),
+      pendingMessages: expect.arrayContaining([
+        expect.objectContaining({
+          delivery: "defer",
+          messageId: accepted.messageId,
+        }),
+      ]),
+    });
+  });
 });
 
 describe("conversation messages on the core Turn engine", () => {

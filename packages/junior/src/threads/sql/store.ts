@@ -728,15 +728,15 @@ export class SqlStore implements ThreadStore {
     );
     const rootThreadId = conversation.parentConversationId
       ? sql<string | null>`(
-          select parent.root_conversation_id
-          from junior_conversations parent
-          where parent.conversation_id = ${conversation.parentConversationId}
+          select parent.root_thread_id
+          from junior_threads parent
+          where parent.thread_id = ${conversation.parentConversationId}
         )`
       : conversation.conversationId;
     const agentConfig = sql`(
       select case when parent.space_id is not null then '{}'::jsonb end
-      from junior_conversations parent
-      where parent.conversation_id = ${conversation.parentConversationId ?? null}
+      from junior_threads parent
+      where parent.thread_id = ${conversation.parentConversationId ?? null}
     )`;
     const spaceId = isTopLevel(conversation)
       ? (conversation.spaceId ?? null)
@@ -813,7 +813,7 @@ export class SqlStore implements ThreadStore {
           runId: sql`case when ${incomingExecutionIsFresh} then excluded.run_id else ${juniorThreads.runId} end`,
           lastCheckpointAt: sql`case when ${incomingExecutionIsFresh} then coalesce(excluded.last_checkpoint_at, ${juniorThreads.lastCheckpointAt}) else ${juniorThreads.lastCheckpointAt} end`,
           lastEnqueuedAt: sql`case when ${incomingExecutionIsFresh} then coalesce(excluded.last_enqueued_at, ${juniorThreads.lastEnqueuedAt}) else ${juniorThreads.lastEnqueuedAt} end`,
-          rootConversationId: sql`coalesce(${juniorThreads.rootConversationId}, excluded.root_conversation_id)`,
+          rootConversationId: sql`coalesce(${juniorThreads.rootConversationId}, excluded.root_thread_id)`,
           kind: sql`coalesce(${juniorThreads.kind}, excluded.kind)`,
           spaceId: sql`coalesce(${juniorThreads.spaceId}, excluded.space_id)`,
           visibility: sql`coalesce(${juniorThreads.visibility}, excluded.visibility)`,

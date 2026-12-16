@@ -105,12 +105,12 @@ export const juniorInboxItemAssignees = pgTable(
 );
 
 export const juniorInboxItemThreads = pgTable(
-  "junior_inbox_item_conversations",
+  "junior_inbox_item_threads",
   {
     itemId: text("item_id")
       .notNull()
       .references(() => juniorInboxItems.id, { onDelete: "cascade" }),
-    conversationId: text("conversation_id")
+    conversationId: text("thread_id")
       .notNull()
       .references(() => juniorThreads.conversationId, {
         onDelete: "cascade",
@@ -118,9 +118,7 @@ export const juniorInboxItemThreads = pgTable(
   },
   (table) => [
     primaryKey({ columns: [table.itemId, table.conversationId] }),
-    index("junior_inbox_item_conversations_conversation_idx").on(
-      table.conversationId,
-    ),
+    index("junior_inbox_item_threads_thread_idx").on(table.conversationId),
   ],
 );
 

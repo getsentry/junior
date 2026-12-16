@@ -1,7 +1,7 @@
 # Junior for iOS
 
 A native SwiftUI client for Junior, laid out like the dashboard (the `classic`
-shell): Conversations, the Inbox, Automations, and the drawer, in dark and light
+shell): Threads, the Inbox, Automations, and the drawer, in dark and light
 themes. On a phone it has the mobile layout; on an iPad, each list shows beside
 the open item. It uses only the MCP server at `/api/mcp` and its OAuth sign-in,
 never the dashboard's `/api/*` routes.
@@ -12,7 +12,7 @@ never the dashboard's `/api/*` routes.
 | ----------------------- | -------------------------------------------------------------------------------------------------------------- |
 | `Packages/JuniorKit`    | Logic with no UI: the MCP client and OAuth, tool result models, Markdown, display rules, and the demo.        |
 | `Junior`                | The app target: the app and its windows, the drawer and split layout, and the Changelog.                       |
-| `Modules/`              | Static libraries the app links. `JuniorState` has the app and window state; `JuniorComponents` has shared views and `Theme/`, which mirrors the dashboard tokens; `JuniorInbox`, `JuniorConversations`, `JuniorAutomations`, and `JuniorSettings` each hold one area. `Modules/README.md` tells how CI builds each one once and links the app to it. |
+| `Modules/`              | Static libraries the app links. `JuniorState` has the app and window state; `JuniorComponents` has shared views and `Theme/`, which mirrors the dashboard tokens; `JuniorInbox`, `JuniorThreads`, `JuniorAutomations`, and `JuniorSettings` each hold one area. `Modules/README.md` tells how CI builds each one once and links the app to it. |
 | `JuniorStickers`, `JuniorShare` | The extensions that the app embeds: the Messages sticker pack, which has no code, and the share sheet's Junior. |
 | `JuniorUITests`         | Screenshots of the main screens against the mock MCP server.                                                   |
 | `project.yml`           | The XcodeGen project. `Junior.xcodeproj` is generated and not committed.                                       |
@@ -89,11 +89,11 @@ JuniorUITests scheme lists.
 
 ## Sign-in
 
-Sign-in is Junior's MCP OAuth flow: authorization code with PKCE, Google
+Sign-in is Junior's OAuth flow: authorization code with PKCE, Google
 sign-in and the consent page in a browser sheet, and tokens in the Keychain
 (an access token lasts an hour; refresh tokens rotate; a sign-in lasts 30
 days). Every Junior knows this app's client, `JUNIOR_IOS_CLIENT` in
-`packages/junior/src/api/mcp/oauth/client-metadata.ts`, so sign-in needs no
+`packages/junior/src/api/oauth/client-metadata.ts`, so sign-in needs no
 hosted Client ID Metadata Document. The redirect goes to
 `junior-ios://oauth/callback`, which only this client may use. A server that
 runs an older Junior rejects the app's client ID.

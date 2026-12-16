@@ -132,7 +132,7 @@ describe("Neon pool overflow", () => {
     ]);
     expect(wire.httpQueries).toEqual([
       "select $1::text",
-      'select "conversation_id" from "junior_conversations"',
+      'select "thread_id" from "junior_threads"',
     ]);
 
     await vi.waitFor(() => expect(wire.clientsReady).toBe(3));

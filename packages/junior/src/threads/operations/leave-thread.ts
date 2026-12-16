@@ -2,6 +2,7 @@ import * as z from "zod";
 import { defineOperation, writeAnnotations } from "@/api/operation";
 import { threadLeaveResponseSchema } from "../schema/participation";
 import { leaveThread } from "../participation";
+import { agentParticipation } from "./agent-tool";
 import { threadIdInput } from "./inputs";
 
 export const leaveThreadOperation = defineOperation({
@@ -18,4 +19,9 @@ export const leaveThreadOperation = defineOperation({
     path: "/api/threads/:threadId/participants/me",
   },
   mcp: { title: "Leave conversation", scope: "conversations:manage" },
+  agent: {
+    ...agentParticipation,
+    description:
+      "Leave a conversation for the current user. It leaves their feed and clears their pin. In a private conversation they also lose access, and only another participant can invite them back. When nobody else is still in it, it archives the conversation for everyone. Their next mention there joins them again.",
+  },
 });

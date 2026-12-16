@@ -1,8 +1,8 @@
 import { sql, type SQL } from "drizzle-orm";
 
 export const threadSubtreeColumns = {
-  conversationId: sql<string>`conversation_subtree.conversation_id`,
-  scopeConversationId: sql<string>`conversation_subtree.scope_conversation_id`,
+  conversationId: sql<string>`thread_subtree.thread_id`,
+  scopeConversationId: sql<string>`thread_subtree.scope_thread_id`,
 } as const;
 
 export type ThreadSubtreeMembers = {
@@ -19,9 +19,9 @@ export function isEmptySubtreeScope(scope: ThreadSubtreeScope): boolean {
 export function threadSubtree(scope: ThreadSubtreeScope): SQL {
   if ("memberIds" in scope) {
     return sql`(
-      select ${scope.conversationId}::text as scope_conversation_id, member.conversation_id
-      from unnest(${sql.param(scope.memberIds)}::text[]) as member(conversation_id)
-    ) conversation_subtree`;
+      select ${scope.conversationId}::text as scope_thread_id, member.thread_id
+      from unnest(${sql.param(scope.memberIds)}::text[]) as member(thread_id)
+    ) thread_subtree`;
   }
   const threadIds = scope;
   const selectedIds = sql.join(
@@ -30,53 +30,53 @@ export function threadSubtree(scope: ThreadSubtreeScope): SQL {
   );
   return sql`(
     with recursive tree_member as materialized (
-      select member.conversation_id, member.parent_conversation_id, member.root_conversation_id
-      from junior_conversations member
-      where member.root_conversation_id in (
-        select selected.root_conversation_id
-        from junior_conversations selected
-        where selected.conversation_id in (${selectedIds})
-          and selected.root_conversation_id is distinct from selected.conversation_id
+      select member.thread_id, member.parent_thread_id, member.root_thread_id
+      from junior_threads member
+      where member.root_thread_id in (
+        select selected.root_thread_id
+        from junior_threads selected
+        where selected.thread_id in (${selectedIds})
+          and selected.root_thread_id is distinct from selected.thread_id
       )
     ),
-    walk(scope_conversation_id, conversation_id, root_conversation_id) as (
-      select selected.conversation_id, selected.conversation_id, selected.root_conversation_id
-      from junior_conversations selected
-      where selected.conversation_id in (${selectedIds})
-        and selected.root_conversation_id is distinct from selected.conversation_id
+    walk(scope_thread_id, thread_id, root_thread_id) as (
+      select selected.thread_id, selected.thread_id, selected.root_thread_id
+      from junior_threads selected
+      where selected.thread_id in (${selectedIds})
+        and selected.root_thread_id is distinct from selected.thread_id
       union
-      select walk.scope_conversation_id, child.conversation_id, child.root_conversation_id
+      select walk.scope_thread_id, child.thread_id, child.root_thread_id
       from tree_member child
       join walk
-        on child.parent_conversation_id = walk.conversation_id
-        and child.root_conversation_id = walk.root_conversation_id
+        on child.parent_thread_id = walk.thread_id
+        and child.root_thread_id = walk.root_thread_id
     )
-    select selected.conversation_id as scope_conversation_id, selected.conversation_id
-    from junior_conversations selected
-    where selected.conversation_id in (${selectedIds})
+    select selected.thread_id as scope_thread_id, selected.thread_id
+    from junior_threads selected
+    where selected.thread_id in (${selectedIds})
     union
-    select selected.conversation_id, member.conversation_id
-    from junior_conversations selected
-    join junior_conversations member
-      on member.root_conversation_id = selected.conversation_id
-    where selected.conversation_id in (${selectedIds})
-      and selected.root_conversation_id = selected.conversation_id
+    select selected.thread_id, member.thread_id
+    from junior_threads selected
+    join junior_threads member
+      on member.root_thread_id = selected.thread_id
+    where selected.thread_id in (${selectedIds})
+      and selected.root_thread_id = selected.thread_id
     union
-    select scope_conversation_id, conversation_id from walk
-  ) conversation_subtree`;
+    select scope_thread_id, thread_id from walk
+  ) thread_subtree`;
 }
 
 export function threadAncestorsOrSelf(selectedIds: SQL): SQL {
   return sql`(
-    with recursive ancestor(conversation_id, parent_conversation_id) as (
-      select selected.conversation_id, selected.parent_conversation_id
-      from junior_conversations selected
-      where selected.conversation_id in (${selectedIds})
+    with recursive ancestor(thread_id, parent_thread_id) as (
+      select selected.thread_id, selected.parent_thread_id
+      from junior_threads selected
+      where selected.thread_id in (${selectedIds})
       union
-      select parent.conversation_id, parent.parent_conversation_id
-      from junior_conversations parent
-      join ancestor on parent.conversation_id = ancestor.parent_conversation_id
+      select parent.thread_id, parent.parent_thread_id
+      from junior_threads parent
+      join ancestor on parent.thread_id = ancestor.parent_thread_id
     )
-    select conversation_id from ancestor
+    select thread_id from ancestor
   )`;
 }

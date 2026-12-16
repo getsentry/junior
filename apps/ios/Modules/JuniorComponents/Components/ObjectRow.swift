@@ -2,7 +2,7 @@ import JuniorKit
 import SwiftUI
 
 extension EnvironmentValues {
-  /// The linked work of the Conversation that the transcript shows, so its
+  /// The linked work of the Thread that the transcript shows, so its
   /// messages show each object's saved title and state.
   @Entry public var knownObjects = KnownObjects()
 }

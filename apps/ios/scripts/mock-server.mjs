@@ -2,7 +2,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import { Readable } from "node:stream";
 import { crc32, deflateSync } from "node:zlib";
-import { MCP_AVATAR_PREFIX } from "./mock-mcp-conversation.mjs";
+import { MCP_AVATAR_PREFIX } from "./mock-mcp-thread.mjs";
 import { MCP_SCOPES, createMockMcpTools } from "./mock-mcp-tools.mjs";
 
 process.env["DATABASE_URL"] ??= "postgres://localhost/junior-ios-mock";
@@ -39,7 +39,7 @@ const app = createDashboardApp({
       return Response.redirect("https://accounts.google.com", 302);
     },
   },
-  mockConversations: true,
+  mockThreads: true,
 });
 
 const baseURL = `http://127.0.0.1:${port}`;
@@ -499,11 +499,11 @@ function inputJsonSchema(fields) {
 }
 
 function writeInstructions() {
-  return `${agentName} is a Slack agent. These tools read and manage your ${agentName} conversations, and read your inbox items and automations. createThread and sendMessage send a message as you, and ${agentName} works on it in the background. They return a \`cursor\`. Call getThread with \`after\` set to the newest \`cursor\` to read the new messages. Repeat until \`status\` is not \`active\` and \`hasMore\` is not set. \`authorization\` means a turn waits for you to connect an account. To answer an inbox item, use the dashboard link in a result.`;
+  return `${agentName} is a Slack agent. These tools read and manage your ${agentName} threads, and read your inbox items and automations. createThread and sendMessage send a message as you, and ${agentName} works on it in the background. They return a \`cursor\`. Call getThread with \`after\` set to the newest \`cursor\` to read the new messages. Repeat until \`status\` is not \`active\` and \`hasMore\` is not set. \`authorization\` means a turn waits for you to connect an account. To answer an inbox item, use the dashboard link in a result.`;
 }
 
 function readInstructions() {
-  return `${agentName} is a Slack agent. These tools read and manage your ${agentName} conversations, and read your inbox items and automations. They cannot send a message or start agent work. To ask ${agentName} for work or to answer an inbox item, use the Slack or dashboard link in a result.`;
+  return `${agentName} is a Slack agent. These tools read and manage your ${agentName} threads, and read your inbox items and automations. They cannot send a message or start agent work. To ask ${agentName} for work or to answer an inbox item, use the Slack or dashboard link in a result.`;
 }
 
 function rpcHttpError(status, code, message) {
