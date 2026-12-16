@@ -58,7 +58,7 @@ describe("ACP prompts on the core Turn engine", () => {
     await queueServer.close();
   });
 
-  it("finds a prompt's Turn by its input once placement gives it one and resumes its stream", async () => {
+  it("finds a prompt's Turn by its input once placement gives it one and resumes its stream after the last sent message", async () => {
     const configured = patchConfig(testApp(), {
       turnEngine: "core",
       queue: { ...testApp().config.queue, apiUrl: queueServer.url.href },
@@ -117,13 +117,16 @@ describe("ACP prompts on the core Turn engine", () => {
       state,
     });
     let turnReads = 0;
-    const openSessionStream = async () => {
+    const openSessionStream = async (turnEnds = true) => {
       const response = await openAcpSse({
         conversations: {
           ...threads,
           readTurn: async (args) => {
             turnReads += 1;
-            return await threads.readTurn(args);
+            const page = await threads.readTurn(args);
+            return turnEnds
+              ? page
+              : { cursor: page.cursor, messages: page.messages };
           },
         },
         requestSignal: new AbortController().signal,
@@ -182,10 +185,17 @@ describe("ACP prompts on the core Turn engine", () => {
       messages: [{ role: "assistant", text: "The deploy is green." }],
       terminal: { outcome: "completed", status: "completed" },
     });
-    const resumed = await openSessionStream();
-    const streamed = await readSseUntil(resumed, '"stopReason"');
+    const resumed = await openSessionStream(false);
+    await readSseUntil(resumed, "The deploy is green.");
+    const readsAfterMessage = turnReads;
+    await vi.waitFor(() => {
+      expect(turnReads).toBeGreaterThan(readsAfterMessage);
+    });
     await resumed.cancel();
-    expect(streamed).toContain("The deploy is green.");
+    const finished = await openSessionStream();
+    const streamed = await readSseUntil(finished, '"stopReason"');
+    await finished.cancel();
+    expect(streamed).not.toContain("The deploy is green.");
     expect(streamed).toContain('"id":"prompt"');
   });
 

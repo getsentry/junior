@@ -692,6 +692,7 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
     const target = await connect();
     const sessionId =
       "method" in message ? sessionIdOf(message.params) : undefined;
+    await target.streams.get(sessionId ?? "")?.catch(() => undefined);
     await post(target, message, sessionId);
   }
 

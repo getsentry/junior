@@ -277,7 +277,13 @@ async function prepareStreamAppend(args: {
   const cursorIndex = cursor
     ? existing.findIndex((item) => item.id === cursor.itemId)
     : -1;
-  const pending = existing.slice(cursorIndex >= 0 ? cursorIndex + 1 : 0);
+  const deliveredCount =
+    cursorIndex < 0
+      ? 0
+      : cursor?.promptAfterSeq === undefined
+        ? cursorIndex + 1
+        : cursorIndex;
+  const pending = existing.slice(deliveredCount);
   const presentIds = new Set<string>();
   const pendingIds = new Set<string>();
   for (const id of args.ids) {
@@ -299,7 +305,7 @@ async function prepareStreamAppend(args: {
     };
   }
 
-  if (existing.length === 0 || cursorIndex !== existing.length - 1) {
+  if (existing.length === 0 || deliveredCount !== existing.length) {
     throw new AcpStreamFullError();
   }
   await fenceLock(args.state, args.lock, MUTATION_LOCK_TTL_MS);
