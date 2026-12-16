@@ -204,7 +204,9 @@ export function transcriptMessageActorLabel(
   const kind = transcriptRoleKind(message.role);
   if (kind === "assistant") return getDashboardAgentName();
   if (kind === "user") {
-    if (message.fromParentAgent) return "Parent agent";
+    if (message.fromParentAgent) {
+      return conversation.kind === "artifact" ? "Brief" : "Parent agent";
+    }
     const actor = transcriptMessageActor(conversation, message);
     return actor?.fullName?.trim() || (actorLabel(actor) ?? "User");
   }

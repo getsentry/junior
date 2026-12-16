@@ -46,6 +46,10 @@ import { mockFeedLinks } from "./feed-links";
 import { mockFeedMedia } from "./feed-media";
 import { mockQuestionThreads } from "./question-threads";
 import { mockObjectCardsThread } from "./object-cards-thread";
+import {
+  mockArtifactParentThread,
+  mockArtifactThread,
+} from "./artifact-threads";
 import { mockWatchEventThread } from "./watch-event-thread";
 import { isUnlistedMockThread, mockLeadSpaceId, withMockSends } from "./sends";
 
@@ -2342,6 +2346,8 @@ function fixtureThreads(nowMs: number): MockThread[] {
     dashboardQaThread(nowMs),
     detail(nowMs, mockWatchEventThread(nowMs)),
     detail(nowMs, mockObjectCardsThread(nowMs)),
+    detail(nowMs, mockArtifactParentThread(nowMs)),
+    detail(nowMs, mockArtifactThread(nowMs)),
     advisorThread(
       nowMs,
       DASHBOARD_QA_PLAN_ID,
@@ -3416,7 +3422,11 @@ function mockAgentTree(
       label:
         agent?.title ??
         agent?.name ??
-        (item.kind === "thread" ? "Thread" : "Task"),
+        (item.kind === "artifact"
+          ? item.displayTitle
+          : item.kind === "thread"
+            ? "Thread"
+            : "Task"),
       ...MOCK_CHILD_AGENTS[item.threadId],
     };
   });

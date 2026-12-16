@@ -41,6 +41,7 @@ import {
   put,
 } from "../../../http";
 import type { DashboardCoreData } from "../../../types";
+import { ArtifactThreadsSetting } from "../../../pages/settings/ArtifactThreadsSetting";
 import { AutoArchiveSettings } from "../../../pages/settings/AutoArchiveSettings";
 import { ConnectionsSettings } from "../../../pages/settings/ConnectionsSettings";
 import { McpSettings } from "../../../pages/settings/McpSettings";
@@ -149,6 +150,7 @@ function GeneralSettings({ identity }: SettingsPageProps) {
         </Card>
       </form>
       <AutoArchiveSettings identity={identity} />
+      <ArtifactThreadsSetting />
       <NotificationSettingsCard />
       <CustomizationForm />
     </SettingsSection>

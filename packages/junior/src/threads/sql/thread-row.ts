@@ -61,6 +61,7 @@ const THREAD_KINDS: ReadonlySet<string> = new Set<ThreadKind>([
   "thread",
   "automation",
   "lead",
+  "artifact",
   "task",
   "quick_question",
 ]);

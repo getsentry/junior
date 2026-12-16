@@ -19,6 +19,7 @@ export type ThreadKind =
   | "thread"
   | "automation"
   | "lead"
+  | "artifact"
   | "task"
   | "quick_question";
 

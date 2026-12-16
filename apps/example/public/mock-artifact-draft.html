@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Seer investigations explainer</title>
+    <style>
+      :root {
+        color-scheme: light;
+        font-family: system-ui, sans-serif;
+        color: #17181c;
+        background: #f6f4ee;
+      }
+      body {
+        margin: 0;
+        padding: 32px;
+      }
+      main {
+        max-width: 760px;
+        margin: 0 auto;
+        display: flex;
+        flex-direction: column;
+        gap: 20px;
+      }
+      h1 {
+        margin: 0;
+        font-size: 34px;
+        line-height: 1.1;
+        letter-spacing: -0.02em;
+      }
+      p {
+        margin: 0;
+        line-height: 1.55;
+        max-width: 62ch;
+        color: #3d3f46;
+      }
+      ol {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        list-style: none;
+        margin: 0;
+        padding: 0;
+      }
+      li {
+        padding: 5px 11px;
+        border-radius: 999px;
+        background: #e9e5d9;
+        font-size: 13px;
+      }
+      li.on {
+        background: #17181c;
+        color: #fff;
+      }
+      .bars {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 16px;
+        align-items: end;
+        height: 220px;
+        border-bottom: 1px solid #cfc9b8;
+        padding-bottom: 6px;
+      }
+      .bar {
+        display: flex;
+        flex-direction: column;
+        justify-content: end;
+        gap: 6px;
+        height: 100%;
+        font-size: 13px;
+      }
+      .bar span {
+        display: block;
+        border-radius: 4px 4px 0 0;
+        background: #d8d2c2;
+      }
+      .bar.win span {
+        background: #d9480f;
+      }
+      .labels {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 16px;
+        font-size: 13px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>How a Seer investigation picks a winner</h1>
+      <p>
+        One made-up investigation, from the alert to the verdict. Step through
+        it to see what each part decides.
+      </p>
+      <ol>
+        <li>1. Alert</li>
+        <li>2. Hypotheses</li>
+        <li>3. Checks</li>
+        <li class="on">4. Judge</li>
+        <li>5. Verdict</li>
+        <li>6. Slack</li>
+      </ol>
+      <p>
+        The judge scores each hypothesis against the evidence its checks
+        gathered. The best supported one wins.
+      </p>
+      <div class="bars">
+        <div class="bar win">0.82<span style="height: 82%"></span></div>
+        <div class="bar">0.41<span style="height: 41%"></span></div>
+        <div class="bar">0.17<span style="height: 17%"></span></div>
+      </div>
+      <div class="labels">
+        <b>H1 bad deploy</b><b>H2 DB load</b><b>H3 flaky check</b>
+      </div>
+    </main>
+  </body>
+</html>

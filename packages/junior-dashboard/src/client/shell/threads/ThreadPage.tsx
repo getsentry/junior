@@ -50,6 +50,7 @@ import {
   turnStartedEventSeq,
 } from "../../threads/threadRoutes";
 import { ThreadHeader } from "./ThreadHeader";
+import { ArtifactContextTag } from "../../threads/ArtifactContextTag";
 import { eventDetailsTrigger, turnContextTrigger } from "./panelTriggers";
 import { ContinueInSlackDialog } from "../../threads/ContinueInSlackDialog";
 import { MoveToSpaceDialog } from "../../spaces/MoveToSpaceDialog";
@@ -619,6 +620,11 @@ export function ThreadPage(props: {
             <ThreadHeader
               agentTree={conversationDetail?.agentTree}
               archived={archived}
+              contextTag={
+                conversationDetail?.kind === "artifact" ? (
+                  <ArtifactContextTag />
+                ) : undefined
+              }
               detailsClosedByReader={closedByReader}
               detailsOpen={showDetails}
               errors={[

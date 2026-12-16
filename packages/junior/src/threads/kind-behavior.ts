@@ -169,6 +169,8 @@ export function turnBehavior(args: {
       throw new Error("A task Thread cannot have a person's input");
     case "lead":
       return args.personInput ? LEAD : LEAD_RUNTIME_TURN;
+    case "artifact":
+      return args.personInput ? PERSON_IN_THREAD : AGENT_IN_THREAD;
   }
 }
 
@@ -264,6 +266,7 @@ export function kindAllowsParent(
     case "thread":
       return true;
     case "task":
+    case "artifact":
       return hasParent;
     case "automation":
     case "lead":

@@ -48,6 +48,7 @@ const NO_ANCHOR = { current: null };
 export function ThreadHeader(props: {
   agentTree?: readonly ThreadAgentTreeNode[] | undefined;
   archived?: boolean | undefined;
+  contextTag?: ReactNode;
   detailsClosedByReader?: boolean | undefined;
   detailsOpen: boolean;
   errors: readonly string[];
@@ -296,6 +297,7 @@ export function ThreadHeader(props: {
           </h1>
         )}
         {archivedTag}
+        {props.contextTag}
       </MobileHeaderTitlePortal>
       <MobileHeaderActionsPortal>
         <Button
@@ -344,6 +346,7 @@ export function ThreadHeader(props: {
             )}
             {archivedTag}
             {childAgentTags}
+            {props.contextTag}
             {props.space}
             {props.privacy ? (
               <span className="shrink-0">{props.privacy}</span>

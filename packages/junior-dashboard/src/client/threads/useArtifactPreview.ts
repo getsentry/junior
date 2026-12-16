@@ -72,8 +72,21 @@ function useAutoOpenArtifactPreview(props: {
     const lastSeq = detail.events.at(-1)?.seq ?? -1;
     const before = seen.current;
     seen.current = { threadId, seq: lastSeq };
-    if (before?.threadId !== threadId) return;
     if (!hasPanelSpace()) return;
+    if (before?.threadId !== threadId) {
+      const own =
+        detail.kind === "artifact"
+          ? (detail.annotations ?? [])
+              .filter(
+                (annotation): annotation is ArtifactPreviewCard =>
+                  annotation.kind === "object" &&
+                  isArtifactPreviewCard(annotation),
+              )
+              .at(-1)
+          : undefined;
+      if (own) open(own, true);
+      return;
+    }
     const card = detail.events
       .filter((event) => event.seq > before.seq)
       .flatMap((event) =>

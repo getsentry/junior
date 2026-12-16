@@ -66,8 +66,15 @@ import {
   updateThreadResponseSchema,
   type UpdateThreadResponse,
   type ArtifactComments,
+  artifactDraftPublishSchema,
+  artifactVersionsSchema,
 } from "@sentry/junior/api/schema";
 import { mockChartPng } from "./chart-png";
+import {
+  MOCK_ARTIFACT_SLUG,
+  mockArtifactVersions,
+  withMockDashboardOrigin,
+} from "./artifact-threads";
 import { errorResponse } from "./errors";
 import { mountMockPeopleRoutes } from "./people-routes";
 import { registerMockCodeChangeSearchRoutes } from "./code-change-search";
@@ -482,7 +489,11 @@ export function createMockReportingApi(): Hono<{
     }
     const report = readMockThreadDetailReport(params.data.threadId, query.data);
     if (!report) return errorResponse("Thread not found.", 404);
-    const { detail, mailbox } = report;
+    const { mailbox } = report;
+    const detail = withMockDashboardOrigin(
+      report.detail,
+      new URL(c.req.url).origin,
+    );
     return mailbox
       ? jsonResponse(threadDetailWithMailboxReportSchema, {
           ...detail,
@@ -740,6 +751,24 @@ export function createMockReportingApi(): Hono<{
       threads: "mock",
       inboxItems: "mock",
       spend: "mock",
+    }),
+  );
+  app.get("/artifacts/:slug/versions", (c) =>
+    c.req.param("slug") === MOCK_ARTIFACT_SLUG
+      ? jsonResponse(
+          artifactVersionsSchema,
+          mockArtifactVersions(
+            Date.now(),
+            new URL("/mock-artifact-draft.html", c.req.url).href,
+          ),
+        )
+      : errorResponse("Artifact not found.", 404),
+  );
+  app.post("/artifacts/:slug/publish", () =>
+    jsonResponse(artifactDraftPublishSchema, {
+      error: null,
+      status: "published",
+      updatedAt: new Date().toISOString(),
     }),
   );
   addMockInboxItemRoutes(app);

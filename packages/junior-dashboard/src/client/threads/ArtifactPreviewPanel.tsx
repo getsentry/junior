@@ -122,7 +122,10 @@ export function ArtifactPreviewPanel(props: {
       ? {
           key: frameKey,
           origin: url.origin,
-          src: artifactOpenPath(url.host, `${url.pathname}${url.search}`),
+          src:
+            url.origin === window.location.origin
+              ? url.href
+              : artifactOpenPath(url.host, `${url.pathname}${url.search}`),
         }
       : undefined;
   const frames = useFrameSwap({
