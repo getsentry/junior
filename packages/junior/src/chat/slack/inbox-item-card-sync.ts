@@ -76,7 +76,6 @@ async function updateCard(
       channelId: row.channelId,
       timestamp,
     });
-    // The answer goes to a child, so no new Lead Turn resumes the session.
     if (
       shown &&
       item.answer &&

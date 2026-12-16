@@ -196,7 +196,6 @@ async function recordInboxItemChange(
   ]);
 }
 
-/** Return a card choice to its child and keep a handled record on the Lead. */
 export async function sendChildAnswer(
   app: Pick<
     AppContext,

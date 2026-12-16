@@ -9,9 +9,6 @@ import {
 } from "../../fixtures/ai-gateway";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
 
-// Sandbox tools on both engines. The fixture's Sandbox is a temp directory
-// on this host, so each tool really reads and writes files.
-
 const testApp = useAppContext();
 const THREAD_TS = "1712345.000100";
 const NEXT_TS = "1712345.000200";

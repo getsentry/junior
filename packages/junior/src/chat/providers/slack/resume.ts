@@ -1,11 +1,3 @@
-/**
- * Resume a Slack Turn from saved Run state.
- *
- * Resumed Turns load their saved Run while holding the Slack thread lock.
- * Status notices are best effort. Completed assistant replies and
- * authorization pause notices use `sendSlackReply` so the footer stays
- * consistent.
- */
 import { isLead } from "@/threads/kind-behavior";
 import type { AppContext } from "@/app/context-types";
 import { loadPendingMessageCards } from "@/threads/pending-cards";

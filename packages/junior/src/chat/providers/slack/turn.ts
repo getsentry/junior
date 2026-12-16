@@ -741,7 +741,6 @@ export function createSlackTurn(deps: SlackTurnDeps) {
         const thread = await deps.app.stores.conversations.get({
           conversationId,
         });
-        // Ingress starts mentions. A passive reply starts only after routing.
         if (
           isLead(thread?.kind) &&
           !options.explicitMention &&

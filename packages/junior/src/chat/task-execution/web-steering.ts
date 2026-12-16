@@ -84,7 +84,6 @@ export function createWebSteeringDrain(
         conversation,
         conversationId: context.conversationId,
       });
-      // A Lead opens a Request for each Message of its Turn.
       if (args.lead) {
         await recordTurnInputs(
           app.sql.db(),

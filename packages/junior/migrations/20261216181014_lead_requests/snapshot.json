@@ -2,12 +2,18 @@
   "type": "diff",
   "version": "10",
   "dialect": "postgres",
-  "id": "bc26a20e-312c-48a8-b33f-668048adf593",
-  "prevIds": ["0887548d-9435-4159-96cf-7242f06cd74b"],
+  "id": "01eee5cb-51c8-4eab-b6cf-0911347c4883",
+  "prevIds": [
+    "4bb823a7-eb9b-4780-b97a-5373f59af6bb"
+  ],
   "footprints": [
     {
       "statementType": "create_table",
-      "statementTarget": ["table", "public", "junior_lead_requests"],
+      "statementTarget": [
+        "table",
+        "public",
+        "junior_lead_requests"
+      ],
       "writes": [
         "s|tbl|public.junior_lead_requests",
         "n|tbl|public.junior_lead_requests",
@@ -16,11 +22,17 @@
         "n|type|public.junior_lead_requests",
         "n|rel|public.junior_lead_requests_pkey"
       ],
-      "reads": ["n|sch|public"]
+      "reads": [
+        "n|sch|public"
+      ]
     },
     {
       "statementType": "create_table",
-      "statementTarget": ["table", "public", "junior_lead_work"],
+      "statementTarget": [
+        "table",
+        "public",
+        "junior_lead_work"
+      ],
       "writes": [
         "s|tbl|public.junior_lead_work",
         "n|tbl|public.junior_lead_work",
@@ -29,7 +41,9 @@
         "n|type|public.junior_lead_work",
         "n|rel|public.junior_lead_work_pkey"
       ],
-      "reads": ["n|sch|public"]
+      "reads": [
+        "n|sch|public"
+      ]
     },
     {
       "statementType": "create_index",
@@ -75,7 +89,11 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": ["table", "public", "junior_lead_requests"],
+      "statementTarget": [
+        "table",
+        "public",
+        "junior_lead_requests"
+      ],
       "writes": [
         "s|fk|public.junior_lead_requests.junior_lead_requests_message_fk",
         "n|fk|public.junior_lead_requests.junior_lead_requests_message_fk",
@@ -96,7 +114,11 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": ["table", "public", "junior_lead_work"],
+      "statementTarget": [
+        "table",
+        "public",
+        "junior_lead_work"
+      ],
       "writes": [
         "s|fk|public.junior_lead_work.junior_lead_work_child_id_junior_threads_thread_id_fkey",
         "n|fk|public.junior_lead_work.junior_lead_work_child_id_junior_threads_thread_id_fkey",
@@ -115,7 +137,11 @@
     },
     {
       "statementType": "create_fk",
-      "statementTarget": ["table", "public", "junior_lead_work"],
+      "statementTarget": [
+        "table",
+        "public",
+        "junior_lead_work"
+      ],
       "writes": [
         "s|fk|public.junior_lead_work.junior_lead_work_request_fk",
         "n|fk|public.junior_lead_work.junior_lead_work_request_fk",
@@ -213,22 +239,6 @@
         "notNull": true,
         "dimensions": 0,
         "default": "'open'",
-        "generated": null,
-        "identity": null,
-        "entityType": "columns"
-      }
-    },
-    {
-      "op": "create",
-      "row": {
-        "schema": "public",
-        "table": "junior_lead_requests",
-        "name": "reaction",
-        "type": "text",
-        "typeSchema": null,
-        "notNull": false,
-        "dimensions": 0,
-        "default": null,
         "generated": null,
         "identity": null,
         "entityType": "columns"
@@ -365,10 +375,16 @@
         "table": "junior_lead_requests",
         "name": "junior_lead_requests_message_fk",
         "nameExplicit": true,
-        "columns": ["lead_id", "message_seq"],
+        "columns": [
+          "lead_id",
+          "message_seq"
+        ],
         "schemaTo": "public",
         "tableTo": "junior_thread_events",
-        "columnsTo": ["thread_id", "seq"],
+        "columnsTo": [
+          "thread_id",
+          "seq"
+        ],
         "onUpdate": "NO ACTION",
         "onDelete": "CASCADE",
         "entityType": "fks"
@@ -381,10 +397,14 @@
         "table": "junior_lead_work",
         "name": "junior_lead_work_child_id_junior_threads_thread_id_fkey",
         "nameExplicit": false,
-        "columns": ["child_id"],
+        "columns": [
+          "child_id"
+        ],
         "schemaTo": "public",
         "tableTo": "junior_threads",
-        "columnsTo": ["thread_id"],
+        "columnsTo": [
+          "thread_id"
+        ],
         "onUpdate": "NO ACTION",
         "onDelete": "CASCADE",
         "entityType": "fks"
@@ -397,10 +417,16 @@
         "table": "junior_lead_work",
         "name": "junior_lead_work_request_fk",
         "nameExplicit": true,
-        "columns": ["lead_id", "message_seq"],
+        "columns": [
+          "lead_id",
+          "message_seq"
+        ],
         "schemaTo": "public",
         "tableTo": "junior_lead_requests",
-        "columnsTo": ["lead_id", "message_seq"],
+        "columnsTo": [
+          "lead_id",
+          "message_seq"
+        ],
         "onUpdate": "NO ACTION",
         "onDelete": "CASCADE",
         "entityType": "fks"
@@ -412,7 +438,10 @@
         "schema": "public",
         "table": "junior_lead_requests",
         "name": "junior_lead_requests_pkey",
-        "columns": ["lead_id", "message_seq"],
+        "columns": [
+          "lead_id",
+          "message_seq"
+        ],
         "nameExplicit": false,
         "entityType": "pks"
       }
@@ -423,7 +452,11 @@
         "schema": "public",
         "table": "junior_lead_work",
         "name": "junior_lead_work_pkey",
-        "columns": ["lead_id", "message_seq", "child_id"],
+        "columns": [
+          "lead_id",
+          "message_seq",
+          "child_id"
+        ],
         "nameExplicit": false,
         "entityType": "pks"
       }

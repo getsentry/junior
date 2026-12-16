@@ -1,7 +1,6 @@
 import { getDashboardAgentName } from "../agentName";
 import { displayPlainText } from "../display-text/plainText";
 
-/** Show the current receipt beside any reactions saved on this Message. */
 export function TranscriptReactions(props: {
   reactions: readonly string[];
   receipt?: string | undefined;

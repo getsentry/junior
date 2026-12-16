@@ -1,5 +1,3 @@
-// Persisting one Slack message: its Conversation, its mailbox input, and
-// its processing reaction, or the hold of core's reply decision.
 import {
   leadSession,
   setLeadStatus,
@@ -108,9 +106,6 @@ export async function resolveThreadIdForSlackThread(
   if (args.claimAtMs === undefined || !args.installation.teamId) {
     return args.canonicalSlackThreadId;
   }
-  // Claim the thread now, not at the first reply. Otherwise another
-  // Thread that posts here first takes the thread, and later replies
-  // split between the two.
   const settings = await readLocationConfigurationValues({
     db: app.sql.db(),
     destination: {
@@ -214,12 +209,9 @@ export async function persistSlackMessage(
   const session = newInput
     ? await leadSession(app, threadId, args.message)
     : undefined;
-  // A click resumes work. Its timestamp belongs to the card, not a Request.
   const react =
     newInput &&
     !(session && (args.facts?.reviewItemChange || args.message.author.isBot));
-  // Finish both signals before publishing so a fast worker cannot leave
-  // behind a processing reaction or status after it completes the work.
   const [receipt] = await Promise.all([
     react
       ? startProcessingReaction(app, {

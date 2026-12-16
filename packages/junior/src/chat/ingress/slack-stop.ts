@@ -100,8 +100,6 @@ export async function handleSlackStop(
     });
     duplicate = stopped.status === "duplicate";
   } finally {
-    // The person asked to stop, so Slack stops showing the status either way.
-    // A duplicate leaves the status of newer work alone.
     if (!duplicate && !lead) {
       await createSlackWebApiStatusSender(app, {
         channelId: args.slackThread?.channelId,
@@ -121,7 +119,6 @@ export async function handleSlackStop(
   }
 
   if (lead || (!args.stopMessage && stopped.status !== "requested")) {
-    // Stopping a Lead already cleared the status and the open receipts.
     return;
   }
 

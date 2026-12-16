@@ -3,7 +3,6 @@ CREATE TABLE "junior_lead_requests" (
 	"message_seq" integer,
 	"opened_by_turn" text NOT NULL,
 	"status" text DEFAULT 'open' NOT NULL,
-	"reaction" text,
 	"closed_by_turn" text,
 	CONSTRAINT "junior_lead_requests_pkey" PRIMARY KEY("lead_id","message_seq")
 );

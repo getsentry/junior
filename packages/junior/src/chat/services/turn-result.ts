@@ -48,12 +48,7 @@ export interface AgentTurnDiagnostics {
 }
 
 export interface AgentRunResult {
-  /** The Lead may have left this Request open across Turns. */
   lead?: LeadOutcome;
-  /**
-   * Sanitized terminal text for diagnostics and failure fallback, not success
-   * delivery. A gated Turn that called `reply` carries that text.
-   */
   text: string;
   reply?: Reply;
   blocked?: BlockedReport;
@@ -78,16 +73,8 @@ export interface TurnResultInput {
   reasoningLevel: TurnReasoningLevel;
   assistantUserName?: string;
   modelId: string;
-  /**
-   * Answer of a gated Turn, or `missing` when it ended without one. Absent
-   * for a Turn that is not gated.
-   */
   answer?: TurnAnswer | "missing" | "silent";
   leadReactions?: LeadReaction[];
-  /**
-   * The error that fails a gated Turn without an answer. Without it, the Turn
-   * stays quiet.
-   */
   missingAnswerError?: string;
 }
 
@@ -286,7 +273,6 @@ function buildDiagnostics(
   };
 }
 
-/** Name of a Turn answer in telemetry. */
 function answerName(answer: TurnAnswer | "missing" | "silent"): string {
   if (answer === "missing" || answer === "silent") return answer;
   if ("reply" in answer) return "reply";
@@ -301,7 +287,6 @@ function buildGatedTurnResult(
   const lastAssistant = input.newMessages.filter(isAssistantMessage).at(-1);
   const stopReason = lastAssistant?.stopReason;
   const answered = answer !== "missing" && answer !== "silent";
-  // An answer decides the outcome, even when a later slice errs.
   const outcome: AgentTurnDiagnostics["outcome"] = answered
     ? "success"
     : stopReason === "error"

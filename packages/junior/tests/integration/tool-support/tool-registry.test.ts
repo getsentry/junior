@@ -355,8 +355,6 @@ describe("static tool registry", () => {
     );
   });
 
-  // A Lead reads and checks for itself, and hands the work to child agents.
-  // A person's Turn and a Watch Turn send the same tools and system prompt.
   it("limits the Lead to coordination and reads", async () => {
     const threadId = "local:web:lead";
     const [person, watch, root] = await Promise.all([

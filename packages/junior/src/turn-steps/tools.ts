@@ -645,8 +645,6 @@ async function turnTools(
         : [
             {
               ...codeMode,
-              // A call that makes the Turn wait stops its script, and the
-              // Turn waits with that call's result, as on main.
               async execute(args, context) {
                 try {
                   return await codeMode.execute(args, context);

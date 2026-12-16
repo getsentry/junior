@@ -1,11 +1,3 @@
-/**
- * Slack provider runtime.
- *
- * This module owns inbound Slack routing decisions for mentions, subscribed
- * messages, assistant lifecycle events, and retryable turn pauses. It should
- * normalize text/queued context and decide reply vs silence while keeping
- * Pi/MCP internals and durable session storage behind injected services.
- */
 import { getMessageInboxItemChange } from "@/inbox/message-change";
 import { isLead } from "@/threads/kind-behavior";
 import type { Message, MessageContext, Thread as SlackThread } from "chat";
@@ -139,7 +131,6 @@ type RuntimeLogContext = Record<string, unknown> & {
 };
 
 export interface SlackTurnRuntimeDependencies<TPreparedState> {
-  /** Records Turn starts and ends in the Conversation events. */
   app: ThreadTurnApp;
   assistantUserName: string;
   cancelWatches: (input: { conversationId: string }) => Promise<void>;

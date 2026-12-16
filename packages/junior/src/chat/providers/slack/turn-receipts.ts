@@ -1,8 +1,3 @@
-// The Slack receipts of core Turns. Slack ingress adds the processing
-// reaction to a mention before the Turn engine takes it. After the Turn, this
-// consumer group settles it as main's Slack runtime does: the completed
-// reaction after the replies when the model run returned, and otherwise only
-// the processing reaction's removal. While the Turn waits, it has none.
 import { syncLeadSignals } from "./lead-signals";
 import type { JsonObject, ToolCall } from "@earendil-works/pi-ai";
 import * as z from "zod";
@@ -67,8 +62,6 @@ export function slackReceiptTurnEndedConsumer(
         { conversationId, turnId },
       );
       if (!lead) await settleTurnReceipts(app, engineCtx, turnId);
-      // As main's worker, the messages that the Turn held get their reply
-      // decision after its replies.
       await routeHeldSlackMessages(app, engineCtx, conversationId);
     }),
   );

@@ -16,7 +16,6 @@ import {
 } from "@/threads/sql/stored-status";
 import type { ThreadDetailReport } from "@/threads/schema/thread";
 
-/** Count only the changes of open Requests that this viewer can see. */
 export function openChangeStatus(
   linked: readonly { plugin: string | null; key: string | null }[],
   visible: readonly LiveAnnotation[],
@@ -80,7 +79,6 @@ function progress(
   return count;
 }
 
-/** Read receipts and open child work beside the rest of the Thread detail. */
 export async function readLeadState(db: JuniorDatabase, leadId: string) {
   const [receipts, linked, [thread]] = await Promise.all([
     db
@@ -138,9 +136,9 @@ export async function readLeadState(db: JuniorDatabase, leadId: string) {
   ]);
   const reactions: Record<string, string> = {};
   for (const { seq, status, reacted } of receipts) {
-    // The transcript shows Junior's stored reaction in place of ✅.
     if (status === "stopped" || (status === "done" && reacted)) continue;
-    reactions[seq] = status === "open" ? "👀" : status === "failed" ? "❌" : "✅";
+    reactions[seq] =
+      status === "open" ? "👀" : status === "failed" ? "❌" : "✅";
   }
   if (!receipts.some((request) => request.status === "open"))
     return { reactions, work: undefined };
@@ -162,7 +160,6 @@ export async function readLeadState(db: JuniorDatabase, leadId: string) {
   };
 }
 
-/** Use the cached Annotations already resolved for this viewer. */
 export function leadReport(
   { reactions, work }: Awaited<ReturnType<typeof readLeadState>>,
   visible: readonly LiveAnnotation[],

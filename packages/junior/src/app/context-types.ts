@@ -63,10 +63,6 @@ export interface AppContext {
       sandbox:
         | Pick<AgentSandbox, "captureRepositoryInstructions" | "sandboxRef">
         | undefined;
-      /**
-       * The task facts that the prompt shows for each snapshot ready Event
-       * that the step switched for, by input id.
-       */
       switchedEvents: ReadonlyMap<string, EventTaskFacts>;
     }
   >;

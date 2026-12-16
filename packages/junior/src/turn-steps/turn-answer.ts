@@ -24,8 +24,6 @@ export function answerTextStop(
   return async (reply) => {
     const committed = await loadTurnAgentHistory(deps, turnId);
     const messages = [...committed, reply];
-    // A step after the Turn's own text stop carries the reminder in its
-    // prompt, which commits only with `reply`.
     if (!endsWithTextStop(committed) && answerReminder(messages, behavior)) {
       logWarn("agent.turn.answer.reminded", {});
       return "continue";

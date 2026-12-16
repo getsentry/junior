@@ -19,8 +19,6 @@ import {
 } from "@/db/schema";
 import { threadStatusColumn } from "@/threads/sql/stored-status";
 
-// Only the child's final answer or blocked report is a claim. A tool call
-// and any text it includes belong to the child's own history.
 function childClaim(row: Parameters<typeof agentHistoryFromRow>[0] | null) {
   if (!row || row.type === "turn_started") return;
   const item = agentHistoryFromRow(row);
@@ -34,7 +32,6 @@ function childClaim(row: Parameters<typeof agentHistoryFromRow>[0] | null) {
   return undefined;
 }
 
-/** Load open Requests with only the children that still belong to the Lead. */
 export async function leadContext(
   db: JuniorDatabase,
   leadId: string,

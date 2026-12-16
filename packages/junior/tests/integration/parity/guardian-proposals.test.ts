@@ -268,9 +268,6 @@ describe.each(ENGINES)(
         );
       });
 
-      // Plugins get the same tool Destination in their invocation context
-      // (chat/plugins/hooks/tools.ts:271-314), from the channel that main's
-      // Slack Turn sets (chat/providers/slack/turn.ts:1055).
       it("gives a plugin the channel of a thread reply as its Destination", async () => {
         mockGuardianModel(["allow"]);
         const seen: unknown[] = [];

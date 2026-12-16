@@ -5,10 +5,8 @@ import { agentHistoryFromRow } from "@/core/history/rows";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorThreadEvents as events } from "@/db/schema";
 
-/** Find the last successful progress call in a Turn that is still working. */
 export async function currentProgress(db: JuniorDatabase, working: string[]) {
   if (!working.length) return undefined;
-  // A new Turn clears the previous Turn's progress, even in a reused child.
   const latest = db
     .selectDistinctOn([events.threadId], {
       conversationId: events.threadId,
@@ -32,7 +30,6 @@ export async function currentProgress(db: JuniorDatabase, working: string[]) {
     )
     .orderBy(asc(events.threadId), desc(events.seq))
     .as("latest");
-  // The result identifies the call. Its assistant message holds the text.
   const [row] = await db
     .select({
       payload: events.payload,

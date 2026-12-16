@@ -29,7 +29,6 @@ export const reactToolDefinition = zodToolDefinition({
   outputSchema: juniorToolOutputSchema.extend(reactionFields),
 });
 
-/** Acknowledge a person's Message that needs no work or written answer. */
 export function createReactTool(context: ToolRuntimeContext) {
   return zodTool({
     ...reactToolDefinition,

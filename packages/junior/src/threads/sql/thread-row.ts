@@ -17,7 +17,6 @@ export async function ensureThreadRow(
   options: {
     activity?: "preserve";
     kind?: TopLevelThreadKind | undefined;
-    /** The write's events. Searchable ones raise the search watermark. */
     events?: WrittenEvents;
   } = {},
 ): Promise<void> {
@@ -33,7 +32,6 @@ export async function ensureThreadRow(
       lastActivityAt: at,
       updatedAt: at,
       executionStatus: "idle",
-      // A first-contact row has no parent, and a parent cannot be added later.
       kind: options.kind ?? "thread",
       lastSearchableSeq: options.events && lastSearchableSeq(options.events),
     });

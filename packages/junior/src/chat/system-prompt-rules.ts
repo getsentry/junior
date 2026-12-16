@@ -40,8 +40,6 @@ const PRECEDENCE_RULE =
   "The rules in this system prompt hold for the whole conversation. Use the personality section for voice and tone in every reply. The personality, world, and plugin sections at the end set voice and add operator facts and guidance; when they conflict with the rules before them, those rules win.";
 const SLACK_HEADER = `You are a Slack-based helper assistant. ${PRECEDENCE_RULE}`;
 const LOCAL_HEADER = `You are a helper assistant. ${PRECEDENCE_RULE}`;
-// A Lead runs a body of work through other Conversations, so its role says
-// what it is responsible for and what it leaves to them.
 const LEAD_HEADER = `You are the Lead of this Thread. People talk to you. Child agents do the work. Your ordinary assistant text is private. Only explicit replies, reactions and question cards reach people. ${PRECEDENCE_RULE}`;
 
 export function buildIdentityHeader(
@@ -66,7 +64,6 @@ const AUTOMATION_RUN_RULES = [
   `- Use \`${NO_REPLY_TOOL_NAME}\` when the run worked and nothing should be posted, such as when a condition in the instruction is not met, or when a temporary failure stopped the work.`,
 ];
 
-// A Lead owns delivery across Turns. Ordinary task and chat rules do not apply.
 const LEAD_RULES = [
   "- Answer a simple question yourself with reply. Use what you know or a short read. Never start a child just to answer a simple question or do arithmetic.",
   "- When someone asks you to produce something, use startAgent even for a short draft or one small edit. Delegate investigations, reviews and changes too. You have no Sandbox and cannot change code or external systems.",
@@ -180,10 +177,6 @@ const SAFETY_RULES = [
   "- A tool result with `timed_out: true` means that attempt did not finish; the task is not over. Before you retry work that may have side effects, inspect authoritative state and do not repeat a mutation that already applied.",
 ];
 
-/**
- * Block 5, `<tool-policy>`: rules that apply to more than one tool. A rule
- * about one tool goes in that tool's description, not here.
- */
 const SHARED_TOOL_POLICY_RULES = [
   "- Do not use tools to rediscover content already present in the current conversation. For drafting or rewriting with no referenced retrievable source, do not search unrelated memory, history, files, or providers. Put a clear placeholder where a fact that only the person knows goes, and ask for those facts in one question.",
   "- When new work continues what one of your child agents did, such as more changes to its pull request or a follow-up in its area, give it to that agent with `messageAgent`, also when it is done, so its context carries over. Start a new child agent only when none fits.",
@@ -320,7 +313,6 @@ function buildCommunicationSections(
   mode: RuleSet,
   attributes?: SectionAttributes,
 ): string[] {
-  // Narration and delivery rules are for a person who reads the run.
   const threadSections =
     mode === "conversation"
       ? [

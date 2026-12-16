@@ -1,6 +1,5 @@
 import * as z from "zod";
 
-/** Present the zero-based Message sequence as a one-based Request id. */
 export function requestLabel(seq: number): string {
   return "R" + (seq + 1);
 }
@@ -16,7 +15,6 @@ export const reactionFields = {
   request: requestId,
   emoji: z.enum(["👍", "🙏", "❤️", "🎉"]),
 };
-// The stored reaction uses Slack's alias, like `addReaction`.
 export const reactionAliases: Record<LeadReaction["emoji"], string> = {
   "👍": "+1",
   "🙏": "pray",

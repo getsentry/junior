@@ -20,7 +20,6 @@ import { settleProcessingReaction } from "./processing-reaction";
 
 const slackMessage = z.object({ meta: z.object({ slackTs: z.string() }) });
 
-/** Read the session from the Slack Message when its Thread has a Lead. */
 export async function leadSession(
   app: Pick<AppContext, "stores">,
   conversationId: string,
@@ -33,7 +32,6 @@ export async function leadSession(
   return isLead(thread?.kind) ? { channelId, threadTs } : undefined;
 }
 
-/** Set the native session state. Slack does not take a custom status line. */
 export async function setLeadStatus(
   app: Pick<AppContext, "config">,
   place: { channelId: string; threadTs: string },
@@ -49,14 +47,12 @@ export async function setLeadStatus(
       },
     );
   } catch (error) {
-    // A workspace may lack agent sessions or channel membership.
     logWarn("slack.lead.status.failed", {
       "error.type": error instanceof Error ? error.name : "unknown",
     });
   }
 }
 
-/** Swap receipts for this Turn's closed Requests and keep open ones working. */
 export async function syncLeadSignals(
   app: Pick<AppContext, "config" | "slackAdapter" | "state"> & {
     sql: JuniorSqlDatabase;
@@ -124,9 +120,7 @@ export async function syncLeadSignals(
             timestamp,
             outcome: row.status === "stopped" ? "stopped" : "completed",
             completedEmoji:
-              row.status === "failed"
-                ? "x"
-                : (row.reaction ?? undefined),
+              row.status === "failed" ? "x" : (row.reaction ?? undefined),
           });
         }
         const active = rows.some((row) => row.status === "open");

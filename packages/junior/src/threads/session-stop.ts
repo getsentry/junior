@@ -160,8 +160,6 @@ export async function stopThreadTree(
   const coreStops = new Map<string, UnsettledStop>();
   const priorStoppedAt = new Map<string, number | undefined>();
   const { reported, stoppedLeads } = await app.sql.transaction(async () => {
-    // The executor's transaction nests as a savepoint inside a caller's
-    // lock. A Drizzle transaction would commit the caller's.
     const tx = app.sql.db();
     for (const threadId of [...threadIds].sort()) {
       // oxlint-disable-next-line no-await-in-loop -- Locks go in id order.
@@ -209,10 +207,6 @@ export async function stopThreadTree(
     for (const row of locked) {
       priorStoppedAt.set(row.conversationId, row.stoppedAt?.getTime());
     }
-    // A Conversation that was running reports this stop. A retry of a stop
-    // that failed before its report finds its own stop time and reports it
-    // again; the Event key holds the stop time, so it delivers once. A later
-    // stop of a stopped Conversation reports nothing.
     const reported = locked.flatMap((row) =>
       !row.stoppedAt || row.stoppedAt.getTime() === stoppedAt.getTime()
         ? [row.conversationId]

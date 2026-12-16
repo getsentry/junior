@@ -129,7 +129,6 @@ export const releaseQuestion = {
   ],
 };
 
-/** Give the Lead one child and route its result back to the Lead. */
 export async function leadWithWorker(
   engine: Engine,
   childStep: AgentStep | string,

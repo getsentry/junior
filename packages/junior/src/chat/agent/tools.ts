@@ -621,11 +621,6 @@ export async function wireAgentTools(
       ? args.state.pendingAuth.provider
       : undefined;
 
-  // Conversation history records prior capability use, not authority for the
-  // current turn. Restore only providers this credential subject connected.
-  // Shared Pi history mixes people and must not grant provider authority.
-  // Intentional use still connects on demand through searchMcpTools under the
-  // current credential subject.
   if (credentialUserId && args.behavior.promptMode !== "lead") {
     for (const provider of args.connectedMcpProviders) {
       if (provider === pendingMcpProvider) {

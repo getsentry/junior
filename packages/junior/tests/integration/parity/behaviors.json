@@ -584,21 +584,21 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/agent/lead.eval.ts",
-        "line": 91,
+        "line": 89,
         "name": "when a person asks their Lead for work, it starts a child Conversation for it and does not do it itself",
         "path": "switchable"
       },
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/agent/lead.eval.ts",
-        "line": 107,
+        "line": 105,
         "name": "when a member tells their Lead about a worry, it starts a child Conversation for it without asking first",
         "path": "switchable"
       },
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/agent/lead.eval.ts",
-        "line": 234,
+        "line": 232,
         "name": "when a member asks their Lead to dig into something, it starts a Thread without asking first",
         "path": "switchable"
       }
@@ -690,28 +690,28 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/agent/lead.eval.ts",
-        "line": 250,
+        "line": 248,
         "name": "when a member asks about the state of a pull request, the Lead reads it itself and reports the result",
         "path": "switchable"
       },
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/agent/lead.eval.ts",
-        "line": 264,
+        "line": 262,
         "name": "when a member re-scopes running work, the Lead sends the Thread only that change",
         "path": "switchable"
       },
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/agent/lead.eval.ts",
-        "line": 306,
+        "line": 304,
         "name": "when two changes edit the same file, the Lead runs them one after the other",
         "path": "switchable"
       },
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/agent/lead.eval.ts",
-        "line": 325,
+        "line": 323,
         "name": "when two changes are independent, the Lead starts a Thread for each at once",
         "path": "switchable"
       }
@@ -743,7 +743,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-registry.test.ts",
-        "line": 360,
+        "line": 358,
         "name": "limits the Lead to coordination and reads",
         "path": "main-only"
       }
@@ -814,7 +814,7 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/agent/lead.eval.ts",
-        "line": 122,
+        "line": 120,
         "name": "when a person asks their Lead about work they started, it searches their Conversations",
         "path": "switchable"
       }
@@ -13620,7 +13620,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/configuration.test.ts",
-        "line": 156,
+        "line": 158,
         "name": "sets a Space's configuration from its Conversation, and the Space's next Conversation reads it",
         "path": "switchable"
       }
@@ -13668,21 +13668,21 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/agent/lead.eval.ts",
-        "line": 159,
+        "line": 157,
         "name": "when a member asks to move work, the Lead points them to Move to Space",
         "path": "switchable"
       },
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/agent/lead.eval.ts",
-        "line": 185,
+        "line": 183,
         "name": "when a person asks their Lead to move work into a Space they are not in, it tells them and moves nothing",
         "path": "switchable"
       },
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/agent/lead.eval.ts",
-        "line": 213,
+        "line": 211,
         "name": "when a person names a Space without a link, their Lead finds it and moves nothing into a Space they are not in",
         "path": "switchable"
       }
@@ -14056,7 +14056,7 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/agent/lead.eval.ts",
-        "line": 146,
+        "line": 144,
         "name": "when the Space's instructions set a reply rule, the Lead follows it",
         "path": "switchable"
       },
@@ -14489,7 +14489,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/guardian-proposals.test.ts",
-        "line": 488,
+        "line": 485,
         "name": "gives a child's Guardian its parent's task as the user's instruction",
         "path": "switchable"
       }
@@ -15441,7 +15441,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/guardian-proposals.test.ts",
-        "line": 274,
+        "line": 271,
         "name": "gives a plugin the channel of a thread reply as its Destination",
         "path": "switchable"
       }
@@ -15818,14 +15818,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/guardian-proposals.test.ts",
-        "line": 426,
+        "line": 423,
         "name": "reads the Slack person's Inbox answer on the web as theirs, since its Identity links to their User",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/guardian-proposals.test.ts",
-        "line": 445,
+        "line": 442,
         "name": "reads another person's Inbox answer as theirs, and as an instruction",
         "path": "switchable"
       }
@@ -16518,7 +16518,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/guardian-proposals.test.ts",
-        "line": 369,
+        "line": 366,
         "name": "labels each person's line as an instruction and the agent's question as context, in order",
         "path": "switchable"
       }
@@ -16744,14 +16744,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/guardian-proposals.test.ts",
-        "line": 323,
+        "line": 320,
         "name": "shows a later review the Turn's earlier call, and not the call under review",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/guardian-proposals.test.ts",
-        "line": 342,
+        "line": 339,
         "name": "keeps the rejection when the Turn goes on in a new worker",
         "path": "switchable"
       }
@@ -17136,7 +17136,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/tool-support/tool-registry.test.ts",
-        "line": 418,
+        "line": 416,
         "name": "builds every run-built tool for a run with each capability",
         "path": "main-only"
       }
@@ -17235,7 +17235,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/sandbox-tools.test.ts",
-        "line": 109,
+        "line": 106,
         "name": "makes no Sandbox for a Turn without sandbox tools, and keeps the first one for later Turns",
         "path": "switchable"
       }
@@ -17697,7 +17697,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/guardian-proposals.test.ts",
-        "line": 465,
+        "line": 462,
         "name": "gives an Event Turn's review the Event only as context",
         "path": "switchable"
       }

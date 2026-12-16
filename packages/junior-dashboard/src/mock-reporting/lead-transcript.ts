@@ -37,7 +37,6 @@ const deploy: MockStart = {
   title: "Deployment investigation failed",
 };
 
-/** Two members share a Lead. One Request fails and one needs a decision. */
 export function mockLeadEvents(
   actorIdentity: ActorIdentity,
   otherMember: ActorIdentity,
@@ -56,7 +55,6 @@ export function mockLeadEvents(
     input: MockEventData & { type: "message" };
     reply?: string;
     question?: string;
-    /** Messages to Conversations that the Lead started. */
     sends?: { text: string; to: MockStart }[];
     starts?: MockStart[];
   }) => {
@@ -259,7 +257,6 @@ export function mockLeadEvents(
   return events;
 }
 
-/** Keep the sample Lead's receipts and status in sync with its card. */
 export function mockLeadReport(events: ThreadReportEvent[]) {
   const reactions: Record<string, string> = {};
   const replies = new Set(

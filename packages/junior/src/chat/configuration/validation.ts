@@ -4,11 +4,9 @@ import {
   compat__turnEngineSchema,
 } from "@/chat/configuration/compat__turn-engine";
 
-// Off unless a channel or the install default sets `lead`, like `turn.engine`.
 export const THREAD_KIND_KEY = "thread.kind";
 export const newThreadKindSchema = z.enum(["thread", "lead"]);
 
-/** Choose the kind of a new Slack root Thread: channel, then install default. */
 export function newThreadKind(
   channelValue: unknown,
   configDefaults: Record<string, unknown>,

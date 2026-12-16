@@ -14,7 +14,6 @@ export type TurnBehavior = {
   sender?: TurnInputSender;
   idleNeedsPendingWork: boolean;
   waitsForSignIn: boolean;
-  /** Only an explicit reply can post. An Automation run must answer. */
   gated: boolean;
   sessionTasks: boolean;
   conversationMetadata: boolean;
@@ -26,9 +25,6 @@ export type TurnBehavior = {
     joinLeave: boolean;
     userCustomization: boolean;
     settings: boolean;
-    /**
-     * The Turn can post an explicit reply.
-     */
     reply: boolean;
     reportBlocked: "none" | "parent" | "automation";
     noReply: boolean;
@@ -140,7 +136,6 @@ const PERSON_IN_AUTOMATION: TurnBehavior = {
   relatedConversations: false,
 };
 
-// The Lead is the only voice in its Location. Its children own all writes.
 const LEAD: TurnBehavior = {
   ...ROOT,
   delivery: "conversation",
@@ -166,15 +161,10 @@ const LEAD_RUNTIME_TURN: TurnBehavior = {
   relatedConversations: false,
 };
 
-/** Whether this Thread coordinates work through explicit replies. */
 export function isLead(kind: string | null | undefined): boolean {
   return kind === "lead";
 }
 
-/**
- * Return the behavior of one Turn. A `thread` with a parent runs like a
- * top-level `thread`, and also reports to its parent.
- */
 export function turnBehavior(args: {
   kind: ThreadKind;
   hasParent: boolean;

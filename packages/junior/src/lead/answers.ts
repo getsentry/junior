@@ -9,7 +9,6 @@ import type { InboxItem } from "@/inbox/store";
 import { addThreadNote } from "@/threads/notes";
 import { compat__coreChildInbox } from "@/turn-steps/compat__agent-intake";
 
-/** Return an answer to the child that asked, if it still belongs here. */
 export async function routeLeadAnswer(
   app: Pick<
     AppContext,

@@ -176,7 +176,6 @@ export function webMessage(
   return { kind: "web_message", text, ...options };
 }
 
-/** Submit a choice on a real card or a seeded Inbox item. */
 export function inboxItemAnswer(
   item: InboxItemActionInput["item"],
   values: Record<string, string[]>,

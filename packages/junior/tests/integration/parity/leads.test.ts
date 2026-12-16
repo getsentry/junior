@@ -1,5 +1,3 @@
-// A Space's Lead: the tools it lists, the child agents it starts for a
-// member, and its Turns that no member sent, on each engine.
 import { eq } from "drizzle-orm";
 import { juniorInboxItems } from "@/db/schema";
 import { describe, expect, it } from "vitest";
@@ -71,7 +69,6 @@ async function leadDetail(
 
 const reply = (text: string) => calls({ name: "reply", arguments: { text } });
 
-// Child updates wait in the event window that every Thread has.
 const EVENT_WINDOW_SECONDS = EVENT_MAX_WAIT_MS / 1000;
 
 const toolNames = (prompt: AgentPrompt | undefined) =>
@@ -810,7 +807,8 @@ describe.each(ENGINES)("Leads on %s", { timeout: 120_000 }, (engine) => {
       expect(Object.values(detail?.reactions ?? {})).toEqual(["👀"]);
       const events = await fixture.events(leadId);
       const thanks = events.find(
-        ({ type, payload }) => type === "message" && payload["text"] === "Thanks!",
+        ({ type, payload }) =>
+          type === "message" && payload["text"] === "Thanks!",
       );
       expect(
         events
@@ -860,8 +858,6 @@ describe.each(ENGINES)("Leads on %s", { timeout: 120_000 }, (engine) => {
       await settle(fixture);
       await answered;
       await settle(fixture);
-      // The member's Turn, the Turn for the question, and the Turn for the
-      // result that arrived while the second one ran.
       expect(
         (await fixture.events(leadId)).filter(
           (event) => event.type === "turn_started",
@@ -980,7 +976,6 @@ describe.each(ENGINES)("Leads on %s", { timeout: 120_000 }, (engine) => {
       expect(working).toBe("working");
       expect((await space())?.treeState).toBe("stopped");
       expect(await leadDetail(fixture, leadId)).toEqual({ reactions: {} });
-      // The stopped child sends no request after its held one.
       expect(
         fixture.model
           .agentPrompts()

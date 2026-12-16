@@ -153,14 +153,10 @@ async function slackFacts(
   if (destination?.platform !== "slack" || !authorId) {
     throw new Error("Slack input requires a Slack Destination and an author");
   }
-  // As main's mailbox (chat/task-execution/state.ts:1359): a thread of
-  // another workspace's channel is rejected before it is stored, so Slack
-  // retries it, instead of failing each Turn.
   const thread = await app.stores.conversations.get({
     conversationId: message.conversationId,
   });
   assertThreadTakesDestination(thread, destination);
-  // The Slack message as ingress saved it, with the event's raw fields.
   const saved = parseSlackMetadata(metadata);
   if (!saved) throw new Error("Slack input has invalid metadata");
   const slackMessage = Message.fromJSON(saved.message);
@@ -619,7 +615,6 @@ async function coreInput(
       message.delivery === "interrupt" && steersOnlyOwnTurn(message.source)
         ? ("steer" as const)
         : message.delivery,
-    // Main's mailbox carries the Sentry headers; core's tracer reads `trace`.
     ...(message.traceContext
       ? {
           traceContext: {

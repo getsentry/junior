@@ -80,10 +80,6 @@ export const leadMessageAgentToolDefinition = zodToolDefinition({
   }),
 });
 
-/**
- * Create the tool that sends one message to the parent, a child agent, or
- * another top-level agent.
- */
 export function createMessageAgentTool(
   messageAgent: NonNullable<ToolRuntimeContext["messageAgent"]>,
   lead?: ToolRuntimeContext,

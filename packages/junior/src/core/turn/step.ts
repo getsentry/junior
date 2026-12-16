@@ -301,7 +301,6 @@ async function requestModel(
     return settled({ outcome: "continue", messages: [reply] });
   }
   if (reply.stopReason === "stop") {
-    // A legacy no-reply marker is text, so it still ends the Turn quietly.
     if (input.acceptsEmptyStop || assistantVisibleText(reply)) {
       const next = input.onTextStop
         ? await input.onTextStop(reply, signal)

@@ -105,6 +105,7 @@
     "packages/junior/src/chat/task-execution/mailbox-turn.ts": 1,
     "packages/junior/src/chat/task-execution/slack-work.ts": 3,
     "packages/junior/src/chat/task-execution/state.ts": 2,
+    "packages/junior/src/chat/task-execution/web-steering.ts": 1,
     "packages/junior/src/chat/tools/runtime/archive-agent.ts": 1
   },
   "dashboard-spec-page-script": {

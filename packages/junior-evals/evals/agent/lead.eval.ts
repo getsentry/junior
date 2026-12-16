@@ -86,8 +86,6 @@ Use only the facts above. This is a draft. Don’t access files or external serv
     expect(announcement).toMatch(/reports/i);
   });
 
-  // The Lead could write a short draft in its own reply. The case measures
-  // whether it hands the work to a child Conversation instead.
   test("when a person asks their Lead for work, it starts a child Conversation for it and does not do it itself", async ({
     run,
   }) => {

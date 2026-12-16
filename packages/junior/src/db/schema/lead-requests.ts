@@ -9,8 +9,6 @@ import {
 import { juniorThreadEvents } from "./thread-events";
 import { juniorThreads } from "./threads";
 
-// Keep the text and author on the Message. Its sequence gives the Lead a
-// stable, Thread-local Request id across retries and history compaction.
 export const juniorLeadRequests = pgTable(
   "junior_lead_requests",
   {
@@ -20,9 +18,6 @@ export const juniorLeadRequests = pgTable(
     status: text("status", { enum: ["open", "done", "failed", "stopped"] })
       .notNull()
       .default("open"),
-    // Unused: a reaction is a `reaction_added` Thread event. Drop it after a
-    // release without this column is out (`check-migration-locks`).
-    reaction: text("reaction"),
     closedByTurn: text("closed_by_turn"),
   },
   (table) => [

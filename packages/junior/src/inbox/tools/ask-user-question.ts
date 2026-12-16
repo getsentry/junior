@@ -99,7 +99,6 @@ export const leadAskUserQuestionToolDefinition = zodToolDefinition({
   }),
 });
 
-/** Create the tool that asks a person questions in a new Inbox item. */
 export function createAskUserQuestionTool(
   context: InboxItemToolContext,
   services: InboxItemToolServices,

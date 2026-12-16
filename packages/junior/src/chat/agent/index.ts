@@ -644,8 +644,6 @@ async function executeAgentRunInPrivacyContext(
     closeTools = async () => runSandbox.agentSandbox.close();
     getSandboxRef = () => runSandbox.agentSandbox.sandboxRef();
 
-    // ── Prompt input ─────────────────────────────────────────────────
-    // A pending Workspace switch runs before the prompt and AGENTS.md read.
     const switchPendingWorkspaces =
       behavior.promptMode === "lead"
         ? undefined
@@ -1679,8 +1677,6 @@ async function executeAgentRunInPrivacyContext(
             answer:
               readTurnAnswer(turnMessages()) ??
               (behavior.promptMode === "lead" ? "silent" : "missing"),
-            // The dispatch Turn of an Automation run fails without an
-            // answer, so the run history shows it.
             missingAnswerError: run.dispatch
               ? "Automation run ended without an answer."
               : undefined,

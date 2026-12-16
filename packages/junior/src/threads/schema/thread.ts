@@ -732,10 +732,6 @@ export const threadDetailReportSchema = threadSummaryReportSchema
       })
       .strict()
       .optional(),
-    /**
-     * The parent chain of a child Conversation, root first, with this
-     * Conversation last. Root Conversations omit it.
-     */
     agentTree: z.array(threadAgentTreeNodeSchema).min(2).optional(),
     annotations: z.array(threadAnnotationReportSchema).optional(),
     autoArchive: z.boolean().optional(),

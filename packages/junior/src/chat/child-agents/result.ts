@@ -60,8 +60,6 @@ function renderResultInput(
     use: sender.parentIsLead
       ? "Check the source before replying if this completes a Request. Answer a child directly when you can. Ask a person only for their decision. End without reply for progress, duplicates, superseded results or a failure that was fixed."
       : resultUse(result.status, openSiblings.length > 0),
-    // Fan-out: one Turn per result would post partial findings. Name the
-    // open siblings so the parent can wait for them.
     waitingOn: openSiblings.length
       ? openSiblings.map(siblingLabel).join(", ")
       : undefined,

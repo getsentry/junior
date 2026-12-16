@@ -10,7 +10,6 @@ import type {
 import { threadPath } from "./threadRoutes";
 import type { RenderedTranscriptEntry } from "./transcriptRenderModel";
 
-/** Show public Messages and cards in the Lead's chat. */
 export function leadChatEntries(entries: RenderedTranscriptEntry[]) {
   return entries.filter((entry) => {
     if (entry.kind === "failure" || entry.kind === "attachments_delivered")
@@ -31,7 +30,6 @@ export function leadChatEntries(entries: RenderedTranscriptEntry[]) {
   });
 }
 
-/** Fold child updates into one row under the last Message. */
 export function LeadWork(props: {
   messages: TranscriptViewMessage[];
   lead: NonNullable<ThreadTranscript["lead"]>;

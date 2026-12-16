@@ -139,7 +139,6 @@ export function toolOutput(call: ToolCall): unknown {
   }
 }
 
-/** Read the actual buttons and identifiers to answer a question in the app. */
 export function questionButtons(call: ToolCall) {
   const { item } = z
     .object({

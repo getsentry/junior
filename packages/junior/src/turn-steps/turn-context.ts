@@ -1,8 +1,3 @@
-// The Turn context of a core Turn: main's `<runtime-turn-context>` block,
-// one user message before the inputs of the step that starts the prompt. It
-// holds the plugin prompt contributions, such as recalled memories, the
-// Conversation notes, the sender's user customization and timezone, and the
-// session context until the history has it.
 import { leadContext } from "@/lead/context";
 import { destinationSchema, type Destination } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";

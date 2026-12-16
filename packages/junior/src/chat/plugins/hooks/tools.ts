@@ -114,7 +114,6 @@ function noSandbox(): never {
   );
 }
 
-/** Collect turn-scoped tools exposed by plugins. */
 export function getPluginTools(
   context: ToolRuntimeContext,
   sandbox: PluginSandbox = createSandboxCapability(context.workspace),
@@ -352,7 +351,6 @@ export function getPluginTools(
           definition.annotations?.readOnlyHint !== true)
       )
         continue;
-      // Keep the receiver of the plugin's object, like `execute`.
       const guardian = source?.guardian?.bind(source);
       const disabledReason = disabled[localName];
       tools[name] = {

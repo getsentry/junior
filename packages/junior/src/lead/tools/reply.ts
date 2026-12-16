@@ -48,7 +48,6 @@ export const leadReplyToolDefinition = zodToolDefinition({
   }),
 });
 
-/** Set the one public answer of a Lead Turn. Delivery closes its Requests. */
 export function createLeadReplyTool(context: ToolRuntimeContext) {
   return zodTool({
     ...leadReplyToolDefinition,

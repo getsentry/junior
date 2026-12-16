@@ -1,9 +1,3 @@
-/**
- * Answer of a gated Turn.
- *
- * Only an explicit answer tool can post. A Lead can end silently.
- * An Automation run must give an answer.
- */
 import * as z from "zod";
 import {
   leadReaction,
@@ -36,10 +30,6 @@ export function isAnswerToolName(name: string): boolean {
   );
 }
 
-/**
- * The `reply` call of a gated Turn. Its tool call id keys the delivery, so a
- * retried delivery does not send it twice.
- */
 export type Reply = {
   text: string;
   toolCallId: string;
@@ -149,7 +139,6 @@ function askedQuestion(message: PiMessage): boolean {
   );
 }
 
-/** Read accepted reactions in this Turn. A failed Turn applies none. */
 export function leadReactions(messages: readonly PiMessage[]): LeadReaction[] {
   return messages.flatMap((message) => {
     if (
@@ -178,7 +167,6 @@ function acknowledged(message: PiMessage): boolean {
   }
 }
 
-/** Choose the one reminder this Turn can get, including after a resume. */
 export function answerReminder(
   messages: readonly PiMessage[],
   behavior?: Pick<TurnBehavior, "promptMode" | "sender">,

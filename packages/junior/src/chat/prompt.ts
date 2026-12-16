@@ -708,7 +708,6 @@ export function buildPluginSystemPromptContributions(
 
 type TurnContextPromptInput = {
   requests?: string | undefined;
-  /** IANA timezone of the person who asked. */
   askerTimezone?: string | undefined;
   includeSessionContext?: boolean;
   conversationNotes?: string[];

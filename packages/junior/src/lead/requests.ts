@@ -27,7 +27,6 @@ import { threadDetailTouch } from "@/threads/sql/detail-version";
 
 type Context = Pick<ToolRuntimeContext, "app" | "conversationId" | "turnId">;
 
-/** A question blocks only the Request that asked it, even across Turns. */
 export function awaitingDecision(db: JuniorDatabase) {
   return exists(
     db
@@ -43,7 +42,6 @@ export function awaitingDecision(db: JuniorDatabase) {
   );
 }
 
-/** Resolve a call against only the open Requests of its own Lead. */
 export async function openRequests(context: Context) {
   const db = context.app.sql.db();
   const rows = await db
@@ -104,7 +102,6 @@ export async function openRequests(context: Context) {
   };
 }
 
-/** Link a child to the Request it started or continued. */
 export async function linkRequestWork(
   context: Context,
   seq: number,
@@ -118,10 +115,6 @@ export async function linkRequestWork(
     .onConflictDoNothing();
 }
 
-/**
- * Close only Requests covered by a delivered reply or an explicit reaction.
- * Returns the reaction events to store on the Messages that they closed.
- */
 export async function closeRequests(
   db: JuniorDatabase,
   leadId: string,
@@ -144,7 +137,6 @@ export async function closeRequests(
           eq(requests.leadId, leadId),
           eq(requests.status, "open"),
           byReaction ? not(awaitingDecision(db)) : undefined,
-          // A reaction alone can close a Request. Work wins a mixed call.
           byReaction
             ? notExists(
                 db
@@ -189,7 +181,6 @@ export async function closeRequests(
   return stored;
 }
 
-/** The emoji of Junior's first stored reaction on the Request's Message. */
 export function storedReaction(db: JuniorDatabase, message: typeof events) {
   const reaction = alias(events, "lead_reaction");
   return db
@@ -206,7 +197,6 @@ export function storedReaction(db: JuniorDatabase, message: typeof events) {
     .limit(1);
 }
 
-/** A failed Turn can fail its own inputs, never another person's work. */
 export async function failTurnRequests(
   db: JuniorDatabase,
   leadId: string,
@@ -224,7 +214,6 @@ export async function failTurnRequests(
     );
 }
 
-/** Cancel only the open Requests covered by a person's stop. */
 export async function stopRequests(
   db: JuniorDatabase,
   leadIds: string[],

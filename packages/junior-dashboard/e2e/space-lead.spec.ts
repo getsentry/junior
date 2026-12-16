@@ -57,7 +57,6 @@ test("a Space page shows its Lead and the Conversations it started", async ({
   await expect(working).toBeVisible();
   await expect(child("Checkout latency triage")).toBeVisible();
 
-  // The chat omits individual child reports, even while the row is open.
   await expect(transcript.getByText(LATENCY_FINISHED).first()).toBeHidden();
   await expect(transcript.getByText(SENTAUR_WAITING)).toBeHidden();
   await expect(
@@ -112,7 +111,6 @@ test("a Space page shows its Lead and the Conversations it started", async ({
     expect.stringMatching(/^\/api\/threads\/local%3Aweb%3A[^/]+\/messages$/),
   ]);
 
-  // A child agent row opens its Conversation.
   await fold.click();
   await working.click();
   await expect(

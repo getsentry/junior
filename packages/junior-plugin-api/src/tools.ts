@@ -339,13 +339,7 @@ export interface PluginToolDefinition<
   TContext = ToolRegistrationHookContext,
 > {
   annotations?: ToolAnnotations;
-  /** This tool needs a Sandbox even when it only reads the provider. */
   requiresSandbox?: true;
-  /**
-   * Only core registrations may set it: `approve` runs the tool with no
-   * Guardian review, for a core tool whose effects stay in the current
-   * Thread. Every app plugin tool is reviewed (`review-by-default`).
-   */
   approvalMode?: "approve";
   description: string;
   executionMode?: unknown;

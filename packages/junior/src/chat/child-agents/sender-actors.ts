@@ -17,10 +17,6 @@ import { readParentMessage } from "./parent-message-input";
 
 const senderActorMetadataSchema = z.object({ actor: actorSchema });
 
-/**
- * Keep the sender id stable across deploys. Both the initial batch and
- * the Lead's mid-Turn drain check it before they use the Actor's grants.
- */
 export function resultAuthorId(actor: Actor): string {
   switch (actor.platform) {
     case "system":

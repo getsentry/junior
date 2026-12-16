@@ -703,7 +703,6 @@ export function createSqlThreadEventStore(
   return new SqlThreadEventStore(executor, state);
 }
 
-/** Record each accepted human input, including Messages that join mid-Turn. */
 export async function recordTurnInputs(
   db: JuniorDatabase,
   { conversationId, turnId }: { conversationId: string; turnId: string },

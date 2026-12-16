@@ -45,7 +45,6 @@ type MockMember = {
 
 type MockSpace = {
   kind?: "lead" | "thread";
-  /** Conversations that the Space's archive archived, for its restore. */
   archived: string[];
   archivedAt: string | null;
   createdAt: string;

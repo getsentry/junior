@@ -141,7 +141,6 @@ export const leadStartAgentToolDefinition = zodToolDefinition({
   }),
 });
 
-/** Create the `startAgent` tool that starts child agents of one Turn. */
 export function createStartAgentTool(
   app: Pick<
     AppContext,

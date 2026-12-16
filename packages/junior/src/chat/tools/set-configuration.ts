@@ -94,7 +94,6 @@ export function createSetConfigurationTool(
     async execute(input) {
       const { key, value } = input;
       const location = context.locationConfiguration;
-      // A move earlier in the Turn can change the Space, so read it now.
       const spaceId =
         key === THREAD_KIND_KEY
           ? undefined
@@ -181,7 +180,6 @@ function unknownKeyWarning(
   app: Pick<AppContext, "catalog">,
   key: string,
 ): string | undefined {
-  // The runtime reads these two keys itself.
   const knownKeys = [
     compat__TURN_ENGINE_KEY,
     THREAD_KIND_KEY,

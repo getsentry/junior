@@ -1,8 +1,3 @@
-// Compat: exists only so main's readers keep working; delete it once they
-// read `junior_turns`. Core writes only agent history, but the dashboard,
-// status, ACP and the eval fixture read the visible messages and Turn
-// lifecycle events. This writes them for a core Turn's replies and end, with
-// main's shapes and idempotency keys, as `commitAcceptedReply` does.
 import { closeRequests, failTurnRequests } from "@/lead/requests";
 import type { AppContext } from "@/app/context-types";
 import { destinationSchema, type Destination } from "@sentry/junior-plugin-api";
@@ -375,8 +370,6 @@ export async function compat__writeTurnEnded(
       ? [{ eventSeq: row.seq, text, createdAtMs: row.createdAt.getTime() }]
       : [];
   });
-  // A web Lead has no outbox Destination. Only its accepted answer
-  // becomes a Message. The call id and seq come from the same history.
   if (
     behavior.promptMode === "lead" &&
     !settled.length &&

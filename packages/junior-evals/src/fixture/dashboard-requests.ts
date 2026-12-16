@@ -134,7 +134,6 @@ export async function postWebMessage(
   );
 }
 
-/** Give each eval Space the same explicit root kind as the dashboard. */
 export async function createSpace(
   api: Hono<JuniorApiEnv>,
   viewerEmail: string,

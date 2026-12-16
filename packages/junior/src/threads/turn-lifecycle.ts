@@ -29,7 +29,6 @@ export type ThreadTurnApp = Pick<
   | "stores"
 >;
 
-/** Product-owned inputs for opening one correlated conversation turn. */
 export interface StartThreadTurnInput {
   conversationId: string;
   createdAtMs: number;
