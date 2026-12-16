@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
-import type { AgentPrompt } from "../../fixtures/ai-gateway";
+import type { AgentPrompt, AgentStep } from "../../fixtures/ai-gateway";
 import { toolResults } from "../../fixtures/agent-teams";
 import {
   createEngineFixture,
@@ -36,24 +36,35 @@ function timerResult(prompts: readonly AgentPrompt[]): string {
 async function timerChain(engine: Engine) {
   const fixture = await createEngineFixture({ engine });
   let firesAtMs = 0;
+  let resultSeenAtMs = 0;
+  const seen = (step: string | AgentStep): AgentStep => {
+    const { text, ...rest } = typeof step === "string" ? { text: step } : step;
+    return {
+      ...rest,
+      text: (prompt) => {
+        resultSeenAtMs = Date.now();
+        return typeof text === "string" ? text : text(prompt);
+      },
+    };
+  };
   const readTimer = () => {
     const result = timerResult(fixture.model.agentPrompts());
     const firesAt = /"fires_at":"([^"]+)"/.exec(result)?.[1];
     if (firesAt) firesAtMs = Date.parse(firesAt);
     const afterMs = firesAt
-      ? Math.ceil((firesAtMs - Date.now()) / 1000) * 1000
+      ? Math.round((firesAtMs - resultSeenAtMs) / 1000) * 1000
       : undefined;
     return { result, afterMs };
   };
-  const wake = async (...steps: Parameters<typeof fixture.model.reply>) => {
-    fixture.model.reply(...steps);
+  const wake = async (timer: AgentStep, next: string | AgentStep) => {
+    fixture.model.reply(timer, seen(next));
     await fixture.advanceTime(Math.ceil((firesAtMs - Date.now()) / 1000));
     await fixture.heartbeat();
     await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
     await fixture.drain();
     return readTimer();
   };
-  fixture.model.reply(setTimer, "Watching the deploy.");
+  fixture.model.reply(setTimer, seen("Watching the deploy."));
   await fixture.mention({ text: "watch the deploy", ts: THREAD_TS });
   await fixture.drain();
   readTimer();

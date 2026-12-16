@@ -7558,21 +7558,21 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/timer-backoff.test.ts",
-        "line": 75,
+        "line": 86,
         "name": "doubles the delay from the third quiet wake, up to 4 hours, and refuses the thirteenth",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/timer-backoff.test.ts",
-        "line": 99,
+        "line": 110,
         "name": "starts a new chain after a visible reply",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/timer-backoff.test.ts",
-        "line": 115,
+        "line": 126,
         "name": "starts a new chain after a person's message",
         "path": "switchable"
       }
