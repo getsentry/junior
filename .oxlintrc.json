@@ -148,6 +148,7 @@
         "packages/junior/src/cli/**",
         "packages/junior/src/instrumentation.ts",
         "packages/junior/src/nitro.ts",
+        "packages/junior/src/artifacts-proxy.ts",
         "packages/junior/src/build/**",
         "packages/junior/src/env/files.ts"
       ],
@@ -247,8 +248,8 @@
         "packages/junior/src/api/html.ts",
         "packages/junior/src/artifacts/preview-page.ts",
         "packages/junior/src/api/acp/authorization-page.ts",
-        "packages/junior/src/api/mcp/oauth/consent-page.ts",
-        "packages/junior/src/api/mcp/oauth/page.ts",
+        "packages/junior/src/api/oauth/consent-page.ts",
+        "packages/junior/src/api/oauth/page.ts",
         "packages/junior/src/handlers/oauth-html.ts",
         "packages/junior/src/chat/slack/tool-support/canvas/html.ts",
         "packages/junior/src/chat/slack/mrkdwn.ts",

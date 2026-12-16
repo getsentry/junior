@@ -1,15 +1,9 @@
 import * as z from "zod";
 import { threadReportStatusSchema } from "@/threads/schema/status";
 
-/** The longest Space name, so a form can stop at it. */
 export const SPACE_NAME_MAX_CHARS = 80;
-/**
- * The longest Space instructions. They stay in the context of every
- * Conversation in the Space, so they stay short.
- */
 export const SPACE_INSTRUCTIONS_MAX_CHARS = 2000;
 
-/** A Space name that a person chooses. */
 export const spaceNameSchema = z
   .string()
   .trim()
@@ -22,13 +16,10 @@ const spaceInstructionsSchema = z
   .transform((value) => value || null)
   .nullable();
 
-/** Who can read a Space. Only members read a private Space. */
 export const spaceVisibilitySchema = z.enum(["public", "private"]);
 
-/** The kinds of Space, which are the kinds of its root Conversation. */
 export const spaceKindSchema = z.enum(["thread", "lead"]);
 
-/** The `:spaceId` route param, which an operation input extends. */
 export const spaceIdFields = {
   spaceId: z.string().uuid().describe("ID of the Space."),
 };
@@ -37,7 +28,6 @@ export const spaceParamsSchema = z.object(spaceIdFields).strict();
 
 export const spaceListQuerySchema = z
   .object({
-    /** `member`, the default, returns only the viewer's Spaces. */
     membership: z.enum(["member", "all"]).default("member"),
     archived: z
       .enum(["true", "false"])
@@ -48,16 +38,47 @@ export const spaceListQuerySchema = z
 
 export const createSpaceBodySchema = z
   .object({
-    name: spaceNameSchema,
-    instructions: spaceInstructionsSchema.optional(),
-    visibility: spaceVisibilitySchema.default("public"),
-    kind: spaceKindSchema
-      .default("thread")
+    threadId: z
+      .string()
+      .min(1)
+      .optional()
       .describe(
-        "Kind of the Space's root. `thread`, the default, does the work there. `lead` is experimental: it hands each piece of work to its own Thread and checks the result. It cannot change later.",
+        "ID of a top-level conversation in no Space to make the Space's root. The Space keeps its visibility and kind, and its participants become the members. Omit it to start a new conversation as the root.",
+      ),
+    name: spaceNameSchema
+      .optional()
+      .describe(
+        "Name of the Space. Required without threadId. With threadId it defaults to the conversation's title, and it also becomes that title.",
+      ),
+    instructions: spaceInstructionsSchema
+      .optional()
+      .describe(
+        "Instructions that every conversation in the Space follows. Omit it for none.",
+      ),
+    visibility: spaceVisibilitySchema
+      .optional()
+      .describe(
+        "Who can read the Space. Defaults to public. Not with threadId.",
+      ),
+    kind: spaceKindSchema
+      .optional()
+      .describe(
+        "Kind of the Space's root. `thread`, the default, does the work there. `lead` is experimental: it hands each piece of work to its own Thread and checks the result. It cannot change later. Not with threadId.",
       ),
   })
-  .strict();
+  .strict()
+  .superRefine((body, ctx) => {
+    if (body.threadId === undefined) return;
+    for (const key of ["visibility", "kind"] as const) {
+      if (body[key] !== undefined) {
+        ctx.addIssue({
+          code: "custom",
+          message: `A Space made from a conversation keeps its ${key}.`,
+          path: [key],
+        });
+      }
+    }
+  });
 
 export const updateSpaceBodySchema = z
   .object({
@@ -69,7 +90,6 @@ export const updateSpaceBodySchema = z
       .describe(
         "New instructions for the Space. null or an empty string removes them. Omit it to keep them.",
       ),
-    // Accepted only so the route can say why it refuses the change.
     visibility: spaceVisibilitySchema
       .optional()
       .describe(
@@ -89,15 +109,10 @@ export const archiveSpaceBodySchema = z
   .object({ archived: z.boolean() })
   .strict();
 
-/** The id and name that label the Space of a Conversation. */
 export const spaceRefSchema = z
   .object({ id: z.string().uuid(), name: z.string().min(1) })
   .strict();
 
-/**
- * One Space, as the viewer sees it. A viewer sees a private Space only while
- * they are a member.
- */
 export const spaceSchema = z
   .object({
     id: z.string().uuid(),
@@ -109,9 +124,7 @@ export const spaceSchema = z
     archivedAt: z.iso.datetime().nullable(),
     memberCount: z.number().int().nonnegative(),
     viewerIsMember: z.boolean(),
-    /** The Space's root Conversation. */
-    rootConversationId: z.string().min(1),
-    /** The roll-up of the root's tree. List rows only. */
+    rootThreadId: z.string().min(1),
     treeState: threadReportStatusSchema.optional(),
   })
   .strict();

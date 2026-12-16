@@ -1,7 +1,3 @@
-/**
- * Call results read through Junior's reporting API, the way the dashboard
- * reads a Conversation. Tests never read stored rows directly.
- */
 import { markdownPlainText } from "@sentry/junior-plugin-api";
 import type * as z from "zod";
 import {
@@ -24,22 +20,18 @@ import type { CapturedSlackApiCall } from "@junior-tests/msw/captured-slack-api-
 import type { RequestApp, SlackPost } from "./slack";
 import { EARLIER_MESSAGES_KEY, type VisibleMessage } from "./judge";
 
-/** Header that selects the signed-in person for a fixture API request. */
 export const VIEWER_HEADER = "x-fixture-viewer";
 
 type ThreadDetail = z.infer<typeof threadDetailReportSchema>;
 type ReportEvent = ThreadDetail["events"][number];
 
-/** An assistant message that people saw. */
 export interface Reply {
-  /** The Slack channel of the post. Web replies have none. */
   channelId?: string;
   conversationId: string;
   messageId: string;
   text: string;
 }
 
-/** One agent tool call with its result. */
 export interface ToolCall {
   input?: unknown;
   name: string;
@@ -55,13 +47,6 @@ const SCRIPT_CALL_STATUS = new Map(
   ]),
 );
 
-/**
- * The tool calls that a `codemode` script made, read from its result text
- * (`renderResult` in `chat/tools/codemode.ts`): a status line, `Tool calls (N):`,
- * then `<i>. <tool>: <status>` for each call, with indented notes. The
- * reporting API does not return script arguments, so the calls have no
- * `input`. A call that did not start is not a call.
- */
 function scriptToolCalls(call: ToolCall): ToolCall[] {
   const lines = typeof call.output === "string" ? call.output.split("\n") : [];
   const count = /^Tool calls \((\d+)\):$/.exec(lines[1] ?? "")?.[1];
@@ -85,12 +70,6 @@ function scriptToolCalls(call: ToolCall): ToolCall[] {
   return calls;
 }
 
-/**
- * Calls of one tool in any state across the results of several calls. The
- * agent runs deferred tools through `executeTool`; those calls count as calls
- * of the inner tool, with its arguments as `input`. Calls that a `codemode`
- * script made count too, without `input`.
- */
 export function toolCallsOf(
   name: string,
   ...results: Array<{ toolCalls: ToolCall[] }>
@@ -111,7 +90,6 @@ export function toolCallsOf(
     });
 }
 
-/** Completed calls of one tool across the results of several calls. */
 export function completedToolCalls(
   name: string,
   ...results: Array<{ toolCalls: ToolCall[] }>
@@ -121,7 +99,6 @@ export function completedToolCalls(
   );
 }
 
-/** Names of the skills that completed `loadSkill` calls loaded. */
 export function loadedSkillNames(
   ...results: Array<{ toolCalls: ToolCall[] }>
 ): unknown[] {
@@ -130,11 +107,6 @@ export function loadedSkillNames(
   );
 }
 
-/**
- * Calls of one MCP tool in any state, such as
- * `mcp__eval-tracker__search-tickets`, across the results of several calls.
- * A call that Guardian rejects has the `error` status.
- */
 export function mcpToolCallsOf(
   toolName: string,
   ...results: Array<{ toolCalls: ToolCall[] }>
@@ -146,7 +118,6 @@ export function mcpToolCallsOf(
   );
 }
 
-/** Completed calls of one MCP tool across the results of several calls. */
 export function completedMcpToolCalls(
   toolName: string,
   ...results: Array<{ toolCalls: ToolCall[] }>
@@ -156,10 +127,6 @@ export function completedMcpToolCalls(
   );
 }
 
-/**
- * The result of a tool call. The reporting API returns JSON results as text,
- * so this parses them.
- */
 export function toolOutput(call: ToolCall): unknown {
   if (typeof call.output !== "string") return call.output;
   try {
@@ -169,7 +136,6 @@ export function toolOutput(call: ToolCall): unknown {
   }
 }
 
-/** Turn states of the reporting API. A turn that waits for authorization stays `started`. */
 export type TurnStatus =
   | "blocked"
   | "failed"
@@ -178,7 +144,6 @@ export type TurnStatus =
   | "succeeded";
 
 export interface Turn {
-  /** Time from the start of the turn to its last state, once it has ended. */
   durationMs?: number;
   replies: Reply[];
   status: TurnStatus;
@@ -186,28 +151,23 @@ export interface Turn {
   turnId: string;
 }
 
-/** What one call added to a Conversation. */
 export interface CallEvents {
-  /** Times Junior replaced agent history with a summary. */
   compactions: number;
-  /** Text of each compaction summary, for checks that the answer is not in it. */
   compactionSummaries: string[];
   lastSeq: number;
   replies: Reply[];
   toolCalls: ToolCall[];
   turns: Turn[];
-  /** User and assistant messages in order, for judges and reports. */
   visibleMessages: VisibleMessage[];
 }
 
-/** Read one Conversation through `GET /api/conversations/:id`. */
 export async function readThreadDetail(
   api: RequestApp,
   conversationId: string,
   viewerEmail: string,
 ): Promise<ThreadDetail> {
   const response = await api.request(
-    `/api/conversations/${encodeURIComponent(conversationId)}?limit=1000`,
+    `/api/threads/${encodeURIComponent(conversationId)}?limit=1000`,
     { headers: { [VIEWER_HEADER]: viewerEmail } },
   );
   if (response.status !== 200) {
@@ -218,7 +178,6 @@ export async function readThreadDetail(
   return threadDetailReportSchema.parse(await response.json());
 }
 
-/** Slack user ids of the participants that the dashboard lists. */
 export function participantSlackUserIds(detail: ThreadDetail): string[] {
   return (detail.participants ?? []).flatMap((participant) =>
     participant.slackUserId ? [participant.slackUserId] : [],
@@ -232,7 +191,6 @@ type CallTranscriptSource = {
   started: boolean;
 };
 
-/** Preserve a failed call's partial transcript and its original error. */
 export async function readFailedCallRun(args: {
   api: RequestApp;
   target: CallTranscriptSource | (() => CallTranscriptSource);
@@ -272,17 +230,13 @@ export async function readFailedCallRun(args: {
   };
 }
 
-/**
- * Ids of the active Watches of one Conversation, read through
- * `GET /api/conversations/:id/watches`.
- */
 export async function readWatchIds(
   api: RequestApp,
   conversationId: string,
   viewerEmail: string,
 ): Promise<string[]> {
   const response = await api.request(
-    `/api/conversations/${encodeURIComponent(conversationId)}/watches`,
+    `/api/threads/${encodeURIComponent(conversationId)}/watches`,
     { headers: { [VIEWER_HEADER]: viewerEmail } },
   );
   if (response.status !== 200) {
@@ -294,23 +248,18 @@ export async function readWatchIds(
   return watches.map((watch) => watch.id);
 }
 
-/** The connect prompt that the dashboard shows to a person. */
 export interface AuthorizationPrompt {
   label: string;
   url: string;
 }
 
-/**
- * Read the connect prompt of one Conversation through
- * `GET /api/conversations/:id/queued-messages`, as the dashboard does.
- */
 export async function readAuthorizationPrompt(
   api: RequestApp,
   conversationId: string,
   viewerEmail: string,
 ): Promise<AuthorizationPrompt | undefined> {
   const response = await api.request(
-    `/api/conversations/${encodeURIComponent(conversationId)}/queued-messages`,
+    `/api/threads/${encodeURIComponent(conversationId)}/queued-messages`,
     { headers: { [VIEWER_HEADER]: viewerEmail } },
   );
   if (response.status !== 200) {
@@ -326,10 +275,8 @@ export async function readAuthorizationPrompt(
     : undefined;
 }
 
-/** Sequence before a Conversation's first event. */
 export const BEFORE_FIRST_EVENT = -1;
 
-/** Return the last event sequence of a Conversation. */
 export function lastEventSeq(detail: ThreadDetail): number {
   return detail.events.at(-1)?.seq ?? BEFORE_FIRST_EVENT;
 }
@@ -340,7 +287,6 @@ function authorName(event: ReportEvent): string | undefined {
   return identity?.fullName ?? identity?.slackUserName;
 }
 
-/** Collect the replies, tool calls, and turns after `afterSeq`. */
 export function readCallEvents(args: {
   afterSeq: number;
   conversationId: string;
@@ -443,13 +389,6 @@ export function readCallEvents(args: {
   };
 }
 
-/**
- * Compare a Slack post with a stored reply by their words. Slack rendering
- * changes formatting and links references, such as `owner/repo#1`. Only the
- * text of the parsed Markdown counts, so code fences drop: a split inside a
- * code block closes the block at the end of a post and opens it again in the
- * next post.
- */
 function comparableText(text: string): string {
   return markdownPlainText(
     text
@@ -458,7 +397,6 @@ function comparableText(text: string): string {
   );
 }
 
-/** What one call did in a Slack thread, read from its Slack API calls. */
 export function slackThreadEffects(
   slackCalls: CapturedSlackApiCall[],
   thread: { channelId: string; threadTs: string } | undefined,
@@ -468,7 +406,6 @@ export function slackThreadEffects(
   statuses: string[];
   threadTitles: string[];
 } {
-  // Slack reactions are sets; ingress and the worker can add the same one.
   const reactions = [
     ...new Set(
       slackCalls.flatMap((captured) =>
@@ -508,12 +445,6 @@ export function slackThreadEffects(
   return { files, reactions, statuses, threadTitles };
 }
 
-/**
- * Use Slack thread posts as the replies of a Slack call. Delivery splits a
- * long reply into several posts; consecutive posts that make up one stored
- * reply are one reply. A matched reply keeps the stored message id, so
- * `quickQuestion()` can use it.
- */
 export function slackCallReplies(args: {
   conversationId: string;
   durable: { replies: Reply[]; visibleMessages: VisibleMessage[] };
@@ -521,7 +452,6 @@ export function slackCallReplies(args: {
 }): { replies: Reply[]; visibleMessages: VisibleMessage[] } {
   const unmatched = [...args.durable.replies];
   const postTexts = args.posts.map(({ text }) => comparableText(text));
-  // The number of posts from `start` that make up the stored reply.
   const postCount = (start: number, reply: Reply): number => {
     const target = comparableText(reply.text);
     if (!postTexts[start]) return 0;
@@ -600,18 +530,12 @@ function toTranscriptEvents(
   ];
 }
 
-/**
- * AI Gateway requests the fixture saw. `model-spans.ts` adds model usage
- * from the spans of the test.
- */
 export interface FixtureUsage {
   gatewayRequests: Record<string, number>;
 }
 
-/** The vitest-evals run for one call. */
 export function toHarnessRun(args: {
   conversationId: string;
-  /** User-visible messages before the call, as context for judges. */
   earlier: VisibleMessage[];
   usage: FixtureUsage;
   messages: VisibleMessage[];
@@ -619,7 +543,6 @@ export function toHarnessRun(args: {
   toolCalls: ToolCall[];
 }): HarnessRun {
   return {
-    // The replies of the call, which a failed judge assertion prints.
     output: args.messages
       .filter((message) => message.role === "assistant")
       .map((message) => message.content)
@@ -640,14 +563,12 @@ export function toHarnessRun(args: {
   };
 }
 
-/** What the eval report keeps of one call. */
 export interface ReportCall {
   conversationId: string;
   events: TranscriptEvent[];
   turns: Turn[];
 }
 
-/** One vitest-evals run with every call of the test, for the eval report. */
 export function combinedRun(
   calls: ReportCall[],
   usage: FixtureUsage,
@@ -670,7 +591,6 @@ export function combinedRun(
     timings: {
       totalMs: Date.now() - startedAtMs,
       metadata: {
-        // Turns of every call, in order. A turn that did not end has none.
         turnMs: calls.flatMap((entry) =>
           entry.turns.flatMap((turn) =>
             turn.durationMs === undefined ? [] : [turn.durationMs],

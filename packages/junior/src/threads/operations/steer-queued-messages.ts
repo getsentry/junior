@@ -6,7 +6,6 @@ import {
 import { steerThreadPendingMessagesForViewer } from "../steer-pending-messages";
 import { threadIdInput } from "./inputs";
 
-/** Send waiting Messages into the running Turn now. */
 export const steerQueuedMessagesOperation = defineOperation({
   name: "steerQueuedMessages",
   description:
@@ -14,7 +13,7 @@ export const steerQueuedMessagesOperation = defineOperation({
   input: steerThreadPendingMessagesBodySchema.extend(threadIdInput),
   output: steerThreadPendingMessagesResponseSchema,
   annotations: writeAnnotations,
-  run: (viewer, { conversationId, ...body }, services) =>
+  run: (viewer, { threadId: conversationId, ...body }, services) =>
     steerThreadPendingMessagesForViewer(
       services.app,
       viewer,
@@ -23,6 +22,6 @@ export const steerQueuedMessagesOperation = defineOperation({
     ),
   api: {
     method: "POST",
-    path: "/api/conversations/:conversationId/queued-messages/steer",
+    path: "/api/threads/:threadId/queued-messages/steer",
   },
 });

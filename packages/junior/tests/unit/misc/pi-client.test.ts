@@ -5,8 +5,6 @@ import {
 } from "@/chat/pi/gateway-auth";
 import { VERCEL_DEPLOYMENT_OIDC_TOKEN } from "../../msw/handlers/workload-identity";
 
-// `@vercel/oidc` reads the token from `VERCEL_OIDC_TOKEN` outside a request.
-// With no token, its refresh finds no linked project and fails.
 beforeEach(() => {
   vi.stubEnv("VERCEL_OIDC_TOKEN", "");
 });

@@ -37,22 +37,21 @@ const DASHBOARD_QA_CHILD_IDS = [
 
 describe("dashboard canonical-event mock routes", () => {
   afterEach(() => {
-    // Keep the default archived fixture available for later visual/mock runs.
     resetMockThreadViewerState();
   });
 
   it("derives public location bounds independently of summary order", () => {
     const summary = (
-      conversationId: string,
+      threadId: string,
       startedAt: string,
       lastSeenAt: string,
     ): ThreadSummaryReport => ({
       kind: "thread",
       channel: "CQA123",
       channelName: "proj-checkout",
-      conversationId,
+      threadId,
       cumulativeDurationMs: 1_000,
-      displayTitle: conversationId,
+      displayTitle: threadId,
       isParticipant: false,
       lastProgressAt: lastSeenAt,
       lastSeenAt,
@@ -108,14 +107,14 @@ describe("dashboard canonical-event mock routes", () => {
     );
 
     const conversations = await app.fetch(
-      new Request("http://localhost/api/conversations"),
+      new Request("http://localhost/api/threads"),
     );
     expect(conversations.status).toBe(200);
     const body = (await conversations.json()) as {
-      conversations: Array<{
+      threads: Array<{
         actorIdentity?: { email?: string };
         channel?: string;
-        conversationId: string;
+        threadId: string;
         cumulativeDurationMs: number;
         locationId?: string;
       }>;
@@ -123,45 +122,40 @@ describe("dashboard canonical-event mock routes", () => {
       source: string;
     };
     expect(body.source).toBe("conversation_index");
-    // The mock pages the feed like the API, so read the next page too.
     expect(body.nextCursor).toBeDefined();
     const nextPage = await app.fetch(
       new Request(
-        `http://localhost/api/conversations?cursor=${encodeURIComponent(body.nextCursor!)}`,
+        `http://localhost/api/threads?cursor=${encodeURIComponent(body.nextCursor!)}`,
       ),
     );
     const nextBody = (await nextPage.json()) as typeof body;
     expect(nextBody.nextCursor).toBeUndefined();
-    const allConversations = [...body.conversations, ...nextBody.conversations];
-    expect(body.conversations[0]?.conversationId).toBe(
-      "slack:CQA123:1770003600.000200",
-    );
-    expect(body.conversations.map((item) => item.conversationId)).toContain(
+    const allConversations = [...body.threads, ...nextBody.threads];
+    expect(body.threads[0]?.threadId).toBe("slack:CQA123:1770003600.000200");
+    expect(body.threads.map((item) => item.threadId)).toContain(
       DASHBOARD_QA_ROOT_THREAD_ID,
     );
-    expect(body.conversations.map((item) => item.conversationId)).not.toContain(
+    expect(body.threads.map((item) => item.threadId)).not.toContain(
       ARCHIVED_THREAD_ID,
     );
-    expect(body.conversations.map((item) => item.conversationId)).not.toEqual(
+    expect(body.threads.map((item) => item.threadId)).not.toEqual(
       expect.arrayContaining(DASHBOARD_QA_CHILD_IDS),
     );
 
     const archived = await app.fetch(
-      new Request("http://localhost/api/conversations?status=archived"),
+      new Request("http://localhost/api/threads?status=archived"),
     );
     expect(archived.status).toBe(200);
     const archivedBody = (await archived.json()) as typeof body;
-    expect(
-      archivedBody.conversations.map((item) => item.conversationId),
-    ).toEqual([ARCHIVED_THREAD_ID]);
+    expect(archivedBody.threads.map((item) => item.threadId)).toEqual([
+      ARCHIVED_THREAD_ID,
+    ]);
 
     const restore = await app.fetch(
-      new Request("http://localhost/api/conversations/archive", {
+      new Request("http://localhost/api/threads/archive", {
         body: JSON.stringify({
           archived: false,
-          conversations: [
-            { conversationId: ARCHIVED_THREAD_ID, lastSeenAt: NOW },
-          ],
+          threads: [{ threadId: ARCHIVED_THREAD_ID, lastSeenAt: NOW }],
         }),
         headers: { "content-type": "application/json" },
         method: "POST",
@@ -169,42 +163,40 @@ describe("dashboard canonical-event mock routes", () => {
     );
     expect(restore.status).toBe(200);
     await expect(restore.json()).resolves.toEqual({
-      conversations: [{ archivedAt: null, conversationId: ARCHIVED_THREAD_ID }],
+      threads: [{ archivedAt: null, threadId: ARCHIVED_THREAD_ID }],
     });
 
     const restoredFeed = await app.fetch(
-      new Request("http://localhost/api/conversations"),
+      new Request("http://localhost/api/threads"),
     );
     const restoredBody = (await restoredFeed.json()) as typeof body;
-    expect(
-      restoredBody.conversations.map((item) => item.conversationId),
-    ).toContain(ARCHIVED_THREAD_ID);
+    expect(restoredBody.threads.map((item) => item.threadId)).toContain(
+      ARCHIVED_THREAD_ID,
+    );
     resetMockThreadViewerState();
     expect(
-      body.conversations
+      body.threads
         .filter((item) => item.channel?.startsWith("C"))
         .every((item) => item.locationId === `mock:${item.channel}`),
     ).toBe(true);
-    expect(body.conversations[0]).not.toHaveProperty("events");
+    expect(body.threads[0]).not.toHaveProperty("events");
 
     const personal = await app.fetch(
-      new Request(
-        "http://localhost/api/conversations?actorEmail=dev%40example.com",
-      ),
+      new Request("http://localhost/api/threads?actorEmail=dev%40example.com"),
     );
     const personalBody = (await personal.json()) as typeof body;
     expect(
-      personalBody.conversations.every(
+      personalBody.threads.every(
         (item) => item.actorIdentity?.email === "dev@example.com",
       ),
     ).toBe(true);
 
     const stats = await app.fetch(
-      new Request("http://localhost/api/conversations/stats"),
+      new Request("http://localhost/api/threads/stats"),
     );
     const statsBody = (await stats.json()) as {
       metricDays: Array<{
-        conversations: number;
+        threads: number;
         costUsd?: number;
         durationMs: number;
       }>;
@@ -212,7 +204,7 @@ describe("dashboard canonical-event mock routes", () => {
       windowStart: string;
     };
     const statsDays = statsBody.metricDays;
-    expect(statsDays.reduce((sum, day) => sum + day.conversations, 0)).toBe(
+    expect(statsDays.reduce((sum, day) => sum + day.threads, 0)).toBe(
       allConversations.length,
     );
     expect(statsDays.reduce((sum, day) => sum + day.durationMs, 0)).toBe(
@@ -252,20 +244,20 @@ describe("dashboard canonical-event mock routes", () => {
     );
     const locationBody = (await locations.json()) as {
       locations: Array<{
-        conversations: number;
+        threads: number;
         id: string;
         label: string;
       }>;
-      privateActivity: { conversations: number };
+      privateActivity: { threads: number };
     };
     expect(locationBody.locations.map((item) => item.label)).toContain(
       "#proj-checkout",
     );
-    expect(locationBody.privateActivity.conversations).toBeGreaterThan(0);
+    expect(locationBody.privateActivity.threads).toBeGreaterThan(0);
     expect(
       locationBody.locations.reduce(
-        (sum, item) => sum + item.conversations,
-        locationBody.privateActivity.conversations,
+        (sum, item) => sum + item.threads,
+        locationBody.privateActivity.threads,
       ),
     ).toBe(allConversations.length);
     const locationResponse = await app.fetch(
@@ -278,12 +270,12 @@ describe("dashboard canonical-event mock routes", () => {
     const location = (await locationResponse.json()) as {
       activityDays: unknown[];
       actors: unknown[];
-      recentConversations: Array<{ locationId?: string }>;
+      recentThreads: Array<{ locationId?: string }>;
     };
     expect(location.activityDays).toHaveLength(90);
     expect(location.actors.length).toBeGreaterThan(0);
     expect(
-      location.recentConversations.every(
+      location.recentThreads.every(
         (conversation) =>
           conversation.locationId === locationBody.locations[0]!.id,
       ),
@@ -299,10 +291,10 @@ describe("dashboard canonical-event mock routes", () => {
       mockConversations: true,
     });
 
-    const readDetail = async (conversationId: string) => {
+    const readDetail = async (threadId: string) => {
       const response = await app.fetch(
         new Request(
-          `http://localhost/api/conversations/${encodeURIComponent(conversationId)}`,
+          `http://localhost/api/threads/${encodeURIComponent(threadId)}`,
         ),
       );
       expect(response.status).toBe(200);
@@ -410,7 +402,7 @@ describe("dashboard canonical-event mock routes", () => {
     );
     const historyResponse = await app.fetch(
       new Request(
-        `http://localhost/api/conversations/${encodeURIComponent(long.conversationId)}/events?before=${encodeURIComponent(long.previousCursor!)}`,
+        `http://localhost/api/threads/${encodeURIComponent(long.threadId)}/events?before=${encodeURIComponent(long.previousCursor!)}`,
       ),
     );
     expect(historyResponse.status).toBe(200);
@@ -419,7 +411,7 @@ describe("dashboard canonical-event mock routes", () => {
 
     const limitedDetailResponse = await app.fetch(
       new Request(
-        `http://localhost/api/conversations/${encodeURIComponent(long.conversationId)}?limit=2`,
+        `http://localhost/api/threads/${encodeURIComponent(long.threadId)}?limit=2`,
       ),
     );
     const limitedDetail = threadDetailReportSchema.parse(
@@ -430,7 +422,7 @@ describe("dashboard canonical-event mock routes", () => {
 
     const limitedHistoryResponse = await app.fetch(
       new Request(
-        `http://localhost/api/conversations/${encodeURIComponent(long.conversationId)}/events?before=${encodeURIComponent(limitedDetail.previousCursor!)}&limit=2`,
+        `http://localhost/api/threads/${encodeURIComponent(long.threadId)}/events?before=${encodeURIComponent(limitedDetail.previousCursor!)}&limit=2`,
       ),
     );
     const limitedHistory = threadEventPageSchema.parse(
@@ -454,24 +446,22 @@ describe("dashboard canonical-event mock routes", () => {
       threadFeedSchema
         .parse(
           await (
-            await app.fetch(new Request("http://localhost/api/conversations"))
+            await app.fetch(new Request("http://localhost/api/threads"))
           ).json(),
         )
-        .conversations.find(
-          (item) => item.conversationId === DASHBOARD_QA_ROOT_THREAD_ID,
-        )
-        ?.threads?.map((thread) => thread.conversationId);
+        .threads.find((item) => item.threadId === DASHBOARD_QA_ROOT_THREAD_ID)
+        ?.threads?.map((thread) => thread.threadId);
     const archiveThread = (
-      conversationId: string,
+      threadId: string,
       archived: boolean,
       applyToChildren?: boolean,
     ) =>
       app.fetch(
-        new Request("http://localhost/api/conversations/archive", {
+        new Request("http://localhost/api/threads/archive", {
           body: JSON.stringify({
             applyToChildren,
             archived,
-            conversations: [{ conversationId, lastSeenAt: NOW }],
+            threads: [{ threadId, lastSeenAt: NOW }],
           }),
           headers: { "content-type": "application/json" },
           method: "POST",
@@ -484,44 +474,43 @@ describe("dashboard canonical-event mock routes", () => {
         await (
           await app.fetch(
             new Request(
-              `http://localhost/api/conversations/${encodeURIComponent(DASHBOARD_QA_ARCHIVED_THREAD_ID)}`,
+              `http://localhost/api/threads/${encodeURIComponent(DASHBOARD_QA_ARCHIVED_THREAD_ID)}`,
             ),
           )
         ).json(),
       );
       expect(archivedThread).toMatchObject({
         agentTree: [
-          { conversationId: DASHBOARD_QA_ROOT_THREAD_ID, kind: "thread" },
-          { conversationId: DASHBOARD_QA_ARCHIVED_THREAD_ID, kind: "thread" },
+          { threadId: DASHBOARD_QA_ROOT_THREAD_ID, kind: "thread" },
+          { threadId: DASHBOARD_QA_ARCHIVED_THREAD_ID, kind: "thread" },
         ],
         kind: "thread",
-        parentConversationId: DASHBOARD_QA_ROOT_THREAD_ID,
+        parentThreadId: DASHBOARD_QA_ROOT_THREAD_ID,
         archivedAt: expect.any(String),
       });
-      // The child-agents report keeps archived Threads for "Show archived".
       const childAgents = threadChildAgentsReportSchema.parse(
         await (
           await app.fetch(
             new Request(
-              `http://localhost/api/conversations/${encodeURIComponent(DASHBOARD_QA_ROOT_THREAD_ID)}/agents`,
+              `http://localhost/api/threads/${encodeURIComponent(DASHBOARD_QA_ROOT_THREAD_ID)}/agents`,
             ),
           )
         ).json(),
       );
       expect(
-        childAgents.agents.map(({ conversationId, kind, archivedAt }) => ({
-          conversationId,
+        childAgents.agents.map(({ threadId, kind, archivedAt }) => ({
+          threadId,
           kind,
           archivedAt,
         })),
       ).toEqual([
         {
-          conversationId: DASHBOARD_QA_THREAD_ID,
+          threadId: DASHBOARD_QA_THREAD_ID,
           kind: "thread",
           archivedAt: null,
         },
         {
-          conversationId: DASHBOARD_QA_ARCHIVED_THREAD_ID,
+          threadId: DASHBOARD_QA_ARCHIVED_THREAD_ID,
           kind: "thread",
           archivedAt: archivedThread.archivedAt,
         },
@@ -529,7 +518,6 @@ describe("dashboard canonical-event mock routes", () => {
         expect.objectContaining({ kind: "task" }),
       ]);
 
-      // The Thread has a nested Thread, so it archives with its children.
       expect(
         (await archiveThread(DASHBOARD_QA_THREAD_ID, true, true)).status,
       ).toBe(200);
@@ -541,8 +529,6 @@ describe("dashboard canonical-event mock routes", () => {
         DASHBOARD_QA_ARCHIVED_THREAD_ID,
       ]);
 
-      // Like the API, a Task with an unarchived child needs applyToChildren,
-      // and its child cannot be restored while the Task is archived.
       const planId = DASHBOARD_QA_CHILD_IDS[0]!;
       const refused = await archiveThread(planId, true);
       expect(refused.status).toBe(409);
@@ -569,7 +555,7 @@ describe("dashboard canonical-event mock routes", () => {
       allowedDomains: [],
       mockConversations: true,
     });
-    const parentPath = `http://localhost/api/conversations/${encodeURIComponent(
+    const parentPath = `http://localhost/api/threads/${encodeURIComponent(
       DASHBOARD_QA_ROOT_THREAD_ID,
     )}`;
     const parentResponse = await app.fetch(new Request(parentPath));
@@ -583,18 +569,17 @@ describe("dashboard canonical-event mock routes", () => {
       new Request(parentPath, { headers: version }),
     );
     expect(unchanged.status).toBe(304);
-    // The mailbox changes apart from the version, so a poll gets it alone.
     const withMailbox = await app.fetch(
       new Request(`${parentPath}?mailbox=true`, { headers: version }),
     );
     expect(withMailbox.status).toBe(200);
     expect(
       threadUnchangedDetailWithMailboxSchema.parse(await withMailbox.json())
-        .mailbox.conversationId,
+        .mailbox.threadId,
     ).toBe(DASHBOARD_QA_ROOT_THREAD_ID);
     const childIds = parent.events.flatMap((event) =>
       event.data.type === "subagent" && event.data.status === "running"
-        ? [event.data.childConversationId]
+        ? [event.data.childThreadId]
         : [],
     );
     expect(childIds.length).toBeGreaterThan(0);
@@ -602,12 +587,12 @@ describe("dashboard canonical-event mock routes", () => {
     for (const childId of childIds) {
       const response = await app.fetch(
         new Request(
-          `http://localhost/api/conversations/${encodeURIComponent(childId)}`,
+          `http://localhost/api/threads/${encodeURIComponent(childId)}`,
         ),
       );
       expect(response.status).toBe(200);
       const child = threadDetailReportSchema.parse(await response.json());
-      expect(child.conversationId).toBe(childId);
+      expect(child.threadId).toBe(childId);
       expect(child.events.length).toBeGreaterThan(0);
     }
   });
@@ -619,7 +604,6 @@ describe("dashboard mock sends", () => {
     resetMockDashboardState();
   });
 
-  // The API reads the app context when it is built, so build it per test.
   let app: ReturnType<typeof createDashboardApp>;
   beforeEach(() => {
     app = createDashboardApp({
@@ -638,12 +622,12 @@ describe("dashboard mock sends", () => {
         method: "POST",
       }),
     );
-  const readDetail = async (conversationId: string) =>
+  const readDetail = async (threadId: string) =>
     threadDetailReportSchema.parse(
       await (
         await app.fetch(
           new Request(
-            `http://localhost/api/conversations/${encodeURIComponent(conversationId)}`,
+            `http://localhost/api/threads/${encodeURIComponent(threadId)}`,
           ),
         )
       ).json(),
@@ -652,10 +636,10 @@ describe("dashboard mock sends", () => {
     threadFeedSchema
       .parse(
         await (
-          await app.fetch(new Request("http://localhost/api/conversations"))
+          await app.fetch(new Request("http://localhost/api/threads"))
         ).json(),
       )
-      .conversations.map((conversation) => conversation.conversationId);
+      .threads.map((conversation) => conversation.threadId);
   const messages = (detail: ThreadDetailReport) =>
     detail.events.flatMap(({ data }) =>
       data.type === "message" ? [`${data.role}: ${data.text}`] : [],
@@ -663,20 +647,20 @@ describe("dashboard mock sends", () => {
 
   it("starts a Conversation that shows a working Turn, then a fixed reply", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
-    const created = await post("/conversations", {
+    const created = await post("/threads", {
       idempotencyKey: "new-1",
       message: "Draw the release checklist",
     });
     expect(created.status).toBe(200);
     const accepted = (await created.json()) as {
-      conversationId: string;
+      threadId: string;
       messageId: string;
       status: string;
     };
     expect(accepted.status).toBe("accepted");
-    expect(await readFeedIds()).toContain(accepted.conversationId);
+    expect(await readFeedIds()).toContain(accepted.threadId);
 
-    const working = await readDetail(accepted.conversationId);
+    const working = await readDetail(accepted.threadId);
     expect(working).toMatchObject({
       displayTitle: "Draw the release checklist",
       isParticipant: true,
@@ -686,14 +670,14 @@ describe("dashboard mock sends", () => {
     expect(messages(working)).toEqual(["user: Draw the release checklist"]);
 
     vi.advanceTimersByTime(2_000);
-    const replied = await readDetail(accepted.conversationId);
+    const replied = await readDetail(accepted.threadId);
     expect(replied.status).toBe("done");
     expect(messages(replied)).toEqual([
       "user: Draw the release checklist",
       "assistant: Mock reply. No agent ran.\n\n> Draw the release checklist",
     ]);
 
-    const retry = await post("/conversations", {
+    const retry = await post("/threads", {
       idempotencyKey: "new-1",
       message: "Draw the release checklist",
     });
@@ -702,17 +686,16 @@ describe("dashboard mock sends", () => {
       status: "duplicate",
     });
 
-    // A Quick question at the reply copies the end of its Turn too.
     const fork = await post(
-      `/conversations/${encodeURIComponent(accepted.conversationId)}/quick-questions`,
+      `/threads/${encodeURIComponent(accepted.threadId)}/quick-questions`,
       {
         idempotencyKey: "fork-1",
         messageId: `mock-reply:${accepted.messageId}`,
         quote: "Mock reply",
       },
     );
-    const { conversationId: forkId } = (await fork.json()) as {
-      conversationId: string;
+    const { threadId: forkId } = (await fork.json()) as {
+      threadId: string;
     };
     expect(
       (await readDetail(forkId)).events.flatMap(({ data }) =>
@@ -724,7 +707,7 @@ describe("dashboard mock sends", () => {
   it("adds a send to a fixture Conversation", async () => {
     const before = await readDetail(DASHBOARD_QA_ROOT_THREAD_ID);
     const response = await post(
-      `/conversations/${encodeURIComponent(DASHBOARD_QA_ROOT_THREAD_ID)}/messages`,
+      `/threads/${encodeURIComponent(DASHBOARD_QA_ROOT_THREAD_ID)}/messages`,
       { idempotencyKey: "append-1", message: "One more thing" },
     );
     expect(response.status).toBe(200);
@@ -738,7 +721,7 @@ describe("dashboard mock sends", () => {
 
   it("keeps a Quick question unlisted", async () => {
     const fork = await post(
-      `/conversations/${encodeURIComponent(DASHBOARD_QA_ROOT_THREAD_ID)}/quick-questions`,
+      `/threads/${encodeURIComponent(DASHBOARD_QA_ROOT_THREAD_ID)}/quick-questions`,
       {
         idempotencyKey: "quick-1",
         messageId: "qa-assistant",
@@ -746,22 +729,22 @@ describe("dashboard mock sends", () => {
       },
     );
     expect(fork.status).toBe(200);
-    const { conversationId } = (await fork.json()) as {
-      conversationId: string;
+    const { threadId } = (await fork.json()) as {
+      threadId: string;
     };
     const asked = await post(
-      `/conversations/${encodeURIComponent(conversationId)}/messages`,
+      `/threads/${encodeURIComponent(threadId)}/messages`,
       { idempotencyKey: "quick-ask-1", message: "Why this order?" },
     );
     expect(asked.status).toBe(200);
 
-    const thread = await readDetail(conversationId);
+    const thread = await readDetail(threadId);
     expect(thread).toMatchObject({
       canAskQuickQuestion: false,
-      forkedFrom: { conversationId: DASHBOARD_QA_ROOT_THREAD_ID },
+      forkedFrom: { threadId: DASHBOARD_QA_ROOT_THREAD_ID },
     });
     expect(messages(thread).at(-1)).toBe("user: Why this order?");
-    expect(await readFeedIds()).not.toContain(conversationId);
+    expect(await readFeedIds()).not.toContain(threadId);
     expect(
       (await readDetail(DASHBOARD_QA_ROOT_THREAD_ID)).forks,
     ).toBeUndefined();
@@ -791,27 +774,26 @@ describe("dashboard mock Spaces", () => {
         method: "PATCH",
       }),
     );
-  const archivedAt = async (conversationId: string) =>
+  const archivedAt = async (threadId: string) =>
     threadDetailReportSchema.parse(
       await (
         await app.fetch(
           new Request(
-            `http://localhost/api/conversations/${encodeURIComponent(conversationId)}`,
+            `http://localhost/api/threads/${encodeURIComponent(threadId)}`,
           ),
         )
       ).json(),
     ).archivedAt;
 
   it("restores only the Conversations that the Space's archive archived", async () => {
-    // Both roots are in the Billing migration Space.
     const billing = "6f1c2a7e-3b4d-4e5f-8a6b-7c8d9e0f1a21";
     const onItsOwn = "internal:history-6";
     const withTheSpace = "internal:questions-qa";
     const archived = await app.fetch(
-      new Request("http://localhost/api/conversations/archive", {
+      new Request("http://localhost/api/threads/archive", {
         body: JSON.stringify({
           applyToChildren: true,
-          conversations: [{ conversationId: onItsOwn, lastSeenAt: NOW }],
+          threads: [{ threadId: onItsOwn, lastSeenAt: NOW }],
         }),
         headers: { "content-type": "application/json" },
         method: "POST",
@@ -825,7 +807,6 @@ describe("dashboard mock Spaces", () => {
       (await patch(`/spaces/${billing}/archive`, { archived: true })).status,
     ).toBe(200);
     expect(await archivedAt(withTheSpace)).toBeTruthy();
-    // The Space's archive leaves the earlier archive as it was.
     expect(await archivedAt(onItsOwn)).toBe(ownArchive);
 
     expect(

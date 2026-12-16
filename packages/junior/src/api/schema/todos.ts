@@ -6,7 +6,7 @@ const todoAssigneeSchema = z.discriminatedUnion("kind", [
   z
     .object({
       kind: z.literal("agent"),
-      conversationId: z.string().min(1),
+      threadId: z.string().min(1),
       name: z.string().min(1).optional(),
     })
     .strict(),
@@ -14,17 +14,11 @@ const todoAssigneeSchema = z.discriminatedUnion("kind", [
     .object({
       kind: z.literal("user"),
       name: z.string().min(1).optional(),
-      /** The To-do is assigned to the person who reads it. */
       viewer: z.literal(true).optional(),
     })
     .strict(),
 ]);
 
-/**
- * One To-do of a Conversation. Viewers who cannot see private content
- * get the status, assignee kind, and times, but not the title, notes, or
- * names.
- */
 export const threadTodoSchema = z
   .object({
     id: z.number().int().positive(),
@@ -32,7 +26,6 @@ export const threadTodoSchema = z
     notes: z.string().min(1).optional(),
     status: z.enum(TODO_STATUSES),
     assignee: todoAssigneeSchema,
-    /** Name of the person who made the latest change. */
     changedBy: z.string().min(1).optional(),
     redacted: z.literal(true).optional(),
     updatedAt: z.string().datetime(),
@@ -47,10 +40,9 @@ export const threadTodoSchema = z
     }
   });
 
-/** The open To-dos of one Conversation, then every closed one. */
 export const threadTodosReportSchema = z
   .object({
-    conversationId: z.string().min(1),
+    threadId: z.string().min(1),
     todos: z.array(threadTodoSchema),
   })
   .strict();

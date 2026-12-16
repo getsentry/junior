@@ -31,7 +31,6 @@ import {
 } from "./pluginUserPageData";
 import { pluginUserPageRecordAnchor } from "../../../pages/user/pluginUserPageRoutes";
 
-/** Render the memory library for its first-class permalink route. */
 export function MemoryPermalinkRoute(props: { pages: PluginUserPageLink[] }) {
   const page = props.pages.find(
     (item) => item.pluginName === "memory" && item.id === "memories",
@@ -39,7 +38,6 @@ export function MemoryPermalinkRoute(props: { pages: PluginUserPageLink[] }) {
   return page ? <MemoryPage page={page} /> : <Navigate replace to="/" />;
 }
 
-/** Select the core renderer for one registered plugin page. */
 export function PluginUserPageRoute(props: { pages: PluginUserPageLink[] }) {
   const location = useLocation();
   const { "*": restPath, pageId, pluginName } = useParams();
@@ -48,14 +46,6 @@ export function PluginUserPageRoute(props: { pages: PluginUserPageLink[] }) {
   );
   if (!page) return <Navigate replace to="/" />;
 
-  /**
-   * Memory temporarily uses a first-class dashboard renderer because its
-   * inspection UI exceeds the generic plugin page contract. The memory plugin
-   * still owns data, authorization, and actions.
-   *
-   * Replace this special case when Junior has a proven custom plugin UI
-   * contract.
-   */
   if (page.pluginName === "memory" && page.id === "memories") {
     const suffix = restPath ? `/${restPath}` : "";
     return (
@@ -69,12 +59,10 @@ export function PluginUserPageRoute(props: { pages: PluginUserPageLink[] }) {
   return <PluginUserPage page={page} />;
 }
 
-/** Render a plugin-owned page with the bounded generic list UI. */
 export function PluginUserPage(props: { page: PluginUserPageLink }) {
   const { action, content, query, records, runAction } = usePluginUserPageData(
     props.page,
   );
-  // ⌘K opens the page at a record through the URL hash.
   const { hash } = useLocation();
   const target = hash ? decodeURIComponent(hash.slice(1)) : undefined;
   const targetShown = records.some(
@@ -85,7 +73,6 @@ export function PluginUserPage(props: { page: PluginUserPageLink }) {
       document.getElementById(target)?.scrollIntoView({ block: "center" });
     }
   }, [target, targetShown]);
-  // Keep the action after close so the closing dialog keeps its text.
   const [confirming, setConfirming] = useState<{
     action: PluginUserPageRecordAction;
     record: PluginUserPageRecord;
@@ -165,8 +152,6 @@ export function PluginUserPage(props: { page: PluginUserPageLink }) {
                   </h2>
                   {record.actions?.map((recordAction) =>
                     recordAction.method === "GET" ? (
-                      // Full browser navigation, so plugin routes can redirect
-                      // to an external sign-in page.
                       <a
                         className="shrink-0 rounded-md border border-dashboard-border-strong px-3 py-1.5 text-sm font-semibold text-dashboard-text no-underline transition-colors hover:bg-dashboard-fill-strong"
                         href={recordAction.href}

@@ -14,7 +14,7 @@ function detail(events: ThreadDetailReport["events"] = []): ThreadDetailReport {
   return {
     kind: "thread",
     annotations: [],
-    conversationId: "local:web:pending",
+    threadId: "local:web:pending",
     cumulativeDurationMs: 0,
     displayTitle: "Pending",
     eventHistory: { status: "available" },

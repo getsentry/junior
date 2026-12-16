@@ -30,18 +30,15 @@ import { isSpaceRoot } from "../../spaces/spaceRoot";
 import { SpaceInstructions } from "../../spaces/SpaceInstructions";
 import type { Thread } from "../../types";
 
-/** Render the Conversation details side panel from the page's loaded data. */
 export function ThreadDetailsPanel(props: {
   conversation: Thread | undefined;
-  conversationId: string;
+  threadId: string;
   detail: ThreadDetailReport | undefined;
-  /** True when a sidebar review chip opened details. */
   highlightReview: boolean;
   links: ThreadLink[];
   memoryList: ThreadMemoryList | undefined;
   onClose(): void;
   onOpenSubagent(target: ThreadDrawerTarget): void;
-  /** Edit the Space of a Space's root. */
   onEditSpace(): void;
   onSelectMemory(entry: ThreadMemoryEntry): void;
 }) {
@@ -57,7 +54,6 @@ export function ThreadDetailsPanel(props: {
   return (
     <ThreadDetails
       context={
-        // Details is the only desktop place that names the Slack location.
         repository || location ? (
           <p className="m-0 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs leading-5 text-dashboard-text-muted">
             {repository ? (
@@ -78,10 +74,9 @@ export function ThreadDetailsPanel(props: {
           </p>
         ) : null
       }
-      conversationId={props.conversationId}
+      threadId={props.threadId}
       cost={(openUsage) =>
         threadCost(conversation, detail, {
-          // The cost ends the top row on the right edge.
           align: "right",
           onClick: openUsage,
           placement: "below",
@@ -125,10 +120,6 @@ export function ThreadDetailsPanel(props: {
   );
 }
 
-/**
- * The API always lists the root actor. A viewer who left the Conversation
- * is not a participant, so their own avatar leaves the footer.
- */
 function withoutViewerWhoLeft(
   participants: readonly ActorIdentity[],
   detail: ThreadDetailReport | undefined,

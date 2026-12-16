@@ -45,7 +45,6 @@ import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { testViewer } from "./user";
 import type { AgentRequestStreamFn } from "@/chat/pi/agent-history";
 
-/** Default verified web Actor for Conversation tests. */
 const WEB_TEST_EMAIL = "alice@example.com";
 export const webTestActor = {
   platform: "web" as const,
@@ -57,37 +56,30 @@ export const webTestActor = {
 
 export type ThreadFixture = {
   actor: typeof webTestActor;
-  /** The app that the store, queue, and state belong to. */
   app: AppContext;
   conversationStore: ThreadStore;
   queue: ThreadWorkQueueTestAdapter;
   state: StateAdapter;
 };
 
-/**
- * Wire the standard product store, queue, and state for Conversation tests.
- *
- */
 export async function createThreadFixture(
   app: AppContext,
 ): Promise<ThreadFixture> {
-  const conversationStore = app.stores.conversations;
+  const threadStore = app.stores.conversations;
   const queue = createThreadWorkQueueTestAdapter();
   const state = app.state;
   await state.connect();
-  // Sign in like the dashboard and ACP, so the web Actor id is the User id.
   const viewer = await resolveViewerUser(app, webTestActor.email);
   if (!viewer) throw new Error("Expected a web test viewer");
   return {
     actor: { ...webTestActor, userId: viewer.id },
     app,
-    conversationStore,
+    conversationStore: threadStore,
     queue,
     state,
   };
 }
 
-/** Empty-mailbox worker attempt used by resume-routing cases. */
 export function emptyThreadTurnAttempt(args: {
   conversationId: string;
   destination: Destination;
@@ -106,54 +98,36 @@ export type ThreadWebHarness = {
   actor: typeof webTestActor;
   agentRuns: AgentRun[];
   agentRunner: AgentRunner;
-  /** Move the harness to an app, and give that app its worker options. */
   conversationWork: (app: AppContext) => ThreadWorkCallbackOptions;
   conversationStore: ThreadStore;
   queue: ThreadWorkQueueTestAdapter;
-  /** The app context that the harness drives now. */
   readonly context: AppContext;
-  /** The state of the app that the harness drives now. */
   readonly state: StateAdapter;
-  /** Worker options for the app that the harness drives now. */
   workOptions: () => ThreadWorkCallbackOptions;
   setModelStream: (next: AgentRequestStreamFn) => void;
-  /** Create a new web root conversation and enqueue the first message. */
   start: (args: {
     idempotencyKey: string;
     message: string;
   }) => Promise<{ conversationId: string; messageId: string }>;
-  /** Append one web follow-up to an existing conversation. */
   continue: (args: {
     conversationId: string;
     idempotencyKey: string;
     message: string;
   }) => Promise<{ messageId: string }>;
-  /** Drain the durable queue through the production Conversation route. */
   drain: () => Promise<void>;
-  /** Read participant queued messages, including authorization prompts. */
-  pendingMessages: (
-    conversationId: string,
-  ) => Promise<ThreadPendingMessagesReport>;
-  /** Load durable assistant/user history for one conversation. */
-  historyTexts: (conversationId: string) => Promise<string[]>;
-  /** Read the status that the dashboard API reports for one conversation. */
-  status: (conversationId: string) => Promise<ThreadReportStatus>;
+  pendingMessages: (threadId: string) => Promise<ThreadPendingMessagesReport>;
+  historyTexts: (threadId: string) => Promise<string[]>;
+  status: (threadId: string) => Promise<ThreadReportStatus>;
 };
 
-/**
- * Build the production Conversation route, queue, and agent path.
- * Fake only model generation at the agent Run boundary.
- */
 export async function createThreadWebHarness(
   appContext: AppContext,
   streamFn: AgentRequestStreamFn = streamReplies(
     "Conversation request complete.",
   ),
 ): Promise<ThreadWebHarness> {
-  const conversationStore = appContext.stores.conversations;
+  const threadStore = appContext.stores.conversations;
   const queue = createThreadWorkQueueTestAdapter();
-  // The app that the harness drives. `conversationWork` moves the harness
-  // to the app that createApp builds, so both use one state.
   let app: AppContext = appContext;
   await app.state.connect();
   let modelStream = streamFn;
@@ -168,19 +142,19 @@ export async function createThreadWebHarness(
     createThreadWork({
       app,
       agentRunner,
-      conversationStore,
-      // TODO(dcramer): Remove this Slack adapter when Conversation work no
-      // longer requires one for web input.
+      conversationStore: threadStore,
+      /*
+       * TODO(dcramer): Remove this Slack adapter when Thread work no longer
+       * requires one for web input.
+       */
       getSlackAdapter: () => createSlackAdapterFixture(),
       queue,
       sendPluginTask: createVercelPluginTaskSender(app),
     });
   let work = createWork();
-  // Sign in like the dashboard and ACP, so the web Actor id is the User id.
   const viewer = await resolveViewerUser(appContext, webTestActor.email);
   if (!viewer) throw new Error("Expected a web test viewer");
   const actor = { ...webTestActor, userId: viewer.id };
-  // The dashboard API of the app that the harness drives now.
   const api = () => {
     const routes = new Hono<{ Variables: JuniorApiVariables }>();
     routes.use("*", async (context, next) => {
@@ -198,9 +172,9 @@ export async function createThreadWebHarness(
     conversationWork: (next) => {
       app = next;
       work = createWork();
-      return { conversationStore, queue, run: work.run };
+      return { conversationStore: threadStore, queue, run: work.run };
     },
-    conversationStore,
+    conversationStore: threadStore,
     queue,
     get context() {
       return app;
@@ -208,7 +182,11 @@ export async function createThreadWebHarness(
     get state() {
       return app.state;
     },
-    workOptions: () => ({ conversationStore, queue, run: work.run }),
+    workOptions: () => ({
+      conversationStore: threadStore,
+      queue,
+      run: work.run,
+    }),
     setModelStream(next: AgentRequestStreamFn) {
       modelStream = next;
     },
@@ -220,10 +198,10 @@ export async function createThreadWebHarness(
           idempotencyKey,
           message,
         },
-        { conversationStore, queue, state: app.state },
+        { conversationStore: threadStore, queue, state: app.state },
       );
       return {
-        conversationId: accepted.conversationId,
+        conversationId: accepted.threadId,
         messageId: accepted.messageId,
       };
     },
@@ -236,14 +214,14 @@ export async function createThreadWebHarness(
           idempotencyKey,
           message,
         },
-        { conversationStore, queue, state: app.state },
+        { conversationStore: threadStore, queue, state: app.state },
       );
       return { messageId: accepted.messageId };
     },
     drain: async () => {
       for (let i = 0; i < 12 && queue.hasQueuedMessages(); i += 1) {
         await processThreadQueueMessage(app, queue.takeMessage(), {
-          conversationStore,
+          conversationStore: threadStore,
           queue,
           run: work.run,
         });
@@ -252,9 +230,9 @@ export async function createThreadWebHarness(
         throw new Error("queue still has work after drain");
       }
     },
-    pendingMessages: async (conversationId) => {
+    pendingMessages: async (threadId) => {
       const response = await api().request(
-        `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/queued-messages`,
+        `http://localhost/api/threads/${encodeURIComponent(threadId)}/queued-messages`,
       );
       if (response.status !== 200) {
         throw new Error(
@@ -263,9 +241,9 @@ export async function createThreadWebHarness(
       }
       return threadPendingMessagesReportSchema.parse(await response.json());
     },
-    status: async (conversationId) => {
+    status: async (threadId) => {
       const response = await api().request(
-        `http://localhost/api/conversations/${encodeURIComponent(conversationId)}`,
+        `http://localhost/api/threads/${encodeURIComponent(threadId)}`,
       );
       if (response.status !== 200) {
         throw new Error(
@@ -274,9 +252,9 @@ export async function createThreadWebHarness(
       }
       return threadDetailReportSchema.parse(await response.json()).status;
     },
-    historyTexts: async (conversationId) => {
+    historyTexts: async (threadId) => {
       const history =
-        await appContext.stores.events.loadMessageHistory(conversationId);
+        await appContext.stores.events.loadMessageHistory(threadId);
       return history.events
         .filter((event) => event.data.type === "message")
         .map((event) => {
@@ -288,34 +266,28 @@ export async function createThreadWebHarness(
   };
 }
 
-/**
- * Store only the stop time of a Conversation, with no stop request and no
- * hold, as a stop looks to a run that reads it at its next step.
- */
 export async function storeThreadStop(
   app: AppContext,
-  conversationId: string,
+  threadId: string,
   stoppedAtMs = Date.now(),
 ): Promise<void> {
   await app.sql
     .db()
     .update(juniorThreads)
     .set({ stoppedAt: new Date(stoppedAtMs) })
-    .where(eq(juniorThreads.conversationId, conversationId));
+    .where(eq(juniorThreads.threadId, threadId));
 }
 
-/** Return the texts of Messages that saved Events for a stopped Conversation. */
 export async function stoppedThreadMessageTexts(
   app: AppContext,
-  conversationId: string,
+  threadId: string,
 ): Promise<string[]> {
-  const history = await app.stores.events.loadMessageHistory(conversationId);
+  const history = await app.stores.events.loadMessageHistory(threadId);
   return projectThreadMessages(history)
     .filter((message) => message.meta?.skippedReason === "stopped conversation")
     .map((message) => message.text);
 }
 
-/** Run a mailbox Turn worker on the mailbox work of one queue message. */
 export function requireThreadTurn(
   app: AppContext,
   worker: (

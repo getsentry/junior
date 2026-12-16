@@ -1,13 +1,8 @@
-/**
- * Build the related work for a text: the ranked open Conversations, with
- * their roots, who takes part, and their open code changes. A person's first
- * request and plugin tools both read this one shape. See `rankRelatedWork`.
- */
 import type { AppContext } from "@/app/context-types";
 import type {
   PluginEmbedder,
   PluginReranker,
-  RelatedWorkConversation,
+  RelatedWorkThread,
 } from "@sentry/junior-plugin-api";
 import { listCodeChanges } from "@/chat/code/store";
 import { codeChangeUrl, linkedCodeProviders } from "@/chat/code/links";
@@ -20,7 +15,6 @@ import {
 } from "./participants";
 import { rankRelatedWork, type RelatedWorkRanking } from "./rank";
 
-// Short enough that three Conversations stay a small part of the prompt.
 const MAX_SUMMARY_CHARS = 300;
 
 type RelatedWorkApp = Pick<
@@ -48,8 +42,6 @@ function truncateSummary(summary: string): string {
     : summary;
 }
 
-// A pull request is linked only to the Conversation that opened it, and a
-// child agent's work can be its root's pull request.
 async function listOpenCodeChanges(
   app: RelatedWorkApp,
   input: {
@@ -63,7 +55,7 @@ async function listOpenCodeChanges(
     async (provider) =>
       (
         await listCodeChanges(app.sql.db(), provider, {
-          conversationIds: input.conversationIds,
+          threadIds: input.conversationIds,
           ...(input.repository
             ? { repository: { name: input.repository } }
             : undefined),
@@ -74,8 +66,7 @@ async function listOpenCodeChanges(
   return byProvider
     .flat()
     .filter(
-      ({ change }) =>
-        !change.conversationIds.includes(input.requesterConversationId),
+      ({ change }) => !change.threadIds.includes(input.requesterConversationId),
     )
     .map(({ change, provider }) => {
       const url = codeChangeUrl(app, {
@@ -84,7 +75,7 @@ async function listOpenCodeChanges(
         repository: change.repository.name,
       });
       return {
-        conversationIds: change.conversationIds,
+        conversationIds: change.threadIds,
         ref: `${change.repository.name}#${change.number}`,
         ...(change.title ? { title: change.title } : undefined),
         ...(url ? { url } : undefined),
@@ -97,7 +88,7 @@ async function toRelatedWorkThread(
   result: ThreadSearchResult,
   participants: RelatedParticipants | undefined,
   codeChanges: RelatedCodeChange[],
-): Promise<RelatedWorkConversation> {
+): Promise<RelatedWorkThread> {
   const url = getDashboardThreadLink(app, result.conversationId);
   const root =
     result.rootConversationId === result.conversationId
@@ -108,13 +99,13 @@ async function toRelatedWorkThread(
   const rootUrl = root && getDashboardThreadLink(app, root.conversationId);
   const owners = [result.conversationId, result.rootConversationId];
   return {
-    conversation_id: result.conversationId,
+    thread_id: result.conversationId,
     ...(result.title ? { title: result.title } : undefined),
     status: result.status,
     ...(url ? { url } : undefined),
     ...(root
       ? {
-          root_conversation_id: root.conversationId,
+          root_thread_id: root.conversationId,
           ...(root.title ? { root_title: root.title } : undefined),
           ...(rootUrl ? { root_url: rootUrl } : undefined),
         }
@@ -134,10 +125,6 @@ async function toRelatedWorkThread(
   };
 }
 
-/**
- * Find the related work for `query` from the requester Conversation. With
- * `repository`, list only code changes in that repository.
- */
 export async function findRelatedWork(
   app: RelatedWorkApp,
   input: {
@@ -145,39 +132,38 @@ export async function findRelatedWork(
     query: string;
     repository?: string;
     requesterConversationId: string;
-    /** The person who asks, to name them `you` in participants. */
     requesterUserId: () => Promise<string | undefined>;
     reranker: PluginReranker;
   },
 ): Promise<{
-  conversations: RelatedWorkConversation[];
+  conversations: RelatedWorkThread[];
   ranking: RelatedWorkRanking;
 }> {
   const ranking = await rankRelatedWork(app, input);
   const top = ranking.results;
   if (top.length === 0) return { conversations: [], ranking };
-  const rootConversationIds = [
+  const rootThreadIds = [
     ...new Set(top.map((result) => result.rootConversationId)),
   ];
   const [participants, codeChanges] = await Promise.all([
     input.requesterUserId().then((requesterUserId) =>
       listRelatedParticipants(app.sql.db(), {
         requesterUserId,
-        rootConversationIds,
+        rootConversationIds: rootThreadIds,
       }),
     ),
     listOpenCodeChanges(app, {
       conversationIds: [
         ...new Set([
           ...top.map((result) => result.conversationId),
-          ...rootConversationIds,
+          ...rootThreadIds,
         ]),
       ],
       ...(input.repository ? { repository: input.repository } : undefined),
       requesterConversationId: input.requesterConversationId,
     }),
   ]);
-  const conversations = await mapBounded(top, (result) =>
+  const threads = await mapBounded(top, (result) =>
     toRelatedWorkThread(
       app,
       result,
@@ -185,5 +171,5 @@ export async function findRelatedWork(
       codeChanges,
     ),
   );
-  return { conversations, ranking };
+  return { conversations: threads, ranking };
 }

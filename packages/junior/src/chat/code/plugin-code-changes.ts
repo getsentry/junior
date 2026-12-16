@@ -9,13 +9,12 @@ import {
   recordCodeRepository,
 } from "./store";
 
-/** Connect a plugin to Junior's code records. */
 export function createPluginCodeChanges(
   app: Pick<AppContext, "sql">,
   provider: string,
 ): PluginCodeChanges {
   return {
-    async associateConversations(input) {
+    async associateThreads(input) {
       await associateCodeChangeThreads(app.sql.db(), provider, input);
     },
     async associateRequesters(input) {

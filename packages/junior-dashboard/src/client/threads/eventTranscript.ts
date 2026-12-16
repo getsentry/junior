@@ -12,7 +12,6 @@ import type {
   TranscriptViewSubagentPart,
 } from "../types";
 
-/** A mailbox row, or a local send that can still carry its own files. */
 type PendingTranscriptInput = ThreadPendingMessage & {
   files?: File[];
 };
@@ -48,11 +47,6 @@ function eventMessage(
   };
 }
 
-/**
- * The tool calls that a child's card replaces: each loaded call that a
- * subagent marker names, unless it sends an agent message. A message to a
- * child stays a message row.
- */
 function childCardToolIds(events: ThreadReportEvent[]): Set<string> {
   const names = new Map<string, string>();
   for (const event of events) {
@@ -79,7 +73,6 @@ function historyMessageIds(
   return ids;
 }
 
-/** Project one accepted mailbox row into a pending transcript message. */
 export function pendingTranscriptMessage(
   message: PendingTranscriptInput,
   index: number,
@@ -98,7 +91,6 @@ export function pendingTranscriptMessage(
     pending: true,
     role: "user",
     source: message.source,
-    // Keep pending rows after history without colliding with real event seqs.
     sourceSeq: Number.MAX_SAFE_INTEGER - 1_000_000 + index,
     timestamp: Date.parse(message.createdAt),
     ...(message.actorIdentity
@@ -114,12 +106,6 @@ export function pendingTranscriptMessage(
   };
 }
 
-/**
- * Append mailbox-pending rows that are not already present in committed history.
- *
- * History wins on `messageId`. Pending rows keep mailbox order after the latest
- * committed transcript content.
- */
 export function mergePendingTranscriptMessages(
   messages: TranscriptViewMessage[],
   pending: readonly PendingTranscriptInput[] | undefined,
@@ -129,12 +115,6 @@ export function mergePendingTranscriptMessages(
   return extras.length === 0 ? messages : [...messages, ...extras];
 }
 
-/**
- * Project mailbox rows that are not already committed in history.
- *
- * History wins on `messageId`. Use this for the composer-attached stack so a
- * send does not appear twice once workers persist the user message.
- */
 export function unresolvedPendingTranscriptMessages(
   messages: readonly TranscriptViewMessage[],
   pending: readonly PendingTranscriptInput[] | undefined,
@@ -146,7 +126,6 @@ export function unresolvedPendingTranscriptMessages(
     .map((message, index) => pendingTranscriptMessage(message, index));
 }
 
-/** Reduce the ordered reporting event API into dashboard-only transcript rows. */
 export function threadTranscriptMessages(
   conversation: ThreadTranscript,
   pendingMessages?: readonly PendingTranscriptInput[],
@@ -158,7 +137,6 @@ export function threadTranscriptMessages(
   );
 }
 
-/** Reduce ordered events and resolve cards from the latest saved annotations. */
 export function transcriptMessagesFromEvents(
   events: ThreadReportEvent[],
   annotations: ThreadTranscript["annotations"],
@@ -170,7 +148,6 @@ export function transcriptMessagesFromEvents(
     Extract<TranscriptViewPart, { type: "tool_call" }>
   >();
   const standaloneToolMessages = new Map<string, TranscriptViewMessage>();
-  // One card per child, keyed by its id. Every marker updates its status.
   const cards = new Map<string, TranscriptViewSubagentPart>();
   const messages: TranscriptViewMessage[] = [];
   const messagesById = new Map<string, TranscriptViewMessage>();
@@ -218,8 +195,6 @@ export function transcriptMessagesFromEvents(
     messages.push(message);
   };
 
-  // API sequence is the only ordering authority. Do not sort by timestamps:
-  // producers may preserve ingestion order while clocks are skewed.
   for (const event of events) {
     const data = event.data;
     if (data.type === "message") {
@@ -289,8 +264,15 @@ export function transcriptMessagesFromEvents(
       continue;
     }
 
+    if (data.type === "reaction_added") {
+      const message = messagesById.get(data.messageId);
+      if (message && !message.reactions?.includes(data.emoji)) {
+        message.reactions = [...(message.reactions ?? []), data.emoji];
+      }
+      continue;
+    }
+
     if (data.type === "assistant_message") {
-      // Calls with no reasoning still carry usage in the event log, not a chat bubble.
       if (data.parts.length === 0) continue;
       messages.push(
         eventMessage(
@@ -383,7 +365,7 @@ export function transcriptMessagesFromEvents(
     }
 
     if (data.type === "subagent") {
-      const childId = data.childConversationId;
+      const childId = data.childThreadId;
       const finishedTimestamp =
         data.status === "running" ? undefined : eventTimestamp(event);
       const existing = cards.get(childId);
@@ -393,7 +375,6 @@ export function transcriptMessagesFromEvents(
         else existing.finishedTimestamp = finishedTimestamp;
         continue;
       }
-      // Only the call that started the child places its card.
       if (
         data.parentToolCallId &&
         !replacedToolIds.has(data.parentToolCallId)
@@ -403,7 +384,7 @@ export function transcriptMessagesFromEvents(
       const part = {
         type: "subagent" as const,
         id: childId,
-        childConversationId: childId,
+        childThreadId: childId,
         childKind: data.childKind,
         subagentKind: data.subagentKind,
         status: data.status,

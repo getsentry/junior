@@ -1,10 +1,3 @@
-/**
- * The GitHub GraphQL documents that the plugin sends.
- *
- * The `junior/github-graphql-schema` lint rule validates each
- * `githubGraphql(...)` document against GitHub's public schema. Response
- * shapes stay with the zod schema at each call site.
- */
 import {
   Kind,
   parse,
@@ -15,7 +8,6 @@ import {
   type VariableNode,
 } from "@0no-co/graphql.web";
 
-/** The `operationName` and `query` of one GraphQL request body. */
 export interface GitHubGraphqlOperation {
   operationName: string;
   query: string;
@@ -35,7 +27,6 @@ function githubGraphql(source: string): GitHubGraphqlOperation {
   return operation(parse(source));
 }
 
-/** Add one reaction to a review body. */
 export const ADD_REVIEW_REACTION = githubGraphql(`
   mutation AddReviewReaction($subjectId: ID!, $content: ReactionContent!) {
     addReaction(input: { subjectId: $subjectId, content: $content }) {
@@ -44,7 +35,6 @@ export const ADD_REVIEW_REACTION = githubGraphql(`
   }
 `);
 
-/** Remove one reaction from a review body. */
 export const REMOVE_REVIEW_REACTION = githubGraphql(`
   mutation RemoveReviewReaction($subjectId: ID!, $content: ReactionContent!) {
     removeReaction(input: { subjectId: $subjectId, content: $content }) {
@@ -53,7 +43,6 @@ export const REMOVE_REVIEW_REACTION = githubGraphql(`
   }
 `);
 
-/** Read the reactions of a review body, with the bots that added them. */
 export const REVIEW_REACTIONS = githubGraphql(`
   query ReviewReactions($subjectId: ID!) {
     node(id: $subjectId) {
@@ -67,11 +56,6 @@ export const REVIEW_REACTIONS = githubGraphql(`
   }
 `);
 
-// GitHub's REST API cannot change draft state; only these GraphQL mutations
-// can. Both alias the mutation field to `result` so one schema reads either
-// response.
-
-/** Mark a draft pull request ready for review. */
 export const MARK_PULL_REQUEST_READY_FOR_REVIEW = githubGraphql(`
   mutation MarkPullRequestReadyForReview($id: ID!) {
     result: markPullRequestReadyForReview(input: { pullRequestId: $id }) {
@@ -80,7 +64,6 @@ export const MARK_PULL_REQUEST_READY_FOR_REVIEW = githubGraphql(`
   }
 `);
 
-/** Convert a pull request to a draft. */
 export const CONVERT_PULL_REQUEST_TO_DRAFT = githubGraphql(`
   mutation ConvertPullRequestToDraft($id: ID!) {
     result: convertPullRequestToDraft(input: { pullRequestId: $id }) {
@@ -89,7 +72,6 @@ export const CONVERT_PULL_REQUEST_TO_DRAFT = githubGraphql(`
   }
 `);
 
-/** Read a review thread with the pull request that owns it. */
 export const REVIEW_THREAD_OWNERSHIP = githubGraphql(`
   query ReviewThreadOwnership($threadId: ID!) {
     node(id: $threadId) {
@@ -108,7 +90,23 @@ export const REVIEW_THREAD_OWNERSHIP = githubGraphql(`
   }
 `);
 
-/** Resolve a review thread. */
+export const PULL_REQUEST_REVIEW_THREADS = githubGraphql(`
+  query PullRequestReviewThreads($owner: String!, $name: String!, $number: Int!, $after: String) {
+    repository(owner: $owner, name: $name) {
+      pullRequest(number: $number) {
+        reviewThreads(first: 100, after: $after) {
+          pageInfo { hasNextPage endCursor }
+          nodes {
+            id
+            isResolved
+            comments(first: 1) { nodes { databaseId } }
+          }
+        }
+      }
+    }
+  }
+`);
+
 export const RESOLVE_REVIEW_THREAD = githubGraphql(`
   mutation ResolveReviewThread($threadId: ID!) {
     resolveReviewThread(input: { threadId: $threadId }) {
@@ -117,10 +115,6 @@ export const RESOLVE_REVIEW_THREAD = githubGraphql(`
   }
 `);
 
-/**
- * Read the merge state of one pull request and the checks of its head
- * commit, with whether each check is required.
- */
 export const PULL_REQUEST_CHECKS = githubGraphql(`
   query PullRequestChecks($owner: String!, $name: String!, $number: Int!) {
     repository(owner: $owner, name: $name) {
@@ -158,11 +152,6 @@ export const PULL_REQUEST_CHECKS = githubGraphql(`
   }
 `);
 
-/**
- * Read the CODEOWNERS files and the root AGENTS.md of a base branch, and one
- * page of the files that a pull request changes. Each `*Expression` is
- * `<base>:<path>`.
- */
 export const PULL_REQUEST_DRAFT_READINESS = githubGraphql(`
   query PullRequestDraftReadiness(
     $owner: String!
@@ -190,24 +179,17 @@ export const PULL_REQUEST_DRAFT_READINESS = githubGraphql(`
   }
 `);
 
-/** Read one page of a pull request search, with mergeability. */
 export const OPEN_PULL_REQUEST_MERGEABILITY = githubGraphql(`
   query OpenPullRequestMergeability($query: String!, $after: String) {
     search(query: $query, type: ISSUE, first: 100, after: $after) {
       pageInfo { hasNextPage endCursor }
       nodes {
-        ... on PullRequest { number state isDraft mergeable headRefOid baseRefName title url }
+        ... on PullRequest { number state mergeable headRefOid baseRefName title url }
       }
     }
   }
 `);
 
-/**
- * Read what decides a merge conflict fix on one pull request: the review
- * decision, when it opened, its latest pushes, reviews, and comments, and
- * its base branch changes. Pushes and base changes have their own windows,
- * so comments, which anyone can add, cannot push them out.
- */
 export const PULL_REQUEST_CONFLICT_HISTORY = githubGraphql(`
   query PullRequestConflictHistory($owner: String!, $name: String!, $number: Int!) {
     repository(owner: $owner, name: $name) {
@@ -240,13 +222,6 @@ export const PULL_REQUEST_CONFLICT_HISTORY = githubGraphql(`
   }
 `);
 
-/**
- * Read what decides the requester's next action on one pull request: its
- * state, merge state, review requests, latest reviews, and latest comments
- * and review requests. A review comment reply is a review, so `reviews`
- * holds it too. The open pull requests whose head is the base branch show
- * that the base has not merged yet.
- */
 export const PULL_REQUEST_NEXT_ACTION = githubGraphql(`
   query PullRequestNextAction($owner: String!, $name: String!, $number: Int!) {
     repository(owner: $owner, name: $name) {
@@ -280,10 +255,11 @@ export const PULL_REQUEST_NEXT_ACTION = githubGraphql(`
           pageInfo { hasPreviousPage startCursor }
           nodes { ...NextActionReview }
         }
-        timelineItems(last: 100, itemTypes: [ISSUE_COMMENT, REVIEW_REQUESTED_EVENT, REVIEW_REQUEST_REMOVED_EVENT]) {
+        timelineItems(last: 100, itemTypes: [ISSUE_COMMENT, READY_FOR_REVIEW_EVENT, REVIEW_REQUESTED_EVENT, REVIEW_REQUEST_REMOVED_EVENT]) {
           nodes {
             __typename
             ... on IssueComment { createdAt author { __typename login } }
+            ... on ReadyForReviewEvent { createdAt actor { __typename login } }
             ... on ReviewRequestedEvent {
               createdAt
               requestedReviewer { __typename ... on User { login } }
@@ -306,11 +282,6 @@ export const PULL_REQUEST_NEXT_ACTION = githubGraphql(`
   }
 `);
 
-/**
- * Read whether the required checks of a pull request's head commit pass:
- * the checks of the head commit and the branch protection's required checks
- * of the base branch. `PULL_REQUEST_REVIEW_AGAIN` reads the same fields.
- */
 export const PULL_REQUEST_REQUIRED_CHECKS = githubGraphql(`
   query PullRequestRequiredChecks($owner: String!, $name: String!, $number: Int!) {
     repository(owner: $owner, name: $name) {
@@ -338,15 +309,6 @@ export const PULL_REQUEST_REQUIRED_CHECKS = githubGraphql(`
   }
 `);
 
-/**
- * Read what decides whether a reviewer's change request is ready for their
- * review again: whether GitHub asks them, when GitHub last asked people for
- * a review, their latest approval or change request and their latest 20
- * comment-only reviews with the reactors of each body and comment, the
- * checks of the head commit, and the branch protection's required checks
- * of the base branch. The decision is read on its own, so a long
- * discussion does not push it out of view.
- */
 export const PULL_REQUEST_REVIEW_AGAIN = githubGraphql(`
   query PullRequestReviewAgain($owner: String!, $name: String!, $number: Int!, $reviewer: String!) {
     repository(owner: $owner, name: $name) {
@@ -410,7 +372,6 @@ export const PULL_REQUEST_REVIEW_AGAIN = githubGraphql(`
   }
 `);
 
-/** Read the page of a pull request's reviews before `before`. */
 export const PULL_REQUEST_REVIEWS_BEFORE = githubGraphql(`
   query PullRequestReviewsBefore($owner: String!, $name: String!, $number: Int!, $before: String!) {
     repository(owner: $owner, name: $name) {
@@ -430,8 +391,6 @@ export const PULL_REQUEST_REVIEWS_BEFORE = githubGraphql(`
   }
 `);
 
-// The lifecycle query for one pull request. `pullRequestLifecycles` repeats
-// its `pullRequest` field and `$number` variable for each pull request.
 const PULL_REQUEST_LIFECYCLE = githubGraphql(`
   query PullRequestLifecycles($owner: String!, $name: String!, $number: Int!) {
     repository(owner: $owner, name: $name) {
@@ -458,10 +417,6 @@ const PULL_REQUEST_LIFECYCLE = githubGraphql(`
   }
 `);
 
-/**
- * Return the query that reads the lifecycle of `count` pull requests of one
- * repository. Pull request `i` has the alias `pr<i>` and the variable `$n<i>`.
- */
 export function pullRequestLifecycles(count: number): GitHubGraphqlOperation {
   const indexes = Array.from({ length: count }, (_, index) => index);
   const variable = (index: number): VariableNode => ({
@@ -501,8 +456,6 @@ export function pullRequestLifecycles(count: number): GitHubGraphqlOperation {
   );
 }
 
-// The card fields of one pull request. `pullRequestCards` repeats its
-// `repository` field and variables for each pull request.
 const PULL_REQUEST_CARD = githubGraphql(`
   query PullRequestCards($owner: String!, $name: String!, $number: Int!) {
     repository(owner: $owner, name: $name) {
@@ -556,9 +509,6 @@ const PULL_REQUEST_CARD = githubGraphql(`
   }
 `);
 
-// The merge state, check counts, and review state of one pull request, for
-// the patch after a push, check, or review. `pullRequestHeadFacts` repeats
-// it like the cards.
 const PULL_REQUEST_HEAD_FACT = githubGraphql(`
   query PullRequestHeadFacts($owner: String!, $name: String!, $number: Int!) {
     repository(owner: $owner, name: $name) {
@@ -597,9 +547,6 @@ const PULL_REQUEST_HEAD_FACT = githubGraphql(`
   }
 `);
 
-// Repeat the `repository` field and the variables of a one pull request
-// query `count` times. Pull request `i` has the alias `p<i>` and the
-// variables `$owner<i>`, `$name<i>`, and `$number<i>`.
 function aliasedPullRequests(
   single: GitHubGraphqlOperation,
   count: number,
@@ -644,30 +591,14 @@ function aliasedPullRequests(
   });
 }
 
-/**
- * Return the query that reads the cards of `count` pull requests by
- * repository and number, with the aliases and variables of
- * `pullRequestVariables`. The check run counts are of each head commit.
- * The App has no commit status permission, so statuses do not count.
- */
 export function pullRequestCards(count: number): GitHubGraphqlOperation {
   return aliasedPullRequests(PULL_REQUEST_CARD, count);
 }
 
-/**
- * Return the query that reads the merge state, check counts, and review
- * state of `count` pull requests by repository and number, for the patch.
- * It has the aliases and variables of `pullRequestCards`.
- */
 export function pullRequestHeadFacts(count: number): GitHubGraphqlOperation {
   return aliasedPullRequests(PULL_REQUEST_HEAD_FACT, count);
 }
 
-/**
- * Return the query that reads the `PULL_REQUEST_CONFLICT_HISTORY` of
- * `count` pull requests, with the aliases and variables of
- * `pullRequestCards`.
- */
 export function pullRequestConflictHistories(
   count: number,
 ): GitHubGraphqlOperation {

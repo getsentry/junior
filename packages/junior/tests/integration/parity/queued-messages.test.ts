@@ -1,5 +1,3 @@
-// Parity cases for the dashboard actions on queued person messages, run
-// on both Turn engines.
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { acceptedThreadMessageSchema } from "@/api/schema";
@@ -29,10 +27,8 @@ async function post(fixture: Fixture, path: string, body: unknown) {
   return acceptedThreadMessageSchema.parse(await response.json());
 }
 
-const threadPath = (id: string) =>
-  `/api/conversations/${encodeURIComponent(id)}`;
+const threadPath = (id: string) => `/api/threads/${encodeURIComponent(id)}`;
 
-/** A new private Conversation whose first Turn waits after one step. */
 async function runningThread(engine: Engine) {
   const fixture = await createEngineFixture({ engine });
   const step = heldReply({
@@ -40,7 +36,7 @@ async function runningThread(engine: Engine) {
     toolCalls: [{ name: "systemTime", arguments: {} }],
   });
   fixture.model.reply(step, "FIRST-DONE");
-  const first = await post(fixture, "/api/conversations", {
+  const first = await post(fixture, "/api/threads", {
     idempotencyKey: "first",
     message: "WEB-FIRST",
     visibility: "private",
@@ -48,8 +44,8 @@ async function runningThread(engine: Engine) {
   await step.requested;
   return {
     fixture,
-    path: threadPath(first.conversationId),
-    conversationId: first.conversationId,
+    path: threadPath(first.threadId),
+    conversationId: first.threadId,
     release: step.release,
   };
 }
@@ -147,8 +143,6 @@ describe.each(ENGINES)(
         step.release();
         await fixture.drain();
 
-        // The raw Slack text, with the bot's mention, which the transcript
-        // does not show.
         expect(report.messages).toEqual([
           {
             actorIdentity: {
@@ -161,7 +155,6 @@ describe.each(ENGINES)(
             createdAt: expect.any(String),
             delivery: "interrupt",
             inboundMessageId: expect.any(String),
-            // The id of the message in this engine's transcript.
             messageId: (
               await fixture.events(fixture.conversationId(SLACK_THREAD_TS))
             )
@@ -196,7 +189,6 @@ describe.each(ENGINES)(
           message: "WEB-KEPT",
         });
 
-        // A non-participant learns nothing.
         await expect(
           fixture.dashboardRequest(
             "mallory@example.com",
@@ -219,12 +211,11 @@ describe.each(ENGINES)(
         expect(cancelled).toEqual({
           cancelledCount: 1,
           cancelledInboundMessageIds: [dropped.messageId],
-          conversationId,
+          threadId: conversationId,
         });
         expect(pending.messages.map((message) => message.messageId)).toEqual([
           kept.messageId,
         ]);
-        // The running Turn goes on and reads only the kept message.
         const read = fixture.model
           .agentPrompts()
           .flatMap((prompt) => messageTexts(prompt))
@@ -241,12 +232,12 @@ describe.each(ENGINES)(
         let path = "";
         let statusBefore = "";
         await fixture.together(async () => {
-          const first = await post(fixture, "/api/conversations", {
+          const first = await post(fixture, "/api/threads", {
             idempotencyKey: "only",
             message: "WEB-ONLY",
             visibility: "private",
           });
-          path = threadPath(first.conversationId);
+          path = threadPath(first.threadId);
           statusBefore = (await threadDetail(fixture, path)).status;
           await fixture.webRequest(
             `${path}/queued-messages`,
@@ -268,7 +259,6 @@ describe.each(ENGINES)(
           idempotencyKey: "edited",
           message: "WEB-ORIGINAL",
         });
-        // The composer gets the text back from the pending message.
         const before = await pendingReport(fixture, path);
         const cancelled = cancelThreadPendingMessagesResponseSchema.parse(
           await (
@@ -316,19 +306,28 @@ describe.each(ENGINES)(
         const detail = await (
           await fixture.webRequest(path, { method: "GET" })
         ).json();
+        const afterStop = await pendingReport(fixture, path);
+        fixture.model.reply("NEXT-DONE");
+        await post(fixture, `${path}/messages`, {
+          idempotencyKey: "next",
+          message: "WEB-NEXT",
+        });
+        await fixture.drain();
+        const afterNext = await pendingReport(fixture, path);
 
         expect(stop).toMatchObject({
-          conversationId,
+          threadId: conversationId,
           status: "requested",
           stoppedInboundMessageIds: [queued.messageId],
           stoppedMessages: [expect.objectContaining({ text: "WEB-QUEUED" })],
         });
         expect(detail).toMatchObject({ status: "stopped" });
-        // The stop gives the text back, so the transcript does not show it.
         const shown = (await fixture.events(conversationId)).flatMap((event) =>
           event.type === "message" ? [String(event.payload["text"])] : [],
         );
         expect(shown).not.toContain("WEB-QUEUED");
+        expect(afterStop.messages).toEqual([]);
+        expect(afterNext.messages).toEqual([]);
       });
     });
   },

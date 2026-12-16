@@ -20,11 +20,6 @@ function ToastPortal({ ...props }: ToastPrimitive.Portal.Props) {
   return <ToastPrimitive.Portal data-slot="toast-portal" {...props} />;
 }
 
-// A phone puts toasts at the top, away from the composer and its Send
-// button. It centers them, follows the visual viewport pan that
-// `useMobileViewportHeight` publishes, and keeps them below the notch.
-// Desktop puts them in the bottom-right corner, away from the header
-// controls that a click on a toast's Undo would otherwise land beside.
 function ToastViewport({ className, ...props }: ToastPrimitive.Viewport.Props) {
   return (
     <ToastPrimitive.Viewport
@@ -38,8 +33,6 @@ function ToastViewport({ className, ...props }: ToastPrimitive.Viewport.Props) {
   );
 }
 
-// A toast stacks away from its edge of the screen, and comes in and goes
-// out across that edge: the top on a phone, the bottom on desktop.
 function Toast({ className, ...props }: ToastPrimitive.Root.Props) {
   return (
     <ToastPrimitive.Root
@@ -66,7 +59,6 @@ function Toast({ className, ...props }: ToastPrimitive.Root.Props) {
         "data-expanded:data-ending-style:data-[swipe-direction=up]:[transform:translateY(calc(var(--toast-swipe-movement-y)-150%))]",
         "data-ending-style:data-[swipe-direction=down]:[transform:translateY(calc(var(--toast-swipe-movement-y)+150%))]",
         "data-expanded:data-ending-style:data-[swipe-direction=down]:[transform:translateY(calc(var(--toast-swipe-movement-y)+150%))]",
-        // Desktop: the same stack, anchored to the bottom.
         "md:top-auto md:bottom-0 md:origin-bottom md:after:top-full md:after:bottom-auto",
         "md:[--offset-y:calc(var(--toast-offset-y)*-1+(var(--toast-index)*var(--gap)*-1)+var(--toast-swipe-movement-y))]",
         "md:[transform:translateX(var(--toast-swipe-movement-x))_translateY(calc(var(--toast-swipe-movement-y)-(var(--toast-index)*var(--peek))-(var(--shrink)*var(--height))))_scale(var(--scale))]",
@@ -203,13 +195,10 @@ function ToastList() {
   return toasts.map((toastItem) => (
     <Toast key={toastItem.id} toast={toastItem}>
       <ToastContent>
-        {/* Top-align the icon with the title, like Alert; buttons stay centered.
-            A phone shows one line: the title and its buttons. */}
         <div className="flex min-w-0 flex-1 items-start gap-3 max-md:items-center max-md:gap-2">
           <ToastIcon type={toastItem.type} />
           <div className="flex min-w-0 flex-1 flex-col gap-1">
             <ToastTitle />
-            {/* A description with links, such as Settings, is an action. */}
             <ToastDescription
               className={
                 typeof toastItem.description === "string"
@@ -219,7 +208,6 @@ function ToastList() {
             />
           </div>
         </div>
-        {/* ToastAction reads actionProps from the toast; spreading them too runs onClick twice. */}
         {toastItem.actionProps ? <ToastAction /> : null}
         <ToastClose />
       </ToastContent>
@@ -229,7 +217,6 @@ function ToastList() {
 
 const CONFIRMATION_TIMEOUT_MS = 2_500;
 
-/** Own notification state for one mounted dashboard and render its toast stack. */
 function Toaster({ children, ...props }: ToastPrimitive.Provider.Props) {
   return (
     <ToastProvider limit={3} timeout={4000} {...props}>
@@ -243,10 +230,6 @@ function Toaster({ children, ...props }: ToastPrimitive.Provider.Props) {
   );
 }
 
-/**
- * Show short notifications through the nearest mounted Toaster. A success
- * toast with no action goes away sooner: it only confirms.
- */
 function useToastManager() {
   const manager = ToastPrimitive.useToastManager();
   const { add: addToast } = manager;

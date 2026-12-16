@@ -40,9 +40,9 @@ export const plugins = defineJuniorPlugins(["@sentry/junior-cloudflare"]);
 
 ## Config
 
-Ask Junior to set conversation config in a Slack channel or Space, or define the same keys for every conversation with `createApp({ configDefaults })`. An explicit account, zone, or Worker in a request always wins.
+Ask Junior to set Thread config in a Slack channel or Space, or define the same keys for every Thread with `createApp({ configDefaults })`. An explicit account, zone, or Worker in a request always wins.
 
-### Conversation defaults
+### Thread defaults
 
 <details class="plugin-config">
 <summary><code>cloudflare.account.id</code></summary>

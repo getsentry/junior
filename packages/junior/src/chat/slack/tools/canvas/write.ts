@@ -23,7 +23,6 @@ export const slackCanvasWriteToolDefinition = zodToolDefinition({
   },
   approvalMode: "review",
   description: "Replace the full markdown body of a Slack canvas.",
-  executionMode: "sequential",
   inputSchema: z.object({
     canvas: slackCanvasRefParam,
     content: z.string().describe("UTF-8 markdown content to write."),
@@ -31,7 +30,6 @@ export const slackCanvasWriteToolDefinition = zodToolDefinition({
   outputSchema: juniorToolOutputSchema,
 });
 
-/** Create a tool that deliberately replaces a Slack canvas body. */
 export function createSlackCanvasWriteTool(
   app: Pick<AppContext, "config">,
   state: ToolState,

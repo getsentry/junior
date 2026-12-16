@@ -11,6 +11,7 @@
     "src/api.ts",
     "src/api/**/*.ts",
     "src/app.ts",
+    "src/artifacts-proxy.ts",
     "src/cli/**/*.ts",
     "src/handlers/**/*.ts",
     "src/import.ts",

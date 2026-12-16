@@ -1,9 +1,6 @@
 import fs from "node:fs";
 import { afterAll, describe, expect, it, vi } from "vitest";
 
-// Chat config reads the env when it loads, so load the CLI env first, as
-// `junior snapshot create` does. Vercel builds leave NODE_ENV unset. CI runs
-// Redis at REDIS_URL. Locally, compose.yaml runs it on port 6382.
 const { appRoot, originalEnv } = await vi.hoisted(async () => {
   const fs = await import("node:fs");
   const os = await import("node:os");
@@ -34,8 +31,6 @@ const testApp = useAppContext();
 
 afterAll(() => {
   fs.rmSync(appRoot, { force: true, recursive: true });
-  // Restore the env in place: Vitest's env proxy breaks when a test assigns
-  // a new object to process.env.
   for (const key of Object.keys(process.env)) {
     if (!Object.hasOwn(originalEnv, key)) delete process.env[key];
   }
@@ -45,8 +40,6 @@ afterAll(() => {
 describe("junior snapshot create in a Vercel build", () => {
   it("reuses the snapshot that the deployed runtime stored", async () => {
     const current = profile.create(testApp(), SANDBOX_RUNTIME)!;
-    // The deployed runtime built this snapshot earlier. Disconnect to drop
-    // its state adapter, so the build reads through a new one.
     await setCachedSnapshot(testApp(), {
       profileHash: current.hash,
       snapshotId: "snap_runtime",

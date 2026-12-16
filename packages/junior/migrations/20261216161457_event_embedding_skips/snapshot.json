@@ -1,0 +1,153 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "aaf754a8-7317-461a-bf6f-16c25490e468",
+  "prevIds": ["0887548d-9435-4159-96cf-7242f06cd74b"],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "junior_thread_event_embedding_skips"
+      ],
+      "writes": [
+        "s|tbl|public.junior_thread_event_embedding_skips",
+        "n|tbl|public.junior_thread_event_embedding_skips",
+        "e|tbl|public.junior_thread_event_embedding_skips",
+        "n|rel|public.junior_thread_event_embedding_skips",
+        "n|type|public.junior_thread_event_embedding_skips",
+        "n|rel|public.junior_thread_event_embedding_skips_pk"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "junior_thread_event_embedding_skips"
+      ],
+      "writes": [
+        "s|fk|public.junior_thread_event_embedding_skips.junior_thread_event_embedding_skips_event_fk",
+        "n|fk|public.junior_thread_event_embedding_skips.junior_thread_event_embedding_skips_event_fk",
+        "e|fk|public.junior_thread_event_embedding_skips.junior_thread_event_embedding_skips_event_fk",
+        "n|con|public.junior_thread_event_embedding_skips.junior_thread_event_embedding_skips_event_fk"
+      ],
+      "reads": [
+        "n|tbl|public.junior_thread_event_embedding_skips",
+        "n|sch|public",
+        "n|tbl|public.junior_thread_events",
+        "n|sch|public",
+        "n|col|public.junior_thread_event_embedding_skips.thread_id",
+        "n|col|public.junior_thread_event_embedding_skips.seq",
+        "n|col|public.junior_thread_events.thread_id",
+        "n|col|public.junior_thread_events.seq",
+        "e|uniqueness|public.junior_thread_events.seq.thread_id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "junior_thread_event_embedding_skips",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_thread_event_embedding_skips",
+        "name": "thread_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_thread_event_embedding_skips",
+        "name": "seq",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_thread_event_embedding_skips",
+        "name": "reason",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_thread_event_embedding_skips",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_thread_event_embedding_skips",
+        "name": "junior_thread_event_embedding_skips_event_fk",
+        "nameExplicit": true,
+        "columns": ["thread_id", "seq"],
+        "schemaTo": "public",
+        "tableTo": "junior_thread_events",
+        "columnsTo": ["thread_id", "seq"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_thread_event_embedding_skips",
+        "name": "junior_thread_event_embedding_skips_pk",
+        "columns": ["thread_id", "seq"],
+        "nameExplicit": true,
+        "entityType": "pks"
+      }
+    }
+  ]
+}

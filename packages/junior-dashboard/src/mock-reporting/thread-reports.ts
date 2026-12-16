@@ -28,7 +28,6 @@ import {
 type FeedQuery = z.output<typeof threadFeedQuerySchema>;
 type DetailQuery = z.output<typeof threadDetailQuerySchema>;
 
-/** Keep feed row `links` and `media` only where `include=` asks, as the API does. */
 function withMockFeedIncludes(
   feed: ThreadFeed,
   include: readonly ("links" | "media")[],
@@ -41,13 +40,9 @@ function withMockFeedIncludes(
     if (threads) kept.threads = threads.map(strip);
     return kept;
   };
-  return { ...feed, conversations: feed.conversations.map(strip) };
+  return { ...feed, threads: feed.threads.map(strip) };
 }
 
-/**
- * Build the page that `GET /conversations` answers, with image URLs on
- * `origin`. Undefined means the cursor is invalid.
- */
 export function readMockThreadFeedPage(
   query: FeedQuery,
   origin: string,
@@ -74,56 +69,47 @@ export function readMockThreadFeedPage(
   if (!query.q) return respond(report);
   const archived = readFeed("archived");
   const search = query.q.toLowerCase();
-  // The viewer's search also finds Spaces, by their Leads.
   const leads = repositoryId || spaceId ? [] : readMockSearchedLeads();
   const conversations = new Map(
-    [...report.conversations, ...archived.conversations, ...leads].map(
-      (conversation) => [conversation.conversationId, conversation],
-    ),
+    [...report.threads, ...archived.threads, ...leads].map((conversation) => [
+      conversation.threadId,
+      conversation,
+    ]),
   );
   return respond({
     ...report,
-    conversations: [...conversations.values()].filter((conversation) =>
+    threads: [...conversations.values()].filter((conversation) =>
       conversation.displayTitle.toLowerCase().includes(search),
     ),
   });
 }
 
-/**
- * Build the detail that `GET /conversations/:conversationId` answers, with
- * the mailbox when the query asks for it. Undefined means not found.
- */
 export function readMockThreadDetailReport(
-  conversationId: string,
+  threadId: string,
   query: DetailQuery,
 ) {
-  const report = readMockThreadDetail(conversationId, query.limit);
+  const report = readMockThreadDetail(threadId, query.limit);
   if (!report) return undefined;
   const detail = withMockSpace(withMockReadPosition(report));
   const mailbox = query.mailbox
-    ? readMockThreadPendingMessages(conversationId)
+    ? readMockThreadPendingMessages(threadId)
     : undefined;
   return { detail, mailbox };
 }
 
-/**
- * Build the child agents that `GET /conversations/:conversationId/agents`
- * answers. A Lead's children are its Space's Conversations, as the API makes
- * them. Undefined means not found.
- */
 export function readMockChildAgentsReport(
-  conversationId: string,
+  threadId: string,
 ): ThreadChildAgentsReport | undefined {
-  const spaceId = mockLeadSpaceId(conversationId);
-  if (!spaceId) return readMockThreadChildAgents(conversationId);
+  const spaceId = mockLeadSpaceId(threadId);
+  if (!spaceId) return readMockThreadChildAgents(threadId);
   const rows = filterMockThreadsBySpace(
     readMockThreadFeed(undefined, "active"),
     spaceId,
-  ).conversations;
+  ).threads;
   return {
     agents: rows.map((row) => ({
       archivedAt: row.archivedAt ?? null,
-      conversationId: row.conversationId,
+      threadId: row.threadId,
       cumulativeDurationMs: row.cumulativeDurationMs,
       ...(row.cumulativeUsage
         ? { cumulativeUsage: row.cumulativeUsage }
@@ -137,6 +123,6 @@ export function readMockChildAgentsReport(
       updatedAt: row.lastMessageAt ?? row.lastProgressAt,
       watching: row.watching ?? false,
     })),
-    conversationId,
+    threadId,
   };
 }

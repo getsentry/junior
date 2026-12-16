@@ -4,10 +4,11 @@ import { Button } from "./components/ui/button";
 import { JuniorLogo } from "./components/JuniorLogo";
 import { LoadingView } from "./components/LoadingView";
 import {
-  dashboardServerVersion,
-  reloadForNewDashboardVersion,
+  dashboardServerBuild,
+  reloadForNewDashboardBuild,
 } from "./dashboard-version";
 import { readDashboardResponse } from "./http";
+import { recordPageLoadFailed } from "./sentry";
 import { cn, dashboardContainerClass } from "./styles";
 
 type RouteErrorBoundaryState = {
@@ -15,11 +16,6 @@ type RouteErrorBoundaryState = {
   resetKey: string;
 };
 
-/**
- * Catch a page that fails to render, such as a lazy page whose file is gone
- * after a deploy, so the shell around it stays usable. A new `resetKey`,
- * such as the next path, clears the error.
- */
 export class RouteErrorBoundary extends Component<
   { children: ReactNode; resetKey: string },
   RouteErrorBoundaryState
@@ -46,11 +42,6 @@ export class RouteErrorBoundary extends Component<
   }
 }
 
-/**
- * Show that the page failed, with a reload. When the server runs a newer
- * version, the failure is likely this tab's old files, so it reloads once
- * instead.
- */
 export function RouteLoadError() {
   const [checked, setChecked] = useState(false);
   useEffect(() => {
@@ -58,11 +49,13 @@ export function RouteLoadError() {
     void readDashboardResponse("/api/versions")
       .then(async (response) => {
         await response.body?.cancel();
-        return dashboardServerVersion(response);
+        return dashboardServerBuild(response);
       })
       .catch(() => undefined)
-      .then((version) => {
-        if (current && !reloadForNewDashboardVersion(version)) setChecked(true);
+      .then((build) => {
+        if (!current || reloadForNewDashboardBuild(build)) return;
+        recordPageLoadFailed();
+        setChecked(true);
       });
     return () => {
       current = false;

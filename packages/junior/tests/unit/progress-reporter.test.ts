@@ -309,16 +309,12 @@ describe("createAssistantStatusScheduler", () => {
 
     reporter.update();
     await flushAsyncWork();
-    // Initial playful status is now in flight but blocked
 
     const endPromise = reporter.clear();
-    // clear() should wait for the inflight status before sending ""
 
-    // Unblock the slow initial status call
     resolveThinking!();
     await endPromise;
 
-    // The clear must always be the last status sent to Slack
     expect(statuses).toEqual([firstGenericStatus, ""]);
   });
 

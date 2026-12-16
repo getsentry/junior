@@ -16,16 +16,12 @@ function iso(offsetMs: number): string {
   return new Date(Date.now() + offsetMs).toISOString();
 }
 
-/** Process-local status changes, so mock QA can close and reopen To-dos. */
 const mockTodoStatuses = new Map<string, ThreadTodo["status"]>();
 
-/** Clear mock To-do changes so tests sharing a worker do not leak state. */
 export function resetMockTodos(): void {
   mockTodoStatuses.clear();
 }
 
-// The dashboard QA Conversation has one To-do of each shape: its own agent, a
-// child agent, a person, a private To-do, and each status.
 const MOCK_TODOS: Record<string, () => ThreadTodo[]> = {
   [ACTIVE_THREAD_ID]: () => [
     {
@@ -42,7 +38,7 @@ const MOCK_TODOS: Record<string, () => ThreadTodo[]> = {
       status: "in_progress",
       assignee: {
         kind: "agent",
-        conversationId: "junior:local:checkout-latency:latency-sleuth",
+        threadId: "junior:local:checkout-latency:latency-sleuth",
         name: "latency-sleuth",
       },
       updatedAt: iso(-5 * MINUTE_MS),
@@ -52,7 +48,6 @@ const MOCK_TODOS: Record<string, () => ThreadTodo[]> = {
       title: "Confirm the rollback window",
       notes: "Check the deploy calendar before the next release.",
       status: "open",
-      // Morgan Lee is the mock viewer.
       assignee: { kind: "user", name: "Morgan Lee", viewer: true },
       updatedAt: iso(-6 * MINUTE_MS),
     },
@@ -79,7 +74,7 @@ const MOCK_TODOS: Record<string, () => ThreadTodo[]> = {
       status: "in_progress",
       assignee: {
         kind: "agent",
-        conversationId: DASHBOARD_QA_PLAN_ID,
+        threadId: DASHBOARD_QA_PLAN_ID,
         name: "planner",
       },
       updatedAt: iso(-20 * MINUTE_MS),
@@ -88,7 +83,6 @@ const MOCK_TODOS: Record<string, () => ThreadTodo[]> = {
       id: 43,
       title: "Approve the preview deploy",
       status: "open",
-      // Morgan Lee is the mock viewer.
       assignee: { kind: "user", name: "Morgan Lee", viewer: true },
       updatedAt: iso(-25 * MINUTE_MS),
     },
@@ -117,40 +111,33 @@ const MOCK_TODOS: Record<string, () => ThreadTodo[]> = {
   ],
 };
 
-/** Return the To-dos of one mock Conversation. */
 export function readMockThreadTodos(
-  conversationId: string,
+  threadId: string,
 ): ThreadTodosReport | undefined {
-  if (!readMockThreadDetail(conversationId)) return undefined;
-  const todos = MOCK_TODOS[conversationId]?.() ?? [];
+  if (!readMockThreadDetail(threadId)) return undefined;
+  const todos = MOCK_TODOS[threadId]?.() ?? [];
   return {
-    conversationId,
+    threadId,
     todos: todos.map((todo) => ({
       ...todo,
-      status:
-        mockTodoStatuses.get(`${conversationId}:${todo.id}`) ?? todo.status,
+      status: mockTodoStatuses.get(`${threadId}:${todo.id}`) ?? todo.status,
     })),
   };
 }
 
-/**
- * The mock To-dos that `/api/search` can find: every one whose title the
- * viewer sees, so never a redacted one.
- */
 export function readMockSearchTodos(): SearchTodo[] {
-  return Object.keys(MOCK_TODOS).flatMap((conversationId) =>
-    (readMockThreadTodos(conversationId)?.todos ?? []).flatMap(
+  return Object.keys(MOCK_TODOS).flatMap((threadId) =>
+    (readMockThreadTodos(threadId)?.todos ?? []).flatMap(
       ({ id, status, title }) =>
-        title === undefined ? [] : [{ conversationId, id, status, title }],
+        title === undefined ? [] : [{ threadId, id, status, title }],
     ),
   );
 }
 
-/** Set the status of one mock To-do, as an Inbox action does. */
 export function setMockTodoStatus(
-  conversationId: string,
+  threadId: string,
   todoId: number,
   status: ThreadTodo["status"],
 ): void {
-  mockTodoStatuses.set(`${conversationId}:${todoId}`, status);
+  mockTodoStatuses.set(`${threadId}:${todoId}`, status);
 }

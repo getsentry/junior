@@ -1,14 +1,9 @@
-// How a Turn recovers on each engine: input that lost its wake still gets a
-// Turn from the heartbeat, new input does not give failing work more tries,
-// tool work saved before a lost worker does not run again, a step that
-// throws gets main's five tries, and a tool call that the time limit cut
-// off is known to the continued Turn.
 import {
   defineJuniorPlugin,
   definePluginTool,
   pluginToolOutputSchema,
 } from "@sentry/junior-plugin-api";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import * as z from "zod";
 import {
   heldReply,
@@ -20,12 +15,10 @@ import { createEngineFixture, ENGINES } from "../../fixtures/engine";
 const THREAD_TS = "1712345.000100";
 const OTHER_TS = "1712345.000500";
 const REPLY = "The deploy finished.";
-// Past both engines' worker leases, so the heartbeat takes the work over.
 const WORKER_LEASE_GONE_SECONDS = 601;
-// Past main's 60 s wake window and core's 5 min sweep window.
 const STRANDED_SECONDS = 301;
+const TURN_TIMEOUT_MS = 60_000;
 
-/** A plugin whose `bump` tool counts its runs. */
 function counterPlugin() {
   const runs = { count: 0 };
   const plugin = defineJuniorPlugin({
@@ -59,7 +52,6 @@ function counterPlugin() {
   return { plugin, runs };
 }
 
-/** A plugin whose tools hook throws `failures` times, then lists none. */
 function throwingToolsPlugin(state: { failures: number; calls: number }) {
   return defineJuniorPlugin({
     manifest: {
@@ -93,7 +85,6 @@ describe.each(ENGINES)("Turn recovery on %s", { timeout: 90_000 }, (engine) => {
       const fixture = await createEngineFixture({ engine });
       fixture.model.reply(REPLY);
       fixture.failNextWake();
-      // The message is saved, so the webhook asks Slack to retry.
       await expect(
         fixture.mention({ text: "is the deploy done?", ts: THREAD_TS }),
       ).rejects.toThrow(/returned 503/);
@@ -113,18 +104,15 @@ describe.each(ENGINES)("Turn recovery on %s", { timeout: 90_000 }, (engine) => {
   describe("turn-lifecycle:retries-not-reset-by-input", () => {
     it("fails work whose workers keep dying after as many tries when a person adds input", async () => {
       const fixture = await createEngineFixture({ engine });
-      // Each thread's requests die, so each Turn fails after its tries.
       fixture.model.replyIn("BASE-ASK", ...Array(12).fill(LOST_WORKER));
       fixture.model.replyIn("INPUT-ASK", ...Array(12).fill(LOST_WORKER));
       await fixture.mention({ text: "BASE-ASK", ts: OTHER_TS });
       await fixture.mention({ text: "INPUT-ASK", ts: THREAD_TS });
       await fixture.drain();
 
-      // The lease ends that each dead worker held, until each Turn failed.
       const cyclesToFailure: Record<string, number> = {};
       for (let cycle = 1; cycle <= 8; cycle++) {
         if (cycle === 2) {
-          // The person adds input after a retry's worker died too.
           await fixture.mention({
             text: "NEW-INPUT",
             ts: "1712345.000200",
@@ -211,24 +199,42 @@ describe.each(ENGINES)("Turn recovery on %s", { timeout: 90_000 }, (engine) => {
     it("continues with the cut-off call's timed-out result and the message sent meanwhile", async () => {
       const fixture = await createEngineFixture({
         engine,
-        limits: { turnTimeoutMs: 1_000 },
+        limits: { turnTimeoutMs: TURN_TIMEOUT_MS },
+      });
+      vi.useFakeTimers({
+        toFake: ["setTimeout", "clearTimeout"],
+        shouldAdvanceTime: true,
       });
       const call = heldReply({
         text: "",
         toolCalls: [
-          { name: "bash", arguments: { command: "sleep 30" }, id: "toolu_cut" },
+          {
+            name: "bash",
+            arguments: {
+              command: "echo up > /vercel/sandbox/started; sleep 30",
+            },
+            id: "toolu_cut",
+          },
         ],
       });
       fixture.model.reply(call, REPLY);
       await fixture.mention({ text: "run the slow job", ts: THREAD_TS });
       await call.requested;
-      // The person writes while the Turn runs the step that makes the call.
       await fixture.mention({
         text: "MEANWHILE-NOTE",
         ts: "1712345.000200",
         threadTs: THREAD_TS,
       });
       call.release();
+      await vi.waitFor(
+        async () => {
+          expect(
+            String(await fixture.sandbox.readFile("/vercel/sandbox/started")),
+          ).toBe("up\n");
+        },
+        { timeout: 10_000, interval: 50 },
+      );
+      vi.advanceTimersByTime(TURN_TIMEOUT_MS);
       await fixture.drain();
 
       const [first] = fixture.model.agentPrompts();

@@ -19,7 +19,6 @@ import { defineOperation, readAnnotations } from "@/api/operation";
 import { automationListPageSchema, automationListQuerySchema } from "../schema";
 import { agentAutomationRead } from "./agent-tool";
 
-/** Position after the last row of a `sort=activity` page. */
 const automationListCursorSchema = z
   .object({
     activityAtMs: z.number().int().nonnegative(),
@@ -30,7 +29,6 @@ const automationListCursorSchema = z
 // oxlint-disable-next-line anti-slop/no-shape-in-symbol-names -- `shape` is the Zod object API.
 const listQuery = automationListQuerySchema.shape;
 
-/** Search the Automations that the viewer can see. */
 export const searchAutomationsOperation = defineOperation({
   name: "searchAutomations",
   description:
@@ -126,7 +124,6 @@ export const searchAutomationsOperation = defineOperation({
     },
     output: {
       schema: automationSearchResultSchema,
-      // The agent result reads each stored Automation for its compact form.
       toOutput: async ({ automations, total }, { app }, viewer) => {
         const catalog = buildEventCatalog(app);
         const candidates = await readTaskCandidates(

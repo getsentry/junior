@@ -1,9 +1,3 @@
-/**
- * The hold at the automated-turn limit (`design/conversation-status.md`
- * `turn-limit`). Core records the notice as a transcript event. The
- * dashboard renders the event. Slack renders it in
- * `chat/slack/automated-turn-limit-notice.ts`.
- */
 import type { AppContext } from "@/app/context-types";
 import { readParentMessage } from "@/chat/child-agents/parent-message-input";
 import { isPersonInput } from "@/threads/kind-behavior";
@@ -16,22 +10,14 @@ import {
 import type { AutomatedTurnLimitUpdate } from "@/chat/services/automated-turn-limit";
 import { getThreadWorkState } from "@/chat/task-execution/store";
 
-/** The facts of the limit notice. */
 export interface AutomatedTurnLimitNotice {
   childAgent: boolean;
   maxTurns: number;
 }
 
-/**
- * Hold this Conversation's automated input after a Turn reaches the limit,
- * set `needs_input`, and record the notice. Its child agents keep running.
- * Return the notice for the caller's surface, or undefined when nothing
- * holds: new work that already waits ends the loop by itself.
- */
 export async function holdAtAutomatedTurnLimit(args: {
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">;
   conversationId: string;
-  /** The Turn that reached the limit. */
   turnId: string;
   update: AutomatedTurnLimitUpdate | undefined;
 }): Promise<AutomatedTurnLimitNotice | undefined> {
@@ -59,7 +45,6 @@ export async function holdAtAutomatedTurnLimit(args: {
   });
 }
 
-/** Record the limit notice of the Turn that reached the limit. */
 export async function appendAutomatedTurnLimitNotice(
   app: Pick<AppContext, "config" | "stores">,
   args: {
@@ -68,11 +53,11 @@ export async function appendAutomatedTurnLimitNotice(
     turnId: string;
   },
 ): Promise<AutomatedTurnLimitNotice> {
-  const conversation = await app.stores.conversations.get({
+  const thread = await app.stores.conversations.get({
     conversationId: args.conversationId,
   });
   const notice: AutomatedTurnLimitNotice = {
-    childAgent: Boolean(conversation?.parentConversationId),
+    childAgent: Boolean(thread?.parentConversationId),
     maxTurns: app.config.bot.automatedTurnLimit.maxTurns,
   };
   const { eventName, version } = automatedTurnLimitNoticeEvent;

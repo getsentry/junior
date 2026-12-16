@@ -3,29 +3,17 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-/**
- * Type assertion ratchet for production source. A type assertion (`x as T` or
- * `<T>x`) tells the compiler to trust a shape that nothing checked. Data must
- * be parsed at its edge, and later code must use the parsed types. The
- * baseline lists the per-file count of the assertions that existed when this
- * check was added. A count can only go down.
- */
-
 const REPO_ROOT = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   "..",
 );
 const AST_GREP = path.join(REPO_ROOT, "node_modules/.bin/ast-grep");
 const BASELINE_PATH = "scripts/type-assertions-baseline.json";
-// Test harness packages. They are not production source.
 const EXCLUDED_PACKAGES = new Set(["junior-evals", "junior-testing"]);
 const TEST_FILE = /\.(?:test|spec)\.[cm]?tsx?$|\/(?:__tests__|fixtures?)\//;
 const MESSAGE =
   "Do not add type assertions (`as T`, `<T>x`). Parse unknown input with its owning zod schema at the edge, narrow with a discriminant or a type guard, or use `satisfies` to check a value against a type. See policies/runtime-boundary-schemas.md.";
 
-// `as const` only narrows a literal, so it is not counted. A chain such as
-// `x as unknown as T` counts as two assertions.
-// `.tsx` files have no `<T>x` form, because it would parse as JSX.
 const RULES = `id: type-assertion-ts
 language: TypeScript
 rule:
@@ -42,7 +30,6 @@ rule:
     - kind: as_expression
     - not: { pattern: $X as const }`;
 
-/** Say whether a repository path is production source that this check counts. */
 export function isCheckedFile(filePath) {
   const [group, packageName, sourceDirectory] = filePath.split("/");
   return (
@@ -53,11 +40,6 @@ export function isCheckedFile(filePath) {
   );
 }
 
-/**
- * Count type assertions per file with the ast-grep TypeScript parser, so
- * comments, strings, and import aliases are not counted. Paths in the result
- * are relative to `root`.
- */
 export function countTypeAssertions(root, targets) {
   const output = execFileSync(
     AST_GREP,
@@ -73,10 +55,6 @@ export function countTypeAssertions(root, targets) {
   return counts;
 }
 
-/**
- * Report files with more assertions than the baseline allows, and baseline
- * entries that are now too high, so the baseline only gets smaller.
- */
 export function checkTypeAssertions(counts, baseline) {
   const errors = [];
   for (const [filePath, actual] of Object.entries(counts)) {
@@ -108,7 +86,6 @@ function sourceDirectories(root) {
     .filter((directory) => fs.existsSync(path.join(root, directory)));
 }
 
-/** Check that production source adds no type assertions. */
 export function run() {
   const baseline = JSON.parse(
     fs.readFileSync(path.join(REPO_ROOT, BASELINE_PATH), "utf8"),

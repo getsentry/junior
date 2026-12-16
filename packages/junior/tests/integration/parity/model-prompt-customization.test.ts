@@ -1,4 +1,3 @@
-// A person's saved customization in their Turn's prompt on each engine.
 import { describe, expect, it } from "vitest";
 import { messageTexts } from "../../fixtures/ai-gateway";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
@@ -34,7 +33,7 @@ describe.each(ENGINES)(
 
         expect(saved.status).toBe(200);
         expect(alice).toContain(
-          "</disabled-tools>\n\n<user-customization>\nKeep replies &lt;short&gt; &amp; dry.\n</user-customization>\n\n<context>",
+          "\n\n<user-customization>\nKeep replies &lt;short&gt; &amp; dry.\n</user-customization>\n\n<context>",
         );
         expect(bob).not.toContain("<user-customization>");
       });

@@ -27,7 +27,6 @@ describe("createSentryOptions", () => {
         "x-hub-signature-256": "sha256=secret",
         "x-slack-signature": "v0=secret",
       },
-      // The SDK applies resolved options; header filtering reads only these.
       {
         cookies: true,
         httpHeaders: { response: true, ...(dataCollection?.httpHeaders as {}) },

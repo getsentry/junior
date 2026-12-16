@@ -29,23 +29,23 @@ const testApp = useAppContext();
 describe("conversation detail API", () => {
   it("returns newly appended events when refreshed", async () => {
     await seedDashboardScale(testApp());
-    const conversationId = "local:test:refreshed-detail";
+    const threadId = "local:test:refreshed-detail";
     await testApp().stores.conversations.recordActivity({
-      destination: { platform: "local" as const, conversationId },
-      conversationId,
+      destination: { platform: "local" as const, conversationId: threadId },
+      conversationId: threadId,
       nowMs: 1,
       source: "internal",
       title: "Refreshed conversation",
       visibility: "public",
     });
     await storeThreadMetadataFixture(testApp().sql.db(), {
-      conversationId,
+      conversationId: threadId,
       summary: "The public summary is visible without transcript access.",
     });
 
     const app = createJuniorApi({ app: testApp() });
     const detailResponse = await expectSqlBudget(
-      () => app.request(`http://localhost/api/conversations/${conversationId}`),
+      () => app.request(`http://localhost/api/threads/${threadId}`),
       { statements: 15, serialRounds: 3 },
     );
     const detail = threadDetailReportSchema.parse(await detailResponse.json());
@@ -54,7 +54,7 @@ describe("conversation detail API", () => {
       "The public summary is visible without transcript access.",
     );
 
-    await testApp().stores.events.append(conversationId, [
+    await testApp().stores.events.append(threadId, [
       {
         createdAtMs: 2,
         data: {
@@ -75,8 +75,7 @@ describe("conversation detail API", () => {
         },
       },
     ]);
-    // Turns routed before the Turn router was retired keep their router cost.
-    await insertLegacyEvent(testApp(), conversationId, {
+    await insertLegacyEvent(testApp(), threadId, {
       createdAtMs: 4,
       data: {
         confidence: 0.9,
@@ -89,9 +88,7 @@ describe("conversation detail API", () => {
         type: "turn_routed",
       },
     });
-    // Background and active summaries are one compaction operation. The swap
-    // of a prepared summary makes no model call, so it adds no cost.
-    await testApp().stores.events.append(conversationId, [
+    await testApp().stores.events.append(threadId, [
       {
         createdAtMs: 5,
         data: {
@@ -105,7 +102,7 @@ describe("conversation detail API", () => {
         },
       },
     ]);
-    await testApp().stores.events.replaceHistory(conversationId, {
+    await testApp().stores.events.replaceHistory(threadId, {
       createdAtMs: 6,
       data: {
         modelId: "test-model",
@@ -114,7 +111,7 @@ describe("conversation detail API", () => {
         type: "compaction",
       },
     });
-    await testApp().stores.events.replaceHistory(conversationId, {
+    await testApp().stores.events.replaceHistory(threadId, {
       createdAtMs: 7,
       data: {
         costUsd: 0.0001,
@@ -125,7 +122,7 @@ describe("conversation detail API", () => {
       },
     });
     const refreshedResponse = await app.request(
-      `http://localhost/api/conversations/${conversationId}`,
+      `http://localhost/api/threads/${threadId}`,
     );
     const refreshed = threadDetailReportSchema.parse(
       await refreshedResponse.json(),
@@ -161,17 +158,17 @@ describe("conversation detail API", () => {
   });
 
   it("returns only newer events to a poll until stored events project differently", async () => {
-    const conversationId = "local:test:appended-detail";
+    const threadId = "local:test:appended-detail";
     await testApp().stores.conversations.recordActivity({
-      destination: { platform: "local" as const, conversationId },
-      conversationId,
+      destination: { platform: "local" as const, conversationId: threadId },
+      conversationId: threadId,
       nowMs: 1,
       source: "internal",
       title: "Appended conversation",
       visibility: "public",
     });
     const appendMessage = (messageId: string, createdAtMs: number) =>
-      testApp().stores.events.append(conversationId, [
+      testApp().stores.events.append(threadId, [
         {
           createdAtMs,
           data: {
@@ -186,9 +183,7 @@ describe("conversation detail API", () => {
     const read = async (query = "") =>
       threadDetailReportSchema.parse(
         await (
-          await app.request(
-            `http://localhost/api/conversations/${conversationId}${query}`,
-          )
+          await app.request(`http://localhost/api/threads/${threadId}${query}`)
         ).json(),
       );
     const after = (cursor: string | undefined) =>
@@ -209,10 +204,8 @@ describe("conversation detail API", () => {
     expect(idle).toMatchObject({ appended: true, events: [] });
     expect(idle.appendCursor).toBe(poll.appendCursor);
 
-    // A stored Slack file can attach to a message that the reader already
-    // has, so the poll gets the latest page again.
     await storeAttachment({
-      conversationId,
+      conversationId: threadId,
       db: testApp().sql,
       file: {
         data: Buffer.from("notes"),
@@ -226,7 +219,6 @@ describe("conversation detail API", () => {
     expect(changed.appended).toBeUndefined();
     expect(seqs(changed)).toEqual([0, 1]);
 
-    // A reader more than a page behind gets the latest page.
     await appendMessage("third", 4);
     await appendMessage("fourth", 5);
     const behind = await read(`?limit=1&${after(changed.appendCursor)}`);
@@ -236,11 +228,11 @@ describe("conversation detail API", () => {
   });
 
   it("answers unchanged polls with 304 until the subtree or annotations change", async () => {
-    const conversationId = "local:test:revalidated-detail";
-    const childConversationId = "local:test:revalidated-detail:child";
+    const threadId = "local:test:revalidated-detail";
+    const childThreadId = "local:test:revalidated-detail:child";
     await testApp().stores.conversations.recordActivity({
-      destination: { platform: "local" as const, conversationId },
-      conversationId,
+      destination: { platform: "local" as const, conversationId: threadId },
+      conversationId: threadId,
       nowMs: 1,
       source: "internal",
       title: "Revalidated conversation",
@@ -248,7 +240,7 @@ describe("conversation detail API", () => {
     });
     const app = createJuniorApi({ app: testApp() });
     const poll = (etag?: string) =>
-      app.request(`http://localhost/api/conversations/${conversationId}`, {
+      app.request(`http://localhost/api/threads/${threadId}`, {
         headers: etag ? { [THREAD_DETAIL_VERSION_HEADER]: etag } : {},
       });
 
@@ -258,10 +250,8 @@ describe("conversation detail API", () => {
     const unchanged = await poll(firstEtag);
     expect(unchanged.status).toBe(304);
     expect(await unchanged.text()).toBe("");
-    // The mailbox changes apart from the version token, so a poll that asks
-    // for it gets the mailbox without the report.
     const withMailbox = await app.request(
-      `http://localhost/api/conversations/${conversationId}?mailbox=true`,
+      `http://localhost/api/threads/${threadId}?mailbox=true`,
       { headers: { [THREAD_DETAIL_VERSION_HEADER]: firstEtag } },
     );
     expect(withMailbox.status).toBe(200);
@@ -269,21 +259,23 @@ describe("conversation detail API", () => {
       firstEtag,
     );
     expect(await withMailbox.json()).toEqual({
-      mailbox: expect.objectContaining({ conversationId, messages: [] }),
+      mailbox: expect.objectContaining({
+        threadId,
+        messages: [],
+      }),
       unchanged: true,
     });
 
     await createChild(testApp(), {
-      childConversationId,
-      parentConversationId: conversationId,
+      childConversationId: childThreadId,
+      parentConversationId: threadId,
     });
     const withChild = await poll(firstEtag);
     const childEtag = withChild.headers.get(THREAD_DETAIL_VERSION_HEADER)!;
     expect(withChild.status).toBe(200);
     expect(childEtag).not.toBe(firstEtag);
 
-    // A child agent writes only its own row. The parent still revalidates.
-    await testApp().stores.events.append(childConversationId, [
+    await testApp().stores.events.append(childThreadId, [
       {
         createdAtMs: 5,
         data: {
@@ -301,7 +293,7 @@ describe("conversation detail API", () => {
     expect(childChanged.status).toBe(200);
 
     await createPluginAnnotations({
-      conversationId,
+      conversationId: threadId,
       db: testApp().sql.db(),
       plugin: "github",
     }).upsert({
@@ -311,14 +303,12 @@ describe("conversation detail API", () => {
     });
     expect((await poll(childChangedEtag)).status).toBe(200);
 
-    // A child's detail walks its subtree once, for the version token. Its
-    // tree reads join those members, so its totals still hold its own child.
-    const grandchildConversationId = `${childConversationId}:grandchild`;
+    const grandchildThreadId = `${childThreadId}:grandchild`;
     await createChild(testApp(), {
-      childConversationId: grandchildConversationId,
-      parentConversationId: childConversationId,
+      childConversationId: grandchildThreadId,
+      parentConversationId: childThreadId,
     });
-    await testApp().stores.events.append(grandchildConversationId, [
+    await testApp().stores.events.append(grandchildThreadId, [
       {
         createdAtMs: 6,
         data: {
@@ -333,9 +323,7 @@ describe("conversation detail API", () => {
     const { result: childDetail, statements } = await measureSql(async () =>
       threadDetailReportSchema.parse(
         await (
-          await app.request(
-            `http://localhost/api/conversations/${childConversationId}`,
-          )
+          await app.request(`http://localhost/api/threads/${childThreadId}`)
         ).json(),
       ),
     );
@@ -352,19 +340,19 @@ describe("conversation detail API", () => {
   });
 
   it("titles an untitled conversation from its first human message", async () => {
-    const conversationId = "local:test:untitled-detail";
+    const threadId = "local:test:untitled-detail";
     await testApp().stores.conversations.recordActivity({
-      destination: { platform: "local" as const, conversationId },
-      conversationId,
+      destination: { platform: "local" as const, conversationId: threadId },
+      conversationId: threadId,
       nowMs: 1,
       source: "web",
       visibility: "public",
     });
-    await expect(
-      readThreadDetail(testApp(), conversationId),
-    ).resolves.toMatchObject({ displayTitle: "API" });
+    await expect(readThreadDetail(testApp(), threadId)).resolves.toMatchObject({
+      displayTitle: "API",
+    });
 
-    await testApp().stores.events.append(conversationId, [
+    await testApp().stores.events.append(threadId, [
       {
         createdAtMs: 2,
         data: {
@@ -385,25 +373,22 @@ describe("conversation detail API", () => {
         },
       },
     ]);
-    // While generation runs, the title is the first line of the human message.
-    await expect(
-      readThreadDetail(testApp(), conversationId),
-    ).resolves.toMatchObject({
+    await expect(readThreadDetail(testApp(), threadId)).resolves.toMatchObject({
       displayTitle: "Review this PR and check the failing tests",
     });
 
     await testApp().stores.conversations.recordActivity({
-      conversationId,
+      conversationId: threadId,
       nowMs: 4,
       title: "Review failing PR tests",
     });
-    await expect(
-      readThreadDetail(testApp(), conversationId),
-    ).resolves.toMatchObject({ displayTitle: "Review failing PR tests" });
+    await expect(readThreadDetail(testApp(), threadId)).resolves.toMatchObject({
+      displayTitle: "Review failing PR tests",
+    });
   });
 
   it("resolves mentioned Slack users with current names and photos", async () => {
-    const conversationId = "slack:C123:mentions-detail";
+    const threadId = "slack:C123:mentions-detail";
     await testApp().stores.conversations.recordActivity({
       actor: {
         email: "owner@example.com",
@@ -412,14 +397,13 @@ describe("conversation detail API", () => {
         slackUserId: "UOWNER1",
         teamId: "T123",
       },
-      conversationId,
+      conversationId: threadId,
       destination: { channelId: "C123", platform: "slack", teamId: "T123" },
       nowMs: 1,
       source: "slack",
       title: "Mentions",
       visibility: "public",
     });
-    // The owner's User photo is their Slack photo.
     const [owner] = await testApp()
       .sql.db()
       .update(juniorIdentities)
@@ -438,9 +422,8 @@ describe("conversation detail API", () => {
         realName: "New Person",
       }),
     });
-    await testApp().stores.events.append(conversationId, [
+    await testApp().stores.events.append(threadId, [
       {
-        // Gives UNEW1234 a Junior identity with no name.
         createdAtMs: 2,
         data: {
           messageId: "user-1",
@@ -460,19 +443,18 @@ describe("conversation detail API", () => {
         },
       },
     ]);
-    // Another instance already asked Slack for USHARED1.
     await testApp().state.set(
       "slack-user-names:T123:USHARED1",
       { fullName: "Shared Person" },
       60_000,
     );
     await storeThreadMetadataFixture(testApp().sql.db(), {
-      conversationId,
+      conversationId: threadId,
       summary: "<@UOWNER1> merged the fix.",
       throughSeq: 1,
     });
 
-    const detail = await readThreadDetail(testApp(), conversationId, {
+    const detail = await readThreadDetail(testApp(), threadId, {
       viewer: await signedInViewer(testApp(), "owner@example.com"),
     });
     const message = detail?.events.find(
@@ -481,15 +463,12 @@ describe("conversation detail API", () => {
     );
     expect(message).toMatchObject({
       mentions: [
-        // Known Junior users link to their People profile and show their
-        // photo.
         {
           avatarUrl: avatarPath(owner!.id),
           email: "owner@example.com",
           fullName: "Owner Person",
           slackUserId: "UOWNER1",
         },
-        // A user with no name in Junior gets one from Slack, but no link.
         {
           fullName: "New Person",
           slackUserId: "UNEW1234",
@@ -501,11 +480,9 @@ describe("conversation detail API", () => {
     expect(
       getCapturedSlackApiCalls("users.info").map((call) => call.params["user"]),
     ).toEqual(["UNEW1234"]);
-    // Other instances can now skip Slack for UNEW1234.
     expect(await testApp().state.get("slack-user-names:T123:UNEW1234")).toEqual(
       { fullName: "New Person", userName: "new.person" },
     );
-    // The summary uses the same lookup as transcript events.
     expect(detail?.summaryMentions).toEqual([
       {
         avatarUrl: avatarPath(owner!.id),
@@ -517,7 +494,7 @@ describe("conversation detail API", () => {
   });
 
   it("names the participant who wrote each message", async () => {
-    const conversationId = "slack:C123:author-photos";
+    const threadId = "slack:C123:author-photos";
     await testApp().stores.conversations.recordActivity({
       actor: {
         email: "owner@example.com",
@@ -526,7 +503,7 @@ describe("conversation detail API", () => {
         slackUserId: "UOWNER1",
         teamId: "T123",
       },
-      conversationId,
+      conversationId: threadId,
       destination: { channelId: "C123", platform: "slack", teamId: "T123" },
       nowMs: 1,
       source: "slack",
@@ -544,7 +521,6 @@ describe("conversation detail API", () => {
         ),
       )
       .returning({ id: juniorIdentities.id, userId: juniorIdentities.userId });
-    // The same person can send next from the web before history has it.
     await testApp()
       .sql.db()
       .insert(juniorIdentities)
@@ -557,7 +533,7 @@ describe("conversation detail API", () => {
         updatedAt: new Date(1_000),
         userId: owner!.userId,
       });
-    await testApp().stores.events.append(conversationId, [
+    await testApp().stores.events.append(threadId, [
       {
         createdAtMs: 2,
         data: {
@@ -571,10 +547,9 @@ describe("conversation detail API", () => {
       },
     ]);
 
-    const detail = await readThreadDetail(testApp(), conversationId, {
+    const detail = await readThreadDetail(testApp(), threadId, {
       viewer: await signedInViewer(testApp(), "owner@example.com"),
     });
-    // Messages name their author. The detail carries each author once.
     expect(detail?.events[0]?.data).toMatchObject({
       actorIdentityId: owner!.id,
     });
@@ -607,7 +582,7 @@ describe("conversation detail API", () => {
     const { bindScheduledAutomationCredentialSubject } =
       await import("@/chat/credentials/subject");
     const fixture = createConfiguredJuniorSqlFixture(testApp());
-    const conversationStore = createSqlStore(fixture.sql, testApp().state);
+    const threadStore = createSqlStore(fixture.sql, testApp().state);
     try {
       await migrateSchema(fixture.sql);
       const dispatch = await createAgentDispatchTestRecord(
@@ -623,9 +598,9 @@ describe("conversation detail API", () => {
           },
         }),
       );
-      const conversationId = getDispatchThreadId(dispatch);
-      await conversationStore.recordActivity({
-        conversationId,
+      const threadId = getDispatchThreadId(dispatch);
+      await threadStore.recordActivity({
+        conversationId: threadId,
         actor: {
           email: "viewer@example.com",
           platform: "slack",
@@ -639,7 +614,6 @@ describe("conversation detail API", () => {
         },
         channelName: "project-updates",
         nowMs: 1,
-        // The run's own title is unset, as while title generation runs.
         source: "plugin",
         visibility: "public",
       });
@@ -690,43 +664,41 @@ describe("conversation detail API", () => {
         title: "Weekly project summary",
         updatedAtMs: nowMs,
       });
-      // Before a source Automation is linked, the API uses its generic run label.
       await expect(
-        readThreadDetail(testApp(), conversationId, {
+        readThreadDetail(testApp(), threadId, {
           viewer: user!,
         }),
       ).resolves.toMatchObject({ displayTitle: "Automation run" });
       await recordAutomationExecution(testApp(), "sched_source_task", {
-        conversationId,
+        conversationId: threadId,
         executionId: "run_source_task",
         nowMs: nowMs + 1,
         status: "completed",
       });
 
       await expect(
-        readThreadDetail(testApp(), conversationId, {
+        readThreadDetail(testApp(), threadId, {
           viewer: user!,
         }),
       ).resolves.toMatchObject({
-        // The API names an untitled run after its source Automation.
         displayTitle: "Weekly project summary",
         sourceTask: {
           id: "sched_source_task",
           kind: "scheduled",
           label: "Send the weekly project summary",
           title: "Weekly project summary",
-          triggerMessageId: conversationId,
+          triggerMessageId: threadId,
           triggerLabel: "Every Monday at 9:00 AM",
           credentialMode: "creator",
           credentialUser: "Viewer Person",
         },
       });
       await expect(
-        readThreadDetail(testApp(), conversationId),
+        readThreadDetail(testApp(), threadId),
       ).resolves.toMatchObject({
-        sourceTask: { kind: "scheduled", triggerMessageId: conversationId },
+        sourceTask: { kind: "scheduled", triggerMessageId: threadId },
       });
-      const hidden = await readThreadDetail(testApp(), conversationId);
+      const hidden = await readThreadDetail(testApp(), threadId);
       expect(hidden?.sourceTask).not.toHaveProperty("id");
       expect(hidden?.sourceTask).not.toHaveProperty("label");
       expect(hidden?.sourceTask).not.toHaveProperty("credentialUser");

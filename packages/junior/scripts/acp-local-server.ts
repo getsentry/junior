@@ -1,7 +1,3 @@
-/**
- * Serve one loopback ACP process and run the official client through the
- * local dashboard authorization route. This is test equipment.
- */
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { createRequire } from "node:module";
@@ -53,9 +49,6 @@ function localPort(): number {
   return port;
 }
 
-// createApp loads the dashboard of the app in the working directory, and
-// that dashboard imports the built Junior. Run the app from the same built
-// copy, so the dashboard reads the context that createApp installs.
 const appRequire = createRequire(path.join(process.cwd(), "package.json"));
 const dashboardRequire = createRequire(
   appRequire.resolve("@sentry/junior-dashboard"),
@@ -76,8 +69,6 @@ if (!hasCreateApp(built)) {
 }
 const { createApp } = built;
 
-// Both contexts use the same Postgres. createApp moves the harness to its own
-// context, so the app and the harness use one state.
 const harnessContext = createAppContext({
   config: loadConfig({ env: process.env }),
   paths: resolveAppPaths(),
@@ -88,7 +79,6 @@ const harness = await createThreadWebHarness(
   harnessContext,
   streamScript(process.env["JUNIOR_ACP_LOCAL_REPLY"]?.trim() || DEFAULT_REPLY),
 );
-// Use the loopback request origin, not deployed callback origins from env files.
 delete process.env["JUNIOR_BASE_URL"];
 delete process.env["VERCEL_PROJECT_PRODUCTION_URL"];
 delete process.env["VERCEL_URL"];
@@ -98,7 +88,6 @@ const { app, context } = await createApp({
 });
 let drainActive = false;
 
-/** Drain queued Conversation work while the smoke client waits. */
 async function drainQueuedWork(): Promise<void> {
   if (drainActive || !harness.queue.hasQueuedMessages()) return;
   drainActive = true;
@@ -129,7 +118,6 @@ console.log(`Local ACP URL: ${url}`);
 let smoke: ReturnType<typeof spawn> | undefined;
 let shutdownPromise: Promise<void> | undefined;
 
-/** Stop the HTTP client and server, then close both app contexts. */
 function shutdown(): Promise<void> {
   shutdownPromise ??= (async () => {
     clearInterval(drainTimer);
@@ -143,7 +131,6 @@ function shutdown(): Promise<void> {
   return shutdownPromise;
 }
 
-/** Finish cleanup and exit from a terminal runtime edge. */
 function exitAfterShutdown(code: number): void {
   void shutdown().then(
     () => process.exit(code),

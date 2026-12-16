@@ -1,4 +1,3 @@
-/** Durable scheduled-automation domain types owned by Junior core. */
 import {
   actorUserIdSchema,
   slackDestinationSchema,
@@ -68,7 +67,6 @@ const scheduledAutomationExecutionActorSchema = z
   })
   .strict();
 
-/** Scheduled automations target a Slack conversation, never one message thread. */
 const scheduledAutomationDestinationSchema = slackDestinationSchema.omit({
   threadTs: true,
 });
@@ -80,7 +78,6 @@ const scheduledAutomationOutcomeSchema = z
   })
   .strict();
 
-/** Validate the current scheduled-automation domain shape. */
 export const scheduledAutomationSchema = z
   .object({
     id: z.string(),
@@ -92,9 +89,7 @@ export const scheduledAutomationSchema = z
       .strict(),
     createdAtMs: z.number(),
     createdBy: scheduledAutomationPrincipalSchema,
-    /** Authoritative provider identity that created the task. */
     creatorIdentityId: z.string(),
-    /** Selects system credentials or task-bound creator credential delegation. */
     credentialMode: scheduledAutomationCredentialModeSchema,
     destination: scheduledAutomationDestinationSchema,
     executionActor: scheduledAutomationExecutionActorSchema.optional(),
@@ -105,16 +100,13 @@ export const scheduledAutomationSchema = z
     schedule: scheduledAutomationScheduleSchema,
     status: scheduledAutomationStatusSchema,
     statusReason: z.string().optional(),
-    /** Explicit visible effects after successful work. An empty list is silent. */
     outcomes: z.array(scheduledAutomationOutcomeSchema).max(5),
     task: automationTaskSchema,
-    /** SQL-backed short display title generated from the task instruction. */
     title: z.string().optional(),
     updatedAtMs: z.number(),
   })
   .strict();
 
-/** Validate the current scheduled-run domain shape. */
 export const scheduledRunSchema = z
   .object({
     id: z.string(),
@@ -133,7 +125,6 @@ export const scheduledRunSchema = z
 
 export type ScheduledAutomation = z.output<typeof scheduledAutomationSchema>;
 export type ScheduledRun = z.output<typeof scheduledRunSchema>;
-/** The part of a Scheduled automation that has no SQL column of its own. */
 export type ScheduledAutomationRecord = Omit<
   ScheduledAutomation,
   | "createdAtMs"

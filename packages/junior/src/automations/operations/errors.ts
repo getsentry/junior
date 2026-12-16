@@ -1,4 +1,3 @@
-/** Own how Automation operations report their expected failures. */
 import { HTTPException } from "hono/http-exception";
 import * as z from "zod";
 import { AutomationEditError } from "@/automations/edit-rules";
@@ -8,7 +7,6 @@ import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { jsonResponse } from "@/api/http";
 import { automationEditErrorSchema } from "../schema";
 
-/** Stop a request with an Automation edit error and its field. */
 function throwAutomationError(
   status: 400 | 404 | 409,
   body: z.input<typeof automationEditErrorSchema>,
@@ -21,10 +19,6 @@ function throwAutomationError(
   });
 }
 
-/**
- * Run one Automation read or change, and turn its expected failures into
- * client errors that the dashboard and MCP clients can repair.
- */
 export async function mapAutomationErrors<T>(
   run: () => Promise<T>,
 ): Promise<T> {
@@ -58,7 +52,6 @@ export async function mapAutomationErrors<T>(
         error,
       );
     }
-    // A rule that the shared create and Destination checks enforce.
     if (error instanceof ToolInputError) {
       throwAutomationError(
         400,

@@ -1,8 +1,3 @@
-/**
- * A mock Conversation whose Watch on a pull request gets an Event that
- * needs no reply. The Event text is the full `<task>` input that core
- * writes, so a client that shows it raw shows it as a person sees it.
- */
 import {
   escapeClosingTags,
   renderInlineTag,
@@ -12,7 +7,6 @@ import {
 import type { ThreadReportEvent } from "@sentry/junior/api/schema";
 import { viewer } from "./inbox-item-seeds";
 
-/** The Conversation id of the mock Watch Event Conversation. */
 export const MOCK_WATCH_EVENT_THREAD_ID = "internal:watch-event-qa";
 
 const PULL_REQUEST = "getsentry/junior#5148";
@@ -20,8 +14,6 @@ const COMMIT = "38f6dd09db4024d23300dc3fc6c80cea02342b6c";
 const BRANCH = "ios/ci-target-matrix";
 const SUMMARY = `GitHub PR ${PULL_REQUEST} check suite recovered for ${COMMIT.slice(0, 12)} on ${BRANCH}.`;
 
-// Same layout as `renderTaskInput` in core: the job, then the Event data,
-// then the reply contract.
 const TASK_TEXT = renderTag(
   "task",
   {
@@ -55,7 +47,6 @@ const TASK_TEXT = renderTag(
   ],
 );
 
-/** Build the Conversation: a request, its reply, and one quiet Watch Event. */
 export function mockWatchEventThread(nowMs: number) {
   const at = (minutes: number) =>
     new Date(nowMs - minutes * 60_000).toISOString();
@@ -119,7 +110,7 @@ export function mockWatchEventThread(nowMs: number) {
   ];
   return {
     actorIdentity: { email: viewer.email, fullName: viewer.displayName },
-    conversationId: id,
+    threadId: id,
     cumulativeDurationMs: 41_000,
     displayTitle: "Generate the iOS CI module matrix",
     events,

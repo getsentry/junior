@@ -175,15 +175,15 @@ async function projectPendingMessage(
 async function attachPendingMentions(
   app: Pick<AppContext, "config" | "slackUsers" | "state">,
   executor: JuniorSqlExecutor,
-  conversationId: string,
+  threadId: string,
   messages: ThreadPendingMessage[],
 ): Promise<ThreadPendingMessage[]> {
   if (!messages.some((message) => message.text?.includes("<@"))) {
     return messages;
   }
-  const tenantId = (
-    await loadThreadSlackTenantIds(executor, [conversationId])
-  ).get(conversationId);
+  const tenantId = (await loadThreadSlackTenantIds(executor, [threadId])).get(
+    threadId,
+  );
   const mentions = await resolveMentions(
     app,
     executor,
@@ -196,62 +196,49 @@ async function attachPendingMentions(
   );
 }
 
-/** Read the viewer's pending authorization, also one saved before a deploy. */
 async function findViewerWebAuthorization(
   app: Pick<AppContext, "state">,
-  conversationId: string,
+  threadId: string,
   viewer: User,
 ) {
-  // The viewer has two actor ids, so read both at once. The current id wins.
   const actorIds: readonly [string, string] = webActorUserIds(viewer);
   const authorizations = await Promise.all(
     actorIds.map((actorId) =>
-      getWebAuthorization(app, { actorId, conversationId }),
+      getWebAuthorization(app, { actorId, conversationId: threadId }),
     ),
   );
   return authorizations.find((authorization) => authorization !== undefined);
 }
 
-/**
- * Read accepted mailbox messages that have not reached durable history yet.
- *
- * Returns only human-facing web and Slack rows. Internal mailbox work stays
- * hidden from the transcript.
- */
 export async function readThreadPendingMessages(
   app: Pick<AppContext, "config" | "slackUsers" | "sql" | "state">,
-  conversationId: string,
+  threadId: string,
   options: {
     readAccess?: ThreadAccessReader;
     viewer?: User | undefined;
   } = {},
 ): Promise<ThreadPendingMessagesReport | undefined> {
-  // A detail request passes its reader, so it reads access only once.
   const readAccess =
     options.readAccess ??
     createThreadAccessReader(app.sql.db(), options.viewer);
-  // Access has an entry only for a stored Conversation.
-  const access = (await readAccess([conversationId])).get(conversationId);
+  const access = (await readAccess([threadId])).get(threadId);
   if (!access) return undefined;
 
   const canExposePayload = access.canViewPrivateContent;
   const isParticipant = access.isParticipant;
   const authorization =
     isParticipant && options.viewer
-      ? await findViewerWebAuthorization(app, conversationId, options.viewer)
+      ? await findViewerWebAuthorization(app, threadId, options.viewer)
       : undefined;
 
-  const pendingMessages = await compat__pendingInboundMessages(
-    app,
-    conversationId,
-  );
+  const pendingMessages = await compat__pendingInboundMessages(app, threadId);
   const projectedMessages = await mapBounded(pendingMessages, (message) =>
     projectPendingMessage(app, message, canExposePayload),
   );
   const messages = await attachPendingMentions(
     app,
     app.sql,
-    conversationId,
+    threadId,
     projectedMessages.flatMap((message, index) => {
       if (!message) return [];
       const actorIdentityId = pendingMessages[index]!.input.authorIdentityId;
@@ -273,22 +260,21 @@ export async function readThreadPendingMessages(
           },
         }
       : undefined),
-    conversationId,
+    threadId,
     generatedAt: new Date().toISOString(),
     messages,
   };
 }
 
-/** Load pending mailbox messages or throw a standard API not-found error. */
 export async function requireThreadPendingMessages(
   app: Pick<AppContext, "config" | "slackUsers" | "sql" | "state">,
-  conversationId: string,
+  threadId: string,
   options: {
     readAccess?: ThreadAccessReader;
     viewer?: User | undefined;
   } = {},
 ): Promise<ThreadPendingMessagesReport> {
-  const report = await readThreadPendingMessages(app, conversationId, options);
-  if (!report) throwApiError(404, "Conversation not found.");
+  const report = await readThreadPendingMessages(app, threadId, options);
+  if (!report) throwApiError(404, "Thread not found.");
   return report;
 }

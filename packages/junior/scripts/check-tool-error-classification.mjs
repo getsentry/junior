@@ -6,8 +6,6 @@ import ts from "@typescript/typescript6";
 const BASELINE_RELATIVE_PATH =
   "packages/junior/scripts/tool-error-classification-baseline.txt";
 
-// Agents read this text as the fix instruction. Lead with the decision so the
-// baseline stays a list of reviewed system failures, not a way to pass.
 const NEW_THROW_GUIDANCE =
   "If the model can fix the cause by changing its call (invalid input, a missing or wrong target, denied access, an unsupported value), " +
   "throw ToolInputError in core or PluginToolInputError in a plugin, with a message that tells the model what to change. " +
@@ -15,7 +13,6 @@ const NEW_THROW_GUIDANCE =
   `${BASELINE_RELATIVE_PATH} by hand. Do not hide the throw behind a helper or another error construction to pass. ` +
   "See the build-tools skill in .agents/skills.";
 
-/** Return whether a repo-relative path is tool source that the check scans. */
 export function isUnderToolsPath(relativePath) {
   const normalized = relativePath.split(path.sep).join("/");
   if (!normalized.startsWith("packages/") || !normalized.includes("/src/")) {
@@ -24,8 +21,6 @@ export function isUnderToolsPath(relativePath) {
   if (normalized.endsWith(".d.ts") || normalized.includes("/tests/")) {
     return false;
   }
-  // Tool helpers live in `tool-support/` or a `tool-support.ts` module next
-  // to the tools, so the scan follows them out of `tools/`.
   return (
     normalized.includes("/tools/") ||
     normalized.includes("/tool-support/") ||
@@ -53,7 +48,6 @@ function isPlainErrorThrow(node) {
   return ts.isIdentifier(expression) && expression.text === "Error";
 }
 
-/** Collect plain `throw new Error(...)` signatures under tool source paths. */
 export function collectToolErrorThrows(source, filePath) {
   const sourceFile = ts.createSourceFile(
     filePath,
@@ -95,7 +89,6 @@ async function sourceFiles(directory) {
   return files;
 }
 
-/** Load baseline signatures as a sorted unique list. */
 export function parseBaseline(text) {
   return [
     ...new Set(
@@ -107,7 +100,6 @@ export function parseBaseline(text) {
   ].sort();
 }
 
-/** Compare current tool plain-Error throws against the approved baseline. */
 export function diffToolErrorBaseline(current, baseline) {
   const currentSet = new Set(current);
   const baselineSet = new Set(baseline);
@@ -120,7 +112,6 @@ export function diffToolErrorBaseline(current, baseline) {
   return { unexpected, stale };
 }
 
-/** Scan repo packages for plain Error throws in tool source paths. */
 export async function collectRepoToolErrorThrows(repoRoot) {
   const packagesRoot = path.join(repoRoot, "packages");
   const packageEntries = await fs.readdir(packagesRoot, {
@@ -153,7 +144,6 @@ export async function collectRepoToolErrorThrows(repoRoot) {
   return [...new Set(signatures)].sort();
 }
 
-/** Check that no new plain Error throws land under tool paths. */
 export async function checkRepoToolErrorClassification(repoRoot) {
   const baselinePath = path.join(repoRoot, BASELINE_RELATIVE_PATH);
   const baselineText = await fs.readFile(baselinePath, "utf8");

@@ -40,7 +40,7 @@ import { ComposerMentionMenu } from "../ComposerMentionMenu";
 import { ComposerSkillMenu } from "../ComposerSkillMenu";
 import { mentionTokenAt } from "../composerMentionToken";
 import { hashTokenAt } from "../composerReferences";
-import { skillTokenAt } from "../skillReferences";
+import { skillTokenAt, slashSkillTokenAt } from "../skillReferences";
 import { ComposerMarkerNode } from "./ComposerMarkerNode";
 import { ComposerMentionNode } from "./ComposerMentionNode";
 import { ComposerReferenceNode } from "./ComposerReferenceNode";
@@ -58,14 +58,8 @@ import {
 import { useLexicalTypeahead } from "./useLexicalTypeahead";
 import { useSkillReferenceHighlights } from "./useSkillReferenceHighlights";
 
-/** Imperative actions on the draft editor. */
 export type ComposerEditorHandle = {
-  /** Put the cursor in the draft, where it was, or at the end. */
   focus(): void;
-  /**
-   * Replace the draft. With `caretAtEnd`, put the cursor after the text and
-   * scroll it into view. Undo starts again from the new text.
-   */
   setText(text: string, options?: { caretAtEnd?: boolean }): void;
 };
 
@@ -73,55 +67,28 @@ type ComposerEditorProps = {
   autocorrect: boolean;
   className: string;
   editable: boolean;
-  /** The content editable element, for gestures of the composer. */
   elementRef: Ref<HTMLDivElement>;
   enterKeyHint: "enter" | "send";
   enterSends: boolean;
   label: string;
-  /** Style Markdown as it is typed, and continue lists on Enter. */
   liveMarkdown: boolean;
   lookup: ComposerLookup;
   maxLength: number;
   onChange(text: string): void;
   onEnter(): void;
   onFocus?: (() => void) | undefined;
-  /** A person or reference that a menu put in. */
   onChip(insertion: Exclude<ComposerInsertion, { text: string }>): void;
-  /**
-   * Takes a paste before the editor, with the length of the text it would
-   * replace. True when it took it, so the editor inserts nothing. Without
-   * it, a paste of files adds nothing.
-   */
   onPaste?:
     | ((data: DataTransfer, selectedLength: number) => boolean)
     | undefined;
-  /**
-   * Text to put in place of the selection on Backspace, from a paste that
-   * went in as a file. Undefined lets the Backspace delete.
-   */
   onUnfoldPaste(selectedLength: number): string | undefined;
   placeholder: string;
-  /** Padding and type of the editor, which the placeholder also uses. */
   placeholderClassName: string;
-  /**
-   * The latest draft text. The editor reads it when it mounts, so text
-   * typed in the stand-in text box while the editor loaded stays.
-   */
   readText(): string;
   ref: Ref<ComposerEditorHandle>;
-  /**
-   * True when the stand-in text box has focus. The editor reads it as it
-   * renders, before the stand-in goes, and then takes the focus.
-   */
   standInFocused(): boolean;
 };
 
-/**
- * The composer's draft editor: plain text with inline mentions, reference
- * chips, and styled skill references, built on Lexical. The `$`, `@`, and
- * `#` menus run inside it. The composer lazy-loads this module, because
- * Lexical is large.
- */
 export default function ComposerEditor(props: ComposerEditorProps) {
   const initialText = useRef(props.readText());
   const takeFocus = useRef(props.standInFocused());
@@ -151,8 +118,6 @@ export default function ComposerEditor(props: ComposerEditorProps) {
               aria-label={props.label}
               aria-multiline
               aria-placeholder={props.placeholder}
-              // Chat is technical: ids, paths, code. Browser assists fight
-              // identifiers, unless the user turns autocorrect on.
               autoCapitalize={props.autocorrect ? "sentences" : "off"}
               autoComplete={props.autocorrect ? undefined : "off"}
               autoCorrect={props.autocorrect ? "on" : "off"}
@@ -196,6 +161,7 @@ function ComposerBehavior(
   const callbacks = useRef(props);
   callbacks.current = props;
   const skill = useLexicalTypeahead(editor, skillTokenAt);
+  const slashSkill = useLexicalTypeahead(editor, slashSkillTokenAt);
   const onChip = (insertion: ComposerInsertion) => {
     if (!("text" in insertion)) callbacks.current.onChip(insertion);
   };
@@ -203,9 +169,6 @@ function ComposerBehavior(
   const hash = useLexicalTypeahead(editor, hashTokenAt, onChip);
   useSkillReferenceHighlights(editor);
 
-  // A selection in a content editable focuses it, so set one only to
-  // focus. The composer scrolls itself, like a textarea with
-  // `preventScroll`.
   const setText = (text: string, caretAtEnd: boolean) => {
     editor.update(
       () => {
@@ -215,10 +178,8 @@ function ComposerBehavior(
       },
       { discrete: true, tag: [HISTORIC_TAG, SKIP_SCROLL_INTO_VIEW_TAG] },
     );
-    // A textarea forgets its undo steps when its value is set.
     editor.dispatchCommand(CLEAR_HISTORY_COMMAND, undefined);
   };
-  // Put the caret back where it was, or at the end.
   const focus = (atEnd = false) => {
     const root = editor.getRootElement();
     if (!root) return;
@@ -244,18 +205,15 @@ function ComposerBehavior(
     },
   }));
 
-  // Keep what the stand-in got while this module loaded.
   useLayoutEffect(() => {
     const latest = callbacks.current.readText();
     if (latest !== props.initialText) setText(latest, false);
-    // The reader was typing in the stand-in, so carry on after the text.
     if (callbacks.current.takeFocus) focus(true);
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- Mount only.
   }, []);
 
   useEffect(() => editor.setEditable(props.editable), [editor, props.editable]);
 
-  // Style the draft again when the setting changes.
   useEffect(
     () =>
       editor.update(() =>
@@ -265,8 +223,6 @@ function ComposerBehavior(
   );
 
   useEffect(() => {
-    // A click keeps the caret where it lands, in or out of a span. Keys
-    // skip over hidden markers.
     let pointerPlaced = false;
     const onPointerDown = () => {
       pointerPlaced = true;
@@ -276,7 +232,6 @@ function ComposerBehavior(
         ({ dirtyElements, dirtyLeaves, editorState, prevEditorState }) => {
           if (dirtyElements.size === 0 && dirtyLeaves.size === 0) return;
           const text = editorState.read($readComposerText);
-          // A textarea refuses text past its limit. Refuse the change.
           if (text.length > callbacks.current.maxLength) {
             editor.setEditorState(prevEditorState, { tag: HISTORIC_TAG });
             return;
@@ -284,17 +239,12 @@ function ComposerBehavior(
           callbacks.current.onChange(text);
         },
       ),
-      // Last in each update: style the Markdown of the draft, and turn
-      // pasted or restored `<@U…>` and reference tokens into chips. Not
-      // while an input method composes, which a new node would break.
       editor.registerNodeTransform(RootNode, () => {
         if (!editor.isComposing()) {
           const { liveMarkdown, lookup } = callbacks.current;
           $styleComposerDraft(lookup, liveMarkdown);
         }
       }),
-      // Reveal the markers at the caret, after the caret leaves any
-      // that are hidden.
       editor.registerUpdateListener(() => {
         if (!callbacks.current.liveMarkdown) return;
         if (!pointerPlaced) placeCaretOutsideHiddenMarkers(editor);
@@ -323,7 +273,6 @@ function ComposerBehavior(
       editor.registerCommand(
         BLUR_COMMAND,
         () => {
-          // Focus moves after the blur event.
           requestAnimationFrame(() => {
             if (callbacks.current.liveMarkdown) syncComposerMarkers(editor);
           });
@@ -331,13 +280,10 @@ function ComposerBehavior(
         },
         COMMAND_PRIORITY_LOW,
       ),
-      // Below the menus, which take Enter while they are open.
       editor.registerCommand(
         KEY_ENTER_COMMAND,
         (event) => {
           if (event?.isComposing) return false;
-          // Enter and Shift+Enter continue a list or leave a rule. Other
-          // modifiers keep their own meaning.
           if (
             callbacks.current.liveMarkdown &&
             !(event?.altKey || event?.ctrlKey || event?.metaKey) &&
@@ -384,8 +330,6 @@ function ComposerBehavior(
         },
         COMMAND_PRIORITY_HIGH,
       ),
-      // The composer form takes dropped files. Keep the editor from
-      // inserting their names.
       editor.registerCommand(
         DROP_COMMAND,
         (event) => Boolean(event.dataTransfer?.types.includes("Files")),
@@ -397,14 +341,13 @@ function ComposerBehavior(
   return (
     <>
       <ComposerSkillMenu typeahead={skill} />
+      <ComposerSkillMenu typeahead={slashSkill} />
       <ComposerMentionMenu typeahead={mention} />
       <ComposerHashMenu typeahead={hash} />
     </>
   );
 }
 
-// Rendered Markdown, close to how the transcript shows it. Links underline,
-// because Markdown links are the only underlined text.
 const COMPOSER_THEME = {
   paragraph: "m-0",
   text: {

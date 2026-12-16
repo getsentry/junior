@@ -1,9 +1,3 @@
-/**
- * Make a root Conversation the root of a new Space, or turn a Space back into
- * its root alone (`design/spaces.md`). A Space is its root and a Space row, so
- * both directions write only the row and the root's stored Space. The tree,
- * its Participants, and its visibility do not change.
- */
 import { randomUUID } from "node:crypto";
 import { and, eq, isNull } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
@@ -13,13 +7,6 @@ import { withThreadMutationLock } from "@/threads/sql/store";
 import { juniorThreads, juniorSpaces } from "@/db/schema";
 import type { SpaceKind } from "./schema/space";
 
-/**
- * Make one unarchived root `thread` with no Space the root of a new Space,
- * and give it `name` as its title when set. `kind` changes the root's kind,
- * such as to a Lead. Every new Space starts here.
- * Returns the new Space's id, or undefined when the Conversation is no
- * longer such a root.
- */
 export async function makeSpaceRoot(
   app: Pick<AppContext, "sql">,
   args: {
@@ -31,8 +18,6 @@ export async function makeSpaceRoot(
   },
 ): Promise<string | undefined> {
   const executor = app.sql;
-  // A move into a Space takes the same lock, so it cannot give the new root
-  // a parent.
   return await withThreadMutationLock(
     executor,
     args.conversationId,
@@ -57,16 +42,14 @@ export async function makeSpaceRoot(
         })
         .where(
           and(
-            eq(juniorThreads.conversationId, args.conversationId),
-            // An older writer can leave a root's kind null, which reads as
-            // `thread`.
+            eq(juniorThreads.threadId, args.conversationId),
             eq(threadKindSql(juniorThreads), "thread"),
-            isNull(juniorThreads.parentConversationId),
+            isNull(juniorThreads.parentThreadId),
             isNull(juniorThreads.spaceId),
             isNull(juniorThreads.archivedAt),
           ),
         )
-        .returning({ id: juniorThreads.conversationId });
+        .returning({ id: juniorThreads.threadId });
       if (root) return id;
       await db.delete(juniorSpaces).where(eq(juniorSpaces.id, id));
       return undefined;
@@ -74,11 +57,6 @@ export async function makeSpaceRoot(
   );
 }
 
-/**
- * Take a Space from its root and delete the Space row with its configuration.
- * The root and its children stay as they are. Returns false when the
- * Conversation is no longer that Space's root.
- */
 export async function removeSpaceFromRoot(
   app: Pick<AppContext, "sql">,
   args: { conversationId: string; spaceId: string },
@@ -94,11 +72,11 @@ export async function removeSpaceFromRoot(
         .set({ spaceId: null, detailVersion: nextDetailVersion })
         .where(
           and(
-            eq(juniorThreads.conversationId, args.conversationId),
+            eq(juniorThreads.threadId, args.conversationId),
             eq(juniorThreads.spaceId, args.spaceId),
           ),
         )
-        .returning({ id: juniorThreads.conversationId });
+        .returning({ id: juniorThreads.threadId });
       if (!root) return false;
       await db.delete(juniorSpaces).where(eq(juniorSpaces.id, args.spaceId));
       return true;

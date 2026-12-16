@@ -1,7 +1,3 @@
-// An MCP provider that needs the person's sign-in, on each engine: the Turn
-// parks with a private link, and the person's approval resumes it. After a
-// stop, a late approval only saves the grant. A restored provider that needs
-// a new sign-in parks the Turn before its prompt.
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { delay, http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -44,7 +40,6 @@ import { queueSlackApiError } from "../../msw/handlers/slack-api";
 
 const THREAD_TS = "1712345.000100";
 const DONE = "All set.";
-// Text that the prompt escapes, so a second copy of it would show.
 const ASK = "Look up the Q3 budget & <draft>.";
 const ESCAPED_ASK = "Look up the Q3 budget &amp; &lt;draft&gt;.";
 
@@ -61,7 +56,6 @@ const budgetPlugin = defineJuniorPlugin({
   },
 });
 
-// A provider that an Admin's service account connects: no sign-in.
 const docsPlugin = defineJuniorPlugin({
   manifest: {
     name: "docs-mcp",
@@ -89,7 +83,6 @@ const callBudget = call("callMcpTool", {
   arguments: { query: "Q3" },
 });
 
-/** The text of each tool result in the prompt's newest tool results. */
 function toolResults(prompt: AgentPrompt): string[] {
   const message = [...prompt.messages]
     .reverse()
@@ -104,7 +97,6 @@ function toolResults(prompt: AgentPrompt): string[] {
   );
 }
 
-/** How often `text` is in the prompt's messages. */
 function count(prompt: AgentPrompt, text: string): number {
   return messageTexts(prompt).join("\n").split(text).length - 1;
 }
@@ -122,7 +114,6 @@ async function budgetFixture(engine: Engine, plugins = [budgetPlugin]) {
 const OTHER_USER_ID = "U0OTHER";
 const OTHER_TS = "1712345.000900";
 
-/** Slack knows a second person, OTHER_USER_ID, with their own email. */
 function useOtherSlackUser() {
   mswServer.use(
     http.post("https://slack.com/api/users.info", async ({ request }) => {
@@ -141,7 +132,6 @@ function useOtherSlackUser() {
   );
 }
 
-/** The Turn's events of `type`, such as `turn_completed`. */
 async function eventsOf(
   fixture: Awaited<ReturnType<typeof createEngineFixture>>,
   type: string,
@@ -152,7 +142,6 @@ async function eventsOf(
 }
 
 describe.each(ENGINES)("MCP sign-in on %s", { timeout: 60_000 }, (engine) => {
-  // The provider sends the person back to the callback on this base URL.
   beforeEach(() => {
     vi.stubEnv("JUNIOR_BASE_URL", "https://junior.example.test");
   });
@@ -169,18 +158,16 @@ describe.each(ENGINES)("MCP sign-in on %s", { timeout: 60_000 }, (engine) => {
       expect(links()).toHaveLength(1);
       expect(fixture.model.agentPrompts()).toHaveLength(1);
       expect(fixture.slackPosts(THREAD_TS)).not.toContain(DONE);
-      // The heartbeat indexes the parked Turn's events.
-      const conversationId = fixture.conversationId(THREAD_TS);
-      expect(await fixture.unindexedEvents(conversationId)).not.toEqual([]);
+      const threadId = fixture.conversationId(THREAD_TS);
+      expect(await fixture.unindexedEvents(threadId)).not.toEqual([]);
       await fixture.heartbeat();
       await fixture.drain();
-      expect(await fixture.unindexedEvents(conversationId)).toEqual([]);
+      expect(await fixture.unindexedEvents(threadId)).toEqual([]);
 
       await approveLatest();
 
       const prompts = fixture.model.agentPrompts();
       expect(prompts).toHaveLength(4);
-      // The resumed Turn keeps its context and instruction, once each.
       expect(count(prompts[1]!, "<runtime-turn-context>")).toBe(1);
       expect(count(prompts[1]!, ESCAPED_ASK)).toBe(1);
       expect(JSON.stringify(prompts[3]!.messages.at(-1))).toContain("$150,000");
@@ -196,10 +183,30 @@ describe.each(ENGINES)("MCP sign-in on %s", { timeout: 60_000 }, (engine) => {
       expect(await eventsOf(fixture, "turn_completed")).toHaveLength(1);
     });
 
+    it("parks the Turn for a sign-in that callMcpTool needs with no search, and resumes it after the person approves", async () => {
+      const { fixture, links, approveLatest } = await budgetFixture(engine);
+      mockGuardianModel(["allow", "allow"]);
+      fixture.model.reply(callBudget, callBudget, DONE);
+
+      await fixture.mention({ text: ASK, ts: THREAD_TS });
+      await fixture.drain();
+
+      expect(links()).toHaveLength(1);
+      expect(fixture.model.agentPrompts()).toHaveLength(1);
+      expect(fixture.slackPosts(THREAD_TS)).not.toContain(DONE);
+
+      await approveLatest();
+
+      expect(
+        JSON.stringify(fixture.model.agentPrompts().at(-1)!.messages.at(-1)),
+      ).toContain("$150,000");
+      expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(DONE);
+      expect(await eventsOf(fixture, "turn_completed")).toHaveLength(1);
+    });
+
     it("parks the Turn again when the provider rejects its grant during a call", async () => {
       const { fixture, links, approveLatest } = await budgetFixture(engine);
       mockGuardianModel(["allow", "allow"]);
-      // The provider revokes the grant when the call arrives.
       let revoked = false;
       mswServer.use(
         http.post(EVAL_MCP_SERVER_URL, async ({ request }) => {
@@ -239,7 +246,6 @@ describe.each(ENGINES)("MCP sign-in on %s", { timeout: 60_000 }, (engine) => {
 
     it("gives the sign-in wait only to the call whose provider needs it", async () => {
       useServiceAccountMcpServer();
-      // The docs search ends after the budget search asked for a sign-in.
       mswServer.use(
         http.post(SERVICE_ACCOUNT_MCP_URL, async () => {
           await delay(200);
@@ -251,7 +257,6 @@ describe.each(ENGINES)("MCP sign-in on %s", { timeout: 60_000 }, (engine) => {
         docsPlugin,
       ]);
       await fixture.connectServiceAccount("docs-mcp", SERVICE_ACCOUNT_MCP_CODE);
-      // searchMcpTools is not sequential, so both calls run together.
       fixture.model.reply(
         {
           text: "",
@@ -292,7 +297,6 @@ describe.each(ENGINES)("MCP sign-in on %s", { timeout: 60_000 }, (engine) => {
       await approveLatest();
       expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(DONE);
 
-      // The provider reads the document at the client ID to learn the callback.
       const document = await fixture.request(new URL(clientId).pathname);
       expect(await document.json()).toMatchObject({
         client_id: clientId,
@@ -378,7 +382,6 @@ describe.each(ENGINES)("MCP sign-in on %s", { timeout: 60_000 }, (engine) => {
         expect(await page.text()).toContain("no longer waits");
         expect(fixture.model.agentPrompts()).toHaveLength(1);
         expect(fixture.slackPosts(THREAD_TS)).not.toContain(DONE);
-        // The next request uses the saved grant, with no new link.
         await fixture.mention({
           text: "And the Q4 budget?",
           ts: "1712345.000200",
@@ -408,7 +411,6 @@ describe.each(ENGINES)("MCP sign-in on %s", { timeout: 60_000 }, (engine) => {
       });
       await fixture.drain();
 
-      // The model gets no request until the person signs in again.
       expect(links()).toHaveLength(2);
       expect(fixture.model.agentPrompts()).toHaveLength(3);
 
@@ -417,10 +419,7 @@ describe.each(ENGINES)("MCP sign-in on %s", { timeout: 60_000 }, (engine) => {
       const prompts = fixture.model.agentPrompts();
       expect(prompts).toHaveLength(4);
       expect(count(prompts[3]!, followUp)).toBe(1);
-      // The first Turn's context is in the history; this one adds none.
       expect(count(prompts[3]!, "<context>")).toBe(1);
-      // As main, the Turn that the sign-in resumes does not list the
-      // provider until a call connects it again.
       expect(
         [prompts[3]!.system, ...messageTexts(prompts[3]!)].some((text) =>
           text.includes("<provider>eval-auth</provider>"),
@@ -429,9 +428,6 @@ describe.each(ENGINES)("MCP sign-in on %s", { timeout: 60_000 }, (engine) => {
       expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(DONE);
     });
 
-    // Main checks restored providers only when a run starts, so only core
-    // waits here. The steering message must still read as steered after
-    // the wait clears, as main reads it at the next step.
     it.runIf(engine === "core")(
       "keeps a steering message steered when the Turn it joined waits for a restored provider's sign-in first",
       async () => {
@@ -457,7 +453,6 @@ describe.each(ENGINES)("MCP sign-in on %s", { timeout: 60_000 }, (engine) => {
         });
         step.release();
         await fixture.drain();
-        // The step that takes the steering waits for the sign-in first.
         expect(fixture.model.agentPrompts()).toHaveLength(4);
 
         await approveLatest();
@@ -467,15 +462,12 @@ describe.each(ENGINES)("MCP sign-in on %s", { timeout: 60_000 }, (engine) => {
         const turnContexts = (texts: string[]) =>
           texts.filter((text) => text.includes("<runtime-turn-context>"))
             .length;
-        // No Turn context of its own and no author name.
         expect(turnContexts(prompts[4]!)).toBe(turnContexts(prompts[3]!));
         expect(prompts[4]!.at(-1)).toContain(steer);
         expect(prompts[4]!.at(-1)).not.toContain("author_name=");
       },
     );
 
-    // The waiting Turn stopped before its request, so the new input runs as
-    // a Turn of its own.
     it("answers a Turn that comes while another waits on its restored provider, with no new link", async () => {
       const { fixture, links, approveLatest } = await budgetFixture(engine);
       fixture.model.reply(
@@ -497,7 +489,6 @@ describe.each(ENGINES)("MCP sign-in on %s", { timeout: 60_000 }, (engine) => {
       await fixture.drain();
       expect(links()).toHaveLength(2);
 
-      // The waiting Turn holds the provider, so this Turn skips it.
       await fixture.mention({
         text: "What time is it?",
         ts: "1712345.000300",
@@ -514,9 +505,6 @@ describe.each(ENGINES)("MCP sign-in on %s", { timeout: 60_000 }, (engine) => {
       expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(DONE);
     });
 
-    // As main, nothing answers a message that waited for a sign-in whose
-    // link expired, and no later model request reads it. The next Turn
-    // skips the provider and sends no new link.
     it("answers no message whose sign-in link expired, and keeps it out of later requests", async () => {
       const { fixture, links, approveLatest } = await budgetFixture(engine);
       fixture.model.reply(searchBudget, searchBudget, DONE, DONE);
@@ -556,7 +544,6 @@ describe.each(ENGINES)("MCP sign-in on %s", { timeout: 60_000 }, (engine) => {
   });
 
   describe("delivery:oauth-link-private-delivery", () => {
-    // Where each Slack send went, and whether it holds the sign-in link.
     const sends = () =>
       [
         ...slackApiOutbox.calls("conversations.open"),
@@ -661,7 +648,6 @@ describe.each(ENGINES)("MCP sign-in on %s", { timeout: 60_000 }, (engine) => {
         allowedDomains: ["example.com"],
       });
       fixture.model.reply(searchBudget, DONE);
-      // Bot profiles have no email.
       mswServer.use(
         http.post("https://slack.com/api/users.info", async ({ request }) => {
           const user = new URLSearchParams(await request.text()).get("user")!;
@@ -708,7 +694,6 @@ describe.each(ENGINES)("MCP sign-in on %s", { timeout: 60_000 }, (engine) => {
       await fixture.drain();
       expect(links()).toHaveLength(1);
 
-      // Another person asks in the thread while the Turn waits.
       await fixture.slackEvent({
         type: "app_mention",
         user: OTHER_USER_ID,
@@ -723,8 +708,6 @@ describe.each(ENGINES)("MCP sign-in on %s", { timeout: 60_000 }, (engine) => {
 
       await approveLatest();
 
-      // The resumed Turn calls the provider with the first person's grant:
-      // the other person, who never signed in, gets no link.
       expect(slackApiOutbox.authorizationLinks(OTHER_USER_ID)).toEqual([]);
       expect(links()).toHaveLength(1);
       expect(
@@ -759,7 +742,6 @@ describe.each(ENGINES)("MCP sign-in on %s", { timeout: 60_000 }, (engine) => {
       step.release();
       await fixture.drain();
 
-      // The other person's Turn answers while the first one waits.
       expect(links()).toHaveLength(1);
       expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(OTHER_ANSWER);
       expect(await eventsOf(fixture, "turn_completed")).toHaveLength(1);
@@ -785,7 +767,6 @@ describe.each(ENGINES)("MCP sign-in on %s", { timeout: 60_000 }, (engine) => {
       await fixture.mention({ text: ASK, ts: THREAD_TS });
       await fixture.drain();
 
-      // Main reuses only a link that existed when its run started.
       expect(links()).toHaveLength(2);
       await approveLatest();
       expect(links()).toHaveLength(2);
@@ -806,11 +787,7 @@ describe.each(ENGINES)("MCP sign-in on %s", { timeout: 60_000 }, (engine) => {
       });
       await fixture.drain();
 
-      // Main's new Turn sends its own link. Core's woken Turn does too,
-      // though the first link's attempt is still open.
       expect(links()).toHaveLength(2);
-      // As main's new Turn, the message that wakes core's waiting Turn gets
-      // its own Turn context and names its author.
       expect(messageTexts(fixture.model.agentPrompts()[1]!).slice(-2)).toEqual([
         expect.stringMatching(/^<runtime-turn-context>/),
         expect.stringMatching(
@@ -871,7 +848,6 @@ describe.each(ENGINES)("MCP sign-in on %s", { timeout: 60_000 }, (engine) => {
 
       expect(links()).toHaveLength(2);
       expect(links()[1]).not.toBe(links()[0]);
-      // The restored provider needs the sign-in before the model runs.
       expect(fixture.model.agentPrompts()).toHaveLength(4);
     });
 
@@ -914,7 +890,6 @@ describe.each(ENGINES)("MCP sign-in on %s", { timeout: 60_000 }, (engine) => {
   });
 });
 
-// Whether `text` links to the eval provider's authorize page.
 function hasAuthorizeLink(text: string): boolean {
   return (text.match(/https:\/\/[^\s|>)]+/g) ?? []).some((link) => {
     const url = new URL(link);

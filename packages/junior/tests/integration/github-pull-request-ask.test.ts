@@ -21,6 +21,7 @@ import {
 import { seedLinkedPerson } from "../fixtures/slack-user";
 import { slackApiOutbox } from "../fixtures/slack-api-outbox";
 import { signedInViewer } from "../fixtures/user";
+import { blocksOf } from "../fixtures/slack/inbox-item-cards";
 import { mswServer } from "../msw/server";
 import {
   API,
@@ -56,20 +57,18 @@ describe("the ask of a Junior pull request", () => {
 
   it("closes the ask when the pull request merges, and changes no Annotation", async () => {
     const queue = createThreadWorkQueueTestAdapter();
+    const tasks = createPluginTaskQueueTestAdapter();
     ({ app, context: appContext } = await createTestApp({
       conversationWorkQueue: () => queue,
       plugins: defineJuniorPlugins([githubPlugin()]),
+      pluginTaskQueue: tasks.pluginTaskQueue,
     }));
-    // A pull request item needs a person Junior knows: one for nobody is
-    // not added.
     await seedLinkedPerson(appContext, {
       email: "pat@example.com",
       linked: { handle: "pat", provider: "github", subjectId: "2002" },
       slackUserId: person.userId,
     });
     const { fixture } = await prepareSlackParentThread(appContext);
-    // The footer that links the pull request to its Conversation needs a
-    // dashboard link.
     const configured = patchConfig(appContext, { dashboard: DASHBOARD });
     try {
       await migrateGitHubPlugin(fixture.sql);
@@ -89,7 +88,6 @@ describe("the ask of a Junior pull request", () => {
             user: { id: 264270552 },
           });
         }),
-        // The next-action check reads the pull request and its reviews.
         http.post("https://api.github.com/graphql", async () => {
           return HttpResponse.json({
             data: {
@@ -127,7 +125,6 @@ describe("the ask of a Junior pull request", () => {
             },
           });
         }),
-        // The requester has write access, so they get the merge ask.
         http.get(
           "https://api.github.com/repos/getsentry/junior/collaborators/pat/permission",
           () => HttpResponse.json({ permission: "write", role_name: "write" }),
@@ -147,6 +144,7 @@ describe("the ask of a Junior pull request", () => {
         pull_request: { number: 1592, user: { login: BOT } },
         review: { state: "approved", user: { login: "sam" } },
       });
+      await tasks.deliver();
       expect(await askStatus(configured)).toBe("open");
       const annotations = () =>
         listThreadAnnotations(appDb(configured), slackParentThreadId);
@@ -159,9 +157,7 @@ describe("the ask of a Junior pull request", () => {
       });
 
       expect(await askStatus(configured)).toBe("done");
-      // Cards read the pull request live, so the merge writes no Annotation.
       expect(await annotations()).toEqual(before);
-      // The merge starts a Turn, so the rest of the request can go on.
       expect(queue.takeMessageFor(slackParentThreadId)).toBeDefined();
     } finally {
       await fixture.close();
@@ -182,12 +178,9 @@ describe("the ask of a Junior pull request", () => {
     const configured = patchConfig(appContext, { dashboard: DASHBOARD });
     try {
       await migrateGitHubPlugin(fixture.sql);
-      // GitHub requests Pat's review until Pat reviews.
       const github = { approved: false, requested: true };
-      // The title on GitHub changed after Junior opened the pull request.
       const title = "fix: Check the build";
       let cardReads = 0;
-      // Runs once while a patch read waits on GitHub.
       let duringPatchRead: (() => Promise<void>) | undefined;
       mswServer.use(
         http.get(API, () =>
@@ -242,7 +235,6 @@ describe("the ask of a Junior pull request", () => {
               },
             });
           }
-          // The next-action check reads the pull request and its reviews.
           return HttpResponse.json({
             data: {
               repository: {
@@ -309,8 +301,6 @@ describe("the ask of a Junior pull request", () => {
         .from(juniorInboxItems)
         .where(eq(juniorInboxItems.subjectId, PULL_ID));
       const viewer = await signedInViewer(configured, "pat@example.com");
-      // A live read, such as the Inbox tools make, stores the card before
-      // the review.
       await readLiveCards(configured, viewer, [PULL_URL]);
       expect(cardReads).toBe(1);
       const sendReview = async (state: string, login: string) =>
@@ -322,16 +312,17 @@ describe("the ask of a Junior pull request", () => {
       github.approved = true;
       github.requested = false;
       await sendReview("approved", "pat");
+      await tasks.deliver({ name: "syncPullRequestAction" });
 
-      // The item stores no link, and its Slack card title still links to
-      // the pull request, from the code change records.
+      const card = [
+        ...slackApiOutbox.calls("chat.postMessage"),
+        ...slackApiOutbox.calls("chat.update"),
+      ].at(-1);
       expect(
-        JSON.stringify([
-          ...slackApiOutbox.calls("chat.postMessage"),
-          ...slackApiOutbox.calls("chat.update"),
-        ]),
-      ).toContain(`](${PULL_URL})**`);
-      // The subject names one item, so the merge ask is the same item.
+        blocksOf(card).find((block) => block.type === "markdown")?.text,
+      ).toBe(
+        `**[Ready to merge · getsentry/junior#1592 fix: Check](${PULL_URL})**`,
+      );
       expect(
         await appDb(configured)
           .select({
@@ -351,8 +342,6 @@ describe("the ask of a Junior pull request", () => {
         await next();
       });
       api.route("/", createJuniorApi({ app: configured }));
-      // A page reads only the caches. The next-action read of the review
-      // webhook wrote the approval into the card, before its patch runs.
       const outbound = recordOutboundRequests();
       const response = await api.request(
         "http://localhost/api/inbox-items?for=viewer",
@@ -363,7 +352,6 @@ describe("the ask of a Junior pull request", () => {
       const { items } = (await response.json()) as {
         items: Array<{ id: string; subject: Record<string, unknown> }>;
       };
-      // The stored next action names the ask. No Inbox column stores it.
       expect(items).toMatchObject([
         {
           id: review!.id,
@@ -375,20 +363,15 @@ describe("the ask of a Junior pull request", () => {
             object: { title, url: PULL_URL },
             url: PULL_URL,
           },
-          // The name comes from the code change, which the webhooks wrote.
           title: "Ready to merge · getsentry/junior#1592 fix: Check",
         },
       ]);
-      // The Conversation that waits on the viewer names the item the same
-      // way.
       expect(
         await (
-          await api.request(
-            "http://localhost/api/inbox-items/waiting-conversations",
-          )
+          await api.request("http://localhost/api/inbox-items/waiting-threads")
         ).json(),
       ).toMatchObject({
-        conversations: [
+        threads: [
           {
             items: [
               {
@@ -399,8 +382,6 @@ describe("the ask of a Junior pull request", () => {
           },
         ],
       });
-      // A filter by the pull request's title finds the item, though the
-      // item stores no copy of it.
       expect(
         (
           (await (
@@ -412,9 +393,6 @@ describe("the ask of a Junior pull request", () => {
       ).toEqual([review!.id]);
       expect(cardReads).toBe(1);
 
-      // Pat's approval is dismissed while the patch that the approval
-      // started waits on GitHub. GitHub answered that read before the
-      // dismissal, so its approval does not stay.
       await sendReview("commented", "sam");
       duringPatchRead = async () => {
         github.approved = false;
@@ -429,7 +407,6 @@ describe("the ask of a Junior pull request", () => {
       };
       after.stop();
       expect(after.urls).toEqual([]);
-      // GitHub requires no review here, so the merge stays the ask.
       expect(again.items[0]).toMatchObject({
         subject: { ask: "Ready to merge" },
       });

@@ -37,10 +37,8 @@ test.describe("new UI", () => {
         new URL(request.url()).pathname.endsWith("/api/inbox/snoozes"),
     );
     await page.getByRole("button", { name: "Tomorrow" }).click();
-    // A lone card snoozes its own item. The server keeps the snooze and
-    // wakes the item at its time.
     expect((await created).postDataJSON()).toEqual({
-      conversationId: rollout.rootConversationId,
+      conversationId: rollout.rootThreadId,
       inboxItemId: rollout.id,
       wakeAt: expect.any(String),
     });
@@ -74,7 +72,6 @@ test.describe("new UI", () => {
     await page.goto(`${dashboard.baseURL}/inbox`);
     const todo = page.getByRole("region", { name: "To do" });
     await expandRow(rowHead(todo, alert.title));
-    // The card says what to fix, and acts on its Automation.
     await expect(openRowOf(page)).toContainText(alert.body);
     await expect(
       openRowOf(page).getByRole("button", { name: "Resume" }),
@@ -93,13 +90,11 @@ test.describe("new UI", () => {
     );
     await openRowOf(page).getByRole("button", { name: "Snooze" }).click();
     await page.getByRole("button", { name: "Tomorrow" }).click();
-    // The alert has no Conversation, so the snooze names the item only.
     expect((await created).postDataJSON()).toEqual({
       inboxItemId: alert.id,
       wakeAt: expect.any(String),
     });
     await expect(rowHead(todo, alert.title)).toHaveCount(0);
-    // The server keeps the snooze. The browser stores no copy.
     await page.reload();
     await expect(rowHead(todo, license.title)).toBeVisible();
     await expect(rowHead(todo, alert.title)).toHaveCount(0);
@@ -133,12 +128,11 @@ test.describe("new UI", () => {
     dashboard,
     page,
   }) => {
-    // An FYI notice in the ask's Conversation, on a row of its own.
     const notice = {
       ...releaseNotes,
       owner: { id: rollout.owner.id, kind: "conversation" },
-      conversationIds: [rollout.owner.id],
-      rootConversationId: rollout.rootConversationId,
+      threadIds: [rollout.owner.id],
+      rootThreadId: rollout.rootThreadId,
     };
     await mockInboxItems(page, { open: [rollout, notice] });
     await page.goto(`${dashboard.baseURL}/inbox`);
@@ -148,13 +142,12 @@ test.describe("new UI", () => {
         response.request().method() === "POST" &&
         new URL(response.url()).pathname.endsWith("/api/inbox/snoozes"),
     );
-    // The closed row's quick Snooze.
     const row = rowHead(todo, checkout);
     await row.hover();
     await todo.getByRole("button", { exact: true, name: "Snooze" }).click();
     await page.getByRole("button", { name: "Tomorrow" }).click();
     expect((await created).request().postDataJSON()).toEqual({
-      conversationId: rollout.rootConversationId,
+      conversationId: rollout.rootThreadId,
       inboxItemId: rollout.id,
       wakeAt: expect.any(String),
     });
@@ -173,7 +166,7 @@ test.describe("new UI", () => {
     );
     await page.getByRole("button", { name: "Wake" }).click();
     expect((await deleted).request().postDataJSON()).toEqual({
-      conversationId: rollout.rootConversationId,
+      conversationId: rollout.rootThreadId,
       inboxItemId: rollout.id,
     });
     await expect(page.getByText("Nothing snoozed")).toBeVisible();
@@ -227,15 +220,13 @@ test.describe("new UI", () => {
     dashboard,
     page,
   }) => {
-    // Another Conversation added this ask, and it links the release one.
     const linked = {
       ...license,
       owner: { id: "slack:CLINK:1770030000.000100", kind: "conversation" },
-      conversationIds: ["slack:CLINK:1770030000.000100", pinReview.owner.id],
+      threadIds: ["slack:CLINK:1770030000.000100", pinReview.owner.id],
       id: "item-linked-release",
       title: "Approve the release window",
     };
-    // A second ask makes the release Conversation a stack, with its own Snooze.
     const checklist = {
       ...pinReview,
       createdAt: "2026-08-07T09:50:00.000Z",
@@ -251,7 +242,6 @@ test.describe("new UI", () => {
       .locator("[data-inbox-row]")
       .filter({ hasText: "Approve the release window" });
     await expect(linkedRow).toHaveCount(1);
-    // Hold the reads that follow the snooze, so only the page hides the rows.
     let release = () => {};
     const held = new Promise<void>((resolve) => (release = resolve));
     await page.route("**/api/inbox-items?**", async (route) => {
@@ -259,7 +249,7 @@ test.describe("new UI", () => {
       await route.fallback();
     });
     await todo
-      .locator(`li[data-inbox-stack$="${pinReview.rootConversationId}"]`)
+      .locator(`li[data-inbox-stack$="${pinReview.rootThreadId}"]`)
       .getByRole("button", { name: /^Snooze \d+ items in this stack$/ })
       .click();
     await page.getByRole("button", { name: "Tomorrow" }).click();
@@ -283,7 +273,6 @@ test.describe("new UI", () => {
     });
     await page.goto(`${dashboard.baseURL}/inbox?item=${pinChecks.id}`);
     await expect(page).toHaveURL(/\/inbox\?view=snoozed$/);
-    // The link opens the row, so its Wake shows.
     await expect(page.getByRole("button", { name: "Wake" })).toBeVisible();
   });
 
@@ -300,7 +289,6 @@ test.describe("new UI", () => {
         },
       ],
     });
-    // Only Snoozed can tell whether a snooze hides the item.
     await page.route("**/api/inbox-items?**snoozed=true**", (route) =>
       route.fulfill({ json: { error: "Failed" }, status: 500 }),
     );
@@ -316,7 +304,6 @@ test.describe("new UI", () => {
     page,
   }) => {
     await mockInboxItems(page, { open: [license, prReview] });
-    // A pull request row opens from its item link.
     await page.goto(`${dashboard.baseURL}/inbox?type=prs&item=${prReview.id}`);
     const row = page
       .locator("[data-inbox-row]")
@@ -324,7 +311,6 @@ test.describe("new UI", () => {
     await expect(
       openRowOf(page).getByRole("button", { name: "Snooze" }),
     ).toBeVisible();
-    // Hold the reads that follow the snooze, so only the page hides the row.
     let release = () => {};
     const held = new Promise<void>((resolve) => (release = resolve));
     await page.route("**/api/inbox-items?**", async (route) => {
@@ -367,7 +353,6 @@ test.describe("new UI", () => {
       ],
     });
     await page.goto(`${dashboard.baseURL}/inbox?view=snoozed`);
-    // Each row says what ends its snooze, under its title.
     for (const line of [
       "Until it closes · snoozed just now",
       /^Until \w{3}, \w{3} \d{1,2}, \d{2}:\d{2} · snoozed just now$/,
@@ -383,7 +368,6 @@ test.describe("new UI", () => {
     dashboard,
     page,
   }) => {
-    // Nothing in this browser knows about the snooze: the server keeps it.
     await mockInboxItems(page, {
       open: [license, rollout],
       snoozes: [
@@ -410,7 +394,6 @@ test.describe("new UI", () => {
         new URL(request.url()).pathname.endsWith("/api/inbox/snoozes"),
     );
     await page.getByRole("button", { name: "Wake" }).click();
-    // Wake is per item, even when the snooze came from the whole row.
     expect((await woken).postDataJSON()).toEqual({
       conversationId: rollout.owner.id,
       inboxItemId: rollout.id,
@@ -424,7 +407,6 @@ test.describe("new UI", () => {
     dashboard,
     page,
   }) => {
-    // One item a page: the digest's row is on Snoozed's second page.
     await mockInboxItems(page, {
       open: [rollout, digest, prReady],
       pageSize: 1,
@@ -455,7 +437,6 @@ test.describe("new UI", () => {
         untilMs: NOW_MS + 86_400_000,
       })),
     });
-    // Snoozed's second page fails until the retry.
     let failing = true;
     await page.route(
       (url) =>
@@ -493,7 +474,6 @@ test.describe("new UI", () => {
         },
       ],
     });
-    // Snoozed rows arrive after the Inbox is ready.
     let release = () => {};
     const held = new Promise<void>((resolve) => (release = resolve));
     await page.route("**/api/inbox-items?**snoozed=true**", async (route) => {
@@ -503,7 +483,6 @@ test.describe("new UI", () => {
     await page.goto(`${dashboard.baseURL}/inbox?item=${rollout.id}`);
     const todo = page.getByRole("region", { name: "To do" });
     await expect(todo.locator("[data-inbox-row]").first()).toBeVisible();
-    // The link holds until Snoozed says whether a snooze hides the item.
     await expect(page).toHaveURL(new RegExp(`[?&]item=${rollout.id}`));
     await expect(rowHead(todo, checkout)).toHaveCount(0);
     await expect(page.getByText("Nothing snoozed")).toHaveCount(0);
@@ -517,12 +496,10 @@ test.describe("new UI", () => {
     page,
   }) => {
     await page.clock.install({ time: NOW_MS });
-    // The server checks the wake time against the page's clock.
     await mockInboxItems(page, {
       now: () => page.evaluate(() => Date.now()),
       open: [license, rollout],
     });
-    // The first versions poll is the baseline that a wake moves from.
     const polled = page.waitForResponse((response) =>
       new URL(response.url()).pathname.endsWith("/api/versions"),
     );
@@ -538,7 +515,6 @@ test.describe("new UI", () => {
         .getByRole("navigation", { name: "Primary" })
         .getByRole("link", { name: /^Snoozed/ }),
     ).toHaveText(/^Snoozed\s*1$/);
-    // The versions poll sees the wake. Step the clock until it runs.
     await page.clock.fastForward("03:00:01");
     await expect
       .poll(async () => {

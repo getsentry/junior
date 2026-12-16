@@ -34,30 +34,23 @@ export type ThreadMemoryList = z.output<typeof threadMemoryListSchema>;
 type ThreadMemory = ThreadMemoryList["memories"][number];
 type MemorySource = ThreadMemoryList["events"][number]["source"];
 
-/** Load what one Conversation recalled and captured. */
-export function useThreadMemories(conversationId: string) {
+export function useThreadMemories(threadId: string) {
   return useQuery({
     queryFn: revalidatedJsonQuery(
       threadMemoryListSchema,
-      `/api/memory/conversations/${encodeURIComponent(conversationId)}/memories`,
+      `/api/memory/conversations/${encodeURIComponent(threadId)}/memories`,
     ),
-    queryKey: threadSideReadQueryKey(conversationId, "memories"),
+    queryKey: threadSideReadQueryKey(threadId, "memories"),
     retry: false,
   });
 }
 
-/** One row of the Conversation memory list. */
 export type ThreadMemoryEntry = {
   memory: ThreadMemory;
-  /** The recall or capture event, where the transcript opens. */
   seq: number;
   source: MemorySource;
 };
 
-/**
- * Flatten recalls and captures into one list in Conversation order. A memory
- * shows once per source, at the first Turn that recalled or captured it.
- */
 export function threadMemoryEntries(
   list: ThreadMemoryList | undefined,
 ): ThreadMemoryEntry[] {
@@ -77,24 +70,14 @@ export function threadMemoryEntries(
   return entries;
 }
 
-/**
- * Show the transcript row of a memory event's Turn. The event has no row, so
- * this is the last row before it: the prompt of a recall, or the reply of a
- * capture. Matches `rowIndexBeforeSeq`, which keeps that row mounted.
- */
 export function showMemoryRow(
   root: Element | null,
   seq: number,
   showRow: ShowTranscriptRow,
 ) {
-  // Only the rows of this Conversation's transcript count.
-  const transcript = root?.querySelector(
-    '[aria-label="Conversation transcript"]',
-  );
+  const transcript = root?.querySelector('[aria-label="Thread transcript"]');
   let row: Element | undefined;
   let rowSeq: number | undefined;
-  // Rows are in seq order. A question moved after its reply keeps the reply
-  // seq, so the first row with a seq wins.
   for (const candidate of transcript?.querySelectorAll(
     "[data-transcript-seq]",
   ) ?? []) {
@@ -109,7 +92,6 @@ export function showMemoryRow(
   markTranscriptRow(row);
 }
 
-/** True for the memory plugin event that a Turn's capture emits. */
 export function isMemoryCaptureEvent(part: {
   name: string;
   namespace: string;

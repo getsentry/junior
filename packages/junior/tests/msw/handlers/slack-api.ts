@@ -92,19 +92,9 @@ export type SlackApiMethod = (typeof SUPPORTED_SLACK_API_METHODS)[number];
 export interface SlackMockHttpResponse {
   status?: number;
   headers?: Record<string, string> | undefined;
-  /** A stream body lets a file download arrive in chunks. */
   body?: Record<string, unknown> | string | ReadableStream<Uint8Array>;
-  /** Optional artificial latency before the HTTP response is returned. */
   delayMs?: number;
-  /**
-   * Observe the outbound request before delay/wait. Use this to coordinate a
-   * race without wall-clock guessing that delivery has started.
-   */
   onRequest?: () => void;
-  /**
-   * Hold the HTTP response until this promise settles. Prefer this over a long
-   * `delayMs` when the test must release accept at a specific production step.
-   */
   waitFor?: Promise<unknown>;
 }
 
@@ -225,7 +215,6 @@ async function parseSlackApiRequestBody(
   return { raw: text };
 }
 
-// The body that each method answers with when a test queues no response.
 const DEFAULT_SLACK_API_BODIES = {
   "assistant.search.context": () => ({
     ok: true,
@@ -323,7 +312,7 @@ function toHttpResponse(response: SlackMockHttpResponse): Response {
   });
 }
 
-function getSlackConversationParam(
+function getSlackChannelParam(
   params: Record<string, unknown>,
 ): { key: "channel" | "channel_id"; value: string } | undefined {
   const channel = params["channel"];
@@ -351,7 +340,6 @@ type MockBlock = {
   elements?: Array<{ text?: string }>;
 };
 
-/** Find the first way message blocks break a Slack limit, as Slack does. */
 function messageBlocksError(blocks: unknown): string | undefined {
   if (!Array.isArray(blocks)) return undefined;
   if (blocks.length > SLACK_MAX_MESSAGE_BLOCKS) {
@@ -385,12 +373,12 @@ function validateSlackApiRequest(
   method: SlackApiMethod,
   params: Record<string, unknown>,
 ): SlackMockHttpResponse | undefined {
-  const conversation = getSlackConversationParam(params);
-  if (conversation?.value.startsWith("slack:")) {
+  const thread = getSlackChannelParam(params);
+  if (thread?.value.startsWith("slack:")) {
     return {
       body: slackError({
         error: "channel_not_found",
-        detail: `Invalid ${conversation.key}`,
+        detail: `Invalid ${thread.key}`,
       }),
     };
   }

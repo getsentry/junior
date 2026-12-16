@@ -4,11 +4,10 @@ import { type AppContext } from "@/app/context";
 import type { ThreadFixture } from "./thread";
 import { signedInViewer } from "./user";
 
-/** Sends the dashboard's stop request for a Conversation as `email`. */
 export function stopRequest(
   appContext: AppContext,
   fixture: ThreadFixture,
-  conversationId: string,
+  threadId: string,
   email: string,
 ) {
   const app = new Hono<{ Variables: JuniorApiVariables }>();
@@ -24,7 +23,7 @@ export function stopRequest(
     }),
   );
   return app.request(
-    `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/stop`,
+    `http://localhost/api/threads/${encodeURIComponent(threadId)}/stop`,
     { method: "POST" },
   );
 }

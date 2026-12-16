@@ -29,7 +29,6 @@ const NO_DESTINATION: Delivery = {
 const testApp = useAppContext();
 
 describe("ACP prompts on the core Turn engine", () => {
-  // The queue server has no consumer, so the test runs the wake itself.
   let queueServer: LocalVercelQueueServer;
 
   beforeAll(async () => {
@@ -47,7 +46,7 @@ describe("ACP prompts on the core Turn engine", () => {
     });
     const { actor, conversationStore, queue, state } =
       await createThreadFixture(configured);
-    const conversations = createAcpThreads(configured, {
+    const threads = createAcpThreads(configured, {
       sql: configured.sql,
       conversationStore,
       coreTurns: createEngineContext(configured),
@@ -56,11 +55,11 @@ describe("ACP prompts on the core Turn engine", () => {
       state,
     });
     const send = vi.spyOn(configured.queue, "send");
-    const conversationId = `local:acp:${"2".repeat(32)}`;
+    const threadId = `local:acp:${"2".repeat(32)}`;
     const user = await signedInViewer(configured, actor.email);
-    await conversations.create({ conversationId, user });
-    const prompt = await conversations.prompt({
-      conversationId,
+    await threads.create({ conversationId: threadId, user });
+    const prompt = await threads.prompt({
+      conversationId: threadId,
       idempotencyKey: "core-prompt",
       text: "Check the deploy.",
       user,
@@ -69,14 +68,13 @@ describe("ACP prompts on the core Turn engine", () => {
       throw new Error(`ACP prompt was ${prompt.status}`);
     }
     const readTurn = () =>
-      conversations.readTurn({
+      threads.readTurn({
         afterCursor: prompt.afterCursor,
-        conversationId,
+        conversationId: threadId,
         messageId: prompt.messageId,
         turnId: prompt.turnId,
       });
 
-    // The input waits for placement, so it has no Turn yet.
     await expect(readTurn()).resolves.toEqual({
       cursor: prompt.afterCursor,
       messages: [],
@@ -108,10 +106,8 @@ describe("ACP prompts on the core Turn engine", () => {
         ),
       ],
     ]);
-    // Run each message that core sends, in order, as its consumer would.
     for (let sent = 0; sent < send.mock.calls.length; sent += 1) {
       const [topic, message] = send.mock.calls[sent]!;
-      // Only the steps after the Turn read it, and ACP reads none of them.
       if (topic === TURN_SETTLED_TOPIC) continue;
       await consumers.get(topic)!.handler(message, {
         consumerGroup: "test",
@@ -135,7 +131,7 @@ describe("ACP prompts on the core Turn engine", () => {
     });
     const { actor, conversationStore, queue, state } =
       await createThreadFixture(configured);
-    const conversations = createAcpThreads(configured, {
+    const threads = createAcpThreads(configured, {
       sql: configured.sql,
       conversationStore,
       coreTurns: createEngineContext(configured),
@@ -143,11 +139,11 @@ describe("ACP prompts on the core Turn engine", () => {
       queue,
       state,
     });
-    const conversationId = `local:acp:${"3".repeat(32)}`;
+    const threadId = `local:acp:${"3".repeat(32)}`;
     const user = await signedInViewer(configured, actor.email);
-    await conversations.create({ conversationId, user });
-    const prompt = await conversations.prompt({
-      conversationId,
+    await threads.create({ conversationId: threadId, user });
+    const prompt = await threads.prompt({
+      conversationId: threadId,
       idempotencyKey: "core-prompt-stopped",
       text: "Check the deploy.",
       user,
@@ -156,15 +152,14 @@ describe("ACP prompts on the core Turn engine", () => {
       throw new Error(`ACP prompt was ${prompt.status}`);
     }
 
-    // The stop comes before any wake places the input.
-    await expect(conversations.cancel({ conversationId, user })).resolves.toBe(
-      "cancelled",
-    );
+    await expect(
+      threads.cancel({ conversationId: threadId, user }),
+    ).resolves.toBe("cancelled");
 
     await expect(
-      conversations.readTurn({
+      threads.readTurn({
         afterCursor: prompt.afterCursor,
-        conversationId,
+        conversationId: threadId,
         messageId: prompt.messageId,
         turnId: prompt.turnId,
       }),
@@ -183,7 +178,7 @@ describe("ACP prompts on the core Turn engine", () => {
     const { actor, conversationStore, queue, state } =
       await createThreadFixture(configured);
     const engineCtx = createEngineContext(configured);
-    const conversations = createAcpThreads(configured, {
+    const threads = createAcpThreads(configured, {
       sql: configured.sql,
       conversationStore,
       coreTurns: engineCtx,
@@ -191,11 +186,11 @@ describe("ACP prompts on the core Turn engine", () => {
       queue,
       state,
     });
-    const conversationId = `local:acp:${"4".repeat(32)}`;
+    const threadId = `local:acp:${"4".repeat(32)}`;
     const user = await signedInViewer(configured, actor.email);
-    await conversations.create({ conversationId, user });
-    const prompt = await conversations.prompt({
-      conversationId,
+    await threads.create({ conversationId: threadId, user });
+    const prompt = await threads.prompt({
+      conversationId: threadId,
       idempotencyKey: "core-prompt-queued",
       text: "Check the deploy.",
       user,
@@ -203,21 +198,19 @@ describe("ACP prompts on the core Turn engine", () => {
     if (prompt.status !== "accepted") {
       throw new Error(`ACP prompt was ${prompt.status}`);
     }
-    // Placement gives the input a queued Turn, and the stop comes before
-    // any worker claims it.
     await placeInputs(
       engineCtx,
-      conversationId,
+      threadId,
       createTurnPlacementRules(configured),
     );
-    await expect(conversations.cancel({ conversationId, user })).resolves.toBe(
-      "cancelled",
-    );
+    await expect(
+      threads.cancel({ conversationId: threadId, user }),
+    ).resolves.toBe("cancelled");
 
     await expect(
-      conversations.readTurn({
+      threads.readTurn({
         afterCursor: prompt.afterCursor,
-        conversationId,
+        conversationId: threadId,
         messageId: prompt.messageId,
         turnId: prompt.turnId,
       }),

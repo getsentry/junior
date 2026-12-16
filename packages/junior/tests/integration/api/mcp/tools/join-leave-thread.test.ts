@@ -10,7 +10,7 @@ import { useAppContext } from "../../../../fixtures/app-context";
 
 const testApp = useAppContext();
 
-describe("joinConversation and leaveConversation MCP tools", () => {
+describe("joinThread and leaveThread MCP tools", () => {
   it("leave acts on the viewer and cannot reach another person's Conversation", async () => {
     await seedMcpThread(testApp(), {
       conversationId: "slack:C123:1700000000.000400",
@@ -24,20 +24,20 @@ describe("joinConversation and leaveConversation MCP tools", () => {
     });
     const call = await connectMcpTools();
 
-    const own = await call("leaveConversation", {
-      conversationId: "slack:C123:1700000000.000400",
+    const own = await call("leaveThread", {
+      threadId: "slack:C123:1700000000.000400",
     });
-    const other = await call("leaveConversation", {
-      conversationId: "slack:C123:1700000000.000500",
+    const other = await call("leaveThread", {
+      threadId: "slack:C123:1700000000.000500",
     });
 
     expect(own.structuredContent).toEqual({ archivedAt: expect.any(String) });
-    expect(await call("searchConversations")).toMatchObject({
-      structuredContent: { conversations: [] },
+    expect(await call("searchThreads")).toMatchObject({
+      structuredContent: { threads: [] },
     });
     expect(other).toMatchObject({
       isError: true,
-      content: [{ type: "text", text: "Conversation not found." }],
+      content: [{ type: "text", text: "Thread not found." }],
     });
   });
 
@@ -53,13 +53,13 @@ describe("joinConversation and leaveConversation MCP tools", () => {
     });
     const send = () =>
       call("sendMessage", {
-        conversationId: "slack:C123:1700000000.000600",
+        threadId: "slack:C123:1700000000.000600",
         message: "Can I help?",
       });
 
     expect(await send()).toMatchObject({ isError: true });
-    const joined = await call("joinConversation", {
-      conversationId: "slack:C123:1700000000.000600",
+    const joined = await call("joinThread", {
+      threadId: "slack:C123:1700000000.000600",
     });
 
     expect(joined.structuredContent).toEqual({ archivedAt: null });

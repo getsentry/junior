@@ -84,12 +84,9 @@ const createIssueStateSchema = Type.Union([
   Type.Object(
     {
       createdAtMs: Type.Number(),
-      // Unset in a state saved before Junior recorded the id.
       id: Type.Optional(Type.Number()),
       input: Type.Optional(createIssueInputSchema),
       number: Type.Number(),
-      // A state saved before Annotations stopped saving facts has these.
-      // Nothing reads them.
       facts: Type.Optional(Type.Unknown()),
       description: Type.Optional(Type.String({ maxLength: 4000 })),
       sourceUpdatedAt: Type.Optional(Type.String()),
@@ -108,14 +105,9 @@ const createIssueStateSchema = Type.Union([
   ),
 ]);
 
-/**
- * Durable createIssue idempotency record; pending blocks retries and completed
- * replays the provider result.
- */
 type CreateIssueState = Static<typeof createIssueStateSchema>;
 
 interface GitHubIssueResult {
-  /** GitHub's id of the issue, which names its Inbox item. */
   id?: number | undefined;
   number: number;
   url: string;
@@ -145,11 +137,6 @@ const gitHubIssueOutputSchema = pluginToolOutputSchema.merge(
   }),
 );
 
-/**
- * Next step after an issue is created. Whether Junior does the work is the
- * requester's decision, so the note asks for an Inbox item. Only a Turn that
- * a person started gets it: no one can answer the item in other runs.
- */
 function implementIssueNote(issue: string): string {
   return `Unless the requester already asked you to fix ${issue}, ask whether to: the choice is theirs, even if they asked only for the issue. Use askUserQuestion: question "Start a Thread to implement ${issue}?", options "Start thread (Recommended)" and "Not now". If they asked for the fix, start the Thread now. Skip both for issues owned by another team and for security, feedback, or tracking reports. Start the Thread with startAgent, kind thread, and this brief: read ${issue} with github_getIssue, follow the github-code workflow, and open a pull request that references it.`;
 }
@@ -313,7 +300,6 @@ async function createGitHubIssue(
   };
 }
 
-/** Own issue creation so provider writes use host egress and the footer stays deterministic. */
 export const gitHubIssueTool = definePluginTool({
   annotations: {
     destructiveHint: false,
@@ -332,7 +318,7 @@ export const gitHubIssueTool = definePluginTool({
     ctx: ToolRegistrationHookContext,
   ) {
     const parsedInput = parseCreateIssueInput(input);
-    const conversationId = runtimeId(ctx.conversationId, "conversationId");
+    const conversationId = runtimeId(ctx.threadId, "threadId");
     const toolCallId = runtimeId(options?.toolCallId, "toolCallId");
     const key = `createIssue:${conversationId}:${toolCallId}`;
     const attempt = await ctx.state.withLock(
@@ -362,7 +348,7 @@ export const gitHubIssueTool = definePluginTool({
           conversationId,
           parsedInput,
           ctx,
-          ctx.conversationLink?.url,
+          ctx.threadLink?.url,
         );
         const pendingState: CreateIssueState = {
           status: "pending",

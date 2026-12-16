@@ -34,9 +34,9 @@ Register `vercelPlugin()` so Junior loads the webhook route.
 
 ## Config
 
-Ask Junior to set conversation config in a Slack channel or Space, or define the same keys for every conversation with `createApp({ configDefaults })`. Set deployment variables in the Junior environment, then redeploy. Explicit values in a request always win over conversation defaults.
+Ask Junior to set Thread config in a Slack channel or Space, or define the same keys for every Thread with `createApp({ configDefaults })`. Set deployment variables in the Junior environment, then redeploy. Explicit values in a request always win over Thread defaults.
 
-### Conversation defaults
+### Thread defaults
 
 <details class="plugin-config">
 <summary><code>vercel.project</code></summary>
@@ -209,13 +209,13 @@ Confirm Junior can query Vercel successfully:
 If deployment webhooks are enabled, also verify one signed delivery:
 
 1. Ask Junior: `Whenever production deployments fail for junior-prod, tell me in this channel.`
-2. Ask Junior to list the active event automations or watches in the same conversation
+2. Ask Junior to list the active event automations or watches in the same Thread
    and confirm the Vercel project ID, optional `production` target, and event
    types are correct.
 3. Trigger a matching deployment.
 4. In **Team Settings → Webhooks**, open the delivery and confirm the endpoint
    returned `202` with `Accepted` when the response body is shown.
-5. Confirm Junior posts the terminal outcome in the original conversation.
+5. Confirm Junior posts the terminal outcome in the original Thread.
 
 ## Deployment and alias tools
 
@@ -256,7 +256,7 @@ can run migrations. Use isolated state for QA that must not affect shared data.
   not retry through another command to bypass it.
 - Junior does not offer a deployment watch: configure `VERCEL_WEBHOOK_SECRET`
   and `SLACK_BOT_TOKEN`, redeploy, and provide a project name or configure
-  `vercel.project` for the conversation. Multi-workspace Slack OAuth mode does
+  `vercel.project` for the Thread. Multi-workspace Slack OAuth mode does
   not support event delivery yet.
 - Webhook delivery returns `401`: the Vercel account webhook secret does not
   match `VERCEL_WEBHOOK_SECRET`, or the request lacks `x-vercel-signature`.
@@ -267,7 +267,7 @@ can run migrations. Use isolated state for QA that must not affect shared data.
   Junior domain and is not blocked by deployment protection, login, or another
   access-control layer.
 - Vercel accepts the webhook but no Slack update appears: confirm the original
-  conversation still has an active watch or event automation for the same
+  Thread still has an active watch or event automation for the same
   project, optional target, optional commit SHA, and event type.
 
 ## Next step

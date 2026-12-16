@@ -11,13 +11,8 @@ import { test } from "@junior-evals/fixture/test";
 const SAM = person("USAM", "Sam");
 const ALEX = person("UALEX", "Alex");
 
-// Junior replies to a thread message without a mention only when passive
-// routing is on. Production leaves it off by default.
 const PASSIVE_ROUTING = { experimental: { "passive-routing": true } };
 
-// Every case loads the exchange that made Junior a thread participant as
-// history, so the replies of a call are the replies Junior posts in the
-// scenario itself.
 describe("Passive Behavior", () => {
   test("when a later question is human-to-human, stay out of the thread", async ({
     agent,
@@ -61,7 +56,6 @@ describe("Passive Behavior", () => {
     );
 
     expect(conversation.replies).toHaveLength(1);
-    // A thread message gets the processing reaction only when Junior takes it.
     expect(conversation.reactions).toEqual(["eyes", "white_check_mark"]);
   });
 

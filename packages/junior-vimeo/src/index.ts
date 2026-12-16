@@ -1,18 +1,3 @@
-/**
- * Vimeo plugin runtime boundary.
- *
- * The tools list the Vimeo folders the account can reach, upload sandbox
- * videos into the folder that each call names as private videos, replace
- * their files and thumbnails, and read their state. They run on the
- * host and send files with tus in chunks, so sandbox request limits do not
- * apply. Junior uses only the plugin's service account: an admin connects
- * one shared Vimeo account, and people never connect their own. Junior adds
- * its token to the plugin's API calls on the host.
- *
- * Every upload is private when Vimeo creates it: hidden from vimeo.com or
- * unlisted, embeddable only on allowed domains, and not downloadable. No
- * tool can make a video public.
- */
 import {
   defineJuniorPlugin,
   type PluginRegistration,
@@ -28,7 +13,6 @@ import { vimeoUploadTool } from "./tools/upload.js";
 
 export type { VimeoPluginOptions };
 
-/** Register the Vimeo upload, file, thumbnail, status, and folder tools. */
 export function vimeoPlugin(
   options: VimeoPluginOptions = {},
 ): PluginRegistration {

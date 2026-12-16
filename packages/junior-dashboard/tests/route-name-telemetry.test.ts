@@ -22,7 +22,6 @@ describe("HTTP route names on request spans", () => {
   let fetchApp: (request: Request) => Promise<Response>;
   let closeApp: (() => Promise<void>) | undefined;
 
-  // The first import of the core and dashboard apps is slow under load.
   beforeAll(async () => {
     resetDashboardEnv();
     Sentry.init({
@@ -40,8 +39,6 @@ describe("HTTP route names on request spans", () => {
         flush: async () => true,
       }),
     });
-    // Import the apps after init so the Hono integration patches Hono, like
-    // the server entry that loads instrumentation first.
     const { Hono } = await import("hono");
     const { createDashboardApp } = await import("../src/app");
     const { createApp, defineJuniorPlugins } = await import("@sentry/junior");
@@ -51,7 +48,6 @@ describe("HTTP route names on request spans", () => {
     const { app, context } = await createApp({
       build: await createTestBuild({ createDashboardApp }),
       allowedDomains: ["sentry.io"],
-      // Mock reports keep the conversation route off the database.
       dashboard: { authRequired: false, mockConversations: true },
       plugins: defineJuniorPlugins([
         defineJuniorPlugin({
@@ -86,7 +82,6 @@ describe("HTTP route names on request spans", () => {
         op: "http.server",
       },
       async () => {
-        // A streamed page ends only after its embedded read.
         const response = await fetchApp(
           new Request(`http://localhost${path}`, { headers }),
         );
@@ -99,15 +94,14 @@ describe("HTTP route names on request spans", () => {
 
   it.each([
     [
-      "/api/conversations/c%3A1/queued-messages",
-      "/api/conversations/:conversationId/queued-messages",
+      "/api/threads/c%3A1/queued-messages",
+      "/api/threads/:threadId/queued-messages",
       undefined,
     ],
     ["/api/plugins/notes/memories", "/api/plugins/notes/*", undefined],
-    // The page reads its Conversation detail through the API routes.
     [
       "/conversations/internal%3Aquestion-qa",
-      "/conversations/:conversationId",
+      "/conversations/:threadId",
       undefined,
     ],
     [

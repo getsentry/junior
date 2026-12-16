@@ -23,7 +23,19 @@ export {
 } from "../inbox/user-input-request";
 export { ASK_TOOL_NAMES, inboxItemQuestion } from "../inbox/request";
 export type { ArtifactComments } from "../artifacts/comments";
-export { artifactOpenPath } from "../artifacts/open-path";
+export {
+  ARTIFACT_SIGN_IN_BLOCKED_MESSAGE,
+  artifactOpenPath,
+} from "../artifacts/open-path";
+export {
+  artifactPreviewStartSchema,
+  artifactPreviewStatusSchema,
+} from "../artifacts/preview-schema";
+export {
+  artifactDraftPublishSchema,
+  artifactPublishedSchema,
+  artifactVersionsSchema,
+} from "../artifacts/version-schema";
 export type {
   UserInputAnswer,
   UserInputField,
@@ -94,7 +106,7 @@ export {
   threadAuxiliaryCostsSchema,
   threadDetailQuerySchema,
   THREAD_DETAIL_VERSION_HEADER,
-  CONVERSATION_VERSION_HEADER,
+  THREAD_VERSION_HEADER,
   threadDetailReportSchema,
   threadEventPageSchema,
   threadEventHistorySchema,

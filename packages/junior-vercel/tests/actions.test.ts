@@ -98,7 +98,6 @@ describe("Vercel actions", () => {
       state: "READY",
       deployment_id: deployment.id,
     });
-    // A read links nothing to the Conversation.
     expect(inspected).not.toHaveProperty("objectAnnotations");
     await expect(
       tools["aliasAssign"].execute?.(
@@ -131,7 +130,6 @@ describe("Vercel actions", () => {
     await expect(
       tools["aliasInspect"].execute?.({ alias: "www.example.com" }, options),
     ).resolves.toMatchObject({ redirect: "example.com", deployment_id: null });
-    // A delete keeps the deployment's Annotation.
     await expect(
       tools["deploymentDelete"].execute?.(
         { deployment_id: deployment.id, team: "team_other" },

@@ -1,10 +1,3 @@
-/**
- * Default branch lookup for the Git push policy.
- *
- * The egress grant hook decides whether a push may leave the sandbox, so it
- * cannot read GitHub through host egress. This file calls GitHub directly,
- * with a metadata-only installation token.
- */
 import {
   CACHE_LOAD_TIMEOUT_MS,
   type PluginCache,
@@ -17,15 +10,10 @@ import {
 } from "./credential-support.js";
 import type { GitHubInstallationEnv } from "./webhooks/installation-requests.js";
 
-// Default branches change rarely. A rename takes effect within this window.
 const DEFAULT_BRANCH_TTL_MS = 10 * 60 * 1000;
 
 const repositorySchema = z.object({ default_branch: z.string().min(1) });
 
-/**
- * Read a repository's default branch with a metadata-only installation
- * token. Results are cached for ten minutes.
- */
 export async function loadDefaultBranch(
   env: GitHubInstallationEnv,
   cache: PluginCache,

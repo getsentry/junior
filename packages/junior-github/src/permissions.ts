@@ -3,7 +3,6 @@ export type GitHubAppPermissionLevel = "admin" | "read" | "write";
 export type GitHubAppPermissions = Record<string, GitHubAppPermissionLevel>;
 
 const LEVELS = new Set<unknown>(["read", "write", "admin"]);
-// GitHub documents these installation-token permission fields as write-only.
 const WRITE_ONLY_PERMISSIONS = new Set(["profile", "workflows"]);
 
 function isLevel(value: unknown): value is GitHubAppPermissionLevel {
@@ -14,7 +13,6 @@ function normalizeScope(rawScope: string): string {
   return String(rawScope).trim().replace(/-/g, "_");
 }
 
-/** Validate the configured GitHub App read-token permission declaration. */
 export function normalizePermissions(
   permissions: GitHubAppPermissions | undefined,
 ): GitHubAppPermissions | undefined {
@@ -52,7 +50,6 @@ export function normalizePermissions(
   return request;
 }
 
-/** Build the read-only installation-token permission body. */
 export function readGrantPermissions(
   permissions: Record<string, unknown> | undefined,
 ): Record<string, "read"> {

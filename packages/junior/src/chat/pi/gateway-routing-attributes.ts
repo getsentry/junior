@@ -1,28 +1,15 @@
 import * as z from "zod";
 
-// AI Gateway reports how it routed an Anthropic Messages request in
-// `provider_metadata.gateway.routing` on the streamed `message_delta` event.
-// Each upstream provider and credential keeps its own prompt cache, so these
-// attributes show when a cache miss follows a provider or credential change.
-// See https://vercel.com/docs/ai-gateway/models-and-providers/session-affinity
-// and https://vercel.com/docs/ai-gateway/models-and-providers/provider-filtering-and-ordering.
-// The metadata is opaque and only diagnostic, so unknown fields are ignored.
-
 const providerAttemptSchema = z.object({
   success: z.boolean().optional(),
   credentialType: z.string().optional(),
-  // Present only when the request pins an inference region.
   inferenceEndpoint: z.object({ geoRegion: z.string().optional() }).optional(),
 });
 
 const routingSchema = z.object({
   finalProvider: z.string().optional(),
   totalProviderAttemptCount: z.number().optional(),
-  // `explicit` when the gateway used the session ID that Pi sent,
-  // `fingerprint` when it derived one from the request.
   clientSessionIdSource: z.string().optional(),
-  // Present when the gateway looked at a session pin. `pinned` is true when
-  // it tried the pinned provider first. `outcome` explains a skipped pin.
   affinity: z
     .object({
       pinned: z.boolean().optional(),
@@ -46,19 +33,22 @@ const messageDeltaSchema = z.object({
   }),
 });
 
-/**
- * Read the AI Gateway routing of one Anthropic Messages stream event as
- * `app.ai.gateway.*` span attributes. Returns undefined for any other event.
- */
+function routingOf(event: unknown) {
+  return messageDeltaSchema.safeParse(event).data?.provider_metadata.gateway
+    .routing;
+}
+
+export function gatewayFinalProvider(event: unknown): string | undefined {
+  return routingOf(event)?.finalProvider;
+}
+
 export function gatewayRoutingAttributes(
   event: unknown,
 ): Record<string, string | number | boolean> | undefined {
-  const parsed = messageDeltaSchema.safeParse(event);
-  if (!parsed.success) {
+  const routing = routingOf(event);
+  if (!routing) {
     return undefined;
   }
-  const routing = parsed.data.provider_metadata.gateway.routing;
-  // Only the provider attempt that served the request succeeded.
   const served = routing.modelAttempts
     ?.flatMap((attempt) => attempt.providerAttempts ?? [])
     .find((attempt) => attempt.success === true);

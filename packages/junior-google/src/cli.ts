@@ -1,10 +1,3 @@
-/**
- * Admin CLI for the Google account that Junior acts as.
- *
- * `connect` is the out-of-band alternative to the web setup page. It opens no
- * Slack surface and never prints tokens. The browser returns the
- * authorization code to a one-time loopback listener on this machine.
- */
 import { createServer } from "node:http";
 import { userInfo } from "node:os";
 import { InvalidArgumentError, type Command } from "commander";
@@ -50,9 +43,7 @@ async function requireConfig(
   return config;
 }
 
-/** Wait for Google to redirect the browser back to the loopback listener. */
 async function waitForLoopbackCode(input: {
-  /** Runs once the listener is ready, so the sign-in URL is never shown early. */
   onListening(): Promise<void> | void;
   port: number;
   state: string;
@@ -185,7 +176,6 @@ async function runStatus(ctx: PluginCliActionContext): Promise<number> {
   return 0;
 }
 
-/** Create the plugin-owned `google` admin CLI command. */
 export function createGoogleCliCommand(): PluginCliCommandDefinition {
   return {
     name: "google",

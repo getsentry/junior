@@ -29,8 +29,6 @@ import { renderInDocument, waitForElement } from "./render-in-document";
 
 const client = new QueryClient();
 
-// The dashboard API. An open drawer reads its Conversation again, and the
-// shell reads the viewer and config, which these drawers do not need.
 const server = setupServer(
   http.get("*/api/me", () => new HttpResponse(null, { status: 503 })),
   http.get("*/api/config", () => new HttpResponse(null, { status: 503 })),
@@ -43,19 +41,15 @@ afterEach(() => {
 });
 afterAll(() => server.close());
 
-/** Answer a Conversation read with the status the test names. */
-function serveThread(conversationId: string, status: 304 | 503): void {
+function serveThread(threadId: string, status: 304 | 503): void {
   server.use(
     http.get(
-      `*/api/conversations/${conversationId}`,
+      `*/api/threads/${threadId}`,
       () => new HttpResponse(null, { status }),
     ),
   );
 }
 
-// happy-dom has no layout or stylesheet. Give the drawer the two facts that
-// its virtual transcript reads in a browser: which element scrolls, and how
-// tall the viewport is.
 beforeEach(() => {
   const style = document.createElement("style");
   style.textContent = ".overflow-auto { overflow-y: auto; }";
@@ -69,10 +63,6 @@ beforeEach(() => {
   };
 });
 
-/**
- * Open a drawer like the dashboard does, wait until no read is in flight,
- * and return the open drawer's markup.
- */
 async function openDrawer(
   queryClient: QueryClient,
   node: ReactNode,
@@ -102,9 +92,9 @@ function thread(
 ): ThreadTranscript {
   return {
     kind: "thread",
-    conversationId: "conversation-1",
+    threadId: "conversation-1",
     cumulativeDurationMs: 3_000,
-    displayTitle: "Conversation",
+    displayTitle: "Thread",
     eventHistory: { status: "available" },
     events,
     generatedAt: "2026-01-01T00:01:00.000Z",
@@ -138,11 +128,11 @@ describe("ConversationDrawer", () => {
           text: "child detail answer",
         }),
       ],
-      { conversationId: "child-1", displayTitle: "Advisor review" },
+      { threadId: "child-1", displayTitle: "Advisor review" },
     );
     client.setQueryData(threadDetailQueryKey("child-1"), child);
     const target: ThreadDrawerTarget = {
-      conversationId: "child-1",
+      threadId: "child-1",
       status: "completed",
     };
 
@@ -158,21 +148,21 @@ describe("ConversationDrawer", () => {
     expect(html).toContain("Advisor review");
     expect(html).toContain("child detail answer");
     expect(html).toContain("/conversations/child-1");
-    expect(html).toContain("Open conversation");
+    expect(html).toContain("Open thread");
     expect(html).toContain('aria-label="Search transcript"');
-    expect(html).toContain('aria-label="Conversation"');
+    expect(html).toContain('aria-label="Thread"');
     expect(html).toContain('aria-label="Event log"');
   });
 
   it("keeps the terminal parent error when child detail says idle", async () => {
     const child = thread([], {
-      conversationId: "child-1",
+      threadId: "child-1",
       displayTitle: "Advisor review",
       status: "done",
     });
     client.setQueryData(threadDetailQueryKey("child-1"), child);
     const target: ThreadDrawerTarget = {
-      conversationId: "child-1",
+      threadId: "child-1",
       status: "error",
     };
 
@@ -191,7 +181,7 @@ describe("ConversationDrawer", () => {
 
   it("shows the child's own status when the parent's end event is missing", async () => {
     const child = thread([], {
-      conversationId: "child-1",
+      threadId: "child-1",
       displayTitle: "Advisor review",
       status: "done",
     });
@@ -204,7 +194,7 @@ describe("ConversationDrawer", () => {
           <ThreadDrawer
             icon={null}
             target={{
-              conversationId: "child-1",
+              threadId: "child-1",
               status: "running",
             }}
             onClose={() => {}}
@@ -214,7 +204,7 @@ describe("ConversationDrawer", () => {
     );
     expect(drawerHtml).toContain(">done</span>");
     expect(drawerHtml).not.toContain(">running</span>");
-    expect(drawerHtml).toContain("Open conversation");
+    expect(drawerHtml).toContain("Open thread");
   });
 
   it("announces child conversation load failures with an error tone", async () => {
@@ -243,7 +233,7 @@ describe("ConversationDrawer", () => {
       },
     );
     const target: ThreadDrawerTarget = {
-      conversationId: "child-error",
+      threadId: "child-error",
       status: "error",
     };
 
@@ -256,7 +246,7 @@ describe("ConversationDrawer", () => {
         </QueryClientProvider>
       </MemoryRouter>,
     );
-    expect(html).toContain("Conversation failed to load.");
+    expect(html).toContain("Thread failed to load.");
     expect(html).toContain('role="alert"');
   });
 
@@ -271,7 +261,7 @@ describe("ConversationDrawer", () => {
           text: "cached child answer",
         }),
       ],
-      { conversationId: "child-stale", status: "working" },
+      { threadId: "child-stale", status: "working" },
     );
     staleClient.setQueryData(threadDetailQueryKey("child-stale"), staleDetail);
     const staleQuery = staleClient.getQueryCache().find({
@@ -285,7 +275,7 @@ describe("ConversationDrawer", () => {
       status: "error",
     });
     const target: ThreadDrawerTarget = {
-      conversationId: "child-stale",
+      threadId: "child-stale",
       status: "running",
     };
 
@@ -300,6 +290,6 @@ describe("ConversationDrawer", () => {
     );
 
     expect(html).toContain("cached child answer");
-    expect(html).not.toContain("Conversation failed to load.");
+    expect(html).not.toContain("Thread failed to load.");
   });
 });

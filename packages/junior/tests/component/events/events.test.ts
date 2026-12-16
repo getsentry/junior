@@ -284,8 +284,6 @@ describe("event delivery", () => {
                   "Address actionable review feedback.",
               },
             },
-            // The comment author has no linked account, so only this list
-            // makes them a Trusted author.
             trustedAuthors: ["Reviewer"],
           }),
         ]),
@@ -349,8 +347,6 @@ describe("event delivery", () => {
         conversationId: THREAD_ID,
         state: context.state,
       });
-      // `trustedAuthors` lists the commenter, so their text names them
-      // without the not-verified mark. It is still context for the task.
       const [task] = renderEventBatchInputs(work!.messages.slice(0, 1));
       expect(task?.text).toContain(
         [

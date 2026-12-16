@@ -43,18 +43,18 @@ struct Drawer: View {
 
       ScrollView {
         VStack(alignment: .leading, spacing: 4) {
-          NavRow(label: "Go to conversation", icon: "search", active: false) {
-            window.go(.conversations)
+          NavRow(label: "Go to thread", icon: "search", active: false) {
+            window.go(.threads)
             window.focusSearch = true
           }
-          // Beside the list, an open Conversation keeps Conversations current.
+          // Beside the list, an open Thread keeps Threads current.
           NavRow(
-            label: "Conversations",
-            active: window.place == .conversations && (split ? window.path.first != .settings : window.path.isEmpty)
+            label: "Threads",
+            active: window.place == .threads && (split || window.path.isEmpty)
           ) {
-            window.go(.conversations)
+            window.go(.threads)
           }
-          NavRow(label: "Inbox", count: app.inboxCount, countCapped: app.inboxCountCapped, active: window.place == .inbox) {
+          NavRow(label: "Inbox", count: app.inboxCount, active: window.place == .inbox) {
             window.go(.inbox)
           }
           NavRow(label: "Automations", active: window.place == .automations) {
@@ -63,12 +63,11 @@ struct Drawer: View {
           Rectangle().fill(Tokens.borderSubtle).frame(height: 1)
             .padding(.top, 12)
             .padding(.bottom, 8)
-          NavRow(label: "Settings", active: window.path.last == .settings) {
-            window.drawerOpen = false
-            window.path = [.settings]
+          NavRow(label: "Settings", active: false) {
+            withAnimation(.snappy(duration: 0.3)) { window.settingsOpen = true }
           }
-          NavRow(label: "Code", active: false) { window.openOnWeb("/code") }
-          NavRow(label: "System", active: false) { window.openOnWeb("/system") }
+          NavRow(label: "Code", active: false, external: true) { window.openOnWeb("/code") }
+          NavRow(label: "System", active: false, external: true) { window.openOnWeb("/system") }
           ThemeRow(theme: $app.theme)
             .padding(.top, 4)
           NavRow(label: "Log out", active: false, action: app.signOut)

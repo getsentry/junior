@@ -1,8 +1,3 @@
-/**
- * Pull request #1592 of `getsentry/junior`, which Junior opens in the ask
- * tests.
- */
-
 import type { AppContext } from "@/app/context";
 import { createHmac, generateKeyPairSync } from "node:crypto";
 import { eq } from "drizzle-orm";
@@ -17,11 +12,9 @@ import {
   slackParentThreadId,
 } from "./child-agents";
 
-// GitHub's id of the pull request, which names its Inbox item.
 export const PULL_ID = "1592000";
 export const BOT = "sentry-junior[bot]";
 
-/** The pull request in a `pull_request` webhook. */
 export function pullRequest(body: string, merged: boolean, updatedAt: string) {
   return {
     body,
@@ -38,14 +31,12 @@ export function pullRequest(body: string, merged: boolean, updatedAt: string) {
   };
 }
 
-/** The database of the test's app. */
 export const appDb = (app: AppContext) => app.sql.db();
 
 export const API = "https://api.github.com/repos/getsentry/junior/pulls/1592";
 export const PULL_URL = "https://github.com/getsentry/junior/pull/1592";
 export const person = slackSpawnInput.actor;
 
-/** The pull request as a `PullRequestCards` query reads it. */
 export function cardNode(fields: Record<string, unknown>) {
   return {
     additions: 1,
@@ -73,7 +64,6 @@ export function cardNode(fields: Record<string, unknown>) {
 
 export const DASHBOARD = { baseURL: "https://junior.example.com" };
 
-/** Send a signed GitHub webhook through the app route. */
 export async function sendGitHubWebhook(
   app: { fetch: (request: Request) => Response | Promise<Response> },
   event: string,
@@ -101,7 +91,6 @@ export async function sendGitHubWebhook(
   expect(response.status).toBe(202);
 }
 
-/** The state of the pull request's ask. */
 export async function askStatus(app: AppContext) {
   const [ask] = await appDb(app)
     .select({ status: juniorInboxItems.status })
@@ -110,7 +99,6 @@ export async function askStatus(app: AppContext) {
   return ask?.status;
 }
 
-/** Open pull request #1592 from the person's Turn, as Junior does. */
 export async function openPullRequest(context: AppContext): Promise<string> {
   const opened: string[] = [];
   await getPluginTools({
@@ -141,6 +129,7 @@ export async function openPullRequest(context: AppContext): Promise<string> {
     {
       base: "main",
       body: "Fix the check.",
+      draft: false,
       head: "fix/check",
       repo: "getsentry/junior",
       title: "fix: Check",
@@ -150,7 +139,6 @@ export async function openPullRequest(context: AppContext): Promise<string> {
   return opened[0]!;
 }
 
-/** Stub the GitHub App env that the plugin and its webhook route read. */
 export function stubGitHubAppEnv(): void {
   vi.stubEnv("GITHUB_APP_ID", "123");
   vi.stubEnv("GITHUB_INSTALLATION_ID", "456");

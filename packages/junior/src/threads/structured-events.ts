@@ -1,12 +1,11 @@
 import {
-  conversationEventPresentationSchema,
-  defineConversationEvent,
-  type ConversationEventPresentation,
-  type PluginConversationEventDefinition,
+  threadEventPresentationSchema,
+  defineThreadEvent,
+  type ThreadEventPresentation,
+  type PluginThreadEventDefinition,
 } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 
-/** Reserved namespace for Junior-owned conversation metadata events. */
 export const JUNIOR_NATIVE_EVENT_NAMESPACE = "junior" as const;
 
 const authenticationEventContentSchema = z
@@ -19,7 +18,6 @@ const authenticationEventContentSchema = z
   })
   .strict();
 
-/** Content of an AGENTS.md bootstrap transition event. */
 export const agentsInstructionsUpdatedContentSchema = z
   .object({
     action: z.enum(["loaded", "replaced", "cleared"]),
@@ -83,8 +81,7 @@ function agentsInstructionsPreview(content: {
     : label;
 }
 
-/** Junior-owned account-link transcript event. */
-export const authenticationLinkedEvent = defineConversationEvent({
+export const authenticationLinkedEvent = defineThreadEvent({
   name: "authentication_linked",
   version: 1,
   schema: authenticationEventContentSchema,
@@ -109,8 +106,7 @@ export const authenticationLinkedEvent = defineConversationEvent({
   },
 });
 
-/** Junior-owned account-unlink transcript event. */
-export const authenticationUnlinkedEvent = defineConversationEvent({
+export const authenticationUnlinkedEvent = defineThreadEvent({
   name: "authentication_unlinked",
   version: 1,
   schema: authenticationEventContentSchema,
@@ -129,8 +125,7 @@ export const authenticationUnlinkedEvent = defineConversationEvent({
   },
 });
 
-/** Junior-owned AGENTS.md bootstrap transition for the dashboard timeline. */
-export const agentsInstructionsUpdatedEvent = defineConversationEvent({
+export const agentsInstructionsUpdatedEvent = defineThreadEvent({
   name: "agents_instructions_updated",
   version: 1,
   schema: agentsInstructionsUpdatedContentSchema,
@@ -153,11 +148,9 @@ export const agentsInstructionsUpdatedEvent = defineConversationEvent({
   },
 });
 
-/** Longest text of one Conversation note. */
 export const MAX_THREAD_NOTE_CHARS = 500;
 
-/** Core-written Conversation note. `notes.ts` owns when the model sees it. */
-export const threadNoteEvent = defineConversationEvent({
+export const threadNoteEvent = defineThreadEvent({
   name: "conversation_note",
   version: 1,
   schema: z
@@ -174,17 +167,11 @@ export const threadNoteEvent = defineConversationEvent({
   },
 });
 
-/**
- * Core-written notice that a Conversation holds automated input at the
- * automated-turn limit. The dashboard renders it here. Slack renders it in
- * `chat/slack/automated-turn-limit-notice.ts`.
- */
-export const automatedTurnLimitNoticeEvent = defineConversationEvent({
+export const automatedTurnLimitNoticeEvent = defineThreadEvent({
   name: "automated_turn_limit",
   version: 1,
   schema: z
     .object({
-      // A child agent's hold also ends on new work from its parent.
       childAgent: z.boolean(),
       maxTurns: z.number().int().positive(),
     })
@@ -200,7 +187,6 @@ export const automatedTurnLimitNoticeEvent = defineConversationEvent({
   },
 });
 
-/** Content of delivery's record of a refused reply. */
 export const replyFailedContentSchema = z
   .object({
     replyEventSeq: z.number().int().nonnegative(),
@@ -209,19 +195,14 @@ export const replyFailedContentSchema = z
   })
   .strict();
 
-/**
- * Delivery's record that a Destination refused a Turn's reply for good.
- * `notify` says whether the Turn's thread gets a failure notice.
- */
-export const replyFailedEvent = defineConversationEvent({
+export const replyFailedEvent = defineThreadEvent({
   name: "reply_failed",
   version: 1,
   schema: replyFailedContentSchema,
-  // The Turn's end shows the failure.
   renderEvent: () => undefined,
 });
 
-const NATIVE_EVENT_DEFINITIONS: readonly PluginConversationEventDefinition[] = [
+const NATIVE_EVENT_DEFINITIONS: readonly PluginThreadEventDefinition[] = [
   authenticationLinkedEvent,
   authenticationUnlinkedEvent,
   agentsInstructionsUpdatedEvent,
@@ -230,29 +211,27 @@ const NATIVE_EVENT_DEFINITIONS: readonly PluginConversationEventDefinition[] = [
   replyFailedEvent,
 ];
 
-/** Resolve a registered Junior-native conversation event definition. */
 export function getJuniorNativeEventDefinition(args: {
   name: string;
   version: number;
-}): PluginConversationEventDefinition | undefined {
+}): PluginThreadEventDefinition | undefined {
   return NATIVE_EVENT_DEFINITIONS.find(
     (definition) =>
       definition.eventName === args.name && definition.version === args.version,
   );
 }
 
-/** Render one Junior-native event through its active definition. */
 export function renderJuniorNativeThreadEvent(args: {
   content: Record<string, unknown>;
   name: string;
   namespace: string;
   version: number;
-}): ConversationEventPresentation | undefined {
+}): ThreadEventPresentation | undefined {
   if (args.namespace !== JUNIOR_NATIVE_EVENT_NAMESPACE) return undefined;
   const definition = getJuniorNativeEventDefinition(args);
   if (!definition) return undefined;
   const presentation = definition.renderEvent(definition.parse(args.content));
   return presentation === undefined
     ? undefined
-    : conversationEventPresentationSchema.parse(presentation);
+    : threadEventPresentationSchema.parse(presentation);
 }

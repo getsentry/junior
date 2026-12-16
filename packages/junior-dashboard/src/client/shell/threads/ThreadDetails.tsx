@@ -29,6 +29,10 @@ import { ThreadParticipants } from "../../threads/ThreadParticipants";
 import { ThreadAgents } from "../../threads/ThreadAgents";
 import { ThreadTodoList, useListedTodos } from "../../threads/ThreadTodos";
 import {
+  ThreadArtifacts,
+  threadArtifacts,
+} from "../../threads/ThreadArtifacts";
+import {
   ThreadDrawer,
   type ThreadDrawerTarget,
 } from "../../threads/ThreadDrawer";
@@ -56,41 +60,20 @@ const viewTitles: Record<Exclude<DetailsView, "details">, string> = {
   usage: "Usage",
 };
 
-/**
- * Show what a Conversation is and where its work stands, top to bottom:
- * one row with the Participants and the cost, which opens Usage in place of
- * the details; then where it came from, the summary, a Space's
- * instructions, what needs the viewer, its Agents, linked work, To-dos, and
- * Memories.
- */
 export function ThreadDetails(props: {
-  conversationId: string;
-  /** The repository and Slack location line under the summary. */
+  threadId: string;
   context: ReactNode;
-  /**
-   * The estimated cost, or null before there is one. `openUsage` is set
-   * when there is a Usage view to open.
-   */
   cost(openUsage: (() => void) | undefined): ReactNode;
   detail: ThreadDetailReport | undefined;
-  /** True when a sidebar review chip opened details. */
   highlightReview: boolean;
   links: ThreadLink[];
   memoryList?: ThreadMemoryList | undefined;
   onClose(): void;
-  /**
-   * Open one Task transcript. A details sheet closes first. A phone opens
-   * the Task in a sheet over details instead, so this does not run there.
-   */
   onOpenSubagent(target: ThreadDrawerTarget): void;
-  /** Show the Turn that recalled or captured one memory. */
   onSelectMemory(entry: ThreadMemoryEntry): void;
   participants: readonly ActorIdentity[];
-  /** The one GitHub repository of the linked work, for short refs. */
   repository?: string | undefined;
-  /** A Space root's instructions. */
   spaceInstructions?: ReactNode;
-  /** The Usage view: totals and the breakdown. Null when it has none. */
   usage: ReactNode;
 }) {
   const { detail, memoryList } = props;
@@ -99,36 +82,29 @@ export function ThreadDetails(props: {
   const [task, setTask] = useState<ThreadDrawerTarget>();
   const [view, setView] = useState<DetailsView>("details");
   const [needsYouOpenId, setNeedsYouOpenId] = useState<string>();
-  const [viewConversationId, setViewConversationId] = useState(
-    props.conversationId,
-  );
-  if (viewConversationId !== props.conversationId) {
-    setViewConversationId(props.conversationId);
+  const [viewConversationId, setViewConversationId] = useState(props.threadId);
+  if (viewConversationId !== props.threadId) {
+    setViewConversationId(props.threadId);
     setView("details");
     setTask(undefined);
     setNeedsYouOpenId(undefined);
   }
-  const needsYou = useThreadNeedsYou(props.conversationId);
-  // Only an open ask that a child added marks it as waiting on the viewer.
+  const needsYou = useThreadNeedsYou(props.threadId);
   const askingChildIds = new Set(
     needsYou.query.isPlaceholderData
       ? []
       : needsYou.items.map((item) => item.owner.id),
   );
   const canEdit = detail?.isParticipant === true;
-  const todos = useListedTodos(props.conversationId);
+  const todos = useListedTodos(props.threadId);
   const hasMemories = Boolean(memoryList?.events.length);
   const origin = threadOrigin(detail);
 
   const openTask = (target: ThreadDrawerTarget) => {
-    // A phone shows the Task one step deeper in the details sheet.
     if (mobile) return setTask(target);
-    // The panel stays beside the drawer. A modal sheet cannot.
     if (!panel) props.onClose();
     props.onOpenSubagent(target);
   };
-  // A view whose data is gone, such as Memories that did not load, falls
-  // back to details.
   const shown: DetailsView =
     (view === "needs-you" && needsYou.items.length === 0) ||
     (view === "memories" && !(memoryList && hasMemories)) ||
@@ -145,7 +121,7 @@ export function ThreadDetails(props: {
           ? undefined
           : { label: "Back to details", onBack: () => setView("details") }
       }
-      label="Conversation details"
+      label="Thread details"
       onClose={props.onClose}
       sheetTitle={shown === "details" ? undefined : title}
       title={
@@ -169,7 +145,7 @@ export function ThreadDetails(props: {
         {shown === "needs-you" ? (
           <ThreadInboxItems
             all
-            conversationId={props.conversationId}
+            threadId={props.threadId}
             highlight={props.highlightReview}
             openId={needsYouOpenId}
             setOpenId={setNeedsYouOpenId}
@@ -179,12 +155,12 @@ export function ThreadDetails(props: {
             all
             askingChildIds={askingChildIds}
             canEdit={canEdit}
-            conversationId={props.conversationId}
+            threadId={props.threadId}
             events={detail?.events}
             onOpenTask={openTask}
           />
         ) : shown === "todos" ? (
-          <ThreadTodoList conversationId={props.conversationId} />
+          <ThreadTodoList threadId={props.threadId} />
         ) : shown === "links" ? (
           <ThreadLinkedWork
             all
@@ -197,7 +173,6 @@ export function ThreadDetails(props: {
           <ThreadMemoryEntries
             entries={threadMemoryEntries(memoryList)}
             onSelect={(entry) => {
-              // The transcript sits under a details sheet. Close it first.
               if (!panel) props.onClose();
               props.onSelectMemory(entry);
             }}
@@ -206,13 +181,11 @@ export function ThreadDetails(props: {
           <>
             <div className="grid min-w-0 gap-4">
               <ThreadParticipants
-                conversationId={props.conversationId}
+                threadId={props.threadId}
                 detail={detail}
                 participants={props.participants}
                 trailing={
                   cost ? (
-                    // The top padding balances the dotted underline, so
-                    // the cost centers with the avatars.
                     <span className="flex shrink-0 pt-px text-xs tabular-nums text-dashboard-text-muted">
                       {cost}
                     </span>
@@ -241,7 +214,7 @@ export function ThreadDetails(props: {
             </div>
             {props.spaceInstructions}
             <ThreadInboxItems
-              conversationId={props.conversationId}
+              threadId={props.threadId}
               highlight={props.highlightReview}
               onShowAll={() => setView("needs-you")}
               openId={needsYouOpenId}
@@ -250,17 +223,17 @@ export function ThreadDetails(props: {
             <ThreadAgents
               askingChildIds={askingChildIds}
               canEdit={canEdit}
-              conversationId={props.conversationId}
+              threadId={props.threadId}
               events={detail?.events}
               onOpenTask={openTask}
               onShowAll={() => setView("agents")}
             />
+            <ThreadArtifacts artifacts={threadArtifacts(detail)} />
             <ThreadLinkedWork
               links={props.links}
               onShowAll={() => setView("links")}
               repository={props.repository}
             />
-            {/* To-dos only inform, so they stay closed after the work. */}
             {todos.length > 0 ? (
               <DetailsHeaderLink
                 count={todos.length}
@@ -296,7 +269,6 @@ export function ThreadDetails(props: {
   );
 }
 
-/** A section title that opens its full view, such as Memories. */
 function DetailsHeaderLink(props: {
   count?: number | undefined;
   onClick(): void;
@@ -321,27 +293,21 @@ function DetailsHeaderLink(props: {
 
 type ThreadOriginLink = {
   icon: LucideIcon;
-  /** What the link is, for a screen reader, such as "Parent". */
   kind: string;
   label: string;
   to?: string;
 };
 
-/**
- * Find where a Conversation came from: the parent of a child Conversation,
- * or the Automation that started it.
- */
 function threadOrigin(
   detail: ThreadDetailReport | undefined,
 ): ThreadOriginLink | undefined {
-  // The last node is this Conversation, so the one before it is the parent.
   const parent = detail?.agentTree?.at(-2);
   if (parent) {
     return {
       icon: CornerLeftUp,
       kind: "Parent",
       label: parent.label,
-      to: threadPath(parent.conversationId),
+      to: threadPath(parent.threadId),
     };
   }
   const sourceTask = detail?.sourceTask;
@@ -355,13 +321,10 @@ function threadOrigin(
   };
 }
 
-// The panel header starts its title 20px in, and the phone sheet 16px in.
-// The body text starts on the same edge.
 function bodyInset(panel: boolean) {
   return panel ? "px-5" : "px-4";
 }
 
-/** Name where a Conversation came from in one muted line. */
 function ThreadOrigin(props: { origin: ThreadOriginLink }) {
   const { origin } = props;
   const Icon = origin.icon;

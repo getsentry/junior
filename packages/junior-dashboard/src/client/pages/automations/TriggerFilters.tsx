@@ -1,6 +1,5 @@
 import type { EventTriggerDescription } from "@sentry/junior-plugin-api";
 
-/** List an Event trigger's filters and exclude filters. */
 export function TriggerFilters(props: {
   trigger: Pick<EventTriggerDescription, "exclude" | "filters">;
 }) {

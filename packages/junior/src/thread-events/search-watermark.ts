@@ -1,8 +1,3 @@
-// Event search watermark of each Conversation. Each searchable event write
-// raises `last_searchable_seq` under the event lock, which it holds until it
-// commits. An index run moves `search_indexed_seq` to just below the first
-// searchable event that it did not index. The event search heartbeat starts
-// a run for each Conversation where the two differ.
 import { and, eq, gt, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import type { JuniorDatabase, JuniorSqlDatabase } from "@/db/db";
 import { juniorThreadEventEmbeddingSkips } from "@/db/schema/thread-event-embedding-skips";
@@ -12,7 +7,6 @@ import { juniorThreadEvents } from "@/db/schema/thread-events";
 import { juniorThreads } from "@/db/schema/threads";
 import { withThreadEventLock } from "./lock";
 
-/** Event types that have searchable text. Other events never match a query. */
 export const SEARCHABLE_EVENT_TYPES = [
   "message",
   "message_updated",
@@ -23,18 +17,13 @@ export const SEARCHABLE_EVENT_TYPES = [
 
 const searchableTypes: ReadonlySet<string> = new Set(SEARCHABLE_EVENT_TYPES);
 
-// The migration's value for rows from before the watermark. Their first
-// searchable write starts the watermark at its own events, so older
-// history is not indexed all at once.
 const BEFORE_WATERMARK_SEQ = -2;
 
-/** The events of one write: the seq of the first, and each type in order. */
 export interface WrittenEvents {
   nextSeq: number;
   types: readonly string[];
 }
 
-/** The seq of the last searchable event of a write, if it has one. */
 export function lastSearchableSeq({
   nextSeq,
   types,
@@ -45,27 +34,19 @@ export function lastSearchableSeq({
   return undefined;
 }
 
-/**
- * The Conversation row update that raises the watermark for a write's
- * searchable events, or undefined when the write has none.
- */
 export function searchWatermarkSet(events: WrittenEvents) {
   const last = lastSearchableSeq(events);
   if (last === undefined) return undefined;
-  const conversations = juniorThreads;
+  const threads = juniorThreads;
   return {
-    lastSearchableSeq: sql<number>`greatest(${conversations.lastSearchableSeq}, ${last})`,
-    searchIndexedSeq: sql<number>`case when ${conversations.searchIndexedSeq} = ${BEFORE_WATERMARK_SEQ} then ${events.nextSeq - 1} else ${conversations.searchIndexedSeq} end`,
+    lastSearchableSeq: sql<number>`greatest(${threads.lastSearchableSeq}, ${last})`,
+    searchIndexedSeq: sql<number>`case when ${threads.searchIndexedSeq} = ${BEFORE_WATERMARK_SEQ} then ${events.nextSeq - 1} else ${threads.searchIndexedSeq} end`,
   };
 }
 
-/**
- * Raise the watermark for a write's searchable events. Call it in the
- * transaction that stores them, under `withThreadEventLock`.
- */
 export async function markSearchableEvents(
   executor: JuniorSqlDatabase,
-  conversationId: string,
+  threadId: string,
   events: WrittenEvents,
 ): Promise<void> {
   const set = searchWatermarkSet(events);
@@ -75,87 +56,69 @@ export async function markSearchableEvents(
     .db()
     .update(juniorThreads)
     .set(set)
-    .where(eq(juniorThreads.conversationId, conversationId));
+    .where(eq(juniorThreads.threadId, threadId));
 }
 
-/** The watermark of a Conversation whose events were all deleted. */
 export const PURGED_SEARCH_WATERMARK = {
   lastSearchableSeq: null,
   searchIndexedSeq: -1,
 };
 
-/** Up to `limit` Conversations with searchable events that are not indexed. */
 export async function listUnindexedThreads(
   db: JuniorDatabase,
   limit: number,
 ): Promise<string[]> {
-  const conversations = juniorThreads;
+  const threads = juniorThreads;
   const rows = await db
-    .select({ conversationId: conversations.conversationId })
-    .from(conversations)
-    .where(gt(conversations.lastSearchableSeq, conversations.searchIndexedSeq))
+    .select({ conversationId: threads.threadId })
+    .from(threads)
+    .where(gt(threads.lastSearchableSeq, threads.searchIndexedSeq))
     .limit(limit);
   return rows.map((row) => row.conversationId);
 }
 
-/**
- * The seq through which a Conversation's searchable events are indexed, or
- * undefined when none waits.
- */
 export async function readSearchIndexedSeq(
   db: JuniorDatabase,
-  conversationId: string,
+  threadId: string,
 ): Promise<number | undefined> {
-  const conversations = juniorThreads;
+  const threads = juniorThreads;
   const [row] = await db
-    .select({ seq: conversations.searchIndexedSeq })
-    .from(conversations)
+    .select({ seq: threads.searchIndexedSeq })
+    .from(threads)
     .where(
       and(
-        eq(conversations.conversationId, conversationId),
-        gt(conversations.lastSearchableSeq, conversations.searchIndexedSeq),
+        eq(threads.threadId, threadId),
+        gt(threads.lastSearchableSeq, threads.searchIndexedSeq),
       ),
     );
   return row?.seq;
 }
 
-/**
- * Move the watermark up to just below the first searchable event that has
- * no lexemes, or text with neither a vector of `embedding` nor a skip. It
- * checks the stored rows, not what a run did, so a run that read a
- * watermark before a purge or another run cannot move it past events that
- * are not indexed. Return the watermark and the newest searchable seq.
- */
 export async function advanceSearchWatermark(
   executor: JuniorSqlDatabase,
-  conversationId: string,
+  threadId: string,
   embedding: { provider: string; model: string } | undefined,
 ): Promise<{ indexedSeq: number; lastSearchableSeq: number } | undefined> {
-  const conversations = juniorThreads;
+  const threads = juniorThreads;
   const events = juniorThreadEvents;
   const lexemes = juniorThreadEventLexemes;
   const embeddings = juniorThreadEventEmbeddings;
   const skips = juniorThreadEventEmbeddingSkips;
-  return await withThreadEventLock(executor, conversationId, async () => {
+  return await withThreadEventLock(executor, threadId, async () => {
     const db = executor.db();
-    // A left join, not `not exists`: under `or`, Postgres hashes every
-    // stored vector for `not exists`.
     let unindexed = db
       .select({ seq: sql<number>`min(${events.seq})` })
       .from(events)
       .leftJoin(
         lexemes,
-        and(
-          eq(lexemes.conversationId, events.conversationId),
-          eq(lexemes.seq, events.seq),
-        ),
+        and(eq(lexemes.threadId, events.threadId), eq(lexemes.seq, events.seq)),
       )
       .$dynamic();
     if (embedding) {
       unindexed = unindexed.leftJoin(
         embeddings,
         and(
-          eq(embeddings.conversationId, events.conversationId),
+          eq(embeddings.threadId, events.threadId),
           eq(embeddings.seq, events.seq),
           eq(embeddings.provider, embedding.provider),
           eq(embeddings.model, embedding.model),
@@ -163,17 +126,14 @@ export async function advanceSearchWatermark(
       );
       unindexed = unindexed.leftJoin(
         skips,
-        and(
-          eq(skips.conversationId, events.conversationId),
-          eq(skips.seq, events.seq),
-        ),
+        and(eq(skips.threadId, events.threadId), eq(skips.seq, events.seq)),
       );
     }
     const firstUnindexed = unindexed.where(
       and(
-        eq(events.conversationId, conversationId),
-        gt(events.seq, conversations.searchIndexedSeq),
-        lte(events.seq, conversations.lastSearchableSeq),
+        eq(events.threadId, threadId),
+        gt(events.seq, threads.searchIndexedSeq),
+        lte(events.seq, threads.lastSearchableSeq),
         inArray(events.type, [...SEARCHABLE_EVENT_TYPES]),
         or(
           isNull(lexemes.seq),
@@ -188,19 +148,19 @@ export async function advanceSearchWatermark(
       ),
     );
     const [row] = await db
-      .update(conversations)
+      .update(threads)
       .set({
-        searchIndexedSeq: sql`greatest(${conversations.searchIndexedSeq}, coalesce((${firstUnindexed}) - 1, ${conversations.lastSearchableSeq}))`,
+        searchIndexedSeq: sql`greatest(${threads.searchIndexedSeq}, coalesce((${firstUnindexed}) - 1, ${threads.lastSearchableSeq}))`,
       })
       .where(
         and(
-          eq(conversations.conversationId, conversationId),
-          gt(conversations.lastSearchableSeq, conversations.searchIndexedSeq),
+          eq(threads.threadId, threadId),
+          gt(threads.lastSearchableSeq, threads.searchIndexedSeq),
         ),
       )
       .returning({
-        indexedSeq: conversations.searchIndexedSeq,
-        lastSearchableSeq: sql<number>`${conversations.lastSearchableSeq}`,
+        indexedSeq: threads.searchIndexedSeq,
+        lastSearchableSeq: sql<number>`${threads.lastSearchableSeq}`,
       });
     return row;
   });

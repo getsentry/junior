@@ -1,7 +1,7 @@
 import type { AppContext } from "@/app/context-types";
 import type {
-  PluginConversationEventReader,
-  PluginConversationEventRecord,
+  PluginThreadEventReader,
+  PluginThreadEventRecord,
   PluginRegistration,
   PluginTurnEventReader,
 } from "@sentry/junior-plugin-api";
@@ -14,7 +14,7 @@ function registeredEventName(
   eventName: string,
 ): string {
   if (
-    !plugin.conversationEvents?.some(
+    !plugin.threadEvents?.some(
       (definition) => definition.eventName === eventName,
     )
   ) {
@@ -25,22 +25,21 @@ function registeredEventName(
   return eventName;
 }
 
-/** Create Conversation event reads bound to one plugin namespace. */
 export function createPluginThreadEventReader(
   app: Pick<AppContext, "sql">,
   plugin: PluginRegistration,
-): PluginConversationEventReader {
+): PluginThreadEventReader {
   return {
     async list(input) {
       const eventName = registeredEventName(plugin, input.eventName);
       const db = app.sql.db();
       const access = (
-        await readThreadAccessFromSql(db, [input.conversationId], input.viewer)
-      ).get(input.conversationId);
+        await readThreadAccessFromSql(db, [input.threadId], input.viewer)
+      ).get(input.threadId);
       if (!access?.canViewPrivateContent) return undefined;
 
       return await listPluginEvents(app, {
-        filters: [eq(juniorThreadEvents.conversationId, input.conversationId)],
+        filters: [eq(juniorThreadEvents.threadId, input.threadId)],
         newestFirst: true,
         plugin,
         eventName,
@@ -49,10 +48,6 @@ export function createPluginThreadEventReader(
   };
 }
 
-/**
- * Create event reads bound to one plugin namespace and one Turn. A plugin
- * task reads what the plugin emitted earlier in the Turn that it processes.
- */
 export function createPluginTurnEventReader(
   app: Pick<AppContext, "sql">,
   args: {
@@ -66,7 +61,7 @@ export function createPluginTurnEventReader(
       return await listPluginEvents(app, {
         eventName: registeredEventName(args.plugin, input.eventName),
         filters: [
-          eq(juniorThreadEvents.conversationId, args.conversationId),
+          eq(juniorThreadEvents.threadId, args.conversationId),
           sql`${juniorThreadEvents.payload}->>'turnId' = ${args.turnId}`,
         ],
         newestFirst: false,
@@ -84,7 +79,7 @@ async function listPluginEvents(
     newestFirst: boolean;
     plugin: PluginRegistration;
   },
-): Promise<PluginConversationEventRecord[]> {
+): Promise<PluginThreadEventRecord[]> {
   const rows = await app.sql
     .db()
     .select({

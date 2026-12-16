@@ -35,8 +35,6 @@ describe("conversation pending messages API", () => {
       },
       { conversationStore, queue, state },
     );
-    // The row names its author, so the client can read the author photo from
-    // the Conversation authors before the Message reaches history.
     const [author] = await testApp()
       .sql.db()
       .select({ id: juniorIdentities.id })
@@ -51,14 +49,14 @@ describe("conversation pending messages API", () => {
 
     const app = await signedInJuniorApi(testApp(), "reader@example.com");
     const response = await app.request(
-      `http://localhost/api/conversations/${encodeURIComponent(accepted.conversationId)}/queued-messages`,
+      `http://localhost/api/threads/${encodeURIComponent(accepted.threadId)}/queued-messages`,
     );
     expect(response.status).toBe(200);
     const report = threadPendingMessagesReportSchema.parse(
       await response.json(),
     ) satisfies ThreadPendingMessagesReport;
 
-    expect(report.conversationId).toBe(accepted.conversationId);
+    expect(report.threadId).toBe(accepted.threadId);
     expect(report.messages).toEqual([
       {
         actorIdentity: {
@@ -77,15 +75,14 @@ describe("conversation pending messages API", () => {
       },
     ]);
 
-    // A first load reads the same mailbox with the detail in one request.
     const detailResponse = await app.request(
-      `http://localhost/api/conversations/${encodeURIComponent(accepted.conversationId)}?mailbox=true`,
+      `http://localhost/api/threads/${encodeURIComponent(accepted.threadId)}?mailbox=true`,
     );
     expect(detailResponse.status).toBe(200);
     const detail = threadDetailWithMailboxReportSchema.parse(
       await detailResponse.json(),
     );
-    expect(detail.conversationId).toBe(accepted.conversationId);
+    expect(detail.threadId).toBe(accepted.threadId);
     expect(detail.mailbox.messages).toEqual(report.messages);
   });
 
@@ -106,7 +103,7 @@ describe("conversation pending messages API", () => {
         realName: "Mentioned Person",
       }),
     });
-    const conversationId = "slack:C123:1712345.0001";
+    const threadId = "slack:C123:1712345.0001";
     await testApp().stores.conversations.recordActivity({
       actor: {
         email: "owner@example.com",
@@ -114,7 +111,7 @@ describe("conversation pending messages API", () => {
         slackUserId: "UOWNER",
         teamId: "T123",
       },
-      conversationId,
+      conversationId: threadId,
       destination: {
         channelId: "C123",
         platform: "slack",
@@ -128,7 +125,7 @@ describe("conversation pending messages API", () => {
 
     await appendInboundMessage(testApp(), {
       message: {
-        conversationId,
+        conversationId: threadId,
         createdAtMs: 3_000,
         delivery: "interrupt",
         destination: {
@@ -154,7 +151,6 @@ describe("conversation pending messages API", () => {
                 dateSent: new Date(3_000).toISOString(),
                 edited: false,
               },
-              // The SDK text drops the `<@U…>` token that Slack sent.
               raw: { text: "<@U0MENTIONED> slack interrupt :smile:" },
               text: "@U0MENTIONED slack interrupt :smile:",
               threadId: "1712345.0001",
@@ -180,7 +176,7 @@ describe("conversation pending messages API", () => {
 
     const app = await signedInJuniorApi(testApp(), "reader@example.com");
     const response = await app.request(
-      `http://localhost/api/conversations/${encodeURIComponent(conversationId)}/queued-messages`,
+      `http://localhost/api/threads/${encodeURIComponent(threadId)}/queued-messages`,
     );
     expect(response.status).toBe(200);
     const report = threadPendingMessagesReportSchema.parse(
@@ -236,7 +232,7 @@ describe("conversation pending messages API", () => {
     app.route("/", createJuniorApi({ app: testApp() }));
 
     const response = await app.request(
-      `http://localhost/api/conversations/${encodeURIComponent(accepted.conversationId)}/queued-messages`,
+      `http://localhost/api/threads/${encodeURIComponent(accepted.threadId)}/queued-messages`,
     );
     expect(response.status).toBe(200);
     const report = threadPendingMessagesReportSchema.parse(
@@ -256,7 +252,7 @@ describe("conversation pending messages API", () => {
     ]);
 
     const detailResponse = await app.request(
-      `http://localhost/api/conversations/${encodeURIComponent(accepted.conversationId)}?mailbox=true`,
+      `http://localhost/api/threads/${encodeURIComponent(accepted.threadId)}?mailbox=true`,
     );
     expect(detailResponse.status).toBe(200);
     const detail = threadDetailWithMailboxReportSchema.parse(
@@ -269,7 +265,7 @@ describe("conversation pending messages API", () => {
     await createThreadFixture(testApp());
     const app = await signedInJuniorApi(testApp(), "reader@example.com");
     const response = await app.request(
-      "http://localhost/api/conversations/missing/queued-messages",
+      "http://localhost/api/threads/missing/queued-messages",
     );
     expect(response.status).toBe(404);
   });
@@ -290,7 +286,7 @@ describe("conversation pending messages API", () => {
       testApp(),
       {
         actor,
-        conversationId: created.conversationId,
+        conversationId: created.threadId,
         idempotencyKey: "pending-continue-2",
         message: "second",
       },
@@ -299,7 +295,7 @@ describe("conversation pending messages API", () => {
 
     const app = await signedInJuniorApi(testApp(), "reader@example.com");
     const response = await app.request(
-      `http://localhost/api/conversations/${encodeURIComponent(created.conversationId)}/queued-messages`,
+      `http://localhost/api/threads/${encodeURIComponent(created.threadId)}/queued-messages`,
     );
     const report = threadPendingMessagesReportSchema.parse(
       await response.json(),

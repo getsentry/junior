@@ -6,11 +6,10 @@ import { expect, test } from "./test";
 const THREAD_ID = "slack:CQA123:1770000000.000100";
 const EDITOR_CHUNK = "**/chunks/ComposerEditor-*.js";
 
-// The textarea that stands in until the editor chunk loads.
 async function openStandIn(page: Page, baseURL: string) {
   await page.goto(`${baseURL}/conversations/${encodeURIComponent(THREAD_ID)}`);
   const composer = page.getByRole("textbox", {
-    name: "Continue this conversation",
+    name: "Continue this thread",
   });
   await composer.click();
   await expect(composer).not.toHaveAttribute("contenteditable", "true");
@@ -20,7 +19,7 @@ async function openStandIn(page: Page, baseURL: string) {
 test("Enter in the stand-in sends the message", async ({ page, dashboard }) => {
   const sent: string[] = [];
   await page.route(EDITOR_CHUNK, () => {});
-  await page.route("**/api/conversations/*/messages", async (route) => {
+  await page.route("**/api/threads/*/messages", async (route) => {
     if (route.request().method() === "POST") {
       sent.push(route.request().postDataJSON().message);
     }
@@ -66,8 +65,6 @@ test("a file or long text pasted into the stand-in is attached", async ({
   await expect(
     page.getByRole("button", { name: "Remove notes.txt" }),
   ).toBeVisible();
-  // Ten lines are long enough. Backspace right after puts them back as
-  // text.
   const lines = "pasted line\n".repeat(10);
   await pasteText(page, lines);
   await expect(
@@ -79,8 +76,6 @@ test("a file or long text pasted into the stand-in is attached", async ({
     page.getByRole("button", { name: "Remove pasted-text.txt" }),
   ).toBeHidden();
   await expect(composer).toHaveValue(lines);
-  // A paste over a selection fits when it replaces it, even in a full
-  // draft.
   await composer.fill("a".repeat(32_000));
   await composer.press("ControlOrMeta+A");
   await pasteText(page, "short");
@@ -91,8 +86,6 @@ test("an editor chunk whose error names no URL is loaded again", async ({
   page,
   dashboard,
 }) => {
-  // Safari's import error names no URL. A chunk that throws when it runs
-  // gives Chromium such an error too, and the browser keeps that failure.
   await page.clock.install();
   let failures = 0;
   await page.route(EDITOR_CHUNK, async (route) => {

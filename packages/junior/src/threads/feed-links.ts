@@ -19,14 +19,9 @@ import {
 import { safeLinkUrl } from "@/net/link-url";
 import type { AppContext } from "@/app/context-types";
 
-// A row reads the newest uses of links in its Conversation, keeps each link
-// once, and looks up only the newest few. The row drops links it already
-// shows (its Annotations and a link back to itself) after, so it reads a
-// few more than it shows.
 const RECENT_USE_LIMIT = 20;
 const CANDIDATE_LINK_LIMIT = THREAD_FEED_LINK_LIMIT + 3;
 
-/** The URLs that a row's Annotations already show, as links compare them. */
 export function annotationUrls(
   annotations: ReadonlyArray<{ url?: string | null }> | undefined,
 ): Set<string> {
@@ -38,10 +33,9 @@ export function annotationUrls(
   );
 }
 
-/** The links a feed row shows, from its `feedLinksSql` candidates. */
 export function pickFeedLinks(
   app: Pick<AppContext, "config">,
-  conversationId: string,
+  threadId: string,
   urls: readonly string[],
   shown: ReadonlySet<string>,
 ): string[] {
@@ -52,8 +46,7 @@ export function pickFeedLinks(
       !href ||
       links.includes(href) ||
       shown.has(href) ||
-      // A dashboard link back to the same Conversation names nothing new.
-      parseDashboardThreadLink(app, href) === conversationId
+      parseDashboardThreadLink(app, href) === threadId
     ) {
       continue;
     }
@@ -63,23 +56,15 @@ export function pickFeedLinks(
   return links;
 }
 
-/**
- * A feed row column with the newest distinct links of its Conversation,
- * newest message first and in text order within a message, or null. It is
- * a scalar subquery on the row read, so links cost no round trip of their
- * own. Links are private content: show them only where the viewer sees
- * private content. Only URLs leave the database, never message text.
- */
 export function feedLinksSql(db: JuniorDatabase): SQL<string[] | null> {
   const m = juniorMessageAttachments;
   const recentUses = db
     .select({ attachmentId: m.attachmentId, position: m.position, seq: m.seq })
     .from(m)
-    .where(eq(m.conversationId, juniorThreads.conversationId))
+    .where(eq(m.conversationId, juniorThreads.threadId))
     .orderBy(desc(m.seq), asc(m.position))
     .limit(RECENT_USE_LIMIT)
     .as("recent_uses");
-  // The newest use of each link.
   const distinctUses = db
     .selectDistinctOn([recentUses.attachmentId], {
       attachmentId: recentUses.attachmentId,

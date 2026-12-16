@@ -16,22 +16,12 @@ import { useInboxItemsData } from "../../inbox/queries";
 import { useClosedByViewerInboxItemIds } from "../../inbox/viewerItemActions";
 import { inboxItemTitleText } from "../../inbox/inboxItemFormat";
 
-/**
- * Load the open Inbox items that the viewer can act on for a Conversation:
- * questions, approvals, reviews, and their own To-dos. Items of its child
- * Conversations count too, since they block its work: on a root, every item
- * of its tree; on a child, the items of its own child agents. Notices and
- * items that the viewer snoozed stay out.
- */
-export function useThreadNeedsYou(conversationId: string) {
-  // Items that wait on the viewer page first, so the first page holds them.
+export function useThreadNeedsYou(threadId: string) {
   const { items, query } = useInboxItemsData({
-    conversationId,
+    threadId,
     forViewer: true,
     sort: "waiting",
   });
-  // The Inbox already reads the viewer's waiting items, so the child items
-  // come from that read, with no read of their own.
   const signedIn = Boolean(useDashboardCoreData().data?.me.user.email);
   const waiting = useInboxItemsData({
     enabled: signedIn,
@@ -39,22 +29,20 @@ export function useThreadNeedsYou(conversationId: string) {
     sort: "waiting",
   }).items;
   const childIds = new Set(
-    (useThreadChildAgents(conversationId).data?.agents ?? []).map(
-      (child) => child.conversationId,
+    (useThreadChildAgents(threadId).data?.agents ?? []).map(
+      (child) => child.threadId,
     ),
   );
-  // The viewer's actions already took their items out. A read that the
-  // server answered before an action lands has them still open.
   const closing = useClosedByViewerInboxItemIds();
   const ids = new Set(items.map((item) => item.id));
   const fromChildren = waiting.filter(
     (item) =>
       !ids.has(item.id) &&
       item.owner.kind === "conversation" &&
-      item.owner.id !== conversationId &&
-      (item.rootConversationId === conversationId ||
+      item.owner.id !== threadId &&
+      (item.rootThreadId === threadId ||
         childIds.has(item.owner.id) ||
-        item.conversationIds.some((id) => childIds.has(id))),
+        item.threadIds.some((id) => childIds.has(id))),
   );
   return {
     items: [...items, ...fromChildren].filter(
@@ -69,40 +57,24 @@ export function useThreadNeedsYou(conversationId: string) {
   };
 }
 
-/** Name the kind of ask for the viewer, such as "Question for you". */
 function needsYouLabel(kind: string): string {
   return kind === "Question" || kind === "Approval" ? `${kind} for you` : kind;
 }
 
-/**
- * Lead Conversation details with what needs the viewer: one card per open
- * Inbox item that they can act on. Details show the first few, and `all`
- * lists every one, a page at a time. A card opens the item in a dialog, or
- * in a sheet on a phone. `highlight` comes from a sidebar review link: it
- * opens the only item, or marks the cards when there are more.
- */
 export function ThreadInboxItems(props: {
-  /** List every item, with more pages on request. */
   all?: boolean;
-  conversationId: string;
+  threadId: string;
   highlight: boolean;
-  /** Open the full list. Details link to it with a count. */
   onShowAll?: () => void;
-  /**
-   * The item open in a dialog or sheet. The details hold it, so it stays
-   * open across the full list and the details, such as when a failed action
-   * brings back the last item of the full list.
-   */
   openId: string | undefined;
   setOpenId(id: string | undefined): void;
 }) {
-  const { items, query } = useThreadNeedsYou(props.conversationId);
+  const { items, query } = useThreadNeedsYou(props.threadId);
   const { openId, setOpenId } = props;
   const sectionRef = useRef<HTMLDivElement>(null);
   const mobile = useMobileLayout();
   const only = items.length === 1 ? items[0]?.id : undefined;
   const shown = items.length > 0;
-  // Details can already be open when a sidebar review link highlights it.
   useEffect(() => {
     if (!props.highlight || !shown) return;
     if (only) setOpenId(only);
@@ -111,13 +83,10 @@ export function ThreadInboxItems(props: {
   if (!shown) return null;
   const open = items.find((item) => item.id === openId);
   const close = () => setOpenId(undefined);
-  // Details rows touch, so each card keeps its own gap.
   const cards = items.map((item) => (
     <div className="py-0.5" key={item.id}>
       <NeedsYouCard
-        child={
-          item.owner.id === props.conversationId ? undefined : item.addedByLabel
-        }
+        child={item.owner.id === props.threadId ? undefined : item.addedByLabel}
         highlight={props.highlight && !only}
         item={item}
         onOpen={() => setOpenId(item.id)}
@@ -154,7 +123,6 @@ export function ThreadInboxItems(props: {
 }
 
 function NeedsYouCard(props: {
-  /** The child Conversation that added the item, by its label. */
   child: string | undefined;
   highlight: boolean;
   item: InboxItemPayload;
@@ -171,7 +139,6 @@ function NeedsYouCard(props: {
       onClick={props.onOpen}
       type="button"
     >
-      {/* The kind's icon, as the Inbox pills show it, at the row size. */}
       <span className="grid size-5 shrink-0 place-items-center text-dashboard-text-muted [&_svg]:size-4">
         {askIcon(kind) ? (
           <AskKindIcon kind={kind} />

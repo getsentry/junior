@@ -5,9 +5,9 @@ struct NavRow: View {
   let label: String
   var icon: String?
   var count: Int = 0
-  /// Adds "+" to the count: more follow than were counted.
-  var countCapped = false
   let active: Bool
+  /// Opens a dashboard page in the browser.
+  var external = false
   let action: () -> Void
 
   var body: some View {
@@ -16,7 +16,7 @@ struct NavRow: View {
         if let icon { Icon(icon, size: 16) }
         Text(label)
         if count > 0 {
-          Text(countCapped ? "\(count.formatted())+" : count.formatted())
+          Text(count.formatted())
             .type(.xs)
             .monospacedDigit()
             .foregroundStyle(Color.palette(.violet, 200))
@@ -26,6 +26,7 @@ struct NavRow: View {
             .padding(.leading, -2)
         }
         Spacer(minLength: 0)
+        if external { Icon("external-link", size: 14) }
       }
       .type(.sm, .medium)
       .foregroundStyle(active ? Tokens.accentText : Tokens.textMuted)
@@ -35,6 +36,7 @@ struct NavRow: View {
     }
     .buttonStyle(PressableStyle(pressedFill: Tokens.fillSoft))
     .accessibilityAddTraits(active ? .isSelected : [])
+    .accessibilityAddTraits(external ? .isLink : [])
     .accessibilityLabel(count > 0 ? "\(label), \(count)" : label)
   }
 }

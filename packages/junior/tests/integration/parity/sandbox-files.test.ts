@@ -1,5 +1,3 @@
-// Files that tools put in the Sandbox on each engine: a fetched image under
-// its content hash, and a person's attachment that loadAttachment restores.
 import { createHash } from "node:crypto";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
@@ -30,17 +28,14 @@ import { mswServer } from "../../msw/server";
 type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
 
 const THREAD_TS = "1712345.000100";
-// A 1x1 PNG.
 const DOT_PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
   "base64",
 );
-// A public address, so webFetch resolves no hostname.
 const DOT_URL = "http://8.8.8.8/images/dot.png";
 const PDF_TEXT = "%PDF-1.4 incident report";
 const STANDUP = "standup video bytes";
 
-/** A Slack file of a message event, as Slack sends it. */
 function slackFile(args: {
   id: string;
   name: string;
@@ -62,7 +57,6 @@ const PDF_FILE = slackFile({
   mimetype: "application/pdf",
   size: PDF_TEXT.length,
 });
-// Over the eager limit, so intake records it and loadAttachment downloads it.
 const STANDUP_FILE = slackFile({
   id: "F0STANDUP",
   name: "standup.mp4",
@@ -70,7 +64,6 @@ const STANDUP_FILE = slackFile({
   size: MAX_EAGER_SLACK_FILE_BYTES + 1,
 });
 
-/** A mention in a new thread that carries `file`, as Slack sends it. */
 async function mentionWithFile(
   fixture: Fixture,
   file: ReturnType<typeof slackFile>,
@@ -91,7 +84,6 @@ async function mentionWithFile(
   });
 }
 
-/** A loadAttachment call for the attachment id that the first request shows. */
 const loadAttachment: AgentStep = {
   text: "",
   toolCalls: [
@@ -111,7 +103,6 @@ interface ToolResult {
   isError: boolean;
 }
 
-/** The tool results that the model read, in order. */
 function toolResults(prompts: readonly AgentPrompt[]): ToolResult[] {
   return prompts.flatMap((prompt) => {
     const content = prompt.messages.at(-1)?.content;

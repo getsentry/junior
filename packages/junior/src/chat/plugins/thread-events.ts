@@ -1,29 +1,28 @@
 import type { AppContext } from "@/app/context-types";
 import type {
-  ConversationEventPresentation,
-  PluginConversationEventDefinition,
-  PluginConversationEvents,
-  PluginConversationEventValue,
+  ThreadEventPresentation,
+  PluginThreadEventDefinition,
+  PluginThreadEvents,
+  PluginThreadEventValue,
   PluginRegistration,
 } from "@sentry/junior-plugin-api";
 import { getRegistrations } from "@/chat/plugins/hooks/registry";
 
 function registeredDefinition(
   plugin: PluginRegistration,
-  value: PluginConversationEventValue,
-): PluginConversationEventDefinition | undefined {
-  return plugin.conversationEvents?.find(
+  value: PluginThreadEventValue,
+): PluginThreadEventDefinition | undefined {
+  return plugin.threadEvents?.find(
     (definition) => definition === value.definition,
   );
 }
 
-/** Keep operation idempotency stable when a registered event schema advances. */
 function eventIdentityVersion(
   plugin: PluginRegistration,
-  definition: PluginConversationEventDefinition,
+  definition: PluginThreadEventDefinition,
 ): number {
   let version = definition.version;
-  for (const candidate of plugin.conversationEvents ?? []) {
+  for (const candidate of plugin.threadEvents ?? []) {
     if (candidate.eventName === definition.eventName) {
       version = Math.min(version, candidate.version);
     }
@@ -31,7 +30,6 @@ function eventIdentityVersion(
   return version;
 }
 
-/** Create a conversation-bound writer for one plugin operation. */
 export function createPluginThreadEvents(
   app: Pick<AppContext, "stores">,
   args: {
@@ -40,7 +38,7 @@ export function createPluginThreadEvents(
     plugin: PluginRegistration;
     turnId: string;
   },
-): PluginConversationEvents {
+): PluginThreadEvents {
   return {
     async emit(value) {
       const definition = registeredDefinition(args.plugin, value);
@@ -75,7 +73,6 @@ export function createPluginThreadEvents(
   };
 }
 
-/** Render a stored plugin event through its currently registered definition. */
 export function renderPluginThreadEvent(
   app: Pick<
     AppContext,
@@ -87,11 +84,11 @@ export function renderPluginThreadEvent(
     namespace: string;
     version: number;
   },
-): ConversationEventPresentation | undefined {
+): ThreadEventPresentation | undefined {
   const plugin = getRegistrations(app).find(
     (candidate) => candidate.manifest.name === args.namespace,
   );
-  const definition = plugin?.conversationEvents?.find(
+  const definition = plugin?.threadEvents?.find(
     (candidate) =>
       candidate.eventName === args.name && candidate.version === args.version,
   );

@@ -1,17 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { pendingMigrations, type MigrationRecord } from "@/db/migrate";
 
-// Times as Drizzle 0.x reads them from the journal (milliseconds).
 const migrations = ["a", "b", "c", "d"].map((hash, index) => ({
   bps: true,
   folderMillis: (index + 1) * 10_000 + 123,
   hash,
-  // Drizzle v1 adds the folder name.
   name: hash,
   sql: [],
 }));
 const [a, b, c, d] = migrations;
-// A row as Drizzle 0.x wrote it, with no name.
 const row = (migration: (typeof migrations)[number]): MigrationRecord => ({
   createdAt: migration.folderMillis,
   hash: migration.hash,
@@ -58,8 +55,6 @@ describe("pending migrations", () => {
     expect(pendingMigrations(migrations, records)).toEqual(pending);
   });
 
-  // Drizzle v1 reads the time from the folder name, to the second. A row
-  // from 0.x has milliseconds, and its hash can be from before an SQL edit.
   it("matches a 0.x row to its Drizzle v1 migration", () => {
     const v1 = migrations.map((migration) => ({
       ...migration,

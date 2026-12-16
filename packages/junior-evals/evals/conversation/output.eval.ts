@@ -99,7 +99,6 @@ describe("Output Contract", () => {
   });
 });
 
-/** Words that people read in the replies of a call, without code blocks. */
 function proseWordCount(conversation: Thread): number {
   return conversation.replies
     .map((item) => item.text.replace(/```[\s\S]*?```/g, " "))
@@ -108,11 +107,6 @@ function proseWordCount(conversation: Thread): number {
     .filter(Boolean).length;
 }
 
-/**
- * Lines of the replies that start with a bold label: a bullet that opens with
- * bold text, or a line that opens with a bold term and a colon, such as
- * `**Why:**`. A sentence that starts with a bolded term is not a label.
- */
 function boldLabelLines(conversation: Thread): string[] {
   return conversation.replies
     .flatMap((item) => item.text.split("\n"))
@@ -121,8 +115,6 @@ function boldLabelLines(conversation: Thread): string[] {
     );
 }
 
-// None of these requests asks for a length. The reply length must come from
-// Junior's defaults, the way a teammate answers in Slack.
 describe("Reply Length", () => {
   test("when asked a simple question, answer in a few sentences", async ({
     run,

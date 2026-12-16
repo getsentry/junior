@@ -26,8 +26,6 @@ import { fakeVercelSandboxProvider } from "../../../fixtures/vercel-sandbox";
 const sandboxCreateMock = vi.fn();
 const sandboxGetMock = vi.fn();
 
-// An app with one plugin that declares this runtime, on a fake Vercel
-// Sandbox SDK.
 function runtimeApp(runtime: Parameters<typeof pluginRuntime>[0]): AppContext {
   return createTestAppContext({
     ...pluginRuntime(runtime),
@@ -38,7 +36,6 @@ function runtimeApp(runtime: Parameters<typeof pluginRuntime>[0]): AppContext {
   });
 }
 
-// Back the app state with maps that each case can read, seed, or fail.
 function spiedApp(app: AppContext): AppContext {
   vi.spyOn(app.state, "get").mockImplementation(async (key: string) => {
     if (getError) {
@@ -245,7 +242,6 @@ describe("snapshot resolution", () => {
         ],
       }),
     );
-    // Force every acquire attempt to miss so the waiter path runs.
     vi.spyOn(heldLocks, "has").mockReturnValue(true);
     const controller = new AbortController();
     const reason = new Error("turn ended");
@@ -488,7 +484,7 @@ describe("snapshot resolution", () => {
     expect(snapshot.resolveOutcome).toBe("rebuilt");
     expect(sandboxCreateMock).toHaveBeenCalledTimes(1);
     expect(sandboxCreateMock).toHaveBeenCalledWith(
-      expect.objectContaining({ runtime: "node22" }),
+      expect.objectContaining({ image: "node22" }),
     );
     expect(prepareWorkspace).toHaveBeenCalledTimes(1);
     expect(workspaceSandbox.runCommand).toHaveBeenCalled();

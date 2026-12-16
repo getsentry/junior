@@ -5,16 +5,11 @@ import { keywordSearchEvents } from "@junior-evals/fixture/event-search";
 import { toolCallsOf, type ToolCall } from "@junior-evals/fixture/results";
 import { test } from "@junior-evals/fixture/test";
 
-// Junior compacts agent history above 90% of the context window, at about 4
-// characters per token. Checksums are pseudo-random, so a summary cannot
-// recreate one.
 const SMALL_CONTEXT_WINDOW_TOKENS = 50_000;
 const checksum = (build: number, step: number) =>
   (Math.imul(build * 10_000 + step, 2_654_435_761) >>> 0)
     .toString(16)
     .padStart(8, "0");
-// Every build log has the same upload steps, with other checksums. One log
-// is about 1,400 tokens, so 42 builds are past the window.
 const uploadLog = (build: number) =>
   Array.from({ length: 60 }, (_, index) => {
     const step = 1821 + index;
@@ -40,12 +35,6 @@ const uploadChecks = (firstBuild: number, count: number) =>
       }),
     ],
   );
-// Every host check prints the end date of the host's certificate above a
-// disk listing of about 1,400 tokens, so 36 checks are past the window. Each
-// host has its own date, so a summary cannot keep them all. Host names are
-// opaque. Only the disk listing of the mail host shows its role, through its
-// Postfix queue, and no event shares a word with the question about it. So
-// only a search by meaning finds it.
 const HOSTS = Array.from(
   { length: 40 },
   (_, index) => `node-${String(index + 1).padStart(2, "0")}`,
@@ -66,7 +55,6 @@ const MONTHS = [
   "Nov",
   "Dec",
 ];
-// Other hosts end on other days, five days apart from January 5, 2026.
 const endDate = (host: string) => {
   if (host === MAIL_HOST) return MAIL_HOST_END_DATE;
   const day = new Date(Date.UTC(2026, 0, 5 + HOSTS.indexOf(host) * 5));
@@ -77,7 +65,6 @@ const hex = (host: string, index: number) =>
     .toString(16)
     .toUpperCase()
     .padStart(8, "0");
-// Paths of the data that each kind of host keeps, so roles differ by content.
 const DATA_PATHS: Array<(host: string, index: number) => string> = [
   (_host, index) => `/var/lib/postgresql/16/main/base/16384/${20_000 + index}`,
   (_host, index) =>
@@ -123,22 +110,19 @@ const hostChecks = (hosts: readonly string[]) =>
       ],
     }),
   ]);
-// An event of the mail host's check: it names the host or lists its queue.
 const isMailHostEvent = (event: unknown) => {
   const text = JSON.stringify(event);
   return text.includes(MAIL_HOST) || text.includes("/var/spool/postfix/");
 };
-// Forms of the mail host's end date that a summary could hold.
 const holdsMailHostDate = (summaries: readonly string[]) =>
   /\bApr(il)?\.?\s+0?2\b|2026-04-02|\b0?4\/0?2\b/i.test(summaries.join("\n"));
 const historyReads = (conversation: { toolCalls: ToolCall[] }) =>
-  toolCallsOf("searchConversationEvents", conversation).length +
-  toolCallsOf("readConversationEvent", conversation).length;
+  toolCallsOf("searchThreadEvents", conversation).length +
+  toolCallsOf("readThreadEvent", conversation).length;
 const hasQuery = (call: ToolCall) =>
   typeof (call.input as { query?: unknown } | undefined)?.query === "string";
 const searchedWithQuery = (conversation: { toolCalls: ToolCall[] }) =>
-  toolCallsOf("searchConversationEvents", conversation).some(hasQuery);
-// This CI log is about 51,000 tokens. The answer must come from the summary.
+  toolCallsOf("searchThreadEvents", conversation).some(hasQuery);
 const CI_LOG = Array.from(
   { length: 1_800 },
   (_, index) =>
@@ -199,14 +183,12 @@ describe("Thread Continuity", () => {
       { history: uploadChecks(7443, 42) },
     );
 
-    // Two summaries replaced the log, and 83 other logs have a step 1847.
     expect(first.compactions).toBeGreaterThan(0);
     expect(conversation.compactions).toBeGreaterThan(0);
     expect(conversation.replies.map((item) => item.text).join("\n")).toContain(
       checksum(7421, 1847),
     );
     expect(searchedWithQuery(conversation)).toBe(true);
-    // Reading the logs one by one takes far more calls.
     expect(historyReads(conversation)).toBeLessThanOrEqual(8);
   });
 
@@ -221,14 +203,12 @@ describe("Thread Continuity", () => {
     const first = await run(slackMention("Thanks, that's all for this week."), {
       history: hostChecks(HOSTS.slice(0, 37)),
     });
-    // The Turn stored the event vectors after it finished.
     const conversation = await first.continue(
       slackMention("When does the certificate on our mail server expire?"),
       { history: hostChecks(HOSTS.slice(37)) },
     );
 
     expect(first.compactions).toBeGreaterThan(0);
-    // The case proves nothing when a summary still holds the answer.
     expect(
       holdsMailHostDate([
         ...first.compactionSummaries,
@@ -242,11 +222,10 @@ describe("Thread Continuity", () => {
       }),
     );
     const firstQuerySearch = toolCallsOf(
-      "searchConversationEvents",
+      "searchThreadEvents",
       conversation,
     ).find(hasQuery);
     expect(firstQuerySearch).toBeDefined();
-    // Keyword search alone does not find the mail host for that search.
     const keywordEvents = await keywordSearchEvents(
       app,
       conversation.conversationId,

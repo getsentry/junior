@@ -2,8 +2,8 @@
 
 ## Intent
 
-Conversation privacy follows the visibility stored on each Conversation
-row (`./conversation-access.md`). Redaction
+Thread privacy follows the visibility stored on each Thread
+row (`./thread-access.md`). Redaction
 protects raw payloads and telemetry. It does not change the product data a
 conversation may keep. Code: `packages/junior/src/threads/`.
 
@@ -11,13 +11,13 @@ conversation may keep. Code: `packages/junior/src/threads/`.
 
 ### Visibility
 
-- Public Conversations may use approved public excerpts in diagnostics.
-- Conversations in private channels, DMs, local conversations, and unknown
+- Public Threads may use approved public excerpts in diagnostics.
+- Threads in private channels, DMs, local conversations, and unknown
   destinations are private. Missing visibility never widens access.
 - Child conversations, events, files, and plugin records inherit the
   visibility and actor edges of their owning conversation.
-- When one Conversation may read another follows
-  `./conversation-access.md`.
+- When one Thread may read another follows
+  `./thread-access.md`.
 
 ### Storage
 

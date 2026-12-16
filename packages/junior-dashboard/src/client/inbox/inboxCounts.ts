@@ -4,7 +4,6 @@ import { askTypeOf, type AskType, type InboxTypeFilter } from "./inboxFilters";
 import { isCodeChangeItem, isDecisionItem, isTodoItem } from "./inboxModel";
 import { itemNeedsViewer } from "./inboxItemFormat";
 
-/** The server counts of the items that wait on the viewer, on every page. */
 type WaitingCounts = {
   codeChanges: number;
   decisions: number;
@@ -12,25 +11,13 @@ type WaitingCounts = {
   todos: number;
 };
 
-/** The counts of the asks in To do: every one, and each type's. */
 export type TodoCounts = Partial<Record<InboxTypeFilter, number>>;
 
-/**
- * Count the asks in To do, and each type's, from the rows that To do shows,
- * so a badge and its list cannot drift. `design/inbox.md` owns the counting
- * rule. The rows hold only the loaded pages: while the last loaded item still
- * waits on the viewer, the server counts the asks not loaded yet, and each
- * adds one until it loads. Returns no count that is not known yet.
- */
 export function inboxCounts(input: {
-  /** More pages of open items follow the loaded ones. */
   hasMore: boolean;
-  /** Every open item that the list knows, also a linked or held one. */
   known: readonly InboxItemPayload[];
-  /** The loaded pages of open items, in the list's order: what waits first. */
   loaded: readonly InboxItemPayload[] | undefined;
   server: WaitingCounts | undefined;
-  /** The asks that To do shows. */
   todo: readonly InboxItemPayload[];
 }): TodoCounts {
   const { loaded, server, todo } = input;
@@ -48,7 +35,6 @@ export function inboxCounts(input: {
     };
   }
   if (!server) return {};
-  // The waiting items past the loaded pages that the server counts.
   const waiting = input.known.filter(itemNeedsViewer);
   const past = (
     counted: number,
@@ -57,9 +43,6 @@ export function inboxCounts(input: {
   const all = todo.length + past(server.needsViewer, () => true);
   const prs = shown("prs") + past(server.codeChanges, isCodeChangeItem);
   const todos = shown("todos") + past(server.todos, isTodoItem);
-  // The server counts a pull request ask with a form in both, so
-  // Decisions takes no more than Pull requests, To-dos, and the Other asks
-  // that To do shows leave. Other keeps at least the asks that To do shows.
   const decisions = Math.max(
     shown("decisions"),
     Math.min(

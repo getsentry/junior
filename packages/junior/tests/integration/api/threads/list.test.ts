@@ -72,7 +72,7 @@ describe("conversation list API", () => {
         .db()
         .update(juniorThreads)
         .set({ stoppedAt: new Date() })
-        .where(eq(juniorThreads.conversationId, privateId));
+        .where(eq(juniorThreads.threadId, privateId));
       const viewer = await resolveViewerUser(testApp(), "viewer@example.com");
       expect(viewer).toBeDefined();
       await fixture.sql
@@ -80,81 +80,77 @@ describe("conversation list API", () => {
         .insert(juniorThreadParticipants)
         .values({
           lastMessageAt: new Date(1_000),
-          rootConversationId: archivedId,
+          rootThreadId: archivedId,
           userId: viewer!.id,
         });
       await fixture.sql
         .db()
         .update(juniorThreads)
         .set({ archivedAt: new Date(2_000) })
-        .where(eq(juniorThreads.conversationId, archivedId));
+        .where(eq(juniorThreads.threadId, archivedId));
       const app = createJuniorApi({ app: testApp() });
 
       const response = await app.request(
-        "http://localhost/api/conversations?actorEmail=viewer%40example.com",
+        "http://localhost/api/threads?actorEmail=viewer%40example.com",
       );
       expect(response.status).toBe(200);
-      expect(
-        threadFeedSchema.parse(await response.json()).conversations,
-      ).toEqual([]);
+      expect(threadFeedSchema.parse(await response.json()).threads).toEqual([]);
       const searchResponse = await app.request(
-        "http://localhost/api/conversations?actorEmail=viewer%40example.com&q=archived",
+        "http://localhost/api/threads?actorEmail=viewer%40example.com&q=archived",
       );
       expect(searchResponse.status).toBe(200);
       expect(
-        threadFeedSchema.parse(await searchResponse.json()).conversations,
-      ).toEqual([expect.objectContaining({ conversationId: archivedId })]);
+        threadFeedSchema.parse(await searchResponse.json()).threads,
+      ).toEqual([expect.objectContaining({ threadId: archivedId })]);
       const summarySearchResponse = await app.request(
-        "http://localhost/api/conversations?actorEmail=viewer%40example.com&q=durable%20sapphire",
+        "http://localhost/api/threads?actorEmail=viewer%40example.com&q=durable%20sapphire",
       );
       expect(summarySearchResponse.status).toBe(200);
       expect(
-        threadFeedSchema.parse(await summarySearchResponse.json())
-          .conversations,
-      ).toEqual([expect.objectContaining({ conversationId: archivedId })]);
+        threadFeedSchema.parse(await summarySearchResponse.json()).threads,
+      ).toEqual([expect.objectContaining({ threadId: archivedId })]);
       const privateSummarySearchResponse = await app.request(
-        "http://localhost/api/conversations?q=hidden%20marigold",
+        "http://localhost/api/threads?q=hidden%20marigold",
       );
       expect(privateSummarySearchResponse.status).toBe(200);
       expect(
         threadFeedSchema.parse(await privateSummarySearchResponse.json())
-          .conversations,
+          .threads,
       ).toEqual([]);
       const privateTitleSearchResponse = await app.request(
-        "http://localhost/api/conversations?q=private%20roadmap",
+        "http://localhost/api/threads?q=private%20roadmap",
       );
       expect(privateTitleSearchResponse.status).toBe(200);
       expect(
-        threadFeedSchema.parse(await privateTitleSearchResponse.json())
-          .conversations,
+        threadFeedSchema.parse(await privateTitleSearchResponse.json()).threads,
       ).toEqual([
         expect.objectContaining({
-          conversationId: privateId,
+          threadId: privateId,
           status: "idle",
         }),
       ]);
       const archivedResponse = await app.request(
-        "http://localhost/api/conversations?actorEmail=viewer%40example.com&status=archived",
+        "http://localhost/api/threads?actorEmail=viewer%40example.com&status=archived",
       );
       expect(archivedResponse.status).toBe(200);
       expect(
-        threadFeedSchema.parse(await archivedResponse.json()).conversations,
+        threadFeedSchema.parse(await archivedResponse.json()).threads,
       ).toEqual([
         expect.objectContaining({
           archivedAt: new Date(2_000).toISOString(),
-          conversationId: archivedId,
+          threadId: archivedId,
         }),
       ]);
 
       const invalid = await app.request(
-        "http://localhost/api/conversations?actorEmail=not-an-email",
+        "http://localhost/api/threads?actorEmail=not-an-email",
       );
       expect(invalid.status).toBe(400);
       expect(apiErrorSchema.parse(await invalid.json())).toEqual({
         error: "Invalid query parameters. actorEmail: Invalid email address.",
       });
       const invalidCursor = await app.request(
-        "http://localhost/api/conversations?cursor=not-a-cursor",
+        "http://localhost/api/threads?cursor=not-a-cursor",
       );
       expect(invalidCursor.status).toBe(400);
     } finally {
@@ -168,7 +164,7 @@ describe("conversation list API", () => {
     const unfinishedId = "slack:C123:unfinished-work";
     const finishedId = "slack:C123:finished-work";
     const finishedUpdatedId = "slack:C123:finished-updated";
-    const seenConversationIds: string[][] = [];
+    const seenThreadIds: string[][] = [];
     const nowMs = Date.now();
     try {
       await migrateSchema(fixture.sql);
@@ -217,7 +213,7 @@ describe("conversation list API", () => {
         .values([
           {
             actorIdentityId: "identity-follow-up",
-            conversationId: finishedUpdatedId,
+            threadId: finishedUpdatedId,
             createdAt: new Date(nowMs - 30_000),
             historyVersion: 0,
             payload: {
@@ -230,7 +226,7 @@ describe("conversation list API", () => {
             type: "message",
           },
           {
-            conversationId: finishedId,
+            threadId: finishedId,
             createdAt: new Date(nowMs - 30_000),
             historyVersion: 0,
             payload: {
@@ -245,10 +241,9 @@ describe("conversation list API", () => {
             seq: 0,
             type: "user_message",
           },
-          // An event Message has the system Identity as its author.
           {
             actorIdentityId: SYSTEM_IDENTITY_ID,
-            conversationId: finishedId,
+            threadId: finishedId,
             createdAt: new Date(nowMs - 30_000),
             historyVersion: 0,
             payload: {
@@ -263,12 +258,12 @@ describe("conversation list API", () => {
         ]);
       const change = (
         number: number,
-        conversationId: string,
+        threadId: string,
         finish?: { at: Date; state: "closed" | "merged" },
       ) =>
         recordCodeChange(fixture.sql.db(), "work", {
           closedAt: finish?.state === "closed" ? finish.at : undefined,
-          conversationIds: [conversationId],
+          threadIds: [threadId],
           mergedAt: finish?.state === "merged" ? finish.at : undefined,
           number,
           openedAt: new Date(nowMs - 300_000),
@@ -286,9 +281,8 @@ describe("conversation list API", () => {
         at: new Date(nowMs - 90_000),
         state: "closed",
       });
-      // Another plugin's code change in the same Conversation is not work.
       await recordCodeChange(fixture.sql.db(), "other", {
-        conversationIds: [finishedId],
+        threadIds: [finishedId],
         number: 4,
         openedAt: new Date(nowMs - 300_000),
         providerId: "change-4",
@@ -305,29 +299,25 @@ describe("conversation list API", () => {
               description: "Unfinished work test plugin",
             },
             hooks: {
-              // The plugin reads its code changes from Junior's code index.
               async unfinishedWork(ctx) {
-                seenConversationIds.push([...ctx.conversationIds]);
+                seenThreadIds.push([...ctx.threadIds]);
                 const changes = await ctx.codeChanges.list({
-                  conversationIds: ctx.conversationIds,
+                  threadIds: ctx.threadIds,
                 });
                 const finishedAt = (change: (typeof changes)[number]) =>
                   (change.mergedAt ?? change.closedAt)!.toISOString();
                 return {
-                  assignedConversationIds: changes.flatMap(
-                    (change) => change.conversationIds,
+                  assignedThreadIds: changes.flatMap(
+                    (change) => change.threadIds,
                   ),
-                  conversationIds: changes
+                  threadIds: changes
                     .filter((change) => change.state === "open")
-                    .flatMap((change) => change.conversationIds),
-                  finishedWorkAtByConversationId: Object.fromEntries(
+                    .flatMap((change) => change.threadIds),
+                  finishedWorkAtByThreadId: Object.fromEntries(
                     changes
                       .filter((change) => change.state !== "open")
                       .flatMap((change) =>
-                        change.conversationIds.map((id) => [
-                          id,
-                          finishedAt(change),
-                        ]),
+                        change.threadIds.map((id) => [id, finishedAt(change)]),
                       ),
                   ),
                 };
@@ -338,28 +328,28 @@ describe("conversation list API", () => {
       });
 
       await expect(readThreadFeedFromSql(appContext)).resolves.toMatchObject({
-        conversations: [
+        threads: [
           expect.objectContaining({
-            conversationId: finishedUpdatedId,
+            threadId: finishedUpdatedId,
             assignedWork: true,
             finishedWorkAt: new Date(nowMs - 90_000).toISOString(),
             isPriority: true,
           }),
           expect.objectContaining({
-            conversationId: unfinishedId,
+            threadId: unfinishedId,
             assignedWork: true,
             unfinishedWork: true,
             isPriority: true,
           }),
           expect.objectContaining({
-            conversationId: finishedId,
+            threadId: finishedId,
             assignedWork: true,
             finishedWorkAt: new Date(nowMs - 120_000).toISOString(),
             isPriority: false,
           }),
         ],
       });
-      expect(seenConversationIds).toEqual([
+      expect(seenThreadIds).toEqual([
         [finishedUpdatedId, unfinishedId, finishedId],
       ]);
     } finally {
@@ -370,25 +360,23 @@ describe("conversation list API", () => {
   test("treats a root with no stored visibility as private", async () => {
     const fixture = createConfiguredJuniorSqlFixture(testApp());
     const store = createSqlStore(fixture.sql, testApp().state);
-    const conversationId = "slack:C123:missing-visibility";
+    const threadId = "slack:C123:missing-visibility";
     try {
       await migrateSchema(fixture.sql);
       await store.recordActivity({
-        conversationId,
+        conversationId: threadId,
         destination: { platform: "slack", teamId: "T123", channelId: "C123" },
         nowMs: 1_000,
         source: "slack",
         visibility: "public",
       });
-      // A writer of an older deploy leaves the root null. Its public
-      // Destination does not widen access.
       const db = fixture.sql.db();
       await db
         .update(juniorThreads)
         .set({ visibility: null })
-        .where(eq(juniorThreads.conversationId, conversationId));
-      const access = await readThreadAccessFromSql(db, [conversationId]);
-      expect(access.get(conversationId)).toMatchObject({
+        .where(eq(juniorThreads.threadId, threadId));
+      const access = await readThreadAccessFromSql(db, [threadId]);
+      expect(access.get(threadId)).toMatchObject({
         canViewPrivateContent: false,
         visibility: null,
       });
@@ -458,12 +446,12 @@ describe("conversation list API", () => {
       await fixture.sql
         .db()
         .update(juniorThreads)
-        .set({ rootConversationId: null, usage: { totalTokens: 9 } })
-        .where(eq(juniorThreads.conversationId, "slack:C1:provider-name"));
+        .set({ rootThreadId: null, usage: { totalTokens: 9 } })
+        .where(eq(juniorThreads.threadId, "slack:C1:provider-name"));
 
       const feed = await readThreadFeedFromSql(testApp());
 
-      expect(feed.conversations).toContainEqual(
+      expect(feed.threads).toContainEqual(
         expect.objectContaining({
           actorIdentity: {
             email: "ALICE@example.com",
@@ -471,18 +459,18 @@ describe("conversation list API", () => {
             slackUserId: "U2",
             slackUserName: "workspace-alice",
           },
-          conversationId: "slack:C1:provider-name",
+          threadId: "slack:C1:provider-name",
           cumulativeUsage: { totalTokens: 9 },
         }),
       );
-      expect(feed.conversations).toContainEqual(
+      expect(feed.threads).toContainEqual(
         expect.objectContaining({
           actorIdentity: {
             fullName: "Unlinked User",
             slackUserId: "U3",
             slackUserName: "unlinked",
           },
-          conversationId: "slack:C1:unlinked-name",
+          threadId: "slack:C1:unlinked-name",
         }),
       );
       await expect(
@@ -502,14 +490,14 @@ describe("conversation list API", () => {
         .set({ displayName: "" })
         .where(eq(juniorUsers.primaryEmailNormalized, "alice@example.com"));
       await expect(readThreadFeedFromSql(testApp())).resolves.toMatchObject({
-        conversations: expect.arrayContaining([
+        threads: expect.arrayContaining([
           expect.objectContaining({
             actorIdentity: expect.objectContaining({
               fullName: "Workspace Alice",
               slackUserId: "U2",
               slackUserName: "workspace-alice",
             }),
-            conversationId: "slack:C1:provider-name",
+            threadId: "slack:C1:provider-name",
           }),
         ]),
       });
@@ -553,7 +541,6 @@ describe("conversation list API", () => {
         .update(juniorIdentities)
         .set({ emailVerified: false, userId: null })
         .where(eq(juniorIdentities.providerSubjectId, "U2"));
-      // Unlinked identities also drop durable participant membership.
       await fixture.sql
         .db()
         .delete(juniorThreadParticipants)
@@ -617,7 +604,6 @@ describe("conversation list API", () => {
         .limit(1);
       const linkedUserId = linkedUser[0]?.id;
       expect(linkedUserId).toBeDefined();
-      // A trusted account link gives the Slack Identity its User later.
       await upsertLinkedIdentity(testApp(), fixture.sql, linkedUserId!, {
         kind: "user",
         provider: "slack",
@@ -635,12 +621,12 @@ describe("conversation list API", () => {
         limit: 2,
       });
 
-      expect(feed.conversations).toEqual([
+      expect(feed.threads).toEqual([
         expect.objectContaining({
           actorIdentity: expect.objectContaining({
             email: "Morgan@Example.com",
           }),
-          conversationId: "slack:C1:morgan-newest",
+          threadId: "slack:C1:morgan-newest",
           isParticipant: true,
         }),
         expect.objectContaining({
@@ -648,12 +634,10 @@ describe("conversation list API", () => {
             fullName: "Morgan Linked",
             slackUserId: "U1B",
           }),
-          conversationId: "slack:D1:morgan-linked",
+          threadId: "slack:D1:morgan-linked",
           isParticipant: true,
         }),
       ]);
-      // Search keeps the same membership: a newer match from someone else
-      // must not use up the limit.
       await expect(
         readThreadFeedFromSql(testApp(), {
           viewer,
@@ -661,9 +645,9 @@ describe("conversation list API", () => {
           limit: 1,
         }),
       ).resolves.toMatchObject({
-        conversations: [
+        threads: [
           expect.objectContaining({
-            conversationId: "slack:D1:morgan-linked",
+            threadId: "slack:D1:morgan-linked",
           }),
         ],
       });
@@ -671,23 +655,22 @@ describe("conversation list API", () => {
         readThreadFeedFromSql(testApp(), {
           actorEmail: "other@example.com",
         }),
-      ).resolves.toMatchObject({ conversations: [] });
+      ).resolves.toMatchObject({ threads: [] });
       await expect(
         readThreadFeedFromSql(testApp(), {
           actorEmail: "morgan@example.com",
           limit: 2,
         }),
       ).resolves.toMatchObject({
-        conversations: [
+        threads: [
           expect.objectContaining({
-            conversationId: "slack:C1:morgan-newest",
+            threadId: "slack:C1:morgan-newest",
           }),
           expect.objectContaining({
-            conversationId: "slack:D1:morgan-linked",
+            threadId: "slack:D1:morgan-linked",
           }),
         ],
       });
-      // New activity on an older root moves it to the top of the feed.
       await store.recordActivity({
         actor: {
           email: "morgan@example.com",
@@ -707,8 +690,8 @@ describe("conversation list API", () => {
       await expect(
         readThreadFeedFromSql(testApp(), { viewer, limit: 1 }),
       ).resolves.toMatchObject({
-        conversations: [
-          expect.objectContaining({ conversationId: "slack:C1:morgan-older" }),
+        threads: [
+          expect.objectContaining({ threadId: "slack:C1:morgan-older" }),
         ],
       });
     } finally {
@@ -785,8 +768,6 @@ describe("conversation list API", () => {
           updatedAt: new Date(1_000),
           userId: participantUserId!,
         });
-      // Photos: the participant has Slack and Google photos, and the owner has
-      // only a Google photo. The Slack photo wins, and Google is the fallback.
       const [owner] = await fixture.sql
         .db()
         .select({ id: juniorUsers.id })
@@ -814,10 +795,9 @@ describe("conversation list API", () => {
         .db()
         .insert(juniorThreadEvents)
         .values([
-          // An event Message author is not a participant.
           {
             actorIdentityId: SYSTEM_IDENTITY_ID,
-            conversationId: "slack:C1:shared-thread",
+            threadId: "slack:C1:shared-thread",
             createdAt: new Date(5_300),
             historyVersion: 0,
             payload: {
@@ -830,7 +810,7 @@ describe("conversation list API", () => {
           },
           {
             actorIdentityId: "identity-participant-slack",
-            conversationId: "slack:C1:shared-thread",
+            threadId: "slack:C1:shared-thread",
             createdAt: new Date(5_500),
             historyVersion: 0,
             payload: {
@@ -851,7 +831,7 @@ describe("conversation list API", () => {
             type: "message",
           },
           {
-            conversationId: "slack:C1:shared-thread",
+            threadId: "slack:C1:shared-thread",
             createdAt: new Date(5_400),
             historyVersion: 0,
             payload: {
@@ -868,7 +848,7 @@ describe("conversation list API", () => {
         .insert(juniorThreadParticipants)
         .values({
           lastMessageAt: new Date(5_500),
-          rootConversationId: "slack:C1:shared-thread",
+          rootThreadId: "slack:C1:shared-thread",
           userId: participantUserId!,
         });
 
@@ -881,13 +861,12 @@ describe("conversation list API", () => {
         limit: 10,
       });
 
-      expect(feed.conversations.map((item) => item.conversationId)).toEqual([
+      expect(feed.threads.map((item) => item.threadId)).toEqual([
         "slack:C1:shared-thread",
       ]);
-      expect(feed.conversations[0]).toMatchObject({
+      expect(feed.threads[0]).toMatchObject({
         activityPreview: {
           createdAt: new Date(5_400).toISOString(),
-          // Previews resolve mentions like transcript messages do.
           mentions: [
             {
               email: "participant@example.com",
@@ -901,7 +880,7 @@ describe("conversation list API", () => {
         actorIdentity: expect.objectContaining({
           slackUserId: "U-OWNER",
         }),
-        conversationId: "slack:C1:shared-thread",
+        threadId: "slack:C1:shared-thread",
         isParticipant: true,
         participants: [
           expect.objectContaining({

@@ -5,19 +5,12 @@ import { composerTokenFinder } from "./composerTypeaheadToken";
 import { THREAD_PATH } from "./threadRoutes";
 import { STATUS_INDICATOR_STATES } from "./StatusIndicator";
 
-/**
- * Something other than a person that a composer chip stands for. Its
- * message text is `referenceText`. `state` and `draft` are what the menu
- * knew at insert time. A reference read back from text has neither.
- */
 export const composerReferenceSchema = z.discriminatedUnion("kind", [
   z
     .object({
       kind: z.enum(["conversation", "task"]),
-      // The same-origin link, as it is in the message text.
       url: z.string().min(1),
       title: z.string().min(1),
-      // A draft saved before the status indicator may hold an old state.
       state: z.enum(STATUS_INDICATOR_STATES).optional().catch(undefined),
     })
     .strict(),
@@ -25,7 +18,6 @@ export const composerReferenceSchema = z.discriminatedUnion("kind", [
     .object({
       kind: z.literal("code_change"),
       url: z.string().min(1),
-      /** `owner/repo`. */
       repository: z.string().min(1),
       number: z.number().int(),
       state: codeChangeStateSchema.optional(),
@@ -42,9 +34,7 @@ export const composerReferenceSchema = z.discriminatedUnion("kind", [
   z
     .object({
       kind: z.literal("memory"),
-      // The same-origin link of the memory page.
       url: z.string().min(1),
-      // The start of the memory text, on one line.
       title: z.string().min(1),
     })
     .strict(),
@@ -53,22 +43,12 @@ export const composerReferenceSchema = z.discriminatedUnion("kind", [
 
 export type ComposerReference = z.output<typeof composerReferenceSchema>;
 
-/**
- * Find the `#name` reference that a caret is in, if any. Like `@`, a
- * letter, digit, `_` or `#` before the `#` makes it part of a word, and a
- * `/` or `&` makes it part of a URL or an entity, so `a#b`,
- * `https://x.com/#top` and `&#39;` open no menu.
- */
 export const hashTokenAt = composerTokenFinder(
   String.raw`(?<![\p{L}\p{N}_#/&])#`,
   String.raw`[\p{L}\p{N}._/-]`,
   "u",
 );
 
-/**
- * The message text of a reference: a Slack link or channel token that the
- * transcript renders, or a file name. A link label cannot hold `<` or `>`.
- */
 export function referenceText(reference: ComposerReference): string {
   switch (reference.kind) {
     case "conversation":
@@ -84,7 +64,6 @@ export function referenceText(reference: ComposerReference): string {
   }
 }
 
-/** `owner/repo#123`, the label of a pull request link. */
 export function codeChangeLabel(change: {
   number: number;
   repository: string;
@@ -92,31 +71,20 @@ export function codeChangeLabel(change: {
   return `${change.repository}#${change.number}`;
 }
 
-/** A link label for a title: one line, without the characters that end a link. */
 export function linkLabel(title: string): string {
   return title.replace(/[<>\s]+/g, " ").trim();
 }
 
-/** One part of composer text: plain text, a person, or a reference. */
 export type ComposerTextPart =
   | { text: string }
   | { slackUserId: string }
   | { reference: ComposerReference };
 
-// The tokens that core keeps in message text. A person mention has no
-// label: the composer writes none, so text that it reads back keeps the
-// same characters.
 const TOKEN =
   /<@([A-Z0-9]+)>|<#(C[A-Z0-9]+)\|([^<>|]+)>|<(https?:\/\/[^\s|<>]+)\|([^<>]+)>/g;
 const PULL_REQUEST_PATH = /^\/([^/]+\/[^/]+)\/pull\/(\d+)$/;
 const MEMORY_PATH = /^\/memories\/[^/]+$/;
 
-/**
- * Split message text into plain text, mentions, and references. A link is
- * a reference only when it is a Conversation or memory link of `origin`, or
- * a GitHub pull request link labeled `owner/repo#123`. Other links stay
- * text.
- */
 export function splitComposerText(
   text: string,
   origin: string,
@@ -161,7 +129,6 @@ function linkReference(
       : undefined;
   if (!pull) return undefined;
   const change = { repository: pull[1]!, number: Number(pull[2]) };
-  // Another label is the writer's own text, so it stays.
   if (label !== codeChangeLabel(change)) return undefined;
   return { reference: { kind: "code_change", url, ...change } };
 }

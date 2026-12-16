@@ -31,21 +31,13 @@ import { useAppContext } from "../fixtures/app-context";
 
 const testApp = useAppContext();
 
-// Action review of a core Turn's tool calls, through the host's tool hooks
-// and main's Guardian. Only Guardian's model is a fake.
-
 const EMPTY_INPUT = { type: "object", properties: {} } as const;
 
-/**
- * Starts a harness whose steps give the model `send`, which needs review,
- * `note`, a read-only tool that main's `auto` mode skips, and `bash`, which
- * Guardian always reviews. Returns the calls that ran.
- */
-async function startHarness(appContext: AppContext, conversationId?: string) {
+async function startHarness(appContext: AppContext, threadId?: string) {
   const executed: string[] = [];
   const app = appContext;
   const harness = await createTurnHarness(appContext, {
-    conversationId,
+    conversationId: threadId,
     tools: async (turn, _inputs, wake) => ({
       definitions: [
         sendTool(executed),
@@ -113,12 +105,8 @@ async function startHarness(appContext: AppContext, conversationId?: string) {
   return { harness, executed };
 }
 
-// The person who set a timer Watch, or made an Automation run in creator
-// mode, and whose credentials its Turn may use.
 const CREATOR_ID = "U777";
 
-// Fires a timer Watch that CREATOR_ID set, through the heartbeat on the core
-// Turn engine. `creator` is who set it, as the Watch tools save it.
 async function fireTimer(
   base: AppContext,
   harness: TurnHarness,
@@ -140,9 +128,6 @@ async function fireTimer(
   return app;
 }
 
-// Runs the waiting Events once their batching window ends. Placement reads
-// the window on the database clock, so the Events arrive the longest window
-// earlier, and the queue delivers the hold's wake.
 async function runAfterEventWindow(harness: TurnHarness) {
   await harness.engineCtx.executor
     .db()
@@ -155,7 +140,6 @@ async function runAfterEventWindow(harness: TurnHarness) {
   await harness.runUntilIdle();
 }
 
-/** A model reply that calls `name` once, as `id`. */
 function callReply(name: string, id: string) {
   return createAssistantMessage({
     type: "toolCalls",
@@ -179,7 +163,6 @@ describe("core Turn tool review", () => {
       state: "completed",
     });
     expect(executed).toEqual(["call-1"]);
-    // Guardian reads the exact call and the person's request.
     expect(guardian).toEqual([
       expect.objectContaining({
         action: { tool: "send", input: {} },
@@ -329,7 +312,7 @@ describe("core Turn tool review", () => {
       .sql.db()
       .update(juniorThreads)
       .set({ kind: "lead" })
-      .where(eq(juniorThreads.conversationId, harness.conversationId));
+      .where(eq(juniorThreads.threadId, harness.conversationId));
     const guardian = mockGuardianModel(["allow"]);
     await setModelReplies([
       callReply("send", "call-1"),
@@ -366,8 +349,6 @@ describe("core Turn tool review", () => {
     await harness.runUntilIdle();
 
     expect(executed).toEqual(["call-1"]);
-    // As on main, the earlier task authorizes, though the parent's Turn
-    // ran as a person's Actor.
     expect(reviews.map((review) => review.messages)).toEqual([
       expect.arrayContaining(["[instruction] Check the digest."]),
     ]);
@@ -377,7 +358,6 @@ describe("core Turn tool review", () => {
     const WATCH_INTENT = "Watch intent: Send the digest.";
     const ASK = "Remind me to send the digest.";
 
-    // ACTOR asks for the Watch in a Turn of their own, then its timer fires.
     async function watchTurn(...creators: Array<WatchCreator | undefined>) {
       const app = testApp();
       const reviews = mockGuardianAllows();

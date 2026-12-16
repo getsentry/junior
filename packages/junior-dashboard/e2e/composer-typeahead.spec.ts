@@ -8,17 +8,13 @@ const PUBLIC_THREAD_ID = "slack:CQA123:1770000000.000100";
 async function openComposer(page: Page, baseURL: string, id: string) {
   await page.goto(`${baseURL}/conversations/${encodeURIComponent(id)}`);
   const composer = page.getByRole("textbox", {
-    name: "Continue this conversation",
+    name: "Continue this thread",
   });
-  // The editor loads after the page. A textarea stands in until then.
   await expect(composer).toHaveAttribute("contenteditable", "true");
   await composer.click();
   return composer;
 }
 
-// Type a mention and wait until the person's row can be inserted. Until
-// the search for the full text answers, the menu shows the rows of the
-// earlier search, and Enter or Tab on them inserts nothing.
 async function typeMention(composer: Locator, text: string, person: RegExp) {
   await composer.pressSequentially(text);
   const mentions = composer.page().getByRole("listbox", { name: "Mentions" });
@@ -26,8 +22,6 @@ async function typeMention(composer: Locator, text: string, person: RegExp) {
   await expect(mentions).not.toHaveAttribute("aria-busy", "true");
 }
 
-// Hold people searches. The returned function answers them and waits for
-// their responses.
 async function holdSearches(page: Page) {
   const held: Request[] = [];
   let release = () => {};
@@ -47,7 +41,6 @@ test("text typed before the editor loads stays in the editor", async ({
   page,
   dashboard,
 }) => {
-  // Hold the editor chunk, so the stand-in text box takes the first keys.
   let release = () => {};
   const held = new Promise<void>((resolve) => (release = resolve));
   await page.route("**/chunks/ComposerEditor-*.js", async (route) => {
@@ -58,7 +51,7 @@ test("text typed before the editor loads stays in the editor", async ({
     `${dashboard.baseURL}/conversations/${encodeURIComponent(PUBLIC_THREAD_ID)}`,
   );
   const composer = page.getByRole("textbox", {
-    name: "Continue this conversation",
+    name: "Continue this thread",
   });
   await composer.click();
   await composer.pressSequentially("Typed early");
@@ -67,7 +60,6 @@ test("text typed before the editor loads stays in the editor", async ({
   release();
   await expect(composer).toHaveAttribute("contenteditable", "true");
   await expect(composer).toHaveText("Typed early");
-  // The editor takes the focus, with the caret after the text.
   await expect(composer).toBeFocused();
   await composer.pressSequentially(", then more");
   await expect(composer).toHaveText("Typed early, then more");
@@ -80,12 +72,10 @@ test("@ suggests people and sends the mention as a Slack token", async ({
   const sent: string[] = [];
   const searches: (string | null)[] = [];
   await page.route("**/api/people/search?*", async (route) => {
-    searches.push(
-      new URL(route.request().url()).searchParams.get("conversationId"),
-    );
+    searches.push(new URL(route.request().url()).searchParams.get("threadId"));
     await route.fallback();
   });
-  await page.route("**/api/conversations/*/messages", async (route) => {
+  await page.route("**/api/threads/*/messages", async (route) => {
     if (route.request().method() === "POST") {
       sent.push(route.request().postDataJSON().message);
     }
@@ -107,10 +97,8 @@ test("@ suggests people and sends the mention as a Slack token", async ({
   await expect(
     people.getByRole("option", { name: /Casey Nguyen/ }),
   ).toHaveAttribute("aria-selected", "true");
-  // The Conversations below People come from a slower search.
   await expect(mentions).not.toHaveAttribute("aria-busy", "true");
 
-  // Arrows move the choice and wrap. Escape closes the menu.
   await composer.press("ArrowDown");
   await expect(
     people.getByRole("option", { name: /Avery Chen/ }),
@@ -124,7 +112,6 @@ test("@ suggests people and sends the mention as a Slack token", async ({
   await composer.press("Escape");
   await expect(mentions).toBeHidden();
 
-  // The menu stays closed until the caret leaves that reference.
   await composer.pressSequentially("h");
   await expect(people).toBeHidden();
   await composer.press("Backspace");
@@ -141,7 +128,6 @@ test("@ suggests people and sends the mention as a Slack token", async ({
   await composer.press("Enter");
   await expect.poll(() => sent).toEqual(["Hi <@U789> can you look?"]);
   await expect(composer).toHaveText("");
-  // The API finds people of this Conversation's Slack workspace.
   expect(new Set(searches)).toEqual(new Set([PUBLIC_THREAD_ID]));
 });
 
@@ -150,13 +136,12 @@ test("Enter and Tab wait while a people search loads", async ({
   dashboard,
 }) => {
   const sent: string[] = [];
-  await page.route("**/api/conversations/*/messages", async (route) => {
+  await page.route("**/api/threads/*/messages", async (route) => {
     if (route.request().method() === "POST") {
       sent.push(route.request().postDataJSON().message);
     }
     await route.fallback();
   });
-  // The first search does not answer yet, so there are no rows.
   const answer = await holdSearches(page);
   const composer = await openComposer(
     page,
@@ -173,7 +158,6 @@ test("Enter and Tab wait while a people search loads", async ({
   expect(sent).toEqual([]);
   await answer();
 
-  // A later search: an earlier row cannot be inserted while it loads.
   await page.keyboard.press("ControlOrMeta+a");
   await page.keyboard.press("Backspace");
   await composer.pressSequentially("@av");
@@ -182,12 +166,9 @@ test("Enter and Tab wait while a people search loads", async ({
     mentions.getByRole("group", { name: "People" }).getByRole("option"),
   ).toHaveText([/Avery Chen/]);
 
-  // The next search does not answer yet. Only the API knows whether it
-  // matches Avery, by a name the menu may not show.
   const answerNext = await holdSearches(page);
   await composer.pressSequentially("e");
   await expect(mentions).toHaveAttribute("aria-busy", "true");
-  // Neither inserts the earlier row nor sends the half-typed mention.
   await composer.press("Tab");
   await composer.press("Enter");
   await expect(composer.locator("[data-mention]")).toHaveCount(0);
@@ -221,7 +202,6 @@ test("a pasted Slack mention becomes a mention", async ({
     PUBLIC_THREAD_ID,
   );
   await composer.pressSequentially("ask first");
-  // A key pressed before the editor applies the typed text loses its move.
   await expect(composer).toHaveText("ask first");
   for (let step = 0; step < 6; step++) await composer.press("ArrowLeft");
   await expect
@@ -229,7 +209,6 @@ test("a pasted Slack mention becomes a mention", async ({
     .toBe(3);
   await pasteText(page, " <@U456>");
   await expect(composer.locator("[data-mention='U456']")).toHaveText("@U456");
-  // The caret stays after the mention, not at the end of the line.
   await composer.pressSequentially("!");
   await expect(composer).toHaveText("ask @U456! first");
 });
@@ -271,6 +250,19 @@ test("$ suggests skills and inserts the skill name", async ({
   await composer.press("Tab");
   await expect(skills).toBeHidden();
   await expect(composer).toHaveText("use $triage-incident ");
+
+  await composer.pressSequentially("and /");
+  await expect(skills.getByRole("gridcell", { name: /^\$/ })).toHaveText([
+    /\$tpm/,
+    /\$triage-incident/,
+  ]);
+  await composer.pressSequentially("tp");
+  await expect(skills.getByRole("gridcell", { name: /^\$/ })).toHaveText([
+    /\$tpm/,
+  ]);
+  await composer.press("Enter");
+  await expect(skills).toBeHidden();
+  await expect(composer).toHaveText("use $triage-incident and $tpm ");
 });
 
 test("$ finds a skill by its words, and the words after it are text", async ({
@@ -292,7 +284,7 @@ test("$ finds a skill by its words, and the words after it are text", async ({
     }),
   );
   const sent: string[] = [];
-  await page.route("**/api/conversations/*/messages", async (route) => {
+  await page.route("**/api/threads/*/messages", async (route) => {
     if (route.request().method() === "POST") {
       sent.push(route.request().postDataJSON().message);
     }
@@ -312,9 +304,6 @@ test("$ finds a skill by its words, and the words after it are text", async ({
   await composer.press("Tab");
   await expect(composer).toHaveText("use $triage-incident ");
 
-  // `in` matches the inserted name, but the reference is complete. In the
-  // next one, `ix` matches no skill, so the menu stays closed even when
-  // `ixci` would match `incident` as a typo, also after a caret move in it.
   await composer.pressSequentially("in tpm, then $triage ixci");
   await composer.press("ArrowLeft");
   await composer.pressSequentially("i");
@@ -326,7 +315,6 @@ test("$ finds a skill by its words, and the words after it are text", async ({
     .toEqual(["use $triage-incident in tpm, then $triage ixcii"]);
   await expect(composer).toHaveText("");
 
-  // Escape keeps the menu closed through a blur and a focus.
   await composer.pressSequentially("run $triage i");
   await expect(skills).toBeVisible();
   await composer.press("Escape");

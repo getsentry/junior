@@ -1,10 +1,3 @@
-/**
- * Plugin dispatch mailbox adapter.
- *
- * Dispatch metadata selects exact authority and maintains the plugin-facing
- * projection. The shared conversation worker and turn runtime own execution,
- * leases, retries, continuation, delivery, and recovery.
- */
 import type { AppContext } from "@/app/context-types";
 import type { StateAdapter } from "chat";
 import * as z from "zod";
@@ -73,7 +66,6 @@ type DispatchRoutingContext = Pick<
   "credentialContext" | "dispatch" | "surface"
 > & { actor: DispatchRecord["actor"] };
 
-/** Return whether a dispatch is a Scheduled or Event automation run. */
 function isAutomationRun(dispatch: Pick<DispatchRecord, "source">): boolean {
   return (
     dispatch.source.kind === "scheduled_automation" ||
@@ -81,7 +73,6 @@ function isAutomationRun(dispatch: Pick<DispatchRecord, "source">): boolean {
   );
 }
 
-/** Restore the exact actor, credential, and dispatch routing for every slice. */
 export function buildDispatchRoutingContext(
   dispatch: DispatchRecord,
 ): DispatchRoutingContext {
@@ -112,7 +103,6 @@ interface EnqueueAgentDispatchOptions {
   state?: StateAdapter;
 }
 
-/** Dependencies for dispatch work owned by the conversation worker. */
 export interface AgentDispatchThreadWorkerOptions {
   resumeTurn: (
     dispatch: DispatchRecord,
@@ -121,7 +111,6 @@ export interface AgentDispatchThreadWorkerOptions {
       checkIn?: () => Promise<boolean>;
     },
   ) => Promise<void>;
-  /** Returns undefined when the runtime reported no outcome. */
   runTurn: (
     dispatch: DispatchRecord,
     hooks: {
@@ -132,11 +121,9 @@ export interface AgentDispatchThreadWorkerOptions {
   ) => Promise<DispatchTurnResult | undefined>;
 }
 
-/** Build the stable mailbox work item for one agent dispatch. */
 export function buildAgentDispatchInboundMessage(
   dispatch: DispatchRecord,
   nowMs = Date.now(),
-  /** Identity of the dispatch Actor, resolved at ingress. */
   authorIdentityId?: string,
 ): InboundMessage {
   return {
@@ -146,8 +133,6 @@ export function buildAgentDispatchInboundMessage(
     destination: dispatch.destination,
     inboundMessageId: getDispatchInputMessageId(dispatch.id),
     input: {
-      // The dispatch record is the idempotent request authority. The mailbox
-      // only signals which request this conversation lease may advance.
       text: "[plugin dispatch]",
       ...(authorIdentityId ? { authorIdentityId } : undefined),
       metadata: {
@@ -160,7 +145,6 @@ export function buildAgentDispatchInboundMessage(
   };
 }
 
-/** Persist dispatch mailbox work before sending its conversation wake-up. */
 export async function enqueueAgentDispatch(
   app: Pick<
     AppContext,
@@ -174,13 +158,12 @@ export async function enqueueAgentDispatch(
   if (!claimedDispatch) {
     return;
   }
-  const conversationStore =
-    options.conversationStore ?? app.stores.conversations;
-  const conversationId = getDispatchThreadId(claimedDispatch);
+  const threadStore = options.conversationStore ?? app.stores.conversations;
+  const threadId = getDispatchThreadId(claimedDispatch);
   const destination = claimedDispatch.destination;
-  await conversationStore.recordActivity({
+  await threadStore.recordActivity({
     activityAtMs: claimedDispatch.createdAtMs,
-    conversationId,
+    conversationId: threadId,
     destination,
     kind: isAutomationRun(claimedDispatch) ? "automation" : "thread",
     nowMs,
@@ -188,8 +171,6 @@ export async function enqueueAgentDispatch(
     sessionSource: claimedDispatch.source,
     ...(claimedDispatch.title ? { title: claimedDispatch.title } : undefined),
   });
-  // The run's row exists before its dispatch. Link it now, before the turn
-  // is enqueued, so everything the run does belongs to its Automation.
   const source = claimedDispatch.source;
   if (
     (source.kind === "scheduled_automation" ||
@@ -197,17 +178,14 @@ export async function enqueueAgentDispatch(
     source.automationRunId
   ) {
     await linkAutomationRunThread(app, {
-      conversationId,
+      conversationId: threadId,
       runId: source.automationRunId,
     });
   }
-  // A run that starts in a thread owns it, so a person's reply there joins
-  // the run before its first reply. A thread that another Conversation
-  // started in stays with that Conversation.
   if (destination.platform === "slack" && destination.threadTs) {
-    await conversationStore.claimProviderConversation({
+    await threadStore.claimProviderConversation({
       atMs: nowMs,
-      conversationId,
+      conversationId: threadId,
       provider: "slack",
       providerDestinationId: destination.channelId,
       providerTenantId: destination.teamId,
@@ -228,7 +206,6 @@ export async function enqueueAgentDispatch(
   await confirmDispatchMailboxAppend(app, claimedDispatch.id);
 }
 
-/** Parse dispatch routing metadata from a durable mailbox message. */
 function dispatchIdFromMessages(
   messages: readonly InboundMessage[],
 ): string | undefined {
@@ -242,7 +219,7 @@ function dispatchIdFromMessages(
     return undefined;
   }
   if (parsed.some((result) => !result.success)) {
-    throw new Error("Conversation mailbox mixes dispatch and provider input");
+    throw new Error("Thread mailbox mixes dispatch and provider input");
   }
   const ids = new Set(
     parsed.map((result) => {
@@ -253,17 +230,11 @@ function dispatchIdFromMessages(
     }),
   );
   if (ids.size !== 1) {
-    throw new Error("Conversation mailbox contains multiple dispatches");
+    throw new Error("Thread mailbox contains multiple dispatches");
   }
   return ids.values().next().value;
 }
 
-/**
- * Resolve a dispatch from concrete mailbox metadata or the active turn.
- *
- * Provider source and conversation-id conventions are deliberately not
- * execution routing authority.
- */
 export async function resolveAgentDispatchId(
   app: Pick<AppContext, "state">,
   context: ThreadWorkerContext,
@@ -289,7 +260,7 @@ export async function resolveAgentDispatchId(
   );
   if (activeDispatchIds.size > 1) {
     throw new Error(
-      `Conversation ${context.conversationId} has multiple active dispatches`,
+      `Thread ${context.conversationId} has multiple active dispatches`,
     );
   }
   const activeDispatchId = activeDispatchIds.values().next().value;
@@ -303,7 +274,7 @@ export async function resolveAgentDispatchId(
   );
   if (durableDispatchIds.size > 1) {
     throw new Error(
-      `Conversation ${context.conversationId} has multiple dispatch sessions`,
+      `Thread ${context.conversationId} has multiple dispatch sessions`,
     );
   }
   const durableDispatchId = durableDispatchIds.values().next().value;
@@ -320,10 +291,10 @@ async function readDispatchTurnResult(
   app: Pick<AppContext, "sql" | "state" | "stores">,
   dispatch: DispatchRecord,
 ): Promise<DispatchTurnResult> {
-  const conversationId = getDispatchThreadId(dispatch);
+  const threadId = getDispatchThreadId(dispatch);
   const turnId = getDispatchTurnId(dispatch.id);
-  const storedSession = await getTurnRecord(app, conversationId, turnId);
-  const summary = (await listTurnSummaries(app, conversationId)).find(
+  const storedSession = await getTurnRecord(app, threadId, turnId);
+  const summary = (await listTurnSummaries(app, threadId)).find(
     (candidate) => candidate.turnId === turnId,
   );
   const session = storedSession ?? summary;
@@ -340,16 +311,11 @@ async function readDispatchTurnResult(
     };
   }
   if (resultMessageTs) {
-    // Provider acceptance is the delivery fence. A worker may die before the
-    // terminal outcome write, but redelivery must never regenerate that reply.
     return {
       outcome: "completed",
       resultMessageTs,
     };
   }
-  // The Turn starts with a `running` summary that it does not wait for. A
-  // worker that dies before its first checkpoint leaves only that summary,
-  // and resume needs a checkpoint, so the Turn has not started.
   if (!session || (!storedSession && session.state === "running")) {
     return { outcome: "not_started" };
   }
@@ -362,8 +328,6 @@ async function readDispatchTurnResult(
       return { outcome: "completed" };
     case "abandoned":
     case "failed":
-      // A failure that ends the dispatch records its outcome above. Any
-      // other failure, such as a thrown runtime error, can run again.
       return {
         ...(errorMessage ? { errorMessage } : undefined),
         outcome: "retryable",
@@ -404,7 +368,6 @@ async function projectDispatchTurnResult(
       await markDispatchCompleted(app, dispatchId, result.resultMessageTs);
       break;
     case "not_started":
-      // Without a turn record, nothing can advance this dispatch.
       await markDispatchFailed(
         app,
         dispatchId,
@@ -429,12 +392,12 @@ async function persistBlockedDispatchTurn(
   dispatch: DispatchRecord,
   error: AuthorizationFlowDisabledError | PluginCredentialFailureError,
 ): Promise<void> {
-  const conversationId = getDispatchThreadId(dispatch);
+  const threadId = getDispatchThreadId(dispatch);
   const sessionId = getDispatchTurnId(dispatch.id);
-  const session = await getTurnRecord(app, conversationId, sessionId);
+  const session = await getTurnRecord(app, threadId, sessionId);
   await recordTurnSummary(app, {
     actor: dispatch.actor,
-    conversationId,
+    conversationId: threadId,
     destination: dispatch.destination,
     dispatchId: dispatch.id,
     dispatchOutcome: "blocked",
@@ -455,7 +418,6 @@ async function persistBlockedDispatchTurn(
   );
 }
 
-/** Run one dispatch start or resume under the owning conversation lease. */
 export function createAgentDispatchThreadWorker(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
   options: AgentDispatchThreadWorkerOptions,
@@ -468,10 +430,10 @@ export function createAgentDispatchThreadWorker(
     if (!dispatch) {
       throw new Error(`Dispatch record is missing for ${dispatchId}`);
     }
-    const expectedConversationId = getDispatchThreadId(dispatch);
-    if (context.conversationId !== expectedConversationId) {
+    const expectedThreadId = getDispatchThreadId(dispatch);
+    if (context.conversationId !== expectedThreadId) {
       throw new Error(
-        `Dispatch ${dispatch.id} belongs to ${expectedConversationId}, not ${context.conversationId}`,
+        `Dispatch ${dispatch.id} belongs to ${expectedThreadId}, not ${context.conversationId}`,
       );
     }
     if (
@@ -494,7 +456,7 @@ export function createAgentDispatchThreadWorker(
         await context.attempt.ack();
       } catch {
         throw new TurnInputCommitLostError(
-          `Conversation work lease lost before dispatch inbox ack for ${context.conversationId}`,
+          `Thread work lease lost before dispatch inbox ack for ${context.conversationId}`,
         );
       }
       acknowledged = true;
@@ -532,14 +494,10 @@ export function createAgentDispatchThreadWorker(
       return { status: "completed" };
     }
     try {
-      // A running turn under this conversation lease lost its worker, so
-      // resume recovers it like a paused turn.
       const resumesDurableTurn =
         durableResult.outcome === "awaiting_resume" ||
         durableResult.outcome === "still_running";
       if (resumesDurableTurn && context.attempt.messages.length > 0) {
-        // A durable run proves the original input was already committed. The
-        // mailbox item is only a redelivery wake-up and must not restart it.
         await acknowledge();
       }
       let result: DispatchTurnResult;
@@ -557,8 +515,6 @@ export function createAgentDispatchThreadWorker(
             checkIn: context.checkIn,
           })) ?? (await readDispatchTurnResult(app, dispatch));
       }
-      // This worker holds the conversation lease, so no other worker runs
-      // the turn. Throw so the retry budget caps another attempt.
       if (result.outcome === "still_running") {
         throw new Error(
           `Dispatch turn ${dispatch.id} is still running after its attempt`,
@@ -582,8 +538,6 @@ export function createAgentDispatchThreadWorker(
         return { status: "yielded" };
       }
       if (isTurnInputCommitLostError(error)) {
-        // Several checks throw this error. Only its message names the one
-        // that failed, and spans keep only the error type.
         logWarn("agent.dispatch.lost_lease", {
           "app.dispatch.id": dispatch.id,
           "error.type": error.name,
@@ -611,15 +565,11 @@ export function createAgentDispatchThreadWorker(
   };
 }
 
-/**
- * Fail the dispatch of stopped Conversation work, so the Automation run that
- * waits on it settles instead of blocking later runs.
- */
 export async function failStoppedDispatch(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
-  conversationId: string,
+  threadId: string,
 ): Promise<void> {
-  const dispatchId = getDispatchIdForThread(conversationId);
+  const dispatchId = getDispatchIdForThread(threadId);
   if (dispatchId) {
     await markDispatchFailed(
       app,

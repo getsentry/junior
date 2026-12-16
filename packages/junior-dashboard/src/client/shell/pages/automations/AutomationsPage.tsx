@@ -48,17 +48,11 @@ import { AutomationRow } from "./AutomationRow";
 import { AutomationScopeTabs, automationScopeOf } from "./AutomationScopeTabs";
 import { NAV_PAGES } from "../../../navPages";
 
-/** An Automation in To do, with its alert. */
 type TodoAlert = { alert: InboxItemPayload; automation: AutomationListItem };
 
 const EMPTY: AutomationListItem[] = [];
 const NO_ALERTS: TodoAlert[] = [];
 
-/**
- * The Automations whose open alert waits on the viewer, in the Inbox's
- * order. An alert waits for its Automation to load, and shows in the other
- * groups until then.
- */
 function todoAlerts(
   alerts: readonly InboxItemPayload[],
   automations: readonly AutomationListItem[],
@@ -73,31 +67,17 @@ function todoAlerts(
   });
 }
 
-// One page of rows. More load as the list scrolls.
 const LANDING_PAGE_SIZE = "50";
 
-// The list orders by latest activity, so the page reads only the filters
-// it shows and the scope. Old search, sort, and page links fall back to
-// the default; the command palette finds an Automation by name.
 const LANDING_FILTERS = ["type", "state", "creator", "destination"] as const;
 
-/**
- * Landing page for Automations, in the Inbox's style: To do first, the
- * viewer's Automations whose alerts wait in the Inbox's To do, then
- * the rest by latest run, grouped as Today, This week, and Earlier. Mine
- * shows the viewer's own; All shows every visible one. Each card shows
- * recent runs and the next run, and opens in place for more, so the page
- * answers "is my work healthy" without opening each Automation.
- */
 export function AutomationsPage(props: { enabled: boolean }) {
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   useDocumentTitle("Automations");
-  // Ignore only invalid URL values. One bad field must not reset other filters.
   const filters = automationListQuerySchema.parse(
     Object.fromEntries(
       LANDING_FILTERS.flatMap((key) => {
-        // Zod owns this property name; it is not a Junior domain symbol.
         // oxlint-disable-next-line anti-slop/no-shape-in-symbol-names
         const parsed = automationListQuerySchema.shape[key].safeParse(
           searchParams.get(key) ?? undefined,
@@ -118,7 +98,6 @@ export function AutomationsPage(props: { enabled: boolean }) {
   const { query } = pages;
   const more = scrollPages(query);
   const setFilter = (key: string, value: string) => {
-    // Consecutive control events can precede the router's next render.
     const next = new URLSearchParams(window.location.search);
     if (value) next.set(key, value);
     else next.delete(key);
@@ -129,12 +108,9 @@ export function AutomationsPage(props: { enabled: boolean }) {
     for (const key of LANDING_FILTERS) next.delete(key);
     setSearchParams(next, { replace: true });
   };
-  // The first page carries the filter options and counts.
   const list = pages.first;
   const [filtersOpen, setFiltersOpen] = useState(false);
   const filtered = LANDING_FILTERS.some((key) => searchParams.has(key));
-  // To do holds the viewer's open alerts that are not snoozed, as the
-  // Inbox's To do does. Filters narrow the whole list instead.
   const inbox = useInboxData();
   const alerts = useInboxItemsData({
     automationAlerts: true,
@@ -155,7 +131,6 @@ export function AutomationsPage(props: { enabled: boolean }) {
   const automations = pages.automations;
   const loading = !list && !query.error;
   const scroll = usePaneRowScroll("automations", Boolean(list));
-  // The Inbox's one pointer driver moves these cards too.
   const [expanded, setExpanded] = useState<string>();
   const focus = useInboxFocus(scroll.ref, expanded ?? "");
   useCollapseOutside(expanded ?? "", () => setExpanded(undefined));
@@ -279,18 +254,11 @@ export function AutomationsPage(props: { enabled: boolean }) {
   );
 }
 
-/**
- * A row has up to 20 run tooltips, so a page re-render, such as opening the
- * filter panel, must not re-render them. Rows re-render only when the
- * results or the URL change.
- */
 const AutomationGroups = memo(function AutomationGroups(props: {
   automations: AutomationListItem[];
-  /** The card open in place, if any. */
   expanded?: string;
   onDismiss(alert: InboxItemPayload): void;
   onExpand(id: string | undefined): void;
-  /** Snoozes the alert, as the Inbox does. */
   onSnooze(alert: InboxItemPayload, untilMs: number): void;
   search: string;
   todo: TodoAlert[];
@@ -298,7 +266,6 @@ const AutomationGroups = memo(function AutomationGroups(props: {
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [snoozeId, setSnoozeId] = useState<string>();
   const todoIds = new Set(props.todo.map(({ automation }) => automation.id));
-  // The server orders rows by latest activity, so groups keep its order.
   const rest = props.automations.filter(
     (automation) => !todoIds.has(automation.id),
   );
@@ -308,7 +275,6 @@ const AutomationGroups = memo(function AutomationGroups(props: {
     props.onExpand(props.expanded === id ? undefined : id);
   return (
     <div>
-      {/* To do is the Inbox's section, so its cards open in place. */}
       <InboxSection
         collapsed={Boolean(collapsed["todo"])}
         count={props.todo.length}
@@ -360,7 +326,6 @@ const AutomationGroups = memo(function AutomationGroups(props: {
   );
 });
 
-/** When the last run ended, or else when the Automation was created. */
 function activityAt(automation: AutomationListItem): string {
   return automation.lastRunAt ?? automation.createdAt;
 }

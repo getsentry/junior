@@ -1,6 +1,3 @@
-// What stops and a person's input do to child agents: a stop of a pending,
-// running, or idle child, an archive, and a person's message in a Thread or
-// a Task, on each engine.
 import { describe, expect, it } from "vitest";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import {
@@ -26,7 +23,6 @@ import {
 
 type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
 
-// Each distinct agent result that the requests show, oldest first.
 function agentResults(prompts: readonly AgentPrompt[]): string[] {
   return [
     ...new Set(
@@ -40,10 +36,6 @@ function agentResults(prompts: readonly AgentPrompt[]): string[] {
   ];
 }
 
-/**
- * A web root whose first step starts one child with `spawn`'s arguments,
- * after `setup` scripts the child's steps.
- */
 async function webRootWithChild(
   engine: Engine,
   spawn: Record<string, unknown>,
@@ -58,11 +50,11 @@ async function webRootWithChild(
 
 const childOf = (fixture: Fixture) =>
   JSON.parse(rootResults(fixture.model.agentPrompts(), 1)[0]!)
-    .conversation_id as string;
+    .thread_id as string;
 
-const stop = async (fixture: Fixture, conversationId: string) =>
+const stop = async (fixture: Fixture, threadId: string) =>
   await fixture.webRequest(
-    `/api/conversations/${encodeURIComponent(conversationId)}/stop`,
+    `/api/threads/${encodeURIComponent(threadId)}/stop`,
     { method: "POST" },
   );
 
@@ -215,7 +207,7 @@ describe.each(ENGINES)(
             text: "PERSON-IN-TASK",
             conversationId: childOf(fixture),
           }),
-        ).rejects.toThrow("Conversation does not accept web messages.");
+        ).rejects.toThrow("Thread does not accept web messages.");
         await settle(fixture);
 
         expect(
@@ -239,18 +231,17 @@ describe.each(ENGINES)(
             ),
         );
         const archived = held.requested.then(async () => {
-          // The child's archive stops its running Turn.
           const { lastSeenAt } = await (
             await fixture.webRequest(
-              `/api/conversations/${encodeURIComponent(childOf(fixture))}`,
+              `/api/threads/${encodeURIComponent(childOf(fixture))}`,
               {},
             )
           ).json();
-          await fixture.webRequest("/api/conversations/archive", {
+          await fixture.webRequest("/api/threads/archive", {
             method: "POST",
             headers: { "content-type": "application/json" },
             body: JSON.stringify({
-              conversations: [{ conversationId: childOf(fixture), lastSeenAt }],
+              threads: [{ threadId: childOf(fixture), lastSeenAt }],
             }),
           });
           held.release();

@@ -1,6 +1,5 @@
 import type { AgentTool } from "@earendil-works/pi-agent-core";
 
-/** Counts of the assistant messages in one Run that had two or more tool calls. */
 export interface ToolBatchStats {
   count: number;
   sequentialCount: number;
@@ -8,7 +7,6 @@ export interface ToolBatchStats {
   sequentialToolNames: Set<string>;
 }
 
-/** Start the batch counts for one Run. */
 export function createToolBatchStats(): ToolBatchStats {
   return {
     count: 0,
@@ -18,10 +16,6 @@ export function createToolBatchStats(): ToolBatchStats {
   };
 }
 
-/**
- * Count one batch of tool calls. Pi runs them in parallel unless one of their
- * tools is `sequential`; then it runs all of them one at a time.
- */
 export function recordToolBatch(
   stats: ToolBatchStats,
   toolCalls: ReadonlyArray<{ name: string }>,
@@ -45,10 +39,6 @@ export function recordToolBatch(
   }
 }
 
-/**
- * Span attributes for the batch counts of one Run, set on its
- * `gen_ai.invoke_agent` span because production drops info logs.
- */
 export function toolBatchSpanAttributes(
   stats: ToolBatchStats,
 ): Record<string, unknown> {

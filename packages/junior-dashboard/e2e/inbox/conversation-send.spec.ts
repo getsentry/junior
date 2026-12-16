@@ -1,12 +1,9 @@
-import {
-  CONVERSATION_VERSION_HEADER,
-  webMessageId,
-} from "@sentry/junior/api/schema";
+import { THREAD_VERSION_HEADER, webMessageId } from "@sentry/junior/api/schema";
 import type {
   ThreadPendingMessage,
   CreateAttachmentUploadBody,
 } from "@sentry/junior/api/schema";
-import type { Route } from "@playwright/test";
+import type { Locator, Route } from "@playwright/test";
 import { chooseTranscriptView } from "./conversationMenu";
 import { expect, test } from "../test";
 import {
@@ -37,7 +34,6 @@ test.describe("new UI", () => {
       message: string;
       uploadIds?: string[];
     }> = [];
-    // The mock API takes each upload. Keep what the browser asked to upload.
     const uploadRequests: CreateAttachmentUploadBody[] = [];
     const uploadedFiles = (idempotencyKey: string | undefined) =>
       uploadRequests
@@ -61,14 +57,13 @@ test.describe("new UI", () => {
     const detailRefreshHeld = new Promise<void>((resolve) => {
       releaseDetailRefresh = resolve;
     });
-    await page.route("**/api/conversations", async (route) => {
+    await page.route("**/api/threads", async (route) => {
       if (route.request().method() !== "POST") {
         await route.fallback();
         return;
       }
       createRequests.push(route.request().postDataJSON());
       if (createRequests.length === 1) {
-        // Hold the first create so we can prove send stays locked mid-flight.
         await firstCreateHeld;
         await route.fulfill({
           json: { error: "temporary failure" },
@@ -78,19 +73,18 @@ test.describe("new UI", () => {
       }
       await route.fulfill({
         json: {
-          conversationId: createdConversationId,
+          threadId: createdConversationId,
           messageId: "created-message",
           status: "accepted",
         },
       });
     });
-    await page.route("**/api/conversations/*/messages", async (route) => {
+    await page.route("**/api/threads/*/messages", async (route) => {
       const body = route.request().postDataJSON() as {
         idempotencyKey: string;
         message: string;
       };
       continueRequests.push(body);
-      // Hold every accept until release so concurrent queue rows stay visible.
       await firstContinueHeld;
       if (
         body.message === "Continue in Junior" &&
@@ -105,7 +99,7 @@ test.describe("new UI", () => {
       }
       await route.fulfill({
         json: {
-          conversationId: "slack:CQA123:1770000000.000100",
+          threadId: "slack:CQA123:1770000000.000100",
           messageId: `continued-message-${continueRequests.length}`,
           status: "accepted",
         },
@@ -117,10 +111,8 @@ test.describe("new UI", () => {
       page.getByRole("heading", { name: "What do you need?" }),
     ).toBeVisible();
     await page.getByRole("button", { name: "Private" }).click();
-    const startComposer = page.getByLabel("Start a conversation");
+    const startComposer = page.getByLabel("Start a thread");
     const imageBase64 = mockChartPng.toString("base64");
-    // Any file type goes. A file over the per-file cap does not. Build large
-    // files in the page: sending their bytes from the test is slow.
     await startComposer.evaluate(
       (element, bytes) => {
         const clipboardData = new DataTransfer();
@@ -139,7 +131,7 @@ test.describe("new UI", () => {
     );
     await expect(
       page.getByText(
-        "Attach up to 10 files, 250 MB each. Files cannot be empty.",
+        "huge.log did not fit. Attach up to 10 files, 250 MB each. Files cannot be empty.",
       ),
     ).toBeVisible();
     await page.getByLabel("Choose files").setInputFiles({
@@ -148,7 +140,6 @@ test.describe("new UI", () => {
       buffer: Buffer.from("notes"),
     });
     await expect(page.getByText("notes.txt")).toBeVisible();
-    // A long text paste goes in as a file, not as draft text.
     await startComposer.click();
     for (const name of ["pasted-text.txt", "pasted-text-2.txt"]) {
       await pasteText(page, "a".repeat(2_500));
@@ -157,8 +148,6 @@ test.describe("new UI", () => {
       ).toBeVisible();
     }
     await expect(startComposer).toHaveText("");
-    // Backspace right after puts the last one back as text. The next
-    // Backspace deletes a letter.
     await startComposer.press("Backspace");
     await expect(
       page.getByRole("button", { name: "Remove pasted-text-2.txt" }),
@@ -195,8 +184,6 @@ test.describe("new UI", () => {
     await expect(
       page.getByRole("button", { name: "Send", exact: true }),
     ).toBeDisabled();
-    // Files go to storage before the send, so an image can be over the old
-    // 3 MB message limit.
     await startComposer.evaluate(
       (element, { data, padding }) => {
         const clipboardData = new DataTransfer();
@@ -227,10 +214,7 @@ test.describe("new UI", () => {
     await startComposer.fill("Check the deploy");
     await page.getByRole("button", { name: "Send" }).click();
     await expect.poll(() => createRequests.length).toBe(1);
-    // The new Conversation shows at once with the message and Junior at work.
-    // The draft stays in the hidden composer while the first accept is
-    // open, so a later submit cannot send it twice.
-    const transcriptView = page.getByLabel("Conversation transcript");
+    const transcriptView = page.getByLabel("Thread transcript");
     await expect(transcriptView.getByText("Check the deploy")).toBeVisible();
     await expect(
       page.getByRole("status").filter({ hasText: "Junior is thinking" }),
@@ -248,9 +232,6 @@ test.describe("new UI", () => {
     await expect(
       page.getByText("Message failed to send. Try again."),
     ).toBeVisible();
-    // New roots have no mailbox outbox, so a failed create keeps the draft and
-    // the same idempotency key for a safe retry. Focus returns, so Enter
-    // retries.
     await expect(startComposer).toHaveText("Check the deploy", {
       useInnerText: true,
     });
@@ -275,13 +256,11 @@ test.describe("new UI", () => {
     const createdDetailHeld = new Promise<void>((resolve) => {
       releaseCreatedDetail = resolve;
     });
-    // Serve the new Conversation before its history has the first message.
     await page.route(
-      `**/api/conversations/${encodeURIComponent(createdConversationId)}*`,
+      `**/api/threads/${encodeURIComponent(createdConversationId)}*`,
       async (route) => {
         createdDetailReads += 1;
         await createdDetailHeld;
-        // Any mock Conversation with available history.
         const detail = await mockThreadDetail(
           route,
           "slack:CQA123:1770003600.000200",
@@ -289,7 +268,7 @@ test.describe("new UI", () => {
         await route.fulfill({
           json: withRequestedMailbox(route, {
             ...detail,
-            conversationId: createdConversationId,
+            threadId: createdConversationId,
             events: [],
             isParticipant: true,
             previousCursor: undefined,
@@ -300,8 +279,6 @@ test.describe("new UI", () => {
       },
     );
     await page.getByRole("button", { name: "Send" }).click();
-    // The pending Conversation shows until the new one can open with its
-    // transcript.
     await expect.poll(() => createdDetailReads).toBe(1);
     await expect(page).toHaveURL(`${dashboard.baseURL}/conversations/new`);
     await expect(transcriptView.getByText("Check the deploy")).toBeVisible();
@@ -313,21 +290,18 @@ test.describe("new UI", () => {
       `${dashboard.baseURL}/conversations/${encodeURIComponent(createdConversationId)}`,
     );
     await expect(
-      page.getByLabel("Conversation transcript").getByText("Check the deploy"),
+      page.getByLabel("Thread transcript").getByText("Check the deploy"),
     ).toBeVisible();
-    // The cursor stays in the reply box from send to the opened Conversation.
-    const replyBox = page.getByLabel("Continue this conversation");
+    const replyBox = page.getByLabel("Continue this thread");
     await expect(replyBox).toBeFocused();
-    // Coming back from the event log does not ask for the reply box again.
     await chooseTranscriptView(page, "Event log");
-    await chooseTranscriptView(page, "Conversation");
+    await chooseTranscriptView(page, "Thread");
     await expect(replyBox).toBeVisible();
     await expect(replyBox).not.toBeFocused();
     expect(createRequests).toHaveLength(2);
     expect(createRequests[1]?.idempotencyKey).toBe(failedCreateKey);
     expect(createRequests[1]?.message).toBe("Check the deploy");
     expect(createRequests[1]?.visibility).toBe("private");
-    // A retry uploads the files again under the same message key.
     expect(createRequests[1]?.uploadIds).toHaveLength(2);
     expect(uploadedFiles(failedCreateKey)).toEqual([
       "notes.txt",
@@ -338,7 +312,7 @@ test.describe("new UI", () => {
 
     const slackConversationId = "slack:CQA123:1770000000.000100";
     await page.route(
-      `**/api/conversations/${encodeURIComponent(slackConversationId)}*`,
+      `**/api/threads/${encodeURIComponent(slackConversationId)}*`,
       async (route) => {
         if (holdDetailRefresh) await detailRefreshHeld;
         await route.fulfill({
@@ -357,47 +331,69 @@ test.describe("new UI", () => {
         "This reply stays in Junior. It will not be posted to Slack.",
       ),
     ).toHaveCount(0);
-    const composer = page.getByLabel("Continue this conversation");
+    const composer = page.getByLabel("Continue this thread");
     await composer.fill("Continue in Junior");
     await page
-      .getByRole("button", { name: "Conversation details", exact: true })
+      .getByRole("button", { name: "Thread details", exact: true })
       .click();
     const details = page.getByRole("complementary", {
-      name: "Conversation details",
+      name: "Thread details",
     });
     await expect(details).toBeVisible();
     await expect(composer).toHaveText("Continue in Junior", {
       useInnerText: true,
     });
-    await composer.evaluate((element, data) => {
-      const dataTransfer = new DataTransfer();
-      dataTransfer.items.add(
-        new File(
-          [Uint8Array.from(atob(data), (c) => c.charCodeAt(0))],
-          "dropped.png",
-          { type: "image/png" },
-        ),
+    const dragFiles = (
+      target: Locator,
+      type: "dragenter" | "dragleave" | "dragover" | "drop",
+    ) =>
+      target.evaluate(
+        (element, { data, type }) => {
+          const dataTransfer = new DataTransfer();
+          dataTransfer.items.add(
+            new File(
+              [Uint8Array.from(atob(data), (c) => c.charCodeAt(0))],
+              "dropped.png",
+              { type: "image/png" },
+            ),
+          );
+          dataTransfer.items.add(new File([], "empty.txt"));
+          const event = new DragEvent(type, {
+            bubbles: true,
+            cancelable: true,
+            dataTransfer,
+          });
+          element.dispatchEvent(event);
+          return event.defaultPrevented;
+        },
+        { data: imageBase64, type },
       );
-      element.dispatchEvent(
-        new DragEvent("drop", {
-          bubbles: true,
-          cancelable: true,
-          dataTransfer,
-        }),
-      );
-    }, imageBase64);
-    await expect(page.getByRole("img", { name: "dropped.png" })).toBeVisible();
+    const transcript = page.getByLabel("Thread transcript");
+    const dropHint = page.getByText("Drop files to attach");
+    await dragFiles(transcript, "dragenter");
+    await dragFiles(transcript, "dragover");
+    await expect(dropHint).toBeVisible();
+    await dragFiles(composer, "dragenter");
+    await dragFiles(transcript, "dragleave");
+    await expect(dropHint).toBeVisible();
+    await screenshot(page, "conversation-file-drag");
+    expect(await dragFiles(details, "drop")).toBe(true);
+    await dragFiles(transcript, "drop");
+    await expect(dropHint).toBeHidden();
+    await expect(page.getByRole("img", { name: "dropped.png" })).toHaveCount(1);
+    await expect(
+      page.getByText(
+        "empty.txt did not fit. Attach up to 10 files, 250 MB each. Files cannot be empty.",
+      ),
+    ).toBeVisible();
     await screenshot(page, "conversation-file-reply");
     await page.getByRole("button", { name: "Send" }).click();
     const pending = page.getByLabel("Pending messages");
-    // This history expired, so the transcript cannot show the send. It queues.
     await expect(pending.getByText("Continue in Junior")).toBeVisible();
-    // The author avatar carries the name and email for hover and screen readers.
     await expect(pending.getByLabel(/dev@example\.com/)).toBeVisible();
     await expect(composer).toHaveText("", { useInnerText: true });
     await expect.poll(() => continueRequests.length).toBe(1);
     await expect(details).toBeVisible();
-    // Distinct messages can queue while an earlier accept is still open.
     await composer.fill("Second queued message");
     await page.getByRole("button", { name: "Send" }).click();
     const expandQueue = pending.getByRole("button", {
@@ -406,7 +402,6 @@ test.describe("new UI", () => {
     await expect(expandQueue).toHaveAttribute("aria-expanded", "false");
     await expect(pending.getByText("Second queued message")).toBeHidden();
     await expect.poll(() => continueRequests.length).toBe(2);
-    // Empty-composer double submit must not mint another request.
     await composer.evaluate((element) => {
       element.closest("form")?.requestSubmit();
     });
@@ -429,8 +424,6 @@ test.describe("new UI", () => {
       "dropped.png",
       "dropped.png",
     ]);
-    // The accepted message stays out of the composer before background transcript
-    // refreshes finish. Keep the local row until a server snapshot sees it.
     await expect(composer).toHaveText("", { useInnerText: true });
     await expandQueue.click();
     await expect(pending.getByText("Second queued message")).toBeVisible();
@@ -439,7 +432,7 @@ test.describe("new UI", () => {
     await screenshot(page, "conversation-outbox-author");
 
     await page.reload();
-    await expect(page.getByLabel("Continue this conversation")).toHaveText("", {
+    await expect(page.getByLabel("Continue this thread")).toHaveText("", {
       useInnerText: true,
     });
   });
@@ -448,10 +441,9 @@ test.describe("new UI", () => {
     page,
     dashboard,
   }) => {
-    // This journey includes real active and idle poll intervals.
     test.setTimeout(60_000);
-    const conversationId = "slack:CQA123:1770000000.000100";
-    const path = `**/api/conversations/${encodeURIComponent(conversationId)}`;
+    const threadId = "slack:CQA123:1770000000.000100";
+    const path = `**/api/threads/${encodeURIComponent(threadId)}`;
     const createdAt = "2026-06-12T00:00:00.000Z";
     const web: ThreadPendingMessage & { text: string } = {
       createdAt,
@@ -483,7 +475,6 @@ test.describe("new UI", () => {
     let releaseHistory!: () => void;
     let historyHeld: Promise<void> | undefined;
     let failCancel = true;
-    // Polls read the mailbox with the detail below. This route only cancels.
     await page.route(`${path}/queued-messages`, async (route) => {
       if (failCancel) {
         await route.fulfill({
@@ -496,29 +487,27 @@ test.describe("new UI", () => {
       queued = [];
       await route.fulfill({
         json: {
-          conversationId,
+          threadId,
           cancelledCount: cancelled.length,
           cancelledInboundMessageIds: cancelled,
         },
       });
     });
-    // The tree token moves with the mailbox and history, as on the server.
     const conversationVersion = () =>
       JSON.stringify([queued, committed, active, started]);
     await routeThreadVersion(page, conversationVersion);
     await page.route(`${path}*`, async (route) => {
       detailReads += 1;
       detailReadsInFlight += 1;
-      // Like the server, read the mailbox before history.
       const mailbox = {
-        conversationId,
+        threadId,
         generatedAt: createdAt,
         messages: queued,
       };
       await historyHeld;
       const detail = await mockThreadDetail(route);
       await route.fulfill({
-        headers: { [CONVERSATION_VERSION_HEADER]: conversationVersion() },
+        headers: { [THREAD_VERSION_HEADER]: conversationVersion() },
         json: {
           ...detail,
           mailbox,
@@ -561,24 +550,22 @@ test.describe("new UI", () => {
     await page.route(`${path}/messages`, async (route) => {
       const body = route.request().postDataJSON();
       web.messageId = await webMessageId({
-        conversationId,
+        threadId,
         idempotencyKey: body.idempotencyKey,
       });
       web.inboundMessageId = web.messageId;
       await accept;
       await route.fulfill({
-        json: { conversationId, messageId: web.messageId, status: "accepted" },
+        json: { threadId, messageId: web.messageId, status: "accepted" },
       });
     });
-    // Record transient empty states too: the first query result must not leave
-    // the loading view before its snapshot reaches the transcript.
     await page.addInitScript(() => {
       const state = { sawEmptyTranscript: false };
       Object.assign(window, { transcriptLoad: state });
       const observer = new MutationObserver(() => {
         if (
           document.body?.textContent?.includes(
-            "No transcript is available for this conversation.",
+            "No transcript is available for this thread.",
           )
         ) {
           state.sawEmptyTranscript = true;
@@ -590,10 +577,10 @@ test.describe("new UI", () => {
         characterData: true,
       });
     });
-    await openThreadInApp(page, dashboard.baseURL, conversationId);
-    const composer = page.getByLabel("Continue this conversation");
+    await openThreadInApp(page, dashboard.baseURL, threadId);
+    const composer = page.getByLabel("Continue this thread");
     const pending = page.getByLabel("Pending messages");
-    const transcript = page.getByLabel("Conversation transcript");
+    const transcript = page.getByLabel("Thread transcript");
     const thinking = page
       .getByRole("status")
       .filter({ hasText: "Junior is thinking" });
@@ -617,10 +604,6 @@ test.describe("new UI", () => {
     }, mockChartPng.toString("base64"));
     await expect(page.getByRole("img", { name: "handoff.png" })).toBeVisible();
     await page.getByRole("button", { name: "Send", exact: true }).click();
-    // Junior is idle and the queue is empty, so the send goes straight to the
-    // transcript and stays in place until history has it. Its local image shows
-    // before the server stores it. Thinking shows from the send, before the
-    // Turn starts.
     await expect(transcript.getByText(web.text)).toBeVisible();
     await expect(
       transcript.getByRole("img", { name: "handoff.png" }),
@@ -628,19 +611,17 @@ test.describe("new UI", () => {
     await expect(pending).toBeHidden();
     await expect(thinking).toBeVisible();
 
-    // History does not have the first send yet, so its Turn can start first.
-    // A send now waits in the queue instead of the transcript tail.
     const waiting = { ...web, text: "Wait behind the first send" };
     const acceptWaiting = async (route: Route) => {
       const body = route.request().postDataJSON();
       waiting.messageId = await webMessageId({
-        conversationId,
+        threadId,
         idempotencyKey: body.idempotencyKey,
       });
       waiting.inboundMessageId = waiting.messageId;
       await route.fulfill({
         json: {
-          conversationId,
+          threadId,
           messageId: waiting.messageId,
           status: "accepted",
         },
@@ -652,13 +633,10 @@ test.describe("new UI", () => {
     await expect(pending.getByText(waiting.text)).toBeVisible();
     await expect(transcript.getByText(waiting.text)).toBeHidden();
     await page.unroute(`${path}/messages`, acceptWaiting);
-    // History takes the waiting send so the rest of the handoff starts clean.
     committed = [waiting];
     await expect(pending).toBeHidden();
     await expect(transcript.getByText(web.text)).toBeVisible();
 
-    // Watch every DOM change, not just the final state: the message must never
-    // disappear or appear twice while accept and history requests are held.
     await page.evaluate((text) => {
       const samples: number[] = [];
       const check = () => {
@@ -680,8 +658,6 @@ test.describe("new UI", () => {
       check();
     }, web.text);
 
-    // Accept arrives before any read sees the input. Keep the row and the
-    // thinking row.
     active = true;
     historyHeld = new Promise<void>((resolve) => {
       releaseHistory = resolve;
@@ -694,7 +670,6 @@ test.describe("new UI", () => {
     await expect(thinking).toBeVisible();
     releaseHistory();
     historyHeld = undefined;
-    // The mailbox copy does not pull the message back into the queue.
     queued = [web];
     const readsBeforeQueued = detailReads;
     await expect.poll(() => detailReads).toBeGreaterThan(readsBeforeQueued + 1);
@@ -702,9 +677,6 @@ test.describe("new UI", () => {
     await expect(pending).toBeHidden();
     await expect(thinking).toBeVisible();
 
-    // The mailbox can empty before the slower history read returns. Publish both
-    // together, and do not hide the web message in the meantime. A read that is
-    // already past the hold would show the new history early.
     await expect.poll(() => detailReadsInFlight).toBe(0);
     const readsBeforeCommit = detailReads;
     queued = [];
@@ -741,7 +713,6 @@ test.describe("new UI", () => {
     expect(samples.length).toBeGreaterThan(1);
     expect(samples.every((count) => count === 1)).toBe(true);
 
-    // Polling can observe a second send before its POST response returns.
     const second = { ...web, text: "Web input before its accept response" };
     let releaseSecondAccept!: () => void;
     const secondAccept = new Promise<void>((resolve) => {
@@ -750,7 +721,7 @@ test.describe("new UI", () => {
     await page.route(`${path}/messages`, async (route) => {
       const body = route.request().postDataJSON();
       second.messageId = await webMessageId({
-        conversationId,
+        threadId,
         idempotencyKey: body.idempotencyKey,
       });
       second.inboundMessageId = second.messageId;
@@ -758,7 +729,7 @@ test.describe("new UI", () => {
       await secondAccept;
       await route.fulfill({
         json: {
-          conversationId,
+          threadId,
           messageId: second.messageId,
           status: "accepted",
         },
@@ -775,20 +746,16 @@ test.describe("new UI", () => {
     await expect(page.getByText(second.text, { exact: true })).toHaveCount(1);
     releaseSecondAccept();
 
-    // A second Source can queue during an existing Turn. Do not suppress the
-    // current thinking indicator just because another message is waiting.
     queued = [external];
     await expect(pending.getByText(external.text)).toBeVisible();
     await expect(pending.getByLabel("Slack", { exact: true })).toBeVisible();
     await expect(thinking).toBeVisible();
     committed = [waiting, web, second, external];
-    // Even a stale mailbox containing the consumed input must not duplicate it.
     await expect(
-      page.getByLabel("Conversation transcript").getByText(external.text),
+      page.getByLabel("Thread transcript").getByText(external.text),
     ).toBeVisible();
     await expect(pending).toBeHidden();
 
-    // Idle tabs must discover external input without a local submit or refocus.
     queued = [];
     active = false;
     await expect(thinking).toBeHidden();
@@ -826,7 +793,7 @@ test.describe("new UI", () => {
     const createHeld = new Promise<void>((resolve) => {
       releaseCreate = resolve;
     });
-    await page.route("**/api/conversations", async (route) => {
+    await page.route("**/api/threads", async (route) => {
       if (route.request().method() !== "POST") {
         await route.fallback();
         return;
@@ -834,16 +801,15 @@ test.describe("new UI", () => {
       await createHeld;
       await route.fulfill({
         json: {
-          conversationId: createdConversationId,
+          threadId: createdConversationId,
           messageId: "created-message",
           status: "accepted",
         },
       });
     });
     await page.route(
-      `**/api/conversations/${encodeURIComponent(createdConversationId)}*`,
+      `**/api/threads/${encodeURIComponent(createdConversationId)}*`,
       async (route) => {
-        // Any mock Conversation with available history.
         const detail = await mockThreadDetail(
           route,
           "slack:CQA123:1770003600.000200",
@@ -851,7 +817,7 @@ test.describe("new UI", () => {
         await route.fulfill({
           json: withRequestedMailbox(route, {
             ...detail,
-            conversationId: createdConversationId,
+            threadId: createdConversationId,
             events: [],
             isParticipant: true,
             previousCursor: undefined,
@@ -862,27 +828,23 @@ test.describe("new UI", () => {
       },
     );
     const details = page.getByRole("complementary", {
-      name: "Conversation details",
+      name: "Thread details",
     });
 
     await page.goto(
       `${dashboard.baseURL}/conversations/${encodeURIComponent("slack:CQA123:1770000000.000100")}`,
     );
     await expect(details).toBeVisible();
-    await details
-      .getByRole("button", { name: "Close conversation details" })
-      .click();
+    await details.getByRole("button", { name: "Close thread details" }).click();
     await expect(details).toBeHidden();
 
     await page.goto(`${dashboard.baseURL}/conversations/new`);
-    await page.getByLabel("Start a conversation").fill("Check the deploy");
+    await page.getByLabel("Start a thread").fill("Check the deploy");
     await page.getByRole("button", { name: "Send" }).click();
-    const transcript = page.getByLabel("Conversation transcript");
+    const transcript = page.getByLabel("Thread transcript");
     await expect(transcript.getByText("Check the deploy")).toBeVisible();
     await expect(page).toHaveURL(`${dashboard.baseURL}/conversations/new`);
-    // The pending view follows the saved choice, as the page does.
     await expect(details).toBeHidden();
-    // The new Conversation's page reads its outline.
     const outlineRead = waitForOutlineRead(page, createdConversationId);
     releaseCreate?.();
     await expect(page).toHaveURL(

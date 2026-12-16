@@ -4,7 +4,6 @@ import { dateTimeFormat, getDashboardTimeZone } from "../time";
 
 const storageKey = "junior:event-log:time-mode";
 
-/** Share the browser-only UTC/local preference between event rows and details. */
 export function useEventTime() {
   const [mode, setMode] = useLocalStorage<"utc" | "local">(storageKey, "utc");
   const local = mode === "local";
@@ -29,7 +28,6 @@ export function useEventTime() {
         day: "numeric",
         timeZoneName: "short",
       }),
-      // The details header is narrow, so it leaves out milliseconds.
       shortTimestamp: dateTimeFormat({
         ...clock,
         fractionalSecondDigits: undefined,
@@ -38,7 +36,6 @@ export function useEventTime() {
         day: "numeric",
         timeZoneName: "short",
       }),
-      // A log can span both standard time and daylight-saving time.
       zone: dateTimeFormat({
         timeZone,
         timeZoneName: "shortGeneric",

@@ -11,12 +11,7 @@ import { mapBounded } from "@/fan-out";
 
 export type ThreadWork = {
   assignedIds: string[];
-  /**
-   * A plugin hook failed, so missing work may be unreported. Feed Priority
-   * fails open; auto-archive must not read missing work as done.
-   */
   failed: boolean;
-  /** Latest finish time per conversation, used with activity for Priority. */
   finishedAtById: Record<string, string>;
   unfinishedIds: string[];
 };
@@ -28,37 +23,25 @@ export type ThreadDoneInput = {
   unfinishedWork?: boolean;
 };
 
-/**
- * Decide whether a conversation's work finished at or before the cutoff,
- * with no person's message after it finished. Auto-archive passes now minus
- * the grace period. A conversation without plugin-reported work has nothing
- * to wait for, so it counts as done here; cache warming needs reported work
- * and checks `assignedWork` itself.
- */
 export function isThreadWorkDone(
-  conversation: ThreadDoneInput,
+  thread: ThreadDoneInput,
   cutoffMs: number,
 ): boolean {
-  if (conversation.unfinishedWork) return false;
-  if (!conversation.assignedWork) return true;
-  const finishedAt = Date.parse(conversation.finishedWorkAt ?? "");
+  if (thread.unfinishedWork) return false;
+  if (!thread.assignedWork) return true;
+  const finishedAt = Date.parse(thread.finishedWorkAt ?? "");
   if (!Number.isFinite(finishedAt) || finishedAt > cutoffMs) return false;
-  const lastUserMessageAt = Date.parse(conversation.lastUserMessageAt ?? "");
+  const lastUserMessageAt = Date.parse(thread.lastUserMessageAt ?? "");
   return !(
     Number.isFinite(lastUserMessageAt) && lastUserMessageAt > finishedAt
   );
 }
 
-/**
- * Map each candidate and each child of a candidate root to the candidate it
- * counts for. A child agent runs under its own conversation id, so a plugin
- * links the work that the child does, such as a pull request, to the child.
- */
 function workOwners(
-  conversationIds: string[],
+  threadIds: string[],
   tree: ReadonlyMap<string, ThreadTreeNode>,
 ): Map<string, string> {
-  const owners = new Map(conversationIds.map((id) => [id, id]));
+  const owners = new Map(threadIds.map((id) => [id, id]));
   for (const child of tree.values()) {
     if (child.rootConversationId && !owners.has(child.conversationId)) {
       owners.set(child.conversationId, child.rootConversationId);
@@ -67,18 +50,12 @@ function workOwners(
   return owners;
 }
 
-/**
- * Return assigned and unfinished plugin work for the candidate conversations.
- * Work in a child conversation counts for its root candidate. Feed Priority
- * combines these signals with conversation activity on the host. A caller
- * that already read the trees of the candidates passes them as `tree`.
- */
 export async function listThreadWork(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
-  conversationIds: string[],
+  threadIds: string[],
   tree?: ReadonlyMap<string, ThreadTreeNode>,
 ): Promise<ThreadWork> {
-  if (conversationIds.length === 0) {
+  if (threadIds.length === 0) {
     return {
       assignedIds: [],
       failed: false,
@@ -87,53 +64,50 @@ export async function listThreadWork(
     };
   }
   const owners = workOwners(
-    conversationIds,
-    tree ?? (await readThreadTrees(app.sql.db(), conversationIds)),
+    threadIds,
+    tree ?? (await readThreadTrees(app.sql.db(), threadIds)),
   );
   const queriedIds = [...owners.keys()];
   const assigned = new Set<string>();
   const finishedAtById = new Map<string, string>();
   const unfinished = new Set<string>();
   let failed = false;
-  // Merging is order-free: sets, and the latest finish time.
   await mapBounded(app.plugins, async (plugin) => {
     const hook = plugin.hooks?.unfinishedWork;
     if (!hook) return;
     try {
       const result = await hook({
         codeChanges: createPluginCodeChanges(app, plugin.manifest.name),
-        conversationIds: queriedIds,
+        threadIds: queriedIds,
         db: app.sql.db(),
         log: createPluginLogger(plugin.manifest.name),
         plugin: { name: plugin.manifest.name },
         cache: createPluginCache(app, plugin.manifest.name),
       });
-      for (const workId of result.conversationIds) {
-        const conversationId = owners.get(workId);
-        if (!conversationId) continue;
-        unfinished.add(conversationId);
-        assigned.add(conversationId);
+      for (const workId of result.threadIds) {
+        const threadId = owners.get(workId);
+        if (!threadId) continue;
+        unfinished.add(threadId);
+        assigned.add(threadId);
       }
-      for (const workId of result.assignedConversationIds ?? []) {
-        const conversationId = owners.get(workId);
-        if (conversationId) assigned.add(conversationId);
+      for (const workId of result.assignedThreadIds ?? []) {
+        const threadId = owners.get(workId);
+        if (threadId) assigned.add(threadId);
       }
       for (const [workId, finishedAt] of Object.entries(
-        result.finishedWorkAtByConversationId ?? {},
+        result.finishedWorkAtByThreadId ?? {},
       )) {
-        const conversationId = owners.get(workId);
-        if (!conversationId) continue;
+        const threadId = owners.get(workId);
+        if (!threadId) continue;
         const time = Date.parse(finishedAt);
         if (!Number.isFinite(time)) continue;
-        const current = finishedAtById.get(conversationId);
+        const current = finishedAtById.get(threadId);
         if (!current || time > Date.parse(current)) {
-          finishedAtById.set(conversationId, finishedAt);
+          finishedAtById.set(threadId, finishedAt);
         }
       }
     } catch (error) {
       failed = true;
-      // Fail open: a broken plugin must not invent assigned or unfinished
-      // work and demote recent conversations out of Priority.
       logWarn("plugin.unfinished_work.hook.failed", {
         "app.plugin.name": plugin.manifest.name,
         "exception.message":
@@ -142,26 +116,21 @@ export async function listThreadWork(
     }
   });
   return {
-    assignedIds: conversationIds.filter((conversationId) =>
-      assigned.has(conversationId),
-    ),
+    assignedIds: threadIds.filter((threadId) => assigned.has(threadId)),
     failed,
     finishedAtById: Object.fromEntries(
-      conversationIds.flatMap((conversationId) => {
-        const finishedAt = finishedAtById.get(conversationId);
-        return finishedAt ? [[conversationId, finishedAt]] : [];
+      threadIds.flatMap((threadId) => {
+        const finishedAt = finishedAtById.get(threadId);
+        return finishedAt ? [[threadId, finishedAt]] : [];
       }),
     ),
-    unfinishedIds: conversationIds.filter((conversationId) =>
-      unfinished.has(conversationId),
-    ),
+    unfinishedIds: threadIds.filter((threadId) => unfinished.has(threadId)),
   };
 }
 
-/** Return candidate conversations that have unfinished plugin work. */
 export async function listUnfinishedWork(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
-  conversationIds: string[],
+  threadIds: string[],
 ): Promise<string[]> {
-  return (await listThreadWork(app, conversationIds)).unfinishedIds;
+  return (await listThreadWork(app, threadIds)).unfinishedIds;
 }

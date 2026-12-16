@@ -37,6 +37,10 @@ import {
 } from "../pull-request-review-again.js";
 import { listGitHubPullRequestOpeners } from "../pull-request-requesters/store.js";
 import {
+  findReviewThread,
+  resolveReviewThread,
+} from "../pull-request-review-threads.js";
+import {
   linkedGitHubLogin,
   requesterPerson,
 } from "../tool-support/attribution.js";
@@ -76,6 +80,12 @@ const inputSchema = z
       .describe(
         'Feedback outcome. "addressed" (+1): you made the change, answered it, or agree and wait on the reviewer to confirm or choose. "declined" (-1), which reviewers read as disagreement: you push back or defer the change to later work.',
       ),
+    waiting_on_reviewer: z
+      .boolean()
+      .optional()
+      .describe(
+        "Set true when you asked the reviewer a question, or wait on them to confirm or choose. The thread of an inline review comment then stays open.",
+      ),
   })
   .strict();
 
@@ -100,15 +110,10 @@ const reactionSchema = z.object({
   user: z.object({ id: z.number() }).nullable(),
 });
 
-/**
- * Return the issue or pull request number of one comment in `repo`, and its
- * author. A conversation comment is an issue comment, so its issue can be a
- * plain issue.
- */
 async function readComment(
   egress: PluginEgress,
   input: PullRequestCommentRef,
-): Promise<{ author?: string; number: string }> {
+): Promise<{ author?: string; number: string; threadRootId?: number }> {
   const commentResponse = await githubApi(egress, {
     operation: "github.pull.comment.get",
     path: pullRequestCommentPath(input),
@@ -125,6 +130,7 @@ async function readComment(
   }
   const comment = z
     .object({
+      in_reply_to_id: z.number().nullish(),
       issue_url: z.string().optional(),
       pull_request_url: z.string().optional(),
       user: z
@@ -138,19 +144,21 @@ async function readComment(
       ? comment.data.issue_url
       : comment.data.pull_request_url
     : undefined;
-  // The comment endpoint is scoped to `repo`, so only the number is read.
   const number = /\/(?:issues|pulls)\/(\d+)$/.exec(parentUrl ?? "")?.[1];
   if (!number) {
     throw new Error("GitHub comment did not name its issue or pull request.");
   }
   const author = comment.success ? comment.data.user?.login : undefined;
-  return { ...(author ? { author } : undefined), number };
+  const inReplyTo = comment.success ? comment.data.in_reply_to_id : undefined;
+  return {
+    ...(author ? { author } : undefined),
+    number,
+    ...(input.commentKind === "review"
+      ? { threadRootId: inReplyTo ?? input.commentId }
+      : undefined),
+  };
 }
 
-/**
- * Refuse feedback unless GitHub shows that `number` is a pull request in
- * `repo` that the bot authored.
- */
 async function assertBotAuthoredPullRequest(
   egress: PluginEgress,
   input: {
@@ -161,7 +169,6 @@ async function assertBotAuthoredPullRequest(
   },
 ): Promise<void> {
   const { number } = input;
-  // GitHub returns 404 here when the number is a plain issue.
   const pullResponse = await githubApi(egress, {
     operation: "github.pull.get",
     path: `${repoPath(input)}/pulls/${number}`,
@@ -201,26 +208,20 @@ const reviewReactionsSchema = z.object({
   }),
 });
 
-/** One reaction by the bot. REST reactions have an id; GraphQL ones do not. */
 interface BotReaction {
   content: string;
   id?: number;
 }
 
-/**
- * The reactions on one pull request comment or review body, and its author.
- * Each kind has its own GitHub API, but the feedback rules are the same for
- * both.
- */
 interface FeedbackReactions {
   author?: string;
+  threadRootId?: number;
   list(): Promise<GitHubApiResponse>;
   botReactions(body: unknown): BotReaction[];
   remove(reaction: BotReaction): Promise<GitHubApiResponse>;
   add(content: string): Promise<GitHubApiResponse>;
 }
 
-/** Return the REST reactions of a comment that is on `pullRequest`. */
 async function commentReactions(
   egress: PluginEgress,
   input: PullRequestCommentRef & { botUserId: number; pullRequest: number },
@@ -234,6 +235,9 @@ async function commentReactions(
   const path = pullRequestCommentReactionsPath(input);
   return {
     ...(comment.author ? { author: comment.author } : undefined),
+    ...(comment.threadRootId === undefined
+      ? undefined
+      : { threadRootId: comment.threadRootId }),
     list: () =>
       githubApi(egress, {
         operation: "github.pull.comment-reaction.list",
@@ -260,7 +264,6 @@ async function commentReactions(
   };
 }
 
-/** Return the GraphQL reactions of a review on `pullRequest`. */
 async function reviewBodyReactions(
   egress: PluginEgress,
   input: {
@@ -271,8 +274,6 @@ async function reviewBodyReactions(
     reviewId: number;
   },
 ): Promise<FeedbackReactions> {
-  // The path names the pull request, so GitHub returns 404 for a review on
-  // another pull request.
   const reviewResponse = await githubApi(egress, {
     operation: "github.pull.review.get",
     path: pullRequestReviewPath(input),
@@ -339,7 +340,6 @@ async function reviewBodyReactions(
   };
 }
 
-/** What the feedback tool reads and changes. */
 interface FeedbackContext {
   db: unknown;
   egress: PluginEgress;
@@ -348,12 +348,6 @@ interface FeedbackContext {
   state: PluginState;
 }
 
-/**
- * Whether `reviewer` is the person who asked Junior for the pull request.
- * Only the opener row of a pull request that Junior opened has a
- * Conversation, and only that person's own work knows their linked GitHub
- * login, as when Junior asks them a question.
- */
 async function reviewerIsRequester(
   ctx: Pick<FeedbackContext, "db" | "resolveWorkOwner">,
   input: { name: string; owner: string; pullRequest: number; reviewer: string },
@@ -372,15 +366,6 @@ async function reviewerIsRequester(
   return login?.toLowerCase() === input.reviewer.toLowerCase();
 }
 
-/**
- * Ask the reviewer to review again when every comment of their latest
- * change request is marked and the required checks pass. For the requester,
- * their comment-only reviews count as a change request. GitHub stops
- * asking a reviewer once they review, so the fixed pull request would not
- * wait on them. While the checks have not passed, the ask is held, and the
- * check suite webhook asks when they pass. The ask is optional, so a failure
- * is logged and does not fail the tool.
- */
 async function askForReviewAgain(
   ctx: FeedbackContext,
   input: {
@@ -404,8 +389,6 @@ async function askForReviewAgain(
           ...request,
           ...(request.body === undefined ? undefined : { method: "POST" }),
         });
-        // GraphQL can return partial data with errors, such as for a
-        // field the token cannot read, so only the schema rejects it.
         if (!response.ok) {
           throw new Error(
             `GitHub ${request.operation} failed with HTTP ${response.status}: ${githubErrorMessage(response.body)}`,
@@ -419,8 +402,6 @@ async function askForReviewAgain(
         number: input.pullRequest,
       },
     );
-    // A read can lag behind another comment's new mark, so "none" drops
-    // nothing. Each webhook checks a held ask again.
     if (readiness === "none") return;
     const at = new Date().toISOString();
     if (readiness === "checks") {
@@ -432,8 +413,6 @@ async function askForReviewAgain(
       });
       return;
     }
-    // GitHub's review request webhook shows the item. This record gives it
-    // the reason.
     await markGitHubReviewAsked(ctx.state, target, {
       at,
       reviewer: input.reviewer,
@@ -442,7 +421,6 @@ async function askForReviewAgain(
       await dropHeldGitHubReviewAsk(ctx.state, target, input.reviewer);
       return;
     }
-    // The next webhook asks again.
     await holdGitHubReviewAsk(ctx.state, target, {
       at,
       ...(input.marked ? { marked: input.marked } : undefined),
@@ -460,7 +438,6 @@ async function askForReviewAgain(
   }
 }
 
-/** Ask the reviewer on GitHub, and return whether GitHub took the request. */
 async function requestReviewer(
   ctx: { egress: PluginEgress; log: Pick<PluginLogger, "warn"> },
   input: { name: string; owner: string; pullRequest: number; reviewer: string },
@@ -493,19 +470,49 @@ async function requestReviewer(
   return false;
 }
 
-// GraphQL reports errors with HTTP 200, so a failed reply can be `ok`.
+async function resolveAddressedThread(
+  ctx: Pick<FeedbackContext, "egress" | "log">,
+  input: {
+    name: string;
+    owner: string;
+    pullRequest: number;
+    threadRootId: number;
+  },
+): Promise<void> {
+  const fields = {
+    number: input.pullRequest,
+    repo: `${input.owner}/${input.name}`,
+  };
+  try {
+    const thread = await findReviewThread(ctx.egress, {
+      name: input.name,
+      number: input.pullRequest,
+      owner: input.owner,
+      rootCommentId: input.threadRootId,
+    });
+    if (!thread) {
+      ctx.log.warn(
+        "github.pull_request.resolve_thread_after_feedback.not_found",
+        fields,
+      );
+      return;
+    }
+    if (thread.isResolved) return;
+    await resolveReviewThread(ctx.egress, fields.repo, thread.id);
+  } catch (error) {
+    ctx.log.warn("github.pull_request.resolve_thread_after_feedback.failed", {
+      ...fields,
+      errorType: error instanceof Error ? error.name : "UnknownError",
+    });
+  }
+}
+
 function failed(response: GitHubApiResponse): boolean {
   const errors = (response.body as { errors?: unknown } | null | undefined)
     ?.errors;
   return !response.ok || (Array.isArray(errors) && errors.length > 0);
 }
 
-/**
- * Set Junior's feedback reaction on a pull request comment or review body.
- * Replace only state reactions Junior previously added to the same comment.
- * When the comments of a change request are all marked, ask its reviewer to
- * review again.
- */
 export function createGitHubUpdatePullRequestFeedbackTool(
   botEmail: string | undefined,
 ) {
@@ -517,10 +524,8 @@ export function createGitHubUpdatePullRequestFeedbackTool(
       readOnlyHint: false,
     },
     description:
-      "Set your outcome reaction on GitHub pull request feedback: addressed (+1) or declined (-1). Call it after you act on or reply to the feedback. Replaces only your prior status reaction on that comment. When every comment of the author's latest change request, or of the requester's latest comment-only reviews, is marked and the required checks pass, asks the author to review again. Only works on pull requests the bot authored.",
+      "Set your outcome reaction on GitHub pull request feedback: addressed (+1) or declined (-1). Call it after you act on or reply to the feedback. Replaces only your prior status reaction on that comment. Marking an inline review comment addressed also resolves its thread. When every comment of the author's latest change request, or of the requester's latest comment-only reviews, is marked and the required checks pass, asks the author to review again. Only works on pull requests the bot authored.",
     exposure: "direct",
-    // Marking feedback on this work's own pull request is upkeep of it. Its
-    // ask to review again goes to the reviewer who left the feedback.
     guardian: (input, ctx) =>
       pullRequestCall(input, ctx, ["comment_id", "comment_kind", "status"]),
     inputSchema,
@@ -538,6 +543,7 @@ export function createGitHubUpdatePullRequestFeedbackTool(
         comment_kind: commentKind,
         pull_request: pullRequest,
         status,
+        waiting_on_reviewer: waitingOnReviewer,
       } = parsedInput.data;
       const repo = parseRepo(parsedInput.data.repo);
       const botUserId = botUserIdFromEmail(botEmail);
@@ -580,7 +586,6 @@ export function createGitHubUpdatePullRequestFeedbackTool(
         .botReactions(listPayload)
         .filter((reaction) => FEEDBACK_REACTION_CONTENTS.has(reaction.content));
 
-      // Feedback reactions are a small fixed set, so remove them at once.
       const deleteResponses = await pLimit(FEEDBACK_REACTION_CONTENTS.size).map(
         botReactions.filter((stale) => stale.content !== targetContent),
         (stale) => reactions.remove(stale),
@@ -603,6 +608,18 @@ export function createGitHubUpdatePullRequestFeedbackTool(
             `GitHub reaction creation failed with HTTP ${createResponse.status}: ${githubErrorMessage(createPayload)}`,
           );
         }
+      }
+      if (
+        status === "addressed" &&
+        !waitingOnReviewer &&
+        reactions.threadRootId !== undefined
+      ) {
+        await resolveAddressedThread(ctx, {
+          name: repo.name,
+          owner: repo.owner,
+          pullRequest,
+          threadRootId: reactions.threadRootId,
+        });
       }
       if (reactions.author) {
         await askForReviewAgain(ctx, {

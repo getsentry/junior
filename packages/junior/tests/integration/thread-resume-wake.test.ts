@@ -34,41 +34,37 @@ import { useAppContext } from "../fixtures/app-context";
 
 const testApp = useAppContext();
 
-/**
- * Consume the pending input of `conversationId`, then leave the wake that a
- * run which saw its stop late leaves: no input and no open Turn.
- */
 async function leaveEmptyWake(
-  conversationId: string,
+  threadId: string,
   queue: ThreadWorkQueueTestAdapter,
   state: StateAdapter,
 ): Promise<void> {
-  const work = await getThreadWorkState({ conversationId, state });
+  const work = await getThreadWorkState({ conversationId: threadId, state });
   const lease = await startThreadWork(testApp(), {
-    conversationId,
+    conversationId: threadId,
     state,
   });
   if (lease.status !== "acquired") throw new Error("Expected work lease");
   await ackMessages(testApp(), {
-    conversationId,
+    conversationId: threadId,
     inboundMessageIds: work!.messages.map(
       (message) => message.inboundMessageId,
     ),
     leaseToken: lease.leaseToken,
     state,
   });
-  await stopThreadWork(testApp(), { conversationId, state });
+  await stopThreadWork(testApp(), { conversationId: threadId, state });
   await expect(
     completeThreadWork(testApp(), {
-      conversationId,
+      conversationId: threadId,
       leaseToken: lease.leaseToken,
       resumeIfStopped: true,
       state,
     }),
   ).resolves.toBe("pending");
   await ensureThreadWake(testApp(), {
-    conversationId,
-    idempotencyKey: `${conversationId}:empty-wake`,
+    conversationId: threadId,
+    idempotencyKey: `${threadId}:empty-wake`,
     queue,
     state,
   });
@@ -90,12 +86,12 @@ describe("Conversation resume wake routing", () => {
     const turnId = threadTurnIdForMessage(accepted.messageId);
     const destination = {
       platform: "local" as const,
-      conversationId: accepted.conversationId,
+      conversationId: accepted.threadId,
     };
     await saveTurnCheckpoint(testApp(), {
       maxSlicesPerTurn: testApp().config.bot.maxSlicesPerTurn,
       mode: "paused",
-      conversationId: accepted.conversationId,
+      conversationId: accepted.threadId,
       turnId,
       sliceId: 1,
       reason: "yield",
@@ -107,17 +103,17 @@ describe("Conversation resume wake routing", () => {
         },
       ],
       destination,
-      source: createWebSource(accepted.conversationId),
+      source: createWebSource(accepted.threadId),
       actor,
       surface: "api",
     });
 
     const resolved = await resolveMailboxTurnWork(testApp(), {
       attempt: emptyThreadTurnAttempt({
-        conversationId: accepted.conversationId,
+        conversationId: accepted.threadId,
         destination,
       }),
-      conversationId: accepted.conversationId,
+      conversationId: accepted.threadId,
       destination,
       shouldYield: () => false,
       checkIn: async () => true,
@@ -127,7 +123,7 @@ describe("Conversation resume wake routing", () => {
 
   it("does not claim dispatch resume wakes that share surface api", async () => {
     await createThreadFixture(testApp());
-    const conversationId = "agent-dispatch:dispatch_shared_surface";
+    const threadId = "agent-dispatch:dispatch_shared_surface";
     const turnId = "dispatch:dispatch_shared_surface";
     const destination = {
       platform: "slack" as const,
@@ -136,9 +132,9 @@ describe("Conversation resume wake routing", () => {
     };
     await saveTurnCheckpoint(testApp(), {
       maxSlicesPerTurn: testApp().config.bot.maxSlicesPerTurn,
-      source: createWebSource(conversationId),
+      source: createWebSource(threadId),
       mode: "paused",
-      conversationId,
+      conversationId: threadId,
       turnId,
       sliceId: 1,
       reason: "yield",
@@ -155,8 +151,11 @@ describe("Conversation resume wake routing", () => {
     });
 
     const resolved = await resolveMailboxTurnWork(testApp(), {
-      attempt: emptyThreadTurnAttempt({ conversationId, destination }),
-      conversationId,
+      attempt: emptyThreadTurnAttempt({
+        conversationId: threadId,
+        destination,
+      }),
+      conversationId: threadId,
       destination,
       shouldYield: () => false,
       checkIn: async () => true,
@@ -170,21 +169,19 @@ describe("Conversation resume wake routing", () => {
       testApp(),
       neverRunAgentRunner(),
     );
-    const conversationId = "agent-dispatch:no_destination";
-    // Work with no Conversation record, so no Destination.
+    const threadId = "agent-dispatch:no_destination";
     const input = inboundMessage("no-destination-input", {
-      conversationId,
+      conversationId: threadId,
       destination: undefined,
     });
     await appendInboundMessage(testApp(), { message: input, state });
-    await leaveEmptyWake(conversationId, queue, state);
+    await leaveEmptyWake(threadId, queue, state);
 
-    // The wake has no input, no open Turn, and no Destination to run.
     await expect(
-      process(queue.takeMessageFor(conversationId)),
+      process(queue.takeMessageFor(threadId)),
     ).resolves.toMatchObject({ status: "completed" });
     await expect(
-      getThreadWorkState({ conversationId, state }),
+      getThreadWorkState({ conversationId: threadId, state }),
     ).resolves.toMatchObject({ execution: { status: "idle" } });
   });
 
@@ -201,7 +198,6 @@ describe("Conversation resume wake routing", () => {
       visibility: "public",
     });
     const lead = await getSpaceRoot(testApp(), space.id);
-    // The work of a web root stores its local Destination.
     const [root, child] = await Promise.all(
       ["empty-wake-root", "empty-wake-child"].map(
         async (idempotencyKey) =>
@@ -216,11 +212,9 @@ describe("Conversation resume wake routing", () => {
               },
               { queue, state },
             )
-          ).conversationId,
+          ).threadId,
       ),
     );
-    // In a Space it is a child of the Lead, and its work keeps that
-    // Destination.
     await setThreadSpace(
       testApp(),
       child!,
@@ -228,16 +222,16 @@ describe("Conversation resume wake routing", () => {
       null,
     );
 
-    for (const conversationId of [root!, child!]) {
+    for (const threadId of [root!, child!]) {
       await expect(
-        getThreadWorkState({ conversationId, state }),
+        getThreadWorkState({ conversationId: threadId, state }),
       ).resolves.toMatchObject({ destination: { platform: "local" } });
-      await leaveEmptyWake(conversationId, queue, state);
+      await leaveEmptyWake(threadId, queue, state);
       await expect(
-        process(queue.takeMessageFor(conversationId)),
+        process(queue.takeMessageFor(threadId)),
       ).resolves.toMatchObject({ status: "completed" });
       await expect(
-        getThreadWorkState({ conversationId, state }),
+        getThreadWorkState({ conversationId: threadId, state }),
       ).resolves.toMatchObject({ execution: { status: "idle" } });
     }
   });

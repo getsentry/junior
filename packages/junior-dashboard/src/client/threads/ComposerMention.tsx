@@ -6,22 +6,12 @@ import { HoverPreview } from "../components/ui/hover-preview";
 import { personFromActor } from "../person";
 import { mentionName } from "./composerMentionToken";
 
-/**
- * The Conversation that a composer writes to. The `@` menu finds people of
- * its Slack workspace.
- */
-export type ComposerThread = { conversationId: string };
+export type ComposerThread = { threadId: string };
 
-/** Give the `@` menu and mention cards of one composer their Conversation. */
 export const ComposerThreadContext = createContext<ComposerThread | undefined>(
   undefined,
 );
 
-/**
- * A person mentioned in the composer: their photo and name. Hover, focus,
- * or a tap shows their person card. A person whose name the composer does
- * not know shows their Slack id and no card.
- */
 export function ComposerMention(props: {
   person: Partial<MentionablePerson> & { slackUserId: string };
 }) {
@@ -50,8 +40,6 @@ export function ComposerMention(props: {
   );
 }
 
-// Like a transcript mention: a photo at text height. A photo that fails to
-// load does not render.
 function MentionPhoto(props: { src: string }) {
   const [failed, setFailed] = useState(false);
   if (failed) return null;

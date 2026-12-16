@@ -1,10 +1,3 @@
-/**
- * Read media files from the sandbox and send them to Vimeo upload links.
- *
- * The tools hold the whole file in memory, so the size caps stay small.
- * Upload links are one-time URLs that Vimeo returns from an authenticated
- * call, so they need no token.
- */
 import path from "node:path";
 import {
   PluginToolInputError,
@@ -13,15 +6,12 @@ import {
 
 const MAX_VIDEO_BYTES = 200 * 1024 * 1024;
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
-/** Bytes per tus PATCH request. */
 export const CHUNK_BYTES = 8 * 1024 * 1024;
-/** Failed tries per chunk before the upload stops. */
 const MAX_CHUNK_RETRIES = 3;
 
 const ascii = (bytes: Uint8Array, start: number, end: number) =>
   String.fromCharCode(...bytes.subarray(start, end));
 
-/** MP4, QuickTime, or WebM, by magic bytes. */
 function isVideo(bytes: Uint8Array): boolean {
   const ftyp = bytes.length > 8 && ascii(bytes, 4, 8) === "ftyp";
   const webm =
@@ -33,7 +23,6 @@ function isVideo(bytes: Uint8Array): boolean {
   return ftyp || webm;
 }
 
-/** Content type of a JPEG or PNG, by magic bytes. */
 export function imageType(bytes: Uint8Array): string | undefined {
   if (
     bytes.length > 3 &&
@@ -49,10 +38,6 @@ export function imageType(bytes: Uint8Array): string | undefined {
   return undefined;
 }
 
-/**
- * Read one sandbox file that `accepts` recognizes. Only media files qualify,
- * so the tools cannot send other sandbox files out.
- */
 async function readMediaFile(
   input: string,
   sandbox: PluginSandbox,
@@ -75,7 +60,6 @@ async function readMediaFile(
   return bytes;
 }
 
-/** Read an MP4, MOV, or WebM video from the sandbox. */
 export function readVideo(input: string, sandbox: PluginSandbox) {
   return readMediaFile(
     input,
@@ -86,7 +70,6 @@ export function readVideo(input: string, sandbox: PluginSandbox) {
   );
 }
 
-/** Read a JPEG or PNG image from the sandbox. */
 export function readImage(input: string, sandbox: PluginSandbox) {
   return readMediaFile(
     input,
@@ -97,7 +80,6 @@ export function readImage(input: string, sandbox: PluginSandbox) {
   );
 }
 
-/** Server offset of a tus upload. */
 async function tusOffset(
   uploadLink: string,
   signal: AbortSignal | undefined,
@@ -115,10 +97,6 @@ async function tusOffset(
   return offset;
 }
 
-/**
- * Send the bytes to a tus upload link in chunks. After a failed chunk, ask
- * the server for its offset and resume from there.
- */
 export async function tusUpload(
   uploadLink: string,
   bytes: Uint8Array,
@@ -139,7 +117,6 @@ export async function tusUpload(
         "Upload-Offset": String(offset),
         "Content-Type": "application/offset+octet-stream",
       },
-      // Copy into a plain ArrayBuffer, which `fetch` accepts as a body.
       body: new Uint8Array(chunk),
     };
     if (signal) init.signal = signal;

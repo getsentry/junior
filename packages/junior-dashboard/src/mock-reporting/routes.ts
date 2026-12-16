@@ -130,9 +130,8 @@ function viewerIdentity(viewer: User) {
   return { email: viewer.email, fullName: viewer.displayName ?? viewer.email };
 }
 
-/** Add one web message to a mock Conversation and answer like the API. */
 async function acceptMockSend(
-  conversationId: string,
+  threadId: string,
   body: {
     artifactComments?: ArtifactComments | undefined;
     idempotencyKey: string;
@@ -141,23 +140,22 @@ async function acceptMockSend(
   viewer: User,
 ): Promise<Response> {
   const messageId = await webMessageId({
-    conversationId,
+    threadId,
     idempotencyKey: body.idempotencyKey,
   });
-  const status = recordMockSend(conversationId, {
+  const status = recordMockSend(threadId, {
     actorIdentity: viewerIdentity(viewer),
     artifactComments: body.artifactComments,
     messageId,
     text: body.message,
   });
   return jsonResponse(acceptedThreadMessageSchema, {
-    conversationId,
+    threadId,
     messageId,
     status,
   });
 }
 
-/** The notification settings that the mock API answers for a schedule. */
 export function readMockNotificationSettings(
   schedule: NotificationSchedule = DEFAULT_NOTIFICATION_SCHEDULE,
 ) {
@@ -178,13 +176,11 @@ function mockNotificationSettings(schedule: NotificationSchedule) {
   );
 }
 
-/** Create the reporting API used exclusively by local dashboard mocks. */
 export function createMockReportingApi(): Hono<{
   Variables: JuniorApiVariables;
 }> {
   const app = new Hono<{ Variables: JuniorApiVariables }>();
 
-  // Mocks have no Web Push keys, so only notification hours can change.
   app.get("/notifications", () =>
     mockNotificationSettings(DEFAULT_NOTIFICATION_SCHEDULE),
   );
@@ -231,7 +227,6 @@ export function createMockReportingApi(): Hono<{
       readMockObjectLinks(query.data.url),
     );
   });
-  // Every mock image is the same chart.
   app.get(
     "/images/:id",
     () =>
@@ -289,12 +284,11 @@ export function createMockReportingApi(): Hono<{
   });
   app.route("/spaces", createMockSpaceRoutes());
   addMockThreadSpaceRoutes(app);
-  app.get("/conversations", (c) => {
+  app.get("/threads", (c) => {
     const query = threadFeedQuerySchema.safeParse(c.req.query());
     if (!query.success) {
       return errorResponse("Invalid query parameters.", 400);
     }
-    // A search finds Spaces by their Leads, which may not exist yet.
     const viewer = c.get("viewer");
     if (query.data.q && viewer) createMockLeads(viewer);
     const page = readMockThreadFeedPage(query.data, new URL(c.req.url).origin);
@@ -302,7 +296,6 @@ export function createMockReportingApi(): Hono<{
       ? jsonResponse(threadFeedSchema, page)
       : errorResponse("Invalid conversation feed cursor.", 400);
   });
-  // Uploads take the bytes and drop them. A mock send shows only the text.
   app.post("/attachment-uploads", async (c) => {
     if (!c.get("viewer"))
       return errorResponse("Sign in to send messages.", 401);
@@ -324,8 +317,7 @@ export function createMockReportingApi(): Hono<{
     await c.req.arrayBuffer();
     return c.body(null, 204);
   });
-  // Sends get a fixed reply instead of an agent run. See `./sends`.
-  app.post("/conversations", async (c) => {
+  app.post("/threads", async (c) => {
     const viewer = c.get("viewer");
     if (!viewer) return errorResponse("Sign in to send messages.", 401);
     const body = createThreadBodySchema.safeParse(await c.req.json());
@@ -334,40 +326,34 @@ export function createMockReportingApi(): Hono<{
     const target = spaceId ? mockSpaceForWork(spaceId) : undefined;
     if (target && "error" in target)
       return errorResponse(target.error, target.status);
-    const conversationId = createMockThread({
+    const threadId = createMockThread({
       actorIdentity: viewerIdentity(viewer),
       ...create,
     });
-    if (spaceId) startMockThreadInSpace(conversationId, spaceId);
-    return acceptMockSend(conversationId, body.data, viewer);
+    if (spaceId) startMockThreadInSpace(threadId, spaceId);
+    return acceptMockSend(threadId, body.data, viewer);
   });
-  app.post("/conversations/:conversationId/messages", async (c) => {
+  app.post("/threads/:threadId/messages", async (c) => {
     const viewer = c.get("viewer");
     if (!viewer) return errorResponse("Sign in to send messages.", 401);
     const params = threadParamsSchema.safeParse(c.req.param());
     if (!params.success) return errorResponse("Invalid route parameters.", 400);
     const body = createThreadMessageBodySchema.safeParse(await c.req.json());
     if (!body.success) return errorResponse("Invalid request body.", 400);
-    if (!readMockThreadDetail(params.data.conversationId)) {
-      return errorResponse("Conversation not found.", 404);
+    if (!readMockThreadDetail(params.data.threadId)) {
+      return errorResponse("Thread not found.", 404);
     }
-    // A message answers an open question, like a reply that the decision
-    // model matches.
-    answerMockInboxItemByReply(
-      NOW_MS,
-      params.data.conversationId,
-      body.data.message,
-    );
-    return acceptMockSend(params.data.conversationId, body.data, viewer);
+    answerMockInboxItemByReply(NOW_MS, params.data.threadId, body.data.message);
+    return acceptMockSend(params.data.threadId, body.data, viewer);
   });
-  app.post("/conversations/:conversationId/quick-questions", async (c) => {
+  app.post("/threads/:threadId/quick-questions", async (c) => {
     const viewer = c.get("viewer");
     if (!viewer) return errorResponse("Sign in to ask a Quick question.", 401);
     const params = threadParamsSchema.safeParse(c.req.param());
     if (!params.success) return errorResponse("Invalid route parameters.", 400);
     const body = startQuickQuestionBodySchema.safeParse(await c.req.json());
     if (!body.success) return errorResponse("Invalid request body.", 400);
-    const source = readMockThreadDetail(params.data.conversationId);
+    const source = readMockThreadDetail(params.data.threadId);
     const reply = source?.events.find(
       ({ data }) =>
         data.type === "message" &&
@@ -375,21 +361,21 @@ export function createMockReportingApi(): Hono<{
         data.messageId === body.data.messageId,
     );
     if (!source || !withMockSpace(source).canAskQuickQuestion || !reply) {
-      return errorResponse("Conversation not found.", 404);
+      return errorResponse("Thread not found.", 404);
     }
     return jsonResponse(startQuickQuestionResponseSchema, {
-      conversationId: forkMockThread({
+      threadId: forkMockThread({
         actorIdentity: viewerIdentity(viewer),
         idempotencyKey: body.data.idempotencyKey,
         messageId: body.data.messageId,
-        sourceConversationId: params.data.conversationId,
+        sourceConversationId: params.data.threadId,
       }),
     });
   });
-  app.get("/conversations/stats", () =>
+  app.get("/threads/stats", () =>
     jsonResponse(threadStatsReportSchema, readMockThreadStats()),
   );
-  app.get("/conversations/:conversationId/events", (c) => {
+  app.get("/threads/:threadId/events", (c) => {
     const params = threadParamsSchema.safeParse(c.req.param());
     const query = threadEventsQuerySchema.safeParse(c.req.query());
     if (!params.success) {
@@ -398,8 +384,8 @@ export function createMockReportingApi(): Hono<{
     if (!query.success) {
       return errorResponse("Invalid query parameters.", 400);
     }
-    if (!readMockThreadDetail(params.data.conversationId)) {
-      return errorResponse("Conversation not found.", 404);
+    if (!readMockThreadDetail(params.data.threadId)) {
+      return errorResponse("Thread not found.", 404);
     }
     if (
       "event" in query.data ||
@@ -407,7 +393,7 @@ export function createMockReportingApi(): Hono<{
       "turn" in query.data
     ) {
       const around = readMockThreadEventsAround(
-        params.data.conversationId,
+        params.data.threadId,
         "event" in query.data
           ? { event: query.data.event }
           : "message" in query.data
@@ -420,15 +406,13 @@ export function createMockReportingApi(): Hono<{
           ? errorResponse("Message not found.", 404)
           : around
             ? jsonResponse(threadEventPageSchema, around)
-            : errorResponse("Conversation not found.", 404);
+            : errorResponse("Thread not found.", 404);
     }
-    // Mock details fit one page and have no unread cursor, so mock history
-    // pages only backward from cursors.
     if (!("before" in query.data)) {
       return errorResponse("Invalid query parameters.", 400);
     }
     const report = readMockThreadEvents(
-      params.data.conversationId,
+      params.data.threadId,
       query.data.before,
       query.data.limit,
     );
@@ -436,27 +420,27 @@ export function createMockReportingApi(): Hono<{
       ? jsonResponse(threadEventPageSchema, report)
       : errorResponse("Invalid conversation cursor.", 400);
   });
-  app.get("/conversations/:conversationId/outline", (c) => {
+  app.get("/threads/:threadId/outline", (c) => {
     const params = threadParamsSchema.safeParse(c.req.param());
     if (!params.success) {
       return errorResponse("Invalid route parameters.", 400);
     }
-    const outline = readMockThreadOutline(params.data.conversationId);
+    const outline = readMockThreadOutline(params.data.threadId);
     return outline
       ? jsonResponse(threadOutlineSchema, outline)
-      : errorResponse("Conversation not found.", 404);
+      : errorResponse("Thread not found.", 404);
   });
-  app.get("/conversations/:conversationId/agents", (c) => {
+  app.get("/threads/:threadId/agents", (c) => {
     const params = threadParamsSchema.safeParse(c.req.param());
     if (!params.success) {
       return errorResponse("Invalid route parameters.", 400);
     }
-    const report = readMockChildAgentsReport(params.data.conversationId);
+    const report = readMockChildAgentsReport(params.data.threadId);
     return report
       ? jsonResponse(threadChildAgentsReportSchema, report)
-      : errorResponse("Conversation not found.", 404);
+      : errorResponse("Thread not found.", 404);
   });
-  app.get("/conversations/:conversationId/questions", (c) => {
+  app.get("/threads/:threadId/questions", (c) => {
     const params = threadParamsSchema.safeParse(c.req.param());
     const query = threadQuestionsQuerySchema.safeParse(c.req.query());
     if (!params.success || !query.success) {
@@ -464,34 +448,30 @@ export function createMockReportingApi(): Hono<{
     }
     return jsonResponse(
       threadQuestionsReportSchema,
-      readMockThreadQuestions(
-        NOW_MS,
-        params.data.conversationId,
-        query.data.ids,
-      ),
+      readMockThreadQuestions(NOW_MS, params.data.threadId, query.data.ids),
     );
   });
-  app.get("/conversations/:conversationId/todos", (c) => {
+  app.get("/threads/:threadId/todos", (c) => {
     const params = threadParamsSchema.safeParse(c.req.param());
     if (!params.success) {
       return errorResponse("Invalid route parameters.", 400);
     }
-    const report = readMockThreadTodos(params.data.conversationId);
+    const report = readMockThreadTodos(params.data.threadId);
     return report
       ? jsonResponse(threadTodosReportSchema, report)
-      : errorResponse("Conversation not found.", 404);
+      : errorResponse("Thread not found.", 404);
   });
-  app.get("/conversations/:conversationId/queued-messages", (c) => {
+  app.get("/threads/:threadId/queued-messages", (c) => {
     const params = threadParamsSchema.safeParse(c.req.param());
     if (!params.success) {
       return errorResponse("Invalid route parameters.", 400);
     }
-    const report = readMockThreadPendingMessages(params.data.conversationId);
+    const report = readMockThreadPendingMessages(params.data.threadId);
     return report
       ? jsonResponse(threadPendingMessagesReportSchema, report)
-      : errorResponse("Conversation not found.", 404);
+      : errorResponse("Thread not found.", 404);
   });
-  app.get("/conversations/:conversationId", (c) => {
+  app.get("/threads/:threadId", (c) => {
     const params = threadParamsSchema.safeParse(c.req.param());
     const query = threadDetailQuerySchema.safeParse(c.req.query());
     if (!params.success) {
@@ -500,11 +480,8 @@ export function createMockReportingApi(): Hono<{
     if (!query.success) {
       return errorResponse("Invalid query parameters.", 400);
     }
-    const report = readMockThreadDetailReport(
-      params.data.conversationId,
-      query.data,
-    );
-    if (!report) return errorResponse("Conversation not found.", 404);
+    const report = readMockThreadDetailReport(params.data.threadId, query.data);
+    if (!report) return errorResponse("Thread not found.", 404);
     const { detail, mailbox } = report;
     return mailbox
       ? jsonResponse(threadDetailWithMailboxReportSchema, {
@@ -513,7 +490,7 @@ export function createMockReportingApi(): Hono<{
         })
       : jsonResponse(threadDetailReportSchema, detail);
   });
-  app.put("/conversations/:conversationId/read-position", async (c) => {
+  app.put("/threads/:threadId/read-position", async (c) => {
     const params = threadParamsSchema.safeParse(c.req.param());
     if (!params.success) {
       return errorResponse("Invalid route parameters.", 400);
@@ -523,14 +500,14 @@ export function createMockReportingApi(): Hono<{
       return errorResponse("Invalid request body.", 400);
     }
     const result = markMockThreadRead(
-      params.data.conversationId,
+      params.data.threadId,
       body.data.lastReadSeq,
     );
     return result
       ? jsonResponse(threadReadPositionSchema, result)
-      : errorResponse("Conversation not found.", 404);
+      : errorResponse("Thread not found.", 404);
   });
-  app.post("/conversations/:conversationId/catch-up", async (c) => {
+  app.post("/threads/:threadId/catch-up", async (c) => {
     const params = threadParamsSchema.safeParse(c.req.param());
     if (!params.success) {
       return errorResponse("Invalid route parameters.", 400);
@@ -539,8 +516,8 @@ export function createMockReportingApi(): Hono<{
     if (!body.success) {
       return errorResponse("Invalid request body.", 400);
     }
-    if (!readMockThreadDetail(params.data.conversationId)) {
-      return errorResponse("Conversation not found.", 404);
+    if (!readMockThreadDetail(params.data.threadId)) {
+      return errorResponse("Thread not found.", 404);
     }
     return jsonResponse(threadCatchUpSchema, {
       needsYou: "Review the Safari fix on PR #12.",
@@ -548,21 +525,21 @@ export function createMockReportingApi(): Hono<{
         "CI failed on Safari after you left. A fix was pushed to PR #12, and the checks pass now.",
     });
   });
-  app.post("/conversations/:conversationId/continue-in-slack", async (c) => {
+  app.post("/threads/:threadId/continue-in-slack", async (c) => {
     const params = threadParamsSchema.safeParse(c.req.param());
     const body = continueThreadInSlackBodySchema.safeParse(await c.req.json());
     if (!params.success || !body.success) {
       return errorResponse("Invalid request.", 400);
     }
     const result = continueMockThreadInSlack(
-      params.data.conversationId,
+      params.data.threadId,
       body.data.locationId,
     );
     return result
       ? jsonResponse(continueThreadInSlackResponseSchema, result)
       : errorResponse("Conversation or channel not found.", 404);
   });
-  app.post("/conversations/archive", async (c) => {
+  app.post("/threads/archive", async (c) => {
     const body = archiveThreadsBodySchema.safeParse(await c.req.json());
     if (!body.success) {
       return errorResponse("Invalid request body.", 400);
@@ -574,19 +551,21 @@ export function createMockReportingApi(): Hono<{
       );
     }
     const conversations = [];
-    for (const { conversationId } of body.data.conversations ?? []) {
+    for (const { threadId } of body.data.threads ?? []) {
       const result = setMockThreadArchived(
-        conversationId,
+        threadId,
         body.data.archived,
         body.data.applyToChildren,
       );
-      if (!result) return errorResponse("Conversation not found.", 404);
+      if (!result) return errorResponse("Thread not found.", 404);
       if ("error" in result) return errorResponse(result.error, 409);
-      conversations.push({ conversationId, archivedAt: result.archivedAt });
+      conversations.push({ threadId, archivedAt: result.archivedAt });
     }
-    return jsonResponse(archiveThreadsResponseSchema, { conversations });
+    return jsonResponse(archiveThreadsResponseSchema, {
+      threads: conversations,
+    });
   });
-  app.patch("/conversations/:conversationId/pin", async (c) => {
+  app.patch("/threads/:threadId/pin", async (c) => {
     const params = threadParamsSchema.safeParse(c.req.param());
     if (!params.success) {
       return errorResponse("Invalid route parameters.", 400);
@@ -595,33 +574,29 @@ export function createMockReportingApi(): Hono<{
     if (!body.success) {
       return errorResponse("Invalid request body.", 400);
     }
-    const result = setMockThreadPinned(
-      params.data.conversationId,
-      body.data.pinned,
-    );
-    if (!result) return errorResponse("Conversation not found.", 404);
+    const result = setMockThreadPinned(params.data.threadId, body.data.pinned);
+    if (!result) return errorResponse("Thread not found.", 404);
     if ("error" in result) return errorResponse(result.error, 409);
     return jsonResponse(pinThreadResponseSchema, result);
   });
-  // Join and Leave of a root that is not a Lead.
   for (const [method, joined] of [
     ["PUT", true],
     ["DELETE", false],
   ] as const) {
-    app.on(method, "/conversations/:conversationId/participants/me", (c) => {
+    app.on(method, "/threads/:threadId/participants/me", (c) => {
       const params = threadParamsSchema.safeParse(c.req.param());
       if (!params.success) {
         return errorResponse("Invalid route parameters.", 400);
       }
-      const result = setMockThreadJoined(params.data.conversationId, joined);
+      const result = setMockThreadJoined(params.data.threadId, joined);
       return result
         ? jsonResponse(threadJoinResponseSchema, {
             archivedAt: result.archivedAt,
           })
-        : errorResponse("Conversation not found.", 404);
+        : errorResponse("Thread not found.", 404);
     });
   }
-  app.patch("/conversations/:conversationId", async (c) => {
+  app.patch("/threads/:threadId", async (c) => {
     const params = threadParamsSchema.safeParse(c.req.param());
     if (!params.success) {
       return errorResponse("Invalid route parameters.", 400);
@@ -630,44 +605,41 @@ export function createMockReportingApi(): Hono<{
     if (!body.success) {
       return errorResponse("Invalid request body.", 400);
     }
-    const { conversationId } = params.data;
+    const { threadId } = params.data;
     const update = body.data;
-    if (update.spaceRoot !== undefined) {
-      return errorResponse("The mock does not make Space roots.", 400);
-    }
     const response: UpdateThreadResponse = {};
     if (update.title !== undefined) {
-      const renamed = setMockThreadTitle(conversationId, update.title);
-      if (!renamed) return errorResponse("Conversation not found.", 404);
+      const renamed = setMockThreadTitle(threadId, update.title);
+      if (!renamed) return errorResponse("Thread not found.", 404);
       response.title = renamed.title;
     }
     if (update.spaceId !== undefined) {
-      const moved = moveMockThreadToSpace(conversationId, update.spaceId);
+      const moved = moveMockThreadToSpace(threadId, update.spaceId);
       if ("error" in moved) return errorResponse(moved.error, moved.status);
       response.space = moved.space;
     }
     if (update.deliveryPaused !== undefined) {
       const delivery = setMockThreadDeliveryPaused(
-        conversationId,
+        threadId,
         update.deliveryPaused,
       );
-      if (!delivery) return errorResponse("Conversation not found.", 404);
+      if (!delivery) return errorResponse("Thread not found.", 404);
       if ("error" in delivery) return errorResponse(delivery.error, 409);
       response.deliveryPaused = delivery.paused;
     }
     return jsonResponse(updateThreadResponseSchema, response);
   });
-  app.put("/conversations/pin-order", async (c) => {
+  app.put("/threads/pin-order", async (c) => {
     const body = reorderPinnedThreadsBodySchema.safeParse(await c.req.json());
     if (!body.success) {
       return errorResponse("Invalid request body.", 400);
     }
     return jsonResponse(
       reorderPinnedThreadsResponseSchema,
-      setMockPinOrder(body.data.conversationIds),
+      setMockPinOrder(body.data.threadIds),
     );
   });
-  app.patch("/conversations/:conversationId/auto-archive", async (c) => {
+  app.patch("/threads/:threadId/auto-archive", async (c) => {
     const params = threadParamsSchema.safeParse(c.req.param());
     if (!params.success) {
       return errorResponse("Invalid route parameters.", 400);
@@ -677,14 +649,13 @@ export function createMockReportingApi(): Hono<{
       return errorResponse("Invalid request body.", 400);
     }
     const result = setMockThreadAutoArchive(
-      params.data.conversationId,
+      params.data.threadId,
       body.data.autoArchive,
     );
     return result
       ? jsonResponse(threadAutoArchiveSchema, result)
-      : errorResponse("Conversation not found.", 404);
+      : errorResponse("Thread not found.", 404);
   });
-  // Every mock description image is the same chart.
   app.get(
     "/images/:id",
     () =>
@@ -695,18 +666,15 @@ export function createMockReportingApi(): Hono<{
         },
       }),
   );
-  // Fixed bodies so dashboard mock can exercise image, video, file, and text
-  // preview attachment cards.
-  app.get("/conversations/:conversationId/attachments/:attachmentId", (c) => {
-    const conversationId = c.req.param("conversationId");
+  app.get("/threads/:threadId/attachments/:attachmentId", (c) => {
+    const threadId = c.req.param("threadId");
     const attachmentId = c.req.param("attachmentId");
-    if (!conversationId || !attachmentId) {
+    if (!threadId || !attachmentId) {
       return errorResponse("Invalid route parameters.", 400);
     }
-    if (!readMockThreadDetail(conversationId)) {
-      return errorResponse("Conversation not found.", 404);
+    if (!readMockThreadDetail(threadId)) {
+      return errorResponse("Thread not found.", 404);
     }
-    // A large Slack file that was deleted in Slack after Junior saw it.
     if (attachmentId === "qa-deleted-pending") {
       return errorResponse(
         "deleted-recording.mov is no longer available: The Slack file was deleted, or this app can no longer access it.",
@@ -766,13 +734,10 @@ export function createMockReportingApi(): Hono<{
     }
     return errorResponse("Attachment not found.", 404);
   });
-  // Mock data changes only through this tab's writes, which refresh their
-  // own reads, so the tokens stay fixed. Mock details have no tree token, so
-  // the poll does not refresh them.
   app.get("/versions", () =>
     jsonResponse(versionsSchema, {
-      conversationDetails: {},
-      conversations: "mock",
+      threadDetails: {},
+      threads: "mock",
       inboxItems: "mock",
       spend: "mock",
     }),

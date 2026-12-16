@@ -59,8 +59,6 @@ describe("locations API", () => {
         .select()
         .from(juniorDestinations);
       expect(destination).toBeDefined();
-      // Each dashboard Conversation has its own local destination. Public
-      // ones report as one Dashboard location; private ones stay private.
       for (const [conversationId, visibility] of [
         ["local:web:public-a", "public"],
         ["local:web:public-b", "public"],
@@ -77,9 +75,9 @@ describe("locations API", () => {
 
       const now = new Date(nowMs);
       const aggregateNow = new Date(nowMs - 1_000);
-      const aggregateConversations = Array.from({ length: 5_000 }, (_, index) =>
+      const aggregateThreads = Array.from({ length: 5_000 }, (_, index) =>
         buildJuniorSqlThread({
-          conversationId: `slack:C1:aggregate:${index}`,
+          threadId: `slack:C1:aggregate:${index}`,
           destinationId: destination?.id,
           visibility: "public",
           durationMs: 2,
@@ -89,22 +87,18 @@ describe("locations API", () => {
           usage: { totalTokens: 3 },
         }),
       );
-      for (
-        let index = 0;
-        index < aggregateConversations.length;
-        index += 1_000
-      ) {
+      for (let index = 0; index < aggregateThreads.length; index += 1_000) {
         await fixture.sql
           .db()
           .insert(juniorThreads)
-          .values(aggregateConversations.slice(index, index + 1_000));
+          .values(aggregateThreads.slice(index, index + 1_000));
       }
       await fixture.sql
         .db()
         .insert(juniorThreads)
         .values(
           buildJuniorSqlThread({
-            conversationId: "internal:private",
+            threadId: "internal:private",
             destination: null,
             destinationId: null,
             source: "internal",
@@ -113,14 +107,12 @@ describe("locations API", () => {
             updatedAt: now,
           }),
         );
-      // A root keeps the visibility it was created with, so a private root
-      // at a channel that later went public stays in private activity.
       await fixture.sql
         .db()
         .insert(juniorThreads)
         .values(
           buildJuniorSqlThread({
-            conversationId: "slack:C1:was-private",
+            threadId: "slack:C1:was-private",
             destinationId: destination?.id,
             visibility: "private",
             durationMs: 1_000,
@@ -134,9 +126,9 @@ describe("locations API", () => {
         .insert(juniorThreads)
         .values(
           buildJuniorSqlThread({
-            conversationId: "child:location-usage",
-            parentConversationId: "slack:C1:seed",
-            rootConversationId: "slack:C1:seed",
+            threadId: "child:location-usage",
+            parentThreadId: "slack:C1:seed",
+            rootThreadId: "slack:C1:seed",
             durationMs: 4,
             usage: { totalTokens: 7 },
             createdAt: now,
@@ -145,24 +137,21 @@ describe("locations API", () => {
           }),
         );
 
-      // A root counts as failed once, however many tree rows it has. Only
-      // the root's own newest Turn counts: a failed child does not fail its
-      // root, and a stop or a later Turn ends the failure.
       const failureRoots: Partial<JuniorSqlThreadInsert>[] = [
-        { conversationId: "slack:C1:failed" },
+        { threadId: "slack:C1:failed" },
         {
-          conversationId: "slack:C1:failed-sibling",
-          parentConversationId: "slack:C1:failed",
-          rootConversationId: "slack:C1:failed",
+          threadId: "slack:C1:failed-sibling",
+          parentThreadId: "slack:C1:failed",
+          rootThreadId: "slack:C1:failed",
         },
-        { conversationId: "slack:C1:retried" },
+        { threadId: "slack:C1:retried" },
         {
-          conversationId: "slack:C1:retried-child",
+          threadId: "slack:C1:retried-child",
           executionStatus: "failed",
-          parentConversationId: "slack:C1:retried",
-          rootConversationId: "slack:C1:retried",
+          parentThreadId: "slack:C1:retried",
+          rootThreadId: "slack:C1:retried",
         },
-        { conversationId: "slack:C1:failed-stopped", stoppedAt: now },
+        { threadId: "slack:C1:failed-stopped", stoppedAt: now },
       ];
       await fixture.sql
         .db()
@@ -197,22 +186,22 @@ describe("locations API", () => {
           (location) => location.label === "#proj-alpha",
         ),
       ).toMatchObject({
-        conversations: 5_004,
+        threads: 5_004,
         durationMs: 10_004,
         failed: 1,
         tokens: 15_007,
       });
       expect(
         directory.locations.find((location) => location.label === "Dashboard"),
-      ).toMatchObject({ conversations: 2, id: "dashboard", provider: "local" });
-      expect(directory.privateActivity.conversations).toBe(3);
+      ).toMatchObject({ threads: 2, id: "dashboard", provider: "local" });
+      expect(directory.privateActivity.threads).toBe(3);
       expect(directory.activityDays).toHaveLength(90);
       expect(
         directory.activityDays.find((day) => day.date === "2026-06-15"),
       ).toEqual({
         date: "2026-06-15",
-        privateConversations: 3,
-        publicConversations: 5_003,
+        privateThreads: 3,
+        publicThreads: 5_003,
       });
       expect(directory.windowStart).toBe("2026-03-18T00:00:00.000Z");
       expect(directory.windowEnd).toBe("2026-06-15T00:00:00.000Z");

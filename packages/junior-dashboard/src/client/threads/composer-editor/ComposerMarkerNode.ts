@@ -22,11 +22,6 @@ type SerializedComposerMarker = Spread<
   SerializedTextNode
 >;
 
-// Hidden inline markers take no space but stay in the text, so the caret,
-// copy, and `innerText` still see them. Hidden list and quote markers keep
-// their width and show a glyph instead. An ordered list marker shows the
-// number that the list renders, which `syncComposerMarkers` sets, at the
-// end of its width, before the space.
 const MARKER_CLASS = "text-dashboard-text-faint data-hidden:text-[0em]";
 const LINE_MARKER_CLASS: Partial<Record<MarkdownLineKind, string>> = {
   bullet:
@@ -38,11 +33,6 @@ const LINE_MARKER_CLASS: Partial<Record<MarkdownLineKind, string>> = {
   rule: "text-dashboard-text-faint data-hidden:inline-block data-hidden:h-0 data-hidden:w-full data-hidden:border-t data-hidden:border-dashboard-border data-hidden:align-middle data-hidden:text-[0em]",
 };
 
-/**
- * Markdown syntax in the draft, such as `**` or `- `. It is real text: the
- * draft keeps it, and the message sends it. The composer hides it while
- * the caret is away from its span or line.
- */
 export class ComposerMarkerNode extends TextNode {
   __marker: MarkerInfo;
 
@@ -82,13 +72,11 @@ export class ComposerMarkerNode extends TextNode {
     return element;
   }
 
-  /** The span or line that this marker belongs to. */
   getMarker(): MarkerInfo {
     return this.getLatest().__marker;
   }
 }
 
-/** Create a marker node of Markdown syntax. */
 export function $createComposerMarkerNode(
   text: string,
   marker: MarkerInfo,
@@ -96,7 +84,6 @@ export function $createComposerMarkerNode(
   return $applyNodeReplacement(new ComposerMarkerNode(text, marker));
 }
 
-/** True when the node is Markdown syntax. */
 export function $isComposerMarkerNode(
   node: LexicalNode | null | undefined,
 ): node is ComposerMarkerNode {

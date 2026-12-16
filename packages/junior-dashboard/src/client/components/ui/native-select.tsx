@@ -8,9 +8,7 @@ const nativeSelectVariants = cva(
   {
     variants: {
       variant: {
-        /** Form field. Touch screens get the taller target. */
         form: "min-h-11 rounded-md border border-input bg-dashboard-ink py-2 pl-3 text-base text-foreground focus:border-ring focus:outline-none aria-invalid:border-rose-300 sm:min-h-10 sm:text-sm",
-        /** Borderless sort control that fills its frame. */
         sort: "h-full bg-dashboard-control pl-2 font-sans text-xs text-muted-foreground outline-none",
       },
     },
@@ -18,7 +16,6 @@ const nativeSelectVariants = cva(
   },
 );
 
-/** Keep native choices and draw the dashboard arrow. */
 function NativeSelect({
   className,
   variant,

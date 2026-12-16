@@ -1,7 +1,6 @@
 import { defineRule, eslintCompatPlugin } from "@oxlint/plugins";
 import type { ESTree } from "@oxlint/plugins";
 
-/** Px values of module `const NAME_PX = 8` and `const NAME_PX = { a: 6 }` declarations, by `NAME` or `NAME.a`. */
 type PxConstants = Map<string, number>;
 
 type Use = { name: string; node: ESTree.Node; value: number };
@@ -49,7 +48,6 @@ function collectPxConstants(program: ESTree.Program): PxConstants {
   return constants;
 }
 
-/** Return `NAME` or `NAME.key` for a px constant reference. */
 function constantName(node: ESTree.Node): string | undefined {
   if (node.type === "Identifier") return node.name;
   if (
@@ -76,14 +74,6 @@ function insideStyleAttribute(node: ESTree.Node): boolean {
   return false;
 }
 
-/**
- * Keep a px constant that maps positions to elements (`y / ITEM_PX`,
- * `index * ITEM_PX`) equal to the size those elements render at. Rem
- * utilities such as `h-2` grow with the browser font size, so a px constant
- * matches them only at the default size. The file must size the elements
- * with the constant: an inline `style` that uses it, or a `[Npx]` class with
- * its value.
- */
 export const pxConstantSizesElementRule = defineRule({
   meta: {
     type: "problem",
@@ -140,7 +130,6 @@ export const pxConstantSizesElementRule = defineRule({
   },
 });
 
-/** Dashboard Oxlint rules that keep JS px geometry equal to the rendered CSS. */
 export default eslintCompatPlugin({
   meta: { name: "px-geometry" },
   rules: { "px-constant-sizes-element": pxConstantSizesElementRule },

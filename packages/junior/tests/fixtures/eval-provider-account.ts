@@ -6,12 +6,6 @@ import {
 import type { JuniorDashboardOptions } from "@/app";
 import type { AppContext } from "@/app/context";
 
-/**
- * Register the eval OAuth provider with a `resolveOAuthAccount` hook through
- * the public app API. Its endpoints match the shared eval-oauth MSW handlers.
- * Pass `name` to register the same provider under another plugin name, and
- * `dashboard` to set the host dashboard options. Returns the app's context.
- */
 export async function createEvalProviderAccountApp(
   account: PluginProviderAccount,
   {

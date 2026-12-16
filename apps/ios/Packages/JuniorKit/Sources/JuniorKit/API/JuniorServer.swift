@@ -1,7 +1,6 @@
 import Foundation
 
-/// The Junior this app talks to. Its public API is the MCP server at
-/// `/api/mcp`; the rest of the origin belongs to the web dashboard.
+/// The Junior this app talks to, through its REST API at `/api`.
 public struct JuniorServer: Equatable, Sendable, Codable {
   public var baseURL: URL
 
@@ -24,8 +23,8 @@ public struct JuniorServer: Equatable, Sendable, Codable {
   /// Whether `url` is a page of the demo's dashboard, which does not exist.
   public func isDemoPage(_ url: URL?) -> Bool { isDemo && url?.host() == baseURL.host() }
 
-  /// The MCP endpoint, which is also the OAuth resource indicator.
-  public var mcpURL: URL { URL(string: "/api/mcp", relativeTo: baseURL)!.absoluteURL }
+  /// The OAuth resource indicator of the REST API.
+  public var apiURL: URL { URL(string: "/api", relativeTo: baseURL)!.absoluteURL }
 
   /// A dashboard page, for what the app opens on the web.
   public func page(_ path: String) -> URL? { URL(string: path, relativeTo: baseURL)?.absoluteURL }

@@ -11,22 +11,16 @@ import { threadDetailQueryKey } from "./queries";
 import { invalidateMemberSpaces } from "../spaces/queries";
 import { invalidateThreadFeeds } from "./threadFeedCache";
 
-/**
- * The viewer joins one conversation, or leaves one where Leave keeps access.
- * Leave drops the viewer's pin, and it archives the conversation when the
- * viewer was the last joined Participant. `useLeaveThread` leaves a
- * private conversation, which ends access.
- */
 export function useJoinOrLeaveThread(
-  conversationId: string,
+  threadId: string,
   options?: { onError?(): void },
 ) {
   const queryClient = useQueryClient();
-  const detailQueryKey = threadDetailQueryKey(conversationId);
+  const detailQueryKey = threadDetailQueryKey(threadId);
   return useMutation({
     onError: () => options?.onError?.(),
     mutationFn: async (joined: boolean) => {
-      const path = `/api/conversations/${encodeURIComponent(conversationId)}/participants/me`;
+      const path = `/api/threads/${encodeURIComponent(threadId)}/participants/me`;
       const result = joined
         ? await put(threadJoinResponseSchema, path, {})
         : await del(threadLeaveResponseSchema, path);
@@ -41,8 +35,6 @@ export function useJoinOrLeaveThread(
                 {
                   ...detail,
                   archivedAt: result.archivedAt,
-                  // Joining makes the viewer a Participant, so a Join shows
-                  // the reply box before the detail reloads.
                   ...(result.joined
                     ? { isParticipant: true }
                     : { pinnedAt: null, pinPosition: undefined }),
@@ -53,8 +45,6 @@ export function useJoinOrLeaveThread(
             : detail,
       );
     },
-    // A Join makes the viewer a Participant, which changes what the detail
-    // lets them do. A Lead's joined Participants are its Space's members.
     onSettled: () =>
       Promise.all([
         queryClient.invalidateQueries({ queryKey: detailQueryKey }),

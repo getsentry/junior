@@ -34,7 +34,7 @@ import { processThreadQueueMessage } from "@/chat/task-execution/vercel-callback
 import { createEventInboundMessage } from "@/chat/events/notification";
 import {
   buildSlackInboundMessage,
-  createSlackConversationWorker,
+  createSlackThreadWorker,
 } from "@/chat/task-execution/slack-work";
 import { getMessageActorIdentity } from "@/chat/services/message-actor-identity";
 import { coerceThreadState } from "@/chat/state/thread";
@@ -78,14 +78,13 @@ useDatabase();
 
 const testApp = useAppContext();
 
-type SlackWorkerOptions = Parameters<typeof createSlackConversationWorker>[1];
+type SlackWorkerOptions = Parameters<typeof createSlackThreadWorker>[1];
 
 interface ProcessQueuedSlackWorkArgs {
   getSlackAdapter: SlackWorkerOptions["getSlackAdapter"];
   nowMs?: () => number;
   queue: ThreadWorkQueueTestAdapter;
   runNextPausedTurn?: SlackWorkerOptions["runNextPausedTurn"];
-  /** Run a non-Slack attempt, as the app gives it to another worker. */
   runOtherSource?: (
     context: ThreadWorkerContext,
   ) => Promise<ThreadWorkerResult>;
@@ -95,7 +94,7 @@ interface ProcessQueuedSlackWorkArgs {
 }
 
 function processNextQueuedSlackWork(args: ProcessQueuedSlackWorkArgs) {
-  const slackWorker = createSlackConversationWorker(testApp(), {
+  const slackWorker = createSlackThreadWorker(testApp(), {
     getSlackAdapter: args.getSlackAdapter,
     runNextPausedTurn: args.runNextPausedTurn ?? (async () => false),
     runtime: args.runtime,
@@ -115,7 +114,6 @@ function processNextQueuedSlackWork(args: ProcessQueuedSlackWorkArgs) {
   });
 }
 
-/** Prove redundant queue deliveries do not replay already-drained Slack work. */
 async function expectRemainingQueuedSlackWorkIsNoop(
   args: ProcessQueuedSlackWorkArgs,
 ): Promise<void> {
@@ -346,7 +344,7 @@ describe("Slack conversation work execution", () => {
       createdAtMs: 1_000,
       receivedAtMs: 1_100,
     };
-    const worker = createSlackConversationWorker(testApp(), {
+    const worker = createSlackThreadWorker(testApp(), {
       getSlackAdapter: () => slackAdapter,
       runNextPausedTurn: async () => false,
       runtime: {
@@ -594,8 +592,6 @@ describe("Slack conversation work execution", () => {
         throw new Error("unexpected subscribed route");
       },
     };
-    // The worker's profile lookup. A user that no other test looks up, so
-    // the Slack profile cache is cold.
     queueSlackApiResponse("users.info", {
       body: usersInfoOk({
         userId: "U0DCRAMER",
@@ -842,7 +838,6 @@ describe("Slack conversation work execution", () => {
       checkIn: expect.any(Function),
       drainSteeringMessages: expect.any(Function),
       shouldYield: expect.any(Function),
-      // The resumed Run must observe a stop like a first Run does.
       stopSignal: expect.any(AbortSignal),
     });
     expect(calls).toEqual([
@@ -899,8 +894,6 @@ describe("Slack conversation work execution", () => {
           ),
           services: ingressServices,
         });
-        // The turn runs with U123's credentials, so another person cannot
-        // join it, even with the !! marker.
         await handleSlackWebhookAndFlush({
           request: slackWebhookRequest(
             slackEnvelope({
@@ -976,7 +969,6 @@ describe("Slack conversation work execution", () => {
     const runtime: SlackWorkerOptions["runtime"] = {
       handleNewMention: async (_thread, _message, hooks) => {
         await hooks.ack?.();
-        // A dashboard reader steers their queued message during the Slack turn.
         await appendInboundMessage(testApp(), {
           message: inboundMessage("web-steered", {
             input: { authorId: "dashboard:reader", text: "steer from web" },
@@ -993,7 +985,6 @@ describe("Slack conversation work execution", () => {
         throw new Error("unexpected subscribed route");
       },
     };
-    // The app gives web input to its own worker after the Slack turn.
     const webAttempts: string[][] = [];
     await expect(
       processNextQueuedSlackWork({
@@ -1102,7 +1093,7 @@ describe("Slack conversation work execution", () => {
     const slackAdapter = createSlackAdapterFixture();
     const dmChannelId = "D123";
     const threadTs = "1712345.1001";
-    const conversationId = `slack:${dmChannelId}:${threadTs}`;
+    const threadId = `slack:${dmChannelId}:${threadTs}`;
     const ingressServices = {
       app: testApp(),
       getSlackAdapter: () => slackAdapter,
@@ -1130,7 +1121,7 @@ describe("Slack conversation work execution", () => {
         await hooks.ack?.();
         const followUp = createTestMessage({
           id: "1712345.1002",
-          slackThreadId: conversationId,
+          slackThreadId: threadId,
           text: "steer this assistant thread",
           attachments: [],
           dateSent: new Date(1_000),
@@ -1153,7 +1144,7 @@ describe("Slack conversation work execution", () => {
         const slackThread = new SlackThreadImpl({
           adapter: slackAdapter,
           stateAdapter: state,
-          id: conversationId,
+          id: threadId,
           channelId: dmChannelId,
           currentMessage: followUp,
           initialMessage: followUp,
@@ -1162,7 +1153,7 @@ describe("Slack conversation work execution", () => {
         });
         await appendInboundMessage(testApp(), {
           message: buildSlackInboundMessage(testApp(), {
-            conversationId,
+            conversationId: threadId,
             installation: { teamId: "T123" },
             message: followUp,
             receivedAtMs: 1_100,
@@ -1194,7 +1185,7 @@ describe("Slack conversation work execution", () => {
     ).resolves.toEqual({ status: "pending_requeued" });
 
     expect(observed).toEqual([]);
-    const work = await getThreadWorkState({ conversationId, state });
+    const work = await getThreadWorkState({ conversationId: threadId, state });
     expect(work?.execution.pendingMessages).toEqual([
       expect.objectContaining({
         delivery: "defer",
@@ -1304,7 +1295,7 @@ describe("Slack conversation work execution", () => {
       processThreadWork(testApp(), threadQueueMessage(), {
         queue,
         state,
-        run: createSlackConversationWorker(testApp(), {
+        run: createSlackThreadWorker(testApp(), {
           getSlackAdapter: () => slackAdapter,
           runNextPausedTurn: async () => {
             await failTurnRecord(testApp(), {
@@ -1372,7 +1363,7 @@ describe("Slack conversation work execution", () => {
       processThreadWork(testApp(), threadQueueMessage(), {
         queue,
         state,
-        run: createSlackConversationWorker(testApp(), {
+        run: createSlackThreadWorker(testApp(), {
           getSlackAdapter: () => slackAdapter,
           runNextPausedTurn: async () => {
             observedToken = getSlackClient(testApp()).token;
@@ -1443,7 +1434,7 @@ describe("Slack conversation work execution", () => {
     await processThreadWork(testApp(), threadQueueMessage(), {
       queue,
       state,
-      run: createSlackConversationWorker(testApp(), {
+      run: createSlackThreadWorker(testApp(), {
         getSlackAdapter: () => slackAdapter,
         runNextPausedTurn: async (_conversationId, runOptions) => {
           const drain = runOptions.drainSteeringMessages(turn);
@@ -1463,8 +1454,6 @@ describe("Slack conversation work execution", () => {
       }),
     });
 
-    // The author's message waits for the Run to end. Another person's
-    // message ends the Run at its next step, so its own Turn can start.
     expect(yieldsAfterStep).toEqual([false, true]);
   });
 
@@ -1524,7 +1513,7 @@ describe("Slack conversation work execution", () => {
       processThreadWork(testApp(), threadQueueMessage(), {
         queue,
         state,
-        run: createSlackConversationWorker(testApp(), {
+        run: createSlackThreadWorker(testApp(), {
           getSlackAdapter: () => slackAdapter,
           runNextPausedTurn: async () => {
             await failTurnRecord(testApp(), {
@@ -2088,8 +2077,8 @@ describe("Slack conversation work execution", () => {
     expect(work?.needsRun).toBe(true);
     expect(work?.messages).toEqual([]);
     const persistedState = await getPersistedThreadState(testApp(), THREAD_ID);
-    const conversation = coerceThreadState(persistedState);
-    expect(conversation.processing.activeTurnId).toBe(yieldedSessionId);
+    const thread = coerceThreadState(persistedState);
+    expect(thread.processing.activeTurnId).toBe(yieldedSessionId);
     const sessionRecord = await getTurnRecord(
       testApp(),
       THREAD_ID,

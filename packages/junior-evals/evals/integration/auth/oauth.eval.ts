@@ -16,10 +16,8 @@ import { test, type Thread } from "@junior-evals/fixture/test";
 
 const BUDGET_ECHO = "mcp__eval-auth__budget-echo";
 
-/** Commands that the provider answered with the connected account. */
 function identityChecks(...conversations: Thread[]) {
   return completedToolCalls("bash", ...conversations).filter((call) => {
-    // A redacted tool call has no output.
     const output = toolOutput(call);
     expect(output, `output of bash call ${call.toolCallId}`).toBeDefined();
     return JSON.stringify(output).includes("eval-oauth-user");
@@ -89,7 +87,6 @@ describe("OAuth Workflows", () => {
         ],
       }),
     );
-    // The turn does not wait for authorization again.
     expect(turnStates(reused)).toEqual(["succeeded"]);
     expect(completedMcpToolCalls(BUDGET_ECHO, reused)).toHaveLength(1);
   });
@@ -143,12 +140,9 @@ describe("OAuth Workflows", () => {
         ],
       }),
     );
-    // The turn does not wait for authorization again.
     expect(turnStates(reused)).toEqual(["succeeded"]);
     expect(identityChecks(reused)).not.toHaveLength(0);
-    // `/eval-oauth` names the skill; the agent loads it before it acts. The
-    // next Turn can use the instructions that it already loaded.
-    expect(skillLoads("eval-oauth", paused)).not.toHaveLength(0);
+    expect(skillLoads("eval-oauth", paused, resumed, reused)).toHaveLength(0);
   });
 
   test("when the person asks again before authorizing, the first link resumes the newest request", async ({
@@ -159,12 +153,9 @@ describe("OAuth Workflows", () => {
     );
     expect(turnStates(first)).toEqual(["started"]);
 
-    // Main: a new request replaces the first one, so a new Turn asks again.
-    // Core: the request joins the waiting Turn, which wakes and waits on the
-    // link it sent, with no new Turn (`tools-guardian:mcp-auth-newer-request`).
     const second = await first.continue(
       slackMention(
-        "/eval-oauth Forget that question. Tell me only whether an eval identity is connected, and end the answer with the word pineapple.",
+        "/eval-oauth Forget that question. Instead, tell me whether an eval identity is connected, and include the word pineapple in your answer.",
       ),
     );
     if (evalTurnEngine() === "core") {
@@ -201,7 +192,6 @@ describe("OAuth Workflows", () => {
     app,
     run,
   }) => {
-    // The provider accepts only the access token that a refresh returns.
     await insertCredential(app, {
       accessToken: "expired-eval-oauth-access-token",
       expired: true,
@@ -216,7 +206,6 @@ describe("OAuth Workflows", () => {
       ),
     );
 
-    // The turn does not wait for authorization.
     expect(turnStates(conversation)).toEqual(["succeeded"]);
     expect(identityChecks(conversation)).not.toHaveLength(0);
     expect(conversation.replies.at(-1)?.text).toMatch(/eval-oauth-user/i);

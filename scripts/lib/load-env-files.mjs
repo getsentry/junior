@@ -18,7 +18,6 @@ function hasValue(value) {
   return typeof value === "string" && value.trim() !== "";
 }
 
-/** Apply global development defaults after env files have been loaded. */
 export function applyJuniorDevelopmentDefaults(env, options = {}) {
   const nodeEnv = env.NODE_ENV ?? "development";
   if (nodeEnv !== "development") {
@@ -34,11 +33,6 @@ export function applyJuniorDevelopmentDefaults(env, options = {}) {
   if (!hasValue(env.JUNIOR_BASE_URL) && hasValue(options.baseUrl)) {
     env.JUNIOR_BASE_URL = options.baseUrl.trim();
   }
-  // Only the dev server passes `redisUrl`. Other local commands keep memory
-  // state. Nitro replaces its app worker after each app change, and memory
-  // state does not survive that, so keep state in Redis. Use the local Redis,
-  // not a `REDIS_URL` from `pnpm dev:env`, which can be shared with preview
-  // deployments.
   if (hasValue(options.redisUrl) && !hasValue(env.JUNIOR_STATE_ADAPTER)) {
     env.JUNIOR_STATE_ADAPTER = "redis";
     env.REDIS_URL = options.redisUrl.trim();
@@ -48,7 +42,6 @@ export function applyJuniorDevelopmentDefaults(env, options = {}) {
   }
 }
 
-/** Load env files so app-local defaults override repo defaults without replacing shell env. */
 export function loadEnvFiles(roots, options = {}) {
   const env = options.env ?? process.env;
   const nodeEnv = env.NODE_ENV ?? "development";
@@ -70,7 +63,6 @@ export function loadEnvFiles(roots, options = {}) {
     }
   }
 
-  // Shell env wins; later env files override earlier loaded files.
   for (const root of roots) {
     for (const relativePath of envFileNames(nodeEnv)) {
       const absolutePath = path.join(root, relativePath);

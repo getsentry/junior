@@ -25,7 +25,6 @@ import { threadDisplayTitle } from "../format";
 import type { Thread } from "../types";
 import type { ReorderPins } from "./useReorderPinnedThreads";
 
-/** Drag state and handlers that one pinned row renders. */
 export type PinnedRowDrag = {
   dragging: boolean;
   listeners: DraggableSyntheticListeners;
@@ -34,7 +33,6 @@ export type PinnedRowDrag = {
   setNodeRef(element: HTMLElement | null): void;
 };
 
-/** Move a pinned row one place. Each side is unset at its end of the list. */
 export type PinnedRowMove = {
   down: (() => void) | undefined;
   up: (() => void) | undefined;
@@ -43,30 +41,16 @@ export type PinnedRowMove = {
 type PinnedOrder = {
   count: number;
   disabled: boolean;
-  /** The pins, in order. Other rows in the list do not drag. */
   ids: readonly string[];
-  move(conversationId: string, toIndex: number): void;
+  move(threadId: string, toIndex: number): void;
 };
 
 const PinnedOrderContext = createContext<PinnedOrder | null>(null);
 
-/**
- * Let the viewer drag pinned rows into a new order. Rows do not move while
- * the pointer drags: a line shows where the row lands. On drop, the list takes
- * the new order at once and the order saves in the background.
- *
- * The preview and the line render in a portal. Rows can clip their overflow
- * or sit under a transform, and either would hide them.
- */
 export function PinnedThreadOrder(props: {
   children: ReactNode;
-  /** Pinned conversations in their shown order. */
   conversations: Thread[];
   onError(conversation: Thread): void;
-  /**
-   * Leave unset when the list shows only some pins, such as during a search,
-   * because a drop could not place the rest.
-   */
   reorder?: ReorderPins | undefined;
 }) {
   const { conversations, onError, reorder } = props;
@@ -75,12 +59,12 @@ export function PinnedThreadOrder(props: {
     [conversations],
   );
   const move = useCallback(
-    (conversationId: string, toIndex: number) => {
-      const fromIndex = ids.indexOf(conversationId);
+    (threadId: string, toIndex: number) => {
+      const fromIndex = ids.indexOf(threadId);
       if (fromIndex < 0 || toIndex < 0 || toIndex >= ids.length) return;
       if (fromIndex === toIndex) return;
       reorder?.({
-        conversationIds: arrayMove(ids, fromIndex, toIndex),
+        threadIds: arrayMove(ids, fromIndex, toIndex),
         onError: () => onError(conversations[fromIndex]!),
       });
     },
@@ -92,8 +76,6 @@ export function PinnedThreadOrder(props: {
     [disabled, ids, move],
   );
   const sensors = useSensors(
-    // A short move before the drag starts keeps a click a click. Touch has
-    // no drag: a long press opens the row sheet, which moves the row.
     useSensor(MouseSensor, { activationConstraint: { distance: 4 } }),
   );
   const announcements = useMemo(
@@ -102,10 +84,6 @@ export function PinnedThreadOrder(props: {
   );
   return (
     <DndContext
-      // dnd-kit adds its screen reader text one render after mount. Inline,
-      // that text sits beside the list's sections, so the first section
-      // loses its `first:` padding a render late, and a scroll position
-      // that Back restored moves with it.
       accessibility={{ announcements, container: document.body }}
       collisionDetection={closestCenter}
       onDragEnd={(event) => {
@@ -132,27 +110,18 @@ export function PinnedThreadOrder(props: {
   );
 }
 
-/**
- * Make one pinned row draggable inside `PinnedThreadOrder`. Alt+ArrowUp
- * and Alt+ArrowDown, and the row menu, move the row one place without a
- * drag. Returns nothing when the order is disabled or the row is not a pin,
- * so it renders as a plain row that is neither dragged nor dropped on.
- */
-export function usePinnedRowDrag(
-  conversationId: string,
-): PinnedRowDrag | undefined {
+export function usePinnedRowDrag(threadId: string): PinnedRowDrag | undefined {
   const order = useContext(PinnedOrderContext);
-  const disabled =
-    !order || order.disabled || !order.ids.includes(conversationId);
-  const sortable = useSortable({ disabled, id: conversationId });
+  const disabled = !order || order.disabled || !order.ids.includes(threadId);
+  const sortable = useSortable({ disabled, id: threadId });
   const { index } = sortable;
   if (disabled) return undefined;
   const move: PinnedRowMove = {
     down:
       index < order.count - 1
-        ? () => order.move(conversationId, index + 1)
+        ? () => order.move(threadId, index + 1)
         : undefined,
-    up: index > 0 ? () => order.move(conversationId, index - 1) : undefined,
+    up: index > 0 ? () => order.move(threadId, index - 1) : undefined,
   };
   return {
     dragging: sortable.isDragging,
@@ -174,7 +143,6 @@ export function usePinnedRowDrag(
   };
 }
 
-/** Draw the line where the dragged pin lands, on the edge of the target row. */
 function PinDropLine(props: { ids: string[] }) {
   const { active, over } = useDndContext();
   if (!active || !over || over.id === active.id) return null;
@@ -185,11 +153,9 @@ function PinDropLine(props: { ids: string[] }) {
       aria-hidden="true"
       className="pointer-events-none fixed h-0.5 -translate-y-1/2 rounded-full bg-dashboard-accent"
       style={{
-        // Inset the line 8px on each side, so it does not touch the row edges.
         left: over.rect.left + 8,
         top: after ? over.rect.top + over.rect.height : over.rect.top,
         width: over.rect.width - 16,
-        // Draw above the preview, which DragOverlay puts at 999.
         zIndex: 1000,
       }}
     />
@@ -216,7 +182,6 @@ function PinnedDragPreview(props: { conversations: Thread[] }) {
   );
 }
 
-/** Name rows by title, not id, when a screen reader hears a drag. */
 function pinAnnouncements(conversations: Thread[]): Announcements {
   const title = (id: string | number) => {
     const conversation = conversations.find((item) => item.id === id);

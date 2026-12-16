@@ -29,7 +29,6 @@ useDatabase();
 
 const testApp = useAppContext();
 
-/** Write one placeholder object so tests can check that cleanup removed it. */
 async function putObject(
   storage: MemoryAttachmentStorage,
   key: string,
@@ -202,7 +201,7 @@ describe("retention purge job: attachments", () => {
       .db()
       .update(juniorThreads)
       .set({ transcriptPurgedAt: new Date(BASE_MS + DAY_MS) })
-      .where(eq(juniorThreads.conversationId, "purged-owner"));
+      .where(eq(juniorThreads.threadId, "purged-owner"));
     await fixture.sql
       .db()
       .insert(juniorAttachments)
@@ -242,7 +241,7 @@ describe("retention purge job: attachments", () => {
       .db()
       .update(juniorThreads)
       .set({ transcriptPurgedAt: new Date(BASE_MS + DAY_MS) })
-      .where(eq(juniorThreads.conversationId, "purged-owner"));
+      .where(eq(juniorThreads.threadId, "purged-owner"));
     const storage = createMemoryAttachmentStorage();
 
     await expect(
@@ -271,7 +270,6 @@ describe("retention purge job: attachments", () => {
     });
     const memoryStorage = createMemoryAttachmentStorage();
     const puts: string[] = [];
-    // Purge the conversation after the object is written, before the SQL row.
     const storage = {
       ...memoryStorage,
       put: async (input: AttachmentWrite) => {
@@ -281,7 +279,7 @@ describe("retention purge job: attachments", () => {
           .db()
           .update(juniorThreads)
           .set({ transcriptPurgedAt: new Date(BASE_MS + DAY_MS) })
-          .where(eq(juniorThreads.conversationId, "race-owner"));
+          .where(eq(juniorThreads.threadId, "race-owner"));
       },
     };
 
@@ -330,8 +328,7 @@ describe("retention purge job: attachments", () => {
       .db()
       .update(juniorThreads)
       .set({ transcriptPurgedAt: new Date(BASE_MS + DAY_MS) })
-      .where(eq(juniorThreads.conversationId, "purged-owner"));
-    // Leave the row unmarked so reuse hits the live-row path, not revive.
+      .where(eq(juniorThreads.threadId, "purged-owner"));
     await fixture.sql
       .db()
       .update(juniorAttachments)
@@ -347,7 +344,6 @@ describe("retention purge job: attachments", () => {
       }),
     ).rejects.toThrow(/purged conversation/);
 
-    // Early live-row reuse rejects before writing or deleting an object.
     expect([...storage.objects.keys()]).toEqual(storedKeys);
     const rows = await fixture.sql.db().select().from(juniorAttachments);
     expect(rows).toHaveLength(1);

@@ -38,7 +38,6 @@ import { createModelStream } from "../fixtures/model-stream";
 import { mswServer } from "../msw/server";
 import { getCapturedSlackApiCalls } from "../msw/handlers/slack-api";
 
-// What the tool saves. The card reads the rest from the link type.
 const annotation = {
   kind: "object" as const,
   objectType: "code_change" as const,
@@ -68,8 +67,6 @@ const card: ObjectAnnotation = {
   },
 };
 
-// Built outside the tool definition, as a shared helper would be, so only
-// core's runtime check stops it.
 const readResult = () => ({
   objectAnnotations: [
     {
@@ -81,10 +78,8 @@ const readResult = () => ({
 });
 
 it("saves plugin object results once per reply, rejects them from reads, leaves background updates silent, and stores only Message card references", async () => {
-  // `save` writes, so Guardian reviews it.
   mockGuardianAllows();
   const saveInputs: unknown[] = [];
-  // What the provider shows now. Undefined means the provider is down.
   let liveStatus: string | undefined = "draft";
   const configured = createTestAppContext({
     plugins: [
@@ -135,7 +130,6 @@ it("saves plugin object results once per reply, rejects them from reads, leaves 
                   objectAnnotations: [
                     {
                       ...annotation,
-                      // The first save creates it. Later saves change it.
                       action:
                         status === "open"
                           ? ("created" as const)
@@ -176,18 +170,15 @@ it("saves plugin object results once per reply, rejects them from reads, leaves 
       {
         type: "toolCall",
         name: "executeTool",
-        // callMcpTool takes a top-level intent too, so models send it here.
         arguments: {
           tool_name: "objects_save",
           arguments: { status: "open" },
           intent: "show the object",
         },
       },
-      // A read must not save an Annotation, so core rejects its result.
       { type: "toolCall", name: "objects_read", arguments: {} },
       {
         type: "toolCall",
-        // PR creation is a direct plugin tool, not a catalog call.
         name: "objects_save",
         arguments: { status: "draft" },
       },
@@ -243,12 +234,9 @@ it("saves plugin object results once per reply, rejects them from reads, leaves 
     expect(result["details"]).not.toHaveProperty("objectAnnotations");
   }
 
-  // The Annotation stores no state: the card reads it live.
   const stored = await listThreadAnnotations(patched.sql.db(), conversationId);
   expect(stored).toMatchObject([{ ...annotation, plugin: "objects" }]);
   expect(JSON.stringify(stored)).not.toMatch(/draft|status|label|facts/);
-  // The row names the object by its subject. A later change keeps
-  // `created`, because the Conversation still created the object.
   await expect(
     patched.sql
       .db()
@@ -258,7 +246,7 @@ it("saves plugin object results once per reply, rejects them from reads, leaves 
         subjectKind: juniorThreadAnnotations.subjectKind,
       })
       .from(juniorThreadAnnotations)
-      .where(eq(juniorThreadAnnotations.conversationId, conversationId)),
+      .where(eq(juniorThreadAnnotations.threadId, conversationId)),
   ).resolves.toEqual([
     { action: "created", subjectId: "1", subjectKind: "objects:change" },
   ]);
@@ -331,7 +319,6 @@ it("saves plugin object results once per reply, rejects them from reads, leaves 
       plugin: "objects",
       key: "deploy-1",
       description: "  ",
-      // Saved deployments used Item before Deployment became a native type.
       objectType: "item" as const,
       status: "ERROR",
       warning: "Deployment failed",
@@ -496,7 +483,6 @@ it("saves plugin object results once per reply, rejects them from reads, leaves 
     },
   });
 
-  // The provider merged the object. No Annotation write follows it.
   liveStatus = "merged";
   await expect(
     loadPendingMessageCards(withDashboard, conversationId),
@@ -509,9 +495,6 @@ it("saves plugin object results once per reply, rejects them from reads, leaves 
   expect(saved.filter((event) => event.data.type === "tool_result")).toEqual(
     history.filter((event) => event.data.type === "tool_result"),
   );
-  // A page load reads no provider. This link type cannot read only its
-  // cache, so the page shows the stored title, the label, and the link,
-  // also with the provider down.
   liveStatus = undefined;
   const detail = await readThreadDetail(withDashboard, conversationId, {
     viewer: testViewer(harness.actor.email),
@@ -523,6 +506,7 @@ it("saves plugin object results once per reply, rejects them from reads, leaves 
       label: "repo#1",
       objectType: "code_change",
       plugin: "objects",
+      subject: { id: "1", kind: "change" },
       title: annotation.title,
       url: annotation.url,
       createdAt: expect.any(String),
@@ -606,12 +590,11 @@ it("reads each delivered card once with the access of the person who started the
     const { context: appContext } = await createTestApp({
       plugins: defineJuniorPlugins([githubPlugin()]),
     });
-    // Alice starts the Conversation. She sees the repository on GitHub.
     await linkGitHubMember(appContext);
-    const conversationId = "slack:CALICE:1712345.0038";
+    const threadId = "slack:CALICE:1712345.0038";
     await appContext.stores.conversations.recordActivity({
       actor: { platform: "slack", slackUserId: "UALICE", teamId: "T123" },
-      conversationId,
+      conversationId: threadId,
       destination: { channelId: "CALICE", platform: "slack", teamId: "T123" },
       nowMs: Date.now(),
       source: "slack",
@@ -625,12 +608,11 @@ it("reads each delivered card once with the access of the person who started the
       url: `${GITHUB_REPO}/pull/38`,
     };
     await createPluginAnnotations({
-      conversationId,
+      conversationId: threadId,
       plugin: "github",
       db: appContext.sql.db(),
     }).upsert(saved);
-    // The Turn that opened the pull request selected its card.
-    await appContext.stores.events.append(conversationId, [
+    await appContext.stores.events.append(threadId, [
       {
         createdAtMs: Date.now(),
         data: {
@@ -652,16 +634,14 @@ it("reads each delivered card once with the access of the person who started the
       },
     ]);
 
-    // GitHub is down, so the card posts the title, GitHub's label, and the
-    // link that Junior saved.
     await expect(
-      loadPendingMessageCards(appContext, conversationId),
+      loadPendingMessageCards(appContext, threadId),
     ).resolves.toEqual([
       { ...saved, label: "getsentry/junior#38", plugin: "github" },
     ]);
     githubUp = true;
     await expect(
-      loadPendingMessageCards(appContext, conversationId),
+      loadPendingMessageCards(appContext, threadId),
     ).resolves.toEqual([
       expect.objectContaining({
         key: saved.key,
@@ -671,8 +651,6 @@ it("reads each delivered card once with the access of the person who started the
         title: "Retry uploads",
       }),
     ]);
-    // Bo moves the thread into a Space that Bo created. Bo cannot see the
-    // repository, but the card still reads with Alice's access.
     const bo = await signedInViewer(appContext, "bo@example.com");
     const space = await createSpace(appContext, {
       creator: bo,
@@ -684,19 +662,18 @@ it("reads each delivered card once with the access of the person who started the
     await expect(
       setThreadSpace(
         appContext,
-        conversationId,
+        threadId,
         { rootConversationId: lead.conversationId, spaceId: space.id },
         null,
       ),
     ).resolves.toBeUndefined();
     await expect(
-      loadPendingMessageCards(appContext, conversationId),
+      loadPendingMessageCards(appContext, threadId),
     ).resolves.toEqual([
       expect.objectContaining({ status: "merged", title: "Retry uploads" }),
     ]);
-    // Delivery stores nothing: the Annotation keeps what the tool saved.
     await expect(
-      listThreadAnnotations(appContext.sql.db(), conversationId),
+      listThreadAnnotations(appContext.sql.db(), threadId),
     ).resolves.toMatchObject([{ title: saved.title }]);
   } finally {
     vi.unstubAllEnvs();

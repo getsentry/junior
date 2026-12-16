@@ -12,21 +12,10 @@ import { juniorInboxItems } from "./inbox-items";
 import { timestamptz } from "./timestamps";
 import { juniorUsers } from "./users";
 
-/**
- * Why a trigger woke a snooze: its time came, or an Event on a resource,
- * such as `getsentry/junior#12` merged.
- */
 export type InboxSnoozeWakeReason =
   | { kind: "time" }
   | { eventType: string; identifier: string; kind: "event"; namespace: string };
 
-/**
- * One person's snooze of one Inbox item. A `snoozed` row hides the item
- * from that person's Inbox until one of its triggers fires. `woken` and
- * `cancelled` are final. The item's own status says whether it resolved.
- * A trigger that wakes it records why in `wake_reason`, which only that
- * person sees, until they open or act on the item.
- */
 export const juniorInboxSnoozes = pgTable(
   "junior_inbox_snoozes",
   {
@@ -46,7 +35,6 @@ export const juniorInboxSnoozes = pgTable(
       "junior_inbox_snoozes_state_check",
       sql`${table.state} in ('snoozed', 'woken', 'cancelled')`,
     ),
-    // One snooze per person and item. It also serves the person's reads.
     uniqueIndex("junior_inbox_snoozes_snoozed_uidx")
       .on(table.userId, table.inboxItemId)
       .where(sql`${table.state} = 'snoozed'`),
@@ -57,12 +45,6 @@ export const juniorInboxSnoozes = pgTable(
   ],
 );
 
-/**
- * An Event that ends a snooze. `wake` brings the item back; `resolve`
- * dismisses the item and cancels the snooze. A snooze's triggers join with
- * OR: the first to fire wins, and the snooze ignores the rest. Time is a
- * `timer.fired` Event like any other.
- */
 export const juniorInboxSnoozeTriggers = pgTable(
   "junior_inbox_snooze_triggers",
   {

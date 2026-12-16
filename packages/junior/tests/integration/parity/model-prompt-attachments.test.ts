@@ -1,6 +1,3 @@
-// The prompt parts of a Turn's files on each engine: a stored file's
-// loadAttachment pointer, an inline image, and the notice for images that
-// the model cannot read.
 import sharp from "sharp";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -26,7 +23,6 @@ const IMAGE_FILE = {
   url_private_download: IMAGE_URL,
 };
 
-/** An 8x8 red PNG. */
 async function redPng() {
   return await sharp({
     create: {
@@ -40,7 +36,6 @@ async function redPng() {
     .toBuffer();
 }
 
-/** Each block of the last user message, with an image's data left out. */
 function lastUserBlocks(prompt: AgentPrompt): Array<Record<string, unknown>> {
   const last = prompt.messages.filter(({ role }) => role === "user").at(-1);
   if (!last || typeof last.content === "string") return [];
@@ -56,7 +51,6 @@ const storedAttachment = (filename: string, mediaType: string) =>
     `^Stored attachment: \\{"attachment_id":"[^"]+","filename":"${filename}","media_type":"${mediaType.replace("/", "\\/")}"\\}\\. Use loadAttachment to access the original file\\.$`,
   );
 
-/** The test user sends a direct message with the chart image. */
 async function directMessageWithChart(
   fixture: Awaited<ReturnType<typeof createEngineFixture>>,
   ts: string,
@@ -117,7 +111,6 @@ describe.each(ENGINES)(
         const fixture = await createEngineFixture({ engine });
         fixture.model.reply("A red square.");
         const png = await redPng();
-        // The thread's image summary and the input's attachment each read it.
         queueSlackPrivateFileDownload({ body: new Blob([png]).stream() });
         queueSlackPrivateFileDownload({ body: new Blob([png]).stream() });
 
@@ -140,7 +133,6 @@ describe.each(ENGINES)(
     describe("model-prompt:omitted-image-notice", () => {
       it("tells a model that reads no images that the Slack images were left out, and keeps the notice in history", async () => {
         vi.stubEnv("AI_MODEL", TEXT_ONLY_MODEL);
-        // The fast model would follow AI_MODEL.
         vi.stubEnv("AI_FAST_MODEL", "openai/gpt-6-luna");
         vi.stubEnv("AI_VISION_MODEL", "");
         const fixture = await createEngineFixture({ engine });
@@ -178,7 +170,6 @@ describe.each(ENGINES)(
           "Do not claim that no image was attached.",
         );
         expect(lastUserBlocks(first!)).not.toContainEqual({ type: "image" });
-        // The next Turn's request replays the first input with its notice.
         expect(notices(next!)).toEqual(notices(first!));
       });
     });

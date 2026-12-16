@@ -6,7 +6,6 @@ import {
 import { startQuickQuestion } from "../quick-question";
 import { threadIdInput } from "./inputs";
 
-/** Start a Quick question about one reply of a Conversation. */
 export const startQuickQuestionOperation = defineOperation({
   name: "startQuickQuestion",
   description:
@@ -14,12 +13,11 @@ export const startQuickQuestionOperation = defineOperation({
   input: startQuickQuestionBodySchema.extend(threadIdInput),
   output: startQuickQuestionResponseSchema,
   annotations: { ...writeAnnotations, idempotentHint: false },
-  run: (viewer, { conversationId, ...body }, services) =>
+  run: (viewer, { threadId: conversationId, ...body }, services) =>
     startQuickQuestion(services.app, viewer, conversationId, body),
   api: {
     method: "POST",
-    path: "/api/conversations/:conversationId/quick-questions",
-    // A quote is up to 4,000 characters.
+    path: "/api/threads/:threadId/quick-questions",
     bodyLimit: 32_768,
   },
 });

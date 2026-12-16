@@ -10,10 +10,6 @@ import type { PluginRegistration } from "@sentry/junior-plugin-api";
 import type { JuniorSqlExecutor } from "@/db/db";
 import { createJuniorSqlExecutor } from "@/db/executor";
 
-/**
- * Build the SQL executor of an app context. It opens its pool on first use.
- * After `close`, every use throws: a closed app must not open a new pool.
- */
 export function createAppSql(config: ChatConfig["sql"]): JuniorSqlExecutor {
   let current: JuniorSqlExecutor | undefined;
   let closed = false;
@@ -46,14 +42,12 @@ export function createAppSql(config: ChatConfig["sql"]): JuniorSqlExecutor {
   };
 }
 
-/** The SQL-backed stores of an app context, built once on its executor. */
 export interface AppStores {
   conversations: ThreadStore;
   events: ThreadEventStore;
   search: ThreadMessageSearchStore;
 }
 
-/** Build the SQL-backed stores of an app context. */
 export function createAppStores(
   sql: JuniorSqlExecutor,
   state: StateAdapter,

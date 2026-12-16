@@ -25,10 +25,10 @@ const rootTurnTools = turnBehavior({
 
 async function webFiles() {
   const fixture = await createThreadFixture(testApp());
-  const conversationId = "local:web:send-files";
-  const destination = { platform: "local" as const, conversationId };
+  const threadId = "local:web:send-files";
+  const destination = { platform: "local" as const, conversationId: threadId };
   await fixture.conversationStore.recordActivity({
-    conversationId,
+    conversationId: threadId,
     actor: { email: fixture.actor.email, fullName: fixture.actor.fullName },
     destination,
     source: "web",
@@ -44,10 +44,10 @@ async function webFiles() {
   const context: ToolRuntimeContext = {
     app: testApp(),
     turnTools: rootTurnTools,
-    conversationId,
+    conversationId: threadId,
     conversationPrivacy: "private",
     destination,
-    source: createWebSource(conversationId, "private"),
+    source: createWebSource(threadId, "private"),
     actor: fixture.actor,
     attachmentStorage: storage,
     egress: { fetch: ({ request }) => fetch(request) },
@@ -55,9 +55,10 @@ async function webFiles() {
       readFileToBuffer: async ({ path }) => files.get(path) ?? null,
       runCommand: async () => ({ exitCode: 0, stdout: "", stderr: "" }),
       writeFiles: async () => undefined,
+      writeFileStream: async () => undefined,
     },
   };
-  return { ...fixture, context, storage, conversationId };
+  return { ...fixture, context, storage, conversationId: threadId };
 }
 
 describe("web file delivery", () => {
@@ -99,7 +100,7 @@ describe("web file delivery", () => {
         waitUntil: () => undefined,
       }),
     );
-    const base = `/api/conversations/${encodeURIComponent(conversationId)}`;
+    const base = `/api/threads/${encodeURIComponent(conversationId)}`;
     const headers = { "x-test-viewer": fixture.actor.email };
     const report = await (await app.request(base, { headers })).json();
     const delivered = report.events.filter(

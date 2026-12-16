@@ -1,19 +1,9 @@
-/**
- * Run tool wiring.
- *
- * Builds everything the agent can act through for one run slice: the sandbox
- * access, MCP and plugin auth orchestration, credential-subject-owned MCP
- * provider
- * restoration, and the Pi-facing tool surfaces (main-agent tools plus runtime
- * control tools). Auth pauses raised while restoring providers are thrown
- * here so the run parks before prompting.
- */
 import { watchCreatorFor } from "@/chat/events/watch-creator";
 import type { AppContext } from "@/app/context-types";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
 import {
   answersInThread,
-  promptModeTurnTools,
+  LISTED_TURN_TOOLS,
   type AgentTools,
   type TurnBehavior,
 } from "@/threads/kind-behavior";
@@ -47,7 +37,6 @@ import {
 } from "@/chat/mcp/errors";
 import { createTools, createToolState } from "@/chat/tool-support/create-tools";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
-import type { DisabledToolPromptContext } from "@/chat/prompt";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import type { ToolExecutionReport } from "@/chat/tool-support/tool-execution-report";
 import {
@@ -114,25 +103,21 @@ interface RunSandboxArgs {
   availableSkills: SkillMetadata[];
   configurationValues: Record<string, unknown>;
   currentActor?: Actor | undefined;
-  /** Live projection of the run's committed instruction-authority actors so far. */
   currentActors?: () => Actor[];
   durability: Pick<AgentDurability, "onSandboxRefChanged">;
   onSandboxRefChanged: (sandboxRef: SandboxRef) => void;
   run: AgentRun;
   skillSandbox: SkillSandbox;
   spanContext: LogContext;
-  /** Replace a session near the provider's cap before any work. */
   rotateOldSession: boolean;
   state: Pick<AgentRunState, "sandboxRef">;
 }
 
-/** The run's sandbox handle and the plugin hooks that prepare it. */
 export interface RunSandbox {
   agentSandbox: AgentSandbox;
   pluginHooks: PluginHookRunner;
 }
 
-/** Create the run's sandbox handle without acquiring a sandbox. */
 export async function createRunSandbox(
   args: RunSandboxArgs,
 ): Promise<RunSandbox> {
@@ -143,7 +128,6 @@ export async function createRunSandbox(
       conversationId: args.run.conversationId,
       models: args.app.config.bot,
       turnId: args.run.turnId,
-      // Read at tool time, after `agentSandbox` below exists.
       sandbox: () => ({
         workspace: agentSandbox.workspace,
         workspaceId: () => agentSandbox.sandboxRef()?.workspaceId,
@@ -160,6 +144,7 @@ export async function createRunSandbox(
     : undefined;
   const attachmentStorage = args.run.environment?.attachmentStorage;
   const agentSandbox = createAgentSandbox(args.app, {
+    actorCommandEnv: () => pluginHooks.commandEnv(),
     sandboxRef: args.state.sandboxRef,
     rotateOldSession: args.rotateOldSession,
     workspace,
@@ -197,7 +182,6 @@ export async function createRunSandbox(
   return { agentSandbox, pluginHooks };
 }
 
-/** Build the context that plugin prompt hooks read, before tool wiring exists. */
 export function createPromptHookContext(args: {
   actor?: Actor | undefined;
   app: AppContext;
@@ -224,11 +208,8 @@ interface ToolWiringArgs {
   app: AppContext;
   behavior: TurnBehavior;
   currentActor?: Actor | undefined;
-  /** Live Pi transcript used to give Guardian bounded action context. */
   currentAgentMessages: () => PiMessage[];
-  /** Durable transcript for this turn only, used to restore rejection state. */
   currentTurnMessages: readonly PiMessage[];
-  /** Live same-actor instructions that authorize the pending action. */
   currentUserIntent: () => string;
   availableSkills: SkillMetadata[];
   configurationValues: Record<string, unknown>;
@@ -236,12 +217,10 @@ interface ToolWiringArgs {
   conversationPrivacy?: ThreadPrivacy | undefined;
   spaceId?: string | undefined;
   durability: AgentDurability;
-  /** From `loadForkPromptLocation`. */
   forkPromptLocation?: SlackLocation | undefined;
   authorization?: OAuthAuthorization | undefined;
   generatedFiles: FileUpload[];
   invokedSkillNames: readonly string[];
-  /** Manual-only skills that `loadSkill` loaded earlier in the Conversation. */
   conversationSkillNames: readonly string[];
   onEvent?: ((event: AgentEvent) => void | Promise<void>) | undefined;
   onFatalToolError(error: Error): void;
@@ -249,7 +228,6 @@ interface ToolWiringArgs {
   recordConnectedMcpProvider: (provider: string) => Promise<void>;
   resume: ResumeState;
   run: AgentRun;
-  /** Sandbox from `createRunSandbox`. Tool wiring takes over closing it. */
   sandbox: RunSandbox;
   skillSandbox: SkillSandbox;
   spanContext: LogContext;
@@ -260,7 +238,6 @@ interface ToolWiringArgs {
   userInput: string;
 }
 
-/** The Guardian that reviews tool actions, with the app's plugin facts. */
 export function appGuardian(
   app: AppContext,
 ): (batch: GuardianBatch) => Guardian {
@@ -298,7 +275,6 @@ type ToolRuntimeRoute =
         | ScheduledAutomationSource;
     };
 
-/** Resolve provider-specific tool routing without changing turn delivery. */
 export function resolveToolRuntimeRoute(args: {
   actor?: Actor | undefined;
   run: Pick<
@@ -354,7 +330,6 @@ export interface ToolWiring {
   getPendingAuthPause: () => AuthorizationPauseError | undefined;
   mcpToolManager: McpToolManager;
   pluginHooks: PluginHookRunner;
-  /** Project core-owned review state into one durable Pi tool result. */
   projectActionReviewResult<
     TResult extends { details?: unknown; isError?: boolean },
   >(
@@ -362,32 +337,20 @@ export interface ToolWiring {
     result: TResult,
   ): TResult;
   getSandboxRef: () => SandboxRef | undefined;
-  /** Resolve the AGENTS.md bundle selected by the sandbox workspace. */
   captureRepositoryInstructions: () => Promise<
     RepositoryInstructions | undefined
   >;
   close(): Promise<void>;
-  /** Tools this Turn cannot run. They stay in the tool list. */
-  disabledTools: ToolPlan["disabledTools"];
-  /**
-   * Name the next call in each result of a step that called a tool outside
-   * the model tool list. Undefined when no result changed.
-   */
   explainMissingToolResults(
     messages: readonly PiMessage[],
     toolResults: readonly ToolResultMessage[],
   ): PiMessage[] | undefined;
-  /** The tools that a Code Mode script can call, for `<script-tools>`. */
   scriptTools: string;
   toolGuidance: ToolPlan["toolGuidance"];
   toolRuntimeContext: ToolRuntimeContext;
 }
 
-/** Who may call each of a Turn's tools, and what the prompt says about them. */
 export interface ToolPlan extends PlannedToolExposure {
-  /** Tools this Turn cannot run. They stay in the tool list. */
-  disabledTools: DisabledToolPromptContext[];
-  /** The prompt guidance of each direct tool, for `<tool-guidance>`. */
   toolGuidance: Array<{
     name: string;
     promptGuidelines: AnyToolDefinition["promptGuidelines"];
@@ -395,16 +358,10 @@ export interface ToolPlan extends PlannedToolExposure {
   }>;
 }
 
-/** Plans a Turn's tools: their exposure, the disabled ones, and guidance. */
 export function planTools(tools: Record<string, AnyToolDefinition>): ToolPlan {
   const planned = planToolExposure(tools);
   return {
     ...planned,
-    disabledTools: Object.entries(tools).flatMap(([name, definition]) =>
-      definition.disabledReason
-        ? [{ name, reason: definition.disabledReason }]
-        : [],
-    ),
     toolGuidance: Object.entries(planned.directTools).map(
       ([name, definition]) => ({
         name,
@@ -415,7 +372,6 @@ export function planTools(tools: Record<string, AnyToolDefinition>): ToolPlan {
   };
 }
 
-/** Wire sandbox tools, auth orchestration, MCP restoration, and Pi tool surfaces for one slice. */
 export async function wireAgentTools(
   args: ToolWiringArgs,
 ): Promise<ToolWiring> {
@@ -540,6 +496,7 @@ export async function wireAgentTools(
       },
     }),
     mcpToolManager,
+    runActorCommand: agentSandbox.runActorCommand,
     workspace: agentSandbox.workspace,
     supportsImageInput: args.supportsImageInput,
     surface: args.surface,
@@ -584,12 +541,6 @@ export async function wireAgentTools(
       source: runSource,
       userIntent: args.currentUserIntent,
       evidence: () => buildToolActionEvidence(args.currentAgentMessages()),
-      // The Run's Conversation labels each message with its real author, so
-      // the requester's earlier messages can authorize. The requester is the
-      // Actor of the Run's instructions, or nothing when an agent writes
-      // them. An event Turn keeps only the unlabeled evidence, unless its
-      // instructions have their own provenance, or its Watch has a creator.
-      // Read for each action.
       ...(args.run.instruction.provenance ||
       (args.currentActor && args.currentActor.platform !== "system") ||
       watch
@@ -600,9 +551,7 @@ export async function wireAgentTools(
                   ? args.run.instruction.provenance.actor
                   : args.currentActor?.platform !== "system"
                     ? args.currentActor
-                    : // A brief that set the Watch is its creator's
-                      // instruction, so the read labels it as one.
-                      watch?.creator.brief
+                    : watch?.creator.brief
                       ? undefined
                       : watch?.creator.actor,
                 conversationId: args.run.conversationId,
@@ -665,31 +614,17 @@ export async function wireAgentTools(
   );
 
   const plannedToolExposure = planTools(tools);
-  const { disabledTools, toolGuidance } = plannedToolExposure;
+  const { toolGuidance } = plannedToolExposure;
 
-  // If a prior turn left an MCP provider pending user authorization, skip
-  // eager restoration of that provider here. Without this guard, a later
-  // unrelated turn in the same conversation can try to activate the
-  // still-unauthenticated provider, throw McpAuthorizationPauseError, and
-  // abort before the agent sees the user's request.
-  //
-  // Skipping only suppresses the eager-restore path. The agent can still
-  // trigger the auth flow intentionally through searchMcpTools
-  // when the user's request genuinely requires that provider.
   const pendingMcpProvider =
     args.state.pendingAuth?.kind === "mcp"
       ? args.state.pendingAuth.provider
       : undefined;
 
-  // Conversation history records prior capability use, not authority for the
-  // current turn. Restore only providers this credential subject connected.
-  // Shared Pi history mixes people and must not grant provider authority.
-  // Intentional use still connects on demand through searchMcpTools under the
-  // current credential subject.
   if (credentialUserId) {
     for (const provider of args.connectedMcpProviders) {
       if (provider === pendingMcpProvider) {
-        continue; // awaiting user authorization — skip to avoid aborting unrelated turns
+        continue;
       }
       try {
         // oxlint-disable-next-line no-await-in-loop -- Stop at the first provider that needs sign-in.
@@ -698,8 +633,6 @@ export async function wireAgentTools(
           await args.recordConnectedMcpProvider(provider);
         }
       } catch (error) {
-        // An Admin disconnected a required service account since the last
-        // turn. Leave the provider off; searchMcpTools reports why on use.
         if (!(error instanceof McpServiceAccountRequiredError)) {
           throw error;
         }
@@ -774,12 +707,6 @@ export async function wireAgentTools(
     modelToolNames: new Set(agentTools.map((tool) => tool.name)),
     scriptTools: plannedToolExposure.scriptTools,
   };
-  // Keep Pi's native tool schema static for the whole turn. Ideally this
-  // would use provider-native tool loading/search APIs, but Pi's generic
-  // AgentTool surface cannot yet express OpenAI/Anthropic deferred MCP tools.
-  // Until it can, MCP tools are searched/disclosed as data and executed
-  // through callMcpTool so provider cache/session affinity never sees a
-  // mid-run native tool-list mutation.
 
   return {
     activeMcpCatalogs,
@@ -806,7 +733,6 @@ export async function wireAgentTools(
         });
       }
     },
-    disabledTools,
     explainMissingToolResults: (messages, toolResults) =>
       explainMissingToolResults(messages, toolResults, missingToolRoutes),
     scriptTools: renderScriptTools(plannedToolExposure.scriptTools),
@@ -815,12 +741,6 @@ export async function wireAgentTools(
   };
 }
 
-/**
- * Bind the tools that one Turn lists and the tools that it can use. Every
- * Turn of a Prompt mode lists the same tools, so a Conversation keeps one
- * tool list. `createTools` disables each listed tool that the Turn cannot
- * use.
- */
 export function bindTurnTools(
   run: AgentRun,
   behavior: TurnBehavior,
@@ -829,17 +749,12 @@ export function bindTurnTools(
   ToolRuntimeContext,
   "listedTools" | "messageAgent" | "spawnAgent" | "turnTools"
 > {
-  // An Automation with no outcomes posts nothing, so its run cannot reply. A
-  // dispatch record from before #1788 has no outcomes and sends to its
-  // Destination.
-  // TODO(dcramer): Remove the `undefined` case and the same check in
-  // `finishedRunReply` when automation dispatches require `outcomes`.
-  // Automations have stored outcomes since #1788, and older dispatch records
-  // have passed the 7-day state TTL.
-  // The listed tools come from the Prompt mode only. A run with no outcomes
-  // still lists `reply`, like every other Turn of its Conversation, and
-  // cannot call it.
-  const listedTools = promptModeTurnTools(behavior.promptMode);
+  /*
+   * TODO(dcramer): Remove the `undefined` case and the same check in
+   * `finishedRunReply` when automation dispatches require `outcomes`.
+   * Automations have stored outcomes since #1788, and older dispatch records
+   * have passed the 7-day state TTL.
+   */
   return {
     turnTools: {
       ...behavior.tools,
@@ -848,18 +763,11 @@ export function bindTurnTools(
         ? { postsToLocation: false }
         : undefined),
     },
-    listedTools,
+    listedTools: LISTED_TURN_TOOLS,
     ...bindAgentTools(run, behavior.tools.agents, maxAgentDepth),
   };
 }
 
-/**
- * Whether a Turn with these agent tools can start child agents. The rule
- * reads only the Turn behavior and the deployment, so a child gets the same
- * tools on every path. A child has depth 1 or more, so with maxAgentDepth 0
- * it cannot spawn. With more, a child past the limit still sees startAgent,
- * and the depth check in spawn.ts refuses it.
- */
 export function canStartChildAgents(
   agents: AgentTools,
   maxAgentDepth: number,
@@ -867,11 +775,6 @@ export function canStartChildAgents(
   return agents === "children" || maxAgentDepth > 0;
 }
 
-/**
- * Whether a Turn with these agent tools can use messageAgent. A child agent
- * can always message its parent, even when it is too deep to start child
- * agents of its own.
- */
 export function canMessageAgents(
   agents: AgentTools,
   maxAgentDepth: number,
@@ -882,7 +785,6 @@ export function canMessageAgents(
   );
 }
 
-/** Bind the agent tools that the Turn lists. */
 export function bindAgentTools(
   run: AgentRun,
   agents: AgentTools,

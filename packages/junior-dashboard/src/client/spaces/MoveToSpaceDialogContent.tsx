@@ -27,16 +27,14 @@ import { useMemberSpacesData, useMoveThreadToSpace } from "./queries";
 import type { MoveToSpaceDialogProps } from "./MoveToSpaceDialog";
 import { ThreadIcon } from "../threads/ThreadIcon";
 
-// The "No Space" row's value. Space ids are UUIDs, so it cannot clash.
 const NO_SPACE = "none";
 
-/** The Move to Space dialog, which `MoveToSpaceDialog` loads. */
 export function MoveToSpaceDialogContent(props: MoveToSpaceDialogProps) {
   const errorId = useId();
   const searchRef = useRef<HTMLInputElement>(null);
   const sheet = useSheet(props.onClose, searchRef);
   const memberSpaces = useMemberSpacesData(true);
-  const move = useMoveThreadToSpace(props.conversationId);
+  const move = useMoveThreadToSpace(props.threadId);
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState(props.current?.id ?? NO_SPACE);
   const { current } = props;
@@ -61,7 +59,7 @@ export function MoveToSpaceDialogContent(props: MoveToSpaceDialogProps) {
   };
   const error = move.error
     ? (move.error instanceof DashboardApiError && move.error.apiError) ||
-      "Could not move the conversation. Try again."
+      "Could not move the thread. Try again."
     : memberSpaces.error
       ? "Could not load Spaces. Try again."
       : undefined;
@@ -98,7 +96,6 @@ export function MoveToSpaceDialogContent(props: MoveToSpaceDialogProps) {
         >
           <DialogTitle>Move to Space</DialogTitle>
           <Field>
-            {/* cmdk names its input from `label` and owns the input id. */}
             <FieldLabel>Space</FieldLabel>
             <Command
               className="rounded-lg border border-dashboard-border"
@@ -106,8 +103,6 @@ export function MoveToSpaceDialogContent(props: MoveToSpaceDialogProps) {
               label="Space"
               loop
               onKeyDown={(event) => {
-                // cmdk takes Enter to pick the row. The row is already
-                // picked, so Enter moves instead.
                 if (event.key !== "Enter" || event.nativeEvent.isComposing) {
                   return;
                 }

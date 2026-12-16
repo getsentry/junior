@@ -26,9 +26,9 @@ function event(
 function thread(events: ThreadReportEvent[]): ThreadTranscript {
   return {
     kind: "thread",
-    conversationId: "conversation-1",
+    threadId: "conversation-1",
     cumulativeDurationMs: 0,
-    displayTitle: "Conversation",
+    displayTitle: "Thread",
     eventHistory: { status: "available" },
     events,
     generatedAt: "2026-01-01T00:01:00.000Z",
@@ -133,7 +133,6 @@ describe("canonical event transcript reduction", () => {
       },
     ]);
 
-    // A viewer who cannot read the object sees its label and its link.
     const unreadable = threadTranscriptMessages({
       ...current,
       annotations: [
@@ -497,7 +496,7 @@ describe("canonical event transcript reduction", () => {
             type: "subagent",
             startedSeq: 1,
             startedAt: "2026-01-01T00:00:01.000Z",
-            childConversationId: "child-correlated",
+            childThreadId: "child-correlated",
             childKind: "task",
             subagentKind: "advisor",
             parentToolCallId: "advisor-correlated",
@@ -507,7 +506,7 @@ describe("canonical event transcript reduction", () => {
             type: "subagent",
             startedSeq: 1,
             startedAt: "2026-01-01T00:00:01.000Z",
-            childConversationId: "child-correlated",
+            childThreadId: "child-correlated",
             childKind: "task",
             subagentKind: "advisor",
             parentToolCallId: "advisor-correlated",
@@ -527,7 +526,7 @@ describe("canonical event transcript reduction", () => {
             type: "subagent",
             startedSeq: 6,
             startedAt: "2026-01-01T00:00:06.000Z",
-            childConversationId: "child-legacy",
+            childThreadId: "child-legacy",
             childKind: "task",
             subagentKind: "advisor",
             status: "running",
@@ -582,7 +581,7 @@ describe("canonical event transcript reduction", () => {
           type: "subagent",
           startedSeq: 2,
           startedAt: "2026-01-01T00:00:02.000Z",
-          childConversationId: "child-1",
+          childThreadId: "child-1",
           childKind: "task",
           subagentKind: "advisor",
           status: "running",
@@ -591,7 +590,7 @@ describe("canonical event transcript reduction", () => {
           type: "subagent",
           startedSeq: 2,
           startedAt: "2026-01-01T00:00:02.000Z",
-          childConversationId: "child-1",
+          childThreadId: "child-1",
           childKind: "task",
           subagentKind: "advisor",
           status: "completed",
@@ -613,7 +612,7 @@ describe("canonical event transcript reduction", () => {
     ]);
     expect(entries[1]).toMatchObject({
       part: {
-        childConversationId: "child-1",
+        childThreadId: "child-1",
         status: "completed",
       },
     });
@@ -666,7 +665,7 @@ describe("canonical event transcript reduction", () => {
 
   it("keeps one card per child and shows later Parent messages as message rows", () => {
     const child = {
-      childConversationId: "child-1",
+      childThreadId: "child-1",
       childKind: "task",
       subagentKind: "agent",
     } as const;
@@ -736,11 +735,7 @@ describe("canonical event transcript reduction", () => {
       { key: "subagent:child-1", status: "error" },
       { key: "tool:message-1" },
     ]);
-    // A message to a child whose start this page does not hold starts no
-    // card: the start is on an earlier page, or the child is a Conversation
-    // that moved into the Lead's Space.
     expect(rows(events.slice(3, 6))).toEqual([{ key: "tool:message-1" }]);
-    // The child's update shows the outcome when no card in view does.
     const update = event(9, "2026-01-01T00:00:09.000Z", {
       type: "message",
       messageId: "update-1",
@@ -758,8 +753,6 @@ describe("canonical event transcript reduction", () => {
       { key: "tool:message-1" },
       { key: "9:message:0" },
     ]);
-    // A marker whose call is not loaded starts no card, as when a Lead's
-    // message ends a page after its call.
     expect(rows([marker(8, 5, "message-1", "blocked"), update])).toEqual([
       { key: "9:message:0" },
     ]);
@@ -770,7 +763,7 @@ describe("canonical event transcript reduction", () => {
       type: "subagent",
       startedSeq: 5,
       startedAt: "2026-01-01T00:00:05.000Z",
-      childConversationId: "child-before-page",
+      childThreadId: "child-before-page",
       childKind: "task",
       subagentKind: "advisor",
       parentToolCallId: "advisor-before-page",
@@ -797,7 +790,7 @@ describe("canonical event transcript reduction", () => {
           type: "subagent",
           startedSeq: 5,
           startedAt: "2026-01-01T00:00:05.000Z",
-          childConversationId: "child-before-page",
+          childThreadId: "child-before-page",
           childKind: "task",
           subagentKind: "advisor",
           parentToolCallId: "advisor-before-page",
@@ -823,7 +816,7 @@ describe("canonical event transcript reduction", () => {
       timestamp: Date.parse("2026-01-01T00:00:05.000Z"),
       parts: [
         {
-          childConversationId: "child-before-page",
+          childThreadId: "child-before-page",
           status: "completed",
           subagentKind: "advisor",
           type: "subagent",
@@ -875,7 +868,7 @@ describe("canonical event transcript reduction", () => {
             type: "subagent",
             startedSeq: 3,
             startedAt: "2026-01-01T00:00:03.000Z",
-            childConversationId: "child-1",
+            childThreadId: "child-1",
             childKind: "task",
             subagentKind: "advisor",
             status: "running",

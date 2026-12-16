@@ -17,7 +17,6 @@ import { tagJson } from "@sentry/junior-plugin-api";
 const RULES = ["none", ...ASK_RULES, ...DENY_RULES] as const;
 type RuleId = (typeof RULES)[number];
 
-/** Every decision that a tool's own `guardian` can give. */
 const ACTIONS = [
   {},
   { toolDecision: { decision: "allow", reason: "own-pr-text" } },
@@ -29,7 +28,6 @@ function isDeny(rule: RuleId): boolean {
   return DENY_RULES.some((deny) => deny === rule);
 }
 
-/** The decision order of `design/guardian.md`, written out case by case. */
 function expected(
   rule: RuleId,
   action: Pick<Action, "toolDecision">,
@@ -184,7 +182,6 @@ describe("agent Guardian hold check", () => {
     expect(rule("Don't touch src/db/budget.ts", "read", [brief]).rule).toBe(
       "none",
     );
-    // An echo of the brief in context is still not a person's hold.
     const echo: Message = {
       from: "context",
       text: "Noted: don't touch src/db/budget.ts.",
@@ -297,7 +294,7 @@ describe("agent Guardian prompt", () => {
     );
     const bash = renderAction(
       { tool: "bash", input: { command: "git push" } },
-      { placeholders: [] },
+      { placeholders: [], hosts: [] },
       false,
     );
 
@@ -310,6 +307,7 @@ describe("agent Guardian prompt", () => {
   it("shows what the Sandbox can reach only on a shell command", () => {
     const sandbox = {
       placeholders: [{ env: "GITHUB_TOKEN", domains: ["github.com"] }],
+      hosts: [{ domains: ["sentry.io"], audience: "internal" as const }],
     };
     const bash = renderAction(
       { tool: "bash", input: { command: "git push" } },
@@ -323,7 +321,14 @@ describe("agent Guardian prompt", () => {
     );
 
     expect(bash).toContain('"env":"GITHUB_TOKEN"');
+    expect(bash).toContain(
+      '"output":"goes back to the agent; it is not a send"',
+    );
+    expect(bash).toContain('"audience":"internal"');
+    expect(bash).toContain('"otherHosts":"world"');
     expect(other).not.toContain("GITHUB_TOKEN");
+    expect(other).not.toContain("sentry.io");
+    expect(other).not.toContain('"output"');
   });
 
   it("shows plugin context as its own block that never clears a deny or a hold", () => {

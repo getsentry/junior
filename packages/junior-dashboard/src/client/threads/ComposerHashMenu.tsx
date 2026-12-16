@@ -23,18 +23,11 @@ import { ReferenceIcon, referenceName } from "./ComposerReference";
 import { codeChangeTone } from "./ThreadMeta";
 import type { ComposerReference } from "./composerReferences";
 
-// A person who types a name waits for the next keystroke, not for fresh data.
 const SEARCH_STALE_MS = 60_000;
 const CHANNEL_ROW_LIMIT = 8;
 const CODE_CHANGE_SEARCH_DEBOUNCE_MS = 150;
 
-/**
- * Suggest pull requests and Slack channels while the reader types `#name`.
- * A pull request sends as a link labeled `owner/repo#123`, and a channel as
- * `<#C…|name>`.
- */
 export function ComposerHashMenu(props: { typeahead: ComposerTypeahead }) {
-  // The rows read their live cards in one request.
   return (
     <MessageObjectsProvider>
       <HashMenu typeahead={props.typeahead} />
@@ -43,18 +36,18 @@ export function ComposerHashMenu(props: { typeahead: ComposerTypeahead }) {
 }
 
 function HashMenu(props: { typeahead: ComposerTypeahead }) {
+  const open = props.typeahead.query !== undefined;
   const query = props.typeahead.query?.trim() ?? "";
-  const sources = [useCodeChangeSource(query), useChannelSource(query)];
+  const sources = [useCodeChangeSource(query), useChannelSource(open, query)];
   return (
     <ComposerMenu
       label="References"
-      sources={query ? sources : []}
+      sources={open ? sources : []}
       typeahead={props.typeahead}
     />
   );
 }
 
-// Pull requests that Junior tracks, by number, title, or repository.
 function useCodeChangeSource(query: string): ComposerMenuSource {
   const debounced = useDebouncedValue(query, CODE_CHANGE_SEARCH_DEBOUNCE_MS);
   const search = useQuery({
@@ -70,8 +63,7 @@ function useCodeChangeSource(query: string): ComposerMenuSource {
     staleTime: SEARCH_STALE_MS,
   });
   const stale = search.isPlaceholderData || debounced !== query;
-  const changes = search.data?.changes ?? [];
-  // Only an open change can be a draft, so only it needs its live card.
+  const changes = (query && search.data?.changes) || [];
   const listedOf = useListedObjects(
     changes.flatMap((change) => (change.state === "open" ? change.url : [])),
   );
@@ -101,19 +93,14 @@ function useCodeChangeSource(query: string): ComposerMenuSource {
         />
       ),
       insertion: { reference },
-      // An open change goes in with its draft state, so it waits for its
-      // card.
       stale: stale || (change.state === "open" && !listed.settled),
     };
   });
   return { pending: Boolean(query) && (stale || search.isLoading), rows };
 }
 
-// Slack channels that Junior worked in. Locations have no Slack workspace,
-// so a channel of another workspace can show too.
-function useChannelSource(query: string): ComposerMenuSource {
-  // Fetch the directory on the first `#`, not on every composer mount.
-  const wanted = useLatch(query.length > 0);
+function useChannelSource(open: boolean, query: string): ComposerMenuSource {
+  const wanted = useLatch(open);
   const directory = useLocationDirectoryData(wanted);
   const rows = (directory.data?.locations ?? [])
     .flatMap((location) => {
@@ -140,16 +127,15 @@ function useChannelSource(query: string): ComposerMenuSource {
         group: "Channels",
         icon: null,
         label: location.label,
-        // The label starts with `#`, which the query does not have.
         labelMatches: match.indices.map((index) => index + 1),
         details: (
           <ComposerMenuDetails
-            meta={`${location.conversations} conversations · active ${formatRelativeTime(location.lastSeenAt)}`}
+            meta={`${location.threads} threads · active ${formatRelativeTime(location.lastSeenAt)}`}
             title={location.label}
           />
         ),
         insertion: { reference },
       };
     });
-  return { pending: Boolean(query) && directory.isLoading, rows };
+  return { pending: open && directory.isLoading, rows };
 }

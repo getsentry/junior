@@ -1,4 +1,3 @@
-/** Own the operations of the "Enabled providers" setting. */
 import type { StateAdapter } from "chat";
 import * as z from "zod";
 import type { WarmedModels } from "@/api/cache-warming/health";
@@ -26,7 +25,6 @@ async function readGatewayProviders(
   state: StateAdapter,
   warmed: WarmedModels,
 ): Promise<GatewayProviders> {
-  // The agent model and its refusal fallback hold the largest prompt caches.
   const modelIds = [
     ...new Set([
       warmed.modelId,
@@ -48,11 +46,6 @@ async function readGatewayProviders(
   };
 }
 
-// The setting changes where every agent model call goes, and a narrow list
-// makes calls fail when its providers are down, so only a Junior admin can
-// read or change it.
-
-/** Read the "Enabled providers" setting and the providers it can name. */
 export const getGatewayProvidersOperation = defineOperation({
   name: "getGatewayProviders",
   description:
@@ -67,7 +60,6 @@ export const getGatewayProvidersOperation = defineOperation({
   api: { method: "GET", path: "/api/gateway-providers" },
 });
 
-/** Change the "Enabled providers" setting. `null` enables every provider. */
 export const updateGatewayProvidersOperation = defineOperation({
   name: "updateGatewayProviders",
   description:
@@ -77,8 +69,6 @@ export const updateGatewayProvidersOperation = defineOperation({
   annotations: writeAnnotations,
   run: async (viewer, { enabled }, { app }) => {
     assertAdmin(viewer);
-    // Read before the write, so a failed provider lookup fails the save
-    // instead of reporting an error for a setting that changed.
     const current = await readGatewayProviders(app.state, app.config.bot);
     await saveEnabledProviders(app, enabled);
     logInfo("dashboard.gateway_providers.updated", {
@@ -89,7 +79,6 @@ export const updateGatewayProvidersOperation = defineOperation({
   api: { method: "PUT", path: "/api/gateway-providers" },
 });
 
-/** Every operation of the "Enabled providers" setting. */
 export const gatewayProviderOperations: readonly SignedInOperation[] = [
   getGatewayProvidersOperation,
   updateGatewayProvidersOperation,

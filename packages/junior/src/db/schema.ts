@@ -1,5 +1,6 @@
 import {
   juniorArtifactPreviews,
+  juniorArtifactPublishes,
   juniorArtifacts,
   juniorArtifactVersions,
 } from "./schema/artifacts";
@@ -61,6 +62,7 @@ import { juniorWorkspaceRepos, juniorWorkspaces } from "./schema/workspaces";
 
 export {
   juniorArtifactPreviews,
+  juniorArtifactPublishes,
   juniorArtifacts,
   juniorArtifactVersions,
   juniorFiles,
@@ -118,6 +120,7 @@ export {
 
 export const juniorSqlSchema = {
   juniorArtifactPreviews,
+  juniorArtifactPublishes,
   juniorArtifacts,
   juniorArtifactVersions,
   juniorFiles,

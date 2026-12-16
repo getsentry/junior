@@ -1,10 +1,8 @@
 import * as z from "zod";
 
-/** JSON value accepted by Location configuration. */
 export const configValueSchema = z.json();
 export type ConfigValue = z.output<typeof configValueSchema>;
 
-/** One user-authored configuration value scoped to a Location. */
 export interface ConfigEntry {
   key: string;
   value: ConfigValue;
@@ -15,7 +13,6 @@ export interface ConfigEntry {
   expiresAt?: string | undefined;
 }
 
-/** Entry-level persistence used by Location configuration. */
 export interface LocationConfigurationStorage {
   get: (key: string) => Promise<ConfigEntry | undefined>;
   list: () => Promise<ConfigEntry[]>;
@@ -23,7 +20,6 @@ export interface LocationConfigurationStorage {
   unset: (key: string) => Promise<boolean>;
 }
 
-/** Read and update user-authored configuration for one Location. */
 export interface LocationConfigurationService {
   get: (key: string) => Promise<ConfigEntry | undefined>;
   set: (input: {

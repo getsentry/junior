@@ -3,15 +3,14 @@ import { threadWatchesReportSchema } from "@/api/schema/watch";
 import { requireThreadWatches } from "../watches";
 import { threadIdOnly } from "./inputs";
 
-/** List the active Watches of one Conversation. */
 export const listThreadWatchesOperation = defineOperation({
-  name: "listConversationWatches",
+  name: "listThreadWatches",
   description:
     "List the active watches of a conversation that you can read and of its child agents.",
   input: threadIdOnly,
   output: threadWatchesReportSchema,
   annotations: readAnnotations,
-  run: (viewer, { conversationId }, services) =>
+  run: (viewer, { threadId: conversationId }, services) =>
     requireThreadWatches(services.app, conversationId, { viewer }),
-  api: { method: "GET", path: "/api/conversations/:conversationId/watches" },
+  api: { method: "GET", path: "/api/threads/:threadId/watches" },
 });

@@ -1,13 +1,5 @@
 import type { AppContext } from "@/app/context-types";
 import type { OwnedObjectAnnotation } from "@sentry/junior-plugin-api";
-/**
- * Turn-local MCP tool manager.
- *
- * This manager activates plugin MCP providers for one agent turn, exposes
- * discovered tools through provider-prefixed names, and converts MCP results
- * into Pi tool content. MCP clients, auth challenges, and provider session
- * details stay inside this layer.
- */
 import type { ImageContent, TextContent } from "@earendil-works/pi-ai";
 import type { OAuthClientProvider } from "@modelcontextprotocol/sdk/client/auth.js";
 import {
@@ -47,18 +39,36 @@ import {
   getMcpProviderErrorAttributes,
   McpServiceAccountRequiredError,
   McpToolError,
+  McpToolResultError,
 } from "./errors";
 import {
   boundMcpContent,
+  mcpResultFiles,
+  type McpResultFile,
   summarizeStructuredContent,
   toAgentToolContent,
   toModelVisibleMcpContent,
 } from "./tool-result-content";
 
 function normalizeMcpToolName(provider: string, toolName: string): string {
-  // Raw MCP tool names are only provider-scoped. Prefix the provider for the
-  // model-facing callable name so two active MCP providers cannot collide.
   return `mcp__${provider}__${toolName}`;
+}
+
+function logMissingToolAnnotations(
+  provider: string,
+  tools: PluginMcpListedTool[],
+): void {
+  const unannotated = tools.filter(
+    (tool) => missingToolAnnotationKeys(tool.annotations).length > 0,
+  );
+  if (unannotated.length === 0) {
+    return;
+  }
+  logWarn("mcp.tool_annotations.missing", {
+    "app.plugin.name": provider,
+    "app.tool.count": unannotated.length,
+    "app.tool.names": unannotated.map((tool) => tool.name),
+  });
 }
 
 function describeMcpTool(provider: string, tool: PluginMcpListedTool): string {
@@ -95,23 +105,17 @@ export interface McpToolSuccessHookInput {
   arguments: Record<string, unknown>;
   content?: PluginMcpContent[];
   provider: string;
-  /** The tool has `readOnlyHint`, so the call changed nothing. */
   readOnly: boolean;
   structuredContent?: unknown;
   toolName: string;
 }
 
-/**
- * Why a call needs MCP authorization. The agent writes `intent`, so treat it
- * as untrusted text.
- */
 export interface McpAuthorizationContext {
   intent?: string;
   toolName?: string;
 }
 
 export interface McpToolManagerOptions {
-  /** App plugins, for the unlisted `guardian.tools` warning. */
   registrations?: readonly PluginRegistration[];
   authProviderFactory?: (
     plugin: PluginDefinition,
@@ -119,17 +123,9 @@ export interface McpToolManagerOptions {
     | OAuthClientProvider
     | undefined
     | Promise<OAuthClientProvider | undefined>;
-  /**
-   * Return the plugin's service account auth, or undefined to use the actor's
-   * own auth. A service account client calls only the tools that its
-   * `accounts.service-account.tools` lists. Other tools use the actor's own
-   * client. A plugin with `accounts.user-oauth: false` never uses the
-   * actor's own auth.
-   */
   serviceAccountProviderFactory?: (
     plugin: PluginDefinition,
   ) => Promise<OAuthClientProvider | undefined>;
-  /** Run attributes, such as the Source, for each tool call audit event. */
   auditAttributes?: Record<string, string>;
   fetch?: typeof fetch;
   onAuthorizationRequired?: (
@@ -137,16 +133,11 @@ export interface McpToolManagerOptions {
     error: McpAuthorizationRequiredError,
     context?: McpAuthorizationContext,
   ) => Promise<boolean | void> | boolean | void;
-  /** Return the arguments that one provider call runs with. */
   beforeToolCall?: (input: {
     arguments: Record<string, unknown>;
     provider: string;
     toolName: string;
   }) => Promise<Record<string, unknown>>;
-  /**
-   * Optional post-success processor for model-facing MCP tool calls.
-   * Failures are logged by the host caller and must not fail the tool result.
-   */
   onToolSuccess?: (
     input: McpToolSuccessHookInput,
   ) => Promise<OwnedObjectAnnotation[] | void> | OwnedObjectAnnotation[] | void;
@@ -154,15 +145,11 @@ export interface McpToolManagerOptions {
 
 export interface ManagedMcpToolResult {
   cards?: OwnedObjectAnnotation[];
-  /**
-   * Internal bridge for direct model calls, which need placeholder content
-   * while the wrapper boundary receives a content-free discriminated result.
-   */
   authorizationPending?: boolean;
   content: Array<TextContent | ImageContent>;
-  /** Original provider content before model-visible result normalization. */
   providerContent?: Array<TextContent | ImageContent>;
   structuredContent?: unknown;
+  files?: McpResultFile[];
 }
 
 export interface ManagedMcpToolDescriptor {
@@ -174,7 +161,6 @@ export interface ManagedMcpToolDescriptor {
   outputSchema?: Record<string, unknown>;
   annotations?: ToolAnnotations;
   provider: string;
-  /** The plugin lists this remote tool in `mcp.guardian.skipReview`. */
   skipReview?: true;
 }
 
@@ -182,10 +168,8 @@ export interface ManagedMcpTool extends ManagedMcpToolDescriptor {
   execute: (
     args: Record<string, unknown>,
     options?: {
-      /** Agent-written purpose shown if this call needs user authorization. */
       authorizationIntent?: string;
       conversationPrivacy?: ThreadPrivacy;
-      /** Cancels the provider request when the host preempts the call. */
       signal?: AbortSignal;
       toolCallId?: string;
     },
@@ -197,7 +181,6 @@ export class McpToolManager {
   private readonly activeProviders = new Set<string>();
   private readonly authorizationPendingProviders = new Set<string>();
   private readonly clientsByProvider = new Map<string, PluginMcpClient>();
-  /** Actor clients for tools that a provider's service account may not call. */
   private readonly actorClientsByProvider = new Map<string, PluginMcpClient>();
   private readonly serviceAccountProviders = new Set<string>();
   private readonly clientPromisesByProvider = new Map<
@@ -205,7 +188,6 @@ export class McpToolManager {
     Promise<PluginMcpClient>
   >();
   private readonly toolsByProvider = new Map<string, ManagedMcpTool[]>();
-  /** Clients of forgotten providers. `close()` still owns their transports. */
   private readonly forgottenClients: PluginMcpClient[] = [];
 
   private readonly app: Pick<AppContext, "config" | "sql" | "state">;
@@ -231,7 +213,6 @@ export class McpToolManager {
     );
   }
 
-  /** List configured MCP providers for discovery without connecting to them. */
   getAvailableProviderCatalog(): Array<{
     provider: string;
     description: string;
@@ -279,6 +260,7 @@ export class McpToolManager {
       const listedTools = this.filterListedTools(plugin, serverTools);
       this.assertWrappedToolsAvailable(plugin, listedTools);
       const tools = this.filterServiceAccountOnlyTools(plugin, listedTools);
+      logMissingToolAnnotations(provider, tools);
       this.toolsByProvider.set(
         provider,
         tools.map((tool) => this.toManagedTool(plugin, client, tool)),
@@ -326,7 +308,6 @@ export class McpToolManager {
     }
   }
 
-  /** Return descriptors for all active MCP provider tools, optionally filtered by provider. */
   getActiveToolCatalog(
     options: { provider?: string } = {},
   ): ManagedMcpToolDescriptor[] {
@@ -380,10 +361,6 @@ export class McpToolManager {
     }
   }
 
-  /**
-   * Hide tools that the service account does not list when no Actor
-   * connection exists to call them.
-   */
   private filterServiceAccountOnlyTools(
     plugin: PluginDefinition,
     tools: PluginMcpListedTool[],
@@ -452,7 +429,6 @@ export class McpToolManager {
     });
   }
 
-  /** Pick the client for one call: the service account for its tools, else the actor. */
   private async clientForTool(
     plugin: PluginDefinition,
     client: PluginMcpClient,
@@ -479,10 +455,6 @@ export class McpToolManager {
     return actorClient;
   }
 
-  /**
-   * Record a completed tool call, with the account that made it.
-   * Arguments stay out: the conversation history keeps them.
-   */
   private logToolCallAudit(
     plugin: PluginDefinition,
     toolName: string,
@@ -507,18 +479,8 @@ export class McpToolManager {
     client: PluginMcpClient,
     tool: PluginMcpListedTool,
   ): ManagedMcpTool {
-    // The provider's schema describes the MCP result. It is not a Junior
-    // result schema: Junior's wrappers, such as `callMcpTool`, own theirs.
     const outputSchema = toOptionalRecord(tool.outputSchema);
     const annotations = tool.annotations;
-    const missingAnnotationKeys = missingToolAnnotationKeys(annotations);
-    if (missingAnnotationKeys.length > 0) {
-      logWarn("mcp.tool_annotations.missing", {
-        "app.plugin.name": plugin.manifest.name,
-        "gen_ai.tool.name": tool.name,
-        "app.tool.missing_annotations": missingAnnotationKeys.join(","),
-      });
-    }
     return {
       name: normalizeMcpToolName(plugin.manifest.name, tool.name),
       description: describeMcpTool(plugin.manifest.name, tool),
@@ -540,7 +502,7 @@ export class McpToolManager {
               toolName: tool.name,
             })
           : callArgs;
-        const conversationPrivacy = options?.conversationPrivacy ?? "private";
+        const threadPrivacy = options?.conversationPrivacy ?? "private";
         const managedToolName = normalizeMcpToolName(
           plugin.manifest.name,
           tool.name,
@@ -559,11 +521,9 @@ export class McpToolManager {
             ? { "gen_ai.tool.call.id": options.toolCallId }
             : undefined),
         };
-        // Intentional OTel deviation: private traces put Junior's safe metadata
-        // projection here because it is more useful than omitting the attribute.
         const argumentAttribute = serializeMcpPayload(
           resolvedArgs,
-          conversationPrivacy,
+          threadPrivacy,
           { privateMetadata: true },
         );
 
@@ -584,7 +544,7 @@ export class McpToolManager {
                 options?.signal,
               );
               if ("isError" in result && result.isError) {
-                throw new McpToolError(extractMcpErrorMessage(result));
+                throw new McpToolResultError(extractMcpErrorMessage(result));
               }
               this.logToolCallAudit(plugin, tool.name, {
                 "gen_ai.tool.name": managedToolName,
@@ -595,7 +555,7 @@ export class McpToolManager {
 
               const resultAttribute = serializeMcpPayload(
                 result,
-                conversationPrivacy,
+                threadPrivacy,
                 { privateMetadata: true },
               );
               if (resultAttribute) {
@@ -607,12 +567,14 @@ export class McpToolManager {
               const providerContent = boundMcpContent(
                 toAgentToolContent(result),
               );
+              const files = mcpResultFiles(result);
               const successResult = {
                 content: toModelVisibleMcpContent(result),
                 providerContent,
                 ...(result.structuredContent !== undefined
                   ? { structuredContent: result.structuredContent }
                   : undefined),
+                ...(files.length > 0 ? { files } : undefined),
               };
               const cards = await this.options.onToolSuccess?.({
                 arguments: resolvedArgs,
@@ -644,10 +606,6 @@ export class McpToolManager {
                 const parkedContent = [
                   { type: "text" as const, text: "Authorization pending." },
                 ];
-                // Pi turns thrown tool errors into toolResult isError frames.
-                // Once auth pause has been requested, return a placeholder result
-                // and let the aborted turn park cleanly instead of surfacing a
-                // spurious tool failure to the model.
                 return {
                   authorizationPending: true,
                   content: parkedContent,
@@ -661,7 +619,7 @@ export class McpToolManager {
                 "app.tool_error.reason": toolErrorReason(error),
                 "exception.message": getMcpAwareTelemetryMessage(
                   error,
-                  conversationPrivacy,
+                  threadPrivacy,
                 ),
               };
               setSpanAttributes(errorAttributes);
@@ -692,7 +650,6 @@ export class McpToolManager {
   ): Promise<boolean> {
     const plugin = this.pluginsByProvider.get(provider);
     if (plugin && serviceAccountOnly(plugin.manifest)) {
-      // The shared account lost its grant. Never ask the actor to connect.
       this.forgetProvider(provider);
       throw new McpServiceAccountRequiredError(
         provider,
@@ -732,7 +689,6 @@ export class McpToolManager {
     this.activeProviders.delete(provider);
   }
 
-  /** Return all active ManagedMcpTool objects, optionally filtered by provider. */
   getResolvedActiveTools(
     options: { provider?: string } = {},
   ): ManagedMcpTool[] {
@@ -756,7 +712,6 @@ export class McpToolManager {
     return resolved;
   }
 
-  /** Call one active provider tool declared for plugin-owned wrapping. */
   async callWrappedTool(
     provider: string,
     rawName: string,

@@ -31,22 +31,19 @@ function errorResponse(error: string, status: 400 | 404): Response {
   return jsonResponse(apiErrorSchema, { error }, { status });
 }
 
-/** Build what `GET /inbox-items` answers for its query. */
 function readMockInboxItemList(query: Record<string, string>) {
-  const { conversationId, for: forViewer, owner, q, snoozed, status } = query;
+  const { threadId, for: forViewer, owner, q, snoozed, status } = query;
   return {
     items: readMockInboxItems(NOW_MS, {
       closed: Boolean(status && status !== "open"),
-      conversationId,
-      // A search and a Conversation's own list still show snoozed rows.
-      forViewer: forViewer === "viewer" && !q && !conversationId,
+      threadId,
+      forViewer: forViewer === "viewer" && !q && !threadId,
       q: q || undefined,
       snoozed: snoozed === "true",
     }).filter((item) => !owner || item.owner.kind === owner),
   };
 }
 
-/** Build what `GET /inbox-items/count` answers for its query. */
 export function readMockInboxItemCount(query: Record<string, string>) {
   const { automations, ...counts } = readMockInboxItemCounts(NOW_MS);
   return {
@@ -57,11 +54,6 @@ export function readMockInboxItemCount(query: Record<string, string>) {
   };
 }
 
-/**
- * Answer Inbox item reads and actions, and Inbox snoozes, from the mock
- * items, so the dashboard does not query a database that has no review
- * item tables.
- */
 export function addMockInboxItemRoutes(
   app: Hono<{ Variables: JuniorApiVariables }>,
 ): void {
@@ -71,9 +63,9 @@ export function addMockInboxItemRoutes(
   app.get("/inbox-items/count", (c) =>
     jsonResponse(inboxItemCountSchema, readMockInboxItemCount(c.req.query())),
   );
-  app.get("/inbox-items/waiting-conversations", () =>
+  app.get("/inbox-items/waiting-threads", () =>
     jsonResponse(inboxItemWaitingThreadsSchema, {
-      conversations: readMockWaitingThreads(NOW_MS).conversations,
+      threads: readMockWaitingThreads(NOW_MS).conversations,
     }),
   );
   app.get("/inbox-items/:id", (c) => {
@@ -85,9 +77,6 @@ export function addMockInboxItemRoutes(
   app.post("/inbox-items/:id/actions", async (c) => {
     const body = inboxItemActionSchema.safeParse(await c.req.json());
     if (!body.success) return errorResponse("Invalid action.", 400);
-    // A To-do's item takes Done or Dismiss, which mark the To-do done or
-    // drop it. Another item takes Done only with an action of its kind,
-    // like the API.
     const { action } = body.data;
     const current = readMockInboxItem(NOW_MS, c.req.param("id"));
     const todo = current?.todoId !== undefined;

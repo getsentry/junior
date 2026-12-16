@@ -3,7 +3,6 @@ import { readViewerAutomationRuns } from "@/automations/read";
 import { defineOperation, readAnnotations } from "@/api/operation";
 import { automationRunListSchema } from "../schema";
 
-/** List the newest runs of every Automation that the viewer can see. */
 export const listRecentAutomationRunsOperation = defineOperation({
   name: "listRecentAutomationRuns",
   description:

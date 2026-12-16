@@ -1,6 +1,3 @@
-// Main's Slack runtime facts, channel details and the person's context in the
-// first Turn's prompt, for each kind of Slack conversation, and only once in a
-// thread.
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 import { messageTexts, type AgentPrompt } from "../../fixtures/ai-gateway";
@@ -14,7 +11,6 @@ import { mswServer } from "../../msw/server";
 
 const THREAD_TS = "1712345.000100";
 
-// What Slack's `conversations.info` says about the fixture's channel.
 function channelInfo(channel: Record<string, unknown>) {
   mswServer.use(
     http.post("https://slack.com/api/conversations.info", () =>
@@ -33,7 +29,6 @@ function channelInfo(channel: Record<string, unknown>) {
   );
 }
 
-/** The prompt's tag blocks named `tag`, such as `<runtime>`, in order. */
 function blocks(prompt: AgentPrompt | undefined, tag: string): string[] {
   const pattern = new RegExp(`<${tag}(?: [^>]*)?>[\\s\\S]*?</${tag}>`, "g");
   return messageTexts(prompt!).flatMap((text) => text.match(pattern) ?? []);
@@ -61,8 +56,8 @@ describe.each(ENGINES)(
           [
             "<runtime>",
             "- sandbox.workspace_root: /vercel/sandbox",
-            "- slack.conversation.type: public_channel",
-            "- slack.conversation.name: #deploys",
+            "- slack.channel.type: public_channel",
+            "- slack.channel.name: #deploys",
             "- slack.bot_user_id: U0BOT",
             "</runtime>",
           ].join("\n"),
@@ -70,7 +65,6 @@ describe.each(ENGINES)(
       });
 
       it("gives an Automation run in a channel the bot's user id", async () => {
-        // The Slack adapter learns its user id from the mention's Turn.
         const { fixture } = await mentionPrompts(engine);
         fixture.model.reply({
           text: "",
@@ -97,7 +91,7 @@ describe.each(ENGINES)(
         const { prompt } = await mentionPrompts(engine);
 
         expect(blocks(prompt, "runtime").join()).toContain(
-          "- slack.conversation.type: private_channel\n- slack.conversation.name: #infra",
+          "- slack.channel.type: private_channel\n- slack.channel.name: #infra",
         );
       });
 
@@ -107,8 +101,8 @@ describe.each(ENGINES)(
         const { prompt } = await mentionPrompts(engine);
 
         const [runtime] = blocks(prompt, "runtime");
-        expect(runtime).toContain("- slack.conversation.type: direct_message");
-        expect(runtime).not.toContain("slack.conversation.name");
+        expect(runtime).toContain("- slack.channel.type: direct_message");
+        expect(runtime).not.toContain("slack.channel.name");
       });
 
       it("gives the facts to the thread's first Turn only", async () => {
@@ -125,7 +119,6 @@ describe.each(ENGINES)(
 
         const prompts = fixture.model.agentPrompts();
         expect(prompts).toHaveLength(2);
-        // The first Turn's context is in the history; the reply adds none.
         expect(blocks(prompts[1], "runtime")).toEqual(
           blocks(prompts[0], "runtime"),
         );

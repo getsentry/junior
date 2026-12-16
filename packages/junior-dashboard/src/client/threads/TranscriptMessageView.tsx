@@ -34,8 +34,8 @@ import { transcriptMessageSource } from "./transcriptSource";
 import { formatMessageTimestamp } from "../time";
 import { threadPath } from "./threadRoutes";
 import { TranscriptArtifactComments } from "./artifactComments";
+import { TranscriptReactions } from "./TranscriptReactions";
 
-/** Render one chat message with its saved cards and attached turn context. */
 export const TranscriptMessageView = memo(
   function TranscriptMessageView(props: {
     footer?: ReactNode;
@@ -51,7 +51,6 @@ export const TranscriptMessageView = memo(
     const text = (
       <div
         className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2"
-        // `QuickQuestion` reads it: selections here can start a question.
         data-quick-question-message-id={questionMessageId}
       >
         {props.message.parts.map((part, index) =>
@@ -95,7 +94,7 @@ export const TranscriptMessageView = memo(
         {props.message.reviewItemChanges?.length
           ? props.message.reviewItemChanges.map((record, index) => (
               <InboxItemChangeRow
-                conversationId={props.conversation.conversationId}
+                threadId={props.conversation.threadId}
                 fallback={text}
                 key={index}
                 record={record}
@@ -110,11 +109,14 @@ export const TranscriptMessageView = memo(
         {props.message.attachments?.length ? (
           <TranscriptAttachments
             attachments={props.message.attachments}
-            conversationId={props.conversation.conversationId}
+            threadId={props.conversation.threadId}
           />
         ) : null}
         {props.message.files?.length ? (
           <TranscriptLocalFiles files={props.message.files} />
+        ) : null}
+        {props.message.reactions?.length ? (
+          <TranscriptReactions reactions={props.message.reactions} />
         ) : null}
         {props.message.cards?.map((card) => {
           switch (card.kind) {
@@ -132,21 +134,19 @@ export const TranscriptMessageView = memo(
         {chatText &&
         !props.message.pending &&
         (rawText || questionMessageId) ? (
-          // The margins line the first icon up with the text edge and let the
-          // icon padding use the space that is already around the message.
           <MessageActions className="-mt-1.5 -mb-2.5 -ml-2 [&>button]:size-8">
             {rawText ? (
               <CopyButton getText={() => rawText} label="Copy message" />
             ) : null}
             {props.message.messageId ? (
               <CopyMessageLinkButton
-                conversationId={props.conversation.conversationId}
+                threadId={props.conversation.threadId}
                 messageId={props.message.messageId}
               />
             ) : null}
             {roleKind === "assistant" && props.message.messageId ? (
               <ReplyRatingActions
-                conversationId={props.conversation.conversationId}
+                threadId={props.conversation.threadId}
                 messageId={props.message.messageId}
               />
             ) : null}
@@ -158,19 +158,16 @@ export const TranscriptMessageView = memo(
   (previous, next) =>
     previous.footer === next.footer &&
     previous.message === next.message &&
-    previous.conversation.conversationId === next.conversation.conversationId &&
+    previous.conversation.threadId === next.conversation.threadId &&
     previous.conversation.canAskQuickQuestion ===
       next.conversation.canAskQuickQuestion &&
     previous.conversation.actorIdentity === next.conversation.actorIdentity &&
     previous.conversation.authors === next.conversation.authors,
 );
 
-function CopyMessageLinkButton(props: {
-  conversationId: string;
-  messageId: string;
-}) {
+function CopyMessageLinkButton(props: { threadId: string; messageId: string }) {
   const href = useHref(
-    threadPath(props.conversationId, { messageId: props.messageId }),
+    threadPath(props.threadId, { messageId: props.messageId }),
   );
   return (
     <CopyButton
@@ -181,7 +178,6 @@ function CopyMessageLinkButton(props: {
   );
 }
 
-/** Render a redacted primary chat message without exposing body content. */
 export function RedactedMessageView(props: {
   footer?: ReactNode;
   message: TranscriptViewMessage;
@@ -227,7 +223,6 @@ function turnContextAction(
   );
 }
 
-/** A Quick question can ask about a delivered Junior reply. */
 function canAskAbout(
   message: TranscriptViewMessage,
   conversation: ThreadTranscript,
@@ -257,7 +252,6 @@ function TranscriptMessageHeader(props: {
     <TranscriptMessageHeading action={props.action}>
       <span className={transcriptRoleLabelClass(props.message.role)}>
         {person ? (
-          // The large photo beside the message already shows who wrote it.
           <PersonReference
             avatar={false}
             className="text-inherit no-underline hover:underline"

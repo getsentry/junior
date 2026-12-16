@@ -1,5 +1,3 @@
-// The tool catalog on each engine: searchTools finds catalog tools, and
-// executeTool runs one or fails with main's error that names the next call.
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { toolResults } from "../../fixtures/agent-teams";
@@ -14,7 +12,6 @@ const call = (name: string, args: Record<string, unknown>) => ({
   toolCalls: [{ name, arguments: args }],
 });
 
-/** The result text of each call, in order, when a Turn makes the calls. */
 async function resultsOf(
   engine: Engine,
   ...calls: Array<ReturnType<typeof call>>
@@ -72,23 +69,32 @@ describe.each(ENGINES)("tool catalog on %s", { timeout: 60_000 }, (engine) => {
   });
 
   describe("tools-guardian:execute-tool-bad-arguments", () => {
-    it("fails arguments that miss the tool's schema or are not an object", async () => {
-      expect(
-        await resultsOf(
-          engine,
-          call("executeTool", {
-            tool_name: "searchInboxItems",
-            arguments: { limit: "ten" },
-          }),
-          call("executeTool", {
-            tool_name: "searchInboxItems",
-            arguments: "ten",
-          }),
-        ),
-      ).toEqual([
-        "Invalid tool arguments: limit: Invalid input: expected number, received string",
+    it("fails arguments that miss the tool's schema with its expected arguments, or that are not an object", async () => {
+      const badArguments = { item_id: "inbox_1", status: "done" };
+      const mismatch = [
+        'Invalid tool arguments: id: Invalid input: expected string, received undefined; root: Unrecognized key: "item_id".',
+        'Expected arguments: id: string, questions?: ({ question: string, header: string, options: { label: string, description: string }[], multiSelect?: boolean | null })[] | null, thread_ids?: string[] | null, status?: "done" | "dismissed" | null, reason?: string | null',
+      ].join(" ");
+      const [executed, scripted, notObject] = await resultsOf(
+        engine,
+        call("executeTool", {
+          tool_name: "updateInboxItem",
+          arguments: badArguments,
+        }),
+        call("codemode", {
+          code: `try { await tools.updateInboxItem(${JSON.stringify(badArguments)}); } catch (error) { return error.message; }`,
+        }),
+        call("executeTool", {
+          tool_name: "searchInboxItems",
+          arguments: "ten",
+        }),
+      );
+
+      expect(executed).toBe(mismatch);
+      expect(scripted).toContain(`Return value:\n${mismatch}`);
+      expect(notObject).toBe(
         "Invalid tool arguments: arguments: executeTool arguments must be an object when provided",
-      ]);
+      );
     });
   });
 

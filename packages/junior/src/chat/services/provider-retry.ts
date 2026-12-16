@@ -16,7 +16,6 @@ import {
 const PROVIDER_RETRY_DELAYS_MS = [2_000, 4_000, 8_000] as const;
 const MAX_PROVIDER_RETRY_DELAY_MS = 60_000;
 
-/** Apply Junior's retry budget to a retryable Pi assistant failure. */
 export function nextProviderRetry(args: {
   attempt: number;
   failure?: AssistantMessage | undefined;
@@ -37,8 +36,6 @@ export function nextProviderRetry(args: {
   const providerError = createProviderError(errorMessage, {
     retryable: true,
   });
-  // The SDK classifier does not recognize capacity messages. Junior's own
-  // classification carries that signal so no dependency patch is needed.
   const hasRetrySignal =
     isRetryableAssistantError(args.failure) ||
     providerError.status === 408 ||
@@ -64,10 +61,6 @@ export function nextProviderRetry(args: {
   return { delayMs, messages, providerError };
 }
 
-/**
- * Return the messages to send to the refusal fallback model, or undefined
- * when the failure is not a provider refusal or no fallback model is set.
- */
 export function nextRefusalFallback(args: {
   failure?: AssistantMessage | undefined;
   fallbackModelId?: string | undefined;

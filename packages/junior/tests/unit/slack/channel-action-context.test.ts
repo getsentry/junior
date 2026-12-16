@@ -125,7 +125,6 @@ describe("slack outbound boundary", () => {
         channel: "C123",
         thread_ts: "1700000000.100",
         text: "Hello from Slack",
-        // Slack receives form fields, so booleans arrive as text.
         unfurl_links: "false",
         unfurl_media: "false",
       },

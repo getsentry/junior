@@ -13,7 +13,6 @@ import { useAppContext } from "../fixtures/app-context";
 const testApp = useAppContext();
 
 const MARKER_PATH = `${SANDBOX_WORKSPACE_ROOT}/marker/setup.txt`;
-/** Fail a cold build that exceeds the production phase limit. */
 const LIVE_TEST_TIMEOUT_MS = 10 * 60 * 1000;
 
 function sandboxCredentialsReady(): boolean {
@@ -39,10 +38,6 @@ function profileHash(workspace: Workspace): string {
   return hash;
 }
 
-/**
- * Build a Workspace snapshot with Vercel, then start a Sandbox from it.
- * Skip this test when Vercel credentials are not available.
- */
 describe.skipIf(!sandboxCredentialsReady())(
   "Workspace snapshot lifecycle",
   () => {

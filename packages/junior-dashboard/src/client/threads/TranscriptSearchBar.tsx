@@ -6,13 +6,7 @@ import { Button } from "../components/ui/button";
 import { cn } from "../styles";
 import type { TranscriptSearchMatch } from "./transcriptSearch";
 
-/**
- * Float transcript search over the transcript, below the positioned header
- * that holds it, so opening search does not move the conversation. The
- * arrows, Enter, and Shift+Enter step through the matches. Escape closes it.
- */
 export function TranscriptSearchBar(props: {
-  /** Horizontal placement and width inside the header. */
   className: string;
   inputRef: RefObject<HTMLInputElement | null>;
   match: TranscriptSearchMatch;
@@ -27,7 +21,6 @@ export function TranscriptSearchBar(props: {
         props.className,
       )}
       onKeyDown={(event) => {
-        // Enter steps only from the search box. On an arrow, it clicks it.
         if (
           event.key === "Enter" &&
           event.target === props.inputRef.current &&
@@ -38,7 +31,6 @@ export function TranscriptSearchBar(props: {
           return;
         }
         if (event.key !== "Escape") return;
-        // Close only the search, not the drawer or details panel around it.
         event.preventDefault();
         event.stopPropagation();
         props.onClose();
@@ -102,7 +94,6 @@ function StepButton(props: {
       className="size-7"
       disabled={props.disabled}
       onClick={props.onClick}
-      // Keep focus in the search box, so typing and Enter still work.
       onMouseDown={(event) => event.preventDefault()}
       size="icon"
       title={props.label}

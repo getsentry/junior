@@ -48,7 +48,6 @@ describe("ChartHeader", () => {
     expect(html).toContain("period total");
     expect(html).toContain("Daily cumulative runtime");
     expect(html).toContain("<h3");
-    // Title and total value use the same primary class string.
     expect(
       html.split(`class="${chartHeaderPrimaryClassName}"`).length - 1,
     ).toBeGreaterThanOrEqual(2);
@@ -66,7 +65,6 @@ describe("formatActivityDate", () => {
 
   it("formats hour buckets in the viewer's browser timezone", () => {
     vi.stubEnv("TZ", "America/Los_Angeles");
-    // 15:00 UTC is 8:00 AM PDT.
     expect(formatActivityDate("2026-05-01T15")).toMatch(/8/);
     expect(formatActivityDate("2026-05-01T15")).not.toMatch(/\b3\b|\b15\b/);
   });
@@ -138,7 +136,7 @@ describe("ActivityChartAverageLine", () => {
 describe("cache input summary", () => {
   const days = [
     {
-      conversations: 2,
+      threads: 2,
       costUsd: 1.5,
       date: "2026-05-01",
       cachedInputTokens: 750_000_000,
@@ -148,7 +146,7 @@ describe("cache input summary", () => {
       tokens: 1_000_000_000,
     },
     {
-      conversations: 4,
+      threads: 4,
       costUsd: 2.5,
       date: "2026-05-02",
       cachedInputTokens: 1_000_000_000,
@@ -178,9 +176,7 @@ describe("cache input summary", () => {
     expect(formatCacheShare(0, 0)).toBe("—");
     expect(formatCacheShare(9_999, 10_000)).toBe("<100%");
     expect(
-      summarizeCacheInput([
-        { date: "2026-05-03", conversations: 0, durationMs: 0 },
-      ]),
+      summarizeCacheInput([{ date: "2026-05-03", threads: 0, durationMs: 0 }]),
     ).toMatchObject({
       activePeriods: 0,
       incompletePeriods: 0,

@@ -11,10 +11,6 @@ type RegisteredParentAgentField = {
   plugin: PluginRegistration;
 };
 
-/**
- * Return the fields that plugins add to the parent's entry when a child
- * agent lists its team, by plugin name.
- */
 export function parentAgentFields(
   app: Pick<
     AppContext,
@@ -29,10 +25,6 @@ export function parentAgentFields(
   );
 }
 
-/**
- * Read the fields that child `conversationId` sees on its parent's entry,
- * by plugin name. A field whose value is undefined is left out.
- */
 export async function loadParentAgentFields(
   app: Pick<
     AppContext,
@@ -48,8 +40,8 @@ export async function loadParentAgentFields(
     [...parentAgentFields(app)].map(async ([name, { field, plugin }]) => {
       const value = await field.load({
         ...basePluginContext(app, plugin),
-        conversationId: args.conversationId,
-        parentConversationId: args.parentConversationId,
+        threadId: args.conversationId,
+        parentThreadId: args.parentConversationId,
       });
       return [name, value] as const;
     }),

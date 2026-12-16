@@ -19,19 +19,14 @@ import { createGitHubUpdatePullRequestFeedbackTool } from "./tools/update-pull-r
 import { createGitHubResolvePullRequestReviewThreadTool } from "./tools/resolve-pull-request-review-thread.js";
 import { gitHubSubmitPullRequestReviewTool } from "./tools/submit-pull-request-review.js";
 import { withGitHubText } from "./tool-support/github-text.js";
+import type { GitHubInstallationEnv } from "./webhooks/installation-requests.js";
 
-/** Opt-ins for GitHub plugin behavior that is still being tested. */
 export interface GitHubPluginExperiments {
-  /**
-   * Check pull request descriptions with the decision model before a create
-   * or update, and reject ones with check results, a work log, chat talk, or
-   * no reason.
-   */
   pullRequestDescriptionChecks?: boolean;
 }
 
-/** The GitHub plugin's tools for one deployment configuration. */
 export function createGitHubTools(
+  installationEnv: GitHubInstallationEnv,
   botEmail?: string,
   pullRequestSubscription?: GitHubPullRequestSubscriptionConfig,
   experimental: GitHubPluginExperiments = {},
@@ -59,9 +54,8 @@ export function createGitHubTools(
       updatePullRequestFeedback:
         createGitHubUpdatePullRequestFeedbackTool(botEmail),
     }),
-    // Rewrites Slack mentions itself, so it can resolve the people it names
-    // from their Slack user IDs first.
     createPullRequest: createGitHubPullRequestTool(
+      installationEnv,
       pullRequestSubscription,
       descriptionChecks,
     ),

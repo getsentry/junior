@@ -1,3 +1,4 @@
+import { vercelWaitUntil } from "@/handlers/wait-until";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import * as z from "zod";
 import type { McpOverrides, SignedInOperation } from "../../operation";
@@ -7,12 +8,6 @@ import {
   type McpToolContext,
 } from "../tool-context";
 
-/**
- * Register an operation as an MCP tool, with its MCP input and output when
- * it overrides them. A client error from the operation becomes a tool error.
- * MCP output schemas must be objects, so a union output is listed without
- * one.
- */
 export function registerMcpOperationTool(
   server: McpServer,
   operation: SignedInOperation,
@@ -39,7 +34,12 @@ export function registerMcpOperationTool(
     },
     async (input) => {
       try {
-        const services = { app, attachmentStorage, queue };
+        const services = {
+          app,
+          attachmentStorage,
+          queue,
+          waitUntil: vercelWaitUntil,
+        };
         const result = await operation.run(
           user,
           mcp.input

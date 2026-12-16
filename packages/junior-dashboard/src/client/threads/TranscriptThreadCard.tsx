@@ -11,16 +11,11 @@ import { StatusIndicator, statusIndicatorState } from "./StatusIndicator";
 import { HighlightText } from "./transcriptSearch";
 import { formatCompactAge } from "../time";
 
-/**
- * Link a Thread that the parent started to its page: title, status, and age.
- * A Thread in the feed shows its own title and the status its page shows.
- * A Thread the feed leaves out, such as an archived one, shows no status.
- */
 export function TranscriptThreadCard(props: {
   part: TranscriptViewSubagentPart;
   timestamp?: number | undefined;
 }) {
-  const id = props.part.childConversationId;
+  const id = props.part.childThreadId;
   const thread = useContext(FeedThreads).get(id);
   const prefetch = usePrefetchThread(id);
   const title =

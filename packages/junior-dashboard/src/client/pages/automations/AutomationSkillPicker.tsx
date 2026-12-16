@@ -23,10 +23,6 @@ import {
   type SkillSearchRow,
 } from "../../components/skillSearch";
 
-/**
- * Choose the skill an Automation runs. A saved skill that is no longer
- * installed stays selected and shows as not found.
- */
 export function AutomationSkillPicker(props: {
   id: string;
   value: string;
@@ -49,9 +45,7 @@ export function AutomationSkillPicker(props: {
       skills: props.skills.filter((skill) => skill.pluginProvider),
     },
   ].filter((group) => group.skills.length > 0);
-  // Names show as `$skill-name`, so a pasted label still searches by name.
   const search = query.trim().replace(/^\$/, "");
-  // Each open starts from the grouped list, however the picker closed.
   const changeOpen = (next: boolean) => {
     setOpen(next);
     if (!next) setQuery("");
@@ -109,7 +103,6 @@ export function AutomationSkillPicker(props: {
         align="start"
         className="w-(--anchor-width) max-w-[calc(100vw-2rem)] min-w-80 overflow-hidden p-0"
       >
-        {/* Ranked here so a name match beats a description match. */}
         <Command label="Skills" shouldFilter={false}>
           <CommandInput
             placeholder="Search by name or description"

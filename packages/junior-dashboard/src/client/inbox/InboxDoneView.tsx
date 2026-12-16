@@ -33,7 +33,6 @@ import { fadeOverflowClass, fadeWhenOverflowing } from "../textFade";
 import { InboxItemCloser, InboxItemTitle } from "./InboxItemPeople";
 import { inboxItemTitleText } from "./inboxItemFormat";
 
-/** The answer, or the reason that the item closed. */
 function outcomeOf(item: InboxItemPayload): string | undefined {
   const question = inboxItemQuestion(item.request);
   if (question && item.answer) return answerLine(question, item.answer);
@@ -44,11 +43,9 @@ function DoneRow(props: {
   expanded: boolean;
   item: InboxItemPayload;
   onToggle(): void;
-  /** The Conversation title, when it is known. */
   title?: string;
 }) {
   const { item } = props;
-  // A phone opens the row in a sheet, and the row itself stays closed.
   const mobile = useMobileLayout();
   const expanded = props.expanded && !mobile;
   const dismissed = item.status === "dismissed";
@@ -64,7 +61,6 @@ function DoneRow(props: {
     <div
       aria-label={`${inboxItemTitleText(item)}: how it closed`}
       className={cn(
-        // The sheet's header already rules it off.
         mobile ? "grid min-w-0 p-4" : INBOX_ROW_DETAIL_CLASS,
         "gap-4 font-sans text-sm",
       )}
@@ -78,7 +74,6 @@ function DoneRow(props: {
         >
           {props.title}
         </span>
-        {/* A viewer who cannot see the Conversation gets no link to it. */}
         {itemThreadHidden(item) ? null : (
           <Link
             className="ml-auto inline-flex items-center gap-1.5 font-medium text-dashboard-text no-underline hover:underline focus-visible:outline-dashboard-focus"
@@ -89,16 +84,15 @@ function DoneRow(props: {
           </Link>
         )}
       </div>
-      <InboxItemObjects conversationId={itemThreadId(item)}>
+      <InboxItemObjects threadId={itemThreadId(item)}>
         <DisplayText mentions={item.mentions} text={text} />
         {item.subject.url ? (
           <InboxItemSubjectPreview
-            conversationId={itemThreadId(item)}
+            threadId={itemThreadId(item)}
             subject={item.subject}
           />
         ) : null}
       </InboxItemObjects>
-      {/* A closed item shows who closed it, when, and the answer. */}
       <InboxItemActions item={item} />
     </div>
   );
@@ -140,7 +134,6 @@ function DoneRow(props: {
             ) : null}
             <span className="shrink-0">
               {outcome ? "· " : ""}
-              {/* The row is a button, which cannot hold a link. */}
               <InboxItemCloser card={false} item={item} />
             </span>
           </span>
@@ -171,12 +164,6 @@ function DoneRow(props: {
   );
 }
 
-/**
- * Done: the closed Inbox items, newest closed first, in
- * Today, This week, and Earlier. It is read-only. A row expands in place,
- * or opens in a sheet on a phone; only the link to its Conversation or
- * Automation leaves the Inbox.
- */
 export function InboxDoneView(props: {
   collapsed: ReadonlySet<string>;
   expandedKey?: string;
@@ -184,7 +171,7 @@ export function InboxDoneView(props: {
   nowMs: number;
   onToggle(key: string): void;
   onToggleSection(key: string): void;
-  titleOf(conversationId: string | undefined): string | undefined;
+  titleOf(threadId: string | undefined): string | undefined;
 }) {
   return (
     <div className="grid">
