@@ -87,7 +87,7 @@ public final class AppModel {
         store.save(
           OAuthCredentials(
             server: server, clientID: Self.oauthClientID, tokenEndpoint: server.page("/api/mcp/oauth/token")!,
-            accessToken: AccessToken(rawValue: token), refreshToken: nil, expiresAt: .distantFuture, scope: nil))
+            accessToken: token, refreshToken: nil, expiresAt: .distantFuture, scope: nil))
       }
     #endif
     self.server = server

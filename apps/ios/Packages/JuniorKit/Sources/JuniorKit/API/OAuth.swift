@@ -10,8 +10,8 @@ public let mcpScopes = [
 public let apiScope = "api"
 
 /// The PKCE S256 challenge for a verifier.
-func codeChallenge(_ verifier: String) -> String {
-  base64URL(Data(SHA256.hash(data: Data(verifier.utf8))))
+func codeChallenge(_ verifier: CodeVerifier) -> String {
+  base64URL(Data(SHA256.hash(data: Data(verifier.rawValue.utf8))))
 }
 
 func randomToken(bytes count: Int) -> String {

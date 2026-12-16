@@ -47,3 +47,19 @@ public typealias AccessToken = Tagged<AccessTokenTag, String>
 
 public enum RefreshTokenTag {}
 public typealias RefreshToken = Tagged<RefreshTokenTag, String>
+
+/// A sign-in's `state`, which the callback must send back.
+public enum OAuthStateTag {}
+public typealias OAuthState = Tagged<OAuthStateTag, String>
+
+/// A sign-in's PKCE `code_verifier`. Only the token request sends it; the
+/// authorize URL sends its challenge.
+public enum CodeVerifierTag {}
+public typealias CodeVerifier = Tagged<CodeVerifierTag, String>
+
+public enum RedirectURITag {}
+public typealias RedirectURI = Tagged<RedirectURITag, String>
+
+/// The authorization server's `issuer`, which the callback's `iss` must match.
+public enum OAuthIssuerTag {}
+public typealias OAuthIssuer = Tagged<OAuthIssuerTag, String>

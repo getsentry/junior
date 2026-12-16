@@ -299,7 +299,7 @@ let tokens = #"{"access_token":"a2","token_type":"Bearer","expires_in":3600,"ref
         string: "http://127.0.0.1:5555/callback?code=c&state=\(value("state")!)&iss=https%3A%2F%2Fjunior.example.com")!)
     #expect(signedIn.accessToken == "a2")
     let exchange = try #require(StubServer.requests.last)
-    #expect(exchange.form["code_verifier"].map(codeChallenge) == value("code_challenge"))
+    #expect(exchange.form["code_verifier"].map { codeChallenge(CodeVerifier(rawValue: $0)) } == value("code_challenge"))
     #expect(exchange.form["redirect_uri"] == "http://127.0.0.1:5555/callback")
   }
 
