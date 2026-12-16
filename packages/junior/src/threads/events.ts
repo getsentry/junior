@@ -36,6 +36,7 @@ export const threadReportSourceEventTypes = [
   "structured_event",
   "attachments_delivered",
   "reply_posted",
+  "reaction_added",
   "turn_completed",
   "turn_failed",
   "compaction",
@@ -503,6 +504,15 @@ function reportEventData(
         plugin: data.plugin,
         text: data.text,
         ...(data.url ? { url: data.url } : undefined),
+      };
+    case "reaction_added":
+      if (!args.canExposePayload) {
+        return undefined;
+      }
+      return {
+        type: "reaction_added",
+        messageId: data.messageId,
+        emoji: data.emoji,
       };
     case "guardian_action_reviewed":
       return {

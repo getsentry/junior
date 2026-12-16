@@ -478,6 +478,14 @@ const threadReportReplyPostedEventDataSchema = z
   })
   .strict();
 
+const threadReportReactionAddedEventDataSchema = z
+  .object({
+    type: z.literal("reaction_added"),
+    messageId: z.string().min(1),
+    emoji: z.string().min(1),
+  })
+  .strict();
+
 const threadReportCompactionEventDataSchema = z
   .object({
     type: z.literal("compaction"),
@@ -525,6 +533,7 @@ export const threadReportEventDataSchema = z.discriminatedUnion("type", [
   threadReportStructuredEventDataSchema,
   threadReportAttachmentsDeliveredEventDataSchema,
   threadReportReplyPostedEventDataSchema,
+  threadReportReactionAddedEventDataSchema,
   threadReportGuardianActionReviewedEventDataSchema,
   threadReportCompactionEventDataSchema,
   threadReportSubagentEventDataSchema,

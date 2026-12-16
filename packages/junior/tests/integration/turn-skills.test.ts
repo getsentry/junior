@@ -119,7 +119,7 @@ describe("the skills of a core Turn", () => {
         tools: [
           "listAutomationRuns",
           "systemTime",
-          "addReaction",
+          "transcribeAudio",
           "notATool",
           "searchThreadEvents",
         ],
