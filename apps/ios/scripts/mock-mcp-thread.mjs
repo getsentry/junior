@@ -38,8 +38,7 @@ export function mcpAttachments(attachments) {
     : undefined;
 }
 
-const DASHBOARD_AVATAR_PREFIX = "/api/people/avatars/";
-export const MCP_AVATAR_PREFIX = "/api/mcp/avatars/";
+export const AVATAR_PREFIX = "/api/people/avatars/";
 
 export function mcpAuthor(message, authors) {
   const identity =
@@ -48,9 +47,7 @@ export function mcpAuthor(message, authors) {
   const photo = identity?.avatarUrl;
   return {
     author: identity?.fullName ?? identity?.slackUserName ?? identity?.email,
-    authorAvatarUrl: photo?.startsWith(DASHBOARD_AVATAR_PREFIX)
-      ? MCP_AVATAR_PREFIX + photo.slice(DASHBOARD_AVATAR_PREFIX.length)
-      : undefined,
+    authorAvatarUrl: photo?.startsWith(AVATAR_PREFIX) ? photo : undefined,
   };
 }
 

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Build the dashboard, start the mock MCP server in the background, and wait
+# Build the dashboard, start the mock server in the background, and wait
 # until it answers. The server keeps running after this script exits.
 #
 #   scripts/start-mock-server.sh [log-file]

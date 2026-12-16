@@ -86,8 +86,8 @@ public final class AppModel {
       if let token = launch.accessToken {
         store.save(
           OAuthCredentials(
-            server: server, clientID: Self.oauthClientID, tokenEndpoint: server.page("/api/mcp/oauth/token")!,
-            accessToken: token, refreshToken: nil, expiresAt: .distantFuture, scope: nil))
+            server: server, clientID: Self.oauthClientID, tokenEndpoint: server.page("/api/oauth/token")!,
+            accessToken: token, refreshToken: nil, expiresAt: .distantFuture, scope: nil, api: .rest))
       }
     #endif
     self.server = server
