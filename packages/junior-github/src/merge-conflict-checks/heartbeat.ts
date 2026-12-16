@@ -298,21 +298,23 @@ async function runCheck(
 
 export async function runGitHubConflictChecks(args: CheckArgs): Promise<void> {
   const nowMs = args.now.getTime();
-  let checked = 0;
+  const checks: GitHubConflictCheck[] = [];
   for (const repositoryFullName of await listGitHubRepositoriesWithOpenPullRequests(
     args.codeChanges,
   )) {
-    if (checked >= CHECK_LIMIT) break;
-    // oxlint-disable-next-line no-await-in-loop -- Claim and check one repository at a time, up to CHECK_LIMIT.
+    if (checks.length >= CHECK_LIMIT) break;
+    // oxlint-disable-next-line no-await-in-loop -- Claim repositories one at a time, up to CHECK_LIMIT.
     const check = await claimGitHubConflictCheck({
       claimedUntilMs: nowMs + CLAIM_MS,
       nowMs,
       repositoryFullName,
       state: args.state,
     });
-    if (!check) continue;
-    checked += 1;
-    // oxlint-disable-next-line no-await-in-loop -- Claim and check one repository at a time, up to CHECK_LIMIT.
-    await runCheck(args, check);
+    if (check) checks.push(check);
   }
+  await Promise.all(
+    checks
+      .slice(0, CHECK_LIMIT)
+      .map(async (check) => await runCheck(args, check)),
+  );
 }

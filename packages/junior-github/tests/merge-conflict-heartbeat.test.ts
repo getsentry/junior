@@ -261,6 +261,29 @@ describe("merge conflict check after a push to the default branch", () => {
     expect(tokenMints).toBe(1);
   });
 
+  it("checks the claimed repositories at the same time", async () => {
+    await recordJuniorPullRequest(fixture, {
+      number: 950,
+      pullRequestId: "9500",
+      repositoryFullName: "getsentry/sentry",
+      repositoryId: "2",
+      updatedAt: new Date(pushedAt - 60 * minute),
+    });
+    await deliver("push-1", pushRequest("refs/heads/main"));
+    await deliver("push-2", pushRequest("refs/heads/main", "getsentry/sentry"));
+    let inFlight = 0;
+    let maxInFlight = 0;
+    duringRead = async () => {
+      inFlight += 1;
+      maxInFlight = Math.max(maxInFlight, inFlight);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      inFlight -= 1;
+    };
+    await heartbeat(pushedAt + 2 * minute);
+    expect(searches).toHaveLength(2);
+    expect(maxInFlight).toBe(2);
+  });
+
   it("reads again while GitHub calculates mergeability", async () => {
     mergeability[946] = "UNKNOWN";
     await deliver("push-1", pushRequest("refs/heads/main"));
