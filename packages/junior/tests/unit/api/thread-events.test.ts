@@ -1068,7 +1068,7 @@ describe("conversation report event projection", () => {
         agentName: "release-checker",
         task: "Check the private release notes.",
         title: "Private release notes",
-        childConversationId: "child-conversation-1",
+        childThreadId: "child-conversation-1",
       }),
     ];
 
@@ -1179,7 +1179,7 @@ describe("conversation report event projection", () => {
           modelId: "private-child-model-id",
           parentToolCallId: "private-parent-tool-id",
           reasoningLevel: "private-reasoning-level",
-          childConversationId: "child-conversation-1",
+          childThreadId: "child-conversation-1",
         }),
         event(10, {
           type: "subagent_ended",
@@ -1191,7 +1191,7 @@ describe("conversation report event projection", () => {
           type: "subagent_started",
           subagentInvocationId: "legacy-subagent-invocation",
           subagentKind: "advisor",
-          childConversationId: "legacy-child-conversation",
+          childThreadId: "legacy-child-conversation",
         }),
         event(12, {
           type: "subagent_ended",

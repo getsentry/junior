@@ -149,7 +149,7 @@ export async function turnWakeConsumer(
     const sandboxes = createWakeSandboxes();
     const advance = advanceThread(
       engineCtx,
-      { conversationId: message.conversationId },
+      { threadId: message.threadId },
       {
         placement: createTurnPlacementRules(app),
         prompt,
@@ -224,7 +224,7 @@ export async function turnWakeConsumer(
           });
         },
         historyOmissions: (turn) =>
-          findRefusedReplySeqs(engineCtx, turn.conversationId),
+          findRefusedReplySeqs(engineCtx, turn.threadId),
         maxAttempts: MAX_ATTEMPTS,
         maxModelAttempts: MAX_MODEL_ATTEMPTS,
         timeLimitMs: bot.turnTimeoutMs,
@@ -282,12 +282,12 @@ export async function turnWakeConsumer(
       await cacheWarming.stop();
       sandboxes.close();
       if (outcome !== "idle") {
-        await stopChildAgentsOf(app, message.conversationId, app.state);
+        await stopChildAgentsOf(app, message.threadId, app.state);
       }
     }
     await recordWakeOutcome(engineCtx, outcome, claimedTurnId);
     if (outcome === "waiting") {
-      await routeHeldSlackMessages(app, engineCtx, message.conversationId);
+      await routeHeldSlackMessages(app, engineCtx, message.threadId);
     }
   };
   return createWakeConsumer(engineCtx, inThreadLogContext(run), {

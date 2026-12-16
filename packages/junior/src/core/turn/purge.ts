@@ -11,9 +11,9 @@ export async function purgeTurns(
   await executor
     .db()
     .delete(juniorTurnInbox)
-    .where(inArray(juniorTurnInbox.conversationId, ids));
+    .where(inArray(juniorTurnInbox.threadId, ids));
   await executor
     .db()
     .delete(juniorTurns)
-    .where(inArray(juniorTurns.conversationId, ids));
+    .where(inArray(juniorTurns.threadId, ids));
 }

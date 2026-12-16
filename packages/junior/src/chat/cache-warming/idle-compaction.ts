@@ -18,7 +18,7 @@ interface IdleCompactionInput {
     AppContext,
     "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
   >;
-  conversationId: string;
+  threadId: string;
   modelId: string;
   prefixTokens: number;
   requestOverheadTokens?: number;
@@ -67,13 +67,13 @@ export async function compactOnIdle(
     let chosen: IdleCompactionChoiceResult | undefined;
     const result = await compat__withIdleThread(
       input.app,
-      { state: input.app.state, conversationId: input.conversationId },
+      { state: input.app.state, threadId: input.threadId },
       (fence, write) =>
         swapPreparedCompactionOnIdle({
           app: input.app,
           beforeReplace: fence,
           write,
-          conversationId: input.conversationId,
+          threadId: input.threadId,
           modelId: input.modelId,
           contextWindowTokens: input.app.config.bot.contextWindowTokens,
           requestOverheadTokens,

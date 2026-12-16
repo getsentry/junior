@@ -56,18 +56,18 @@ describe("destination context", () => {
   it("parses local destinations", () => {
     const destination = parseDestination({
       platform: "local",
-      conversationId: "local:abc123:demo",
+      threadId: "local:abc123:demo",
     });
 
     expect(destination).toEqual({
       platform: "local",
-      conversationId: "local:abc123:demo",
+      threadId: "local:abc123:demo",
     });
     expect(destinationKey(destination!)).toBe("local:abc123:demo");
     expect(
       sameDestination(destination!, {
         platform: "local",
-        conversationId: "local:abc123:demo",
+        threadId: "local:abc123:demo",
       }),
     ).toBe(true);
   });

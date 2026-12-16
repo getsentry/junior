@@ -162,14 +162,10 @@ async function wakeAuthorizedPluginTurn(
   stored: OAuthStatePayload,
   options: OAuthCallbackOptions,
 ): Promise<void> {
-  if (
-    !stored.resumeConversationId ||
-    !stored.resumeSessionId ||
-    !stored.destination
-  )
+  if (!stored.resumeThreadId || !stored.resumeSessionId || !stored.destination)
     return;
   const thread = coerceThreadState(
-    await getPersistedThreadState(app, stored.resumeConversationId),
+    await getPersistedThreadState(app, stored.resumeThreadId),
   );
   const pendingAuth = getThreadPendingAuth({
     conversation: thread,
@@ -182,7 +178,7 @@ async function wakeAuthorizedPluginTurn(
   await wakeAuthorizedTurn(
     app,
     {
-      conversationId: stored.resumeConversationId,
+      threadId: stored.resumeThreadId,
       destination: stored.destination,
       turnId,
       kind: "plugin",
@@ -429,7 +425,7 @@ export async function GET(
     "app.credential.provider": provider,
     "app.credential.provider_account_id": account?.id,
     "app.credential.scope": parsedTokenResponse.scope,
-    "gen_ai.conversation.id": stored.resumeConversationId,
+    "gen_ai.conversation.id": stored.resumeThreadId,
   });
   const linkActor = stored.actor;
   if (
@@ -451,12 +447,12 @@ export async function GET(
     );
   }
 
-  const resumeThreadId = stored.resumeConversationId;
+  const resumeThreadId = stored.resumeThreadId;
   if (resumeThreadId) {
     await runBestEffort(
       async () => {
         await recordAuthenticationLinked(app, {
-          conversationId: resumeThreadId,
+          threadId: resumeThreadId,
           provider,
           actorId: stored.userId,
           providerLabel,
@@ -495,7 +491,7 @@ export async function GET(
   if (coreTurn) {
     await deleteWebAuthorization(app, {
       actorId: stored.userId,
-      conversationId: coreTurn.conversationId,
+      threadId: coreTurn.threadId,
     });
   }
 
@@ -520,30 +516,30 @@ export async function GET(
   const resumesWebTurn = Boolean(
     stored.source?.kind === "web" &&
     stored.destination &&
-    stored.resumeConversationId &&
+    stored.resumeThreadId &&
     stored.resumeSessionId,
   );
   const resumesAgentTurn = Boolean(
     stored.destination?.platform !== "local" &&
-    stored.resumeConversationId &&
+    stored.resumeThreadId &&
     stored.resumeSessionId,
   );
   if (resumesWebTurn) {
     waitUntil(async () => {
       const turn = await getTurnRecord(
         app,
-        stored.resumeConversationId!,
+        stored.resumeThreadId!,
         stored.resumeSessionId!,
       );
       await deleteWebAuthorization(app, {
         actorId: stored.userId,
-        conversationId: stored.resumeConversationId!,
+        threadId: stored.resumeThreadId!,
       });
       if (!turn || turn.state !== "paused" || turn.resumeReason !== "auth") {
         return;
       }
       await recordAuthorizationCompleted(app, {
-        conversationId: stored.resumeConversationId!,
+        threadId: stored.resumeThreadId!,
         kind: "plugin",
         provider: stored.provider,
         actorId: stored.userId,
@@ -556,7 +552,7 @@ export async function GET(
       await wakePausedTurn(
         app,
         {
-          conversationId: stored.resumeConversationId!,
+          threadId: stored.resumeThreadId!,
           destination: stored.destination!,
           turnId: stored.resumeSessionId!,
           expectedVersion: turn.version,
@@ -604,7 +600,7 @@ export async function GET(
       : "You can close this tab and return to Slack.";
   const webThreadId =
     stored.source?.kind === "web"
-      ? (coreTurn?.conversationId ?? stored.resumeConversationId)
+      ? (coreTurn?.threadId ?? stored.resumeThreadId)
       : undefined;
   const returnUrl = webThreadId
     ? getDashboardThreadLink(app, webThreadId)

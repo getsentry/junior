@@ -62,9 +62,10 @@ describe.each(ENGINES)(
           source: "slack",
           trustedAuthor: true,
         });
-        expect(
-          await personMessage(fixture, fixture.conversationId("root")),
-        ).toEqual([slackMeta("root"), slackMeta("next")]);
+        expect(await personMessage(fixture, fixture.threadId("root"))).toEqual([
+          slackMeta("root"),
+          slackMeta("next"),
+        ]);
       });
 
       it("records the Inbox item change of a Slack card's answer", async () => {
@@ -103,7 +104,7 @@ describe.each(ENGINES)(
 
         const [, answer] = await personMessage(
           fixture,
-          fixture.conversationId("root"),
+          fixture.threadId("root"),
         );
         expect(answer).toMatchObject({
           reviewItemChanges: [
@@ -134,7 +135,7 @@ describe.each(ENGINES)(
         });
         await fixture.drain();
         await fixture.webMessage({
-          conversationId: threadId,
+          threadId,
           text: "",
           artifactComments: {
             artifact: "ingest-latency-x7k2",

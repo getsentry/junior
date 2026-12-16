@@ -505,7 +505,7 @@ export async function readSentMessageFollowUp(
   return {
     ...(await readMcpPendingWorkAfterSend(app, user, threadId)),
     cursor: encodeThreadCursor(app, {
-      conversationId: threadId,
+      threadId,
       seq: messageSeq === undefined ? lastSeq : messageSeq - 1,
     }),
     url: getDashboardThreadLink(app, threadId),

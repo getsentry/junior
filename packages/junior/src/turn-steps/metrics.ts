@@ -17,7 +17,7 @@ const FAILED_REQUEST_USAGE: AgentTurnUsage = {
 
 export async function recordTurnMetrics(
   ctx: Pick<EngineContext, "executor">,
-  message: { conversationId: string; turnId: string },
+  message: { threadId: string; turnId: string },
 ): Promise<void> {
   const turn = await findTurn(ctx, message.turnId);
   if (!turn?.startedAt || !turn.endedAt) {
@@ -33,10 +33,10 @@ export async function recordTurnMetrics(
       ? addAgentTurnUsage(FAILED_REQUEST_USAGE, spent)
       : spent;
   const { startedAt, endedAt } = turn;
-  await withThreadMutationLock(ctx.executor, message.conversationId, () =>
+  await withThreadMutationLock(ctx.executor, message.threadId, () =>
     replaceThreadMetrics(ctx.executor, {
       actorIdentityId,
-      conversationId: message.conversationId,
+      threadId: message.threadId,
       runId: message.turnId,
       occurredAtMs: startedAt.getTime(),
       updatedAtMs: endedAt.getTime(),

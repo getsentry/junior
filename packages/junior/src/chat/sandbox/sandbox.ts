@@ -107,7 +107,7 @@ export interface SandboxOptions {
   timeoutMs?: number | undefined;
   traceContext?: LogContext | undefined;
   tracePropagation?: SandboxEgressTracePropagationConfig | undefined;
-  conversationId?: string | undefined;
+  threadId?: string | undefined;
   credentialEgress?: CredentialContext | undefined;
   credentialHosts?: readonly string[] | undefined;
   credentialAuditSource?: CredentialAuditSource | undefined;
@@ -221,7 +221,7 @@ export function createSandbox(
     }
     const now = Date.now();
     const token = createSandboxEgressCredentialToken(app, {
-      conversationId: options.conversationId,
+      threadId: options.threadId,
       credentials: credentialEgress,
       egressId,
       source: options.credentialAuditSource,

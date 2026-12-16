@@ -40,11 +40,11 @@ export function encodeAnnotationRef(
 
 export function decodeAnnotationRef(
   id: string,
-): { conversationId: string; keyDigest: string } | null {
+): { threadId: string; keyDigest: string } | null {
   const legacy = decodeLegacyAnnotationRef(id);
   if (legacy) {
-    const [conversationId, plugin, key] = legacy;
-    return { conversationId, keyDigest: annotationKeyDigest(plugin, key) };
+    const [threadId, plugin, key] = legacy;
+    return { threadId, keyDigest: annotationKeyDigest(plugin, key) };
   }
   const keyDigest = id.slice(0, KEY_DIGEST_LENGTH);
   const encoded = id.slice(KEY_DIGEST_LENGTH);
@@ -55,5 +55,5 @@ export function decodeAnnotationRef(
   ) {
     return null;
   }
-  return { conversationId: threadId, keyDigest };
+  return { threadId, keyDigest };
 }

@@ -111,7 +111,7 @@ describe("conversation pending messages API", () => {
         slackUserId: "UOWNER",
         teamId: "T123",
       },
-      conversationId: threadId,
+      threadId,
       destination: {
         channelId: "C123",
         platform: "slack",
@@ -125,7 +125,7 @@ describe("conversation pending messages API", () => {
 
     await appendInboundMessage(testApp(), {
       message: {
-        conversationId: threadId,
+        threadId,
         createdAtMs: 3_000,
         delivery: "interrupt",
         destination: {
@@ -286,7 +286,7 @@ describe("conversation pending messages API", () => {
       testApp(),
       {
         actor,
-        conversationId: created.threadId,
+        threadId: created.threadId,
         idempotencyKey: "pending-continue-2",
         message: "second",
       },

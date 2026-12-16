@@ -55,9 +55,9 @@ export function slackReceiptTurnEndedConsumer(
   engineCtx: EngineContext,
 ): QueueConsumer {
   return retryWhileRepliesPending(
-    readTurnSettledMessages(engineCtx, async ({ conversationId, turnId }) => {
+    readTurnSettledMessages(engineCtx, async ({ threadId, turnId }) => {
       await settleTurnReceipts(app, engineCtx, turnId);
-      await routeHeldSlackMessages(app, engineCtx, conversationId);
+      await routeHeldSlackMessages(app, engineCtx, threadId);
     }),
   );
 }

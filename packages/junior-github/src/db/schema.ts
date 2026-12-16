@@ -68,7 +68,7 @@ export const juniorGitHubPullRequestRequesters = pgTable(
     repositoryFullName: text("repository_full_name").notNull(),
     number: integer("number").notNull(),
     identityId: text("identity_id").notNull(),
-    conversationId: text("conversation_id"),
+    threadId: text("conversation_id"),
     pullRequestId: text("pull_request_id"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull(),
@@ -79,6 +79,6 @@ export const juniorGitHubPullRequestRequesters = pgTable(
     }),
     uniqueIndex("junior_github_pull_request_requesters_opener_id_uidx")
       .on(table.pullRequestId)
-      .where(sql`${table.conversationId} is not null`),
+      .where(sql`${table.threadId} is not null`),
   ],
 );

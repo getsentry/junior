@@ -782,7 +782,7 @@ describe("sandbox egress proxy integration", () => {
     const credentialToken = modules.session.createSandboxEgressCredentialToken(
       modules.app,
       {
-        conversationId: "conversation-1",
+        threadId: "conversation-1",
         credentials: { actor: { type: "user", userId: ACTOR_ID } },
         egressId: EGRESS_ID,
         ttlMs: 60_000,
@@ -1041,10 +1041,10 @@ describe("sandbox egress proxy integration", () => {
       {
         app: configured,
         turnTools: rootTurnTools,
-        conversationId: threadId,
+        threadId,
         destination: {
           platform: "local",
-          conversationId: threadId,
+          threadId,
         },
         egress: createPluginEgress(configured, {
           credentialContext: { actor: { type: "user", userId: ACTOR_ID } },
@@ -1268,7 +1268,7 @@ describe("sandbox egress proxy integration", () => {
     const credentialToken = modules.session.createSandboxEgressCredentialToken(
       configured,
       {
-        conversationId: "slack:C123:1700000000.000100",
+        threadId: "slack:C123:1700000000.000100",
         credentials: { actor: { type: "user", userId: ACTOR_ID } },
         egressId: EGRESS_ID,
         ttlMs: 60_000,

@@ -112,18 +112,18 @@ describe.each(ENGINES)(
         await fixture.webJoin(leadId, OTHER_WEB_VIEWER_EMAIL);
         await fixture.webMessage({
           text: "Start a worker.",
-          conversationId: leadId,
+          threadId: leadId,
         });
         const ran = held.requested.then(async () => {
           await fixture.webMessage({
             text: "ASK-BOB",
-            conversationId: leadId,
+            threadId: leadId,
             viewerEmail: OTHER_WEB_VIEWER_EMAIL,
           });
           await bobDone;
           await fixture.webMessage({
             text: "ASK-ALICE",
-            conversationId: leadId,
+            threadId: leadId,
           });
         });
         await fixture.drain();
@@ -166,7 +166,7 @@ describe.each(ENGINES)(
         await settle(fixture);
 
         const prompts = fixture.model.agentPrompts();
-        const target = fixture.conversationId("target");
+        const target = fixture.threadId("target");
         const finder = prompts.filter(
           (prompt) =>
             promptWith([prompt], "FIND-IT") &&
@@ -177,7 +177,7 @@ describe.each(ENGINES)(
         );
         const childId = JSON.parse(toolResults(finder[1])[1]!)
           .thread_id as string;
-        const finderId = fixture.conversationId("finder");
+        const finderId = fixture.threadId("finder");
         const own = new Set([target, finderId, childId]);
         const foundOwn = (prompt: (typeof prompts)[number] | undefined) =>
           found(prompt).filter((id) => own.has(id));
@@ -221,7 +221,7 @@ describe.each(ENGINES)(
         ).thread_id as string;
         await fixture.webMessage({
           text: "PERSON-IN-THREAD",
-          conversationId: threadId,
+          threadId,
         });
         await settle(fixture);
 

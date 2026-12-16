@@ -179,7 +179,7 @@ function inboxItemPayload(
       canActOnInboxItem(item, viewer.id) &&
       !isOnlyAssignee(item, viewer.id) &&
       !hasAssigneeRoles(app, item),
-    threadIds: threadHidden ? [] : item.conversationIds,
+    threadIds: threadHidden ? [] : item.threadIds,
     createdAt: item.createdAt.toISOString(),
     id: item.id,
     kind: item.kind,
@@ -190,7 +190,7 @@ function inboxItemPayload(
     updatedAt: item.updatedAt.toISOString(),
     visibility: item.visibility,
     ...(threadId
-      ? { rootThreadId: root?.rootConversationId ?? threadId }
+      ? { rootThreadId: root?.rootThreadId ?? threadId }
       : undefined),
     ...(item.answer ? { answer: item.answer } : undefined),
     ...(item.answeredBy ? { answeredBy: item.answeredBy } : undefined),

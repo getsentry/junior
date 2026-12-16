@@ -39,31 +39,31 @@ async function leaveEmptyWake(
   queue: ThreadWorkQueueTestAdapter,
   state: StateAdapter,
 ): Promise<void> {
-  const work = await getThreadWorkState({ conversationId: threadId, state });
+  const work = await getThreadWorkState({ threadId, state });
   const lease = await startThreadWork(testApp(), {
-    conversationId: threadId,
+    threadId,
     state,
   });
   if (lease.status !== "acquired") throw new Error("Expected work lease");
   await ackMessages(testApp(), {
-    conversationId: threadId,
+    threadId,
     inboundMessageIds: work!.messages.map(
       (message) => message.inboundMessageId,
     ),
     leaseToken: lease.leaseToken,
     state,
   });
-  await stopThreadWork(testApp(), { conversationId: threadId, state });
+  await stopThreadWork(testApp(), { threadId, state });
   await expect(
     completeThreadWork(testApp(), {
-      conversationId: threadId,
+      threadId,
       leaseToken: lease.leaseToken,
       resumeIfStopped: true,
       state,
     }),
   ).resolves.toBe("pending");
   await ensureThreadWake(testApp(), {
-    conversationId: threadId,
+    threadId,
     idempotencyKey: `${threadId}:empty-wake`,
     queue,
     state,
@@ -86,12 +86,12 @@ describe("Conversation resume wake routing", () => {
     const turnId = threadTurnIdForMessage(accepted.messageId);
     const destination = {
       platform: "local" as const,
-      conversationId: accepted.threadId,
+      threadId: accepted.threadId,
     };
     await saveTurnCheckpoint(testApp(), {
       maxSlicesPerTurn: testApp().config.bot.maxSlicesPerTurn,
       mode: "paused",
-      conversationId: accepted.threadId,
+      threadId: accepted.threadId,
       turnId,
       sliceId: 1,
       reason: "yield",
@@ -110,10 +110,10 @@ describe("Conversation resume wake routing", () => {
 
     const resolved = await resolveMailboxTurnWork(testApp(), {
       attempt: emptyThreadTurnAttempt({
-        conversationId: accepted.threadId,
+        threadId: accepted.threadId,
         destination,
       }),
-      conversationId: accepted.threadId,
+      threadId: accepted.threadId,
       destination,
       shouldYield: () => false,
       checkIn: async () => true,
@@ -134,7 +134,7 @@ describe("Conversation resume wake routing", () => {
       maxSlicesPerTurn: testApp().config.bot.maxSlicesPerTurn,
       source: createWebSource(threadId),
       mode: "paused",
-      conversationId: threadId,
+      threadId,
       turnId,
       sliceId: 1,
       reason: "yield",
@@ -152,10 +152,10 @@ describe("Conversation resume wake routing", () => {
 
     const resolved = await resolveMailboxTurnWork(testApp(), {
       attempt: emptyThreadTurnAttempt({
-        conversationId: threadId,
+        threadId,
         destination,
       }),
-      conversationId: threadId,
+      threadId,
       destination,
       shouldYield: () => false,
       checkIn: async () => true,
@@ -171,7 +171,7 @@ describe("Conversation resume wake routing", () => {
     );
     const threadId = "agent-dispatch:no_destination";
     const input = inboundMessage("no-destination-input", {
-      conversationId: threadId,
+      threadId,
       destination: undefined,
     });
     await appendInboundMessage(testApp(), { message: input, state });
@@ -181,7 +181,7 @@ describe("Conversation resume wake routing", () => {
       process(queue.takeMessageFor(threadId)),
     ).resolves.toMatchObject({ status: "completed" });
     await expect(
-      getThreadWorkState({ conversationId: threadId, state }),
+      getThreadWorkState({ threadId, state }),
     ).resolves.toMatchObject({ execution: { status: "idle" } });
   });
 
@@ -218,20 +218,20 @@ describe("Conversation resume wake routing", () => {
     await setThreadSpace(
       testApp(),
       child!,
-      { rootConversationId: lead.conversationId, spaceId: space.id },
+      { rootThreadId: lead.threadId, spaceId: space.id },
       null,
     );
 
     for (const threadId of [root!, child!]) {
       await expect(
-        getThreadWorkState({ conversationId: threadId, state }),
+        getThreadWorkState({ threadId, state }),
       ).resolves.toMatchObject({ destination: { platform: "local" } });
       await leaveEmptyWake(threadId, queue, state);
       await expect(
         process(queue.takeMessageFor(threadId)),
       ).resolves.toMatchObject({ status: "completed" });
       await expect(
-        getThreadWorkState({ conversationId: threadId, state }),
+        getThreadWorkState({ threadId, state }),
       ).resolves.toMatchObject({ execution: { status: "idle" } });
     }
   });

@@ -64,7 +64,7 @@ export function toolExecutionInput({
 export interface AfterMcpToolHookInput {
   arguments: Record<string, unknown>;
   content?: PluginMcpContent[];
-  conversationId?: string;
+  threadId?: string;
   provider: string;
   readOnly: boolean;
   structuredContent?: unknown;
@@ -73,7 +73,7 @@ export interface AfterMcpToolHookInput {
 
 export interface BeforeMcpToolHookInput {
   arguments: Record<string, unknown>;
-  conversationId: string;
+  threadId: string;
   provider: string;
   toolName: string;
 }
@@ -151,7 +151,7 @@ export function createPluginHookRunner(
       );
       const hook = plugin?.hooks?.beforeMcpTool;
       if (!plugin || !hook) return tool.arguments;
-      const threadUrl = getDashboardThreadLink(app, tool.conversationId);
+      const threadUrl = getDashboardThreadLink(app, tool.threadId);
       const replaced = await withPluginHookSpan(
         plugin.manifest.name,
         "beforeMcpTool",
@@ -163,7 +163,7 @@ export function createPluginHookRunner(
             resolveWorkOwner: async () =>
               await resolveWorkOwner(app, {
                 actor: input.actor,
-                conversationId: tool.conversationId,
+                threadId: tool.threadId,
                 resolveActor: async () =>
                   input.actor
                     ? await readActorIdentity(app, input.actor)
@@ -186,9 +186,9 @@ export function createPluginHookRunner(
         }
 
         const annotations =
-          tool.conversationId && !tool.readOnly
+          tool.threadId && !tool.readOnly
             ? createPluginAnnotations({
-                conversationId: tool.conversationId,
+                threadId: tool.threadId,
                 db: app.sql.db(),
                 plugin: plugin.manifest.name,
               })
@@ -197,9 +197,7 @@ export function createPluginHookRunner(
           // oxlint-disable-next-line no-await-in-loop -- Plugin names are unique, so at most one plugin owns the MCP provider.
           const result = await hook({
             ...basePluginContext(app, plugin),
-            ...(tool.conversationId
-              ? { threadId: tool.conversationId }
-              : undefined),
+            ...(tool.threadId ? { threadId: tool.threadId } : undefined),
             ...(annotations ? { annotations } : undefined),
             result: {
               content: tool.content,
@@ -210,13 +208,13 @@ export function createPluginHookRunner(
               name: tool.toolName,
             },
           });
-          if (result && tool.conversationId) {
+          if (result && tool.threadId) {
             assertToolChangesObjects(plugin.manifest.name, tool.readOnly);
             cards.push(
               // oxlint-disable-next-line no-await-in-loop -- Plugin names are unique, so at most one plugin owns the MCP provider.
               ...(await saveObjectAnnotations(
                 app,
-                tool.conversationId,
+                tool.threadId,
                 plugin.manifest.name,
                 result.objectAnnotations,
               )),

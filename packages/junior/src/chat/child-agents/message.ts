@@ -44,7 +44,7 @@ export function bindMessageAgent(
   >,
   run: Pick<
     AgentRun,
-    "actor" | "conversationId" | "credentialContext" | "dispatch" | "turnId"
+    "actor" | "threadId" | "credentialContext" | "dispatch" | "turnId"
   >,
   options: MessageOptions,
 ): MessageAgent | undefined {
@@ -60,7 +60,7 @@ export function bindMessageAgent(
     const queue =
       typeof options.queue === "function" ? options.queue() : options.queue;
     if (input.to === PARENT_AGENT_TARGET) {
-      const sender = await readChildThreadSender(app, run.conversationId);
+      const sender = await readChildThreadSender(app, run.threadId);
       if (!sender) {
         throw new AgentMessageTargetError(
           "This conversation has no parent agent",
@@ -80,19 +80,19 @@ export function bindMessageAgent(
             state: options.state,
           }));
       return {
-        conversationId: sender.parentConversationId,
+        threadId: sender.parentThreadId,
         delivery: "queued",
       };
     }
     const childThreadId = await findChildAgentThreadId(app, {
-      parentConversationId: run.conversationId,
+      parentThreadId: run.threadId,
       target: input.to,
     });
     if (!childThreadId) {
       const message = {
         messageKey: `${run.turnId}:${call.toolCallId}`,
         senderActor: actor,
-        senderConversationId: run.conversationId,
+        senderThreadId: run.threadId,
         text: input.text,
         to: input.to,
       };
@@ -106,19 +106,19 @@ export function bindMessageAgent(
             queue,
             state: options.state,
           }));
-      return { conversationId: input.to, delivery: "queued" };
+      return { threadId: input.to, delivery: "queued" };
     }
     const { delivery } = await messageChildAgent(
       app,
       {
         actor,
-        childConversationId: childThreadId,
+        childThreadId,
         ...(run.credentialContext
           ? { credentialContext: run.credentialContext }
           : undefined),
         idempotencyKey: `${run.turnId}:${call.toolCallId}`,
         input: input.text,
-        parentConversationId: run.conversationId,
+        parentThreadId: run.threadId,
         parentToolCallId: call.toolCallId,
         parentTurnId: run.turnId,
       },
@@ -126,6 +126,6 @@ export function bindMessageAgent(
         ? { ...options, queue: undefined, turnInbox: options.turnInbox }
         : { ...options, queue, turnInbox: undefined },
     );
-    return { conversationId: childThreadId, delivery };
+    return { threadId: childThreadId, delivery };
   };
 }

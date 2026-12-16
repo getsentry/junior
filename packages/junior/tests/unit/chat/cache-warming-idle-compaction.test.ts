@@ -100,7 +100,7 @@ async function commitTurn(
   summaryText = SUMMARY,
 ) {
   const committed = await commitMessages(testApp(), {
-    conversationId: threadId,
+    threadId,
     messages: history,
   });
   const fact = {
@@ -192,8 +192,7 @@ async function runFirstWarmup(
 
 const historyText = async (threadId: string) =>
   JSON.stringify(
-    (await loadThreadProjection(testApp(), { conversationId: threadId }))
-      .messages,
+    (await loadThreadProjection(testApp(), { threadId })).messages,
   );
 
 describe("cache warming compaction on idle", () => {

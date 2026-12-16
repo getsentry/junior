@@ -253,7 +253,7 @@ function useAskQuickQuestion() {
       idempotencyKey: string;
       messageId: string;
       quote: string;
-      sourceConversationId: string;
+      sourceThreadId: string;
       text: string;
       threadKey: string;
     }) => {
@@ -262,7 +262,7 @@ function useAskQuickQuestion() {
         (
           await post(
             startQuickQuestionResponseSchema,
-            `/api/threads/${encodeURIComponent(args.sourceConversationId)}/quick-questions`,
+            `/api/threads/${encodeURIComponent(args.sourceThreadId)}/quick-questions`,
             {
               idempotencyKey: args.threadKey,
               messageId: args.messageId,
@@ -333,7 +333,7 @@ export function useQuickQuestionThread(threadId: string) {
           idempotencyKey,
           messageId: thread.messageId,
           quote: thread.quote,
-          sourceConversationId: threadId,
+          sourceThreadId: threadId,
           text,
           threadKey: thread.id,
         });

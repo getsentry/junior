@@ -77,12 +77,12 @@ async function firstSlackInput(
 
 export async function compat__seedSlackThreadMessages(
   { executor, app }: Pick<EngineContext, "executor"> & { app: AppContext },
-  turn: Pick<ClaimedTurn, "turnId" | "conversationId">,
+  turn: Pick<ClaimedTurn, "turnId" | "threadId">,
   inputs: readonly Pick<TurnInputRecord, "inputId" | "payload">[],
 ): Promise<void> {
   if (!(await readsFirstTurnInputs({ executor }, turn, inputs))) return;
-  const { conversationId } = turn;
-  const record = await app.stores.conversations.get({ conversationId });
+  const { threadId } = turn;
+  const record = await app.stores.conversations.get({ threadId });
   const location = record?.location;
   const teamId =
     record?.destination?.platform === "slack"
@@ -91,7 +91,7 @@ export async function compat__seedSlackThreadMessages(
   if (location?.provider !== "slack" || !location.threadTs || !teamId) return;
 
   const thread = coerceThreadState(undefined);
-  await hydrateThreadMessages(app, { conversation: thread, conversationId });
+  await hydrateThreadMessages(app, { conversation: thread, threadId });
   const inputIds = new Set(inputs.map(compat__personMessageId));
   if (
     thread.historyFromSeq !== undefined ||
@@ -135,7 +135,7 @@ export async function compat__seedSlackThreadMessages(
   );
   await appendThreadMessages(app.stores.events, {
     conversation: thread,
-    conversationId,
+    threadId,
   });
 }
 
@@ -145,23 +145,23 @@ export async function compat__trimSlackThreadMessages(
     BotConfig,
     "contextWindowTokens" | "fastModelId" | "name" | "visionModelId"
   >,
-  turn: Pick<ClaimedTurn, "turnId" | "conversationId">,
+  turn: Pick<ClaimedTurn, "turnId" | "threadId">,
   inputs: readonly Pick<TurnInputRecord, "inputId" | "payload">[],
 ): Promise<void> {
   if (!(await readsFirstTurnInputs({ executor }, turn, inputs))) return;
   if (!(await firstSlackInput({ executor }, turn.turnId))) return;
-  const { conversationId } = turn;
+  const { threadId } = turn;
   const thread = coerceThreadState(undefined);
   if (isVisionEnabled(bot)) {
-    thread.vision = await loadThreadVisionCache(app, conversationId);
+    thread.vision = await loadThreadVisionCache(app, threadId);
   }
-  await hydrateThreadMessages(app, { conversation: thread, conversationId });
+  await hydrateThreadMessages(app, { conversation: thread, threadId });
   const trimmed = await trimThreadMessages(thread, bot, () =>
-    loadThreadContextTrimFloor(app, conversationId),
+    loadThreadContextTrimFloor(app, threadId),
   );
   if (trimmed && thread.historyFromSeq !== undefined) {
     await persistThreadMessageWindow(app, {
-      conversationId,
+      threadId,
       historyFromSeq: thread.historyFromSeq,
     });
   }

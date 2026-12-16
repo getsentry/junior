@@ -23,7 +23,7 @@ interface TestAgent {
   redeploy: (options?: JuniorAppOptions) => Promise<void>;
   createOtherSpace: (name: string) => Promise<{ id: string }>;
   readConversationSpace: (
-    conversationId: string,
+    threadId: string,
   ) => Promise<{ id: string; name: string } | null>;
 }
 
@@ -65,8 +65,8 @@ export const test = baseTest.extend<AgentFixtures>({
           runEvalWork(() => agent.redeploy({ ...defaults, ...next })),
         createOtherSpace: (name) =>
           runEvalWork(() => agent.createOtherSpace(name)),
-        readConversationSpace: (conversationId) =>
-          runEvalWork(() => agent.readConversationSpace(conversationId)),
+        readConversationSpace: (threadId) =>
+          runEvalWork(() => agent.readConversationSpace(threadId)),
       };
     });
     await created?.close();

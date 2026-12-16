@@ -50,7 +50,7 @@ export function createWatchTimerTool(context: ToolRuntimeContext) {
       const watch = await createTimerWatch(context.app, {
         afterMs: input.after_ms,
         intent: input.intent,
-        conversationId: context.conversationId,
+        threadId: context.threadId,
         creator: context.watchCreator,
         ...(creatorUserId ? { creatorUserId } : undefined),
         toolCallId: options.toolCallId,

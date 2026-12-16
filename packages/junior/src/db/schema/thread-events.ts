@@ -2,13 +2,13 @@ import {
   foreignKey,
   index,
   integer,
-  jsonb,
   pgTable,
   primaryKey,
   text,
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import { jsonb } from "./jsonb";
 import { sql } from "drizzle-orm";
 import { juniorThreads } from "./threads";
 import { juniorIdentities } from "./identities";

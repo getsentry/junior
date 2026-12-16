@@ -30,12 +30,12 @@ describe.each(ENGINES)("Model session on %s", { timeout: 30_000 }, (engine) => {
       });
       await fixture.drain();
 
-      const thread = fixture.conversationId(THREAD_TS);
+      const thread = fixture.threadId(THREAD_TS);
       expect(fixture.model.agentSessions()).toEqual([
         thread,
         thread,
         thread,
-        fixture.conversationId(OTHER_THREAD_TS),
+        fixture.threadId(OTHER_THREAD_TS),
       ]);
     });
   });

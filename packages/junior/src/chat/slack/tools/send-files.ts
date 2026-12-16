@@ -72,7 +72,7 @@ export function createSlackSendFilesTool(
     execute: (input, options) =>
       sendFiles(app, input, options, state, materializeFile, {
         ...(attachments
-          ? { attachments: { ...attachments, conversationId: threadId } }
+          ? { attachments: { ...attachments, threadId } }
           : undefined),
         delivery,
       }),

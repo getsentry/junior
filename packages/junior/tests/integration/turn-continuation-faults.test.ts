@@ -55,9 +55,9 @@ describe("Main's Turn after a failed write", { timeout: 60_000 }, () => {
 
     expect(fixture.model.agentRequests()).toBe(1);
     expect(fixture.slackPosts(THREAD_TS)).not.toContain("Late reply.");
-    expect(
-      turnEnds(await fixture.events(fixture.conversationId(THREAD_TS))),
-    ).toEqual([`${turnId(fixture, THREAD_TS)}:failed`]);
+    expect(turnEnds(await fixture.events(fixture.threadId(THREAD_TS)))).toEqual(
+      [`${turnId(fixture, THREAD_TS)}:failed`],
+    );
   });
 
   it("answers a steering message once in a Turn of its own when the running Turn cannot save it", async () => {
@@ -90,7 +90,7 @@ describe("Main's Turn after a failed write", { timeout: 60_000 }, () => {
       "Checked the other service.",
     ]);
     expect(
-      turnEnds(await fixture.events(fixture.conversationId(THREAD_TS))),
+      turnEnds(await fixture.events(fixture.threadId(THREAD_TS))),
     ).toContain(`${turnId(fixture, "1712345.000200")}:success`);
   });
 

@@ -100,7 +100,7 @@ describe("model message history", () => {
     expect(stored.slice(1, first.messages.length + 1)).toEqual(first.messages);
     expect(requests).toHaveLength(3);
     expect(requests.map((request) => request.sessionAffinity)).toEqual(
-      Array(3).fill(agent.conversationId()),
+      Array(3).fill(agent.threadId()),
     );
     const before = requests[1]!;
     const after = requests[2]!;
@@ -129,7 +129,7 @@ describe("model message history", () => {
     };
     const firstHistory = await agent.agentHistory();
     await commitMessages(testApp(), {
-      conversationId: agent.conversationId(),
+      threadId: agent.threadId(),
       messages: [...firstHistory, saved],
     });
 
@@ -144,11 +144,11 @@ describe("model message history", () => {
       JSON.stringify(third.messages.slice(0, second.messages.length)),
     ).toBe(JSON.stringify(second.messages));
     const state = await connectedState(testApp());
-    const key = `snapshot:${agent.conversationId()}`;
-    await saveSnapshot(state, agent.conversationId(), key, third, 60_000);
-    await expect(
-      loadSnapshot(state, agent.conversationId(), key),
-    ).resolves.toEqual(third);
+    const key = `snapshot:${agent.threadId()}`;
+    await saveSnapshot(state, agent.threadId(), key, third, 60_000);
+    await expect(loadSnapshot(state, agent.threadId(), key)).resolves.toEqual(
+      third,
+    );
   });
 
   it("sends a capability section again only when it changed", async () => {
@@ -237,17 +237,17 @@ describe("model message history", () => {
 
     await agent.run("first");
     const first = agent.snapshot();
-    const self = { conversationId: agent.conversationId() };
+    const self = { threadId: agent.threadId() };
     const person = await signedInViewer(testApp(), "person@example.com");
     await testApp().sql.db().insert(juniorThreadParticipants).values({
       lastMessageAt: new Date(),
-      rootThreadId: agent.conversationId(),
+      rootThreadId: agent.threadId(),
       userId: person.id,
     });
     const {
       todos: [, send, approve],
     } = await changeTodos(testApp(), testApp().sql, {
-      conversationId: agent.conversationId(),
+      threadId: agent.threadId(),
       nowMs: Date.now(),
       change: {
         add: [
@@ -268,7 +268,7 @@ describe("model message history", () => {
     expect(deltas(newText(first, second))).toBe(0);
 
     await setTodoStatusByUser(testApp(), testApp().sql, {
-      conversationId: agent.conversationId(),
+      threadId: agent.threadId(),
       id: send!.id,
       nowMs: Date.now(),
       status: "dropped",
@@ -313,11 +313,11 @@ describe("model message history", () => {
       responses: Array.from({ length: 7 }, (_, index) => `Reply ${index}.`),
     });
     await agent.run("first");
-    const self = { conversationId: agent.conversationId() };
+    const self = { threadId: agent.threadId() };
     const {
       todos: [open],
     } = await changeTodos(testApp(), testApp().sql, {
-      conversationId: agent.conversationId(),
+      threadId: agent.threadId(),
       nowMs: Date.now(),
       change: {
         add: [

@@ -165,7 +165,7 @@ describe("plugin user page API", () => {
     try {
       await migrateSchema(fixture.sql);
       await store.recordActivity({
-        conversationId: "slack:C123:user-page",
+        threadId: "slack:C123:user-page",
         actor: {
           email: "viewer@example.com",
           platform: "slack",
@@ -181,7 +181,7 @@ describe("plugin user page API", () => {
         visibility: "public",
       });
       await store.recordActivity({
-        conversationId: "slack:C123:other-user-page",
+        threadId: "slack:C123:other-user-page",
         actor: {
           email: "other@example.com",
           platform: "slack",

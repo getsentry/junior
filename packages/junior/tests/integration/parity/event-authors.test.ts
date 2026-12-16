@@ -70,7 +70,7 @@ async function watchingChange(engine: Engine) {
   await fixture.mention({ text: "watch the change", ts: THREAD_TS });
   await fixture.drain();
   await fixture.watch({
-    conversationId: fixture.conversationId(THREAD_TS),
+    threadId: fixture.threadId(THREAD_TS),
     events: ["change.comment.created"],
     expiresAtMs: Date.now() + 3_600_000,
     identifier: CHANGE,
@@ -151,7 +151,7 @@ describe.each(ENGINES)("Event authors on %s", { timeout: 60_000 }, (engine) => {
           '<message source="demo" author_name="stranger on demo">',
         ].join("\n"),
       );
-      const authors = await messageAuthors(fixture.conversationId(THREAD_TS));
+      const authors = await messageAuthors(fixture.threadId(THREAD_TS));
       expect(authors).toEqual([
         { text: "watch the change", actorIdentityId: expect.any(String) },
         {

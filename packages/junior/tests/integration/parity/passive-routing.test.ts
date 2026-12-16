@@ -78,7 +78,7 @@ async function runningThread(engine: Engine) {
             each.includes(text.replace(/^!! /, "")),
           ),
         );
-      const events = await fixture.events(fixture.conversationId(THREAD_TS));
+      const events = await fixture.events(fixture.threadId(THREAD_TS));
       return {
         requests,
         turns: turnsStarted(events),
@@ -115,12 +115,12 @@ describe.each(ENGINES)(
         });
         await fixture.drain();
 
-        const events = await fixture.events(fixture.conversationId(THREAD_TS));
+        const events = await fixture.events(fixture.threadId(THREAD_TS));
         expect(turnsStarted(events)).toBe(1);
         expect(fixture.model.agentRequests()).toBe(1);
         expect(fixture.slackPosts(THREAD_TS)).toEqual(["Deploy is done."]);
         expect(fixture.slackReactionsShown(CHATTER_TS)).toEqual([]);
-        const threadId = fixture.conversationId(THREAD_TS);
+        const threadId = fixture.threadId(THREAD_TS);
         expect(await fixture.unindexedEvents(threadId)).not.toEqual([]);
         await fixture.heartbeat();
         await fixture.drain();
@@ -163,7 +163,7 @@ describe.each(ENGINES)(
         });
         await fixture.drain();
 
-        const events = await fixture.events(fixture.conversationId(THREAD_TS));
+        const events = await fixture.events(fixture.threadId(THREAD_TS));
         expect(turnsStarted(events)).toBe(1);
         const posts = fixture.slackPosts(THREAD_TS);
         expect(posts).toHaveLength(2);
@@ -212,7 +212,7 @@ describe.each(ENGINES)(
         step.release();
         await fixture.drain();
 
-        const events = await fixture.events(fixture.conversationId(THREAD_TS));
+        const events = await fixture.events(fixture.threadId(THREAD_TS));
         expect(turnsStarted(events)).toBe(2);
         expect(fixture.slackPosts(THREAD_TS)).toEqual([
           "Checked the deploy.",
@@ -258,7 +258,7 @@ describe.each(ENGINES)(
         step.release();
         await fixture.drain();
 
-        const events = await fixture.events(fixture.conversationId(THREAD_TS));
+        const events = await fixture.events(fixture.threadId(THREAD_TS));
         expect(turnsStarted(events)).toBe(1);
         expect(fixture.slackPosts(THREAD_TS)).toEqual(["Checked the deploy."]);
         expect(skipReason(events, "why")).toEqual(expect.any(String));
@@ -293,7 +293,7 @@ describe.each(ENGINES)(
         step.release();
         await fixture.drain();
 
-        const events = await fixture.events(fixture.conversationId(THREAD_TS));
+        const events = await fixture.events(fixture.threadId(THREAD_TS));
         expect(turnsStarted(events)).toBe(2);
         expect(fixture.slackPosts(THREAD_TS)).toEqual([
           "Checked the deploy.",
@@ -341,7 +341,7 @@ describe.each(ENGINES)(
         await fixture.drain();
 
         expect(slackApiOutbox.authorizationLinks(TEST_USER_ID)).toHaveLength(1);
-        const events = await fixture.events(fixture.conversationId(THREAD_TS));
+        const events = await fixture.events(fixture.threadId(THREAD_TS));
         expect(skipReason(events, "lunch after this?")).toBe(
           "side_conversation:stay_quiet p=1.00",
         );
@@ -366,7 +366,7 @@ describe.each(ENGINES)(
         });
         await fixture.drain();
 
-        const events = await fixture.events(fixture.conversationId(THREAD_TS));
+        const events = await fixture.events(fixture.threadId(THREAD_TS));
         expect(turnsStarted(events)).toBe(3);
         expect(fixture.slackPosts(THREAD_TS)).toEqual([
           "Deploy is done.",
@@ -394,7 +394,7 @@ describe.each(ENGINES)(
         });
         await fixture.drain();
 
-        const events = await fixture.events(fixture.conversationId(THREAD_TS));
+        const events = await fixture.events(fixture.threadId(THREAD_TS));
         expect(turnsStarted(events)).toBe(2);
         expect(fixture.slackPosts(THREAD_TS)).toEqual([
           "Deploy is done.",

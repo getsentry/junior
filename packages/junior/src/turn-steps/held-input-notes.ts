@@ -40,7 +40,7 @@ export async function writeHeldInputNotes(
     await addThreadNote(
       { stores },
       {
-        conversationId: threadId,
+        threadId,
         createdAtMs: row.sentAt.getTime(),
         key: `held_input:${row.inputId}`,
         text: `${RULES[reason]} ${heldInputFacts(row)}`,

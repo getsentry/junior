@@ -45,9 +45,9 @@ describe("conversation tree roll-up", () => {
     const childIds = ["agent:roll-up-a", "agent:roll-up-b"];
     for (const childThreadId of childIds) {
       await fixture.conversationStore.createChild({
-        childConversationId: childThreadId,
+        childThreadId,
         kind: "task",
-        parentConversationId: rootId,
+        parentThreadId: rootId,
       });
     }
     const [a, b] = childIds as [string, string];
@@ -98,32 +98,32 @@ describe("conversation tree roll-up", () => {
     };
     const parent = await spawnChildAgent(testApp(), {
       ...args,
-      parentConversationId: rootId,
+      parentThreadId: rootId,
       idempotencyKey: "tree-depth-parent",
     });
     const sibling = await spawnChildAgent(testApp(), {
       ...args,
-      parentConversationId: rootId,
+      parentThreadId: rootId,
       idempotencyKey: "tree-depth-sibling",
     });
     const grandchild = await spawnChildAgent(testApp(), {
       ...args,
-      parentConversationId: parent.childConversationId,
+      parentThreadId: parent.childThreadId,
       idempotencyKey: "tree-depth-grandchild",
     });
     for (const child of [parent, sibling, grandchild]) {
-      fixture.queue.takeMessageFor(child.childConversationId);
+      fixture.queue.takeMessageFor(child.childThreadId);
     }
-    await setStatus([grandchild.childConversationId], "needs_input");
+    await setStatus([grandchild.childThreadId], "needs_input");
 
     await expect(fixture.feedTree(rootId)).resolves.toMatchObject({
       treeState: "needs_input",
     });
-    await expect(fixture.tree(parent.childConversationId)).resolves.toEqual({
+    await expect(fixture.tree(parent.childThreadId)).resolves.toEqual({
       treeState: "needs_input",
       watching: false,
     });
-    await expect(fixture.tree(sibling.childConversationId)).resolves.toEqual({
+    await expect(fixture.tree(sibling.childThreadId)).resolves.toEqual({
       treeState: "working",
       watching: false,
     });
@@ -138,9 +138,9 @@ describe("conversation tree roll-up", () => {
     );
     for (const childThreadId of ["agent:feed-ask", "agent:feed-done"]) {
       await fixture.conversationStore.createChild({
-        childConversationId: childThreadId,
+        childThreadId,
         kind: "thread",
-        parentConversationId: rootId,
+        parentThreadId: rootId,
       });
     }
     await setStatus(["agent:feed-ask"], "needs_input");
@@ -168,14 +168,14 @@ describe("conversation tree roll-up", () => {
     );
     const childThreadId = "agent:tree-timer-child";
     await fixture.conversationStore.createChild({
-      childConversationId: childThreadId,
+      childThreadId,
       kind: "task",
-      parentConversationId: threadId,
+      parentThreadId: threadId,
       title: "Check the deployment later",
     });
     const timer = await createTimerWatch(testApp(), {
       afterMs: 600_000,
-      conversationId: childThreadId,
+      threadId: childThreadId,
       intent: "Check the deployment.",
       toolCallId: "tree-timer",
     });
@@ -185,7 +185,7 @@ describe("conversation tree roll-up", () => {
     await expect(fixture.tree(childThreadId)).resolves.toEqual(watching);
 
     await cancelWatch(testApp(), {
-      conversationId: childThreadId,
+      threadId: childThreadId,
       id: timer.id,
     });
     await expect(fixture.tree(threadId)).resolves.toEqual(IDLE);
@@ -211,14 +211,14 @@ describe("conversation tree roll-up", () => {
     const childThreadId = "agent:tree-archived-child";
     const grandchildThreadId = "agent:tree-archived-grandchild";
     await fixture.conversationStore.createChild({
-      childConversationId: childThreadId,
+      childThreadId,
       kind: "thread",
-      parentConversationId: threadId,
+      parentThreadId: threadId,
     });
     await fixture.conversationStore.createChild({
-      childConversationId: grandchildThreadId,
+      childThreadId: grandchildThreadId,
       kind: "task",
-      parentConversationId: childThreadId,
+      parentThreadId: childThreadId,
     });
     await setStatus([threadId, childThreadId], "done");
     await setStatus([grandchildThreadId], "needs_input");
@@ -237,7 +237,7 @@ describe("conversation tree roll-up", () => {
       setThreadArchive(testApp(), {
         applyToChildren: true,
         archived: true,
-        conversationId: childThreadId,
+        threadId: childThreadId,
         lastSeenAt: child!.lastActivityAt.toISOString(),
       }),
     ).resolves.toMatchObject({ status: "archived" });
@@ -260,9 +260,9 @@ describe("conversation tree roll-up", () => {
     const addChildren = async (childIds: string[]) => {
       for (const childThreadId of childIds) {
         await fixture.conversationStore.createChild({
-          childConversationId: childThreadId,
+          childThreadId,
           kind: "task",
-          parentConversationId: threadId,
+          parentThreadId: threadId,
         });
       }
     };
@@ -331,7 +331,7 @@ describe("conversation tree roll-up", () => {
       method: "POST",
     });
     expect(started.status).toBe(200);
-    const { threadId: conversationId } = acceptedThreadMessageSchema.parse(
+    const { threadId } = acceptedThreadMessageSchema.parse(
       await started.json(),
     );
     await fixture.start("space-roll-up-one-off");
@@ -344,11 +344,11 @@ describe("conversation tree roll-up", () => {
       .sql.db()
       .select({ lastActivityAt: juniorThreads.lastActivityAt })
       .from(juniorThreads)
-      .where(eq(juniorThreads.threadId, conversationId));
+      .where(eq(juniorThreads.threadId, threadId));
     await setThreadArchive(testApp(), {
       applyToChildren: false,
       archived: true,
-      conversationId,
+      threadId,
       lastSeenAt: row!.lastActivityAt.toISOString(),
     });
     await expect(spaceTreeState()).resolves.not.toBe("failed");

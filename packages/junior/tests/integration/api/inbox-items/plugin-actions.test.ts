@@ -143,7 +143,7 @@ it("gives a kind action on a plugin item to the plugin, and starts no Turn", asy
   });
   const fixture = await createThreadFixture(created.context);
   await created.context.stores.conversations.recordActivity({
-    conversationId: THREAD_ID,
+    threadId: THREAD_ID,
     destination: { platform: "slack", teamId: "T123", channelId: "CPUB" },
     nowMs: Date.parse("2026-10-01T12:00:00.000Z"),
     source: "slack",
@@ -151,7 +151,7 @@ it("gives a kind action on a plugin item to the plugin, and starts no Turn", asy
   });
   const ana = await person(created.context, "ana@example.com");
   const items = ownedPluginInboxItems(created.context, {
-    conversationId: THREAD_ID,
+    threadId: THREAD_ID,
     plugin: "deploys",
     show: async () => {},
   });
@@ -266,9 +266,7 @@ it("gives a kind action on a plugin item to the plugin, and starts no Turn", asy
       status: "done",
     },
   ]);
-  expect(
-    await listWatches(created.context, { conversationId: THREAD_ID }),
-  ).toEqual([
+  expect(await listWatches(created.context, { threadId: THREAD_ID })).toEqual([
     expect.objectContaining({
       events: ["deploy.stopped"],
       identifier: "api",
@@ -277,7 +275,7 @@ it("gives a kind action on a plugin item to the plugin, and starts no Turn", asy
   ]);
   const thread = await getThread({
     state: created.context.state,
-    conversationId: THREAD_ID,
+    threadId: THREAD_ID,
   });
   expect(thread?.execution.pendingMessages ?? []).toEqual([]);
   const messages = projectThreadMessages(

@@ -33,13 +33,13 @@ describe("Conversation search", () => {
 
       const recordSlack = async (args: {
         channelId: string;
-        conversationId: string;
+        threadId: string;
         teamId?: string;
         visibility: "private" | "public";
       }) => {
         await threads.recordActivity({
           channelName: `${args.channelId.toLowerCase()}-name`,
-          conversationId: args.conversationId,
+          threadId: args.threadId,
           destination: {
             platform: "slack",
             teamId: args.teamId ?? "T123",
@@ -53,40 +53,40 @@ describe("Conversation search", () => {
       };
       await recordSlack({
         channelId: "CREQUEST",
-        conversationId: currentThreadId,
+        threadId: currentThreadId,
         visibility: "public",
       });
       await recordSlack({
         channelId: "CARCHIVE",
-        conversationId: targetThreadId,
+        threadId: targetThreadId,
         visibility: "public",
       });
       await recordSlack({
         channelId: "COTHER",
-        conversationId: otherTenantId,
+        threadId: otherTenantId,
         teamId: "TOTHER",
         visibility: "public",
       });
       await recordSlack({
         channelId: "CPRIVATE",
-        conversationId: privateId,
+        threadId: privateId,
         visibility: "private",
       });
       await threads.createChild({
         kind: "task",
-        childConversationId: childId,
-        parentConversationId: targetThreadId,
+        childThreadId: childId,
+        parentThreadId: targetThreadId,
         nowMs: Date.parse("2026-07-01T12:01:00.000Z"),
         source: "slack",
       });
       await recordSlack({
         channelId: "CARCHIVE",
-        conversationId: childId,
+        threadId: childId,
         visibility: "public",
       });
       await threads.recordActivity({
-        conversationId: publicLocalId,
-        destination: { platform: "local", conversationId: publicLocalId },
+        threadId: publicLocalId,
+        destination: { platform: "local", threadId: publicLocalId },
         nowMs: Date.parse("2026-07-01T12:00:00.000Z"),
         source: "local",
         title: "Public web summary",
@@ -94,42 +94,39 @@ describe("Conversation search", () => {
       });
 
       let throughSeq = 0;
-      const append = async (args: {
-        conversationId: string;
-        summary: string;
-      }) =>
+      const append = async (args: { threadId: string; summary: string }) =>
         await storeThreadMetadataFixture(db, {
-          conversationId: args.conversationId,
+          threadId: args.threadId,
           summary: args.summary,
           throughSeq: (throughSeq += 1),
         });
 
       await append({
-        conversationId: currentThreadId,
+        threadId: currentThreadId,
         summary: "The current deployment decision stays excluded.",
       });
       await append({
-        conversationId: targetThreadId,
+        threadId: targetThreadId,
         summary: "The obsolete migration choice was replaced.",
       });
       await append({
-        conversationId: targetThreadId,
+        threadId: targetThreadId,
         summary: "The deployment decision uses the blue rollout.",
       });
       await append({
-        conversationId: otherTenantId,
+        threadId: otherTenantId,
         summary: "Another workspace has a deployment decision.",
       });
       await append({
-        conversationId: privateId,
+        threadId: privateId,
         summary: "The private deployment decision stays private.",
       });
       await append({
-        conversationId: childId,
+        threadId: childId,
         summary: "The child deployment decision is a child agent.",
       });
       await append({
-        conversationId: publicLocalId,
+        threadId: publicLocalId,
         summary: "The browser launch decision is public.",
       });
       const updatedAt = new Date("2026-07-02T12:00:00.000Z");
@@ -141,7 +138,7 @@ describe("Conversation search", () => {
         })
         .where(eq(juniorThreads.threadId, targetThreadId));
       await createPluginAnnotations({
-        conversationId: targetThreadId,
+        threadId: targetThreadId,
         db,
         plugin: "code-host",
       }).upsert({
@@ -151,7 +148,7 @@ describe("Conversation search", () => {
       });
 
       const deploymentMatches = await searchThreads(testApp(), db, {
-        requesterConversationId: currentThreadId,
+        requesterThreadId: currentThreadId,
         search: {
           includeArchived: false,
           rootsOnly: true,
@@ -159,14 +156,14 @@ describe("Conversation search", () => {
           query: "deployment decision",
         },
       });
-      expect(
-        deploymentMatches.map((match) => match.conversationId).sort(),
-      ).toEqual([otherTenantId, targetThreadId].sort());
+      expect(deploymentMatches.map((match) => match.threadId).sort()).toEqual(
+        [otherTenantId, targetThreadId].sort(),
+      );
 
       const unsummarizedId = "slack:CTITLE:1700000000.600000";
       await threads.recordActivity({
         channelName: "ctitle-name",
-        conversationId: unsummarizedId,
+        threadId: unsummarizedId,
         destination: { platform: "slack", teamId: "T123", channelId: "CTITLE" },
         nowMs: Date.parse("2026-07-01T12:00:00.000Z"),
         source: "slack",
@@ -182,14 +179,14 @@ describe("Conversation search", () => {
       expect(
         (
           await searchThreads(testApp(), db, {
-            requesterConversationId: currentThreadId,
+            requesterThreadId: currentThreadId,
             search: titleSearch,
           })
-        ).map((match) => match.conversationId),
+        ).map((match) => match.threadId),
       ).toContain(unsummarizedId);
 
       const withChildren = await searchThreads(testApp(), db, {
-        requesterConversationId: currentThreadId,
+        requesterThreadId: currentThreadId,
         search: {
           includeArchived: false,
           limit: 10,
@@ -200,8 +197,8 @@ describe("Conversation search", () => {
       expect(withChildren).toContainEqual(
         expect.objectContaining({
           kind: "task",
-          conversationId: childId,
-          rootConversationId: targetThreadId,
+          threadId: childId,
+          rootThreadId: targetThreadId,
         }),
       );
 
@@ -216,19 +213,19 @@ describe("Conversation search", () => {
       };
       await expect(
         searchThreads(testApp(), db, {
-          requesterConversationId: currentThreadId,
+          requesterThreadId: currentThreadId,
           search: { ...childSearch, includeArchived: false },
         }),
       ).resolves.not.toContainEqual(
-        expect.objectContaining({ conversationId: childId }),
+        expect.objectContaining({ threadId: childId }),
       );
       await expect(
         searchThreads(testApp(), db, {
-          requesterConversationId: currentThreadId,
+          requesterThreadId: currentThreadId,
           search: { ...childSearch, includeArchived: true },
         }),
       ).resolves.toContainEqual(
-        expect.objectContaining({ archived: true, conversationId: childId }),
+        expect.objectContaining({ archived: true, threadId: childId }),
       );
       await db
         .update(juniorThreads)
@@ -236,7 +233,7 @@ describe("Conversation search", () => {
         .where(eq(juniorThreads.threadId, targetThreadId));
 
       const matches = await searchThreads(testApp(), db, {
-        requesterConversationId: currentThreadId,
+        requesterThreadId: currentThreadId,
         search: {
           includeArchived: false,
           rootsOnly: true,
@@ -247,7 +244,7 @@ describe("Conversation search", () => {
       expect(matches).toEqual([
         expect.objectContaining({
           channelName: "carchive-name",
-          conversationId: targetThreadId,
+          threadId: targetThreadId,
           links: [
             { label: "example.com", url: "https://example.com/acme/widget/12" },
           ],
@@ -262,7 +259,7 @@ describe("Conversation search", () => {
 
       await expect(
         searchThreads(testApp(), db, {
-          requesterConversationId: currentThreadId,
+          requesterThreadId: currentThreadId,
           search: {
             includeArchived: false,
             rootsOnly: true,
@@ -274,7 +271,7 @@ describe("Conversation search", () => {
 
       await expect(
         searchThreads(testApp(), db, {
-          requesterConversationId: currentThreadId,
+          requesterThreadId: currentThreadId,
           search: {
             includeArchived: false,
             rootsOnly: true,
@@ -290,12 +287,12 @@ describe("Conversation search", () => {
           },
         }),
       ).resolves.toEqual([
-        expect.objectContaining({ conversationId: targetThreadId }),
+        expect.objectContaining({ threadId: targetThreadId }),
       ]);
 
       await expect(
         searchThreads(testApp(), db, {
-          requesterConversationId: currentThreadId,
+          requesterThreadId: currentThreadId,
           search: {
             includeArchived: false,
             rootsOnly: true,
@@ -304,7 +301,7 @@ describe("Conversation search", () => {
           },
         }),
       ).resolves.toEqual([
-        expect.objectContaining({ conversationId: publicLocalId }),
+        expect.objectContaining({ threadId: publicLocalId }),
       ]);
     } finally {
       await fixture.close();
@@ -349,12 +346,12 @@ describe("Conversation search", () => {
       };
       const seed = async (args: {
         channelId: string;
-        conversationId: string;
+        threadId: string;
         summaries: string[];
         visibility: "private" | "public";
       }) => {
         await threads.recordActivity({
-          conversationId: args.conversationId,
+          threadId: args.threadId,
           destination: {
             platform: "slack",
             teamId: "T123",
@@ -367,45 +364,45 @@ describe("Conversation search", () => {
         });
         for (const [index, summary] of args.summaries.entries()) {
           await storeThreadMetadataFixture(db, {
-            conversationId: args.conversationId,
+            threadId: args.threadId,
             summary,
             throughSeq: index + 1,
           });
           if (index === 0) {
             await storeThreadEmbedding(db, embedder, {
-              conversationId: args.conversationId,
-              metadata: (await readThreadMetadata(db, args.conversationId))!,
+              threadId: args.threadId,
+              metadata: (await readThreadMetadata(db, args.threadId))!,
             });
           }
         }
       };
       await seed({
         channelId: "CREQUEST",
-        conversationId: requesterId,
+        threadId: requesterId,
         summaries: [rollout],
         visibility: "public",
       });
       await seed({
         channelId: "CROLLOUT",
-        conversationId: paraphraseId,
+        threadId: paraphraseId,
         summaries: [rollout],
         visibility: "public",
       });
       await seed({
         channelId: "CBILLING",
-        conversationId: unrelatedId,
+        threadId: unrelatedId,
         summaries: ["Quarterly invoice totals"],
         visibility: "public",
       });
       await seed({
         channelId: "CPRIVATE",
-        conversationId: privateId,
+        threadId: privateId,
         summaries: [rollout],
         visibility: "private",
       });
       await seed({
         channelId: "CSTALE",
-        conversationId: staleId,
+        threadId: staleId,
         summaries: ["Stale rollout notes", "Notes about lunch"],
         visibility: "public",
       });
@@ -419,18 +416,18 @@ describe("Conversation search", () => {
       await expect(
         searchThreads(testApp(), db, {
           embedder,
-          requesterConversationId: requesterId,
+          requesterThreadId: requesterId,
           search,
         }),
       ).resolves.toEqual([
         expect.objectContaining({
-          conversationId: paraphraseId,
+          threadId: paraphraseId,
           summary: rollout,
         }),
       ]);
       await expect(
         searchThreads(testApp(), db, {
-          requesterConversationId: requesterId,
+          requesterThreadId: requesterId,
           search,
         }),
       ).resolves.toEqual([]);

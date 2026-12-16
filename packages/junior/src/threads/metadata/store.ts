@@ -36,7 +36,7 @@ export async function readThreadMetadata(
 export async function writeThreadMetadata(
   db: JuniorDatabase,
   input: {
-    conversationId: string;
+    threadId: string;
     summary: string;
     throughSeq: number;
   },
@@ -45,19 +45,19 @@ export async function writeThreadMetadata(
     const [conversation] = await tx
       .select({ transcriptPurgedAt: juniorThreads.transcriptPurgedAt })
       .from(juniorThreads)
-      .where(eq(juniorThreads.threadId, input.conversationId))
+      .where(eq(juniorThreads.threadId, input.threadId))
       .for("update");
     if (!conversation) {
-      throw new Error(`Thread ${input.conversationId} is unavailable`);
+      throw new Error(`Thread ${input.threadId} is unavailable`);
     }
     if (conversation.transcriptPurgedAt) {
       const root = await resolveRootVisibility(
         { db: () => tx },
-        input.conversationId,
+        input.threadId,
       );
       if (root.visibility !== "public") {
         throw new Error(
-          `Cannot store metadata for purged non-public Thread ${input.conversationId}`,
+          `Cannot store metadata for purged non-public Thread ${input.threadId}`,
         );
       }
     }
@@ -70,14 +70,14 @@ export async function writeThreadMetadata(
       })
       .where(
         and(
-          eq(juniorThreads.threadId, input.conversationId),
+          eq(juniorThreads.threadId, input.threadId),
           or(
             isNull(juniorThreads.metadataThroughSeq),
             lt(juniorThreads.metadataThroughSeq, input.throughSeq),
           ),
         ),
       )
-      .returning({ conversationId: juniorThreads.threadId });
+      .returning({ threadId: juniorThreads.threadId });
     return updated.length > 0;
   });
 }

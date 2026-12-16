@@ -10,17 +10,17 @@ import { holdsLease, type TurnLease } from "@/core/turn/state";
 
 export async function savePrompt(
   { executor }: Pick<EngineContext, "executor">,
-  turn: TurnLease & { conversationId: string; stepSeq: number },
+  turn: TurnLease & { threadId: string; stepSeq: number },
   prompt: PromptMessage[],
 ): Promise<boolean> {
   return executor.transaction(() =>
-    withThreadEventLock(executor, turn.conversationId, async () => {
+    withThreadEventLock(executor, turn.threadId, async () => {
       if (!(await holdsLease({ executor }, turn))) {
         return false;
       }
       await appendTurnHistory(
         executor,
-        turn.conversationId,
+        turn.threadId,
         turn.turnId,
         promptHistoryEntries(turn, prompt),
         [...promptHostEvents(prompt), ...promptInputReadEvents(prompt)],

@@ -38,12 +38,12 @@ export function readSlackActionToken(
 }
 
 export type SlackActionTokenOwner = {
-  conversationId: string;
+  threadId: string;
   inboundMessageId: string;
 };
 
 function tokenContext(owner: SlackActionTokenOwner): string {
-  return `slack_action_token:${owner.conversationId}:${owner.inboundMessageId}`;
+  return `slack_action_token:${owner.threadId}:${owner.inboundMessageId}`;
 }
 
 export function sealSlackActionToken(

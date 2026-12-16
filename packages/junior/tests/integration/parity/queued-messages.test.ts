@@ -45,7 +45,7 @@ async function runningThread(engine: Engine) {
   return {
     fixture,
     path: threadPath(first.threadId),
-    conversationId: first.threadId,
+    threadId: first.threadId,
     release: step.release,
   };
 }
@@ -138,7 +138,7 @@ describe.each(ENGINES)(
         });
         const report = await pendingReport(
           fixture,
-          threadPath(fixture.conversationId(SLACK_THREAD_TS)),
+          threadPath(fixture.threadId(SLACK_THREAD_TS)),
         );
         step.release();
         await fixture.drain();
@@ -155,9 +155,7 @@ describe.each(ENGINES)(
             createdAt: expect.any(String),
             delivery: "interrupt",
             inboundMessageId: expect.any(String),
-            messageId: (
-              await fixture.events(fixture.conversationId(SLACK_THREAD_TS))
-            )
+            messageId: (await fixture.events(fixture.threadId(SLACK_THREAD_TS)))
               .filter(
                 (event) =>
                   event.type === "message" &&
@@ -177,7 +175,7 @@ describe.each(ENGINES)(
 
     describe("turn-lifecycle:cancel-queued", () => {
       it("drops the messages queued up to the snapshot and runs on", async () => {
-        const { fixture, path, conversationId, release } =
+        const { fixture, path, threadId, release } =
           await runningThread(engine);
         const dropped = await post(fixture, `${path}/messages`, {
           idempotencyKey: "dropped",
@@ -211,7 +209,7 @@ describe.each(ENGINES)(
         expect(cancelled).toEqual({
           cancelledCount: 1,
           cancelledInboundMessageIds: [dropped.messageId],
-          threadId: conversationId,
+          threadId,
         });
         expect(pending.messages.map((message) => message.messageId)).toEqual([
           kept.messageId,
@@ -290,7 +288,7 @@ describe.each(ENGINES)(
 
     describe("turn-lifecycle:dashboard-stop-returns-queued-text", () => {
       it("returns the viewer's queued text with the stop", async () => {
-        const { fixture, path, conversationId, release } =
+        const { fixture, path, threadId, release } =
           await runningThread(engine);
         const queued = await post(fixture, `${path}/messages`, {
           idempotencyKey: "queued",
@@ -316,13 +314,13 @@ describe.each(ENGINES)(
         const afterNext = await pendingReport(fixture, path);
 
         expect(stop).toMatchObject({
-          threadId: conversationId,
+          threadId,
           status: "requested",
           stoppedInboundMessageIds: [queued.messageId],
           stoppedMessages: [expect.objectContaining({ text: "WEB-QUEUED" })],
         });
         expect(detail).toMatchObject({ status: "stopped" });
-        const shown = (await fixture.events(conversationId)).flatMap((event) =>
+        const shown = (await fixture.events(threadId)).flatMap((event) =>
           event.type === "message" ? [String(event.payload["text"])] : [],
         );
         expect(shown).not.toContain("WEB-QUEUED");

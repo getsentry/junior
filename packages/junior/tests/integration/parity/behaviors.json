@@ -10,7 +10,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agents.test.ts",
-        "line": 637,
+        "line": 635,
         "name": "refuses an ancestor's timer grant on input that is not a parent message",
         "path": "main-only"
       },
@@ -66,7 +66,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/thread-spawn.test.ts",
-        "line": 311,
+        "line": 310,
         "name": "archives a Thread with its children only when asked to",
         "path": "main-only"
       }
@@ -87,7 +87,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/thread-spawn.test.ts",
-        "line": 256,
+        "line": 255,
         "name": "archives a child agent of this conversation, and stops it while it works",
         "path": "main-only"
       },
@@ -129,7 +129,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/thread-status.test.ts",
-        "line": 287,
+        "line": 279,
         "name": "archives as done after a later Turn ends main's failed execution",
         "path": "switchable"
       }
@@ -152,7 +152,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-thread-loop.test.ts",
-        "line": 844,
+        "line": 843,
         "name": "holds a child's Watch Events at the automated-turn limit without stopping it",
         "path": "main-only"
       },
@@ -308,7 +308,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-concurrency.test.ts",
-        "line": 390,
+        "line": 388,
         "name": "wakes a child with its own timer by the same rules as a root Conversation",
         "path": "main-only"
       },
@@ -460,7 +460,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/engine-exclusion.test.ts",
-        "line": 190,
+        "line": 188,
         "name": "sends a team's new tasks, messages and results to the new engine, and starts no old-engine Turn",
         "path": "switchable"
       }
@@ -549,7 +549,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-concurrency.test.ts",
-        "line": 632,
+        "line": 625,
         "name": "gives a child the answer to its own question, tied to its ask",
         "path": "main-only"
       },
@@ -620,7 +620,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/lead-thread.test.ts",
-        "line": 450,
+        "line": 439,
         "name": "starts a Lead Turn for each result of its child, as for any parent",
         "path": "main-only"
       }
@@ -869,7 +869,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-thread-loop.test.ts",
-        "line": 304,
+        "line": 303,
         "name": "shows a child as working while its Watch Event waits in the mailbox",
         "path": "main-only"
       },
@@ -912,7 +912,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agents.test.ts",
-        "line": 686,
+        "line": 684,
         "name": "accepts a parent message while five already wait",
         "path": "main-only"
       },
@@ -977,7 +977,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-stop.test.ts",
-        "line": 111,
+        "line": 110,
         "name": "stops a running child without a result and lets a message start new work",
         "path": "main-only"
       }
@@ -1125,7 +1125,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-concurrency.test.ts",
-        "line": 704,
+        "line": 697,
         "name": "lets a parent list and stop the watches of its child agents",
         "path": "main-only"
       },
@@ -1294,7 +1294,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/threads/stop.test.ts",
-        "line": 292,
+        "line": 291,
         "name": "reports a person's stop of a child agent to its parent and stops the agents below it",
         "path": "main-only"
       }
@@ -1401,7 +1401,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-work.test.ts",
-        "line": 593,
+        "line": 591,
         "name": "finishes a $name child Turn after saving its result",
         "path": "main-only"
       },
@@ -1428,14 +1428,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-stop.test.ts",
-        "line": 111,
+        "line": 110,
         "name": "stops a running child without a result and lets a message start new work",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-thread-loop.test.ts",
-        "line": 806,
+        "line": 805,
         "name": "ends a child's Conversation loop Turn at its next step after a stored stop",
         "path": "main-only"
       }
@@ -1487,7 +1487,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-work.test.ts",
-        "line": 593,
+        "line": 591,
         "name": "finishes a $name child Turn after saving its result",
         "path": "main-only"
       },
@@ -1530,7 +1530,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-work.test.ts",
-        "line": 593,
+        "line": 591,
         "name": "finishes a $name child Turn after saving its result",
         "path": "main-only"
       },
@@ -1631,7 +1631,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-concurrency.test.ts",
-        "line": 572,
+        "line": 570,
         "name": "runs a grandchild result on the child's Conversation loop for $name",
         "path": "main-only"
       },
@@ -1659,7 +1659,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-thread-loop.test.ts",
-        "line": 501,
+        "line": 500,
         "name": "wakes a Watch on a Thread with the Thread's note when it ends with noReply",
         "path": "main-only"
       }
@@ -1681,14 +1681,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-thread-loop.test.ts",
-        "line": 446,
+        "line": 445,
         "name": "gives the parent one update per child Turn through the Watch it got at the start",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-work.test.ts",
-        "line": 593,
+        "line": 591,
         "name": "finishes a $name child Turn after saving its result",
         "path": "main-only"
       }
@@ -1777,7 +1777,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-thread-loop.test.ts",
-        "line": 637,
+        "line": 636,
         "name": "passes a Thread helper's Actor through to the parent",
         "path": "main-only"
       },
@@ -1995,14 +1995,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agents.test.ts",
-        "line": 410,
+        "line": 408,
         "name": "counts children with open tasks against the parent's limit",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agents.test.ts",
-        "line": 375,
+        "line": 373,
         "name": "counts a child with open work behind 200 older finished children",
         "path": "main-only"
       },
@@ -2023,7 +2023,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/thread-spawn.test.ts",
-        "line": 223,
+        "line": 222,
         "name": "counts a Thread toward the cap only while it has open work",
         "path": "main-only"
       },
@@ -2177,7 +2177,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-work.test.ts",
-        "line": 593,
+        "line": 591,
         "name": "finishes a $name child Turn after saving its result",
         "path": "main-only"
       },
@@ -2277,7 +2277,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agents.test.ts",
-        "line": 465,
+        "line": 463,
         "name": "starts a fork with its parent's history",
         "path": "main-only"
       }
@@ -2346,7 +2346,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/thread-spawn.test.ts",
-        "line": 136,
+        "line": 135,
         "name": "spawns a Thread when the parent asks for one and a Task by default",
         "path": "main-only"
       },
@@ -2445,7 +2445,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/thread-spawn.test.ts",
-        "line": 136,
+        "line": 135,
         "name": "spawns a Thread when the parent asks for one and a Task by default",
         "path": "main-only"
       }
@@ -2575,21 +2575,21 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agents.test.ts",
-        "line": 559,
+        "line": 557,
         "name": "refuses a spawn from a child agent whose run sees its stop late",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agents.test.ts",
-        "line": 710,
+        "line": 708,
         "name": "gives no work to child agents while the child is stopped",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-stop.test.ts",
-        "line": 362,
+        "line": 361,
         "name": "stops every child agent below the child and holds their results",
         "path": "main-only"
       },
@@ -2630,7 +2630,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/thread-spawn.test.ts",
-        "line": 136,
+        "line": 135,
         "name": "spawns a Thread when the parent asks for one and a Task by default",
         "path": "main-only"
       }
@@ -2651,7 +2651,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-thread-loop.test.ts",
-        "line": 446,
+        "line": 445,
         "name": "gives the parent one update per child Turn through the Watch it got at the start",
         "path": "main-only"
       },
@@ -2680,7 +2680,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-stop.test.ts",
-        "line": 188,
+        "line": 187,
         "name": "drops a child's unread reply, also one that arrives late, when its parent stops it",
         "path": "main-only"
       },
@@ -2694,21 +2694,21 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-thread-loop.test.ts",
-        "line": 741,
+        "line": 740,
         "name": "does not wait for a child whose queued grandchild reply a stop drops",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-thread-loop.test.ts",
-        "line": 783,
+        "line": 782,
         "name": "drops a grandchild reply sent after the grandchild was stopped",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/threads/stop.test.ts",
-        "line": 385,
+        "line": 379,
         "name": "drops a child result that waits when a person stops the parent",
         "path": "main-only"
       }
@@ -2748,7 +2748,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-stop.test.ts",
-        "line": 305,
+        "line": 304,
         "name": "never runs a stopped pending child and reports a person's stop to the parent",
         "path": "main-only"
       }
@@ -2769,14 +2769,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-stop.test.ts",
-        "line": 276,
+        "line": 275,
         "name": "ends a running child's Turn at its next step after a stored stop",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-thread-loop.test.ts",
-        "line": 806,
+        "line": 805,
         "name": "ends a child's Conversation loop Turn at its next step after a stored stop",
         "path": "main-only"
       },
@@ -2805,21 +2805,21 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-stop.test.ts",
-        "line": 111,
+        "line": 110,
         "name": "stops a running child without a result and lets a message start new work",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-stop.test.ts",
-        "line": 362,
+        "line": 361,
         "name": "stops every child agent below the child and holds their results",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-stop.test.ts",
-        "line": 305,
+        "line": 304,
         "name": "never runs a stopped pending child and reports a person's stop to the parent",
         "path": "main-only"
       },
@@ -2854,7 +2854,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-thread-loop.test.ts",
-        "line": 844,
+        "line": 843,
         "name": "holds a child's Watch Events at the automated-turn limit without stopping it",
         "path": "main-only"
       },
@@ -2883,14 +2883,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agents.test.ts",
-        "line": 515,
+        "line": 513,
         "name": "drops a parent message that names another parent",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agents.test.ts",
-        "line": 620,
+        "line": 618,
         "name": "drops a parent message with another author id",
         "path": "main-only"
       },
@@ -2954,7 +2954,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agents.test.ts",
-        "line": 426,
+        "line": 424,
         "name": "summarizes a Thread after its parent's task, but not a Task",
         "path": "main-only"
       }
@@ -3036,7 +3036,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/lead-thread.test.ts",
-        "line": 558,
+        "line": 547,
         "name": "steers its children and other public roots, as any root",
         "path": "main-only"
       }
@@ -3398,7 +3398,7 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/coding/subscriptions.eval.ts",
-        "line": 383,
+        "line": 381,
         "name": "when a watched PR merges after an Automation run, post with reply",
         "path": "switchable"
       }
@@ -3758,7 +3758,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/provider-default-config.test.ts",
-        "line": 88,
+        "line": 86,
         "name": "titles the thread when Slack sends the request again after a failure",
         "path": "switchable"
       }
@@ -3806,14 +3806,14 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/src/fixture/history.eval.ts",
-        "line": 157,
+        "line": 155,
         "name": "matches the rows of a real web turn",
         "path": "switchable"
       },
       {
         "kind": "eval",
         "file": "packages/junior-evals/src/fixture/history.eval.ts",
-        "line": 167,
+        "line": 165,
         "name": "matches the rows of a real Slack turn",
         "path": "switchable"
       }
@@ -3930,7 +3930,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/engine-flip.test.ts",
-        "line": 414,
+        "line": 410,
         "name": "runs the session tasks of a Turn that ends after a flip",
         "path": "switchable"
       }
@@ -3958,7 +3958,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/engine-flip.test.ts",
-        "line": 467,
+        "line": 463,
         "name": "reads the old engine's step facts on the new engine",
         "path": "switchable"
       }
@@ -3979,7 +3979,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/engine-places.test.ts",
-        "line": 303,
+        "line": 298,
         "name": "runs a Watch Event on the engine that its Conversation's channel now sets",
         "path": "switchable"
       }
@@ -4007,7 +4007,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/engine-flip.test.ts",
-        "line": 442,
+        "line": 438,
         "name": "keeps the old engine's system prompt on the new engine's next Turn",
         "path": "switchable"
       }
@@ -4892,7 +4892,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/turn-delivery.test.ts",
-        "line": 439,
+        "line": 431,
         "name": "fails a reply whose Destination is not valid, without sending it",
         "path": "core-only"
       },
@@ -4906,7 +4906,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/turn-delivery.test.ts",
-        "line": 462,
+        "line": 454,
         "name": "fails a reply whose send throws an error that is not retryable",
         "path": "core-only"
       }
@@ -4958,7 +4958,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/annotation-cards.test.ts",
-        "line": 573,
+        "line": 571,
         "name": "reads each delivered card once with the access of the person who started the Conversation, and posts only the title, label, and link when it cannot read it",
         "path": "main-only"
       }
@@ -5245,7 +5245,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/intake.test.ts",
-        "line": 312,
+        "line": 304,
         "name": "keeps the reply to a dashboard message in a Slack thread off Slack",
         "path": "switchable"
       }
@@ -5501,21 +5501,21 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agents.test.ts",
-        "line": 515,
+        "line": 513,
         "name": "drops a parent message that names another parent",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agents.test.ts",
-        "line": 620,
+        "line": 618,
         "name": "drops a parent message with another author id",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agents.test.ts",
-        "line": 686,
+        "line": 684,
         "name": "accepts a parent message while five already wait",
         "path": "main-only"
       },
@@ -5558,7 +5558,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/lead-thread.test.ts",
-        "line": 450,
+        "line": 439,
         "name": "starts a Lead Turn for each result of its child, as for any parent",
         "path": "main-only"
       }
@@ -5668,14 +5668,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/event-automation-blocking.test.ts",
-        "line": 304,
+        "line": 302,
         "name": "limits runs for each event automation, not for its trigger",
         "path": "engine-neutral"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/event-automation-blocking.test.ts",
-        "line": 182,
+        "line": 180,
         "name": "runs the chosen skill and blocks when it is no longer installed",
         "path": "engine-neutral"
       }
@@ -6176,35 +6176,35 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/quiet-watch-events.test.ts",
-        "line": 229,
+        "line": 227,
         "name": "tells the next Turn about an approval and a merge without starting a Turn",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/quiet-watch-events.test.ts",
-        "line": 301,
+        "line": 299,
         "name": "adds no note when another Watch starts a Turn for the same Event",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/quiet-watch-events.test.ts",
-        "line": 319,
+        "line": 317,
         "name": "adds no note when a retried approval reaches a Watch that already started a Turn",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/quiet-watch-events.test.ts",
-        "line": 406,
+        "line": 404,
         "name": "adds the note when the other Watch starts no Turn",
         "path": "main-only"
       },
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/coding/subscriptions.eval.ts",
-        "line": 335,
+        "line": 333,
         "name": "when a Junior PR merges and nothing is left, stay silent",
         "path": "switchable"
       }
@@ -6421,7 +6421,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/watched-message-behavior.test.ts",
-        "line": 433,
+        "line": 429,
         "name": "routes attachment-only passive messages through the classifier",
         "path": "main-only"
       }
@@ -6559,35 +6559,35 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/thread-unfurl-webhook.test.ts",
-        "line": 181,
+        "line": 180,
         "name": "moves a public dashboard conversation into the thread of the shared link",
         "path": "engine-neutral"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/thread-unfurl-webhook.test.ts",
-        "line": 236,
+        "line": 235,
         "name": "moves a conversation here when the Run that holds it ends",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/thread-unfurl-webhook.test.ts",
-        "line": 315,
+        "line": 314,
         "name": "tells the clicker when the thread was taken while the move waited",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/thread-unfurl-webhook.test.ts",
-        "line": 351,
+        "line": 350,
         "name": "moves only one of two conversations that race for the same thread",
         "path": "engine-neutral"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/thread-unfurl-webhook.test.ts",
-        "line": 393,
+        "line": 391,
         "name": "lets someone outside a public conversation move it",
         "path": "engine-neutral"
       },
@@ -6614,7 +6614,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/thread-unfurl-webhook.test.ts",
-        "line": 407,
+        "line": 405,
         "name": "shows nothing for a private conversation and refuses a forged click",
         "path": "engine-neutral"
       }
@@ -6649,7 +6649,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/watched-message-behavior.test.ts",
-        "line": 179,
+        "line": 177,
         "name": "treats queued explicit mentions as part of the subscribed turn",
         "path": "main-only"
       }
@@ -7048,7 +7048,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/watched-message-behavior.test.ts",
-        "line": 361,
+        "line": 357,
         "name": "short-circuits acknowledgment messages without calling the classifier",
         "path": "main-only"
       },
@@ -7481,7 +7481,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agents.test.ts",
-        "line": 637,
+        "line": 635,
         "name": "refuses an ancestor's timer grant on input that is not a parent message",
         "path": "main-only"
       },
@@ -7537,21 +7537,21 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/intake.test.ts",
-        "line": 558,
+        "line": 548,
         "name": "delivers a due timer once",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/intake.test.ts",
-        "line": 576,
+        "line": 566,
         "name": "delivers it once after its first queue send fails",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/intake.test.ts",
-        "line": 596,
+        "line": 586,
         "name": "runs a timer on a root whose last Turn failed",
         "path": "switchable"
       }
@@ -7583,28 +7583,28 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/events/events.test.ts",
-        "line": 484,
+        "line": 482,
         "name": "does not enqueue duplicate event idempotency keys twice",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/events/events.test.ts",
-        "line": 525,
+        "line": 523,
         "name": "does not enqueue cancelled subscriptions",
         "path": "engine-neutral"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/events/events.test.ts",
-        "line": 595,
+        "line": 593,
         "name": "drops events that do not satisfy subscription match facts",
         "path": "engine-neutral"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/events/events.test.ts",
-        "line": 882,
+        "line": 880,
         "name": "does not enqueue expired subscriptions",
         "path": "engine-neutral"
       },
@@ -7695,14 +7695,14 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/events/events.test.ts",
-        "line": 396,
+        "line": 394,
         "name": "completes subscriptions after terminal event delivery",
         "path": "engine-neutral"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/events/events.test.ts",
-        "line": 840,
+        "line": 838,
         "name": "does not complete a subscription refreshed during terminal delivery",
         "path": "engine-neutral"
       }
@@ -8005,7 +8005,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/lead-thread.test.ts",
-        "line": 222,
+        "line": 219,
         "name": "starts work that a person begins in a Space as a child of the Lead",
         "path": "main-only"
       },
@@ -8042,7 +8042,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/threads/continue-in-slack.test.ts",
-        "line": 273,
+        "line": 271,
         "name": "sends a dashboard message that races the move to Slack",
         "path": "main-only"
       },
@@ -8423,7 +8423,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/services/context-compaction.test.ts",
-        "line": 90,
+        "line": 89,
         "name": "keeps earlier user asks before the summary at Turn start",
         "path": "main-only"
       },
@@ -8645,21 +8645,21 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/background-compaction-swap.test.ts",
-        "line": 246,
+        "line": 245,
         "name": "drops capability section copies from the summarized Turn context",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/services/context-compaction.test.ts",
-        "line": 255,
+        "line": 252,
         "name": "retains split host context during active compaction",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/services/context-compaction.test.ts",
-        "line": 194,
+        "line": 192,
         "name": "counts retained runtime context in the replacement hard limit",
         "path": "main-only"
       },
@@ -8686,28 +8686,28 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/background-compaction-swap.test.ts",
-        "line": 843,
+        "line": 839,
         "name": "swaps the summary in only while no Run holds or waits for the Conversation",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/idle-compaction-core-turn.test.ts",
-        "line": 197,
+        "line": 196,
         "name": "swaps the summary in when no core Turn is open",
         "path": "core-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/idle-compaction-core-turn.test.ts",
-        "line": 227,
+        "line": 226,
         "name": "keeps the History and warms while a core Turn runs",
         "path": "core-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/idle-compaction-core-turn.test.ts",
-        "line": 264,
+        "line": 263,
         "name": "keeps the History and warms while a core Turn waits",
         "path": "core-only"
       },
@@ -8741,28 +8741,28 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/background-compaction-swap.test.ts",
-        "line": 617,
+        "line": 615,
         "name": "counts the system prompt and tools toward the target",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/background-compaction-swap.test.ts",
-        "line": 640,
+        "line": 638,
         "name": "skips a summary when the kept context alone stays above the target",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/background-compaction-swap.test.ts",
-        "line": 678,
+        "line": 675,
         "name": "skips a summary at Turn start when the system prompt and tools alone are at the input limit",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/background-compaction-swap.test.ts",
-        "line": 720,
+        "line": 716,
         "name": "compacts again only at the input limit when the last compaction stayed above the threshold",
         "path": "main-only"
       },
@@ -8845,21 +8845,21 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/quiet-watch-events.test.ts",
-        "line": 229,
+        "line": 227,
         "name": "tells the next Turn about an approval and a merge without starting a Turn",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/quiet-watch-events.test.ts",
-        "line": 301,
+        "line": 299,
         "name": "adds no note when another Watch starts a Turn for the same Event",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/quiet-watch-events.test.ts",
-        "line": 406,
+        "line": 404,
         "name": "adds the note when the other Watch starts no Turn",
         "path": "main-only"
       }
@@ -9174,7 +9174,7 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/src/fixture/history.eval.ts",
-        "line": 167,
+        "line": 165,
         "name": "matches the rows of a real Slack turn",
         "path": "switchable"
       }
@@ -9663,14 +9663,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/background-compaction-swap.test.ts",
-        "line": 284,
+        "line": 283,
         "name": "swaps between model calls only above the threshold, without a summary call",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/background-compaction-swap.test.ts",
-        "line": 346,
+        "line": 345,
         "name": "keeps the history at Turn start below the threshold",
         "path": "main-only"
       }
@@ -9994,42 +9994,42 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/background-compaction-swap.test.ts",
-        "line": 398,
+        "line": 396,
         "name": "defers to a running summary below the input limit, at Turn start and between model calls",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/background-compaction-swap.test.ts",
-        "line": 439,
+        "line": 437,
         "name": "waits at the input limit for a running summary and swaps it in",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/background-compaction-swap.test.ts",
-        "line": 480,
+        "line": 478,
         "name": "writes nothing when another replacement commits during the wait",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/background-compaction-swap.test.ts",
-        "line": 518,
+        "line": 516,
         "name": "runs the blocking summary when the wait for a running summary ends",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/background-compaction-swap.test.ts",
-        "line": 542,
+        "line": 540,
         "name": "runs the blocking summary at once for a stale request below the input limit",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/background-compaction-swap.test.ts",
-        "line": 564,
+        "line": 562,
         "name": "discards a summary of an older History version and runs the blocking compaction",
         "path": "main-only"
       }
@@ -10278,7 +10278,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/services/context-compaction.test.ts",
-        "line": 418,
+        "line": 415,
         "name": "blocks the next provider request when hard-limit compaction fails",
         "path": "main-only"
       }
@@ -10426,7 +10426,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/quiet-watch-events.test.ts",
-        "line": 229,
+        "line": 227,
         "name": "tells the next Turn about an approval and a merge without starting a Turn",
         "path": "main-only"
       }
@@ -10853,7 +10853,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/annotation-cards.test.ts",
-        "line": 573,
+        "line": 571,
         "name": "reads each delivered card once with the access of the person who started the Conversation, and posts only the title, label, and link when it cannot read it",
         "path": "main-only"
       },
@@ -10921,7 +10921,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/automation-run.test.ts",
-        "line": 519,
+        "line": 518,
         "name": "adds one Automation alert to the creator's Inbox and posts nothing to the Destination",
         "path": "switchable"
       }
@@ -11357,7 +11357,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/event-automation-blocking.test.ts",
-        "line": 395,
+        "line": 393,
         "name": "counts each event once, however many resources it is published for",
         "path": "main-only"
       },
@@ -11393,7 +11393,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/event-automation-blocking.test.ts",
-        "line": 304,
+        "line": 302,
         "name": "limits runs for each event automation, not for its trigger",
         "path": "main-only"
       },
@@ -11781,7 +11781,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/automation-run.test.ts",
-        "line": 399,
+        "line": 398,
         "name": "completes a run that answers with `noReply`, with no post",
         "path": "switchable"
       }
@@ -11810,7 +11810,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/automation-run.test.ts",
-        "line": 493,
+        "line": 492,
         "name": "blocks a run and its Automation on `reportBlocked`, and tells only the creator",
         "path": "switchable"
       }
@@ -12131,7 +12131,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/automation-run.test.ts",
-        "line": 232,
+        "line": 231,
         "name": "refuses the run's reply, so it ends with noReply and posts nothing",
         "path": "switchable"
       }
@@ -12254,7 +12254,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/event-automation-blocking.test.ts",
-        "line": 182,
+        "line": 180,
         "name": "runs the chosen skill and blocks when it is no longer installed",
         "path": "engine-neutral"
       }
@@ -12359,7 +12359,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/engine-places.test.ts",
-        "line": 279,
+        "line": 274,
         "name": "runs a Scheduled automation on the engine of the channel that it posts to",
         "path": "switchable"
       }
@@ -12647,7 +12647,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/thread-status.test.ts",
-        "line": 122,
+        "line": 120,
         "name": "needs input after a Turn that asked a question ends",
         "path": "switchable"
       }
@@ -13275,35 +13275,35 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/memory/storage.test.ts",
-        "line": 4472,
+        "line": 4470,
         "name": "skips memories that the replayed history already holds",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/memory/storage.test.ts",
-        "line": 4586,
+        "line": 4584,
         "name": "admits only candidates whose rerank score clears the threshold",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/memory/storage.test.ts",
-        "line": 4742,
+        "line": 4740,
         "name": "continues without recalled context when reranking fails",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/memory/storage.test.ts",
-        "line": 4789,
+        "line": 4787,
         "name": "skips recall when no person wrote text for the Turn",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/memory.test.ts",
-        "line": 137,
+        "line": 135,
         "name": "shows a recalled memory once, not again in the next Turn",
         "path": "switchable"
       }
@@ -13327,21 +13327,21 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/memory/storage.test.ts",
-        "line": 3574,
+        "line": 3572,
         "name": "returns an existing same-kind memory for exact duplicate content",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/memory/storage.test.ts",
-        "line": 4978,
+        "line": 4976,
         "name": "returns the original memory for idempotent create retries",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/memory.test.ts",
-        "line": 171,
+        "line": 169,
         "name": "returns the stored memory when a person asks to remember it again",
         "path": "switchable"
       }
@@ -13362,7 +13362,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/memory/storage.test.ts",
-        "line": 734,
+        "line": 732,
         "name": "disables memory write tools outside a public main Conversation",
         "path": "main-only"
       },
@@ -13397,14 +13397,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/memory.test.ts",
-        "line": 103,
+        "line": 101,
         "name": "stores the memory that a person asks for in a public channel",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/memory.test.ts",
-        "line": 121,
+        "line": 119,
         "name": "refuses a memory write in a direct message, with the reason",
         "path": "switchable"
       }
@@ -13452,14 +13452,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/memory.test.ts",
-        "line": 198,
+        "line": 196,
         "name": "archives a memory that a person asks to forget",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/memory.test.ts",
-        "line": 237,
+        "line": 235,
         "name": "archives a recalled memory that the person says changed",
         "path": "switchable"
       }
@@ -13477,14 +13477,14 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/memory/storage.test.ts",
-        "line": 3797,
+        "line": 3795,
         "name": "hides expired memories from reads and archives them in the heartbeat",
         "path": "engine-neutral"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/memory/storage.test.ts",
-        "line": 3071,
+        "line": 3069,
         "name": "moves memory vectors to a new embedding model in the heartbeat",
         "path": "engine-neutral"
       }
@@ -13506,35 +13506,35 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/memory/storage.test.ts",
-        "line": 980,
+        "line": 978,
         "name": "extracts and stores accepted memories from completed sessions",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/memory/storage.test.ts",
-        "line": 1115,
+        "line": 1113,
         "name": "does not extract Memory from Event Turns",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/memory/storage.test.ts",
-        "line": 1792,
+        "line": 1790,
         "name": "skips passive extraction in a private Slack Conversation",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/memory/storage.test.ts",
-        "line": 1501,
+        "line": 1499,
         "name": "skips passive extraction for successful memory mutation tool turns",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/memory/storage.test.ts",
-        "line": 2075,
+        "line": 2073,
         "name": "drops a cached passive preference when the completed run has multiple actors",
         "path": "main-only"
       },
@@ -13602,7 +13602,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/memory.test.ts",
-        "line": 283,
+        "line": 281,
         "name": "shows a recalled memory as plugin context, which the prompt says to check",
         "path": "switchable"
       }
@@ -13752,7 +13752,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/lead-thread.test.ts",
-        "line": 385,
+        "line": 374,
         "name": "drops a Slack Conversation's own Location when it moves into a Space",
         "path": "main-only"
       }
@@ -14480,7 +14480,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agents.test.ts",
-        "line": 579,
+        "line": 577,
         "name": "resumes a parent task as the instruction that Guardian reads",
         "path": "main-only"
       },
@@ -15754,7 +15754,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/engine-places.test.ts",
-        "line": 167,
+        "line": 165,
         "name": "refuses a turn.engine that names no engine, and runs on the install's engine when a stored value names none",
         "path": "switchable"
       }
@@ -16889,7 +16889,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/advance-turn-tools.test.ts",
-        "line": 283,
+        "line": 279,
         "name": "runs a tool that must not run twice on the first attempt of its step",
         "path": "switchable",
         "note": "core-only test"
@@ -16897,7 +16897,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/advance-turn-tools.test.ts",
-        "line": 306,
+        "line": 302,
         "name": "skips that tool when the step runs again after a lost attempt",
         "path": "switchable",
         "note": "core-only test"
@@ -18498,7 +18498,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/automated-turn-limit.test.ts",
-        "line": 157,
+        "line": 155,
         "name": "renders the notice in the Slack thread unless the thread is detached",
         "path": "main-only"
       }
@@ -18528,7 +18528,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-concurrency.test.ts",
-        "line": 390,
+        "line": 388,
         "name": "wakes a child with its own timer by the same rules as a root Conversation",
         "path": "main-only"
       }
@@ -18569,14 +18569,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/automated-turn-limit.test.ts",
-        "line": 157,
+        "line": 155,
         "name": "renders the notice in the Slack thread unless the thread is detached",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-thread-loop.test.ts",
-        "line": 844,
+        "line": 843,
         "name": "holds a child's Watch Events at the automated-turn limit without stopping it",
         "path": "main-only"
       }
@@ -18768,7 +18768,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/threads/stop.test.ts",
-        "line": 113,
+        "line": 112,
         "name": "stops the active Turn and its child agents and returns only the viewer's queued text",
         "path": "main-only"
       }
@@ -18916,7 +18916,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/engine-places.test.ts",
-        "line": 104,
+        "line": 102,
         "name": "runs a mention in a channel set to the other engine there, and a mention in another channel on the install's engine",
         "path": "switchable"
       }
@@ -18938,14 +18938,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/engine-places.test.ts",
-        "line": 210,
+        "line": 208,
         "name": "runs input that a Conversation gets after its place moves on the new engine, once the old engine's Turn ends",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/engine-places.test.ts",
-        "line": 235,
+        "line": 233,
         "name": "ends a sign-in pause of the old engine at the person's next message, which the new engine answers",
         "path": "switchable"
       }
@@ -18965,7 +18965,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/engine-places.test.ts",
-        "line": 130,
+        "line": 128,
         "name": "moves one Conversation to the other engine and back as setConfiguration sets, removes and sets the key",
         "path": "switchable"
       }
@@ -19348,14 +19348,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/heartbeat-timers.test.ts",
-        "line": 604,
+        "line": 601,
         "name": "leaves a running attempt's timer to its Turn when a stop holds the rest",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/core/turn/schedule.test.ts",
-        "line": 767,
+        "line": 764,
         "name": "stops the running Turn and the Turn that supersedes it, so no Turn starts",
         "path": "core-only"
       }
@@ -19409,7 +19409,7 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/src/fixture/history.eval.ts",
-        "line": 177,
+        "line": 175,
         "name": "matches the rows of a real Slack turn without a reply",
         "path": "switchable"
       },
@@ -19572,14 +19572,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/advance-turn.test.ts",
-        "line": 795,
+        "line": 791,
         "name": "stops the step when another invocation takes over the Turn during it, and writes nothing",
         "path": "core-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/advance-turn.test.ts",
-        "line": 813,
+        "line": 809,
         "name": "goes on with the step when a lease check fails",
         "path": "core-only"
       }
@@ -19797,7 +19797,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/engine-exclusion.test.ts",
-        "line": 140,
+        "line": 138,
         "name": "ends the old engine's sign-in wait at a person's new message, and the new engine answers it",
         "path": "switchable"
       }
@@ -19899,7 +19899,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/engine-flip.test.ts",
-        "line": 327,
+        "line": 323,
         "name": "lists and cancels the messages that wait on both sides of a flip",
         "path": "switchable"
       }
@@ -20128,7 +20128,7 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/coding/subscriptions.eval.ts",
-        "line": 411,
+        "line": 409,
         "name": "when directly mentioned during a watch delivery, answer the mention in its own turn",
         "path": "switchable"
       },
@@ -20178,7 +20178,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/turn-wake-queue.test.ts",
-        "line": 307,
+        "line": 305,
         "name": "retries a message that it cannot check, and runs it once it can",
         "path": "core-only"
       }
@@ -20450,7 +20450,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/watched-message-behavior.test.ts",
-        "line": 253,
+        "line": 251,
         "name": "forces unsubscribe on !stop, cancels the owning Conversation's Watches, and only re-engages on a later direct mention",
         "path": "main-only"
       },
@@ -20536,7 +20536,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/checkpoint.test.ts",
-        "line": 1231,
+        "line": 1225,
         "name": "fails timeout sessions instead of scheduling beyond the execution limit",
         "path": "main-only"
       },
@@ -20660,7 +20660,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/thread-status.test.ts",
-        "line": 287,
+        "line": 279,
         "name": "archives as done after a later Turn ends main's failed execution",
         "path": "switchable"
       }
@@ -20682,14 +20682,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agents.test.ts",
-        "line": 375,
+        "line": 373,
         "name": "counts a child with open work behind 200 older finished children",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/thread-status.test.ts",
-        "line": 268,
+        "line": 260,
         "name": "moves lastProgressAt when a later Turn runs",
         "path": "switchable"
       }
@@ -20709,7 +20709,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/thread-status.test.ts",
-        "line": 216,
+        "line": 208,
         "name": "moves lastProgressAt when a message waits for a running Turn",
         "path": "switchable"
       }
@@ -20729,7 +20729,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/thread-status.test.ts",
-        "line": 240,
+        "line": 232,
         "name": "moves lastProgressAt when a stop drops a waiting message",
         "path": "switchable"
       }
@@ -20749,7 +20749,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/thread-status.test.ts",
-        "line": 163,
+        "line": 155,
         "name": "is done when the person cancels its Watch while its reply posts",
         "path": "switchable"
       }
@@ -20770,7 +20770,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/thread-status.test.ts",
-        "line": 136,
+        "line": 128,
         "name": "is idle, not done, after a Turn that ends while a Watch is live",
         "path": "switchable"
       }
@@ -20793,14 +20793,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/thread-status.test.ts",
-        "line": 321,
+        "line": 311,
         "name": "is working while a thread message with no mention waits for its reply decision",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/thread-status.test.ts",
-        "line": 354,
+        "line": 344,
         "name": "is working while a message held during another's decision waits for its own",
         "path": "switchable"
       }
@@ -21031,14 +21031,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/turn-lifecycle.test.ts",
-        "line": 629,
+        "line": 627,
         "name": "stops once and acks once for a redelivered `stop`",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/turn-lifecycle.test.ts",
-        "line": 660,
+        "line": 658,
         "name": "acks once for a repeated press of the stop button",
         "path": "switchable"
       }
@@ -21108,7 +21108,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/dashboard-stop.test.ts",
-        "line": 362,
+        "line": 358,
         "name": "posts no stop reply for Slack's stop button while a Turn waits for a sign-in, and ends the wait",
         "path": "switchable"
       }
@@ -21143,14 +21143,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-thread-loop.test.ts",
-        "line": 844,
+        "line": 843,
         "name": "holds a child's Watch Events at the automated-turn limit without stopping it",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-stop.test.ts",
-        "line": 362,
+        "line": 361,
         "name": "stops every child agent below the child and holds their results",
         "path": "main-only"
       },
@@ -21185,7 +21185,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/engine-flip.test.ts",
-        "line": 267,
+        "line": 263,
         "name": "keeps a timer that waits in a Turn of its own at a stop after a flip, as a note for the next person Turn",
         "path": "switchable"
       }
@@ -21253,7 +21253,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/turn-lifecycle.test.ts",
-        "line": 609,
+        "line": 607,
         "name": "starts no Turn for a `stop` with nothing running",
         "path": "switchable"
       }
@@ -21481,49 +21481,49 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/threads/stop.test.ts",
-        "line": 192,
+        "line": 191,
         "name": "stops child agents that still run after the parent Turn ended",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/threads/stop.test.ts",
-        "line": 530,
+        "line": 524,
         "name": "stops a child agent that a stopped root spawned before its run saw the stop",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-stop.test.ts",
-        "line": 362,
+        "line": 361,
         "name": "stops every child agent below the child and holds their results",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/threads/stop.test.ts",
-        "line": 113,
+        "line": 112,
         "name": "stops the active Turn and its child agents and returns only the viewer's queued text",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/threads/stop.test.ts",
-        "line": 261,
+        "line": 260,
         "name": "stops child agents when an ACP client cancels the parent Turn",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/threads/stop.test.ts",
-        "line": 443,
+        "line": 437,
         "name": "keeps the stop below a child agent when its run sees the stop late",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/threads/stop.test.ts",
-        "line": 489,
+        "line": 483,
         "name": "stops a child agent that a stopped child agent spawned before its run saw the stop",
         "path": "main-only"
       },
@@ -21537,7 +21537,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agents.test.ts",
-        "line": 533,
+        "line": 531,
         "name": "stops a helper that a child agent spawned before its run saw its stop",
         "path": "main-only"
       },
@@ -21803,7 +21803,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/turn-lifecycle.test.ts",
-        "line": 549,
+        "line": 547,
         "name": "writes no row for a Slack mention that a stop drops unread",
         "path": "switchable"
       }
@@ -21888,7 +21888,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/core/turn/schedule.test.ts",
-        "line": 292,
+        "line": 289,
         "name": "writes nothing for a duplicate input, and wakes again with the same key",
         "path": "core-only"
       },

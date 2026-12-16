@@ -11,7 +11,7 @@ export function compat__touchDetailAfterStep(
   return (turn, run) =>
     withStepContext(turn, async () => {
       const result = await run();
-      await touchThreadDetail(executor.db(), [turn.conversationId]);
+      await touchThreadDetail(executor.db(), [turn.threadId]);
       return result;
     });
 }

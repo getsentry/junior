@@ -45,7 +45,7 @@ async function readMessagesAfter(
   const page = await readThreadEventPageAfter(app, {
     afterSeq,
     canExposePayload: true,
-    conversationId: threadId,
+    threadId,
     limit: AFTER_EVENT_SCAN_LIMIT,
   });
   const scanned = mcpMessages(page.events, authors);
@@ -198,8 +198,7 @@ export const getThreadOperation = defineOperation({
   annotations: readAnnotations,
   run: async (user, { after, threadId, includeReasoning }, { app }) => {
     const afterSeq = after
-      ? decodeThreadCursor(app, { conversationId: threadId, cursor: after })
-          ?.seq
+      ? decodeThreadCursor(app, { threadId, cursor: after })?.seq
       : undefined;
     if (after && afterSeq === undefined) {
       throwApiError(
@@ -248,7 +247,7 @@ export const getThreadOperation = defineOperation({
       ...(linkedWork.length > 0 ? { linkedWork } : undefined),
       ...(await readMcpPendingWork(app, user, threadId)),
       cursor: encodeThreadCursor(app, {
-        conversationId: threadId,
+        threadId,
         seq: cursorSeq,
       }),
     };

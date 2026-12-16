@@ -104,7 +104,7 @@ export async function openPullRequest(context: AppContext): Promise<string> {
   await getPluginTools({
     app: context,
     actor: person,
-    conversationId: slackParentThreadId,
+    threadId: slackParentThreadId,
     destination: slackDestination,
     egress: {
       fetch: async ({ request }) => {

@@ -9,7 +9,7 @@ const parentMessageSchema = z
     credentialContext: credentialContextSchema.optional(),
     fork: z.literal(true).optional(),
     kind: z.literal("parent_message"),
-    parentConversationId: z.string().min(1),
+    parentThreadId: z.string().min(1),
     parentToolCallId: z.string().min(1),
   })
   .strict();

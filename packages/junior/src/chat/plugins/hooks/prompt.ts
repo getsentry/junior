@@ -172,7 +172,7 @@ export async function getPluginUserPromptContributions(
     context: Pick<
       ToolRuntimeContext,
       | "app"
-      | "conversationId"
+      | "threadId"
       | "locationId"
       | "destination"
       | "actor"

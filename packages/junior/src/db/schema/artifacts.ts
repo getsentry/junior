@@ -4,12 +4,12 @@ import {
   check,
   foreignKey,
   index,
-  jsonb,
   pgTable,
   primaryKey,
   text,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
+import { jsonb } from "./jsonb";
 import {
   ARTIFACT_PUBLISH_STATUSES,
   type ArtifactManifest,
@@ -78,7 +78,7 @@ export const juniorArtifactPreviews = pgTable(
   "junior_artifact_previews",
   {
     slug: text("slug").primaryKey(),
-    conversationId: text("conversation_id").notNull(),
+    threadId: text("conversation_id").notNull(),
     sandboxId: text("sandbox_id").notNull(),
     upstreamUrl: text("upstream_url").notNull(),
     checkoutPath: text("checkout_path"),
@@ -95,12 +95,10 @@ export const juniorArtifactPreviews = pgTable(
     }).onDelete("cascade"),
     foreignKey({
       name: "junior_artifact_previews_conversation_id_fk",
-      columns: [table.conversationId],
+      columns: [table.threadId],
       foreignColumns: [juniorThreads.threadId],
     }).onDelete("cascade"),
-    index("junior_artifact_previews_conversation_id_idx").on(
-      table.conversationId,
-    ),
+    index("junior_artifact_previews_conversation_id_idx").on(table.threadId),
     check(
       "junior_artifact_previews_upstream_url_check",
       sql`${table.upstreamUrl} ~ '^https://'`,
@@ -117,7 +115,7 @@ export const juniorArtifactPublishes = pgTable(
   {
     slug: text("slug").primaryKey(),
     id: text("id").notNull(),
-    conversationId: text("conversation_id").notNull(),
+    threadId: text("conversation_id").notNull(),
     requestedByUserId: text("requested_by_user_id").notNull(),
     status: text("status", { enum: ARTIFACT_PUBLISH_STATUSES }).notNull(),
     error: text("error"),
@@ -131,7 +129,7 @@ export const juniorArtifactPublishes = pgTable(
     }).onDelete("cascade"),
     foreignKey({
       name: "junior_artifact_publishes_conversation_id_fk",
-      columns: [table.conversationId],
+      columns: [table.threadId],
       foreignColumns: [juniorThreads.threadId],
     }).onDelete("cascade"),
     foreignKey({
@@ -139,9 +137,7 @@ export const juniorArtifactPublishes = pgTable(
       columns: [table.requestedByUserId],
       foreignColumns: [juniorUsers.id],
     }).onDelete("cascade"),
-    index("junior_artifact_publishes_conversation_id_idx").on(
-      table.conversationId,
-    ),
+    index("junior_artifact_publishes_conversation_id_idx").on(table.threadId),
     index("junior_artifact_publishes_requested_by_user_id_idx").on(
       table.requestedByUserId,
     ),

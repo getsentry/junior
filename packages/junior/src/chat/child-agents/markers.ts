@@ -14,11 +14,11 @@ const SUBAGENT_ENDED_KEY_PREFIX = "subagent_ended:";
 
 export type SubagentStart = {
   agentName?: string | undefined;
-  childConversationId: string;
+  childThreadId: string;
   createdAtMs: number;
   input: string;
   markerId: string;
-  parentConversationId: string;
+  parentThreadId: string;
   parentToolCallId: string;
   reasoningLevel?: TurnReasoningLevel | undefined;
   title?: string | undefined;
@@ -28,14 +28,14 @@ export async function recordSubagentStartedMarker(
   app: Pick<AppContext, "stores">,
   start: SubagentStart,
 ): Promise<void> {
-  await app.stores.events.append(start.parentConversationId, [
+  await app.stores.events.append(start.parentThreadId, [
     {
       idempotencyKey: `${SUBAGENT_STARTED_KEY_PREFIX}${start.markerId}`,
       data: {
         type: "subagent_started",
         subagentInvocationId: start.markerId,
         subagentKind: SUBAGENT_KIND,
-        childConversationId: start.childConversationId,
+        childThreadId: start.childThreadId,
         ...(start.agentName ? { agentName: start.agentName } : undefined),
         parentToolCallId: start.parentToolCallId,
         task: start.input,
@@ -65,7 +65,7 @@ export async function recordChildAgentEnded(
     return;
   }
   const work = await getThreadWorkState({
-    conversationId: childThreadId,
+    threadId: childThreadId,
     state: options.state ?? app.state,
   });
   const running = new Set(work?.runningInboundMessageIds);
@@ -143,7 +143,7 @@ async function endTakenMarkers(
     .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorThreadEvents.threadId, sender.parentConversationId),
+        eq(juniorThreadEvents.threadId, sender.parentThreadId),
         inArray(
           juniorThreadEvents.idempotencyKey,
           taken.flatMap((id) => [
@@ -160,13 +160,7 @@ async function endTakenMarkers(
       !found.has(`${SUBAGENT_ENDED_KEY_PREFIX}${id}`),
   );
   if (open.length > 0) {
-    await appendSubagentEnded(
-      app,
-      sender.parentConversationId,
-      open,
-      outcome,
-      nowMs,
-    );
+    await appendSubagentEnded(app, sender.parentThreadId, open, outcome, nowMs);
   }
 }
 
