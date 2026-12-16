@@ -31,7 +31,10 @@ import {
   type PullRequestRef,
   pullRequestVariables,
 } from "../pull-request-graphql.js";
-import type { GitHubRead } from "../pull-request-review-again.js";
+import {
+  BRANCH_RULES_OPERATION,
+  type GitHubRead,
+} from "../pull-request-review-again.js";
 import { githubErrorMessage } from "../tool-support/github-api.js";
 import { GITHUB_STACKS_API_VERSION } from "../tool-support/stack-pull-request.js";
 
@@ -458,28 +461,54 @@ export async function markPullRequestReady(
   });
 }
 
+export const PULL_REQUEST_READ_PERMISSIONS = {
+  checks: "read",
+  contents: "read",
+  metadata: "read",
+  pull_requests: "read",
+} as const;
+
+const BRANCH_RULES_TTL_MS = 5 * 60 * 1000;
+
 export async function loadReviewAgainReader(
   env: GitHubInstallationEnv,
+  cache: PluginCache,
   repositoryFullName: string,
 ): Promise<GitHubRead> {
   const { name } = splitRepository(repositoryFullName, "review again");
   const token = await issueInstallationToken({
     ...env,
-    permissions: {
-      checks: "read",
-      contents: "read",
-      metadata: "read",
-      pull_requests: "read",
-    },
+    permissions: PULL_REQUEST_READ_PERMISSIONS,
     repositories: [name],
   });
-  return async (request) =>
-    await githubRequest("https://api.github.com", request.path, {
-      ...(request.body === undefined
-        ? { responses: env.responses }
-        : { body: request.body, method: "POST" }),
+  const get = async (path: string, signal?: AbortSignal) =>
+    await githubRequest("https://api.github.com", path, {
+      responses: env.responses,
+      ...(signal ? { signal } : undefined),
       token: token.token,
     });
+  return async (request) => {
+    if (request.body !== undefined) {
+      return await githubRequest("https://api.github.com", request.path, {
+        body: request.body,
+        method: "POST",
+        token: token.token,
+      });
+    }
+    if (request.operation !== BRANCH_RULES_OPERATION) {
+      return await get(request.path);
+    }
+    return await cache.getOrLoad<unknown>(
+      `branch-rules:${request.path}`.toLowerCase(),
+      async () => ({
+        value: await get(
+          request.path,
+          AbortSignal.timeout(CACHE_LOAD_TIMEOUT_MS),
+        ),
+        ttlMs: BRANCH_RULES_TTL_MS,
+      }),
+    );
+  };
 }
 
 export async function markPullRequestFeedbackReviewing(

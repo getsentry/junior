@@ -241,6 +241,7 @@ async function requestReviewAgain(
 async function askHeldReview(
   args: {
     botEmail: string | undefined;
+    cache: PluginCache;
     env: GitHubInstallationEnv;
     log?: Pick<PluginLogger, "error" | "warn"> | undefined;
     state: PluginState;
@@ -265,7 +266,11 @@ async function askHeldReview(
   }
   const [owner = "", name = ""] = target.repositoryFullName.split("/");
   const readiness = await readReviewAgainReadiness(
-    await loadReviewAgainReader(args.env, target.repositoryFullName),
+    await loadReviewAgainReader(
+      args.env,
+      args.cache,
+      target.repositoryFullName,
+    ),
     {
       botUserId,
       isRequester: async () => sameLogin(held.reviewer, requesterLogin),
@@ -461,7 +466,11 @@ async function syncOne(
     ) {
       const [owner = "", name = ""] = target.repositoryFullName.split("/");
       const checksPass = await readGitHubRequiredChecksPass(
-        await loadReviewAgainReader(args.env, target.repositoryFullName),
+        await loadReviewAgainReader(
+          args.env,
+          args.cache,
+          target.repositoryFullName,
+        ),
         { name, number: target.number, owner },
       );
       if (checksPass) {

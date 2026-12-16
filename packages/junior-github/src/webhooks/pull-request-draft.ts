@@ -1,4 +1,8 @@
-import type { PluginLogger, PluginState } from "@sentry/junior-plugin-api";
+import type {
+  PluginCache,
+  PluginLogger,
+  PluginState,
+} from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import { readDraftReadiness } from "../draft-readiness.js";
 import {
@@ -20,6 +24,7 @@ import type { GitHubPullRequestTarget } from "./pull-request-people.js";
 
 export async function finishJuniorDraft(
   args: {
+    cache: PluginCache;
     env: GitHubInstallationEnv;
     log?: Pick<PluginLogger, "error" | "warn"> | undefined;
     state: PluginState;
@@ -42,6 +47,7 @@ export async function finishJuniorDraft(
     const { owner, name } = splitRepository(target.repositoryFullName, "draft");
     const read = await loadReviewAgainReader(
       args.env,
+      args.cache,
       target.repositoryFullName,
     );
     if (

@@ -7,6 +7,7 @@ import {
 import { githubGraphqlRequest } from "./graphql-request.js";
 import {
   type GitHubInstallationEnv,
+  PULL_REQUEST_READ_PERMISSIONS,
   splitRepository,
 } from "./installation-requests.js";
 
@@ -172,7 +173,7 @@ export async function loadPullRequestMergeState(
   );
   const token = await issueInstallationToken({
     ...env,
-    permissions: { pull_requests: "read" },
+    permissions: PULL_REQUEST_READ_PERMISSIONS,
     repositories: [name],
   });
   const variables = { name, number: pullRequest.number, owner };

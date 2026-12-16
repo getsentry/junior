@@ -11,6 +11,8 @@ export type GitHubRead = (request: {
   path: string;
 }) => Promise<unknown>;
 
+export const BRANCH_RULES_OPERATION = "github.repo.branch-rules.get";
+
 export type ReviewAgainReadiness = "checks" | "none" | "ready";
 
 const reactorsSchema = z.object({
@@ -296,7 +298,7 @@ async function readRequiredChecksPass(
   const { name, owner } = target;
   const rules = branchRulesSchema.parse(
     await read({
-      operation: "github.repo.branch-rules.get",
+      operation: BRANCH_RULES_OPERATION,
       path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/rules/branches/${encodeURIComponent(pull.baseRefName)}?per_page=100`,
     }),
   );

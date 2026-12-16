@@ -1,3 +1,4 @@
+import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   readGitHubDraftChoice,
@@ -5,6 +6,7 @@ import {
   type GitHubDraftChoice,
 } from "../src/pull-request-requesters/draft-choices";
 import { createGitHubFixture } from "./github-db";
+import { mswServer } from "./msw";
 import { memoryState } from "./plugin-harness";
 import {
   mockGitHub,
@@ -75,7 +77,25 @@ describe("Junior draft step", () => {
     const fixture = await createGitHubFixture();
     const calls: InboxItemCall[] = [];
     const requests: string[] = [];
+    const readScopes = new Set<string>();
     mockGitHub(github, requests);
+    mswServer.use(
+      http.post(
+        "https://api.github.com/app/installations/456/access_tokens",
+        async ({ request }) => {
+          const { permissions } = (await request.json()) as {
+            permissions?: Record<string, string>;
+          };
+          if (permissions && !Object.values(permissions).includes("write")) {
+            readScopes.add(JSON.stringify(permissions));
+          }
+          return HttpResponse.json({
+            expires_at: "2027-01-01T00:00:00.000Z",
+            token: "installation-token",
+          });
+        },
+      ),
+    );
     try {
       await seedJuniorPullRequest(fixture, "slack:C123:1712345.0001");
       const webhook = route(fixture, calls);
@@ -93,6 +113,10 @@ describe("Junior draft step", () => {
         ),
       ).toEqual(["mark ready", "request Requester"]);
       expect(github.draft).toBe(false);
+      expect(requests.filter((request) => request === "rules")).toEqual([
+        "rules",
+      ]);
+      expect(readScopes.size).toBe(1);
     } finally {
       await fixture.close();
     }
