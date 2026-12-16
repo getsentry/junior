@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { getWatch } from "@/chat/events/store";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import type { AgentPrompt } from "../../fixtures/ai-gateway";
 import { toolResults } from "../../fixtures/agent-teams";
@@ -36,14 +37,13 @@ function timerResult(prompts: readonly AgentPrompt[]): string {
 async function timerChain(engine: Engine) {
   const fixture = await createEngineFixture({ engine });
   let firesAtMs = 0;
-  const readTimer = () => {
+  const readTimer = async () => {
     const result = timerResult(fixture.model.agentPrompts());
-    const firesAt = /"fires_at":"([^"]+)"/.exec(result)?.[1];
-    if (firesAt) firesAtMs = Date.parse(firesAt);
-    const afterMs = firesAt
-      ? Math.round((firesAtMs - Date.now()) / 1000) * 1000
-      : undefined;
-    return { result, afterMs };
+    const id = /"id":"([^"]+)"/.exec(result)?.[1];
+    const watch = id ? await getWatch(fixture, { id }) : undefined;
+    if (watch?.firesAtMs === undefined) return { result, afterMs: undefined };
+    firesAtMs = watch.firesAtMs;
+    return { result, afterMs: watch.firesAtMs - watch.createdAtMs };
   };
   const wake = async (...steps: Parameters<typeof fixture.model.reply>) => {
     fixture.model.reply(...steps);
@@ -51,12 +51,12 @@ async function timerChain(engine: Engine) {
     await fixture.heartbeat();
     await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
     await fixture.drain();
-    return readTimer();
+    return await readTimer();
   };
   fixture.model.reply(setTimer, "Watching the deploy.");
   await fixture.mention({ text: "watch the deploy", ts: THREAD_TS });
   await fixture.drain();
-  readTimer();
+  await readTimer();
   const quietWakes = async (count: number) => {
     const delays: Array<number | undefined> = [];
     for (let index = 0; index < count; index += 1) {
