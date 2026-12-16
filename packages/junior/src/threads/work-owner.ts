@@ -20,15 +20,15 @@ async function readRootActorIdentity(
     : undefined;
 }
 
+export type WorkOwnerInput = {
+  actor?: Actor | undefined;
+  threadId: string;
+  resolveActor: () => Promise<{ identity: Identity; user?: User } | undefined>;
+};
+
 export async function resolveWorkOwner(
   app: Pick<AppContext, "config" | "sql" | "state">,
-  input: {
-    actor?: Actor | undefined;
-    threadId: string;
-    resolveActor: () => Promise<
-      { identity: Identity; user?: User } | undefined
-    >;
-  },
+  input: WorkOwnerInput,
 ): Promise<PluginWorkOwner | undefined> {
   const { actor, threadId } = input;
   if (actor && actor.platform !== "system") {

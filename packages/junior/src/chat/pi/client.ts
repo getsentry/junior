@@ -288,6 +288,14 @@ function bestEffortObjectCompletionCost(
   }
 }
 
+function abortedByTimeout(signal: AbortSignal | undefined): boolean {
+  return (
+    signal?.aborted === true &&
+    signal.reason instanceof DOMException &&
+    signal.reason.name === "TimeoutError"
+  );
+}
+
 export async function completeObject<TSchema extends ZodTypeAny>(params: {
   gatewayApiKey: string | undefined;
   modelId: string;
@@ -361,7 +369,10 @@ export async function completeObject<TSchema extends ZodTypeAny>(params: {
         modelId: params.modelId,
       });
     }
-    throw createProviderError(error, { modelId: params.modelId });
+    throw createProviderError(error, {
+      modelId: params.modelId,
+      ...(abortedByTimeout(params.signal) ? { kind: "timeout" } : undefined),
+    });
   }
 }
 

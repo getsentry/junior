@@ -833,6 +833,18 @@ function dashboardQaThread(nowMs: number): ThreadDetailReport {
         createdAt: startedAt,
         updatedAt: iso(Date.parse(startedAt), 20_000),
       },
+      {
+        kind: "object",
+        key: DASHBOARD_QA_THREAD_ID,
+        label: "Check pinned row order",
+        title: "Check pinned row order",
+        objectType: "conversation",
+        plugin: "junior",
+        status: "working",
+        url: `${MOCK_DASHBOARD_ORIGIN}/conversations/${encodeURIComponent(DASHBOARD_QA_THREAD_ID)}`,
+        createdAt: iso(Date.parse(startedAt), 93_000),
+        updatedAt: iso(Date.parse(startedAt), 93_000),
+      },
     ],
     childAgentTotals: {
       count: 3,
@@ -1224,7 +1236,16 @@ Run targeted tests before broad suites, and keep durable explanations beside the
         title: "Compare sidebar badges",
         status: "completed",
       }),
-      ...dashboardQaAgentMessages(startedAt, 25),
+      reportEvent(25, iso(Date.parse(startedAt), 93_000), {
+        type: "message",
+        messageId: "qa-thread-started",
+        role: "assistant",
+        text: "I started a Thread to check the pinned row order with the person who reported it.",
+        cards: [
+          { kind: "object", plugin: "junior", key: DASHBOARD_QA_THREAD_ID },
+        ],
+      }),
+      ...dashboardQaAgentMessages(startedAt, 26),
     ],
   });
 }

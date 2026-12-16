@@ -30,6 +30,7 @@ const PARENT_MESSAGE_AUTHOR_PREFIX = "parent-agent:";
 
 export function buildParentMessage(args: {
   actor: Actor;
+  actorIdentityId?: string | undefined;
   childThreadId: string;
   credentialContext?: CredentialContext | undefined;
   fork?: true | undefined;
@@ -53,6 +54,9 @@ export function buildParentMessage(args: {
       authorIdentityId: SYSTEM_IDENTITY_ID,
       metadata: {
         actor: args.actor,
+        ...(args.actorIdentityId
+          ? { actorIdentityId: args.actorIdentityId }
+          : undefined),
         ...(args.credentialContext
           ? { credentialContext: args.credentialContext }
           : undefined),

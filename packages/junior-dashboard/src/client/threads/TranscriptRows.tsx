@@ -60,16 +60,17 @@ export const TranscriptOpenRows = createContext<Map<string, boolean> | null>(
 
 export function useTranscriptRowOpen(
   key: string | undefined,
+  defaultOpen = false,
 ): [boolean, (open: boolean) => void] {
   const openRows = useContext(TranscriptOpenRows);
-  const [open, setOpenState] = useState(
-    () => (key !== undefined && openRows?.get(key)) || false,
+  const [open, setOpenState] = useState(() =>
+    key === undefined ? undefined : openRows?.get(key),
   );
   const setOpen = (value: boolean) => {
     setOpenState(value);
     if (key !== undefined) openRows?.set(key, value);
   };
-  return [open, setOpen];
+  return [open ?? defaultOpen, setOpen];
 }
 
 export function TranscriptRow(props: {

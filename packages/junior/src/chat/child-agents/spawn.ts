@@ -40,7 +40,7 @@ export function bindSpawnAgent(
   run: Pick<
     AgentRun,
     "actor" | "threadId" | "credentialContext" | "dispatch" | "turnId"
-  >,
+  > & { actorIdentityId?: string | undefined },
   options: SpawnOptions,
 ): SpawnAgent | undefined {
   const actor = actorFromRun(run);
@@ -57,6 +57,9 @@ export function bindSpawnAgent(
       app,
       {
         actor,
+        ...(run.actorIdentityId
+          ? { actorIdentityId: run.actorIdentityId }
+          : undefined),
         ...(input.name ? { agentName: input.name } : undefined),
         ...(input.agentType ? { agentType: input.agentType } : undefined),
         ...(input.fork ? { fork: true as const } : undefined),

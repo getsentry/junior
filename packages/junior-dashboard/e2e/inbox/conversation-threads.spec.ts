@@ -339,24 +339,48 @@ test.describe("new UI", () => {
     );
     const transcript = page.getByLabel("Thread transcript");
 
-    const threadCard = transcript.getByRole("link", {
-      name: /Check pinned row order/,
+    await expect(
+      transcript
+        .getByRole("region", { name: "Thread: Check pinned row order" })
+        .getByText("done", { exact: true }),
+    ).toBeVisible();
+    const threadStart = transcript.getByRole("button", {
+      name: "Started Check pinned row order",
     });
-    await expect(threadCard).toHaveAttribute(
+    const openThread = transcript.getByRole("link", {
+      name: "Open Thread Check pinned row order",
+    });
+    await expect(threadStart).toHaveAttribute("aria-expanded", "false");
+    await expect(threadStart.getByRole("img", { name: anyStatus })).toHaveCount(
+      0,
+    );
+    await expect(openThread).toBeHidden();
+    await threadStart.click();
+    await expect(
+      transcript.getByText(
+        "Check pinned row order with the person who reported it.",
+        { exact: true },
+      ),
+    ).toBeVisible();
+    await expect(openThread).toHaveAttribute(
       "href",
       `/conversations/${encodeURIComponent(THREAD_ID)}`,
     );
-    await expect(threadCard.getByRole("img", { name: anyStatus })).toHaveCount(
-      0,
-    );
-    const archivedCard = transcript.getByRole("link", {
-      name: /Compare sidebar badges/,
+    await threadStart.click();
+    await expect(openThread).toBeHidden();
+    const archivedStart = transcript.getByRole("button", {
+      name: "Started Compare sidebar badges",
     });
-    await expect(archivedCard).toHaveAttribute(
+    await expect(archivedStart).toHaveAttribute("aria-expanded", "true");
+    await expect(archivedStart.getByRole("img")).toHaveCount(0);
+    await expect(
+      transcript.getByRole("link", {
+        name: "Open Thread Compare sidebar badges",
+      }),
+    ).toHaveAttribute(
       "href",
       `/conversations/${encodeURIComponent(ARCHIVED_THREAD_ID)}`,
     );
-    await expect(archivedCard.getByRole("img")).toHaveCount(0);
 
     await screenshot(page, "conversation-task-line");
     const chip = transcript.getByRole("button", {
@@ -428,14 +452,15 @@ test.describe("new UI", () => {
     await fromPeer.scrollIntoViewIfNeeded();
     await screenshot(page, "conversation-top-level-agent-messages");
 
-    await archivedCard.scrollIntoViewIfNeeded();
+    await archivedStart.scrollIntoViewIfNeeded();
     await screenshot(page, "conversation-thread-cards", { view: "desktop" });
     await page.setViewportSize({ height: 844, width: 390 });
-    await archivedCard.scrollIntoViewIfNeeded();
+    await archivedStart.scrollIntoViewIfNeeded();
     await screenshot(page, "conversation-thread-cards", { view: "mobile" });
     await page.setViewportSize({ height: 900, width: 1440 });
     const outlineRead = waitForOutlineRead(page, THREAD_ID);
-    await threadCard.click();
+    await threadStart.click();
+    await openThread.click();
     await expect(page).toHaveURL(
       `${dashboard.baseURL}/conversations/${encodeURIComponent(THREAD_ID)}`,
     );
