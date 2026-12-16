@@ -15,7 +15,9 @@ struct RESTRoute: Sendable {
   }
 
   /// The route of each tool that the app calls on the REST API.
-  static let routes: [String: RESTRoute] = [:]
+  static let routes: [String: RESTRoute] = [
+    "getCurrentUser": RESTRoute("GET", "/api/people/me"),
+  ]
 
   /// The request of one call. Path arguments fill the path. A GET sends the
   /// other arguments as the query, and other methods as the JSON body.
