@@ -21,7 +21,7 @@ pnpm add @sentry/junior @sentry/junior-sentry
 ```
 
 ```ts title="plugins.ts"
-import { defineJuniorPlugins } from "@sentry/junior";
+import { defineJuniorPlugins } from "@sentry/junior/plugins";
 import { sentryPlugin } from "@sentry/junior-sentry";
 
 export const plugins = defineJuniorPlugins([sentryPlugin()]);

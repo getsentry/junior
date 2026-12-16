@@ -115,6 +115,9 @@ export const juniorTurns = pgTable(
     index("junior_turns_waiting_conversation_idx")
       .on(table.threadId)
       .where(sql`${table.state} = 'waiting'`),
+    index("junior_turns_open_conversation_idx")
+      .on(table.threadId)
+      .where(sql`${table.state} in ('queued', 'running', 'waiting')`),
     index("junior_turns_waiting_until_idx")
       .on(table.waitUntil)
       .where(sql`${table.state} = 'waiting'`),

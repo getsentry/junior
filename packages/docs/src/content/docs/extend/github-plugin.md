@@ -31,7 +31,7 @@ pnpm add @sentry/junior @sentry/junior-github
 ### 2. Register the plugin
 
 ```ts title="plugins.ts"
-import { defineJuniorPlugins } from "@sentry/junior";
+import { defineJuniorPlugins } from "@sentry/junior/plugins";
 import { githubPlugin } from "@sentry/junior-github";
 
 export const plugins = defineJuniorPlugins([

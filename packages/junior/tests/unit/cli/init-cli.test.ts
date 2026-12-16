@@ -146,7 +146,7 @@ describe("init cli", () => {
       "utf8",
     );
     expect(pluginsFile).toContain(
-      'import { defineJuniorPlugins } from "@sentry/junior";',
+      'import { defineJuniorPlugins } from "@sentry/junior/plugins";',
     );
     expect(pluginsFile).toContain("defineJuniorPlugins(");
     expect(pluginsFile).toContain('"@sentry/junior-maintenance"');
