@@ -290,6 +290,15 @@ describe("remote MCP HTTP", () => {
     const pkce = createPkce();
     const [redirectUri] = JUNIOR_IOS_CLIENT.redirectUris;
     const apiResource = `${MCP_TEST_ORIGIN}/api`;
+    const resourceMetadata = await app.request(
+      `${MCP_TEST_ORIGIN}/.well-known/oauth-protected-resource/api`,
+    );
+    expect(await resourceMetadata.json()).toEqual({
+      authorization_servers: [`${MCP_TEST_ORIGIN}/api/oauth`],
+      bearer_methods_supported: ["header"],
+      resource: apiResource,
+      scopes_supported: ["api"],
+    });
 
     const authorize = await app.request(
       mcpAuthorizeUrl(

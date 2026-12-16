@@ -74,6 +74,20 @@ public actor JuniorClient {
     store.save(nil)
   }
 
+  /// End an MCP sign-in once its server serves the REST API, and return
+  /// whether it ended. The next sign-in is for the REST API, before the server
+  /// drops what the app used on MCP.
+  public func endMCPSignInOnRESTServer() async -> Bool {
+    guard let credentials, credentials.api == .mcp, !server.isDemo else { return false }
+    let oauth = OAuthClient(server: server, clientID: credentials.clientID, session: session)
+    guard await oauth.discoverAPI() == .rest, self.credentials?.accessToken == credentials.accessToken else {
+      return false
+    }
+    Log.oauth.info("The server serves the REST API; signing in again")
+    signOut()
+    return true
+  }
+
   /// Call one tool and decode its structured result.
   public func call<Result: Decodable & Sendable>(
     _ tool: String, _ arguments: [String: JSONValue] = [:], as type: Result.Type = Result.self

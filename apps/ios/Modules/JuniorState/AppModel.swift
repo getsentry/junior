@@ -227,6 +227,10 @@ public final class AppModel {
 
   public func refreshShell() async {
     guard signedIn else { return }
+    if await client.endMCPSignInOnRESTServer() {
+      signedIn = false
+      return
+    }
     do {
       serverVersion = try await client.serverInfo().version
       serverVersionCheckedAt = clock.now
