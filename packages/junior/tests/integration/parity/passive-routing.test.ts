@@ -350,7 +350,7 @@ describe.each(ENGINES)(
       it("decides a thread message after the Turn of an input that waits", async () => {
         const fixture = await answeredThread(engine);
         fixture.model.reply("Logs are clean.", "The deploy finished first.");
-        fixture.model.decide({ route: "stay_quiet" });
+        fixture.model.decide({ route: "reply" });
 
         await fixture.wakesWait(async () => {
           await fixture.mention({
@@ -381,7 +381,7 @@ describe.each(ENGINES)(
           experimental: { "passive-routing": true },
         });
         fixture.model.reply("Deploy is done.", "It finished at noon.");
-        fixture.model.decide({ route: "stay_quiet" });
+        fixture.model.decide({ route: "reply" });
 
         await fixture.postsWait(async (posted) => {
           await fixture.mention({ text: "is the deploy done?", ts: THREAD_TS });
