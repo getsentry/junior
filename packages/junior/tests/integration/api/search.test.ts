@@ -187,6 +187,7 @@ async function memory(
   await reembedMemories({
     batchSize: 10,
     db,
+    deadlineMs: nowMs + 10_000,
     embedder: createPluginEmbedder(testApp().config, "memory"),
   });
   if (Object.keys(changes).length > 0) {
