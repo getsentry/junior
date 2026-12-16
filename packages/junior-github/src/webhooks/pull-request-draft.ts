@@ -1,15 +1,11 @@
-import type {
-  PluginCache,
-  PluginLogger,
-  PluginState,
-} from "@sentry/junior-plugin-api";
+import type { PluginLogger, PluginState } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import { readDraftReadiness } from "../draft-readiness.js";
 import {
   readGitHubDraftChoice,
   setGitHubDraftChoice,
 } from "../pull-request-requesters/draft-choices.js";
-import { readRequiredChecksPass } from "../pull-request-review-again.js";
+import { pullRequestRequiredChecksPass } from "../pull-request-review-again.js";
 import { askRequesterToReview } from "./ask-requester.js";
 import { logFailOpenFailure } from "./fail-open-log.js";
 import {
@@ -24,7 +20,6 @@ import type { GitHubPullRequestTarget } from "./pull-request-people.js";
 
 export async function finishJuniorDraft(
   args: {
-    cache: PluginCache;
     env: GitHubInstallationEnv;
     log?: Pick<PluginLogger, "error" | "warn"> | undefined;
     state: PluginState;
@@ -47,7 +42,6 @@ export async function finishJuniorDraft(
     const { owner, name } = splitRepository(target.repositoryFullName, "draft");
     const read = await loadReviewAgainReader(
       args.env,
-      args.cache,
       target.repositoryFullName,
     );
     const readiness = await readDraftReadiness(
@@ -55,10 +49,7 @@ export async function finishJuniorDraft(
       { name, owner },
       { base: state.baseRefName, number: target.number },
     );
-    if (
-      !approved &&
-      !(await readRequiredChecksPass(read, { name, owner }, readiness.checks))
-    ) {
+    if (!approved && !pullRequestRequiredChecksPass(readiness.checks)) {
       return undefined;
     }
     const ready = choice

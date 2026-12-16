@@ -171,7 +171,16 @@ export const PULL_REQUEST_DRAFT_READINESS = githubGraphql(`
       pullRequest(number: $number) {
         id
         baseRefName
-        baseRef { refUpdateRule { requiredStatusCheckContexts } }
+        baseRef {
+          refUpdateRule { requiredStatusCheckContexts }
+          rules(first: 100) {
+            nodes {
+              parameters {
+                ... on RequiredStatusChecksParameters { requiredStatusChecks { context } }
+              }
+            }
+          }
+        }
         commits(last: 1) {
           nodes {
             commit {
@@ -305,7 +314,16 @@ export const PULL_REQUEST_REQUIRED_CHECKS = githubGraphql(`
     repository(owner: $owner, name: $name) {
       pullRequest(number: $number) {
         baseRefName
-        baseRef { refUpdateRule { requiredStatusCheckContexts } }
+        baseRef {
+          refUpdateRule { requiredStatusCheckContexts }
+          rules(first: 100) {
+            nodes {
+              parameters {
+                ... on RequiredStatusChecksParameters { requiredStatusChecks { context } }
+              }
+            }
+          }
+        }
         commits(last: 1) {
           nodes {
             commit {
@@ -332,7 +350,16 @@ export const PULL_REQUEST_REVIEW_AGAIN = githubGraphql(`
     repository(owner: $owner, name: $name) {
       pullRequest(number: $number) {
         baseRefName
-        baseRef { refUpdateRule { requiredStatusCheckContexts } }
+        baseRef {
+          refUpdateRule { requiredStatusCheckContexts }
+          rules(first: 100) {
+            nodes {
+              parameters {
+                ... on RequiredStatusChecksParameters { requiredStatusChecks { context } }
+              }
+            }
+          }
+        }
         reviewRequests(first: 100) {
           nodes { requestedReviewer { __typename ... on User { login } } }
         }

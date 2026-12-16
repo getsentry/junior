@@ -152,7 +152,22 @@ function reviewAgainPull(github: GitHubState, reviewer: string) {
     submittedAt: review.submitted_at ?? null,
   });
   return {
-    baseRef: { refUpdateRule: null },
+    baseRef: {
+      refUpdateRule: null,
+      rules: {
+        nodes: github.requiredChecks
+          ? [
+              {
+                parameters: {
+                  requiredStatusChecks: github.requiredChecks.map(
+                    (context) => ({ context }),
+                  ),
+                },
+              },
+            ]
+          : [],
+      },
+    },
     baseRefName: "main",
     commits: {
       nodes: [
@@ -302,26 +317,6 @@ export function mockGitHub(github: GitHubState, requests: string[]) {
         requests.push(`permission ${login}`);
         const permission = github.permissions?.[login] ?? "write";
         return HttpResponse.json({ permission, role_name: permission });
-      },
-    ),
-    http.get(
-      "https://api.github.com/repos/getsentry/junior/rules/branches/main",
-      () => {
-        requests.push("rules");
-        return HttpResponse.json(
-          github.requiredChecks
-            ? [
-                {
-                  parameters: {
-                    required_status_checks: github.requiredChecks.map(
-                      (context) => ({ context }),
-                    ),
-                  },
-                  type: "required_status_checks",
-                },
-              ]
-            : [],
-        );
       },
     ),
     http.post("https://api.github.com/graphql", async ({ request }) => {

@@ -304,10 +304,6 @@ describe("review request when a draft is ready", () => {
           },
         }),
       ),
-      http.get(
-        "https://api.github.com/repos/getsentry/junior/rules/branches/main",
-        () => HttpResponse.json([]),
-      ),
       http.post(
         "https://api.github.com/repos/getsentry/junior/pulls/946/requested_reviewers",
         async ({ request }) => {

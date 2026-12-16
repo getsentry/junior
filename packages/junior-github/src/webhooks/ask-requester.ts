@@ -1,4 +1,5 @@
-import type { PluginState } from "@sentry/junior-plugin-api";
+import type { PluginLogger, PluginState } from "@sentry/junior-plugin-api";
+import { logFailOpenFailure } from "./fail-open-log.js";
 import {
   type GitHubInstallationEnv,
   requestPullRequestReviewers,
@@ -14,11 +15,15 @@ import {
 } from "./review-requests.js";
 
 export async function askRequesterToReview(
-  args: { env: GitHubInstallationEnv; state: PluginState },
+  args: {
+    env: GitHubInstallationEnv;
+    log?: Pick<PluginLogger, "error" | "warn"> | undefined;
+    state: PluginState;
+  },
   target: GitHubPullRequestTarget,
   state: GitHubPullRequestMergeState,
   login: string,
-): Promise<GitHubPullRequestMergeState | "changed"> {
+): Promise<GitHubPullRequestMergeState | "changed" | undefined> {
   await markGitHubReviewAskedBySync(args.state, target, login);
   let response: Awaited<ReturnType<typeof requestPullRequestReviewers>>;
   try {
@@ -28,7 +33,11 @@ export async function askRequesterToReview(
     });
   } catch (error) {
     await dropGitHubReviewAskedBySync(args.state, target, login);
-    throw error;
+    logFailOpenFailure(args.log, "GitHub review request failed", error, {
+      number: target.number,
+      repository: target.repositoryFullName,
+    });
+    return undefined;
   }
   return (
     withRequestedReview(state, { ...response, at: new Date(), login }) ??

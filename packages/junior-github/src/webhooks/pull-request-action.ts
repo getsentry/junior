@@ -240,27 +240,6 @@ async function requestReviewAgain(
   }
 }
 
-async function askRequesterAgain(
-  args: {
-    env: GitHubInstallationEnv;
-    log?: Pick<PluginLogger, "error" | "warn"> | undefined;
-    state: PluginState;
-  },
-  target: GitHubPullRequestTarget,
-  state: GitHubPullRequestMergeState,
-  login: string,
-): Promise<GitHubPullRequestMergeState | "changed" | undefined> {
-  try {
-    return await askRequesterToReview(args, target, state, login);
-  } catch (error) {
-    logFailOpenFailure(args.log, "GitHub review request again failed", error, {
-      number: target.number,
-      repository: target.repositoryFullName,
-    });
-    return undefined;
-  }
-}
-
 async function askHeldReview(
   args: {
     botEmail: string | undefined;
@@ -289,11 +268,7 @@ async function askHeldReview(
   }
   const [owner = "", name = ""] = target.repositoryFullName.split("/");
   const readiness = await readReviewAgainReadiness(
-    await loadReviewAgainReader(
-      args.env,
-      args.cache,
-      target.repositoryFullName,
-    ),
+    await loadReviewAgainReader(args.env, target.repositoryFullName),
     {
       botUserId,
       isRequester: async () => sameLogin(held.reviewer, requesterLogin),
@@ -499,16 +474,12 @@ async function syncOne(
     ) {
       const [owner = "", name = ""] = target.repositoryFullName.split("/");
       const checksPass = await readGitHubRequiredChecksPass(
-        await loadReviewAgainReader(
-          args.env,
-          args.cache,
-          target.repositoryFullName,
-        ),
+        await loadReviewAgainReader(args.env, target.repositoryFullName),
         { name, number: target.number, owner },
       );
       if (checksPass) {
         askedRequester = true;
-        const asked = await askRequesterAgain(
+        const asked = await askRequesterToReview(
           args,
           target,
           state,

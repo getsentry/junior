@@ -289,10 +289,6 @@ describe("the requested reviewers of a Junior pull request", () => {
           "https://api.github.com/repos/getsentry/junior/collaborators/:login/permission",
           () => HttpResponse.json({ permission: "write" }),
         ),
-        http.get(
-          "https://api.github.com/repos/getsentry/junior/rules/branches/main",
-          () => HttpResponse.json([]),
-        ),
         http.post("https://api.github.com/graphql", async ({ request }) => {
           const { query } = (await request.json()) as { query: string };
           if (query.includes("PullRequestCards")) {
@@ -321,6 +317,7 @@ describe("the requested reviewers of a Junior pull request", () => {
                   baseRef: {
                     associatedPullRequests: { totalCount: 0 },
                     refUpdateRule: null,
+                    rules: { nodes: [] },
                   },
                   baseRefName: "main",
                   commits: { nodes: [] },

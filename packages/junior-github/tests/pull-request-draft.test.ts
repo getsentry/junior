@@ -114,9 +114,6 @@ describe("Junior draft step", () => {
         ),
       ).toEqual(["mark ready", "request Requester"]);
       expect(github.draft).toBe(false);
-      expect(requests.filter((request) => request === "rules")).toEqual([
-        "rules",
-      ]);
       expect(readScopes.size).toBe(1);
     } finally {
       await fixture.close();
@@ -136,7 +133,6 @@ describe("Junior draft step", () => {
       expect(requests).toEqual([
         "pull",
         "draft readiness",
-        "rules",
         "request Requester",
       ]);
       expect(calls).toMatchObject([
@@ -146,13 +142,13 @@ describe("Junior draft step", () => {
       await webhook.handler(
         reviewRequested(github, "Requester", new Date().toISOString()),
       );
-      expect(requests).toHaveLength(4);
+      expect(requests).toHaveLength(3);
       expect(calls).toHaveLength(1);
 
       await webhook.handler(
         reviewRequested(github, "Requester", new Date().toISOString()),
       );
-      expect(requests.slice(4)).toEqual(["pull"]);
+      expect(requests.slice(3)).toEqual(["pull"]);
     } finally {
       await fixture.close();
     }
