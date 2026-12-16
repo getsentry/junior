@@ -879,8 +879,8 @@ describe("SQL conversation storage", () => {
     ]);
     await fixture.sql.execute(
       `
-INSERT INTO junior_conversation_events (
-  conversation_id, seq, history_version, schema_version, type, payload, created_at
+INSERT INTO junior_thread_events (
+  thread_id, seq, history_version, schema_version, type, payload, created_at
 ) VALUES ($1, 2, 0, 1, 'message', '{}'::jsonb, $2)
 `,
       [THREAD_ID, new Date(3_000).toISOString()],
@@ -905,8 +905,8 @@ INSERT INTO junior_conversation_events (
 
     await fixture.sql.execute(
       `
-INSERT INTO junior_conversation_events (
-  conversation_id, seq, history_version, schema_version, type, payload, created_at
+INSERT INTO junior_thread_events (
+  thread_id, seq, history_version, schema_version, type, payload, created_at
 ) VALUES
   ($1, 0, 0, 1, 'message', '{}'::jsonb, $2),
   ($1, 1, 0, 1, 'messages_summarized', '{}'::jsonb, $2),
@@ -1074,8 +1074,8 @@ INSERT INTO junior_conversation_events (
 
       await fixture.sql.execute(
         `
-INSERT INTO junior_conversation_events (
-  conversation_id, seq, history_version, schema_version, type, payload, created_at
+INSERT INTO junior_thread_events (
+  thread_id, seq, history_version, schema_version, type, payload, created_at
 ) VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7)
 `,
         [
@@ -1113,8 +1113,8 @@ INSERT INTO junior_conversation_events (
 
     await fixture.sql.execute(
       `
-INSERT INTO junior_conversation_events (
-  conversation_id, seq, history_version, schema_version, type, payload, created_at
+INSERT INTO junior_thread_events (
+  thread_id, seq, history_version, schema_version, type, payload, created_at
 ) VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7)
 `,
       [
@@ -1139,8 +1139,8 @@ INSERT INTO junior_conversation_events (
 
     await fixture.sql.execute(
       `
-INSERT INTO junior_conversation_events (
-  conversation_id, seq, history_version, schema_version, type, payload, created_at
+INSERT INTO junior_thread_events (
+  thread_id, seq, history_version, schema_version, type, payload, created_at
 ) VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7)
 `,
       [

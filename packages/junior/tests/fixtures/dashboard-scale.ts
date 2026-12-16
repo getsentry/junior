@@ -17,14 +17,14 @@ const SEED_TIME = "timestamptz '2026-01-01T00:00:00Z'";
 
 const SEEDED_TABLES = [
   "junior_users",
-  "junior_conversations",
-  "junior_conversation_participants",
+  "junior_threads",
+  "junior_thread_participants",
   "junior_spaces",
   "junior_questions",
   "junior_todos",
   "junior_inbox_items",
   "junior_inbox_item_assignees",
-  "junior_inbox_item_conversations",
+  "junior_inbox_item_threads",
   "test_plugin_inbox_owners",
 ];
 
@@ -58,8 +58,8 @@ export async function seedDashboardScale(app: AppContext): Promise<void> {
       [scale.users],
     );
     await db.execute(
-      `insert into junior_conversations
-        (conversation_id, root_conversation_id, kind, visibility, source,
+      `insert into junior_threads
+        (thread_id, root_thread_id, kind, visibility, source,
          title, created_at, last_activity_at, last_message_at, updated_at,
          execution_status)
       select 'scale:root:' || n, 'scale:root:' || n, 'thread', 'private',
@@ -71,8 +71,8 @@ export async function seedDashboardScale(app: AppContext): Promise<void> {
       [scale.roots],
     );
     await db.execute(
-      `insert into junior_conversation_participants
-        (user_id, root_conversation_id, last_message_at)
+      `insert into junior_thread_participants
+        (user_id, root_thread_id, last_message_at)
       select 'scale-user-' || (1 + n % $2), 'scale:root:' || n,
         ${SEED_TIME} - n * interval '1 minute'
       from generate_series(1, $1) n`,
@@ -80,8 +80,8 @@ export async function seedDashboardScale(app: AppContext): Promise<void> {
     );
 
     await db.execute(
-      `insert into junior_conversations
-        (conversation_id, root_conversation_id, parent_conversation_id, kind,
+      `insert into junior_threads
+        (thread_id, root_thread_id, parent_thread_id, kind,
          visibility, created_at, last_activity_at, updated_at,
          execution_status)
       select 'scale:tree:' || n, 'scale:root:1',
@@ -91,8 +91,8 @@ export async function seedDashboardScale(app: AppContext): Promise<void> {
       [scale.treeDepth],
     );
     await db.execute(
-      `insert into junior_conversations
-        (conversation_id, root_conversation_id, parent_conversation_id, kind,
+      `insert into junior_threads
+        (thread_id, root_thread_id, parent_thread_id, kind,
          visibility, created_at, last_activity_at, updated_at,
          execution_status)
       select 'scale:tree:' || level || ':task:' || n, 'scale:root:1',
@@ -111,8 +111,8 @@ export async function seedDashboardScale(app: AppContext): Promise<void> {
       [scale.spaces, scale.users],
     );
     await db.execute(
-      `insert into junior_conversations
-        (conversation_id, root_conversation_id, kind, space_id, visibility,
+      `insert into junior_threads
+        (thread_id, root_thread_id, kind, space_id, visibility,
          title, created_at, last_activity_at, updated_at, execution_status)
       select 'scale:lead:' || n, 'scale:lead:' || n, 'thread',
         'scale-space-' || n, 'private', 'Scale Space ' || n, ${SEED_TIME},
@@ -121,15 +121,15 @@ export async function seedDashboardScale(app: AppContext): Promise<void> {
       [scale.spaces],
     );
     await db.execute(
-      `insert into junior_conversation_participants
-        (user_id, root_conversation_id, last_message_at)
+      `insert into junior_thread_participants
+        (user_id, root_thread_id, last_message_at)
       select 'scale-user-' || (1 + n % $2), 'scale:lead:' || n, ${SEED_TIME}
       from generate_series(1, $1) n`,
       [scale.spaces, scale.users],
     );
     await db.execute(
-      `insert into junior_conversations
-        (conversation_id, root_conversation_id, parent_conversation_id, kind,
+      `insert into junior_threads
+        (thread_id, root_thread_id, parent_thread_id, kind,
          visibility, created_at, last_activity_at, updated_at,
          execution_status)
       select 'scale:lead:' || space || ':thread:' || n, 'scale:lead:' || space,
@@ -194,7 +194,7 @@ export async function seedDashboardScale(app: AppContext): Promise<void> {
       [scale.users],
     );
     await db.execute(
-      `insert into junior_inbox_item_conversations (item_id, conversation_id)
+      `insert into junior_inbox_item_threads (item_id, thread_id)
       select item.id, 'scale:root:' || (regexp_match(item.id, '(\\d+)$'))[1]
       from junior_inbox_items item
       where item.id like 'scale-item-%'`,

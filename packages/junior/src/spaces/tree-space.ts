@@ -16,8 +16,8 @@ export function rootSpaceIdSql(
   const outerRoot = sql`${sql.identifier(getTableName(thread))}.${sql.identifier(thread.rootConversationId.name)}`;
   return sql<string | null>`coalesce(${thread.spaceId}, (
     select space_root.space_id
-    from junior_conversations space_root
-    where space_root.conversation_id = ${outerRoot}
+    from junior_threads space_root
+    where space_root.thread_id = ${outerRoot}
   ))`;
 }
 

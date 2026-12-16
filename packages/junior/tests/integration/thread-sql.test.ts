@@ -491,8 +491,8 @@ ORDER BY c.table_name ASC, c.ordinal_position ASC
       for (const columns of actual.values()) columns.sort();
       actual.delete("junior_conversation_briefs");
       actual.set(
-        "junior_conversation_embeddings",
-        (actual.get("junior_conversation_embeddings") ?? []).filter(
+        "junior_thread_embeddings",
+        (actual.get("junior_thread_embeddings") ?? []).filter(
           (column) => column !== "brief_version",
         ),
       );
@@ -517,13 +517,13 @@ ORDER BY indexname ASC
       const indexNames = indexRows.map((row) => row.indexname);
       expect(indexNames).toEqual(
         expect.arrayContaining([
-          "junior_conversations_active_idx",
-          "junior_conversations_actor_activity_idx",
-          "junior_conversations_destination_activity_idx",
-          "junior_conversations_last_activity_idx",
+          "junior_threads_active_idx",
+          "junior_threads_actor_activity_idx",
+          "junior_threads_destination_activity_idx",
+          "junior_threads_last_activity_idx",
           "junior_conversations_pkey",
-          "junior_conversations_root_idx",
-          "junior_conversation_events_message_search_idx",
+          "junior_threads_root_idx",
+          "junior_thread_events_message_search_idx",
           "junior_destinations_pkey",
           "junior_destinations_provider_destination_uidx",
           "junior_identities_kind_provider_idx",
@@ -552,7 +552,7 @@ ORDER BY table_name ASC, constraint_name ASC
       expect(constraintRows).toEqual(
         expect.arrayContaining([
           {
-            table_name: "junior_conversations",
+            table_name: "junior_threads",
             constraint_name: "junior_conversations_pkey",
             constraint_type: "PRIMARY KEY",
           },

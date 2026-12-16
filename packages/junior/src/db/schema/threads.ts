@@ -28,9 +28,9 @@ import type {
 } from "@/threads/store";
 
 export const juniorThreads = pgTable(
-  "junior_conversations",
+  "junior_threads",
   {
-    conversationId: text("conversation_id").primaryKey(),
+    conversationId: text("thread_id").primaryKey(),
     schemaVersion: integer("schema_version").notNull().default(1),
     source: text("source").$type<ThreadSource>(),
     /*
@@ -76,7 +76,7 @@ export const juniorThreads = pgTable(
     runId: text("run_id"),
     lastCheckpointAt: timestamptz("last_checkpoint_at"),
     lastEnqueuedAt: timestamptz("last_enqueued_at"),
-    parentConversationId: text("parent_conversation_id").references(
+    parentConversationId: text("parent_thread_id").references(
       (): AnyPgColumn => juniorThreads.conversationId,
     ),
     /*
@@ -88,13 +88,13 @@ export const juniorThreads = pgTable(
     kind: text("kind").$type<ThreadKind>(),
     agentConfig: jsonb("agent_config_json").$type<AgentConfig>(),
     archivedAt: timestamptz("archived_at"),
-    forkedFromConversationId: text("forked_from_conversation_id").references(
+    forkedFromConversationId: text("forked_from_thread_id").references(
       (): AnyPgColumn => juniorThreads.conversationId,
       { onDelete: "set null" },
     ),
     // TODO: After no deployed writer sets it, drop the trigger and this column.
     quickQuestionAt: timestamptz("quick_question_at"),
-    rootConversationId: text("root_conversation_id").references(
+    rootConversationId: text("root_thread_id").references(
       (): AnyPgColumn => juniorThreads.conversationId,
     ),
     spaceId: text("space_id").references(() => juniorSpaces.id),
@@ -115,68 +115,66 @@ export const juniorThreads = pgTable(
   },
   (table) => [
     check(
-      "junior_conversations_kind_check",
+      "junior_threads_kind_check",
       sql`${table.kind} in ('root', 'thread', 'automation', 'lead', 'task', 'quick_question')`,
     ),
     check(
-      "junior_conversations_kind_parent_check",
+      "junior_threads_kind_parent_check",
       sql`${table.kind} is null or ${table.kind} in ('root', 'thread') or ((${table.kind} in ('automation', 'lead', 'quick_question')) = (${table.parentConversationId} is null))`,
     ),
     check(
-      "junior_conversations_space_root_check",
+      "junior_threads_space_root_check",
       sql`${table.spaceId} is null or ${table.parentConversationId} is null`,
     ),
     check(
-      "junior_conversations_visibility_check",
+      "junior_threads_visibility_check",
       sql`${table.visibility} is null or ${table.visibility} in ('public', 'private')`,
     ),
-    index("junior_conversations_last_activity_idx").on(
+    index("junior_threads_last_activity_idx").on(
       table.lastActivityAt.desc(),
       table.conversationId,
     ),
-    index("junior_conversations_root_activity_idx")
+    index("junior_threads_root_activity_idx")
       .on(table.lastActivityAt.desc().nullsFirst(), table.conversationId)
       .where(sql`${table.parentConversationId} is null`),
-    index("junior_conversations_active_idx")
+    index("junior_threads_active_idx")
       .using(
         "btree",
         sql`coalesce(${table.executionUpdatedAt}, ${table.updatedAt})`,
         table.conversationId,
       )
       .where(sql`${table.executionStatus} <> 'idle'`),
-    index("junior_conversations_working_idx")
+    index("junior_threads_working_idx")
       .on(table.conversationId)
       .where(sql`${table.status} = 'working'`),
-    index("junior_conversations_needs_person_idx")
+    index("junior_threads_needs_person_idx")
       .on(table.rootConversationId)
       .where(sql`${table.status} in ('needs_input', 'failed')`),
-    index("junior_conversations_destination_activity_idx").on(
+    index("junior_threads_destination_activity_idx").on(
       table.destinationId,
       table.lastActivityAt.desc(),
     ),
-    index("junior_conversations_actor_activity_idx").on(
+    index("junior_threads_actor_activity_idx").on(
       table.actorIdentityId,
       table.lastActivityAt.desc(),
     ),
-    index("junior_conversations_parent_idx").on(table.parentConversationId),
-    index("junior_conversations_space_activity_idx")
+    index("junior_threads_parent_idx").on(table.parentConversationId),
+    index("junior_threads_space_activity_idx")
       .on(table.spaceId, table.lastActivityAt.desc())
       .where(sql`${table.spaceId} is not null`),
-    index("junior_conversations_forked_from_idx").on(
-      table.forkedFromConversationId,
-    ),
-    index("junior_conversations_root_idx").on(table.rootConversationId),
-    index("junior_conversations_root_lookup_idx").on(
+    index("junior_threads_forked_from_idx").on(table.forkedFromConversationId),
+    index("junior_threads_root_idx").on(table.rootConversationId),
+    index("junior_threads_root_lookup_idx").on(
       table.conversationId,
       table.rootConversationId,
     ),
-    uniqueIndex("junior_conversations_space_root_idx")
+    uniqueIndex("junior_threads_space_root_idx")
       .on(table.spaceId)
       .where(sql`${table.spaceId} is not null`),
-    index("junior_conversations_search_unindexed_idx")
+    index("junior_threads_search_unindexed_idx")
       .on(table.conversationId)
       .where(sql`${table.lastSearchableSeq} > ${table.searchIndexedSeq}`),
-    index("junior_conversations_search_idx").using(
+    index("junior_threads_search_idx").using(
       "gin",
       sql`to_tsvector('english', coalesce(${table.title}, '') || ' ' || coalesce(${table.summary}, ''))`,
     ),

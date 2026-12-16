@@ -83,7 +83,7 @@ describe.each(ENGINES)(
         fixture.model.reply(REPLY);
         await failFirstThreadWrite(
           testApp().sql,
-          `new.conversation_id like 'agent-dispatch:%'`,
+          `new.thread_id like 'agent-dispatch:%'`,
         );
 
         await fixture.heartbeat().catch(() => undefined);

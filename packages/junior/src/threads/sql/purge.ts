@@ -127,63 +127,63 @@ export async function selectExpiredRoots(
   ).toISOString();
   const cutoff = sql`case when ${isPublicThread(juniorThreads)} then ${publicCutoff}::timestamptz else ${privateCutoff}::timestamptz end`;
   const effectiveLastActivityAt = sql<Date>`(
-    with recursive conversation_tree(conversation_id, last_activity_at) as (
+    with recursive thread_tree(thread_id, last_activity_at) as (
       select ${juniorThreads.conversationId}, ${juniorThreads.lastActivityAt}
       union all
-      select child.conversation_id, child.last_activity_at
-      from junior_conversations child
-      join conversation_tree parent on child.parent_conversation_id = parent.conversation_id
+      select child.thread_id, child.last_activity_at
+      from junior_threads child
+      join thread_tree parent on child.parent_thread_id = parent.thread_id
     )
-    select max(tree.last_activity_at) from conversation_tree tree
+    select max(tree.last_activity_at) from thread_tree tree
   )`;
   const hasTreeWork = sql`exists (
-    with recursive conversation_tree(conversation_id) as (
+    with recursive thread_tree(thread_id) as (
       select ${juniorThreads.conversationId}
       union all
-      select child.conversation_id
-      from junior_conversations child
-      join conversation_tree parent on child.parent_conversation_id = parent.conversation_id
+      select child.thread_id
+      from junior_threads child
+      join thread_tree parent on child.parent_thread_id = parent.thread_id
     )
     select 1
-    from conversation_tree tree
+    from thread_tree tree
     where exists (
-      select 1 from junior_conversation_events events
-      where events.conversation_id = tree.conversation_id
+      select 1 from junior_thread_events events
+      where events.thread_id = tree.thread_id
     )
       or exists (
         select 1 from junior_agent_bindings bindings
-        where bindings.parent_conversation_id = tree.conversation_id
-           or bindings.child_conversation_id = tree.conversation_id
+        where bindings.parent_conversation_id = tree.thread_id
+           or bindings.child_conversation_id = tree.thread_id
       )
       or exists (
         select 1 from ${juniorInboxItems}
-        where ${inboxItemOwnedByThread(sql`tree.conversation_id`)}
+        where ${inboxItemOwnedByThread(sql`tree.thread_id`)}
           and ${juniorInboxItems.status} = 'open'
           and not ${inboxItemAddedByAnyAutomation()}
       )
       or exists (
         select 1 from junior_turns turns
-        where turns.conversation_id = tree.conversation_id
+        where turns.conversation_id = tree.thread_id
       )
       or exists (
         select 1 from junior_turn_inbox inbox
-        where inbox.conversation_id = tree.conversation_id
+        where inbox.conversation_id = tree.thread_id
       )
       or (
         ${isPublicThread(juniorThreads)} is not true
         and (
           exists (
             select 1 from junior_conversation_briefs briefs
-            where briefs.conversation_id = tree.conversation_id
+            where briefs.conversation_id = tree.thread_id
           )
           or exists (
-            select 1 from junior_conversations metadata
-            where metadata.conversation_id = tree.conversation_id
+            select 1 from junior_threads metadata
+            where metadata.thread_id = tree.thread_id
               and metadata.summary is not null
           )
           or exists (
-            select 1 from junior_conversation_embeddings embeddings
-            where embeddings.conversation_id = tree.conversation_id
+            select 1 from junior_thread_embeddings embeddings
+            where embeddings.thread_id = tree.thread_id
           )
           or ${exists(
             joinInboxItemOwner(
@@ -194,7 +194,7 @@ export async function selectExpiredRoots(
                 .$dynamic(),
             ).where(
               and(
-                inboxItemOwnedByThread(sql`tree.conversation_id`),
+                inboxItemOwnedByThread(sql`tree.thread_id`),
                 inboxItemIsPrivate(),
                 or(
                   ne(juniorInboxItems.status, "open"),
@@ -204,8 +204,8 @@ export async function selectExpiredRoots(
             ),
           )}
           or exists (
-            select 1 from junior_conversations metadata
-            where metadata.conversation_id = tree.conversation_id
+            select 1 from junior_threads metadata
+            where metadata.thread_id = tree.thread_id
               and (
                 metadata.title is not null
                 or metadata.channel_name is not null
@@ -216,19 +216,19 @@ export async function selectExpiredRoots(
       )
   )`;
   const forkReadsTree = sql`exists (
-    with recursive conversation_tree(conversation_id) as (
+    with recursive thread_tree(thread_id) as (
       select ${juniorThreads.conversationId}
       union all
-      select child.conversation_id
-      from junior_conversations child
-      join conversation_tree parent on child.parent_conversation_id = parent.conversation_id
+      select child.thread_id
+      from junior_threads child
+      join thread_tree parent on child.parent_thread_id = parent.thread_id
     )
     select 1
-    from conversation_tree tree
-    join junior_conversations fork on fork.forked_from_conversation_id = tree.conversation_id
+    from thread_tree tree
+    join junior_threads fork on fork.forked_from_thread_id = tree.thread_id
     where exists (
-      select 1 from junior_conversation_events events
-      where events.conversation_id = fork.conversation_id
+      select 1 from junior_thread_events events
+      where events.thread_id = fork.thread_id
         and events.type = ${HISTORY_BASE_TYPE}
     )
   )`;

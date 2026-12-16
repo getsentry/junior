@@ -5,9 +5,9 @@ import { timestamptz } from "./timestamps";
 import { embeddingVector } from "@/db/embeddings";
 
 export const juniorThreadEmbeddings = pgTable(
-  "junior_conversation_embeddings",
+  "junior_thread_embeddings",
   {
-    conversationId: text("conversation_id").primaryKey(),
+    conversationId: text("thread_id").primaryKey(),
     throughSeq: integer("through_seq"),
     provider: text("provider").notNull(),
     model: text("model").notNull(),
@@ -17,12 +17,12 @@ export const juniorThreadEmbeddings = pgTable(
   },
   (table) => [
     foreignKey({
-      name: "junior_conversation_embeddings_conversation_fk",
+      name: "junior_thread_embeddings_thread_fk",
       columns: [table.conversationId],
       foreignColumns: [juniorThreads.conversationId],
     }).onDelete("cascade"),
     check(
-      "junior_conversation_embeddings_dimensions_check",
+      "junior_thread_embeddings_dimensions_check",
       sql`vector_dims(${table.embedding}) = ${table.dimensions}`,
     ),
   ],
