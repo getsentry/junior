@@ -1,6 +1,6 @@
 import * as z from "zod";
 import { toOptionalTrimmed } from "@/chat/optional-string";
-import { normalizeSlackEmojiName } from "@/chat/slack/emoji";
+import { normalizeEmojiName } from "@/chat/emoji";
 import { optionCheck, type Env } from "@/config/fields";
 
 const DEFAULT_PROCESSING_REACTION_EMOJI = "eyes";
@@ -13,7 +13,7 @@ function reactionEmoji(option: string, defaultEmoji: string) {
       if (!value.trim()) {
         return defaultEmoji;
       }
-      const normalized = normalizeSlackEmojiName(value);
+      const normalized = normalizeEmojiName(value);
       if (normalized) {
         return normalized;
       }

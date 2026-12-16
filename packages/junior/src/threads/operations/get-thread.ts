@@ -21,6 +21,7 @@ import {
   mcpPendingMessagesSchema,
   readMcpPendingWork,
   withMcpAvatarPaths,
+  withMcpReactions,
 } from "@/api/mcp/thread";
 import { isThreadParticipant } from "@/api/mcp/tool-context";
 
@@ -45,7 +46,11 @@ async function readMessagesAfter(
     limit: AFTER_EVENT_SCAN_LIMIT,
   });
   const scanned = mcpMessages(page.events, authors);
-  const messages = scanned.slice(0, AFTER_MESSAGE_LIMIT);
+  const messages = await withMcpReactions(
+    app.sql.db(),
+    threadId,
+    scanned.slice(0, AFTER_MESSAGE_LIMIT),
+  );
   const cut = scanned.length > messages.length;
   return {
     messages,
@@ -164,11 +169,14 @@ export const getThreadOperation = defineOperation({
               afterSeq,
               detail.authors ?? {},
             );
-    const lastReply = newer
+    const latestReply = newer
       ? undefined
       : mcpMessages(detail.events, detail.authors ?? {})
           .filter((message) => message.role === "assistant")
           .at(-1);
+    const [lastReply] = latestReply
+      ? await withMcpReactions(app.sql.db(), threadId, [latestReply])
+      : [];
     const reasoning =
       includeReasoning && detail.turnActive
         ? latestTurnReasoning(detail.events)

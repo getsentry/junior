@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.350.0
+
+### New Features ✨
+
+- (reactions) Store agent reactions on the person's Message by @dcramer with @sentry-junior in [#5748](https://github.com/getsentry/junior/pull/5748)
+
+### Internal Changes 🔧
+
+- (db) Rename Conversation tables and columns to Thread by @dcramer with @sentry-junior in [#5732](https://github.com/getsentry/junior/pull/5732)
+
 ## 0.349.0
 
 ### New Features ✨

@@ -80,6 +80,7 @@ interface BaseToolRuntimeContext {
   spawnAgent?: SpawnAgent;
   conversationId: string;
   turnId?: string;
+  requesterMessageId?: string | undefined;
   turnTools: TurnBehavior["tools"];
   listedTools?: TurnBehavior["tools"];
   parentConversationId?: string;

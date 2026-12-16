@@ -262,22 +262,19 @@ describe("Slack tool registration", () => {
         expect(child).toHaveProperty(read);
       }
       expect(slackWrites(root)).toEqual(
-        [
-          ...NAMED_TARGET_SLACK_WRITES,
-          "addReaction",
-          "slackCanvasCreate",
-        ].sort(),
+        [...NAMED_TARGET_SLACK_WRITES, "slackCanvasCreate"].sort(),
       );
       expect(slackWrites(child)).toEqual(slackWrites(root));
       expect(child["sendFiles"]?.description).toBe(
         root["sendFiles"]?.description,
       );
       expect(root["slackCanvasCreate"]?.disabledReason).toBeUndefined();
-      for (const post of ["addReaction", "slackCanvasCreate"]) {
-        expect(child[post]?.disabledReason).toBe(
-          "This Turn answers in its Thread and posts nothing to Slack.",
-        );
-      }
+      expect(child["slackCanvasCreate"]?.disabledReason).toBe(
+        "This Turn answers in its Thread and posts nothing to Slack.",
+      );
+      expect(child["addReaction"]?.disabledReason).toBe(
+        root["addReaction"]?.disabledReason,
+      );
     },
   );
 
@@ -448,7 +445,6 @@ describe("Slack tool registration", () => {
     expect(tools).not.toHaveProperty("slackCanvasRead");
     expect(tools).not.toHaveProperty("sendFiles");
     expect(tools).not.toHaveProperty("slackChannelListMessages");
-    expect(tools).not.toHaveProperty("addReaction");
   });
 
   it("loads the tool that asks a person in every root Turn", () => {

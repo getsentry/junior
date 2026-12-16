@@ -10,6 +10,7 @@ import {
   mcpMessages,
   mcpMessageSchema,
   withMcpAvatarPaths,
+  withMcpReactions,
 } from "@/api/mcp/thread";
 import { isThreadParticipant } from "@/api/mcp/tool-context";
 
@@ -75,7 +76,11 @@ export const listThreadMessagesOperation = defineOperation({
       page.events,
       (await readThreadAuthors(app.sql.db(), threadId)).authors,
     );
-    const messages = scanned.slice(-limit);
+    const messages = await withMcpReactions(
+      app.sql.db(),
+      threadId,
+      scanned.slice(-limit),
+    );
     const olderSeq =
       scanned.length > messages.length ? messages[0]?.seq : page.previousSeq;
     return {

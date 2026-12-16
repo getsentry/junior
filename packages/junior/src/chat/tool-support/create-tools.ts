@@ -64,10 +64,11 @@ import {
   type SlackToolContext,
 } from "@/chat/slack/tool-support/context";
 import { slackAttachmentSourceReader } from "@/chat/slack/attachments";
-import { createSlackMessageAddReactionTool } from "@/chat/slack/tools/message-add-reaction";
+import { slackReactionRenderer } from "@/chat/slack/reactions";
 import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools";
 import { createSlackSendFilesTool } from "@/chat/slack/tools/send-files";
 import { createSendFilesTool } from "@/chat/tools/send-files";
+import { createAddReactionTool } from "@/chat/tools/add-reaction";
 import { createSlackCanvasCreateTool } from "@/chat/slack/tools/canvas/create";
 import { createSlackCanvasEditTool } from "@/chat/slack/tools/canvas/edit";
 import { createSlackCanvasReadTool } from "@/chat/slack/tools/canvas/read";
@@ -756,16 +757,27 @@ const RUN_BUILT_TOOL_BUILDERS = {
     );
   },
   addReaction: (run) => {
+    const { conversationId, requesterMessageId } = run.context;
+    const target = requesterMessageId
+      ? { conversationId, messageId: requesterMessageId }
+      : undefined;
     const post = run.slack?.post;
-    if (!post) return undefined;
-    if (!resolveChannelCapabilities(post.locationChannelId).canAddReactions)
-      return undefined;
+    const renderer =
+      post?.messageChannelId &&
+      post.messageTs &&
+      !post.answersInConversation &&
+      resolveChannelCapabilities(post.locationChannelId).canAddReactions
+        ? slackReactionRenderer(run.context.app, {
+            channelId: post.messageChannelId,
+            conversationId,
+            messageTs: post.messageTs,
+          })
+        : undefined;
     return withDisabledReason(
-      createSlackMessageAddReactionTool(run.context.app, post, run.state),
-      postsNothingReason(post) ??
-        (post.messageTs
-          ? undefined
-          : "It needs a Slack message in this Turn to react to."),
+      createAddReactionTool(run.context.app, target, renderer),
+      target || renderer
+        ? undefined
+        : "It needs a person's message in this Turn to react to.",
     );
   },
 } satisfies Record<RunBuiltToolSlot, ToolBinder>;

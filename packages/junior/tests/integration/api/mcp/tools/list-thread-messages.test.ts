@@ -68,6 +68,58 @@ describe("listThreadMessages MCP tool", () => {
     });
   });
 
+  it("shows the agent's reactions on the message, also on a page before the reaction", async () => {
+    await seedMcpThread(testApp(), {
+      conversationId: THREAD_ID,
+      email: MCP_TEST_VIEWER,
+      title: "Viewer incident",
+    });
+    await testApp().stores.events.append(THREAD_ID, [
+      {
+        createdAtMs: Date.now(),
+        data: {
+          messageId: "person-1",
+          role: "user",
+          text: "Roll it back.",
+          type: "message",
+        },
+      },
+    ]);
+    await appendMcpMessages(testApp(), THREAD_ID, [
+      { role: "assistant", text: "The rollback is done." },
+    ]);
+    await testApp().stores.events.append(
+      THREAD_ID,
+      ["tada", "eyes"].map((emoji) => ({
+        createdAtMs: Date.now(),
+        data: { emoji, messageId: "person-1", type: "reaction_added" as const },
+      })),
+    );
+    const call = await connectMcpTools();
+
+    const newest = await call("listThreadMessages", {
+      threadId: THREAD_ID,
+      limit: 1,
+    });
+    const older = await call("listThreadMessages", {
+      before: (newest.structuredContent as { nextCursor: string }).nextCursor,
+      threadId: THREAD_ID,
+    });
+
+    expect(newest.structuredContent).toEqual({
+      messages: [expect.not.objectContaining({ reactions: expect.anything() })],
+      nextCursor: expect.any(String),
+    });
+    expect(older.structuredContent).toEqual({
+      messages: [
+        expect.objectContaining({
+          messageId: "person-1",
+          reactions: ["tada", "eyes"],
+        }),
+      ],
+    });
+  });
+
   it("names each author and serves their photo to the MCP token", async () => {
     mswServer.use(
       http.get(

@@ -12,6 +12,7 @@ import { bindSpawnAgent } from "@/chat/child-agents/spawn";
 import { resolveThreadPrivacy } from "@/chat/thread-privacy";
 import {
   answersInThread,
+  isPersonSource,
   LISTED_TURN_TOOLS,
   type TurnBehavior,
 } from "@/threads/kind-behavior";
@@ -128,6 +129,9 @@ export async function buildTurnToolContext(
       watch,
     }),
     turnId: turn.turnId,
+    ...(isPersonSource(requester.source)
+      ? { requesterMessageId: requester.messageId }
+      : undefined),
     parentConversationId: conversation.parentConversationId,
     ...(location ? { location, locationId: location.id } : undefined),
     conversationPrivacy: resolveThreadPrivacy({
