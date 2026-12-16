@@ -234,7 +234,7 @@ export const DEV_ROUTE_CASES: RouteCase[] = [
       author: "Alice",
       text: "can you check the worker pods too while you're in there",
     },
-    expect: { route: "stay_quiet", reason: "floor_taken" },
+    expect: { route: "stay_quiet", reason: "model" },
   },
   {
     id: "B11",
@@ -259,7 +259,7 @@ export const DEV_ROUTE_CASES: RouteCase[] = [
       author: "Alice",
       text: "could you look at this one? https://github.com/getsentry/relay/pull/5121",
     },
-    expect: { route: "stay_quiet", reason: "floor_taken" },
+    expect: { route: "stay_quiet", reason: "model" },
   },
   {
     id: "B13",
@@ -330,7 +330,7 @@ export const DEV_ROUTE_CASES: RouteCase[] = [
       { author: "Bob", text: "i'll watch the dashboards" },
     ],
     latest: { author: "Alice", text: "brb grabbing lunch" },
-    expect: { route: "stay_quiet", reason: "floor_taken" },
+    expect: { route: "stay_quiet", reason: "model" },
   },
   {
     id: "B19",
@@ -359,7 +359,7 @@ export const DEV_ROUTE_CASES: RouteCase[] = [
   },
   {
     id: "B20",
-    note: "plain-text name, summarize; accepted miss, floor_taken stays quiet",
+    note: "plain-text name, summarize, reply",
     messages: [
       { author: "Bob", text: "relay is throwing 502s in us-east again :sob:" },
       {
@@ -380,12 +380,11 @@ export const DEV_ROUTE_CASES: RouteCase[] = [
       author: "Alice",
       text: "junior can you summarize where we landed for the postmortem?",
     },
-    deserves: "reply",
-    expect: { route: "stay_quiet", reason: "floor_taken" },
+    expect: { route: "reply", reason: "model" },
   },
   {
     id: "B21",
-    note: "jr nickname, rerun; accepted miss, floor_taken stays quiet",
+    note: "jr nickname, rerun, reply",
     messages: [
       { author: "Bob", text: "relay is throwing 502s in us-east again :sob:" },
       {
@@ -403,8 +402,7 @@ export const DEV_ROUTE_CASES: RouteCase[] = [
       author: "Alice",
       text: "jr rerun that check for the last 30 min",
     },
-    deserves: "reply",
-    expect: { route: "stay_quiet", reason: "floor_taken" },
+    expect: { route: "reply", reason: "model" },
   },
   {
     id: "B22",
@@ -447,7 +445,7 @@ export const DEV_ROUTE_CASES: RouteCase[] = [
   },
   {
     id: "B24",
-    note: "plain-text @junior; accepted miss, floor_taken stays quiet",
+    note: "plain-text @junior, reply",
     messages: [
       { author: "Bob", text: "relay is throwing 502s in us-east again :sob:" },
       {
@@ -462,8 +460,7 @@ export const DEV_ROUTE_CASES: RouteCase[] = [
       { author: "Bob", text: "rollback done" },
     ],
     latest: { author: "Alice", text: "@junior what's the p99 now" },
-    deserves: "reply",
-    expect: { route: "stay_quiet", reason: "floor_taken" },
+    expect: { route: "reply", reason: "model" },
   },
   {
     id: "B25",
@@ -477,7 +474,7 @@ export const DEV_ROUTE_CASES: RouteCase[] = [
   },
   {
     id: "B26",
-    note: "quote junior's line, asks it; accepted miss, floor_taken stays quiet",
+    note: "quote junior's line, asks it, reply",
     messages: [
       { author: "Bob", text: "relay is throwing 502s in us-east again :sob:" },
       {
@@ -496,7 +493,6 @@ export const DEV_ROUTE_CASES: RouteCase[] = [
       author: "Alice",
       text: "> The 502s start at 14:11\nis that UTC? our dashboard says 07:11",
     },
-    deserves: "reply",
-    expect: { route: "stay_quiet", reason: "floor_taken" },
+    expect: { route: "reply", reason: "model" },
   },
 ];

@@ -1,5 +1,3 @@
-import type { PluginRegistration } from "@sentry/junior-plugin-api";
-import { routeByModel } from "@/chat/passive-routing/policy";
 import { useAppContext } from "@junior-tests/fixtures/app-context";
 import {
   ROUTE_ASSISTANT,
@@ -13,20 +11,6 @@ import { createPassiveRouteEvals } from "../../src/passive-route-harness";
 
 const testApp = useAppContext({ env: { JUNIOR_BOT_NAME: ROUTE_ASSISTANT } });
 const passiveRouteEvals = createPassiveRouteEvals(testApp);
-
-const modelOnlyRouter: PluginRegistration = {
-  manifest: {
-    name: "model-only-routing",
-    displayName: "Model-only routing",
-    description: "Routes every message with the model, skipping the rules",
-  },
-  hooks: { routeInboundMessage: routeByModel },
-};
-const modelOnlyApp = useAppContext({
-  env: { JUNIOR_BOT_NAME: ROUTE_ASSISTANT },
-  plugins: [modelOnlyRouter],
-});
-const modelOnlyRouteEvals = createPassiveRouteEvals(modelOnlyApp);
 
 function modelCases(cases: RouteCase[]) {
   return cases.filter((routeCase) => routeCase.expect.reason === "model");
@@ -55,26 +39,3 @@ describeEval("Passive Reply Routing patterns", passiveRouteEvals, (it) => {
     });
   }
 });
-
-describeEval(
-  "Passive Reply Routing floor_taken cases, model only",
-  modelOnlyRouteEvals,
-  (it) => {
-    const floorCases = [
-      ...ROUTE_CASES,
-      ...DEV_ROUTE_CASES,
-      ...PATTERN_ROUTE_CASES,
-    ].filter((routeCase) => routeCase.expect.reason === "floor_taken");
-    for (const routeCase of floorCases) {
-      it(`${routeCase.id}: ${routeCase.note}`, async ({ run }) => {
-        await run({
-          ...routeCase,
-          expect: {
-            route: routeCase.deserves ?? "stay_quiet",
-            reason: "model",
-          },
-        });
-      });
-    }
-  },
-);

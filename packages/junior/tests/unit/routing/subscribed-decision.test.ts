@@ -316,14 +316,14 @@ describe("subscribed reply decision", () => {
       decideSubscribedSlackThreadReply(testApp(), {
         botUserName: "junior",
         modelId: "router-model",
-        input: routedInput("B11"),
+        input: routedInput("B16"),
         completeDecision,
         logClassifierFailure: vi.fn(),
       }),
     ).resolves.toEqual({
       shouldReply: false,
       reason: SubscribedReplyReason.PassiveRoute,
-      reasonDetail: "floor_taken",
+      reasonDetail: "mentions_other",
     });
     expect(completeDecision).not.toHaveBeenCalled();
   });

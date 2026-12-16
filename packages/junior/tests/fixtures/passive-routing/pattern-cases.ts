@@ -106,7 +106,7 @@ export const PATTERN_ROUTE_CASES: RouteCase[] = [
     note: "the requester posts after someone else answered the assistant's watch post",
     messages: [...WATCHED_DEPLOY, { author: "Omar", text: "ugh, again?" }],
     latest: { author: "Priya", text: "ok I'll look after lunch" },
-    expect: { route: "stay_quiet", reason: "floor_taken" },
+    expect: { route: "stay_quiet", reason: "model" },
   },
   {
     id: "P01",
@@ -233,7 +233,7 @@ export const PATTERN_ROUTE_CASES: RouteCase[] = [
   },
   {
     id: "P15",
-    note: "the requester picks an option after a side chat; accepted miss, floor_taken stays quiet",
+    note: "the requester picks an option after a side chat",
     messages: [
       ...CANARY,
       {
@@ -246,8 +246,7 @@ export const PATTERN_ROUTE_CASES: RouteCase[] = [
       author: "Priya",
       text: "ok let's do option 1. can you write up the rollout steps?",
     },
-    deserves: "reply",
-    expect: { route: "stay_quiet", reason: "floor_taken" },
+    expect: { route: "reply", reason: "model" },
   },
   {
     id: "P16",
@@ -288,7 +287,7 @@ export const PATTERN_ROUTE_CASES: RouteCase[] = [
   },
   {
     id: "P20",
-    note: "the requester adds to their own request while others chat during the Turn; their @mention exempts them from the floor rule",
+    note: "the requester adds to their own request while others chat during the Turn",
     messages: [
       ...CANARY,
       {
