@@ -156,6 +156,32 @@ export async function findOpenInputKeys(
   return rows.map((row) => row.idempotencyKey);
 }
 
+export async function hasOpenInputFrom(
+  { executor }: Pick<EngineContext, "executor">,
+  args: { actorIdentityId: string; threadId: string },
+): Promise<boolean> {
+  const rows = await executor
+    .db()
+    .select({ id: juniorTurnInbox.id })
+    .from(juniorTurnInbox)
+    .leftJoin(juniorTurns, eq(juniorTurns.id, juniorTurnInbox.turnId))
+    .where(
+      and(
+        eq(juniorTurnInbox.conversationId, args.threadId),
+        eq(juniorTurnInbox.actorIdentityId, args.actorIdentityId),
+        or(
+          and(
+            isNull(juniorTurnInbox.turnId),
+            isNull(juniorTurnInbox.droppedAt),
+          ),
+          inArray(juniorTurns.state, ["queued", "running", "waiting"]),
+        ),
+      ),
+    )
+    .limit(1);
+  return rows.length > 0;
+}
+
 export async function findUnplacedThreads(
   { executor }: Pick<EngineContext, "executor">,
   { staleMs, limit }: { staleMs: number; limit: number },

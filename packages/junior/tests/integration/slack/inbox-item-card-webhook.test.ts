@@ -672,10 +672,50 @@ describe("Slack webhook: Inbox item cards", () => {
     });
     expect(work?.messages.map((message) => message.input.authorId)).toEqual([
       "U456",
-      "UOUT",
       "U456",
     ]);
     expect(slackApiOutbox.calls("chat.update")).toHaveLength(0);
+  });
+
+  it("lets the assignee of an open question answer it without a mention, while it stays open", async () => {
+    const { reply, state } = inboxItemCardHarness(testApp());
+    await slackThread(testApp(), THREAD, "public");
+    const ana = await linkSlackUser(testApp(), "ana@example.com", "U123");
+    const { item } = await addItem(testApp(), ana, {
+      questions: [SHIP_QUESTION],
+    });
+    await state.subscribe(THREAD);
+    mswServer.use(
+      http.post("*/decision-model", async ({ request }) => {
+        const { questions } = (await request.json()) as {
+          questions: Record<string, unknown>;
+        };
+        return HttpResponse.json({
+          answers: Object.fromEntries(
+            Object.keys(questions).map((key) => [
+              key,
+              { type: "choice", choice: "answers" },
+            ]),
+          ),
+        });
+      }),
+    );
+
+    await reply("U456", "1712345.0002", { mention: false });
+    await reply("U123", "1712345.0003", { mention: false });
+    await reply("U123", "1712345.0004", { mention: false });
+
+    expect((await getInboxItem(testApp().sql.db(), item.id))?.status).toBe(
+      "done",
+    );
+    const work = await getThreadWorkState({
+      conversationId: THREAD,
+      state,
+    });
+    expect(work?.messages.map((message) => message.input.authorId)).toEqual([
+      "U123",
+      "U123",
+    ]);
   });
 
   it("delivers a question that a reply closed again when the reply is retried", async () => {

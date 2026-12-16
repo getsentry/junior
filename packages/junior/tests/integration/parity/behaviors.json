@@ -5895,7 +5895,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/inbox-item-card-webhook.test.ts",
-        "line": 681,
+        "line": 721,
         "name": "delivers a question that a reply closed again when the reply is retried",
         "path": "main-only"
       },
@@ -6261,7 +6261,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/webhook-auth-boundary.test.ts",
-        "line": 259,
+        "line": 267,
         "name": "lets only Slack authors on the allowed domains or allowed bots start a Turn",
         "path": "main-only"
       },
@@ -6290,7 +6290,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/webhook-auth-boundary.test.ts",
-        "line": 259,
+        "line": 267,
         "name": "lets only Slack authors on the allowed domains or allowed bots start a Turn",
         "path": "main-only"
       }
@@ -6677,7 +6677,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/webhook-auth-boundary.test.ts",
-        "line": 53,
+        "line": 54,
         "name": "verifies unresolved authors before accepting $eventType in $channel: $fields",
         "path": "main-only"
       },
@@ -6732,7 +6732,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/webhook-auth-boundary.test.ts",
-        "line": 124,
+        "line": 132,
         "name": "uses mention author fields without a lookup and rejects external authors and shared channels",
         "path": "engine-neutral"
       }
@@ -6788,7 +6788,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/webhook-auth-boundary.test.ts",
-        "line": 392,
+        "line": 400,
         "name": "preserves rich message fields through validation and durable handoff",
         "path": "main-only"
       },
@@ -6837,7 +6837,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/webhook-auth-boundary.test.ts",
-        "line": 364,
+        "line": 372,
         "name": "rejects malformed signed payloads: %j",
         "path": "engine-neutral"
       },
@@ -6944,14 +6944,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/webhook-persistence-contract.test.ts",
-        "line": 142,
+        "line": 143,
         "name": "returns retryable response when a routing-state read fails before persistence",
         "path": "engine-neutral"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/webhook-persistence-contract.test.ts",
-        "line": 507,
+        "line": 515,
         "name": "returns retryable response for unresolved bot identity and recovers on redelivery",
         "path": "main-only"
       },
@@ -7018,7 +7018,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/webhook-persistence-contract.test.ts",
-        "line": 227,
+        "line": 228,
         "name": "acks a mention that Junior posted without queueing work",
         "path": "engine-neutral"
       }
@@ -7074,7 +7074,7 @@
         "path": "switchable"
       }
     ],
-    "note": "The parity tests, with passive-routing on, check on both engines that the decision model's stay_quiet, reply, and unsubscribe answers skip, answer, or leave a thread message with no mention, also for messages held during a Turn. Core decides them after the ack in src/chat/ingress/slack-passive-route.ts (getsentry/junior#5156). A skipped held message names its author with their Slack profile in later thread contexts, as main's worker binds it (src/chat/task-execution/slack-work.ts bindSlackActorIdentities); the case that decides messages held during a Turn checks it. The acknowledgment skip is not tested. Core decides passive replies since getsentry/junior#5156, which ended the 2026-11-30 park."
+    "note": "The parity tests, with passive-routing on, check on both engines that the decision model's stay_quiet, reply, and unsubscribe answers skip, answer, or leave a thread message with no mention, also for messages held during a Turn. Core decides them after the ack in src/chat/ingress/slack-passive-route.ts (getsentry/junior#5156). A skipped held message names its author with their Slack profile in later thread contexts, as main's worker binds it (src/chat/task-execution/slack-work.ts bindSlackActorIdentities); the case that decides messages held during a Turn checks it. With passive-routing on, a deterministic gate in ingress (src/chat/ingress/slack-passive-gate.ts) runs before the decision on both engines: a bot's message, a message from someone who has no Turn input here, and a message after another person took the floor are saved as skipped (bot_author, not_engaged, floor_taken) and never reach the decision. Such a skipped message is saved without the Slack profile lookup, as with passive-routing off. The acknowledgment skip is not tested. Core decides passive replies since getsentry/junior#5156, which ended the 2026-11-30 park."
   },
   {
     "id": "intake:slack-reaction-events-ignored",
@@ -7123,7 +7123,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/webhook-persistence-contract.test.ts",
-        "line": 108,
+        "line": 109,
         "name": "accepts a mention even when its receipt reaction is rate limited",
         "path": "main-only"
       },
@@ -7271,7 +7271,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/webhook-auth-boundary.test.ts",
-        "line": 468,
+        "line": 476,
         "name": "rejects invalid Slack signatures before durable state is required",
         "path": "engine-neutral"
       }
@@ -7321,14 +7321,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/webhook-persistence-contract.test.ts",
-        "line": 253,
+        "line": 254,
         "name": "stores subscribed non-mention messages as history without worker work when passive routing is off",
         "path": "engine-neutral"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/webhook-persistence-contract.test.ts",
-        "line": 338,
+        "line": 339,
         "name": "keeps passive-routing history on the bound Conversation",
         "path": "engine-neutral"
       },
@@ -7356,7 +7356,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/webhook-persistence-contract.test.ts",
-        "line": 446,
+        "line": 447,
         "name": "routes a provider conversation into its bound durable conversation",
         "path": "main-only"
       },
@@ -7383,7 +7383,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/webhook-persistence-contract.test.ts",
-        "line": 165,
+        "line": 166,
         "name": "acks unsubscribed channel chatter without retry when routing state is healthy",
         "path": "engine-neutral"
       }
@@ -7454,14 +7454,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/webhook-auth-boundary.test.ts",
-        "line": 53,
+        "line": 54,
         "name": "verifies unresolved authors before accepting $eventType in $channel: $fields",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/webhook-auth-boundary.test.ts",
-        "line": 177,
+        "line": 185,
         "name": "shares membership lookups, isolates users and workspaces, and rechecks expired access",
         "path": "main-only"
       }
@@ -13185,7 +13185,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/inbox-item-card-webhook.test.ts",
-        "line": 681,
+        "line": 721,
         "name": "delivers a question that a reply closed again when the reply is retried",
         "path": "main-only"
       },
@@ -20296,7 +20296,7 @@
         "path": "main-only"
       }
     ],
-    "note": "Proved by parity/bang-bang-steer.test.ts and parity/passive-routing.test.ts, with passive-routing on. The author's `!!` reply joins the running Turn at its next step (main: slack-work.ts drainSteeringMessages). Another person's `!!` makes main's running Turn yield at its next boundary; the next Run supersedes it (supersedeTurnForInput), so it ends with no reply, and decides the `!!` reply with the passive decision. A reply Turn answers both messages. Core supersedes the running Turn by placement and runs the `!!` reply's Turn with no decision, so where main's decision would skip it, main answers neither message and core answers both.",
+    "note": "Proved by parity/bang-bang-steer.test.ts and parity/passive-routing.test.ts, with passive-routing on. The author's `!!` reply joins the running Turn at its next step (main: slack-work.ts drainSteeringMessages). Another person's `!!` makes main's running Turn yield at its next boundary; the next Run supersedes it (supersedeTurnForInput), so it ends with no reply, and decides the `!!` reply with the passive decision. A reply Turn answers both messages. Core supersedes the running Turn by placement and runs the `!!` reply's Turn with no decision. With passive-routing on, the passive gate (src/chat/ingress/slack-passive-gate.ts) marks a trusted author's `!!` reply as a mention, so main also runs it with no decision, and both engines answer both messages.",
     "decision": "Decided 2026-12-03 (Thomas Jiang): \"Keep core's\" for another person's `!!` reply that main's decision skips.",
     "coreFlag": "intended-difference"
   },
@@ -20420,7 +20420,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/webhook-persistence-contract.test.ts",
-        "line": 407,
+        "line": 408,
         "name": "keeps a stopped thread subscribed without enqueuing mailbox work when passive routing is off",
         "path": "main-only"
       },

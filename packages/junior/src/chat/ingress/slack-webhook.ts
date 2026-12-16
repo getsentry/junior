@@ -12,6 +12,7 @@ import { unfurlDashboardThreadLinks } from "./slack-thread-unfurl";
 import { handleSlackForm } from "./slack-form";
 import { ingestChannelMessage } from "./slack-channel-message";
 import { saveSkippedSlackMessage } from "./slack-skipped-message";
+import { gatePassiveMessage } from "./slack-passive-gate";
 import {
   buildSlackInput,
   normalizeMessageSlackThreadId,
@@ -40,11 +41,7 @@ import {
   type SlackInstallationContext,
 } from "@/chat/slack/adapter-context";
 import { eventMentionsBot } from "@/chat/ingress/bot-mention";
-import { isExperimentalFeatureEnabled } from "@/chat/experimental";
-import {
-  getSlackThreadStopDecision,
-  SubscribedReplyReason,
-} from "@/chat/services/subscribed-decision";
+import { getSlackThreadStopDecision } from "@/chat/services/subscribed-decision";
 import { parseContent } from "@/chat/slack/message/content";
 import { stripLeadingBotMention } from "@/chat/runtime/slack-message";
 import {
@@ -311,17 +308,39 @@ async function routeParsedMessage(
     return;
   }
 
-  if (route === "mention" && (await resumeThreadDelivery(app, threadId))) {
-    await pushThreadInboxItemsNow(app, threadId);
+  const resolveUser = async () => {
+    const teamId = args.installation.teamId;
+    const userId = parseActorUserId(message.author.userId);
+    if (!teamId || !userId) return undefined;
+    return (
+      await readActorIdentity(app, createSlackActor(teamId, userId, null))
+    )?.user;
+  };
+  if (isSubscribed) {
+    const skippedReason = await gatePassiveMessage(app, {
+      conversationId: threadId,
+      installation: args.installation,
+      isAuthorTrusted: trusted,
+      message,
+      resolveUser,
+      state: args.state,
+      text: args.event.text ?? "",
+    });
+    if (skippedReason) {
+      await saveSkippedSlackMessage(app, {
+        conversationId: threadId,
+        message,
+        skippedReason,
+      });
+      return;
+    }
   }
 
-  if (isSubscribed && !isExperimentalFeatureEnabled(app, "passive-routing")) {
-    await saveSkippedSlackMessage(app, {
-      conversationId: threadId,
-      message,
-      skippedReason: `${SubscribedReplyReason.PassiveDisabled}:passive-routing`,
-    });
-    return;
+  if (
+    (route === "mention" || message.isMention) &&
+    (await resumeThreadDelivery(app, threadId))
+  ) {
+    await pushThreadInboxItemsNow(app, threadId);
   }
 
   const persist = () =>
@@ -347,14 +366,7 @@ async function routeParsedMessage(
         queue: args.queue,
         show: createInboxItemShow(app, () => args.adapter),
       },
-      resolveUser: async () => {
-        const teamId = args.installation.teamId;
-        const userId = parseActorUserId(message.author.userId);
-        if (!teamId || !userId) return undefined;
-        return (
-          await readActorIdentity(app, createSlackActor(teamId, userId, null))
-        )?.user;
-      },
+      resolveUser,
       text: stripLeadingBotMention(parseContent(message).topLevelText, {
         botUserId: args.adapter.botUserId,
         botUserName: args.botUserName,

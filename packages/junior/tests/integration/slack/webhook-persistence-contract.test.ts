@@ -21,6 +21,7 @@ import {
   slackEnvelope,
   slackWebhookRequest,
 } from "../../fixtures/thread-work";
+import { saveThreadHistory } from "../../fixtures/slack/thread-history";
 import { readProxyProperty } from "../../fixtures/proxy-property";
 import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
 import { patchConfig } from "../../fixtures/config";
@@ -470,6 +471,13 @@ describe("Slack webhook persistence contract", () => {
 
     const canonicalSlackThreadId = `slack:C123:${threadTs}`;
     await state.subscribe(canonicalSlackThreadId);
+    await saveThreadHistory(testApp(), threadId, [
+      {
+        from: "U123",
+        text: "what changed?",
+        meta: { explicitMention: true, replied: true },
+      },
+    ]);
 
     const response = await handleSlackWebhookAndFlush({
       request: slackWebhookRequest(

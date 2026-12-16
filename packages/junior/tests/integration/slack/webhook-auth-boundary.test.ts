@@ -17,6 +17,7 @@ import { SUITE_EXPERIMENTAL } from "../../fixtures/suite-experimental";
 import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
 import { authTestOk, usersInfoOk } from "../../fixtures/slack/factories/api";
 import { slackEventsApiEnvelope } from "../../fixtures/slack/factories/events";
+import { saveThreadHistory } from "../../fixtures/slack/thread-history";
 import {
   getCapturedSlackApiCalls,
   queueSlackApiResponse,
@@ -104,6 +105,13 @@ describe("Slack webhook auth boundary", () => {
       expect(slackApiOutbox.messages()).toEqual([]);
       expect(slackApiOutbox.reactions()).toEqual([]);
 
+      await saveThreadHistory(testApp(), slackThreadId, [
+        {
+          from: "U123",
+          text: "what changed?",
+          meta: { explicitMention: true, replied: true },
+        },
+      ]);
       vi.setSystemTime(Date.now() + 30_001);
       queueSlackApiResponse("users.info", {
         body: profile,

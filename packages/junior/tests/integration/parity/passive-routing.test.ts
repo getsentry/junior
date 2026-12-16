@@ -184,11 +184,7 @@ describe.each(ENGINES)(
           "Checked the deploy.",
           "Checked the logs too.",
         );
-        fixture.model.decide(
-          { route: "stay_quiet" },
-          { route: "stay_quiet" },
-          { route: "reply" },
-        );
+        fixture.model.decide({ route: "reply" });
 
         await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
         await step.requested;
@@ -222,9 +218,9 @@ describe.each(ENGINES)(
           "\n",
         );
         expect(prompt).toContain("also check the logs");
-        expect(prompt).toContain(
-          `author_id="${OTHER_USER}" author_name="Test User"`,
-        );
+        expect(prompt).toContain(`author_id="${OTHER_USER}"`);
+        expect(skipReason(events, "lunch after this?")).toBe("not_engaged");
+        expect(skipReason(events, "sure, noon works")).toBe("not_engaged");
         expect(fixture.slackReactionsShown(CHATTER_TS)).toEqual([]);
         expect(fixture.slackReactionsShown(REPLY_TS)).toEqual([]);
         expect(fixture.slackReactionsShown(FOLLOW_UP_TS)).toEqual(COMPLETED);
@@ -275,7 +271,7 @@ describe.each(ENGINES)(
           toolCalls: [{ name: "systemTime", arguments: {} }],
         });
         fixture.model.reply(step, "Checked the deploy.", "Logs are clean.");
-        fixture.model.decide({ route: "reply" }, { route: "stay_quiet" });
+        fixture.model.decide({ route: "reply" });
 
         await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
         await step.requested;
@@ -299,12 +295,7 @@ describe.each(ENGINES)(
           "Checked the deploy.",
           "Logs are clean.",
         ]);
-        expect(
-          messageTexts(fixture.model.agentPrompts()[2]!).join("\n"),
-        ).not.toContain("lunch after this?");
-        expect(skipReason(events, "lunch after this?")).toEqual(
-          expect.any(String),
-        );
+        expect(skipReason(events, "lunch after this?")).toBe("not_engaged");
       });
 
       it("decides a thread message that came while the Turn started its sign-in wait", async () => {
@@ -327,7 +318,6 @@ describe.each(ENGINES)(
           ],
         });
         fixture.model.reply(step);
-        fixture.model.decide({ route: "stay_quiet" });
 
         await fixture.mention({ text: "what's the budget?", ts: THREAD_TS });
         await step.requested;
@@ -342,9 +332,7 @@ describe.each(ENGINES)(
 
         expect(slackApiOutbox.authorizationLinks(TEST_USER_ID)).toHaveLength(1);
         const events = await fixture.events(fixture.conversationId(THREAD_TS));
-        expect(skipReason(events, "lunch after this?")).toBe(
-          "side_conversation:stay_quiet p=1.00",
-        );
+        expect(skipReason(events, "lunch after this?")).toBe("not_engaged");
       });
 
       it("decides a thread message after the Turn of an input that waits", async () => {

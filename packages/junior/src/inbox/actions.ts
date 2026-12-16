@@ -379,6 +379,21 @@ function replyAnswers(item: InboxItem, user: User | undefined): boolean {
   );
 }
 
+export async function hasOpenQuestionForUser(
+  app: Pick<AppContext, "sql">,
+  args: {
+    conversationId: string;
+    resolveUser: () => Promise<User | undefined>;
+  },
+): Promise<boolean> {
+  const items = (
+    await listReplyActionItems(app.sql.db(), args.conversationId)
+  ).filter((item) => item.status === "open");
+  if (items.length === 0) return false;
+  const user = await args.resolveUser();
+  return items.some((item) => replyAnswers(item, user));
+}
+
 function messageAnswer(
   item: InboxItem,
   text: string,
