@@ -86,6 +86,16 @@ let tokens = #"{"access_token":"a2","token_type":"Bearer","expires_in":3600,"ref
     #expect(request.headers["Authorization"] == "Bearer a1")
   }
 
+  @Test func readsARESTResponseAsTheMCPResultKeyThatWrapsIt() async throws {
+    let item =
+      #"{"id":"i1","kind":"notice","status":"open","title":"T","body":"B","assignedToEveryone":true,"assignees":[],"canAct":true,"needsViewer":false,"threadIds":[],"createdAt":"2026-01-01T00:00:00.000Z","updatedAt":"2026-01-01T00:00:00.000Z"}"#
+    let session = StubServer.serve { _ in (200, item) }
+    let client = JuniorClient(server: server, store: MemoryStore(credentials(api: .rest)), session: session)
+    let result = try await client.call("getInboxItem", ["id": "i1"], as: InboxItemResult.self)
+    #expect(result.item.id == "i1" && result.item.url == "https://junior.example.com/inbox?item=i1")
+    #expect(StubServer.requests.first?.url.absoluteString == "https://junior.example.com/api/inbox-items/i1")
+  }
+
   @Test func restRefusalsCarryTheirMessage() async {
     let session = StubServer.serve { _ in (404, #"{"error":"Thread not found."}"#) }
     let client = JuniorClient(server: server, store: MemoryStore(credentials(api: .rest)), session: session)

@@ -31,6 +31,7 @@ struct RESTRoute: Sendable {
     "createAttachmentUpload": RESTRoute("POST", "/api/attachment-uploads"),
     "searchInboxItems": RESTRoute("GET", "/api/inbox-items"),
     "countInboxItems": RESTRoute("GET", "/api/inbox-items/count"),
+    "getInboxItem": RESTRoute("GET", "/api/inbox-items/:id", resultKey: "item"),
   ]
 
   /// The request of one call. Path arguments fill the path. A GET sends the
