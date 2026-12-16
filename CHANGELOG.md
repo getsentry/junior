@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.350.1
+
+### Bug Fixes 🐛
+
+- (ios) Show the countdown slider only when send after a pause is on by @armcknight with @sentry-junior in [#5793](https://github.com/getsentry/junior/pull/5793)
+- (oauth) Name the iOS app on its consent page by @armcknight with @sentry-junior in [#5795](https://github.com/getsentry/junior/pull/5795)
+
+### Internal Changes 🔧
+
+#### API
+
+- Remove profile photos from MCP by @armcknight with @sentry-junior in [#5782](https://github.com/getsentry/junior/pull/5782)
+- Give MCP thread results their own schemas by @armcknight with @sentry-junior in [#5788](https://github.com/getsentry/junior/pull/5788)
+- Remove MCP file uploads by @armcknight with @sentry-junior in [#5780](https://github.com/getsentry/junior/pull/5780)
+- Stop sending x-junior-version on MCP responses by @armcknight with @sentry-junior in [#5779](https://github.com/getsentry/junior/pull/5779)
+
+#### DB
+
+- Drop the old-name Conversation views by @sentry-junior in [#5792](https://github.com/getsentry/junior/pull/5792)
+- Rename Thread table keys from conversationId to threadId by @sentry-junior in [#5787](https://github.com/getsentry/junior/pull/5787)
+
 ## 0.350.0
 
 ### New Features ✨
