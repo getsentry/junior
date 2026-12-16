@@ -179,13 +179,10 @@ export const PULL_REQUEST_DRAFT_READINESS = githubGraphql(`
   }
 `);
 
-export const OPEN_PULL_REQUEST_MERGEABILITY = githubGraphql(`
-  query OpenPullRequestMergeability($query: String!, $after: String) {
-    search(query: $query, type: ISSUE, first: 100, after: $after) {
-      pageInfo { hasNextPage endCursor }
-      nodes {
-        ... on PullRequest { number state mergeable headRefOid baseRefName title url }
-      }
+const PULL_REQUEST_MERGEABILITY = githubGraphql(`
+  query PullRequestMergeability($owner: String!, $name: String!, $number: Int!) {
+    repository(owner: $owner, name: $name) {
+      pullRequest(number: $number) { number state mergeable headRefOid baseRefName url }
     }
   }
 `);
@@ -603,4 +600,10 @@ export function pullRequestConflictHistories(
   count: number,
 ): GitHubGraphqlOperation {
   return aliasedPullRequests(PULL_REQUEST_CONFLICT_HISTORY, count);
+}
+
+export function pullRequestMergeabilities(
+  count: number,
+): GitHubGraphqlOperation {
+  return aliasedPullRequests(PULL_REQUEST_MERGEABILITY, count);
 }

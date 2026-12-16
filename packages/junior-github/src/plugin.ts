@@ -25,7 +25,6 @@ import {
   githubCommitChecksTask,
 } from "./webhooks/commit-checks-task.js";
 import { createGitHubWebhookRoute } from "./webhooks/handler.js";
-import { botLoginFromEmail } from "./webhooks/ownership.js";
 import { runGitHubConflictChecks } from "./merge-conflict-checks/heartbeat.js";
 import { resumeGitHubConflictFixes } from "./merge-conflict-checks/resume.js";
 import { reconcileGitHubPullRequests } from "./pull-request-outcomes/reconcile.js";
@@ -47,7 +46,7 @@ import {
   loadPullRequestCommitPages,
   loadPullRequestCards,
   loadPullRequestHeadFacts,
-  searchOpenPullRequestMergeability,
+  loadPullRequestMergeabilities,
   loadRepositoryRole,
   markPullRequestFeedbackReviewing,
 } from "./webhooks/installation-requests.js";
@@ -475,16 +474,8 @@ export function githubPlugin(
           log: ctx.log,
           now: new Date(ctx.nowMs),
           inboxItems: ctx.inboxItems,
-          search: async (input) => {
-            const login = botLoginFromEmail(requireEnv(botEmailEnv));
-            if (!login) {
-              throw new Error(`${botEmailEnv} is not a GitHub bot address`);
-            }
-            return await searchOpenPullRequestMergeability(installationEnv, {
-              ...input,
-              author: `app/${login.replace(/\[bot\]$/, "")}`,
-            });
-          },
+          loadPullRequests: async (refs) =>
+            await loadPullRequestMergeabilities(installationEnv, refs),
           state: ctx.state,
         });
         await reconcileGitHubPullRequests({

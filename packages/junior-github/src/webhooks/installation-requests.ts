@@ -20,10 +20,10 @@ import type { InstallationTokens } from "../installation-tokens.js";
 import {
   ADD_REVIEW_REACTION,
   MARK_PULL_REQUEST_READY_FOR_REVIEW,
-  OPEN_PULL_REQUEST_MERGEABILITY,
   PULL_REQUEST_CONFLICT_HISTORY,
   pullRequestCards,
   pullRequestConflictHistories,
+  pullRequestMergeabilities,
   pullRequestHeadFacts,
   pullRequestLifecycles,
 } from "../graphql-documents.js";
@@ -281,30 +281,26 @@ export async function loadPullRequestLifecycles(
   });
 }
 
-export async function searchOpenPullRequestMergeability(
+export async function loadPullRequestMergeabilities(
   env: GitHubInstallationEnv,
-  input: {
-    after?: string | undefined;
-    author: string;
-    repositoryFullName: string;
-  },
+  pullRequests: Array<{ number: number; repositoryFullName: string }>,
 ): Promise<unknown> {
-  const { name } = splitRepository(
-    input.repositoryFullName,
-    "pull request mergeability",
-  );
+  const refs = pullRequests.map((pullRequest) => ({
+    ...splitRepository(
+      pullRequest.repositoryFullName,
+      "pull request mergeability",
+    ),
+    number: pullRequest.number,
+  }));
   const token = await issueInstallationToken({
     ...env,
     permissions: { pull_requests: "read" },
-    repositories: [name],
+    repositories: [...new Set(refs.map((ref) => ref.name))],
   });
   return await githubGraphqlRequest({
     body: {
-      ...OPEN_PULL_REQUEST_MERGEABILITY,
-      variables: {
-        after: input.after ?? null,
-        query: `repo:${input.repositoryFullName} is:pr is:open author:${input.author}`,
-      },
+      ...pullRequestMergeabilities(refs.length),
+      variables: pullRequestVariables(refs),
     },
     token: token.token,
   });
