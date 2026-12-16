@@ -44,6 +44,7 @@ export async function createMcpTestApp(
   return await createTestApp({
     ...options,
     build: await createTestBuild({
+      botName: "Junior",
       createDashboardApp: createCookieSignInDashboardApp,
       dashboard: { baseURL: MCP_TEST_ORIGIN },
     }),

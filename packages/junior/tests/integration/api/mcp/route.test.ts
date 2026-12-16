@@ -191,7 +191,7 @@ describe("remote MCP HTTP", () => {
       client_id_metadata_document_supported: true,
     });
     expect(page.status).toBe(200);
-    expect(page.html).toContain(`Connect ${MCP_CLIENT_NAME} to junior`);
+    expect(page.html).toContain(`Connect ${MCP_CLIENT_NAME} to Junior`);
     expect(page.html).toContain("mcp-client.example.test");
     expect(page.contentSecurityPolicy).toMatch(/form-action 'self'$/);
     expect(otherPage.status).toBe(403);
@@ -266,7 +266,7 @@ describe("remote MCP HTTP", () => {
       resource: MCP_TEST_URL,
     });
 
-    expect(page.html).toContain("You’re connecting to junior for iOS");
+    expect(page.html).toContain("You’re connecting to Junior for iOS");
     expect(page.html).not.toContain("junior.sentry.dev");
     expect(approved.status).toBe(303);
     expect(page.contentSecurityPolicy).toMatch(
