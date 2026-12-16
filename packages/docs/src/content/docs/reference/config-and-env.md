@@ -322,8 +322,9 @@ one process. A live SSE request ends at the deployment request limit. Each
 stream event has an SSE `id`. A client that opens the stream again with
 `Last-Event-ID` continues after the last event it got, also in the middle of a
 prompt. Without that header, the stream continues after the last event that the
-server sent. Each stream has one reader. A new GET for the same stream replaces the earlier one,
-which closes before it delivers more messages. Run `pnpm acp:local` in this
+server sent. Each stream has one reader. A new GET for the same stream replaces
+the earlier one, which closes before it delivers more messages. Run
+`pnpm acp:local` in this
 repository for a loopback test with the official ACP SDK client. ACP remains a
 pre-stable surface.
 

@@ -397,9 +397,11 @@ describe("ACP stdio bridge", () => {
           protocolVersion: acp.PROTOCOL_VERSION,
           clientCapabilities: { elicitation: { url: {} } },
         });
-        await context.request(acp.methods.agent.authenticate, {
-          methodId: "junior",
-        });
+        const signIn = () =>
+          context.request(acp.methods.agent.authenticate, {
+            methodId: "junior",
+          });
+        await Promise.all([signIn(), signIn()]);
         return await loadSession(context, await newSession(context));
       },
       {
@@ -567,6 +569,9 @@ describe("ACP stdio bridge", () => {
       await vi.waitFor(() => {
         expect(transport.opened("session")).toBe(sessionStreams + 1);
       });
+      await expect(loadSession(context, "local:acp:bad")).rejects.toThrow(
+        "HTTP 400",
+      );
       await expect(
         Promise.race([waiting.settled, Promise.resolve("waiting")]),
       ).resolves.toBe("waiting");

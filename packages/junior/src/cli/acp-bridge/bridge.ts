@@ -387,6 +387,7 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
   function openStream(target: Remote, sessionId?: string): Promise<void> {
     return new Promise<void>((resolveOpen, rejectOpen) => {
       let opened = false;
+      let rejected: string | undefined;
       const key = sessionId ?? "";
       void (async () => {
         let attempt = 0;
@@ -423,6 +424,23 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
           }
           if (!response?.ok || !response.body) {
             await response?.body?.cancel().catch(() => undefined);
+            const status = response?.status;
+            if (
+              status !== undefined &&
+              status < 500 &&
+              status !== 409 &&
+              status !== 429 &&
+              !response?.ok
+            ) {
+              rejected = `The ACP stream returned HTTP ${status}`;
+              resolvePending(
+                (entry) =>
+                  entry.remote === target && entry.sessionId === sessionId,
+                rejected,
+              );
+              target.streams.delete(key);
+              break;
+            }
             if (Date.now() - windowStartedAt > retry.maxWaitMs) {
               loseRemote(
                 target,
@@ -463,7 +481,12 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
           await backOff();
         }
         /* oxlint-enable no-await-in-loop */
-        if (!opened) rejectOpen(remoteLostError("stream did not open"));
+        if (opened) return;
+        rejectOpen(
+          rejected === undefined
+            ? remoteLostError("stream did not open")
+            : new Error(rejected),
+        );
       })();
     });
   }
@@ -622,17 +645,15 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
     message: acp.AnyRequest,
   ): Promise<acp.AnyResponse> {
     const origin = { client, id: message.id };
+    if (message.method === acp.methods.agent.authenticate) {
+      return await authenticate(origin);
+    }
     const send = async () => await call(message, origin);
     const response = await send().catch(async (error: unknown) => {
       if (!isRemoteLost(error)) throw error;
       return await send();
     });
-    if (
-      !isAuthRequired(response) ||
-      message.method === acp.methods.agent.authenticate
-    ) {
-      return response;
-    }
+    if (!isAuthRequired(response)) return response;
     const signedIn = await authenticate(origin);
     return "error" in signedIn ? signedIn : await send();
   }
