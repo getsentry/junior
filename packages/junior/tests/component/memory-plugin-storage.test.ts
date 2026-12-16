@@ -296,6 +296,9 @@ WHERE table_name = 'junior_github_pull_requests'
         }),
       ]);
       await fixture.sql.query("ALTER ROLE CURRENT_USER RESET jit_above_cost");
+      await fixture.sql.query(
+        "ALTER ROLE CURRENT_USER RESET statement_timeout",
+      );
 
       await runUpgrade(io, { env, pluginSet });
       expect(lines).toEqual([
@@ -304,6 +307,7 @@ WHERE table_name = 'junior_github_pull_requests'
         `  junior-github: applied ${githubMigrationCount} migrations (${githubMigrationCount} total)`,
         `Applied ${totalMigrationCount} migrations (${totalMigrationCount} total).`,
         "Set jit_above_cost to 10000000 for the app's role.",
+        "Set statement_timeout to 30000ms for the app's role.",
       ]);
       const [roleSetting] = await fixture.sql.query<{ setconfig: string[] }>(`
 SELECT setconfig
@@ -311,7 +315,12 @@ FROM pg_db_role_setting
 WHERE setdatabase = 0
   AND setrole = (SELECT oid FROM pg_roles WHERE rolname = current_user)
 `);
-      expect(roleSetting?.setconfig).toContain("jit_above_cost=10000000");
+      expect(roleSetting?.setconfig).toEqual(
+        expect.arrayContaining([
+          "jit_above_cost=10000000",
+          "statement_timeout=30000",
+        ]),
+      );
       const [heads] = await fixture.sql.query<{ definition: string }>(
         "SELECT pg_get_viewdef('junior_inbox_item_heads') AS definition",
       );
@@ -334,8 +343,18 @@ WHERE setdatabase = 0
       expect(lines.at(-1)).toBe(
         "Set jit_above_cost to 10000000 for the app's role.",
       );
+
+      lines.length = 0;
+      await runUpgrade(io, {
+        env: { ...env, JUNIOR_SQL_STATEMENT_TIMEOUT_MS: "0" },
+        pluginSet,
+      });
+      expect(lines.at(-1)).toBe("Reset statement_timeout for the app's role.");
     } finally {
       await fixture.sql.query("ALTER ROLE CURRENT_USER RESET jit_above_cost");
+      await fixture.sql.query(
+        "ALTER ROLE CURRENT_USER RESET statement_timeout",
+      );
       await fixture.close();
     }
   });

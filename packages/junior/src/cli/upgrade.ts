@@ -94,27 +94,58 @@ async function runDatabaseMigrations(
 
 const JIT_ABOVE_COST = 10_000_000;
 
+async function readRoleSetting(
+  sqlExecutor: JuniorSqlExecutor,
+  name: string,
+): Promise<string | undefined> {
+  const [row] = await sqlExecutor.query<{ value: string | null }>(
+    `
+SELECT split_part(config, '=', 2) AS value
+FROM pg_db_role_setting, unnest(setconfig) AS config
+WHERE setdatabase = 0
+  AND setrole = (SELECT oid FROM pg_roles WHERE rolname = current_user)
+  AND config LIKE $1 || '=%'
+`,
+    [name],
+  );
+  return row?.value ?? undefined;
+}
+
 async function setJitThreshold(
   sqlExecutor: JuniorSqlExecutor,
   io: UpgradeIo,
 ): Promise<void> {
-  const [row] = await sqlExecutor.query<{ cost: string }>(`
-SELECT coalesce(
-  (
-    SELECT split_part(config, '=', 2)
-    FROM pg_db_role_setting, unnest(setconfig) AS config
-    WHERE setdatabase = 0
-      AND setrole = (SELECT oid FROM pg_roles WHERE rolname = current_user)
-      AND config LIKE 'jit_above_cost=%'
-  ),
-  current_setting('jit_above_cost')
-) AS cost
-`);
-  if (Number(row?.cost) === JIT_ABOVE_COST) return;
+  const cost =
+    (await readRoleSetting(sqlExecutor, "jit_above_cost")) ??
+    (
+      await sqlExecutor.query<{ cost: string }>(
+        "SELECT current_setting('jit_above_cost') AS cost",
+      )
+    )[0]?.cost;
+  if (Number(cost) === JIT_ABOVE_COST) return;
   await sqlExecutor.query(
     `ALTER ROLE CURRENT_USER SET jit_above_cost = ${JIT_ABOVE_COST}`,
   );
   io.info(`Set jit_above_cost to ${JIT_ABOVE_COST} for the app's role.`);
+}
+
+async function setStatementTimeout(
+  sqlExecutor: JuniorSqlExecutor,
+  io: UpgradeIo,
+  timeoutMs: number | false,
+): Promise<void> {
+  const current = await readRoleSetting(sqlExecutor, "statement_timeout");
+  if (timeoutMs === false) {
+    if (current === undefined) return;
+    await sqlExecutor.query("ALTER ROLE CURRENT_USER RESET statement_timeout");
+    io.info("Reset statement_timeout for the app's role.");
+    return;
+  }
+  if (current === String(timeoutMs)) return;
+  await sqlExecutor.query(
+    `ALTER ROLE CURRENT_USER SET statement_timeout = ${timeoutMs}`,
+  );
+  io.info(`Set statement_timeout to ${timeoutMs}ms for the app's role.`);
 }
 
 export async function runUpgrade(
@@ -141,6 +172,7 @@ export async function runUpgrade(
       },
       io,
     );
+    await setStatementTimeout(sqlExecutor, io, sql.statementTimeoutMs);
   } finally {
     await sqlExecutor.close();
   }
