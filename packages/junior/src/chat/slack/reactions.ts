@@ -12,15 +12,13 @@ export function slackReactionRenderer(
     messageTs: SlackMessageTs;
   },
 ): ReactionRenderer {
-  return {
-    key: `slack:${message.channelId}:${message.messageTs}`,
-    async render(emoji) {
-      if (await isThreadDeliveryPaused(app, message.conversationId)) return;
-      await addReactionToMessage(app, {
-        channelId: message.channelId,
-        timestamp: message.messageTs,
-        emoji,
-      });
-    },
+  return async (emoji) => {
+    if (await isThreadDeliveryPaused(app, message.conversationId)) return false;
+    await addReactionToMessage(app, {
+      channelId: message.channelId,
+      timestamp: message.messageTs,
+      emoji,
+    });
+    return true;
   };
 }

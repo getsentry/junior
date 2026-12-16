@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { heldReply } from "../fixtures/ai-gateway";
 import { createEngineFixture } from "../fixtures/engine";
+import { queueSlackApiError } from "../msw/handlers/slack-api";
 
 const THREAD_TS = "1712345.000100";
 
@@ -9,6 +11,15 @@ const REACT_TWICE = {
     name: "executeTool",
     arguments: { tool_name: "addReaction", arguments: { emoji } },
   })),
+};
+const REACT_ONCE = {
+  text: "",
+  toolCalls: [
+    {
+      name: "executeTool",
+      arguments: { tool_name: "addReaction", arguments: { emoji: "tada" } },
+    },
+  ],
 };
 const NO_REPLY = {
   text: "",
@@ -70,5 +81,23 @@ describe("message reactions", () => {
     expect(reactions).toEqual([
       { type: "reaction_added", messageId: personMessageId, emoji: "tada" },
     ]);
+  });
+
+  it("stores no reaction that Slack refuses to show", async () => {
+    const fixture = await createEngineFixture({ engine: "core" });
+    const reaction = heldReply(REACT_ONCE);
+    fixture.model.reply(reaction, NO_REPLY);
+    await fixture.mention({ text: "ship it", ts: THREAD_TS });
+    await reaction.requested;
+
+    queueSlackApiError("reactions.add", { error: "invalid_name" });
+    reaction.release();
+    await fixture.drain();
+
+    const { reactions } = await threadReport(
+      fixture,
+      fixture.conversationId(THREAD_TS),
+    );
+    expect(reactions).toEqual([]);
   });
 });

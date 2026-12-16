@@ -1,6 +1,6 @@
 import type { Message, Thread as SlackThread } from "chat";
 import { getSlackErrorObservabilityAttributes } from "@/chat/slack/errors";
-import { normalizeSlackEmojiName } from "@/chat/slack/emoji";
+import { normalizeEmojiName } from "@/chat/emoji";
 import {
   addReactionToMessage,
   removeReactionFromMessage,
@@ -30,7 +30,7 @@ function isProcessingReactionEmoji(
 ): boolean {
   return (
     typeof value === "string" &&
-    normalizeSlackEmojiName(value) === app.config.slack.processingReactionEmoji
+    normalizeEmojiName(value) === app.config.slack.processingReactionEmoji
   );
 }
 

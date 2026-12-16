@@ -3,7 +3,4 @@ export type ReactionTarget = {
   messageId: string;
 };
 
-export type ReactionRenderer = {
-  key: string;
-  render: (emoji: string) => Promise<void>;
-};
+export type ReactionRenderer = (emoji: string) => Promise<boolean>;

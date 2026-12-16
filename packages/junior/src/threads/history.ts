@@ -270,7 +270,6 @@ const reactionAddedEventDataSchema = z
     type: z.literal("reaction_added"),
     messageId: z.string().min(1),
     emoji: z.string().min(1),
-    toolCallId: z.string().min(1).optional(),
   })
   .strict();
 

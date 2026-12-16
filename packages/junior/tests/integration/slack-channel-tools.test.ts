@@ -85,7 +85,6 @@ function requireSlackMessageTs(value: string) {
 function slackReactionTool() {
   return createAddReactionTool(
     testApp(),
-    createToolState(),
     undefined,
     slackReactionRenderer(testApp(), {
       channelId: "C123",
@@ -575,29 +574,6 @@ describe("slack channel tools", () => {
       executeTool(slackReactionTool(), { emoji: "✅" }),
     ).rejects.toThrow(ToolInputError);
     expect(getCapturedSlackApiCalls("reactions.add")).toHaveLength(0);
-  });
-
-  it("deduplicates repeated reactions to the same message in one turn", async () => {
-    queueSlackApiResponse("reactions.add", {
-      body: reactionsAddOk(),
-    });
-    const tool = slackReactionTool();
-
-    const first = await executeTool(tool, {
-      emoji: "thumbsup",
-    });
-    const second = await executeTool(tool, {
-      emoji: "thumbsup",
-    });
-
-    expect(first).toMatchObject({
-      emoji: "thumbsup",
-    });
-    expect(second).toMatchObject({
-      emoji: "thumbsup",
-      deduplicated: true,
-    });
-    expect(getCapturedSlackApiCalls("reactions.add")).toHaveLength(1);
   });
 
   it("lists history when channel_id is a Slack mention", async () => {

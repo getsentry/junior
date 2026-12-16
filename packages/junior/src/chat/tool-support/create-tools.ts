@@ -771,7 +771,7 @@ const RUN_BUILT_TOOL_BUILDERS = {
           })
         : undefined;
     return withDisabledReason(
-      createAddReactionTool(run.context.app, run.state, target, renderer),
+      createAddReactionTool(run.context.app, target, renderer),
       target || renderer
         ? undefined
         : "It needs a person's message in this Turn to react to.",
