@@ -28,6 +28,7 @@ struct RESTRoute: Sendable {
     "updateThread": RESTRoute("PATCH", "/api/threads/:threadId"),
     "createThread": RESTRoute("POST", "/api/threads"),
     "sendMessage": RESTRoute("POST", "/api/threads/:threadId/messages"),
+    "createAttachmentUpload": RESTRoute("POST", "/api/attachment-uploads"),
   ]
 
   /// The request of one call. Path arguments fill the path. A GET sends the
