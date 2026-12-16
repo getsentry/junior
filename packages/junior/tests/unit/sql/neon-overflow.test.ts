@@ -120,7 +120,7 @@ describe("Neon pool overflow", () => {
         executor.query<{ transport: string }>("select $1::text", ["b"]),
         executor
           .db()
-          .select({ transport: juniorThreads.conversationId })
+          .select({ transport: juniorThreads.threadId })
           .from(juniorThreads),
       ]);
     const results = await burst();

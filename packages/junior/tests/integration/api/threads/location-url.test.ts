@@ -40,7 +40,7 @@ describe("conversation Location URL", () => {
         .db()
         .update(juniorThreads)
         .set({ sessionSource: null })
-        .where(eq(juniorThreads.conversationId, threadId));
+        .where(eq(juniorThreads.threadId, threadId));
 
       await expect(readThreadFeedFromSql(testApp())).resolves.toMatchObject({
         threads: [
@@ -69,7 +69,7 @@ describe("conversation Location URL", () => {
             threadTs: "1700000000.000100",
           },
         })
-        .where(eq(juniorThreads.conversationId, threadId));
+        .where(eq(juniorThreads.threadId, threadId));
 
       await expect(readThreadFeedFromSql(testApp())).resolves.toMatchObject({
         threads: [

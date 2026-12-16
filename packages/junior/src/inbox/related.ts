@@ -100,10 +100,8 @@ export async function readRelatedReviewWork(
     db
       .select({
         ...candidateColumns,
-        conversationId: juniorInboxItemThreads.conversationId,
-        rank: newestInGroup(juniorInboxItemThreads.conversationId).as(
-          "link_rank",
-        ),
+        conversationId: juniorInboxItemThreads.threadId,
+        rank: newestInGroup(juniorInboxItemThreads.threadId).as("link_rank"),
       })
       .from(juniorInboxItemThreads)
       .innerJoin(
@@ -115,7 +113,7 @@ export async function readRelatedReviewWork(
   )
     .where(
       and(
-        inArray(juniorInboxItemThreads.conversationId, linkIds),
+        inArray(juniorInboxItemThreads.threadId, linkIds),
         openVisible(reader),
       ),
     )

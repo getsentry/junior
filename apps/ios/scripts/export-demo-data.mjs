@@ -11,37 +11,28 @@ const output = fileURLToPath(
   ),
 );
 
-let nextId = 0;
-async function call(name, args = {}) {
-  const response = await fetch(`${server}/api/mcp`, {
-    method: "POST",
-    headers: {
-      accept: "application/json, text/event-stream",
-      authorization: "Bearer mock-access-token",
-      "content-type": "application/json",
-      "mcp-protocol-version": "2025-06-18",
-    },
-    body: JSON.stringify({
-      jsonrpc: "2.0",
-      id: ++nextId,
-      method: "tools/call",
-      params: { name, arguments: args },
-    }),
+async function get(path, query = {}) {
+  const url = new URL(`/api${path}`, server);
+  for (const [name, value] of Object.entries(query)) {
+    if (value !== undefined) url.searchParams.set(name, String(value));
+  }
+  const response = await fetch(url, {
+    headers: { authorization: "Bearer mock-access-token" },
   });
-  const { result, error } = await response.json();
-  if (error) throw new Error(`${name}: ${error.message}`);
-  if (result.isError) return undefined;
-  return result.structuredContent;
+  const body = await response.json();
+  if (response.status >= 500) throw new Error(`${path}: ${body.error}`);
+  return response.ok ? body : undefined;
 }
+
+const enc = encodeURIComponent;
 
 async function allMessages(threadId) {
   const messages = [];
   let before;
   do {
-    const page = await call("listThreadMessages", {
-      threadId,
+    const page = await get(`/threads/${enc(threadId)}/messages`, {
       limit: 50,
-      ...(before ? { before } : undefined),
+      before,
     });
     messages.unshift(...page.messages);
     before = page.nextCursor;
@@ -50,7 +41,7 @@ async function allMessages(threadId) {
 }
 
 async function thread(threadId, listed) {
-  const state = await call("getThread", { threadId });
+  const state = await get(`/threads/${enc(threadId)}/state`);
   if (!state) return undefined;
   return {
     thread: state.thread,
@@ -63,16 +54,21 @@ async function thread(threadId, listed) {
 }
 
 const feed = [
-  ...(await call("searchThreads", {})).threads,
-  ...(await call("searchThreads", { status: "archived" })).threads,
+  ...(await get("/threads")).threads,
+  ...(await get("/threads", { status: "archived" })).threads,
 ].filter(({ threadId }) => !threadId.startsWith("internal:history-"));
 
-const { items: inboxItems } = await call("searchInboxItems", { limit: 50 });
+const { items: inboxItems } = await get("/inbox-items", { limit: 50 });
 const automations = [];
 for (let page = 1; ; page++) {
-  const list = await call("searchAutomations", { page });
-  for (const { id } of list.automations)
-    automations.push(await call("getAutomation", { id }));
+  const list = await get("/automations", { page });
+  for (const { id } of list.automations) {
+    const { executions } = await get(`/automations/${enc(id)}/executions`);
+    automations.push({
+      automation: await get(`/automations/${enc(id)}`),
+      runs: executions.slice(0, 10),
+    });
+  }
   if (list.automations.length === 0 || automations.length >= list.total) break;
 }
 

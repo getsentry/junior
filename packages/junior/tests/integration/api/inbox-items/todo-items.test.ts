@@ -397,7 +397,7 @@ describe("To-dos for a person in the Inbox", () => {
       .insert(juniorThreadParticipants)
       .values({
         lastMessageAt: new Date(NOW_MS),
-        rootConversationId: PRIVATE_ROOT,
+        rootThreadId: PRIVATE_ROOT,
         userId: ana.id,
       });
     await agentTodos(PRIVATE_ROOT)({
@@ -413,8 +413,8 @@ describe("To-dos for a person in the Inbox", () => {
     await appContext.sql
       .db()
       .update(juniorThreads)
-      .set({ rootConversationId: null })
-      .where(eq(juniorThreads.conversationId, PRIVATE_ROOT));
+      .set({ rootThreadId: null })
+      .where(eq(juniorThreads.threadId, PRIVATE_ROOT));
     expect(await inbox(ana).items()).toEqual([
       expect.objectContaining({ title: "Rotate the key" }),
     ]);
@@ -447,7 +447,7 @@ describe("To-dos for a person in the Inbox", () => {
     });
     const [root] = await appContext.sql
       .db()
-      .select({ id: juniorThreads.conversationId })
+      .select({ id: juniorThreads.threadId })
       .from(juniorThreads)
       .where(eq(juniorThreads.spaceId, space.id));
     await appContext.stores.conversations.createChild({

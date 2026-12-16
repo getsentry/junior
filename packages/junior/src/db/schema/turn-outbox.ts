@@ -41,10 +41,7 @@ export const juniorTurnOutbox = pgTable(
     foreignKey({
       name: "junior_turn_outbox_event_fk",
       columns: [table.conversationId, table.eventSeq],
-      foreignColumns: [
-        juniorThreadEvents.conversationId,
-        juniorThreadEvents.seq,
-      ],
+      foreignColumns: [juniorThreadEvents.threadId, juniorThreadEvents.seq],
     }).onDelete("cascade"),
     check(
       "junior_turn_outbox_state_check",

@@ -207,10 +207,10 @@ describe("child agent spawn and result delivery", () => {
         .update(juniorThreads)
         .set({
           kind: "task",
-          parentConversationId: grandchild.childConversationId,
+          parentThreadId: grandchild.childConversationId,
           visibility: null,
         })
-        .where(eq(juniorThreads.conversationId, parentThreadId));
+        .where(eq(juniorThreads.threadId, parentThreadId));
       await expect(
         spawnFrom(child.childConversationId, "call-cycle"),
       ).rejects.toMatchObject(refusal);

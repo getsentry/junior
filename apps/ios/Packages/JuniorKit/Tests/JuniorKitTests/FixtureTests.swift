@@ -3,7 +3,7 @@ import Testing
 
 @testable import JuniorKit
 
-/// Tool results captured from the mock MCP server (`scripts/mock-server.mjs`),
+/// Responses captured from the mock server (`scripts/mock-server.mjs`),
 /// which maps the dashboard's mock data with the real tools' rules.
 func fixture<T: Decodable>(_ name: String, as type: T.Type = T.self) throws -> T {
   let url = try #require(Bundle.module.url(forResource: name, withExtension: "json", subdirectory: "Fixtures"))
@@ -38,11 +38,13 @@ func fixture<T: Decodable>(_ name: String, as type: T.Type = T.self) throws -> T
     // A To-do is an action with no question and no Thread.
     let todo = try #require(items.items.first { $0.id == "qa-todo-preview-deploy" })
     #expect(todo.question == nil && todo.threadIds.isEmpty && todo.needsViewer)
-    _ = try fixture("getInboxItem", as: InboxItemResult.self)
+    _ = try fixture("getInboxItem", as: InboxItem.self)
     let automations = try fixture("searchAutomations", as: AutomationList.self)
     #expect(automations.total >= automations.automations.count)
-    let automation = try fixture("getAutomation", as: AutomationDetail.self)
-    #expect(!automation.automation.task.text.isEmpty)
+    let automation = try fixture("getAutomation", as: Automation.self)
+    #expect(!automation.task.text.isEmpty)
+    let runs = try fixture("listAutomationExecutions", as: AutomationRunList.self)
+    #expect(!runs.executions.isEmpty)
   }
 
   @Test func decodesARESTFeedRow() throws {

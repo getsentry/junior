@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { authenticateApiBearerToken } from "@/api/oauth/api-token";
 import { JUNIOR_IOS_CLIENT } from "@/api/oauth/client-metadata";
 import { createPersonalToken } from "@/personal-tokens/store";
-import { JUNIOR_VERSION } from "@/version";
 import {
   approveMcpClient,
   connectMcpClient,
@@ -192,7 +191,7 @@ describe("remote MCP HTTP", () => {
       client_id_metadata_document_supported: true,
     });
     expect(page.status).toBe(200);
-    expect(page.html).toContain(`Connect ${MCP_CLIENT_NAME}`);
+    expect(page.html).toContain(`Connect ${MCP_CLIENT_NAME} to Junior`);
     expect(page.html).toContain("mcp-client.example.test");
     expect(page.contentSecurityPolicy).toMatch(/form-action 'self'$/);
     expect(otherPage.status).toBe(403);
@@ -266,11 +265,9 @@ describe("remote MCP HTTP", () => {
       redirect_uri: redirectUri ?? "",
       resource: MCP_TEST_URL,
     });
-    const tokens = (await issued.json()) as McpTokenBody;
-    const listed = await listTools(app, tokens.access_token);
 
-    expect(page.html).toContain("Connect iOS app");
-    expect(page.html).toContain("junior.sentry.dev");
+    expect(page.html).toContain("You’re connecting to Junior for iOS");
+    expect(page.html).not.toContain("junior.sentry.dev");
     expect(approved.status).toBe(303);
     expect(page.contentSecurityPolicy).toMatch(
       /form-action 'self' junior-ios:$/,
@@ -280,7 +277,6 @@ describe("remote MCP HTTP", () => {
     );
     expect(callback.searchParams.get("state")).toBe("app-state");
     expect(issued.status).toBe(200);
-    expect(listed.headers.get("x-junior-version")).toBe(JUNIOR_VERSION);
   });
 
   it("gives only Junior's iOS app a token for the REST API, which MCP rejects", async () => {
@@ -387,7 +383,9 @@ describe("remote MCP HTTP", () => {
       new URL(apiAtMcp.headers.get("location") ?? "").searchParams.get("error"),
     ).toBe("invalid_target");
 
-    expect(page.html).toContain("with the same access as the dashboard");
+    expect(page.html).toContain(
+      "with the same access you have in the dashboard",
+    );
     expect(tokens.scope).toBe("api");
     expect(
       await authenticateApiBearerToken(context, request, accessToken),
@@ -602,7 +600,6 @@ describe("remote MCP HTTP", () => {
       "activateAutomationVersion",
       "archiveThreads",
       "cancelQueuedMessages",
-      "createAttachmentUpload",
       "createAutomation",
       "createSpace",
       "createThread",

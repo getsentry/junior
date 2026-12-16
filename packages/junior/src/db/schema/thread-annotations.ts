@@ -22,7 +22,7 @@ export type StoredAnnotationJson = Pick<
 export const juniorThreadAnnotations = pgTable(
   "junior_thread_annotations",
   {
-    conversationId: text("thread_id").notNull(),
+    threadId: text("thread_id").notNull(),
     plugin: text("plugin").notNull(),
     kind: text("kind").notNull(),
     key: text("key").notNull(),
@@ -40,12 +40,12 @@ export const juniorThreadAnnotations = pgTable(
   (table) => [
     primaryKey({
       name: "junior_thread_annotations_pk",
-      columns: [table.conversationId, table.plugin, table.kind, table.key],
+      columns: [table.threadId, table.plugin, table.kind, table.key],
     }),
     foreignKey({
       name: "junior_thread_annotations_thread_id_fk",
-      columns: [table.conversationId],
-      foreignColumns: [juniorThreads.conversationId],
+      columns: [table.threadId],
+      foreignColumns: [juniorThreads.threadId],
     }).onDelete("cascade"),
     index("junior_thread_annotations_subject_idx")
       .on(table.subjectKind, table.subjectId, table.createdAt)

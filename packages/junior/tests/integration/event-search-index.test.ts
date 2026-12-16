@@ -54,18 +54,18 @@ async function indexed(app: AppContext, threadId: string) {
       .from(juniorThreadEvents)
       .where(
         and(
-          eq(juniorThreadEvents.conversationId, threadId),
+          eq(juniorThreadEvents.threadId, threadId),
           inArray(juniorThreadEvents.type, [...SEARCHABLE_EVENT_TYPES]),
         ),
       ),
     db
       .select({ seq: juniorThreadEventLexemes.seq })
       .from(juniorThreadEventLexemes)
-      .where(eq(juniorThreadEventLexemes.conversationId, threadId)),
+      .where(eq(juniorThreadEventLexemes.threadId, threadId)),
     db
       .select({ seq: juniorThreadEventEmbeddings.seq })
       .from(juniorThreadEventEmbeddings)
-      .where(eq(juniorThreadEventEmbeddings.conversationId, threadId)),
+      .where(eq(juniorThreadEventEmbeddings.threadId, threadId)),
   ]);
   return {
     events: events.length,
@@ -82,7 +82,7 @@ async function watermark(app: AppContext, threadId: string) {
       last: juniorThreads.lastSearchableSeq,
     })
     .from(juniorThreads)
-    .where(eq(juniorThreads.conversationId, threadId));
+    .where(eq(juniorThreads.threadId, threadId));
   return row;
 }
 
@@ -190,7 +190,7 @@ describe("event search index", () => {
       .from(events)
       .where(
         and(
-          eq(events.conversationId, harness.conversationId),
+          eq(events.threadId, harness.conversationId),
           inArray(events.type, [...SEARCHABLE_EVENT_TYPES]),
         ),
       )
@@ -200,7 +200,7 @@ describe("event search index", () => {
     const [row] = await db
       .select({ last: juniorThreads.lastSearchableSeq })
       .from(juniorThreads)
-      .where(eq(juniorThreads.conversationId, harness.conversationId));
+      .where(eq(juniorThreads.threadId, harness.conversationId));
     expect(row?.last).toBe(newest?.seq);
   });
 
@@ -377,7 +377,7 @@ describe("event search index", () => {
       .sql.db()
       .update(juniorThreads)
       .set({ lastSearchableSeq: null, searchIndexedSeq: -2 })
-      .where(eq(juniorThreads.conversationId, THREAD_ID));
+      .where(eq(juniorThreads.threadId, THREAD_ID));
     await expect(queueEventSearchRuns(testApp())).resolves.toEqual([]);
 
     await appendMessages(testApp(), 1, 3);
@@ -419,18 +419,18 @@ describe("event search index with event embeddings", () => {
       .sql.db()
       .select({ provider: vectors.provider, model: vectors.model })
       .from(vectors)
-      .where(eq(vectors.conversationId, THREAD_ID))
+      .where(eq(vectors.threadId, THREAD_ID))
       .limit(1);
     await testApp()
       .sql.db()
       .update(vectors)
       .set({ model: "older-embedding-model" })
-      .where(eq(vectors.conversationId, THREAD_ID));
+      .where(eq(vectors.threadId, THREAD_ID));
     await testApp()
       .sql.db()
       .update(juniorThreads)
       .set({ searchIndexedSeq: 598 })
-      .where(eq(juniorThreads.conversationId, THREAD_ID));
+      .where(eq(juniorThreads.threadId, THREAD_ID));
     await advanceSearchWatermark(testApp().sql, THREAD_ID, current);
     await expect(watermark(testApp(), THREAD_ID)).resolves.toEqual({
       indexed: 598,
@@ -444,7 +444,7 @@ describe("event search index with event embeddings", () => {
       .from(vectors)
       .where(
         and(
-          eq(vectors.conversationId, THREAD_ID),
+          eq(vectors.threadId, THREAD_ID),
           eq(vectors.model, "older-embedding-model"),
         ),
       );

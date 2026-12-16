@@ -3,7 +3,7 @@ import JuniorState
 import Observation
 import SwiftUI
 
-/// The home list (`searchThreads`): up to 50 Threads, newest
+/// The home list (`listThreads`): up to 50 Threads, newest
 /// activity first, and the search query.
 @MainActor
 @Observable
@@ -40,7 +40,7 @@ final class HomeModel {
     let trimmed = String(query.trimmingCharacters(in: .whitespaces).prefix(200))
     do {
       let list = try await app.call(
-        .searchThreads, trimmed.isEmpty ? [:] : ["q": .string(trimmed)], as: ThreadList.self)
+        .listThreads, trimmed.isEmpty ? [:] : ["q": .string(trimmed)], as: ThreadList.self)
       guard ticket > appliedLoad else { return }
       appliedLoad = ticket
       rows = list.threads

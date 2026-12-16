@@ -42,10 +42,10 @@ export async function setThreadArchive(
       .select({
         archivedAt: juniorThreads.archivedAt,
         lastActivityAt: juniorThreads.lastActivityAt,
-        rootConversationId: juniorThreads.rootConversationId,
+        rootConversationId: juniorThreads.rootThreadId,
       })
       .from(juniorThreads)
-      .where(eq(juniorThreads.conversationId, args.conversationId))
+      .where(eq(juniorThreads.threadId, args.conversationId))
       .limit(1)
       .for("update");
     if (!target) return { status: "missing" as const };
@@ -110,13 +110,13 @@ export async function setThreadArchive(
         .values({
           autoArchive: false,
           lastMessageAt: target.lastActivityAt,
-          rootConversationId: rootThreadId,
+          rootThreadId: rootThreadId,
           userId: args.userId,
         })
         .onConflictDoUpdate({
           target: [
             juniorThreadParticipants.userId,
-            juniorThreadParticipants.rootConversationId,
+            juniorThreadParticipants.rootThreadId,
           ],
           set: { autoArchive: false, leftAt: null },
         });
@@ -146,9 +146,9 @@ export async function stopArchivedWork(
 ): Promise<void> {
   const db = app.sql.db();
   const [target] = await db
-    .select({ rootConversationId: juniorThreads.rootConversationId })
+    .select({ rootConversationId: juniorThreads.rootThreadId })
     .from(juniorThreads)
-    .where(eq(juniorThreads.conversationId, threadId))
+    .where(eq(juniorThreads.threadId, threadId))
     .limit(1);
   if (!target) return;
   const tree = await readThreadTrees(db, [
@@ -160,13 +160,13 @@ export async function stopArchivedWork(
   ].flatMap((node) => (node?.archivedAt ? [node.conversationId] : []));
   if (archivedIds.length === 0) return;
   const stops = await db
-    .select({ conversationId: juniorThreads.conversationId })
+    .select({ conversationId: juniorThreads.threadId })
     .from(juniorThreads)
     .where(
       and(
-        inArray(juniorThreads.conversationId, archivedIds),
+        inArray(juniorThreads.threadId, archivedIds),
         or(
-          eq(juniorThreads.conversationId, threadId),
+          eq(juniorThreads.threadId, threadId),
           isNull(juniorThreads.agentConfig),
         ),
       ),

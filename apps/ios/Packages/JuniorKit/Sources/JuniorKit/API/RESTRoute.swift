@@ -1,21 +1,69 @@
 import Foundation
 
-/// A REST route that the app calls for a sign-in to the REST API.
-struct RESTRoute: Sendable {
-  var method: String
-  /// Each `:name` segment takes the argument of that name.
-  var path: String
-  /// The key that the MCP result puts the response under, such as `item`.
-  var resultKey: String?
+/// A route of Junior's REST API that the app calls, by the name of the
+/// server operation that serves it.
+public enum RESTRoute: String, Sendable, CaseIterable {
+  case getCurrentUser
+  case listThreads, getThread, listThreadMessages, markThreadRead
+  case createThread, sendThreadMessage, createAttachmentUpload
+  case stopThread, cancelQueuedMessages, archiveThreads, pinThread, updateThread, leaveThread
+  case searchInboxItems, countInboxItems, getInboxItem
+  case searchAutomations, getAutomation, listAutomationExecutions
 
-  init(_ method: String, _ path: String, resultKey: String? = nil) {
-    self.method = method
-    self.path = path
-    self.resultKey = resultKey
+  var method: String {
+    switch self {
+    case .createThread, .sendThreadMessage, .createAttachmentUpload, .stopThread, .archiveThreads: "POST"
+    case .markThreadRead: "PUT"
+    case .pinThread, .updateThread: "PATCH"
+    case .cancelQueuedMessages, .leaveThread: "DELETE"
+    default: "GET"
+    }
   }
 
-  /// The runs of one Automation, which `getAutomation` reads with it.
-  static let automationExecutions = RESTRoute("GET", "/api/automations/:id/executions")
+  /// Each `:name` segment takes the argument of that name.
+  var path: String {
+    switch self {
+    case .getCurrentUser: "/api/people/me"
+    case .listThreads, .createThread: "/api/threads"
+    case .getThread: "/api/threads/:threadId/state"
+    case .listThreadMessages, .sendThreadMessage: "/api/threads/:threadId/messages"
+    case .markThreadRead: "/api/threads/:threadId/read-position"
+    case .createAttachmentUpload: "/api/attachment-uploads"
+    case .stopThread: "/api/threads/:threadId/stop"
+    case .cancelQueuedMessages: "/api/threads/:threadId/queued-messages"
+    case .archiveThreads: "/api/threads/archive"
+    case .pinThread: "/api/threads/:threadId/pin"
+    case .updateThread: "/api/threads/:threadId"
+    case .leaveThread: "/api/threads/:threadId/participants/me"
+    case .searchInboxItems: "/api/inbox-items"
+    case .countInboxItems: "/api/inbox-items/count"
+    case .getInboxItem: "/api/inbox-items/:id"
+    case .searchAutomations: "/api/automations"
+    case .getAutomation: "/api/automations/:id"
+    case .listAutomationExecutions: "/api/automations/:id/executions"
+    }
+  }
+
+  /// The path arguments of a request to this route, or nil for another
+  /// route.
+  func match(method: String, path: String) -> [String: JSONValue]? {
+    guard method == self.method else { return nil }
+    let template = self.path.split(separator: "/", omittingEmptySubsequences: false)
+    let segments = path.split(separator: "/", omittingEmptySubsequences: false)
+    guard template.count == segments.count else { return nil }
+    var arguments: [String: JSONValue] = [:]
+    for (expected, segment) in zip(template, segments) {
+      if expected.hasPrefix(":") {
+        arguments[String(expected.dropFirst())] = .string(segment.removingPercentEncoding ?? String(segment))
+      } else if expected != segment {
+        return nil
+      }
+    }
+    return arguments
+  }
+
+  /// How many `:name` segments the path has.
+  var parameterCount: Int { path.split(separator: "/").filter { $0.hasPrefix(":") }.count }
 
   /// The request of one call. Path arguments fill the path. A GET sends the
   /// other arguments as the query, and other methods as the JSON body.

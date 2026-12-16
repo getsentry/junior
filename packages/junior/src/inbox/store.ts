@@ -257,7 +257,7 @@ async function hydrate(
       body: content.body ?? "",
       conversationIds: conversationRows
         .filter((link) => link.itemId === row.id)
-        .map((link) => link.conversationId)
+        .map((link) => link.threadId)
         .sort(),
       createdAt: row.createdAt,
       id: row.id,
@@ -335,9 +335,7 @@ async function replaceLinks(
   if (threadIds.length > 0) {
     await db
       .insert(juniorInboxItemThreads)
-      .values(
-        threadIds.map((threadId) => ({ itemId, conversationId: threadId })),
-      );
+      .values(threadIds.map((threadId) => ({ itemId, threadId })));
   }
 }
 
@@ -775,7 +773,7 @@ export async function searchInboxItems(
     db
       .select({
         ...itemRowFields(),
-        ownerRootConversationId: inboxItemOwner.rootConversationId,
+        ownerRootConversationId: inboxItemOwner.rootThreadId,
       })
       .from(juniorInboxItems)
       .leftJoin(juniorAutomationRuns, ownerRun())

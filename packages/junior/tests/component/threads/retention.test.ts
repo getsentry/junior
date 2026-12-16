@@ -60,7 +60,7 @@ async function eventCount(
     .db()
     .select()
     .from(juniorThreadEvents)
-    .where(eq(juniorThreadEvents.conversationId, threadId));
+    .where(eq(juniorThreadEvents.threadId, threadId));
   return rows.length;
 }
 
@@ -72,7 +72,7 @@ async function readThread(
     .db()
     .select()
     .from(juniorThreads)
-    .where(eq(juniorThreads.conversationId, threadId));
+    .where(eq(juniorThreads.threadId, threadId));
   return rows[0]!;
 }
 
@@ -88,7 +88,7 @@ async function setVisibility(
     .where(
       and(
         eq(juniorThreads.destinationId, destinationId),
-        isNull(juniorThreads.parentConversationId),
+        isNull(juniorThreads.parentThreadId),
       ),
     );
 }
@@ -420,7 +420,7 @@ describe("retention purge job", () => {
       .db()
       .update(juniorThreads)
       .set({ lastActivityAt: new Date(nowMs), updatedAt: new Date(nowMs) })
-      .where(eq(juniorThreads.conversationId, "raced"));
+      .where(eq(juniorThreads.threadId, "raced"));
     await setVisibility(fixture.sql, dest, "private");
 
     await expect(
@@ -568,7 +568,7 @@ describe("retention purge job", () => {
               lastActivityAt: new Date(nowMs),
               updatedAt: new Date(nowMs),
             })
-            .where(eq(juniorThreads.conversationId, "racing-child"));
+            .where(eq(juniorThreads.threadId, "racing-child"));
           childWriteCompleted = true;
         }
         return await fixture.sql.withLock(name, callback);
@@ -607,7 +607,7 @@ describe("retention purge job", () => {
       .db()
       .update(juniorThreads)
       .set({ actor: null })
-      .where(eq(juniorThreads.conversationId, "empty-root"));
+      .where(eq(juniorThreads.threadId, "empty-root"));
     await seedThread(fixture.sql, {
       conversationId: "remaining-child",
       parentConversationId: "empty-root",
@@ -659,7 +659,7 @@ describe("retention purge job", () => {
       .db()
       .update(juniorThreads)
       .set({ actor: null })
-      .where(eq(juniorThreads.conversationId, "binding-root"));
+      .where(eq(juniorThreads.threadId, "binding-root"));
     await seedThread(fixture.sql, {
       conversationId: "binding-child",
       parentConversationId: "binding-root",
@@ -672,7 +672,7 @@ describe("retention purge job", () => {
       .db()
       .update(juniorThreads)
       .set({ actor: null })
-      .where(eq(juniorThreads.conversationId, "binding-child"));
+      .where(eq(juniorThreads.threadId, "binding-child"));
     await fixture.sql.db().insert(juniorAgentBindings).values({
       childConversationId: "binding-child",
       name: "retained-name",
@@ -712,7 +712,7 @@ describe("retention purge job", () => {
       .db()
       .update(juniorThreads)
       .set({ actor: null })
-      .where(inArray(juniorThreads.conversationId, treeIds));
+      .where(inArray(juniorThreads.threadId, treeIds));
     await storeThreadMetadataFixture(fixture.sql.db(), {
       conversationId: "summary-child",
       summary: "Private retention summary",
@@ -729,12 +729,12 @@ describe("retention purge job", () => {
       .db()
       .update(juniorThreads)
       .set({ actor: null })
-      .where(eq(juniorThreads.conversationId, "embedding-root"));
+      .where(eq(juniorThreads.threadId, "embedding-root"));
     await fixture.sql
       .db()
       .insert(juniorThreadEmbeddings)
       .values({
-        conversationId: "embedding-root",
+        threadId: "embedding-root",
         throughSeq: 0,
         dimensions: 2,
         embedding: [1, 0],
@@ -821,8 +821,8 @@ describe("retention purge job", () => {
       .db()
       .insert(juniorThreadEmbeddings)
       .values([
-        { conversationId: "pub", ...embedding },
-        { conversationId: "priv", ...embedding },
+        { threadId: "pub", ...embedding },
+        { threadId: "priv", ...embedding },
       ]);
     const itemIds: Record<string, string> = {};
     for (const threadId of ["pub", "priv"]) {
@@ -856,7 +856,7 @@ describe("retention purge job", () => {
     expect(priv.summary).toBe(null);
     await expect(
       fixture.sql.db().select().from(juniorThreadEmbeddings),
-    ).resolves.toMatchObject([{ conversationId: "pub", throughSeq: 0 }]);
+    ).resolves.toMatchObject([{ threadId: "pub", throughSeq: 0 }]);
     await storeThreadEmbedding(
       fixture.sql.db(),
       {
@@ -878,7 +878,7 @@ describe("retention purge job", () => {
     );
     await expect(
       fixture.sql.db().select().from(juniorThreadEmbeddings),
-    ).resolves.toMatchObject([{ conversationId: "pub" }]);
+    ).resolves.toMatchObject([{ threadId: "pub" }]);
     await expect(
       fixture.sql
         .db()
@@ -888,7 +888,7 @@ describe("retention purge job", () => {
     await expect(
       fixture.sql.db().select().from(juniorInboxItemThreads),
     ).resolves.toMatchObject([{ itemId: itemIds["pub"] }]);
-    expect(priv.conversationId).toBe("priv");
+    expect(priv.threadId).toBe("priv");
   });
 
   it("erases a fresh conversation immediately regardless of age", async () => {

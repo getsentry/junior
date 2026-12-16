@@ -41,7 +41,7 @@ async function detailVersion() {
     .db()
     .select({ detailVersion: juniorThreads.detailVersion })
     .from(juniorThreads)
-    .where(eq(juniorThreads.conversationId, harness.conversationId));
+    .where(eq(juniorThreads.threadId, harness.conversationId));
   return row!.detailVersion;
 }
 

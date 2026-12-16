@@ -136,15 +136,15 @@ describe("conversation SQL store", () => {
       await migrateSchema(fixture.sql);
       const at = new Date(1);
       await fixture.sql.db().insert(juniorThreads).values({
-        conversationId: "parent-without-root",
+        threadId: "parent-without-root",
         createdAt: at,
         lastActivityAt: at,
         updatedAt: at,
         executionStatus: "idle",
       });
       await fixture.sql.db().insert(juniorThreads).values({
-        conversationId: "child:missing-parent",
-        parentConversationId: "parent-without-root",
+        threadId: "child:missing-parent",
+        parentThreadId: "parent-without-root",
         createdAt: at,
         lastActivityAt: at,
         updatedAt: at,
@@ -218,9 +218,9 @@ describe("conversation SQL store", () => {
           .insert(juniorThreads)
           .values({
             ...row,
-            conversationId: "agent:kind-lead-child",
+            threadId: "agent:kind-lead-child",
             kind: "lead",
-            parentConversationId: "kind-root",
+            parentThreadId: "kind-root",
           }),
       ).rejects.toMatchObject({
         cause: {
@@ -233,7 +233,7 @@ describe("conversation SQL store", () => {
           .insert(juniorThreads)
           .values({
             ...row,
-            conversationId: "kind-task-root",
+            threadId: "kind-task-root",
             kind: "task",
           }),
       ).rejects.toMatchObject({
@@ -247,9 +247,9 @@ describe("conversation SQL store", () => {
           .insert(juniorThreads)
           .values({
             ...row,
-            conversationId: "agent:kind-unknown",
+            threadId: "agent:kind-unknown",
             kind: "unknown" as "task",
-            parentConversationId: "kind-root",
+            parentThreadId: "kind-root",
           }),
       ).rejects.toMatchObject({
         cause: {
@@ -401,7 +401,7 @@ describe("conversation SQL store", () => {
           juniorIdentities,
           eq(juniorIdentities.id, juniorThreads.actorIdentityId),
         )
-        .where(eq(juniorThreads.conversationId, THREAD_ID));
+        .where(eq(juniorThreads.threadId, THREAD_ID));
       expect(linkedRows).toEqual([
         {
           actorIdentityId: linkedRows[0]?.actorIdentityId,
@@ -443,7 +443,7 @@ describe("conversation SQL store", () => {
             slackUserId: "U-stale",
           },
         })
-        .where(eq(juniorThreads.conversationId, THREAD_ID));
+        .where(eq(juniorThreads.threadId, THREAD_ID));
 
       await expect(
         store.get({ conversationId: THREAD_ID }),
@@ -1594,7 +1594,7 @@ ORDER BY metric
         .db()
         .select({ executionStatus: juniorThreads.executionStatus })
         .from(juniorThreads)
-        .where(eq(juniorThreads.conversationId, THREAD_ID));
+        .where(eq(juniorThreads.threadId, THREAD_ID));
       expect(row?.executionStatus).toBe("paused");
     } finally {
       await fixture.close();

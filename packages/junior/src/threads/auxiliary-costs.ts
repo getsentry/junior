@@ -113,7 +113,7 @@ async function sumOperationCosts(
   const cost = eventCost();
   return await db
     .select({
-      conversationId: juniorThreadEvents.conversationId,
+      conversationId: juniorThreadEvents.threadId,
       costUsd: sql<number>`round(sum(${cost}), 12)::double precision`.mapWith(
         Number,
       ),
@@ -133,7 +133,7 @@ async function sumOperationCosts(
         legacyNotCopiedByFork(),
       ),
     )
-    .groupBy(juniorThreadEvents.conversationId, namespace, name);
+    .groupBy(juniorThreadEvents.threadId, namespace, name);
 }
 
 async function readOperationsByThread(

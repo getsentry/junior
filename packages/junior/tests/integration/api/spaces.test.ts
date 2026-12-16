@@ -622,7 +622,7 @@ describe("Spaces API", () => {
       .insert(juniorThreadParticipants)
       .values({
         lastMessageAt: new Date(1_000),
-        rootConversationId: threadId,
+        rootThreadId: threadId,
         userId: (
           await signedInViewer(appContext, "spaces-slack-ana@example.com")
         ).id,

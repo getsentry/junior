@@ -23,7 +23,7 @@ export async function readThreadMetadata(
       title: juniorThreads.title,
     })
     .from(juniorThreads)
-    .where(eq(juniorThreads.conversationId, threadId))
+    .where(eq(juniorThreads.threadId, threadId))
     .limit(1);
   if (!row) return undefined;
   return {
@@ -45,7 +45,7 @@ export async function writeThreadMetadata(
     const [conversation] = await tx
       .select({ transcriptPurgedAt: juniorThreads.transcriptPurgedAt })
       .from(juniorThreads)
-      .where(eq(juniorThreads.conversationId, input.conversationId))
+      .where(eq(juniorThreads.threadId, input.conversationId))
       .for("update");
     if (!conversation) {
       throw new Error(`Thread ${input.conversationId} is unavailable`);
@@ -70,14 +70,14 @@ export async function writeThreadMetadata(
       })
       .where(
         and(
-          eq(juniorThreads.conversationId, input.conversationId),
+          eq(juniorThreads.threadId, input.conversationId),
           or(
             isNull(juniorThreads.metadataThroughSeq),
             lt(juniorThreads.metadataThroughSeq, input.throughSeq),
           ),
         ),
       )
-      .returning({ conversationId: juniorThreads.conversationId });
+      .returning({ conversationId: juniorThreads.threadId });
     return updated.length > 0;
   });
 }

@@ -86,7 +86,7 @@ describe("conversation list card reads", () => {
           });
           await appContext.sql.db().insert(juniorThreadParticipants).values({
             lastMessageAt: new Date(),
-            rootConversationId: threadId,
+            rootThreadId: threadId,
             userId: alice.id,
           });
           await createPluginAnnotations({
@@ -174,7 +174,7 @@ describe("conversation list card reads", () => {
         });
         await appContext.sql.db().insert(juniorThreadParticipants).values({
           lastMessageAt: new Date(),
-          rootConversationId: threadId,
+          rootThreadId: threadId,
           userId: viewer.id,
         });
         await createPluginAnnotations({

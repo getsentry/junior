@@ -4,11 +4,11 @@ import Foundation
 /// process.
 public typealias HTTPTransport = @Sendable (URLRequest) async throws -> (Data, URLResponse)
 
-/// Receives a failed call that points to a bug, with the tool or method it
+/// Receives a failed call that points to a bug, with the route or method it
 /// called. The app sends it to Sentry, so JuniorKit does not depend on Sentry.
 public typealias ErrorReporter = @Sendable (JuniorAPIError, _ call: String) -> Void
 
-/// Starts timing one call, by the tool or method it called. The app sends it
+/// Starts timing one call, by the route or method it called. The app sends it
 /// to Sentry as a span.
 public typealias CallTracer = @Sendable (_ call: String) -> CallTrace
 
@@ -24,12 +24,9 @@ public struct CallTrace: Sendable {
   }
 }
 
-/// Client for Junior. A sign-in to the REST API calls each tool's REST
-/// route (`RESTRoute`). A sign-in to the MCP server (`/api/mcp`), on a
-/// Junior without the REST API, sends each tool call as one JSON-RPC POST.
-/// The client refreshes the access token before it expires and once more
-/// after a 401; an actor, so two calls never spend the same single-use
-/// refresh token.
+/// Client for Junior's REST API (`RESTRoute`). The client refreshes the access token before it expires
+/// and once more after a 401; an actor, so two calls never spend the same
+/// single-use refresh token.
 public actor JuniorClient {
   public nonisolated let server: JuniorServer
   private let store: CredentialStore
@@ -39,9 +36,8 @@ public actor JuniorClient {
   private let traceCall: CallTracer?
   private var credentials: OAuthCredentials?
   private var refreshing: Task<OAuthCredentials, Error>?
-  private var nextID = 0
   /// The server version from the last response that sent one, such as
-  /// `0.314.0`. Every MCP response carries it, so a deploy shows on the next
+  /// `0.314.0`. Every response carries it, so a deploy shows on the next
   /// call.
   public private(set) var serverVersion: String?
 
@@ -60,9 +56,6 @@ public actor JuniorClient {
 
   public var isSignedIn: Bool { credentials != nil }
 
-  /// The API of the sign-in, or nil when signed out.
-  public var api: JuniorAPI? { credentials?.api }
-
   public func signIn(_ credentials: OAuthCredentials) {
     self.credentials = credentials
     store.save(credentials)
@@ -74,57 +67,22 @@ public actor JuniorClient {
     store.save(nil)
   }
 
-  /// End an MCP sign-in once its server serves the REST API, and return
-  /// whether it ended. The next sign-in is for the REST API, before the server
-  /// drops what the app used on MCP.
-  public func endMCPSignInOnRESTServer() async -> Bool {
-    guard let credentials, credentials.api == .mcp, !server.isDemo else { return false }
-    let oauth = OAuthClient(server: server, clientID: credentials.clientID, session: session)
-    guard await oauth.discoverAPI() == .rest, self.credentials?.accessToken == credentials.accessToken else {
-      return false
-    }
-    Log.oauth.info("The server serves the REST API; signing in again")
-    signOut()
-    return true
-  }
-
-  /// Call one tool and decode its structured result.
+  /// Call one route and decode its response.
   public func call<Result: Decodable & Sendable>(
-    _ tool: Tool, _ arguments: [String: JSONValue] = [:], as type: Result.Type = Result.self
+    _ route: RESTRoute, _ arguments: [String: JSONValue] = [:], as type: Result.Type = Result.self
   ) async throws -> Result {
-    let api = credentials?.api
-    let name = tool.rawValue
-    return try await logged(name) { traceHeaders in
-      if api == .rest {
-        let data: Data
-        if tool == .getAutomation {
-          data = try await restAutomationDetail(arguments, traceHeaders: traceHeaders)
-        } else {
-          data = try await rest(tool.restRoute, name: name, arguments, traceHeaders: traceHeaders)
-        }
-        return try decodeREST(Result.self, data, tool: name)
-      }
-      let data = try await rpc(
-        "tools/call", ["name": .string(name), "arguments": .object(arguments)], traceHeaders: traceHeaders)
-      let result = try decode(RPCEnvelope<ToolResult<Result>>.self, data, tool: name)
-      if result.isError == true {
-        let text = result.content?.compactMap(\.text).joined(separator: "\n")
-        throw JuniorAPIError.tool(text?.isEmpty == false ? text! : "\(name) failed.")
-      }
-      guard let value = result.structuredContent else {
-        throw JuniorAPIError.decoding("\(name) returned no structured result.")
-      }
-      return value
+    try await logged(route.rawValue) { traceHeaders in
+      let data = try await send(route, arguments, traceHeaders: traceHeaders)
+      return try decode(Result.self, data, route: route)
     }
   }
 
-  /// The bytes of a profile photo that a tool result names by path. Only a
-  /// path on this server that the sign-in's API serves gets the bearer token.
+  /// The bytes of a profile photo that a response names by path. Only a
+  /// photo path on this server gets the bearer token.
   public func photo(_ path: String) async throws -> Data {
     let base = server.baseURL
-    let prefix = credentials?.api == .rest ? "/api/people/avatars/" : "/api/mcp/"
     guard let url = server.page(path), url.scheme == base.scheme, url.host() == base.host(), url.port == base.port,
-      url.path().hasPrefix(prefix)
+      url.path().hasPrefix("/api/people/avatars/")
     else { throw JuniorAPIError.decoding("Not a photo path on this server.") }
     var token = try await accessToken()
     for attempt in 0..<2 {
@@ -175,27 +133,16 @@ public actor JuniorClient {
     public var version: String?
   }
 
-  /// The server name and Junior version: from the version header of the
-  /// signed-in user's REST read, or from MCP `initialize`.
+  /// The server name and Junior version, from the version header of the
+  /// signed-in user's read.
   public func serverInfo() async throws -> ServerInfo {
-    struct Initialized: Decodable, Sendable { var serverInfo: ServerInfo }
-    let api = credentials?.api
     let info = try await logged("initialize") { traceHeaders in
-      if api == .rest {
-        let request = try Tool.getCurrentUser.restRoute.request(base: server.baseURL, arguments: [:])
-        let (_, response) = try await authorized(request, name: "initialize", traceHeaders: traceHeaders)
-        guard (200..<300).contains(response.statusCode) else {
-          throw JuniorAPIError.server(status: response.statusCode, message: nil)
-        }
-        return ServerInfo(name: "junior", version: response.value(forHTTPHeaderField: "x-junior-version"))
+      let request = try RESTRoute.getCurrentUser.request(base: server.baseURL, arguments: [:])
+      let (_, response) = try await authorized(request, name: "initialize", traceHeaders: traceHeaders)
+      guard (200..<300).contains(response.statusCode) else {
+        throw JuniorAPIError.server(status: response.statusCode, message: nil)
       }
-      let data = try await rpc(
-        "initialize",
-        [
-          "protocolVersion": .string(Self.protocolVersion), "capabilities": .object([:]),
-          "clientInfo": .object(["name": "junior-ios", "version": "0.1.0"]),
-        ], traceHeaders: traceHeaders)
-      return try decode(RPCEnvelope<Initialized>.self, data, tool: "initialize").serverInfo
+      return ServerInfo(name: "junior", version: response.value(forHTTPHeaderField: "x-junior-version"))
     }
     Log.api.notice(
       "Connected to \(self.server.baseURL.absoluteString, privacy: .public): \(info.name, privacy: .public) \(info.version ?? "unknown", privacy: .public)"
@@ -234,71 +181,26 @@ public actor JuniorClient {
     }
   }
 
-  static let protocolVersion = "2025-06-18"
-
-  private func rpc(
-    _ method: String, _ params: [String: JSONValue], traceHeaders: [String: String]
-  ) async throws -> Data {
-    nextID += 1
-    let body = try JSONEncoder().encode(
-      JSONValue.object([
-        "jsonrpc": "2.0", "id": .number(Double(nextID)), "method": .string(method), "params": .object(params),
-      ]))
-    var request = URLRequest(url: server.mcpURL)
-    request.httpMethod = "POST"
-    request.httpBody = body
-    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-    request.setValue("application/json, text/event-stream", forHTTPHeaderField: "Accept")
-    request.setValue(Self.protocolVersion, forHTTPHeaderField: "MCP-Protocol-Version")
-    let (data, response) = try await authorized(request, name: method, traceHeaders: traceHeaders)
-    guard (200..<300).contains(response.statusCode) else {
-      Log.api.error(
-        "\(method, privacy: .public) got HTTP \(response.statusCode, privacy: .public): \(excerpt(data), privacy: .private)"
-      )
-      throw JuniorAPIError.server(status: response.statusCode, message: nil)
-    }
-    return data
-  }
-
-  /// Call one REST route. A refusal, such as an unknown Thread or a stale
-  /// cursor, throws `.tool` with its message, as an MCP tool error does.
-  private func rest(
-    _ route: RESTRoute, name tool: String, _ arguments: [String: JSONValue], traceHeaders: [String: String]
+  /// Send one route's request. A refusal, such as an unknown Thread or a
+  /// stale cursor, throws `.tool` with its message.
+  private func send(
+    _ route: RESTRoute, _ arguments: [String: JSONValue], traceHeaders: [String: String]
   ) async throws -> Data {
     let request = try route.request(base: server.baseURL, arguments: arguments)
-    let (data, response) = try await authorized(request, name: tool, traceHeaders: traceHeaders)
+    let (data, response) = try await authorized(request, name: route.rawValue, traceHeaders: traceHeaders)
     guard (200..<300).contains(response.statusCode) else {
       struct Refusal: Decodable { var error: String }
       let message = try? JSONDecoder().decode(Refusal.self, from: data).error
       Log.api.error(
-        "\(tool, privacy: .public) got HTTP \(response.statusCode, privacy: .public): \(excerpt(data), privacy: .private)"
+        "\(route.rawValue, privacy: .public) got HTTP \(response.statusCode, privacy: .public): \(excerpt(data), privacy: .private)"
       )
       if (400..<500).contains(response.statusCode) {
-        throw JuniorAPIError.tool(message ?? "\(tool) failed (\(response.statusCode)).")
+        throw JuniorAPIError.tool(message ?? "\(route.rawValue) failed (\(response.statusCode)).")
       }
       throw JuniorAPIError.server(status: response.statusCode, message: nil)
     }
-    guard let key = route.resultKey else { return data }
-    return Data("{\"\(key)\":".utf8) + data + Data("}".utf8)
+    return data
   }
-
-  /// The MCP `getAutomation` result from two REST reads: the Automation, and
-  /// its newest runs.
-  private func restAutomationDetail(
-    _ arguments: [String: JSONValue], traceHeaders: [String: String]
-  ) async throws -> Data {
-    struct Executions: Decodable { var executions: [JSONValue] }
-    let automation = try await rest(
-      Tool.getAutomation.restRoute, name: "getAutomation", arguments, traceHeaders: traceHeaders)
-    let page = try await rest(
-      .automationExecutions, name: "listAutomationExecutions", arguments, traceHeaders: traceHeaders)
-    let runs = try JSONDecoder().decode(Executions.self, from: page).executions.prefix(Self.recentRunLimit)
-    let encodedRuns = try JSONEncoder().encode(Array(runs))
-    return Data(#"{"automation":"#.utf8) + automation + Data(#","runs":"#.utf8) + encodedRuns + Data("}".utf8)
-  }
-
-  /// The runs that `getAutomation` lists, as MCP lists them.
-  static let recentRunLimit = 10
 
   /// Send one request with the access token. After a 401 it refreshes the
   /// token and sends once more; a second 401 signs out. Takes the server
@@ -365,29 +267,14 @@ public actor JuniorClient {
     }
   }
 
-  private func decode<Result: Decodable>(_ type: RPCEnvelope<Result>.Type, _ data: Data, tool: String) throws -> Result
-  {
-    let envelope: RPCEnvelope<Result>
-    do {
-      envelope = try JSONDecoder.junior.decode(type, from: data)
-    } catch let error as DecodingError {
-      // The body holds thread text, so only an attached debugger sees it.
-      Log.api.debug("\(tool, privacy: .public) body: \(excerpt(data), privacy: .private)")
-      throw JuniorAPIError.decoding("\(tool): \(describe(error))")
-    }
-    if let error = envelope.error { throw JuniorAPIError.server(status: 200, message: error.message) }
-    guard let result = envelope.result else { throw JuniorAPIError.decoding("\(tool) returned nothing.") }
-    return result
-  }
-
-  private func decodeREST<Result: Decodable>(_ type: Result.Type, _ data: Data, tool: String) throws -> Result {
+  private func decode<Result: Decodable>(_ type: Result.Type, _ data: Data, route: RESTRoute) throws -> Result {
     let decoder = JSONDecoder.junior
     decoder.userInfo[.juniorBaseURL] = server.baseURL
     do {
       return try decoder.decode(type, from: data)
     } catch let error as DecodingError {
-      Log.api.error("\(tool, privacy: .public) body: \(excerpt(data), privacy: .private)")
-      throw JuniorAPIError.decoding("\(tool): \(describe(error))")
+      Log.api.error("\(route.rawValue, privacy: .public) body: \(excerpt(data), privacy: .private)")
+      throw JuniorAPIError.decoding("\(route.rawValue): \(describe(error))")
     }
   }
 

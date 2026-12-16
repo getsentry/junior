@@ -75,7 +75,7 @@ public struct InboxItemScreen: View {
 
   private func load() async {
     do {
-      let loaded = try await app.call(.getInboxItem, ["id": .string(itemId.rawValue)], as: InboxItemResult.self).item
+      let loaded = try await app.call(.getInboxItem, ["id": .string(itemId.rawValue)], as: InboxItem.self)
       item = loaded
       error = nil
       await loadTitles(loaded.threadIds)

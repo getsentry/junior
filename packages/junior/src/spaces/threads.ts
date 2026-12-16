@@ -69,17 +69,17 @@ export async function setThreadSpace(
       .from(juniorThreads)
       .where(
         and(
-          eq(juniorThreads.conversationId, threadId),
+          eq(juniorThreads.threadId, threadId),
           eq(juniorThreads.kind, "thread"),
           or(
             and(
-              isNull(juniorThreads.parentConversationId),
+              isNull(juniorThreads.parentThreadId),
               not(isSpaceRoot(juniorThreads)),
             ),
             inArray(
-              juniorThreads.parentConversationId,
+              juniorThreads.parentThreadId,
               db
-                .select({ id: spaceParent.conversationId })
+                .select({ id: spaceParent.threadId })
                 .from(spaceParent)
                 .where(isSpaceRoot(spaceParent)),
             ),
@@ -101,7 +101,7 @@ export async function setThreadSpace(
         .from(juniorThreads)
         .where(
           and(
-            eq(juniorThreads.conversationId, target.rootConversationId),
+            eq(juniorThreads.threadId, target.rootConversationId),
             eq(juniorThreads.spaceId, target.spaceId),
           ),
         );
@@ -123,21 +123,21 @@ export async function setThreadSpace(
     await db
       .update(juniorThreads)
       .set({
-        rootConversationId: target?.rootConversationId ?? threadId,
+        rootThreadId: target?.rootConversationId ?? threadId,
         destinationId: place.destinationId,
         location: place.location,
         detailVersion: nextDetailVersion,
       })
       .where(
         inArray(
-          juniorThreads.conversationId,
+          juniorThreads.threadId,
           sql`(select ${threadSubtreeColumns.conversationId} from ${threadSubtree([threadId])})`,
         ),
       );
     await db
       .update(juniorThreads)
       .set({
-        parentConversationId: target?.rootConversationId ?? null,
+        parentThreadId: target?.rootConversationId ?? null,
         ...(target
           ? {
               agentConfig: sql`coalesce(${juniorThreads.agentConfig}, '{}'::jsonb)`,
@@ -145,7 +145,7 @@ export async function setThreadSpace(
           : undefined),
         detailVersion: nextDetailVersion,
       })
-      .where(eq(juniorThreads.conversationId, threadId));
+      .where(eq(juniorThreads.threadId, threadId));
     return undefined;
   });
 }

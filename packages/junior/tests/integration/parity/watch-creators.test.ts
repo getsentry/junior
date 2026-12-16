@@ -44,9 +44,9 @@ async function delegateFromWeb(fixture: Fixture, task: string) {
 async function childOf(rootId: string): Promise<string> {
   const [child] = await testApp()
     .sql.db()
-    .select({ id: juniorThreads.conversationId })
+    .select({ id: juniorThreads.threadId })
     .from(juniorThreads)
-    .where(eq(juniorThreads.parentConversationId, rootId));
+    .where(eq(juniorThreads.parentThreadId, rootId));
   return child!.id;
 }
 

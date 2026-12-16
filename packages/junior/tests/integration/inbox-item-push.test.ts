@@ -202,7 +202,7 @@ async function setDelivery(
     .insert(juniorThreadParticipants)
     .values({
       lastMessageAt: new Date(),
-      rootConversationId: threadId,
+      rootThreadId: threadId,
       userId: ana.id,
     })
     .onConflictDoNothing();
@@ -427,7 +427,7 @@ describe("inbox item push", () => {
     const ben = await person(patched, "ben@example.com");
     await patched.sql.db().insert(juniorThreadParticipants).values({
       lastMessageAt: new Date(),
-      rootConversationId: conversationId,
+      rootThreadId: conversationId,
       userId: ben.id,
     });
     const benIdentityId = await resolveActorIdentityId(
@@ -726,7 +726,7 @@ describe("inbox item push", () => {
       .db()
       .update(juniorThreads)
       .set({ title: "Deploy api" })
-      .where(eq(juniorThreads.conversationId, tools.conversationId));
+      .where(eq(juniorThreads.threadId, tools.conversationId));
     const notice = await upsertReplyNotice(testApp(), appContext2.sql.db(), {
       body: "The deploy finished.",
       conversationId: tools.conversationId,

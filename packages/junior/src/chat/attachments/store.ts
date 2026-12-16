@@ -243,7 +243,7 @@ async function isThreadPurged(
       transcriptPurgedAt: juniorThreads.transcriptPurgedAt,
     })
     .from(juniorThreads)
-    .where(eq(juniorThreads.conversationId, threadId));
+    .where(eq(juniorThreads.threadId, threadId));
   return row?.transcriptPurgedAt != null;
 }
 
@@ -628,11 +628,11 @@ export async function storeDeferredAttachment(args: {
         isNull(juniorAttachments.deleteRequestedAt),
         notExists(
           db
-            .select({ id: juniorThreads.conversationId })
+            .select({ id: juniorThreads.threadId })
             .from(juniorThreads)
             .where(
               and(
-                eq(juniorThreads.conversationId, attachment.conversationId),
+                eq(juniorThreads.threadId, attachment.conversationId),
                 isNotNull(juniorThreads.transcriptPurgedAt),
               ),
             ),
@@ -761,7 +761,7 @@ export async function collectAttachmentGarbage(args: {
     .from(juniorAttachments)
     .innerJoin(
       juniorThreads,
-      eq(juniorAttachments.conversationId, juniorThreads.conversationId),
+      eq(juniorAttachments.conversationId, juniorThreads.threadId),
     )
     .where(
       or(
@@ -784,7 +784,7 @@ export async function collectAttachmentGarbage(args: {
     .from(juniorAttachments)
     .innerJoin(
       juniorThreads,
-      eq(juniorAttachments.conversationId, juniorThreads.conversationId),
+      eq(juniorAttachments.conversationId, juniorThreads.threadId),
     )
     .where(
       and(

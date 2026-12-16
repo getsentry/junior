@@ -313,7 +313,7 @@ export async function findInputsReadBefore(
     .innerJoin(
       juniorThreadEvents,
       and(
-        eq(juniorThreadEvents.conversationId, juniorTurnInbox.conversationId),
+        eq(juniorThreadEvents.threadId, juniorTurnInbox.conversationId),
         eq(
           juniorThreadEvents.idempotencyKey,
           sql`${INPUT_EVENT_KEY_PREFIX}::text || ${juniorTurnInbox.id}::text`,
@@ -359,7 +359,7 @@ function notRead({ executor }: Pick<EngineContext, "executor">) {
     .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorThreadEvents.conversationId, juniorTurnInbox.conversationId),
+        eq(juniorThreadEvents.threadId, juniorTurnInbox.conversationId),
         eq(
           juniorThreadEvents.idempotencyKey,
           sql`${INPUT_EVENT_KEY_PREFIX}::text || ${juniorTurnInbox.id}::text`,

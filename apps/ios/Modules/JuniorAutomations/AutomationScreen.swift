@@ -15,7 +15,7 @@ public struct AutomationScreen: View {
   public init(automationId: AutomationID) {
     self.automationId = automationId
   }
-  @State private var detail: AutomationDetail?
+  @State private var detail: (automation: Automation, runs: [AutomationRun])?
   @State private var error: JuniorAPIError?
 
   public var body: some View {
@@ -48,12 +48,18 @@ public struct AutomationScreen: View {
 
   private func load() async {
     do {
-      detail = try await app.call(.getAutomation, ["id": .string(automationId.rawValue)], as: AutomationDetail.self)
+      let id: [String: JSONValue] = ["id": .string(automationId.rawValue)]
+      let automation = try await app.call(.getAutomation, id, as: Automation.self)
+      let runs = try await app.call(.listAutomationExecutions, id, as: AutomationRunList.self).executions
+      detail = (automation, Array(runs.prefix(Self.recentRunLimit)))
       error = nil
     } catch let failure as JuniorAPIError {
       if detail == nil { error = failure }
     } catch {}
   }
+
+  /// The newest runs that the page lists.
+  private static let recentRunLimit = 10
 
   private func overview(_ automation: Automation) -> some View {
     VStack(alignment: .leading, spacing: 16) {

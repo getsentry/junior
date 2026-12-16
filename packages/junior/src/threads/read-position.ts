@@ -36,7 +36,7 @@ export function threadReadPositionQuery(
     .where(
       and(
         eq(juniorThreadReadPositions.userId, viewer.id),
-        eq(juniorThreadReadPositions.conversationId, threadId),
+        eq(juniorThreadReadPositions.threadId, threadId),
       ),
     )
     .limit(1);
@@ -48,7 +48,7 @@ function latestViewerMessageSeq(viewer: User, threadId: string) {
     .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorThreadEvents.conversationId, threadId),
+        eq(juniorThreadEvents.threadId, threadId),
         eq(juniorThreadEvents.actorIdentityId, juniorIdentities.id),
         eq(juniorThreadEvents.type, "message"),
       ),
@@ -70,18 +70,18 @@ export async function markThreadRead(
   const lastSeq = db
     .select({ seq: max(juniorThreadEvents.seq) })
     .from(juniorThreadEvents)
-    .where(eq(juniorThreadEvents.conversationId, threadId));
+    .where(eq(juniorThreadEvents.threadId, threadId));
   const [conversation] = await db
     .select({ lastSeq: sql<number | null>`(${lastSeq})` })
     .from(juniorThreads)
-    .where(eq(juniorThreads.conversationId, threadId));
+    .where(eq(juniorThreads.threadId, threadId));
   if (!conversation) throwApiError(404, "Thread not found.");
 
   await db.transaction(async (tx) => {
     await tx
       .insert(juniorThreadReadPositions)
       .values({
-        conversationId: threadId,
+        threadId: threadId,
         lastReadSeq: Math.min(body.lastReadSeq, conversation.lastSeq ?? 0),
         updatedAt: new Date(),
         userId: viewer.id,
@@ -89,7 +89,7 @@ export async function markThreadRead(
       .onConflictDoUpdate({
         target: [
           juniorThreadReadPositions.userId,
-          juniorThreadReadPositions.conversationId,
+          juniorThreadReadPositions.threadId,
         ],
         set: {
           lastReadSeq: sql`greatest(${juniorThreadReadPositions.lastReadSeq}, excluded.last_read_seq)`,

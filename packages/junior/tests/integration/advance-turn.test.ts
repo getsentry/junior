@@ -342,7 +342,7 @@ describe("advanceTurn", () => {
       .db()
       .update(juniorThreads)
       .set({ location: null })
-      .where(eq(juniorThreads.conversationId, harness.conversationId));
+      .where(eq(juniorThreads.threadId, harness.conversationId));
     await setModelReplies([
       createAssistantMessage({ type: "text", text: "Three." }),
     ]);

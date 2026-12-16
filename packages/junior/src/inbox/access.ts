@@ -99,7 +99,7 @@ export function inboxItemAssignedTo(
       assignedOwner,
       and(
         eq(assignedRow.ownerKind, "conversation"),
-        eq(assignedOwner.conversationId, assignedRow.ownerId),
+        eq(assignedOwner.threadId, assignedRow.ownerId),
       ),
     )
     .where(
@@ -154,7 +154,7 @@ function inboxItemForEveryoneOfOwner(userId: string): SQL {
 }
 
 export function inboxItemLinkedTo(threadId: string): SQL {
-  return sql`exists (select 1 from ${juniorInboxItemThreads} where ${juniorInboxItemThreads.itemId} = ${juniorInboxItems.id} and ${juniorInboxItemThreads.conversationId} = ${threadId})`;
+  return sql`exists (select 1 from ${juniorInboxItemThreads} where ${juniorInboxItemThreads.itemId} = ${juniorInboxItems.id} and ${juniorInboxItemThreads.threadId} = ${threadId})`;
 }
 
 export function inboxItemAddedByAutomation(automationId: string): SQL {

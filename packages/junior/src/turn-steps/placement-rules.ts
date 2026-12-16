@@ -181,8 +181,8 @@ async function readStoredParent(
 ): Promise<string | undefined> {
   const [row] = await executor
     .db()
-    .select({ parentConversationId: juniorThreads.parentConversationId })
+    .select({ parentConversationId: juniorThreads.parentThreadId })
     .from(juniorThreads)
-    .where(eq(juniorThreads.conversationId, threadId));
+    .where(eq(juniorThreads.threadId, threadId));
   return row?.parentConversationId ?? undefined;
 }

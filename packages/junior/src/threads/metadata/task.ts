@@ -102,7 +102,7 @@ async function readNewerTurnNeedingMetadata(
     .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorThreadEvents.conversationId, threadId),
+        eq(juniorThreadEvents.threadId, threadId),
         eq(juniorThreadEvents.type, "turn_completed"),
         gt(juniorThreadEvents.seq, afterSeq),
       ),
@@ -131,7 +131,7 @@ async function readTurnCompletedSeq(
     .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorThreadEvents.conversationId, threadId),
+        eq(juniorThreadEvents.threadId, threadId),
         eq(juniorThreadEvents.type, "turn_completed"),
         sql`${juniorThreadEvents.payload}->>'turnId' = ${turnId}`,
       ),

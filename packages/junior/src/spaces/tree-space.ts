@@ -9,11 +9,11 @@ export function isSpaceRoot(thread: { spaceId: AnyPgColumn }): SQL {
 
 export function rootSpaceIdSql(
   thread: PgTable & {
-    rootConversationId: AnyPgColumn;
+    rootThreadId: AnyPgColumn;
     spaceId: AnyPgColumn;
   },
 ): SQL<string | null> {
-  const outerRoot = sql`${sql.identifier(getTableName(thread))}.${sql.identifier(thread.rootConversationId.name)}`;
+  const outerRoot = sql`${sql.identifier(getTableName(thread))}.${sql.identifier(thread.rootThreadId.name)}`;
   return sql<string | null>`coalesce(${thread.spaceId}, (
     select space_root.space_id
     from junior_threads space_root
@@ -25,7 +25,7 @@ const spaceRoot = alias(juniorThreads, "space_root_ids");
 
 export function spaceRootIds(spaceId: string) {
   return subqueries
-    .select({ id: spaceRoot.conversationId })
+    .select({ id: spaceRoot.threadId })
     .from(spaceRoot)
     .where(eq(spaceRoot.spaceId, spaceId));
 }

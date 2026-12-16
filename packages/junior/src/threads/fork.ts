@@ -108,13 +108,13 @@ export async function forkThreadAtReply(
         .db()
         .update(juniorThreads)
         .set({
-          forkedFromConversationId: source.conversationId,
+          forkedFromThreadId: source.conversationId,
           title: source.title
             ? `${input.titlePrefix}: ${source.title}`
             : input.titlePrefix,
           detailVersion: nextDetailVersion,
         })
-        .where(eq(juniorThreads.conversationId, conversationId));
+        .where(eq(juniorThreads.threadId, conversationId));
       await appendHistoryBase(
         executor,
         conversationId,
@@ -166,7 +166,7 @@ const forkNote = alias(juniorThreadEvents, "fork_note");
 export function legacyNotCopiedByFork(): SQL {
   return sql`not exists (
     select 1 from ${juniorThreadEvents} as ${sql.identifier("fork_note")}
-    where ${forkNote.conversationId} = ${juniorThreadEvents.conversationId}
+    where ${forkNote.threadId} = ${juniorThreadEvents.threadId}
       and ${forkNote.idempotencyKey} = ${FORK_NOTE_KEY}
       and ${forkNote.seq} > ${juniorThreadEvents.seq}
   )`;

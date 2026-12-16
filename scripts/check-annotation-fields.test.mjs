@@ -11,7 +11,7 @@ test("reads the Annotation columns of the schema source", () => {
   const source = `export const juniorThreadAnnotations = pgTable(
   "junior_thread_annotations",
   {
-    conversationId: text("thread_id")
+    threadId: text("thread_id")
       .notNull()
       .references(() => juniorThreads.id, { onDelete: "cascade" }),
     title: text("title"),

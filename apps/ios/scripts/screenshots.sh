@@ -1,6 +1,6 @@
 #!/bin/sh
 # Save screenshots of the app's main screens for pull request review. Needs
-# the mock MCP server (scripts/start-mock-server.sh).
+# the mock server (scripts/start-mock-server.sh).
 #
 #   scripts/screenshots.sh <out-dir> [portrait|landscape]
 #

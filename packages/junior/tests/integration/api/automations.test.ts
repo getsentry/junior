@@ -334,7 +334,7 @@ describe("Automations API", () => {
           durationMs: 42_000,
           usage: { cost: { total: 0.42 }, totalTokens: 1200 },
         })
-        .where(eq(juniorThreads.conversationId, "agent-dispatch:sched-run-2"));
+        .where(eq(juniorThreads.threadId, "agent-dispatch:sched-run-2"));
       await fixture.sql
         .db()
         .update(juniorThreads)
@@ -342,7 +342,7 @@ describe("Automations API", () => {
           durationMs: 18_000,
           usage: { cost: { total: 0.18 }, totalTokens: 400 },
         })
-        .where(eq(juniorThreads.conversationId, "agent-dispatch:sched-run-1"));
+        .where(eq(juniorThreads.threadId, "agent-dispatch:sched-run-1"));
 
       await recordAutomationExecution(app, "sched_tasks_api", {
         conversationId: "agent-dispatch:sched-run-1",

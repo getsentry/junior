@@ -8,5 +8,4 @@ public struct OAuthSignIn: Sendable {
   let verifier: CodeVerifier
   let issuer: OAuthIssuer
   let tokenEndpoint: URL
-  let api: JuniorAPI
 }

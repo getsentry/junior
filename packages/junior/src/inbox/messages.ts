@@ -113,11 +113,11 @@ async function openThreadIds(
   if (threadIds.length === 0) return [];
   const rows = await app.sql
     .db()
-    .select({ conversationId: juniorThreads.conversationId })
+    .select({ conversationId: juniorThreads.threadId })
     .from(juniorThreads)
     .where(
       and(
-        inArray(juniorThreads.conversationId, [...threadIds]),
+        inArray(juniorThreads.threadId, [...threadIds]),
         isNull(juniorThreads.transcriptPurgedAt),
       ),
     );

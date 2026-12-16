@@ -85,7 +85,7 @@ export async function resolveThreadActorIdentityId(
         .db()
         .select({ actorIdentityId: juniorThreads.actorIdentityId })
         .from(juniorThreads)
-        .where(eq(juniorThreads.conversationId, thread.conversationId))
+        .where(eq(juniorThreads.threadId, thread.conversationId))
         .limit(1);
   if (stored?.actorIdentityId) {
     return stored.actorIdentityId;

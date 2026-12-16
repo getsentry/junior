@@ -42,7 +42,7 @@ async function makeHeavy(fixture: StatusFixture, threadId: string) {
     .sql.db()
     .update(juniorThreads)
     .set({ title: text(200, "t") })
-    .where(eq(juniorThreads.conversationId, threadId));
+    .where(eq(juniorThreads.threadId, threadId));
   for (let index = 0; index < 3; index += 1) {
     await fixture.conversationStore.createChild({
       childConversationId: `agent:${threadId}:thread-${index}`,
@@ -113,7 +113,7 @@ describe("conversation list API response budget", () => {
     await db
       .update(juniorThreads)
       .set({ lastActivityAt: new Date(Date.now() - 8 * 24 * 60 * 60 * 1000) })
-      .where(eq(juniorThreads.conversationId, staleId));
+      .where(eq(juniorThreads.threadId, staleId));
     for (let index = 0; index < 50; index += 1) {
       await recordSlackRoot(
         fixture.conversationStore,

@@ -64,7 +64,7 @@ export function createSlackSystemTurnDelivery(
                 provider: "slack",
                 providerDestinationId: location.channelId,
                 providerTenantId: location.teamId,
-                providerConversationId,
+                providerConversationId: providerConversationId,
               },
             ],
           }

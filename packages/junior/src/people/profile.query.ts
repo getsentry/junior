@@ -101,15 +101,15 @@ function surfaceExpression(table: typeof turnRoot) {
       THEN ${table.source}
     -- Dashboard Conversations share the product api surface label.
     WHEN ${table.source} = 'web' THEN 'api'
-    WHEN ${table.conversationId} LIKE 'slack:%' THEN 'slack'
-    WHEN ${table.conversationId} LIKE 'scheduler:%' THEN 'scheduler'
-    WHEN ${table.conversationId} LIKE 'api:%' THEN 'api'
+    WHEN ${table.threadId} LIKE 'slack:%' THEN 'slack'
+    WHEN ${table.threadId} LIKE 'scheduler:%' THEN 'scheduler'
+    WHEN ${table.threadId} LIKE 'api:%' THEN 'api'
     ELSE 'internal'
   END`;
 }
 
 function channelExpression(table: typeof turnRoot) {
-  return sql<string>`SPLIT_PART(${table.conversationId}, ':', 2)`;
+  return sql<string>`SPLIT_PART(${table.threadId}, ':', 2)`;
 }
 
 function locationLabel(row: {
@@ -174,10 +174,7 @@ function rootBucketRows(
       eq(juniorIdentities.id, metrics.actorIdentityId),
     )
     .innerJoin(juniorUsers, eq(juniorUsers.id, juniorIdentities.userId))
-    .innerJoin(
-      juniorThreads,
-      eq(juniorThreads.conversationId, metrics.conversationId),
-    )
+    .innerJoin(juniorThreads, eq(juniorThreads.threadId, metrics.threadId))
     .where(
       and(
         verifiedActorWhere(args.email),
@@ -219,10 +216,7 @@ function rootBucketRows(
       tokens: sql<number | null>`sum(${buckets.tokens})::double precision`,
     })
     .from(buckets)
-    .innerJoin(
-      turnRoot,
-      eq(turnRoot.conversationId, buckets.rootConversationId),
-    )
+    .innerJoin(turnRoot, eq(turnRoot.threadId, buckets.rootConversationId))
     .where(
       sql`${buckets.bucket} >= (${args.since.toISOString()}::timestamptz AT TIME ZONE 'UTC')`,
     )

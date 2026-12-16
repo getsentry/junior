@@ -96,7 +96,7 @@ export const juniorArtifactPreviews = pgTable(
     foreignKey({
       name: "junior_artifact_previews_conversation_id_fk",
       columns: [table.conversationId],
-      foreignColumns: [juniorThreads.conversationId],
+      foreignColumns: [juniorThreads.threadId],
     }).onDelete("cascade"),
     index("junior_artifact_previews_conversation_id_idx").on(
       table.conversationId,
@@ -132,7 +132,7 @@ export const juniorArtifactPublishes = pgTable(
     foreignKey({
       name: "junior_artifact_publishes_conversation_id_fk",
       columns: [table.conversationId],
-      foreignColumns: [juniorThreads.conversationId],
+      foreignColumns: [juniorThreads.threadId],
     }).onDelete("cascade"),
     foreignKey({
       name: "junior_artifact_publishes_requested_by_user_fk",

@@ -57,10 +57,10 @@ export async function seedThread(
     .db()
     .insert(juniorThreads)
     .values({
-      conversationId: args.conversationId,
+      threadId: args.conversationId,
       schemaVersion: 1,
       destinationId: args.destinationId ?? null,
-      parentConversationId: args.parentConversationId ?? null,
+      parentThreadId: args.parentConversationId ?? null,
       kind: args.parentConversationId ? "task" : "thread",
       title: args.title === undefined ? "A title" : args.title,
       channelName: args.channelName === undefined ? "eng" : args.channelName,
@@ -80,7 +80,7 @@ export async function seedThread(
       .db()
       .insert(juniorThreadEvents)
       .values({
-        conversationId: args.conversationId,
+        threadId: args.conversationId,
         seq: 0,
         historyVersion: 0,
         schemaVersion: 1,
