@@ -152,7 +152,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-thread-loop.test.ts",
-        "line": 844,
+        "line": 846,
         "name": "holds a child's Watch Events at the automated-turn limit without stopping it",
         "path": "main-only"
       },
@@ -390,7 +390,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/agent-team-results.test.ts",
-        "line": 453,
+        "line": 505,
         "name": "ends a stopped child's markers as aborted when the stop comes after a flip",
         "path": "switchable"
       }
@@ -1435,7 +1435,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-thread-loop.test.ts",
-        "line": 806,
+        "line": 808,
         "name": "ends a child's Conversation loop Turn at its next step after a stored stop",
         "path": "main-only"
       }
@@ -1544,7 +1544,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-thread-loop.test.ts",
-        "line": 673,
+        "line": 675,
         "name": "tells a $kind's parent when its Conversation loop Turn fails ($input)",
         "path": "main-only"
       }
@@ -1659,7 +1659,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-thread-loop.test.ts",
-        "line": 501,
+        "line": 503,
         "name": "wakes a Watch on a Thread with the Thread's note when it ends with noReply",
         "path": "main-only"
       }
@@ -1681,7 +1681,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-thread-loop.test.ts",
-        "line": 446,
+        "line": 448,
         "name": "gives the parent one update per child Turn through the Watch it got at the start",
         "path": "main-only"
       },
@@ -1777,7 +1777,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-thread-loop.test.ts",
-        "line": 637,
+        "line": 639,
         "name": "passes a Thread helper's Actor through to the parent",
         "path": "main-only"
       },
@@ -1822,7 +1822,7 @@
     "id": "agent-teams:result-still-works-is-message",
     "domain": "agent-teams",
     "area": "results",
-    "behavior": "When a child ends a Turn with final text while one of its own children still works (or a grandchild result waits in its mailbox), the parent gets it as an agent-message, not as the child's result, and the result follows after the helper ends.",
+    "behavior": "When a child ends a Turn with final text while one of its own children still works, a grandchild result waits in its mailbox, or it has a live Watch, the parent gets it as an agent-message, not as the child's result, and the result follows after that work ends.",
     "sources": [
       "src/chat/child-agents/store.ts:childAgentStillWorks",
       "src/chat/child-agents/result.ts:enqueueStarterUpdate (stillWorks)"
@@ -1846,12 +1846,12 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-thread-loop.test.ts",
-        "line": 581,
+        "line": 583,
         "name": "reports a person's Turn in a Thread that ends with $end (open work: $openWork)",
         "path": "main-only"
       }
     ],
-    "note": "childAgentStillWorks also counts a core child whose update waits for delivery (src/chat/child-agents/store.ts:40-51). Parity cases: parity/agent-team-results.test.ts:160, and :324, which checks that a child's message and result that wait together reach the parent as one user message with a text part for each, as main's batch (src/chat/agent/prompt.ts:219 renderInputParts)."
+    "note": "childAgentStillWorks also counts a core child whose update waits for delivery (src/chat/child-agents/store.ts:40-51). Parity cases: parity/agent-team-results.test.ts:160, and :324, which checks that a child's message and result that wait together reach the parent as one user message with a text part for each, as main's batch (src/chat/agent/prompt.ts:219 renderInputParts). A child that sets a Timer and ends its Turn sends an agent-message, and its result follows after the Timer's Turn (parity/agent-team-results.test.ts)."
   },
   {
     "id": "agent-teams:result-text-fenced",
@@ -2651,7 +2651,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-thread-loop.test.ts",
-        "line": 446,
+        "line": 448,
         "name": "gives the parent one update per child Turn through the Watch it got at the start",
         "path": "main-only"
       },
@@ -2694,14 +2694,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-thread-loop.test.ts",
-        "line": 741,
+        "line": 743,
         "name": "does not wait for a child whose queued grandchild reply a stop drops",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-thread-loop.test.ts",
-        "line": 783,
+        "line": 785,
         "name": "drops a grandchild reply sent after the grandchild was stopped",
         "path": "main-only"
       },
@@ -2776,7 +2776,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-thread-loop.test.ts",
-        "line": 806,
+        "line": 808,
         "name": "ends a child's Conversation loop Turn at its next step after a stored stop",
         "path": "main-only"
       },
@@ -2854,7 +2854,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-thread-loop.test.ts",
-        "line": 844,
+        "line": 846,
         "name": "holds a child's Watch Events at the automated-turn limit without stopping it",
         "path": "main-only"
       },
@@ -3079,7 +3079,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/agent-team-results.test.ts",
-        "line": 302,
+        "line": 354,
         "name": "names a sibling that has not reported, and not one that has",
         "path": "switchable"
       }
@@ -18586,7 +18586,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-thread-loop.test.ts",
-        "line": 844,
+        "line": 846,
         "name": "holds a child's Watch Events at the automated-turn limit without stopping it",
         "path": "main-only"
       }
@@ -21165,7 +21165,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-thread-loop.test.ts",
-        "line": 844,
+        "line": 846,
         "name": "holds a child's Watch Events at the automated-turn limit without stopping it",
         "path": "main-only"
       },

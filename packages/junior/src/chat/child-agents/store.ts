@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
 import { readAgentConfig } from "@/threads/agent-config";
+import { listWatches } from "@/chat/events/store";
 import { getThreadWorkState } from "@/chat/task-execution/store";
 import { readInboundMessageSender } from "@/chat/task-execution/message-sender";
 import { hasUnreadInput } from "@/core/turn/inbox";
@@ -35,6 +36,9 @@ export async function childAgentStillWorks(
     return true;
   }
   if (await hasPendingThreadDelivery(app, threadId)) {
+    return true;
+  }
+  if ((await listWatches(app, { conversationId: threadId })).length > 0) {
     return true;
   }
   const work = await getThreadWorkState({

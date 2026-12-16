@@ -512,7 +512,7 @@ describe("child agent task work", () => {
       status: "idle" as const,
       parentMessages: [
         expect.stringMatching(
-          /status="done">\n[\s\S]*\nBot comment needs no change\.\n/,
+          /^<agent-message [^>]*>\n[\s\S]*\nBot comment needs no change\.\n/,
         ),
       ],
     },

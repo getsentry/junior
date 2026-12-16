@@ -429,7 +429,9 @@ describe("child Turns on the Conversation loop", () => {
             .filter((text) => text.includes("The deploy is green.")),
         ).toEqual(
           Array.from({ length: updates }, () =>
-            expect.stringMatching(/status="done"/),
+            expect.stringMatching(
+              watchLeft ? /^<agent-message / : /status="done"/,
+            ),
           ),
         );
         expect(
@@ -532,7 +534,7 @@ describe("child Turns on the Conversation loop", () => {
           .slice(before.length)
           .filter((text) => text.includes("The deploy is green.")),
       ).toEqual([
-        expect.stringMatching(/^<agent-result [^>]*source="child_agent"/),
+        expect.stringMatching(/^<agent-message [^>]*source="child_agent"/),
         expect.stringMatching(
           /^<task about="Deploy check thread"[\s\S]*<agent-result [^>]*source="watch"/,
         ),
@@ -569,7 +571,7 @@ describe("child Turns on the Conversation loop", () => {
     {
       end: "noReply",
       openWork: "Watch",
-      sent: "agent-result",
+      sent: "agent-message",
       lastResult: "done",
     },
     {
