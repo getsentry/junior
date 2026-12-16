@@ -1,258 +1,944 @@
 <!doctype html>
 <html lang="en">
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>One SDK upgrade · Five ways to deliver it</title>
-<style>
-  :root {
-    color-scheme: light dark;
-    --ink: var(--foreground,light-dark(#242521,#f6f3ec));
-    --quiet: color-mix(in srgb,var(--ink) 70%,transparent);
-    --line: var(--border,light-dark(#dedfd9,#3b3d40));
-    --fill: var(--secondary,light-dark(#f3f4f0,#242629));
-    --paper: var(--card,light-dark(#fff,#191a1d));
-    --brand: var(--chart-2,light-dark(#006b59,#59d7b4));
-    --amber: var(--chart-4,light-dark(#aa620c,#efb454));
-    --dim: color-mix(in srgb,var(--ink) 12%,transparent);
-    --bend: var(--radius,12px);
-  }
-  * {box-sizing:border-box}
-  body {margin:0 auto;max-width:750px;color:var(--ink);font:14px/1.5 var(--font-sans,system-ui,sans-serif)}
-  button {background:none;color:inherit;border:0;cursor:pointer;font:inherit;line-height:1.25;padding:0;border-radius:6px}
-  button:focus-visible,input:focus-visible,a:focus-visible {outline:2px solid var(--brand);outline-offset:2px}
-  a {color:inherit;text-underline-offset:3px}
-  .muted,small,time,summary {color:var(--quiet)}
-  .intro {font-size:13px;line-height:1.45;margin:0 0 14px}
-  .flex,.top,.key,.rail,.switch,.controls {display:flex;align-items:center;gap:8px}
-  .top,.key {justify-content:space-between;font-size:12px}
-  .key {gap:5px;margin-bottom:7px;flex-wrap:wrap;color:var(--quiet)}
-  .key b {color:var(--ink);font-weight:600}
-  .key i {display:inline-block;width:8px;height:8px;border-radius:2px;margin:0 4px 0 7px}
-  .chart {display:grid;gap:3px;height:182px;grid-template-rows:repeat(5,1fr)}
-  .row {display:grid;grid-template-columns:116px minmax(0,1fr) 36px;align-items:center;gap:7px;padding:0 7px;border-radius:8px}
-  .row.selected {background:color-mix(in srgb,var(--brand) 10%,transparent)}
-  .row>button {font-weight:550;text-align:left;font-size:13px}
-  .row.selected>button {font-weight:700}
-  .row>span {text-align:right;font-size:13px;font-variant-numeric:tabular-nums}
-  .cells {display:grid;grid-template-columns:repeat(18,minmax(0,1fr));gap:3px;align-items:center}
-  .cells button {position:relative;height:29px;display:grid;place-items:center;isolation:isolate}
-  .cells button:before {content:"";display:block;background:var(--dim);height:6px;border-radius:3px;width:100%}
-  .cells .post:before,.key .post {background:var(--brand);height:13px}
-  .cells .ask:before,.key .ask {background:var(--amber);height:13px}
-  .key .post,.key .ask {height:8px}
-  .key .quiet {background:var(--dim)}
-  .cells button.now:after,.cells button:hover:after {content:"";position:absolute;inset:4px -1px;border:1px solid var(--ink);border-radius:5px}
-  .row:not(.selected) .cells button.now:after {opacity:.3}
-  .controls {margin:12px 0 10px}
-  #play,.action {font-size:12px;font-weight:600;padding:8px 12px;color:var(--paper);background:var(--ink)}
-  #play {min-width:67px}
-  input[type=range] {min-width:0;flex:1;accent-color:var(--brand);margin:0}
-  #step,time {font-family:var(--font-mono,monospace);font-size:12px;font-variant-numeric:tabular-nums}
-  .event {display:flex;gap:8px;align-items:baseline;min-height:32px;font-size:13px}
-  .event strong {font-weight:580}
-  #mode {font-size:12px;color:var(--quiet);margin-left:auto;white-space:nowrap}
-  article {border:1px solid var(--line);background:var(--paper);padding:16px;border-radius:var(--bend)}
-  .top strong {font-size:13px}
-  .switch {border-radius:8px;padding:3px;background:var(--fill);gap:1px}
-  .switch button {font-size:12px;padding:5px 9px;color:var(--quiet)}
-  .switch [aria-pressed=true] {background:var(--paper);box-shadow:0 1px 3px #0001;color:var(--ink)}
-  #filters:not([hidden]) {display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:12px 0 2px}
-  #filters small {flex:1 1 210px;font-size:12px}
-  #thread {margin-top:17px;max-height:390px;overflow:auto;scrollbar-width:thin}
-  .msg {display:flex;align-items:flex-start;gap:10px;margin-bottom:17px}
-  .msg:last-child {margin-bottom:0}
-  .msg>div:last-child {flex:1;min-width:0;overflow-wrap:anywhere}
-  .msg time {margin-left:7px;font-size:11px}
-  .msg b {font-weight:620;font-size:13px}
-  .avatar {line-height:30px;width:30px;border-radius:9px;text-align:center;font-weight:650;font-size:13px;background:color-mix(in srgb,var(--amber) 17%,var(--fill))}
-  .junior {background:color-mix(in srgb,var(--brand) 14%,var(--paper));color:var(--brand)}
-  .receipt {display:block;width:fit-content;border-radius:20px;border:1px solid var(--line);padding:1px 7px;margin-top:7px;font-size:12px}
-  .decision {border-left:3px solid var(--amber);padding-left:11px;margin-top:4px}
-  .decision small:not([hidden]) {display:block;margin-top:7px}
-  .decision button {margin:10px 7px 2px 0}
-  .workers {margin:0 0 14px 40px;display:grid;gap:2px}
-  .workers button {padding:6px 8px;text-align:left;font-size:12px;background:var(--fill);display:flex;justify-content:space-between;gap:6px}
-  .more {font-size:12px;color:var(--quiet);border:1px solid var(--line);padding:7px 9px}
-  .stamp,.fold {font-size:12px;color:var(--quiet);margin:12px 0 0 40px}
-  .fold {margin:0 0 14px 40px}
-  .stamp:before {content:"";background:var(--brand);display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:7px}
-  #notes {font-size:13px;margin:14px 0 8px}
-  #notes p {margin:0 0 6px}
-  #notes a {color:var(--quiet);font-size:12px}
-  details {margin-top:12px;border-top:1px solid var(--line);padding:10px 0 0;font-size:13px}
-  summary {cursor:pointer}
-  .log {display:grid;margin-top:10px;gap:4px}
-  .log button {display:grid;grid-template-columns:40px 1fr 76px;align-items:baseline;text-align:left;gap:8px;padding:7px}
-  .log button:hover,.log button[aria-current=true] {background:var(--fill)}
-  .log small {text-align:right}
-  @media(max-width:490px) {
-    .row {grid-template-columns:83px minmax(0,1fr) 18px;gap:5px;padding:0 4px}
-    .row>button,.key,.row>span {font-size:11px}
-    .cells {gap:2px}
-    .cells button.now:after {inset:4px -1px}
-    #mode {display:none}
-    .event {min-height:46px}
-    .msg {font-size:13px}
-    .top strong {font-size:12px}
-    .key i {margin-left:3px}
-    .fold,.stamp {margin-left:0}
-    .top,.controls {gap:4px}
-    .switch button {padding:5px 6px}
-  }
-</style>
-<body>
-<p class="intro">One SDK upgrade, 18 events. Pick a row to try a delivery rule in Junior. The middle three simulate patterns from other tools. Counts apply only to this example. Try T3 Code’s Zen view in <button data-open="Activity" style="text-decoration:underline;text-underline-offset:3px">Activity</button>.</p>
-<div class="key"><b>Thread posts</b><span><i class="post"></i>Message <i class="ask"></i>Question <i class="quiet"></i>No post</span><span>Full run</span></div>
-<div id="chart" class="chart" role="group" aria-label="Posts by delivery rule across all 18 events"></div>
-<div class="controls">
-  <button id="play">Replay</button>
-  <input id="slider" aria-label="Current event" type="range" min="0" max="17" value="17">
-  <span id="step"></span>
-</div>
-<div class="event" aria-live="polite"><time id="at"></time><strong id="headline"></strong><span id="mode"></span></div>
-<article>
-  <div class="top">
-    <strong id="location"></strong>
-    <div class="switch" aria-label="View">
-      <button data-view="Slack">Slack</button>
-      <button data-view="Space">Space</button>
-      <button data-view="Activity">Activity</button>
-    </div>
-  </div>
-  <div id="filters" hidden>
-    <div class="switch" role="group" aria-label="Filter activity">
-      <button data-lens="all">All events</button>
-      <button data-lens="zen">Zen</button>
-    </div>
-    <small><a href="https://github.com/pingdotgg/t3code/blob/main/docs/user/activity-log.md" target="_blank" rel="noreferrer">T3 Code’s Zen mode ↗</a> hides intermediate messages and tools. This simulation keeps posts, decisions and errors. Slack delivery stays the same.</small>
-  </div>
-  <div id="thread" tabindex="0" aria-label="Thread at the selected event"></div>
-</article>
-<section id="notes"></section>
-<details id="timeline"><summary>All 18 events and their destinations</summary><div class="log" id="log"></div></details>
-<script>
-const events = [
-  ["9:02","Alex asks for the SDK upgrade"],
-  ["9:02","Junior plans the work","I’ll check compatibility and split the upgrade by service."],
-  ["9:03","Four child agents start","I’ve started the upgrade in all four services."],
-  ["9:09","ingest-api opens #412","ingest-api has PR #412."],
-  ["9:10","billing opens #88","billing has PR #88."],
-  ["9:11","notifier opens #203","Three PRs are open. Search is still running."],
-  ["9:12","A preview bot comments on #412","There’s a preview for #412."],
-  ["9:14","billing fails CI on configure_scope","I’m fixing a test in billing that calls a removed API."],
-  ["9:15","Search needs a decision"],
-  ["9:17","ingest-api passes CI","ingest-api #412 is green."],
-  ["9:19","billing pushes the test fix","The billing fix is in."],
-  ["9:21","notifier passes after a rerun","notifier #203 is green after a rerun."],
-  ["9:22","Alex skips search","I’ll skip search."],
-  ["9:24","The check-in timer would fire","I’m waiting for billing."],
-  ["9:28","billing passes CI","billing #88 is green."],
-  ["9:28","Junior verifies the requested result","Three PRs are green and ready for review. #412 ingest-api, #88 billing, and #203 notifier. I skipped search because py-common still pins the old SDK."],
-  ["9:40","A reviewer asks for a rename on #88","A reviewer requested a rename on #88."],
-  ["9:43","billing pushes the rename","The rename is in #88."]
-]
-const variants = [
-  {name:"Lead today",posts:events.map((_,i)=>i).slice(1),title:"Every event gets a post.",note:"The question and the result compete with routine updates. This is the baseline from the supplied example.",sources:[["Junior #5736","https://github.com/getsentry/junior/issues/5736"]]},
-  {name:"Codex phases",posts:[2,5,8,15,17],title:"Which final answer?",note:"Codex can label commentary, partial answers and final answers. In this simulation four Turns finish, but only one completes the Request. In Slack, ChatGPT can post a start with a link to follow the task and return the result later.",sources:[["Codex App Server","https://developers.openai.com/codex/app-server/"],["Subagents","https://developers.openai.com/codex/subagents/"],["ChatGPT in Slack","https://learn.chatgpt.com/docs/third-party/slack"]]},
-  {name:"Claude Code",posts:[8,15],title:"Keep child work inspectable.",note:"Claude Code can return a short summary to the parent and show delegation as a tool row. Here a question pauses search while other work continues. Claude Tag in Slack uses a reaction and a working indicator. It can pass along new context silently.",sources:[["Subagents","https://code.claude.com/docs/en/sub-agents"],["User input","https://code.claude.com/docs/en/agent-sdk/user-input"],["Claude Tag","https://claude.com/docs/claude-tag/users/when-claude-responds"]]},
-  {name:"forkT",posts:[2,8,9,11,14],title:"Link each project’s result.",note:"forkT routes work through project coordinators and collects decisions in an Inbox. Its host returns linked results and blockers to Main. Here each service is a project, and the three separate returns replace a combined answer.",sources:[["forkT","https://getforkt.com/"],["Coordinator instructions","https://github.com/sergical/forkT/blob/v0.2.10/apps/server/src/project/forkCoordinatorInstructions.ts"],["Handoff returns","https://github.com/sergical/forkT/blob/v0.2.10/apps/server/src/project/ProjectHandoffReturns.ts"]]},
-  {name:"New Lead",posts:[8,15],title:"One decision and one verified result.",note:"Junior keeps the Request open across Turns. Only a question or an explicit reply goes to the thread. Slack shows the session state. The Space shows counts and links to the work. The later review stays with billing. OpenClaw offers a similar opt-in rule for visible replies.",sources:[["Junior #5736","https://github.com/getsentry/junior/issues/5736"],["Slack session states","https://docs.slack.dev/reference/methods/agents.sessions.setStatus/"],["OpenClaw delivery","https://docs.openclaw.ai/gateway/config-channels/mention-gating-and-history"]]}
-]
-const $ = id => document.getElementById(id)
-const status = ["Reading the request","Planning the upgrade","4 services in progress","1 PR open","2 PRs open","3 PRs open","3 PRs open","Fixing billing tests","Search needs your input","1 of 3 green · Search needs your input","1 of 3 green · Search needs your input","2 of 3 green · Search needs your input","2 of 3 green · Search skipped","2 of 3 green · Search skipped","3 of 3 green · Checking results"]
-let policy = 4, current = 17, view = "Slack", lens = "all", timer
-const isPost = (i,p=policy) => variants[p].posts.includes(i)
-function route(i,p=policy) {
-  if(isPost(i,p)) return i===8 ? "Question" : "Message"
-  if([1,6,12,13,16,17].includes(i)) return "Silent"
-  return "Status"
-}
-function drawChart(){
-  $("chart").innerHTML = variants.map(({name,posts},p) =>
-    '<div class="row '+(policy===p?'selected':'')+'"><button data-policy="'+p+'" aria-pressed="'+(policy===p)+'">'+name+'</button><div class="cells">'+events.map(([t,label],i)=>{
-      const title = name+" · "+t+" · "+label+" · "+route(i,p)
-      return '<button tabindex="-1" title="'+title+'" aria-label="'+title+'" class="'+(isPost(i,p)?i===8?'ask':'post':'quiet')+(i===current?' now':'')+'" data-policy="'+p+'" data-step="'+i+'"></button>'
-    }).join("")+'</div><span>'+posts.length+'</span></div>').join("")
-}
-function message(i,body) {
-  const who = i ? "Junior":"Alex Kim"
-  return '<div class="msg"><div class="avatar '+(i?'junior':'')+'">'+who[0]+'</div><div><b>'+who+'</b><time>'+events[i][0]+'</time><div>'+body+'</div></div></div>'
-}
-function question() {
-  return '<div class="decision">'+(policy===3?'<small>Inbox · search</small>':'')+'Search uses py-common, which pins the SDK below 3.0. Bump the constraint for all six repos or skip search?<br>'+(current>=12?'<small>Alex chose “Skip search for now” · 9:22</small>':'<button class="action" data-step="12">Skip search for now</button><button class="more" id="impact">Check impact</button><small id="detail" hidden>Changing py-common would extend the work to two more repos. This replay follows Alex’s choice to skip search.</small>')+'</div>'
-}
-function visibleInZen(i) {
-  return i===0 || i===7 || i===12 || isPost(i)
-}
-function log(n,zen=false) {
-  return events.slice(0,n).map(([t,label],i)=>zen && !visibleInZen(i) ? "" : '<button data-step="'+i+'" aria-current="'+(i===current)+'"><time>'+t+'</time><span>'+label+'</span><small>'+route(i)+'</small></button>').join("")
-}
-function drawThread() {
-  const slack = view==="Slack", activity = view==="Activity"
-  $("filters").hidden=!activity
-  document.querySelectorAll("[data-lens]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.lens===lens)))
-  const zen = activity && lens==="zen"
-  const count = events.slice(0,current+1).filter((_,i)=>!zen || visibleInZen(i)).length
-  $("location").textContent = activity ? (zen ? count+" of "+(current+1)+" events" : count+(count===1?" event":" events")) : slack ? "#python-platform" : "Space · SDK upgrade"
-  document.querySelectorAll("[data-view]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.view===view)))
-  const reaction = policy ? '<span class="receipt">'+(current>=15?'✅':'👀')+' 1</span>' : ''
-  let html = message(0,"@Junior can you upgrade sentry-sdk to 3.0 in our four Python services and get the PRs green?"+reaction)
-  if(!slack && current>=2 && policy>0) {
-    const labels=["","Inspect child Threads","ingest-api · billing · notifier · search","4 project Threads","4 child Threads"]
-    if (policy===2) {
-      const children = [["ingest-api",9],["billing",14],["notifier",11],["search",12]]
-      html+='<div class="workers">'+children.map(([name,done])=>{
-        const state=current>=done?(name==="search"?"Skipped":"Green"):name==="search"&&current>=8?"Needs input":"Working"
-        return '<button data-open="Activity"><span>↳ '+name+'</span><span class="muted">'+state+' ›</span></button>'
-      }).join("")+'</div>'
-    } else html+='<button class="fold" data-open="Activity">↳ '+labels[policy]+' ›</button>'
-  }
-  for(let i=1;i<=current;i++) {
-    if(!isPost(i))continue
-    const link=policy===3 && i!==8 ? ' <button class="more" data-open="Activity">View work ↗</button>':''
-    const body = i===8 ? question() : policy===3 && i===2 ? "I sent the upgrade to four projects." : events[i][2]
-    html+=message(i,body+link)
-  }
-  if(current<15 && policy) html+='<div class="stamp">'+(slack?(current>=8 && current<12?'Waiting for input':'Processing'):'Junior · '+status[current])+'</div>'
-  const panel=$("thread")
-  panel.innerHTML = activity ? '<div class="log">'+log(current+1,zen)+'</div>' : html
-  panel.scrollTop=panel.scrollHeight
-}
-function draw(){
-  const variant=variants[policy]
-  drawChart()
-  $("play").textContent=timer?"Pause":current===17?"Replay":"Play"
-  $("slider").value=String(current)
-  $("step").textContent=(current+1)+" / 18"
-  $("at").textContent=events[current][0]
-  $("headline").textContent=events[current][1]
-  $("mode").textContent=route(current)
-  $("notes").innerHTML='<p><strong>'+variant.title+'</strong> '+variant.note+'</p>'+variant.sources.map(([title,url])=>'<a href="'+url+'" target="_blank" rel="noreferrer">'+title+' ↗</a>').join(' &nbsp; ')
-  $("log").innerHTML=log(18)
-  drawThread()
-}
-function pause(){clearInterval(timer);timer=undefined}
-$("slider").oninput=e=>{pause();current=Number(e.target.value);draw()}
-document.addEventListener("click",e=>{
-  const button=e.target.closest("button")
-  if(!button)return
-  if(button.id==="impact") { const note=$("detail");note.hidden=!note.hidden;return }
-  const {policy:p,step,view:v,open}=button.dataset
-  if(button.id==="play"){
-    if(timer)pause()
-    else {
-      if(current===17)current=0
-      timer=setInterval(()=>{current++;if(current===17)pause();draw()},1600)
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>One SDK upgrade · Five ways to deliver it</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --ink: var(--foreground, light-dark(#242521, #f6f3ec));
+      --quiet: color-mix(in srgb, var(--ink) 70%, transparent);
+      --line: var(--border, light-dark(#dedfd9, #3b3d40));
+      --fill: var(--secondary, light-dark(#f3f4f0, #242629));
+      --paper: var(--card, light-dark(#fff, #191a1d));
+      --brand: var(--chart-2, light-dark(#006b59, #59d7b4));
+      --amber: var(--chart-4, light-dark(#aa620c, #efb454));
+      --dim: color-mix(in srgb, var(--ink) 12%, transparent);
+      --bend: var(--radius, 12px);
     }
-  }
-  if(p!==undefined)policy=Number(p)
-  if(step!==undefined){pause();current=Number(step)}
-  if(v||open)view=v||open
-  if(button.dataset.lens)lens=button.dataset.lens
-  draw()
-  if(p!==undefined && step===undefined)document.querySelector('button[data-policy="'+policy+'"]').focus({preventScroll:true})
-})
-draw()
-</script>
-</body>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0 auto;
+      max-width: 750px;
+      color: var(--ink);
+      font: 14px/1.5 var(--font-sans, system-ui, sans-serif);
+    }
+    button {
+      background: none;
+      color: inherit;
+      border: 0;
+      cursor: pointer;
+      font: inherit;
+      line-height: 1.25;
+      padding: 0;
+      border-radius: 6px;
+    }
+    button:focus-visible,
+    input:focus-visible,
+    a:focus-visible {
+      outline: 2px solid var(--brand);
+      outline-offset: 2px;
+    }
+    a {
+      color: inherit;
+      text-underline-offset: 3px;
+    }
+    .muted,
+    small,
+    time,
+    summary {
+      color: var(--quiet);
+    }
+    .intro {
+      font-size: 13px;
+      line-height: 1.45;
+      margin: 0 0 14px;
+    }
+    .flex,
+    .top,
+    .key,
+    .rail,
+    .switch,
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .top,
+    .key {
+      justify-content: space-between;
+      font-size: 12px;
+    }
+    .key {
+      gap: 5px;
+      margin-bottom: 7px;
+      flex-wrap: wrap;
+      color: var(--quiet);
+    }
+    .key b {
+      color: var(--ink);
+      font-weight: 600;
+    }
+    .key i {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      border-radius: 2px;
+      margin: 0 4px 0 7px;
+    }
+    .chart {
+      display: grid;
+      gap: 3px;
+      height: 182px;
+      grid-template-rows: repeat(5, 1fr);
+    }
+    .row {
+      display: grid;
+      grid-template-columns: 116px minmax(0, 1fr) 36px;
+      align-items: center;
+      gap: 7px;
+      padding: 0 7px;
+      border-radius: 8px;
+    }
+    .row.selected {
+      background: color-mix(in srgb, var(--brand) 10%, transparent);
+    }
+    .row > button {
+      font-weight: 550;
+      text-align: left;
+      font-size: 13px;
+    }
+    .row.selected > button {
+      font-weight: 700;
+    }
+    .row > span {
+      text-align: right;
+      font-size: 13px;
+      font-variant-numeric: tabular-nums;
+    }
+    .cells {
+      display: grid;
+      grid-template-columns: repeat(18, minmax(0, 1fr));
+      gap: 3px;
+      align-items: center;
+    }
+    .cells button {
+      position: relative;
+      height: 29px;
+      display: grid;
+      place-items: center;
+      isolation: isolate;
+    }
+    .cells button:before {
+      content: "";
+      display: block;
+      background: var(--dim);
+      height: 6px;
+      border-radius: 3px;
+      width: 100%;
+    }
+    .cells .post:before,
+    .key .post {
+      background: var(--brand);
+      height: 13px;
+    }
+    .cells .ask:before,
+    .key .ask {
+      background: var(--amber);
+      height: 13px;
+    }
+    .key .post,
+    .key .ask {
+      height: 8px;
+    }
+    .key .quiet {
+      background: var(--dim);
+    }
+    .cells button.now:after,
+    .cells button:hover:after {
+      content: "";
+      position: absolute;
+      inset: 4px -1px;
+      border: 1px solid var(--ink);
+      border-radius: 5px;
+    }
+    .row:not(.selected) .cells button.now:after {
+      opacity: 0.3;
+    }
+    .controls {
+      margin: 12px 0 10px;
+    }
+    #play,
+    .action {
+      font-size: 12px;
+      font-weight: 600;
+      padding: 8px 12px;
+      color: var(--paper);
+      background: var(--ink);
+    }
+    #play {
+      min-width: 67px;
+    }
+    input[type="range"] {
+      min-width: 0;
+      flex: 1;
+      accent-color: var(--brand);
+      margin: 0;
+    }
+    #step,
+    time {
+      font-family: var(--font-mono, monospace);
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+    }
+    .event {
+      display: flex;
+      gap: 8px;
+      align-items: baseline;
+      min-height: 32px;
+      font-size: 13px;
+    }
+    .event strong {
+      font-weight: 580;
+    }
+    #mode {
+      font-size: 12px;
+      color: var(--quiet);
+      margin-left: auto;
+      white-space: nowrap;
+    }
+    article {
+      border: 1px solid var(--line);
+      background: var(--paper);
+      padding: 16px;
+      border-radius: var(--bend);
+    }
+    .top strong {
+      font-size: 13px;
+    }
+    .switch {
+      border-radius: 8px;
+      padding: 3px;
+      background: var(--fill);
+      gap: 1px;
+    }
+    .switch button {
+      font-size: 12px;
+      padding: 5px 9px;
+      color: var(--quiet);
+    }
+    .switch [aria-pressed="true"] {
+      background: var(--paper);
+      box-shadow: 0 1px 3px #0001;
+      color: var(--ink);
+    }
+    #filters:not([hidden]) {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin: 12px 0 2px;
+    }
+    #filters small {
+      flex: 1 1 210px;
+      font-size: 12px;
+    }
+    #thread {
+      margin-top: 17px;
+      max-height: 390px;
+      overflow: auto;
+      scrollbar-width: thin;
+    }
+    .msg {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      margin-bottom: 17px;
+    }
+    .msg:last-child {
+      margin-bottom: 0;
+    }
+    .msg > div:last-child {
+      flex: 1;
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+    .msg time {
+      margin-left: 7px;
+      font-size: 11px;
+    }
+    .msg b {
+      font-weight: 620;
+      font-size: 13px;
+    }
+    .avatar {
+      line-height: 30px;
+      width: 30px;
+      border-radius: 9px;
+      text-align: center;
+      font-weight: 650;
+      font-size: 13px;
+      background: color-mix(in srgb, var(--amber) 17%, var(--fill));
+    }
+    .junior {
+      background: color-mix(in srgb, var(--brand) 14%, var(--paper));
+      color: var(--brand);
+    }
+    .receipt {
+      display: block;
+      width: fit-content;
+      border-radius: 20px;
+      border: 1px solid var(--line);
+      padding: 1px 7px;
+      margin-top: 7px;
+      font-size: 12px;
+    }
+    .decision {
+      border-left: 3px solid var(--amber);
+      padding-left: 11px;
+      margin-top: 4px;
+    }
+    .decision small:not([hidden]) {
+      display: block;
+      margin-top: 7px;
+    }
+    .decision button {
+      margin: 10px 7px 2px 0;
+    }
+    .workers {
+      margin: 0 0 14px 40px;
+      display: grid;
+      gap: 2px;
+    }
+    .workers button {
+      padding: 6px 8px;
+      text-align: left;
+      font-size: 12px;
+      background: var(--fill);
+      display: flex;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .more {
+      font-size: 12px;
+      color: var(--quiet);
+      border: 1px solid var(--line);
+      padding: 7px 9px;
+    }
+    .stamp,
+    .fold {
+      font-size: 12px;
+      color: var(--quiet);
+      margin: 12px 0 0 40px;
+    }
+    .fold {
+      margin: 0 0 14px 40px;
+    }
+    .stamp:before {
+      content: "";
+      background: var(--brand);
+      display: inline-block;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      margin-right: 7px;
+    }
+    #notes {
+      font-size: 13px;
+      margin: 14px 0 8px;
+    }
+    #notes p {
+      margin: 0 0 6px;
+    }
+    #notes a {
+      color: var(--quiet);
+      font-size: 12px;
+    }
+    details {
+      margin-top: 12px;
+      border-top: 1px solid var(--line);
+      padding: 10px 0 0;
+      font-size: 13px;
+    }
+    summary {
+      cursor: pointer;
+    }
+    .log {
+      display: grid;
+      margin-top: 10px;
+      gap: 4px;
+    }
+    .log button {
+      display: grid;
+      grid-template-columns: 40px 1fr 76px;
+      align-items: baseline;
+      text-align: left;
+      gap: 8px;
+      padding: 7px;
+    }
+    .log button:hover,
+    .log button[aria-current="true"] {
+      background: var(--fill);
+    }
+    .log small {
+      text-align: right;
+    }
+    @media (max-width: 490px) {
+      .row {
+        grid-template-columns: 83px minmax(0, 1fr) 18px;
+        gap: 5px;
+        padding: 0 4px;
+      }
+      .row > button,
+      .key,
+      .row > span {
+        font-size: 11px;
+      }
+      .cells {
+        gap: 2px;
+      }
+      .cells button.now:after {
+        inset: 4px -1px;
+      }
+      #mode {
+        display: none;
+      }
+      .event {
+        min-height: 46px;
+      }
+      .msg {
+        font-size: 13px;
+      }
+      .top strong {
+        font-size: 12px;
+      }
+      .key i {
+        margin-left: 3px;
+      }
+      .fold,
+      .stamp {
+        margin-left: 0;
+      }
+      .top,
+      .controls {
+        gap: 4px;
+      }
+      .switch button {
+        padding: 5px 6px;
+      }
+    }
+  </style>
+  <body>
+    <p class="intro">
+      One SDK upgrade, 18 events. Pick a row to try a delivery rule in Junior.
+      The middle three simulate patterns from other tools. Counts apply only to
+      this example. Try T3 Code’s Zen view in
+      <button
+        data-open="Activity"
+        style="text-decoration: underline; text-underline-offset: 3px"
+      >
+        Activity</button
+      >.
+    </p>
+    <div class="key">
+      <b>Thread posts</b
+      ><span
+        ><i class="post"></i>Message <i class="ask"></i>Question
+        <i class="quiet"></i>No post</span
+      ><span>Full run</span>
+    </div>
+    <div
+      id="chart"
+      class="chart"
+      role="group"
+      aria-label="Posts by delivery rule across all 18 events"
+    ></div>
+    <div class="controls">
+      <button id="play">Replay</button>
+      <input
+        id="slider"
+        aria-label="Current event"
+        type="range"
+        min="0"
+        max="17"
+        value="17"
+      />
+      <span id="step"></span>
+    </div>
+    <div class="event" aria-live="polite">
+      <time id="at"></time><strong id="headline"></strong
+      ><span id="mode"></span>
+    </div>
+    <article>
+      <div class="top">
+        <strong id="location"></strong>
+        <div class="switch" aria-label="View">
+          <button data-view="Slack">Slack</button>
+          <button data-view="Space">Space</button>
+          <button data-view="Activity">Activity</button>
+        </div>
+      </div>
+      <div id="filters" hidden>
+        <div class="switch" role="group" aria-label="Filter activity">
+          <button data-lens="all">All events</button>
+          <button data-lens="zen">Zen</button>
+        </div>
+        <small
+          ><a
+            href="https://github.com/pingdotgg/t3code/blob/main/docs/user/activity-log.md"
+            target="_blank"
+            rel="noreferrer"
+            >T3 Code’s Zen mode ↗</a
+          >
+          hides intermediate messages and tools. This simulation keeps posts,
+          decisions and errors. Slack delivery stays the same.</small
+        >
+      </div>
+      <div
+        id="thread"
+        tabindex="0"
+        aria-label="Thread at the selected event"
+      ></div>
+    </article>
+    <section id="notes"></section>
+    <details id="timeline">
+      <summary>All 18 events and their destinations</summary>
+      <div class="log" id="log"></div>
+    </details>
+    <script>
+      const events = [
+        ["9:02", "Alex asks for the SDK upgrade"],
+        [
+          "9:02",
+          "Junior plans the work",
+          "I’ll check compatibility and split the upgrade by service.",
+        ],
+        [
+          "9:03",
+          "Four child agents start",
+          "I’ve started the upgrade in all four services.",
+        ],
+        ["9:09", "ingest-api opens #412", "ingest-api has PR #412."],
+        ["9:10", "billing opens #88", "billing has PR #88."],
+        [
+          "9:11",
+          "notifier opens #203",
+          "Three PRs are open. Search is still running.",
+        ],
+        [
+          "9:12",
+          "A preview bot comments on #412",
+          "There’s a preview for #412.",
+        ],
+        [
+          "9:14",
+          "billing fails CI on configure_scope",
+          "I’m fixing a test in billing that calls a removed API.",
+        ],
+        ["9:15", "Search needs a decision"],
+        ["9:17", "ingest-api passes CI", "ingest-api #412 is green."],
+        ["9:19", "billing pushes the test fix", "The billing fix is in."],
+        [
+          "9:21",
+          "notifier passes after a rerun",
+          "notifier #203 is green after a rerun.",
+        ],
+        ["9:22", "Alex skips search", "I’ll skip search."],
+        ["9:24", "The check-in timer would fire", "I’m waiting for billing."],
+        ["9:28", "billing passes CI", "billing #88 is green."],
+        [
+          "9:28",
+          "Junior verifies the requested result",
+          "Three PRs are green and ready for review. #412 ingest-api, #88 billing, and #203 notifier. I skipped search because py-common still pins the old SDK.",
+        ],
+        [
+          "9:40",
+          "A reviewer asks for a rename on #88",
+          "A reviewer requested a rename on #88.",
+        ],
+        ["9:43", "billing pushes the rename", "The rename is in #88."],
+      ];
+      const variants = [
+        {
+          name: "Lead today",
+          posts: events.map((_, i) => i).slice(1),
+          title: "Every event gets a post.",
+          note: "The question and the result compete with routine updates. This is the baseline from the supplied example.",
+          sources: [
+            ["Junior #5736", "https://github.com/getsentry/junior/issues/5736"],
+          ],
+        },
+        {
+          name: "Codex phases",
+          posts: [2, 5, 8, 15, 17],
+          title: "Which final answer?",
+          note: "Codex can label commentary, partial answers and final answers. In this simulation four Turns finish, but only one completes the Request. In Slack, ChatGPT can post a start with a link to follow the task and return the result later.",
+          sources: [
+            [
+              "Codex App Server",
+              "https://developers.openai.com/codex/app-server/",
+            ],
+            ["Subagents", "https://developers.openai.com/codex/subagents/"],
+            [
+              "ChatGPT in Slack",
+              "https://learn.chatgpt.com/docs/third-party/slack",
+            ],
+          ],
+        },
+        {
+          name: "Claude Code",
+          posts: [8, 15],
+          title: "Keep child work inspectable.",
+          note: "Claude Code can return a short summary to the parent and show delegation as a tool row. Here a question pauses search while other work continues. Claude Tag in Slack uses a reaction and a working indicator. It can pass along new context silently.",
+          sources: [
+            ["Subagents", "https://code.claude.com/docs/en/sub-agents"],
+            [
+              "User input",
+              "https://code.claude.com/docs/en/agent-sdk/user-input",
+            ],
+            [
+              "Claude Tag",
+              "https://claude.com/docs/claude-tag/users/when-claude-responds",
+            ],
+          ],
+        },
+        {
+          name: "forkT",
+          posts: [2, 8, 9, 11, 14],
+          title: "Link each project’s result.",
+          note: "forkT routes work through project coordinators and collects decisions in an Inbox. Its host returns linked results and blockers to Main. Here each service is a project, and the three separate returns replace a combined answer.",
+          sources: [
+            ["forkT", "https://getforkt.com/"],
+            [
+              "Coordinator instructions",
+              "https://github.com/sergical/forkT/blob/v0.2.10/apps/server/src/project/forkCoordinatorInstructions.ts",
+            ],
+            [
+              "Handoff returns",
+              "https://github.com/sergical/forkT/blob/v0.2.10/apps/server/src/project/ProjectHandoffReturns.ts",
+            ],
+          ],
+        },
+        {
+          name: "New Lead",
+          posts: [8, 15],
+          title: "One decision and one verified result.",
+          note: "Junior keeps the Request open across Turns. Only a question or an explicit reply goes to the thread. Slack shows the session state. The Space shows counts and links to the work. The later review stays with billing. OpenClaw offers a similar opt-in rule for visible replies.",
+          sources: [
+            ["Junior #5736", "https://github.com/getsentry/junior/issues/5736"],
+            [
+              "Slack session states",
+              "https://docs.slack.dev/reference/methods/agents.sessions.setStatus/",
+            ],
+            [
+              "OpenClaw delivery",
+              "https://docs.openclaw.ai/gateway/config-channels/mention-gating-and-history",
+            ],
+          ],
+        },
+      ];
+      const $ = (id) => document.getElementById(id);
+      const status = [
+        "Reading the request",
+        "Planning the upgrade",
+        "4 services in progress",
+        "1 PR open",
+        "2 PRs open",
+        "3 PRs open",
+        "3 PRs open",
+        "Fixing billing tests",
+        "Search needs your input",
+        "1 of 3 green · Search needs your input",
+        "1 of 3 green · Search needs your input",
+        "2 of 3 green · Search needs your input",
+        "2 of 3 green · Search skipped",
+        "2 of 3 green · Search skipped",
+        "3 of 3 green · Checking results",
+      ];
+      let policy = 4,
+        current = 17,
+        view = "Slack",
+        lens = "all",
+        timer;
+      const isPost = (i, p = policy) => variants[p].posts.includes(i);
+      function route(i, p = policy) {
+        if (isPost(i, p)) return i === 8 ? "Question" : "Message";
+        if ([1, 6, 12, 13, 16, 17].includes(i)) return "Silent";
+        return "Status";
+      }
+      function drawChart() {
+        $("chart").innerHTML = variants
+          .map(
+            ({ name, posts }, p) =>
+              '<div class="row ' +
+              (policy === p ? "selected" : "") +
+              '"><button data-policy="' +
+              p +
+              '" aria-pressed="' +
+              (policy === p) +
+              '">' +
+              name +
+              '</button><div class="cells">' +
+              events
+                .map(([t, label], i) => {
+                  const title =
+                    name + " · " + t + " · " + label + " · " + route(i, p);
+                  return (
+                    '<button tabindex="-1" title="' +
+                    title +
+                    '" aria-label="' +
+                    title +
+                    '" class="' +
+                    (isPost(i, p) ? (i === 8 ? "ask" : "post") : "quiet") +
+                    (i === current ? " now" : "") +
+                    '" data-policy="' +
+                    p +
+                    '" data-step="' +
+                    i +
+                    '"></button>'
+                  );
+                })
+                .join("") +
+              "</div><span>" +
+              posts.length +
+              "</span></div>",
+          )
+          .join("");
+      }
+      function message(i, body) {
+        const who = i ? "Junior" : "Alex Kim";
+        return (
+          '<div class="msg"><div class="avatar ' +
+          (i ? "junior" : "") +
+          '">' +
+          who[0] +
+          "</div><div><b>" +
+          who +
+          "</b><time>" +
+          events[i][0] +
+          "</time><div>" +
+          body +
+          "</div></div></div>"
+        );
+      }
+      function question() {
+        return (
+          '<div class="decision">' +
+          (policy === 3 ? "<small>Inbox · search</small>" : "") +
+          "Search uses py-common, which pins the SDK below 3.0. Bump the constraint for all six repos or skip search?<br>" +
+          (current >= 12
+            ? "<small>Alex chose “Skip search for now” · 9:22</small>"
+            : '<button class="action" data-step="12">Skip search for now</button><button class="more" id="impact">Check impact</button><small id="detail" hidden>Changing py-common would extend the work to two more repos. This replay follows Alex’s choice to skip search.</small>') +
+          "</div>"
+        );
+      }
+      function visibleInZen(i) {
+        return i === 0 || i === 7 || i === 12 || isPost(i);
+      }
+      function log(n, zen = false) {
+        return events
+          .slice(0, n)
+          .map(([t, label], i) =>
+            zen && !visibleInZen(i)
+              ? ""
+              : '<button data-step="' +
+                i +
+                '" aria-current="' +
+                (i === current) +
+                '"><time>' +
+                t +
+                "</time><span>" +
+                label +
+                "</span><small>" +
+                route(i) +
+                "</small></button>",
+          )
+          .join("");
+      }
+      function drawThread() {
+        const slack = view === "Slack",
+          activity = view === "Activity";
+        $("filters").hidden = !activity;
+        document
+          .querySelectorAll("[data-lens]")
+          .forEach((b) =>
+            b.setAttribute("aria-pressed", String(b.dataset.lens === lens)),
+          );
+        const zen = activity && lens === "zen";
+        const count = events
+          .slice(0, current + 1)
+          .filter((_, i) => !zen || visibleInZen(i)).length;
+        $("location").textContent = activity
+          ? zen
+            ? count + " of " + (current + 1) + " events"
+            : count + (count === 1 ? " event" : " events")
+          : slack
+            ? "#python-platform"
+            : "Space · SDK upgrade";
+        document
+          .querySelectorAll("[data-view]")
+          .forEach((b) =>
+            b.setAttribute("aria-pressed", String(b.dataset.view === view)),
+          );
+        const reaction = policy
+          ? '<span class="receipt">' +
+            (current >= 15 ? "✅" : "👀") +
+            " 1</span>"
+          : "";
+        let html = message(
+          0,
+          "@Junior can you upgrade sentry-sdk to 3.0 in our four Python services and get the PRs green?" +
+            reaction,
+        );
+        if (!slack && current >= 2 && policy > 0) {
+          const labels = [
+            "",
+            "Inspect child Threads",
+            "ingest-api · billing · notifier · search",
+            "4 project Threads",
+            "4 child Threads",
+          ];
+          if (policy === 2) {
+            const children = [
+              ["ingest-api", 9],
+              ["billing", 14],
+              ["notifier", 11],
+              ["search", 12],
+            ];
+            html +=
+              '<div class="workers">' +
+              children
+                .map(([name, done]) => {
+                  const state =
+                    current >= done
+                      ? name === "search"
+                        ? "Skipped"
+                        : "Green"
+                      : name === "search" && current >= 8
+                        ? "Needs input"
+                        : "Working";
+                  return (
+                    '<button data-open="Activity"><span>↳ ' +
+                    name +
+                    '</span><span class="muted">' +
+                    state +
+                    " ›</span></button>"
+                  );
+                })
+                .join("") +
+              "</div>";
+          } else
+            html +=
+              '<button class="fold" data-open="Activity">↳ ' +
+              labels[policy] +
+              " ›</button>";
+        }
+        for (let i = 1; i <= current; i++) {
+          if (!isPost(i)) continue;
+          const link =
+            policy === 3 && i !== 8
+              ? ' <button class="more" data-open="Activity">View work ↗</button>'
+              : "";
+          const body =
+            i === 8
+              ? question()
+              : policy === 3 && i === 2
+                ? "I sent the upgrade to four projects."
+                : events[i][2];
+          html += message(i, body + link);
+        }
+        if (current < 15 && policy)
+          html +=
+            '<div class="stamp">' +
+            (slack
+              ? current >= 8 && current < 12
+                ? "Waiting for input"
+                : "Processing"
+              : "Junior · " + status[current]) +
+            "</div>";
+        const panel = $("thread");
+        panel.innerHTML = activity
+          ? '<div class="log">' + log(current + 1, zen) + "</div>"
+          : html;
+        panel.scrollTop = panel.scrollHeight;
+      }
+      function draw() {
+        const variant = variants[policy];
+        drawChart();
+        $("play").textContent = timer
+          ? "Pause"
+          : current === 17
+            ? "Replay"
+            : "Play";
+        $("slider").value = String(current);
+        $("step").textContent = current + 1 + " / 18";
+        $("at").textContent = events[current][0];
+        $("headline").textContent = events[current][1];
+        $("mode").textContent = route(current);
+        $("notes").innerHTML =
+          "<p><strong>" +
+          variant.title +
+          "</strong> " +
+          variant.note +
+          "</p>" +
+          variant.sources
+            .map(
+              ([title, url]) =>
+                '<a href="' +
+                url +
+                '" target="_blank" rel="noreferrer">' +
+                title +
+                " ↗</a>",
+            )
+            .join(" &nbsp; ");
+        $("log").innerHTML = log(18);
+        drawThread();
+      }
+      function pause() {
+        clearInterval(timer);
+        timer = undefined;
+      }
+      $("slider").oninput = (e) => {
+        pause();
+        current = Number(e.target.value);
+        draw();
+      };
+      document.addEventListener("click", (e) => {
+        const button = e.target.closest("button");
+        if (!button) return;
+        if (button.id === "impact") {
+          const note = $("detail");
+          note.hidden = !note.hidden;
+          return;
+        }
+        const { policy: p, step, view: v, open } = button.dataset;
+        if (button.id === "play") {
+          if (timer) pause();
+          else {
+            if (current === 17) current = 0;
+            timer = setInterval(() => {
+              current++;
+              if (current === 17) pause();
+              draw();
+            }, 1600);
+          }
+        }
+        if (p !== undefined) policy = Number(p);
+        if (step !== undefined) {
+          pause();
+          current = Number(step);
+        }
+        if (v || open) view = v || open;
+        if (button.dataset.lens) lens = button.dataset.lens;
+        draw();
+        if (p !== undefined && step === undefined)
+          document
+            .querySelector('button[data-policy="' + policy + '"]')
+            .focus({ preventScroll: true });
+      });
+      draw();
+    </script>
+  </body>
 </html>
