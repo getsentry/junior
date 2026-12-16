@@ -9,7 +9,7 @@ import {
 import { eventCatalogEntry } from "@/chat/events/catalog";
 import { createWatch, listWatches, turnEvents } from "@/chat/events/store";
 import type { WatchCreator } from "@/chat/events/watch-creator";
-import { receivesQuietEvents } from "@/chat/events/quiet-events";
+import { deliveredQuietEvents, isChildAgent } from "@/chat/events/quiet-events";
 import { RESOURCE_SUBSCRIPTION_DEFAULT_TTL_MS } from "@/chat/events/tool-support";
 
 export function createPluginWatches(
@@ -77,10 +77,15 @@ export function createPluginWatches(
         quietEvents: input.quietEvents,
         resourceType: input.resource.type,
       });
+      const quiet = deliveredQuietEvents(
+        subscription,
+        registration.events,
+        await isChildAgent(app, threadId),
+      );
       return {
-        events: (await receivesQuietEvents(app, threadId))
-          ? turnEvents(subscription)
-          : subscription.events,
+        events: subscription.events.filter(
+          (eventType) => !quiet.includes(eventType),
+        ),
         id: subscription.id,
       };
     },

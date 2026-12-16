@@ -8,7 +8,8 @@ import {
   addQuietEventNote,
   enqueueEventNotification,
 } from "@/chat/events/notification";
-import { receivesQuietEvents } from "@/chat/events/quiet-events";
+import { deliveredQuietEvents, isChildAgent } from "@/chat/events/quiet-events";
+import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import { resolveEventMentions } from "@/chat/events/people";
 import {
   completeResourceWatches,
@@ -82,10 +83,16 @@ export async function ingestEvent(
       ? { mention: slackMention(author.actor.userId), handle: author.handle }
       : undefined;
   const turnThreads = new Set<string>();
-  const quietIn = await quietThreads(app, subscriptions, event.eventType);
+  const declarations = buildEventCatalog(app)[event.namespace]?.events;
+  const children = declarations?.[event.eventType]?.terminal
+    ? await childAgents(app, subscriptions, event.eventType)
+    : new Set<string>();
   const isQuiet = (subscription: Watch) =>
-    quietIn.has(subscription.conversationId) &&
-    isQuietEvent(subscription, event.eventType);
+    deliveredQuietEvents(
+      subscription,
+      declarations,
+      children.has(subscription.conversationId),
+    ).includes(event.eventType);
   const ordered = [...subscriptions].sort(
     (left, right) => Number(isQuiet(left)) - Number(isQuiet(right)),
   );
@@ -144,7 +151,7 @@ export async function ingestEvent(
   return { enqueued };
 }
 
-async function quietThreads(
+async function childAgents(
   app: Pick<AppContext, "sql">,
   subscriptions: readonly Watch[],
   eventType: string,
@@ -156,11 +163,11 @@ async function quietThreads(
         .map((subscription) => subscription.conversationId),
     ),
   ];
-  const quiet = await Promise.all(
+  const child = await Promise.all(
     // oxlint-disable-next-line junior/bounded-fan-out -- One read for each Thread with a Quiet Event, usually one.
-    threadIds.map((threadId) => receivesQuietEvents(app, threadId)),
+    threadIds.map((threadId) => isChildAgent(app, threadId)),
   );
-  return new Set(threadIds.filter((_, index) => quiet[index]));
+  return new Set(threadIds.filter((_, index) => child[index]));
 }
 
 async function endResourceWatches(
