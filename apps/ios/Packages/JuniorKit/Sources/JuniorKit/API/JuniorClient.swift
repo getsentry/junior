@@ -81,7 +81,12 @@ public actor JuniorClient {
     let api = credentials?.api
     return try await logged(tool) { traceHeaders in
       if api == .rest {
-        let data = try await rest(tool, arguments, traceHeaders: traceHeaders)
+        let data: Data
+        if tool == "getAutomation" {
+          data = try await restAutomationDetail(arguments, traceHeaders: traceHeaders)
+        } else {
+          data = try await rest(tool, arguments, traceHeaders: traceHeaders)
+        }
         return try decodeREST(Result.self, data, tool: tool)
       }
       let data = try await rpc(
@@ -262,6 +267,22 @@ public actor JuniorClient {
     guard let key = route.resultKey else { return data }
     return Data("{\"\(key)\":".utf8) + data + Data("}".utf8)
   }
+
+  /// The MCP `getAutomation` result from two REST reads: the Automation, and
+  /// its newest runs.
+  private func restAutomationDetail(
+    _ arguments: [String: JSONValue], traceHeaders: [String: String]
+  ) async throws -> Data {
+    struct Executions: Decodable { var executions: [JSONValue] }
+    let automation = try await rest("getAutomation", arguments, traceHeaders: traceHeaders)
+    let page = try await rest("listAutomationExecutions", arguments, traceHeaders: traceHeaders)
+    let runs = try JSONDecoder().decode(Executions.self, from: page).executions.prefix(Self.recentRunLimit)
+    let encodedRuns = try JSONEncoder().encode(Array(runs))
+    return Data(#"{"automation":"#.utf8) + automation + Data(#","runs":"#.utf8) + encodedRuns + Data("}".utf8)
+  }
+
+  /// The runs that `getAutomation` lists, as MCP lists them.
+  static let recentRunLimit = 10
 
   /// Send one request with the access token. After a 401 it refreshes the
   /// token and sends once more; a second 401 signs out. Takes the server

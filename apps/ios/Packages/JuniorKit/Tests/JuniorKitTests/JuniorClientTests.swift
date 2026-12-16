@@ -96,6 +96,21 @@ let tokens = #"{"access_token":"a2","token_type":"Bearer","expires_in":3600,"ref
     #expect(StubServer.requests.first?.url.absoluteString == "https://junior.example.com/api/inbox-items/i1")
   }
 
+  @Test func readsAnAutomationAndItsRunsFromTwoRESTRoutes() async throws {
+    let automation =
+      ##"{"kind":"scheduled","id":"a1","title":"Digest","task":{"kind":"instruction","instruction":"Sum up"},"status":"active","schedule":"0 9 * * 1","timezone":"UTC","destination":{"channelId":"C1","label":"#eng","teamId":"T1","visibility":"public"},"createdBy":"Ada","ownedByViewer":true}"##
+    let executions =
+      #"{"executionDays":[],"truncated":false,"executions":[{"executionId":"e1","executedAt":"2026-01-01T09:00:00.000Z","status":"failed","error":"Boom","threadId":"t1","totalTokens":12}]}"#
+    let session = StubServer.serve { request in
+      request.url.path.hasSuffix("/executions") ? (200, executions) : (200, automation)
+    }
+    let client = JuniorClient(server: server, store: MemoryStore(credentials(api: .rest)), session: session)
+    let detail = try await client.call("getAutomation", ["id": "a1"], as: AutomationDetail.self)
+    #expect(detail.automation.trigger == "0 9 * * 1 (UTC)")
+    #expect(detail.runs == [AutomationRun(executedAt: Timestamp(raw: "2026-01-01T09:00:00.000Z"), status: "failed", error: "Boom", conversationId: "t1")])
+    #expect(StubServer.requests.map(\.url.path) == ["/api/automations/a1", "/api/automations/a1/executions"])
+  }
+
   @Test func restRefusalsCarryTheirMessage() async {
     let session = StubServer.serve { _ in (404, #"{"error":"Thread not found."}"#) }
     let client = JuniorClient(server: server, store: MemoryStore(credentials(api: .rest)), session: session)
