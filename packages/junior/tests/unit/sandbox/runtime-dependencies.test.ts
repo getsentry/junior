@@ -35,12 +35,13 @@ async function startDownloadServer(): Promise<{ server: Server; url: string }> {
 }
 
 describe("global sandbox runtime dependencies", () => {
-  it("provisions Docker, Compose, and ripgrep from Ubuntu packages", () => {
+  it("provisions Docker, Compose, ripgrep, and unzip from Ubuntu packages", () => {
     expect(GLOBAL_RUNTIME_DEPENDENCIES).toEqual([
       { type: "system", package: "docker.io" },
       { type: "system", package: "docker-buildx" },
       { type: "system", package: "docker-compose-v2" },
       { type: "system", package: "ripgrep" },
+      { type: "system", package: "unzip" },
     ]);
   });
 
