@@ -4,16 +4,17 @@ import Foundation
 /// hour, each refresh token works once, and a sign-in ends after 30 days.
 public struct OAuthCredentials: Codable, Equatable, Sendable {
   public var server: JuniorServer
-  public var clientID: String
+  public var clientID: OAuthClientID
   public var tokenEndpoint: URL
-  public var accessToken: String
-  public var refreshToken: String?
+  public var accessToken: AccessToken
+  public var refreshToken: RefreshToken?
   public var expiresAt: Date
   public var scope: String?
   public var api: JuniorAPI
 
   public init(
-    server: JuniorServer, clientID: String, tokenEndpoint: URL, accessToken: String, refreshToken: String?,
+    server: JuniorServer, clientID: OAuthClientID, tokenEndpoint: URL, accessToken: AccessToken,
+    refreshToken: RefreshToken?,
     expiresAt: Date, scope: String?, api: JuniorAPI = .mcp
   ) {
     self.server = server
@@ -34,10 +35,10 @@ public struct OAuthCredentials: Codable, Equatable, Sendable {
   public init(from decoder: Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
     server = try container.decode(JuniorServer.self, forKey: .server)
-    clientID = try container.decode(String.self, forKey: .clientID)
+    clientID = try container.decode(OAuthClientID.self, forKey: .clientID)
     tokenEndpoint = try container.decode(URL.self, forKey: .tokenEndpoint)
-    accessToken = try container.decode(String.self, forKey: .accessToken)
-    refreshToken = try container.decodeIfPresent(String.self, forKey: .refreshToken)
+    accessToken = try container.decode(AccessToken.self, forKey: .accessToken)
+    refreshToken = try container.decodeIfPresent(RefreshToken.self, forKey: .refreshToken)
     expiresAt = try container.decode(Date.self, forKey: .expiresAt)
     scope = try container.decodeIfPresent(String.self, forKey: .scope)
     api = try container.decodeIfPresent(JuniorAPI.self, forKey: .api) ?? .mcp

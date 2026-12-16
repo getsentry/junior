@@ -2,7 +2,7 @@ import Foundation
 
 /// One Thread (`mcpThreadSchema`).
 public struct MCPThread: Decodable, Sendable, Hashable, Identifiable {
-  public var threadId: String
+  public var threadId: ThreadID
   public var title: String
   /// What was asked and what happened, as of the last Turn.
   public var summary: String?
@@ -24,7 +24,7 @@ public struct MCPThread: Decodable, Sendable, Hashable, Identifiable {
   public var pinnedAt: Timestamp?
   public var url: String?
 
-  public var id: String { threadId }
+  public var id: ThreadID { threadId }
 
   private enum CodingKeys: String, CodingKey {
     case threadId, title, displayTitle, summary, status, turnActive, treeState, surface, channelName
@@ -33,7 +33,7 @@ public struct MCPThread: Decodable, Sendable, Hashable, Identifiable {
 
   public init(from decoder: Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
-    threadId = try container.decode(String.self, forKey: .threadId)
+    threadId = try container.decode(ThreadID.self, forKey: .threadId)
     // A REST feed row names its title `displayTitle`.
     title =
       try container.decodeIfPresent(String.self, forKey: .title)

@@ -14,7 +14,7 @@ public struct InboxItem: Decodable, Sendable, Hashable, Identifiable {
     public var label: String { title ?? url ?? id }
   }
 
-  public var id: String
+  public var id: InboxItemID
   /// `notice` or `action`.
   public var kind: String
   /// `open`, `done`, or `dismissed`.
@@ -29,7 +29,7 @@ public struct InboxItem: Decodable, Sendable, Hashable, Identifiable {
   /// snooze. The Inbox badge and "Needs you" count these, as the dashboard
   /// does.
   public var needsViewer: Bool
-  public var threadIds: [String]
+  public var threadIds: [ThreadID]
   public var subject: Subject?
   public var createdAt: Timestamp
   public var updatedAt: Timestamp
@@ -69,7 +69,7 @@ public struct InboxItem: Decodable, Sendable, Hashable, Identifiable {
   /// question in their full form.
   public init(from decoder: Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
-    id = try container.decode(String.self, forKey: .id)
+    id = try container.decode(InboxItemID.self, forKey: .id)
     kind = try container.decode(String.self, forKey: .kind)
     status = try container.decode(String.self, forKey: .status)
     title = try container.decode(String.self, forKey: .title)
@@ -90,7 +90,7 @@ public struct InboxItem: Decodable, Sendable, Hashable, Identifiable {
     }
     canAct = try container.decode(Bool.self, forKey: .canAct)
     needsViewer = try container.decode(Bool.self, forKey: .needsViewer)
-    threadIds = try container.decode([String].self, forKey: .threadIds)
+    threadIds = try container.decode([ThreadID].self, forKey: .threadIds)
     subject = try container.decodeIfPresent(WireSubject.self, forKey: .subject).flatMap { wire in
       wire.url.map { Subject(id: wire.id, title: wire.title ?? wire.object?.title, url: $0) }
     }
@@ -98,6 +98,6 @@ public struct InboxItem: Decodable, Sendable, Hashable, Identifiable {
     updatedAt = try container.decode(Timestamp.self, forKey: .updatedAt)
     url =
       try container.decodeIfPresent(String.self, forKey: .url)
-      ?? dashboardLink(decoder, "/inbox?item=\(formEncode(id))")
+      ?? dashboardLink(decoder, "/inbox?item=\(formEncode(id.rawValue))")
   }
 }

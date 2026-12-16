@@ -5,10 +5,10 @@ import Foundation
 /// redirect URIs.
 public struct OAuthClient: Sendable {
   public let server: JuniorServer
-  public let clientID: String
+  public let clientID: OAuthClientID
   private let session: URLSession
 
-  public init(server: JuniorServer, clientID: String, session: URLSession = .shared) {
+  public init(server: JuniorServer, clientID: OAuthClientID, session: URLSession = .shared) {
     self.server = server
     self.clientID = clientID
     self.session = session
@@ -53,7 +53,7 @@ public struct OAuthClient: Sendable {
     var components = URLComponents(url: metadata.authorization_endpoint, resolvingAgainstBaseURL: false)!
     components.queryItems = [
       URLQueryItem(name: "response_type", value: "code"),
-      URLQueryItem(name: "client_id", value: clientID),
+      URLQueryItem(name: "client_id", value: clientID.rawValue),
       URLQueryItem(name: "redirect_uri", value: redirectURI),
       URLQueryItem(name: "scope", value: api == .rest ? apiScope : mcpScopes.joined(separator: " ")),
       URLQueryItem(name: "state", value: state),
@@ -93,13 +93,13 @@ public struct OAuthClient: Sendable {
     guard let refreshToken = credentials.refreshToken else { throw JuniorAPIError.signedOut }
     return try await token(
       endpoint: credentials.tokenEndpoint, api: credentials.api,
-      ["grant_type": "refresh_token", "refresh_token": refreshToken])
+      ["grant_type": "refresh_token", "refresh_token": refreshToken.rawValue])
   }
 
   private struct TokenResponse: Decodable {
-    var access_token: String
+    var access_token: AccessToken
     var expires_in: Double?
-    var refresh_token: String?
+    var refresh_token: RefreshToken?
     var scope: String?
   }
 
@@ -113,7 +113,9 @@ public struct OAuthClient: Sendable {
     request.httpMethod = "POST"
     request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
     request.setValue("application/json", forHTTPHeaderField: "Accept")
-    let form = fields.merging(["client_id": clientID, "resource": server.resource(api).absoluteString]) { a, _ in a }
+    let form = fields.merging([
+      "client_id": clientID.rawValue, "resource": server.resource(api).absoluteString,
+    ]) { a, _ in a }
     request.httpBody = Data(
       form.sorted { $0.key < $1.key }.map { "\(formEncode($0.key))=\(formEncode($0.value))" }
         .joined(separator: "&").utf8)

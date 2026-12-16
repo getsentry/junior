@@ -5,17 +5,17 @@ import Observation
 /// the Thread opens. One for each window.
 @MainActor @Observable
 public final class DictationHandoff {
-  @ObservationIgnored private var pending: (threadId: String, dictation: Dictation)?
+  @ObservationIgnored private var pending: (threadId: ThreadID, dictation: Dictation)?
 
   public init() {}
 
   /// Keeps `dictation` for the composer of `threadId`.
-  func hand(_ dictation: Dictation, to threadId: String) {
+  func hand(_ dictation: Dictation, to threadId: ThreadID) {
     pending = (threadId, dictation)
   }
 
   /// The dictation handed to `threadId`, if any.
-  public func take(for threadId: String) -> Dictation? {
+  public func take(for threadId: ThreadID) -> Dictation? {
     guard let pending, pending.threadId == threadId else { return nil }
     self.pending = nil
     return pending.dictation

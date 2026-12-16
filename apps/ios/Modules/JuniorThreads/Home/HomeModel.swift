@@ -75,19 +75,19 @@ final class HomeModel {
   func setPinned(_ row: MCPThread, pinned: Bool, app: AppModel) async throws {
     struct Pinned: Decodable, Sendable { var pinnedAt: Timestamp? }
     let result = try await app.call(
-      .pinThread, ["threadId": .string(row.threadId), "pinned": .bool(pinned)], as: Pinned.self)
+      .pinThread, ["threadId": .string(row.threadId.rawValue), "pinned": .bool(pinned)], as: Pinned.self)
     update(row.threadId) { $0.pinnedAt = result.pinnedAt }
   }
 
   func rename(_ row: MCPThread, title: String, app: AppModel) async throws {
     struct Renamed: Decodable, Sendable { var title: String }
     let result = try await app.call(
-      .updateThread, ["threadId": .string(row.threadId), "title": .string(title)], as: Renamed.self)
+      .updateThread, ["threadId": .string(row.threadId.rawValue), "title": .string(title)], as: Renamed.self)
     update(row.threadId) { $0.title = result.title }
     app.didRename(SavedTitle(threadId: row.threadId, title: result.title))
   }
 
-  private func update(_ id: String, _ change: (inout MCPThread) -> Void) {
+  private func update(_ id: ThreadID, _ change: (inout MCPThread) -> Void) {
     if let index = rows.firstIndex(where: { $0.threadId == id }) { change(&rows[index]) }
   }
 }

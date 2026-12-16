@@ -10,9 +10,9 @@ public struct AutomationScreen: View {
   @Environment(AppModel.self) private var app
   @Environment(WindowModel.self) private var window
   @Environment(\.backInHeader) private var backInHeader
-  public let automationId: String
+  public let automationId: AutomationID
 
-  public init(automationId: String) {
+  public init(automationId: AutomationID) {
     self.automationId = automationId
   }
   @State private var detail: AutomationDetail?
@@ -48,7 +48,7 @@ public struct AutomationScreen: View {
 
   private func load() async {
     do {
-      detail = try await app.call(.getAutomation, ["id": .string(automationId)], as: AutomationDetail.self)
+      detail = try await app.call(.getAutomation, ["id": .string(automationId.rawValue)], as: AutomationDetail.self)
       error = nil
     } catch let failure as JuniorAPIError {
       if detail == nil { error = failure }

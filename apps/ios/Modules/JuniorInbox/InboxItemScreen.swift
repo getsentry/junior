@@ -11,13 +11,13 @@ public struct InboxItemScreen: View {
   @Environment(WindowModel.self) private var window
   @Environment(InboxModel.self) private var inbox
   @Environment(\.backInHeader) private var backInHeader
-  public let itemId: String
+  public let itemId: InboxItemID
 
-  public init(itemId: String) {
+  public init(itemId: InboxItemID) {
     self.itemId = itemId
   }
   @State private var item: InboxItem?
-  @State private var titles: [String: String] = [:]
+  @State private var titles: [ThreadID: String] = [:]
   @State private var error: JuniorAPIError?
 
   public var body: some View {
@@ -75,7 +75,7 @@ public struct InboxItemScreen: View {
 
   private func load() async {
     do {
-      let loaded = try await app.call(.getInboxItem, ["id": .string(itemId)], as: InboxItemResult.self).item
+      let loaded = try await app.call(.getInboxItem, ["id": .string(itemId.rawValue)], as: InboxItemResult.self).item
       item = loaded
       error = nil
       await loadTitles(loaded.threadIds)
@@ -85,9 +85,9 @@ public struct InboxItemScreen: View {
   }
 
   /// Titles of the linked Threads that the viewer takes part in.
-  private func loadTitles(_ ids: [String]) async {
+  private func loadTitles(_ ids: [ThreadID]) async {
     for id in ids.prefix(5) where titles[id] == nil {
-      if let state = try? await app.call(.getThread, ["threadId": .string(id)], as: ThreadState.self)
+      if let state = try? await app.call(.getThread, ["threadId": .string(id.rawValue)], as: ThreadState.self)
       {
         titles[id] = state.thread.title
       }

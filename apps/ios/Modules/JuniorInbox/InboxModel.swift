@@ -8,7 +8,7 @@ import SwiftUI
 public final class InboxModel {
   var items: [InboxItem] = []
   /// `nextCursor` of the last page read: more items match.
-  var nextCursor: String?
+  var nextCursor: InboxCursor?
   var loading = false
   var error: JuniorAPIError?
   var moreFailed = false
@@ -37,7 +37,7 @@ public final class InboxModel {
     let search = trimmedQuery
     let wanted = search == readQuery ? max(read, Self.pageSize) : Self.pageSize
     var fetched: [InboxItem] = []
-    var cursor: String?
+    var cursor: InboxCursor?
     do {
       repeat {
         let list = try await page(app, search: search, cursor: cursor, limit: min(wanted - fetched.count, 100))
@@ -81,10 +81,10 @@ public final class InboxModel {
 
   // `waiting` puts what waits on the viewer first, newest first, so the
   // first page holds what needs them. The default pages oldest first.
-  private func page(_ app: AppModel, search: String, cursor: String?, limit: Int) async throws -> InboxItemList {
+  private func page(_ app: AppModel, search: String, cursor: InboxCursor?, limit: Int) async throws -> InboxItemList {
     var arguments: [String: JSONValue] = ["limit": .number(Double(limit)), "sort": "waiting"]
     if !search.isEmpty { arguments["q"] = .string(search) }
-    if let cursor { arguments["cursor"] = .string(cursor) }
+    if let cursor { arguments["cursor"] = .string(cursor.rawValue) }
     return try await app.call(.searchInboxItems, arguments, as: InboxItemList.self)
   }
 
@@ -105,7 +105,7 @@ public final class InboxModel {
   }
 
   /// The next item after this one, in Inbox order.
-  func next(after id: String) -> InboxItem? {
+  func next(after id: InboxItemID) -> InboxItem? {
     let ordered = groups.flatMap(\.items)
     guard let index = ordered.firstIndex(where: { $0.id == id }) else { return ordered.first }
     return ordered.dropFirst(index + 1).first

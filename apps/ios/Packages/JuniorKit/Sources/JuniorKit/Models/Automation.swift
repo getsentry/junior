@@ -3,7 +3,7 @@ import Foundation
 /// One Automation (`mcpAutomationSchema`, or a REST list row or summary).
 /// Changes happen on the web.
 public struct Automation: Decodable, Sendable, Hashable, Identifiable {
-  public var id: String
+  public var id: AutomationID
   /// `scheduled` or `event`.
   public var kind: String
   public var title: String
@@ -21,7 +21,7 @@ public struct Automation: Decodable, Sendable, Hashable, Identifiable {
   public var lastRunAt: Timestamp?
   /// `blocked`, `completed`, or `failed`.
   public var lastRunStatus: String?
-  public var lastThreadId: String?
+  public var lastThreadId: ThreadID?
   public var url: String?
 
   private enum CodingKeys: String, CodingKey {
@@ -43,7 +43,7 @@ public struct Automation: Decodable, Sendable, Hashable, Identifiable {
   /// view.
   public init(from decoder: Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
-    id = try container.decode(String.self, forKey: .id)
+    id = try container.decode(AutomationID.self, forKey: .id)
     kind = try container.decode(String.self, forKey: .kind)
     title = try container.decode(String.self, forKey: .title)
     task = try container.decode(AutomationTask.self, forKey: .task)
@@ -73,9 +73,9 @@ public struct Automation: Decodable, Sendable, Hashable, Identifiable {
       ?? container.decode(Bool.self, forKey: .ownedByViewer)
     lastRunAt = try container.decodeIfPresent(Timestamp.self, forKey: .lastRunAt)
     lastRunStatus = try container.decodeIfPresent(String.self, forKey: .lastRunStatus)
-    lastThreadId = try container.decodeIfPresent(String.self, forKey: .lastThreadId)
+    lastThreadId = try container.decodeIfPresent(ThreadID.self, forKey: .lastThreadId)
     url =
       try container.decodeIfPresent(String.self, forKey: .url)
-      ?? dashboardLink(decoder, "/automations/\(formEncode(id))")
+      ?? dashboardLink(decoder, "/automations/\(formEncode(id.rawValue))")
   }
 }

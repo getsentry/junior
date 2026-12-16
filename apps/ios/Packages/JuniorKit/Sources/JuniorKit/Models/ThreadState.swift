@@ -16,5 +16,5 @@ public struct ThreadState: Decodable, Sendable {
   public var linkedWork: [LinkedWork]?
   public var pendingMessages: [PendingMessage]
   public var authorization: PendingAuthorization?
-  public var cursor: String
+  public var cursor: FollowCursor
 }

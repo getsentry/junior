@@ -11,7 +11,7 @@ import SwiftUI
 public final class AppModel {
   /// The app's OAuth client ID. Junior knows this client (`JUNIOR_IOS_CLIENT`
   /// in `packages/junior/src/api/oauth/client-metadata.ts`).
-  static let oauthClientID = "https://junior.sentry.dev/clients/ios"
+  static let oauthClientID: OAuthClientID = "https://junior.sentry.dev/clients/ios"
 
   public private(set) var server: JuniorServer
   private(set) var client: JuniorClient
@@ -87,7 +87,7 @@ public final class AppModel {
         store.save(
           OAuthCredentials(
             server: server, clientID: Self.oauthClientID, tokenEndpoint: server.page("/api/mcp/oauth/token")!,
-            accessToken: token, refreshToken: nil, expiresAt: .distantFuture, scope: nil))
+            accessToken: AccessToken(rawValue: token), refreshToken: nil, expiresAt: .distantFuture, scope: nil))
       }
     #endif
     self.server = server
@@ -140,9 +140,9 @@ public final class AppModel {
   /// `uploadIds`. `threadId` is nil for the first message of a new
   /// Thread.
   public func upload(
-    _ files: [AttachmentFile], threadId: String?, idempotencyKey: String
-  ) async throws -> [String] {
-    var ids: [String] = []
+    _ files: [AttachmentFile], threadId: ThreadID?, idempotencyKey: IdempotencyKey
+  ) async throws -> [UploadID] {
+    var ids: [UploadID] = []
     do {
       for file in files {
         ids.append(try await client.upload(file, threadId: threadId, idempotencyKey: idempotencyKey))
@@ -266,10 +266,10 @@ public final class AppModel {
       return
     }
     var count = 0
-    var cursor: String?
+    var cursor: InboxCursor?
     for _ in 0..<Self.badgePages {
       var arguments: [String: JSONValue] = ["limit": 100, "sort": "waiting", "for": "viewer"]
-      if let cursor { arguments["cursor"] = .string(cursor) }
+      if let cursor { arguments["cursor"] = .string(cursor.rawValue) }
       guard let list = try? await call(.searchInboxItems, arguments, as: InboxItemList.self) else { return }
       count += list.items.filter(\.needsViewer).count
       cursor = list.items.last?.needsViewer == true ? list.nextCursor : nil

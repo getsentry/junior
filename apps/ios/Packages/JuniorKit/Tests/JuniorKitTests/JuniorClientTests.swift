@@ -5,7 +5,7 @@ import Testing
 let server = JuniorServer(baseURL: URL(string: "https://junior.example.com")!)
 
 func credentials(
-  access: String = "a1", refresh: String? = "r1", expiresIn: TimeInterval = 3600, api: JuniorAPI = .mcp
+  access: AccessToken = "a1", refresh: RefreshToken? = "r1", expiresIn: TimeInterval = 3600, api: JuniorAPI = .mcp
 ) -> OAuthCredentials {
   OAuthCredentials(
     server: server, clientID: "https://example.com/client.json",

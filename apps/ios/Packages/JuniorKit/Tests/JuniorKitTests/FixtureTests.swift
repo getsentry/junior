@@ -184,7 +184,7 @@ func fixture<T: Decodable>(_ name: String, as type: T.Type = T.self) throws -> T
   }
 
   @Test func mergesPagesAndDropsReadPending() throws {
-    func message(_ seq: Int, _ id: String, _ text: String) -> MCPMessage {
+    func message(_ seq: MessageSeq, _ id: MessageID, _ text: String) -> MCPMessage {
       MCPMessage(
         seq: seq, messageId: id, createdAt: Timestamp(raw: "2026-08-07T12:00:00Z"), role: "user", author: nil,
         text: text, attachments: nil)

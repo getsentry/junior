@@ -22,6 +22,6 @@ struct AttachmentUpload: Decodable, Sendable {
     var url: URL
   }
 
-  var uploadId: String
+  var uploadId: UploadID
   var target: Target
 }
