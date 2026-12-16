@@ -99,10 +99,10 @@ describe("local chat CLI", { timeout: 30_000 }, () => {
   it("prints tool results on the status stream", async () => {
     const model = await installGateway();
     model.reply(
+      { text: "", toolCalls: [{ name: "systemTime", arguments: {} }] },
       {
         text: "",
         toolCalls: [
-          { name: "systemTime", arguments: {} },
           { name: "systemTime", arguments: { timezone: "Not/AZone" } },
         ],
       },
