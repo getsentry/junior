@@ -19,7 +19,7 @@ const SEES = [
 
 const LEFT_OUT = [
   "Persona and company context",
-  "Junior's skill catalog",
+  "The full skill catalog",
   "Memories and related conversations",
   "The asking Thread's history and Sandbox",
 ];
