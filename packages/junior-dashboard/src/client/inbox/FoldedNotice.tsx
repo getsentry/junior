@@ -17,11 +17,6 @@ import { InboxItemActions } from "./InboxItemActions";
 import { InboxItemObjects } from "./InboxItemObjects";
 import { itemThreadId, inboxItemText } from "./inboxItemFormat";
 
-/**
- * A notice about the item's subject, as one quiet line in the item's card.
- * It opens to the notice's text and its own Dismiss. `onAction` takes the
- * Dismiss in place of its own action, as `InboxItemActions` says.
- */
 export function FoldedNotice(props: {
   notice: InboxItemPayload;
   onAction?(body: InboxItemActionBody): Promise<void>;

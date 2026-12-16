@@ -194,16 +194,15 @@ function fakeSandbox(
         })),
       );
     },
+    async writeFileStream() {},
   };
 }
 
-/** Operational reports of the test plugins, without the core Memory report. */
 async function testPluginReports(app: AppContext) {
   const reports = await getPluginOperationalReports(app, 123);
   return reports.filter((report) => report.pluginName !== "memory");
 }
 
-/** These routes send no Message, so they never take the queue. */
 function unusedQueue(): never {
   throw new Error("unexpected conversation work queue");
 }
@@ -218,7 +217,6 @@ describe("agent plugin hooks", () => {
         threadTs: "1718800000.000000",
       }).visibility,
     ).toBe("public");
-    // Without a signal, C-prefixed channels fail closed to private.
     expect(
       createSlackSource({
         teamId: "T123",
@@ -652,7 +650,6 @@ describe("agent plugin hooks", () => {
             tools() {
               return {
                 demoTool: demoPluginTool("Demo tool"),
-                // Only a core registration can skip review.
                 writeTool: {
                   ...demoPluginTool("Write tool"),
                   approvalMode: "approve",
@@ -1472,7 +1469,6 @@ describe("agent plugin hooks", () => {
     expect(routes[0]?.pluginName).toBe("agent-demo");
     const viewer = await resolveUser?.("person@example.com");
     expect(viewer).toMatchObject({ email: "person@example.com" });
-    // The same email resolves to the user that the first call created.
     await expect(resolveUser?.("Person@Example.com")).resolves.toEqual(viewer);
     const response = await routes[0]!.app.fetch(
       new Request("http://localhost/demo"),
@@ -1782,8 +1778,6 @@ describe("agent plugin hooks", () => {
             },
             beforeToolExecute(ctx) {
               expect(ctx.actor).toEqual(TEST_ACTOR);
-              // No `actors` getter was passed to createPluginHookRunner, so the
-              // hook context falls back to the single run actor.
               expect(ctx.actors).toEqual([TEST_ACTOR]);
               ctx.env.set("AGENT_PLUGIN", TEST_ACTOR.userId);
               if (
@@ -2072,9 +2066,6 @@ describe("agent plugin hooks", () => {
       teamId: "T123",
       userId: "U456",
     } as const;
-    // Mirrors how the run threads committed instruction provenance: the
-    // getter reads live state, so mid-run growth (steering) is visible to
-    // the next tool call without re-creating the hook runner.
     let liveActors: unknown[] = [TEST_ACTOR];
     const runner = createPluginHookRunner(app, {
       actor: TEST_ACTOR,
@@ -2089,7 +2080,6 @@ describe("agent plugin hooks", () => {
   });
 });
 
-// The context of each runtime, without the app that the test adds.
 type ContextWithoutApp = ToolRuntimeContext extends infer Context
   ? Context extends unknown
     ? Omit<Context, "app">
@@ -2160,7 +2150,6 @@ describe("getPluginTools channel resolution", () => {
   });
 
   it("computes channelCapabilities from the Conversation Location", () => {
-    // DM channel: canvas and reactions yes, standalone channel-post no
     const ctx = capturePluginContext({
       conversationId: "slack:DDM:1712345.0001",
       turnTools: rootTurnTools,

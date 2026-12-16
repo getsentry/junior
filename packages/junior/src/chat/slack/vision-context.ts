@@ -66,13 +66,6 @@ interface VisionSlackThreadReply {
   files?: VisionSlackThreadFile[];
 }
 
-/**
- * Largest non-image Slack file that Junior stores when the message arrives.
- * A larger one gets a row and a loadAttachment pointer but no stored copy.
- * The first tool that needs its bytes stores it, so an unused recording
- * costs no download or storage. Until then, a dashboard download streams it
- * from Slack.
- */
 export const MAX_EAGER_SLACK_FILE_BYTES = 25 * 1024 * 1024;
 const MAX_MESSAGE_IMAGE_ATTACHMENTS = 3;
 const MAX_VISION_SUMMARY_CHARS = 500;
@@ -81,7 +74,6 @@ type VisionBotConfig = Pick<BotConfig, "modelId" | "visionModelId">;
 
 export interface VisionContextDeps {
   attachmentStorage?: AttachmentStorage;
-  /** The models that read images. */
   bot: VisionBotConfig;
   completeText: typeof completeText;
   downloadFile: (url: string) => Promise<Buffer>;
@@ -96,7 +88,7 @@ export interface VisionContextDeps {
 
 export interface VisionContextService {
   hydrateConversationVisionContext: (
-    conversation: ThreadState,
+    thread: ThreadState,
     context: {
       conversationId?: string;
       slackThreadId?: string;
@@ -123,21 +115,18 @@ interface ResolveUserAttachmentsContext {
   modelImages?: ModelImageCount;
 }
 
-/** Report whether a person's Message has images that are not hydrated. */
-export function hasPendingImageHydration(conversation: ThreadState): boolean {
-  return conversation.messages.some(
+export function hasPendingImageHydration(thread: ThreadState): boolean {
+  return thread.messages.some(
     (message) => isHumanThreadMessage(message) && !message.meta?.imagesHydrated,
   );
 }
 
-/** Report whether the current Slack message carries an image that needs vision hydration. */
 export function hasPotentialImageAttachment(
   attachments: Attachment[] | undefined,
 ): boolean {
   return countPotentialImageAttachments(attachments) > 0;
 }
 
-/** Count image-bearing Slack attachments before vision filtering removes them. */
 export function countPotentialImageAttachments(
   attachments: Attachment[] | undefined,
 ): number {
@@ -148,19 +137,16 @@ export function countPotentialImageAttachments(
   );
 }
 
-/** Report whether a dedicated vision model is configured for image analysis. */
 export function isVisionEnabled(
   bot: Pick<BotConfig, "visionModelId">,
 ): boolean {
   return Boolean(bot.visionModelId);
 }
 
-/** Report whether the main agent model accepts image input. */
 function agentModelAcceptsImages(bot: Pick<BotConfig, "modelId">): boolean {
   return resolveGatewayModel(bot.modelId).input.includes("image");
 }
 
-/** Report whether the agent can read current-message images by any path. */
 export function canReadImages(bot: VisionBotConfig): boolean {
   return isVisionEnabled(bot) || agentModelAcceptsImages(bot);
 }
@@ -186,8 +172,6 @@ function buildImageAttachmentPromptText(args: {
           "Use loadAttachment with this id when the task needs the original file.",
         ]
       : []),
-    // A vision model wrote the summary from the image, which can hold text
-    // that imitates our tags.
     renderTag("summary", {}, [escapeTagText(args.summary)]),
   ]);
 }
@@ -226,7 +210,6 @@ function buildAttachmentResolutionFailurePromptText(args: {
   ]);
 }
 
-/** Point the model at a stored file, or say that the file could not be stored. */
 function buildFileReferencePromptText(args: {
   attachmentId?: string | undefined;
   filename?: string | undefined;
@@ -245,10 +228,8 @@ function buildFileReferencePromptText(args: {
       });
 }
 
-// Without a stored Conversation, such as a local run, the cost stays on the
-// span.
-function visionCost(conversationId: string | undefined): ThreadModelCost {
-  return conversationId ? { conversationId } : { owner: "none" };
+function visionCost(threadId: string | undefined): ThreadModelCost {
+  return threadId ? { conversationId: threadId } : { owner: "none" };
 }
 
 async function summarizeImageWithVision(
@@ -315,14 +296,14 @@ function getCachedImageSummaries(args: {
     return [];
   }
 
-  const conversationMessage = args.conversation.messages.find(
+  const threadMessage = args.conversation.messages.find(
     (message) => getThreadMessageSlackTs(message) === args.messageTs,
   );
-  if (!conversationMessage) {
+  if (!threadMessage) {
     return [];
   }
 
-  return (conversationMessage.meta?.imageFileIds ?? []).map((fileId) =>
+  return (threadMessage.meta?.imageFileIds ?? []).map((fileId) =>
     args.conversation?.vision.byFileId[fileId]?.summary?.trim(),
   );
 }
@@ -336,10 +317,6 @@ function createImageAttachmentProcessingError(attachment: {
   );
 }
 
-/**
- * Store one Slack file, or return no id when it cannot be stored. The model
- * then gets a note that it cannot open the file.
- */
 async function storeSlackFile(
   app: Pick<AppContext, "sql">,
   args: {
@@ -381,8 +358,6 @@ async function resolveUserAttachmentsWithDeps(
   }
 
   const results: UserInputAttachment[] = [];
-  // Only images count against the cap. Every other file, and every image past
-  // the cap, still gets a note, so the model never misses an attachment.
   const modelImages = context.modelImages ?? { used: 0 };
   const cachedImageSummaries = getCachedImageSummaries({
     conversation: context.conversation,
@@ -417,9 +392,6 @@ async function resolveUserAttachmentsWithDeps(
 
     const slackFileId = getSlackFileId(attachment);
     const url = attachment.url;
-    // Only an image that may go to the model inline needs its bytes in
-    // memory. Stream every other Slack file into storage, or record a large
-    // one without storing it; its first use stores it.
     if (
       context.conversationId &&
       deps.attachmentStorage &&
@@ -478,9 +450,6 @@ async function resolveUserAttachmentsWithDeps(
           error instanceof Error ? error.message : String(error),
         "app.file.mime_type": mediaType,
       });
-      // The user really did attach a file; only its bytes are unreachable.
-      // Tell the model that instead of dropping the attachment silently, so
-      // Junior does not falsely claim no attachment was sent.
       results.push({
         mediaType,
         filename: attachment.name,
@@ -509,9 +478,6 @@ async function resolveUserAttachmentsWithDeps(
           })
         : undefined;
 
-    // Only images go to the model inline. Any other file, such as a video, a
-    // recording, or a PDF, gets the same loadAttachment pointer as a web file.
-    // So do images past the size limit or the per-turn image cap.
     if (
       !isImageAttachment ||
       data.byteLength > MAX_MODEL_ATTACHMENT_BYTES ||
@@ -542,14 +508,11 @@ async function resolveUserAttachmentsWithDeps(
       mediaType,
       filename: attachment.name,
     };
-    // Providers reject an image whose bytes do not match its media type, so
-    // send the detected type. Slack's declared type can be wrong.
     const nativeImageMediaType =
       isImageAttachment && agentModelAcceptsImages(deps.bot)
         ? detectImageMediaType(data)
         : undefined;
     if (nativeImageMediaType) {
-      // Keep later cached summaries aligned with their attachment positions.
       nextCachedImageSummaryIndex += 1;
       resolvedAttachment.mediaType = nativeImageMediaType;
       resolvedAttachment.data = data;
@@ -730,7 +693,7 @@ async function hydrateThreadVisionContextWithDeps(
     AppContext,
     "config" | "state" | "stores" | "gatewayProviderCopies"
   >,
-  conversation: ThreadState,
+  thread: ThreadState,
   context: {
     conversationId?: string;
     slackThreadId?: string;
@@ -757,14 +720,11 @@ async function hydrateThreadVisionContextWithDeps(
     return;
   }
 
-  const messagesByTs = new Map<
-    string,
-    (typeof conversation.messages)[number]
-  >();
-  for (const message of conversation.messages) {
+  const messagesByTs = new Map<string, (typeof thread.messages)[number]>();
+  for (const message of thread.messages) {
     if (!isHumanThreadMessage(message)) continue;
     const missingCachedSummary = (message.meta?.imageFileIds ?? []).some(
-      (fileId) => !conversation.vision.byFileId[fileId],
+      (fileId) => !thread.vision.byFileId[fileId],
     );
     if (message.meta?.imagesHydrated && !missingCachedSummary) continue;
     const slackTs = getThreadMessageSlackTs(message);
@@ -796,8 +756,6 @@ async function hydrateThreadVisionContextWithDeps(
   let cacheMisses = 0;
   let analyzed = 0;
   const hydratedMessageIds = new Set<string>();
-  // Download and summarize images at once. `started` keeps a file that two
-  // replies share from being summarized twice.
   const limit = pLimit(FAN_OUT_CONCURRENCY);
   const started = new Set<string>();
   const hydrations: Promise<void>[] = [];
@@ -808,12 +766,12 @@ async function hydrateThreadVisionContextWithDeps(
       continue;
     }
 
-    const conversationMessage = messagesByTs.get(ts);
-    if (!conversationMessage) {
+    const threadMessage = messagesByTs.get(ts);
+    if (!threadMessage) {
       continue;
     }
-    hydratedMessageIds.add(conversationMessage.id);
-    const existingMeta = conversationMessage.meta ?? {};
+    hydratedMessageIds.add(threadMessage.id);
+    const existingMeta = threadMessage.meta ?? {};
 
     const imageFiles = (reply.files ?? [])
       .filter((file) => {
@@ -826,7 +784,7 @@ async function hydrateThreadVisionContextWithDeps(
       })
       .slice(0, MAX_MESSAGE_IMAGE_ATTACHMENTS);
     if (imageFiles.length === 0) {
-      conversationMessage.meta = {
+      threadMessage.meta = {
         ...existingMeta,
         slackTs: existingMeta.slackTs ?? ts,
         imagesHydrated: true,
@@ -837,7 +795,7 @@ async function hydrateThreadVisionContextWithDeps(
     const imageFileIds = imageFiles
       .map((file) => toOptionalString(file.id))
       .filter((fileId): fileId is string => Boolean(fileId));
-    conversationMessage.meta = {
+    threadMessage.meta = {
       ...existingMeta,
       slackTs: existingMeta.slackTs ?? ts,
       imageFileIds,
@@ -850,7 +808,7 @@ async function hydrateThreadVisionContextWithDeps(
           const fileId = toOptionalString(file.id);
           if (!fileId) return;
 
-          if (conversation.vision.byFileId[fileId] || started.has(fileId)) {
+          if (thread.vision.byFileId[fileId] || started.has(fileId)) {
             cacheHits += 1;
             return;
           }
@@ -915,7 +873,7 @@ async function hydrateThreadVisionContextWithDeps(
             return;
           }
 
-          conversation.vision.byFileId[fileId] = {
+          thread.vision.byFileId[fileId] = {
             summary,
             analyzedAtMs: Date.now(),
           };
@@ -940,12 +898,11 @@ async function hydrateThreadVisionContextWithDeps(
     });
   }
 
-  if (!conversation.vision.backfillCompletedAtMs) {
-    conversation.vision.backfillCompletedAtMs = Date.now();
+  if (!thread.vision.backfillCompletedAtMs) {
+    thread.vision.backfillCompletedAtMs = Date.now();
   }
 }
 
-/** Build the vision service that owns thread image hydration and attachment preprocessing. */
 export function createVisionContextService(
   app: Pick<
     AppContext,
@@ -956,12 +913,7 @@ export function createVisionContextService(
   return {
     resolveUserAttachments: async (attachments, context) =>
       await resolveUserAttachmentsWithDeps(app, attachments, context, deps),
-    hydrateConversationVisionContext: async (conversation, context) =>
-      await hydrateThreadVisionContextWithDeps(
-        app,
-        conversation,
-        context,
-        deps,
-      ),
+    hydrateConversationVisionContext: async (thread, context) =>
+      await hydrateThreadVisionContextWithDeps(app, thread, context, deps),
   };
 }

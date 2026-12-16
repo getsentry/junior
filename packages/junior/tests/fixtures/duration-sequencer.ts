@@ -7,11 +7,6 @@ const DURATIONS_PATH = fileURLToPath(
   new URL("./integration-durations.json", import.meta.url),
 );
 
-/**
- * Splits files into `count` groups of about equal total duration. Gives each
- * file, longest first, to the group with the least time so far. A file with
- * no duration counts as the mean of the known ones.
- */
 export function splitByDuration(
   files: readonly string[],
   durations: Readonly<Record<string, number>>,
@@ -38,11 +33,6 @@ export function splitByDuration(
   return groups.map((group) => group.files);
 }
 
-/**
- * Shards by the committed file durations instead of Vitest's path hash, so
- * the slowest files do not land in one shard. Every shard reads the same
- * file, so each file runs in exactly one shard.
- */
 export default class DurationSequencer extends BaseSequencer {
   override async shard(
     files: TestSpecification[],

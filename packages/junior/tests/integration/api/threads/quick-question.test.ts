@@ -43,7 +43,6 @@ async function authenticatedApi(email: string) {
 
 const OWNER_EMAIL = "owner@example.com";
 
-/** A stored assistant message, as a completed model call leaves it. */
 function assistantMessage(
   content: AssistantMessage["content"] | string,
   stopReason: AssistantMessage["stopReason"] = "stop",
@@ -68,25 +67,22 @@ function assistantMessage(
   };
 }
 
-/** Store one answered web turn and return its delivered reply id. */
 async function storeAnsweredTurn(
-  conversationId: string,
+  threadId: string,
   args: {
     answer: string;
     question: string;
     turn: string;
     visibility?: "private" | "public";
-    /** A memory that recall adds to the Turn's prompt. */
     recalledMemoryId?: string;
-    /** A provider whose sign-in completed before the reply. */
     signedInProvider?: string;
   },
 ): Promise<string> {
   const store = testApp().stores.conversations;
-  if (!(await store.get({ conversationId }))) {
+  if (!(await store.get({ conversationId: threadId }))) {
     await store.recordActivity({
-      conversationId,
-      destination: { platform: "local", conversationId },
+      conversationId: threadId,
+      destination: { platform: "local", conversationId: threadId },
       actor: { email: OWNER_EMAIL },
       source: "web",
       visibility: args.visibility ?? "private",
@@ -96,7 +92,7 @@ async function storeAnsweredTurn(
   const lifecycle = createTurnLifecycle(testApp());
   const turnId = `turn_${args.turn}`;
   const replyId = `${turnId}:assistant:1`;
-  await events.append(conversationId, [
+  await events.append(threadId, [
     {
       createdAtMs: Date.now(),
       data: {
@@ -108,14 +104,14 @@ async function storeAnsweredTurn(
     },
   ]);
   await lifecycle.start({
-    conversationId,
+    conversationId: threadId,
     createdAtMs: Date.now(),
     inputMessageIds: [`${args.turn}-question`],
     surface: "api",
     turnId,
   });
   if (args.recalledMemoryId) {
-    await events.append(conversationId, [
+    await events.append(threadId, [
       {
         createdAtMs: Date.now(),
         data: {
@@ -140,7 +136,7 @@ async function storeAnsweredTurn(
     ]);
   }
   if (args.signedInProvider) {
-    await events.append(conversationId, [
+    await events.append(threadId, [
       {
         createdAtMs: Date.now(),
         data: {
@@ -153,7 +149,7 @@ async function storeAnsweredTurn(
       },
     ]);
   }
-  await events.append(conversationId, [
+  await events.append(threadId, [
     {
       createdAtMs: Date.now(),
       idempotencyKey: `message:${replyId}:agent`,
@@ -173,7 +169,7 @@ async function storeAnsweredTurn(
     },
   ]);
   await lifecycle.complete({
-    conversationId,
+    conversationId: threadId,
     createdAtMs: Date.now(),
     outcome: "success",
     turnId,
@@ -181,10 +177,9 @@ async function storeAnsweredTurn(
   return replyId;
 }
 
-/** The memories that recall finds already in the model history. */
-async function recalledMemoryIds(conversationId: string) {
+async function recalledMemoryIds(threadId: string) {
   const history = await loadPluginPromptHistory(testApp(), {
-    conversationId,
+    conversationId: threadId,
     pluginName: MEMORY_REGISTRATION_NAME,
   });
   return {
@@ -205,7 +200,6 @@ function askRequest(messageId: string, idempotencyKey = "fork-1") {
   };
 }
 
-/** Messages and Turns, as the transcript and event log show them. */
 function visibleEvents(detail: { events: Array<{ data: unknown }> }) {
   return detail.events.flatMap(({ data }) => {
     const event = data as { type: string; role?: string; text?: string };
@@ -229,7 +223,6 @@ describe("Quick questions", () => {
     const original = await openThreadProjection(testApp(), {
       conversationId: source,
     });
-    // A newer compaction must not leak later knowledge into an earlier fork.
     await events.replaceHistory(source, {
       createdAtMs: Date.now(),
       data: {
@@ -256,7 +249,7 @@ describe("Quick questions", () => {
       .sql.db()
       .update(juniorThreads)
       .set({ title: "Blue option plan" })
-      .where(eq(juniorThreads.conversationId, source));
+      .where(eq(juniorThreads.threadId, source));
     const app = await authenticatedApi(OWNER_EMAIL);
     const url = `/api/threads/${encodeURIComponent(source)}/quick-questions`;
     const responses = await Promise.all([
@@ -271,11 +264,9 @@ describe("Quick questions", () => {
     );
     const forkId = results[0]!.threadId;
     expect(results[1]!.threadId).toBe(forkId);
-    // The fork stores a History base and its note, not the source rows.
     expect(
       (await events.loadHistory(forkId)).map((event) => event.data.type),
     ).toEqual(["history_base", "user_message"]);
-    // The event search index takes in the fork's note.
     const unindexed = () => readUnindexedEventTypes(testApp().sql.db(), forkId);
     await expect(unindexed()).resolves.toEqual(["user_message"]);
     await runEventSearchHeartbeat(testApp());
@@ -283,26 +274,19 @@ describe("Quick questions", () => {
     const projection = await openThreadProjection(testApp(), {
       conversationId: forkId,
     });
-    // The model reads the source's prompt, with its sign-in note, so the
-    // fork's requests start with the source's cached prefix.
     expect(JSON.stringify(original.messages)).toContain("linear is connected");
     expect(projection.messages.slice(0, original.messages.length)).toEqual(
       original.messages,
     );
     expect(projection.messages).toHaveLength(original.messages.length + 1);
-    // Its model requests use the source's session, on both Turn engines.
     await expect(loadModelSession(testApp().sql, forkId)).resolves.toBe(source);
     await expect(
       loadAgentHistory({ executor: testApp().sql }, forkId, new Set()),
     ).resolves.toMatchObject({ session: source });
-    // Recall sees the memories in the inherited history, so it does not add
-    // them again.
     await expect(recalledMemoryIds(forkId)).resolves.toEqual({
       startedAtMs: undefined,
       ids: ["memory-blue"],
     });
-    // The fork reads an inherited event by its seq, as a cleared tool result
-    // names it.
     const replyEvent = await events.loadByIdempotencyKey(
       source,
       `message:${reply}:agent`,
@@ -313,7 +297,7 @@ describe("Quick questions", () => {
         conversationId: forkId,
       } as ToolRuntimeContext).execute!({ seq: replyEvent!.seq }, {}),
     ).resolves.toMatchObject({
-      conversation_id: forkId,
+      thread_id: forkId,
       seq: replyEvent!.seq,
       type: "assistant_message",
       text: expect.stringContaining("First answer"),
@@ -322,11 +306,11 @@ describe("Quick questions", () => {
       .sql.db()
       .select()
       .from(juniorThreads)
-      .where(eq(juniorThreads.conversationId, forkId));
+      .where(eq(juniorThreads.threadId, forkId));
     expect(row).toMatchObject({
-      forkedFromConversationId: source,
-      rootConversationId: forkId,
-      parentConversationId: null,
+      forkedFromThreadId: source,
+      rootThreadId: forkId,
+      parentThreadId: null,
       executionStatus: "idle",
     });
     const readDetail = async (id: string) =>
@@ -341,10 +325,8 @@ describe("Quick questions", () => {
       forkedFrom: { threadId: source, title: "Blue option plan" },
     });
     expect(detail.modelUsage).toBeUndefined();
-    // The transcript and event log show only the fork's own rows.
     expect(visibleEvents(detail)).toEqual([]);
 
-    // A fork of the fork reads both bases and writes its own note.
     const forkReply = await storeAnsweredTurn(forkId, {
       question: "Try the green option instead.",
       answer: "Independent answer.",
@@ -381,12 +363,10 @@ describe("Quick questions", () => {
       startedAtMs: undefined,
       ids: ["memory-blue", "memory-green"],
     });
-    // A fork of a fork continues the session of the first source.
     await expect(
       loadModelSession(testApp().sql, nested.threadId),
     ).resolves.toBe(source);
 
-    // A fork after the compaction reads the compacted history.
     const laterReply = await storeAnsweredTurn(source, {
       question: "Now compare the red option.",
       answer: "Second answer.",
@@ -408,7 +388,6 @@ describe("Quick questions", () => {
     expect(JSON.stringify(laterProjection.messages)).toContain(
       "Later knowledge",
     );
-    // The compaction replaced the earlier recall, and starts this history.
     const compaction = await events.loadLatestEventOfTypes(source, [
       "compaction",
     ]);
@@ -417,7 +396,6 @@ describe("Quick questions", () => {
       ids: ["memory-red"],
     });
 
-    // The fork's own History replacement starts a prompt of its own.
     await events.replaceHistory(later.threadId, {
       createdAtMs: Date.now(),
       data: {
@@ -430,18 +408,16 @@ describe("Quick questions", () => {
       later.threadId,
     );
 
-    // A purge keeps a source while its Quick questions read it.
     await expect(
       purgeThreadTree(testApp(), {
         rootConversationId: source,
         nowMs: Date.now(),
       }),
     ).resolves.toEqual({ purged: false, conversations: 0 });
-    // Without its source history, a fork does not run with part of it.
     await testApp()
       .sql.db()
       .delete(juniorThreadEvents)
-      .where(eq(juniorThreadEvents.conversationId, source));
+      .where(eq(juniorThreadEvents.threadId, source));
     await expect(
       openThreadProjection(testApp(), { conversationId: forkId }),
     ).rejects.toBeInstanceOf(HistoryBaseMissingError);
@@ -479,7 +455,6 @@ describe("Quick questions", () => {
     const stranger = await authenticatedApi("stranger@example.com");
     const url = `/api/threads/${source}/quick-questions`;
     expect((await stranger.request(url, askRequest("reply"))).status).toBe(403);
-    // A question needs the text that it asks about.
     expect(
       (
         await owner.request(url, {
@@ -503,7 +478,7 @@ describe("Quick questions", () => {
         .sql.db()
         .select()
         .from(juniorThreads)
-        .where(eq(juniorThreads.forkedFromConversationId, source)),
+        .where(eq(juniorThreads.forkedFromThreadId, source)),
     ).toEqual([]);
     const result = startQuickQuestionResponseSchema.parse(
       await (await owner.request(url, askRequest("reply"))).json(),
@@ -565,9 +540,7 @@ describe("Quick questions", () => {
       turn: "first",
       visibility: "public",
     });
-    // A reader of a public Conversation asks in a fork of their own.
     const reader = await authenticatedApi("reader@example.com");
-    // The feed change token covers the same rows as the feed.
     const feedToken = async () =>
       versionsSchema.parse(await (await reader.request("/api/versions")).json())
         .threads;
@@ -596,8 +569,6 @@ describe("Quick questions", () => {
       visibility: "private",
     });
 
-    // The model reads the source history and then one note. The Turn itself
-    // keeps the normal system prompt, tools, and model.
     const notes = JSON.stringify(
       (await testApp().stores.events.loadHistory(conversationId)).find(
         (event) => event.idempotencyKey === "fork:note",

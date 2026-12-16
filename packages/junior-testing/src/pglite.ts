@@ -27,7 +27,6 @@ class LocalPgliteExecutor<TDatabase> implements LocalPgliteFixture<TDatabase> {
   }
 
   db(): TDatabase {
-    // Each package passes its own Drizzle database type for the same client.
     // oxlint-disable-next-line anti-slop/no-chained-type-assertions
     return drizzle({
       client: this.queryClient() as PGlite,
@@ -90,13 +89,9 @@ class LocalPgliteExecutor<TDatabase> implements LocalPgliteFixture<TDatabase> {
   }
 }
 
-/**
- * Create a real in-memory PGlite database for integration-style tests.
- */
 export async function createLocalPgliteFixture<TDatabase>(): Promise<
   LocalPgliteFixture<TDatabase>
 > {
-  // The Junior schema stores Conversation embeddings in a pgvector column.
   const client = await PGlite.create(`memory://junior-sql-${randomUUID()}`, {
     extensions: { vector },
   });

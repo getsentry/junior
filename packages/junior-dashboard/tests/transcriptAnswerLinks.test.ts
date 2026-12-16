@@ -6,7 +6,6 @@ import {
 } from "../src/client/threads/transcriptListRows";
 import type { RenderedTranscriptEntry } from "../src/client/threads/transcriptRenderModel";
 
-// Each case passes only the entry fields it reads.
 // oxlint-disable-next-line anti-slop/no-object-parameters
 function row(key: string, entry: object): TranscriptListRow {
   return {

@@ -6,11 +6,11 @@ export const juniorAgentBindings = pgTable(
   {
     parentConversationId: text("parent_conversation_id")
       .notNull()
-      .references(() => juniorThreads.conversationId),
+      .references(() => juniorThreads.threadId),
     name: text("name").notNull(),
     childConversationId: text("child_conversation_id")
       .notNull()
-      .references(() => juniorThreads.conversationId),
+      .references(() => juniorThreads.threadId),
   },
   (table) => [
     primaryKey({

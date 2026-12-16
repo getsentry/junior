@@ -31,7 +31,6 @@ function slackTs(value: string) {
   return ts;
 }
 
-// The reactions that reached Slack, in order.
 function reactionCalls() {
   return slackApiOutbox
     .calls()
@@ -100,7 +99,6 @@ describe("Slack processing reaction", () => {
 
   it("logs a deleted message or ack timeout as a warning and captures other failures", async () => {
     queueSlackApiError("reactions.add", { error: "message_not_found" });
-    // Slack answers after the 1 second ack deadline.
     let releaseSlowReaction = () => {};
     queueSlackApiResponse("reactions.add", {
       body: { ok: true },

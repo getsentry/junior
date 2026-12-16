@@ -44,7 +44,6 @@ import { useAppContext } from "../fixtures/app-context";
 
 const testApp = useAppContext();
 
-/** Connect the shared state adapter and a queue for one Slack parent. */
 async function prepareSlackParent() {
   const { conversationStore, fixture } =
     await prepareSlackParentThread(testApp());
@@ -68,7 +67,6 @@ async function prepareSlackParent() {
   return { conversationStore, fixture, queue, spawn, state };
 }
 
-/** The Turn id of a child's task Turn, which its parent message names. */
 function taskTurnId(idempotencyKey: string): string {
   return buildDeterministicTurnId(
     getParentMessageId(slackParentThreadId, idempotencyKey),
@@ -122,15 +120,12 @@ describe("child agent spawn and result delivery", () => {
       ).childConversationId;
     try {
       const named = await spawn("named-1", harness.agentName);
-      // The child finished its task.
       harness.onRun((run) => finishRun(testApp(), run));
       await harness.drain(named);
 
-      // A finished child keeps its name. A new task for it is a message.
       await expect(spawn("named-2", harness.agentName)).rejects.toBeInstanceOf(
         AgentNameInUseError,
       );
-      // A replay of the first task still returns it after it finished.
       await expect(spawn("named-1", harness.agentName)).resolves.toBe(named);
       const unnamed = await spawn("unnamed-1");
       await expect(spawn("unnamed-1")).resolves.toBe(unnamed);
@@ -143,7 +138,6 @@ describe("child agent spawn and result delivery", () => {
         parentConversationId: slackParentThreadId,
         source: "internal",
       });
-      // A child stores its parent's Destination row, like every Conversation.
       expect(child?.destination).toEqual(slackDestination);
     } finally {
       await harness.close();
@@ -170,11 +164,11 @@ describe("child agent spawn and result delivery", () => {
         queue,
         state,
       });
-      const spawnFrom = (conversationId: string, toolCallId: string) => {
+      const spawnFrom = (threadId: string, toolCallId: string) => {
         const spawnAgent = bindSpawnAgent(
           testApp(),
           {
-            conversationId,
+            conversationId: threadId,
             turnId: "parent-turn",
             actor: { platform: "local", userId: "local-user" },
             credentialContext: {
@@ -183,7 +177,7 @@ describe("child agent spawn and result delivery", () => {
           },
           { conversationStore, maxAgentDepth: 1, queue, state },
         );
-        const tool = createStartAgentTool(testApp(), spawnAgent!, {
+        const tool = createStartAgentTool(testApp(), threadId, spawnAgent!, {
           cost: { owner: "none" },
           modelId: testApp().config.bot.fastModelId,
         });
@@ -201,26 +195,22 @@ describe("child agent spawn and result delivery", () => {
           "This agent cannot start child agents: only 1 level(s) of child agents can start their own. Do the work in this agent instead.",
       };
 
-      // With maxAgentDepth 1, a child of the root can spawn and its own
-      // child cannot.
       await expect(
         spawnFrom(child.childConversationId, "call-child"),
-      ).resolves.toMatchObject({ conversation_id: expect.any(String) });
+      ).resolves.toMatchObject({ thread_id: expect.any(String) });
       await expect(
         spawnFrom(grandchild.childConversationId, "call-grandchild"),
       ).rejects.toMatchObject(refusal);
 
-      // Bad data: no writer can link a root to its own descendant. The chain
-      // then has no root, so no Conversation in it can spawn.
       await testApp()
         .sql.db()
         .update(juniorThreads)
         .set({
           kind: "task",
-          parentConversationId: grandchild.childConversationId,
+          parentThreadId: grandchild.childConversationId,
           visibility: null,
         })
-        .where(eq(juniorThreads.conversationId, parentThreadId));
+        .where(eq(juniorThreads.threadId, parentThreadId));
       await expect(
         spawnFrom(child.childConversationId, "call-cycle"),
       ).rejects.toMatchObject(refusal);
@@ -245,8 +235,6 @@ describe("child agent spawn and result delivery", () => {
     });
     try {
       const childId = await spawn("loop-cards");
-      // One Turn of the child selects the card of one change, as a plugin
-      // tool result does.
       const runTurn = async (turnId: string, key: string, atMs: number) => {
         await lifecycle.start({
           conversationId: childId,
@@ -282,7 +270,6 @@ describe("child agent spawn and result delivery", () => {
         outcome: "success",
         turnId: taskTurn,
       });
-      // A Watch Event Turn of the child replies before it ends.
       await runTurn("turn_watch-event", "getsentry/junior#2", 3_000);
       await createPublishChildTurn(testApp(), { queue, state })({
         actor: EVENT_SYSTEM_ACTOR,
@@ -291,8 +278,6 @@ describe("child agent spawn and result delivery", () => {
         turnId: "turn_watch-event",
       });
 
-      // The `reply` starts a parent Turn. Its reply delivers the card of the
-      // child Turn that replied, not of the task's Turn.
       await lifecycle.start({
         conversationId: slackParentThreadId,
         createdAtMs: 40_000,
@@ -308,7 +293,6 @@ describe("child agent spawn and result delivery", () => {
           plugin: "github",
         }),
       ]);
-      // The root shows the annotations of every child below it.
       const keys = ["getsentry/junior#1", "getsentry/junior#2"];
       expect(
         (await listThreadAnnotations(testApp().sql.db(), slackParentThreadId))
@@ -327,9 +311,6 @@ describe("child agent spawn and result delivery", () => {
     }
   });
 
-  // A running sibling has answered once the reply of its open Turn is in the
-  // parent's mailbox. Before its first checkpoint, the Turn still holds its
-  // input in the mailbox.
   it.each([
     "after its first checkpoint",
     "before its first checkpoint",
@@ -352,8 +333,6 @@ describe("child agent spawn and result delivery", () => {
           harness,
         );
         const repliedId = replied.childConversationId;
-        // The task's Turn ended. A Watch Event Turn of the child replied and
-        // is still open.
         harness.onRun((run) => finishRun(testApp(), run));
         await harness.drain(repliedId);
         const event = createEventInboundMessage({
@@ -370,8 +349,6 @@ describe("child agent spawn and result delivery", () => {
         });
         const turnId = buildDeterministicTurnId(event.inboundMessageId);
         if (when === "after its first checkpoint") {
-          // The Turn's prompt follows the child's committed history, such
-          // as its parent's task.
           const history = (
             await openThreadProjection(testApp(), {
               conversationId: repliedId,
@@ -401,8 +378,6 @@ describe("child agent spawn and result delivery", () => {
             turnId,
           });
         } else {
-          // An earlier input waits in another batch, so the Turn's input is
-          // not the first pending one.
           await appendInboundMessage(testApp(), {
             message: {
               conversationId: repliedId,
@@ -431,7 +406,6 @@ describe("child agent spawn and result delivery", () => {
           update: { status: "done", text: "First finding." },
           turnId,
         });
-        // The other child fails later, while the replied child still runs.
         vi.setSystemTime(Date.now() + 1_000);
         const other = await spawnChild(
           testApp(),
@@ -471,8 +445,6 @@ describe("child agent spawn and result delivery", () => {
           spawn(`fan-out-${agentName}`, agentName),
         ),
       );
-      // Both task Turns reply before either reply reaches the parent's
-      // mailbox.
       await Promise.all(
         siblings.map((childId, index) =>
           createPublishChildTurn(testApp(), { queue, state })({
@@ -488,8 +460,6 @@ describe("child agent spawn and result delivery", () => {
         (message) => message.input.text,
       );
       expect(texts).toHaveLength(2);
-      // The first reply waits for the other sibling. The second sees the
-      // first one's reply, so it waits for nobody.
       expect(texts.filter((text) => text.includes("waiting_on="))).toEqual([
         expect.stringMatching(/ waiting_on="(analyst|auditor)"/),
       ]);
@@ -507,8 +477,6 @@ describe("child agent spawn and result delivery", () => {
       });
       expect(childBefore).toMatchObject({ visibility: "public" });
 
-      // A root keeps the visibility it was created with, and the child uses
-      // the root's. A channel that goes private later is a known limitation.
       await conversationStore.recordActivity({
         conversationId: slackParentThreadId,
         destination: slackDestination,

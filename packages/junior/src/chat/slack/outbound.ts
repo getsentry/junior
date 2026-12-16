@@ -9,7 +9,7 @@ import {
   normalizeSlackChannelId,
   withSlackRetries,
 } from "@/chat/slack/client";
-import { normalizeSlackEmojiName } from "@/chat/slack/emoji";
+import { normalizeEmojiName } from "@/chat/emoji";
 import { parseSlackUserId, type SlackChannelId } from "@/chat/slack/ids";
 import {
   parseSlackMessageTs,
@@ -61,7 +61,6 @@ function requireSlackMessageText(text: string, action: string): string {
   return text;
 }
 
-/** Resolve a Slack message permalink without making read-only workflows fail on lookup errors. */
 export async function getSlackMessagePermalink(
   app: Pick<AppContext, "config">,
   args: {
@@ -92,7 +91,6 @@ export async function getSlackMessagePermalink(
   }
 }
 
-/** Open the bot's direct message with one Slack user and return its channel ID. */
 export async function openSlackDirectMessage(
   app: Pick<AppContext, "config">,
   userId: string,
@@ -109,7 +107,6 @@ export async function openSlackDirectMessage(
   return channelId;
 }
 
-/** Post Slack `mrkdwn` text to a conversation or thread via the shared outbound boundary. */
 export async function postSlackMessage(
   app: Pick<AppContext, "config">,
   input: {
@@ -189,11 +186,6 @@ export async function postSlackMessage(
   };
 }
 
-/**
- * Set or replace the link previews that Junior shows on a posted message.
- * Pass the `unfurl_id` of a sent message's `link_shared` event when it has
- * one: Slack accepts it in channels that Junior has not joined.
- */
 export async function unfurlSlackLinks(
   app: Pick<AppContext, "config">,
   input: {
@@ -223,7 +215,6 @@ export async function unfurlSlackLinks(
   );
 }
 
-/** Delete a previously posted Slack message through the shared outbound boundary. */
 export async function deleteSlackMessage(
   app: Pick<AppContext, "config">,
   input: {
@@ -258,7 +249,6 @@ export async function deleteSlackMessage(
   );
 }
 
-/** Replace the text and blocks of a message that Junior posted. */
 export async function updateSlackMessage(
   app: Pick<AppContext, "config">,
   input: {
@@ -298,11 +288,6 @@ export async function updateSlackMessage(
   );
 }
 
-/**
- * Open a modal for the person who clicked. A `trigger_id` works once and
- * only for three seconds, so this makes one attempt.
- * https://docs.slack.dev/reference/methods/views.open
- */
 export async function openSlackModal(
   app: Pick<AppContext, "config">,
   input: {
@@ -321,10 +306,6 @@ export async function openSlackModal(
   );
 }
 
-/**
- * Post an ephemeral Slack message. Delivery is best-effort on Slack's side, but
- * request validation and Web API behavior are centralized here.
- */
 export async function postSlackEphemeralMessage(
   app: Pick<AppContext, "config">,
   input: {
@@ -379,12 +360,10 @@ export async function postSlackEphemeralMessage(
   };
 }
 
-/** Minimal Slack file metadata exposed outside the Slack client boundary. */
 export interface SlackUploadedFile {
   id?: string;
 }
 
-/** Upload files into a Slack conversation or thread via the shared outbound file boundary. */
 export async function uploadFilesToThread(
   app: Pick<AppContext, "config">,
   input: {
@@ -437,7 +416,6 @@ export async function uploadFilesToThread(
   };
 }
 
-/** Upload files into a Slack thread via the shared outbound file boundary. */
 export async function uploadFilesToSlackThread(
   app: Pick<AppContext, "config">,
   input: {
@@ -452,14 +430,12 @@ export async function uploadFilesToSlackThread(
   });
 }
 
-/** Add a reaction to a Slack message, treating `already_reacted` as idempotent success. */
 export async function addReactionToMessage(
   app: Pick<AppContext, "config">,
   input: {
     channelId: string;
     timestamp: SlackMessageTs;
     emoji: string;
-    /** Bound optional ingress UI to one short attempt before durable admission. */
     timeoutMs?: number | undefined;
   },
 ): Promise<{ ok: true }> {
@@ -468,7 +444,7 @@ export async function addReactionToMessage(
     input.timestamp,
     "Slack reaction",
   );
-  const emoji = normalizeSlackEmojiName(input.emoji);
+  const emoji = normalizeEmojiName(input.emoji);
   if (!emoji) {
     throw new Error("Slack reaction requires a valid emoji alias name");
   }
@@ -508,7 +484,6 @@ export async function addReactionToMessage(
   return { ok: true };
 }
 
-/** Remove a reaction from a Slack message, treating `no_reaction` as idempotent success. */
 export async function removeReactionFromMessage(
   app: Pick<AppContext, "config">,
   input: {
@@ -525,7 +500,7 @@ export async function removeReactionFromMessage(
     input.timestamp,
     "Slack reaction removal",
   );
-  const emoji = normalizeSlackEmojiName(input.emoji);
+  const emoji = normalizeEmojiName(input.emoji);
   if (!emoji) {
     throw new Error("Slack reaction removal requires a valid emoji alias name");
   }

@@ -38,22 +38,11 @@ import { linkLabel, type ComposerReference } from "./composerReferences";
 import { threadUrl } from "./threadRoutes";
 import { threadDetailQueryKey, type ThreadSnapshot } from "./queries";
 
-// A person who types a name waits for the next keystroke, not for fresh data.
 const SEARCH_STALE_MS = 60_000;
-// Each source shows at most this many rows.
 const SOURCE_ROW_LIMIT = 8;
-// A Conversation or memory search costs the server more than a people
-// search.
 const SERVER_SEARCH_DEBOUNCE_MS = 150;
 const MEMORY_SOURCES = ["memories"] as const;
 
-/**
- * Suggest what the reader can mention while they type `@name`: people,
- * their Conversations, this Conversation's Tasks and files, and memories,
- * under one heading each. A bare `@` opens it, like a bare `$`. A person
- * sends as `<@U…>`, a Conversation, Task, or memory as a labeled link, and
- * a file as its name.
- */
 export function ComposerMentionMenu(props: { typeahead: ComposerTypeahead }) {
   const open = props.typeahead.query !== undefined;
   const query = props.typeahead.query?.trim() ?? "";
@@ -74,9 +63,6 @@ export function ComposerMentionMenu(props: { typeahead: ComposerTypeahead }) {
   );
 }
 
-// In a Conversation, the API finds only people of its Slack workspace, so
-// the mention reaches them there. Before a name, the menu shows the people
-// of this Conversation.
 function usePeopleSource(
   query: string,
   threadId: string | undefined,
@@ -131,7 +117,6 @@ function usePeopleSource(
   };
 }
 
-// The viewer's Conversations, as the Conversations search finds them.
 function useThreadSource(
   open: boolean,
   query: string,
@@ -145,7 +130,6 @@ function useThreadSource(
     queryFn: ({ signal }) =>
       fetchDashboardJson(
         threadFeedSchema,
-        // Without `q`, the feed lists the most recent Conversations first.
         `/api/threads?${new URLSearchParams(debounced ? { q: debounced } : {})}`,
         signal,
       ),
@@ -153,7 +137,6 @@ function useThreadSource(
   });
   const stale = search.isPlaceholderData || debounced !== query;
   const rows = (search.data?.threads ?? [])
-    // A Conversation does not need a link to itself.
     .filter((row) => row.threadId !== threadId)
     .slice(0, SOURCE_ROW_LIMIT)
     .map((row): ComposerMenuRow => {
@@ -185,14 +168,11 @@ function useThreadSource(
   return { pending: open && (stale || search.isLoading), rows };
 }
 
-// Only this Conversation's Threads and Tasks. The list is short, so the
-// browser filters it.
 function useTaskSource(
   open: boolean,
   query: string,
   threadId: string | undefined,
 ): ComposerMenuSource {
-  // Fetch the list on the first `@`, not on every composer mount.
   const wanted = useLatch(open);
   const agents = useThreadChildAgents(
     threadId ?? "",
@@ -233,13 +213,10 @@ function useTaskSource(
   return { pending: open && agents.isLoading, rows };
 }
 
-// Files already attached in this Conversation. The agent has them in its
-// history, so a mention is the file name.
 function useFileSource(
   query: string,
   threadId: string | undefined,
 ): ComposerMenuSource {
-  // The Conversation page keeps its detail fresh. The menu only reads it.
   const detail = useQueryClient().getQueryData<ThreadSnapshot>(
     threadDetailQueryKey(threadId),
   );
@@ -285,13 +262,10 @@ function useFileSource(
   return { pending: false, rows };
 }
 
-// Active public memories, which every signed-in person can read. The agent
-// gets the link of the memory page, labeled with the start of its text.
 function useMemorySource(query: string): ComposerMenuSource {
   const debounced = useDebouncedValue(query, SERVER_SEARCH_DEBOUNCE_MS);
   const search = useSearchData(debounced, MEMORY_SOURCES);
   const stale = search.isPlaceholderData || debounced !== query;
-  // A bare `@` searches nothing, so it shows no earlier results.
   const memories = (query && search.data?.memories) || [];
   const rows = memories.map((memory): ComposerMenuRow => {
     const title = linkLabel(memory.title);
@@ -323,7 +297,6 @@ function useMemorySource(query: string): ComposerMenuSource {
   };
 }
 
-/** True from the first render where `value` is true. */
 export function useLatch(value: boolean): boolean {
   const [latched, setLatched] = useState(value);
   if (value && !latched) setLatched(true);

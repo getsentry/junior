@@ -49,7 +49,6 @@ describe("gateway request timing", () => {
       dsn: "https://public@example.com/1",
       tracesSampleRate: 1,
       defaultIntegrations: false,
-      // Production also records fetch spans from the same undici channels.
       integrations: [Sentry.nativeNodeFetchIntegration()],
       transport: () => ({
         send: async () => ({ statusCode: 200 }),
@@ -82,8 +81,6 @@ describe("gateway request timing", () => {
     await Sentry.getClient()?.close();
   });
 
-  // Stands in for Pi: sends `attempts` requests, then reports the last
-  // response headers like Pi does before it reads the stream.
   function gatewayStream(
     attempts: number,
   ): StreamFunction<"anthropic-messages", SimpleStreamOptions> {
@@ -108,8 +105,6 @@ describe("gateway request timing", () => {
     };
   }
 
-  // Stands in for the SDK's `piAiIntegration`: Pi calls the provider inside
-  // a `gen_ai.chat` span, which ends when the returned stream settles.
   async function runChat(attempts: number) {
     const stream = Sentry.startSpanManual(
       {
@@ -117,8 +112,6 @@ describe("gateway request timing", () => {
         op: "gen_ai.chat",
         attributes: {
           "sentry.origin": "auto.ai.pi_ai",
-          // The test server is local, so the chat span names it as the
-          // gateway.
           "server.address": "127.0.0.1",
         },
       },
@@ -153,7 +146,6 @@ describe("gateway request timing", () => {
       "app.ai.gateway.vercel_id": VERCEL_ID,
     });
 
-    // A retry keeps only the last attempt, which reuses the open socket.
     const retried = await runChat(2);
     expect(retried["app.ai.http.attempt_count"]).toBe(2);
     expect(retried["app.ai.http.connection_reused"]).toBe(true);

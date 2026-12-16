@@ -1,8 +1,3 @@
-// A plugin's MCP server on each engine: connect on demand from a search or a
-// call, call results, restore in a later Turn, errors for unknown names,
-// only listed tools, failures as tool errors, Guardian review of writes (a
-// failed connect is a tool error with no review), and an Admin's service
-// account.
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import {
@@ -57,8 +52,6 @@ const ciPlugin = defineJuniorPlugin({
   },
 });
 
-// A stateless MCP server: each request gets its own server, as a Turn's
-// client connects again on each step. Returns the arguments of each `rerun`.
 function serveCiMcp(): Record<string, unknown>[] {
   const reruns: Record<string, unknown>[] = [];
   mswServer.use(
@@ -119,8 +112,6 @@ function serveCiMcp(): Record<string, unknown>[] {
   return reruns;
 }
 
-// A CI server with a write tool and a tool that no plugin lists. `failing`
-// fails each call with an error result or a thrown error.
 function serveCiServer(options: { failing?: "result" | "provider" } = {}) {
   mswServer.use(
     http.all(MCP_URL, async ({ request }) => {
@@ -162,7 +153,6 @@ const CI_TOOLS: PluginMcpConfig = {
   allowedTools: ["rerun"],
 };
 
-/** The text of the tool results in the prompt's last message. */
 function toolResults(prompt: AgentPrompt): string {
   const last = prompt.messages.at(-1);
   if (!last || typeof last.content === "string") return "";
@@ -175,7 +165,6 @@ function toolResults(prompt: AgentPrompt): string {
     .join("\n");
 }
 
-// Only the Admin's service account may use it, for `search`.
 const docsPlugin = defineJuniorPlugin({
   manifest: {
     name: "docs-mcp",
@@ -190,7 +179,6 @@ const docsPlugin = defineJuniorPlugin({
   },
 });
 
-/** The tool result blocks in the prompt's last message. */
 function toolResultBlocks(prompt: AgentPrompt) {
   const last = prompt.messages.at(-1);
   if (!last || typeof last.content === "string") return [];
@@ -214,10 +202,8 @@ const callRerun = call("callMcpTool", {
   arguments: { pipeline: "filestore" },
 });
 const RERUN_ASK = "Rerun filestore.";
-// Main's rejection text once the attempts reach the limit (`deny-limit`).
 const REVIEW_LIMIT =
   "Action review rejected three consecutive tool execution attempts.";
-// A provider whose search needs the person's sign-in, so the Turn waits.
 const budgetPlugin = defineJuniorPlugin({
   manifest: {
     name: EVAL_MCP_AUTH_PROVIDER,
@@ -232,13 +218,11 @@ const searchBudget = call("searchMcpTools", {
 });
 const TIMEOUT = { status: 408, message: "Request timed out" };
 
-/** Whether the newest tool results of the last prompt hit the limit. */
 const lastHitLimit = (fixture: Fixture) =>
   toolResults(fixture.model.agentPrompts().at(-1)!).includes(REVIEW_LIMIT);
 
 type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
 
-/** A mention that has the model search CI and then call `rerun`. */
 async function askToRerun(fixture: Fixture) {
   fixture.model.reply(searchCi, callRerun, DONE);
   await fixture.mention({ text: RERUN_ASK, ts: THREAD_TS });
@@ -251,7 +235,6 @@ const reviewedEvents = async (fixture: Fixture) =>
   );
 
 describe.each(ENGINES)("MCP on %s", { timeout: 30_000 }, (engine) => {
-  // Main's MCP auth builds its OAuth callback URL from the base URL.
   beforeEach(() => {
     vi.stubEnv("JUNIOR_BASE_URL", "https://junior.example.test");
   });
@@ -497,7 +480,6 @@ describe.each(ENGINES)("MCP on %s", { timeout: 30_000 }, (engine) => {
         plugins: [ciPlugin],
       });
       mockGuardianModel(["deny", "deny", "deny"]);
-      // Each rejected attempt is its own model step.
       fixture.model.reply(searchCi, callRerun, callRerun, callRerun, DONE);
 
       await fixture.mention({ text: RERUN_ASK, ts: THREAD_TS });
@@ -510,7 +492,6 @@ describe.each(ENGINES)("MCP on %s", { timeout: 30_000 }, (engine) => {
         ),
       ).toEqual([false, false, true]);
       expect(reruns).toEqual([]);
-      // Reaching the limit does not stop the Turn.
       expect(fixture.slackPosts(THREAD_TS)).toContain(DONE);
     });
 
@@ -578,8 +559,6 @@ describe.each(ENGINES)("MCP on %s", { timeout: 30_000 }, (engine) => {
         plugins: [ciPlugin],
       });
       mockGuardianModel(["deny", "deny", "deny"]);
-      // The fourth request outlives the time limit, so the Turn continues
-      // in a new slice.
       fixture.model.reply(
         searchCi,
         callRerun,
@@ -617,8 +596,6 @@ describe.each(ENGINES)("MCP on %s", { timeout: 30_000 }, (engine) => {
       await fixture.mention({ text: RERUN_ASK, ts: THREAD_TS });
       await fixture.drain();
 
-      // Main retries in the same run and gate. Core retries in a new wake,
-      // which counts from 0.
       expect(lastHitLimit(fixture)).toBe(engine === "main");
       expect(fixture.slackPosts(THREAD_TS)).toContain(DONE);
     });
@@ -639,14 +616,11 @@ describe.each(ENGINES)("MCP on %s", { timeout: 30_000 }, (engine) => {
 
       expect(reruns).toEqual([]);
       expect(fixture.model.agentPrompts()).toHaveLength(2);
-      // The person learns that the review model failed, with a reference.
       const [reply] = fixture.slackPosts(THREAD_TS);
       expect(reply).toContain("used for action review");
-      // Main words the provider error's kind: a 400 is an invalid request.
       expect(reply).toContain("rejected this request as invalid");
       expect(reply).toMatch(/event_id=\w+/);
 
-      // The next Turn sees that the host preempted the call, as on main.
       fixture.model.reply(DONE);
       await fixture.mention({
         text: "Did it rerun?",
@@ -737,8 +711,6 @@ describe.each(ENGINES)("MCP on %s", { timeout: 30_000 }, (engine) => {
   });
 
   describe("tools-guardian:review-unavailable-fails-closed", () => {
-    // Intended difference: core keeps the provider that the failed Turn
-    // connected, and main connects it again only when the model asks.
     describe("tools-guardian:mcp-provider-kept-after-failed-turn", () => {
       it("runs the other call of the batch, and fails the Turn, when one call cannot be reviewed", async () => {
         const reruns = serveCiMcp();
@@ -763,7 +735,6 @@ describe.each(ENGINES)("MCP on %s", { timeout: 30_000 }, (engine) => {
         const [reply] = fixture.slackPosts(THREAD_TS);
         expect(reply).toContain("used for action review");
 
-        // The next Turn sees the other call's result and the preempted call.
         fixture.model.reply(DONE);
         await fixture.mention({
           text: "Did it rerun?",
@@ -850,7 +821,6 @@ describe.each(ENGINES)("MCP on %s", { timeout: 30_000 }, (engine) => {
       await fixture.drain();
       const prompts = fixture.model.agentPrompts();
       expect(toolResults(prompts[5]!)).not.toContain("access-");
-      // The provider stays off at Turn start, and both MCP tools say why.
       expect(toolResults(prompts[4]!)).toBe(
         "Docs is not available yet. This app uses a shared Docs account for everyone, and an admin must connect it on the dashboard Admin page.",
       );

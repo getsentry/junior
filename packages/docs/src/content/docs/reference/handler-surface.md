@@ -53,9 +53,16 @@ routes:
 
 Personal tokens do not grant MCP access. See [MCP Server](/operate/mcp-server/).
 
-The same OAuth flow also signs in Junior's iOS app for the REST API
-(`/api/*`). The app asks for the resource `<origin>/api` and the scope `api`.
-Only the iOS app can ask for this resource. Its access token reads and writes
+A separate OAuth server signs in Junior's iOS app for the REST API
+(`/api/*`). Its issuer is `<origin>/api/oauth`, with these routes:
+
+- `GET /.well-known/oauth-authorization-server/api/oauth`
+- `GET /api/oauth/authorize`
+- `POST /api/oauth/token`
+- `GET` and `POST /_junior/oauth/authorize/:authorizationId` (dashboard consent page)
+
+The app asks for the resource `<origin>/api` and the scope `api`. Only the iOS
+app can ask for this resource, and the MCP routes do not issue it. Its access token reads and writes
 `/api/*` as the user, the same as the dashboard. It does not work on
 `/api/mcp`, and an MCP token does not work on `/api/*`.
 
@@ -68,4 +75,4 @@ Only the iOS app can ask for this resource. Its access token reads and writes
 
 ## Next step
 
-Use [Verify & Troubleshoot](/start-here/verify-and-troubleshoot/) to validate these routes in your deployment. Inspect the exported TypeScript interfaces and their code comments when integrating with the runtime.
+Use [Verify & Troubleshoot](/start-here/verify-and-troubleshoot/) to validate these routes in your deployment. Inspect the exported TypeScript interfaces when integrating with the runtime.

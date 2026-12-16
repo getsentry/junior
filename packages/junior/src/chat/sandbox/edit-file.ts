@@ -27,7 +27,6 @@ interface EditFileResult {
   };
 }
 
-/** Apply exact, ordered file replacements through the sandbox filesystem API. */
 export async function editFile(params: {
   edits: TextReplacement[];
   fs: SandboxFileSystem;

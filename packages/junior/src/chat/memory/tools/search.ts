@@ -28,7 +28,6 @@ const searchMemoriesInputSchema = z
   })
   .strict();
 
-/** Search visible active memories in the active context. */
 export const memorySearchTool = definePluginTool({
   description:
     "Search active memories visible in the current context. Use when the model needs targeted memory recall.",

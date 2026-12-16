@@ -1,7 +1,3 @@
-// Main's History keeps a Turn's pending messages, such as its new
-// instruction, in a compaction's replacement. A core Turn commits them
-// after the replacement, so the shared plan leaves them out. Delete this
-// with main's agent loop.
 import { hasCompactedThreadContext } from "@/chat/services/context-compaction-marker";
 import type { ActiveContextCompactionArgs } from "@/chat/services/context-compaction";
 import type {
@@ -20,7 +16,6 @@ function insertAt<T>(items: readonly T[], index: number, added: T[]): T[] {
   return [...items.slice(0, index), ...added, ...items.slice(index)];
 }
 
-/** Where main's History holds the pending messages in the replacement. */
 function pendingIndex(
   plan: CompactionPlan,
   mode: ActiveContextCompactionArgs["mode"],
@@ -29,7 +24,6 @@ function pendingIndex(
   if (source === "swap" || mode !== "active") {
     return plan.entries.length;
   }
-  // Mid-Turn, the steering comes before the new summary.
   const summaryIndex = plan.entries.findIndex((entry) =>
     hasCompactedThreadContext([entry.message]),
   );
@@ -64,10 +58,6 @@ function withPendingMessages(
   };
 }
 
-/**
- * Main's compaction write: `writeCompactionPlan` with the Turn's pending
- * messages put back in the replacement where main's History holds them.
- */
 export function compat__writeCompactionPlan({
   mode,
   pendingMessages = [],
@@ -75,10 +65,10 @@ export function compat__writeCompactionPlan({
   ActiveContextCompactionArgs,
   "mode" | "pendingMessages"
 >): CompactionWrite {
-  return async (app, conversationId, plan, source) =>
+  return async (app, threadId, plan, source) =>
     await writeCompactionPlan(
       app,
-      conversationId,
+      threadId,
       pendingMessages.length === 0
         ? plan
         : withPendingMessages(

@@ -1,6 +1,3 @@
-// What the model gets back from a tool call on each engine: a thrown error,
-// a structured result, a refused URL, and a tool that the Conversation
-// disables.
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import {
@@ -58,7 +55,6 @@ const resultsPlugin = defineJuniorPlugin({
         outputSchema: pluginToolOutputSchema,
         description: "Give text where an object is due.",
         inputSchema: z.object({}),
-        // A plugin that breaks its own output schema, as an untyped one can.
         execute: () => JSON.parse('"plain text"'),
       }),
     }),
@@ -82,7 +78,6 @@ function firstResult(prompt: AgentPrompt) {
   return block && { content: block["content"], isError: block["is_error"] };
 }
 
-/** Runs the calls in one Slack Turn and returns each result and the posts. */
 async function runCalls(
   engine: Engine,
   ...calls: Array<ReturnType<typeof call>>
@@ -177,9 +172,12 @@ describe.each(ENGINES)("tool results on %s", { timeout: 60_000 }, (engine) => {
       fixture.model.reply("Hi.", SET_ORG, "Done.");
       await fixture.mention({ text: "hello", ts: THREAD_TS });
       await fixture.drain();
-      const conversationId = fixture.conversationId(THREAD_TS);
-      await fixture.webJoin(conversationId);
-      await fixture.webMessage({ conversationId, text: "Set the GitHub org." });
+      const threadId = fixture.conversationId(THREAD_TS);
+      await fixture.webJoin(threadId);
+      await fixture.webMessage({
+        conversationId: threadId,
+        text: "Set the GitHub org.",
+      });
       await fixture.drain();
 
       expect(firstResult(fixture.model.agentPrompts()[2]!)).toEqual({
@@ -204,7 +202,7 @@ describe.each(ENGINES)("tool results on %s", { timeout: 60_000 }, (engine) => {
       await fixture.mention({ text: "dig in", ts: THREAD_TS });
       await fixture.drain();
       const started = firstResult(fixture.model.agentPrompts()[1]!);
-      const threadId = JSON.parse(String(started?.content)).conversation_id;
+      const threadId = JSON.parse(String(started?.content)).thread_id;
       await fixture.webJoin(fixture.conversationId(THREAD_TS));
       await fixture.webMessage({ text: "IN-THREAD", conversationId: threadId });
       await fixture.drain();

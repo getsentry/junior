@@ -1,7 +1,3 @@
-/**
- * The git and pnpm steps that the artifact tools run in a checkout of the
- * artifacts repository, so the agent spends its Turn on the content.
- */
 import { setSpanAttributes, withSpan } from "@/chat/logging";
 import type {
   SandboxCommandInput,
@@ -14,22 +10,16 @@ import {
   type ArtifactToolArgs,
 } from "./tool-support";
 
-/** Timeout of `pnpm install`, a commit with its hooks, or a push. */
 export const LONG_COMMAND_TIMEOUT_MS = 5 * 60_000;
-// Long logs keep their end, where the error is.
 const MAX_LOG_CHARS = 4_000;
 
-// Git steps act for the Actor, so their commits carry the plugins' git
-// identity. Repository scripts, such as `pnpm install`, get no plugin env.
 type Checkout = Pick<ArtifactToolArgs, "runActorCommand" | "workspace">;
 type RunCommand = ArtifactToolArgs["runActorCommand"];
 
-/** The end of a command's output, where its error is. */
 export function logTail(result: SandboxCommandResult): string {
   return `${result.stdout}\n${result.stderr}`.trim().slice(-MAX_LOG_CHARS);
 }
 
-/** A step of the artifact tools that can take long, with its own span. */
 export type ArtifactStep =
   | "build"
   | "check"
@@ -42,10 +32,6 @@ export type ArtifactStep =
   | "push"
   | "scaffold";
 
-/**
- * Run one step's command in a span, so a slow or failed tool call shows
- * which step it spent its time on.
- */
 export async function runArtifactStep(
   run: RunCommand,
   step: ArtifactStep,
@@ -88,17 +74,14 @@ function gitStep(
   });
 }
 
-// The ref on origin that holds an artifact's unpublished draft.
 function artifactDraftRef(slug: string): string {
   return `refs/drafts/${slug}`;
 }
 
-// The checkout's copy of the draft on origin that it last saved or saw.
 function draftTrackingRef(slug: string): string {
   return `refs/remotes/origin/drafts/${slug}`;
 }
 
-/** Whether the checkout has changes that are not committed. */
 export async function hasUncommittedChanges(
   checkout: Checkout,
   cwd: string,
@@ -107,7 +90,6 @@ export async function hasUncommittedChanges(
   return status.exitCode !== 0 || status.stdout.trim() !== "";
 }
 
-/** The checked-out branch, or an empty string when HEAD is detached. */
 export async function currentBranch(
   checkout: Checkout,
   cwd: string,
@@ -116,11 +98,6 @@ export async function currentBranch(
   return head.stdout.trim();
 }
 
-/**
- * Fetch origin, and return the remote-tracking ref of its default branch.
- * A clone can be shallow and track only the default branch, so this deepens
- * it for merges and fetches `branch` by name when given.
- */
 async function fetchOrigin(checkout: Checkout, cwd: string, branch?: string) {
   const shallow = await git(checkout, cwd, [
     "rev-parse",
@@ -145,7 +122,6 @@ async function fetchOrigin(checkout: Checkout, cwd: string, branch?: string) {
       "origin",
       `+refs/heads/${branch}:refs/remotes/origin/${branch}`,
     ]);
-    // A branch that was never pushed is not on origin, which is no error.
     if (
       fetchedBranch.exitCode !== 0 &&
       !fetchedBranch.stderr.includes("couldn't find remote ref")
@@ -160,7 +136,6 @@ async function fetchOrigin(checkout: Checkout, cwd: string, branch?: string) {
     git(checkout, cwd, ["symbolic-ref", "--short", "refs/remotes/origin/HEAD"]);
   let head = await readHead();
   if (head.exitCode !== 0) {
-    // A clone made without a checkout has no origin/HEAD yet.
     await git(checkout, cwd, ["remote", "set-head", "origin", "--auto"]);
     head = await readHead();
   }
@@ -173,7 +148,6 @@ async function fetchOrigin(checkout: Checkout, cwd: string, branch?: string) {
   return head.stdout.trim();
 }
 
-/** Branch the artifact from origin's default branch, and check it out. */
 export async function createArtifactBranch(
   checkout: Checkout,
   cwd: string,
@@ -230,13 +204,6 @@ async function merge(
   );
 }
 
-/**
- * Check out the artifact's branch, and merge into it the commits that others
- * pushed to it and the latest default branch. Merge, not rebase: a published
- * branch must never need a force push. `applyDraft` then adds a draft that
- * the checkout has not seen as uncommitted changes. Throws a repairable
- * error when the checkout has changes on another branch.
- */
 export async function updateArtifactBranch(
   checkout: Checkout,
   cwd: string,
@@ -262,7 +229,6 @@ export async function updateArtifactBranch(
   await checkOutAndMerge(checkout, cwd, { base, branch, current, draft });
   if (!draft) return;
   await applyDraft(checkout, cwd, slug, draft);
-  // Only now is the draft seen, so a call that stops before tries it again.
   await git(checkout, cwd, ["update-ref", draftTrackingRef(slug), draft]);
 }
 
@@ -282,7 +248,6 @@ async function checkOutAndMerge(
   const pushed = await hasRef(`refs/remotes/origin/${branch}`);
   if (current !== branch) {
     const local = await hasRef(`refs/heads/${branch}`);
-    // A new artifact's branch is only in its draft until its first publish.
     const start = pushed
       ? `refs/remotes/origin/${branch}`
       : draft && `${draft}^`;
@@ -307,7 +272,6 @@ async function checkOutAndMerge(
   if (pushed) {
     await merge(checkout, cwd, `origin/${branch}`, branch);
   }
-  // How often a tool call brings in framework changes from main.
   setSpanAttributes({
     "app.artifact.default_branch_merge": await merge(
       checkout,
@@ -318,7 +282,6 @@ async function checkOutAndMerge(
   });
 }
 
-/** Install the checkout's dependencies, as its lockfile pins them. */
 export async function installDependencies(
   checkout: Checkout,
   cwd: string,
@@ -341,7 +304,6 @@ export async function installDependencies(
   }
 }
 
-/** Commit every change in the checkout, when it has any. */
 export async function commitChanges(
   checkout: Checkout,
   cwd: string,
@@ -349,7 +311,6 @@ export async function commitChanges(
 ): Promise<void> {
   if (!(await hasUncommittedChanges(checkout, cwd))) return;
   const added = await git(checkout, cwd, ["add", "--all"]);
-  // The repository's commit hook checks the staged files.
   const committed =
     added.exitCode === 0
       ? await gitStep(
@@ -368,7 +329,6 @@ export async function commitChanges(
   }
 }
 
-/** Push HEAD to the artifact's branch on origin, with the push hook. */
 export async function pushArtifactBranch(
   checkout: Checkout,
   cwd: string,
@@ -404,8 +364,6 @@ async function readDraftTrackingRef(
   return read.exitCode === 0 ? read.stdout.trim() : undefined;
 }
 
-// Fetch the artifact's draft from origin. Returns its commit when it is not
-// `seen`, the draft that this checkout last saved, applied, or published.
 async function fetchDraft(
   checkout: Checkout,
   cwd: string,
@@ -461,11 +419,6 @@ async function applyDraft(
   );
 }
 
-/**
- * Delete the draft that this checkout saved or applied, after a publish
- * that includes it. A newer draft from another checkout stays. Returns the
- * draft that the publish took in, or undefined when the checkout had none.
- */
 export async function deleteArtifactDraft(
   checkout: Checkout,
   cwd: string,
@@ -474,7 +427,6 @@ export async function deleteArtifactDraft(
   const seen = await readDraftTrackingRef(checkout, cwd, slug);
   if (!seen) return undefined;
   const ref = artifactDraftRef(slug);
-  // Like the draft's save, the delete skips the push hook.
   await gitStep(checkout, "push", cwd, [
     "push",
     "--quiet",
@@ -487,18 +439,11 @@ export async function deleteArtifactDraft(
   return seen;
 }
 
-/**
- * Save the checkout's uncommitted changes, untracked files too, as a commit
- * on HEAD that origin keeps as the artifact's draft. The index and branch
- * stay as they are. Returns the draft, or undefined when nothing changed
- * since the last save. Throws when the push fails.
- */
 export async function saveArtifactDraft(
   checkout: Checkout,
   cwd: string,
   slug: string,
 ): Promise<string | undefined> {
-  // The checkout can be gone, or on another artifact's branch.
   if ((await currentBranch(checkout, cwd)) !== artifactBranch(slug)) {
     return undefined;
   }
@@ -513,7 +458,6 @@ export async function saveArtifactDraft(
     ])
   ).stdout.trim();
   const draftIndex = `${indexPath}.draft`;
-  // A copy of the index, so `git add` rehashes only the changed files.
   await checkout.workspace.runCommand({
     args: [indexPath, draftIndex],
     cmd: "cp",
@@ -565,8 +509,6 @@ export async function saveArtifactDraft(
   }
   const draft = committed.stdout.trim();
   const ref = artifactDraftRef(slug);
-  // A draft may not build yet, so its push skips the publish checks. The
-  // lease fails when another checkout saved a newer draft.
   const push = (expected: string) =>
     gitStep(checkout, "draft", cwd, [
       "push",
@@ -578,8 +520,6 @@ export async function saveArtifactDraft(
     ]);
   let pushed = await push(saved ?? "");
   if (pushed.exitCode !== 0) {
-    // A call that stopped after its push left the tracking ref behind.
-    // Origin's draft is still this checkout's when it has the commit.
     const remote = await git(checkout, cwd, ["ls-remote", "origin", ref]);
     const current = remote.stdout.split(/\s/, 1)[0] ?? "";
     const known =

@@ -1,10 +1,6 @@
 import { downloadPrivateSlackFile } from "@/chat/slack/client";
 import type { AppContext } from "@/app/context-types";
 
-/**
- * Restore Slack private-file fetchers on message attachments that crossed a
- * serialization boundary.
- */
 export function rehydrateAttachmentFetchers(
   app: Pick<AppContext, "config">,
   message: {

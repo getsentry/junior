@@ -2,7 +2,6 @@ import { Accordion as AccordionPrimitive } from "@base-ui/react/accordion";
 import { cn } from "@dashboard/lib/utils";
 import { ChevronDownIcon, ChevronUpIcon } from "lucide-react";
 
-/** Group sections with Base UI disclosure and keyboard behavior. */
 function Accordion({ className, ...props }: AccordionPrimitive.Root.Props) {
   return (
     <AccordionPrimitive.Root
@@ -13,7 +12,6 @@ function Accordion({ className, ...props }: AccordionPrimitive.Root.Props) {
   );
 }
 
-/** Keep one section’s trigger and panel state together. */
 function AccordionItem({ className, ...props }: AccordionPrimitive.Item.Props) {
   return (
     <AccordionPrimitive.Item
@@ -27,7 +25,6 @@ function AccordionItem({ className, ...props }: AccordionPrimitive.Item.Props) {
   );
 }
 
-/** Render the section heading and its expand or collapse control. */
 function AccordionTrigger({
   className,
   children,
@@ -57,7 +54,6 @@ function AccordionTrigger({
   );
 }
 
-/** Reveal section content with measured height and reduced-motion support. */
 function AccordionContent({
   className,
   children,

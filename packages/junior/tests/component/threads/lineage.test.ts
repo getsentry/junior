@@ -97,16 +97,15 @@ describe("Conversation lineage", () => {
   });
 
   it("stops a parent cycle at the first repeated Conversation", async () => {
-    // Bad data: no writer can link a root to its own descendant.
     await fixture.sql
       .db()
       .update(juniorThreads)
       .set({
         kind: "task",
-        parentConversationId: GRANDCHILD_ID,
+        parentThreadId: GRANDCHILD_ID,
         visibility: null,
       })
-      .where(eq(juniorThreads.conversationId, ROOT_ID));
+      .where(eq(juniorThreads.threadId, ROOT_ID));
 
     const lineage = await readThreadLineage(testApp(), GRANDCHILD_ID);
 
@@ -115,7 +114,6 @@ describe("Conversation lineage", () => {
       CHILD_ID,
       GRANDCHILD_ID,
     ]);
-    // The first entry still has a parent, so callers read a broken chain.
     expect(lineage[0]).toMatchObject({ parentConversationId: GRANDCHILD_ID });
   });
 });

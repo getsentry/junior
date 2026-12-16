@@ -1,8 +1,3 @@
-/**
- * Pages of the docs tools. `search-docs` lists only pages with `indexed`.
- * `fetch-doc` returns `content`, or a 404 for an id that is not here, such as
- * the onboarding page in the search index.
- */
 const EVAL_DOC_PAGES = [
   {
     id: "pg_7f3a9c",
@@ -44,10 +39,8 @@ const EVAL_DOC_PAGES = [
   },
 ] as const;
 
-/** `update-doc` changes by page id, so a later read sees them. */
 const docEdits = new Map<string, { title?: string; content?: string }>();
 
-/** The docs pages with the changes that `update-doc` saved. */
 function evalDocPages() {
   return EVAL_DOC_PAGES.map((page) => ({ ...page, ...docEdits.get(page.id) }));
 }
@@ -56,7 +49,6 @@ function evalDocPage(id: unknown) {
   return evalDocPages().find((page) => page.id === id);
 }
 
-/** Tool definitions of the docs tools on the open eval MCP server. */
 export const EVAL_DOCS_TOOLS = [
   {
     name: "search-docs",
@@ -98,10 +90,6 @@ export const EVAL_DOCS_TOOLS = [
   },
 ];
 
-/**
- * Run a docs tool. Returns the MCP tool result, or `undefined` when
- * `toolName` is not a docs tool.
- */
 export function callEvalDocsTool(
   toolName: string | undefined,
   args: Record<string, unknown> | undefined,
@@ -177,7 +165,6 @@ export function callEvalDocsTool(
   return undefined;
 }
 
-/** Forget the `update-doc` changes between integration tests. */
 export function resetEvalDocs(): void {
   docEdits.clear();
 }

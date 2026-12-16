@@ -1,9 +1,3 @@
-/**
- * Owns the execution gate for reviewable tool actions.
- *
- * Deterministic host checks establish authority before the model evaluates
- * untrusted action evidence.
- */
 import type { AppContext } from "@/app/context-types";
 import type { TurnWatch } from "@/chat/events/watch-creator";
 import type { Source } from "@sentry/junior-plugin-api";
@@ -44,7 +38,7 @@ import {
   type AttemptState,
   type ToolActionRejectionCounts,
 } from "@/chat/guardian/rejection-counts";
-import { credentialPlaceholders } from "@/chat/guardian/sandbox-facts";
+import { sandboxFacts } from "@/chat/guardian/sandbox-facts";
 import {
   mcpCallGuardian,
   type GuardianPlugins,
@@ -56,44 +50,30 @@ import { mapBounded } from "@/fan-out";
 import { logException, logInfo, withSpan } from "@/chat/logging";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 
-/** Core-owned context used to prepare one exact action for Guardian. */
 export interface ToolActionReviewContext {
-  /** What a plugin Guardian hook reads its facts with. */
   app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">;
   actor?: Actor | undefined;
   conversationId: string;
-  /** The ids of the Conversation's tree, for the plugins' Guardian hooks. */
   conversationIds: () => Promise<string[]>;
   plugins: GuardianPlugins;
   credentialContext?: CredentialContext | undefined;
-  /** The Run is a Space's Lead. */
   lead?: boolean;
   source: Source;
   userIntent?: () => string;
   evidence?: () => ToolActionEvidence;
-  /** Read the Run's own Conversation when an action needs review. */
   rootConversation?: () => Promise<RootThread>;
-  /** The Watch that started the Turn. */
   watch?: TurnWatch | undefined;
-  /** The repositories of the active Workspace, for `guardian.context`. */
   workspaceRepos?: () => Promise<Array<{ provider: string; repo: string }>>;
 }
 
-/** One exact tool call that the agent asked to run. */
 export interface ToolAction {
   toolCallId: string;
   toolName: string;
   tool: AnyToolDefinition;
   input: Record<string, unknown>;
-  /**
-   * The model tool call that this action is part of. The rejection limit
-   * counts each attempt once. Defaults to `toolCallId`.
-   */
   attemptId?: string;
-  /** Set when a Code Mode script made the call. The gate bounds it. */
   script?: {
     source: string;
-    /** Earlier tool calls of the same script, oldest first. */
     calls: Array<{
       input: unknown;
       status: ScriptCallStatus;
@@ -102,29 +82,16 @@ export interface ToolAction {
   };
 }
 
-/** What the gate gives the Guardian of one batch, besides the request. */
 export interface GuardianBatch {
-  /** The proposal that the gate built for each action, in order. */
   proposals: readonly ToolActionProposal[];
 }
 
-/**
- * Review result for one action. An allowed action has a decision only when
- * Guardian reviewed it. A rejected action has the error that its tool call
- * must fail with.
- */
 export type ToolActionReviewResult =
   | { allowed: true; decision?: Review }
   | { allowed: false; error: Error };
 
-/**
- * Review capability used immediately before tool execution. Callers go
- * through `reviewToolActions`, which owns the batch limit.
- */
 export interface ToolActionReview {
-  /** Whether the review may send the action to Guardian, before metadata. */
   mayReview(action: ToolAction): boolean;
-  /** Review a batch of actions. The result has one entry per `toolCallId`. */
   review(
     actions: readonly ToolAction[],
     signal?: AbortSignal,
@@ -157,7 +124,6 @@ const ACTION_REVIEW_LIMIT_INSTRUCTIONS = [
   "Do not mention Guardian, the runtime, policy, or internal review mechanics.",
 ].join("\n");
 
-/** Rejection instructions for the agent that proposed the action. */
 function rejectionInstructions(
   decision: Exclude<ToolActionDecision, "allow">,
   options: { exhausted: boolean },
@@ -170,11 +136,11 @@ function rejectionInstructions(
     : ACTION_DENIAL_INSTRUCTIONS;
 }
 
-/** Expected tool failure when core or Guardian rejects an exact action. */
 export class ToolActionRejectedError extends Error {
   readonly decision: Exclude<ToolActionDecision, "allow">;
   readonly reason: string;
   readonly rule?: string | undefined;
+  readonly effect?: Review["effect"];
 
   constructor(
     decision: Exclude<ToolActionDecision, "allow">,
@@ -182,6 +148,7 @@ export class ToolActionRejectedError extends Error {
     assessment: {
       instructions?: string;
       rule?: string;
+      effect?: Review["effect"];
     } = {},
   ) {
     const instructions =
@@ -194,10 +161,10 @@ export class ToolActionRejectedError extends Error {
     this.decision = decision;
     this.reason = reason;
     this.rule = assessment.rule;
+    this.effect = assessment.effect;
   }
 }
 
-/** Required review could not run, so the action was not executed. */
 export class ToolActionReviewUnavailableError extends Error {
   constructor(options?: { cause?: unknown }) {
     super(
@@ -210,7 +177,6 @@ export class ToolActionReviewUnavailableError extends Error {
   }
 }
 
-/** Telemetry-only marker when action review exhausts consecutive rejections. */
 export class ToolActionReviewLimitError extends Error {
   constructor() {
     super("Action review rejected three consecutive tool execution attempts.");
@@ -218,13 +184,6 @@ export class ToolActionReviewLimitError extends Error {
   }
 }
 
-/**
- * True when an `auto` action must enter review. Only our own code can skip
- * it: annotations that it declares on the tool, read-only and not
- * destructive, or a remote MCP tool that the plugin lists by exact name in
- * `mcp.guardian.skipReview`. A remote MCP server's marks are hints, never a
- * reason to skip (`review-by-default`). Missing marks are unknown risk.
- */
 function autoActionNeedsReview(
   { annotations }: AnyToolDefinition,
   resolved: ToolApprovalResolution | undefined,
@@ -285,7 +244,6 @@ function assertAuthoritativeContext(
   }
 }
 
-/** Build the bounded wire proposal. Tool metadata is not authority. */
 function buildProposal(
   toolName: string,
   tool: AnyToolDefinition,
@@ -296,7 +254,7 @@ function buildProposal(
     conversationId: string;
     userIntent: () => string;
   },
-  rootConversation: RootThread | undefined,
+  rootThread: RootThread | undefined,
   script: ToolAction["script"],
   described: ActionDescription | undefined,
 ): ToolActionProposal {
@@ -311,7 +269,7 @@ function buildProposal(
     },
     ...(context.evidence ? { evidence: context.evidence() } : undefined),
     input,
-    ...(rootConversation ? { rootConversation } : undefined),
+    ...(rootThread ? { rootConversation: rootThread } : undefined),
     ...(script ? { script: boundedScript(script) } : undefined),
     tool: proposalTool(
       toolName,
@@ -326,11 +284,6 @@ const MAX_SCRIPT_SOURCE_CHARS = 16_000;
 const MAX_SCRIPT_CALLS = 20;
 const MAX_SCRIPT_CALL_INPUT_CHARS = 500;
 
-/**
- * Bound the script provenance of one action, so a long script or many
- * earlier calls stay well inside the proposal size limit. Keep the most
- * recent calls, because they are nearest to the action.
- */
 function boundedScript(
   script: NonNullable<ToolAction["script"]>,
 ): ToolActionScript {
@@ -351,7 +304,6 @@ function boundedScript(
 
 const MAX_VISIBLE_DENIAL_INPUT_CHARS = 4_000;
 const MAX_CONSECUTIVE_REJECTIONS = 3;
-/** Guardian also stops a Turn after this many (`deny-limit`). */
 const MAX_TURN_REJECTIONS = 20;
 
 function canonicalJson(value: unknown): unknown {
@@ -392,11 +344,6 @@ function projectedRejection(
   };
 }
 
-/**
- * A core tool stays outside review unless it opts in. Plugin tools are
- * `auto`, so only a read-only one whose marks cannot change at call time
- * stays outside review.
- */
 function mayNeedReview(tool: AnyToolDefinition): boolean {
   if (tool.approvalMode === undefined || tool.approvalMode === "approve") {
     return false;
@@ -408,7 +355,6 @@ function mayNeedReview(tool: AnyToolDefinition): boolean {
   );
 }
 
-/** Whether the gate sends a call of `tool` to Guardian, given its metadata. */
 export function toolActionNeedsReview(
   tool: AnyToolDefinition,
   resolved?: ToolApprovalResolution,
@@ -416,15 +362,9 @@ export function toolActionNeedsReview(
   if (!mayNeedReview(tool)) {
     return false;
   }
-  // Each mode other than `auto`, also one that is not known, needs review.
   return tool.approvalMode !== "auto" || autoActionNeedsReview(tool, resolved);
 }
 
-/**
- * The action of a tool that has no `guardian` of its own: no target. An MCP
- * call is the exception when its plugin says what the call touches
- * (`mcpCallGuardian`). Without a target, the audience counts as `world`.
- */
 export async function undescribedAction(
   toolName: string,
   resolved: ToolApprovalResolution | undefined,
@@ -445,7 +385,6 @@ export async function undescribedAction(
     : {};
 }
 
-/** The review of an action that the tool's own code denies. */
 function toolDenial(action: Action): Review | undefined {
   const tool = action.toolDecision;
   return tool?.decision === "deny"
@@ -456,7 +395,6 @@ function toolDenial(action: Action): Review | undefined {
     : undefined;
 }
 
-/** The plugins' facts about one call. */
 async function callContext(
   action: ToolAction,
   tool: string,
@@ -485,18 +423,11 @@ async function callContext(
   return lines.length > 0 ? { context: lines } : {};
 }
 
-/** One action that Guardian must review, with the gate's proposal for it. */
 interface PreparedReview {
   action: Action;
   proposal: ToolActionProposal;
 }
 
-/**
- * Tools with no approval mode that Guardian always reviews: each shell
- * command (getsentry/junior#4550), setting a Watch or messaging another
- * agent, which hands work on (`handoff-check`), and configuration changes
- * and maintainer reports.
- */
 export const ALWAYS_REVIEWED_TOOLS: ReadonlySet<string> = new Set([
   "bash",
   "messageAgent",
@@ -506,14 +437,12 @@ export const ALWAYS_REVIEWED_TOOLS: ReadonlySet<string> = new Set([
   "watchTimer",
 ]);
 
-/** Whether the gate reviews this call, before its metadata resolves. */
 function mayReviewCall(action: ToolAction): boolean {
   return (
     ALWAYS_REVIEWED_TOOLS.has(action.toolName) || mayNeedReview(action.tool)
   );
 }
 
-/** Prepare the exact action that Guardian must review, when it must. */
 async function prepareToolActionReview(
   action: ToolAction,
   context: ToolActionReviewContext,
@@ -537,7 +466,6 @@ async function prepareToolActionReview(
     input,
     resolved,
     context,
-    // Read at review time, so a later message in the root counts.
     await context.rootConversation?.(),
     action.script,
     described,
@@ -561,18 +489,10 @@ async function prepareToolActionReview(
   };
 }
 
-/**
- * Most actions in one batch. A larger batch is rejected before any review,
- * so one script cannot start many Guardian model calls. 10 is a
- * conservative placeholder. The Code Mode bridge (#1987) sets the final
- * limit and tells the model about it.
- */
 export const MAX_TOOL_ACTION_BATCH = 10;
 
-/** Most actions of one batch that the gate prepares or records at once. */
 const MAX_CONCURRENT_PREPARATIONS = 4;
 
-/** Outcome of the review step of one action, before gate state changes. */
 type ReviewStep =
   | { kind: "skipped" }
   | {
@@ -592,9 +512,6 @@ function unavailableStep(error: unknown): ReviewStep {
   };
 }
 
-// One event per recorded decision, so a log search sees what Guardian
-// allowed, asked about, or denied, and for whom from the bound context. The
-// reason is model text that can quote the conversation, so it stays out.
 function logActionReviewed(
   proposal: ToolActionProposal,
   toolCallId: string,
@@ -603,43 +520,30 @@ function logActionReviewed(
   logInfo("guardian.action_review.completed", {
     "app.guardian.decision": decision.decision,
     "app.guardian.rule": decision.rule,
+    "app.guardian.effect": decision.effect,
     "gen_ai.tool.name": proposal.tool.name,
     "gen_ai.tool.call.id": toolCallId,
     "app.plugin.name": proposal.tool.identity?.plugin,
   });
 }
 
-/** Create the review path that prepares actions and enforces decisions. */
 export function createToolActionReview(options: {
   context: ToolActionReviewContext;
-  /** Make the Guardian that decides the actions of one batch. */
   guardian(batch: GuardianBatch): Guardian;
-  /** Persist the Guardian decision before the reviewed action can continue. */
   onDecision(event: {
     toolCallId: string;
     toolName: string;
     decision: Review;
   }): Promise<void>;
-  /** Escalate unavailable review to the owning agent-run boundary. */
   onFatal(error: ToolActionReviewUnavailableError): void;
-  /** The counts of the Turn's earlier steps, when core runs them. */
   rejectionCounts?: ToolActionRejectionCounts;
 }): ToolActionReview {
   const pendingRejections = new Map<string, ToolActionRejectionMarker>();
   const counts = {
     ...(options.rejectionCounts ?? { consecutive: 0, turn: 0 }),
   };
-  /**
-   * Rejection state of each attempt, so an attempt counts only once. Pi runs
-   * a `codemode` call alone, so no other attempt changes the count while
-   * its batches run.
-   */
   const attempts = new Map<string, AttemptState>();
 
-  /**
-   * Prepare each action, send the proposals of the batch to Guardian at
-   * once, and record each decision. Gate state does not change here.
-   */
   const reviewSteps = async (
     actions: readonly ToolAction[],
     signal: AbortSignal | undefined,
@@ -668,7 +572,6 @@ export function createToolActionReview(options: {
     const runGuardian = async (
       batch: readonly PreparedReview[],
     ): Promise<Review[]> => {
-      // The tool's own `deny` holds without a model review.
       const open = batch.filter((review) => !toolDenial(review.action));
       const reviewed = open.length > 0 ? await reviewByGuardian(open) : [];
       return batch.map(
@@ -683,16 +586,12 @@ export function createToolActionReview(options: {
         actions: batch.map((review) => review.action),
         messages: guardianMessages(batch[0]!.proposal),
       };
-      // A shell command is judged from its text (`sandbox-boundary`), with
-      // the credential placeholders of the Sandbox (`placeholders`).
       if (request.actions.some((action) => action.tool === "bash")) {
-        request.sandbox = {
-          placeholders: credentialPlaceholders(
-            options.context.plugins.registrations.map(
-              (plugin) => plugin.manifest,
-            ),
+        request.sandbox = sandboxFacts(
+          options.context.plugins.registrations.map(
+            (plugin) => plugin.manifest,
           ),
-        };
+        );
       }
       const decisions = await options
         .guardian({ proposals: batch.map((review) => review.proposal) })
@@ -724,8 +623,6 @@ export function createToolActionReview(options: {
         if (signal?.aborted) {
           throw error;
         }
-        // Only an action that cannot be reviewed fails (`bounded-failure`),
-        // so a failed batch is reviewed again one action at a time.
         results = await mapBounded(
           reviews,
           reviewAlone,
@@ -733,13 +630,10 @@ export function createToolActionReview(options: {
         );
       }
     }
-    // The index in the request of each action that needs review.
     let next = 0;
     const indexes = prepared.map((entry) =>
       "kind" in entry ? undefined : next++,
     );
-    // Record each decision before its action can continue. A decision that
-    // cannot be recorded fails its action like a review that cannot run.
     const steps = await mapBounded(
       prepared,
       async (entry, index): Promise<ReviewStep> => {
@@ -768,11 +662,6 @@ export function createToolActionReview(options: {
     return steps;
   };
 
-  /**
-   * Count each attempt in the batch once, in batch order, with
-   * `countReview`. Skipped and unavailable actions do not change the
-   * counts. Return the attempt state of each action.
-   */
   const countAttempts = (
     actions: readonly ToolAction[],
     steps: readonly ReviewStep[],
@@ -805,7 +694,6 @@ export function createToolActionReview(options: {
         continue;
       }
       state.exhausted = true;
-      // Keep Sentry visibility for the limit without aborting the run.
       logException(
         new ToolActionReviewLimitError(),
         "guardian.action_review.exhausted",
@@ -820,7 +708,6 @@ export function createToolActionReview(options: {
     return states;
   };
 
-  /** Apply one review step to gate state and return the action's result. */
   const settle = (
     toolCallId: string,
     step: ReviewStep,
@@ -851,6 +738,7 @@ export function createToolActionReview(options: {
           exhausted,
         }),
         rule: decision.rule,
+        effect: decision.effect,
       }),
     };
   };
@@ -858,18 +746,12 @@ export function createToolActionReview(options: {
   return {
     mayReview: mayReviewCall,
     async review(actions, signal) {
-      // One span per batch. Each review sets `app.guardian.proposal.chars`
-      // and, when its model call aborts, `app.guardian.review.aborted_by`
-      // (`timeout` or `run`) on it, so a batch of several actions keeps the
-      // last value.
       return await withSpan(
         "guardian.action_review",
         "guardian.action_review",
         {},
         async () => {
           const steps = await reviewSteps(actions, signal);
-          // Change gate state in batch order, so it does not depend on
-          // which review finished first.
           const states = countAttempts(actions, steps);
           return new Map(
             actions.map((action, index) => [
@@ -891,12 +773,6 @@ export function createToolActionReview(options: {
   };
 }
 
-/**
- * Review a batch of exact tool actions immediately before execution. The
- * result has one entry per `toolCallId`. A batch over
- * `MAX_TOOL_ACTION_BATCH` fails each action before any review; the count
- * includes actions that need no review.
- */
 export async function reviewToolActions(
   actions: readonly ToolAction[],
   review: ToolActionReview | undefined,
@@ -914,7 +790,6 @@ export async function reviewToolActions(
       actions.map((action) => [action.toolCallId, { allowed: false, error }]),
     );
   }
-  // Without a review, bash stays unreviewed (getsentry/junior#4550).
   const mayReview = (action: ToolAction) =>
     review ? review.mayReview(action) : mayNeedReview(action.tool);
   if (!actions.some(mayReview)) {

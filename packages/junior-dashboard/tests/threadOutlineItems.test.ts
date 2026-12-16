@@ -77,9 +77,7 @@ describe("conversation outline", () => {
           title: "loaded question in full",
           reply: "Done.",
         },
-        // Its reply is on a page that is not loaded.
         { author: {}, seq: 9, title: "question at a page edge" },
-        // Newer than the outline, from a live poll.
         { author: {}, seq: 12, title: "new question" },
       ]),
     ).toEqual([

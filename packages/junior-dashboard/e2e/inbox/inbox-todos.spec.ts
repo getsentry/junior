@@ -13,15 +13,11 @@ import { expect, test } from "../test";
 test.describe("new UI", () => {
   const checkout = "Investigate checkout latency";
   const todo = (page: Page) => page.getByRole("region", { name: "To do" });
-  // The To-do's row: the innermost list item with its link, also when it
-  // sits in a stack.
   const rowOf = (page: Page) =>
     todo(page)
       .getByRole("listitem")
       .filter({ has: page.getByRole("link", { name: todoForYou.title }) })
       .last();
-  // Its own actions, in order: Dismiss, Snooze, then Mark done, the main
-  // one.
   const ownActions = (scope: ReturnType<typeof rowOf>) =>
     scope.getByRole("button", { name: /^(Dismiss|Snooze|Mark done)$/ });
   const inboxTab = (page: Page) =>
@@ -38,7 +34,6 @@ test.describe("new UI", () => {
       open: [todoForYou],
     });
     await page.goto(`${dashboard.baseURL}/inbox?view=inbox`);
-    // It needs the viewer, so it counts in the tab.
     await expect(inboxTab(page)).toHaveAccessibleName("Inbox, 1 waiting");
     await expandRow(rowHead(todo(page), checkout));
     const card = rowOf(page).getByRole("region", { name: todoForYou.title });
@@ -63,7 +58,6 @@ test.describe("new UI", () => {
     page,
   }) => {
     const actions = await mockInboxItems(page, { open: [todoForYou] });
-    // The shot keeps the pointer on the row, so it needs no resize.
     await page.setViewportSize(desktop);
     await page.goto(`${dashboard.baseURL}/inbox`);
     await rowHead(todo(page), checkout).hover();

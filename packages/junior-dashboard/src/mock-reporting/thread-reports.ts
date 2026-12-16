@@ -28,7 +28,6 @@ import {
 type FeedQuery = z.output<typeof threadFeedQuerySchema>;
 type DetailQuery = z.output<typeof threadDetailQuerySchema>;
 
-/** Keep feed row `links` and `media` only where `include=` asks, as the API does. */
 function withMockFeedIncludes(
   feed: ThreadFeed,
   include: readonly ("links" | "media")[],
@@ -44,10 +43,6 @@ function withMockFeedIncludes(
   return { ...feed, threads: feed.threads.map(strip) };
 }
 
-/**
- * Build the page that `GET /conversations` answers, with image URLs on
- * `origin`. Undefined means the cursor is invalid.
- */
 export function readMockThreadFeedPage(
   query: FeedQuery,
   origin: string,
@@ -74,7 +69,6 @@ export function readMockThreadFeedPage(
   if (!query.q) return respond(report);
   const archived = readFeed("archived");
   const search = query.q.toLowerCase();
-  // The viewer's search also finds Spaces, by their Leads.
   const leads = repositoryId || spaceId ? [] : readMockSearchedLeads();
   const conversations = new Map(
     [...report.threads, ...archived.threads, ...leads].map((conversation) => [
@@ -90,10 +84,6 @@ export function readMockThreadFeedPage(
   });
 }
 
-/**
- * Build the detail that `GET /conversations/:threadId` answers, with
- * the mailbox when the query asks for it. Undefined means not found.
- */
 export function readMockThreadDetailReport(
   threadId: string,
   query: DetailQuery,
@@ -107,11 +97,6 @@ export function readMockThreadDetailReport(
   return { detail, mailbox };
 }
 
-/**
- * Build the child agents that `GET /conversations/:threadId/agents`
- * answers. A Lead's children are its Space's Conversations, as the API makes
- * them. Undefined means not found.
- */
 export function readMockChildAgentsReport(
   threadId: string,
 ): ThreadChildAgentsReport | undefined {

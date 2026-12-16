@@ -1,42 +1,31 @@
 import { randomUUID } from "node:crypto";
+import { SANDBOX_CGROUP_ROOT } from "@/chat/sandbox/paths";
 import type { SandboxSession } from "@/chat/sandbox/workspace";
 
-// Module overview: CPU and memory use of one bash command, from the cgroup v2
-// counters. The command's script snapshots the counters to a file first, and
-// a short read command after it diffs them. The counters only grow, so the
-// read is right after a timeout kill too. `TELEMETRY.md` lists the attributes.
-
-/** Commands shorter than this get no resource read. */
 export const MIN_MEASURED_COMMAND_MS = 1_000;
 const READ_TIMEOUT_MS = 5_000;
-const CGROUP = "/sys/fs/cgroup";
 
-// Prints `key value` lines.
 const COUNTERS_SCRIPT = [
   `printf 'uptime_s %s\\n' "$(cut -d' ' -f1 /proc/uptime)"`,
-  `awk '$1=="usage_usec"||$1=="throttled_usec"{print "cpu_"$1, $2}' ${CGROUP}/cpu.stat`,
-  `awk -F'total=' '/^some/{print "cpu_pressure_usec", $2}' ${CGROUP}/cpu.pressure`,
-  `awk -F'total=' '/^some/{print "memory_pressure_usec", $2}' ${CGROUP}/memory.pressure`,
+  `awk '$1=="usage_usec"||$1=="throttled_usec"{print "cpu_"$1, $2}' ${SANDBOX_CGROUP_ROOT}/cpu.stat`,
+  `awk -F'total=' '/^some/{print "cpu_pressure_usec", $2}' ${SANDBOX_CGROUP_ROOT}/cpu.pressure`,
+  `awk -F'total=' '/^some/{print "memory_pressure_usec", $2}' ${SANDBOX_CGROUP_ROOT}/memory.pressure`,
 ].join("; ");
 
 const END_ONLY_SCRIPT = [
   `printf 'cpu_count %s\\n' "$(nproc)"`,
-  `printf 'memory_peak_bytes %s\\n' "$(cat ${CGROUP}/memory.peak)"`,
-  `printf 'memory_limit_bytes %s\\n' "$(cat ${CGROUP}/memory.max)"`,
-  `awk '$1=="anon"{print "memory_anon_bytes", $2}' ${CGROUP}/memory.stat`,
+  `printf 'memory_peak_bytes %s\\n' "$(cat ${SANDBOX_CGROUP_ROOT}/memory.peak)"`,
+  `printf 'memory_limit_bytes %s\\n' "$(cat ${SANDBOX_CGROUP_ROOT}/memory.max)"`,
+  `awk '$1=="anon"{print "memory_anon_bytes", $2}' ${SANDBOX_CGROUP_ROOT}/memory.stat`,
 ].join("; ");
 
-/** One command's resource measurement. */
 export interface CommandResourceProbe {
-  /** Shell line to run before the command. It never fails. */
   startScript: string;
-  /** Read the counters again and return the span attributes. */
   read: (
     session: Pick<SandboxSession, "runCommand">,
   ) => Promise<Record<string, number>>;
 }
 
-/** Create the start snapshot and the read for one bash command. */
 export function createCommandResourceProbe(): CommandResourceProbe {
   const path = `/tmp/.junior-resources-${randomUUID()}`;
   return {
@@ -56,7 +45,6 @@ export function createCommandResourceProbe(): CommandResourceProbe {
         });
         return commandResourceAttributes(result.stdout);
       } catch {
-        // Telemetry only: a failed read must not change the command result.
         return {};
       }
     },
@@ -77,7 +65,6 @@ function parseCounters(output: string): {
   return { start, end };
 }
 
-/** Turn the read command's output into `bash` span attributes. */
 export function commandResourceAttributes(
   output: string,
 ): Record<string, number> {
@@ -104,7 +91,6 @@ export function commandResourceAttributes(
   set("app.sandbox.memory.pressure_ms", deltaMs("memory_pressure_usec"));
   set("app.sandbox.memory.peak_bytes", end.get("memory_peak_bytes"));
   set("app.sandbox.memory.anon_bytes", end.get("memory_anon_bytes"));
-  // `memory.max` reads `max` when there is no limit, which does not parse.
   set("app.sandbox.memory.limit_bytes", end.get("memory_limit_bytes"));
 
   const cpuCount = end.get("cpu_count");

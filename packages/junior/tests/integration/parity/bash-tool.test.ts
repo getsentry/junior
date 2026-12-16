@@ -1,5 +1,3 @@
-// The bash tool on each engine: main's executor in the fixture's Sandbox,
-// its timeout, the cap on a long result, and host-answered jr-rpc commands.
 import { describe, expect, it, vi } from "vitest";
 import * as z from "zod";
 import type { AgentPrompt, AgentStep } from "../../fixtures/ai-gateway";
@@ -9,7 +7,6 @@ import {
   type Engine,
 } from "../../fixtures/engine";
 
-// Strict: the model text has no echoed command and no null or false fields.
 const bashResultSchema = z.strictObject({
   cwd: z.string(),
   exit_code: z.number(),
@@ -30,7 +27,6 @@ function resultText(prompt: AgentPrompt): string {
   return String(block?.["content"]);
 }
 
-/** Runs the bash calls in one Turn, and returns each result text. */
 async function runBash(engine: Engine, ...steps: AgentStep[]) {
   const fixture = await createEngineFixture({ engine });
   fixture.model.reply(...steps, "Done.");
@@ -42,9 +38,6 @@ async function runBash(engine: Engine, ...steps: AgentStep[]) {
 const parsed = (text: string | undefined) =>
   bashResultSchema.parse(JSON.parse(text ?? ""));
 
-// Main abandons the stopped Turn's record, so its step and the cut-off call
-// are dropped (src/chat/task-execution/turn-cancel.ts:62). Core keeps the
-// call with an error result (src/core/turn/step.ts:705, danglingRun).
 const CUT_OFF_CALL_HISTORY: Record<
   Engine,
   { calls: string[]; results: Array<{ isError: boolean; content: string }> }
@@ -160,7 +153,6 @@ describe.each(ENGINES)("bash on %s", { timeout: 60_000 }, (engine) => {
         threadTs: "1712345.000100",
       });
       await fixture.drain();
-      // Past the command's own end, so a command that still ran wrote.
       await new Promise((resolve) => setTimeout(resolve, 3_000));
 
       expect(
@@ -171,7 +163,6 @@ describe.each(ENGINES)("bash on %s", { timeout: 60_000 }, (engine) => {
   });
 
   describe("tools-guardian:dangling-calls-after-turn-end", () => {
-    // Decided 2026-12-04: core keeps the cut-off call with an error result.
     it("shows the next Turn a bash call that a stop cut off as core keeps it", async () => {
       const fixture = await createEngineFixture({ engine });
       fixture.model.reply(

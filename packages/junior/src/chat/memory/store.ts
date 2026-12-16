@@ -1,10 +1,3 @@
-/**
- * SQL-backed memory store boundary.
- *
- * This module owns row parsing plus visible create/list/search/archive
- * operations. Visibility, expiration, and supersession are enforced before
- * records leave the store.
- */
 import { createHash, randomUUID } from "node:crypto";
 import {
   and,
@@ -76,48 +69,21 @@ const DEFAULT_SEARCH_LIMIT = 10;
 const DEFAULT_EXPIRED_ARCHIVE_LIMIT = 100;
 const ADJUDICATION_CANDIDATE_LIMIT = 10;
 const ADJUDICATION_VECTOR_LIMIT = 5;
-/**
- * Cosine distance cutoff for memories in other Conversations that a fact the
- * Turn says changed may replace. Cosine 0.6 matches Lore's contradiction pairs.
- */
 const CHANGED_FACT_MAX_DISTANCE = 0.4;
-/** Explicit search overfetch: keep a wider fusion window for tool/CLI search. */
 const SEARCH_RETRIEVAL_OVERFETCH = 4;
-/**
- * Automatic recall overfetch. Recall already asks for ~20 candidates before the
- * relevance gate, so each hybrid leg only needs a small top-k probe.
- */
 const RECALL_RETRIEVAL_OVERFETCH = 2;
-/**
- * Absolute ceiling per retrieval leg. Matches the store limit ceiling so a
- * single healthy leg can still fill the caller's requested result window.
- */
 const MAX_RETRIEVAL_LEG_CANDIDATES = 200;
-/** Smallest HNSW candidate budget. 200 kept the exact top 40 on prod data. */
 const HNSW_MIN_CANDIDATES = 200;
-/** HNSW candidates per requested result. pgvector caps ef_search at 1,000. */
 const HNSW_CANDIDATES_PER_RESULT = 5;
-/** Cap ts_rank_cd work after GIN filtering; ranking is not indexable. */
 const MAX_LEXICAL_RANK_CANDIDATES = 200;
-/** Expand the GIN match window before ts_rank_cd, still under the hard cap. */
 const LEXICAL_RANK_WINDOW_MULTIPLIER = 4;
-/** Bound query text before embedding / FTS construction. */
 const MAX_RETRIEVAL_QUERY_CHARS = 1_500;
 const MAX_MEMORY_CONTENT_CHARS = 4_000;
-/**
- * Cosine distance cutoff for automatic recall only (not explicit search).
- * Tuned for text-embedding-3-small; retune if the embedding model changes.
- */
 const RECALL_MAX_VECTOR_DISTANCE = 0.45;
-/** Keep signal rows long enough to weigh recent activity. */
 const SIGNAL_RETENTION_MS = 90 * 24 * 60 * 60 * 1000;
 
 export type MemoryDb = PgAsyncDatabase<PgQueryResultHKT>;
 
-/**
- * Narrow the database of a plugin context to the Memory database. Core
- * passes its Postgres database, which holds the Memory tables.
- */
 export function memoryDb(db: unknown): MemoryDb {
   if (!is(db, PgAsyncDatabase)) {
     throw new TypeError("Memory needs a Postgres database.");
@@ -138,11 +104,6 @@ const createMemoryInputSchema = z
     expiresAtMs: numberSchema.optional(),
     idempotencyKey: nonEmptyStringSchema,
     kind: z.enum(MEMORY_KINDS),
-    /**
-     * Set by passive extraction when the Turn's evidence says the fact
-     * changed. Only then may a knowledge or procedure memory replace an
-     * older one, including one learned in another Conversation.
-     */
     statesChange: z.boolean().optional(),
   })
   .strict();
@@ -273,7 +234,6 @@ const supersededIdsSchema = z
   .min(1)
   .max(ADJUDICATION_CANDIDATE_LIMIT);
 
-/** Validated memory comparison input supplied to a supersession decider. */
 export const memorySupersessionInputSchema = z
   .object({
     candidate: z
@@ -288,10 +248,6 @@ export const memorySupersessionInputSchema = z
   })
   .strict();
 
-/**
- * Validated duplicate or supersession decision whose referenced ids must come
- * from the supplied existing memories.
- */
 export const memorySupersessionDecisionSchema = z.discriminatedUnion(
   "decision",
   [
@@ -318,15 +274,11 @@ export const memorySupersessionDecisionSchema = z.discriminatedUnion(
 export type MemoryRecord = z.output<typeof memoryRecordSchema>;
 export type CreateMemoryInput = z.output<typeof createMemoryInputSchema>;
 
-/** Result of a memory write after idempotency checks. */
 export interface CreateMemoryResult {
   created: boolean;
-  /** True when this call found the memory previously written for the same input identity. */
   idempotent?: true;
   memory: MemoryRecord;
-  /** Memory ids made inactive by this write. */
   supersededIds?: string[];
-  /** Memories that this write archived because it states a changed fact. */
   archived?: MemoryRecord[];
 }
 
@@ -355,7 +307,6 @@ export type MemorySupersessionDecision = z.output<
 >;
 
 export interface MemorySupersessionDecider {
-  /** Classify a new memory against related active memories of the same kind. */
   adjudicateSupersession(
     input: MemorySupersessionInput,
   ): Promise<MemorySupersessionDecision> | MemorySupersessionDecision;
@@ -367,32 +318,20 @@ export interface MemoryStoreOptions {
   supersessionDecider?: MemorySupersessionDecider;
 }
 
-/** Context-bound storage operations for visible long-term memories. */
 export interface MemoryStore {
-  /** Archive expired memories visible in the current runtime context. */
   archiveExpiredMemories(
     input?: ArchiveExpiredMemoriesInput,
   ): Promise<ArchiveExpiredMemoriesResult>;
-  /** Archive a visible memory in the current runtime context. */
   archiveMemory(input: ArchiveMemoryInput): Promise<MemoryRecord>;
-  /** Store a memory about the current User. The Source sets access. */
   createMemory(input: CreateMemoryInput): Promise<CreateMemoryResult>;
-  /** Store a memory about the current Conversation. The Source sets access. */
   createConversationMemory(
     input: CreateMemoryInput,
   ): Promise<CreateMemoryResult>;
-  /** List active memories visible in the current runtime context. */
   listMemories(input: ListMemoriesInput): Promise<MemoryRecord[]>;
-  /**
-   * Retrieve a broad relevance-ranked candidate window for automatic recall.
-   * Prompt admission remains owned by the recall boundary.
-   */
   recallMemories(input: SearchMemoriesInput): Promise<MemoryRecord[]>;
-  /** Search active memories visible in the current runtime context. */
   searchMemories(input: SearchMemoriesInput): Promise<MemoryRecord[]>;
 }
 
-/** Collapse whitespace the same way for stored, embedded, and searched text. */
 export function normalizeContent(content: string): string {
   return content.replace(/\s+/g, " ").trim();
 }
@@ -420,7 +359,6 @@ function boundedLimit(value: number | undefined, fallback: number): number {
   return Math.min(200, Math.max(1, Math.floor(value)));
 }
 
-/** Build the stored key for the Source. */
 function sourceKey(ctx: MemoryRuntimeContext): string {
   const key = getSourceKey(ctx.source);
   if (!key) {
@@ -429,7 +367,6 @@ function sourceKey(ctx: MemoryRuntimeContext): string {
   return key;
 }
 
-/** Parse one SQL row into the public memory projection. */
 export function parseMemoryRow(row: unknown): MemoryRecord {
   const parsed = memoryRowSchema.parse(row);
   return memoryRecordSchema.parse({
@@ -461,7 +398,6 @@ export function parseMemoryRow(row: unknown): MemoryRecord {
   });
 }
 
-/** Match public memory. Reads return only public memory. */
 function publicScopeFilters(): SQL[] {
   return [
     eq(juniorMemoryMemories.scope, publicMemoryScope.scope),
@@ -469,7 +405,6 @@ function publicScopeFilters(): SQL[] {
   ];
 }
 
-/** Build the predicate for active public memory. */
 function activeVisiblePredicate(nowMs: number): SQL | undefined {
   return and(
     ...publicScopeFilters(),
@@ -483,7 +418,6 @@ function activeVisiblePredicate(nowMs: number): SQL | undefined {
   );
 }
 
-/** Resolve retry attempts for the same scoped write idempotency key. */
 interface IdempotencyMatch {
   memory: MemoryRecord;
   outcome: "created" | "duplicate";
@@ -562,7 +496,6 @@ async function findByIdempotencyKey(args: {
       ),
     );
   const rowsById = new Map(rows.map((row) => [row.id, row]));
-  // The newest alias with a live target wins.
   for (const id of targetIds) {
     const row = rowsById.get(id);
     if (row) {
@@ -572,10 +505,6 @@ async function findByIdempotencyKey(args: {
   return undefined;
 }
 
-/**
- * Archive a bounded batch of expired active public rows and remove their
- * derived vectors.
- */
 async function archiveExpiredMemoryBatch(args: {
   db: MemoryDb;
   idempotencyKey?: string;
@@ -594,11 +523,6 @@ async function archiveExpiredMemoryBatch(args: {
   });
 }
 
-/**
- * Archive a bounded batch of expired active rows in every scope and remove
- * their derived vectors. Reads already hide expired rows, so this is cleanup
- * that the memory heartbeat owns.
- */
 export async function archiveExpiredMemoriesInAllScopes(args: {
   db: MemoryDb;
   limit: number;
@@ -679,7 +603,6 @@ async function embedOne(
   };
 }
 
-/** Store the derived vector index; failures must not block memory persistence. */
 async function storeEmbedding(args: {
   content: string;
   db: MemoryDb;
@@ -836,10 +759,6 @@ async function rememberDuplicateIdempotency(args: {
     .onConflictDoNothing();
 }
 
-/**
- * Log one signal for a memory, then drop that memory's rows for the same
- * signal older than the retention window. Retries with the same key count once.
- */
 async function recordMemorySignal(args: {
   db: MemoryDb;
   idempotencyKey: string;
@@ -869,10 +788,6 @@ async function recordMemorySignal(args: {
     );
 }
 
-/**
- * Select semantic neighbors, then fill the window by recency for unembedded
- * records. `acrossScope` adds close neighbors from other Conversations.
- */
 async function listAdjudicationCandidates(args: {
   acrossScope: boolean;
   db: MemoryDb;
@@ -973,11 +888,6 @@ type AdjudicationResult =
   | { decision: "duplicate"; memory: MemoryRecord }
   | { decision: "supersede"; ids: [string, ...string[]] };
 
-/**
- * Normalize a review decision to known duplicate or supersession targets.
- * Only user preferences and facts that the Turn says changed can supersede.
- * Uncertainty, invalid ids, and model failure leave existing memories active.
- */
 async function adjudicateCandidate(args: {
   allowSupersession: boolean;
   candidates: MemoryRecord[];
@@ -1030,7 +940,6 @@ async function adjudicateCandidate(args: {
   }
 }
 
-/** List active public records. */
 async function listVisibleMemories(args: {
   db: MemoryDb;
   limit?: number | undefined;
@@ -1061,19 +970,12 @@ function normalizeRetrievalQuery(query: string): string {
 function retrievalLegLimit(limit: number, overfetch: number): number {
   const requested = Math.max(1, limit);
   const withOverfetch = requested * Math.max(1, overfetch);
-  // Never return fewer candidates than the caller asked for. A hard overfetch
-  // cap below `limit` under-fills when one modality is empty or both overlap.
   return Math.min(
     MAX_RETRIEVAL_LEG_CANDIDATES,
     Math.max(requested, withOverfetch),
   );
 }
 
-/**
- * Search a bounded active candidate set with PostgreSQL full-text ranking.
- * A GIN index on `document` finds the matches of `tsquery`, and only a
- * bounded window of the newest ones is ranked.
- */
 async function searchVisibleTextMemories(args: {
   db: MemoryDb;
   document: (table: { content: AnyPgColumn; searchVector: AnyPgColumn }) => SQL;
@@ -1083,7 +985,6 @@ async function searchVisibleTextMemories(args: {
 }): Promise<Array<{ memory: MemoryRecord; rank: number }>> {
   const { document, tsquery } = args;
   const predicate = activeVisiblePredicate(args.nowMs);
-  // GIN filter first, then rank only a bounded recent match window.
   const candidateLimit = Math.min(
     MAX_LEXICAL_RANK_CANDIDATES,
     args.limit * LEXICAL_RANK_WINDOW_MULTIPLIER,
@@ -1132,7 +1033,6 @@ async function searchVisibleTextMemories(args: {
   );
 }
 
-/** Match the stemmed `english` words of the query, as recall does. */
 async function searchVisibleLexicalMemories(args: {
   db: MemoryDb;
   limit: number;
@@ -1161,10 +1061,6 @@ async function searchVisibleLexicalMemories(args: {
   return matches.map(({ memory, rank }) => ({ lexical: { rank }, memory }));
 }
 
-/**
- * Match typed text: each word of the query starts a `simple` word of the
- * memory, so a half-typed inflected word still matches.
- */
 async function searchVisiblePrefixMemories(args: {
   db: MemoryDb;
   limit: number;
@@ -1189,11 +1085,9 @@ interface VectorSearchArgs {
   predicate: SQL | undefined;
 }
 
-/** Search every visible vector of the query model. Exact, but reads each one. */
 async function searchExactVectorRows(args: VectorSearchArgs) {
   const embedding = args.embedding;
   const distance = embeddingDistance(embedding);
-  // Push distance cutoff into SQL so recall does not overfetch weak neighbors.
   const distancePredicate =
     args.maxDistance === undefined
       ? undefined
@@ -1224,26 +1118,16 @@ async function searchExactVectorRows(args: VectorSearchArgs) {
     .limit(args.limit);
 }
 
-/**
- * Take the nearest vectors of the query size from the HNSW index, then apply
- * the model, visibility, and cutoff filters to those candidates only.
- */
 async function searchHnswVectorRows(args: VectorSearchArgs) {
   const embedding = args.embedding;
-  // Inactive memories and vectors of other models use part of the
-  // budget before the filters run, so it is larger than the limit.
   const candidateLimit = Math.max(
     HNSW_MIN_CANDIDATES,
     args.limit * HNSW_CANDIDATES_PER_RESULT,
   );
   return await args.db.transaction(async (tx) => {
-    // The index returns at most ef_search vectors. Do not turn on
-    // hnsw.iterative_scan: with the cutoff it can scan the whole index.
     await tx.execute(
       sql`SELECT set_config('hnsw.ef_search', ${String(candidateLimit)}, true)`,
     );
-    // The index predicate must be the only filter, or Postgres does not use
-    // the index for the ORDER BY.
     const candidates = tx
       .select({
         contentHash: juniorMemoryEmbeddings.contentHash,
@@ -1285,7 +1169,6 @@ async function searchHnswVectorRows(args: VectorSearchArgs) {
   });
 }
 
-/** Search active visible records with pgvector cosine distance. */
 async function searchVisibleVectorMemories(args: {
   db: MemoryDb;
   embedding: MemoryEmbedding;
@@ -1298,7 +1181,6 @@ async function searchVisibleVectorMemories(args: {
     ...args,
     predicate: and(activeVisiblePredicate(args.nowMs), ...(args.filters ?? [])),
   };
-  // The public set is large, so the exact search is slow.
   const rows = hasHnswIndex(args.embedding)
     ? await searchHnswVectorRows(searchArgs)
     : await searchExactVectorRows(searchArgs);
@@ -1324,20 +1206,11 @@ async function searchVisibleVectorMemories(args: {
   );
 }
 
-/**
- * Hybrid retrieval for automatic recall, explicit search, and typed search.
- *
- * Keep both legs parallel and fuse ranks with RRF. Never skip lexical when
- * vectors already hit: that drops exact/token memories and serializes the
- * miss path. Each leg is a hard-capped top-k probe so Postgres work stays
- * bounded even on broad queries.
- */
 async function retrieveVisibleMemories(args: {
   db: MemoryDb;
   embedder?: MemoryEmbeddingProvider | undefined;
   input: SearchMemoriesInput;
   nowMs: number;
-  /** Typed text, which also matches by word prefix. */
   typed?: TypedQuery | undefined;
   vectorMaxDistance?: number;
 }): Promise<MemoryRecord[]> {
@@ -1350,7 +1223,6 @@ async function retrieveVisibleMemories(args: {
       : RECALL_RETRIEVAL_OVERFETCH;
   const candidateLimit = retrievalLegLimit(limit, overfetch);
   const query = normalizeRetrievalQuery(input.query);
-  // A failed embed means lexical-only.
   const vectorMatches = async (): Promise<MemoryMatch[]> => {
     const embedding =
       embedder && query
@@ -1369,9 +1241,6 @@ async function retrieveVisibleMemories(args: {
       nowMs,
     });
   };
-  // Always run both legs in parallel. Conditional lexical skip is unsafe:
-  // one in-threshold vector distractor can hide a stronger lexical hit.
-  // The lexical leg does not need the embedding, so it starts while it runs.
   const matches = await Promise.all([
     vectorMatches(),
     searchVisibleLexicalMemories({
@@ -1391,7 +1260,6 @@ async function retrieveVisibleMemories(args: {
   ]);
   return rankMemoryMatches(matches.flat(), {
     nowMs,
-    // Slight lexical preference protects exact ids/names/timezones on ties.
     ...(vectorMaxDistance === undefined
       ? undefined
       : { lexicalWeight: 1, vectorWeight: 0.85 }),
@@ -1400,11 +1268,6 @@ async function retrieveVisibleMemories(args: {
     .map(({ memory }) => memory);
 }
 
-/**
- * Search active public memory for text that a person is typing, with the
- * legs, ranking, and vector cutoff of automatic recall, plus a word prefix
- * leg, so a half-typed last word still matches.
- */
 export async function searchTypedMemories(args: {
   db: MemoryDb;
   embedder?: MemoryEmbeddingProvider | undefined;
@@ -1422,7 +1285,6 @@ export async function searchTypedMemories(args: {
   });
 }
 
-/** Create a context-bound SQL-backed store for explicit memory operations. */
 export function createMemoryStore(
   db: MemoryDb,
   context: MemoryRuntimeContext,
@@ -1477,7 +1339,6 @@ export function createMemoryStore(
     return { created: false, memory: args.duplicate };
   }
 
-  /** Persist a memory under the plugin-derived scope and subject. */
   async function createScopedMemory(
     rawInput: CreateMemoryInput,
     subjectType: ResolvedMemorySubject["subjectType"],
@@ -1490,9 +1351,6 @@ export function createMemoryStore(
     if (content.length > MAX_MEMORY_CONTENT_CHARS) {
       throw new Error("Memory content exceeds the maximum length.");
     }
-    // An expired row still holds its idempotency key in the unique index, so
-    // archive it first. Otherwise a retry with the same key cannot recreate
-    // the memory. Other expired rows are left to the heartbeat.
     await archiveExpiredMemoryBatch({
       db,
       idempotencyKey: input.idempotencyKey,
@@ -1555,9 +1413,6 @@ export function createMemoryStore(
       }
     }
     let supersededIds: string[] = [];
-    // A preference replaces the same User's older value. A knowledge or
-    // procedure memory replaces an older fact only when the Turn says the fact
-    // changed, and then it may replace one from another Conversation.
     const replacesPreference =
       subjectType === "user" && input.kind === "preference";
     const replacesChangedFact =
@@ -1635,7 +1490,6 @@ export function createMemoryStore(
         return { archived: [], inserted, supersededIds: [] };
       }
       if (replacesChangedFact) {
-        // Archive, so the old fact can be restored and shows why it went.
         const archived = await retireMemoryRows(tx, {
           auditKey: input.idempotencyKey ?? insertedMemory.id,
           conversationId: runtimeContext.conversationId,

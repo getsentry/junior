@@ -1,8 +1,3 @@
-/**
- * Version history for one Automation. The list selects a version, and the
- * compare view shows what it changed from the version before it. Making a
- * version active saves it again as a new version.
- */
 import { useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -43,10 +38,8 @@ import { formatRelativeTime } from "../../../time";
 import { getDashboardAgentName } from "../../../agentName";
 import { fadeOverflowClass, fadeWhenOverflowing } from "../../../textFade";
 
-/** Search param that selects the version to compare. */
 export const AUTOMATION_VERSION_PARAM = "version";
 
-/** Load one Automation's versions and compare the selected one. */
 export function AutomationVersionsTab(props: {
   automation: AutomationSummary;
 }) {
@@ -103,7 +96,6 @@ function AutomationVersionsView(props: {
   const path = `/api/automations/${encodeURIComponent(automation.id)}`;
   const activate = useMutation({
     mutationFn: async (version: number) => {
-      // The user chose an exact saved version, so the latest revision is safe here.
       const current = await fetchDashboardJson(
         automationEditSchema,
         `${path}/edit`,
@@ -314,7 +306,6 @@ const VERSION_FIELDS = [
 
 type VersionField = (typeof VERSION_FIELDS)[number]["key"];
 
-/** Show every saved field. Changed fields show the previous value too. */
 function VersionCompare(props: {
   automation: AutomationSummary;
   previous: ListedAutomationVersion | undefined;
@@ -431,7 +422,6 @@ function fieldValue(
   }
 }
 
-/** Show removed and added instruction lines in place. */
 function LineDiff(props: { after: string; before: string }) {
   return (
     <div className="grid overflow-hidden rounded-md border border-dashboard-border-subtle font-mono text-xs leading-relaxed">
@@ -463,7 +453,6 @@ function LineDiff(props: { after: string; before: string }) {
 
 type DiffLine = { kind: "added" | "removed" | "same"; value: string };
 
-/** Line diff from the longest common subsequence. Instructions stay short. */
 function diffLines(before: string, after: string): DiffLine[] {
   const a = before.split("\n");
   const b = after.split("\n");
@@ -523,7 +512,6 @@ function versionChangeText(
   return `Changed ${labels.join(", ")}`;
 }
 
-/** Name the fields that differ from the previous version. */
 function changedFields(
   previous: ListedAutomationVersion,
   version: ListedAutomationVersion,
@@ -545,7 +533,6 @@ function changedFields(
   );
 }
 
-/** The values of the Skill and What to do rows. Skill context is the text. */
 function taskValues(task: AutomationTask): {
   skill?: string;
   instruction: string;

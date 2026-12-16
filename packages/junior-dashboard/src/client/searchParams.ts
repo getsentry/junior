@@ -1,7 +1,6 @@
 import { useCallback } from "react";
 import { parsePath, useSearchParams } from "react-router";
 
-/** Build a same-page path that keeps the active query string. */
 export function pathWithSearch(
   pathname: string,
   search: string | URLSearchParams | undefined,
@@ -15,7 +14,6 @@ export function pathWithSearch(
   const parsed = parsePath(pathname);
   const path = parsed.pathname ?? "";
   const existing = (parsed.search ?? "").replace(/^\?+/, "");
-  // Path-owned params win when a caller already baked a query into `pathname`.
   const merged = new URLSearchParams(ambient);
   for (const [key, value] of new URLSearchParams(existing)) {
     merged.set(key, value);
@@ -25,7 +23,6 @@ export function pathWithSearch(
   return query ? `${path}?${query}${hash}` : `${path}${hash}`;
 }
 
-/** Accept only one of the allowed enum values from a query param. */
 export function parseSearchParamEnum<T extends string>(
   value: string | null | undefined,
   allowed: readonly T[],
@@ -36,7 +33,6 @@ export function parseSearchParamEnum<T extends string>(
     : undefined;
 }
 
-/** Read and write one optional enum query param, omitting the default. */
 export function useSearchParamEnum<T extends string>(
   key: string,
   defaultValue: T,

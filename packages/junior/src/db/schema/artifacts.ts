@@ -18,12 +18,6 @@ import { juniorThreads } from "./threads";
 import { timestamptz } from "./timestamps";
 import { juniorUsers } from "./users";
 
-/**
- * One artifact, served at `<slug>.<artifact domain>`. Its source lives in git.
- * `owner_user_id` is the person who can unpublish it. It is null only for
- * artifacts imported without a verified owner. `draft_commit_sha` is the
- * draft on origin that no publish took in yet.
- */
 export const juniorArtifacts = pgTable(
   "junior_artifacts",
   {
@@ -38,7 +32,6 @@ export const juniorArtifacts = pgTable(
       "junior_artifacts_draft_check",
       sql`(${table.draftCommitSha} is null) = (${table.draftSavedAt} is null)`,
     ),
-    // A DNS label that still fits after the `dev--` prefix of its dev host.
     check(
       "junior_artifacts_slug_check",
       sql`${table.slug} ~ '^[a-z0-9]+(-[a-z0-9]+)*$' and char_length(${table.slug}) <= 58`,
@@ -51,18 +44,12 @@ export const juniorArtifacts = pgTable(
   ],
 );
 
-/**
- * One built commit of an artifact, saved when it is published. The manifest
- * never changes, so assets cache forever. At most one version of an artifact
- * is published; an artifact with none serves nothing.
- */
 export const juniorArtifactVersions = pgTable(
   "junior_artifact_versions",
   {
     slug: text("slug").notNull(),
     commitSha: text("commit_sha").notNull(),
     manifest: jsonb("manifest").$type<ArtifactManifest>().notNull(),
-    /** The subject line of the commit. Null on versions saved before it was. */
     message: text("message"),
     published: boolean("published").notNull().default(false),
     createdAt: timestamptz("created_at").notNull(),
@@ -87,22 +74,18 @@ export const juniorArtifactVersions = pgTable(
   ],
 );
 
-/**
- * The dev preview of an artifact: its dev server in the sandbox of one
- * Conversation, served at `dev--<slug>.<artifact domain>` to the people who
- * can read that Conversation. A new preview of the artifact replaces it.
- */
 export const juniorArtifactPreviews = pgTable(
   "junior_artifact_previews",
   {
     slug: text("slug").primaryKey(),
     conversationId: text("conversation_id").notNull(),
     sandboxId: text("sandbox_id").notNull(),
-    /** The sandbox's public URL of the dev server port. */
     upstreamUrl: text("upstream_url").notNull(),
-    /** The checkout of the dev server, so a viewer can start it again. */
     checkoutPath: text("checkout_path"),
     updatedAt: timestamptz("updated_at").notNull(),
+    draftBuildTree: text("draft_build_tree"),
+    draftBuildManifest: jsonb("draft_build_manifest").$type<ArtifactManifest>(),
+    draftBuildStartedAt: timestamptz("draft_build_started_at"),
   },
   (table) => [
     foreignKey({
@@ -113,9 +96,8 @@ export const juniorArtifactPreviews = pgTable(
     foreignKey({
       name: "junior_artifact_previews_conversation_id_fk",
       columns: [table.conversationId],
-      foreignColumns: [juniorThreads.conversationId],
+      foreignColumns: [juniorThreads.threadId],
     }).onDelete("cascade"),
-    // A Conversation delete cascades here.
     index("junior_artifact_previews_conversation_id_idx").on(
       table.conversationId,
     ),
@@ -123,25 +105,21 @@ export const juniorArtifactPreviews = pgTable(
       "junior_artifact_previews_upstream_url_check",
       sql`${table.upstreamUrl} ~ '^https://'`,
     ),
+    check(
+      "junior_artifact_previews_draft_build_check",
+      sql`(${table.draftBuildTree} is null) = (${table.draftBuildManifest} is null) and (${table.draftBuildTree} is null) = (${table.draftBuildStartedAt} is null) and (${table.draftBuildTree} is null or ${table.draftBuildTree} ~ '^[0-9a-f]{40}$')`,
+    ),
   ],
 );
 
-/**
- * The latest publish of an artifact's draft that a person asked for from its
- * dev preview. A queued job runs it in a sandbox of its own; a new request
- * replaces a finished one.
- */
 export const juniorArtifactPublishes = pgTable(
   "junior_artifact_publishes",
   {
     slug: text("slug").primaryKey(),
-    /** A new id for each request, so a late job of an old one does nothing. */
     id: text("id").notNull(),
-    /** The Thread of the dev preview, which the published card goes to. */
     conversationId: text("conversation_id").notNull(),
     requestedByUserId: text("requested_by_user_id").notNull(),
     status: text("status", { enum: ARTIFACT_PUBLISH_STATUSES }).notNull(),
-    /** Why it failed, in words for the person who asked. */
     error: text("error"),
     updatedAt: timestamptz("updated_at").notNull(),
   },
@@ -154,14 +132,13 @@ export const juniorArtifactPublishes = pgTable(
     foreignKey({
       name: "junior_artifact_publishes_conversation_id_fk",
       columns: [table.conversationId],
-      foreignColumns: [juniorThreads.conversationId],
+      foreignColumns: [juniorThreads.threadId],
     }).onDelete("cascade"),
     foreignKey({
       name: "junior_artifact_publishes_requested_by_user_fk",
       columns: [table.requestedByUserId],
       foreignColumns: [juniorUsers.id],
     }).onDelete("cascade"),
-    // A Conversation delete cascades here.
     index("junior_artifact_publishes_conversation_id_idx").on(
       table.conversationId,
     ),

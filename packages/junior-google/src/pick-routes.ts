@@ -1,9 +1,3 @@
-/**
- * Routes that attach a Drive file that a signed-in person picks to a Thread.
- * `GET /pick/start` names the Thread and asks them to go on. `POST
- * /pick/start` opens the Google Picker in consent, and the callback downloads
- * the picked file and sends it as their Message.
- */
 import type {
   PluginApiRouteRequestContext,
   PluginLogger,
@@ -28,13 +22,10 @@ import {
   readCookie,
 } from "./route-html";
 
-// One cookie per pick, named by its state, so two picks in one browser do
-// not replace each other.
 const PICK_COOKIE_PREFIX = "junior_google_pick_";
-// Time to find a file in the Picker.
+
 const PICK_MAX_AGE_SECONDS = 30 * 60;
-// The admin sign-in callback, so the OAuth client needs no new redirect URI.
-// `isGooglePickCallback` tells the two apart.
+
 const CALLBACK_PATH = "/oauth/callback";
 const PICK_COOKIE_PATH = `${GOOGLE_PLUGIN_ROUTE_PREFIX}${CALLBACK_PATH}`;
 const STATE_PATTERN = /^[\w-]{1,64}$/;
@@ -46,12 +37,10 @@ const pickCookieSchema = z.object({
 
 type PickCookie = z.infer<typeof pickCookieSchema>;
 
-/** Dashboard link to the Thread that the file goes to. */
 function threadPath(threadId: string): string {
   return `/conversations/${encodeURIComponent(threadId)}`;
 }
 
-/** Return the signed-in person's verified email, in lowercase. */
 function viewerEmail(
   context: PluginApiRouteRequestContext | undefined,
 ): string | undefined {
@@ -84,11 +73,6 @@ function readPickCookie(
   }
 }
 
-/**
- * True for a callback that a pick started. A pick asks only for
- * `drive.file`, and its callback names the picked files. Admin setup asks
- * for more scopes. The cookie covers a pick that ends in an error.
- */
 export function isGooglePickCallback(request: Request): boolean {
   const url = new URL(request.url);
   if (url.pathname !== CALLBACK_PATH) return false;
@@ -109,7 +93,6 @@ function failedPage(message: string, threadId?: string, status = 400) {
   );
 }
 
-/** Name the Thread and where the file shows, then ask to go on. */
 async function confirmPick(input: {
   context: PluginApiRouteRequestContext | undefined;
   messages: PluginWebMessages;
@@ -151,7 +134,6 @@ async function startPick(input: {
   messages: PluginWebMessages;
   request: Request;
 }): Promise<Response> {
-  // Only the confirm page posts here. A form on another site does not.
   const origins = new Set([
     new URL(input.request.url).origin,
     new URL(googleRouteUrl(input.request, "/")).origin,
@@ -238,8 +220,6 @@ async function finishPick(input: {
       config: input.config,
       redirectUri: googleRouteUrl(input.request, CALLBACK_PATH),
     });
-    // The token lives only in this request. Junior keeps the bytes, not the
-    // token.
     const file = await openPickedFile({ accessToken, fileId });
     const result = await input.messages.send({
       context: input.context,
@@ -262,8 +242,6 @@ async function finishPick(input: {
     if (error instanceof GooglePickError) {
       return page(failedPage(error.message, pending.threadId));
     }
-    // This page is the end of the pick, so report here and show a page, not
-    // a JSON error.
     input.log.error("Google Drive pick failed", {}, error);
     return page(
       failedPage(
@@ -275,7 +253,6 @@ async function finishPick(input: {
   }
 }
 
-/** Create the Drive pick routes. Any signed-in person may use them. */
 export function createGooglePickRoutes(input: {
   config: GoogleConfig;
   log: PluginLogger;

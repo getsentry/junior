@@ -1,9 +1,5 @@
-/** Helpers for the plain HTML pages that the Google plugin routes return. */
-
-/** Junior mounts the plugin's authenticated routes under this path. */
 export const GOOGLE_PLUGIN_ROUTE_PREFIX = "/api/plugins/google";
 
-/** Escape text for an HTML body or a quoted attribute. */
 export function escapeHtml(value: string): string {
   return value
     .replaceAll("&", "&amp;")
@@ -13,7 +9,6 @@ export function escapeHtml(value: string): string {
     .replaceAll("'", "&#39;");
 }
 
-/** Return a small HTML page that loads nothing and keeps no cache. */
 export function htmlPage(
   title: string,
   body: string,
@@ -31,7 +26,6 @@ export function htmlPage(
         "Content-Security-Policy":
           "default-src 'none'; style-src 'unsafe-inline'",
         "Content-Type": "text/html; charset=utf-8",
-        // OAuth callback URLs carry the authorization code.
         "Referrer-Policy": "no-referrer",
         ...init.headers,
       },
@@ -39,7 +33,6 @@ export function htmlPage(
   );
 }
 
-/** Public URL of one plugin route, such as an OAuth callback. */
 export function googleRouteUrl(request: Request, path: string): string {
   const base =
     process.env["JUNIOR_BASE_URL"]?.trim() || new URL(request.url).origin;
@@ -49,7 +42,6 @@ export function googleRouteUrl(request: Request, path: string): string {
   ).toString();
 }
 
-/** Read one cookie from a request. */
 export function readCookie(request: Request, name: string): string | undefined {
   for (const part of (request.headers.get("cookie") ?? "").split(";")) {
     const [key, ...rest] = part.trim().split("=");

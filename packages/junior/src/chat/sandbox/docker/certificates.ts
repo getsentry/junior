@@ -10,17 +10,8 @@ import {
 import fs from "node:fs/promises";
 import path from "node:path";
 
-// Module overview: the dev certificate authority for Docker sandbox egress.
-//
-// The egress proxy decrypts TLS only for credentialed and trace domains. It
-// shows the sandbox a leaf certificate for the requested host, signed by a CA
-// that each sandbox trusts. Node can sign but not build X.509 certificates, so
-// this module writes the few DER structures that a CA and a TLS server
-// certificate need.
-
 const CA_COMMON_NAME = "Docker Sandbox Egress CA";
 const CA_VALID_DAYS = 3650;
-/** Clients reject long-lived leaf certificates, so keep them short. */
 const LEAF_VALID_DAYS = 365;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -37,7 +28,6 @@ const OID = {
   clientAuth: "1.3.6.1.5.5.7.3.2",
 };
 
-/** The CA key and certificate that sign leaf certificates. */
 export interface EgressCa {
   certPem: string;
   key: KeyObject;
@@ -163,7 +153,6 @@ function createCa(): { certPem: string; keyPem: string } {
     validDays: CA_VALID_DAYS,
     extensions: [
       extension(OID.basicConstraints, true, sequence(booleanTrue())),
-      // keyCertSign and cRLSign.
       extension(OID.keyUsage, true, tlv(0x03, Buffer.from([1, 0x06]))),
       extension(
         OID.subjectKeyIdentifier,
@@ -188,18 +177,11 @@ async function readOrCreate(
   try {
     await fs.writeFile(file, create(), { flag: "wx", mode: 0o600 });
   } catch (error) {
-    // Another process created it first.
     if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
   }
   return await fs.readFile(file, "utf8");
 }
 
-/**
- * Load this machine's egress CA from `dir`, or create it.
- *
- * Every Junior process on the machine shares one CA, so a sandbox trusts the
- * proxy of any process that applies its network policy.
- */
 export async function loadEgressCa(dir: string): Promise<EgressCa> {
   await fs.mkdir(dir, { recursive: true, mode: 0o700 });
   const keyFile = path.join(dir, "egress-ca-key.pem");
@@ -222,10 +204,6 @@ export async function loadEgressCa(dir: string): Promise<EgressCa> {
   };
 }
 
-/**
- * Issue a TLS certificate for one name, signed by the egress CA.
- * It works as a server certificate and as an egress relay client certificate.
- */
 export function issueLeafCertificate(
   ca: EgressCa,
   host: string,
@@ -239,7 +217,6 @@ export function issueLeafCertificate(
     validDays: LEAF_VALID_DAYS,
     extensions: [
       extension(OID.basicConstraints, true, sequence()),
-      // digitalSignature.
       extension(OID.keyUsage, true, tlv(0x03, Buffer.from([7, 0x80]))),
       extension(
         OID.extKeyUsage,
@@ -260,7 +237,6 @@ export function issueLeafCertificate(
   });
 }
 
-/** Create the private key that this process uses for every leaf certificate. */
 export function createLeafKey(): KeyObject {
   return newKey();
 }

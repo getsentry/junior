@@ -1,8 +1,3 @@
-// Fails when a tracked TypeScript file is in no project that a check runs.
-// A project counts only when `pnpm typecheck` or `astro check` runs it, and
-// only when it does not set `noCheck`. Every other tsconfig.json fails.
-// `tsc --showConfig` lists the files of a project without a type check, so
-// this runs fast.
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -12,13 +7,8 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const tsc = path.join(root, "node_modules/.bin/tsc");
 const BASELINE_PATH = "scripts/typecheck-coverage-baseline.json";
 
-// Files that are not repository code. Give the reason for each entry.
 const EXCLUDED = [
-  // Project files that coding evals copy into a sandbox. They are eval
-  // inputs, not repository code.
   "packages/junior-evals/fixtures/",
-  // Compiled against the packed release tarballs, not the workspace, by
-  // scripts/release-artifacts.mjs.
   "scripts/release-consumer/",
 ];
 
@@ -26,7 +16,6 @@ function readJson(file) {
   return JSON.parse(fs.readFileSync(path.join(root, file), "utf8"));
 }
 
-/** Project directories that the root typecheck and the docs check run. */
 function runProjects() {
   const projects = new Set();
   const errors = [];
@@ -40,7 +29,6 @@ function runProjects() {
     if (project) projects.add(project);
     else errors.push(`Unknown root typecheck command: ${command}`);
   }
-  // The workspace packages, as pnpm-workspace.yaml lists them.
   const directories = ["apps", "packages"].flatMap((group) =>
     fs.readdirSync(path.join(root, group)).map((name) => `${group}/${name}`),
   );
@@ -59,7 +47,6 @@ function runProjects() {
   return { projects, errors };
 }
 
-/** Check that a type-check project covers each TypeScript file. */
 export function run({ files }) {
   const { projects, errors } = runProjects();
   const discovered = files
@@ -95,8 +82,6 @@ export function run({ files }) {
     }
   }
 
-  // Files with type errors that no project checks yet. The list only shrinks:
-  // a new unchecked file fails, and so does an entry that a project checks now.
   const baseline = new Set(readJson(BASELINE_PATH));
   const unchecked = files.filter(
     (file) =>

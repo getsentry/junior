@@ -1,10 +1,3 @@
-/**
- * Google OAuth for the account that Junior acts as.
- *
- * An admin signs in as the configured account once, out of band. Junior keeps
- * the refresh token in host storage and mints short-lived access tokens from
- * it. Slack never carries the sign-in link, the authorization code, or tokens.
- */
 import { createHash, randomBytes } from "node:crypto";
 import * as z from "zod";
 import {
@@ -23,12 +16,10 @@ const GOOGLE_ISSUERS = new Set([
   "https://accounts.google.com",
 ]);
 
-/** A sign-in attempt failed in a way that is safe to show to the admin. */
 export class GoogleConnectError extends Error {
   override name = "GoogleConnectError";
 }
 
-/** One pending sign-in: the state and PKCE verifier the callback must match. */
 export interface GoogleSignInRequest {
   codeVerifier: string;
   state: string;
@@ -53,7 +44,6 @@ const idTokenClaimsSchema = z.object({
   iss: z.string(),
 });
 
-/** Create the random state and PKCE verifier for one sign-in attempt. */
 export function createGoogleSignInRequest(): GoogleSignInRequest {
   return {
     codeVerifier: randomBytes(32).toString("base64url"),
@@ -61,12 +51,10 @@ export function createGoogleSignInRequest(): GoogleSignInRequest {
   };
 }
 
-/** The S256 PKCE challenge for one code verifier. */
 export function pkceChallenge(codeVerifier: string): string {
   return createHash("sha256").update(codeVerifier).digest("base64url");
 }
 
-/** Build the Google consent URL for the configured Junior account. */
 export function googleAuthorizationUrl(input: {
   config: GoogleConfig;
   redirectUri: string;
@@ -80,7 +68,6 @@ export function googleAuthorizationUrl(input: {
     code_challenge: challenge,
     code_challenge_method: "S256",
     login_hint: input.config.accountEmail,
-    // Always ask for consent so Google returns a refresh token.
     prompt: "consent select_account",
     redirect_uri: input.redirectUri,
     response_type: "code",
@@ -90,7 +77,6 @@ export function googleAuthorizationUrl(input: {
   return url.toString();
 }
 
-/** POST to Google's token endpoint and return its JSON or error code. */
 export async function postTokenEndpoint(
   body: Record<string, string>,
 ): Promise<{ ok: true; value: unknown } | { ok: false; error: string }> {
@@ -125,13 +111,6 @@ function grantedScopes(tokens: TokenResponse): string[] {
   return (tokens.scope ?? "").split(/\s+/).filter(Boolean).sort();
 }
 
-/**
- * Check that a sign-in granted the configured account every API scope.
- *
- * The token response comes straight from Google over TLS, so the identity
- * token claims are trusted without a signature check (OpenID Connect Core
- * 3.1.3.7).
- */
 function verifyGrant(
   tokens: TokenResponse,
   config: GoogleConfig,
@@ -166,10 +145,6 @@ function verifyGrant(
   return { refreshToken: tokens.refresh_token };
 }
 
-/**
- * Exchange an authorization code, verify the account and scopes, and store the
- * refresh token. A grant that fails a check is revoked and never stored.
- */
 export async function connectGoogleAccount(input: {
   code: string;
   codeVerifier: string;
@@ -194,8 +169,6 @@ export async function connectGoogleAccount(input: {
   const tokens = tokenResponseSchema.parse(result.value);
   const grant = verifyGrant(tokens, input.config);
   if ("reason" in grant) {
-    // Best effort: an unstored grant is already unusable to Junior. Revoking
-    // only removes it from the signed-in account.
     await fetch(REVOKE_ENDPOINT, {
       body: new URLSearchParams({
         token: tokens.refresh_token ?? tokens.access_token,
@@ -217,12 +190,6 @@ export async function connectGoogleAccount(input: {
   return { accountEmail: input.config.accountEmail, scope };
 }
 
-/**
- * Exchange the stored refresh token for a short-lived access token.
- *
- * Returns undefined when Google rejects the refresh token (`invalid_grant`),
- * which means an admin must reconnect the account.
- */
 export async function refreshGoogleAccessToken(input: {
   config: GoogleConfig;
   refreshToken: string;

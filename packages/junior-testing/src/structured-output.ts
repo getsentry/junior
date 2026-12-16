@@ -1,7 +1,6 @@
 import * as z from "zod";
 import type { ZodType } from "zod";
 
-// OpenAI strict structured outputs accept only these string formats.
 const STRICT_STRING_FORMATS = new Set([
   "date-time",
   "time",
@@ -63,11 +62,6 @@ function jsonSchemaProblems(node: unknown, path: string): string[] {
   return problems;
 }
 
-/**
- * List every part of a structured-output schema that a strict provider
- * rejects. Converts the Zod schema the way the AI SDK does, so the result
- * matches what the gateway sends. Empty means the schema is provider-safe.
- */
 export function strictProviderSchemaProblems(schema: ZodType): string[] {
   const jsonSchema = z.toJSONSchema(schema, { target: "draft-7", io: "input" });
   return [

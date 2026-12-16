@@ -20,7 +20,7 @@ pnpm add @sentry/junior @sentry/junior-tts
 Register the package in the app's plugin set and use the same set for the app and `juniorNitro`:
 
 ```ts
-import { defineJuniorPlugins } from "@sentry/junior";
+import { defineJuniorPlugins } from "@sentry/junior/plugins";
 export const plugins = defineJuniorPlugins(["@sentry/junior-tts"]);
 ```
 

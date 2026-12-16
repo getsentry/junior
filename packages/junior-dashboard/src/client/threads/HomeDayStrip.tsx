@@ -17,8 +17,6 @@ import { SidebarAnnotationIcon } from "./ThreadMeta";
 import { HomeMergeDelta } from "./HomeMergeDelta";
 import { formatTime } from "../time";
 
-// Section order in the tooltip. Icons match the PR states in Conversations.
-// `count` names the day field that holds the full count for the kind.
 const ACTIVITY_KINDS = [
   { count: "merged", icon: "git-merge", kind: "merged", label: "Merged" },
   {
@@ -37,18 +35,11 @@ type ActivityEvent = {
   kind: ActivityKind;
 };
 
-/** PRs named per section before the rest fold into "+N more". */
 const SECTION_LIMIT = 3;
 
-/**
- * Show one cell per day in GitHub greens, shaded by merges. Hover compares the
- * day's merges with the same weekday a week before, and names the PRs merged,
- * opened, and closed that day.
- */
 export function HomeDayStrip(props: {
   changes: CodeChangeSummaryReport[];
   days: CodeActivityDay[];
-  /** The 7 days before `days`, in the same order. */
   previousDays: CodeActivityDay[];
 }) {
   const max = Math.max(1, ...props.days.map((day) => day.merged));
@@ -86,11 +77,6 @@ export function HomeDayStrip(props: {
   );
 }
 
-/**
- * Three tiers: section label, then PR title, then repository and number.
- * Counts come from the day, which counts every PR. Names come from the code
- * report, which is capped, so a section can name fewer PRs than it counts.
- */
 function DayActivity(props: {
   day: CodeActivityDay;
   events: ActivityEvent[];
@@ -148,7 +134,6 @@ function DayActivity(props: {
                   {section.total}
                 </span>
               </div>
-              {/* pl-5 lines titles up with the label text after the icon. */}
               <ul className="m-0 grid list-none p-0 pl-5">
                 {section.events.map((event) => (
                   <li
@@ -163,7 +148,6 @@ function DayActivity(props: {
                       )}
                     </span>
                     <span className="shrink-0 text-dashboard-text-faint">
-                      {/* Tabular figures on digits only, not on names. */}
                       {repositoryName(event.change.repository)}{" "}
                       <span className="tabular-nums">
                         #{event.change.number}
@@ -199,7 +183,6 @@ function changeEvents(change: CodeChangeSummaryReport): ActivityEvent[] {
   return events;
 }
 
-// ISO timestamps are UTC, so the first 10 characters are the UTC day bucket.
 function groupByDay(events: ActivityEvent[]) {
   const byDay = new Map<string, ActivityEvent[]>();
   for (const event of [...events].sort((a, b) => b.at.localeCompare(a.at))) {
@@ -219,7 +202,6 @@ function activitySummary(day: CodeActivityDay): string {
   return parts.length > 0 ? parts.join(", ") : "No PR activity";
 }
 
-// The owner repeats on most rows; the full name is on the list below.
 function repositoryName(repository: string): string {
   return repository.slice(repository.lastIndexOf("/") + 1);
 }

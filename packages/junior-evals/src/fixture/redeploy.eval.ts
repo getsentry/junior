@@ -1,7 +1,3 @@
-/**
- * A redeploy changes the app's options between calls, and a Conversation
- * continues on the new app with its history.
- */
 import { describe, expect } from "vitest";
 import { slackMention } from "./inputs";
 import { test } from "./test";

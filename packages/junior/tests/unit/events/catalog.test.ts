@@ -86,7 +86,6 @@ describe("event catalog", () => {
     expect(identifier("issue", "Getsentry/Junior#208")).toBe(
       "getsentry/junior#208",
     );
-    // A resource type without a declared shape accepts any identifier.
     expect(identifier("release_source", "anything")).toBe("anything");
     expect(() => identifier("issue", "getsentry/junior")).toThrow(
       new ToolInputError(
@@ -124,7 +123,6 @@ describe("event catalog", () => {
       }),
     ).toThrow(ToolInputError);
 
-    // Snapshot events never dispatch event automations.
     expect(
       describeEventAutomationTrigger(
         {

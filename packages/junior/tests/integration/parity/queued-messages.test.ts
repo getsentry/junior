@@ -1,5 +1,3 @@
-// Parity cases for the dashboard actions on queued person messages, run
-// on both Turn engines.
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { acceptedThreadMessageSchema } from "@/api/schema";
@@ -31,7 +29,6 @@ async function post(fixture: Fixture, path: string, body: unknown) {
 
 const threadPath = (id: string) => `/api/threads/${encodeURIComponent(id)}`;
 
-/** A new private Conversation whose first Turn waits after one step. */
 async function runningThread(engine: Engine) {
   const fixture = await createEngineFixture({ engine });
   const step = heldReply({
@@ -146,8 +143,6 @@ describe.each(ENGINES)(
         step.release();
         await fixture.drain();
 
-        // The raw Slack text, with the bot's mention, which the transcript
-        // does not show.
         expect(report.messages).toEqual([
           {
             actorIdentity: {
@@ -160,7 +155,6 @@ describe.each(ENGINES)(
             createdAt: expect.any(String),
             delivery: "interrupt",
             inboundMessageId: expect.any(String),
-            // The id of the message in this engine's transcript.
             messageId: (
               await fixture.events(fixture.conversationId(SLACK_THREAD_TS))
             )
@@ -195,7 +189,6 @@ describe.each(ENGINES)(
           message: "WEB-KEPT",
         });
 
-        // A non-participant learns nothing.
         await expect(
           fixture.dashboardRequest(
             "mallory@example.com",
@@ -223,7 +216,6 @@ describe.each(ENGINES)(
         expect(pending.messages.map((message) => message.messageId)).toEqual([
           kept.messageId,
         ]);
-        // The running Turn goes on and reads only the kept message.
         const read = fixture.model
           .agentPrompts()
           .flatMap((prompt) => messageTexts(prompt))
@@ -267,7 +259,6 @@ describe.each(ENGINES)(
           idempotencyKey: "edited",
           message: "WEB-ORIGINAL",
         });
-        // The composer gets the text back from the pending message.
         const before = await pendingReport(fixture, path);
         const cancelled = cancelThreadPendingMessagesResponseSchema.parse(
           await (
@@ -331,13 +322,10 @@ describe.each(ENGINES)(
           stoppedMessages: [expect.objectContaining({ text: "WEB-QUEUED" })],
         });
         expect(detail).toMatchObject({ status: "stopped" });
-        // The stop gives the text back, so the transcript does not show it.
         const shown = (await fixture.events(conversationId)).flatMap((event) =>
           event.type === "message" ? [String(event.payload["text"])] : [],
         );
         expect(shown).not.toContain("WEB-QUEUED");
-        // On core, the queued message joined the running Turn unread.
-        // It stays off the queue after the stop and after the next Turn.
         expect(afterStop.messages).toEqual([]);
         expect(afterNext.messages).toEqual([]);
       });

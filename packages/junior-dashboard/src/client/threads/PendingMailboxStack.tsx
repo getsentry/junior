@@ -51,7 +51,6 @@ import { displayPlainText } from "../display-text/plainText";
 import { cn, dashboardDisclosureChevronClass } from "../styles";
 import { getDashboardAgentName } from "../agentName";
 
-// Rows are one line each, so the stack can show five before it collapses.
 const MAX_EXPANDED_PENDING_ROWS = 5;
 const COLLAPSED_PENDING_ROW_COUNT = 4;
 
@@ -106,7 +105,6 @@ function PendingMetaIcon(props: {
   );
 }
 
-/** One icon-only row action. The tooltip says what the action does. */
 function PendingActionButton(props: {
   disabled: boolean;
   icon: LucideIcon;
@@ -125,7 +123,6 @@ function PendingActionButton(props: {
             aria-label={props.label}
             className="size-6"
             disabled={props.disabled}
-            // A disabled action still shows its tooltip on hover and focus.
             focusableWhenDisabled
             onClick={props.onClick}
             size="icon"
@@ -229,7 +226,6 @@ function PendingAuthorAvatar(props: {
   message: ThreadMailboxMessage;
 }) {
   const { actorIdentityId } = props.message;
-  // Pending rows can come from web or Slack. Redacted rows hide the author.
   const author =
     (actorIdentityId ? props.authors?.[actorIdentityId] : undefined) ??
     props.message.actorIdentity;
@@ -254,7 +250,6 @@ function PendingLocalImage(props: {
   );
 }
 
-/** Show small previews so the reader can tell which files a queued message has. */
 function PendingAttachmentThumbnails(props: {
   threadId?: string | undefined;
   message: ThreadMailboxMessage;
@@ -365,7 +360,6 @@ function PendingRow(props: {
                 [redacted]
               </p>
             ) : text ? (
-              // One line keeps the queue short. The title shows the full text.
               <p
                 className="m-0 min-w-0 truncate font-sans text-sm leading-snug text-dashboard-text-subtle"
                 title={displayPlainText(text, mentions)}
@@ -483,31 +477,21 @@ function sameEmail(left: string | undefined, right: string | undefined) {
   );
 }
 
-/** Render accepted mailbox rows as a compact stack attached above the composer. */
 export const PendingMailboxStack = memo(function PendingMailboxStack(props: {
-  /** Author of each row, by `actorIdentityId`. */
   authors?: ThreadDetailReport["authors"] | undefined;
   cancelError?: boolean;
   cancelPending?: boolean;
   cancelTargetInboundMessageId?: string | undefined;
-  /** Message ids already present in committed history. */
   committedMessageIds?: readonly string[];
-  /** Conversation that owns stored attachment previews. */
   threadId?: string;
-  /** Inbound id of the row that an edit is taking out of the queue. */
   editTargetInboundMessageId?: string | undefined;
   messages: readonly ThreadMailboxMessage[];
   onCancelMessage?: (message: ThreadMailboxMessage) => void;
-  /** Take the viewer's own queued web message back into the composer. */
   onEditMessage?: (message: ThreadMailboxMessage) => void;
-  /** Fires after expand/collapse changes the stack height above the composer. */
   onLayoutChange?: () => void;
   onRetry?(message: ThreadMailboxMessage): void;
-  /** Ask Junior to read the viewer's own queued web message now. */
   onSteerMessage?: ((message: ThreadMailboxMessage) => void) | undefined;
-  /** Inbound id of the row that a steer is sending now. */
   steerTargetInboundMessageId?: string | undefined;
-  /** Email of the signed-in reader. Only their own web rows can be edited. */
   viewerEmail?: string | undefined;
 }): ReactNode {
   const [expanded, setExpanded] = useState(false);
@@ -515,8 +499,6 @@ export const PendingMailboxStack = memo(function PendingMailboxStack(props: {
   const onLayoutChangeRef = useRef(props.onLayoutChange);
   onLayoutChangeRef.current = props.onLayoutChange;
   const hasMountedExpandedRef = useRef(false);
-  // Expand/collapse changes footer height. Pin after layout so the transcript
-  // scroll root already has the new client height.
   useLayoutEffect(() => {
     if (!hasMountedExpandedRef.current) {
       hasMountedExpandedRef.current = true;
@@ -525,9 +507,6 @@ export const PendingMailboxStack = memo(function PendingMailboxStack(props: {
     onLayoutChangeRef.current?.();
   }, [expanded]);
   const committedIds = new Set(props.committedMessageIds ?? []);
-  // Preserve mailbox order and clientStatus from the merged source rows.
-  // History wins on messageId so a send does not appear twice once workers
-  // persist the user message.
   const rows = props.messages
     .filter((message) => !committedIds.has(message.messageId))
     .map((message) => {
@@ -568,7 +547,6 @@ export const PendingMailboxStack = memo(function PendingMailboxStack(props: {
       return null;
     }
 
-    // Only accepted server rows can leave the queue. Local rows are still sending.
     const accepted = message.clientStatus === undefined;
     const ownWebRow =
       accepted &&
@@ -584,7 +562,6 @@ export const PendingMailboxStack = memo(function PendingMailboxStack(props: {
           props.cancelPending &&
           props.cancelTargetInboundMessageId === message.inboundMessageId,
         )}
-        // Edit puts only the text back, so it would drop the comments.
         canEdit={ownWebRow && !message.artifactComments}
         canSteer={ownWebRow && message.delivery === "defer"}
         className={

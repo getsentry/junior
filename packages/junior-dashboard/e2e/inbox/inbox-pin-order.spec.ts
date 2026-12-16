@@ -9,10 +9,6 @@ import { mockFeedPage } from "../mock-reports";
 const PIN_TITLES = ["Alpha pin", "Bravo pin", "Charlie pin"];
 const pinId = (index: number) => `slack:CPINS:${1770000000 + index}.000100`;
 
-/**
- * Serve three idle pins in In flight, and keep the order that a reorder
- * saves, so the feed refetch after the save shows it.
- */
 async function servePins(page: Page) {
   let order = PIN_TITLES.map((_, index) => pinId(index));
   await page.route("**/api/threads/pin-order", (route) => {
@@ -44,20 +40,12 @@ async function servePins(page: Page) {
   await mockInboxItems(page, { open: [] });
 }
 
-// Pins in In flight keep the viewer's order, above every busy row: only
-// pins drag, and a drag, Alt+ArrowUp or Alt+ArrowDown, or the row menu
-// saves that order.
 test.describe("new UI", () => {
   test("every pin shows on the first feed page, and a reorder saves them all", async ({
     dashboard,
     page,
   }) => {
-    // The server's first feed page has every pin, before the page by activity
-    // (`readThreadFeedFromSql`). Here the pins are idle for weeks, and
-    // more pages follow.
     await page.route(/\/api\/threads(\?.*)?$/, async (route) => {
-      // The mock API has no "page-2" cursor, so every page is built from the
-      // first one.
       const first = new URL(route.request().url());
       first.searchParams.delete("cursor");
       const feed = await mockFeedPage(route, first);
@@ -94,7 +82,6 @@ test.describe("new UI", () => {
     await page.goto(`${dashboard.baseURL}/inbox?view=conversations&pinned=1`);
     const inFlight = page.getByRole("list", { name: "In flight" });
     await expect(inFlight.getByRole("listitem")).toHaveCount(4);
-    // Pinned lists every pin, and no other row.
     const pinned = page.getByRole("region", {
       exact: true,
       name: "Threads",
@@ -152,7 +139,6 @@ test.describe("new UI", () => {
     });
     await page.goto(`${dashboard.baseURL}/inbox`);
     const inFlight = page.getByRole("list", { name: "In flight" });
-    // The running Conversation that is not pinned shows after the pins.
     await expect(inFlight.getByRole("listitem")).toHaveText([
       /Alpha pin/,
       /Bravo pin/,
@@ -161,8 +147,6 @@ test.describe("new UI", () => {
     const running = inFlight.getByRole("link", { name: /Delta run/ });
     const alpha = inFlight.getByRole("link", { name: /Alpha pin/ });
     const bravo = inFlight.getByRole("link", { name: /Bravo pin/ });
-    // A row that is not a pin offers no reorder keys, and a drag of it saves
-    // nothing and moves nothing.
     await expect(running).not.toHaveAttribute("aria-keyshortcuts");
     await expect(alpha).toHaveAttribute(
       "aria-keyshortcuts",
@@ -175,7 +159,6 @@ test.describe("new UI", () => {
       /Delta run/,
     ]);
     expect(saves).toEqual([]);
-    // A pin dropped on the running row lands on the nearest pin instead.
     const save = page.waitForResponse(
       (response) =>
         response.request().method() === "PUT" &&
@@ -198,7 +181,6 @@ test.describe("new UI", () => {
     await expect(rows).toHaveText([/Alpha pin/, /Bravo pin/, /Charlie pin/]);
     const menu = page.getByRole("menu");
 
-    // The first pin cannot move up.
     await inFlight
       .getByRole("link", { name: /Alpha pin/ })
       .click({ button: "right" });
@@ -208,7 +190,6 @@ test.describe("new UI", () => {
     await menu.getByRole("menuitem", { name: "Move down" }).click();
     await expect(rows).toHaveText([/Bravo pin/, /Alpha pin/, /Charlie pin/]);
 
-    // The last pin cannot move down. The `⋯` menu has the same rows.
     await inFlight.getByRole("link", { name: /Charlie pin/ }).hover();
     await inFlight
       .getByRole("button", { name: "Open menu for Charlie pin" })
@@ -237,9 +218,6 @@ test.describe("new UI", () => {
       await expect(rows).toHaveText([/Alpha pin/, /Bravo pin/, /Charlie pin/]);
       const menu = page.getByRole("menu");
 
-      // A finger held past the long press delay opens the row menu. Lift it
-      // at once: emulated touch adds a mouse click to the lift, and the menu
-      // closes on one that comes long after it opened.
       const lift = await holdTouch(
         page,
         inFlight.getByRole("link", { name: /Charlie pin/ }),
@@ -247,7 +225,6 @@ test.describe("new UI", () => {
       );
       await expect(menu).toBeVisible();
       await lift();
-      // The last pin cannot move down.
       await expect(
         menu.getByRole("menuitem", { name: "Move down" }),
       ).toBeDisabled();

@@ -7,7 +7,6 @@ import { readMockInboxItems } from "./inbox-items";
 import { mockSearchReport } from "./search";
 import { readMockSearchTodos } from "./todos";
 
-/** The rows that the mock `/api/search` route searches. */
 export function readMockSearchRows() {
   return {
     automations: readMockAutomationList().automations,
@@ -20,11 +19,6 @@ export function readMockSearchRows() {
   };
 }
 
-/**
- * Mount the mock `/api/search` route over the mock Inbox, Automations, and
- * To-dos.
- * The mock server holds no memories, so e2e specs mock them.
- */
 export function registerMockSearchRoutes(
   app: Hono<{ Variables: JuniorApiVariables }>,
 ): void {

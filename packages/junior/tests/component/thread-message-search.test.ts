@@ -19,7 +19,7 @@ describe("conversation message search", () => {
 
     try {
       await migrateSchema(fixture.sql);
-      const conversations = createSqlStore(fixture.sql, testApp().state);
+      const threads = createSqlStore(fixture.sql, testApp().state);
       const events = createSqlThreadEventStore(fixture.sql, testApp().state);
       const search = createSqlThreadMessageSearchStore(fixture.sql, []);
 
@@ -32,7 +32,7 @@ describe("conversation message search", () => {
         teamId?: string;
         visibility: ThreadPrivacy;
       }) => {
-        await conversations.recordActivity({
+        await threads.recordActivity({
           conversationId: args.conversationId,
           destination: {
             platform: "slack",
@@ -105,7 +105,6 @@ describe("conversation message search", () => {
         limit: 10,
       });
 
-      // Public is public: another Slack workspace matches too.
       expect(results).toHaveLength(3);
       expect(results).toEqual(
         expect.arrayContaining([

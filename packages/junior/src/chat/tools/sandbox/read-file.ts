@@ -32,7 +32,6 @@ export const readFileToolDefinition = zodToolDefinition({
   outputSchema: juniorToolOutputSchema,
 });
 
-/** Create the sandbox read tool definition exposed to the agent. */
 export function createReadFileTool() {
   return zodTool({
     ...readFileToolDefinition,

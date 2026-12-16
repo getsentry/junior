@@ -21,7 +21,6 @@ function entryRow(seq: number): TranscriptListRow {
 
 describe("rowIndexForSeq", () => {
   it("finds rows after a New marker in the middle of the list", () => {
-    // The marker is the first row the search reads.
     const rows = [
       entryRow(0),
       entryRow(1),
@@ -69,6 +68,7 @@ function subagentEntry(
   return {
     key: `subagent:child-${seq}`,
     kind: "subagent",
+    replyCard: false,
     part: {
       childThreadId: `child-${seq}`,
       id: `child-${seq}:${seq}`,
@@ -191,7 +191,6 @@ describe("transcriptListRows", () => {
       { keys: ["subagent:child-4"], kind: "entry", seq: 4 },
       { keys: ["6:message:0"], kind: "entry", seq: 6 },
       { keys: ["7:message:0"], kind: "entry", seq: 7 },
-      // With no reply yet, the Tasks get their own row.
       { keys: ["subagent:child-8"], kind: "tasks", seq: 8 },
     ]);
     const reply = rows[3]!;
@@ -199,10 +198,8 @@ describe("transcriptListRows", () => {
       reply.kind === "entry" && reply.tasks?.map((task) => task.key),
     ).toEqual(["subagent:child-2", "subagent:child-5"]);
     expect(liveActivityIndex(rows)).toBeUndefined();
-    // A running Turn keeps its activity live above its Tasks row.
     expect(liveActivityIndex(rows.slice(0, 2))).toBe(1);
     expect(liveActivityIndex([...rows.slice(0, 2), rows.at(-1)!])).toBe(1);
-    // A Thread card at the end of the running Turn does not hide it.
     expect(liveActivityIndex(rows.slice(0, 3))).toBe(1);
   });
 
@@ -221,8 +218,6 @@ describe("transcriptListRows", () => {
       knownActivityKeys: new Map(),
     });
 
-    // The activity around the ask stays one row, and the moved rows keep
-    // seq order.
     expect(rowSummary(rows)).toEqual([
       { keys: ["1:message:0"], kind: "entry", seq: 1 },
       { keys: ["2:tool:0", "4:tool:0"], kind: "activity", seq: 4 },

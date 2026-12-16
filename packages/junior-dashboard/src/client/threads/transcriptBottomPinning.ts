@@ -31,19 +31,15 @@ import {
 
 const BOTTOM_PROXIMITY_PX = 96;
 const HISTORY_PAGE_PROXIMITY_PX = 600;
-/** Viewports of content below the reader before the jump control shows. */
 const FAR_FROM_BOTTOM_VIEWPORTS = 2;
 const USER_SCROLL_DELTA_PX = 2;
-// Leave a little earlier context above the "New" marker.
 const UNREAD_START_OFFSET_PX = 48;
-// Leave a little earlier context above a row taller than the viewport.
 const TALL_ROW_TOP_GAP_PX = 48;
 
 type PositionMeasureSource = "measure" | "scroll";
 
 export type TranscriptFollowIntent = "follow" | "pause" | "preserve";
 
-/** Show a row, and leave follow when the row is not at the latest. */
 export type ShowTranscriptRow = (
   row: Element,
   options?: { instant?: boolean },
@@ -61,14 +57,7 @@ type BottomPinResult = {
   contentRef: RefCallback<HTMLDivElement>;
   hasPendingUpdate: boolean;
   jumpToBottom: () => void;
-  /**
-   * Show a mounted row that the reader asks for. It moves to the middle of
-   * the viewport, or its start to the top when it does not fit. An
-   * `instant` move skips smooth scrolling. Returns false when the row does
-   * not show.
-   */
   showRow: ShowTranscriptRow;
-  /** The `data-scroll-anchor` key of the row that holds the reader's place. */
   scrollAnchorKey: () => string | undefined;
   showJumpToLatest: boolean;
 };
@@ -76,7 +65,6 @@ type BottomPinResult = {
 const useBrowserLayoutEffect =
   typeof window === "undefined" ? useEffect : useLayoutEffect;
 
-/** Detect proximity with slack so fractional pixels and mobile chrome do not break follow mode. */
 export function isNearScrollBottom(
   snapshot: ScrollSnapshot,
   thresholdPx = BOTTOM_PROXIMITY_PX,
@@ -86,7 +74,6 @@ export function isNearScrollBottom(
   return remaining <= thresholdPx;
 }
 
-/** Build a version that changes only when a visible Junior message appears. */
 export function transcriptJuniorMessageVersion(
   conversation: ThreadTranscript | undefined,
 ): string {
@@ -115,15 +102,12 @@ export function transcriptJuniorMessageVersion(
   return "empty";
 }
 
-/** Build a compact visible-tail key so metadata-only polls do not look new. */
 export function transcriptBottomVersion(
   conversation: ThreadTranscript | undefined,
   view: TranscriptViewMode = "rich",
 ): string {
   if (!conversation) return "empty";
 
-  // Only the visible tail matters. Earlier pages must not count as new activity.
-  // The event log shows all events; the transcript omits some metadata events.
   let last: ThreadReportEvent | undefined;
   for (let index = conversation.events.length - 1; index >= 0; index -= 1) {
     const event = conversation.events[index]!;
@@ -239,6 +223,7 @@ const EVENT_TAIL_VERSIONS = {
       ":",
     ),
   reply_posted: (data, event) => `${data.type}:${event.seq}`,
+  reaction_added: (data) => [data.type, data.messageId, data.emoji].join(":"),
 } satisfies EventTailVersions;
 
 function dataTailVersion<T extends ThreadReportEvent["data"]["type"]>(
@@ -258,7 +243,6 @@ function eventTailVersion(event: ThreadReportEvent | undefined): string {
   return dataTailVersion(data, event);
 }
 
-/** Require both live mode and reader intent before moving the viewport. */
 export function shouldAutoPinTranscriptBottom(input: {
   enabled: boolean;
   following: boolean;
@@ -266,7 +250,6 @@ export function shouldAutoPinTranscriptBottom(input: {
   return input.enabled && input.following;
 }
 
-/** Keep a terminal pin pending until the deferred Junior reply arrives. */
 export function terminalReplyPinState(input: {
   enabled: boolean;
   following: boolean;
@@ -283,16 +266,9 @@ export function terminalReplyPinState(input: {
   return { pending, pin: false };
 }
 
-/**
- * Show the jump control only when the reader left the bottom and a newer tail
- * arrived, when the transcript opened at unread rows, when it does not end
- * at the latest event, or when the reader scrolled far up a long transcript.
- * Staying pinned, or intentionally following, must not flash it.
- */
 export function shouldShowJumpToLatest(input: {
   enabled: boolean;
   endsAtLatest?: boolean | undefined;
-  /** More than a few viewports of content are below the reader. */
   farFromBottom?: boolean;
   following: boolean;
   hasPendingUpdate: boolean;
@@ -307,19 +283,16 @@ export function shouldShowJumpToLatest(input: {
   );
 }
 
-/** True when more than `FAR_FROM_BOTTOM_VIEWPORTS` of content sit below the viewport. */
 export function isFarFromScrollBottom(snapshot: ScrollSnapshot): boolean {
   const remaining =
     snapshot.scrollHeight - snapshot.scrollTop - snapshot.clientHeight;
   return remaining > snapshot.clientHeight * FAR_FROM_BOTTOM_VIEWPORTS;
 }
 
-/** True when the viewport touches the end of the content. */
 function isAtScrollEnd(snapshot: ScrollSnapshot): boolean {
   return snapshot.scrollHeight - snapshot.scrollTop - snapshot.clientHeight < 1;
 }
 
-/** Resolve scroll intent with user upward movement taking precedence over bottom slack. */
 export function transcriptFollowIntent(input: {
   previousScrollTop: number | null;
   snapshot: ScrollSnapshot;
@@ -330,9 +303,6 @@ export function transcriptFollowIntent(input: {
     input.previousScrollTop != null &&
     input.snapshot.scrollTop < input.previousScrollTop - USER_SCROLL_DELTA_PX
   ) {
-    // Content that shrinks, or a viewport that grows, clamps scrollTop down
-    // to the new end. A reader who scrolls up never lands there, so a clamp
-    // keeps the follow state. A jump leaves follow itself, in `showRow`.
     return isAtScrollEnd(input.snapshot) ? "preserve" : "pause";
   }
 
@@ -342,40 +312,24 @@ export function transcriptFollowIntent(input: {
   return "preserve";
 }
 
-/**
- * Decide how a scroll event interacts with an open programmatic pin settle.
- *
- * Pin settle noise and layout clamps must not pause follow. Only a real leave
- * from the bottom should win over the settle window.
- */
 export function programmaticSettleScrollAction(input: {
   intent: TranscriptFollowIntent;
   snapshot: ScrollSnapshot;
 }): "ignore" | "pause" {
-  // Layout clamps can drop scrollTop while the reader is still at the bottom.
-  // Treat only a leave-bottom pause as intentional scroll-away.
   if (input.intent === "pause" && !isNearScrollBottom(input.snapshot)) {
     return "pause";
   }
   return "ignore";
 }
 
-/** Keep live transcript updates visually pinned only while the reader intends to follow them. */
 export function usePinnedTranscriptBottom(input: {
   threadId?: string | undefined;
   enabled: boolean;
-  /**
-   * False while newer pages are not loaded. The end of the transcript is
-   * then not the latest event, so the reader cannot follow it, and a page
-   * that loads below them does not pull them down.
-   */
   endsAtLatest?: boolean;
   historyVersion: string;
   juniorMessageVersion: string;
   pinRequestVersion?: number | undefined;
-  /** Open where a link shows its row, not at the latest message. */
   startAtLink?: boolean | undefined;
-  /** Open at the "New" marker when the transcript has one. */
   startAtUnread?: boolean | undefined;
   view: TranscriptViewMode;
   versions: Record<TranscriptViewMode, string>;
@@ -387,19 +341,10 @@ export function usePinnedTranscriptBottom(input: {
   endsAtLatestRef.current = input.endsAtLatest ?? true;
   const followingRef = useRef(false);
   const initializedRef = useRef(false);
-  // The Conversation and start that the transcript opened with. A link at
-  // open that fails becomes a normal start, so the transcript opens again.
   const startedRef = useRef<string | null>(null);
   const previousScrollTopRef = useRef<number | null>(null);
-  // The scroll position that the last restore or open at the marker set.
-  // Its scroll event is not a reader scroll, so it must not change follow
-  // intent or the recorded place. Rows can change size before that event,
-  // and the restore after them needs the place from before.
   const restoredScrollTopRef = useRef<number | null>(null);
   const scrollAnchorRef = useRef<ScrollAnchor | null>(null);
-  // True while the anchor is the row that a jump showed. Restores keep that
-  // anchor, so the row stays put through later changes, such as a search
-  // that clears. Any other anchor moves to the first row in view.
   const holdsShownRowRef = useRef(false);
   const pinRequestVersionRef = useRef(input.pinRequestVersion ?? 0);
   const juniorMessageVersionRef = useRef(input.juniorMessageVersion);
@@ -425,8 +370,6 @@ export function usePinnedTranscriptBottom(input: {
     if (!input.enabled) setHasPendingUpdate(false);
   }, [input.enabled]);
 
-  // The transcript opened at the latest message, but the reader prefers the
-  // "New" marker. The marker can appear when a fetch replaces a cached detail.
   const awaitingUnreadMarkerRef = useRef(false);
   const setFollowingIntent = useCallback((value: boolean) => {
     followingRef.current = value;
@@ -446,8 +389,6 @@ export function usePinnedTranscriptBottom(input: {
     );
   }, []);
 
-  // Move by the distance the anchor row moved, so content that grows or
-  // shrinks above the reader does not move what they are reading.
   const restorePlace = useCallback(() => {
     const content = contentElementRef.current;
     const root = scrollRootFor(content);
@@ -474,7 +415,6 @@ export function usePinnedTranscriptBottom(input: {
 
   const leaveBottom = useCallback(() => {
     const root = scrollRootFor(contentElementRef.current);
-    // Content that fits the viewport has nothing above to read.
     if (!root || scrollSnapshot(root).scrollTop <= 0) return;
     stopFollowing();
   }, [stopFollowing]);
@@ -492,7 +432,6 @@ export function usePinnedTranscriptBottom(input: {
       if (source === "scroll") {
         const restored = restoredScrollTopRef.current;
         restoredScrollTopRef.current = null;
-        // A restore near the bottom must not turn follow mode back on.
         if (restored !== null && Math.abs(snapshot.scrollTop - restored) < 1) {
           return;
         }
@@ -505,8 +444,6 @@ export function usePinnedTranscriptBottom(input: {
         source,
       });
 
-      // While a pin settle is open, ignore noise from our own bottom scroll and
-      // layout clamps, but still honor a real leave from the bottom.
       if (source === "scroll" && programmaticScrollGenerationRef.current > 0) {
         if (programmaticSettleScrollAction({ intent, snapshot }) === "pause") {
           programmaticScrollGenerationRef.current = 0;
@@ -534,8 +471,6 @@ export function usePinnedTranscriptBottom(input: {
       const root = scrollRootFor(contentElementRef.current);
       if (!root) return;
 
-      // Only suppress pin-settle noise while still following. After the reader
-      // leaves the bottom, do not open a window that can ignore their scroll.
       const suppressSettleNoise = followingRef.current;
       const generation = suppressSettleNoise
         ? ++programmaticScrollGenerationRef.current
@@ -551,9 +486,6 @@ export function usePinnedTranscriptBottom(input: {
         }
         if (suppressSettleNoise) programmaticScrollGenerationRef.current = 0;
         const settled = scrollSnapshot(root);
-        // Away from the bottom, the reader moved after the pin. Its scroll
-        // event can come after this callback, so keep the place that the
-        // event compares with, or the move does not pause follow.
         if (!isNearScrollBottom(settled)) return;
         previousScrollTopRef.current = settled.scrollTop;
         if (enabledRef.current && followingRef.current) {
@@ -567,7 +499,6 @@ export function usePinnedTranscriptBottom(input: {
         return;
       }
 
-      // Wait two frames so the browser can emit the scroll event first.
       requestAnimationFrame(() => {
         requestAnimationFrame(settleProgrammaticScroll);
       });
@@ -582,22 +513,16 @@ export function usePinnedTranscriptBottom(input: {
       const bounds = viewportBounds(root);
       const rect = row.getBoundingClientRect();
       const viewportHeight = bounds.bottom - bounds.top;
-      // Hold the place on the shown row, not the first row in view.
       const holdShownRow = () => {
         scrollAnchorRef.current = captureRowAnchor(row, viewportBounds(root));
         holdsShownRowRef.current = scrollAnchorRef.current !== null;
       };
-      // A row taller than the viewport shows from its start, not its middle.
       const offset =
         rect.top -
         bounds.top -
         (rect.height > viewportHeight
           ? TALL_ROW_TOP_GAP_PX
           : (viewportHeight - rect.height) / 2);
-      // The reader goes to the row, so the latest must not pull them back.
-      // Decide without the scroll geometry: a search can shrink the content
-      // so that the row sits at its end, and clearing the search then shows
-      // the latest far below the row.
       stopFollowing();
       if (Math.abs(offset) < 1) {
         holdShownRow();
@@ -608,8 +533,6 @@ export function usePinnedTranscriptBottom(input: {
         ? "auto"
         : preferredExplicitScrollBehavior();
       setScrollTop(root, scrollTop, behavior);
-      // A layout change must not restore the place that the reader left.
-      // A smooth scroll remembers each new place on its scroll events.
       if (behavior === "smooth") {
         holdsShownRowRef.current = false;
         scrollAnchorRef.current = null;
@@ -624,7 +547,6 @@ export function usePinnedTranscriptBottom(input: {
     [stopFollowing],
   );
 
-  /** Scroll to the "New" marker, if the transcript has one. */
   const openAtUnreadMarker = useCallback((): boolean => {
     const content = contentElementRef.current;
     const root = scrollRootFor(content);
@@ -643,7 +565,6 @@ export function usePinnedTranscriptBottom(input: {
     const snapshot = scrollSnapshot(root);
     previousScrollTopRef.current = snapshot.scrollTop;
     restoredScrollTopRef.current = snapshot.scrollTop;
-    // Unread rows that fit above the bottom leave the reader at the latest.
     const atBottom = endsAtLatestRef.current && isNearScrollBottom(snapshot);
     setFollowingIntent(atBottom);
     setOpenedAtUnread(!atBottom);
@@ -661,7 +582,6 @@ export function usePinnedTranscriptBottom(input: {
 
     startedRef.current = start;
     setHasPendingUpdate(false);
-    // The link scrolls to its row, maybe before this runs. Do not move away.
     if (input.startAtLink) {
       previousScrollTopRef.current = scrollSnapshot(root).scrollTop;
       setFollowingIntent(false);
@@ -671,9 +591,6 @@ export function usePinnedTranscriptBottom(input: {
 
     setScrollTop(root, scrollSnapshot(root).scrollHeight);
     previousScrollTopRef.current = scrollSnapshot(root).scrollTop;
-    // Without unread rows, start at the latest message. Keep following until
-    // the reader scrolls up so late content and footer layout cannot expose
-    // stale space below the transcript.
     setFollowingIntent(true);
     awaitingUnreadMarkerRef.current = Boolean(input.startAtUnread);
   }, [
@@ -685,8 +602,6 @@ export function usePinnedTranscriptBottom(input: {
     setFollowingIntent,
   ]);
 
-  // Follow the latest message, unless the "New" marker appeared before the
-  // reader moved. Then open at the marker, as if it was there at the start.
   const followLatest = useCallback(() => {
     if (awaitingUnreadMarkerRef.current && openAtUnreadMarker()) return;
     if (!endsAtLatestRef.current) {
@@ -707,14 +622,11 @@ export function usePinnedTranscriptBottom(input: {
     measurePosition("measure");
   }, [followLatest, measurePosition, restorePlace]);
 
-  // An earlier page renders above the reader. Hold their place before paint;
-  // a reader at the bottom stays at the latest message.
   useBrowserLayoutEffect(() => {
     syncAfterLayoutChange();
   }, [input.historyVersion, syncAfterLayoutChange]);
 
   useBrowserLayoutEffect(() => {
-    // Compare the same view across snapshots, not one view's tail to another.
     const tailChanged =
       versionsRef.current[input.view] !== input.versions[input.view];
     versionsRef.current = input.versions;
@@ -738,8 +650,6 @@ export function usePinnedTranscriptBottom(input: {
       }
     }
 
-    // New activity must preserve scroll-away intent on mobile and desktop.
-    // The reader can resume following with the jump control or by scrolling down.
     if (
       shouldAutoPinTranscriptBottom({
         enabled: input.enabled,
@@ -769,16 +679,11 @@ export function usePinnedTranscriptBottom(input: {
     const root = scrollRootFor(contentElement);
     if (!root) return;
 
-    // Both a scrolling element and the window send these events.
     const target: GlobalEventHandlers = root;
     const onScroll = () => measurePosition("scroll");
-    // Wheel and touch show intent before the scroll event. A live update in
-    // that gap must not pull a reader who starts to scroll up back down.
     const onWheel = (event: WheelEvent) => {
       if (event.deltaY < 0) leaveBottom();
     };
-    // Compare with the highest finger point in this drag, so small steps
-    // still add up to a drag down.
     let touchTopY: number | null = null;
     const onTouchStart = (event: TouchEvent) => {
       touchTopY = event.touches[0]?.clientY ?? null;
@@ -792,9 +697,6 @@ export function usePinnedTranscriptBottom(input: {
 
     measurePosition("measure");
     rememberPlace();
-    // Listen on the scroll root, so gestures outside transcript rows count.
-    // Capture runs first at the root, so the place is recorded before a
-    // virtual list mounts the rows for the new position.
     target.addEventListener("scroll", onScroll, {
       capture: true,
       passive: true,
@@ -830,8 +732,6 @@ export function usePinnedTranscriptBottom(input: {
       syncAfterLayoutChange();
     });
     observer.observe(contentElement);
-    // Footer growth shrinks the transcript scroll root without resizing the
-    // transcript content node. Watch the root so follow mode stays pinned.
     const root = scrollRootFor(contentElement);
     if (root && !isWindowRoot(root)) observer.observe(root);
     return () => observer.disconnect();
@@ -844,8 +744,6 @@ export function usePinnedTranscriptBottom(input: {
     scrollToBottom(preferredExplicitScrollBehavior());
   }, [scrollToBottom, setFollowingIntent]);
 
-  // Detail status updates before the deferred transcript. Save follow intent at
-  // completion, then consume it when the terminal Junior reply arrives.
   useBrowserLayoutEffect(() => {
     const juniorMessageChanged =
       juniorMessageVersionRef.current !== input.juniorMessageVersion;
@@ -874,7 +772,6 @@ export function usePinnedTranscriptBottom(input: {
     const version = input.pinRequestVersion ?? 0;
     if (version === pinRequestVersionRef.current) return;
     pinRequestVersionRef.current = version;
-    // The reader asked for the latest event, not the "New" marker.
     awaitingUnreadMarkerRef.current = false;
     setFollowingIntent(true);
     setHasPendingUpdate(false);
@@ -917,15 +814,10 @@ export function usePinnedTranscriptBottom(input: {
   );
 }
 
-/** Jump to the latest row from inside the transcript, like the floating pill. */
 export const TranscriptJumpToLatestContext = createContext<
   (() => void) | undefined
 >(undefined);
 
-/**
- * Load the next history page when the reader scrolls near the edge where it
- * goes: the top for earlier pages, the bottom for newer pages.
- */
 export function useAutoLoadHistoryPage(input: {
   edge: "bottom" | "top";
   enabled: boolean;

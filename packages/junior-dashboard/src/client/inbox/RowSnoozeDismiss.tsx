@@ -18,8 +18,6 @@ import { formatTime } from "../time";
 import { ButtonLabel, LOOK_CLASSES, type ButtonLook } from "./RowDismissButton";
 import { SOMEDAY, snoozeChoicesAt, type EventSnooze } from "./snoozeChoices";
 
-// The custom snooze dialog and its pull request search load on first use,
-// so the Inbox's first paint skips their code.
 const SnoozeDialog = lazy(() =>
   import("./SnoozeDialog").then((module) => ({
     default: module.SnoozeDialog,
@@ -31,14 +29,12 @@ const PICK_CLASS =
 
 const MENU_ROW_CLASS = `${PICK_CLASS} flex items-baseline justify-between gap-3 px-2.5 py-1.5 text-left sm:py-1`;
 
-// A duration cell: its label over its wake time.
 const DURATION_CLASS = `${PICK_CLASS} flex flex-col items-center px-1 py-1.5`;
 
 const TIME_CLASS = "text-xs text-dashboard-text-faint tabular-nums";
 
 const CLOCK = { hour: "2-digit", hourCycle: "h23", minute: "2-digit" } as const;
 
-/** "14:00" today, else "Tue 09:00", in the browser's timezone. */
 function targetTime(untilMs: number, nowMs: number): string {
   const sameDay =
     new Date(untilMs).toDateString() === new Date(nowMs).toDateString();
@@ -48,48 +44,30 @@ function targetTime(untilMs: number, nowMs: number): string {
   });
 }
 
-/**
- * Snooze an Inbox row, or every row of a stack, from its action bar: a menu
- * of the snooze times, Someday, which lasts until the items close, such as
- * when someone else handles them, and last Custom…, which opens a dialog to
- * pick a date and time, Events on the subject of the row's items or on a
- * pull request or issue that the viewer names, or both. Number keys pick
- * the times and Custom….
- */
 export function RowSnoozeButton(props: {
-  /** Set when the row can snooze until an Event. */
   eventSnooze?: EventSnooze | undefined;
-  /** The action bar's look by default (`ButtonLook`). */
   look?: ButtonLook;
-  /** "Snooze" by default. */
   label?: string;
-  /** The accessible name, when the label alone does not say what it acts on. */
   name?: string;
   onOpenChange(open: boolean): void;
-  /** Called with the wake time that the picked row shows. */
   onSnooze(untilMs: number): void;
   open: boolean;
-  /** Another trigger, such as a row's quick action. */
   trigger?: ReactElement;
 }) {
   const [dialog, setDialog] = useState(false);
-  // The menu reads the clock when it opens: each open renders it again.
   const nowMs = Date.now();
   const choices = snoozeChoicesAt(nowMs);
-  // Each choice's number key follows menu order, across both groups.
   const picks = choices.map((choice, index) => {
     const untilMs = choice.untilMs(nowMs);
     return {
       key: String(index + 1),
       label: choice.label,
       short: choice.short,
-      // A duration cell is too narrow for a weekday; its name keeps it.
       clock: formatTime(untilMs, CLOCK),
       time: targetTime(untilMs, nowMs),
       untilMs,
     };
   });
-  // The dialog outlives the menu, which closes as it opens.
   const openDialog = () => {
     props.onOpenChange(false);
     setDialog(true);
@@ -136,7 +114,6 @@ export function RowSnoozeButton(props: {
           className="grid w-56 gap-1 p-1"
           onKeyDown={onKeyDown}
         >
-          {/* Durations share one row; the rest are a row each. */}
           <div className="grid grid-cols-4 gap-0.5">
             {picks
               .filter((pick) => pick.short)
@@ -170,7 +147,6 @@ export function RowSnoozeButton(props: {
                 </button>
               ))}
           </div>
-          {/* Custom… opens a dialog, so it stays last. */}
           <div className="flex gap-0.5 border-t border-dashboard-border-subtle pt-1">
             {props.eventSnooze ? (
               <button
@@ -210,10 +186,6 @@ export function RowSnoozeButton(props: {
   );
 }
 
-/**
- * Mark a To-do for the viewer done. It takes the place of Dismiss, so the
- * person closes their own work, not hides it.
- */
 export function RowDoneButton(props: { look: ButtonLook; onClick(): void }) {
   return (
     <Button

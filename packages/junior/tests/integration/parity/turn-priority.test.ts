@@ -1,5 +1,3 @@
-// Which waiting input runs first: an interrupt, such as a dashboard
-// message, runs before older deferred input, such as an MCP message.
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { heldReply, messageTexts } from "../../fixtures/ai-gateway";
@@ -32,7 +30,6 @@ describe.each(ENGINES)("Turn priority on %s", { timeout: 60_000 }, (engine) => {
       });
       const { threadId } = accepted.parse(created.structuredContent);
       await step.requested;
-      // An MCP message is deferred by default, and waits first.
       await call("sendMessage", { threadId, message: "MCP-DEFERRED" });
       await fixture.webMessage({
         conversationId: threadId,
@@ -42,7 +39,6 @@ describe.each(ENGINES)("Turn priority on %s", { timeout: 60_000 }, (engine) => {
       step.release();
       await fixture.drain();
 
-      // Per model request: whether it has the deferred and the interrupt.
       const prompts = fixture.model.agentPrompts().map((prompt) => {
         const texts = messageTexts(prompt).join("\n");
         return [
@@ -83,7 +79,6 @@ describe.each(ENGINES)("Turn priority on %s", { timeout: 60_000 }, (engine) => {
       });
       const { threadId } = accepted.parse(created.structuredContent);
       await fixture.drain();
-      // Both wait with no Turn running: the deferred MCP message first.
       await fixture.together(async () => {
         await call("sendMessage", { threadId, message: "MCP-DEFERRED" });
         await fixture.webMessage({

@@ -154,7 +154,6 @@ describe("conversation outbox", () => {
     expect(second).not.toBe(first);
     expect(second[0]?.actorIdentity?.fullName).toBe("Morgan Lee");
 
-    // A later poll can resolve a mention name that the first poll missed.
     const mentions = [{ fullName: "Junior", slackUserId: "U0BOT" }];
     const third = mergeThreadMailboxMessages(
       [{ ...second[0]!, mentions }],
@@ -181,7 +180,6 @@ describe("conversation outbox", () => {
         actorIdentity: { fullName: "Morgan Lee" },
       },
     ];
-    // The server copy wins, but it stays out of the queue.
     expect(
       splitInlineMailboxMessages(
         mergeThreadMailboxMessages(server, [inline]),
@@ -220,8 +218,6 @@ describe("conversation outbox", () => {
     const queuedRow = { ...accepted("queued-1", "Queued"), inline: undefined };
     const outbox = [inline, joined, queuedRow];
 
-    // A mailbox read from before the accept proves nothing. The queued row
-    // leaves once the mailbox lists it.
     expect(
       settleThreadOutboxMessages(outbox, {
         events: [],
@@ -230,9 +226,6 @@ describe("conversation outbox", () => {
       }),
     ).toEqual([inline, joined]);
 
-    // A Turn joined the second send into the first Message, so only its
-    // started event has the second id. The Turn starts before the mailbox
-    // drops the send, so the row stays inline and out of the queue.
     const turnStarted = [
       {
         seq: 1,
@@ -273,9 +266,7 @@ describe("conversation outbox", () => {
     expect(split.queued.map((message) => message.messageId)).toEqual([
       "accepted-1",
     ]);
-    // History has a Message for the first send, so the queue hides it.
 
-    // After the ack, the Turn input id settles the joined send.
     expect(
       settleThreadOutboxMessages([joined], {
         events: turnStarted,
@@ -284,8 +275,6 @@ describe("conversation outbox", () => {
       }),
     ).toEqual([]);
 
-    // A mailbox read after the accept has neither copy: someone removed the
-    // send, or the latest events no longer reach back to it.
     const unchanged = [inline];
     expect(
       settleThreadOutboxMessages(unchanged, {

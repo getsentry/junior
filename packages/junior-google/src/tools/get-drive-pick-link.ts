@@ -12,13 +12,6 @@ const outputSchema = pluginToolOutputSchema.extend({
   url: z.string(),
 });
 
-/**
- * Link to the Drive Picker page for this Thread.
- *
- * The link carries only the Thread id. The page checks that the signed-in
- * person can add messages and names the Thread before the pick, so the link
- * grants nothing by itself.
- */
 export const getGoogleDrivePickLinkTool = definePluginTool({
   annotations: {
     destructiveHint: false,

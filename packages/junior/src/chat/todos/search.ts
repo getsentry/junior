@@ -16,7 +16,6 @@ import {
 import type { TypedQuery } from "@/search/typed-query";
 import { isOpenTodoStatus, type TodoStatus } from "./types";
 
-/** A To-do that matches a search. */
 export interface TodoSearchMatch {
   threadId: string;
   id: number;
@@ -24,16 +23,6 @@ export interface TodoSearchMatch {
   title: string;
 }
 
-/**
- * Find the To-dos whose Conversation shows its private content to the
- * viewer: its root is public, or the viewer is a Participant of the root,
- * as `threadAccessFromRows` decides. Other viewers see only redacted
- * To-dos, so a title match must not show that the To-do exists. A word of
- * the title starts with each word of the query, or the title is close to
- * the query despite a typo. Open To-dos come first, each group best match
- * first. Reads the GIN indexes `junior_todos_search_idx` and
- * `junior_todos_title_trgm_idx`.
- */
 export async function searchTodosForViewer(
   app: Pick<AppContext, "sql">,
   viewer: User,
@@ -42,23 +31,17 @@ export async function searchTodosForViewer(
 ): Promise<TodoSearchMatch[]> {
   const db = app.sql.db();
   const todos = juniorTodos;
-  const conversation = alias(juniorThreads, "todo_conversation");
-  // `threadVisibleTo` reads the root as `juniorThreads`. The joins
-  // keep only a valid tree:
-  // the root is its own root, and the Conversation is the root or a child.
+  const thread = alias(juniorThreads, "todo_conversation");
   const candidates = db
     .select({ conversationId: todos.conversationId, id: todos.id })
     .from(todos)
-    .innerJoin(
-      conversation,
-      eq(conversation.conversationId, todos.conversationId),
-    )
+    .innerJoin(thread, eq(thread.threadId, todos.conversationId))
     .innerJoin(
       juniorThreads,
       and(
-        eq(juniorThreads.conversationId, conversation.rootConversationId),
-        eq(juniorThreads.rootConversationId, juniorThreads.conversationId),
-        isNull(juniorThreads.parentConversationId),
+        eq(juniorThreads.threadId, thread.rootThreadId),
+        eq(juniorThreads.rootThreadId, juniorThreads.threadId),
+        isNull(juniorThreads.parentThreadId),
       ),
     )
     .where(
@@ -68,8 +51,8 @@ export async function searchTodosForViewer(
           fuzzyMatch(todoFuzzyTitle(todos), query),
         ),
         or(
-          isNotNull(conversation.parentConversationId),
-          eq(conversation.rootConversationId, conversation.conversationId),
+          isNotNull(thread.parentThreadId),
+          eq(thread.rootThreadId, thread.threadId),
         ),
         threadVisibleTo(juniorThreads, viewer.id),
       ),

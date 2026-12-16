@@ -31,13 +31,7 @@ const outputSchema = juniorToolOutputSchema.extend({
   url: z.string().url(),
 });
 
-/**
- * Create a tool that reserves a new artifact for the person who runs the
- * Turn, who becomes its owner, scaffolds it on its own branch of a checkout,
- * and opens its dev preview.
- *
- * @runBuilt createArtifact
- */
+/** @runBuilt createArtifact */
 export function createCreateArtifactTool(args: PreviewToolArgs) {
   const { workspace } = args;
   return zodTool({
@@ -52,7 +46,6 @@ export function createCreateArtifactTool(args: PreviewToolArgs) {
     approvalMode: "review",
     description:
       "Reserve a new artifact owned by the person who asked, make its branch from the latest default branch in a checkout of the artifacts repository, scaffold it there, install dependencies, and serve its dev preview to the people who can read this conversation. Returns the slug, branch, source directory, dev preview URL, and the URL where it serves once published. Only the owner can unpublish it.",
-    // Everyone who can read this Conversation can open the preview.
     guardian: ({ name }) => ({
       target: { ref: `new artifact ${name} dev preview`, audience: "internal" },
     }),

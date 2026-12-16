@@ -1,8 +1,3 @@
-/**
- * Copy one Drive file that a person picked in the Google Picker. The pick
- * grants the file to their short-lived `drive.file` token, not to Junior's
- * account, so the file is downloaded once with that token, which is not kept.
- */
 import type { PluginMessageFile } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import type { GoogleConfig } from "../config";
@@ -14,15 +9,10 @@ import {
   type GoogleSignInRequest,
 } from "../oauth";
 
-/** The only scope that a pick asks for. */
 export const DRIVE_FILE_SCOPE = "https://www.googleapis.com/auth/drive.file";
 const DRIVE_FILES_ENDPOINT = "https://www.googleapis.com/drive/v3/files";
 const CONTENT_TYPE = /^[a-z0-9][\w.+-]*\/[a-z0-9][\w.+-]*$/;
 
-/**
- * Formats for Google-native files, which have no bytes of their own. Each is
- * a format that Junior reads in the Sandbox.
- */
 const EXPORTS: Record<string, { contentType: string; extension: string }> = {
   "application/vnd.google-apps.document": {
     contentType: "text/markdown",
@@ -32,7 +22,6 @@ const EXPORTS: Record<string, { contentType: string; extension: string }> = {
     contentType: "application/pdf",
     extension: "pdf",
   },
-  // Google exports only the first sheet as CSV.
   "application/vnd.google-apps.spreadsheet": {
     contentType: "text/csv",
     extension: "csv",
@@ -52,7 +41,6 @@ const driveErrorSchema = z.object({
   }),
 });
 
-/** Read the reason of a Drive API error, such as `exportSizeLimitExceeded`. */
 async function driveErrorReason(response: Response): Promise<string> {
   const parsed = driveErrorSchema.safeParse(
     await response.json().catch(() => undefined),
@@ -60,18 +48,10 @@ async function driveErrorReason(response: Response): Promise<string> {
   return parsed.success ? (parsed.data.error.errors?.[0]?.reason ?? "") : "";
 }
 
-/** A pick that cannot become an attachment. The message is safe to show. */
 export class GooglePickError extends Error {
   override name = "GooglePickError";
 }
 
-/**
- * Build the consent URL that opens the Google Picker in the browser tab.
- *
- * `trigger_onepick` shows the Picker inside consent, and Google allows only
- * `drive.file` with it. Without `access_type=offline`, Google returns no
- * refresh token.
- */
 export function googlePickAuthorizationUrl(input: {
   config: GoogleConfig;
   loginHint: string;
@@ -94,7 +74,6 @@ export function googlePickAuthorizationUrl(input: {
   return url.toString();
 }
 
-/** Exchange the Picker's authorization code for a `drive.file` access token. */
 export async function exchangeGooglePickCode(input: {
   code: string;
   codeVerifier: string;
@@ -121,10 +100,6 @@ function driveRequest(accessToken: string, url: URL): Promise<Response> {
   return fetch(url, { headers: { Authorization: `Bearer ${accessToken}` } });
 }
 
-/**
- * Open one picked file as an attachment body. A Google-native file is
- * exported to a format from `EXPORTS`. Other files stream as stored.
- */
 export async function openPickedFile(input: {
   accessToken: string;
   fileId: string;
@@ -175,7 +150,6 @@ export async function openPickedFile(input: {
         `Google Drive could not export the file (HTTP ${exported.status}).`,
       );
     }
-    // Google caps exports at 10 MB, so the body fits in memory.
     const data = new Uint8Array(await exported.arrayBuffer());
     return {
       body: new Blob([data]).stream(),

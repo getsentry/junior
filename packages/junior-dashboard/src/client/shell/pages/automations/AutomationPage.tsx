@@ -1,7 +1,3 @@
-/**
- * One Automation page. Overview, Runs, and Versions are tabs under one header.
- * Edit mode replaces the Overview read view in place.
- */
 import { useRef, useState, type ReactNode } from "react";
 import { ArrowLeft } from "lucide-react";
 import {
@@ -70,7 +66,6 @@ const RANGE_DAYS = {
   "90": 90,
 } as const satisfies Record<(typeof RANGE_OPTIONS)[number], TimeRangeDays>;
 
-/** Search params that belong to one tab. The list link drops them. */
 const PAGE_PARAMS = [
   AUTOMATION_RESULT_PARAM,
   AUTOMATION_RUN_PARAM,
@@ -84,7 +79,6 @@ const TAB_LABELS: Record<AutomationTab, string> = {
   versions: "Versions",
 };
 
-/** Render one Automation tab, or edit mode, under the shared header and tabs. */
 export function AutomationPage(props: {
   enabled: boolean;
   tab: AutomationTab;
@@ -92,7 +86,6 @@ export function AutomationPage(props: {
   const { automationId } = useParams();
   const location = useLocation();
   const summary = useAutomationData(props.enabled, automationId);
-  // Start the reads that the tab needs with the summary, not after it.
   const overview = props.tab === "overview";
   useAutomationExecutionsData(
     props.enabled && (overview || props.tab === "runs"),
@@ -102,7 +95,6 @@ export function AutomationPage(props: {
     props.enabled && (overview || props.tab === "versions"),
     automationId,
   );
-  // A row the list loaded paints the header while the summary loads.
   const listed = useCachedAutomationListItem(automationId);
   const [rangeParam, setRangeParam] = useSearchParamEnum(
     "range",
@@ -118,7 +110,6 @@ export function AutomationPage(props: {
   const tabs = (["overview", "runs", "versions"] as const).map((tab) => ({
     label: TAB_LABELS[tab],
     to: automationPath(automationId, tab),
-    // Edit mode is part of Overview.
     isActive: (pathname: string) =>
       tab === "overview"
         ? Boolean(
@@ -196,7 +187,6 @@ function AutomationPageContent(props: {
   const [deleting, setDeleting] = useState(false);
   const deleteSource = useRef<HTMLButtonElement | null>(null);
   const completed = automation.status === "completed";
-  // Completed Automations cannot change, so edit mode shows the read view.
   if (tab === "edit" && completed) {
     return (
       <Navigate
@@ -286,7 +276,6 @@ function AutomationPageContent(props: {
   );
 }
 
-/** Load exact editable values, then edit the Overview sections in place. */
 function AutomationEditMode(props: { automation: AutomationSummary }) {
   const { automation } = props;
   const location = useLocation();
@@ -324,7 +313,6 @@ function AutomationEditMode(props: { automation: AutomationSummary }) {
   );
 }
 
-/** State, trigger, Destination, and creator in one line under the title. */
 function AutomationHeaderLine(props: { automation: AutomationListItem }) {
   const { automation } = props;
   const trigger =
@@ -336,8 +324,6 @@ function AutomationHeaderLine(props: { automation: AutomationListItem }) {
     automation.destination.label,
     `Created by ${automation.ownedByViewer ? "you" : automation.createdBy}`,
   ];
-  // Each part starts with its separator. The negative margin and the clip
-  // hide the separator of any part that starts a line.
   return (
     <span className="block min-w-0 overflow-hidden">
       <span className="-ml-4 flex min-w-0 flex-wrap items-center gap-y-1">
@@ -364,10 +350,6 @@ function AutomationHeaderLine(props: { automation: AutomationListItem }) {
   );
 }
 
-/**
- * The Automation's header, in the header bar's style: the way back, the
- * title, and the actions on one row, then what it does and its state.
- */
 function AutomationHeader(props: {
   actions?: ReactNode;
   description: ReactNode;
@@ -377,7 +359,6 @@ function AutomationHeader(props: {
 }) {
   useDocumentTitle(props.documentTitle ?? props.title);
   const navigate = useNavigate();
-  // A phone shows the way back in the shell header, as other pages do.
   useRegisterMobileHeaderBack(
     "Back to automations",
     () => void navigate(props.listPath),

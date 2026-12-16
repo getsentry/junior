@@ -15,18 +15,10 @@ export {
 } from "@/chat/slack/assistant-thread/status-render";
 export type { AssistantStatusSession } from "@/chat/slack/assistant-thread/status-scheduler";
 
-/**
- * Create a Slack adapter-backed session for Slack's assistant loading state.
- *
- * The session accepts internal progress updates and leaves it to the sender to
- * map them onto Slack's fixed generic `status` field plus dynamic
- * `loading_messages`.
- */
 export function createSlackAdapterAssistantStatusSession(args: {
   channelId?: string | undefined;
   threadTs?: string | undefined;
   getSlackAdapter: () => Pick<SlackAdapter, "setAssistantStatus">;
-  /** Slack's rotating loading texts, from the bot config. */
   loadingMessages: string[];
   now?: () => number;
   setTimer?: (callback: () => void, delayMs: number) => TimerHandle;
@@ -47,16 +39,11 @@ export function createSlackAdapterAssistantStatusSession(args: {
   });
 }
 
-/**
- * Create a Web API-backed session for Slack's assistant loading state in
- * resume/callback flows that do not use the adapter thread object.
- */
 export function createSlackWebApiAssistantStatusSession(
   app: Pick<AppContext, "config">,
   args: {
     channelId?: string;
     threadTs?: string | undefined;
-    /** Slack's rotating loading texts, from the bot config. */
     loadingMessages: string[];
     now?: () => number;
     setTimer?: (callback: () => void, delayMs: number) => TimerHandle;

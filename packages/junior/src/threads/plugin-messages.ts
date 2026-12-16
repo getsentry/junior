@@ -42,7 +42,6 @@ const MAX_FILENAME_LENGTH = 255;
 
 class PluginMessageRejected extends Error {}
 
-/** Read the signed-in person from the route's request context. */
 async function requireSender(
   app: PluginMessageApp,
   target: PluginWebMessageTarget,
@@ -56,14 +55,12 @@ async function requireSender(
   if (!viewer) {
     throw new PluginMessageRejected("Sign in to the dashboard again.");
   }
-  // An empty id would name a new root Thread, which plugin pages never start.
   if (!target.threadId.trim()) {
     throw new PluginMessageRejected("This link names no thread.");
   }
   return viewer;
 }
 
-/** Keep the extension when a provider file name is too long to store. */
 function storableFilename(filename: string): string {
   const trimmed = filename.trim();
   if (trimmed.length <= MAX_FILENAME_LENGTH) return trimmed;
@@ -82,7 +79,6 @@ async function check(
     app,
     viewer,
     target.threadId,
-    // Unused: the key names only a new root Thread.
     "check",
   );
   const thread = await app.stores.conversations.get({
@@ -118,8 +114,6 @@ async function send(
     input.idempotencyKey,
   );
   const uploadIds: string[] = [];
-  // One file at a time: each body is a live download, so this keeps one
-  // provider stream open at once.
   for (const file of input.files) {
     const checked = inputFileSchema.safeParse({
       bytes: file.bytes,
@@ -155,13 +149,11 @@ async function send(
       uploadIds,
     },
     { attachmentStorage: app.attachmentStorage, queue },
-    // Like a dashboard send, it steers the running Turn.
     "interrupt",
   );
   return { status: accepted.status };
 }
 
-/** Turn a request error into a rejection that the plugin page can show. */
 async function rejectRequestErrors<T>(
   run: () => Promise<T>,
 ): Promise<T | { error: string; status: "rejected" }> {
@@ -181,21 +173,12 @@ async function rejectRequestErrors<T>(
   }
 }
 
-/** Close file bodies that a send did not read to the end. */
 function cancelBodies(input: PluginWebMessage): void {
   for (const file of input.files) {
-    // A body that `put` read is locked or done, and cancel is a no-op.
     void file.body.cancel().catch(() => undefined);
   }
 }
 
-/**
- * Let plugin routes send a dashboard Message for the signed-in person.
- *
- * The person comes from the request context that core passed to the route.
- * It runs the same checks as a dashboard send. A request error from those
- * checks comes back as `rejected`, so the plugin page can show it.
- */
 export function createPluginWebMessages(
   app: PluginMessageApp,
   queue: () => ThreadWorkQueue,

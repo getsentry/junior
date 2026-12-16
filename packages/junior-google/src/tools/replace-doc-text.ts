@@ -66,7 +66,6 @@ const tabsSchema = z.object({
     .default([]),
 });
 
-/** Replace every match of a text in a Google Doc. */
 export const replaceGoogleDocTextTool = definePluginTool({
   annotations: {
     destructiveHint: true,
@@ -85,9 +84,6 @@ export const replaceGoogleDocTextTool = definePluginTool({
   outputSchema,
   async execute(input, _options, ctx: GoogleToolContext) {
     const doc = await requireEditableDoc(ctx, input.document);
-    // Read the revision to check, and the first tab. Without tabsCriteria,
-    // replaceAllText changes every tab. The other edit tools change only
-    // the first tab, so this one does too.
     const { revisionId, tabs } = tabsSchema.parse(
       (
         await googleFileRequest(ctx, doc.ref, {

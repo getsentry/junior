@@ -29,7 +29,6 @@ import {
   workspaceDraftBody,
 } from "./workspaceDraft";
 
-/** Create or edit one Workspace recipe on a full page. */
 export function WorkspaceFormPage() {
   const { workspaceId } = useParams();
   const editing = workspaceId !== undefined;
@@ -42,12 +41,9 @@ export function WorkspaceFormPage() {
   }>();
 
   const workspaceQuery = useWorkspaceData(workspaceId);
-  // Shares the list cache so the default size is usually loaded already.
   const workspacesQuery = useWorkspacesData();
   const defaultVcpus = workspacesQuery.data?.defaultVcpus ?? null;
 
-  // Seed the edit draft once per Workspace id. editWorkspaceDraft assigns fresh
-  // repo keys, so calling it during every query-driven render remounts fields.
   useEffect(() => {
     if (!editing || !workspaceId || !workspaceQuery.data) return;
     if (editedDraft?.workspaceId === workspaceId) return;
@@ -87,7 +83,6 @@ export function WorkspaceFormPage() {
             ].sort((left, right) => left.name.localeCompare(right.name)),
           },
       );
-      // A recipe change can retire the current snapshot; read it again.
       await queryClient.invalidateQueries({
         queryKey: workspaceQueryKey(workspace.id),
       });

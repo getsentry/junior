@@ -15,8 +15,6 @@ import {
   reviewSubmitted,
 } from "./pull-request-webhooks";
 
-// Only a requester with write access to the repository can merge, so only
-// they get a merge ask.
 describe("merge ask access", () => {
   beforeEach(() => {
     stubGitHubAppEnv();
@@ -30,9 +28,6 @@ describe("merge ask access", () => {
     const fixture = await createGitHubFixture();
     const calls: InboxItemCall[] = [];
     const requests: string[] = [];
-    // The repo requires no review, so GitHub says that it can merge. The
-    // requester can only read the repo, so a person with write access
-    // merges it.
     const github: GitHubState = {
       draft: false,
       mergeableStates: ["clean"],
@@ -46,14 +41,12 @@ describe("merge ask access", () => {
       await seedJuniorPullRequest(fixture, "slack:C123:1712345.0001");
       const webhook = route(fixture, calls);
 
-      // The requester can still review it, so Junior asks for that.
       await webhook.handler(checkSuiteCompleted());
       expect(requests).toContain("request Requester");
       expect(calls).toMatchObject([
         { kind: "upsert", notice: { ask: "Review requested" } },
       ]);
 
-      // Their approval ends the review, and no merge ask follows.
       github.requestedReviewers = [];
       github.reviews = [
         {
@@ -77,7 +70,6 @@ describe("merge ask access", () => {
           kind: "close",
         },
       ]);
-      // The access stays cached, so later syncs do not read it again.
       expect(
         requests.filter((request) => request.startsWith("permission")),
       ).toEqual(["permission Requester"]);
@@ -111,8 +103,6 @@ describe("merge ask access", () => {
         { kind: "upsert", notice: { ask: "Ready to merge" } },
       ]);
 
-      // The requester loses write access. A new route has an empty cache,
-      // as after the cached access expires.
       github.permissions = { Requester: "read" };
       await route(fixture, calls).handler(checkSuiteCompleted());
       expect(calls.slice(1)).toEqual([
@@ -132,8 +122,6 @@ describe("merge ask access", () => {
   });
 });
 
-// A pull request above another open pull request merges after it, though
-// GitHub's merge state checks it only against its base branch.
 describe("merge ask above an open base", () => {
   beforeEach(() => {
     stubGitHubAppEnv();
@@ -213,7 +201,6 @@ describe("merge ask above an open base", () => {
       await webhook.handler(checkSuiteCompleted());
       expect(calls).toEqual([]);
 
-      // An edit that keeps the base reads nothing.
       requests.length = 0;
       await webhook.handler(
         pullRequestAction("edited", false, undefined, {
@@ -222,7 +209,6 @@ describe("merge ask above an open base", () => {
       );
       expect(requests).not.toContain("pull");
 
-      // The base merged, and GitHub moved the pull request onto main.
       github.baseRefName = "main";
       github.openPullRequestHeads = [];
       await webhook.handler(
@@ -246,7 +232,6 @@ describe("merge ask above an open base", () => {
         draft: false,
         mergeableStates: ["clean"],
         merged: false,
-        // A pull request from main into a long-lived branch.
         openPullRequestHeads: ["main"],
         reviews: [
           {
@@ -271,7 +256,6 @@ describe("merge ask above an open base", () => {
   });
 });
 
-// GitHub merges a pull request in the merge queue, so no person needs to.
 describe("merge ask in the merge queue", () => {
   beforeEach(() => {
     stubGitHubAppEnv();
@@ -321,7 +305,6 @@ describe("merge ask in the merge queue", () => {
         },
       ]);
 
-      // A person takes it out of the queue.
       github.inMergeQueue = false;
       github.mergeQueueRemoval = {
         at: "2026-07-03T12:00:00Z",
@@ -336,10 +319,8 @@ describe("merge ask in the merge queue", () => {
     }
   });
 
-  // GitHub's merge state checks only the head commit, so it stays clean.
   it.each([
     ["a push", { headCommittedAt: "2026-07-03T13:00:00Z" }],
-    // The head commit can be older than the removal.
     ["a force push", { forcePushedAt: "2026-07-03T13:00:00Z" }],
   ] as const)(
     "gives no merge ask after the merge queue's checks fail, until %s",
@@ -391,7 +372,6 @@ describe("merge ask in the merge queue", () => {
     const fixture = await createGitHubFixture();
     const calls: InboxItemCall[] = [];
     const requests: string[] = [];
-    // The repo requires no review, so a person queued it unreviewed.
     mockGitHub(
       {
         draft: false,

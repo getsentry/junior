@@ -72,8 +72,6 @@ function stopChild(child, signal) {
   }
   stoppedChildren.add(child);
 
-  // Long-lived commands launch wrappers. Stop their process group so a
-  // restarted wrapper cannot leave the server that owns its port behind.
   if (useProcessGroups && child.pid) {
     try {
       process.kill(-child.pid, signal);
@@ -89,8 +87,6 @@ function stopChild(child, signal) {
 }
 
 function terminateChildren(signal = "SIGTERM") {
-  // A restart that is waiting for an old process to exit must not start a
-  // new one after shutdown begins.
   shuttingDown = true;
   for (const child of children) {
     stopChild(child, signal);
@@ -118,15 +114,6 @@ function runRequiredChild(command, args, options = {}) {
 }
 
 function syncInjectedPackageDist(packageName, packageDir, options = {}) {
-  // `inject-workspace-packages=true` makes the example app resolve
-  // workspace dependencies from pnpm's injected package copies under
-  // `node_modules/.pnpm/...`, not directly from `packages/*`.
-  // Point the injected package `dist` at the live workspace build output so
-  // `pnpm dev` executes the latest local build without recursive copy races.
-  // Node resolves the linked dashboard `dist` to `packages/junior-dashboard`,
-  // so the dashboard imports `@sentry/junior` from its own injected copy.
-  // Link that copy too. Otherwise the app and the dashboard load two module
-  // instances, and in-memory state that one writes is not visible to the other.
   const injectedPackageDirs = [workspaceRoot, exampleDir, dashboardPackageDir]
     .map((consumerDir) => resolveInjectedPackageDir(packageName, consumerDir))
     .filter((value, index, values) => value && values.indexOf(value) === index);
@@ -154,7 +141,6 @@ const tunnelUrl =
   process.env.CLOUDFLARE_TUNNEL_URL?.trim() || `http://localhost:${devPort}`;
 applyJuniorDevelopmentDefaults(process.env, {
   baseUrl: `http://localhost:${devPort}`,
-  // The Redis service in `compose.yaml`.
   redisUrl: "redis://localhost:6382",
 });
 if (
@@ -223,9 +209,6 @@ function startNitroDev() {
   }
   const child = spawnChild(
     process.execPath,
-    // `nitro dev` loads packages from `node_modules`, so Sentry's module hook
-    // must be registered before them. The specifier resolves from `exampleDir`.
-    // Nitro's app worker inherits the flag.
     ["--import", "@sentry/junior/import", nitroCli, "dev"],
     { cwd: exampleDir },
   );
@@ -291,13 +274,9 @@ function watchDistForNitroRestart() {
   }
 }
 
-// Start Postgres, Redis and S3 from `compose.yaml`, and wait until they are
-// healthy. Services that already run are left as they are.
 runRequiredChild("docker", ["compose", "up", "-d", "--wait"], {
   cwd: workspaceRoot,
 });
-// Build every workspace package that the example app loads, in dependency
-// order. A fresh install has no `dist` output.
 runRequiredChild(
   "pnpm",
   ["--filter", "@sentry/junior-example^...", "run", "build"],
@@ -308,16 +287,13 @@ syncInjectedPackageDist("@sentry/junior-dashboard", dashboardPackageDir, {
   strict: true,
 });
 clearExampleVercelOutput();
-// Apply missing core and plugin migrations before Nitro starts.
-// `junior upgrade` skips migrations that already ran, so this is safe on
-// every start.
 runRequiredChild("pnpm", ["exec", "junior", "upgrade"], {
   cwd: exampleDir,
 });
 
 spawnChild(
   "pnpm",
-  ["exec", "tsdown", "--watch", "--logLevel", "warn", "--no-clean"],
+  ["exec", "tsdown", "--watch", "--logLevel", "warn", "--no-clean", "--no-dts"],
   { cwd: juniorPackageDir },
 );
 spawnChild("pnpm", ["exec", "tsup", "--watch", "--silent", "--no-clean"], {

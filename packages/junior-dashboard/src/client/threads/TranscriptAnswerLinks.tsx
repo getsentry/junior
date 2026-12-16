@@ -5,10 +5,6 @@ import type { WaitingQuestion } from "../inbox/WaitingQuestions";
 import { cn } from "../styles";
 import type { TranscriptListRow } from "./transcriptListRows";
 
-/**
- * One question that Junior asked and the row of the person's answer, as
- * row indexes. `lane` keeps links that overlap on different lines.
- */
 export type TranscriptAnswerLink = {
   answerIndex: number;
   askIndex: number;
@@ -16,11 +12,6 @@ export type TranscriptAnswerLink = {
   lane: number;
 };
 
-/**
- * Link each answer row to the row that asked its Inbox item. An answer is a
- * `submitted` change on a person's message. An Event message only relays a
- * change from somewhere else, so it is not an answer.
- */
 export function transcriptAnswerLinks(
   rows: readonly TranscriptListRow[],
 ): TranscriptAnswerLink[] {
@@ -46,7 +37,6 @@ export function transcriptAnswerLinks(
       });
     }
   }
-  // A link takes the first lane that is free at its question.
   const laneEnds: number[] = [];
   for (const link of [...links].sort((a, b) => a.askIndex - b.askIndex)) {
     const free = laneEnds.findIndex((end) => end < link.askIndex);
@@ -58,10 +48,6 @@ export function transcriptAnswerLinks(
 
 type LinkSegment = { lane: number; part: "start" | "middle" | "end" };
 
-/**
- * Hold the rows that the list shows in its scroll pane, so a question can
- * repeat an answer that is out of view. Make one for each transcript list.
- */
 export function createVisibleRowsStore() {
   let range: { endIndex: number; startIndex: number } | null = null;
   const listeners = new Set<() => void>();
@@ -86,15 +72,12 @@ export function createVisibleRowsStore() {
 }
 
 type TranscriptAnswerLinksValue = {
-  /** The answer row of each item whose question has a row. */
   answerIndexes: ReadonlyMap<string, number>;
-  /** The row of each question that has an answer row. */
   askIndexes: ReadonlyMap<string, number>;
   segments: ReadonlyMap<number, readonly LinkSegment[]>;
   visibleRows: ReturnType<typeof createVisibleRowsStore>;
 };
 
-/** Build the context value of one transcript list from its links. */
 export function transcriptAnswerLinksValue(
   links: readonly TranscriptAnswerLink[],
   visibleRows: TranscriptAnswerLinksValue["visibleRows"],
@@ -119,12 +102,10 @@ export function transcriptAnswerLinksValue(
   };
 }
 
-/** The answer links of the transcript list that renders a row. */
 export const TranscriptAnswerLinks = createContext<
   TranscriptAnswerLinksValue | undefined
 >(undefined);
 
-/** True when the question of an item has a row and an answer row. */
 export function useAnswerLinked(itemId: string): boolean {
   return use(TranscriptAnswerLinks)?.askIndexes.has(itemId) ?? false;
 }
@@ -143,39 +124,26 @@ function useRowInView(
   );
 }
 
-/** True while the scroll pane shows the answer row of an item. */
 export function useAnswerInView(itemId: string): boolean {
   return useRowInView((value) => value.answerIndexes.get(itemId));
 }
 
-/**
- * Scroll the transcript to the row that asked an item, and mark it. The
- * page loads the history around the row when it is not loaded.
- */
 export const TranscriptShowQuestion = createContext<
   ((question: WaitingQuestion) => void) | undefined
 >(undefined);
 
-// Lanes sit inside the avatar column (1.5rem, 2rem from md), so each line
-// ends behind the avatar of its answer.
 const LANE_CLASSES = [
   "left-3 md:left-4",
   "left-1 md:left-1.5",
   "left-5 md:left-6.5",
 ];
 
-// The row pads 0.375rem above and below. A question card ends there. The end
-// segment reaches behind the avatar.
 const PART_CLASSES = {
   end: "top-0 h-4 md:h-5",
   middle: "inset-y-0",
   start: "bottom-0 h-1.5",
 } as const satisfies Record<LinkSegment["part"], string>;
 
-/**
- * Draw the parts of the question and answer links that cross one row, in the
- * avatar column and behind the row content.
- */
 export function TranscriptAnswerLinkSegments(props: { index: number }) {
   const segments = use(TranscriptAnswerLinks)?.segments.get(props.index);
   if (!segments) return null;

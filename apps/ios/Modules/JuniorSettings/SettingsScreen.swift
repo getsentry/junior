@@ -5,7 +5,7 @@ import SwiftUI
 import UIKit
 
 /// Settings (`SettingsPage.tsx` General), over the window: the theme,
-/// dictation, done Conversations, and the Junior this app is signed in to.
+/// dictation, done Threads, and the Junior this app is signed in to.
 public struct SettingsScreen: View {
   @Environment(AppModel.self) private var app
   private let close: () -> Void
@@ -54,28 +54,28 @@ public struct SettingsScreen: View {
               ? "After you stop speaking, Junior automatically sends the prompt."
               : "While you dictate, say “send” to send."
           ) {
-            VStack(alignment: .leading, spacing: 8) {
-              Text(app.sendCountdown == 1 ? "Countdown: 1 second" : "Countdown: \(app.sendCountdown) seconds")
-                .type(.sm).foregroundStyle(Tokens.text)
-              // Junior keeps its room when hidden, so the switch does not move the card.
-              HStack(spacing: 12) {
-                Slider(
-                  value: Binding(
-                    get: { Double(app.sendCountdown) },
-                    set: { app.sendCountdown = Int($0.rounded()) }),
-                  in: Double(Self.countdownRange.lowerBound)...Double(Self.countdownRange.upperBound),
-                  step: 1
-                )
-                .tint(Color.palette(.rose, 500))
-                .accessibilityLabel("Countdown")
-                .accessibilityValue(app.sendCountdown == 1 ? "1 second" : "\(app.sendCountdown) seconds")
-                .sensoryFeedback(.selection, trigger: app.sendCountdown)
-                CountdownJunior(seconds: app.sendCountdown, range: Self.countdownRange)
-                  .opacity(app.sendsAfterCountdown ? 1 : 0)
-              }
-            }
             Toggle(isOn: $app.sendsAfterCountdown) {
-              Text("Send when the time ends").type(.sm).foregroundStyle(Tokens.text)
+              Text("Send after a pause").type(.sm).foregroundStyle(Tokens.text)
+            }
+            if app.sendsAfterCountdown {
+              VStack(alignment: .leading, spacing: 8) {
+                Text(app.sendCountdown == 1 ? "Countdown: 1 second" : "Countdown: \(app.sendCountdown) seconds")
+                  .type(.sm).foregroundStyle(Tokens.text)
+                HStack(spacing: 12) {
+                  Slider(
+                    value: Binding(
+                      get: { Double(app.sendCountdown) },
+                      set: { app.sendCountdown = Int($0.rounded()) }),
+                    in: Double(Self.countdownRange.lowerBound)...Double(Self.countdownRange.upperBound),
+                    step: 1
+                  )
+                  .tint(Color.palette(.rose, 500))
+                  .accessibilityLabel("Countdown")
+                  .accessibilityValue(app.sendCountdown == 1 ? "1 second" : "\(app.sendCountdown) seconds")
+                  .sensoryFeedback(.selection, trigger: app.sendCountdown)
+                  CountdownJunior(seconds: app.sendCountdown, range: Self.countdownRange)
+                }
+              }
             }
             VStack(alignment: .leading, spacing: 4) {
               Toggle(isOn: $app.locksAskJuniorDictation) {
@@ -89,8 +89,8 @@ public struct SettingsScreen: View {
             }
           }
           card(
-            "Done conversations",
-            description: "Archive your completed conversations now. Archive applies to everyone in them."
+            "Done threads",
+            description: "Archive your completed threads now. Archive applies to everyone in them."
           ) {
             Button(archiving ? "Archiving…" : "Archive done now", action: archiveDone)
               .buttonStyle(.dashboard(.outline))
@@ -103,7 +103,7 @@ public struct SettingsScreen: View {
             "Connection",
             description: app.server.isDemo
               ? "The demo shows sample data on this device. Sign out to connect to your \(app.agentName)."
-              : "Signed in through \(app.agentName)'s MCP server."
+              : "Signed in to \(app.agentName)."
           ) {
             VStack(alignment: .leading, spacing: 4) {
               Text(app.server.isDemo ? "Demo" : app.server.baseURL.absoluteString)
@@ -142,15 +142,15 @@ public struct SettingsScreen: View {
   }
 
   private func archiveDone() {
-    struct Archived: Decodable, Sendable { var conversations: [JSONValue] }
+    struct Archived: Decodable, Sendable { var threads: [JSONValue] }
     archiving = true
     archiveResult = nil
     Task {
       defer { archiving = false }
       do {
-        let result = try await app.call("archiveThreads", ["filter": "done"], as: Archived.self)
-        let count = result.conversations.count
-        archiveResult = count == 1 ? "Archived 1 conversation." : "Archived \(count) conversations."
+        let result = try await app.call(.archiveThreads, ["filter": "done"], as: Archived.self)
+        let count = result.threads.count
+        archiveResult = count == 1 ? "Archived 1 thread." : "Archived \(count) threads."
         app.didWrite()
       } catch {
         archiveResult = (error as? JuniorAPIError)?.localizedDescription ?? "Could not archive."

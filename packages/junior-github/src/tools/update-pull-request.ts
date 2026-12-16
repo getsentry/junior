@@ -127,7 +127,6 @@ function nonEmptyString(value: string | undefined, name: string): string {
   return value.trim();
 }
 
-/** Change draft state through GitHub GraphQL and return the confirmed value. */
 async function setPullRequestDraft(input: {
   draft: boolean;
   egress: PluginEgress;
@@ -158,11 +157,7 @@ async function setPullRequestDraft(input: {
   return isDraft;
 }
 
-/** Update mutable PR metadata while preserving runtime-owned body attribution. */
-export function createGitHubUpdatePullRequestTool(
-  /** Set when the description check experiment is on. */
-  descriptionChecks = false,
-) {
+export function createGitHubUpdatePullRequestTool(descriptionChecks = false) {
   return definePluginTool({
     annotations: {
       destructiveHint: true,
@@ -172,8 +167,6 @@ export function createGitHubUpdatePullRequestTool(
     },
     description:
       "Update an existing GitHub pull request's title, body, base branch, open/closed state, or draft state. Use this instead of raw GitHub API calls when changing PR metadata or marking a PR ready for review.",
-    // Any update of Junior's own PR is upkeep. Only a merge, which this tool
-    // cannot do, needs a person (`design/github.md`).
     guardian: (input, ctx) =>
       pullRequestCall(input, ctx, [
         "title",
@@ -249,8 +242,6 @@ export function createGitHubUpdatePullRequestTool(
       const parsed = response.body;
       if (!response.ok) {
         const message = `GitHub pull request update failed with HTTP ${response.status}: ${githubErrorMessage(parsed)}`;
-        // 404 and 422 mean the model named a missing pull request or GitHub
-        // rejected the requested change, such as a base change in a stack.
         if (response.status === 404 || response.status === 422) {
           throw new PluginToolInputError(
             `${message}. Check repo and pull_request, and fix any field that GitHub names.`,
@@ -285,7 +276,6 @@ export function createGitHubUpdatePullRequestTool(
           repo: repo.ref,
         });
       }
-      // Marking it ready drops the requester's choice for the draft.
       if (update.when_checks_pass !== undefined || update.draft === false) {
         const choice = update.when_checks_pass;
         if (choice && choice !== "default" && !providerResult.draft) {
@@ -299,8 +289,6 @@ export function createGitHubUpdatePullRequestTool(
           providerResult.draft && choice !== "default" ? choice : undefined,
         );
       }
-      // Like attribution, each person who asks Junior to change the pull
-      // request becomes one of its requesters.
       const identity = requesterPerson(requester)?.identity;
       if (identity) {
         const db = ctx.db as GitHubDb;

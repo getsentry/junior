@@ -11,7 +11,6 @@ describe("Slack fixtures: inbound webhook envelopes", () => {
     });
 
     expect(isSlackEventsApiEnvelope(payload)).toBe(true);
-    // Slack's app_mention example has no author-team fields.
     expect(payload.event).toStrictEqual({
       type: "app_mention",
       user: "U0TEST",
@@ -31,7 +30,6 @@ describe("Slack fixtures: inbound webhook envelopes", () => {
     });
 
     expect(isSlackEventsApiEnvelope(payload)).toBe(true);
-    // Slack's message example has no author-team fields.
     expect(payload.event).toStrictEqual({
       type: "message",
       subtype: undefined,

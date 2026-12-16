@@ -1,7 +1,3 @@
-/**
- * End a cancelled Turn: a stop that a worker saw, or a stop of a Turn that
- * waits for sign-in with no worker.
- */
 import type { AppContext } from "@/app/context-types";
 import { deleteWebAuthorization } from "@/threads/web-authorization";
 import {
@@ -24,10 +20,10 @@ import { getAuthPausedThreadTurnId } from "@/chat/task-execution/mailbox-turn";
 import type { SandboxRef } from "@/chat/sandbox/ref";
 import type { StateAdapter } from "chat";
 
-/** Close a cancelled Turn, save it, and acknowledge its input. */
 export async function completeCancelledThreadTurn(
   app: Pick<
     AppContext,
+    | "attachmentStorage"
     | "catalog"
     | "config"
     | "conversationTitles"
@@ -44,13 +40,11 @@ export async function completeCancelledThreadTurn(
     conversation: ThreadState;
     conversationId: string;
     sandboxRef?: SandboxRef | undefined;
-    /** The state that holds the web sign-in request, if not the app's. */
     state?: StateAdapter | undefined;
     turnId: string;
     userMessageId: string | undefined;
   },
 ): Promise<void> {
-  // The stop's state holds the thread state and the web sign-in request.
   const stateApp = { state: args.state ?? app.state, stores: app.stores };
   const pendingAuthorization =
     args.conversation.processing.pendingAuth?.sessionId === args.turnId
@@ -77,8 +71,6 @@ export async function completeCancelledThreadTurn(
       conversationId: args.conversationId,
     });
   }
-  // The transcript and its title use the app. The thread state goes to the
-  // stop's state.
   await persistThreadMessages(app, {
     conversation: args.conversation,
     conversationId: args.conversationId,
@@ -96,16 +88,10 @@ export async function completeCancelledThreadTurn(
   await args.acknowledge();
 }
 
-/**
- * End the Turn of a stopped Conversation that waits for sign-in, so a later
- * sign-in cannot resume it. A web Turn waits as an auth-paused Turn record. A
- * Slack request waits as the thread's pending sign-in. Every stop path calls
- * this, because no worker holds a waiting Turn and the stop wake can go to
- * queued input first. `state` is the stop's state, when it is not the app's.
- */
 export async function cancelSignInWait(
   app: Pick<
     AppContext,
+    | "attachmentStorage"
     | "catalog"
     | "config"
     | "conversationTitles"
@@ -117,29 +103,27 @@ export async function cancelSignInWait(
     | "state"
     | "stores"
   >,
-  conversationId: string,
+  threadId: string,
   state?: StateAdapter,
 ): Promise<void> {
   const turnId =
-    (await getAuthPausedThreadTurnId(app, conversationId)) ??
+    (await getAuthPausedThreadTurnId(app, threadId)) ??
     coerceThreadState(
-      await getPersistedThreadState(
-        { state: state ?? app.state },
-        conversationId,
-      ),
+      await getPersistedThreadState({ state: state ?? app.state }, threadId),
     ).processing.pendingAuth?.sessionId;
   if (turnId) {
-    await cancelSignInPausedTurn(app, { conversationId, state, turnId });
+    await cancelSignInPausedTurn(app, {
+      conversationId: threadId,
+      state,
+      turnId,
+    });
   }
 }
 
-/**
- * Cancel a Turn that waits for sign-in outside its worker, with the same
- * cleanup as a stopped resume.
- */
 export async function cancelSignInPausedTurn(
   app: Pick<
     AppContext,
+    | "attachmentStorage"
     | "catalog"
     | "config"
     | "conversationTitles"
@@ -157,7 +141,6 @@ export async function cancelSignInPausedTurn(
     turnId: string;
   },
 ): Promise<void> {
-  // Claim the Turn first. If a worker resumed it, the worker owns its end.
   const claimed = await abandonTurnRecord(app, {
     conversationId: args.conversationId,
     errorMessage: "Turn cancelled",
@@ -165,24 +148,22 @@ export async function cancelSignInPausedTurn(
     turnId: args.turnId,
   });
   if (!claimed) return;
-  const conversation = coerceThreadState(
+  const thread = coerceThreadState(
     await getPersistedThreadState(
       { state: args.state ?? app.state },
       args.conversationId,
     ),
   );
   await hydrateThreadMessages(app, {
-    conversation,
+    conversation: thread,
     conversationId: args.conversationId,
   });
   await completeCancelledThreadTurn(app, {
-    // No worker holds this Turn's input.
     acknowledge: async () => {},
-    conversation,
+    conversation: thread,
     conversationId: args.conversationId,
     state: args.state,
     turnId: args.turnId,
-    // A stranded Turn can lack its Message; the stop still ends the Turn.
-    userMessageId: getTurnUserMessage(conversation, args.turnId)?.id,
+    userMessageId: getTurnUserMessage(thread, args.turnId)?.id,
   });
 }

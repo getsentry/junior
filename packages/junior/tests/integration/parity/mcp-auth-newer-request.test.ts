@@ -1,8 +1,3 @@
-// A new message from the person while a Turn waits for their sign-in, on
-// each engine. Main ends the waiting Turn and starts a new one. Core puts
-// the message into the waiting Turn and wakes it, as decided for tool-call
-// sign-in waits. Each case asserts each engine's side. Another participant's
-// dashboard message or an Event ends a dashboard Turn's wait on both.
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { threadPendingMessagesReportSchema } from "@/threads/schema/pending-messages";
@@ -53,16 +48,13 @@ const listIssues = call("evalOauth_issues", {});
 
 type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
 
-/** How many events of `type` the Conversation has. */
 async function countEvents(fixture: Fixture, id: string, type: string) {
   return (await fixture.events(id)).filter((event) => event.type === type)
     .length;
 }
 
-/** The sign-in links that the person got, oldest first. */
 const links = () => slackApiOutbox.authorizationLinks(TEST_USER_ID);
 
-/** The dashboard's connect prompt of the Conversation, if any. */
 async function readAuthorization(fixture: Fixture, id: string) {
   return threadPendingMessagesReportSchema.parse(
     await (
@@ -74,7 +66,6 @@ async function readAuthorization(fixture: Fixture, id: string) {
   ).authorization;
 }
 
-/** A public dashboard Conversation whose Turn waits for a sign-in. */
 async function waitingWebThread(fixture: Fixture) {
   const accepted = await fixture.webRequest("/api/threads", {
     method: "POST",
@@ -121,8 +112,6 @@ describe.each(ENGINES)(
 
         expect(links()).toHaveLength(1);
         expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(ANSWER);
-        // Main starts a Turn for the new message; core wakes the one that
-        // waits.
         expect(await countEvents(fixture, id, "turn_started")).toBe(
           engine === "core" ? 1 : 2,
         );
@@ -130,9 +119,6 @@ describe.each(ENGINES)(
         await fixture.approve(links()[0]!);
         await fixture.drain();
 
-        // Main's waiting Turn resumes and only confirms the connection.
-        // Core's Turn ended with its answer, so the sign-in only saves the
-        // grant.
         expect(fixture.model.agentPrompts()).toHaveLength(
           engine === "core" ? 2 : 3,
         );
@@ -160,8 +146,6 @@ describe.each(ENGINES)(
         await fixture.drain();
         const id = fixture.conversationId(THREAD_TS);
 
-        // Main's new Turn asks with a new link; core's woken Turn waits on
-        // the link it sent.
         expect(links()).toHaveLength(engine === "core" ? 1 : 2);
         expect(await countEvents(fixture, id, "turn_started")).toBe(
           engine === "core" ? 1 : 2,
@@ -198,7 +182,6 @@ describe.each(ENGINES)(
         await fixture.approve(link);
         await fixture.drain();
         expect(fixture.model.agentPrompts()).toHaveLength(2);
-        // The ended Turn and the new one.
         expect(await countEvents(fixture, id, "turn_completed")).toBe(2);
       });
 
@@ -221,7 +204,6 @@ describe.each(ENGINES)(
         await fixture.approve(link);
         await fixture.drain();
         expect(fixture.model.agentPrompts()).toHaveLength(2);
-        // The ended Turn and the new one.
         expect(await countEvents(fixture, id, "turn_completed")).toBe(2);
       });
     });
@@ -250,8 +232,6 @@ describe.each(ENGINES)(
           await fixture.drain();
 
           expect(fixture.model.agentPrompts()).toHaveLength(2);
-          // Main ends the waiting Turn with no reply and answers in a new
-          // one; core answers in the Turn that waited.
           expect(await countEvents(fixture, id, "turn_started")).toBe(
             engine === "core" ? 1 : 2,
           );

@@ -3,7 +3,6 @@ import { test } from "node:test";
 
 import { writeXcodeVersion } from "./xcode-version.mjs";
 
-/** The outputs that `writeXcodeVersion` sets for this `xcodebuild` output. */
 async function outputsFor(stdout) {
   const outputs = {};
   const core = {

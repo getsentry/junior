@@ -21,8 +21,6 @@ import { InlineError } from "./InlineError";
 import type { Person } from "../person";
 import { formatRelativeTime, formatTime } from "../time";
 
-// What the reference already knows, until the person card loads, and for a
-// person Junior has no page for.
 function referenceCard(person: Person): OwnedObjectAnnotation {
   return {
     facts: {
@@ -45,22 +43,17 @@ const SECTION_TITLE_CLASS = "m-0 text-xs font-medium text-dashboard-text-muted";
 const ROW_LINK_CLASS =
   "min-w-0 truncate text-sm text-dashboard-text hover:underline focus-visible:outline-dashboard-focus";
 
-// The pull requests the person merged come first: they say more about what
-// the person does than their Junior activity.
 function MergedChanges(props: { changes: PersonCardReport["mergedChanges"] }) {
   if (props.changes.length === 0) return null;
   return (
     <section aria-label="Recently shipped" className={SECTION_CLASS}>
       <p className={SECTION_TITLE_CLASS}>Recently shipped</p>
-      {/* The rows read their live sizes in one request. */}
       <MessageObjectsProvider>
         <ul className="m-0 grid list-none gap-2 p-0">
           {props.changes.map((change) => {
             const at = change.mergedAt ?? change.openedAt;
             const title = change.title ?? `#${change.number}`;
             return (
-              // The title gets the whole first line. The pull request and
-              // when it merged go below it.
               <li key={change.id} className="grid min-w-0">
                 {change.url ? (
                   <a
@@ -74,7 +67,6 @@ function MergedChanges(props: { changes: PersonCardReport["mergedChanges"] }) {
                 ) : (
                   <span className="min-w-0 truncate text-sm">{title}</span>
                 )}
-                {/* The size is outside the truncated text, so it stays whole. */}
                 <span className="flex min-w-0 items-baseline gap-1 text-dashboard-text-muted">
                   <span className="min-w-0 truncate">
                     {change.repository}#{change.number} ·{" "}
@@ -93,8 +85,6 @@ function MergedChanges(props: { changes: PersonCardReport["mergedChanges"] }) {
   );
 }
 
-// The live size of a merged change, after a dot. A placeholder until its
-// card comes, and nothing when it has no size.
 function MergedChangeSize(props: { url: string | undefined }) {
   const listed = useListedObjects([props.url])(props.url);
   if (listed.settled && !listedChangeSize(listed)) return null;
@@ -150,12 +140,6 @@ function PersonActivity(props: { activity: PersonCardReport["activity"] }) {
   );
 }
 
-/**
- * The card of one person: their person object card, the same one a link to
- * their People page shows, the pull requests they merged most recently, and
- * their recent activity in the Conversations the viewer may read. It loads
- * when it opens. `actions` holds buttons for this person, such as an invite.
- */
 export function PersonCard(props: { actions?: ReactNode; person: Person }) {
   const email = props.person.email?.toLowerCase();
   const { data, isError, isPending } = useQuery({
@@ -166,7 +150,6 @@ export function PersonCard(props: { actions?: ReactNode; person: Person }) {
         `/api/people/${encodeURIComponent(email!)}/card`,
       ),
     enabled: email !== undefined,
-    // The API caches a card for a minute too.
     staleTime: 60_000,
     retry: false,
   });

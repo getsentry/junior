@@ -23,20 +23,15 @@ import type { InboxFeedPages } from "./inboxData";
 import type { InboxBundle } from "./inboxItemFormat";
 import { fadeOverflowClass, fadeWhenOverflowing } from "../textFade";
 
-/** One open code change, with the pull request asks that name it. */
 export type PullRequestChangeRow = {
   change: CodeChangeSummaryReport;
   items: InboxBundle[];
-  /** The live card, for the draft state and the size. */
   listed: ListedObject;
 };
 
-/** One group of Code · Mine. */
 export type PullRequestSection = {
   changes: PullRequestChangeRow[];
-  /** The pile starts collapsed until the viewer opens it. */
   collapsedByDefault?: boolean;
-  /** Pull request asks that name no open change of the viewer's. */
   items: InboxBundle[];
   key: string;
   label: string;
@@ -54,16 +49,6 @@ const waitedSince = (row: PullRequestChangeRow) =>
 const byActivity = (a: PullRequestChangeRow, b: PullRequestChangeRow) =>
   lastActivity(b.change).localeCompare(lastActivity(a.change));
 
-/**
- * Sort the viewer's open code changes and the pull request asks into three
- * piles. Waiting on you: changes with an ask that waits on the viewer, also
- * a draft, longest wait first, and such asks that name no open change of
- * theirs. Waiting on others: every other open change, waiting on a
- * reviewer, CI or Junior, newest activity first, and the other asks, so
- * nothing gets lost. Drafts: the other draft changes with their asks,
- * newest activity first, collapsed. Empty piles drop out. The live card
- * says which change is a draft, so a draft moves to Drafts once it comes.
- */
 export function pullRequestSections(
   changes: readonly CodeChangeSummaryReport[],
   itemRows: readonly InboxBundle[],
@@ -84,8 +69,6 @@ export function pullRequestSections(
     }));
   const attached = new Set(rows.flatMap((row) => row.items));
   const loose = itemRows.filter((row) => !attached.has(row));
-  // An ask that waits on the viewer puts its change in Waiting on you, also
-  // a draft.
   const waiting = rows
     .filter((row) => row.items.some((item) => item.needsYou))
     .sort((a, b) => waitedSince(a) - waitedSince(b));
@@ -117,7 +100,6 @@ export function pullRequestSections(
   ].filter((section) => section.changes.length + section.items.length > 0);
 }
 
-/** One entry of a Mine group: a change, or the changes of one source. */
 type PullRequestEntry =
   | { kind: "change"; row: PullRequestChangeRow }
   | {
@@ -129,11 +111,6 @@ type PullRequestEntry =
 
 const stackKey = (stack: CodeChangeStack) => `${stack.kind}:${stack.id}`;
 
-/**
- * Fold the changes of one Conversation or Automation into one stack, at the
- * place of its first change, so the group keeps its order. A source with one
- * change stays a plain row.
- */
 export function stackedChanges(
   rows: readonly PullRequestChangeRow[],
 ): PullRequestEntry[] {
@@ -160,13 +137,6 @@ export function stackedChanges(
   });
 }
 
-/**
- * Read Code · Mine: every open code change of the viewer, from their person
- * Code overview, grouped with the pull request asks, and the first page of
- * that overview for their numbers. The pages of both load one after another
- * only while Mine is open, so each ask finds its change wherever the list
- * is scrolled.
- */
 export function usePullRequestSections(
   itemRows: readonly InboxBundle[],
   asks: InboxFeedPages,
@@ -175,19 +145,15 @@ export function usePullRequestSections(
   const email = useDashboardCoreData().data?.me.user.email;
   const code = useActorOpenCodeChanges(enabled ? email : undefined);
   const { fetchNextPage, hasNextPage, isFetchNextPageError, isFetching } = code;
-  // A failed page stops the paging; the loaded changes still show.
   useEffect(() => {
     if (enabled && hasNextPage && !isFetching && !isFetchNextPageError) {
       void fetchNextPage();
     }
   }, [enabled, fetchNextPage, hasNextPage, isFetchNextPageError, isFetching]);
-  // Every page of asks loads too, so no change waits apart from its ask. A
-  // failed page waits for the list's Try again.
   const asksLeft = enabled && asks.hasMore && !asks.loadingMore && !asks.failed;
   useEffect(() => {
     if (asksLeft) asks.loadMore();
   }, [asks, asksLeft]);
-  // Signed out, or before the overview loads, the asks show on their own.
   const pages = code.data?.pages ?? [];
   const changes = pages.flatMap((page) => page.changes);
   const listedOf = useListedObjects(
@@ -203,13 +169,8 @@ export function usePullRequestSections(
   };
 }
 
-/**
- * One open code change: its pull request, which opens on the code host, and
- * under it the asks that name it, as `children`.
- */
 export function PullRequestChange(props: {
   children?: ReactNode;
-  /** One of its asks is open, so the dock leaves the change still. */
   expanded: boolean;
   nowMs: number;
   row: PullRequestChangeRow;
@@ -258,8 +219,6 @@ export function PullRequestChange(props: {
               </span>
             )}
           </div>
-          {/* A narrow row gives the title the width, so the size goes under
-              it, in line with the title. */}
           <ListedChangeSize
             className="pl-6 text-xs text-dashboard-text-muted sm:hidden"
             listed={props.row.listed}
@@ -288,10 +247,6 @@ export function PullRequestChange(props: {
   );
 }
 
-/**
- * The changes of one Conversation or Automation in a Mine group, under a
- * head row that opens their source, as an Inbox stack does.
- */
 export function PullRequestStack(props: {
   children: ReactNode;
   count: number;

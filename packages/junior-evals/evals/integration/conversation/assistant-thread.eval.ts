@@ -11,7 +11,6 @@ describe("Slack Thread Status and Title", () => {
     expect(conversation.replies).toHaveLength(1);
     expect(conversation.statuses[0]).not.toBe("");
     expect(conversation.statuses.at(-1)).toBe("");
-    // A channel thread has no title in Slack. The dashboard has the title.
     expect(conversation.threadTitles).toEqual([]);
   });
 
@@ -42,7 +41,6 @@ describe("Slack Thread Status and Title", () => {
     expect(conversation.replies).toHaveLength(1);
     expect(conversation.statuses[0]).not.toBe("");
     expect(conversation.statuses.at(-1)).toBe("");
-    // Junior names a new assistant thread before the person writes.
     expect(conversation.threadTitles).toEqual([
       expect.any(String),
       conversation.title,

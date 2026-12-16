@@ -1,12 +1,3 @@
-/**
- * MCP service account credentials.
- *
- * This is the MCP surface of a plugin's service account. See
- * `@/chat/credentials/service-account` for the credential order and the
- * policy. An Admin connects the account from the dashboard Admin page, or
- * with `junior service-account connect <plugin>`. The credential stays on
- * the host. The sandbox and the model never get it.
- */
 import type { AppContext } from "@/app/context-types";
 import { randomUUID } from "node:crypto";
 import {
@@ -34,14 +25,11 @@ const SIGN_IN_KEY_PREFIX = "junior:mcp_service_account_sign_in";
 const SIGN_IN_TTL_MS = 10 * 60 * 1000;
 const UPDATE_LOCK_WAIT_MS = 5_000;
 
-/** Stored OAuth state for one plugin's service account. */
 export interface McpServiceAccountCredentials {
   clientInformation: OAuthClientInformationMixed;
   connectedAtMs: number;
-  /** Email of the Admin who connected the account. Missing for CLI connections. */
   connectedBy?: string;
   discoveryState?: OAuthDiscoveryState;
-  /** Redirect URI registered for the client. The SDK refreshes tokens only for clients with one. */
   redirectUrl: string;
   tokens: OAuthTokens;
 }
@@ -54,8 +42,6 @@ function updateLockKey(provider: string): string {
   return `${serviceAccountKey(provider)}:update`;
 }
 
-// OAuth payloads are stored as the MCP SDK returned them. Only their object
-// shape is checked here.
 const storedOAuthClientInformationSchema =
   z.custom<OAuthClientInformationMixed>(
     (value) => typeof value === "object" && value !== null,
@@ -80,7 +66,6 @@ function parseCredentials(
   value: unknown,
 ): McpServiceAccountCredentials | undefined {
   try {
-    // Plaintext values from before encryption are JSON strings.
     const parsed = credentialsSchema.safeParse(
       typeof value === "string" ? JSON.parse(value) : value,
     );
@@ -90,7 +75,6 @@ function parseCredentials(
   }
 }
 
-/** Read the connected service account for one plugin, if any. */
 export async function getMcpServiceAccountCredentials(
   app: Pick<AppContext, "config" | "state">,
   provider: string,
@@ -108,11 +92,6 @@ export async function getMcpServiceAccountCredentials(
   return credentials;
 }
 
-/**
- * Save stale credentials again with the active key. It runs only when the
- * update lock is free, so it cannot write back a refresh token that an
- * update replaced.
- */
 async function saveStaleCredentials(
   app: Pick<AppContext, "config" | "state">,
   provider: string,
@@ -133,7 +112,6 @@ async function saveStaleCredentials(
   );
 }
 
-/** Save the service account for one plugin. It does not expire. */
 export async function putMcpServiceAccountCredentials(
   app: Pick<AppContext, "config" | "state">,
   provider: string,
@@ -145,7 +123,6 @@ export async function putMcpServiceAccountCredentials(
   );
 }
 
-/** Remove the service account for one plugin. The provider grant stays until the provider revokes it. */
 export async function deleteMcpServiceAccountCredentials(
   app: Pick<AppContext, "config" | "state">,
   provider: string,
@@ -170,18 +147,6 @@ function reconnectMessage(provider: string): string {
   return `The ${provider} service account is not authorized anymore. An admin must run \`junior service-account connect ${provider}\`.`;
 }
 
-/**
- * Build the OAuth client provider for a connected service account.
- *
- * It refreshes tokens like a user connection but never starts a new sign-in.
- * Many turns share this account, so it reads the store on each request and
- * writes each change under a lock. When the provider rejects a refresh token
- * that another turn already replaced, it retries with the stored one. It
- * deletes the stored grant only when the provider rejected the stored token
- * itself, and then throws `McpAuthorizationRequiredError` so the tool manager
- * can fall back to Actor auth or report the missing account. A refresh that
- * fails for another reason, such as a network error, keeps the account.
- */
 export function createMcpServiceAccountClientProvider(
   app: Pick<AppContext, "config" | "state">,
   provider: string,
@@ -190,8 +155,6 @@ export function createMcpServiceAccountClientProvider(
   let lastRefreshToken = connected.tokens.refresh_token;
   let tokensRejected = false;
 
-  // Read and write under one lock, so a turn cannot write back or delete a
-  // refresh token that another turn already replaced.
   const withStoreLock = async <T>(
     run: (fence: () => Promise<void>) => Promise<T>,
   ): Promise<T> => {
@@ -238,7 +201,6 @@ export function createMcpServiceAccountClientProvider(
       const tokens = (await getMcpServiceAccountCredentials(app, provider))
         ?.tokens;
       if (tokensRejected) {
-        // Another turn replaced the rejected token. Retry with the new one.
         if (!tokens || tokens.refresh_token === lastRefreshToken) {
           return undefined;
         }
@@ -258,8 +220,6 @@ export function createMcpServiceAccountClientProvider(
       await update({ discoveryState });
     },
     invalidateCredentials: (scope) => {
-      // The SDK retries without tokens after a rejected refresh. Keep the
-      // stored grant until that retry proves it cannot recover.
       if (scope === "all" || scope === "tokens") {
         tokensRejected = true;
       }
@@ -270,9 +230,6 @@ export function createMcpServiceAccountClientProvider(
         if (!stored) {
           return true;
         }
-        // Without a rejection, the refresh failed for a reason that can
-        // pass, such as a network error. If another turn replaced the
-        // rejected token, the account still works. Keep it in both cases.
         if (
           (!tokensRejected && stored.tokens.refresh_token) ||
           stored.tokens.refresh_token !== lastRefreshToken
@@ -296,8 +253,6 @@ export function createMcpServiceAccountClientProvider(
         reconnectMessage(provider),
       );
     },
-    // The SDK saves a verifier just before it asks for a new sign-in, which
-    // `redirectToAuthorization` then refuses.
     saveCodeVerifier: () => undefined,
     codeVerifier: () => {
       throw new Error(reconnectMessage(provider));
@@ -305,14 +260,12 @@ export function createMcpServiceAccountClientProvider(
   };
 }
 
-/** Pending MCP service account sign-in, kept until the OAuth callback. */
 interface McpServiceAccountSignIn {
   clientInformation: OAuthClientInformationMixed;
   codeVerifier: string;
   discoveryState?: OAuthDiscoveryState;
   provider: string;
   redirectUrl: string;
-  /** Email of the Admin who started the sign-in. Only they may finish it. */
   startedBy?: string;
 }
 
@@ -334,12 +287,10 @@ function parseSignIn(value: unknown): McpServiceAccountSignIn | undefined {
   return parsed.success ? parsed.data : undefined;
 }
 
-/** Result of finishing a sign-in. A failure message is safe to show the Admin. */
 export type McpServiceAccountSignInResult =
   | { ok: true; credentials: McpServiceAccountCredentials }
   | { ok: false; message: string };
 
-/** Build an OAuth client provider that keeps sign-in state in memory. */
 function signInProvider(
   app: Pick<AppContext, "config">,
   input: {
@@ -401,13 +352,6 @@ function requireServiceAccountMcp(plugin: PluginDefinition) {
   return mcp;
 }
 
-/**
- * Start a service account sign-in and return the provider sign-in URL.
- *
- * The pending sign-in is single use and expires after a short time. Whoever
- * signs in decides which account Junior uses, so only Junior admins may start
- * it.
- */
 export async function startMcpServiceAccountSignIn(
   app: Pick<AppContext, "config" | "state">,
   input: {
@@ -443,12 +387,6 @@ export async function startMcpServiceAccountSignIn(
   return { authorizationUrl };
 }
 
-/**
- * Finish a service account sign-in from the OAuth callback parameters.
- *
- * It accepts only a pending sign-in for the same plugin that the same Admin
- * started. It then saves the grant as the plugin's service account.
- */
 export async function finishMcpServiceAccountSignIn(
   app: Pick<AppContext, "config" | "state">,
   input: {

@@ -1,5 +1,3 @@
-// The automated-Turn limit: automated Turns in a row with no person Turn
-// hold the Conversation's Events, with one notice, until a person writes.
 import { describe, expect, it } from "vitest";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import { messageTexts } from "../../fixtures/ai-gateway";
@@ -20,7 +18,6 @@ const NOTICE =
 const limitNotices = (events: ThreadEvent[]) =>
   events.filter((event) => event.payload["name"] === "automated_turn_limit");
 
-/** A Conversation whose Events have reached the limit. */
 async function reachLimit(engine: Engine) {
   const fixture = await createEngineFixture({
     engine,
@@ -116,9 +113,6 @@ describe.each(ENGINES)(
       });
     });
 
-    // Intended difference: core keeps held input as Conversation notes, each
-    // cut at the note limit, as getsentry/junior#4554 does for main. Main
-    // gives the next Turn all of it as Turn input.
     describe("turn-lifecycle:held-input-bounded-as-notes", () => {
       it("gives the next Turn a held Event in full on main, and as a note cut at its limit on core", async () => {
         const { fixture, timerFires } = await reachLimit(engine);

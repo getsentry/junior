@@ -18,7 +18,6 @@ export interface JuniorPostgresDatabaseFixture extends JuniorPostgresFixture {
   databaseName: string;
 }
 
-/** Return whether the current Vitest run is configured for Postgres fixtures. */
 export function hasJuniorPostgresTestDatabase(): boolean {
   return Boolean(process.env["DATABASE_URL"]);
 }
@@ -33,7 +32,6 @@ function getHarnessConfig(): PostgresHarnessConfig {
   return parsePostgresHarnessConfig(config);
 }
 
-/** Use the migrated per-worker database that `useDatabase()` empties per test. */
 export async function createMigratedJuniorSqlFixture(): Promise<JuniorPostgresFixture> {
   const config = getHarnessConfig();
   const pooled = createPooledJuniorSqlExecutor({
@@ -46,7 +44,6 @@ export async function createMigratedJuniorSqlFixture(): Promise<JuniorPostgresFi
   };
 }
 
-/** Create an empty committed database for migration contract tests. */
 export async function createEmptyJuniorSqlFixture(): Promise<JuniorPostgresDatabaseFixture> {
   const config = getHarnessConfig();
   const database = await createEmptyPostgresDatabase(config);

@@ -20,7 +20,6 @@ import { threadDisplayTitle, slackLocationLabel } from "../../format";
 import type { Thread } from "../../types";
 import { formatRelativeTime } from "../../time";
 
-/** Titled repository card with an optional "View all" link to its tab. */
 export function RepositorySection(props: {
   children: ReactNode;
   title: string;
@@ -47,10 +46,6 @@ export function RepositorySection(props: {
   );
 }
 
-/**
- * Two-line conversation row built from the sidebar row parts: status
- * indicator and title, then plugin annotations or the location.
- */
 export function RecentThreadRow(props: { conversation: Thread }) {
   const conversation = props.conversation;
   const title = threadDisplayTitle(conversation);
@@ -79,8 +74,6 @@ export function RecentThreadRow(props: { conversation: Thread }) {
             conversation.lastMessageAt ?? conversation.lastSeenAt,
           )}
         </span>
-        {/* Keep the meta line at text height so annotation chips do not make
-            this row taller than a code change row beside it. */}
         <div className="col-start-2 col-end-4 mt-1 flex h-4 min-w-0 items-center gap-1.5 font-mono text-xs text-dashboard-text-muted">
           {hasAnnotations ? (
             <ThreadSidebarAnnotations
@@ -95,7 +88,6 @@ export function RecentThreadRow(props: { conversation: Thread }) {
   );
 }
 
-/** Chart buckets for the selected range from a code report. */
 export function codeActivity(
   data: Pick<
     CodeRepositoryReport,

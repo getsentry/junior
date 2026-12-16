@@ -21,7 +21,6 @@ function session(email = PERSON): PluginApiRouteRequestContext {
   };
 }
 
-/** Plugin routes with `messages` that record what they get. */
 function pickRoutes(
   result: PluginWebMessageResult = { status: "accepted" },
   target: PluginWebMessageCheck = {
@@ -91,7 +90,6 @@ function callback(app: PluginRouteApp, cookie: string, state: string) {
   );
 }
 
-/** Google token and Drive endpoints for one picked file. */
 function stubGoogle(file: { content: string; mimeType: string; name: string }) {
   const fetch = vi.fn(
     async (url: string | URL | Request, init?: RequestInit) => {
@@ -269,8 +267,6 @@ describe("Google Drive pick", () => {
 
     const response = await callback(app, cookie, "forged-state");
 
-    // A pick callback with no matching cookie shows an expired pick, not the
-    // admin setup page.
     expect(response.status).toBe(400);
     expect(await response.text()).toContain("already finished or expired");
     expect(fetch).not.toHaveBeenCalled();

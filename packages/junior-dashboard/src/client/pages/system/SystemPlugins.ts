@@ -9,10 +9,8 @@ export type SystemPlugin = Plugin & {
   skills: SkillReport[];
 };
 
-/** Canonical System route for the complete plugin inventory. */
 export const systemPluginsPath = "/system/plugins";
 
-/** Combine installed plugins and core operational reports for the System UI. */
 export function buildSystemPlugins(input: {
   plugins: Plugin[];
   reports: PluginOperationalReport[];
@@ -62,12 +60,10 @@ export function buildSystemPlugins(input: {
     .sort((left, right) => left.displayName.localeCompare(right.displayName));
 }
 
-/** Build the canonical System route for a plugin name. */
 export function systemPluginPath(name: string): string {
   return `${systemPluginsPath}/${encodeURIComponent(name)}`;
 }
 
-/** Treat trailing slashes as equivalent on System routes. */
 export function normalizeSystemPath(pathname: string): string {
   return pathname.replace(/\/+$/, "") || "/";
 }

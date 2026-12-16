@@ -11,7 +11,6 @@ const growth = async (filePath, base, head) =>
 const CHILD = "packages/junior/src/chat/child-agents/child-message.ts";
 const STORE = "packages/junior/src/chat/child-agents/store.ts";
 
-// getsentry/junior#3226 added a file and raised a count to pass the check.
 test("fails when a rule allows more violations than at the base", async () => {
   assert.deepEqual(
     await growth(
@@ -23,7 +22,6 @@ test("fails when a rule allows more violations than at the base", async () => {
   );
 });
 
-// getsentry/junior#3460 listed a new e2e spec instead of typechecking it.
 test("fails when a list baseline gains a file", async () => {
   const spec = "packages/junior-dashboard/e2e/inbox-tab-count.spec.ts";
   const [result] = await growth(

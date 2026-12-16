@@ -1,10 +1,3 @@
-/**
- * Prompt cache warming for idle Conversations: before the cache expires, a
- * warmup resends the request that ended a Turn with a one-token output limit.
- * Each idle period records one reply gap, or `NO_REPLY_GAP_MS` at its horizon.
- * Only a Turn writes Conversation state. Warmups write only keys of their
- * idle period (`generation`), so an old idle period cannot change a newer one.
- */
 import type { AppContext } from "@/app/context-types";
 import { providerCacheTtlMs } from "@/chat/pi/prompt-cache-ttl";
 import { randomUUID } from "node:crypto";
@@ -74,47 +67,23 @@ import {
 import { earliestTimerDueIdleMs, readPendingWork } from "./waiting";
 import { readSegmentState } from "./work-state";
 
-/** Gaps kept in each segment list. */
 export const GLOBAL_GAPS_MAX = 2_000;
-/** A segment list expires this long after its last gap. */
 export const GLOBAL_GAPS_TTL_MS = 30 * 24 * 60 * MINUTE_MS;
 const THREAD_GAPS_MAX = 50;
-/** The Turn count of a Conversation resets after this long with no call. */
 export const THREAD_STATE_TTL_MS = 7 * 24 * 60 * MINUTE_MS;
-/** How the Turn before an idle period ended. */
 export type TurnEnding = "reply" | "no_reply" | "blocked";
-/**
- * Answer tools that end the run without a final response. An Automation run
- * posts with `reply`. People often answer a Turn that posted nothing or that
- * ended blocked, so it warms like a reply.
- */
 export const ANSWER_TOOL_ENDINGS: Partial<Record<string, TurnEnding>> = {
   [REPLY_TOOL_NAME]: "reply",
   [NO_REPLY_TOOL_NAME]: "no_reply",
   [REPORT_BLOCKED_TOOL_NAME]: "blocked",
 };
 
-/** Warming stops when the snapshot of the idle period is deleted. */
 interface WarmState {
-  /** The `gapSegment` that this period records its gap in. */
   segment: string;
-  /** Unset in idle periods from before it was stored. */
   turnEnding?: TurnEnding;
-  /** The `parentGapSegment` that a thin `segment` leans on. */
   parentSegment?: string;
-  /**
-   * A child agent or an Inbox item that the idle period also waits on. The
-   * gap is also recorded in the segment's `waitingGapSegment` child, which
-   * the decision reads first.
-   */
   waitingOn?: WaitingOn;
-  /** Idle time at which a timer is due, for the timer floor. */
   timerDueIdleMs?: number;
-  /**
-   * The definitions fingerprint of the snapshot's deployment. Unset outside
-   * Vercel and in idle periods from before it was stored; those warm without
-   * the check.
-   */
   definitions?: IdleDefinitions;
   workState: WorkState;
   archived: boolean;
@@ -122,63 +91,36 @@ interface WarmState {
   prefixTokens: number;
   cacheTtlMs: number;
   reasoning?: ThinkingLevel;
-  /** Unset in idle periods from before it was stored. */
   snapshot?: SnapshotSize;
-  /**
-   * Set when the snapshot was over a limit and nothing was stored. Such an
-   * idle period sends no warmup. Its first slot only compacts on idle or
-   * stops, because compaction on idle needs no snapshot.
-   */
   snapshotSkipReason?: SnapshotSkipReason;
-  /**
-   * Estimated system prompt and tool tokens of the request, for the size
-   * check of a compaction on idle. Set only for a prefix at or above the
-   * background compaction mark.
-   */
   requestOverheadTokens?: number;
 }
 
 interface IdlePeriod {
   generation: string;
-  /** Engine of the Turn that started it. Unset in periods stored before. */
   engine?: TurnEngine;
-  /** Start of the request that ended the turn. */
   sinceMs: number;
-  /** Only periods that could be warmed record gaps. */
   warm?: WarmState;
-  /**
-   * Cached prefix of a period with no warm state, for its savings. Unset in
-   * idle periods from before it was stored.
-   */
   prefixTokens?: number;
 }
 
 interface ThreadCacheState {
-  /** Turns of this Conversation that ended. */
   endedTurns?: number;
   idle?: IdlePeriod;
 }
 
-/** State list of the recent reply gaps (ms) of one `gapSegment`. */
 export const segmentGapsKey = (segment: string) =>
   `${KEY_PREFIX}:gaps:${segment}`;
-const threadKey = (conversationId: string) =>
-  `${KEY_PREFIX}:conversation:${conversationId}`;
-/**
- * Recent reply gaps (ms) of the idle periods of this Conversation, per
- * `gapSegment`. A person's quick replies must not set the return chance of an
- * idle period that a system Turn started.
- */
-const threadGapsKey = (conversationId: string, segment: string) =>
-  `${KEY_PREFIX}:gaps:conversation:${conversationId}:${segment}`;
-const snapshotKey = (conversationId: string, generation: string) =>
-  `${KEY_PREFIX}:snapshot:${conversationId}:${generation}`;
-/** Warmups that completed in the idle period. */
-const warmupsKey = (conversationId: string, generation: string) =>
-  `${KEY_PREFIX}:warmups:${conversationId}:${generation}`;
-/** Set by the first of the reply and the horizon to record the gap. */
-const gapClaimKey = (conversationId: string, generation: string) =>
-  `${KEY_PREFIX}:gap_claim:${conversationId}:${generation}`;
+const threadKey = (threadId: string) =>
+  `${KEY_PREFIX}:conversation:${threadId}`;
+const threadGapsKey = (threadId: string, segment: string) =>
+  `${KEY_PREFIX}:gaps:conversation:${threadId}:${segment}`;
+const snapshotKey = (threadId: string, generation: string) =>
+  `${KEY_PREFIX}:snapshot:${threadId}:${generation}`;
+const warmupsKey = (threadId: string, generation: string) =>
+  `${KEY_PREFIX}:warmups:${threadId}:${generation}`;
+const gapClaimKey = (threadId: string, generation: string) =>
+  `${KEY_PREFIX}:gap_claim:${threadId}:${generation}`;
 const segmentAttributes = (warm: WarmState) => ({
   "app.cache_warming.work_state": warm.workState,
   "app.cache_warming.archived": warm.archived,
@@ -192,17 +134,12 @@ const segmentAttributes = (warm: WarmState) => ({
     ? { "app.cache_warming.timer_due_ms": warm.timerDueIdleMs }
     : undefined),
 });
-// Segment whose gaps decide the warmups of an idle period. The Conversation's
-// gaps use it too, so a child agent's return does not count as a person's.
 const decisionSegment = (warm: WarmState) =>
   warm.waitingOn
     ? waitingGapSegment(warm.segment, warm.waitingOn)
     : warm.segment;
-// Segments that record the gap of an idle period, most specific first. The
-// segment keeps every gap, so its waiting children can lean on it.
 const recordedSegments = (warm: WarmState) =>
   warm.waitingOn ? [decisionSegment(warm), warm.segment] : [warm.segment];
-// Whether the timer floor still warms after the horizon.
 const timerPending = (warm: WarmState, idleMs: number) =>
   warm.timerDueIdleMs !== undefined &&
   idleMs < warm.timerDueIdleMs + TIMER_START_DELAY_MS;
@@ -212,8 +149,6 @@ const snapshotAttributes = (size: SnapshotSize) => ({
   "app.cache_warming.snapshot_image_bytes": size.imageBytes,
 });
 
-// Send the warmup that refreshes the cache that a request at
-// `requestStartedAtMs` read or wrote.
 async function scheduleWarmup(
   app: Pick<AppContext, "config" | "queue">,
   message: Omit<
@@ -230,20 +165,15 @@ async function scheduleWarmup(
   await sendCacheWarmup(app, { ...message, cacheExpiresAtMs }, delayMs);
 }
 
-// The reply and the horizon can run at the same time; only the first to
-// claim the idle period records its gap. Each list records a gap past its
-// own horizon as no reply. Only a child agent wait's waiting child segment
-// has the longer horizon, so the segment's own list stays comparable with
-// its other idle periods and the backfill.
 async function recordGap(
   state: ConnectedState,
-  conversationId: string,
+  threadId: string,
   generation: string,
   warm: WarmState,
   gapMs: number,
 ): Promise<void> {
   const claimed = await state.setIfNotExists(
-    gapClaimKey(conversationId, generation),
+    gapClaimKey(threadId, generation),
     true,
     THREAD_STATE_TTL_MS,
   );
@@ -261,7 +191,7 @@ async function recordGap(
     ),
   );
   await state.appendToList(
-    threadGapsKey(conversationId, decisionSegment(warm)),
+    threadGapsKey(threadId, decisionSegment(warm)),
     decisionGapMs,
     {
       maxLength: THREAD_GAPS_MAX,
@@ -270,8 +200,6 @@ async function recordGap(
   );
 }
 
-// Start the idle period of a Turn that ended. Return none for an ending that
-// starts no idle period.
 async function startIdlePeriod(
   app: Pick<
     AppContext,
@@ -286,17 +214,16 @@ async function startIdlePeriod(
     | "stores"
   >,
   state: ConnectedState,
-  conversationId: string,
+  threadId: string,
   request: ModelRequest,
   message: AssistantMessage,
   turn: CacheWarmingTurn & Pick<GapSegmentInput, "endedTurns">,
   definitionsKey: ToolDefinitionsKey,
   turnEnding: TurnEnding,
 ): Promise<IdlePeriod | undefined> {
-  // Read once here, not on each model call.
   const { watches, waitingOn } = await readPendingWork(
     app,
-    conversationId,
+    threadId,
     request.context.messages,
     message,
     turn.idleNeedsPendingWork,
@@ -307,8 +234,6 @@ async function startIdlePeriod(
     sinceMs: request.startedAtMs,
     engine: turn.engine,
   };
-  // Every idle start publishes, also one that Junior cannot warm, so a new
-  // deployment stops old idle periods soon.
   const definitions = await publishDefinitions(app, state, definitionsKey);
   const prefixTokens = cachedPrefixTokens(message);
   const ttlMs = cacheTtlMs(request);
@@ -330,17 +255,14 @@ async function startIdlePeriod(
   });
   const { skipReason, ...snapshot } = await saveSnapshot(
     state,
-    conversationId,
-    snapshotKey(conversationId, idle.generation),
+    threadId,
+    snapshotKey(threadId, idle.generation),
     request.context,
-    // The timer floor can warm after the horizon, until the timer's Turn.
     Math.max(
       idleHorizonMs(waitingOn),
       (timerDueIdleMs ?? 0) + TIMER_START_DELAY_MS + idle.sinceMs - Date.now(),
     ),
   );
-  // Spans are sampled. These metrics show the size distribution of every
-  // snapshot, so the limit can be tuned.
   const metricOptions = {
     unit: "byte",
     attributes: { "app.cache_warming.stored": skipReason === undefined },
@@ -356,21 +278,16 @@ async function startIdlePeriod(
     metricOptions,
   );
   if (skipReason) {
-    // A warning, so production keeps this idle period that Junior cannot warm.
     logWarn("cache_warming.snapshot.skipped", {
       "app.cache_warming.skip_reason": skipReason,
       "app.cache_warming.prefix_tokens": prefixTokens,
       ...snapshotAttributes(snapshot),
     });
-    // Compaction on idle needs no snapshot, so a large prefix keeps its
-    // first slot for that.
     if (!mayCompact || !app.config.idleCompactionEnabled) {
       return { ...idle, prefixTokens };
     }
   }
-  // Read here, not on each model call: only a period that Junior can warm or
-  // compact on idle records a gap.
-  const segmentState = await readSegmentState(app, conversationId, Date.now());
+  const segmentState = await readSegmentState(app, threadId, Date.now());
   const segmentInput = { ...turn, ...segmentState };
   const parentSegment = parentGapSegment(segmentInput);
   return {
@@ -389,8 +306,6 @@ async function startIdlePeriod(
       ...(request.reasoning ? { reasoning: request.reasoning } : undefined),
       snapshot,
       ...(skipReason ? { snapshotSkipReason: skipReason } : undefined),
-      // The request folds leading system messages into its system prompt,
-      // so this counts them twice. That only makes the swap stricter.
       ...(mayCompact
         ? {
             requestOverheadTokens: estimateRequestOverheadTokens(
@@ -404,9 +319,6 @@ async function startIdlePeriod(
   };
 }
 
-// Count the savings of the idle period that this call ends. A period with no
-// warm state counts too, so the oracle shows the gaps that were never warmed.
-// `warmups` is the count of warmups that refreshed its cache.
 async function recordSavings(
   app: Pick<AppContext, "sql">,
   idle: IdlePeriod,
@@ -440,10 +352,6 @@ async function recordSavings(
   );
 }
 
-/**
- * Record one finished model call: end the idle period that it ends, and
- * start the idle period of a Turn that it ends.
- */
 export async function recordModelCall(
   app: Pick<
     AppContext,
@@ -458,7 +366,7 @@ export async function recordModelCall(
     | "state"
     | "stores"
   >,
-  conversationId: string,
+  threadId: string,
   turn: CacheWarmingTurn,
   definitionsKey: ToolDefinitionsKey,
   request: ModelRequest,
@@ -466,18 +374,17 @@ export async function recordModelCall(
   turnEnding: TurnEnding | undefined,
 ): Promise<void> {
   const state = await connectedState(app);
-  const previous = await state.get<ThreadCacheState>(threadKey(conversationId));
+  const previous = await state.get<ThreadCacheState>(threadKey(threadId));
   const idle = previous?.idle;
   let warmups = 0;
   if (idle?.warm) {
     const gapMs = request.startedAtMs - idle.sinceMs;
     if (gapMs > 0) {
-      await recordGap(state, conversationId, idle.generation, idle.warm, gapMs);
+      await recordGap(state, threadId, idle.generation, idle.warm, gapMs);
     }
-    await state.delete(snapshotKey(conversationId, idle.generation));
+    await state.delete(snapshotKey(threadId, idle.generation));
     warmups =
-      (await state.get<number>(warmupsKey(conversationId, idle.generation))) ??
-      0;
+      (await state.get<number>(warmupsKey(threadId, idle.generation))) ?? 0;
     if (warmups > 0) {
       logInfo("cache_warming.conversation.returned", {
         "app.cache_warming.gap_ms": gapMs,
@@ -491,14 +398,12 @@ export async function recordModelCall(
   }
   if (idle) await recordSavings(app, idle, request, message, warmups);
 
-  // Mid-turn calls arrive seconds apart. Only the call that ends a turn
-  // starts an idle period.
   const endedTurns = previous?.endedTurns ?? 0;
   const nextIdle = turnEnding
     ? await startIdlePeriod(
         app,
         state,
-        conversationId,
+        threadId,
         request,
         message,
         { ...turn, endedTurns },
@@ -512,13 +417,11 @@ export async function recordModelCall(
   if (!idle && !next.idle) {
     return;
   }
-  await state.set(threadKey(conversationId), next, THREAD_STATE_TTL_MS);
+  await state.set(threadKey(threadId), next, THREAD_STATE_TTL_MS);
   if (next.idle?.warm) {
     const { generation } = next.idle;
-    // Send the horizon first: a failed warmup send must not leave the idle
-    // period without its no-reply gap.
     await sendCacheWarmingHorizon(app, {
-      conversationId,
+      conversationId: threadId,
       generation,
       sinceMs: request.startedAtMs,
       horizonMs: idleHorizonMs(next.idle.warm.waitingOn),
@@ -526,29 +429,22 @@ export async function recordModelCall(
     });
     await scheduleWarmup(
       app,
-      { kind: "warmup", conversationId, cycle: 1, generation },
+      { kind: "warmup", conversationId: threadId, cycle: 1, generation },
       request.startedAtMs,
       next.idle.warm,
     );
   }
 }
 
-/**
- * A run's first request ends the idle period of the last Turn. Delete its
- * snapshot when that request starts, so a warmup that comes due during the
- * request sends nothing. `recordModelCall` ends the idle period when the
- * call is done.
- */
 export async function stopIdleWarmups(
   app: Pick<AppContext, "state">,
-  conversationId: string,
+  threadId: string,
 ): Promise<void> {
   try {
     const state = await connectedState(app);
-    const idle = (await state.get<ThreadCacheState>(threadKey(conversationId)))
-      ?.idle;
+    const idle = (await state.get<ThreadCacheState>(threadKey(threadId)))?.idle;
     if (idle?.warm) {
-      await state.delete(snapshotKey(conversationId, idle.generation));
+      await state.delete(snapshotKey(threadId, idle.generation));
     }
   } catch (error) {
     logWarn("cache_warming.idle_period.stop_failed", {
@@ -558,21 +454,12 @@ export async function stopIdleWarmups(
   }
 }
 
-/** What the recorder reads about the Turn of one agent run. */
 export interface CacheWarmingTurn {
-  /** A person started the Turn. */
   userActor: boolean;
-  /** From `turnBehavior`. */
   idleNeedsPendingWork: boolean;
-  /** Labels its warmups and savings, to compare the engines. */
   engine: TurnEngine;
 }
 
-/**
- * Run one scheduled cache warming message. A message for an idle period that
- * already ended does nothing and makes no span. Its spans and attribute
- * prefix are in `TELEMETRY.md`.
- */
 export async function runCacheWarmup(
   app: Pick<
     AppContext,
@@ -610,7 +497,6 @@ export async function runCacheWarmup(
       });
       return;
     }
-    // The timer floor keeps warming until the timer's Turn.
     if (!timerPending(warm, Date.now() - idle.sinceMs)) {
       await stop();
     }
@@ -629,7 +515,6 @@ export async function runCacheWarmup(
     "app.cache_warming.trigger": "idle",
     ...segmentAttributes(warm),
     ...(warm.snapshot ? snapshotAttributes(warm.snapshot) : undefined),
-    // Queue delay shows as a smaller time left than the warmup margin.
     "app.cache_warming.cache_ttl_left_ms":
       message.cacheExpiresAtMs - Date.now(),
   };
@@ -656,15 +541,8 @@ export async function runCacheWarmup(
         setOutcome("skipped", skipReason);
         await stop();
       };
-      // The queue can deliver a warmup late, or a long Turn can leave no time
-      // before the cache expires. The cache is gone, so this is not a miss.
       const late = warmupTooLate(message.cacheExpiresAtMs);
       const breaker = !late && (await breakerOpen(state, warm.modelId));
-      // The next request keeps its system prompt, so only changed tools miss
-      // this warmup. The queue pins it to the old deployment, so only a
-      // fingerprint that a newer deployment published shows them
-      // (`definitions.ts`). Tool wait warming runs in the process of its
-      // run, so it needs no check.
       const toolsChanged =
         !late &&
         !breaker &&
@@ -672,7 +550,6 @@ export async function runCacheWarmup(
         (await definitionsChanged(state, warm.definitions));
 
       const model = resolveGatewayModel(warm.modelId);
-      // Most specific first: the waiting child, its segment, and the parent.
       const [segment, ...parents] = [
         ...recordedSegments(warm),
         ...(warm.parentSegment ? [warm.parentSegment] : []),
@@ -680,7 +557,6 @@ export async function runCacheWarmup(
       const globalGapsMs = await state.getList<number>(
         segmentGapsKey(segment!),
       );
-      // Only a thin list reads the list of its parent.
       const priorGapsMs: number[][] = [];
       for (const parent of parents) {
         if (!segmentNeedsParent((priorGapsMs.at(-1) ?? globalGapsMs).length)) {
@@ -707,9 +583,6 @@ export async function runCacheWarmup(
         cacheWritePrice: model.cost.cacheWrite,
       };
 
-      // Before the skips, so a late warmup still leaves a small prefix for
-      // the return. When no summary is ready, warm as before; the next
-      // warmup checks again.
       const idleCompaction = await compactOnIdle({
         app,
         conversationId,
@@ -731,7 +604,6 @@ export async function runCacheWarmup(
         attributes["app.cache_warming.idle_compaction"] =
           idleCompaction.outcome;
         const { costs } = idleCompaction;
-        // Prices are per million tokens.
         if (costs) {
           attributes["app.cache_warming.compact_cost_micro_usd"] =
             usdToMicroUsd(costs.compact / 1_000_000);
@@ -753,8 +625,6 @@ export async function runCacheWarmup(
         await skip("idle_compaction_stopped");
         return;
       }
-      // No snapshot to warm, so the cache expires after this slot, and the
-      // idle period stops after its one choice.
       if (warm.snapshotSkipReason) {
         await skip(warm.snapshotSkipReason);
         return;
@@ -780,7 +650,6 @@ export async function runCacheWarmup(
       attributes["app.cache_warming.threshold"] = decision.threshold;
       attributes["app.cache_warming.parent_prior"] = decision.parentPrior;
       attributes["app.cache_warming.timer_floor"] = decision.reason === "timer";
-      // A deferred compaction warms now, so that a later slot can compact.
       if (!decision.warm && idleCompaction?.outcome !== "deferred") {
         await skip(decision.reason);
         return;
@@ -791,7 +660,6 @@ export async function runCacheWarmup(
         conversationId,
         snapshotKey(conversationId, generation),
       );
-      // Warming stopped, or the idle period ended.
       if (context === "stopped") {
         setOutcome("skipped", { "app.cache_warming.skip_reason": "stopped" });
         return;
@@ -815,7 +683,6 @@ export async function runCacheWarmup(
       Object.assign(attributes, warmup.attributes);
       await recordWarmupCost(app, warm.modelId, warmup.costUsd);
       if (!warmup.refreshed) {
-        // Stop this idle period. The miss already counts for the breaker.
         logWarn("cache_warming.warmup.failed", attributes);
         setOutcome("missed");
         await stop();
@@ -829,8 +696,6 @@ export async function runCacheWarmup(
         message.cycle,
         idleHorizonMs(warm.waitingOn),
       );
-      // A reply during the warmup ended the idle period and deleted its
-      // snapshot. Then the next warmup would do nothing.
       if (await state.get<string>(snapshotKey(conversationId, generation))) {
         await scheduleWarmup(
           app,

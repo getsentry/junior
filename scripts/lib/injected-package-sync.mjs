@@ -1,9 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
 
-/**
- * Resolve the real injected pnpm package directory used by a workspace consumer.
- */
 export function resolveInjectedPackageDir(packageName, consumerDir) {
   const packagePath = path.join(
     consumerDir,
@@ -17,7 +14,6 @@ export function resolveInjectedPackageDir(packageName, consumerDir) {
   }
 }
 
-/** Point the injected package directory at the live workspace build output. */
 export function linkDirectory(sourceDir, targetDir) {
   if (!fs.existsSync(sourceDir)) {
     throw new Error(`Missing source directory for injected sync: ${sourceDir}`);

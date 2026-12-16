@@ -1,7 +1,3 @@
-/**
- * Build the OpenAPI document of the REST API from the operations that set
- * `api`. A route that no operation serves is not in the document.
- */
 import * as z from "zod";
 import type { ApiOverrides, SignedInOperation } from "./operation";
 import { apiErrorSchema } from "./schema/response";
@@ -94,7 +90,6 @@ function describeOperation(
   return description;
 }
 
-/** Build the OpenAPI 3.1 document of the operations that set `api`. */
 export function buildOpenApiDocument(
   operations: readonly SignedInOperation[],
   info: { title: string; version: string },

@@ -9,13 +9,6 @@ export const WORKSPACE_SNAPSHOT_RESOURCE_TYPE = "workspace_snapshot";
 export const WORKSPACE_SNAPSHOT_READY_EVENT = "workspace_snapshot.ready";
 export const WORKSPACE_SNAPSHOT_FAILED_EVENT = "workspace_snapshot.failed";
 
-/**
- * Core catalog entry for Workspace snapshot ready and failed events.
- *
- * Uses the same registration shape as plugins so search, guidance, and tool
- * schemas treat these events like any other resource type. Snapshot finish
- * does not run event-automation ingest, so only watches can use these events.
- */
 export function workspaceSnapshotEvents(): EventRegistrationInput {
   return {
     resourceTypes: [
@@ -25,13 +18,10 @@ export function workspaceSnapshotEvents(): EventRegistrationInput {
           WORKSPACE_SNAPSHOT_READY_EVENT,
           WORKSPACE_SNAPSHOT_FAILED_EVENT,
         ],
-        // switchWorkspace already creates the temporary subscription.
         suggestedEvents: [],
       },
     ],
     events: {
-      // The Turn of a pending switch's ready Event switches before the model
-      // reads it (`workspaces/pending-switch.ts`).
       [WORKSPACE_SNAPSHOT_READY_EVENT]: { reach: "resource" },
       [WORKSPACE_SNAPSHOT_FAILED_EVENT]: {
         reach: "resource",
@@ -43,7 +33,6 @@ export function workspaceSnapshotEvents(): EventRegistrationInput {
   };
 }
 
-/** Describe the events that report when a snapshot build ends. */
 export function workspaceSnapshotWatch(input: {
   workspaceId: string;
   workspaceName: string;
@@ -67,7 +56,6 @@ type WorkspaceSnapshotResult = {
   occurredAtMs?: number;
 } & ({ status: "ready" } | { status: "failed"; error?: string | null });
 
-/** Report that a Workspace snapshot build is ready or failed. */
 export function workspaceSnapshotFinishedEvent(
   input: WorkspaceSnapshotResult,
 ): Event {

@@ -870,7 +870,6 @@ describe("Pi tool adapter", () => {
         auth_required: authRequired,
       }),
     );
-    // A failed call's span has a reason, also when the call pauses for auth.
     expect(
       sentry.spans.find(
         (span) => span.attributes?.["sentry.op"] === "gen_ai.execute_tool",

@@ -174,7 +174,6 @@ describe("Slack webhook: App Home events", () => {
     await expect(responsePromise).resolves.toMatchObject({ status: 200 });
   });
 
-  // Classic bot messages have no user: https://docs.slack.dev/reference/events/message/bot_message/
   it("drops classic bot messages without a verified author, even with a block mention", async () => {
     const state = createMemoryState();
     const client = createSlackWebhookTestClient({

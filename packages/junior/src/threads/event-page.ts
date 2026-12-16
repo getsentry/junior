@@ -30,7 +30,6 @@ import {
 const threadEventColumns = getTableColumns(juniorThreadEvents);
 const MIN_SCAN_SIZE = 64;
 
-/** Read bounded canonical rows while excluding model-only replacement history. */
 async function readThreadEventRows(
   executor: JuniorSqlDatabase,
   args: {
@@ -48,7 +47,6 @@ async function readThreadEventRows(
     .db()
     .select({
       ...threadEventColumns,
-      // Replacement history is model context, never dashboard report data.
       payload: sql<Record<string, unknown>>`case
         when ${juniorThreadEvents.type} in ('compaction', 'handoff')
         then jsonb_set(
@@ -62,7 +60,7 @@ async function readThreadEventRows(
     .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorThreadEvents.conversationId, args.conversationId),
+        eq(juniorThreadEvents.threadId, args.conversationId),
         args.beforeSeq === undefined
           ? undefined
           : lt(juniorThreadEvents.seq, args.beforeSeq),
@@ -95,16 +93,9 @@ async function readThreadEventRows(
     .limit(args.limit);
 }
 
-/**
- * Read the last Turn end before the `turns`-th latest Turn start. Its seq is
- * null when the Conversation has fewer Turns, or no Turn ended before them.
- *
- * Input messages are written before their `turn_started`, so a page of the
- * latest Turns starts after the Turn before them, not at the start event.
- */
 function readLatestTurnsPageStart(
   executor: JuniorSqlDatabase,
-  conversationId: string,
+  threadId: string,
   turns: number,
 ) {
   const started = alias(juniorThreadEvents, "started");
@@ -114,10 +105,7 @@ function readLatestTurnsPageStart(
     .select({ seq: started.seq })
     .from(started)
     .where(
-      and(
-        eq(started.conversationId, conversationId),
-        eq(started.type, "turn_started"),
-      ),
+      and(eq(started.threadId, threadId), eq(started.type, "turn_started")),
     )
     .orderBy(desc(started.seq))
     .offset(turns - 1)
@@ -128,14 +116,13 @@ function readLatestTurnsPageStart(
     .from(ended)
     .where(
       and(
-        eq(ended.conversationId, conversationId),
+        eq(ended.threadId, threadId),
         inArray(ended.type, ["turn_completed", "turn_failed"]),
         lt(ended.seq, sql`(${turnStart})`),
       ),
     );
 }
 
-/** Read which children that the page's subagent events name are Threads. */
 async function readThreadIds(
   executor: JuniorSqlDatabase,
   events: readonly ThreadEvent[],
@@ -152,35 +139,31 @@ async function readThreadIds(
   if (ids.length === 0) return new Set();
   const rows = await executor
     .db()
-    .select({ conversationId: juniorThreads.conversationId })
+    .select({ conversationId: juniorThreads.threadId })
     .from(juniorThreads)
     .where(
       and(
-        inArray(juniorThreads.conversationId, ids),
-        // Every id is a child, so a `thread` is a child Thread.
+        inArray(juniorThreads.threadId, ids),
         eq(juniorThreads.kind, "thread"),
       ),
     );
   return new Set(rows.map((row) => row.conversationId));
 }
 
-/** Read the first event, which marks history inherited from a fork. */
 async function readFirstEvent(
   executor: JuniorSqlDatabase,
-  conversationId: string,
+  threadId: string,
 ): Promise<ThreadEvent | undefined> {
   const [row] = await executor
     .db()
     .select(threadEventColumns)
     .from(juniorThreadEvents)
-    .where(eq(juniorThreadEvents.conversationId, conversationId))
+    .where(eq(juniorThreadEvents.threadId, threadId))
     .orderBy(asc(juniorThreadEvents.seq))
     .limit(1);
   return row ? eventFromRow(row) : undefined;
 }
 
-// Decoding and projection run on the request thread between queries.
-// Without spans, their time is a gap in the request trace.
 function projectEventPage(
   args: Parameters<typeof projectThreadReportEventPage>[0],
 ): ThreadReportEvent[] {
@@ -194,7 +177,6 @@ function projectEventPage(
   );
 }
 
-/** Resolve entity starts that precede the page, then project it once. */
 async function projectThreadEvents(
   app: Pick<
     AppContext,
@@ -219,12 +201,8 @@ async function projectThreadEvents(
     ),
   ];
   const toolResultIds = threadReportToolResultIds(events);
-  // These reads depend only on the page, so they run together.
   const [turnBoundaryRows, modelCallRows, subagentStartRows, toolStartRows] =
     await Promise.all([
-      // Resolve context before the page, not from today's model config.
-      // Keep the last Turn boundary and actual call so pages have the same
-      // model.
       firstSeq === undefined
         ? []
         : readThreadEventRows(app.sql, {
@@ -267,7 +245,6 @@ async function projectThreadEvents(
     ]);
 
   const subagentStartEvents = subagentStartRows.map(eventFromRow);
-  // Ended events name their child only through the start they resolve.
   const [threadIds, agentMessagePeers] = await Promise.all([
     readThreadIds(app.sql, [...events, ...subagentStartEvents]),
     args.canExposePayload
@@ -293,13 +270,6 @@ async function projectThreadEvents(
   });
 }
 
-/**
- * Scan source rows in bounded chunks until more than `limit` reporting
- * events are known, then project the scanned rows once.
- *
- * Each chunk is decoded once. A chunk is counted without the entity starts
- * that precede it, which can only undercount, so the scan never stops early.
- */
 async function scanThreadEventPage(
   app: Pick<
     AppContext,
@@ -316,10 +286,6 @@ async function scanThreadEventPage(
 ): Promise<ThreadReportEvent[]> {
   const scanSize = Math.max(args.limit + 1, MIN_SCAN_SIZE);
   const firstEventRead = readFirstEvent(app.sql, args.conversationId);
-  // Without a lower bound, a backward scan reads one seq window at a time, so
-  // a read covers a known number of rows even when Postgres does not know how
-  // long the Conversation is. A window that does not fill the chunk doubles,
-  // so a long run of skipped rows costs few reads.
   const windowed = args.direction === "backward" && args.afterSeq === undefined;
   const events: ThreadEvent[] = [];
   let { afterSeq, beforeSeq } = args;
@@ -381,14 +347,6 @@ async function scanThreadEventPage(
   });
 }
 
-/**
- * Read the latest reporting events before an exclusive boundary.
- *
- * Not every agent history event produces a reporting event, so source rows
- * are scanned until the requested page and one older event are known. With
- * `latestTurns`, the page also starts after the Turn before the latest
- * Turns, so it holds whole Turns when they fit in `limit`.
- */
 export async function readThreadEventPage(
   app: Pick<
     AppContext,
@@ -410,8 +368,6 @@ export async function readThreadEventPage(
     latestTurns === undefined
       ? undefined
       : readLatestTurnsPageStart(app.sql, args.conversationId, latestTurns);
-  // The row read embeds the start lookup, so the page costs no extra round
-  // trip. The same lookup runs beside it to tell whether events precede it.
   const [projected, startRows] = await Promise.all([
     scanThreadEventPage(app, {
       ...pageArgs,
@@ -423,7 +379,6 @@ export async function readThreadEventPage(
     pageStart,
   ]);
   const events = projected.slice(-args.limit);
-  // A start seq is a Turn end, which is a reporting event before the page.
   const hasEarlier =
     projected.length > events.length || (startRows?.[0]?.seq ?? null) !== null;
   return {
@@ -432,13 +387,6 @@ export async function readThreadEventPage(
   };
 }
 
-/**
- * Read reporting events on both sides of one event.
- *
- * Half of the page ends with the event at `seq`, and the rest follows it. A
- * reader who opens at a read position gets the context before it and the
- * unread events after it in one page.
- */
 export async function readThreadEventPageAround(
   app: Pick<
     AppContext,
@@ -480,13 +428,6 @@ export async function readThreadEventPageAround(
   };
 }
 
-/**
- * Read the earliest reporting events after an exclusive boundary.
- *
- * This is the forward twin of `readThreadEventPage`. It returns
- * `nextSeq` when newer events follow the page. Earlier pages start from the
- * page around the read position, so this page reads nothing before it.
- */
 export async function readThreadEventPageAfter(
   app: Pick<
     AppContext,
@@ -515,23 +456,21 @@ export async function readThreadEventPageAfter(
   };
 }
 
-/** Read the newest event position, or -1 before the first event. */
 export async function readThreadLastEventSeq(
   executor: JuniorSqlDatabase,
-  conversationId: string,
+  threadId: string,
 ): Promise<number> {
   const [row] = await executor
     .db()
     .select({ seq: max(juniorThreadEvents.seq) })
     .from(juniorThreadEvents)
-    .where(eq(juniorThreadEvents.conversationId, conversationId));
+    .where(eq(juniorThreadEvents.threadId, threadId));
   return row?.seq ?? -1;
 }
 
-/** Read the transcript position of one Message, when a Turn has read it. */
 export async function readThreadMessageEventSeq(
   executor: JuniorSqlDatabase,
-  conversationId: string,
+  threadId: string,
   messageId: string,
 ): Promise<number | undefined> {
   const [row] = await executor
@@ -540,7 +479,7 @@ export async function readThreadMessageEventSeq(
     .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorThreadEvents.conversationId, conversationId),
+        eq(juniorThreadEvents.threadId, threadId),
         eq(juniorThreadEvents.type, "message"),
         sql`${juniorThreadEvents.payload}->>'messageId' = ${messageId}`,
       ),

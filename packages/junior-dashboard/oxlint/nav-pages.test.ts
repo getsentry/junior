@@ -12,15 +12,11 @@ new RuleTester({
   languageOptions: { parserOptions: { lang: "tsx" } },
 }).run("listed-page-path", listedPagePathRule, {
   valid: [
-    // A page from the registry.
     `const A = () => <Link to={NAV_PAGES.settings.to}>Settings</Link>;`,
     `const items = [{ label: NAV_PAGES.people.label, to: NAV_PAGES.people.to }];`,
-    // A record, built by its path helper.
     `const A = () => <Link to={conversationPath(id)}>Open</Link>;`,
     "const A = () => <Link to={`${workspacePath(id)}/edit`}>Edit</Link>;",
-    // A redirect is not a link that a reader picks.
     `const A = () => <Navigate replace to="/" />;`,
-    // Not a dashboard path.
     `const A = () => <Link to="#activity">Activity</Link>;`,
     `const range = { from: "a", to: "b" };`,
   ],

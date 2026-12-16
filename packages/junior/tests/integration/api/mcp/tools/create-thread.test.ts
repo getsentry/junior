@@ -42,7 +42,6 @@ describe("createThread MCP tool", () => {
     });
     expect(queue.takeMessageFor(threadId)).toBeDefined();
     expect(listed.structuredContent).toEqual({
-      // The passed title names the Conversation instead of the message.
       threads: [
         expect.objectContaining({ threadId, title: "Ingestion health" }),
       ],

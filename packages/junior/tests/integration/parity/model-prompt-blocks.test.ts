@@ -1,5 +1,3 @@
-// The blocks of the model's system prompt that both engines build with
-// main's prompt code.
 import { describe, expect, it } from "vitest";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";

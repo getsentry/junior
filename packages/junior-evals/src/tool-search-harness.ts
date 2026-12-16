@@ -1,11 +1,3 @@
-/**
- * Isolated harness for `searchTools` ranking with model rerank.
- *
- * Runs the real `searchTools` tool over the GitHub and memory plugins plus a
- * small issue tracker plugin whose tools overlap GitHub's. Unclear word
- * matches call the configured fast model. It does not run the agent, Slack,
- * Postgres, or Redis.
- */
 import {
   createWebSource,
   defineJuniorPlugin,
@@ -30,7 +22,6 @@ const THREAD_ID = "local:eval:tool-search";
 interface ToolSearchEvalInput {
   query: string;
   source: string | null;
-  /** The tool that must rank first, or null when no tool fits. */
   expected: string | null;
 }
 
@@ -59,7 +50,6 @@ function trackerTool(description: string, inputSchema: z.ZodTypeAny) {
 
 const issueKey = z.string().describe("Issue key, such as ENG-123.");
 
-// MCP-style snake_case names, like an issue tracker server exposes.
 const trackerPlugin = defineJuniorPlugin({
   manifest: {
     name: "tracker",
@@ -98,8 +88,6 @@ async function buildAgentTools(): Promise<{
   modelId: string;
   tools: AgentTools;
 }> {
-  // createApp registers the plugins as a host does. The database client it
-  // makes does not connect.
   const { context: app } = await createApp({
     plugins: defineJuniorPlugins([githubPlugin(), trackerPlugin]),
   });
@@ -123,7 +111,6 @@ async function buildAgentTools(): Promise<{
           },
         },
         source: createWebSource(THREAD_ID, "public"),
-        // Search never runs a tool, so no tool touches the sandbox.
         workspace: {} as Parameters<typeof createTools>[2]["workspace"],
       },
       { toolState: createToolState() },
@@ -155,7 +142,6 @@ async function search(query: string, source: string | null) {
   return { found: tools.map(({ tool_name }) => tool_name), modelId };
 }
 
-/** Lightweight vitest-evals harness for exact tool search cases. */
 export const toolSearchHarness = createHarness<
   ToolSearchEvalInput,
   ToolSearchEvalOutput
@@ -197,7 +183,6 @@ export const toolSearchHarness = createHarness<
   },
 });
 
-/** Shared vitest-evals suite options for exact tool search evals. */
 export const toolSearchEvals = {
   harness: toolSearchHarness,
   judges: [expectedResultJudge<ToolSearchEvalInput, ToolSearchEvalOutput>()],

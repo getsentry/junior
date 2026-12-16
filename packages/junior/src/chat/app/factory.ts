@@ -39,18 +39,15 @@ export interface CreateSlackRuntimeOptions {
   pausedTurns: PausedTurns;
   sendPluginTask: SendPluginTask;
   services?: JuniorRuntimeServiceOverrides | undefined;
-  /** Keeps background work started by a turn alive. */
   waitUntil?: ((task: Promise<unknown>) => void) | undefined;
 }
 
 function clearSkippedTurnIfActive(
-  conversation: PreparedTurnState["conversation"],
+  thread: PreparedTurnState["conversation"],
   messageId: string,
 ): void {
-  if (
-    conversation.processing.activeTurnId === buildDeterministicTurnId(messageId)
-  ) {
-    conversation.processing.activeTurnId = undefined;
+  if (thread.processing.activeTurnId === buildDeterministicTurnId(messageId)) {
+    thread.processing.activeTurnId = undefined;
   }
 }
 
@@ -123,17 +120,17 @@ export function createSlackRuntime(options: CreateSlackRuntimeOptions) {
       decision,
       text,
     }) => {
-      const conversation = coerceThreadState(
+      const thread = coerceThreadState(
         await getPersistedThreadState(options.app, conversationId),
       );
       recordSkippedThreadMessage({
-        conversation,
+        conversation: thread,
         message,
         skippedReason: decision.reason,
         text: text.userText,
       });
       await persistThreadStateById(options.app, conversationId, {
-        conversation,
+        conversation: thread,
       });
     },
     recordSkippedSubscribedTurn: async ({
@@ -143,19 +140,19 @@ export function createSlackRuntime(options: CreateSlackRuntimeOptions) {
       completedAtMs,
       text,
     }) => {
-      const conversation = coerceThreadState(
+      const thread = coerceThreadState(
         await getPersistedThreadState(options.app, conversationId),
       );
       recordSkippedThreadMessage({
-        conversation,
+        conversation: thread,
         message,
         skippedReason: decision.reason,
         text: text.userText,
       });
-      clearSkippedTurnIfActive(conversation, message.id);
-      conversation.processing.lastCompletedAtMs = completedAtMs;
+      clearSkippedTurnIfActive(thread, message.id);
+      thread.processing.lastCompletedAtMs = completedAtMs;
       await persistThreadStateById(options.app, conversationId, {
-        conversation,
+        conversation: thread,
       });
     },
     onSubscribedMessageSkipped: async ({

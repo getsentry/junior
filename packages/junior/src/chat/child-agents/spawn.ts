@@ -10,10 +10,6 @@ import { AgentDepthLimitError } from "./errors";
 
 type SpawnOptions = {
   conversationStore?: ThreadStore;
-  /**
-   * How many levels of child agents can start their own child agents, from
-   * `limits.maxAgentDepth`. 0 lets only the root start them.
-   */
   maxAgentDepth: number;
   state?: StateAdapter;
 } & (
@@ -24,16 +20,12 @@ type SpawnOptions = {
   | { queue?: undefined; turnInbox: ChildTurnInbox }
 );
 
-/**
- * Count the parents of the Conversation that starts a child agent. A chain
- * that does not end at a root, such as a cycle, cannot start one.
- */
 async function assertCanStartChildAgent(
   app: Pick<AppContext, "sql">,
-  conversationId: string,
+  threadId: string,
   maxAgentDepth: number,
 ): Promise<void> {
-  const lineage = await readThreadLineage(app, conversationId);
+  const lineage = await readThreadLineage(app, threadId);
   const root = lineage[0];
   if (
     !root ||
@@ -44,10 +36,6 @@ async function assertCanStartChildAgent(
   }
 }
 
-/**
- * Bind a Run's Actor and credentials to new child agents. A core Turn binds
- * the same facts of its requester.
- */
 export function bindSpawnAgent(
   app: Pick<
     AppContext,
@@ -56,7 +44,7 @@ export function bindSpawnAgent(
   run: Pick<
     AgentRun,
     "actor" | "conversationId" | "credentialContext" | "dispatch" | "turnId"
-  >,
+  > & { actorIdentityId?: string | undefined },
   options: SpawnOptions,
 ): SpawnAgent | undefined {
   const actor = actorFromRun(run);
@@ -77,6 +65,9 @@ export function bindSpawnAgent(
       app,
       {
         actor,
+        ...(run.actorIdentityId
+          ? { actorIdentityId: run.actorIdentityId }
+          : undefined),
         ...(input.name ? { agentName: input.name } : undefined),
         ...(input.agentType ? { agentType: input.agentType } : undefined),
         ...(input.fork ? { fork: true as const } : undefined),

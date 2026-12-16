@@ -41,8 +41,6 @@ result to a Slack Destination.
   serves both.
 - An MCP operation that starts agent work, such as a run now, needs its own
   scope, apart from the scopes that read or edit.
-- When an agent tool leaves out an operation or an argument that the API
-  has, a comment next to the tool says why.
 
 ## Gaps
 

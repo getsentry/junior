@@ -1,6 +1,6 @@
 import type { Message, Thread as SlackThread } from "chat";
 import { getSlackErrorObservabilityAttributes } from "@/chat/slack/errors";
-import { normalizeSlackEmojiName } from "@/chat/slack/emoji";
+import { normalizeEmojiName } from "@/chat/emoji";
 import {
   addReactionToMessage,
   removeReactionFromMessage,
@@ -12,7 +12,6 @@ import { logException, logWarn } from "@/chat/logging";
 import { isSlackRequestTimeout, SlackActionError } from "@/chat/slack/client";
 import type { AppContext } from "@/app/context-types";
 
-/** Controls the automatic Slack processing reaction lifecycle for one message. */
 export interface ProcessingReaction {
   complete: () => Promise<void>;
   keep: () => void;
@@ -31,13 +30,10 @@ function isProcessingReactionEmoji(
 ): boolean {
   return (
     typeof value === "string" &&
-    normalizeSlackEmojiName(value) === app.config.slack.processingReactionEmoji
+    normalizeEmojiName(value) === app.config.slack.processingReactionEmoji
   );
 }
 
-// The processing reaction is best-effort UI. A deleted message or the
-// deliberately short ingress deadline is not actionable, so log a warning;
-// capture every other Slack failure.
 function logProcessingReactionFailure(
   error: unknown,
   eventName:
@@ -61,7 +57,6 @@ function logProcessingReactionFailure(
   logException(error, eventName, logAttributes);
 }
 
-/** Return true when a Slack reaction tool invocation keeps the processing reaction. */
 export function shouldKeepProcessingReactionForToolInvocation(
   app: Pick<AppContext, "config">,
   input: TurnToolInvocation,
@@ -72,7 +67,6 @@ export function shouldKeepProcessingReactionForToolInvocation(
   );
 }
 
-/** Start Junior's automatic Slack processing reaction for one inbound message. */
 export async function startProcessingReaction(
   app: Pick<AppContext, "config">,
   args: {
@@ -98,7 +92,6 @@ export async function startProcessingReaction(
   });
 }
 
-/** Start Junior's automatic Slack processing reaction for a known Slack message. */
 export async function startProcessingReactionForMessage(
   app: Pick<AppContext, "config">,
   args: {
@@ -129,8 +122,6 @@ export async function startProcessingReactionForMessage(
   let shouldRemove = true;
   const message = { channelId: args.channelId, timestamp: args.timestamp };
   return {
-    // After keep(), the processing reaction is the result that the person
-    // asked for, so the Turn adds no completed emoji.
     complete: async () => {
       if (shouldRemove) {
         await settleProcessingReaction(app, {
@@ -150,17 +141,8 @@ export async function startProcessingReactionForMessage(
   };
 }
 
-/**
- * How a Turn ended for the processing reaction on its request message: a
- * completed Turn swaps it for the completed reaction, and a failed or
- * stopped Turn removes it.
- */
 export type ProcessingReactionOutcome = "completed" | "stopped";
 
-/**
- * Settles the processing reaction on one Slack message for how its Turn
- * ended. Slack failures are logged, not thrown: the reaction is optional UI.
- */
 export async function settleProcessingReaction(
   app: Pick<AppContext, "config">,
   args: {
@@ -188,8 +170,6 @@ export async function settleProcessingReaction(
   if (args.outcome !== "completed") {
     return;
   }
-  // Added even when the removal failed: a reaction-only Turn still shows
-  // that it is done.
   try {
     await addReactionToMessage(app, {
       channelId: args.channelId,

@@ -10,13 +10,6 @@ import {
 import { readThreadAccessFromSql } from "@/threads/access";
 import type { CodeChangeStack } from "../schema/code";
 
-/**
- * Read the stack of each code change: the Automation that ran its first
- * Conversation's root, or else that root. The first Conversation is the
- * earliest created one, since `conversation_ids` is sorted by id. A change
- * whose root the viewer may not read has no stack, so its title stays
- * hidden.
- */
 export async function readCodeChangeStacks(
   db: JuniorDatabase,
   changes: readonly { conversationIds: readonly string[]; id: string }[],
@@ -30,11 +23,11 @@ export async function readCodeChangeStacks(
       ? []
       : await db
           .select({
-            conversationId: juniorThreads.conversationId,
+            conversationId: juniorThreads.threadId,
             createdAt: juniorThreads.createdAt,
           })
           .from(juniorThreads)
-          .where(inArray(juniorThreads.conversationId, linkedIds))
+          .where(inArray(juniorThreads.threadId, linkedIds))
     ).map((row) => [row.conversationId, row.createdAt.getTime()]),
   );
   const firstIds = new Map(
@@ -70,22 +63,19 @@ export async function readCodeChangeStacks(
             automationKind: juniorAutomations.kind,
             automationTask: sql<unknown>`${juniorAutomations.record}->'task'`,
             automationTitle: juniorAutomations.title,
-            conversationId: juniorThreads.conversationId,
+            conversationId: juniorThreads.threadId,
             title: juniorThreads.title,
           })
           .from(juniorThreads)
           .leftJoin(
             juniorAutomationRuns,
-            eq(
-              juniorAutomationRuns.conversationId,
-              juniorThreads.conversationId,
-            ),
+            eq(juniorAutomationRuns.conversationId, juniorThreads.threadId),
           )
           .leftJoin(
             juniorAutomations,
             eq(juniorAutomations.id, juniorAutomationRuns.automationId),
           )
-          .where(inArray(juniorThreads.conversationId, rootIds));
+          .where(inArray(juniorThreads.threadId, rootIds));
   const stackOfRoot = new Map(
     roots.map((root): [string, CodeChangeStack] => [
       root.conversationId,
@@ -93,7 +83,6 @@ export async function readCodeChangeStacks(
         ? {
             id: root.automationId,
             kind: "automation",
-            // Named as the Automations list names it.
             title: collectionRowTitle({
               kind: root.automationKind,
               task: root.automationTask,

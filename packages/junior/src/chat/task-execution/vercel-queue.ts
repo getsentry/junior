@@ -1,7 +1,7 @@
 import { withSpan } from "@/chat/logging";
 import type { AppContext } from "@/app/context-types";
 import type { QueueProvider } from "@/queue/contract";
-import { DEFAULT_CONVERSATION_WORK_QUEUE_TOPIC } from "@/chat/queue/topics";
+import { DEFAULT_THREAD_WORK_QUEUE_TOPIC } from "@/chat/queue/topics";
 import type {
   ThreadQueueMessage,
   ThreadQueueSendOptions,
@@ -30,7 +30,6 @@ function toDelaySeconds(
   return Math.ceil(options.delayMs / 1000);
 }
 
-/** Resolve the conversation work topic: the given topic, config, then the default. */
 export function resolveThreadWorkTopic(
   app: Pick<AppContext, "config">,
   topic?: string,
@@ -38,14 +37,10 @@ export function resolveThreadWorkTopic(
   return (
     topic?.trim() ||
     app.config.queue.conversationWorkTopic ||
-    DEFAULT_CONVERSATION_WORK_QUEUE_TOPIC
+    DEFAULT_THREAD_WORK_QUEUE_TOPIC
   );
 }
 
-/**
- * Create the Vercel Queue implementation for conversation wake-up nudges.
- * Each send reads the topic and the queue provider of the given app.
- */
 export function createVercelThreadWorkQueue(
   app: Pick<AppContext, "config" | "queue">,
   options: VercelThreadWorkQueueOptions = {},
@@ -77,7 +72,6 @@ export function createVercelThreadWorkQueue(
         },
         {
           "messaging.destination.name": topic,
-          // The queue provider sends the payload as these UTF-8 JSON bytes.
           "messaging.message.body.size": Buffer.byteLength(
             JSON.stringify(payload),
           ),

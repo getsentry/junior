@@ -8,7 +8,6 @@ export interface MemoryFixture {
   close(): Promise<void>;
 }
 
-/** Connect to this worker's migrated Junior database. */
 export async function createMemoryFixture(): Promise<MemoryFixture> {
   const connectionString = process.env["DATABASE_URL"];
   if (!connectionString) {

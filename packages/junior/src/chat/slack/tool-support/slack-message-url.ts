@@ -1,4 +1,3 @@
-/** Parse Slack archive URLs into structured message references. */
 import { parseSlackChannelId, type SlackChannelId } from "@/chat/slack/ids";
 import {
   parseSlackMessageTs,
@@ -18,19 +17,10 @@ type ParseResult =
 const SLACK_HOST_PATTERN = /^[a-z0-9-]+\.slack(?:-gov)?\.com$/;
 const ARCHIVE_PATH_PATTERN = /^\/archives\/([CDG][A-Z0-9]+)\/p(\d{10})(\d{6})$/;
 
-/**
- * Convert a Slack `pNNNNNNNNNNMMMMMM` path segment into a Slack
- * message timestamp (`NNNNNNNNNN.MMMMMM`).
- */
 function pTimestampToTs(seconds: string, micros: string): string {
   return `${seconds}.${micros}`;
 }
 
-/**
- * Strip Slack mrkdwn angle-bracket wrappers.
- *
- * Handles `<url>` and `<url|label>` forms, returning the bare URL.
- */
 function unwrapMrkdwn(input: string): string {
   const trimmed = input.trim();
   if (trimmed.startsWith("<") && trimmed.endsWith(">")) {
@@ -41,7 +31,6 @@ function unwrapMrkdwn(input: string): string {
   return trimmed;
 }
 
-/** Parse a Slack archive URL (or mrkdwn-wrapped URL) into a message reference. */
 export function parseSlackMessageReference(input: string): ParseResult {
   const raw = unwrapMrkdwn(input);
 
@@ -76,7 +65,6 @@ export function parseSlackMessageReference(input: string): ParseResult {
     return { ok: false, error: "Invalid message timestamp in URL" };
   }
 
-  // Handle HTML-encoded ampersands from some Slack contexts.
   const params = new URLSearchParams(parsed.search.replace(/&amp;/g, "&"));
   const rawThreadTs = params.get("thread_ts") || undefined;
   const threadTs = rawThreadTs ? parseSlackMessageTs(rawThreadTs) : undefined;

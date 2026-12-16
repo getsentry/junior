@@ -25,14 +25,12 @@ import {
 } from "../components/ui/tooltip";
 import { canSendFeedback, sendFeedback, type ReplyRating } from "../sentry";
 
-// Good waits this long before it sends, so a mistaken click can be undone.
 const GOOD_SEND_DELAY_MS = 5000;
 
 type ReplyRatingState = {
   rating?: ReplyRating;
   sent: boolean;
   timer?: ReturnType<typeof setTimeout>;
-  // Sends a pending Good now.
   sendGood?: () => void;
 };
 
@@ -43,16 +41,8 @@ type ReplyRatings = {
 
 const UNRATED: ReplyRatingState = { sent: false };
 
-/**
- * Reply ratings for the rows of one transcript list. Rows far from the
- * viewport unmount, so a pending or sent rating must outlive them.
- */
 export const TranscriptReplyRatings = createContext<ReplyRatings | null>(null);
 
-/**
- * Hold the Reply ratings of one transcript list. A pending Good sends at once
- * when the reader leaves the page or the list.
- */
 export function useTranscriptReplyRatings() {
   const [ratings] = useState<ReplyRatings>(() => ({
     listeners: new Set(),
@@ -71,12 +61,6 @@ export function useTranscriptReplyRatings() {
   return ratings;
 }
 
-/**
- * Rate one Junior Reply with thumbs up or down. Good sends after a short
- * delay, so the reader can clear it or switch to Bad first. Bad asks for an
- * optional comment and sends on Send. Each Reply sends at most one Sentry
- * feedback while its transcript list stays mounted.
- */
 export function ReplyRatingActions(props: {
   threadId: string;
   messageId: string;
@@ -101,8 +85,6 @@ export function ReplyRatingActions(props: {
 
   if (!canSendFeedback()) return null;
 
-  // Handlers read the store, not the render values, so a fast second submit
-  // sees `sent`, and a Good timer still works after its row unmounts.
   const write = (state: ReplyRatingState) => {
     ratings.states.set(props.messageId, state);
     for (const listener of ratings.listeners) listener();
@@ -162,8 +144,6 @@ export function ReplyRatingActions(props: {
       ) : null}
       {!sent || rating === "bad" ? (
         <Popover
-          // A rated Reply keeps this button, so focus returns to it after
-          // Send, but it opens nothing. Opening it drops a pending Good.
           onOpenChange={(open) => {
             if (open && read().sent) return;
             if (open && read().rating === "good") cancelGood();

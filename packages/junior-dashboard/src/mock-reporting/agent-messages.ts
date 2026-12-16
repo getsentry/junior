@@ -3,11 +3,6 @@ import type { ThreadReportEvent } from "@sentry/junior/api/schema";
 
 type MockEventData = ThreadReportEvent["data"];
 
-/**
- * The two `tool_calls` events of one `messageAgent` call: running, then
- * its result as the transcript API reports it. A refused call has the tool
- * error text.
- */
 export function mockSentAgentMessage(args: {
   result:
     | { threadId: string; delivery: "noted" | "queued" | "started" }
@@ -36,7 +31,7 @@ export function mockSentAgentMessage(args: {
               ...call,
               status: "completed",
               output: JSON.stringify({
-                conversation_id: args.result.threadId,
+                thread_id: args.result.threadId,
                 delivery: args.result.delivery,
               }),
             },
@@ -45,11 +40,6 @@ export function mockSentAgentMessage(args: {
   ];
 }
 
-/**
- * The Event message that a message from another agent writes: from a child
- * agent to its parent, or from another top-level agent. The text has the
- * `<agent-message>` tag that core writes around it for the model.
- */
 export function mockReceivedAgentMessage(args: {
   messageId: string;
   sender:
@@ -77,13 +67,13 @@ export function mockReceivedAgentMessage(args: {
       "agent-message",
       args.sender.source === "child_agent"
         ? {
-            conversation_id: args.sender.threadId,
+            thread_id: args.sender.threadId,
             name: args.sender.name,
             source: args.sender.source,
             title: args.sender.title,
           }
         : {
-            conversation_id: args.sender.threadId,
+            thread_id: args.sender.threadId,
             source: args.sender.source,
           },
       [

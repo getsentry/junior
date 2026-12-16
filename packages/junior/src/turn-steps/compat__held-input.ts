@@ -1,7 +1,3 @@
-// Compat: exists only so main's readers keep working; delete it once they
-// read `junior_turns`. Main saves the Events that a stopped Conversation
-// holds as a skipped visible message, which the dashboard shows. This writes
-// that message for each Event that core placement holds.
 import { asc, inArray } from "drizzle-orm";
 import * as z from "zod";
 import { createSqlThreadEventStore } from "@/threads/sql/history";
@@ -16,10 +12,6 @@ const heldMessageMetaSchema = z.record(z.string(), z.unknown());
 
 const KEPT_AS_NOTE = "compat__keptAsNote";
 
-/**
- * Compat: whether core also keeps this held message's input as a Conversation
- * note, which main's next Turn shows too after a flip from core.
- */
 export function compat__keptAsNote({
   meta,
 }: Pick<ThreadMessage, "meta">): boolean {
@@ -28,13 +20,9 @@ export function compat__keptAsNote({
   );
 }
 
-/**
- * Compat: writes the skipped visible message of each held input, which main's
- * readers show. Its id is the one `compat__writeInputMessages` gives the input.
- */
 export async function compat__writeHeldInputs(
   { executor, state }: Pick<HostEngineContext, "executor" | "state">,
-  conversationId: string,
+  threadId: string,
   inputIds: readonly string[],
 ): Promise<void> {
   if (inputIds.length === 0) {
@@ -51,14 +39,13 @@ export async function compat__writeHeldInputs(
     })
     .from(juniorTurnInbox)
     .where(inArray(juniorTurnInbox.id, [...inputIds]))
-    // The event store gives seqs in this order, so keep placement's.
     .orderBy(
       asc(juniorTurnInbox.sentAt),
       asc(juniorTurnInbox.createdAt),
       asc(juniorTurnInbox.idempotencyKey),
     );
   await createSqlThreadEventStore(executor, state).append(
-    conversationId,
+    threadId,
     rows.map((row) => {
       const messageId = compat__personMessageId(row);
       const payload = turnInputPayloadSchema.parse(row.payload);
@@ -74,7 +61,6 @@ export async function compat__writeHeldInputs(
           role: "user" as const,
           text: normalizeThreadText(payload.text),
           ...(authorIdentityId ? { authorIdentityId } : undefined),
-          // Only Events are held, and ingress gives each one main's meta.
           meta: {
             ...heldMessageMetaSchema.parse(payload.compat__heldMessageMeta),
             [KEPT_AS_NOTE]: true,

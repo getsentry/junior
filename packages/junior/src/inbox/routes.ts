@@ -28,10 +28,8 @@ function actionErrorResponse(error: unknown): Response {
   throw error;
 }
 
-/** Where the API mounts these routes. */
 export const INBOX_ITEMS_API_PATH = "/api/inbox-items";
 
-/** Create the authenticated Inbox routes. */
 export function createInboxItemRoutes(
   services: OperationServices & { delivery: InboxItemDelivery },
 ): Hono<JuniorApiEnv> {
@@ -58,7 +56,6 @@ export function createInboxItemRoutes(
             ? { kindAction: body.id }
             : undefined),
         });
-        // The viewer acted on the item, so it no longer says why it woke.
         await clearInboxWakeReasons(services.app.sql.db(), {
           inboxItemIds: [id],
           userId: viewer.id,

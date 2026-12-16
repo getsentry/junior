@@ -9,7 +9,6 @@ import {
   PaginationPrevious,
 } from "./ui/pagination";
 
-/** Render a centered load-more control for cursor or progressive lists. */
 export function LoadMorePagination(props: {
   className?: string;
   hasMore: boolean;
@@ -31,7 +30,6 @@ export function LoadMorePagination(props: {
   );
 }
 
-/** Slice one page from a finite list for shared client-side pagination. */
 export function pageItems<T>(
   items: readonly T[],
   page: number,
@@ -42,13 +40,11 @@ export function pageItems<T>(
   return items.slice(start, start + pageSize);
 }
 
-/** Count pages for a finite list. */
 export function pageCount(total: number, pageSize: number): number {
   if (total <= 0) return 1;
   return Math.max(1, Math.ceil(total / pageSize));
 }
 
-/** Render numbered page controls for finite client-side lists. */
 export function PagePagination(props: {
   className?: string;
   onPageChange(page: number): void;

@@ -4,26 +4,21 @@ import { setThreadTitle } from "@/threads/sql/title";
 import { throwApiError } from "@/api/http";
 import { readThreadAccessFromSql } from "./access";
 
-/**
- * Rename one conversation. The title is shared, so only a participant can
- * change it, the same as pin and archive. Automatic titles are set once, so a
- * later Turn keeps this title.
- */
 export async function renameThread(
   app: Pick<AppContext, "sql">,
   viewer: User,
-  conversationId: string,
+  threadId: string,
   body: { title: string },
 ): Promise<{ title: string }> {
   const access = await readThreadAccessFromSql(
     app.sql.db(),
-    [conversationId],
+    [threadId],
     viewer,
   );
-  if (!access.get(conversationId)?.isParticipant) {
-    throwApiError(404, "Conversation not found.");
+  if (!access.get(threadId)?.isParticipant) {
+    throwApiError(404, "Thread not found.");
   }
-  const title = await setThreadTitle(app.sql, conversationId, body.title);
-  if (!title) throwApiError(404, "Conversation not found.");
+  const title = await setThreadTitle(app.sql, threadId, body.title);
+  if (!title) throwApiError(404, "Thread not found.");
   return { title };
 }

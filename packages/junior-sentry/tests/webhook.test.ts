@@ -58,8 +58,6 @@ function metricAlertBody(action = "critical") {
   };
 }
 
-// A metric monitor firing sent by a workflow's webhook action, shaped like
-// Sentry's `send_alert_webhook_v2` payload. Most event fields are left out.
 function eventAlertBody(
   occurrence: {
     alertId?: number | null;
@@ -154,7 +152,6 @@ afterEach(() => {
 
 describe("Sentry webhook events", () => {
   it("declares filter events that match the data the webhooks set", () => {
-    // The fullest delivery of each webhook, so every optional value is set.
     const deliveries = [
       { body: issueBody(), hookResource: "issue" },
       ...["critical", "warning", "resolved"].map((action) => ({
@@ -176,7 +173,6 @@ describe("Sentry webhook events", () => {
   });
 
   it("turns each identifier into filters that select only its events", () => {
-    // Another issue and rule in the same project, and one in another project.
     const issues = [
       ["junior", "7513266773"],
       ["junior", "7513266774"],
@@ -209,9 +205,7 @@ describe("Sentry webhook events", () => {
       normalizeSentryEvents(delivery),
     );
 
-    // The org part is dropped: the install already fixes the org.
     const toMatch = (event: { identifier: string }): EventMatch | undefined => {
-      // Saved identifiers went through the plugin's `normalizeIdentifier`.
       const identifier = event.identifier.toLowerCase();
       const alert = /^metric-alert:[^/]+\/(\d+)$/.exec(identifier);
       if (alert) return { alertRuleId: alert[1] };

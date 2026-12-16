@@ -2,8 +2,6 @@ import { subscribe, unsubscribe } from "node:diagnostics_channel";
 import { performance } from "node:perf_hooks";
 import * as Sentry from "@/chat/sentry";
 
-// The fields of undici diagnostics channel messages that this module reads.
-// Node's bundled fetch publishes them (undici DiagnosticsChannel docs).
 type UndiciRequest = { origin?: unknown; contentLength?: unknown };
 type ConnectParams = { hostname?: unknown; port?: unknown };
 
@@ -14,8 +12,6 @@ type RequestTiming = {
   bodySentAtMs?: number;
 };
 
-// Phase attributes of one attempt. A retry clears them, so the span keeps
-// the timings of the last attempt only.
 const PHASE_ATTRIBUTES = [
   "app.ai.http.queue_ms",
   "app.ai.http.connection_reused",
@@ -33,8 +29,6 @@ function connectKey(params: ConnectParams | undefined): string {
   return `${String(params?.hostname)}:${String(params?.port)}`;
 }
 
-// The model request runs inside its `gen_ai.chat` span, and that span names
-// the gateway host in `server.address`. Other requests are ignored.
 function gatewayChatSpan(request: UndiciRequest): Sentry.Span | undefined {
   const span = Sentry.getActiveSpan();
   if (!span || typeof request.origin !== "string") {
@@ -48,9 +42,6 @@ function gatewayChatSpan(request: UndiciRequest): Sentry.Span | undefined {
   return host && host === attributes["server.address"] ? span : undefined;
 }
 
-// Handlers that split the time before the gateway sees a request into
-// Junior-side phases (pool queue, connect, body upload) and the wait for
-// response headers.
 function createGatewayRequestTimingHandlers(): Record<
   string,
   (message: unknown) => void
@@ -62,10 +53,6 @@ function createGatewayRequestTimingHandlers(): Record<
   const connectMsBySocket = new WeakMap<object, number>();
   const pendingConnects = new Map<string, number[]>();
 
-  // Connect events carry no request or socket id. A connect time is only
-  // known when one connect to the host was pending. Each outcome clears the
-  // host, so concurrent or dropped connects record nothing and leave no
-  // stale start.
   const takePendingConnect = (key: string): number | undefined => {
     const starts = pendingConnects.get(key);
     pendingConnects.delete(key);
@@ -159,13 +146,6 @@ function createGatewayRequestTimingHandlers(): Record<
   };
 }
 
-/**
- * Writes the undici HTTP phases of AI Gateway requests onto their `gen_ai.chat`
- * span and returns an unsubscribe function. Handler errors are dropped, so
- * telemetry never fails a request. On a new socket `queue_ms` holds connect
- * time, and `connect_ms` is best effort. The gateway sends headers with the
- * first token, so a long `response_wait_ms` points at the network or edge.
- */
 export function subscribeGatewayRequestTiming(): () => void {
   const handlers = Object.entries(createGatewayRequestTimingHandlers()).map(
     ([name, handler]) =>
@@ -174,9 +154,7 @@ export function subscribeGatewayRequestTiming(): () => void {
         (message: unknown) => {
           try {
             handler(message);
-          } catch {
-            // Diagnostic only.
-          }
+          } catch {}
         },
       ] as const,
   );

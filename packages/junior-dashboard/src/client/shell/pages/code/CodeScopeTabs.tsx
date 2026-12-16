@@ -11,7 +11,6 @@ const SCOPES = [
   { icon: Users, key: "all", label: "All" },
 ] as const;
 
-/** Switch Code between Mine and All. The scope stays in the URL. */
 export function CodeScopeTabs(props: { scope: CodeScope; search: string }) {
   return (
     <ScopeTabs

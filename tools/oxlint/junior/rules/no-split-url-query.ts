@@ -2,7 +2,6 @@ import { defineRule } from "@oxlint/plugins";
 
 import type { ESTree } from "@oxlint/plugins";
 
-// String methods that cut a path or URL at its query separator.
 const CUTTING_METHODS = new Set(["indexOf", "split"]);
 
 function stringValue(node: ESTree.Node | undefined): string | undefined {
@@ -15,11 +14,6 @@ function stringValue(node: ESTree.Node | undefined): string | undefined {
   return undefined;
 }
 
-/**
- * Ban cutting a path or URL at `?` by hand. `parsePath` from react-router
- * and `new URL()` return the pathname, search, and hash, and handle a hash
- * or a missing query that a split gets wrong.
- */
 export const noSplitUrlQueryRule = defineRule({
   meta: {
     type: "problem",

@@ -1,11 +1,3 @@
-/**
- * Git push policy for GitHub smart HTTP.
- *
- * Junior pushes with the App installation token, so a push lands as the App
- * no matter who asked. Junior proposes changes through pull requests. It
- * never updates or deletes the repository's default branch, and it pushes
- * only branches. Other protected branches rely on GitHub rulesets.
- */
 import {
   EgressPolicyDenied,
   type PluginAuditAttributes,
@@ -35,10 +27,6 @@ function deny(
   throw new EgressPolicyDenied(`${message} ${DENIAL_SUFFIX}`, options);
 }
 
-/**
- * Refuse a Git push that changes the default branch or a ref outside
- * `refs/heads/`. Returns the audit attributes for an allowed push.
- */
 export async function assertGitHubPushAllowed(input: {
   cache: PluginCache;
   env: GitHubInstallationEnv;
@@ -61,7 +49,6 @@ export async function assertGitHubPushAllowed(input: {
     );
   }
   if (updates.length === 0) {
-    // Git sends a lone flush packet to probe auth before a large push.
     return { "app.github.refs": refs };
   }
   let defaultBranch: string;

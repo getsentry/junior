@@ -22,7 +22,6 @@ function property(
   return match?.type === "Property" ? match.value : undefined;
 }
 
-/** Return the tool definition object that contains a node, if any. */
 function enclosingToolDefinition(
   node: ESTree.Node,
 ): ESTree.ObjectExpression | undefined {
@@ -44,11 +43,6 @@ function enclosingToolDefinition(
   return undefined;
 }
 
-/**
- * Reject `objectAnnotations` in a plugin tool that declares
- * `readOnlyHint: true`. An Annotation marks work that a Conversation did, such
- * as a created or changed object. A lookup does not link the object.
- */
 export const noReadOnlyObjectAnnotationsRule = defineRule({
   meta: {
     type: "problem",

@@ -1,13 +1,3 @@
-/**
- * Context summary for capacity compaction.
- *
- * The summary request is the agent model request for the same messages, with
- * one more user message that asks for the summary. The model, system prompt,
- * tools, and reasoning stay the same, so the provider can read the cached
- * prompt prefix of the last agent call. Anthropic drops cached messages when
- * `tool_choice`, thinking, or effort change, so the request keeps the tools
- * and the instruction forbids tool calls instead.
- */
 import { findTag, renderInlineTag } from "@sentry/junior-plugin-api";
 import {
   type Agent,
@@ -31,11 +21,8 @@ import { createProviderError } from "@/chat/services/provider-error";
 import { agentTurnCostUsd, extractGenAiUsageSummary } from "@/usage";
 import { foldLeadingSystemMessages } from "@/core/prompt/system-messages";
 
-/** Prompt name of the summary request on its `gen_ai.chat` span. */
 export const CONTEXT_COMPACTION_PROMPT_NAME = "junior.context_compaction";
 
-// Thinking counts against this limit. The instruction asks for much less, so
-// a stop at this limit means that the output is not a usable summary.
 const SUMMARY_MAX_TOKENS = 8_000;
 
 const SUMMARY_TAG = "summary";
@@ -66,15 +53,12 @@ Rules:
 
 const SUMMARY_NUDGE = `Do not call tools. Keep the summary short. Return only the summary inside ${SUMMARY_TAGS} tags.`;
 
-/** Arguments of one agent model request, in `AgentRequestStreamFn` order. */
 export interface AgentModelRequest {
   model: Model<Api>;
   context: Context;
   options: SimpleStreamOptions;
 }
 
-// `request_failed`: the nudge request failed after the first request was
-// billed. The request error is the cause.
 type SummaryFailure =
   | "empty"
   | "max_tokens"
@@ -82,16 +66,13 @@ type SummaryFailure =
   | "request_failed"
   | "tool_call";
 
-/** A context summary and the estimated cost of the requests that made it. */
 export interface ContextSummary {
   summary: string;
   costUsd?: number;
 }
 
-/** Raised when the model returns no usable summary after one nudge. */
 export class ContextSummaryError extends Error {
   readonly failure: SummaryFailure;
-  /** Estimated cost of the summary requests that did not succeed. */
   readonly costUsd?: number;
 
   constructor(
@@ -106,31 +87,17 @@ export class ContextSummaryError extends Error {
   }
 }
 
-/**
- * Build the model request that the agent loop sends for these messages.
- *
- * This repeats the steps of pi-agent-core before each model call
- * (`streamAssistantResponse` and `createLoopConfig`, which Pi does not
- * export): transform and convert the messages, then read the model,
- * reasoning, tools, and request options from the agent. A unit test compares
- * this request with the one that a real Pi `Agent` loop passes to `streamFn`,
- * so it fails when Pi changes these steps.
- */
 export async function buildAgentModelRequest(
   agent: Agent,
   messages: PiMessage[],
   signal?: AbortSignal,
 ): Promise<AgentModelRequest> {
   const { model, thinkingLevel, tools } = agent.state;
-  // Fold like `withAgentRequest`, so the summary request keeps the agent
-  // call's cached prefix. `agent.state.systemPrompt` folds every system
-  // message, so start from Junior's leading prompt.
   const leading = getInitialSystemMessage(agent.state.messages);
   const transformed = agent.transformContext
     ? await agent.transformContext(messages, signal)
     : messages;
   return {
-    // pi-agent-core types `Agent.state.model` as `Model<any>`.
     // oxlint-disable-next-line typescript/no-unsafe-assignment
     model,
     context: {
@@ -186,14 +153,12 @@ async function complete(
   return message;
 }
 
-/** Read the summary, or name why the output is not a usable summary. */
 function readSummary(
   message: AssistantMessage,
 ): { summary: string } | { failure: SummaryFailure } {
   if (message.content.some((part) => part.type === "toolCall")) {
     return { failure: "tool_call" };
   }
-  // A cut-off summary can miss its last sections. Never store one.
   if (message.stopReason === "length") {
     return { failure: "max_tokens" };
   }
@@ -208,17 +173,11 @@ function readSummary(
   return summary ? { summary } : { failure: "missing_summary" };
 }
 
-/**
- * Sends one summary request: the request prefix plus `appended`, with at most
- * `maxTokens` of output. It returns the finished reply, or throws when the
- * request fails.
- */
 export type SummarySend = (
   appended: Message[],
   maxTokens: number,
 ) => Promise<AssistantMessage>;
 
-/** Ask the agent model for a summary of the request messages. */
 export async function requestContextSummary(
   request: AgentModelRequest,
   streamFn: AgentRequestStreamFn,
@@ -228,14 +187,6 @@ export async function requestContextSummary(
   );
 }
 
-/**
- * Ask for a summary of the history that `send` puts before its messages.
- *
- * A tool call, a stop at the output limit, empty output, or output without
- * `<summary>` tags gets one nudge. A second failure throws
- * `ContextSummaryError`, so the caller keeps the full history. The cost
- * covers each summary request, including a nudged one.
- */
 export async function summarizeContext(
   send: SummarySend,
 ): Promise<ContextSummary> {
@@ -255,7 +206,6 @@ export async function summarizeContext(
       SUMMARY_MAX_TOKENS,
     );
   } catch (error) {
-    // Keep the cost of the first request, which the provider billed.
     throw new ContextSummaryError(
       "request_failed",
       summaryCostUsd(firstMessage),

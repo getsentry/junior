@@ -22,7 +22,6 @@ type ContributionDay = {
   tokens?: number | undefined;
 };
 
-/** Render a calendar grid for daily conversation activity. */
 export function ContributionGrid(props: { days: ContributionDay[] }) {
   const max = Math.max(1, ...props.days.map((day) => day.threads));
   const weeks: Array<Array<ContributionDay | null>> = [];

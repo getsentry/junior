@@ -1,7 +1,6 @@
 import { getDashboardAgentName } from "../agentName";
 import { ShimmerText } from "../components/ShimmerText";
 
-/** Show that Junior is actively composing the next assistant message. */
 export function TranscriptTypingIndicator() {
   const label = `${getDashboardAgentName()} is thinking…`;
 

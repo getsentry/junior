@@ -1,4 +1,3 @@
-/** The context that plugin hooks get for one invocation. */
 import type { AppContext } from "@/app/context-types";
 import type {
   InvocationContext,
@@ -19,7 +18,6 @@ import { createPluginState } from "@/chat/plugins/state";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import { loadPluginPromptHistory } from "@/chat/plugins/prompt-history";
 
-/** Bind Source, Destination, and Actor for one plugin invocation. */
 function pluginInvocationContext(
   context: Pick<
     ToolRuntimeContext,
@@ -74,11 +72,6 @@ function pluginInvocationContext(
   }
 }
 
-/**
- * Let a plugin add numeric diagnostics to its hook span. Plugins own the
- * meaning of these attributes, so they stay in the plugin's `app.<name>.`
- * namespace and cannot overwrite host attributes or carry text.
- */
 function pluginSpanAttributeSetter(
   pluginName: string,
   setSpanAttributes: SetSpanAttributes,
@@ -119,7 +112,7 @@ export function invocationPluginContext(
 ): UserPromptContext {
   const base = basePluginContext(app, plugin);
   const modelConfig = context.app.config;
-  const conversationId = context.conversationId;
+  const threadId = context.conversationId;
   const onCost = context.conversationId
     ? createPluginModelCostRecorder(app, {
         conversationId: context.conversationId,
@@ -135,11 +128,11 @@ export function invocationPluginContext(
     embedder: createPluginEmbedder(modelConfig, plugin.manifest.name, {
       onCost,
     }),
-    ...(conversationId
+    ...(threadId
       ? {
           loadHistory: async () =>
             await loadPluginPromptHistory(app, {
-              conversationId,
+              conversationId: threadId,
               pluginName: plugin.manifest.name,
             }),
         }

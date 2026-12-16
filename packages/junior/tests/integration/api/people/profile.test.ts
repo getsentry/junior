@@ -62,14 +62,14 @@ describe("people profile API", () => {
   test("derives child participation and visibility from its root", async () => {
     const fixture = createConfiguredJuniorSqlFixture(testApp());
     const store = createSqlStore(fixture.sql, testApp().state);
-    const rootConversationId = "slack:G-private:root";
-    const childConversationId = "slack:C-public:child";
-    const ownerChildConversationId = "slack:C-public:owner-child";
+    const rootThreadId = "slack:G-private:root";
+    const childThreadId = "slack:C-public:child";
+    const ownerChildThreadId = "slack:C-public:owner-child";
 
     try {
       await migrateSchema(fixture.sql);
       await store.recordActivity({
-        conversationId: rootConversationId,
+        conversationId: rootThreadId,
         actor: {
           email: "owner@example.com",
           platform: "slack",
@@ -85,7 +85,7 @@ describe("people profile API", () => {
         visibility: "private",
       });
       await store.recordActivity({
-        conversationId: childConversationId,
+        conversationId: childThreadId,
         actor: {
           email: "child@example.com",
           platform: "slack",
@@ -101,7 +101,7 @@ describe("people profile API", () => {
         visibility: "public",
       });
       await store.recordActivity({
-        conversationId: ownerChildConversationId,
+        conversationId: ownerChildThreadId,
         actor: {
           email: "owner@example.com",
           platform: "slack",
@@ -121,29 +121,27 @@ describe("people profile API", () => {
         .update(juniorThreads)
         .set({
           kind: "task",
-          parentConversationId: rootConversationId,
-          rootConversationId,
+          parentThreadId: rootThreadId,
+          rootThreadId: rootThreadId,
           visibility: null,
         })
-        .where(eq(juniorThreads.conversationId, childConversationId));
+        .where(eq(juniorThreads.threadId, childThreadId));
       await fixture.sql
         .db()
         .update(juniorThreads)
         .set({
           kind: "task",
-          parentConversationId: rootConversationId,
-          rootConversationId,
+          parentThreadId: rootThreadId,
+          rootThreadId: rootThreadId,
           visibility: null,
         })
-        .where(eq(juniorThreads.conversationId, ownerChildConversationId));
-      // Each Turn records its own Actor. The child participant's Turn is
-      // theirs, not the root owner's.
+        .where(eq(juniorThreads.threadId, ownerChildThreadId));
       const owner = { email: "owner@example.com", slackUserId: "U-owner" };
       const child = { email: "child@example.com", slackUserId: "U-child" };
       for (const [conversationId, actor, durationMs, totalTokens] of [
-        [rootConversationId, owner, 300, 3],
-        [childConversationId, child, 700, 7],
-        [ownerChildConversationId, owner, 500, 5],
+        [rootThreadId, owner, 300, 3],
+        [childThreadId, child, 700, 7],
+        [ownerChildThreadId, owner, 500, 5],
       ] as const) {
         const nowMs = Date.now();
         await store.recordExecution({
@@ -169,18 +167,17 @@ describe("people profile API", () => {
       expect(rootReport.recentThreads).toEqual(
         expect.arrayContaining([
           expect.objectContaining({
-            threadId: rootConversationId,
+            threadId: rootThreadId,
             cumulativeDurationMs: 1_500,
             cumulativeUsage: { totalTokens: 15 },
           }),
           expect.objectContaining({
-            threadId: ownerChildConversationId,
+            threadId: ownerChildThreadId,
             cumulativeDurationMs: 500,
             cumulativeUsage: { totalTokens: 5 },
           }),
         ]),
       );
-      // Turns in a child count toward its root Conversation, once.
       expect(rootReport).toMatchObject({
         locations: expect.arrayContaining([
           expect.objectContaining({ durationMs: 800, tokens: 8 }),
@@ -225,7 +222,7 @@ describe("people profile API", () => {
 
       expect(report.recentThreads).toEqual([
         expect.objectContaining({
-          threadId: childConversationId,
+          threadId: childThreadId,
           displayTitle: "Child participant title",
           isParticipant: true,
         }),
@@ -236,14 +233,14 @@ describe("people profile API", () => {
         tokens: 7,
       });
       expect(report.recentThreads[0]).not.toHaveProperty("locationId");
-      const detail = await readThreadDetail(testApp(), childConversationId, {
+      const detail = await readThreadDetail(testApp(), childThreadId, {
         viewer: await signedInViewer(testApp(), "owner@example.com"),
       });
       expect(detail).toMatchObject(report.recentThreads[0] ?? {});
 
-      const malformedConversationId = "slack:C-public:malformed-root";
+      const malformedThreadId = "slack:C-public:malformed-root";
       await store.recordActivity({
-        conversationId: malformedConversationId,
+        conversationId: malformedThreadId,
         actor: {
           email: "malformed@example.com",
           platform: "slack",
@@ -261,12 +258,12 @@ describe("people profile API", () => {
       await fixture.sql
         .db()
         .update(juniorThreads)
-        .set({ rootConversationId })
-        .where(eq(juniorThreads.conversationId, malformedConversationId));
+        .set({ rootThreadId: rootThreadId })
+        .where(eq(juniorThreads.threadId, malformedThreadId));
       await recordTurn(testApp(), fixture, {
         actor: { email: "malformed@example.com", slackUserId: "U-malformed" },
         atMs: Date.now(),
-        conversationId: malformedConversationId,
+        conversationId: malformedThreadId,
         runId: "malformed-turn",
       });
 
@@ -278,7 +275,7 @@ describe("people profile API", () => {
       );
       expect(malformed.recentThreads).toEqual([
         expect.objectContaining({
-          threadId: malformedConversationId,
+          threadId: malformedThreadId,
           displayTitle: "Private Thread",
           isParticipant: false,
         }),
@@ -422,13 +419,13 @@ describe("people profile API", () => {
         platform: "web",
         userId: "web@example.com",
       } as const;
-      const webConversationId = createThreadId({
+      const webThreadId = createThreadId({
         actorEmail: "web@example.com",
         idempotencyKey: "web-profile",
       });
       await recordWebThreadActivity(testApp(), {
         actor: webActor,
-        conversationId: webConversationId,
+        conversationId: webThreadId,
         conversationStore: store,
         nowMs: Date.parse("2026-06-15T11:00:00.000Z"),
       });
@@ -439,7 +436,7 @@ describe("people profile API", () => {
           fixture.sql,
           webActor,
         ),
-        conversationId: webConversationId,
+        conversationId: webThreadId,
         createdAtMs: Date.parse("2026-06-15T11:00:00.000Z"),
         execution: { runId: "web-turn", status: "idle" },
         lastActivityAtMs: Date.parse("2026-06-15T11:00:00.000Z"),
@@ -506,10 +503,10 @@ describe("people profile API", () => {
       expect(identity).toBeDefined();
 
       const now = new Date(nowMs);
-      const conversations = Array.from({ length: 5_000 }, (_, index) =>
+      const threads = Array.from({ length: 5_000 }, (_, index) =>
         buildJuniorSqlThread({
           actorIdentityId: identity?.id,
-          conversationId: `slack:C1:aggregate:${index}`,
+          threadId: `slack:C1:aggregate:${index}`,
           destination: null,
           destinationId: null,
           createdAt: now,
@@ -517,8 +514,7 @@ describe("people profile API", () => {
           updatedAt: now,
         }),
       );
-      // Each Conversation has one Turn by the same Actor.
-      const metrics = conversations.flatMap(({ conversationId }) =>
+      const metrics = threads.flatMap(({ threadId }) =>
         (
           [
             ["duration_ms", 2],
@@ -526,19 +522,19 @@ describe("people profile API", () => {
           ] as const
         ).map(([metric, value]) => ({
           actorIdentityId: identity?.id,
-          conversationId,
+          threadId,
           metric,
           occurredAt: now,
-          runId: `${conversationId}:turn`,
+          runId: `${threadId}:turn`,
           updatedAt: now,
           value,
         })),
       );
-      for (let offset = 0; offset < conversations.length; offset += 500) {
+      for (let offset = 0; offset < threads.length; offset += 500) {
         await fixture.sql
           .db()
           .insert(juniorThreads)
-          .values(conversations.slice(offset, offset + 500));
+          .values(threads.slice(offset, offset + 500));
       }
       for (let offset = 0; offset < metrics.length; offset += 1_000) {
         await fixture.sql
@@ -547,8 +543,6 @@ describe("people profile API", () => {
           .values(metrics.slice(offset, offset + 1_000));
       }
 
-      // Other people, so a plan that groups by every user in the table costs
-      // its active-days subquery once for each of them.
       await fixture.sql
         .db()
         .insert(juniorUsers)
@@ -563,8 +557,6 @@ describe("people profile API", () => {
         );
       await fixture.sql.query("analyze");
 
-      // The seed Conversation has no Turn, so it does not count.
-      // Aggregates in one round, then the recent rows' access and usage.
       const report = await expectSqlBudget(
         () =>
           readPeopleProfileFromSql(

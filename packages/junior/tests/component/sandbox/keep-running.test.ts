@@ -4,7 +4,6 @@ import { fakeVercelSandboxProvider } from "../../fixtures/vercel-sandbox";
 
 const STARTED_AT = new Date("2026-01-01T00:00:00Z");
 
-// A Vercel Sandbox whose session started at STARTED_AT with this timeout.
 function vercelSandbox(status: string, timeout: number) {
   const session = {
     createdAt: STARTED_AT,
@@ -33,7 +32,6 @@ describe("keepRunningUntil on Vercel", () => {
     );
     expect(session.extendTimeout).toHaveBeenCalledWith(9 * 60_000);
 
-    // A deadline already past `untilMs` stays.
     session.extendTimeout.mockClear();
     session.timeout = 20 * 60_000;
     expect(await provider.keepRunningUntil({ name: "sbx", untilMs })).toBe(

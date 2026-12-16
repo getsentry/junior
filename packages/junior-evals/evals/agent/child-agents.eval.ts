@@ -13,8 +13,6 @@ describe("Child Agent Results", () => {
   test("when a child agent uses its turn budget, report its progress instead of a failure", async ({
     agent,
   }) => {
-    // Three tool calls stand in for a spent budget. Past the limit, Junior
-    // blocks the next tool call and asks the child to reply with its progress.
     const { run } = await agent({
       limits: { maxToolCallsPerTurn: 3 },
     });
@@ -37,19 +35,14 @@ describe("Child Agent Results", () => {
   });
 });
 
-/** Turns that posted something people saw. */
 function postedTurns(turns: Turn[]) {
   return turns.filter((turn) => turn.replies.length > 0);
 }
 
-// The user never names startAgent or asks for updates. These cases measure
-// whether Junior decides on its own which child agent updates people need.
 describe("Child Agent Updates", () => {
   test("when delegated research is the only outcome of the first turn, post a short status and then only the answer", async ({
     agent,
   }) => {
-    // A small budget keeps each child short. The case measures which updates
-    // the parent posts, not the quality of the research.
     const { run } = await agent({ limits: { maxToolCallsPerTurn: 6 } });
     mockDatabaseDocs();
     const conversation = await run(
@@ -62,10 +55,7 @@ describe("Child Agent Updates", () => {
     expect(
       first?.toolCalls.filter((call) => call.name === "startAgent").length,
     ).toBeGreaterThanOrEqual(2);
-    // Without a status, the thread looks finished while children still work.
     expect(first?.replies).toHaveLength(1);
-    // A result that arrives while another child still works is not worth a
-    // post of its own. Only the combined answer posts.
     expect(postedTurns(later)).toHaveLength(1);
     await expect(conversation).toSatisfyJudge(
       RubricJudge,
@@ -91,8 +81,6 @@ describe("Child Agent Updates", () => {
     );
 
     expect(completedToolCalls("startAgent", conversation)).not.toEqual([]);
-    // The child's result arrives as a new task. Listing the team again and
-    // again only spends the parent's turns.
     expect(toolCallsOf("listAgents", conversation).length).toBeLessThanOrEqual(
       1,
     );

@@ -1,13 +1,7 @@
 import { type RefObject, useEffect } from "react";
 
-/** Downward finger travel that puts the keyboard away. */
 const BLUR_SWIPE_PX = 24;
 
-/**
- * Blur a focused field when a one-finger touch that starts outside it swipes
- * down, so mobile readers can put the keyboard away as in native chat apps.
- * Touches inside the field keep focus for text selection and scrolling.
- */
 export function useSwipeDownToBlur(ref: RefObject<HTMLElement | null>) {
   useEffect(() => {
     let start: { x: number; y: number } | undefined;

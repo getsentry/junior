@@ -6,11 +6,6 @@ import {
   extractGenAiUsageSummary,
 } from "@/usage";
 
-/**
- * Return usage discarded when a retry keeps an exact prefix of agent history.
- *
- * Retained messages stay in the next phase and must not be counted again here.
- */
 export function getDiscardedRetryUsage(
   messages: PiMessage[],
   retryMessages: PiMessage[],

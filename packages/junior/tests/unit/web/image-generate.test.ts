@@ -22,12 +22,12 @@ function sandbox(files: Record<string, Buffer> = {}): SandboxWorkspace {
     readFileToBuffer: vi.fn(async ({ path }) => files[path] ?? null),
     runCommand: vi.fn(),
     writeFiles: vi.fn(),
+    writeFileStream: vi.fn(),
   };
 }
 
 const TEST_ENRICHMENT_MODEL_ID = "anthropic/claude-haiku-4.5";
 
-/** The enrichment model answers with `text`. */
 async function enrichmentReplies(text: string): Promise<void> {
   await setModelRules([{ reply: [{ type: "text", text }] }]);
 }
@@ -47,7 +47,6 @@ function imageResponse(images = [PNG_BYTES]) {
   });
 }
 
-/** Fake AI Gateway that answers each image request in order. */
 function gatewayFetch(responses: Response[]) {
   const queue = [...responses];
   return vi.fn(async (_url: string | URL | Request, _init?: RequestInit) =>
@@ -282,7 +281,6 @@ describe("createImageGenerateTool", () => {
 
   it("resizes input images over the request size limit", async () => {
     const fetchMock = gatewayFetch([imageResponse()]);
-    // Random pixels do not compress, so this PNG is about 9 MB.
     const largePng = await sharp({
       create: {
         width: 3000,
@@ -321,8 +319,6 @@ describe("createImageGenerateTool", () => {
     const [sentPhoto, sentLogo] = requestBody(fetchMock).files;
     expect(sentPhoto.mediaType).toBe("image/jpeg");
     const photoBytes = Buffer.from(sentPhoto.data, "base64");
-    // The small images leave their unused bytes to the photo, so it keeps
-    // the largest size. An equal share would shrink it further.
     expect(await sharp(photoBytes).metadata()).toMatchObject({
       format: "jpeg",
       width: 2048,

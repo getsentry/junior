@@ -26,7 +26,6 @@ const rootTurnTools = turnBehavior({
 
 const THREAD_ID = "local:test:tool-search-ranking";
 
-// Each query has a tool that fits it in this catalog.
 const RANKING_CASES = [
   ["change the pull request title", "github", "github_updatePullRequest"],
   [
@@ -58,15 +57,14 @@ const RANKING_CASES = [
   [
     "find messages in conversation history",
     "conversations",
-    "searchConversationEvents",
+    "searchThreadEvents",
   ],
-  ["read one conversation event", "conversations", "readConversationEvent"],
+  ["read one conversation event", "conversations", "readThreadEvent"],
   ["list active watches", "resource-watches", "listWatches"],
   ["stop watching a resource", "resource-watches", "stopWatchingResources"],
   ["find open inbox items", "inbox", "searchInboxItems"],
   ["update an inbox item", "inbox", "updateInboxItem"],
   ["list automations", "automations", "searchAutomations"],
-  // Synonyms and abbreviations.
   ["fetch issue details", "github", "github_getIssue"],
   ["look up a repo", "github", "github_getRepository"],
   ["modify an issue", "github", "github_updateIssue"],
@@ -74,30 +72,24 @@ const RANKING_CASES = [
   ["reply to an issue", "github", "github_commentOnIssue"],
   ["show my memories", "memory", "memory_listMemories"],
   ["unsubscribe from a resource", "resource-watches", "stopWatchingResources"],
-  // A second plugin with the same kind of tools, named in snake_case.
   ["create an issue", "tracker", "tracker_create_issue"],
   ["get issue details", "tracker", "tracker_get_issue"],
   ["add a comment to an issue", "tracker", "tracker_comment_on_issue"],
   ["reply to an issue", "tracker", "tracker_comment_on_issue"],
   ["create an issue", "github", "github_createIssue"],
-  // Without a source, a provider name in the query picks the tool.
   ["create a Tracker issue", null, "tracker_create_issue"],
   ["create a GitHub issue", null, "github_createIssue"],
   ["comment on a Tracker issue", null, "tracker_comment_on_issue"],
 ] as const;
 
-// Queries with no fitting tool in this catalog.
 const NO_MATCH_CASES = [
   ["search code", "github"],
   ["book a flight", "github"],
-  // One tool has the action and another has the object.
   ["create repository", "github"],
   ["create repository", null],
-  // Memory tools can create and archive, not edit.
   ["edit a memory", null],
 ] as const;
 
-// Queries with two actions. The top two tools are the ones that do them.
 const TWO_ACTION_CASES = [
   [
     "automation list update channel",
@@ -111,16 +103,14 @@ const TWO_ACTION_CASES = [
   ],
 ] as const;
 
-// Word matches that cannot tell which tool fits, so the model decides.
 const MODEL_DECIDES_CASES = [
   ["closing a pull request", "github"],
   ["mark a draft pull request ready for review", "github"],
   ["closing an issue", "github"],
   ["add a comment to an issue", "github"],
-  // Issue and issue comment tools share the update action.
   ["edit my issue comment", "github"],
   ["remember something", "memory"],
-  // The automation run list tool also has "list" and "automation" in its name.
+  ["find messages in conversation history", "conversations"],
   ["list automations", "automations"],
   ["modify an issue", "github"],
   ["create repository", "github"],
@@ -147,7 +137,6 @@ function trackerTool(description: string, inputSchema: z.ZodTypeAny) {
 
 const issueKey = z.string().describe("Issue key, such as ENG-123.");
 
-// An issue tracker plugin whose tools overlap GitHub's issue tools.
 const trackerPlugin = defineJuniorPlugin({
   manifest: {
     name: "tracker",
@@ -247,7 +236,6 @@ describe("tool search ranking", () => {
     catalog = planToolExposure(catalogToolDefinitions(app)).catalogTools;
   });
 
-  // Compare whole tables so one run shows every ranking regression.
   it("ranks the fitting tool first", () => {
     const ranked = RANKING_CASES.map(([query, source]) => [
       query,
@@ -275,8 +263,6 @@ describe("tool search ranking", () => {
           source,
         );
         if (unclearCandidates.length === 0) return [];
-        // The model can pick only a candidate, so the fitting tool must be
-        // one.
         return [[query, source, !tool || unclearCandidates.includes(tool)]];
       },
     );
@@ -291,7 +277,6 @@ describe("tool search ranking", () => {
       searchCatalogTools(catalog, query, source).matches,
     ]);
     expect(found).toEqual(NO_MATCH_CASES.map(([query]) => [query, []]));
-    // A query that matches no tool words gets the note without the model.
     expect(await search(tools, "book a flight", "github")).toEqual({
       names: [],
       note: expect.stringContaining("No tool fits"),
@@ -299,7 +284,6 @@ describe("tool search ranking", () => {
   });
 
   it("skips the model when one tool clearly wins", async () => {
-    // The test has no model, so a model call would fail the search.
     const { names } = await search(
       tools,
       "create a new GitHub issue",

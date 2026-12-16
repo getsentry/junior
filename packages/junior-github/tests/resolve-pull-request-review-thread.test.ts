@@ -145,11 +145,7 @@ describe("resolvePullRequestReviewThread", () => {
   });
 
   it("reports a node that does not match a review thread as a repairable tool error instead of throwing", async () => {
-    const { fetch, tool } = toolContext([
-      // `node` resolved to a different GraphQL type, so none of the
-      // `PullRequestReviewThread` inline-fragment fields came back.
-      response({ data: { node: {} } }),
-    ]);
+    const { fetch, tool } = toolContext([response({ data: { node: {} } })]);
 
     await expect(
       tool.execute?.(
@@ -222,8 +218,6 @@ describe("resolvePullRequestReviewThread", () => {
 });
 
 describe("resolvePullRequestReviewThread call facts", () => {
-  // GitHub names the thread's pull request; the repository read gives its
-  // visibility.
   function context(own: boolean, threadRepo = "getsentry/junior") {
     return {
       ...guardianContext({ own }),
@@ -258,7 +252,6 @@ describe("resolvePullRequestReviewThread call facts", () => {
     await expect(tool.guardian?.(input, context(false))).resolves.toEqual(
       target,
     );
-    // A thread in another repository names no pull request of this one.
     await expect(
       tool.guardian?.(input, context(true, "getsentry/other")),
     ).resolves.toEqual({ target: "getsentry/junior", audience: "internal" });

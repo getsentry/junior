@@ -4,16 +4,10 @@ import { juniorThreads } from "./threads";
 import { timestamptz } from "./timestamps";
 import { embeddingVector } from "@/db/embeddings";
 
-/**
- * One embedding per Conversation, for semantic search. Its text is the
- * Conversation metadata. A derived index: the next metadata update replaces
- * the row.
- */
 export const juniorThreadEmbeddings = pgTable(
-  "junior_conversation_embeddings",
+  "junior_thread_embeddings",
   {
-    conversationId: text("conversation_id").primaryKey(),
-    /** The `metadata_through_seq` of the embedded Conversation metadata. */
+    threadId: text("thread_id").primaryKey(),
     throughSeq: integer("through_seq"),
     provider: text("provider").notNull(),
     model: text("model").notNull(),
@@ -23,12 +17,12 @@ export const juniorThreadEmbeddings = pgTable(
   },
   (table) => [
     foreignKey({
-      name: "junior_conversation_embeddings_conversation_fk",
-      columns: [table.conversationId],
-      foreignColumns: [juniorThreads.conversationId],
+      name: "junior_thread_embeddings_thread_fk",
+      columns: [table.threadId],
+      foreignColumns: [juniorThreads.threadId],
     }).onDelete("cascade"),
     check(
-      "junior_conversation_embeddings_dimensions_check",
+      "junior_thread_embeddings_dimensions_check",
       sql`vector_dims(${table.embedding}) = ${table.dimensions}`,
     ),
   ],

@@ -1,33 +1,20 @@
-/**
- * Fetch an external URL for the server. Each hop must use `https` and reach
- * a public address, the body has a size limit, and the fetch has a time
- * limit.
- */
 import https from "node:https";
 import net from "node:net";
 import { isPublicAddress, publicAddressLookup } from "./public-address";
 
-// External links are untrusted, so allow only a short redirect chain.
 const MAX_REDIRECTS = 2;
 
-/** One guarded fetch. */
 export interface GuardedRequest {
   accept: string;
-  /** Sent only to the origin of `url`, never after a redirect to another. */
   headers?: Record<string, string>;
-  /** Limit every hop to these hosts and their subdomains. */
   hosts?: readonly string[] | undefined;
-  /** A larger body is a `too_large` failure, unless `truncate` is set. */
   maxBytes: number;
   timeoutMs: number;
-  /** Keep the first `maxBytes` of a larger body instead of failing. */
   truncate?: boolean;
   url: string;
-  /** Sent on every hop. */
   userAgent?: string;
 }
 
-/** The body of the last hop, or why Junior did not take it. */
 export type GuardedResponse =
   | { bytes: Buffer; contentType?: string | undefined; url: string }
   | { failure: string };
@@ -38,7 +25,6 @@ type Hop =
   | { failure: string };
 
 function blockedUrl(url: URL, hosts: readonly string[] | undefined): boolean {
-  // Plain `http` can be read or changed on the way, so it is never fetched.
   if (url.protocol !== "https:") return true;
   if (url.username || url.password) return true;
   const host = url.hostname.toLowerCase();
@@ -48,7 +34,6 @@ function blockedUrl(url: URL, hosts: readonly string[] | undefined): boolean {
   ) {
     return true;
   }
-  // `lookup` runs only for host names, so check an IP address host here.
   const address = host.replace(/^\[|\]$/g, "");
   return net.isIP(address) !== 0 && !isPublicAddress(address);
 }
@@ -68,7 +53,6 @@ function requestHop(
           ...(request.userAgent && { "user-agent": request.userAgent }),
           ...headers,
         },
-        // A pooled socket skips `lookup`, so each fetch opens its own socket.
         agent: false,
         lookup: publicAddressLookup,
         method: "GET",
@@ -121,10 +105,6 @@ function requestHop(
   });
 }
 
-/**
- * Fetch one `https` URL with `GET`. Follow up to 2 redirects, check the
- * address of each hop, and send the headers only to the first origin.
- */
 export async function guardedFetch(
   request: GuardedRequest,
 ): Promise<GuardedResponse> {

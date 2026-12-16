@@ -47,7 +47,6 @@ function costValue(source: ThreadAggregateSource) {
   return threadUsageCostExpr(source.usage);
 }
 
-/** Read one conversation row's usage cost as a SQL expression. */
 export function threadUsageCostExpr(usage: AnyPgColumn) {
   return sql<number | null>`
     CASE
@@ -68,21 +67,20 @@ export function threadUsageCostExpr(usage: AnyPgColumn) {
   `;
 }
 
-/** Select complete conversation metrics inside the database instead of materializing source rows. */
 export function threadAggregateColumns(sources?: {
   metrics: ThreadAggregateSource;
   roots: ThreadAggregateSource;
 }) {
   const metrics = sources?.metrics ?? juniorThreads;
   const roots = sources?.roots ?? juniorThreads;
-  const conversationCount = sources
-    ? sql`COUNT(DISTINCT ${roots.conversationId})`
+  const threadCount = sources
+    ? sql`COUNT(DISTINCT ${roots.threadId})`
     : sql`COUNT(*)`;
   return {
-    active: sql<number>`${conversationCount} FILTER (
+    active: sql<number>`${threadCount} FILTER (
       WHERE ${threadIsActiveSql(roots)}
     )::integer`,
-    conversations: sql<number>`${conversationCount}::integer`,
+    conversations: sql<number>`${threadCount}::integer`,
     cachedInputTokens: sql<
       number | null
     >`SUM(${usageTokenValue(metrics, "cachedInputTokens")})::double precision`,
@@ -91,7 +89,7 @@ export function threadAggregateColumns(sources?: {
     >`SUM(${usageTokenValue(metrics, "cacheCreationTokens")})::double precision`,
     costUsd: sql<number | null>`SUM(${costValue(metrics)})::double precision`,
     durationMs: sql<number>`COALESCE(SUM(${metrics.durationMs}), 0)::double precision`,
-    failed: sql<number>`${conversationCount} FILTER (
+    failed: sql<number>`${threadCount} FILTER (
       WHERE ${roots.status} = 'failed'
     )::integer`,
     inputTokens: sql<
@@ -101,7 +99,6 @@ export function threadAggregateColumns(sources?: {
   };
 }
 
-/** Select the complete first/last activity range for a grouped conversation aggregate. */
 export function threadRangeColumns() {
   return {
     firstSeenAt: sql`MIN(${juniorThreads.createdAt})`.mapWith(

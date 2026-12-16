@@ -12,8 +12,6 @@ const juniorPackageRoot = path.resolve(__dirname, "../junior");
 const workspaceRoot = path.resolve(__dirname, "../..");
 const evalsPackageRoot = __dirname;
 const pluginApiPackageRoot = path.resolve(__dirname, "../junior-plugin-api");
-// Leave room for harness cleanup and rubric judging after a reply reaches its
-// separate 60-second behavior budget.
 const EVAL_TEST_TIMEOUT_MS = 120_000;
 const evalReportPath = path.resolve(
   evalsPackageRoot,
@@ -27,22 +25,13 @@ loadJuniorTestEnvFiles({
 });
 
 process.env["JUNIOR_SECRET"] = "junior-test-secret";
-// Run agent Turns on Luna at high reasoning to keep eval cost down. Prod
-// defaults to Opus; set AI_MODEL to eval another model. `||=` because
-// apps/example/.env.example sets both to an empty string.
 process.env["AI_MODEL"] ||= "openai/gpt-6-luna";
 process.env["AI_REASONING_LEVEL"] ||= "high";
-// Embed with the model that production configures, so meaning search ranks
-// as it does there.
 process.env["AI_EMBEDDING_MODEL"] ||= "voyage/voyage-4-lite";
 process.env["JUNIOR_BASE_URL"] ??= "https://junior.example.com";
-// The agent test fixture calls the heartbeat route with this secret.
 process.env["JUNIOR_SCHEDULER_SECRET"] ??= "junior-test-scheduler-secret";
-// The agent test fixture mocks Vercel Blob, which stores attachments. Pin the
-// provider so the S3 defaults in apps/example/.env.example do not apply.
 process.env["JUNIOR_ATTACHMENT_STORAGE_PROVIDER"] = "vercel-blob";
 process.env["BLOB_READ_WRITE_TOKEN"] = "vercel_blob_rw_evalstore_secret";
-// The agent test fixture signs GitHub webhooks with this secret.
 process.env["GITHUB_WEBHOOK_SECRET"] ??= "junior-test-github-webhook-secret";
 process.env["JUNIOR_STATE_ADAPTER"] = "redis";
 process.env["JUNIOR_STATE_KEY_PREFIX"] ??=
@@ -64,9 +53,6 @@ const resolve = {
       "src/index.ts",
     ),
   },
-  // Vite 8 resolves tsconfig `paths` natively here:
-  // https://vite.dev/config/shared-options.html#resolve-tsconfigpaths
-  // The aliases above keep workspace package internals on source instead of package dist.
   tsconfigPaths: true,
 };
 
@@ -91,20 +77,14 @@ const projectTest = {
   testTimeout: EVAL_TEST_TIMEOUT_MS,
 } satisfies InlineConfig;
 
-// The directory of the auth suite. See `src/suites/auth.ts`.
 const authSuiteRoot = "evals/integration/auth";
-// The integration directory of the coding suite. See `src/suites/coding.ts`.
 const codingSuiteRoot = "evals/integration/coding";
-// The integration directory of the Google suite. See `src/suites/google.ts`.
 const googleSuiteRoot = "evals/integration/google";
 
 export default defineConfig({
   resolve,
   test: {
     fileParallelism: false,
-    // Projects do not extend this config, so these global setups run one
-    // time and every project reads what they provide. Roach starts first, so
-    // the eval global setup already uses its proxy (`roach.json`).
     globalSetup: [
       "@sentry/roach/vitest",
       path.resolve(__dirname, "global-setup.ts"),
@@ -118,8 +98,6 @@ export default defineConfig({
         test: {
           ...projectTest,
           name: "integration",
-          // Strict system-correctness cases. Any failure fails the suite hard.
-          // Fixture tests check the agent test fixture against real turns.
           include: [
             "evals/integration/**/*.eval.ts",
             "src/fixture/**/*.eval.ts",

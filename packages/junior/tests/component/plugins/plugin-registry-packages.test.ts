@@ -13,8 +13,6 @@ function setPackages(appRoot: string, packageNames: string[]): AppContext {
   return setConfig(appRoot, { packages: packageNames });
 }
 
-// Packages resolve from the app root's node_modules. The app has no local
-// plugins.
 function setConfig(appRoot: string, config: PluginCatalogConfig): AppContext {
   return createTestAppContext({
     paths: { cwd: appRoot, pluginRoots: [] },
