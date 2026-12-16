@@ -438,13 +438,13 @@ async function readChildArchives(
   const rows = await db
     .select({
       archivedAt: juniorThreads.archivedAt,
-      childConversationId: juniorThreads.conversationId,
+      childConversationId: juniorThreads.threadId,
     })
     .from(juniorThreads)
     .where(
       and(
-        eq(juniorThreads.parentConversationId, threadId),
-        inArray(juniorThreads.conversationId, [...childThreadIds]),
+        eq(juniorThreads.parentThreadId, threadId),
+        inArray(juniorThreads.threadId, [...childThreadIds]),
         isNotNull(juniorThreads.archivedAt),
       ),
     );

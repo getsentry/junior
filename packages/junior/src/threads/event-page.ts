@@ -60,7 +60,7 @@ async function readThreadEventRows(
     .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorThreadEvents.conversationId, args.conversationId),
+        eq(juniorThreadEvents.threadId, args.conversationId),
         args.beforeSeq === undefined
           ? undefined
           : lt(juniorThreadEvents.seq, args.beforeSeq),
@@ -105,10 +105,7 @@ function readLatestTurnsPageStart(
     .select({ seq: started.seq })
     .from(started)
     .where(
-      and(
-        eq(started.conversationId, threadId),
-        eq(started.type, "turn_started"),
-      ),
+      and(eq(started.threadId, threadId), eq(started.type, "turn_started")),
     )
     .orderBy(desc(started.seq))
     .offset(turns - 1)
@@ -119,7 +116,7 @@ function readLatestTurnsPageStart(
     .from(ended)
     .where(
       and(
-        eq(ended.conversationId, threadId),
+        eq(ended.threadId, threadId),
         inArray(ended.type, ["turn_completed", "turn_failed"]),
         lt(ended.seq, sql`(${turnStart})`),
       ),
@@ -142,11 +139,11 @@ async function readThreadIds(
   if (ids.length === 0) return new Set();
   const rows = await executor
     .db()
-    .select({ conversationId: juniorThreads.conversationId })
+    .select({ conversationId: juniorThreads.threadId })
     .from(juniorThreads)
     .where(
       and(
-        inArray(juniorThreads.conversationId, ids),
+        inArray(juniorThreads.threadId, ids),
         eq(juniorThreads.kind, "thread"),
       ),
     );
@@ -161,7 +158,7 @@ async function readFirstEvent(
     .db()
     .select(threadEventColumns)
     .from(juniorThreadEvents)
-    .where(eq(juniorThreadEvents.conversationId, threadId))
+    .where(eq(juniorThreadEvents.threadId, threadId))
     .orderBy(asc(juniorThreadEvents.seq))
     .limit(1);
   return row ? eventFromRow(row) : undefined;
@@ -467,7 +464,7 @@ export async function readThreadLastEventSeq(
     .db()
     .select({ seq: max(juniorThreadEvents.seq) })
     .from(juniorThreadEvents)
-    .where(eq(juniorThreadEvents.conversationId, threadId));
+    .where(eq(juniorThreadEvents.threadId, threadId));
   return row?.seq ?? -1;
 }
 
@@ -482,7 +479,7 @@ export async function readThreadMessageEventSeq(
     .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorThreadEvents.conversationId, threadId),
+        eq(juniorThreadEvents.threadId, threadId),
         eq(juniorThreadEvents.type, "message"),
         sql`${juniorThreadEvents.payload}->>'messageId' = ${messageId}`,
       ),

@@ -14,7 +14,7 @@ import { tsvector } from "./tsvector";
 export const juniorThreadEventLexemes = pgTable(
   "junior_thread_event_lexemes",
   {
-    conversationId: text("thread_id").notNull(),
+    threadId: text("thread_id").notNull(),
     seq: integer("seq").notNull(),
     lexemes: tsvector("lexemes").notNull(),
     createdAt: timestamptz("created_at").defaultNow().notNull(),
@@ -22,22 +22,19 @@ export const juniorThreadEventLexemes = pgTable(
   (table) => [
     primaryKey({
       name: "junior_thread_event_lexemes_pk",
-      columns: [table.conversationId, table.seq],
+      columns: [table.threadId, table.seq],
     }),
     foreignKey({
       name: "junior_thread_event_lexemes_event_fk",
-      columns: [table.conversationId, table.seq],
-      foreignColumns: [
-        juniorThreadEvents.conversationId,
-        juniorThreadEvents.seq,
-      ],
+      columns: [table.threadId, table.seq],
+      foreignColumns: [juniorThreadEvents.threadId, juniorThreadEvents.seq],
     }).onDelete("cascade"),
     index("junior_thread_event_lexemes_lexemes_idx").using(
       "gin",
       table.lexemes,
     ),
     index("junior_thread_event_lexemes_text_idx")
-      .on(table.conversationId, table.seq)
+      .on(table.threadId, table.seq)
       .where(sql`length(${table.lexemes}) > 0`),
   ],
 );

@@ -67,13 +67,13 @@ describe("code API", () => {
         .insert(juniorThreads)
         .values([
           buildJuniorSqlThread({
-            conversationId: "conversation-1",
+            threadId: "conversation-1",
             usage: { cost: { total: 0.5 } },
           }),
           buildJuniorSqlThread({
-            conversationId: "conversation-1-child",
-            parentConversationId: "conversation-1",
-            rootConversationId: "conversation-1",
+            threadId: "conversation-1-child",
+            parentThreadId: "conversation-1",
+            rootThreadId: "conversation-1",
             usage: { cost: { input: 0.1, output: 0.15 } },
           }),
         ]);

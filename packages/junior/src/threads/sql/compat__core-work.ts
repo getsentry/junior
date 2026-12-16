@@ -38,5 +38,5 @@ export async function compat__recordCoreProgress(
       executionUpdatedAt: sql`greatest(coalesce(${thread.executionUpdatedAt}, ${thread.updatedAt}), ${new Date(atMs)})`,
       executionStatus: sql`case when ${thread.executionStatus} = 'failed' then 'idle' else ${thread.executionStatus} end`,
     })
-    .where(eq(thread.conversationId, threadId));
+    .where(eq(thread.threadId, threadId));
 }

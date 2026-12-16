@@ -24,20 +24,17 @@ async function readRoot(
   const rows = await executor
     .db()
     .select({
-      requestedConversationId: juniorThreads.conversationId,
-      requestedParentConversationId: juniorThreads.parentConversationId,
-      requestedRootConversationId: juniorThreads.rootConversationId,
-      rootConversationId: privacyRoot.conversationId,
+      requestedConversationId: juniorThreads.threadId,
+      requestedParentConversationId: juniorThreads.parentThreadId,
+      requestedRootConversationId: juniorThreads.rootThreadId,
+      rootConversationId: privacyRoot.threadId,
       rootDestinationId: privacyRoot.destinationId,
-      rootParentConversationId: privacyRoot.parentConversationId,
-      rootRootConversationId: privacyRoot.rootConversationId,
+      rootParentConversationId: privacyRoot.parentThreadId,
+      rootRootConversationId: privacyRoot.rootThreadId,
     })
     .from(juniorThreads)
-    .leftJoin(
-      privacyRoot,
-      eq(privacyRoot.conversationId, juniorThreads.rootConversationId),
-    )
-    .where(eq(juniorThreads.conversationId, threadId));
+    .leftJoin(privacyRoot, eq(privacyRoot.threadId, juniorThreads.rootThreadId))
+    .where(eq(juniorThreads.threadId, threadId));
   const row = rows[0];
   return row !== undefined &&
     row.requestedRootConversationId !== null &&
@@ -66,7 +63,7 @@ export async function resolveRootVisibility(
     .db()
     .select({ visibility: juniorThreads.visibility })
     .from(juniorThreads)
-    .where(eq(juniorThreads.conversationId, root.rootConversationId));
+    .where(eq(juniorThreads.threadId, root.rootConversationId));
   return {
     rootConversationId: root.rootConversationId,
     visibility: locked?.visibility ?? null,
@@ -86,14 +83,14 @@ export async function fillMissingTreeVisibility(
   const [root] = await db
     .select({ destinationId: juniorThreads.destinationId })
     .from(juniorThreads)
-    .where(eq(juniorThreads.conversationId, rootThreadId));
+    .where(eq(juniorThreads.threadId, rootThreadId));
   await lockRootDestination(executor, root?.destinationId ?? null, "update");
   await db
     .update(juniorThreads)
     .set({ visibility, detailVersion: nextDetailVersion })
     .where(
       and(
-        eq(juniorThreads.rootConversationId, rootThreadId),
+        eq(juniorThreads.rootThreadId, rootThreadId),
         isNull(juniorThreads.visibility),
       ),
     );

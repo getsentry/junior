@@ -45,20 +45,17 @@ export async function readFeedThreadRecords(
   const rows = await selectThreadRecords(db)
     .innerJoin(
       threadSubtree(rootIds),
-      eq(threadSubtreeColumns.conversationId, juniorThreads.conversationId),
+      eq(threadSubtreeColumns.conversationId, juniorThreads.threadId),
     )
     .where(
       and(
         eq(juniorThreads.kind, "thread"),
-        isNotNull(juniorThreads.parentConversationId),
-        notInArray(juniorThreads.conversationId, rootIds),
+        isNotNull(juniorThreads.parentThreadId),
+        notInArray(juniorThreads.threadId, rootIds),
         isNull(juniorThreads.archivedAt),
       ),
     )
-    .orderBy(
-      desc(juniorThreads.lastActivityAt),
-      asc(juniorThreads.conversationId),
-    );
+    .orderBy(desc(juniorThreads.lastActivityAt), asc(juniorThreads.threadId));
   if (rows.length === 0) return undefined;
   const threads = rows.map((row) => ({
     conversation: threadFromRecordRow(row),

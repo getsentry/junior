@@ -60,7 +60,7 @@ export async function turnEngines(
     .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorThreadEvents.conversationId, threadId),
+        eq(juniorThreadEvents.threadId, threadId),
         eq(juniorThreadEvents.type, "turn_started"),
       ),
     )

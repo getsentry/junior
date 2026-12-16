@@ -30,7 +30,7 @@ export async function readEventCursor(
       >`max(${juniorThreadEvents.historyVersion})`,
     })
     .from(juniorThreadEvents)
-    .where(eq(juniorThreadEvents.conversationId, threadId));
+    .where(eq(juniorThreadEvents.threadId, threadId));
   return {
     nextSeq: row?.maxSeq == null ? 0 : Number(row.maxSeq) + 1,
     historyVersion:
@@ -54,7 +54,7 @@ export async function unseenEvents<T extends { idempotencyKey?: string }>(
       .from(juniorThreadEvents)
       .where(
         and(
-          eq(juniorThreadEvents.conversationId, threadId),
+          eq(juniorThreadEvents.threadId, threadId),
           inArray(juniorThreadEvents.idempotencyKey, keys),
         ),
       );
@@ -104,7 +104,7 @@ async function insertAt(
   rows: ReadonlyArray<{ row: NewEventRow; seq: number }>,
 ): Promise<EventRowInsert[]> {
   const values = rows.map(({ row, seq }): EventRowInsert => ({
-    conversationId: threadId,
+    threadId: threadId,
     seq,
     historyVersion,
     schemaVersion: row.schemaVersion,

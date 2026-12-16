@@ -121,15 +121,15 @@ export async function searchThreads(
   const tsquery = sql`websearch_to_tsquery('english', ${query ?? ""})`;
   const searchVector = threadSearchVector;
   const [requester] = await db
-    .select({ rootId: threads.rootConversationId })
+    .select({ rootId: threads.rootThreadId })
     .from(threads)
-    .where(eq(threads.conversationId, requesterConversationId))
+    .where(eq(threads.threadId, requesterConversationId))
     .limit(1);
   const requesterRootId = requester?.rootId ?? requesterConversationId;
-  const ownTree = eq(threads.rootConversationId, requesterRootId);
+  const ownTree = eq(threads.rootThreadId, requesterRootId);
   const runOf = (automationId: string) =>
     inArray(
-      threads.rootConversationId,
+      threads.rootThreadId,
       db
         .select({ conversationId: juniorAutomationRuns.conversationId })
         .from(juniorAutomationRuns)
@@ -142,10 +142,7 @@ export async function searchThreads(
         .from(juniorThreadParticipants)
         .where(
           and(
-            eq(
-              juniorThreadParticipants.rootConversationId,
-              roots.conversationId,
-            ),
+            eq(juniorThreadParticipants.rootThreadId, roots.threadId),
             eq(juniorThreadParticipants.userId, userId),
           ),
         ),
@@ -155,13 +152,13 @@ export async function searchThreads(
     listedKind(roots),
     search.rootsOnly
       ? or(
-          eq(threads.conversationId, threads.rootConversationId),
+          eq(threads.threadId, threads.rootThreadId),
           team ? ownTree : undefined,
         )
       : undefined,
     team
-      ? ne(threads.conversationId, requesterConversationId)
-      : ne(threads.rootConversationId, requesterRootId),
+      ? ne(threads.threadId, requesterConversationId)
+      : ne(threads.rootThreadId, requesterRootId),
     or(
       isPublicThread(threads),
       eq(
@@ -169,7 +166,7 @@ export async function searchThreads(
         db
           .select({ destinationId: requesterRoot.destinationId })
           .from(requesterRoot)
-          .where(eq(requesterRoot.conversationId, requesterRootId)),
+          .where(eq(requesterRoot.threadId, requesterRootId)),
       ),
     ),
     search.annotation
@@ -177,10 +174,10 @@ export async function searchThreads(
           search.annotationOnSelf
             ? undefined
             : treeHasMatchingAnnotation(
-                threads.conversationId,
+                threads.threadId,
                 annotationMatches(search.annotation),
               ),
-          hasMatchingAnnotation(threads.conversationId, search.annotation),
+          hasMatchingAnnotation(threads.threadId, search.annotation),
         )
       : undefined,
     search.automationId ? runOf(search.automationId) : undefined,
@@ -189,7 +186,7 @@ export async function searchThreads(
       ? participates(search.participantUserId)
       : undefined,
     search.conversationIds
-      ? inArray(threads.conversationId, [...search.conversationIds])
+      ? inArray(threads.threadId, [...search.conversationIds])
       : undefined,
     search.includeArchived
       ? undefined
@@ -242,19 +239,19 @@ export async function searchThreads(
       archivedAt: threads.archivedAt,
       rootArchivedAt: roots.archivedAt,
       channelName: juniorDestinations.displayName,
-      conversationId: threads.conversationId,
+      conversationId: threads.threadId,
       excerpt: excerpt.as("excerpt"),
       kind: sql<ListedThreadKind | null>`${threads.kind}`,
       lastActivityAt: threads.lastActivityAt,
       providerDestinationId: juniorDestinations.providerDestinationId,
-      rootConversationId: roots.conversationId,
+      rootConversationId: roots.threadId,
       status: threadStatusColumn(threads),
       summary: threads.summary,
       title: threads.title,
       transcriptPurgedAt: threads.transcriptPurgedAt,
     })
     .from(threads)
-    .innerJoin(roots, eq(roots.conversationId, threads.rootConversationId))
+    .innerJoin(roots, eq(roots.threadId, threads.rootThreadId))
     .innerJoin(
       juniorDestinations,
       eq(juniorDestinations.id, roots.destinationId),
@@ -262,7 +259,7 @@ export async function searchThreads(
     .leftJoin(
       embeddings,
       and(
-        eq(embeddings.conversationId, threads.conversationId),
+        eq(embeddings.threadId, threads.threadId),
         eq(embeddings.throughSeq, threads.metadataThroughSeq),
       ),
     )

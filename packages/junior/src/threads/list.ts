@@ -97,7 +97,7 @@ const THREAD_FEED_LIMIT = 50;
 
 function recentNeedsPerson(db: JuniorDatabase): SQL | undefined {
   return and(
-    rollUpNeedsPerson(db, juniorThreads.conversationId),
+    rollUpNeedsPerson(db, juniorThreads.threadId),
     sql<boolean>`${juniorThreads.lastActivityAt} > now() - interval '7 days'`,
   );
 }
@@ -144,7 +144,7 @@ async function threadRows(
           threadFeedMembershipFilter(status, filter),
         ),
     conversationIds
-      ? inArray(juniorThreads.conversationId, conversationIds)
+      ? inArray(juniorThreads.threadId, conversationIds)
       : undefined,
     needsPerson ? recentNeedsPerson(db) : undefined,
     pinnedForUserId
@@ -153,7 +153,7 @@ async function threadRows(
         : not(threadPinnedForUser(pinnedForUserId.userId))
       : undefined,
     cursor
-      ? sql<boolean>`(${juniorThreads.lastActivityAt} < ${cursor.at}::timestamptz or (${juniorThreads.lastActivityAt} = ${cursor.at}::timestamptz and ${juniorThreads.conversationId} > ${cursor.conversationId}))`
+      ? sql<boolean>`(${juniorThreads.lastActivityAt} < ${cursor.at}::timestamptz or (${juniorThreads.lastActivityAt} = ${cursor.at}::timestamptz and ${juniorThreads.threadId} > ${cursor.conversationId}))`
       : undefined,
     codeRepository
       ? threadCodeRepositoryFilter(
@@ -190,10 +190,7 @@ async function threadRows(
           : undefined,
       ),
     )
-    .orderBy(
-      desc(juniorThreads.lastActivityAt),
-      asc(juniorThreads.conversationId),
-    )
+    .orderBy(desc(juniorThreads.lastActivityAt), asc(juniorThreads.threadId))
     .$dynamic();
   return limit === undefined ? rows : rows.limit(limit);
 }
@@ -214,7 +211,7 @@ function searchMatch(
   },
 ): SQL {
   const checkedRows = db
-    .select({ conversationId: juniorThreads.conversationId })
+    .select({ conversationId: juniorThreads.threadId })
     .from(juniorThreads)
     .where(
       and(
@@ -226,7 +223,7 @@ function searchMatch(
       ),
     );
   const wordRows = db
-    .select({ conversationId: juniorThreads.conversationId })
+    .select({ conversationId: juniorThreads.threadId })
     .from(juniorThreads)
     .where(
       and(
@@ -234,7 +231,7 @@ function searchMatch(
         sql<boolean>`${threadSearchVector} @@ websearch_to_tsquery('english', ${query})`,
       ),
     );
-  return inArray(juniorThreads.conversationId, checkedRows.unionAll(wordRows));
+  return inArray(juniorThreads.threadId, checkedRows.unionAll(wordRows));
 }
 
 function annotationMatch(
@@ -262,15 +259,15 @@ function annotationMatch(
   return and(
     includePrivate ? undefined : isPublicThread(juniorThreads),
     spaceFeed
-      ? sql<boolean>`${juniorThreads.conversationId} IN ${threadAncestorsOrSelf(
+      ? sql<boolean>`${juniorThreads.threadId} IN ${threadAncestorsOrSelf(
           sql`${db
             .select({
-              conversationId: juniorThreadAnnotations.conversationId,
+              conversationId: juniorThreadAnnotations.threadId,
             })
             .from(juniorThreadAnnotations)
             .where(matches)}`,
         )}`
-      : treeHasMatchingAnnotation(juniorThreads.conversationId, matches),
+      : treeHasMatchingAnnotation(juniorThreads.threadId, matches),
   );
 }
 
@@ -289,7 +286,7 @@ const feedAnnotated = alias(juniorThreads, "feed_annotated");
 
 export function threadFeedVersionQuery(db: JuniorDatabase, userId: string) {
   const pin = juniorThreadParticipants;
-  const threadId = juniorThreads.conversationId;
+  const threadId = juniorThreads.threadId;
   const ownedItemsVersion = (thread: AnyPgColumn) =>
     sql`(select concat(count(*), '/', max(${juniorInboxItems.updatedAt})) from ${juniorInboxItems} where ${and(
       inboxItemOwnedByThread(thread),
@@ -298,11 +295,11 @@ export function threadFeedVersionQuery(db: JuniorDatabase, userId: string) {
   const rowState = (row: typeof juniorThreads) =>
     sql`case
       when ${threadIsActiveSql(row)}
-      then concat('active:', ${row.status}, ':', ${ownedItemsVersion(row.conversationId)})
+      then concat('active:', ${row.status}, ':', ${ownedItemsVersion(row.threadId)})
       else ${row.detailVersion}::text
     end`;
-  const feedRowTreeRoot = sql`coalesce(${juniorThreads.rootConversationId}, ${threadId})`;
-  const child = sql`${feedTree.conversationId} <> ${threadId}`;
+  const feedRowTreeRoot = sql`coalesce(${juniorThreads.rootThreadId}, ${threadId})`;
+  const child = sql`${feedTree.threadId} <> ${threadId}`;
   const active = threadIsActiveSql(feedTree);
   const tree = db
     .select({
@@ -310,14 +307,14 @@ export function threadFeedVersionQuery(db: JuniorDatabase, userId: string) {
         count(*),
         sum(${feedTree.detailVersion}) filter (where ${child} and not ${active}),
         count(*) filter (where ${child} and ${active}),
-        md5(string_agg(${ownedItemsVersion(feedTree.conversationId)}, ',' order by ${feedTree.conversationId}) filter (
+        md5(string_agg(${ownedItemsVersion(feedTree.threadId)}, ',' order by ${feedTree.threadId}) filter (
           where ${child} and ${active}
         )),
         count(*) filter (where ${child} and ${active} and ${feedTree.archivedAt} is not null),
-        md5(string_agg(${feedTree.title}, ',' order by ${feedTree.conversationId}) filter (
+        md5(string_agg(${feedTree.title}, ',' order by ${feedTree.threadId}) filter (
           where ${child} and ${active} and ${feedTree.kind} = 'thread'
         )),
-        md5(string_agg(${feedTree.status}, ',' order by ${feedTree.conversationId}) filter (
+        md5(string_agg(${feedTree.status}, ',' order by ${feedTree.threadId}) filter (
           where ${child} and ${active}
         ))
       )`,
@@ -325,8 +322,8 @@ export function threadFeedVersionQuery(db: JuniorDatabase, userId: string) {
     .from(feedTree)
     .where(
       or(
-        eq(feedTree.conversationId, threadId),
-        eq(feedTree.rootConversationId, feedRowTreeRoot),
+        eq(feedTree.threadId, threadId),
+        eq(feedTree.rootThreadId, feedRowTreeRoot),
       ),
     );
   const annotations = db
@@ -336,9 +333,9 @@ export function threadFeedVersionQuery(db: JuniorDatabase, userId: string) {
     .from(juniorThreadAnnotations)
     .innerJoin(
       feedAnnotated,
-      eq(feedAnnotated.conversationId, juniorThreadAnnotations.conversationId),
+      eq(feedAnnotated.threadId, juniorThreadAnnotations.threadId),
     )
-    .where(eq(feedAnnotated.rootConversationId, feedRowTreeRoot));
+    .where(eq(feedAnnotated.rootThreadId, feedRowTreeRoot));
   const page = db
     .select({
       conversationId: threadId,
@@ -363,10 +360,7 @@ export function threadFeedVersionQuery(db: JuniorDatabase, userId: string) {
       annotations: sql<string>`(${annotations})`.as("annotations"),
     })
     .from(juniorThreads)
-    .leftJoin(
-      pin,
-      and(eq(pin.rootConversationId, threadId), eq(pin.userId, userId)),
-    )
+    .leftJoin(pin, and(eq(pin.rootThreadId, threadId), eq(pin.userId, userId)))
     .where(
       and(
         listedThread(),
@@ -541,9 +535,9 @@ export async function readThreadFeedFromSql(
   const rows = [...pinnedRows, ...page];
   let waitingRowsTruncated = false;
   if (firstPage) {
-    const loaded = new Set(rows.map((row) => row.conversation.conversationId));
+    const loaded = new Set(rows.map((row) => row.conversation.threadId));
     const outsidePage = waitingRows.filter(
-      (row) => !loaded.has(row.conversation.conversationId),
+      (row) => !loaded.has(row.conversation.threadId),
     );
     waitingRowsTruncated = outsidePage.length > THREAD_FEED_WAITING_LIMIT;
     const waiting = outsidePage.slice(0, THREAD_FEED_WAITING_LIMIT);
@@ -640,7 +634,7 @@ export async function readThreadFeedFromSql(
         providerTenantId: row.location?.providerTenantId,
         sessionSource: row.conversation.sessionSource,
       });
-      return tenantId ? [[row.conversation.conversationId, tenantId]] : [];
+      return tenantId ? [[row.conversation.threadId, tenantId]] : [];
     }),
   );
   const visibleAnnotationsByThread = new Map(
@@ -778,7 +772,7 @@ export async function readThreadFeedFromSql(
       ? {
           nextCursor: encodeThreadFeedCursor({
             at: lastRow.activityCursor,
-            conversationId: lastRow.conversation.conversationId,
+            conversationId: lastRow.conversation.threadId,
           }),
         }
       : undefined),

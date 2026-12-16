@@ -14,10 +14,10 @@ export async function resolveRootThreadId(
   const [row] = await executor
     .db()
     .select({
-      rootConversationId: juniorThreads.rootConversationId,
+      rootConversationId: juniorThreads.rootThreadId,
     })
     .from(juniorThreads)
-    .where(eq(juniorThreads.conversationId, threadId))
+    .where(eq(juniorThreads.threadId, threadId))
     .limit(1);
   return row?.rootConversationId ?? threadId;
 }
@@ -31,7 +31,7 @@ export async function rootThreadIsArchived(
     .db()
     .select({ archivedAt: juniorThreads.archivedAt })
     .from(juniorThreads)
-    .where(eq(juniorThreads.conversationId, rootThreadId))
+    .where(eq(juniorThreads.threadId, rootThreadId))
     .limit(1);
   return Boolean(row?.archivedAt);
 }
@@ -75,7 +75,7 @@ export async function recordThreadParticipant(
       .where(
         and(
           eq(juniorThreadParticipants.userId, identity.userId),
-          eq(juniorThreadParticipants.rootConversationId, rootThreadId),
+          eq(juniorThreadParticipants.rootThreadId, rootThreadId),
         ),
       )
       .returning({ userId: juniorThreadParticipants.userId });
@@ -87,13 +87,13 @@ export async function recordThreadParticipant(
     .insert(juniorThreadParticipants)
     .values({
       userId: identity.userId,
-      rootConversationId: rootThreadId,
+      rootThreadId: rootThreadId,
       lastMessageAt: at,
     })
     .onConflictDoUpdate({
       target: [
         juniorThreadParticipants.userId,
-        juniorThreadParticipants.rootConversationId,
+        juniorThreadParticipants.rootThreadId,
       ],
       set,
     });
@@ -107,14 +107,14 @@ export async function recordStartedThreadParticipants(
   const roots = await executor
     .db()
     .select({
-      conversationId: juniorThreads.conversationId,
+      conversationId: juniorThreads.threadId,
       lastActivityAt: juniorThreads.lastActivityAt,
     })
     .from(juniorThreads)
     .where(
       and(
         eq(juniorThreads.actorIdentityId, args.identityId),
-        isNull(juniorThreads.parentConversationId),
+        isNull(juniorThreads.parentThreadId),
       ),
     );
   if (roots.length === 0) return;
@@ -124,13 +124,13 @@ export async function recordStartedThreadParticipants(
     .values(
       roots.map((root) => ({
         userId: args.userId,
-        rootConversationId: root.conversationId,
+        rootThreadId: root.conversationId,
         lastMessageAt: root.lastActivityAt,
       })),
     )
     .onConflictDoNothing()
     .returning({
-      rootConversationId: juniorThreadParticipants.rootConversationId,
+      rootConversationId: juniorThreadParticipants.rootThreadId,
     });
   await touchThreadDetail(
     executor.db(),
@@ -151,13 +151,13 @@ export async function rootThreadIdsForParticipant(
   const rows = await executor
     .db()
     .select({
-      rootConversationId: juniorThreadParticipants.rootConversationId,
+      rootConversationId: juniorThreadParticipants.rootThreadId,
     })
     .from(juniorThreadParticipants)
     .where(
       and(
         eq(juniorThreadParticipants.userId, args.userId),
-        inArray(juniorThreadParticipants.rootConversationId, [
+        inArray(juniorThreadParticipants.rootThreadId, [
           ...args.rootConversationIds,
         ]),
       ),

@@ -14,7 +14,7 @@ export function canPauseThreadDelivery(
 }
 
 const rootThread = (threadId: string) =>
-  and(eq(juniorThreads.conversationId, threadId), topLevelThread());
+  and(eq(juniorThreads.threadId, threadId), topLevelThread());
 
 export async function pauseThreadDelivery(
   app: Pick<AppContext, "sql">,
@@ -25,7 +25,7 @@ export async function pauseThreadDelivery(
     .update(juniorThreads)
     .set({ deliveryPausedAt: new Date(), detailVersion: nextDetailVersion })
     .where(and(rootThread(threadId), isNull(juniorThreads.deliveryPausedAt)))
-    .returning({ conversationId: juniorThreads.conversationId });
+    .returning({ conversationId: juniorThreads.threadId });
   return rows.length > 0;
 }
 
@@ -38,7 +38,7 @@ export async function resumeThreadDelivery(
     .update(juniorThreads)
     .set({ deliveryPausedAt: null, detailVersion: nextDetailVersion })
     .where(and(rootThread(threadId), isNotNull(juniorThreads.deliveryPausedAt)))
-    .returning({ conversationId: juniorThreads.conversationId });
+    .returning({ conversationId: juniorThreads.threadId });
   return rows.length > 0;
 }
 
@@ -48,11 +48,11 @@ export async function isThreadDeliveryPaused(
 ): Promise<boolean> {
   const [row] = await app.sql
     .db()
-    .select({ id: juniorThreads.conversationId })
+    .select({ id: juniorThreads.threadId })
     .from(juniorThreads)
     .where(
       and(
-        sql`${juniorThreads.conversationId} IN ${threadAncestorsOrSelf(sql`${threadId}`)}`,
+        sql`${juniorThreads.threadId} IN ${threadAncestorsOrSelf(sql`${threadId}`)}`,
         isNotNull(juniorThreads.deliveryPausedAt),
       ),
     )

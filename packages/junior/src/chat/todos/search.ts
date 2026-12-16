@@ -35,13 +35,13 @@ export async function searchTodosForViewer(
   const candidates = db
     .select({ conversationId: todos.conversationId, id: todos.id })
     .from(todos)
-    .innerJoin(thread, eq(thread.conversationId, todos.conversationId))
+    .innerJoin(thread, eq(thread.threadId, todos.conversationId))
     .innerJoin(
       juniorThreads,
       and(
-        eq(juniorThreads.conversationId, thread.rootConversationId),
-        eq(juniorThreads.rootConversationId, juniorThreads.conversationId),
-        isNull(juniorThreads.parentConversationId),
+        eq(juniorThreads.threadId, thread.rootThreadId),
+        eq(juniorThreads.rootThreadId, juniorThreads.threadId),
+        isNull(juniorThreads.parentThreadId),
       ),
     )
     .where(
@@ -51,8 +51,8 @@ export async function searchTodosForViewer(
           fuzzyMatch(todoFuzzyTitle(todos), query),
         ),
         or(
-          isNotNull(thread.parentConversationId),
-          eq(thread.rootConversationId, thread.conversationId),
+          isNotNull(thread.parentThreadId),
+          eq(thread.rootThreadId, thread.threadId),
         ),
         threadVisibleTo(juniorThreads, viewer.id),
       ),

@@ -42,14 +42,14 @@ export async function makeSpaceRoot(
         })
         .where(
           and(
-            eq(juniorThreads.conversationId, args.conversationId),
+            eq(juniorThreads.threadId, args.conversationId),
             eq(threadKindSql(juniorThreads), "thread"),
-            isNull(juniorThreads.parentConversationId),
+            isNull(juniorThreads.parentThreadId),
             isNull(juniorThreads.spaceId),
             isNull(juniorThreads.archivedAt),
           ),
         )
-        .returning({ id: juniorThreads.conversationId });
+        .returning({ id: juniorThreads.threadId });
       if (root) return id;
       await db.delete(juniorSpaces).where(eq(juniorSpaces.id, id));
       return undefined;
@@ -72,11 +72,11 @@ export async function removeSpaceFromRoot(
         .set({ spaceId: null, detailVersion: nextDetailVersion })
         .where(
           and(
-            eq(juniorThreads.conversationId, args.conversationId),
+            eq(juniorThreads.threadId, args.conversationId),
             eq(juniorThreads.spaceId, args.spaceId),
           ),
         )
-        .returning({ id: juniorThreads.conversationId });
+        .returning({ id: juniorThreads.threadId });
       if (!root) return false;
       await db.delete(juniorSpaces).where(eq(juniorSpaces.id, args.spaceId));
       return true;

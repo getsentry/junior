@@ -17,15 +17,15 @@ export async function compat__markHeldMessage(
     .set({ executionStatus: "pending", detailVersion: nextDetailVersion })
     .where(
       and(
-        eq(thread.conversationId, threadId),
+        eq(thread.threadId, threadId),
         sql`not ${mainExecutionIsActiveSql(thread)}`,
         sql`not exists (select 1 from ${juniorTurns} where ${and(
-          eq(juniorTurns.conversationId, thread.conversationId),
+          eq(juniorTurns.conversationId, thread.threadId),
           inArray(juniorTurns.state, ["queued", "running"]),
         )})`,
       ),
     )
-    .returning({ conversationId: thread.conversationId });
+    .returning({ conversationId: thread.threadId });
   await setThreadStatus(
     db,
     marked.map((row) => row.conversationId),
@@ -43,12 +43,9 @@ export async function compat__clearHeldMessages(
     .update(thread)
     .set({ executionStatus: "idle", detailVersion: nextDetailVersion })
     .where(
-      and(
-        eq(thread.conversationId, threadId),
-        eq(thread.executionStatus, "pending"),
-      ),
+      and(eq(thread.threadId, threadId), eq(thread.executionStatus, "pending")),
     )
-    .returning({ conversationId: thread.conversationId });
+    .returning({ conversationId: thread.threadId });
   if (cleared.length === 0) return;
   if (await compat__coreWorkOpen(db, threadId)) return;
   await setThreadStatus(db, [threadId], {

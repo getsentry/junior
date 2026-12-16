@@ -24,7 +24,7 @@ async function changeStoredCallInput(threadId: string): Promise<void> {
     })
     .where(
       and(
-        eq(juniorThreadEvents.conversationId, threadId),
+        eq(juniorThreadEvents.threadId, threadId),
         eq(juniorThreadEvents.type, "assistant_message"),
       ),
     );
@@ -185,9 +185,9 @@ describe("dashboard model usage reporting", () => {
       .sql.db()
       .insert(juniorThreads)
       .values({
-        conversationId: childThreadId,
-        parentConversationId: rootThreadId,
-        rootConversationId: rootThreadId,
+        threadId: childThreadId,
+        parentThreadId: rootThreadId,
+        rootThreadId: rootThreadId,
         createdAt: childAt,
         lastActivityAt: childAt,
         updatedAt: childAt,
@@ -206,7 +206,7 @@ describe("dashboard model usage reporting", () => {
           cost: { total: 0.001 },
         },
       })
-      .where(eq(juniorThreads.conversationId, rootThreadId));
+      .where(eq(juniorThreads.threadId, rootThreadId));
     await appendVisibleHistory(
       testApp(),
       childThreadId,
@@ -256,7 +256,7 @@ describe("dashboard model usage reporting", () => {
       .sql.db()
       .select({ seq: max(juniorThreadEvents.seq) })
       .from(juniorThreadEvents)
-      .where(eq(juniorThreadEvents.conversationId, childThreadId));
+      .where(eq(juniorThreadEvents.threadId, childThreadId));
     const reopenedCalls = (childBeforePurge?.seq ?? -1) + 1;
     await purgeThread(testApp(), childThreadId, {
       nowMs: 50,
@@ -305,9 +305,9 @@ describe("dashboard model usage reporting", () => {
       await appendVisibleHistory(testApp(), rootThreadId);
       const childAt = new Date(100);
       await testApp().sql.db().insert(juniorThreads).values({
-        conversationId: childThreadId,
-        parentConversationId: rootThreadId,
-        rootConversationId: rootThreadId,
+        threadId: childThreadId,
+        parentThreadId: rootThreadId,
+        rootThreadId: rootThreadId,
         createdAt: childAt,
         lastActivityAt: childAt,
         updatedAt: childAt,
@@ -396,9 +396,9 @@ describe("dashboard model usage reporting", () => {
         .sql.db()
         .insert(juniorThreads)
         .values({
-          conversationId: laterChildThreadId,
-          parentConversationId: rootThreadId,
-          rootConversationId: rootThreadId,
+          threadId: laterChildThreadId,
+          parentThreadId: rootThreadId,
+          rootThreadId: rootThreadId,
           createdAt: new Date(500),
           lastActivityAt: new Date(500),
           updatedAt: new Date(500),

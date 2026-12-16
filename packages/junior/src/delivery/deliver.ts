@@ -410,7 +410,7 @@ async function sendNextRow(
     .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorThreadEvents.conversationId, conversationId),
+        eq(juniorThreadEvents.threadId, conversationId),
         eq(juniorThreadEvents.seq, row.eventSeq),
       ),
     );
@@ -553,7 +553,7 @@ async function sendToThread(
     .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorThreadEvents.conversationId, row.conversationId),
+        eq(juniorThreadEvents.threadId, row.conversationId),
         eq(juniorThreadEvents.seq, row.eventSeq),
       ),
     );

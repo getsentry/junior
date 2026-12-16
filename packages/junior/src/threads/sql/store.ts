@@ -49,7 +49,7 @@ import {
   mergeActor,
 } from "./actor-identity";
 import { locationForWrite, locationFromRow } from "./location";
-import { threadKindFromRow, ensureThreadRow } from "./thread-row";
+import { threadKindOf, ensureThreadRow } from "./thread-row";
 import { nextDetailVersion } from "./detail-version";
 import { compat__coreWorkOpen } from "./compat__core-work";
 import { mainExecutionIsActiveSql } from "./status";
@@ -165,7 +165,7 @@ function threadFromRow(readRow: ThreadReadRow): Thread {
 
   return {
     schemaVersion: 1,
-    conversationId: row.conversationId,
+    conversationId: row.threadId,
     createdAtMs: requiredMsFromDate(row.createdAt),
     lastActivityAtMs: requiredMsFromDate(row.lastActivityAt),
     updatedAtMs: requiredMsFromDate(row.updatedAt),
@@ -175,12 +175,12 @@ function threadFromRow(readRow: ThreadReadRow): Thread {
       ...(row.metricRunId ? { runId: row.metricRunId } : undefined),
       ...(row.executionUsage ? { usage: row.executionUsage } : undefined),
     },
-    kind: threadKindFromRow(row),
-    ...(row.parentConversationId
-      ? { parentConversationId: row.parentConversationId }
+    kind: threadKindOf(row.kind, row.parentThreadId),
+    ...(row.parentThreadId
+      ? { parentConversationId: row.parentThreadId }
       : undefined),
-    ...(row.rootConversationId
-      ? { rootConversationId: row.rootConversationId }
+    ...(row.rootThreadId
+      ? { rootConversationId: row.rootThreadId }
       : undefined),
     ...(spaceId ? { spaceId } : undefined),
     ...(row.archivedAt
@@ -485,7 +485,7 @@ export class SqlStore implements ThreadStore {
               executionUsage: args.metrics.usage ?? null,
               detailVersion: nextDetailVersion,
             })
-            .where(eq(juniorThreads.conversationId, args.conversationId));
+            .where(eq(juniorThreads.threadId, args.conversationId));
         }
       }
     });
@@ -499,11 +499,11 @@ export class SqlStore implements ThreadStore {
         .set({ executionStatus: "failed", detailVersion: nextDetailVersion })
         .where(
           and(
-            eq(thread.conversationId, args.conversationId),
+            eq(thread.threadId, args.conversationId),
             mainExecutionIsActiveSql(thread),
           ),
         )
-        .returning({ conversationId: thread.conversationId });
+        .returning({ conversationId: thread.threadId });
       await setThreadStatus(
         db,
         failed.map((row) => row.conversationId),
@@ -537,10 +537,7 @@ export class SqlStore implements ThreadStore {
       )
       .leftJoin(juniorUsers, eq(juniorUsers.id, juniorIdentities.userId))
       .where(topLevelThread())
-      .orderBy(
-        desc(juniorThreads.lastActivityAt),
-        asc(juniorThreads.conversationId),
-      )
+      .orderBy(desc(juniorThreads.lastActivityAt), asc(juniorThreads.threadId))
       .limit(Math.max(0, args.limit ?? 10_000))
       .offset(Math.max(0, args.offset ?? 0));
     const threads: Thread[] = [];
@@ -665,7 +662,7 @@ export class SqlStore implements ThreadStore {
         eq(juniorIdentities.id, juniorThreads.actorIdentityId),
       )
       .leftJoin(juniorUsers, eq(juniorUsers.id, juniorIdentities.userId))
-      .where(eq(juniorThreads.conversationId, threadId));
+      .where(eq(juniorThreads.threadId, threadId));
     return rows[0];
   }
 
@@ -750,13 +747,13 @@ export class SqlStore implements ThreadStore {
           visibility: juniorThreads.visibility,
         })
         .from(juniorThreads)
-        .where(eq(juniorThreads.conversationId, conversation.conversationId)),
+        .where(eq(juniorThreads.threadId, conversation.conversationId)),
     );
     const rows = await db
       .with(prior)
       .insert(juniorThreads)
       .values({
-        conversationId: conversation.conversationId,
+        threadId: conversation.conversationId,
         schemaVersion: 1,
         source: conversation.source ?? null,
         sessionSource: conversation.sessionSource ?? null,
@@ -786,15 +783,15 @@ export class SqlStore implements ThreadStore {
           conversation.execution.lastEnqueuedAtMs === undefined
             ? null
             : dateFromMs(conversation.execution.lastEnqueuedAtMs),
-        parentConversationId: conversation.parentConversationId ?? null,
+        parentThreadId: conversation.parentConversationId ?? null,
         kind: conversation.kind,
         agentConfig,
-        rootConversationId: rootThreadId,
+        rootThreadId: rootThreadId,
         spaceId,
         visibility,
       })
       .onConflictDoUpdate({
-        target: juniorThreads.conversationId,
+        target: juniorThreads.threadId,
         set: {
           source: sql`coalesce(${juniorThreads.source}, excluded.source)`,
           sessionSource: sql`coalesce(${juniorThreads.sessionSource}, excluded.source_json)`,
@@ -813,7 +810,7 @@ export class SqlStore implements ThreadStore {
           runId: sql`case when ${incomingExecutionIsFresh} then excluded.run_id else ${juniorThreads.runId} end`,
           lastCheckpointAt: sql`case when ${incomingExecutionIsFresh} then coalesce(excluded.last_checkpoint_at, ${juniorThreads.lastCheckpointAt}) else ${juniorThreads.lastCheckpointAt} end`,
           lastEnqueuedAt: sql`case when ${incomingExecutionIsFresh} then coalesce(excluded.last_enqueued_at, ${juniorThreads.lastEnqueuedAt}) else ${juniorThreads.lastEnqueuedAt} end`,
-          rootConversationId: sql`coalesce(${juniorThreads.rootConversationId}, excluded.root_thread_id)`,
+          rootThreadId: sql`coalesce(${juniorThreads.rootThreadId}, excluded.root_thread_id)`,
           kind: sql`coalesce(${juniorThreads.kind}, excluded.kind)`,
           spaceId: sql`coalesce(${juniorThreads.spaceId}, excluded.space_id)`,
           visibility: sql`coalesce(${juniorThreads.visibility}, excluded.visibility)`,
@@ -823,8 +820,8 @@ export class SqlStore implements ThreadStore {
       .returning({
         actorIdentityId: juniorThreads.actorIdentityId,
         executionStatus: juniorThreads.executionStatus,
-        parentConversationId: juniorThreads.parentConversationId,
-        rootConversationId: juniorThreads.rootConversationId,
+        parentConversationId: juniorThreads.parentThreadId,
+        rootConversationId: juniorThreads.rootThreadId,
         visibility: juniorThreads.visibility,
         filledVisibility: sql<boolean>`exists (select 1 from ${prior} where ${prior.visibility} is null)`,
         setActor: sql<boolean>`not exists (select 1 from ${prior} where ${prior.actorIdentityId} is not null)`,

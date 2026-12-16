@@ -120,7 +120,7 @@ export async function findTurnReplies(
     .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorThreadEvents.conversationId, threadId),
+        eq(juniorThreadEvents.threadId, threadId),
         eq(juniorThreadEvents.type, "assistant_message"),
         like(
           juniorThreadEvents.idempotencyKey,

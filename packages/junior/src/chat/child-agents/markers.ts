@@ -143,7 +143,7 @@ async function endTakenMarkers(
     .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorThreadEvents.conversationId, sender.parentConversationId),
+        eq(juniorThreadEvents.threadId, sender.parentConversationId),
         inArray(
           juniorThreadEvents.idempotencyKey,
           taken.flatMap((id) => [

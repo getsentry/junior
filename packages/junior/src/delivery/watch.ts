@@ -36,7 +36,7 @@ export async function deliverToWatch(
     .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorThreadEvents.conversationId, row.conversationId),
+        eq(juniorThreadEvents.threadId, row.conversationId),
         eq(juniorThreadEvents.seq, row.eventSeq),
       ),
     );

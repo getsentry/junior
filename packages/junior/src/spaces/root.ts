@@ -9,7 +9,7 @@ export async function getSpaceRoot(
 ): Promise<Thread> {
   const [row] = await app.sql
     .db()
-    .select({ id: juniorThreads.conversationId })
+    .select({ id: juniorThreads.threadId })
     .from(juniorThreads)
     .where(eq(juniorThreads.spaceId, spaceId))
     .limit(1);

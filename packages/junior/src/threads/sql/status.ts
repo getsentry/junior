@@ -6,7 +6,7 @@ import { juniorThreadEvents, juniorTurnInbox, juniorTurns } from "@/db/schema";
 import type { TurnState } from "@/db/schema/turns";
 
 export interface ThreadStatusColumns {
-  conversationId: AnyPgColumn;
+  threadId: AnyPgColumn;
   executionStatus: AnyPgColumn;
 }
 
@@ -27,11 +27,11 @@ export function mainExecutionIsActiveSql(
 }
 
 function coreTurnInStateSql(
-  thread: Pick<ThreadStatusColumns, "conversationId">,
+  thread: Pick<ThreadStatusColumns, "threadId">,
   states: TurnState[],
 ): SQL<boolean> {
   return sql<boolean>`exists (select 1 from ${juniorTurns} where ${and(
-    eq(juniorTurns.conversationId, thread.conversationId),
+    eq(juniorTurns.conversationId, thread.threadId),
     inArray(juniorTurns.state, states),
   )})`;
 }
@@ -47,9 +47,9 @@ export function coreInputWaitsWhere(
 }
 
 function coreInputWaitsSql(
-  thread: Pick<ThreadStatusColumns, "conversationId">,
+  thread: Pick<ThreadStatusColumns, "threadId">,
 ): SQL<boolean> {
-  return sql<boolean>`exists (select 1 from ${juniorTurnInbox} where ${coreInputWaitsWhere(thread.conversationId)})`;
+  return sql<boolean>`exists (select 1 from ${juniorTurnInbox} where ${coreInputWaitsWhere(thread.threadId)})`;
 }
 
 export function threadIsActiveSql(thread: ThreadStatusColumns): SQL<boolean> {
@@ -73,12 +73,12 @@ export function executionIsActive(executionStatus: string): boolean {
 }
 
 export function threadLastTurnOutcomeSql(
-  thread: Pick<ThreadStatusColumns, "conversationId">,
+  thread: Pick<ThreadStatusColumns, "threadId">,
 ): SQL<EndedTurn["outcome"] | "failed" | null> {
   return sql<
     EndedTurn["outcome"] | "failed" | null
   >`(select case when ${juniorThreadEvents.type} = 'turn_failed' then 'failed' else ${juniorThreadEvents.payload}->>'outcome' end from ${juniorThreadEvents} where ${and(
-    eq(juniorThreadEvents.conversationId, thread.conversationId),
+    eq(juniorThreadEvents.threadId, thread.threadId),
     inArray(juniorThreadEvents.type, ["turn_completed", "turn_failed"]),
   )} and coalesce(${juniorThreadEvents.payload}->>'outcome', '') <> 'cancelled' order by ${juniorThreadEvents.seq} desc limit 1)`;
 }

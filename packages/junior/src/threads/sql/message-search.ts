@@ -58,7 +58,7 @@ class SqlThreadMessageSearchStore implements ThreadMessageSearchStore {
       eq(juniorThreads.source, "slack"),
       topLevelThread(),
       isNull(juniorThreads.transcriptPurgedAt),
-      ne(juniorThreads.conversationId, args.currentConversationId),
+      ne(juniorThreads.threadId, args.currentConversationId),
       isPublicThread(juniorThreads),
       eq(juniorThreadEvents.type, "message"),
       sql`${role} in ('user', 'assistant')`,
@@ -91,7 +91,7 @@ class SqlThreadMessageSearchStore implements ThreadMessageSearchStore {
     if (args.filters.annotation) {
       conditions.push(
         hasMatchingAnnotation(
-          juniorThreads.conversationId,
+          juniorThreads.threadId,
           await resolveAnnotationFilter(
             db,
             args.filters.annotation,
@@ -102,9 +102,9 @@ class SqlThreadMessageSearchStore implements ThreadMessageSearchStore {
     }
 
     const bestPerThread = db
-      .selectDistinctOn([juniorThreads.conversationId], {
+      .selectDistinctOn([juniorThreads.threadId], {
         channelName: juniorDestinations.displayName,
-        conversationId: juniorThreads.conversationId,
+        conversationId: juniorThreads.threadId,
         excerpt: excerpt.as("excerpt"),
         lastActivityAt: juniorThreads.lastActivityAt,
         messageCreatedAt: juniorThreadEvents.createdAt,
@@ -116,7 +116,7 @@ class SqlThreadMessageSearchStore implements ThreadMessageSearchStore {
       .from(juniorThreadEvents)
       .innerJoin(
         juniorThreads,
-        eq(juniorThreads.conversationId, juniorThreadEvents.conversationId),
+        eq(juniorThreads.threadId, juniorThreadEvents.threadId),
       )
       .innerJoin(
         juniorDestinations,
@@ -124,7 +124,7 @@ class SqlThreadMessageSearchStore implements ThreadMessageSearchStore {
       )
       .where(and(...conditions))
       .orderBy(
-        juniorThreads.conversationId,
+        juniorThreads.threadId,
         desc(rank),
         desc(juniorThreadEvents.createdAt),
       )

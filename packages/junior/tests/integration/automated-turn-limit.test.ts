@@ -186,7 +186,7 @@ describe("automated-turn limit", () => {
           .sql.db()
           .select({ status: juniorThreads.status })
           .from(juniorThreads)
-          .where(eq(juniorThreads.conversationId, threadId))
+          .where(eq(juniorThreads.threadId, threadId))
       )[0]?.status;
     await expect(storedStatus()).resolves.toBe("needs_input");
     await setThreadStatus(testApp().sql.db(), [threadId], {

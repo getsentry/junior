@@ -34,19 +34,19 @@ export async function readItemRoots(
   const children = await db
     .select({
       bindingName: juniorAgentBindings.name,
-      conversationId: juniorThreads.conversationId,
+      conversationId: juniorThreads.threadId,
       kind: juniorThreads.kind,
       title: juniorThreads.title,
     })
     .from(juniorThreads)
     .leftJoin(
       juniorAgentBindings,
-      eq(juniorAgentBindings.childConversationId, juniorThreads.conversationId),
+      eq(juniorAgentBindings.childConversationId, juniorThreads.threadId),
     )
     .where(
       and(
-        inArray(juniorThreads.conversationId, ids),
-        isNotNull(juniorThreads.parentConversationId),
+        inArray(juniorThreads.threadId, ids),
+        isNotNull(juniorThreads.parentThreadId),
       ),
     );
   if (children.length === 0) return new Map();

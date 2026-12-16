@@ -26,15 +26,15 @@ async function storeThreads() {
     .values([
       buildJuniorSqlThread({
         actor: null,
-        conversationId: WATCHER_ID,
+        threadId: WATCHER_ID,
         destination: null,
       }),
       buildJuniorSqlThread({
         actor: null,
-        conversationId: TARGET_ID,
+        threadId: TARGET_ID,
         destination: null,
-        parentConversationId: WATCHER_ID,
-        rootConversationId: WATCHER_ID,
+        parentThreadId: WATCHER_ID,
+        rootThreadId: WATCHER_ID,
       }),
     ]);
 }

@@ -1,7 +1,7 @@
 import type { AppContext } from "@/app/context-types";
 import { desc, eq, sql } from "drizzle-orm";
 import { juniorThreads } from "@/db/schema";
-import { threadKindFromRow } from "./sql/thread-row";
+import { threadKindOf } from "./sql/thread-row";
 import type { ThreadKind } from "./store";
 
 export interface ThreadLineageEntry {
@@ -30,19 +30,19 @@ export async function readThreadLineage(
   const rows = await app.sql
     .db()
     .select({
-      conversationId: juniorThreads.conversationId,
+      conversationId: juniorThreads.threadId,
       kind: juniorThreads.kind,
-      parentConversationId: juniorThreads.parentConversationId,
+      parentConversationId: juniorThreads.parentThreadId,
     })
     .from(juniorThreads)
     .innerJoin(
       lineage,
-      eq(sql`thread_lineage.thread_id`, juniorThreads.conversationId),
+      eq(sql`thread_lineage.thread_id`, juniorThreads.threadId),
     )
     .orderBy(desc(sql`thread_lineage.depth`));
   return rows.map((row) => ({
     conversationId: row.conversationId,
-    kind: threadKindFromRow(row),
+    kind: threadKindOf(row.kind, row.parentConversationId),
     ...(row.parentConversationId
       ? { parentConversationId: row.parentConversationId }
       : undefined),

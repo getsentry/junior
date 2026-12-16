@@ -88,7 +88,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("placeInputs", () => {
     await fixture.sql
       .db()
       .insert(juniorThreads)
-      .values(buildJuniorSqlThread({ conversationId: THREAD_ID }));
+      .values(buildJuniorSqlThread({ threadId: THREAD_ID }));
     sent = [];
     vi.spyOn(testApp().queue, "send").mockImplementation(
       async (topic, payload, options) => {

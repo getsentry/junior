@@ -359,7 +359,7 @@ describe("messageAgent", () => {
         .insert(juniorThreadParticipants)
         .values({
           lastMessageAt: new Date(1),
-          rootConversationId: privateMember,
+          rootThreadId: privateMember,
           userId: ana!.id,
         });
       const send = async (
@@ -505,12 +505,12 @@ describe("messageAgent", () => {
         .sql.db()
         .update(juniorThreads)
         .set({ actorIdentityId: "identity:T123:U123" })
-        .where(eq(juniorThreads.conversationId, privateMember));
+        .where(eq(juniorThreads.threadId, privateMember));
       await testApp()
         .sql.db()
         .update(juniorThreads)
         .set({ title: "Classifier queue backlog" })
-        .where(eq(juniorThreads.conversationId, publicTarget));
+        .where(eq(juniorThreads.threadId, publicTarget));
       await storeThreadMetadataFixture(testApp().sql.db(), {
         conversationId: publicTarget,
         summary: "Opened the deploy check pull request.",
@@ -569,7 +569,7 @@ describe("messageAgent", () => {
         .sql.db()
         .update(juniorThreads)
         .set({ archivedAt: new Date(2) })
-        .where(eq(juniorThreads.conversationId, publicTarget));
+        .where(eq(juniorThreads.threadId, publicTarget));
       await expect(
         searchRoots(privateSender, "queue backlog"),
       ).resolves.toEqual([]);

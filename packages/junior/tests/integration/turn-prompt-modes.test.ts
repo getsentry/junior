@@ -55,7 +55,7 @@ async function setKind(kind: ThreadKind | null) {
     .db()
     .update(juniorThreads)
     .set({ kind })
-    .where(eq(juniorThreads.conversationId, harness.conversationId));
+    .where(eq(juniorThreads.threadId, harness.conversationId));
 }
 
 async function layouts() {

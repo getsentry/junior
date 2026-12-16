@@ -125,11 +125,11 @@ export async function findRootThreadId(
   const [row] = await executor
     .db()
     .select({
-      rootConversationId: juniorThreads.rootConversationId,
-      parentConversationId: juniorThreads.parentConversationId,
+      rootConversationId: juniorThreads.rootThreadId,
+      parentConversationId: juniorThreads.parentThreadId,
     })
     .from(juniorThreads)
-    .where(eq(juniorThreads.conversationId, threadId));
+    .where(eq(juniorThreads.threadId, threadId));
   return (
     row?.rootConversationId ??
     (!row ||

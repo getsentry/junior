@@ -316,9 +316,7 @@ describe("conversation status", () => {
       .sql.db()
       .update(juniorThreads)
       .set({ status: "working" })
-      .where(
-        inArray(juniorThreads.conversationId, [completed, failed, waiting]),
-      );
+      .where(inArray(juniorThreads.threadId, [completed, failed, waiting]));
 
     await runTestHeartbeat(testApp(), fixture.queue, Date.now());
     await expect(fixture.status(completed)).resolves.toBe("idle");

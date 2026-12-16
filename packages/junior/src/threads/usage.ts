@@ -140,7 +140,7 @@ export async function readThreadTreeMetricsFromSql(
     .from(juniorThreads)
     .innerJoin(
       threadSubtree(scope),
-      eq(threadSubtreeColumns.conversationId, juniorThreads.conversationId),
+      eq(threadSubtreeColumns.conversationId, juniorThreads.threadId),
     )
     .groupBy(threadSubtreeColumns.scopeConversationId, isChildAgent);
 

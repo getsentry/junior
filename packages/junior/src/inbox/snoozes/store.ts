@@ -49,10 +49,10 @@ const itemLink = alias(juniorInboxItemThreads, "snooze_item_link");
 function rowRootsOfItem(itemId: SQL | string) {
   return subqueries
     .select({
-      root: sql<string>`coalesce(${linkRoot.rootConversationId}, ${itemLink.conversationId})`,
+      root: sql<string>`coalesce(${linkRoot.rootThreadId}, ${itemLink.threadId})`,
     })
     .from(itemLink)
-    .leftJoin(linkRoot, eq(linkRoot.conversationId, itemLink.conversationId))
+    .leftJoin(linkRoot, eq(linkRoot.threadId, itemLink.threadId))
     .where(eq(itemLink.itemId, itemId));
 }
 
@@ -64,12 +64,12 @@ export function inboxItemInRow(rootThreadId: string): SQL {
       inArray(
         juniorInboxItems.ownerId,
         subqueries
-          .select({ id: ownerRoot.conversationId })
+          .select({ id: ownerRoot.threadId })
           .from(ownerRoot)
           .where(
             or(
-              eq(ownerRoot.conversationId, rootThreadId),
-              eq(ownerRoot.rootConversationId, rootThreadId),
+              eq(ownerRoot.threadId, rootThreadId),
+              eq(ownerRoot.rootThreadId, rootThreadId),
             ),
           ),
       ),

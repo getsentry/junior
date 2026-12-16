@@ -188,14 +188,14 @@ describe("Conversation metadata task", () => {
           summary: juniorThreads.summary,
         })
         .from(juniorThreads)
-        .where(eq(juniorThreads.conversationId, id));
+        .where(eq(juniorThreads.threadId, id));
       return row;
     };
     const readEmbeddings = () =>
       testApp()
         .sql.db()
         .select({
-          conversationId: juniorThreadEmbeddings.conversationId,
+          conversationId: juniorThreadEmbeddings.threadId,
           model: juniorThreadEmbeddings.model,
           throughSeq: juniorThreadEmbeddings.throughSeq,
         })
@@ -319,7 +319,7 @@ describe("Conversation metadata task", () => {
       .sql.db()
       .update(juniorThreads)
       .set({ transcriptPurgedAt: new Date(30) })
-      .where(eq(juniorThreads.conversationId, purgedThreadId));
+      .where(eq(juniorThreads.threadId, purgedThreadId));
     await processPluginTask(task("purged-turn", purgedThreadId), {
       app: testApp(),
     });
@@ -413,7 +413,7 @@ describe("Conversation metadata task", () => {
       .sql.db()
       .select({ metadataThroughSeq: juniorThreads.metadataThroughSeq })
       .from(juniorThreads)
-      .where(eq(juniorThreads.conversationId, threadId));
+      .where(eq(juniorThreads.threadId, threadId));
     expect(row?.metadataThroughSeq).toBe(first.throughSeq);
   });
 

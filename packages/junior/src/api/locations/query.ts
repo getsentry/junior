@@ -239,10 +239,7 @@ async function directoryRows(db: JuniorDatabase) {
       ...threadRangeColumns(),
     })
     .from(juniorThreads)
-    .innerJoin(
-      treeThread,
-      eq(treeThread.rootConversationId, juniorThreads.conversationId),
-    )
+    .innerJoin(treeThread, eq(treeThread.rootThreadId, juniorThreads.threadId))
     .leftJoin(
       juniorDestinations,
       eq(juniorDestinations.id, juniorThreads.destinationId),
@@ -408,7 +405,7 @@ async function recentLocationRows(db: JuniorDatabase, locationId: string) {
   return db
     .select({
       channelName: juniorThreads.channelName,
-      conversationId: juniorThreads.conversationId,
+      conversationId: juniorThreads.threadId,
       createdAt: juniorThreads.createdAt,
       destinationId: juniorDestinations.id,
       durationMs: juniorThreads.durationMs,
@@ -420,7 +417,7 @@ async function recentLocationRows(db: JuniorDatabase, locationId: string) {
       executionUpdatedAt: juniorThreads.executionUpdatedAt,
       fullName: juniorUsers.displayName,
       kind: juniorThreads.kind,
-      parentConversationId: juniorThreads.parentConversationId,
+      parentConversationId: juniorThreads.parentThreadId,
       archivedAt: juniorThreads.archivedAt,
       handle: juniorIdentities.handle,
       lastActivityAt: juniorThreads.lastActivityAt,
@@ -446,10 +443,7 @@ async function recentLocationRows(db: JuniorDatabase, locationId: string) {
     )
     .leftJoin(juniorUsers, eq(juniorUsers.id, juniorIdentities.userId))
     .where(publicLocationWhere(locationId))
-    .orderBy(
-      desc(juniorThreads.lastActivityAt),
-      asc(juniorThreads.conversationId),
-    )
+    .orderBy(desc(juniorThreads.lastActivityAt), asc(juniorThreads.threadId))
     .limit(RECENT_LIMIT);
 }
 
@@ -483,7 +477,7 @@ export async function readLocationDetailFromSql(
         .from(juniorThreads)
         .innerJoin(
           treeThread,
-          eq(treeThread.rootConversationId, juniorThreads.conversationId),
+          eq(treeThread.rootThreadId, juniorThreads.threadId),
         )
         .innerJoin(
           juniorDestinations,
@@ -499,7 +493,7 @@ export async function readLocationDetailFromSql(
         .from(juniorThreads)
         .innerJoin(
           treeThread,
-          eq(treeThread.rootConversationId, juniorThreads.conversationId),
+          eq(treeThread.rootThreadId, juniorThreads.threadId),
         )
         .innerJoin(
           juniorDestinations,
@@ -515,7 +509,7 @@ export async function readLocationDetailFromSql(
         .from(juniorThreads)
         .innerJoin(
           treeThread,
-          eq(treeThread.rootConversationId, juniorThreads.conversationId),
+          eq(treeThread.rootThreadId, juniorThreads.threadId),
         )
         .innerJoin(
           juniorDestinations,
@@ -537,7 +531,7 @@ export async function readLocationDetailFromSql(
         .from(juniorThreads)
         .innerJoin(
           treeThread,
-          eq(treeThread.rootConversationId, juniorThreads.conversationId),
+          eq(treeThread.rootThreadId, juniorThreads.threadId),
         )
         .innerJoin(
           juniorDestinations,

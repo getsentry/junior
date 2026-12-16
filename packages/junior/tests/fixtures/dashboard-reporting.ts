@@ -32,14 +32,14 @@ export async function insertLegacyEvent(
       >`max(${juniorThreadEvents.historyVersion})`,
     })
     .from(juniorThreadEvents)
-    .where(eq(juniorThreadEvents.conversationId, threadId));
+    .where(eq(juniorThreadEvents.threadId, threadId));
   const historyVersion = cursor?.historyVersion ?? 0;
   const encoded = encodeEventPayload(args.data);
   await app.sql
     .db()
     .insert(juniorThreadEvents)
     .values({
-      conversationId: threadId,
+      threadId: threadId,
       seq: (cursor?.seq ?? -1) + 1,
       historyVersion: args.replacesHistory
         ? historyVersion + 1
@@ -276,20 +276,20 @@ export async function createChild(
   const [parent] = await app.sql
     .db()
     .select({
-      rootConversationId: juniorThreads.rootConversationId,
+      rootConversationId: juniorThreads.rootThreadId,
       visibility: juniorThreads.visibility,
     })
     .from(juniorThreads)
-    .where(eq(juniorThreads.conversationId, args.parentConversationId));
+    .where(eq(juniorThreads.threadId, args.parentConversationId));
   if (!parent?.rootConversationId) throw new Error("Missing conversation root");
   await app.sql
     .db()
     .insert(juniorThreads)
     .values({
-      conversationId: args.childConversationId,
+      threadId: args.childConversationId,
       kind: args.kind ?? "task",
-      parentConversationId: args.parentConversationId,
-      rootConversationId: parent.rootConversationId,
+      parentThreadId: args.parentConversationId,
+      rootThreadId: parent.rootConversationId,
       visibility: parent.visibility,
       createdAt: at,
       lastActivityAt: at,

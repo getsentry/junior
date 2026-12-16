@@ -102,10 +102,10 @@ describe("Conversation lineage", () => {
       .update(juniorThreads)
       .set({
         kind: "task",
-        parentConversationId: GRANDCHILD_ID,
+        parentThreadId: GRANDCHILD_ID,
         visibility: null,
       })
-      .where(eq(juniorThreads.conversationId, ROOT_ID));
+      .where(eq(juniorThreads.threadId, ROOT_ID));
 
     const lineage = await readThreadLineage(testApp(), GRANDCHILD_ID);
 

@@ -59,7 +59,7 @@ function ownerAnnotationTitle(): SQL {
           eq(annotations.kind, "object"),
         ),
       )
-      .orderBy(annotations.createdAt, annotations.conversationId)
+      .orderBy(annotations.createdAt, annotations.threadId)
       .limit(1),
   );
 }
@@ -150,7 +150,7 @@ function coreKindHeads(): KindHead[] {
     subqueries
       .select({ title: juniorThreads.title })
       .from(juniorThreads)
-      .where(eq(juniorThreads.conversationId, items.subjectId)),
+      .where(eq(juniorThreads.threadId, items.subjectId)),
   );
   return [
     { kind: INBOX_SUBJECT_KINDS.todo, name: titled(todoTitle, "To-do") },

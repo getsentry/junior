@@ -90,7 +90,7 @@ export async function readVisibleArtifactPreview(
     .from(juniorArtifactPreviews)
     .innerJoin(
       juniorThreads,
-      eq(juniorThreads.conversationId, juniorArtifactPreviews.conversationId),
+      eq(juniorThreads.threadId, juniorArtifactPreviews.conversationId),
     )
     .where(
       and(

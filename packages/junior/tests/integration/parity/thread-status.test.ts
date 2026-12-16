@@ -70,7 +70,7 @@ async function readerStatus(threadId: string) {
       status: juniorThreads.status,
     })
     .from(juniorThreads)
-    .where(eq(juniorThreads.conversationId, threadId));
+    .where(eq(juniorThreads.threadId, threadId));
   return row;
 }
 
@@ -290,7 +290,7 @@ describe.each(ENGINES)(
           .sql.db()
           .update(juniorThreads)
           .set({ executionStatus: "failed" })
-          .where(eq(juniorThreads.conversationId, conversationId));
+          .where(eq(juniorThreads.threadId, conversationId));
         fixture.model.reply("SECOND-DONE");
         await sendSecondMessage(fixture, conversationId);
 

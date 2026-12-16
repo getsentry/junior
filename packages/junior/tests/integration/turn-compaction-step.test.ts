@@ -89,7 +89,7 @@ async function replacementRows() {
     .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorThreadEvents.conversationId, THREAD_ID),
+        eq(juniorThreadEvents.threadId, THREAD_ID),
         eq(juniorThreadEvents.type, "compaction"),
       ),
     );

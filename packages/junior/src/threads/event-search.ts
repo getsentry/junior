@@ -132,7 +132,7 @@ async function searchBounds(
       : await notTurnInput(db, search.conversationId, search.currentTurnId);
   return {
     bounds: and(
-      eq(events.conversationId, search.conversationId),
+      eq(events.threadId, search.conversationId),
       inArray(events.type, [...types]),
       search.afterSeq === undefined
         ? undefined
@@ -160,7 +160,7 @@ async function notTurnInput(
     .from(events)
     .where(
       and(
-        eq(events.conversationId, threadId),
+        eq(events.threadId, threadId),
         eq(events.type, "turn_started"),
         eq(sql`${events.payload}->>'turnId'`, turnId),
       ),
@@ -241,7 +241,7 @@ async function toolCallSeqs(
     .from(events)
     .where(
       and(
-        eq(events.conversationId, threadId),
+        eq(events.threadId, threadId),
         inArray(events.seq, [...seqs]),
         callsToolSql(),
       ),
@@ -257,7 +257,7 @@ async function keywordRanks(
   const events = juniorThreadEvents;
   const stored = juniorThreadEventLexemes;
   const storedRow = and(
-    eq(stored.conversationId, events.conversationId),
+    eq(stored.threadId, events.threadId),
     eq(stored.seq, events.seq),
   );
   const queryVector = lexemesSql(search.query);
@@ -288,7 +288,7 @@ async function keywordRanks(
     .from(events)
     .where(
       and(
-        eq(events.conversationId, search.conversationId),
+        eq(events.threadId, search.conversationId),
         seqIn(unstored.map((row) => row.seq)),
       ),
     )
@@ -359,7 +359,7 @@ async function meaningRanks(
     .innerJoin(
       events,
       and(
-        eq(events.conversationId, embeddings.conversationId),
+        eq(events.threadId, embeddings.threadId),
         eq(events.seq, embeddings.seq),
       ),
     )
@@ -439,7 +439,7 @@ export async function searchThreadEventText(
     .from(events)
     .where(
       and(
-        eq(events.conversationId, search.conversationId),
+        eq(events.threadId, search.conversationId),
         inArray(events.seq, seqs),
       ),
     );

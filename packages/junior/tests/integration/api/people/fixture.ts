@@ -236,7 +236,7 @@ export async function seedPeople(
     userId: null,
   });
   await fixture.sql.db().insert(juniorThreads).values({
-    conversationId: "slack:C5:untrusted",
+    threadId: "slack:C5:untrusted",
     schemaVersion: 1,
     source: "slack",
     actorIdentityId: "untrusted-identity",

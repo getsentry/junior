@@ -151,7 +151,7 @@ describe("inbox item in a private Conversation", () => {
       .insert(juniorThreadParticipants)
       .values({
         lastMessageAt: new Date("2026-10-01T12:00:00.000Z"),
-        rootConversationId: privateId,
+        rootThreadId: privateId,
         userId: ana.id,
       });
     const add = createAskUserQuestionTool(
@@ -219,7 +219,7 @@ describe("inbox item in a private Space", () => {
       .values(
         [cy, ben].map((member) => ({
           lastMessageAt: new Date(nowMs),
-          rootConversationId: privateId,
+          rootThreadId: privateId,
           userId: member.id,
         })),
       );

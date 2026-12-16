@@ -302,7 +302,7 @@ describe("conversation list sidebar annotations", () => {
         .values(
           [alice, bob].map((viewer) => ({
             lastMessageAt: new Date(),
-            rootConversationId: rootId,
+            rootThreadId: rootId,
             userId: viewer.id,
           })),
         );

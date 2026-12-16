@@ -201,7 +201,7 @@ describe("Turn delivery", () => {
         .db()
         .select()
         .from(juniorThreadBindings)
-        .where(eq(juniorThreadBindings.conversationId, conversationId)),
+        .where(eq(juniorThreadBindings.threadId, conversationId)),
     ).resolves.toEqual([]);
 
     await expect(readOutbox(engineCtx, conversationId)).resolves.toEqual([
@@ -407,12 +407,12 @@ describe("Turn delivery", () => {
         .db()
         .select()
         .from(juniorThreadBindings)
-        .where(eq(juniorThreadBindings.conversationId, conversationId)),
+        .where(eq(juniorThreadBindings.threadId, conversationId)),
     ).resolves.toEqual([
       expect.objectContaining({
         provider: "slack",
         providerDestinationId: location.channelId,
-        providerConversationId: "message-1",
+        providerThreadId: "message-1",
       }),
     ]);
   });
@@ -752,7 +752,7 @@ describe("Turn delivery", () => {
     await db
       .update(juniorThreads)
       .set({ automatedTurnLimitAt: sql`(${turnEnd})` })
-      .where(eq(juniorThreads.conversationId, conversationId));
+      .where(eq(juniorThreads.threadId, conversationId));
     while ((await harness.turn(turnId))?.endHandleAttempts !== 26) {
       await harness.advanceTime(10);
       await queue.runUntilIdle(TURN_ENDED_TOPIC);
