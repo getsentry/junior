@@ -19,6 +19,7 @@ import { readActorIdentity, resolveViewerUser } from "@/chat/plugins/viewer";
 import { readPluginUserPage } from "@/chat/plugins/user-pages";
 import { migratePluginsToSql } from "@/cli/upgrade/migrations/plugin-sql";
 import { runUpgrade } from "@/cli/upgrade";
+import { createPostgresJuniorSqlExecutor } from "@/db/postgres";
 import { SkillSandbox } from "@/chat/sandbox/skill-sandbox";
 import { createPiAgentTools } from "@/chat/tool-support/pi-tool-adapter";
 import {
@@ -269,7 +270,11 @@ WHERE table_name = 'junior_github_pull_requests'
 
   it("reports core and nonempty plugin migration journals", async () => {
     const fixture = await createEmptyJuniorPostgresFixture();
-    const env = { ...process.env, DATABASE_URL: fixture.connectionString };
+    const env = {
+      DATABASE_URL: fixture.connectionString,
+      JUNIOR_ENCRYPTION_KEY_ID: process.env["JUNIOR_ENCRYPTION_KEY_ID"],
+      JUNIOR_ENCRYPTION_KEYS: process.env["JUNIOR_ENCRYPTION_KEYS"],
+    };
 
     try {
       const coreMigrationCount = readMigrationFiles({
@@ -299,8 +304,18 @@ WHERE table_name = 'junior_github_pull_requests'
       await fixture.sql.query(
         "ALTER ROLE CURRENT_USER RESET statement_timeout",
       );
-
-      await runUpgrade(io, { env, pluginSet });
+      const roleInDatabase = `ALTER ROLE CURRENT_USER IN DATABASE "${fixture.databaseName}"`;
+      const admin = createPostgresJuniorSqlExecutor({
+        connectionString: fixture.connectionString,
+        statementTimeoutMs: 60_000,
+      });
+      await admin.query(`${roleInDatabase} SET statement_timeout = 1`);
+      try {
+        await runUpgrade(io, { env, pluginSet });
+      } finally {
+        await admin.query(`${roleInDatabase} RESET statement_timeout`);
+        await admin.close();
+      }
       expect(lines).toEqual([
         "Checking database migrations...",
         `  junior: applied ${coreMigrationCount} migrations (${coreMigrationCount} total)`,

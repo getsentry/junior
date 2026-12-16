@@ -164,23 +164,23 @@ class PostgresExecutor implements JuniorSqlExecutor {
 export function createPostgresJuniorSqlExecutor(args: {
   applicationName?: string;
   connectionString: string;
+  migrationSession?: boolean;
   onInfo?: ((message: string) => void) | undefined;
   statementTimeoutMs?: number | false;
 }): JuniorSqlExecutor {
-  const pool = new Pool({
+  const config: pg.PoolConfig & { verify?: typeof turnOffStatementTimeout } = {
     application_name: args.applicationName,
     connectionString: args.connectionString,
     max: 3,
     statement_timeout: args.statementTimeoutMs,
-  });
+    verify: args.migrationSession ? turnOffStatementTimeout : undefined,
+  };
+  const pool = new Pool(config);
   pool.on("error", (error) => {
     logException(error, "db.pool.client.failed", {
       "app.db.driver": "postgres",
     });
   });
-  if (args.statementTimeoutMs === false) {
-    turnOffStatementTimeout(pool);
-  }
   if (args.onInfo) {
     forwardInfoMessages(pool, args.onInfo);
   }

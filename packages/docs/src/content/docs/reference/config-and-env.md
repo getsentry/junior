@@ -89,7 +89,11 @@ It wins over `JUNIOR_TURN_ENGINE`.
 `createApp({ aiGateway: { apiKey } })` sets the AI Gateway API key in code.
 It wins over `AI_GATEWAY_API_KEY`. Vercel OIDC still wins over both.
 
-Junior applies `JUNIOR_SQL_STATEMENT_TIMEOUT_MS` through PostgreSQL `statement_timeout` for both the Neon and node-postgres drivers. `junior upgrade` does not apply this runtime limit because schema migrations can legitimately take longer.
+Junior applies `JUNIOR_SQL_STATEMENT_TIMEOUT_MS` through PostgreSQL `statement_timeout`. Junior sends the limit when each connection starts, but some proxies, such as Neon's, drop it. Thus `junior upgrade` also sets the limit as a default of the app's role, with `ALTER ROLE CURRENT_USER SET statement_timeout`. PostgreSQL applies a role default when a session starts. The limit then holds on every driver and connection pooler, and for every session of that role, such as a `psql` session with the same user. After you change the variable, run `junior upgrade` to apply the new value.
+
+`junior upgrade` turns off the limit for its own connections, because schema migrations can take longer.
+
+To turn off the limit, set `JUNIOR_SQL_STATEMENT_TIMEOUT_MS=0` and run `junior upgrade`. The upgrade then resets the role default. If you reset the role default yourself with `ALTER ROLE ... RESET statement_timeout`, the next `junior upgrade` sets it again, unless the variable is `0`.
 
 Guardian action review sends the configured Guardian model a bounded review request with
 hook-adjusted semantic input (starting from validated tool arguments and

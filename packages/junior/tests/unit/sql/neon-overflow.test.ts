@@ -24,6 +24,7 @@ const wire = {
   clients: [] as FakeClient[],
   failNextConnect: false,
   connectError: undefined as unknown,
+  failSet: false,
   websocketQueries: [] as string[],
   httpQueries: [] as string[],
 };
@@ -48,6 +49,9 @@ Object.assign(FakeClient.prototype, {
     const config = typeof input === "string" ? { text: input } : input;
     wire.websocketQueries.push(config.text);
     await new Promise((resolve) => setImmediate(resolve));
+    if (wire.failSet && config.text.startsWith("SET ")) {
+      throw new Error("permission denied to set parameter");
+    }
     if (config.text.includes("pg_try_advisory_lock")) {
       return { command: "SELECT", rowCount: 1, rows: [{ locked: true }] };
     }
@@ -87,6 +91,7 @@ describe("Neon pool overflow", () => {
     wire.clients.length = 0;
     wire.failNextConnect = false;
     wire.connectError = undefined;
+    wire.failSet = false;
     wire.websocketQueries.length = 0;
     wire.httpQueries.length = 0;
     mswServer.use(
@@ -334,5 +339,40 @@ describe("Neon pool overflow", () => {
       "CREATE INDEX CONCURRENTLY example ON t (c)",
     ]);
     expect(wire.httpQueries).toEqual([]);
+  });
+
+  it("sends every migration session query over WebSocket with the statement timeout off", async () => {
+    const migration = createNeonJuniorSqlExecutor({
+      connectionString: CONNECTION_STRING,
+      Client: FakeClient,
+      migrationSession: true,
+    });
+    try {
+      await migration.query("select 'warm'");
+      await Promise.all([
+        migration.query("select 'a'"),
+        migration.query("select 'b'"),
+      ]);
+
+      expect(wire.clientsOpened).toBe(2);
+      expect(wire.httpQueries).toEqual([]);
+      expect(
+        wire.websocketQueries.filter(
+          (query) => query === "SET statement_timeout = 0",
+        ),
+      ).toHaveLength(wire.clientsOpened);
+
+      wire.failSet = true;
+      await expect(
+        Promise.all([
+          migration.query("select 'c'"),
+          migration.query("select 'd'"),
+          migration.query("select 'e'"),
+          migration.query("select 'f'"),
+        ]),
+      ).rejects.toThrow("permission denied to set parameter");
+    } finally {
+      await migration.close();
+    }
   });
 });

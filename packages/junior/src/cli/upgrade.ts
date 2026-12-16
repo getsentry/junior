@@ -156,8 +156,8 @@ export async function runUpgrade(
   const sqlExecutor: JuniorSqlExecutor = createJuniorSqlExecutor({
     connectionString: readMigrationDatabaseUrl(sql.databaseUrl),
     driver: sql.driver,
+    migrationSession: true,
     onInfo: (message) => io.info(`    ${message}`),
-    statementTimeoutMs: false,
   });
   try {
     const pluginSet =
