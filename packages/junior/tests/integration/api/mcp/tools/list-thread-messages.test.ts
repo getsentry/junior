@@ -1,6 +1,4 @@
 import { Hono } from "hono";
-import { http, HttpResponse } from "msw";
-import sharp from "sharp";
 import { describe, expect, it } from "vitest";
 import { createJuniorApi } from "@/api";
 import type { JuniorApiEnv } from "@/api/route";
@@ -12,11 +10,9 @@ import {
   connectMcpTools,
   createMcpTestApp,
   MCP_TEST_ALLOWED_DOMAINS,
-  MCP_TEST_ORIGIN,
   MCP_TEST_OTHER_VIEWER,
   MCP_TEST_VIEWER,
 } from "../../../../fixtures/mcp-http";
-import { mswServer } from "../../../../msw/server";
 import {
   appendMcpMessages,
   seedMcpThread,
@@ -120,25 +116,7 @@ describe("listThreadMessages MCP tool", () => {
     });
   });
 
-  it("names each author and serves their photo to the MCP token", async () => {
-    mswServer.use(
-      http.get(
-        "https://avatars.slack-edge.com/viewer.png",
-        async () =>
-          new HttpResponse(
-            await sharp({
-              create: {
-                width: 64,
-                height: 64,
-                channels: 3,
-                background: "#7553ff",
-              },
-            })
-              .png()
-              .toBuffer(),
-          ),
-      ),
-    );
+  it("names each author, and leaves their photo to the REST API", async () => {
     await seedMcpThread(testApp(), {
       conversationId: THREAD_ID,
       email: MCP_TEST_VIEWER,
@@ -181,25 +159,11 @@ describe("listThreadMessages MCP tool", () => {
       threadId: THREAD_ID,
     });
     const [message] = (
-      result.structuredContent as {
-        messages: { author?: string; authorAvatarUrl?: string }[];
-      }
+      result.structuredContent as { messages: Record<string, unknown>[] }
     ).messages;
-    const photoUrl = `${MCP_TEST_ORIGIN}${message!.authorAvatarUrl}`;
-    const photo = await app.request(photoUrl, {
-      headers: { authorization: `Bearer ${token}` },
-    });
-    const signedOut = await app.request(photoUrl);
 
-    expect(message).toMatchObject({
-      author: "Viewer Person",
-      authorAvatarUrl: expect.stringMatching(
-        /^\/api\/mcp\/avatars\/slack-viewer\?v=[0-9a-f]{16}$/,
-      ),
-    });
-    expect(photo.status).toBe(200);
-    expect(photo.headers.get("content-type")).toBe("image/webp");
-    expect(signedOut.status).toBe(401);
+    expect(message).toMatchObject({ author: "Viewer Person" });
+    expect(message).not.toHaveProperty("authorAvatarUrl");
 
     const api = new Hono<JuniorApiEnv>();
     api.use("*", async (context, next) => {

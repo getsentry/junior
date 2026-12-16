@@ -22,7 +22,6 @@ import { readThreadMessageEventSeq } from "@/threads/event-page";
 import { readThreadPendingMessages } from "@/threads/pending-messages";
 import type { AcceptedThreadMessage } from "@/threads/schema/create";
 import { threadPendingMessageDeliverySchema } from "@/threads/schema/pending-messages";
-import { MCP_AVATAR_PATH_PREFIX } from "./paths";
 
 export const mcpThreadSchema = z
   .object({
@@ -199,12 +198,6 @@ function mcpAuthor(
   };
 }
 
-function mcpAvatarPath(photo: string): string {
-  return photo.startsWith(AVATAR_PATH_PREFIX)
-    ? MCP_AVATAR_PATH_PREFIX + photo.slice(AVATAR_PATH_PREFIX.length)
-    : photo;
-}
-
 const mcpAuthorAvatarUrlSchema = z
   .string()
   .optional()
@@ -284,7 +277,6 @@ export const mcpToolMessageSchema = z
     createdAt: z.string(),
     role: z.enum(["assistant", "user"]),
     author: z.string().optional(),
-    authorAvatarUrl: mcpAuthorAvatarUrlSchema,
     text: z.string(),
     attachments: mcpAttachmentsSchema,
     reactions: z
@@ -319,9 +311,6 @@ export function mcpToolMessage(message: McpMessage): McpToolMessage {
     createdAt: message.createdAt,
     role: message.role,
     ...(message.author ? { author: message.author } : undefined),
-    ...(message.authorAvatarUrl
-      ? { authorAvatarUrl: mcpAvatarPath(message.authorAvatarUrl) }
-      : undefined),
     text: message.text,
     ...(message.attachments ? { attachments: message.attachments } : undefined),
     ...(message.reactions ? { reactions: message.reactions } : undefined),
@@ -405,7 +394,6 @@ const mcpToolPendingMessageSchema = z
     messageId: z.string(),
     createdAt: z.string(),
     author: z.string().optional(),
-    authorAvatarUrl: mcpAuthorAvatarUrlSchema,
     text: z.string(),
     attachments: mcpAttachmentsSchema,
     delivery: threadPendingMessageDeliverySchema.describe(
@@ -427,9 +415,6 @@ export function mcpToolPendingMessage(
     messageId: message.messageId,
     createdAt: message.createdAt,
     ...(message.author ? { author: message.author } : undefined),
-    ...(message.authorAvatarUrl
-      ? { authorAvatarUrl: mcpAvatarPath(message.authorAvatarUrl) }
-      : undefined),
     text: message.text,
     ...(message.attachments ? { attachments: message.attachments } : undefined),
     delivery: message.delivery,
