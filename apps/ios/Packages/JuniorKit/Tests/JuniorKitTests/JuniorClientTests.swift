@@ -94,9 +94,9 @@ let serverMetadata =
   }
 
   @Test func readsAnInboxItem() async throws {
-    let item =
+    let body =
       #"{"id":"i1","kind":"notice","status":"open","title":"T","body":"B","assignedToEveryone":true,"assignees":[],"canAct":true,"needsViewer":false,"threadIds":[],"createdAt":"2026-01-01T00:00:00.000Z","updatedAt":"2026-01-01T00:00:00.000Z"}"#
-    let session = StubServer.serve { _ in (200, item) }
+    let session = StubServer.serve { _ in (200, body) }
     let client = JuniorClient(server: server, store: MemoryStore(credentials()), session: session)
     let item = try await client.call(.getInboxItem, ["id": "i1"], as: InboxItem.self)
     #expect(item.id == "i1" && item.url == "https://junior.example.com/inbox?item=i1")
