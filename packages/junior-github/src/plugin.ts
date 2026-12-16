@@ -127,6 +127,7 @@ import { loadGitHubConversationTitleContext } from "./conversation-title-context
 import { prepareWorkspace } from "./workspace-prepare.js";
 import { githubCloneCommandRedirect } from "./clone-command.js";
 import { gitHooksPathOverrideRedirect } from "./hooks-path-command.js";
+import { GITHUB_WAIT_NUDGE, gitHubWaitReason } from "./wait-command.js";
 import {
   githubGrantForEgress,
   githubPermissionDeniedMessage,
@@ -626,6 +627,13 @@ export function githubPlugin(
             reason: "git_hooks_path_override",
           });
         }
+      },
+      afterToolExecute(ctx) {
+        if (ctx.tool.name !== "bash") return;
+        const command = ctx.tool.input["command"];
+        if (typeof command !== "string") return;
+        const reason = gitHubWaitReason(command);
+        if (reason) ctx.decision.nudge(GITHUB_WAIT_NUDGE, { reason });
       },
       async commandEnv(ctx) {
         const botName = requireEnv(botNameEnv);

@@ -445,10 +445,13 @@ checkout paths. To run a check in some Workspaces only, return early when
 `ctx.workspace?.name` is not one of them. Use `ctx.decider.decide(...)` for a fast classifier choice, or
 `ctx.model.completeObject(...)` for a judgment that needs reasoning.
 
-- `ctx.decision.nudge(message)`: add guidance after the tool result. The agent
-  reads both. The tool output does not change, so JSON output stays valid. In
-  a Code Mode script, the script gets the unchanged value, and the guidance
-  shows under that call in the `codemode` result.
+- `ctx.decision.nudge(message, { reason })`: add guidance after the tool
+  result. The agent reads both. The tool output does not change, so JSON output
+  stays valid. In a Code Mode script, the script gets the unchanged value, and
+  the guidance shows under that call in the `codemode` result. The optional
+  `reason` is a snake_case code that Junior records as
+  `app.plugin.nudge.reason` on the hook span. Do not put input or message text
+  in it.
 - `ctx.decision.deny(reason)`: replace the result with a policy refusal. The
   tool already ran, so undo its effects first when they must not stay.
 

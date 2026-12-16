@@ -35,7 +35,7 @@ export interface PluginDecision {
 
 export interface PluginToolResultDecision {
   deny(reason: string): void;
-  nudge(message: string): void;
+  nudge(message: string, options?: { reason?: string }): void;
 }
 
 export class PluginToolInputError extends Error {

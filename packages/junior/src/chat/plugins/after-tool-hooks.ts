@@ -140,7 +140,8 @@ export async function runAfterToolExecuteHooks(
       await withPluginHookSpan(
         pluginName,
         "afterToolExecute",
-        async () =>
+        async (setSpanAttributes) => {
+          const reasons = new Set<string>();
           await plugin.hooks!.afterToolExecute!({
             ...basePluginContext(app, plugin),
             decider: createPluginDecider(modelConfig, pluginName, {
@@ -151,8 +152,9 @@ export async function runAfterToolExecuteHooks(
               deny(reason) {
                 denial = reason;
               },
-              nudge(message) {
+              nudge(message, options) {
                 nudges.push({ message, pluginName });
+                if (options?.reason) reasons.add(options.reason);
               },
             },
             model: createPluginModel(modelConfig, pluginName, plugin.model, {
@@ -163,7 +165,13 @@ export async function runAfterToolExecuteHooks(
             ...(signal ? { signal } : undefined),
             tool: { input: args.tool.input, name: args.tool.name },
             ...(workspace ? { workspace } : undefined),
-          }),
+          });
+          if (reasons.size > 0) {
+            setSpanAttributes({
+              "app.plugin.nudge.reason": [...reasons].sort().join(","),
+            });
+          }
+        },
       );
     } catch (error) {
       if (signal?.aborted) break;

@@ -14118,28 +14118,28 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/plugins/after-tool-execute.test.ts",
-        "line": 94,
+        "line": 96,
         "name": "checks the finished call against the active Workspace and nudges the agent",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/plugins/after-tool-execute.test.ts",
-        "line": 153,
+        "line": 165,
         "name": "rejects the result on denial and ignores a check that fails",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/plugins/after-tool-execute.test.ts",
-        "line": 214,
+        "line": 226,
         "name": "keeps the finished result when the run aborts during a check",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/plugins/after-tool-execute.test.ts",
-        "line": 243,
+        "line": 255,
         "name": "keeps a JSON result intact for a Code Mode script and puts the nudge in the codemode result",
         "path": "main-only"
       }
@@ -14431,6 +14431,19 @@
       }
     ],
     "note": "The parity test in tests/integration/parity/bash-tool.test.ts checks on both engines that a command that runs past timeout_ms returns a timed_out result with exit code 124, not an error. The host default timeout is not checked."
+  },
+  {
+    "id": "tools-guardian:bash-wait-nudge",
+    "domain": "tools-guardian",
+    "area": "sandbox-tools",
+    "behavior": "A bash command that waits, such as a sleep of 30 s or more or a loop that sleeps and polls a remote host, still runs, and its result gets a note that tells the agent to end the Turn and use watchEvents or watchTimer.",
+    "sources": [
+      "packages/junior/src/chat/bash-waits/registration.ts",
+      "packages/junior/src/chat/bash-waits/wait-command.ts:bashWaitReason"
+    ],
+    "entryPoints": ["bash"],
+    "mainCases": [],
+    "note": "The parity test in tests/integration/parity/bash-tool.test.ts checks on both engines that a command with a long sleep runs and gets the note, and a short sleep gets none."
   },
   {
     "id": "tools-guardian:before-tool-execute-deny-redirect",

@@ -12,11 +12,13 @@ import { createPiAgentTools } from "@/chat/tool-support/pi-tool-adapter";
 import { juniorWorkspaceRepos, juniorWorkspaces } from "@/db/schema";
 import { useAppContext } from "../../fixtures/app-context";
 import { createTestApp } from "../../fixtures/test-app";
+import { useSentryCapture } from "../../fixtures/sentry";
 import { useDatabase } from "../../fixtures/sql";
 
 useDatabase();
 
 const testApp = useAppContext();
+const sentry = useSentryCapture();
 
 const WORKSPACE_ID = "22222222-2222-4222-8222-222222222222";
 const THREAD_ID = "slack:C1:1700000000.000100";
@@ -113,7 +115,9 @@ describe("afterToolExecute plugin hooks", () => {
                 cwd: `${ctx.sandbox.root}/${repo.path}`,
               });
               if (diff.stdout.includes("toContain")) {
-                ctx.decision.nudge("The change looks <risky>.");
+                ctx.decision.nudge("The change looks <risky>.", {
+                  reason: "risky_eval",
+                });
               }
             },
           },
@@ -147,6 +151,14 @@ describe("afterToolExecute plugin hooks", () => {
     expect(result.content.at(-1)).toEqual({
       type: "text",
       text: '<plugin-note plugin="edit-check">The change looks &lt;risky&gt;.</plugin-note>',
+    });
+    expect(
+      sentry.spans.find(
+        (span) => span.attributes?.["app.plugin.name"] === "edit-check",
+      )?.attributes,
+    ).toMatchObject({
+      "app.plugin.hook": "afterToolExecute",
+      "app.plugin.nudge.reason": "risky_eval",
     });
   });
 

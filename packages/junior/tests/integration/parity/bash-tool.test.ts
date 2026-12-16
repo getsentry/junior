@@ -107,6 +107,22 @@ describe.each(ENGINES)("bash on %s", { timeout: 60_000 }, (engine) => {
     });
   });
 
+  describe("tools-guardian:bash-wait-nudge", () => {
+    it("runs a command that waits and adds a note that points to watches", async () => {
+      const [waited, quick] = await runBash(
+        engine,
+        bash({ command: "true || sleep 60" }),
+        bash({ command: "sleep 1" }),
+      );
+
+      expect(waited).toContain('"exit_code":0');
+      expect(waited).toContain(
+        '<plugin-note plugin="bash-waits">This command waits in bash.',
+      );
+      expect(quick).not.toContain("<plugin-note");
+    });
+  });
+
   describe("tools-guardian:jr-rpc-in-bash", () => {
     it("answers a standalone jr-rpc command on the host and refuses a chained one", async () => {
       const [listed, chained] = await runBash(

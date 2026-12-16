@@ -21,6 +21,7 @@ import {
   vi,
 } from "vitest";
 import { githubPlugin } from "../src/index";
+import { GITHUB_WAIT_NUDGE } from "../src/wait-command";
 import {
   gitHooksPath,
   REPOSITORY_HOOK_NAMES,
@@ -4854,6 +4855,43 @@ via **Pat Requester**.
         message: expect.stringContaining(expected),
         reason: "github_clone_in_bash",
       });
+    },
+  );
+
+  it.each([
+    ["gh run watch 123 -R getsentry/junior --exit-status", "gh_run_watch"],
+    ["timeout 900 gh run watch 123", "gh_run_watch"],
+    ["gh pr checks 12 --repo getsentry/junior --watch", "gh_pr_checks_watch"],
+    [
+      "while gh run view 1 --json status --jq .status | grep -v completed; do sleep 15; done",
+      "gh_poll_loop",
+    ],
+    [
+      "for i in 1 2 3; do gh api repos/getsentry/junior/actions/runs/1; sleep 20; done",
+      "gh_poll_loop",
+    ],
+    ["gh run view 123 --log-failed", undefined],
+    ["gh pr checks 12 --repo getsentry/junior", undefined],
+    ["for f in a b; do gh pr view $f; done", undefined],
+    ["echo 'gh run watch 1'", undefined],
+  ])(
+    "nudges a bash command that waits on GitHub: %s",
+    async (command, reason) => {
+      const nudges: unknown[] = [];
+
+      await githubPlugin().hooks?.afterToolExecute?.({
+        decision: {
+          deny() {},
+          nudge(message: string, options?: { reason?: string }) {
+            nudges.push({ message, ...options });
+          },
+        },
+        tool: { input: { command }, name: "bash" },
+      } as never);
+
+      expect(nudges).toEqual(
+        reason ? [{ message: GITHUB_WAIT_NUDGE, reason }] : [],
+      );
     },
   );
 
