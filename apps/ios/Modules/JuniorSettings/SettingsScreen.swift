@@ -54,28 +54,28 @@ public struct SettingsScreen: View {
               ? "After you stop speaking, Junior automatically sends the prompt."
               : "While you dictate, say “send” to send."
           ) {
-            VStack(alignment: .leading, spacing: 8) {
-              Text(app.sendCountdown == 1 ? "Countdown: 1 second" : "Countdown: \(app.sendCountdown) seconds")
-                .type(.sm).foregroundStyle(Tokens.text)
-              // Junior keeps its room when hidden, so the switch does not move the card.
-              HStack(spacing: 12) {
-                Slider(
-                  value: Binding(
-                    get: { Double(app.sendCountdown) },
-                    set: { app.sendCountdown = Int($0.rounded()) }),
-                  in: Double(Self.countdownRange.lowerBound)...Double(Self.countdownRange.upperBound),
-                  step: 1
-                )
-                .tint(Color.palette(.rose, 500))
-                .accessibilityLabel("Countdown")
-                .accessibilityValue(app.sendCountdown == 1 ? "1 second" : "\(app.sendCountdown) seconds")
-                .sensoryFeedback(.selection, trigger: app.sendCountdown)
-                CountdownJunior(seconds: app.sendCountdown, range: Self.countdownRange)
-                  .opacity(app.sendsAfterCountdown ? 1 : 0)
-              }
-            }
             Toggle(isOn: $app.sendsAfterCountdown) {
-              Text("Send when the time ends").type(.sm).foregroundStyle(Tokens.text)
+              Text("Send after a pause").type(.sm).foregroundStyle(Tokens.text)
+            }
+            if app.sendsAfterCountdown {
+              VStack(alignment: .leading, spacing: 8) {
+                Text(app.sendCountdown == 1 ? "Countdown: 1 second" : "Countdown: \(app.sendCountdown) seconds")
+                  .type(.sm).foregroundStyle(Tokens.text)
+                HStack(spacing: 12) {
+                  Slider(
+                    value: Binding(
+                      get: { Double(app.sendCountdown) },
+                      set: { app.sendCountdown = Int($0.rounded()) }),
+                    in: Double(Self.countdownRange.lowerBound)...Double(Self.countdownRange.upperBound),
+                    step: 1
+                  )
+                  .tint(Color.palette(.rose, 500))
+                  .accessibilityLabel("Countdown")
+                  .accessibilityValue(app.sendCountdown == 1 ? "1 second" : "\(app.sendCountdown) seconds")
+                  .sensoryFeedback(.selection, trigger: app.sendCountdown)
+                  CountdownJunior(seconds: app.sendCountdown, range: Self.countdownRange)
+                }
+              }
             }
             VStack(alignment: .leading, spacing: 4) {
               Toggle(isOn: $app.locksAskJuniorDictation) {
