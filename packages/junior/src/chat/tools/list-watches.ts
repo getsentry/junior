@@ -1,8 +1,9 @@
 import { agentEventKeys } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import { listOwnedWatches } from "@/chat/events/owned-watches";
-import { receivesQuietEvents } from "@/chat/events/quiet-events";
-import { turnEvents, type Watch } from "@/chat/events/store";
+import { buildEventCatalog } from "@/chat/events/runtime-catalog";
+import { deliveredQuietEvents, isChildAgent } from "@/chat/events/quiet-events";
+import type { Watch } from "@/chat/events/store";
 import { RESOURCE_WATCH_TOOL_SOURCE } from "@/chat/events/tool-support";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
@@ -58,11 +59,10 @@ export const listWatchesToolDefinition = zodToolDefinition({
   outputSchema,
 });
 
-function reportedEvents(watch: Watch, quiet: boolean) {
-  if (!quiet) return { events: watch.events };
+function reportedEvents(watch: Watch, quiet: readonly string[]) {
   return {
-    events: turnEvents(watch),
-    ...(watch.quietEvents ? { quiet_events: watch.quietEvents } : undefined),
+    events: watch.events.filter((eventType) => !quiet.includes(eventType)),
+    ...(quiet.length > 0 ? { quiet_events: [...quiet] } : undefined),
   };
 }
 
@@ -70,10 +70,11 @@ export function createListWatchesTool(context: ToolRuntimeContext) {
   return zodTool({
     ...listWatchesToolDefinition,
     async execute() {
-      const [owned, ownQuiet] = await Promise.all([
+      const [owned, ownChild] = await Promise.all([
         listOwnedWatches(context.app, context.conversationId),
-        receivesQuietEvents(context.app, context.conversationId),
+        isChildAgent(context.app, context.conversationId),
       ]);
+      const catalog = buildEventCatalog(context.app);
       const details = {
         subscriptions: owned.map(({ childAgent, watch: subscription }) => ({
           id: subscription.id,
@@ -81,7 +82,14 @@ export function createListWatchesTool(context: ToolRuntimeContext) {
           identifier: subscription.identifier,
           namespace: subscription.namespace,
           resource_type: subscription.resourceType,
-          ...reportedEvents(subscription, !childAgent && ownQuiet),
+          ...reportedEvents(
+            subscription,
+            deliveredQuietEvents(
+              subscription,
+              catalog[subscription.namespace]?.events,
+              Boolean(childAgent) || ownChild,
+            ),
+          ),
           ...(subscription.match
             ? { match: agentEventKeys(subscription.match) }
             : undefined),

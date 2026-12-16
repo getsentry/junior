@@ -35,7 +35,7 @@ import { signedInViewer } from "../fixtures/user";
 import { useAppContext } from "../fixtures/app-context";
 import { createTestApp } from "../fixtures/test-app";
 
-const testApp = useAppContext();
+const testApp = useAppContext(() => ({ plugins: [githubPlugin()] }));
 
 vi.hoisted(() => {
   process.env["JUNIOR_STATE_ADAPTER"] = "memory";
@@ -474,13 +474,20 @@ async function mailboxTexts(
   ).map((message) => message.input.text);
 }
 
+const CLOSED = {
+  eventKey: "github:getsentry/junior#691:pull_request.closed_unmerged:1",
+  eventType: "pull_request.closed_unmerged",
+  terminal: true,
+  trustedSummary: `${LABEL} was closed without being merged.`,
+};
+
 describe("Quiet Events on a child agent's Watch", () => {
   afterEach(async () => {
     vi.useRealTimers();
     vi.unstubAllEnvs();
   });
 
-  it("starts one Turn for an approval and a merge and sends the parent its result", async () => {
+  it("keeps an approval as a note, starts a Turn for the merge, and sends the parent its result", async () => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
     vi.stubEnv("GITHUB_WEBHOOK_SECRET", "test-secret");
     const harness = await createHarness(testApp());
@@ -488,31 +495,30 @@ describe("Quiet Events on a child agent's Watch", () => {
       const childId = await startThread(testApp(), harness, "pr-owner");
       harness.onRun((run) => finishRun(testApp(), run));
       await harness.drain(childId);
+      const turnEvents = JUNIOR_PULL_REQUEST_EVENTS.filter(
+        (eventType) => eventType !== "pull_request.review.approved",
+      );
       await expect(
         watchJuniorPullRequest(testApp(), childId),
-      ).resolves.toMatchObject({
-        events: JUNIOR_PULL_REQUEST_EVENTS,
-      });
+      ).resolves.toMatchObject({ events: turnEvents });
       for (const owner of [childId, slackParentThreadId]) {
         const [listed] = await listedWatches(testApp(), owner);
-        expect(listed).toMatchObject({ events: JUNIOR_PULL_REQUEST_EVENTS });
-        expect(listed).not.toHaveProperty("quiet_events");
+        expect(listed).toMatchObject({
+          events: turnEvents,
+          quiet_events: ["pull_request.review.approved"],
+        });
       }
 
-      for (const event of [
-        {
+      await expect(
+        ingestPullRequestEvent(testApp(), harness, {
           eventKey: "github:delivery-approval:pull_request.review.approved",
           eventType: "pull_request.review.approved",
           trustedSummary: `${LABEL} was approved.`,
-        },
-        MERGED,
-      ]) {
-        await expect(
-          ingestPullRequestEvent(testApp(), harness, event),
-        ).resolves.toEqual({
-          enqueued: 1,
-        });
-      }
+        }),
+      ).resolves.toEqual({ enqueued: 0 });
+      await expect(
+        ingestPullRequestEvent(testApp(), harness, MERGED),
+      ).resolves.toEqual({ enqueued: 1 });
       vi.setSystemTime(Date.now() + 60_000);
       const runsBefore = harness.runs.length;
       harness.onRun((run) =>
@@ -526,16 +532,35 @@ describe("Quiet Events on a child agent's Watch", () => {
         expect.objectContaining({
           conversationId: childId,
           instruction: expect.objectContaining({
-            text: expect.stringMatching(/was approved[\s\S]*was merged/),
+            text: expect.not.stringContaining("was approved"),
           }),
           source: expect.objectContaining({ kind: "event" }),
         }),
       ]);
+      expect(harness.runs.at(-1)?.instruction.text).toContain("was merged");
       expect(
         (await mailboxTexts(testApp(), slackParentThreadId)).filter((text) =>
           text.includes("getsentry/junior#691 is merged."),
         ),
       ).toEqual([expect.stringMatching(/^<agent-result [^>]*status="done"/)]);
+    } finally {
+      await harness.close();
+    }
+  });
+
+  it("starts a Turn for a close without a merge", async () => {
+    vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
+    vi.stubEnv("GITHUB_WEBHOOK_SECRET", "test-secret");
+    const harness = await createHarness(testApp());
+    try {
+      const childId = await startThread(testApp(), harness, "pr-owner");
+      harness.onRun((run) => finishRun(testApp(), run));
+      await harness.drain(childId);
+      await watchJuniorPullRequest(testApp(), childId);
+
+      await expect(
+        ingestPullRequestEvent(testApp(), harness, CLOSED),
+      ).resolves.toEqual({ enqueued: 1 });
     } finally {
       await harness.close();
     }
@@ -576,8 +601,12 @@ describe("Quiet Events on a child agent's Watch", () => {
         ),
       ).resolves.toBeUndefined();
       const [listed] = await listedWatches(testApp(), rootId);
-      expect(listed).toMatchObject({ events: JUNIOR_PULL_REQUEST_EVENTS });
-      expect(listed).not.toHaveProperty("quiet_events");
+      expect(listed).toMatchObject({
+        events: JUNIOR_PULL_REQUEST_EVENTS.filter(
+          (eventType) => eventType !== "pull_request.review.approved",
+        ),
+        quiet_events: ["pull_request.review.approved"],
+      });
 
       await expect(
         ingestPullRequestEvent(testApp(), harness, MERGED),

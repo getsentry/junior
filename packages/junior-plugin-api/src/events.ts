@@ -403,6 +403,7 @@ export const pluginEventDeclarationSchema = z
       .optional(),
     phrase: z.string().trim().min(1).max(80).optional(),
     coveredBy: z.array(eventTypeSchema).min(1).optional(),
+    terminal: z.boolean().optional(),
   })
   .strict();
 
