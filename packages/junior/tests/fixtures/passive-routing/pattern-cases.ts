@@ -246,6 +246,7 @@ export const PATTERN_ROUTE_CASES: RouteCase[] = [
       author: "Priya",
       text: "ok let's do option 1. can you write up the rollout steps?",
     },
+    deserves: "reply",
     expect: { route: "stay_quiet", reason: "floor_taken" },
   },
   {

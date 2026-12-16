@@ -380,6 +380,7 @@ export const DEV_ROUTE_CASES: RouteCase[] = [
       author: "Alice",
       text: "junior can you summarize where we landed for the postmortem?",
     },
+    deserves: "reply",
     expect: { route: "stay_quiet", reason: "floor_taken" },
   },
   {
@@ -402,6 +403,7 @@ export const DEV_ROUTE_CASES: RouteCase[] = [
       author: "Alice",
       text: "jr rerun that check for the last 30 min",
     },
+    deserves: "reply",
     expect: { route: "stay_quiet", reason: "floor_taken" },
   },
   {
@@ -460,6 +462,7 @@ export const DEV_ROUTE_CASES: RouteCase[] = [
       { author: "Bob", text: "rollback done" },
     ],
     latest: { author: "Alice", text: "@junior what's the p99 now" },
+    deserves: "reply",
     expect: { route: "stay_quiet", reason: "floor_taken" },
   },
   {
@@ -493,6 +496,7 @@ export const DEV_ROUTE_CASES: RouteCase[] = [
       author: "Alice",
       text: "> The 502s start at 14:11\nis that UTC? our dashboard says 07:11",
     },
+    deserves: "reply",
     expect: { route: "stay_quiet", reason: "floor_taken" },
   },
 ];

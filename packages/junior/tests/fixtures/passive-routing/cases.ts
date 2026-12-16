@@ -15,6 +15,7 @@ export interface RouteCaseMessage {
 }
 
 export interface RouteCase {
+  deserves?: InboundMessageRoute["route"];
   expect: InboundMessageRoute;
   id: string;
   latest: RouteCaseMessage;
