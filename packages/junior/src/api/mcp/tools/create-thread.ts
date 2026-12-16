@@ -1,17 +1,15 @@
 import { randomUUID } from "node:crypto";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { encodeThreadCursor } from "@/threads/cursor";
 import * as z from "zod";
 import { createThreadForViewer } from "@/threads/create";
 import { threadTitleSchema } from "@/threads/schema/title";
-import { getDashboardThreadLink } from "@/chat/dashboard-link";
 import {
   mcpAcceptedMessageSchema,
   mcpIdempotencyKeySchema,
   mcpMessageTextSchema,
   mcpSendInputError,
   mcpUploadIdsSchema,
-  readMcpPendingWorkAfterSend,
+  readSentMessageFollowUp,
 } from "../thread";
 import {
   apiToolError,
@@ -78,15 +76,9 @@ export function registerCreateThreadTool(
       } catch (error) {
         return apiToolError(error);
       }
-      const { threadId } = accepted;
       return mcpToolResult({
         ...accepted,
-        ...(await readMcpPendingWorkAfterSend(app, user, threadId)),
-        cursor: encodeThreadCursor(app, {
-          conversationId: threadId,
-          seq: -1,
-        }),
-        url: getDashboardThreadLink(app, threadId),
+        ...(await readSentMessageFollowUp(app, user, accepted, -1)),
       });
     },
   );
