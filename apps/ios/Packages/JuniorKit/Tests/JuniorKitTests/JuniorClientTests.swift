@@ -34,7 +34,7 @@ let serverMetadata =
   @Test func callsATool() async throws {
     let session = StubServer.serve { _ in (200, emptyFeed) }
     let client = JuniorClient(server: server, store: MemoryStore(credentials()), session: session)
-    let list = try await client.call(.searchThreads, ["status": "archived"], as: ThreadList.self)
+    let list = try await client.call(.listThreads, ["status": "archived"], as: ThreadList.self)
     #expect(list.threads.isEmpty)
     let request = try #require(StubServer.requests.first)
     #expect(request.url.absoluteString == "https://junior.example.com/api/threads?status=archived")
@@ -55,12 +55,12 @@ let serverMetadata =
           headerFields: version.map { ["x-junior-version": $0] })!
         return (Data(emptyFeed.utf8), response)
       })
-    _ = try await client.call(.searchThreads, as: ThreadList.self)
+    _ = try await client.call(.listThreads, as: ThreadList.self)
     #expect(await client.serverVersion == "0.314.0")
     // A response without the header, such as from an older deploy, keeps it.
-    _ = try await client.call(.searchThreads, as: ThreadList.self)
+    _ = try await client.call(.listThreads, as: ThreadList.self)
     #expect(await client.serverVersion == "0.314.0")
-    _ = try await client.call(.searchThreads, as: ThreadList.self)
+    _ = try await client.call(.listThreads, as: ThreadList.self)
     #expect(await client.serverVersion == "0.315.0")
   }
 
@@ -88,22 +88,22 @@ let serverMetadata =
   }
 
   @Test func leavesAThreadOnTheRESTAPI() throws {
-    let request = try Tool.leaveThread.restRoute.request(base: server.baseURL, arguments: ["threadId": "t1"])
+    let request = try RESTRoute.leaveThread.request(base: server.baseURL, arguments: ["threadId": "t1"])
     #expect(request.httpMethod == "DELETE")
     #expect(request.url?.path() == "/api/threads/t1/participants/me")
   }
 
-  @Test func readsAResponseUnderItsResultKey() async throws {
+  @Test func readsAnInboxItem() async throws {
     let item =
       #"{"id":"i1","kind":"notice","status":"open","title":"T","body":"B","assignedToEveryone":true,"assignees":[],"canAct":true,"needsViewer":false,"threadIds":[],"createdAt":"2026-01-01T00:00:00.000Z","updatedAt":"2026-01-01T00:00:00.000Z"}"#
     let session = StubServer.serve { _ in (200, item) }
     let client = JuniorClient(server: server, store: MemoryStore(credentials()), session: session)
-    let result = try await client.call(.getInboxItem, ["id": "i1"], as: InboxItemResult.self)
-    #expect(result.item.id == "i1" && result.item.url == "https://junior.example.com/inbox?item=i1")
+    let item = try await client.call(.getInboxItem, ["id": "i1"], as: InboxItem.self)
+    #expect(item.id == "i1" && item.url == "https://junior.example.com/inbox?item=i1")
     #expect(StubServer.requests.first?.url.absoluteString == "https://junior.example.com/api/inbox-items/i1")
   }
 
-  @Test func readsAnAutomationAndItsRunsFromTwoRESTRoutes() async throws {
+  @Test func readsAnAutomationAndItsRuns() async throws {
     let automation =
       ##"{"kind":"scheduled","id":"a1","title":"Digest","task":{"kind":"instruction","instruction":"Sum up"},"status":"active","schedule":"0 9 * * 1","timezone":"UTC","destination":{"channelId":"C1","label":"#eng","teamId":"T1","visibility":"public"},"createdBy":"Ada","ownedByViewer":true}"##
     let executions =
@@ -112,9 +112,10 @@ let serverMetadata =
       request.url.path.hasSuffix("/executions") ? (200, executions) : (200, automation)
     }
     let client = JuniorClient(server: server, store: MemoryStore(credentials()), session: session)
-    let detail = try await client.call(.getAutomation, ["id": "a1"], as: AutomationDetail.self)
-    #expect(detail.automation.trigger == "0 9 * * 1 (UTC)")
-    #expect(detail.runs == [AutomationRun(executedAt: Timestamp(raw: "2026-01-01T09:00:00.000Z"), status: "failed", error: "Boom", threadId: "t1")])
+    let read = try await client.call(.getAutomation, ["id": "a1"], as: Automation.self)
+    #expect(read.trigger == "0 9 * * 1 (UTC)")
+    let runs = try await client.call(.listAutomationExecutions, ["id": "a1"], as: AutomationRunList.self)
+    #expect(runs.executions == [AutomationRun(executedAt: Timestamp(raw: "2026-01-01T09:00:00.000Z"), status: "failed", error: "Boom", threadId: "t1")])
     #expect(StubServer.requests.map(\.url.path) == ["/api/automations/a1", "/api/automations/a1/executions"])
   }
 
@@ -172,7 +173,7 @@ let serverMetadata =
       reportError: { error, call in reports.append(error, call: call) })
     _ = try? await client.call(.getThread, ["threadId": "x"], as: ThreadState.self)
     #expect(reports.calls.isEmpty)
-    _ = try? await client.call(.searchThreads, as: ThreadList.self)
+    _ = try? await client.call(.listThreads, as: ThreadList.self)
     #expect(reports.calls == ["searchThreads"])
   }
 
@@ -183,7 +184,7 @@ let serverMetadata =
     }
     let store = MemoryStore(credentials())
     let client = JuniorClient(server: server, store: store, session: session)
-    _ = try await client.call(.searchThreads, as: ThreadList.self)
+    _ = try await client.call(.listThreads, as: ThreadList.self)
     let refresh = try #require(StubServer.requests.first { $0.url.path == tokenPath })
     #expect(refresh.form["grant_type"] == "refresh_token")
     #expect(refresh.form["refresh_token"] == "r1")
@@ -201,7 +202,7 @@ let serverMetadata =
     let client = JuniorClient(server: server, store: store, session: session)
     // The share extension refreshed, so r1 is spent.
     store.save(credentials(access: "a3", refresh: "r3"))
-    _ = try await client.call(.searchThreads, as: ThreadList.self)
+    _ = try await client.call(.listThreads, as: ThreadList.self)
     #expect(!StubServer.requests.contains { $0.url.path == tokenPath })
     #expect(store.load()?.refreshToken == "r3")
   }
@@ -213,7 +214,7 @@ let serverMetadata =
     let client = JuniorClient(server: server, store: MemoryStore(credentials(expiresIn: 10)), session: session)
     try await withThrowingTaskGroup(of: Void.self) { group in
       for _ in 0..<5 {
-        group.addTask { _ = try await client.call(.searchThreads, as: ThreadList.self) }
+        group.addTask { _ = try await client.call(.listThreads, as: ThreadList.self) }
       }
       try await group.waitForAll()
     }
@@ -231,7 +232,7 @@ let serverMetadata =
     let store = MemoryStore(credentials())
     let client = JuniorClient(server: server, store: store, session: session)
     await #expect(throws: JuniorAPIError.signedOut) {
-      try await client.call(.searchThreads, as: ThreadList.self)
+      try await client.call(.listThreads, as: ThreadList.self)
     }
     #expect(store.load() == nil)
     #expect(await client.isSignedIn == false)
@@ -318,14 +319,14 @@ let serverMetadata =
 
   @Test func restRequestsFillThePathAndSendTheRest() throws {
     let base = URL(string: "https://junior.example.com")!
-    let read = try RESTRoute("GET", "/api/threads/:threadId/state").request(
+    let read = try RESTRoute.getThread.request(
       base: base, arguments: ["threadId": "t 1", "after": "a+b", "includeReasoning": true, "limit": 30])
     #expect(read.httpMethod == "GET")
     #expect(
       read.url?.absoluteString
         == "https://junior.example.com/api/threads/t%201/state?after=a%2Bb&includeReasoning=true&limit=30")
     #expect(read.httpBody == nil)
-    let write = try RESTRoute("PATCH", "/api/threads/:threadId").request(
+    let write = try RESTRoute.updateThread.request(
       base: base, arguments: ["threadId": "t1", "title": "Hi"])
     #expect(write.url?.absoluteString == "https://junior.example.com/api/threads/t1")
     #expect(write.value(forHTTPHeaderField: "Content-Type") == "application/json")

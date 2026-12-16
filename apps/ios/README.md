@@ -20,9 +20,9 @@ at `/api/oauth`.
 | `fastlane/`             | The TestFlight betas and the External Testers promotion. `TestFlight.md` tells how they and their notes work. |
 | `scripts/`              | `mock-server.mjs`, `bundle-mock-server.mjs`, `export-demo-data.mjs`, `xcbuild.sh`, `sim.sh`, `device.sh`, `generate-icons.mjs`, and the CI steps in `.github/workflows/ios*.yml`. |
 
-Each screen calls REST routes (`searchThreads`, `getThread`,
-`sendMessage`, …, in `Tool.swift`); their result types mirror the result
-schemas in `packages/junior/src/api/mcp`, which the REST operations share.
+Each screen calls REST routes (`listThreads`, `getThread`, `sendThreadMessage`,
+…, in `RESTRoute.swift`); their result types mirror the result schemas in
+`packages/junior/src/api/mcp`, which the REST operations share.
 What the API lacks (answering an Inbox item, changing an Automation, the
 event log) opens the dashboard in the default browser.
 

@@ -104,12 +104,12 @@ public final class AppModel {
     DisplayClock(now: fixedNow ?? Date())
   }
 
-  /// Call one tool. A call that finds the sign-in gone shows Sign in.
+  /// Call one route. A call that finds the sign-in gone shows Sign in.
   public func call<Result: Decodable & Sendable>(
-    _ tool: Tool, _ arguments: [String: JSONValue] = [:], as type: Result.Type = Result.self
+    _ route: RESTRoute, _ arguments: [String: JSONValue] = [:], as type: Result.Type = Result.self
   ) async throws -> Result {
     do {
-      let result = try await client.call(tool, arguments, as: type)
+      let result = try await client.call(route, arguments, as: type)
       await noteServerVersion()
       return result
     } catch JuniorAPIError.signedOut {
@@ -118,7 +118,7 @@ public final class AppModel {
     }
   }
 
-  /// The profile photo at a path from a tool result, or nil when it does not
+  /// The profile photo at a path from a response, or nil when it does not
   /// load, such as in the demo.
   public func photo(_ path: String) async -> UIImage? {
     if let photo = photos[path] { return photo }
