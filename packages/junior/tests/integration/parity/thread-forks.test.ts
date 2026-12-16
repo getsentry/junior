@@ -116,6 +116,9 @@ describe.each(ENGINES)(
         expect(fixture.model.agentSessions()[forkIndex]).toBe(
           fixture.model.agentSessions()[0],
         );
+        expect(messageTexts(prompts[forkIndex]!).join()).toContain(
+          'Removed system prompt section "slack-actions".',
+        );
       });
     });
   },

@@ -1,4 +1,3 @@
-import { loadForkPromptLocation } from "@/threads/fork-prompt";
 import type { Destination, Location, Source } from "@sentry/junior-plugin-api";
 import type { AgentSandbox } from "@/chat/agent/sandbox";
 import {
@@ -43,7 +42,8 @@ import {
   type TurnContextDeps,
 } from "./turn-context";
 import { openSlackActionToken } from "@/chat/slack/action-token";
-import { readTurnThread } from "./turn-behavior";
+import { readTurnPrompt, readTurnThread } from "./turn-behavior";
+import type { TurnPrompt } from "@/threads/fork-prompt";
 
 const NO_WORK_QUEUE: ThreadWorkQueue = {
   send: async () => {
@@ -99,21 +99,15 @@ export async function buildTurnToolContext(
 ): Promise<{
   context: ToolRuntimeContext;
   behavior: TurnBehavior;
+  prompt: TurnPrompt;
 }> {
   const threadRead = readTurnThread(deps, turn, requester);
-  const [conversation, space, configuration, forkPromptLocation] =
-    await Promise.all([
-      threadRead,
-      readThreadSpace(deps.app, turn.conversationId),
-      resolveTurnConfiguration(deps.app, turn.conversationId, destination),
-      threadRead.then(({ behavior }) =>
-        loadForkPromptLocation(
-          deps.executor,
-          turn.conversationId,
-          behavior.promptMode,
-        ),
-      ),
-    ]);
+  const [conversation, space, configuration, turnPrompt] = await Promise.all([
+    threadRead,
+    readThreadSpace(deps.app, turn.conversationId),
+    resolveTurnConfiguration(deps.app, turn.conversationId, destination),
+    threadRead.then((thread) => readTurnPrompt(deps, turn, thread)),
+  ]);
   const { behavior } = conversation;
   const { actor, authorIsBot } = requester.payload;
   const context: ToolRuntimeContext = {
@@ -138,7 +132,7 @@ export async function buildTurnToolContext(
       visibility: conversation.visibility,
     }),
     spaceId: space?.id,
-    forkPromptLocation,
+    forkPromptLocation: turnPrompt.forkSlackLocation,
     ...(locationConfiguration ? { locationConfiguration } : undefined),
     userText: requestText(inputs),
     configuration,
@@ -186,7 +180,7 @@ export async function buildTurnToolContext(
       },
     }),
   };
-  return { context, behavior };
+  return { context, behavior, prompt: turnPrompt.prompt };
 }
 
 function postsNothing({ payload, source }: TurnRequester["requester"]) {

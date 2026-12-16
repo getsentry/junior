@@ -180,7 +180,7 @@ import {
 } from "@/chat/agent/tool-batch";
 import { mapBounded } from "@/fan-out";
 import { loadModelSession } from "@/core/history/base";
-import { loadForkPromptLocation } from "@/threads/fork-prompt";
+import { loadForkSource, turnPrompt } from "@/threads/fork-prompt";
 
 const AGENT_ABORT_SETTLE_GRACE_MS = 5_000;
 
@@ -474,11 +474,9 @@ async function executeAgentRunInPrivacyContext(
     shouldTrace = shouldEmitDevAgentTrace(app);
     const spanContext: LogContext = { modelId: activeModelId };
 
-    const forkPromptLocation = await loadForkPromptLocation(
-      app.sql,
-      threadId,
-      behavior.promptMode,
-    );
+    const forkSource = await loadForkSource(app.sql, threadId);
+    const prompt = turnPrompt(behavior, forkSource);
+    const forkPromptLocation = forkSource?.slackLocation;
 
     const availableSkills = await discoverRunSkills(app, {
       skillDirs: policy.skillDirs,
@@ -788,9 +786,7 @@ async function executeAgentRunInPrivacyContext(
     } = await assemblePrompt(app, {
       activeMcpCatalogs: wiring.activeMcpCatalogs,
       bot,
-      forkPromptLocation,
-      promptMode: behavior.promptMode,
-      sender: behavior.sender,
+      prompt,
       currentActor: actor,
       availableSkills,
       configurationValues,

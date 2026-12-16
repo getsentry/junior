@@ -36,7 +36,7 @@ import {
 import type { Workspace } from "@/workspaces/types";
 import {
   buildIdentityHeader,
-  buildRuleBlocks,
+  buildRuleSections,
   SLACK_MENTION_FORMAT_RULE,
   type PromptMode,
   type TurnInputSender,
@@ -563,16 +563,12 @@ function buildContextSection(params: {
   return renderTagBlock("context", body);
 }
 
-const REPLIES_ON_WEB =
-  "This Thread replies on the web, not in Slack, so you are a helper assistant here, not a Slack-based one. `<slack-actions>` and the Slack-flavored Markdown rules in `<output>` do not apply: use concise Markdown for web output, with GFM tables when a grid is clearer than bullets.";
-
 export function buildCapabilitySections(params: {
   availableSkills: SkillMetadata[];
   activeMcpCatalogs: ActiveMcpCatalogSummary[];
   scriptTools: string;
   toolGuidance: ToolPromptContext[];
   workspaces: PromptWorkspace[];
-  repliesOnWeb?: boolean;
 }): Record<string, string | null> {
   const contents: Record<CapabilitySectionTag, string | null> = {
     [CAPABILITY_SECTION_TAG.availableSkills]: formatAvailableSkillsForPrompt(
@@ -588,9 +584,6 @@ export function buildCapabilitySections(params: {
     ),
     [CAPABILITY_SECTION_TAG.scriptTools]: params.scriptTools
       ? escapeClosingTag(params.scriptTools, CAPABILITY_SECTION_TAG.scriptTools)
-      : null,
-    [CAPABILITY_SECTION_TAG.replyPlatform]: params.repliesOnWeb
-      ? REPLIES_ON_WEB
       : null,
   };
   return Object.fromEntries(
@@ -750,7 +743,7 @@ export function buildCoreSystemPromptSections(
       text: buildIdentityHeader(platform, mode),
     },
     { name: "identity", text: buildIdentitySection(platform, bot) },
-    { name: "rules", text: buildRuleBlocks(platform, mode).join("\n\n") },
+    { name: "rules", text: buildRuleSections(platform, mode).join("\n\n") },
     { name: "personality", text: buildPersonalitySection(files.soul) },
     ...(world ? [{ name: "world", text: world }] : []),
   ];

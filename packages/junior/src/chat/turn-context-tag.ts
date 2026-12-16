@@ -8,7 +8,6 @@ export const CAPABILITY_SECTION_TAG = {
   toolGuidance: "tool-guidance",
   workspaces: "workspaces",
   scriptTools: "script-tools",
-  replyPlatform: "reply-platform",
 } as const;
 
 export type CapabilitySectionTag =

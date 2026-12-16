@@ -208,6 +208,23 @@ export async function loadModelSession(
     : threadId;
 }
 
+export async function loadForkSourceId(
+  executor: JuniorSqlDatabase,
+  threadId: string,
+): Promise<string | undefined> {
+  const e = juniorThreadEvents;
+  const [baseRow] = await executor
+    .db()
+    .select()
+    .from(e)
+    .where(and(eq(e.threadId, threadId), eq(e.type, HISTORY_BASE_TYPE)))
+    .orderBy(asc(e.seq))
+    .limit(1);
+  return baseRow
+    ? await historyBaseSession(executor, historyBaseFromRow(baseRow))
+    : undefined;
+}
+
 export async function loadHistoryBaseRow(
   executor: JuniorSqlDatabase,
   threadId: string,

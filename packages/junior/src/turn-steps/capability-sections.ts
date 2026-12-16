@@ -22,20 +22,25 @@ export function capabilitySectionsFragment(
           discoverRunSkills(app, {}),
           listWorkspaces(app.sql.db()),
         ]);
-        return buildCapabilitySections({
-          availableSkills,
-          activeMcpCatalogs: plan?.activeMcpCatalogs ?? [],
-          scriptTools: renderScriptTools(plan?.scriptTools ?? {}),
-          toolGuidance: plan?.toolGuidance ?? [],
-          workspaces,
-          repliesOnWeb: plan?.repliesOnWeb ?? false,
-        });
+        return {
+          sections: {
+            ...buildCapabilitySections({
+              availableSkills,
+              activeMcpCatalogs: plan?.activeMcpCatalogs ?? [],
+              scriptTools: renderScriptTools(plan?.scriptTools ?? {}),
+              toolGuidance: plan?.toolGuidance ?? [],
+              workspaces,
+            }),
+            ...plan?.prompt.sections,
+          },
+          base: plan?.prompt.baseSections ?? {},
+        };
       },
       { timeoutMs: CAPABILITY_SECTIONS_TIMEOUT_MS },
     ),
     enabled: (ctx) => ctx.inputs.length > 0,
-    format: (sections, { history }) => {
-      const update = systemSectionsUpdate(history, sections, 0);
+    format: ({ sections, base }, { history }) => {
+      const update = systemSectionsUpdate(history, sections, 0, base);
       if (!update) {
         return skip("No capability section changed");
       }

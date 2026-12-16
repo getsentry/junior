@@ -36,7 +36,6 @@ import type { ClaimedTurn } from "@/core/turn/state";
 import { parseAuthWaitReason } from "./auth-gate";
 import { agentsInstructionsFragment } from "./agents-instructions";
 import { capabilitySectionsFragment } from "./capability-sections";
-import { loadForkPromptLocation } from "@/threads/fork-prompt";
 import { stepInputsLoader, type StepInputs } from "./input-files";
 import { turnInputPayloadSchema, type TurnInputPayload } from "./input-payload";
 import {
@@ -47,7 +46,7 @@ import {
 import { threadContextFragment } from "./thread-context";
 import { answerReminderFragment } from "./turn-answer";
 import { turnContextFragment, type TurnContextDeps } from "./turn-context";
-import { readTurnThread, turnPromptPlatform } from "./turn-behavior";
+import { readTurnPrompt, readTurnThread } from "./turn-behavior";
 import { inputSource } from "./input-source";
 
 function inputText(
@@ -298,15 +297,11 @@ export function turnPromptLayout(
     const { location, behavior } = await readTurnThread({ executor }, turn, {
       source,
     });
-    const mode = behavior.promptMode;
-    const forkLocation = await loadForkPromptLocation(
-      executor,
-      turn.conversationId,
-      mode,
-    );
-    return layouts[forkLocation ? "slack" : turnPromptPlatform(location, mode)][
-      mode
-    ];
+    const { prompt, platform } = await readTurnPrompt({ executor }, turn, {
+      location,
+      behavior,
+    });
+    return layouts[platform][prompt.promptMode];
   };
 }
 
