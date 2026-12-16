@@ -1,4 +1,4 @@
-import { sentryNitro } from "@sentry/node/nitro";
+import { sentryNitro, type SentryNitroOptions } from "@sentry/node/nitro";
 import type { Nitro } from "nitro/types";
 import { startDevQueue } from "@/build/dev-queue";
 import { setupJuniorNitro } from "@/build/nitro-setup";
@@ -26,12 +26,20 @@ export interface JuniorNitroOptions {
   maxDuration?: number;
   plugins?: JuniorNitroPluginSource;
   includeFiles?: string[];
+  sentry?: Omit<SentryNitroOptions, "serverConfigFile">;
 }
 
-function setupSentryNitro(nitro: Nitro): void {
+function setupSentryNitro(
+  nitro: Nitro,
+  options: JuniorNitroOptions["sentry"] = {},
+): void {
   sentryNitro({
+    ...options,
     serverConfigFile: false,
-    release: { name: getDeploymentServiceVersion(process.env) },
+    release: {
+      name: getDeploymentServiceVersion(process.env),
+      ...options.release,
+    },
   }).setup(nitro);
 }
 
@@ -58,7 +66,7 @@ export function juniorNitro(options: JuniorNitroOptions = {}): {
           options,
           process.env,
         );
-        setupSentryNitro(nitro);
+        setupSentryNitro(nitro, options.sentry);
         if (!nitro.options.dev) {
           return undefined;
         }
