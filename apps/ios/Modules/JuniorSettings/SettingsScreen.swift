@@ -103,7 +103,7 @@ public struct SettingsScreen: View {
             "Connection",
             description: app.server.isDemo
               ? "The demo shows sample data on this device. Sign out to connect to your \(app.agentName)."
-              : "Signed in through \(app.agentName)'s MCP server."
+              : "Signed in to \(app.agentName)."
           ) {
             VStack(alignment: .leading, spacing: 4) {
               Text(app.server.isDemo ? "Demo" : app.server.baseURL.absoluteString)
