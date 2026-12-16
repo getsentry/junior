@@ -92,6 +92,7 @@ export interface ReplyHooks {
   shouldYield?: () => boolean;
   checkIn?: () => Promise<boolean>;
   stopSignal?: AbortSignal | undefined;
+  hasSteeringMessages?: (() => Promise<boolean>) | undefined;
 }
 
 interface SteeringDrainContext {
@@ -200,6 +201,7 @@ export interface SlackTurnRuntimeDependencies<TPreparedState> {
       shouldYield?: (() => boolean) | undefined;
       checkIn?: (() => Promise<boolean>) | undefined;
       stopSignal?: AbortSignal | undefined;
+      hasSteeringMessages?: (() => Promise<boolean>) | undefined;
     },
   ) => Promise<void>;
   decideSubscribedReply: SubscribedReplyPolicy;
@@ -807,6 +809,7 @@ export function createSlackTurnRuntime<
             shouldYield: hooks.shouldYield,
             checkIn: hooks.checkIn,
             stopSignal: hooks.stopSignal,
+            hasSteeringMessages: hooks.hasSteeringMessages,
           });
         });
       } catch (error) {
@@ -1189,6 +1192,7 @@ export function createSlackTurnRuntime<
             shouldYield: hooks.shouldYield,
             checkIn: hooks.checkIn,
             stopSignal: hooks.stopSignal,
+            hasSteeringMessages: hooks.hasSteeringMessages,
           });
         });
       } catch (error) {

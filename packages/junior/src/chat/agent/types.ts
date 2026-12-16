@@ -172,6 +172,7 @@ export type AgentDurability = {
         accept: (messages: AgentSteeringMessage[]) => Promise<void>,
       ) => Promise<AgentSteeringMessage[]>)
     | undefined;
+  hasSteeringMessages?: (() => Promise<boolean>) | undefined;
   recordPendingAuth?: (
     pendingAuth: ThreadPendingAuthState | undefined,
   ) => void | Promise<void>;

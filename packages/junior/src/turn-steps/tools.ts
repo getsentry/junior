@@ -41,6 +41,7 @@ import {
 import { normalizeToolResult } from "@/chat/tool-support/normalize-result";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { CODEMODE_TOOL_NAME } from "@/chat/codemode/result";
+import { interruptBashOnSteering } from "@/chat/sandbox/steering-interrupt";
 import { createCodeModeTool } from "@/chat/tools/codemode";
 import { createExecuteToolTool } from "@/chat/tools/execute-tool";
 import { createSearchToolsTool } from "@/chat/tools/search-tools";
@@ -98,6 +99,7 @@ import { createTurnToolReview } from "./tool-review";
 import { answerTextStop } from "./turn-answer";
 import { silentEndContinuation } from "./silent-end";
 import { stepPendingSwitches } from "./snapshot-ready";
+import { newSteeringInputCheck } from "./steering-input";
 
 function storedDetails(details: unknown): JsonValue | undefined {
   return details === undefined
@@ -470,6 +472,10 @@ async function turnTools(
     }
   };
   const gate = createAuthGate(deps, turn, requester);
+  const sandboxTools = interruptBashOnSteering(
+    sandbox.tools,
+    newSteeringInputCheck(deps, turn.turnId, inputs),
+  );
   const runnable = new Map<string, ToolDefinition>(
     Object.entries(tools).map(([name, tool]) => {
       if (SANDBOX_TOOL_NAMES.has(name)) {
@@ -482,7 +488,7 @@ async function turnTools(
               (input, context) =>
                 thenBuildDrafts(
                   name,
-                  sandbox.tools.execute({
+                  sandboxTools.execute({
                     toolName: name,
                     input: sandboxInput(name, input, context),
                     signal: context.signal,

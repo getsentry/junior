@@ -266,6 +266,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
       execution?: DispatchTurnContext;
       skipBackfill?: boolean;
       stopSignal?: AbortSignal;
+      hasSteeringMessages?: (() => Promise<boolean>) | undefined;
       drainSteeringMessages?: (
         accept: (messages: QueuedTurnMessage[]) => Promise<void>,
         context?: { conversationContext?: string | undefined },
@@ -1124,6 +1125,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
             durability: {
               onInputCommitted: options.ack,
               drainSteeringMessages,
+              hasSteeringMessages: options.hasSteeringMessages,
               shouldYield: options.shouldYield,
               checkIn: options.checkIn,
               onSandboxRefChanged: async (sandboxRef) => {

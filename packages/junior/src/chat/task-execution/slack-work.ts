@@ -437,15 +437,23 @@ export function createSlackThreadWorker(
             );
           }
         };
+        const pendingSlackRecords = (pendingRecords: InboundMessage[]) =>
+          pendingRecords.filter((record) => record.source === "slack");
+        const hasSteeringMessages = async (): Promise<boolean> => {
+          let found = false;
+          await context.attempt.drain(async (pendingRecords) => {
+            found = pendingSlackRecords(pendingRecords).length > 0;
+            return [];
+          });
+          return found;
+        };
         const drainSteeringMessages = async (
           accept: (
             messages: SteeringCandidateMessage[],
           ) => Promise<readonly string[]>,
         ): Promise<void> => {
           await context.attempt.drain(async (pendingRecords) => {
-            const slackRecords = pendingRecords.filter(
-              (record) => record.source === "slack",
-            );
+            const slackRecords = pendingSlackRecords(pendingRecords);
             const steering = slackRecords.filter((record) =>
               canShareTurn(latestRecord, record),
             );
@@ -472,6 +480,7 @@ export function createSlackThreadWorker(
               shouldYield,
               checkIn: context.checkIn,
               stopSignal: context.stopSignal?.(),
+              hasSteeringMessages,
               telemetry,
             });
           } else {
@@ -488,6 +497,7 @@ export function createSlackThreadWorker(
                 shouldYield,
                 checkIn: context.checkIn,
                 stopSignal: context.stopSignal?.(),
+                hasSteeringMessages,
                 telemetry,
               },
             );

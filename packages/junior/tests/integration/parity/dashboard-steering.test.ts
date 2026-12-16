@@ -121,21 +121,24 @@ describe.each(ENGINES)(
     });
 
     describe("turn-lifecycle:steer-during-bash", () => {
-      it("gives the model a message sent while a bash command runs at the step after the command", async () => {
-        const fixture = await createEngineFixture({ engine });
-        fixture.model.reply(
-          {
-            text: "",
-            toolCalls: [
-              {
-                name: "bash",
-                arguments: {
-                  command:
-                    "touch /vercel/sandbox/hold; echo up > /vercel/sandbox/started; while [ -f /vercel/sandbox/hold ]; do sleep 0.1; done; echo released",
-                },
-              },
-            ],
+      const holdCommand =
+        "touch /vercel/sandbox/hold; echo up > /vercel/sandbox/started; while [ -f /vercel/sandbox/hold ]; do sleep 0.1; done; echo released";
+      const bashCalls = {
+        bash: { name: "bash", arguments: { command: holdCommand } },
+        codemode: {
+          name: "codemode",
+          arguments: {
+            code: `return await tools.bash({ command: ${JSON.stringify(holdCommand)} });`,
           },
+        },
+      };
+
+      async function runningBash(
+        fixture: Fixture,
+        call: keyof typeof bashCalls = "bash",
+      ) {
+        fixture.model.reply(
+          { text: "", toolCalls: [bashCalls[call]] },
           "FIRST-DONE",
         );
         const first = await post(fixture, "/api/threads", {
@@ -151,22 +154,52 @@ describe.each(ENGINES)(
           },
           { timeout: 10_000, interval: 50 },
         );
+        return `/api/threads/${encodeURIComponent(first.threadId)}`;
+      }
+
+      it.each(["bash", "codemode"] as const)(
+        "stops a running bash command from %s when the author steers, and gives the model the message next",
+        async (call) => {
+          const fixture = await createEngineFixture({ engine });
+          const threadPath = await runningBash(fixture, call);
+          await post(fixture, `${threadPath}/messages`, {
+            idempotencyKey: "steer",
+            message: "WEB-STEER",
+          });
+          await fixture.drain();
+          await fixture.sandbox.removePath("/vercel/sandbox/hold");
+
+          const prompts = fixture.model.agentPrompts();
+          expect(prompts).toHaveLength(2);
+          const [result, steer] = prompts[1]!.messages.slice(-2);
+          expect(JSON.stringify(result)).toContain(
+            "Command stopped because a new message arrived",
+          );
+          expect(inputParts(steer!)).toEqual([
+            expect.stringContaining("WEB-STEER"),
+          ]);
+        },
+      );
+
+      it("keeps a bash command running for a message that waits for its own Turn", async () => {
+        const fixture = await createEngineFixture({ engine });
+        const threadPath = await runningBash(fixture);
+        const threadId = decodeURIComponent(threadPath.split("/").at(-1)!);
+        await joinAs(fixture, threadId, BOB);
+        fixture.model.reply("BOB-DONE");
         await post(
           fixture,
-          `/api/threads/${encodeURIComponent(first.threadId)}/messages`,
-          { idempotencyKey: "steer", message: "WEB-STEER" },
+          `${threadPath}/messages`,
+          { idempotencyKey: "bob", message: "WEB-BOB" },
+          BOB,
         );
+        await new Promise((resolve) => setTimeout(resolve, 2_500));
         expect(fixture.model.agentPrompts()).toHaveLength(1);
         await fixture.sandbox.removePath("/vercel/sandbox/hold");
         await fixture.drain();
 
-        const prompts = fixture.model.agentPrompts();
-        expect(prompts).toHaveLength(2);
-        const [result, steer] = prompts[1]!.messages.slice(-2);
-        expect(JSON.stringify(result)).toContain("released");
-        expect(inputParts(steer!)).toEqual([
-          expect.stringContaining("WEB-STEER"),
-        ]);
+        const [, second] = fixture.model.agentPrompts();
+        expect(JSON.stringify(second!.messages.at(-1))).toContain("released");
       });
     });
 

@@ -23,6 +23,7 @@ import {
   createPluginToolSandbox,
   type AgentSandbox,
 } from "@/chat/agent/sandbox";
+import { interruptBashOnSteering } from "@/chat/sandbox/steering-interrupt";
 import { SkillSandbox } from "@/chat/sandbox/skill-sandbox";
 import type { SkillMetadata } from "@/chat/skills";
 import {
@@ -689,7 +690,12 @@ export async function wireAgentTools(
       modelId: args.app.config.bot.fastModelId,
     },
     onStatus,
-    sandboxTools: agentSandbox.tools,
+    sandboxTools: args.durability.hasSteeringMessages
+      ? interruptBashOnSteering(
+          agentSandbox.tools,
+          args.durability.hasSteeringMessages,
+        )
+      : agentSandbox.tools,
     pluginAuthOrchestration: pluginAuth,
     onToolCall,
     agentHooks: pluginHooks,

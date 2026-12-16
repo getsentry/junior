@@ -8209,7 +8209,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/continuation.test.ts",
-        "line": 450,
+        "line": 496,
         "name": "gives the model the AGENTS.md that a step checked out",
         "path": "switchable"
       }
@@ -9851,7 +9851,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/continuation.test.ts",
-        "line": 291,
+        "line": 337,
         "name": "stops a retried model request at the time limit that the first request started",
         "path": "switchable"
       }
@@ -18694,13 +18694,21 @@
     "id": "turn-lifecycle:steer-during-bash",
     "domain": "turn-lifecycle",
     "area": "steering",
-    "behavior": "A dashboard message from the author that arrives while a bash command runs joins the Turn at the step after the command returns.",
+    "behavior": "A message from the author that joins the Turn while a bash command runs, from the dashboard or a Slack mention, stops that command within about a second. The command's result says a new message stopped it, and the model reads the message at the next step. A message that waits for its own Turn does not stop the command.",
     "sources": [
-      "packages/junior/src/chat/task-execution/web-steering.ts:createWebSteeringDrain"
+      "packages/junior/src/chat/sandbox/steering-interrupt.ts:interruptBashOnSteering",
+      "packages/junior/src/chat/task-execution/web-steering.ts:createWebSteeringCheck",
+      "packages/junior/src/chat/task-execution/slack-work.ts:createSlackThreadWorker (hasSteeringMessages)",
+      "packages/junior/src/turn-steps/steering-input.ts:newSteeringInputCheck (core)"
     ],
-    "entryPoints": ["POST /api/threads/:id/messages", "bash"],
+    "entryPoints": [
+      "POST /api/threads/:id/messages",
+      "Slack mention",
+      "bash",
+      "codemode"
+    ],
     "mainCases": [],
-    "note": "Covered on both engines in dashboard-steering.test.ts. The command holds until the test accepts the message. Steering does not end a running command."
+    "note": "Covered on both engines in dashboard-steering.test.ts (direct bash and bash from Code Mode, plus another participant's message that leaves the command running) and in continuation.test.ts (the author's Slack mention). The command holds on a file, so the test ends only when steering stops it. Main checks the Conversation's pending messages with the same filter as its steering drain; core checks for person inputs that joined the Turn after its step started."
   },
   {
     "id": "turn-lifecycle:dashboard-batch-same-owner",
@@ -20387,7 +20395,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/continuation.test.ts",
-        "line": 231,
+        "line": 277,
         "name": "keeps a steering message that the Turn took when it continues in a new slice",
         "path": "switchable"
       }
@@ -20565,7 +20573,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/continuation.test.ts",
-        "line": 421,
+        "line": 467,
         "name": "fails the Turn, with no reply, when its last slice runs out of time",
         "path": "switchable"
       }
@@ -21624,21 +21632,21 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/continuation.test.ts",
-        "line": 347,
+        "line": 393,
         "name": "gives the model a timed-out result for a tool that the time limit stopped",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/continuation.test.ts",
-        "line": 370,
+        "line": 416,
         "name": "gives a later call of a sequential batch no result when the time limit stops the call before it",
         "path": "switchable"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/continuation.test.ts",
-        "line": 400,
+        "line": 446,
         "name": "continues in a new slice and posts one reply",
         "path": "switchable"
       }
@@ -21659,7 +21667,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/continuation.test.ts",
-        "line": 320,
+        "line": 366,
         "name": "names the tool in main's timed-out result for a plugin call that throws after the time limit",
         "path": "switchable"
       }
