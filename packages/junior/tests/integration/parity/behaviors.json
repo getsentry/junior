@@ -7963,7 +7963,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/threads/messages.test.ts",
-        "line": 297,
+        "line": 332,
         "name": "gives a core input the privacy of its dashboard conversation",
         "path": "switchable"
       },
