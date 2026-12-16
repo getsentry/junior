@@ -55,7 +55,7 @@ public struct AutomationsScreen: View {
     .toolbar(.hidden, for: .navigationBar)
     .task(id: [query, scope, state]) {
       if loaded { try? await Task.sleep(for: .milliseconds(250)) }
-      await load()
+      if !Task.isCancelled { await load() }
     }
   }
 
