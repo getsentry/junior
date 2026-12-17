@@ -9,16 +9,13 @@ import {
 } from "@/api/schema";
 import type { StoredThreadStatus } from "@/threads/sql/stored-status";
 import { setThreadStatus } from "@/threads/sql/stored-status";
-import { resolveViewerUser } from "@/chat/plugins/viewer";
-import { createSpace } from "@/spaces/store";
+import { spaceSchema } from "@/spaces/schema/space";
 import { juniorThreads } from "@/db/schema";
 import { cancelWatch, createTimerWatch } from "@/chat/events/store";
 import { spawnChildAgent } from "../../../fixtures/child-agents";
 import { expectSqlBudget } from "../../../fixtures/sql-budget";
-import { webTestActor } from "../../../fixtures/thread";
 import {
   SLACK_DESTINATION,
-  failingAgentRunner,
   detailPath,
   createStatusFixture,
   recordSlackRoot,
@@ -26,8 +23,13 @@ import {
   IDLE,
 } from "../../../fixtures/thread-status";
 import { useAppContext } from "../../../fixtures/app-context";
+import { useAcceptingQueue } from "../../../fixtures/accepting-queue";
+import { createEngineFixture } from "../../../fixtures/engine";
 
-const testApp = useAppContext();
+const queueUrl = useAcceptingQueue();
+const testApp = useAppContext(() => ({
+  options: { queue: { apiUrl: queueUrl() } },
+}));
 
 async function setStatus(threadIds: string[], status: StoredThreadStatus) {
   await setThreadStatus(testApp().sql.db(), threadIds, {
@@ -39,12 +41,12 @@ describe("conversation tree roll-up", () => {
   it("orders needs_input over failed over working over idle, then stopped or done", async () => {
     const fixture = await createStatusFixture(testApp());
     const rootId = await recordSlackRoot(
-      fixture.conversationStore,
+      fixture.threadStore,
       "1700000000.000400",
     );
     const childIds = ["agent:roll-up-a", "agent:roll-up-b"];
     for (const childThreadId of childIds) {
-      await fixture.conversationStore.createChild({
+      await fixture.threadStore.createChild({
         childThreadId,
         kind: "task",
         parentThreadId: rootId,
@@ -83,17 +85,16 @@ describe("conversation tree roll-up", () => {
   it("rolls a grandchild up to its root and parent, not to a sibling", async () => {
     const fixture = await createStatusFixture(testApp());
     const rootId = await recordSlackRoot(
-      fixture.conversationStore,
+      fixture.threadStore,
       "1700000000.000450",
     );
     const otherRootId = await recordSlackRoot(
-      fixture.conversationStore,
+      fixture.threadStore,
       "1700000000.000460",
     );
     const args = {
-      conversationStore: fixture.conversationStore,
+      threadStore: fixture.threadStore,
       destination: SLACK_DESTINATION,
-      queue: fixture.queue,
       state: fixture.state,
     };
     const parent = await spawnChildAgent(testApp(), {
@@ -111,10 +112,8 @@ describe("conversation tree roll-up", () => {
       parentThreadId: parent.childThreadId,
       idempotencyKey: "tree-depth-grandchild",
     });
-    for (const child of [parent, sibling, grandchild]) {
-      fixture.queue.takeMessageFor(child.childThreadId);
-    }
     await setStatus([grandchild.childThreadId], "needs_input");
+    await setStatus([sibling.childThreadId], "working");
 
     await expect(fixture.feedTree(rootId)).resolves.toMatchObject({
       treeState: "needs_input",
@@ -133,11 +132,11 @@ describe("conversation tree roll-up", () => {
   it("gives each Thread in the feed its own roll-up", async () => {
     const fixture = await createStatusFixture(testApp());
     const rootId = await recordSlackRoot(
-      fixture.conversationStore,
+      fixture.threadStore,
       "1700000000.000470",
     );
     for (const childThreadId of ["agent:feed-ask", "agent:feed-done"]) {
-      await fixture.conversationStore.createChild({
+      await fixture.threadStore.createChild({
         childThreadId,
         kind: "thread",
         parentThreadId: rootId,
@@ -163,11 +162,11 @@ describe("conversation tree roll-up", () => {
   it("watches while a pending Timer alone waits, until it ends", async () => {
     const fixture = await createStatusFixture(testApp());
     const threadId = await recordSlackRoot(
-      fixture.conversationStore,
+      fixture.threadStore,
       "1700000000.000500",
     );
     const childThreadId = "agent:tree-timer-child";
-    await fixture.conversationStore.createChild({
+    await fixture.threadStore.createChild({
       childThreadId,
       kind: "task",
       parentThreadId: threadId,
@@ -205,17 +204,17 @@ describe("conversation tree roll-up", () => {
   it("skips archived children and their descendants", async () => {
     const fixture = await createStatusFixture(testApp());
     const threadId = await recordSlackRoot(
-      fixture.conversationStore,
+      fixture.threadStore,
       "1700000000.000550",
     );
     const childThreadId = "agent:tree-archived-child";
     const grandchildThreadId = "agent:tree-archived-grandchild";
-    await fixture.conversationStore.createChild({
+    await fixture.threadStore.createChild({
       childThreadId,
       kind: "thread",
       parentThreadId: threadId,
     });
-    await fixture.conversationStore.createChild({
+    await fixture.threadStore.createChild({
       childThreadId: grandchildThreadId,
       kind: "task",
       parentThreadId: childThreadId,
@@ -253,13 +252,13 @@ describe("conversation tree roll-up", () => {
   it("reads the roll-up of a feed page and a detail in one statement", async () => {
     const fixture = await createStatusFixture(testApp());
     const threadId = await recordSlackRoot(
-      fixture.conversationStore,
+      fixture.threadStore,
       "1700000000.000600",
     );
-    await recordSlackRoot(fixture.conversationStore, "1700000000.000700");
+    await recordSlackRoot(fixture.threadStore, "1700000000.000700");
     const addChildren = async (childIds: string[]) => {
       for (const childThreadId of childIds) {
-        await fixture.conversationStore.createChild({
+        await fixture.threadStore.createChild({
           childThreadId,
           kind: "task",
           parentThreadId: threadId,
@@ -304,53 +303,55 @@ describe("conversation tree roll-up", () => {
   });
 
   it("shows the roll-up of the Lead's tree in its Space list row", async () => {
-    const fixture = await createStatusFixture(testApp(), failingAgentRunner);
-    const viewer = await resolveViewerUser(testApp(), webTestActor.email);
-    const space = await createSpace(testApp(), {
-      creator: viewer!,
-      instructions: null,
-      name: "Release",
-      visibility: "public",
+    const fixture = await createEngineFixture({ engine: "core" });
+    fixture.model.reply({
+      text: "",
+      error: { status: 400, message: "MODEL-REFUSED" },
     });
-    const spaceTreeState = async () => {
-      const response = await fixture.request("/api/spaces");
-      expect(response.status).toBe(200);
-      return spaceListSchema
-        .parse(await response.json())
+    const postJson = (path: string, body: unknown) =>
+      fixture.webRequest(path, {
+        body: JSON.stringify(body),
+        headers: { "content-type": "application/json" },
+        method: "POST",
+      });
+    const space = spaceSchema.parse(
+      await (await postJson("/api/spaces", { name: "Release" })).json(),
+    );
+    const spaceTreeState = async () =>
+      spaceListSchema
+        .parse(await (await fixture.webRequest("/api/spaces", {})).json())
         .spaces.find((listed) => listed.id === space.id)?.treeState;
-    };
+    await fixture.drain();
     await expect(spaceTreeState()).resolves.toBe("idle");
 
-    const started = await fixture.request("/api/threads", {
-      body: JSON.stringify({
-        idempotencyKey: "space-roll-up",
-        message: "Check the release.",
-        spaceId: space.id,
-      }),
-      headers: { "content-type": "application/json" },
-      method: "POST",
+    let threadId = "";
+    await fixture.together(async () => {
+      ({ threadId } = acceptedThreadMessageSchema.parse(
+        await (
+          await postJson("/api/threads", {
+            idempotencyKey: "space-roll-up",
+            message: "Check the release.",
+            spaceId: space.id,
+          })
+        ).json(),
+      ));
+      await expect(spaceTreeState()).resolves.toBe("working");
     });
-    expect(started.status).toBe(200);
-    const { threadId } = acceptedThreadMessageSchema.parse(
-      await started.json(),
-    );
-    await fixture.start("space-roll-up-one-off");
-    await expect(spaceTreeState()).resolves.toBe("working");
-
     await fixture.drain();
     await expect(spaceTreeState()).resolves.toBe("failed");
 
-    const [row] = await testApp()
-      .sql.db()
-      .select({ lastActivityAt: juniorThreads.lastActivityAt })
-      .from(juniorThreads)
-      .where(eq(juniorThreads.threadId, threadId));
-    await setThreadArchive(testApp(), {
-      applyToChildren: false,
-      archived: true,
-      threadId,
-      lastSeenAt: row!.lastActivityAt.toISOString(),
+    const { lastSeenAt } = threadDetailReportSchema.parse(
+      await (
+        await fixture.webRequest(
+          `/api/threads/${encodeURIComponent(threadId)}`,
+          {},
+        )
+      ).json(),
+    );
+    const archived = await postJson("/api/threads/archive", {
+      threads: [{ threadId, lastSeenAt }],
     });
+    expect(archived.status).toBe(200);
     await expect(spaceTreeState()).resolves.not.toBe("failed");
   });
 });

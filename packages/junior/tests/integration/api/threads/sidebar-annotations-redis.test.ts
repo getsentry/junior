@@ -66,7 +66,7 @@ describe("conversation list card reads", () => {
       });
       await linkGitHubMember(appContext);
       const alice = await signedInViewer(appContext, "alice@example.com");
-      const store = appContext.stores.conversations;
+      const store = appContext.stores.threads;
       const urlOf = (index: number) => `${GITHUB_REPO}/pull/${index + 100}`;
       let rows = 0;
       const addRows = async (count: number) => {
@@ -152,7 +152,7 @@ describe("conversation list card reads", () => {
     const appContext = patchConfig(created, {
       dashboard: { baseURL: "https://junior.example.com" },
     });
-    const store = appContext.stores.conversations;
+    const store = appContext.stores.threads;
     const readPage = async (count: number, email: string) => {
       const viewer = await signedInViewer(appContext, email);
       const ids = Array.from(

@@ -2,7 +2,7 @@ import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { stopThreadTree } from "@/threads/session-stop";
 import { buildSlackInboundMessage } from "@/chat/task-execution/slack-work";
-import type { InboundMessage } from "@/chat/task-execution/state";
+import type { InboundMessage } from "@/chat/task-execution/inbound-message";
 import { ThreadImpl as SlackThreadImpl } from "chat";
 import { createSlackAdapterFixture } from "../fixtures/thread-work";
 import { getWebAuthorization } from "@/threads/web-authorization";
@@ -13,7 +13,6 @@ import { publishWake } from "@/core/turn/wake";
 import { juniorTurns } from "@/db/schema";
 import { appendCoreInboundMessage } from "@/turn-steps/ingress";
 import { modelCalls, setModelReplies } from "../fixtures/ai-emulator";
-import { patchConfig } from "../fixtures/config";
 import { createAssistantMessage } from "../fixtures/model-stream";
 import { slackApiOutbox } from "../fixtures/slack-api-outbox";
 import { createTestMessage } from "../fixtures/slack-harness";
@@ -40,7 +39,7 @@ const testApp = () => app;
 let harness: TurnHarness;
 const {
   linkState,
-  conversationStatus,
+  threadStatus,
   authorizationRequests,
   toolResults,
   sendFromWeb,
@@ -89,7 +88,7 @@ async function sendFromSlackBot() {
     },
   };
   await appendCoreInboundMessage(harness.withAppQueue(testApp()), inbound, {
-    conversationStore: testApp().stores.conversations,
+    threadStore: testApp().stores.threads,
   });
   await harness.runUntilIdle();
   const turnId = await harness.inputTurn({
@@ -309,7 +308,7 @@ describe("the sign-in gate of a core Turn", () => {
         turnId,
       }),
     ]);
-    await expect(conversationStatus()).resolves.toBe("needs_input");
+    await expect(threadStatus()).resolves.toBe("needs_input");
 
     await harness.advanceTime(LINK_TTL_MS / 1000 + 1);
     await harness.runUntilIdle();
@@ -318,7 +317,7 @@ describe("the sign-in gate of a core Turn", () => {
       state: "waiting",
     });
     await expect(webPrompt()).resolves.toBeDefined();
-    await expect(conversationStatus()).resolves.toBe("needs_input");
+    await expect(threadStatus()).resolves.toBe("needs_input");
     expectNoSlackPosts();
   });
 
@@ -328,7 +327,7 @@ describe("the sign-in gate of a core Turn", () => {
     const { turnId } = await sendFromWeb("List my issues.");
     await harness.runUntilIdle();
 
-    const coreApp = patchConfig(testApp(), { turnEngine: "core" });
+    const coreApp = testApp();
     await stopThreadTree(harness.withAppQueue(coreApp), [harness.threadId], {
       stoppedAtMs: Date.now(),
     });
@@ -338,7 +337,7 @@ describe("the sign-in gate of a core Turn", () => {
       state: "cancelled",
     });
     await expect(webPrompt()).resolves.toBeUndefined();
-    await expect(conversationStatus()).resolves.toBe("stopped");
+    await expect(threadStatus()).resolves.toBe("stopped");
     expectNoSlackPosts();
   });
 
@@ -380,7 +379,7 @@ describe("the sign-in gate of a core Turn", () => {
     await expect(webPrompt()).resolves.toMatchObject({
       authorizationUrl: expect.stringContaining("junior-eval-oauth"),
     });
-    await expect(conversationStatus()).resolves.toBe("needs_input");
+    await expect(threadStatus()).resolves.toBe("needs_input");
   });
 
   it("keeps the web prompt for the person's newer link when a newer Turn replaces the waiting one", async () => {
@@ -404,7 +403,7 @@ describe("the sign-in gate of a core Turn", () => {
       state: "waiting",
     });
     await expect(linkState(WEB_ACTOR.userId)).resolves.not.toBe(olderLink);
-    await expect(conversationStatus()).resolves.toBe("needs_input");
+    await expect(threadStatus()).resolves.toBe("needs_input");
     expectNoSlackPosts();
   });
 

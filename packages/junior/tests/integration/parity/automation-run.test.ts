@@ -57,7 +57,7 @@ const withObjectCards = z.object({
 });
 
 async function runReplyMessages(fixture: Fixture, automationId: string) {
-  const threads = await fixture.automationRunConversations(automationId);
+  const threads = await fixture.automationRunThreads(automationId);
   const events = (
     await Promise.all(threads.map((id) => fixture.events(id)))
   ).flat();
@@ -155,7 +155,7 @@ describe.each(ENGINES)(
             );
             const automationId = await runToEnd(fixture);
             const [runThreadId] =
-              await fixture.automationRunConversations(automationId);
+              await fixture.automationRunThreads(automationId);
 
             fixture.pinSlackTs("digest", TEST_MESSAGE_TS);
             await fixture.mention({
@@ -200,8 +200,7 @@ describe.each(ENGINES)(
           { alsoTo: [TEST_DM_CHANNEL_ID] },
         );
         await fixture.drain();
-        const [runThreadId] =
-          await fixture.automationRunConversations(automationId);
+        const [runThreadId] = await fixture.automationRunThreads(automationId);
 
         fixture.pinSlackTs("digest", TEST_MESSAGE_TS);
         await fixture.directMessage({
@@ -284,7 +283,7 @@ describe.each(ENGINES)(
     });
 
     describe("delivery:auto-run-outcome-retry-order", () => {
-      it("posts its other outcomes while one outcome's post waits for a retry on core, and holds them back on main", async () => {
+      it("posts its other outcomes while one outcome's post waits for a retry", async () => {
         const fixture = await createEngineFixture({ engine });
         fixture.model.reply({
           text: "",
@@ -301,11 +300,7 @@ describe.each(ENGINES)(
 
         expect(
           fixture.slackMessages().map((message) => message.channel),
-        ).toEqual(
-          engine === "main"
-            ? [TEST_CHANNEL_ID, TEST_CHANNEL_ID, OTHER_CHANNEL_ID]
-            : [TEST_CHANNEL_ID, OTHER_CHANNEL_ID, TEST_CHANNEL_ID],
-        );
+        ).toEqual([TEST_CHANNEL_ID, OTHER_CHANNEL_ID, TEST_CHANNEL_ID]);
       });
     });
 
@@ -563,8 +558,7 @@ describe.each(ENGINES)(
 
         const automationId = await runToEnd(fixture);
 
-        const [threadId] =
-          await fixture.automationRunConversations(automationId);
+        const [threadId] = await fixture.automationRunThreads(automationId);
         expect(await fixture.automationRuns(automationId)).toEqual([
           expect.objectContaining({ status: "completed" }),
         ]);

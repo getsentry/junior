@@ -5,13 +5,13 @@ export async function findSlackThreadOwnerId(
   app: Pick<AppContext, "stores">,
   args: {
     channelId: string;
-    conversationStore?: ThreadStore;
+    threadStore?: ThreadStore;
     teamId: string;
     threadTs: string;
   },
 ): Promise<string | undefined> {
-  const threadStore = args.conversationStore ?? app.stores.conversations;
-  return await threadStore.getConversationIdByProviderConversation({
+  const threadStore = args.threadStore ?? app.stores.threads;
+  return await threadStore.getThreadIdByProviderThread({
     provider: "slack",
     providerThreadId: args.threadTs,
     providerDestinationId: args.channelId,

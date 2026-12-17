@@ -645,7 +645,7 @@ describe.each(ENGINES)("Delivery on %s", { timeout: 60_000 }, (engine) => {
     it("posts a reply whose send was lost once, after the heartbeat", async () => {
       const fixture = await createEngineFixture({ engine });
       fixture.model.reply("DEPLOY-DONE", "DEPLOY-DONE");
-      fixture.loseNextReplySend("DEPLOY-DONE");
+      fixture.loseNextReplySend();
       await fixture.mention({ text: "is the deploy done?", ts: THREAD_TS });
       await fixture.drain();
       expect(fixture.slackPosts(THREAD_TS)).toEqual([]);

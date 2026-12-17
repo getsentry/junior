@@ -16,7 +16,6 @@ import {
   listWaitingThreads,
 } from "@/inbox/waiting";
 import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools";
-import { createThreadWorkQueueTestAdapter } from "../fixtures/thread-work";
 import { measureSql } from "../fixtures/sql-budget";
 import {
   juniorThreadParticipants,
@@ -29,8 +28,7 @@ import {
 } from "../fixtures/plugin-inbox-owners";
 import { createTestApp } from "../fixtures/test-app";
 
-const services = (app: AppContext) =>
-  createSlackInboxItemToolServices(app, createThreadWorkQueueTestAdapter);
+const services = (app: AppContext) => createSlackInboxItemToolServices(app);
 
 let shown: string[] = [];
 const show = async (itemId: string) => {
@@ -42,7 +40,7 @@ async function thread(
   threadId: string,
   visibility: "public" | "private",
 ): Promise<void> {
-  await app.stores.conversations.recordActivity({
+  await app.stores.threads.recordActivity({
     threadId,
     destination: { platform: "slack", teamId: "T123", channelId: "C1" },
     nowMs: Date.parse("2026-10-01T12:00:00.000Z"),

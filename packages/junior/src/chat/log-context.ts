@@ -17,7 +17,7 @@ export interface LogContext {
   userFullName?: string | undefined;
   runId?: string | undefined;
   turnId?: string | undefined;
-  turnEngine?: "main" | "core";
+  turnEngine?: "core";
   turnSourceKind?: string | undefined;
   eventType?: string | undefined;
   actorType?: string;
@@ -76,10 +76,6 @@ export function runWithLogAttributes<T>(
     scope.setAttributes(attributes);
     return callback();
   });
-}
-
-export function updateLogAttributes(attributes: LogAttributes): void {
-  Sentry.getCurrentScope().setAttributes(attributes);
 }
 
 function isLogAttributeValue(value: unknown): value is LogAttributeValue {

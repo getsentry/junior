@@ -1,4 +1,4 @@
-import { compat__cancelPendingMessages } from "./compat__cancel-pending";
+import { cancelPendingInputs } from "./cancel-inputs";
 import type { User } from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context-types";
 import { clearSlackPendingReactions } from "@/chat/task-execution/slack-work";
@@ -18,7 +18,7 @@ export async function cancelThreadPendingMessagesForViewer(
   threadId: string,
   body: CancelThreadPendingMessagesBody = {},
 ): Promise<CancelThreadPendingMessagesResponse> {
-  const thread = await app.stores.conversations.get({
+  const thread = await app.stores.threads.get({
     threadId,
   });
   if (!thread) {
@@ -35,7 +35,7 @@ export async function cancelThreadPendingMessagesForViewer(
   }
 
   try {
-    const result = await compat__cancelPendingMessages(app, {
+    const result = await cancelPendingInputs(app, {
       threadId,
       ...(body.inboundMessageIds
         ? { inboundMessageIds: body.inboundMessageIds }

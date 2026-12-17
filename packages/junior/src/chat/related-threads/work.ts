@@ -91,7 +91,7 @@ async function toRelatedWorkThread(
   const root =
     result.rootThreadId === result.threadId
       ? undefined
-      : await app.stores.conversations.get({
+      : await app.stores.threads.get({
           threadId: result.rootThreadId,
         });
   const rootUrl = root && getDashboardThreadLink(app, root.threadId);

@@ -45,8 +45,8 @@ struct QueuedStack: View {
                 .foregroundStyle(Tokens.textSubtle)
                 .lineLimit(1)
               Spacer(minLength: 0)
-              Icon(message.delivery == "interrupt" ? "zap" : "clock-3", size: 13).foregroundStyle(Tokens.textMuted)
-                .accessibilityLabel(message.delivery == "interrupt" ? "Joins the running turn" : "Queued")
+              Icon(message.delivery == .interrupt ? "zap" : "clock-3", size: 13).foregroundStyle(Tokens.textMuted)
+                .accessibilityLabel(message.delivery == .interrupt ? "Joins the running turn" : "Queued")
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 6)

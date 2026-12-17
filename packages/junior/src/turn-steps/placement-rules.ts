@@ -12,11 +12,6 @@ import type {
 } from "@/core/turn/place";
 import { juniorThreads } from "@/db/schema";
 import { endsAutomatedTurnLimit } from "./automated-turn-limit";
-import {
-  compat__endMainWaitsForPlaced,
-  compat__holdWhileMainRuns,
-  type MainTurnsApp,
-} from "./compat__main-exclusion";
 import { compat__writeHeldInputs } from "./compat__held-input";
 import { type HoldReason, writeHeldInputNotes } from "./held-input-notes";
 import { inputSource } from "./input-source";
@@ -135,7 +130,16 @@ export function decidePlacement({
 }
 
 export function createTurnPlacementRules(
-  app: MainTurnsApp & Pick<AppContext, "slackAdapter">,
+  app: Pick<
+    AppContext,
+    | "config"
+    | "queue"
+    | "slackAdapter"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
+  >,
 ): PlacementRules {
   return {
     async decide(threadId, inputs, context) {
@@ -156,18 +160,10 @@ export function createTurnPlacementRules(
       if (resumeAtMs !== undefined) {
         await resumeThreadTree(app, threadId, resumeAtMs);
       }
-      return {
-        decisions: await compat__holdWhileMainRuns(
-          app,
-          threadId,
-          decisions,
-          context.nowMs,
-        ),
-      };
+      return { decisions };
     },
-    async committed(threadId, { dropped, placed }) {
+    async committed(_threadId, { dropped }) {
       if (dropped.length > 0) await clearSlackReceipts(app, dropped);
-      await compat__endMainWaitsForPlaced(app, threadId, placed);
     },
     endsWait: (input, waiting) =>
       MAILBOX_SOURCES.has(input.source.kind) &&

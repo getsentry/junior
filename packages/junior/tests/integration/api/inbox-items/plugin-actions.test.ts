@@ -13,16 +13,13 @@ import { projectThreadMessages } from "@/threads/message-projection";
 import { listWatches } from "@/chat/events/store";
 import { resolveViewerUserFromSql } from "@/chat/plugins/viewer";
 import { getInboxItem } from "@/inbox/store";
-import { getThread } from "@/chat/task-execution/store";
 import {
   juniorThreadParticipants,
   juniorIdentities,
   juniorInboxItems,
+  juniorTurnInbox,
 } from "@/db/schema";
-import {
-  createThreadFixture,
-  type ThreadFixture,
-} from "../../../fixtures/thread";
+import { createThreadFixture } from "../../../fixtures/thread";
 import {
   ownedPluginInboxItems,
   TEST_PLUGIN_INBOX_OWNER,
@@ -64,7 +61,7 @@ async function person(
   return { identityId: identity.id, user: { ...user, identities: [identity] } };
 }
 
-function api(app: AppContext, fixture: ThreadFixture, viewer: User) {
+function api(app: AppContext, viewer: User) {
   const api = new Hono<{ Variables: JuniorApiVariables }>();
   api.use("*", async (context, next) => {
     context.set("viewer", viewer);
@@ -74,7 +71,6 @@ function api(app: AppContext, fixture: ThreadFixture, viewer: User) {
     "/",
     createJuniorApi({
       app: app,
-      conversationWorkQueue: fixture.queue,
     }),
   );
   return {
@@ -141,8 +137,8 @@ it("gives a kind action on a plugin item to the plugin, and starts no Turn", asy
       }),
     ]),
   });
-  const fixture = await createThreadFixture(created.context);
-  await created.context.stores.conversations.recordActivity({
+  await createThreadFixture(created.context);
+  await created.context.stores.threads.recordActivity({
     threadId: THREAD_ID,
     destination: { platform: "slack", teamId: "T123", channelId: "CPUB" },
     nowMs: Date.parse("2026-10-01T12:00:00.000Z"),
@@ -166,7 +162,7 @@ it("gives a kind action on a plugin item to the plugin, and starts no Turn", asy
 
   const [row] = await created.context.sql.db().select().from(juniorInboxItems);
   const shown = await (
-    await api(created.context, fixture, ana.user).get(row!.id)
+    await api(created.context, ana.user).get(row!.id)
   ).json();
   expect(shown).toMatchObject({
     canAct: true,
@@ -178,13 +174,13 @@ it("gives a kind action on a plugin item to the plugin, and starts no Turn", asy
   expect(shown.request).toBeUndefined();
   expect(
     (
-      await api(created.context, fixture, ana.user).act(row!.id, {
+      await api(created.context, ana.user).act(row!.id, {
         action: "done",
       })
     ).status,
   ).toBe(400);
 
-  const response = await api(created.context, fixture, ana.user).act(row!.id, {
+  const response = await api(created.context, ana.user).act(row!.id, {
     action: "done",
     id: "resume",
   });
@@ -207,7 +203,7 @@ it("gives a kind action on a plugin item to the plugin, and starts no Turn", asy
     status: "done",
   });
   expect(watching).toEqual([false, true]);
-  await api(created.context, fixture, ana.user).act(row!.id, {
+  await api(created.context, ana.user).act(row!.id, {
     action: "done",
     id: "resume",
   });
@@ -236,7 +232,7 @@ it("gives a kind action on a plugin item to the plugin, and starts no Turn", asy
       },
     })
     .where(eq(juniorInboxItems.id, legacy!.id));
-  await api(created.context, fixture, ana.user).act(legacy!.id, {
+  await api(created.context, ana.user).act(legacy!.id, {
     action: "submit",
     answer: { values: { choice: ["Resume"] } },
   });
@@ -273,11 +269,13 @@ it("gives a kind action on a plugin item to the plugin, and starts no Turn", asy
       namespace: "deploys",
     }),
   ]);
-  const thread = await getThread({
-    state: created.context.state,
-    threadId: THREAD_ID,
-  });
-  expect(thread?.execution.pendingMessages ?? []).toEqual([]);
+  await expect(
+    created.context.sql
+      .db()
+      .select()
+      .from(juniorTurnInbox)
+      .where(eq(juniorTurnInbox.threadId, THREAD_ID)),
+  ).resolves.toEqual([]);
   const messages = projectThreadMessages(
     await created.context.stores.events.loadMessageHistory(THREAD_ID),
   );

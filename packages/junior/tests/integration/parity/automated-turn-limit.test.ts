@@ -114,7 +114,7 @@ describe.each(ENGINES)(
     });
 
     describe("turn-lifecycle:held-input-bounded-as-notes", () => {
-      it("gives the next Turn a held Event in full on main, and as a note cut at its limit on core", async () => {
+      it("gives the next Turn a held Event as a note cut at its limit", async () => {
         const { fixture, timerFires } = await reachLimit(engine);
         await timerFires(`Check the rollout. ${"step ".repeat(120)}LAST-STEP`);
 
@@ -130,10 +130,8 @@ describe.each(ENGINES)(
           "\n",
         );
         expect(prompt).toContain("Check the rollout.");
-        expect(prompt.includes("LAST-STEP")).toBe(engine === "main");
-        expect(prompt.includes("Automatic updates were paused")).toBe(
-          engine === "core",
-        );
+        expect(prompt).not.toContain("LAST-STEP");
+        expect(prompt).toContain("Automatic updates were paused");
       });
     });
   },

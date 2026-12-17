@@ -25,7 +25,6 @@ import { assistantThreadTitleConsumer } from "@/turn-steps/assistant-thread-titl
 import { createTurnTools } from "@/turn-steps/tools";
 import { turnEndTasksConsumer } from "@/turn-steps/turn-end-tasks";
 import { turnEndedConsumer } from "@/turn-steps/turn-ended";
-import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import type { SandboxEgressTracePropagationConfig } from "@/chat/sandbox/egress/tracing";
 
 export function mountCoreQueueRoutes(
@@ -36,18 +35,12 @@ export function mountCoreQueueRoutes(
     delivery: Delivery;
     attachmentStorage: AttachmentStorage;
     sendPluginTask: SendPluginTask;
-    conversationWorkQueue: ThreadWorkQueue;
     sandboxTracePropagation: SandboxEgressTracePropagationConfig;
   },
 ): void {
   const { context, engineCtx, delivery, attachmentStorage } = args;
   const chatConfig = context.config;
-  const turnEnds = turnEndedConsumer(
-    engineCtx,
-    delivery,
-    context,
-    args.conversationWorkQueue,
-  );
+  const turnEnds = turnEndedConsumer(engineCtx, delivery, context);
   const turnEndTasks = turnEndTasksConsumer(
     context,
     engineCtx,
@@ -61,7 +54,6 @@ export function mountCoreQueueRoutes(
     engineCtx,
     delivery,
     chatConfig.bot.name,
-    args.conversationWorkQueue,
   );
   const assistantThreadTitles = assistantThreadTitleConsumer(
     context,
@@ -78,13 +70,11 @@ export function mountCoreQueueRoutes(
         bot: chatConfig.bot,
         attachmentStorage,
         delivery,
-        compat__mainWorkQueue: args.conversationWorkQueue,
         tools: createTurnTools(
           {
             executor: engineCtx.executor,
             app: context,
             attachmentStorage,
-            compat__mainWorkQueue: args.conversationWorkQueue,
             sandboxTracePropagation: args.sandboxTracePropagation,
           },
           chatConfig.bot,

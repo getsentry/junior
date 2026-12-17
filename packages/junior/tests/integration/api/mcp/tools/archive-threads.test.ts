@@ -60,12 +60,12 @@ describe("archiveThreads MCP tool", () => {
       email: MCP_TEST_VIEWER,
       title: "Viewer incident",
     });
-    await testApp().stores.conversations.createChild({
+    await testApp().stores.threads.createChild({
       childThreadId: threadId,
       kind: "thread",
       parentThreadId: THREAD_ID,
     });
-    await testApp().stores.conversations.createChild({
+    await testApp().stores.threads.createChild({
       childThreadId: `${threadId}:task`,
       kind: "task",
       parentThreadId: threadId,

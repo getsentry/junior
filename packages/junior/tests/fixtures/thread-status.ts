@@ -13,17 +13,11 @@ import {
 } from "@/threads/web-input";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import type { ThreadStore } from "@/threads/store";
-import type { AgentRunner } from "@/chat/runtime/agent-runner";
 import { createSlackSource } from "@sentry/junior-plugin-api";
 import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools";
 import { createWatch } from "@/chat/events/store";
 import { juniorThreadEvents } from "@/db/schema";
-import { neverRunAgentRunner } from "./agent-runner";
 import { webTestActor } from "./thread";
-import {
-  createThreadWorkHarness,
-  createThreadWorkQueueTestAdapter,
-} from "./thread-work";
 
 export const SLACK_VIEWER = {
   email: webTestActor.email,
@@ -51,12 +45,6 @@ export const REQUEST = {
 
 export const ACTION_ITEM = { questions: ask("Ship the release?") };
 
-export const failingAgentRunner: AgentRunner = {
-  run: async () => {
-    throw new Error("model exploded");
-  },
-};
-
 export async function lastSeq(
   app: AppContext,
   threadId: string,
@@ -73,11 +61,9 @@ export function detailPath(threadId: string): string {
   return `/api/threads/${encodeURIComponent(threadId)}`;
 }
 
-export async function createStatusFixture(
-  appContext: AppContext,
-  agentRunner = neverRunAgentRunner(),
-) {
-  const work = await createThreadWorkHarness(appContext, agentRunner);
+export async function createStatusFixture(appContext: AppContext) {
+  const state = appContext.state;
+  await state.connect();
   const viewer = await resolveViewerUser(appContext, webTestActor.email);
   if (!viewer) throw new Error("Expected the web test viewer");
   const actor = { ...webTestActor, userId: viewer.id };
@@ -86,19 +72,9 @@ export async function createStatusFixture(
     context.set("viewer", viewer);
     await next();
   });
-  app.route(
-    "/",
-    createJuniorApi({
-      app: appContext,
-      conversationWorkQueue: work.queue,
-    }),
-  );
-  const threadStore = appContext.stores.conversations;
-  const services = {
-    conversationStore: threadStore,
-    queue: work.queue,
-    state: work.state,
-  };
+  app.route("/", createJuniorApi({ app: appContext }));
+  const threadStore = appContext.stores.threads;
+  const services = { threadStore, state };
   const request = async (path: string, init?: RequestInit) =>
     await app.request(`http://localhost${path}`, init);
   const detail = async (threadId: string) => {
@@ -107,13 +83,8 @@ export async function createStatusFixture(
     return threadDetailReportSchema.parse(await response.json());
   };
   return {
-    ...work,
-    conversationStore: threadStore,
-    drain: async () => {
-      for (let i = 0; i < 12 && work.queue.hasQueuedMessages(); i += 1) {
-        await work.process(work.queue.takeMessage());
-      }
-    },
+    state,
+    threadStore,
     request,
     start: async (idempotencyKey: string) =>
       (
@@ -215,7 +186,7 @@ export async function addItem(
       resolveActorIdentity: actorAs(app, webTestActor.email),
       source: { kind: "scheduled_automation" },
     },
-    createSlackInboxItemToolServices(app, createThreadWorkQueueTestAdapter),
+    createSlackInboxItemToolServices(app),
   );
   const result = await (tool as any).execute(
     (tool as any).prepareArguments(input),

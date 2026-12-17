@@ -59,7 +59,7 @@ export async function catchUpOnThread(
   range: ThreadCatchUpBody,
   modelId: string,
 ): Promise<ThreadCatchUp> {
-  const thread = await app.stores.conversations.get({
+  const thread = await app.stores.threads.get({
     threadId,
   });
   if (!thread) throwApiError(404, "Thread not found.");

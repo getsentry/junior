@@ -98,7 +98,7 @@ describe.each(ENGINES)(
 
         const automationId = await fixture.scheduledRunDue("Post the digest.");
         await fixture.drain();
-        const [runId] = await fixture.automationRunConversations(automationId);
+        const [runId] = await fixture.automationRunThreads(automationId);
 
         expect(await creators(fixture, runId!)).toEqual([
           { intent: "RUN-CHECK", creator: undefined },

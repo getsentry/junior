@@ -22,7 +22,7 @@ import type {
 } from "@sentry/junior-plugin-api";
 import type { McpToolManager } from "@/chat/mcp/tool-manager";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
-import type { AgentTurnSurface } from "@/chat/task-execution/checkpoint";
+import type { AgentTurnSurface } from "@/chat/agent/types";
 import type { Skill } from "@/chat/skills";
 import type { JuniorToolOutput } from "@/chat/tool-support/structured-result";
 import type { WebActor, LocalActor, Actor, SlackActor } from "@/chat/actor";
@@ -30,7 +30,6 @@ import type { SlackActionToken } from "@/chat/slack/action-token";
 import type { GeneratedFileRef } from "@/chat/sandbox/file-uploads";
 import type { MessageAgent, SpawnAgent } from "@/chat/agent/types";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
-import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import type { Workspace } from "@/workspaces/types";
 import type { ThreadPrivacy } from "@/chat/thread-privacy";
 import type { LocationConfigurationService } from "@/chat/configuration/types";
@@ -75,7 +74,6 @@ export interface ToolHooks {
 interface BaseToolRuntimeContext {
   app: AppContext;
   attachmentStorage?: AttachmentStorage | undefined;
-  conversationWorkQueue?: ThreadWorkQueue | undefined;
   messageAgent?: MessageAgent;
   spawnAgent?: SpawnAgent;
   threadId: string;
@@ -91,7 +89,7 @@ interface BaseToolRuntimeContext {
    * Location directly.
    */
   locationId?: string;
-  conversationPrivacy?: ThreadPrivacy | undefined;
+  threadPrivacy?: ThreadPrivacy | undefined;
   spaceId?: string | undefined;
 
   destination: Destination;

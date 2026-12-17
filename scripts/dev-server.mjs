@@ -66,6 +66,10 @@ function spawnChild(command, args, options = {}) {
   return child;
 }
 
+function localBin(packageDir, name) {
+  return path.join(packageDir, "node_modules", ".bin", name);
+}
+
 function stopChild(child, signal) {
   if (child.killed || stoppedChildren.has(child)) {
     return;
@@ -292,13 +296,18 @@ runRequiredChild("pnpm", ["exec", "junior", "upgrade"], {
 });
 
 spawnChild(
-  "pnpm",
-  ["exec", "tsdown", "--watch", "--logLevel", "warn", "--no-clean", "--no-dts"],
+  localBin(juniorPackageDir, "tsdown"),
+  [
+    "--config",
+    path.join(workspaceRoot, "scripts", "tsdown.dev.config.mjs"),
+    "--config-loader",
+    "unrun",
+    "--watch",
+    "--logLevel",
+    "warn",
+  ],
   { cwd: juniorPackageDir },
 );
-spawnChild("pnpm", ["exec", "tsup", "--watch", "--silent", "--no-clean"], {
-  cwd: dashboardPackageDir,
-});
 
 if (tunnelToken) {
   spawnChild("cloudflared", [

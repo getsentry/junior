@@ -19,7 +19,7 @@ describe.each(ENGINES)(
 
       const threadId = fixture.threadId(THREAD_TS);
       await expect(
-        testApp().stores.conversations.get({ threadId }),
+        testApp().stores.threads.get({ threadId }),
       ).resolves.toMatchObject({
         destination: { platform: "slack", channelId: expect.any(String) },
         location: { provider: "slack", threadTs: fixture.slackTs(THREAD_TS) },

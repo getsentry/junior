@@ -4,6 +4,7 @@ import { CLI_USAGE, runCli } from "@/cli/run";
 describe("cli command dispatch", () => {
   function handlers() {
     return {
+      runAcp: vi.fn(async () => 0),
       runAdmin: vi.fn(async () => 0),
       runServiceAccount: vi.fn(async () => 0),
       runChat: vi.fn(async () => 0),

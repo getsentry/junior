@@ -31,13 +31,12 @@ const AFTER_LOST_ATTEMPT: Record<
   Engine,
   { steps: Array<AgentStep | string>; secondResults: string[]; log: string }
 > = {
-  main: { steps: [APPEND, APPEND, DONE], secondResults: [], log: "run\nrun\n" },
   core: { steps: [APPEND, DONE], secondResults: [INTERRUPTED], log: "run\n" },
 };
 
 describe.each(ENGINES)("tool replay on %s", { timeout: 60_000 }, (engine) => {
   describe("tools-guardian:replay-never-skips-side-effects", () => {
-    it("runs bash again on main, and on core tells the model that it may have run", async () => {
+    it("tells the model that bash may have run", async () => {
       let fixture!: Awaited<ReturnType<typeof createEngineFixture>>;
       let lost = false;
       const crash = defineJuniorPlugin({

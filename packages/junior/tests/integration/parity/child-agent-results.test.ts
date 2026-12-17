@@ -281,6 +281,41 @@ describe.each(ENGINES)(
       });
     });
 
+    describe("agent-teams:result-names-people", () => {
+      it("labels each mention in a child's message and result with the name that a stored Identity has", async () => {
+        const { fixture, run } = await delegate(
+          engine,
+          calls(startAgent({ task: "TASK-PEOPLE.", name: "people" })),
+        );
+        fixture.model.replyIn(
+          "TASK-PEOPLE",
+          calls(messageAgent("parent", "<@U0TEST|dcramer> commented on #7.")),
+          "<@U0TEST> approved #5650. <@U0NOBODY> and @octocat commented.",
+          ...SPARE_STEPS,
+        );
+
+        await run();
+        for (let round = 0; round < 2; round++) {
+          await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
+          await fixture.drain();
+        }
+
+        const prompts = fixture.model.agentPrompts();
+        expect(
+          promptWith(
+            prompts,
+            "&lt;@U0TEST|Test User&gt; commented on #7.\n</agent-message>",
+          ),
+        ).toBeDefined();
+        expect(
+          promptWith(
+            prompts,
+            "&lt;@U0TEST|Test User&gt; approved #5650. &lt;@U0NOBODY&gt; and @octocat commented.\n</agent-result>",
+          ),
+        ).toBeDefined();
+      });
+    });
+
     describe("agent-teams:result-runs-as-child-actor", () => {
       it("runs the parent's Turn for a child's result as the child Turn's Actor", async () => {
         const { fixture, run } = await delegate(
@@ -429,10 +464,10 @@ describe.each(ENGINES)(
         const [thread, task] = rootResults(prompts, 1).map(
           (result) => JSON.parse(result).thread_id,
         );
-        await expect(fixture.conversationMetadata(thread)).resolves.toEqual(
+        await expect(fixture.threadMetadata(thread)).resolves.toEqual(
           expect.objectContaining({ summary: expect.any(String) }),
         );
-        expect((await fixture.conversationMetadata(task))?.summary).toBeFalsy();
+        expect((await fixture.threadMetadata(task))?.summary).toBeFalsy();
       });
     });
   },

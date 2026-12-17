@@ -153,10 +153,11 @@ function RepositoryLinks(props: { data: CodeRepositoryReport }) {
 function RepositoryOverview(props: { data: CodeRepositoryReport }) {
   const data = props.data;
   const [range, setRange] = useState<TimeRangeDays>(30);
-  const conversationsQuery = useCodeRepositoryThreadsData(data.repository.id);
-  const conversations = buildThreads(
-    conversationsQuery.data?.threads ?? [],
-  ).slice(0, RECENT_ROWS);
+  const threadsQuery = useCodeRepositoryThreadsData(data.repository.id);
+  const conversations = buildThreads(threadsQuery.data?.threads ?? []).slice(
+    0,
+    RECENT_ROWS,
+  );
   const changes = data.changes.slice(0, RECENT_ROWS);
   return (
     <>
@@ -176,10 +177,10 @@ function RepositoryOverview(props: { data: CodeRepositoryReport }) {
                 />
               ))}
             </MessageObjectsProvider>
-          ) : conversationsQuery.data || conversationsQuery.error ? (
+          ) : threadsQuery.data || threadsQuery.error ? (
             <div className="p-4">
               <EmptyTelemetry>
-                {conversationsQuery.error
+                {threadsQuery.error
                   ? "Threads are unavailable. Try refreshing the dashboard."
                   : "No threads are linked to this repository yet."}
               </EmptyTelemetry>

@@ -19,7 +19,6 @@ import {
 } from "@/chat/attachments/store";
 import { loadConfig } from "@/config";
 import { juniorAttachments } from "@/db/schema";
-import { createThreadWorkQueueTestAdapter } from "../fixtures/thread-work";
 import { useAppContext } from "../fixtures/app-context";
 
 const testApp = useAppContext();
@@ -77,7 +76,7 @@ function signAtRealTime(): void {
 }
 
 async function recordPublicThread(threadId: string) {
-  await testApp().stores.conversations.recordActivity({
+  await testApp().stores.threads.recordActivity({
     threadId,
     destination: { channelId: "CS3", platform: "slack", teamId: "TS3" },
     nowMs: 1,
@@ -220,7 +219,6 @@ describe("S3 attachment storage", () => {
       "/",
       createJuniorApi({
         app: { ...testApp(), attachmentStorage: storage },
-        conversationWorkQueue: createThreadWorkQueueTestAdapter(),
         waitUntil: () => undefined,
       }),
     );

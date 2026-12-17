@@ -14,8 +14,7 @@ import {
   threadDetailReportSchema,
 } from "@/api/schema";
 import { setThreadStatus } from "@/threads/sql/stored-status";
-import { saveHeldInput, stopThreadTree } from "@/threads/session-stop";
-import { SYSTEM_IDENTITY_ID } from "@/chat/identities/actor";
+import { stopThreadTree } from "@/threads/session-stop";
 import { getSpaceRoot } from "@/spaces/root";
 import { createSpace } from "@/spaces/store";
 import { changeTodos } from "@/chat/todos/store";
@@ -92,21 +91,21 @@ describe("conversation auto-archive API", () => {
       childDoneId,
       childOpenId,
     ]) {
-      await testApp().stores.conversations.recordActivity({
+      await testApp().stores.threads.recordActivity({
         destination: { platform: "local" as const, threadId },
         threadId,
         nowMs: nowMs - (threadId === oldId ? 30 * 24 : 48) * hour,
         source: "internal",
       });
     }
-    await testApp().stores.conversations.createChild({
+    await testApp().stores.threads.createChild({
       kind: "task",
       childThreadId: `${busyChildId}:child`,
       nowMs: nowMs - 2 * hour,
       parentThreadId: busyChildId,
     });
     for (const parentThreadId of [childDoneId, childOpenId]) {
-      await testApp().stores.conversations.createChild({
+      await testApp().stores.threads.createChild({
         childThreadId: `${parentThreadId}:child`,
         kind: "task",
         nowMs: nowMs - 48 * hour,
@@ -284,7 +283,7 @@ describe("conversation auto-archive API", () => {
   it("archives nothing when a plugin cannot report work", async () => {
     const nowMs = Date.now();
     const threadId = "local:test:archive-done-plugin-failed";
-    await testApp().stores.conversations.recordActivity({
+    await testApp().stores.threads.recordActivity({
       destination: { platform: "local" as const, threadId },
       threadId,
       nowMs: nowMs - 60_000,
@@ -336,7 +335,7 @@ describe("conversation auto-archive API", () => {
     const activityMsById = (id: string) =>
       id === recentId ? nowMs - 60_000 : staleMs;
     for (const threadId of ids) {
-      await testApp().stores.conversations.recordActivity({
+      await testApp().stores.threads.recordActivity({
         destination: { platform: "local" as const, threadId },
         threadId,
         nowMs: activityMsById(threadId),
@@ -481,14 +480,14 @@ describe("conversation auto-archive API", () => {
     const connectedId = "local:test:archive-auth-connected";
     const ids = [connectingId, childConnectingId, connectedId];
     for (const threadId of ids) {
-      await testApp().stores.conversations.recordActivity({
+      await testApp().stores.threads.recordActivity({
         destination: { platform: "local" as const, threadId },
         threadId,
         nowMs: nowMs - 3 * hour,
         source: "internal",
       });
     }
-    await testApp().stores.conversations.createChild({
+    await testApp().stores.threads.createChild({
       childThreadId: `${childConnectingId}:child`,
       kind: "thread",
       nowMs: nowMs - 3 * hour,
@@ -605,7 +604,7 @@ describe("conversation auto-archive API", () => {
       failedId,
     ];
     for (const threadId of ids) {
-      await testApp().stores.conversations.recordActivity({
+      await testApp().stores.threads.recordActivity({
         actor: { platform: "slack", ...SLACK_VIEWER },
         threadId,
         destination: { platform: "local" as const, threadId },
@@ -620,7 +619,7 @@ describe("conversation auto-archive API", () => {
       childTodoId,
       childAgentTodoId,
     ]) {
-      await testApp().stores.conversations.createChild({
+      await testApp().stores.threads.createChild({
         childThreadId: `${parentThreadId}:child`,
         kind: "thread",
         nowMs: quietMs,
@@ -679,34 +678,6 @@ describe("conversation auto-archive API", () => {
     await stopThreadTree(testApp(), [stoppedRecentlyId], {
       stoppedAtMs: nowMs,
     });
-    for (const threadId of [stoppedId, stoppedRecentlyId]) {
-      const inboundMessageId = `${threadId}:watch-event`;
-      await saveHeldInput(testApp(), threadId, [
-        {
-          threadId,
-          createdAtMs: nowMs,
-          delivery: "defer",
-          inboundMessageId,
-          input: {
-            authorId: "github",
-            authorIdentityId: SYSTEM_IDENTITY_ID,
-            metadata: {
-              event: {
-                eventKey: inboundMessageId,
-                eventType: "pull_request.merged",
-                identifier: "getsentry/junior#1",
-                namespace: "github",
-                trustedSummary: "The pull request was merged.",
-              },
-              kind: "event",
-            },
-            text: "The pull request was merged.",
-          },
-          receivedAtMs: nowMs,
-          source: "event",
-        },
-      ]);
-    }
     const addTodo = async (
       threadId: string,
       assignee: { threadId: string } | { userId: string },

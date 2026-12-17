@@ -26,7 +26,7 @@ test.describe("new UI", () => {
     await expect(
       rowOf(/Direct Message/).getByLabel("Private thread"),
     ).toBeVisible();
-    const publicConversation = list.getByRole("link", {
+    const publicThread = list.getByRole("link", {
       name: /Checkout latency triage/,
     });
     const publicRow = rowOf(/Checkout latency triage/);
@@ -45,7 +45,7 @@ test.describe("new UI", () => {
     await expect(publicRow.getByRole("img", { name: "Working" })).toHaveCount(
       0,
     );
-    await openRow(publicConversation);
+    await openRow(publicThread);
     await expect(page).toHaveURL(
       `${dashboard.baseURL}/conversations/${encodeURIComponent("slack:CQA123:1770000000.000100")}`,
     );

@@ -1,40 +1,20 @@
 import type { AppContext } from "@/app/context-types";
-import type { StateAdapter } from "chat";
 import type { Actor } from "@/chat/actor";
 import { SYSTEM_IDENTITY_ID } from "@/chat/identities/actor";
 import type { EventMailboxMetadata } from "@/chat/events/mailbox-metadata";
-import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
 import { CORE_EVENT_NAMESPACE } from "@/chat/events/catalog";
 import { enqueueAutomatedInput } from "@/threads/session-stop";
 import { getThreadStoppedAtMs } from "@/threads/stop-state";
-import { parentResultActor } from "@/threads/kind-behavior";
-import { workerLostTurnUpdate } from "@/threads/turn-update";
-import { publishAgentUpdate } from "@/threads/watch-events";
-import { buildDeterministicTurnId } from "@/chat/state/turn-id";
-import { listActiveMailboxTurns } from "@/chat/task-execution/mailbox-turn";
 import type { InboundMessageSender } from "@/chat/task-execution/message-sender";
-import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
-import {
-  getThreadWorkState,
-  type InboundMessage,
-  type RenderInboundText,
-} from "@/chat/task-execution/store";
-import { readChildThreadSender } from "./child-input";
+import { type InboundMessage } from "@/chat/task-execution/inbound-message";
 import { resultAuthorId } from "./sender-actors";
 import { getAgentMessageId, getAgentReplyMessageId } from "./ids";
-import { listChildMessages, type ChildMessage } from "./child-message";
 import { childAgentStillWorks } from "./store";
 import { renderDataTag } from "@/chat/input-tags";
+import { labelMentions } from "@/api/mentions";
 import { NO_REPLY_TOOL_NAME } from "@/chat/no-reply";
-import {
-  listUnreportedCoreSiblingAgents,
-  listUnreportedSiblingAgents,
-} from "./list";
-import {
-  recordChildAgentEnded,
-  recordCoreChildAgentEnded,
-  type SubagentOutcome,
-} from "./markers";
+import { listUnreportedCoreSiblingAgents } from "./list";
+import { recordCoreChildAgentEnded, type SubagentOutcome } from "./markers";
 import {
   AGENT_MESSAGE_EVENT_TYPE,
   AGENT_UPDATE_EVENT_TYPE,
@@ -68,7 +48,7 @@ function renderResultInput(
 }
 
 const MENTION_USE =
-  'It names people by their Slack mention. Write to a person that it names as "you", not in the third person.';
+  'It names people by their Slack mention, with the name after `|` when the runtime knows it. Do not guess a name for a mention without one. Write to a person that it names as "you", not in the third person.';
 
 const STATUS_USE: Record<AgentUpdateStatus, string> = {
   blocked:
@@ -101,38 +81,6 @@ function withNoReplyReminder(sender: ChildAgentSender, input: string): string {
 
 function siblingLabel(sibling: ChildAgent): string {
   return sibling.agentName ?? sibling.title ?? sibling.childThreadId;
-}
-
-function renderResultUnderLock(
-  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
-  sender: ChildAgentSender,
-  result: { output: string; status: AgentUpdateStatus },
-): RenderInboundText {
-  return async (parentInboundMessageIds, messageSenders) =>
-    renderResultInput(
-      sender,
-      result,
-      await listUnreportedSiblingAgents(
-        app,
-        sender.parentThreadId,
-        sender.childThreadId,
-        listChildMessages(parentInboundMessageIds, messageSenders),
-      ),
-    );
-}
-
-async function readParentChildMessages(
-  parentThreadId: string,
-  state: StateAdapter,
-): Promise<ChildMessage[]> {
-  const work = await getThreadWorkState({
-    threadId: parentThreadId,
-    state,
-  });
-  return listChildMessages(
-    work?.execution.inboundMessageIds ?? [],
-    work?.execution.messageSenders ?? {},
-  );
 }
 
 function childAgentLabel(sender: ChildAgentSender): string {
@@ -202,24 +150,6 @@ export function agentMessageToParentInput(
   };
 }
 
-export async function enqueueAgentMessageToParent(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
-  >,
-  args: AgentMessageToParent & {
-    queue: ThreadWorkQueue;
-    state?: StateAdapter | undefined;
-  },
-): Promise<void> {
-  await enqueueAutomatedInput(app, {
-    message: agentMessageToParentInput(args),
-    queue: args.queue,
-    queueDelayMs: app.config.bot.eventWaitMs,
-    state: args.state ?? app.state,
-  });
-}
-
 type StarterUpdateStatus = Exclude<AgentUpdateStatus, "waiting">;
 
 const RESULT_SUMMARIES: Record<StarterUpdateStatus, string> = {
@@ -247,7 +177,7 @@ type StarterUpdate = {
 };
 
 async function buildStarterUpdate(
-  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
+  app: Pick<AppContext, "config" | "slackUsers" | "sql" | "state" | "stores">,
   args: StarterUpdate,
   openSiblings: readonly ChildAgent[] = [],
 ) {
@@ -255,7 +185,10 @@ async function buildStarterUpdate(
   const senderId = args.sender.childThreadId;
   const { status } = args.update;
   const inboundMessageId = getAgentReplyMessageId(senderId, args.messageKey);
-  const rendered = { output: args.update.text, status };
+  const rendered = {
+    output: await labelMentions(app, args.update.text),
+    status,
+  };
   const stillWorks =
     status === "done" &&
     (args.stillWorks ?? (await childAgentStillWorks(app, senderId)));
@@ -297,38 +230,14 @@ export async function enqueueStarterUpdate(
     AppContext,
     "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
   >,
-  args: StarterUpdate & {
-    queue: ThreadWorkQueue;
-    state?: StateAdapter | undefined;
-  },
+  args: StarterUpdate,
 ): Promise<void> {
-  const senderId = args.sender.childThreadId;
-  const { status } = args.update;
-  await recordChildAgentEnded(app, senderId, UPDATE_OUTCOMES[status], {
-    state: args.state,
-  });
-  const { message, rendered, stillWorks } = await buildStarterUpdate(app, args);
-  await enqueueAutomatedInput(app, {
-    message,
-    renderText: async (parentInboundMessageIds, messageSenders) =>
-      status !== "stopped" &&
-      (await getThreadStoppedAtMs(app, senderId)) !== undefined
-        ? undefined
-        : stillWorks
-          ? message.input.text
-          : await renderResultUnderLock(
-              app,
-              args.sender,
-              rendered,
-            )(parentInboundMessageIds, messageSenders),
-    queue: args.queue,
-    queueDelayMs: app.config.bot.eventWaitMs,
-    state: args.state ?? app.state,
-  });
+  const { message } = await buildStarterUpdate(app, args);
+  await enqueueAutomatedInput(app, { message });
 }
 
 export async function starterUpdateInput(
-  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
+  app: Pick<AppContext, "config" | "slackUsers" | "sql" | "state" | "stores">,
   args: StarterUpdate,
 ): Promise<InboundMessage | undefined> {
   const senderId = args.sender.childThreadId;
@@ -350,65 +259,4 @@ export async function starterUpdateInput(
     senderId,
   );
   return (await buildStarterUpdate(app, args, openSiblings)).message;
-}
-
-export function createEndStoppedChildWork(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
-  >,
-  options: {
-    queue: ThreadWorkQueue;
-  },
-): (threadId: string, inboundMessageIds: readonly string[]) => Promise<void> {
-  return async (threadId, inboundMessageIds) => {
-    await recordChildAgentEnded(app, threadId, "error", {
-      includeWaiting: true,
-    });
-    const thread = await app.stores.conversations.get({
-      threadId,
-    });
-    const sender = await readChildThreadSender(app, threadId);
-    if (!thread || !sender) {
-      return;
-    }
-    const turns = await listActiveMailboxTurns(app, threadId);
-    const work = await getThreadWorkState({
-      state: app.state,
-      threadId,
-    });
-    const pending = work?.execution.pendingMessages ?? [];
-    const turnIds = new Set([
-      ...turns.map((turn) => turn.turnId),
-      ...pending.map((message) =>
-        buildDeterministicTurnId(message.inboundMessageId),
-      ),
-    ]);
-    if (
-      (await readParentChildMessages(sender.parentThreadId, app.state)).some(
-        (message) =>
-          message.sender.threadId === threadId &&
-          turnIds.has(message.sender.turnId),
-      )
-    ) {
-      return;
-    }
-    const [turn] = turns;
-    await publishAgentUpdate(
-      app,
-      threadId,
-      {
-        type: "turn_failed",
-        turnId: turn?.turnId ?? `lost:${inboundMessageIds.at(-1) ?? "input"}`,
-      },
-      {
-        queue: options.queue,
-        starter: parentResultActor(
-          turn?.actor ?? EVENT_SYSTEM_ACTOR,
-          turn?.source?.kind,
-        ),
-        update: async () => workerLostTurnUpdate(thread.kind),
-      },
-    );
-  };
 }

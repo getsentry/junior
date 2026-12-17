@@ -101,7 +101,7 @@ describe.each(ENGINES)("tool replays on %s", { timeout: 60_000 }, (engine) => {
       expect(automations).toHaveLength(1);
       const [automation] = automations;
       expect(toolResults(fixture.model.agentPrompts())).toEqual([
-        ...(engine === "core" ? [REPLAY_SKIPPED] : []),
+        REPLAY_SKIPPED,
         expect.stringContaining(`"id":"${automation}"`),
       ]);
     });

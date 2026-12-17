@@ -20,7 +20,7 @@ export function engineStores(app: AppContext) {
         .from(juniorTurnInbox)
         .where(eq(juniorTurnInbox.threadId, threadId))
         .orderBy(asc(juniorTurnInbox.createdAt)),
-    conversationMetadata: async (threadId: string) =>
+    threadMetadata: async (threadId: string) =>
       await readThreadMetadata(app.sql.db(), threadId),
     events: async (threadId: string): Promise<ThreadEvent[]> =>
       await app.sql

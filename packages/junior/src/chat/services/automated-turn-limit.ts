@@ -32,7 +32,7 @@ const automatedTurnLimitStateSchema = z.union([
 
 type AutomatedTurnLimitState = z.output<typeof automatedTurnLimitStateSchema>;
 
-export type AutomatedTurnLimitUpdate = {
+type AutomatedTurnLimitUpdate = {
   automatedTurns: number;
   reached: boolean;
 };

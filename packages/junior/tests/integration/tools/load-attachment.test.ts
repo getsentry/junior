@@ -70,7 +70,7 @@ async function recordLargeSlackFile(args: {
 }
 
 async function recordThread(): Promise<void> {
-  await testApp().stores.conversations.recordActivity({
+  await testApp().stores.threads.recordActivity({
     threadId: THREAD_ID,
     destination: { channelId: "CLOAD", platform: "slack", teamId: "TLOAD" },
     nowMs: 1,
@@ -500,7 +500,7 @@ describe("loadAttachment tool", () => {
     const db = testApp().sql;
     const parentThreadId = "slack:D-load-attachment:parent";
     const childThreadId = "slack:D-load-attachment:parent:child";
-    await testApp().stores.conversations.recordActivity({
+    await testApp().stores.threads.recordActivity({
       threadId: parentThreadId,
       destination: { channelId: "DLOAD", platform: "slack", teamId: "TLOAD" },
       nowMs: 1,
@@ -508,7 +508,7 @@ describe("loadAttachment tool", () => {
       title: "Parent conversation",
       visibility: "private",
     });
-    await testApp().stores.conversations.createChild({
+    await testApp().stores.threads.createChild({
       childThreadId,
       kind: "thread",
       nowMs: 2,
@@ -545,7 +545,7 @@ describe("loadAttachment tool", () => {
     const db = testApp().sql;
     await recordThread();
     const otherThreadId = "slack:D-load-attachment:other";
-    await testApp().stores.conversations.recordActivity({
+    await testApp().stores.threads.recordActivity({
       threadId: otherThreadId,
       destination: { channelId: "DOTHER", platform: "slack", teamId: "TLOAD" },
       nowMs: 1,

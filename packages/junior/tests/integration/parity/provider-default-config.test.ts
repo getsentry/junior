@@ -21,9 +21,9 @@ describe.each(ENGINES)(
         expect(fixture.model.agentPrompts()).toHaveLength(0);
         expect(fixture.slackPosts(THREAD_TS)).toEqual([ANSWER]);
         const threadId = fixture.threadId(THREAD_TS);
-        await expect(
-          fixture.conversationMetadata(threadId),
-        ).resolves.toMatchObject({ title: expect.any(String) });
+        await expect(fixture.threadMetadata(threadId)).resolves.toMatchObject({
+          title: expect.any(String),
+        });
         await expect(fixture.state.isSubscribed(threadId)).resolves.toBe(true);
 
         await fixture.mention({
@@ -96,7 +96,7 @@ describe.each(ENGINES)(
 
         expect(fixture.slackPosts(THREAD_TS)).toEqual([ANSWER]);
         await expect(
-          fixture.conversationMetadata(fixture.threadId(THREAD_TS)),
+          fixture.threadMetadata(fixture.threadId(THREAD_TS)),
         ).resolves.toMatchObject({ title: expect.any(String) });
       });
     });

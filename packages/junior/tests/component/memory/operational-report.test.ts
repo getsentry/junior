@@ -160,7 +160,7 @@ describe("memory operational report", () => {
         idempotencyKey: "report-user",
         kind: "preference",
       });
-      await store.createConversationMemory({
+      await store.createThreadMemory({
         content: "The checkout runbook lives in the service repository.",
         idempotencyKey: "report-conversation",
         kind: "procedure",

@@ -58,7 +58,7 @@ describe("execution budget decision matrix", () => {
 
       expect(config.functionMaxDurationSeconds).toBe(maxDuration ?? 300);
       expect(config.bot.turnTimeoutMs).toBe(expectedTurnTimeoutMs);
-      expect(config.conversationWorkSoftYieldAfterMs).toBe(expectedSoftYieldMs);
+      expect(config.threadWorkSoftYieldAfterMs).toBe(expectedSoftYieldMs);
     },
   );
 });

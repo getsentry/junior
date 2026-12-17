@@ -143,7 +143,7 @@ export async function readRootThread(
     threadId: string;
   },
 ): Promise<RootThread> {
-  const root = await app.stores.conversations.get({
+  const root = await app.stores.threads.get({
     threadId: args.threadId,
   });
   if (!root) {

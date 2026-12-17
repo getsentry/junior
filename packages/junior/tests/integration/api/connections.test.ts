@@ -1,4 +1,5 @@
 import { and, eq } from "drizzle-orm";
+import { createEngineContext } from "@/turn-steps/engine-context";
 import type { AppContext } from "@/app/context";
 import { Hono } from "hono";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -127,6 +128,7 @@ describe("connections API", () => {
       {
         botName: appContext.config.bot.name,
         catalog: appContext.catalog,
+        engineCtx: createEngineContext(appContext),
       },
     );
     for (const callback of waitUntilCallbacks.splice(0)) {

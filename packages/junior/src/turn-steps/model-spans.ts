@@ -14,7 +14,6 @@ import { gatewayRoutingAttributes } from "@/chat/pi/gateway-routing-attributes";
 import { requestPrefixAttributes } from "@/chat/pi/request-prefix-attributes";
 import type { ModelSpans } from "@/core/model/client";
 import type { ModelFailure } from "@/core/model/failure";
-import { noteStepModelReply, noteStepModelRequest } from "./step-agent-span";
 
 const GATEWAY_ATTRIBUTES = {
   "gen_ai.provider.name": "vercel-ai-gateway",
@@ -25,7 +24,6 @@ const GATEWAY_ATTRIBUTES = {
 export const gatewayModelSpans = (agentName: string): ModelSpans => ({
   request: ({ model, session, context }) => {
     const content = model.recordContent;
-    noteStepModelRequest(context);
     return {
       ...GATEWAY_ATTRIBUTES,
       "gen_ai.operation.name": "chat",
@@ -61,10 +59,7 @@ export const gatewayModelSpans = (agentName: string): ModelSpans => ({
         : undefined),
     };
   },
-  reply: ({ model }, message) => {
-    noteStepModelReply(message);
-    return replyAttributes(model, message);
-  },
+  reply: ({ model }, message) => replyAttributes(model, message),
   failure: (failure) => modelFailureAttributes(failure),
   hooks: (span) => {
     const eventLoopStart = performance.eventLoopUtilization();

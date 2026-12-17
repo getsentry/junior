@@ -1,5 +1,4 @@
 import type { AppContext } from "@/app/context-types";
-import { randomUUID } from "node:crypto";
 import type { StateAdapter } from "chat";
 import { eq } from "drizzle-orm";
 import * as z from "zod";
@@ -10,13 +9,7 @@ import { loadTurnStart } from "@/threads/turn-lifecycle";
 import type { CredentialContext } from "@/chat/credentials/context";
 import { isStopCancelled } from "@/core/turn/cancel";
 import type { Actor } from "@/chat/actor";
-import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
-import type { InboundMessage } from "@/chat/task-execution/store";
-import {
-  ensureThreadWake,
-  getThreadWorkState,
-  hasThreadStop,
-} from "@/chat/task-execution/store";
+import type { InboundMessage } from "@/chat/task-execution/inbound-message";
 import { juniorAgentBindings, juniorThreads } from "@/db/schema";
 import { getAgentBinding } from "./bindings";
 import { commitForkHistory } from "./fork-history";
@@ -36,7 +29,6 @@ import {
 } from "./errors";
 import { getChildAgentLockName, getSpawnedChildThreadId } from "./ids";
 import {
-  appendParentMessage,
   buildParentMessage,
   type ParentMessageDelivery,
 } from "./parent-message";
@@ -91,7 +83,7 @@ async function createChildAgentThread(
     await listOpenChildAgents(app, input.parentThreadId),
     childThreadId,
   );
-  await app.stores.conversations.createChild({
+  await app.stores.threads.createChild({
     childThreadId,
     kind: input.kind,
     parentThreadId: input.parentThreadId,
@@ -113,12 +105,10 @@ export type ChildTurnInbox = {
   wake(message: InboundMessage): Promise<void>;
 };
 
-export type ChildAgentDelivery =
-  | { queue: ThreadWorkQueue; turnInbox?: undefined }
-  | { queue?: undefined; turnInbox: ChildTurnInbox };
+export type ChildAgentDelivery = { turnInbox: ChildTurnInbox };
 
 type ChildAgentWorkOptions = ChildAgentDelivery & {
-  conversationStore?: ThreadStore | undefined;
+  threadStore?: ThreadStore | undefined;
   state?: StateAdapter | undefined;
 };
 
@@ -151,33 +141,14 @@ async function giveChildAgentWork<T>(
         reasoningLevel: work.reasoningLevel,
         title: work.title,
       });
-      if (options.turnInbox) {
-        await options.turnInbox.write(message);
-      } else {
-        await appendParentMessage(app, message, prepared.delivery, options);
-      }
+      await options.turnInbox.write(message);
       return prepared;
     },
   );
   if (prepared.delivery === "noted") {
     return prepared.value;
   }
-  if (options.turnInbox) {
-    await options.turnInbox.wake(message);
-    return prepared.value;
-  }
-  await ensureThreadWake(app, {
-    threadId: work.childThreadId,
-    conversationStore: options.conversationStore,
-    ...(prepared.delivery === "new_child"
-      ? {
-          idempotencyKey: `${message.inboundMessageId}:${randomUUID()}`,
-          ignoreEnqueueMarker: true,
-        }
-      : { idempotencyKey: message.inboundMessageId }),
-    queue: options.queue,
-    state: options.state ?? app.state,
-  });
+  await options.turnInbox.wake(message);
   return prepared.value;
 }
 
@@ -198,13 +169,7 @@ async function isStoppedInTurn(
   >,
   threadId: string,
   turnId: string,
-  state: StateAdapter,
 ): Promise<boolean> {
-  const runId = (await getThreadWorkState({ threadId, state }))?.execution
-    .runId;
-  if (runId && (await hasThreadStop({ threadId, runId, state }))) {
-    return true;
-  }
   if (
     z.uuid().safeParse(turnId).success &&
     (await isStopCancelled({ executor: app.sql }, turnId))
@@ -267,21 +232,14 @@ export async function spawnChildAgent(
     },
     options,
     async () => {
-      const child = await app.stores.conversations.get({
+      const child = await app.stores.threads.get({
         threadId: childThreadId,
       });
       if (child) {
         await assertSameSpawn(app, input, child);
         return { delivery: "replay", value: undefined };
       }
-      if (
-        await isStoppedInTurn(
-          app,
-          input.parentThreadId,
-          parentTurnId,
-          options.state ?? app.state,
-        )
-      ) {
+      if (await isStoppedInTurn(app, input.parentThreadId, parentTurnId)) {
         throw new AgentStoppedError();
       }
       await createChildAgentThread(app, input, childThreadId, nowMs);
@@ -338,14 +296,7 @@ export async function messageChildAgent(
     },
     options,
     async () => {
-      if (
-        await isStoppedInTurn(
-          app,
-          input.parentThreadId,
-          parentTurnId,
-          options.state ?? app.state,
-        )
-      ) {
+      if (await isStoppedInTurn(app, input.parentThreadId, parentTurnId)) {
         await addThreadNote(app, {
           threadId: input.childThreadId,
           createdAtMs: nowMs,

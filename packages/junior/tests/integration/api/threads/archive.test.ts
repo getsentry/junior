@@ -57,7 +57,7 @@ describe("conversation archive API", () => {
   it("archives a conversation for everyone and exposes archivedAt on detail", async () => {
     const threadId = "local:test:archive-route";
     const lastSeenAt = "1970-01-01T00:00:01.000Z";
-    await testApp().stores.conversations.recordActivity({
+    await testApp().stores.threads.recordActivity({
       destination: { platform: "local" as const, threadId },
       threadId,
       nowMs: Date.parse(lastSeenAt),
@@ -101,7 +101,7 @@ describe("conversation archive API", () => {
       ).toEqual(expect.any(String));
     }
 
-    await testApp().stores.conversations.recordActivity({
+    await testApp().stores.threads.recordActivity({
       destination: { platform: "local" as const, threadId },
       threadId,
       nowMs: Date.parse(lastSeenAt) + 1_000,
@@ -145,7 +145,7 @@ describe("conversation archive API", () => {
     );
     const deepTaskId = taskChain.at(-1)!;
     const lastSeenAt = "1970-01-01T00:00:01.000Z";
-    await testApp().stores.conversations.recordActivity({
+    await testApp().stores.threads.recordActivity({
       destination: { platform: "local" as const, threadId: rootId },
       threadId: rootId,
       nowMs: Date.parse(lastSeenAt),
@@ -162,7 +162,7 @@ describe("conversation archive API", () => {
       [taskThreadId, deepTaskId, "thread", 4_000],
       [taskThreadTaskId, taskThreadId, "task", 4_000],
     ] as const) {
-      await testApp().stores.conversations.createChild({
+      await testApp().stores.threads.createChild({
         childThreadId,
         kind,
         nowMs,
@@ -479,7 +479,7 @@ describe("conversation archive API", () => {
     }
 
     const lateTaskId = "agent:thread-archive-late-task";
-    await testApp().stores.conversations.createChild({
+    await testApp().stores.threads.createChild({
       childThreadId: lateTaskId,
       kind: "task",
       nowMs: 7_000,
@@ -488,7 +488,7 @@ describe("conversation archive API", () => {
     expect(
       (await archive(lateTaskId, true, await lastSeen(lateTaskId))).status,
     ).toBe(200);
-    await testApp().stores.conversations.createChild({
+    await testApp().stores.threads.createChild({
       childThreadId: "agent:thread-archive-late-thread",
       kind: "thread",
       nowMs: 8_000,
@@ -508,7 +508,7 @@ describe("conversation archive API", () => {
       slackUserId: "UROOT",
       teamId: "T1",
     };
-    await testApp().stores.conversations.recordActivity({
+    await testApp().stores.threads.recordActivity({
       destination: { platform: "local" as const, threadId },
       actor: slackActor,
       threadId,
@@ -516,7 +516,7 @@ describe("conversation archive API", () => {
       source: "slack",
       title: "Root actor archive",
     });
-    await testApp().stores.conversations.recordActivity({
+    await testApp().stores.threads.recordActivity({
       destination: {
         platform: "local" as const,
         threadId: "local:test:archive-root-actor-later",
@@ -550,7 +550,7 @@ describe("conversation archive API", () => {
 
   it("requires a viewer and rejects stale activity", async () => {
     const threadId = "local:test:archive-conflict";
-    await testApp().stores.conversations.recordActivity({
+    await testApp().stores.threads.recordActivity({
       destination: { platform: "local" as const, threadId },
       threadId,
       nowMs: 1_000,

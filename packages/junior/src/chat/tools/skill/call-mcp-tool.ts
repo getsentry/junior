@@ -266,7 +266,7 @@ export function createCallMcpToolTool(
       const result = await mcpTool
         .execute(args, {
           ...(intent ? { authorizationIntent: intent } : undefined),
-          conversationPrivacy: options?.conversationPrivacy ?? "private",
+          threadPrivacy: options?.threadPrivacy ?? "private",
           ...(options?.signal ? { signal: options.signal } : undefined),
           ...(options?.toolCallId
             ? { toolCallId: options.toolCallId }

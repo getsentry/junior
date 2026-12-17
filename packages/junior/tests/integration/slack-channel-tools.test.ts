@@ -607,7 +607,7 @@ describe("slack channel tools", () => {
   });
 
   it("lists history when channel_id is a known destination name", async () => {
-    await testApp().stores.conversations.recordActivity({
+    await testApp().stores.threads.recordActivity({
       threadId: "slack:C0KNOWN:1700000000.100",
       channelName: "proj-foo",
       destination: {

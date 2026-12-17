@@ -48,7 +48,7 @@ describe("merge conflict check after a push to the default branch", () => {
 
   const pushedAt = Date.parse("2026-11-09T12:00:00.000Z");
   const minute = 60_000;
-  let searches: string[];
+  let reads: number[][];
   let mergeability: Record<number, string>;
   let headSha: string;
   let approvals: Set<number>;
@@ -87,7 +87,7 @@ describe("merge conflict check after a push to the default branch", () => {
 
   beforeEach(async () => {
     vi.useFakeTimers({ now: pushedAt, toFake: ["Date"] });
-    searches = [];
+    reads = [];
     mergeability = { 946: "CONFLICTING", 947: "MERGEABLE" };
     headSha = "1111111111111111111111111111111111111111";
     approvals = new Set();
@@ -133,23 +133,28 @@ describe("merge conflict check after a push to the default branch", () => {
           }
           return HttpResponse.json({ data });
         }
-        searches.push(variables.query!);
+        const numbers: number[] = [];
+        for (let i = 0; variables[`number${i}`] !== undefined; i += 1) {
+          numbers.push(Number(variables[`number${i}`]));
+        }
+        reads.push(numbers);
         await duringRead?.();
         return HttpResponse.json({
-          data: {
-            search: {
-              nodes: [946, 947].map((number) => ({
-                baseRefName: "main",
-                headRefOid: headSha,
-                mergeable: mergeability[number],
-                number,
-                state: "OPEN",
-                title: `fix(conflicts): Pull request ${number}`,
-                url: `https://github.com/getsentry/junior/pull/${number}`,
-              })),
-              pageInfo: { endCursor: null, hasNextPage: false },
-            },
-          },
+          data: Object.fromEntries(
+            numbers.map((number, i) => [
+              `p${i}`,
+              {
+                pullRequest: {
+                  baseRefName: "main",
+                  headRefOid: headSha,
+                  mergeable: mergeability[number],
+                  number,
+                  state: "OPEN",
+                  url: `https://github.com/getsentry/junior/pull/${number}`,
+                },
+              },
+            ]),
+          ),
         });
       }),
     );
@@ -180,6 +185,7 @@ describe("merge conflict check after a push to the default branch", () => {
       mergeable,
       state: "open",
     });
+    h.watches.pullRequests.push("getsentry/junior#947");
     for (const [number, mergeable] of [
       [946, true],
       [947, false],
@@ -198,19 +204,17 @@ describe("merge conflict check after a push to the default branch", () => {
     ]).toEqual([entry(false), entry(true)]);
   });
 
-  it("publishes a conflict with one search for a burst of pushes", async () => {
+  it("publishes a conflict with one read for a burst of pushes", async () => {
     await deliver("push-1", pushRequest("refs/heads/main"));
     vi.setSystemTime(pushedAt + minute);
     await deliver("push-2", pushRequest("refs/heads/main"));
-    expect(searches).toHaveLength(0);
+    expect(reads).toHaveLength(0);
 
     await heartbeat(pushedAt + minute);
-    expect(searches).toHaveLength(0);
+    expect(reads).toHaveLength(0);
 
     await heartbeat(pushedAt + 2 * minute);
-    expect(searches).toEqual([
-      "repo:getsentry/junior is:pr is:open author:app/sentry-junior",
-    ]);
+    expect(reads).toEqual([[946]]);
     expect(conflicts()).toEqual([
       expect.objectContaining({
         data: {
@@ -229,7 +233,35 @@ describe("merge conflict check after a push to the default branch", () => {
     expect(historyReads).toBe(1);
 
     await heartbeat(pushedAt + 10 * minute);
-    expect(searches).toHaveLength(1);
+    expect(reads).toHaveLength(1);
+  });
+
+  it("reads only the pull requests that a watch wants, and the ones it saw conflict until that conflict goes", async () => {
+    mergeability[947] = "CONFLICTING";
+    await deliver("push-1", pushRequest("refs/heads/main"));
+    await heartbeat(pushedAt + 2 * minute);
+    expect(reads).toEqual([[946]]);
+
+    h.watches.pullRequests.push("getsentry/junior#947");
+    await deliver("push-2", pushRequest("refs/heads/main"));
+    await heartbeat(pushedAt + 4 * minute);
+    expect(reads.at(-1)).toEqual([946, 947]);
+
+    h.watches.pullRequests.pop();
+    mergeability[947] = "UNKNOWN";
+    await deliver("push-3", pushRequest("refs/heads/main"));
+    await heartbeat(pushedAt + 6 * minute);
+    expect(reads.at(-1)).toEqual([946, 947]);
+    await heartbeat(pushedAt + 7 * minute);
+    expect(reads).toHaveLength(3);
+
+    mergeability[947] = "MERGEABLE";
+    await deliver("push-4", pushRequest("refs/heads/main"));
+    await heartbeat(pushedAt + 8 * minute);
+    expect(reads.at(-1)).toEqual([946, 947]);
+    await deliver("push-5", pushRequest("refs/heads/main"));
+    await heartbeat(pushedAt + 10 * minute);
+    expect(reads.at(-1)).toEqual([946]);
   });
 
   it("reads the histories of a page's conflicts in one query, with one token", async () => {
@@ -261,16 +293,40 @@ describe("merge conflict check after a push to the default branch", () => {
     expect(tokenMints).toBe(1);
   });
 
+  it("checks the claimed repositories at the same time", async () => {
+    await recordJuniorPullRequest(fixture, {
+      number: 950,
+      pullRequestId: "9500",
+      repositoryFullName: "getsentry/sentry",
+      repositoryId: "2",
+      updatedAt: new Date(pushedAt - 60 * minute),
+    });
+    h.watches.pullRequests.push("getsentry/sentry#950");
+    await deliver("push-1", pushRequest("refs/heads/main"));
+    await deliver("push-2", pushRequest("refs/heads/main", "getsentry/sentry"));
+    let inFlight = 0;
+    let maxInFlight = 0;
+    duringRead = async () => {
+      inFlight += 1;
+      maxInFlight = Math.max(maxInFlight, inFlight);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      inFlight -= 1;
+    };
+    await heartbeat(pushedAt + 2 * minute);
+    expect(reads).toHaveLength(2);
+    expect(maxInFlight).toBe(2);
+  });
+
   it("reads again while GitHub calculates mergeability", async () => {
     mergeability[946] = "UNKNOWN";
     await deliver("push-1", pushRequest("refs/heads/main"));
     await heartbeat(pushedAt + 2 * minute);
-    expect(searches).toHaveLength(1);
+    expect(reads).toHaveLength(1);
     expect(conflicts()).toEqual([]);
 
     mergeability[946] = "CONFLICTING";
     await heartbeat(pushedAt + 3 * minute);
-    expect(searches).toHaveLength(2);
+    expect(reads).toHaveLength(2);
     expect(conflicts()).toHaveLength(2);
   });
 
@@ -282,37 +338,35 @@ describe("merge conflict check after a push to the default branch", () => {
       await deliver("push-2", pushRequest("refs/heads/main"));
     };
     await heartbeat(pushedAt + 2 * minute);
-    expect(searches).toHaveLength(1);
+    expect(reads).toHaveLength(1);
 
     await heartbeat(pushedAt + 4 * minute);
-    expect(searches).toHaveLength(2);
+    expect(reads).toHaveLength(2);
   });
 
   it("checks after a push that names the repository in another case", async () => {
     await deliver("push-1", pushRequest("refs/heads/main", "GetSentry/Junior"));
     await heartbeat(pushedAt + 2 * minute);
-    expect(searches).toEqual([
-      "repo:getsentry/junior is:pr is:open author:app/sentry-junior",
-    ]);
+    expect(reads).toEqual([[946]]);
   });
 
   it("does not check after a push to another branch", async () => {
     await deliver("push-1", pushRequest("refs/heads/feat/other"));
     await heartbeat(pushedAt + 10 * minute);
-    expect(searches).toHaveLength(0);
+    expect(reads).toHaveLength(0);
   });
 
   it("does not check a repository without open Junior pull requests", async () => {
     await deliver("push-1", pushRequest("refs/heads/main", "getsentry/other"));
     await heartbeat(pushedAt + 10 * minute);
-    expect(searches).toHaveLength(0);
+    expect(reads).toHaveLength(0);
   });
 
   it("publishes no conflict that nothing wants", async () => {
     h.watches.conflicts = false;
     await deliver("push-1", pushRequest("refs/heads/main"));
     await heartbeat(pushedAt + 2 * minute);
-    expect(searches).toHaveLength(1);
+    expect(reads).toHaveLength(0);
     expect(conflicts()).toEqual([]);
   });
 
@@ -396,7 +450,7 @@ describe("merge conflict check after a push to the default branch", () => {
       h.batches.map((batch) =>
         batch.inboxItems?.map((entry) => entry.close.subject.id).sort(),
       ),
-    ).toEqual([["9460", "9470"]]);
+    ).toEqual([["9460"]]);
     await checkAt(pushedAt + day + 2 * hour, "2");
     expect(h.closedNotices).toEqual(["merge_conflict:9460"]);
 

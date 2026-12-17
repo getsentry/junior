@@ -36,7 +36,7 @@ async function anaTurn(
   },
 ) {
   const channelId = args.threadId.split(":")[1]!;
-  await app.stores.conversations.recordActivity({
+  await app.stores.threads.recordActivity({
     actor: ana,
     threadId: args.threadId,
     destination: { channelId, platform: "slack", teamId: "T123" },
@@ -45,7 +45,7 @@ async function anaTurn(
     title: args.title,
     visibility: args.visibility,
   });
-  await app.stores.conversations.recordExecution({
+  await app.stores.threads.recordExecution({
     actorIdentityId: await resolveActorIdentityId(app, app.sql, {
       email: ana.email,
       fullName: ana.fullName,

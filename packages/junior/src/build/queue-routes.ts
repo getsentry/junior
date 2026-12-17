@@ -2,7 +2,6 @@ import {
   ARTIFACT_PUBLISH_QUEUE_TOPIC,
   BACKGROUND_COMPACTION_QUEUE_TOPIC,
   CACHE_WARMUP_QUEUE_TOPIC,
-  DEFAULT_THREAD_WORK_QUEUE_TOPIC,
   PLUGIN_TASK_QUEUE_TOPIC,
   WORKSPACE_SNAPSHOT_JOB_QUEUE_TOPIC,
 } from "@/chat/queue/topics";
@@ -12,7 +11,7 @@ import type { Env } from "@/config/fields";
 import { DELIVERY_RETRY_TOPIC } from "@/delivery/topic";
 import { ASSISTANT_THREAD_TITLE_TOPIC } from "@/turn-steps/assistant-thread-title-topic";
 import { TURN_SETTLED_TOPIC } from "@/turn-steps/turn-settled-topic";
-import { compat__wakeTopic } from "@/turn-steps/compat__wake-topic";
+import { turnWakeTopic } from "@/turn-steps/wake-topic";
 import {
   JUNIOR_ARTIFACT_PUBLISH_CALLBACK_ROUTE,
   JUNIOR_ASSISTANT_THREAD_TITLE_CALLBACK_ROUTE,
@@ -22,7 +21,6 @@ import {
   JUNIOR_TURN_END_TASKS_CALLBACK_ROUTE,
   JUNIOR_CACHE_WARMUP_CALLBACK_ROUTE,
   JUNIOR_CONTEXT_COMPACTION_CALLBACK_ROUTE,
-  JUNIOR_THREAD_WORK_CALLBACK_ROUTE,
   JUNIOR_DELIVERY_RETRY_CALLBACK_ROUTE,
   JUNIOR_PLUGIN_TASK_CALLBACK_ROUTE,
   JUNIOR_TURN_ENDED_CALLBACK_ROUTE,
@@ -34,12 +32,6 @@ export function queueCallbackRoutes(
   env: Env,
 ): { route: string; topic: string }[] {
   return [
-    {
-      route: JUNIOR_THREAD_WORK_CALLBACK_ROUTE,
-      topic:
-        env["JUNIOR_CONVERSATION_WORK_QUEUE_TOPIC"]?.trim() ||
-        DEFAULT_THREAD_WORK_QUEUE_TOPIC,
-    },
     {
       route: JUNIOR_PLUGIN_TASK_CALLBACK_ROUTE,
       topic: PLUGIN_TASK_QUEUE_TOPIC,
@@ -62,7 +54,7 @@ export function queueCallbackRoutes(
     },
     {
       route: JUNIOR_TURN_WAKE_CALLBACK_ROUTE,
-      topic: compat__wakeTopic(env["JUNIOR_CONVERSATION_WORK_QUEUE_TOPIC"]),
+      topic: turnWakeTopic(env["JUNIOR_CONVERSATION_WORK_QUEUE_TOPIC"]),
     },
     { route: JUNIOR_TURN_ENDED_CALLBACK_ROUTE, topic: TURN_ENDED_TOPIC },
     {

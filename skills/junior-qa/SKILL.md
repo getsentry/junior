@@ -287,7 +287,7 @@ callback route. Use the auth integration evals as the check for Slack and
 dashboard resume behavior:
 
 ```sh
-pnpm --filter @sentry/junior exec vitest run tests/integration/local-agent-runner.test.ts
+pnpm --filter @sentry/junior exec vitest run tests/integration/cli-sign-in.test.ts
 pnpm --filter @sentry/junior exec vitest run tests/integration/oauth-callback.test.ts
 pnpm --filter @sentry/junior-evals evals:integration evals/integration/auth
 ```

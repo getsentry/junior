@@ -67,7 +67,7 @@ export function createAppContext(input: AppContextInput): AppContext {
     slackUsers: new Map(),
     skillDiscovery: {},
     gatewayProviderCopies: createGatewayProviderCopies(),
-    conversationTitles: threadTitles,
+    threadTitles,
     stepToolPlans: new WeakMap(),
     close: async () => {
       await Promise.allSettled(threadTitles.values());

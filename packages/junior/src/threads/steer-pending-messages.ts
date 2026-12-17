@@ -7,7 +7,10 @@ import type {
   SteerThreadPendingMessagesResponse,
 } from "./schema/pending-messages";
 import { readThreadAccessFromSql } from "./access";
-import { compat__steerPendingMessages } from "./compat__steer-pending";
+import { and, inArray, sql } from "drizzle-orm";
+import { steerWaitingInputsWhere } from "@/core/turn/schedule";
+import { juniorTurnInbox } from "@/db/schema";
+import { createEngineContext } from "@/turn-steps/engine-context";
 
 export async function steerThreadPendingMessagesForViewer(
   app: Pick<AppContext, "config" | "queue" | "sql" | "state" | "stores">,
@@ -15,7 +18,7 @@ export async function steerThreadPendingMessagesForViewer(
   threadId: string,
   body: SteerThreadPendingMessagesBody,
 ): Promise<SteerThreadPendingMessagesResponse> {
-  const thread = await app.stores.conversations.get({
+  const thread = await app.stores.threads.get({
     threadId,
   });
   if (!thread) {
@@ -34,13 +37,20 @@ export async function steerThreadPendingMessagesForViewer(
     );
   }
 
-  const result = await compat__steerPendingMessages(app, {
-    authorIds: webActorUserIds(viewer),
+  const authorIds = webActorUserIds(viewer);
+  if (body.inboundMessageIds.length === 0) {
+    return { threadId, steeredInboundMessageIds: [] };
+  }
+  const steeredInboundMessageIds = await steerWaitingInputsWhere(
+    createEngineContext(app),
     threadId,
-    inboundMessageIds: body.inboundMessageIds,
-  });
-  return {
-    threadId,
-    steeredInboundMessageIds: result.steeredInboundMessageIds,
-  };
+    and(
+      sql`${juniorTurnInbox.source} ->> 'kind' = 'web'`,
+      inArray(juniorTurnInbox.idempotencyKey, [...body.inboundMessageIds]),
+      inArray(sql<string>`${juniorTurnInbox.payload} -> 'actor' ->> 'userId'`, [
+        ...authorIds,
+      ]),
+    )!,
+  );
+  return { threadId, steeredInboundMessageIds };
 }

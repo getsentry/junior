@@ -233,7 +233,7 @@ describe("tool action review", () => {
           ...guardianAppDeps(testApp(), "local:approval-test"),
           source: LOCAL_SOURCE,
           userIntent: () => "yes",
-          rootConversation: async () => ({
+          rootThread: async () => ({
             messages: [
               { author: "user", text: "Draft the weekly report." },
               { author: "assistant", text: "Send it to the list?" },
@@ -283,7 +283,7 @@ describe("tool action review", () => {
         ...guardianAppDeps(testApp(), "local:approval-test"),
         source: LOCAL_SOURCE,
         userIntent: () => "yes, go ahead",
-        rootConversation: async () => ({
+        rootThread: async () => ({
           messages: [
             { author: "user", text: "Draft the weekly report." },
             { author: "assistant", text: "Generate report weekly now?" },

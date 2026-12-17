@@ -36,7 +36,7 @@ import {
 } from "@/chat/slack/outbound";
 import { slackMessageTsSchema } from "@/chat/slack/timestamp";
 import { checkSlackChannelReadAccess } from "@/chat/slack/tool-support/channel-access";
-import { deferThreadMove } from "@/chat/task-execution/store";
+import { deferThreadMove } from "@/chat/slack/deferred-thread-move";
 import { mapBounded } from "@/fan-out";
 import { resolveSlackActingUser } from "./slack-acting-user";
 import type {
@@ -124,7 +124,7 @@ async function readPublicThread(
   app: Pick<AppContext, "sql" | "stores">,
   threadId: string,
 ): Promise<Thread | undefined> {
-  const thread = await app.stores.conversations.get({
+  const thread = await app.stores.threads.get({
     threadId,
   });
   if (!thread || thread.parentThreadId) return undefined;
@@ -295,7 +295,7 @@ async function continueHere(
     tellClicker(app, click, click.slackUserId, text);
   /* oxlint-disable no-await-in-loop -- Try again only after the attempt before. */
   for (let attempt = 0; attempt < 3; attempt += 1) {
-    const thread = await app.stores.conversations.get({
+    const thread = await app.stores.threads.get({
       threadId: click.threadId,
     });
     const access = thread
@@ -330,7 +330,6 @@ async function continueHere(
       return;
     }
     const waiting = await deferThreadMove(app, {
-      state: app.state,
       threadId: click.threadId,
       move: click,
     });

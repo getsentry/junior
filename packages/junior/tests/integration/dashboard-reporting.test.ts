@@ -351,7 +351,7 @@ describe("dashboard canonical event reporting", () => {
       childThreadId: privateChild,
       parentThreadId: privateRoot,
     });
-    await freshApp.stores.conversations.recordActivity({
+    await freshApp.stores.threads.recordActivity({
       threadId: privateChild,
       channelName: "forged-public-child-channel",
       destination: {

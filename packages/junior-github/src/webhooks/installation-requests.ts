@@ -20,10 +20,10 @@ import type { InstallationTokens } from "../installation-tokens.js";
 import {
   ADD_REVIEW_REACTION,
   MARK_PULL_REQUEST_READY_FOR_REVIEW,
-  OPEN_PULL_REQUEST_MERGEABILITY,
   PULL_REQUEST_CONFLICT_HISTORY,
   pullRequestCards,
   pullRequestConflictHistories,
+  pullRequestMergeabilities,
   pullRequestHeadFacts,
   pullRequestLifecycles,
 } from "../graphql-documents.js";
@@ -281,30 +281,26 @@ export async function loadPullRequestLifecycles(
   });
 }
 
-export async function searchOpenPullRequestMergeability(
+export async function loadPullRequestMergeabilities(
   env: GitHubInstallationEnv,
-  input: {
-    after?: string | undefined;
-    author: string;
-    repositoryFullName: string;
-  },
+  pullRequests: Array<{ number: number; repositoryFullName: string }>,
 ): Promise<unknown> {
-  const { name } = splitRepository(
-    input.repositoryFullName,
-    "pull request mergeability",
-  );
+  const refs = pullRequests.map((pullRequest) => ({
+    ...splitRepository(
+      pullRequest.repositoryFullName,
+      "pull request mergeability",
+    ),
+    number: pullRequest.number,
+  }));
   const token = await issueInstallationToken({
     ...env,
     permissions: { pull_requests: "read" },
-    repositories: [name],
+    repositories: [...new Set(refs.map((ref) => ref.name))],
   });
   return await githubGraphqlRequest({
     body: {
-      ...OPEN_PULL_REQUEST_MERGEABILITY,
-      variables: {
-        after: input.after ?? null,
-        query: `repo:${input.repositoryFullName} is:pr is:open author:${input.author}`,
-      },
+      ...pullRequestMergeabilities(refs.length),
+      variables: pullRequestVariables(refs),
     },
     token: token.token,
   });
@@ -415,10 +411,15 @@ export async function loadPullRequestStacks(
   );
 }
 
+const requestedReviewersSchema = z.object({
+  requested_reviewers: z.array(z.object({ login: z.string() })),
+  updated_at: z.string(),
+});
+
 export async function requestPullRequestReviewers(
   env: GitHubInstallationEnv,
   input: { number: number; repositoryFullName: string; reviewers: string[] },
-): Promise<void> {
+): Promise<{ requestedReviewers: string[]; updatedAt: string }> {
   const { owner, name } = splitRepository(
     input.repositoryFullName,
     "pull request review request",
@@ -428,15 +429,21 @@ export async function requestPullRequestReviewers(
     permissions: { pull_requests: "write" },
     repositories: [name],
   });
-  await githubRequest(
-    "https://api.github.com",
-    `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/pulls/${input.number}/requested_reviewers`,
-    {
-      body: { reviewers: input.reviewers },
-      method: "POST",
-      token: token.token,
-    },
+  const response = requestedReviewersSchema.parse(
+    await githubRequest(
+      "https://api.github.com",
+      `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/pulls/${input.number}/requested_reviewers`,
+      {
+        body: { reviewers: input.reviewers },
+        method: "POST",
+        token: token.token,
+      },
+    ),
   );
+  return {
+    requestedReviewers: response.requested_reviewers.map((user) => user.login),
+    updatedAt: response.updated_at,
+  };
 }
 
 export async function markPullRequestReady(
@@ -458,6 +465,13 @@ export async function markPullRequestReady(
   });
 }
 
+export const PULL_REQUEST_READ_PERMISSIONS = {
+  checks: "read",
+  contents: "read",
+  metadata: "read",
+  pull_requests: "read",
+} as const;
+
 export async function loadReviewAgainReader(
   env: GitHubInstallationEnv,
   repositoryFullName: string,
@@ -465,19 +479,13 @@ export async function loadReviewAgainReader(
   const { name } = splitRepository(repositoryFullName, "review again");
   const token = await issueInstallationToken({
     ...env,
-    permissions: {
-      checks: "read",
-      contents: "read",
-      metadata: "read",
-      pull_requests: "read",
-    },
+    permissions: PULL_REQUEST_READ_PERMISSIONS,
     repositories: [name],
   });
   return async (request) =>
     await githubRequest("https://api.github.com", request.path, {
-      ...(request.body === undefined
-        ? { responses: env.responses }
-        : { body: request.body, method: "POST" }),
+      body: request.body,
+      method: "POST",
       token: token.token,
     });
 }

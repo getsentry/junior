@@ -5,12 +5,12 @@ import {
   foreignKey,
   index,
   integer,
+  jsonb,
   pgTable,
   text,
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
-import { jsonb } from "./jsonb";
 import type { UsageTokens } from "@/usage-schema";
 import { juniorThreads } from "./threads";
 import { timestamptz } from "./timestamps";

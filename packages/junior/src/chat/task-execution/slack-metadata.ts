@@ -6,7 +6,7 @@ import * as z from "zod";
 import { isEncryptedSecret } from "@/chat/encryption/secret";
 import { objectTypeSchema } from "@sentry/junior-plugin-api";
 import type { SlackInstallationContext } from "@/chat/slack/adapter-context";
-import type { AgentInput } from "@/chat/task-execution/store";
+import type { AgentInput } from "@/chat/task-execution/inbound-message";
 
 const slackMessageRouteSchema = z.enum(["mention", "subscribed"]);
 export type SlackMessageRoute = z.output<typeof slackMessageRouteSchema>;

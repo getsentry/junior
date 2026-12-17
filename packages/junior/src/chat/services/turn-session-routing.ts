@@ -1,13 +1,5 @@
 import type { AppContext } from "@/app/context-types";
-import type {
-  Destination,
-  SlackDestination,
-  Source,
-} from "@sentry/junior-plugin-api";
-import {
-  getDispatchThreadId,
-  getDispatchRecord,
-} from "@/chat/agent-dispatch/store";
+import type { Destination, SlackDestination } from "@sentry/junior-plugin-api";
 import type { Thread, ThreadStore } from "@/threads/store";
 import type { Location } from "@/threads/location";
 import type { SessionSource } from "@/chat/source";
@@ -75,10 +67,10 @@ export async function resolveThreadRouting(
   app: Pick<AppContext, "stores">,
   args: {
     threadId: string;
-    conversationStore?: ThreadStore | undefined;
+    threadStore?: ThreadStore | undefined;
   },
 ): Promise<TurnSessionRouting | undefined> {
-  const threadStore = args.conversationStore ?? app.stores.conversations;
+  const threadStore = args.threadStore ?? app.stores.threads;
   const chain = await loadThreadChain(args.threadId, threadStore);
 
   let destination: Destination | undefined;
@@ -118,7 +110,7 @@ export async function resolveTurnSessionRouting(
   app: Pick<AppContext, "stores">,
   args: {
     threadId: string;
-    conversationStore?: ThreadStore | undefined;
+    threadStore?: ThreadStore | undefined;
   },
 ): Promise<RequiredTurnSessionRouting> {
   const routing = await resolveThreadRouting(app, args);
@@ -131,40 +123,5 @@ export async function resolveTurnSessionRouting(
     destination: routing.destination,
     ...(routing.location ? { location: routing.location } : undefined),
     source: routing.source,
-  };
-}
-
-export interface TurnResumeRouting {
-  destination: Destination;
-  location?: Location;
-  source: Source;
-}
-
-export async function resolveTurnResumeRouting(
-  app: Pick<AppContext, "state" | "stores">,
-  args: {
-    threadId: string;
-    conversationStore?: ThreadStore | undefined;
-    dispatchId?: string | undefined;
-  },
-): Promise<TurnResumeRouting> {
-  if (!args.dispatchId) {
-    return await resolveTurnSessionRouting(app, args);
-  }
-  const dispatch = await getDispatchRecord(app, args.dispatchId);
-  if (!dispatch) {
-    throw new Error(`Dispatch record is missing for ${args.dispatchId}`);
-  }
-  const dispatchThreadId = getDispatchThreadId(dispatch);
-  if (dispatchThreadId !== args.threadId) {
-    throw new Error(
-      `Dispatch ${dispatch.id} belongs to ${dispatchThreadId}, not ${args.threadId}`,
-    );
-  }
-  const location = (await resolveThreadRouting(app, args))?.location;
-  return {
-    destination: dispatch.destination,
-    ...(location ? { location } : undefined),
-    source: dispatch.source,
   };
 }

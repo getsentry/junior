@@ -1,6 +1,5 @@
 import type { AppContext } from "@/app/context-types";
 import { createHash } from "node:crypto";
-import { scheduleThreadTitle } from "@/chat/services/thread-title";
 import { projectThreadMessages } from "./message-projection";
 import type { ThreadMessage, ThreadState } from "@/chat/state/thread";
 import type { ThreadEventStore } from "./history";
@@ -93,37 +92,6 @@ export async function persistThreadMessageWindow(
       createdAtMs: Date.now(),
     },
   ]);
-}
-
-export async function persistThreadMessages(
-  app: Pick<
-    AppContext,
-    | "attachmentStorage"
-    | "catalog"
-    | "config"
-    | "conversationTitles"
-    | "plugins"
-    | "sql"
-    | "state"
-    | "stores"
-    | "gatewayProviderCopies"
-  >,
-  args: {
-    conversation: ThreadState;
-    threadId: string | undefined;
-    repliedAtMs?: number;
-  },
-): Promise<void> {
-  if (!args.threadId || args.conversation.messages.length === 0) return;
-
-  await appendThreadMessages(app.stores.events, {
-    ...args,
-    threadId: args.threadId,
-  });
-  scheduleThreadTitle(app, {
-    conversation: args.conversation,
-    threadId: args.threadId,
-  });
 }
 
 export async function appendThreadMessages(

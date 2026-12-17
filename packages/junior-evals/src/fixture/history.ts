@@ -9,7 +9,6 @@ import { createSlackSource } from "@sentry/junior-plugin-api";
 import { appendThreadMessages } from "@/threads/messages";
 import { projectThreadMessages } from "@/threads/message-projection";
 import {
-  commitAcceptedReply,
   commitMessages,
   loadThreadProjection,
   recordToolExecutionStarted,
@@ -18,7 +17,11 @@ import {
   contextProvenance,
   type ThreadMessageProvenance,
 } from "@/threads/provenance";
-import { createTurnLifecycle } from "@/threads/turn-lifecycle";
+import { turnTerminalKey } from "@/threads/turn-lifecycle";
+import { turnStartedKey } from "@/threads/turn-keys";
+import { turnEndStatus } from "@/threads/sql/stored-status";
+import { historyItemFromPiMessage } from "@/core/history/items";
+import { piMessageSchema } from "@/core/model/pi-messages";
 import type { WebActor } from "@/chat/actor";
 import { recordWebThreadActivity, webActorFromUser } from "@/threads/web-input";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
@@ -29,8 +32,6 @@ import { buildWebInboundMessage } from "@/threads/web-input";
 import { webTurnInputMessages } from "@/chat/task-execution/mailbox-input";
 import { webMessageAuthor } from "@/chat/task-execution/mailbox-turn";
 import { NO_REPLY_TOOL_NAME } from "@/chat/no-reply";
-import { evalTurnEngine } from "./engine";
-import { toPiReasoningLevel } from "@/chat/reasoning-level";
 import { createSlackDestination } from "@/chat/destination";
 import { threadVisibilityFromSlackChannelType } from "@/chat/slack/channel-context";
 import { parseContent } from "@/chat/slack/message/content";
@@ -172,7 +173,7 @@ async function recordRoot(
   const visibility = firstInput
     ? slackInputVisibility(conversation, firstInput)
     : undefined;
-  await app.stores.conversations.recordActivity({
+  await app.stores.threads.recordActivity({
     threadId: conversation.threadId,
     destination,
     nowMs,
@@ -202,7 +203,10 @@ function assistantPiMessage(
     stopReason: content.some((part) => part.type === "toolCall")
       ? "toolUse"
       : "stop",
-    thinkingLevel: toPiReasoningLevel(app.config.bot.reasoningLevel),
+    thinkingLevel:
+      app.config.bot.reasoningLevel === "none"
+        ? "off"
+        : app.config.bot.reasoningLevel,
     timestamp,
     usage: {
       input: 0,
@@ -307,7 +311,7 @@ async function historyUserMessage(
 ): Promise<{
   actor: ThreadMessageProvenance["actor"];
   agentMessage: PiMessage;
-  conversationMessage: ThreadMessage;
+  threadMessage: ThreadMessage;
 }> {
   const { conversation, input } = args;
   if (conversation.surface === "web") {
@@ -323,7 +327,7 @@ async function historyUserMessage(
       message: input.text,
       messageId: `api-msg:${randomUUID().replaceAll("-", "").slice(0, 24)}`,
     });
-    const [conversationMessage] = webTurnInputMessages([
+    const [threadMessage] = webTurnInputMessages([
       { author: webMessageAuthor(actor), message },
     ]);
     return {
@@ -341,7 +345,7 @@ async function historyUserMessage(
         ],
         timestamp: args.createdAtMs,
       },
-      conversationMessage: conversationMessage!,
+      threadMessage: threadMessage!,
     };
   }
   if (input.kind === "web_message") {
@@ -384,7 +388,7 @@ async function historyUserMessage(
       ],
       timestamp: args.createdAtMs,
     },
-    conversationMessage: {
+    threadMessage: {
       author: {
         fullName: author.fullName,
         isBot: false,
@@ -465,7 +469,7 @@ export async function loadHistory(
   const tick = () => (clockMs += 1);
   if (!args.started)
     await recordRoot(appContext, conversation, tick(), turns[0]?.input);
-  const lifecycle = createTurnLifecycle(appContext);
+  const events = appContext.stores.events;
   const state = coerceThreadState({});
   const agentHistory: PiMessage[] = [...(current?.messages ?? [])];
   const agentProvenance: ThreadMessageProvenance[] = [
@@ -481,20 +485,20 @@ export async function loadHistory(
       input: turn.input,
       slack: args.slack,
     });
-    const turnId = buildDeterministicTurnId(message.conversationMessage.id);
+    const turnId = buildDeterministicTurnId(message.threadMessage.id);
     const visibility =
       conversation.surface === "slack" && index > 0
         ? slackInputVisibility(conversation, turn.input)
         : undefined;
     if (visibility) {
-      await appContext.stores.conversations.recordActivity({
+      await appContext.stores.threads.recordActivity({
         threadId,
-        nowMs: message.conversationMessage.createdAtMs,
+        nowMs: message.threadMessage.createdAtMs,
         visibility,
       });
     }
     const webCursor = await savedMessageSeq(appContext, threadId);
-    state.messages.push(message.conversationMessage);
+    state.messages.push(message.threadMessage);
     await appendThreadMessages(appContext.stores.events, {
       conversation: state,
       threadId,
@@ -503,16 +507,21 @@ export async function loadHistory(
       conversation.surface === "slack"
         ? await savedMessageSeq(appContext, threadId)
         : webCursor;
-    await lifecycle.start({
-      threadId,
-      createdAtMs: message.conversationMessage.createdAtMs,
-      inputMessageIds: [message.conversationMessage.id],
-      surface: conversation.surface === "slack" ? "slack" : "api",
-      ...(threadContextThroughSeq === undefined
-        ? undefined
-        : { threadContextThroughSeq }),
-      turnId,
-    });
+    await events.append(threadId, [
+      {
+        idempotencyKey: turnStartedKey(turnId),
+        createdAtMs: message.threadMessage.createdAtMs,
+        data: {
+          type: "turn_started",
+          turnId,
+          inputMessageIds: [message.threadMessage.id],
+          surface: conversation.surface === "slack" ? "slack" : "api",
+          ...(threadContextThroughSeq === undefined
+            ? undefined
+            : { threadContextThroughSeq }),
+        },
+      },
+    ]);
     agentHistory.push(message.agentMessage);
     agentProvenance.push({ authority: "instruction", actor: message.actor });
     await commitMessages(appContext, {
@@ -520,8 +529,8 @@ export async function loadHistory(
       messages: agentHistory,
       provenance: agentProvenance,
     });
-    message.conversationMessage.meta = {
-      ...message.conversationMessage.meta,
+    message.threadMessage.meta = {
+      ...message.threadMessage.meta,
       replied: true,
     };
 
@@ -576,17 +585,25 @@ export async function loadHistory(
       );
       agentHistory.push(agentMessage);
       agentProvenance.push(contextProvenance);
-      await commitAcceptedReply(appContext, {
-        agentMessage,
+      await events.append(threadId, [
+        {
+          idempotencyKey: `message:${replyId}:agent`,
+          data: historyItemFromPiMessage(
+            piMessageSchema.parse(JSON.parse(JSON.stringify(agentMessage))),
+            contextProvenance,
+          ),
+          createdAtMs: agentMessage.timestamp,
+        },
+      ]);
+      await appendThreadMessages(events, {
         conversation: state,
         threadId,
-        conversationMessageId: replyId,
         repliedAtMs,
       });
       args.replyMessages.set(historyReply, replyId);
     }
     if (turn.replies.length === 0) {
-      if (message.conversationMessage.meta?.explicitMention) {
+      if (message.threadMessage.meta?.explicitMention) {
         const [request, output] = toolCallPiMessages(
           appContext,
           { name: NO_REPLY_TOOL_NAME, arguments: {}, result: {} },
@@ -601,8 +618,7 @@ export async function loadHistory(
             provenance: agentProvenance,
           });
         };
-        const core = evalTurnEngine() === "core";
-        if (core) await save(request);
+        await save(request);
         await recordToolExecutionStarted(appContext, {
           threadId,
           createdAtMs: request.timestamp,
@@ -610,19 +626,26 @@ export async function loadHistory(
           toolCallId: output.toolCallId,
           toolName: NO_REPLY_TOOL_NAME,
         });
-        await save(...(core ? [output] : [request, output]));
+        await save(output);
       }
       await appendThreadMessages(appContext.stores.events, {
         conversation: state,
         threadId,
       });
     }
-    await lifecycle.complete({
+    const outcome = turn.replies.length > 0 ? "success" : "no_reply";
+    const status = turnEndStatus({ outcome });
+    await events.append(
       threadId,
-      createdAtMs: tick(),
-      outcome: turn.replies.length > 0 ? "success" : "no_reply",
-      turnId,
-    });
+      [
+        {
+          idempotencyKey: turnTerminalKey(turnId),
+          createdAtMs: tick(),
+          data: { type: "turn_completed", turnId, outcome },
+        },
+      ],
+      status ? { status: { status, endedTurnId: turnId } } : {},
+    );
   }
   /* oxlint-enable no-await-in-loop */
 

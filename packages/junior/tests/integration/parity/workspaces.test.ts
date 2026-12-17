@@ -124,7 +124,6 @@ describe.each(ENGINES)("Workspaces on %s", { timeout: 30_000 }, (engine) => {
       const reviews = mockGuardianModel(["allow"]);
       const fixture = await createEngineFixture({
         engine,
-        flippable: true,
         plugins: [githubPlugin],
       });
       fixture.model.reply(

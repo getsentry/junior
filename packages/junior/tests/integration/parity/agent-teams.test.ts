@@ -227,13 +227,8 @@ describe.each(ENGINES)("child agents on %s", { timeout: 120_000 }, (engine) => {
             )
           : [],
       );
-      const readsCallingMessage = engine === "core";
-      expect(calledTools).toEqual(
-        readsCallingMessage
-          ? ["executeTool", "startAgent", "executeTool"]
-          : ["executeTool"],
-      );
-      expect(parentCallResults).toHaveLength(readsCallingMessage ? 2 : 0);
+      expect(calledTools).toEqual(["executeTool", "startAgent", "executeTool"]);
+      expect(parentCallResults).toHaveLength(2);
       const result = promptWith(prompts, "FORK-DONE\n</agent-result>");
       expect(messageTexts(result!).at(-1)).toMatch(
         /^<agent-result thread_id="agent:[^"]+" [^>]*status="done"/,

@@ -13,8 +13,6 @@ related:
 
 - `webhook.handler.failed`
 - `conversation.work.failed`
-- `conversation.work.recovery.failed`
-- `agent.continue.schedule.failed`
 - `agent.turn.execution.failed`
 - `agent.turn.timed_out`
 - `agent.tool_call.failed`
@@ -46,15 +44,11 @@ event.name:webhook.handler.failed
 ```
 
 ```text
-event.name:conversation.work.failed OR event.name:conversation.work.recovery.failed
+event.name:conversation.work.failed
 ```
 
 ```text
 event.name:conversation.work.pending.requeued OR event.name:conversation.work.lease_expired.requeued OR event.name:turn.sweep.requeued
-```
-
-```text
-event.name:agent.continue.schedule.failed OR event.name:agent.continue.lock.busy
 ```
 
 ```text

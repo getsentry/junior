@@ -33,6 +33,8 @@ import {
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { JuniorSqlDatabase } from "@/db/db";
 import { matchSlackAttachments } from "@/chat/slack/attachments";
+import { resolveMentions } from "@/api/mentions";
+import { labelSlackMentions } from "@/chat/slack/mrkdwn";
 
 interface SlackThreadReadAttachmentDeps {
   threadId: string;
@@ -47,8 +49,8 @@ async function findThreadIdsForSlackThread(
     threadTs: string;
   },
 ): Promise<string[]> {
-  const store = app.stores.conversations;
-  const boundId = await store.getConversationIdByProviderConversation({
+  const store = app.stores.threads;
+  const boundId = await store.getThreadIdByProviderThread({
     provider: "slack",
     providerDestinationId: args.channelId,
     providerTenantId: args.teamId,
@@ -120,7 +122,10 @@ async function botTeamId(
 }
 
 export function createSlackThreadReadTool(
-  app: Pick<AppContext, "config" | "slackBotTeamIds" | "stores">,
+  app: Pick<
+    AppContext,
+    "config" | "slackBotTeamIds" | "slackUsers" | "sql" | "state" | "stores"
+  >,
   context: SlackToolContext | undefined,
   attachmentDeps?: SlackThreadReadAttachmentDeps,
 ) {
@@ -265,9 +270,32 @@ export function createSlackThreadReadTool(
             : [],
         ),
       );
-      const messages = replies.map((reply) =>
-        slackMessageFields(reply, attachmentIdsBySlackFileId),
+      const [people = []] = await resolveMentions(app, app.sql, [
+        {
+          tenantId: teamId,
+          texts: replies.map((reply) => reply.text),
+          userIds: replies.flatMap((reply) => reply.user ?? []),
+        },
+      ]);
+      const names = new Map(
+        people.flatMap((person) => {
+          const name = person.fullName ?? person.slackUserName;
+          return person.slackUserId && name
+            ? [[person.slackUserId, name] as const]
+            : [];
+        }),
       );
+      const messages = replies.map((reply) => {
+        const fields = slackMessageFields(reply, attachmentIdsBySlackFileId);
+        const userName = reply.user ? names.get(reply.user) : undefined;
+        return {
+          ...fields,
+          ...(userName ? { user_name: userName } : undefined),
+          ...(fields.text
+            ? { text: labelSlackMentions(fields.text, names) }
+            : undefined),
+        };
+      });
       const threadIds = await findThreadIdsForSlackThread(app, {
         channelId,
         teamId,

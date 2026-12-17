@@ -1,5 +1,4 @@
 import type { AppContext } from "@/app/context-types";
-import type { StateAdapter } from "chat";
 import { canAccessThread, readThreadAccessFromSql } from "@/threads/access";
 import { CORE_EVENT_NAMESPACE } from "@/chat/events/catalog";
 import type { EventMailboxMetadata } from "@/chat/events/mailbox-metadata";
@@ -13,9 +12,7 @@ import {
   TOP_LEVEL_AGENT_USE,
   TOP_LEVEL_AGENT_WRITER,
 } from "@/chat/input-tags";
-import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
-import type { InboundMessage } from "@/chat/task-execution/store";
-import { enqueueAutomatedInput } from "@/threads/session-stop";
+import type { InboundMessage } from "@/chat/task-execution/inbound-message";
 import { AgentMessageTargetError } from "./errors";
 import { TOP_LEVEL_AGENT_MESSAGE_EVENT_TYPE } from "./result-event-type";
 import { PARENT_AGENT_TARGET } from "./types";
@@ -33,12 +30,12 @@ async function requireTopLevelAgentAccess(
   if (args.to === args.senderThreadId) {
     throw new AgentMessageTargetError(`"${args.to}" is this conversation`);
   }
-  const threadStore = app.stores.conversations;
-  const [senderConversation, target] = await Promise.all([
+  const threadStore = app.stores.threads;
+  const [senderThread, target] = await Promise.all([
     threadStore.get({ threadId: args.senderThreadId }),
     threadStore.get({ threadId: args.to }),
   ]);
-  if (senderConversation?.parentThreadId) {
+  if (senderThread?.parentThreadId) {
     throw new AgentMessageTargetError(
       `"${args.to}" is not "${PARENT_AGENT_TARGET}" or a child agent of this conversation`,
     );
@@ -138,22 +135,4 @@ export async function topLevelAgentMessageInput(
     receivedAtMs: nowMs,
     source: "event",
   };
-}
-
-export async function enqueueTopLevelAgentMessage(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
-  >,
-  args: TopLevelAgentMessage & {
-    queue: ThreadWorkQueue;
-    state?: StateAdapter | undefined;
-  },
-): Promise<void> {
-  await enqueueAutomatedInput(app, {
-    message: await topLevelAgentMessageInput(app, args),
-    queue: args.queue,
-    queueDelayMs: app.config.bot.eventWaitMs,
-    state: args.state ?? app.state,
-  });
 }

@@ -287,7 +287,7 @@ describe("conversation list sidebar annotations", () => {
       await linkGitHubMember(appContext);
       const alice = await signedInViewer(appContext, "alice@example.com");
       const bob = await signedInViewer(appContext, "bob@example.com");
-      const store = appContext.stores.conversations;
+      const store = appContext.stores.threads;
       await store.recordActivity({
         threadId: rootId,
         destination: { channelId: "C123", platform: "slack", teamId: "T123" },

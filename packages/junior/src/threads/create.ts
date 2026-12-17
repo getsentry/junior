@@ -16,10 +16,9 @@ import {
 import { webMessageId } from "@/threads/web-message-id";
 import type { AppContext } from "@/app/context-types";
 import type { JuniorSqlExecutor } from "@/db/db";
-import type { InboundMessageDelivery } from "@/chat/task-execution/store";
-import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
+import type { InboundMessageDelivery } from "@/chat/task-execution/inbound-message";
 import { closeInboxItemsAnsweredByReply } from "@/inbox/actions";
-import { compat__webMessageSaved } from "./compat__web-message-saved";
+import { hasInput } from "@/core/turn/inbox";
 import { markThreadRead } from "./read-position";
 import { createInboxItemShow } from "@/chat/notifications/inbox-item-show";
 import { throwApiError } from "@/api/http";
@@ -62,7 +61,7 @@ export async function requireWebMessageThread(
   if (!threadId) {
     return createThreadId({ actorEmail: viewer.email, idempotencyKey });
   }
-  const thread = await app.stores.conversations.get({
+  const thread = await app.stores.threads.get({
     threadId,
   });
   if (!thread) {
@@ -95,7 +94,6 @@ function actorFromViewer(viewer: User): WebActor {
 
 interface WebInputServices {
   attachmentStorage: AttachmentStorage;
-  queue: ThreadWorkQueue;
 }
 
 export async function createThreadForViewer(
@@ -145,9 +143,8 @@ export async function createThreadForViewer(
         ...(spaceRoot ? { spaceRootThreadId: spaceRoot.threadId } : undefined),
       },
       {
-        conversationStore: app.stores.conversations,
+        threadStore: app.stores.threads,
         attachmentStorage: services.attachmentStorage,
-        queue: services.queue,
       },
     );
   } catch (error) {
@@ -199,16 +196,14 @@ export async function appendThreadMessageForViewer(
         uploads,
       },
       {
-        conversationStore: app.stores.conversations,
+        threadStore: app.stores.threads,
         attachmentStorage: services.attachmentStorage,
-        queue: services.queue,
       },
     );
   const applyAccepted = async () => {
     await closeInboxItemsAnsweredByReply(app, {
       threadId,
       delivery: {
-        queue: services.queue,
         show: createInboxItemShow(app, () => app.slackAdapter()),
       },
       resolveUser: async () => viewer,
@@ -228,10 +223,10 @@ export async function appendThreadMessageForViewer(
         idempotencyKey: body.idempotencyKey,
       });
       if (
-        await compat__webMessageSaved(app, {
-          threadId,
-          messageId,
-        })
+        await hasInput(
+          { executor: app.sql },
+          { threadId, idempotencyKey: messageId },
+        )
       ) {
         await applyAccepted();
       }

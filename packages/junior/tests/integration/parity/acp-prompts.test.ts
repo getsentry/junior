@@ -13,7 +13,7 @@ import { signedInViewer } from "../../fixtures/user";
 
 const testApp = useAppContext();
 
-describe.each(ENGINES)("ACP prompts on %s", (engine) => {
+describe.each(ENGINES)("ACP prompts on %s", () => {
   let queueServer: LocalVercelQueueServer;
 
   beforeAll(async () => {
@@ -27,17 +27,15 @@ describe.each(ENGINES)("ACP prompts on %s", (engine) => {
   describe("turn-lifecycle:acp-prompt-exclusive", () => {
     it("refuses a second prompt while the first one's work is open", async () => {
       const configured = patchConfig(testApp(), {
-        turnEngine: engine,
         queue: { ...testApp().config.queue, apiUrl: queueServer.url.href },
       });
-      const { actor, conversationStore, queue, state } =
+      const { actor, threadStore, state } =
         await createThreadFixture(configured);
       const threads = createAcpThreads(configured, {
         sql: configured.sql,
-        conversationStore,
+        threadStore,
         coreTurns: createEngineContext(configured),
         eventStore: configured.stores.events,
-        queue,
         state,
       });
       const threadId = `local:acp:${"4".repeat(32)}`;

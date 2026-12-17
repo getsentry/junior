@@ -29,8 +29,7 @@ import {
   checkSlackChannelReadAccess,
   joinPublicChannelForRead,
 } from "@/chat/slack/tool-support/channel-access";
-import { compat__coreTurnOpen } from "@/chat/task-execution/compat__core-exclusion";
-import { moveIdleThreadDestination } from "@/chat/task-execution/store";
+import { coreTurnOpen as isCoreTurnOpen } from "@/chat/slack/deferred-thread-move";
 import { juniorDestinations } from "@/db/schema";
 
 export const BUSY = "Wait for the current reply to finish, then try again.";
@@ -186,7 +185,7 @@ export async function continueThreadInSlack(
   if (
     conversation.execution.status === "running" ||
     conversation.execution.status === "paused" ||
-    (await compat__coreTurnOpen(app, threadId))
+    (await isCoreTurnOpen(app, threadId))
   ) {
     return { status: "busy" };
   }
@@ -219,7 +218,7 @@ export async function continueThreadInSlack(
     teamId: channel.teamId,
     channelId: channel.channelId,
   };
-  await app.stores.conversations.recordDestinationVisibility({
+  await app.stores.threads.recordDestinationVisibility({
     destination,
     ...(posted.channelName ? { channelName: posted.channelName } : undefined),
     visibility: "public",
@@ -228,55 +227,50 @@ export async function continueThreadInSlack(
 
   let slackThreadTaken = false;
   let coreTurnOpen = false;
-  const moved = await moveIdleThreadDestination({
-    state: app.state,
-    threadId,
-    destination,
-    move: async () => {
-      try {
-        return await withThreadMutationLock(executor, threadId, async () => {
-          if (await compat__coreTurnOpen(app, threadId)) {
-            coreTurnOpen = true;
-            return false;
-          }
-          if (
-            !(await claimProviderThread(executor, {
-              threadId,
-              ...binding(threadTs),
-            }))
-          ) {
-            slackThreadTaken = true;
-            return false;
-          }
-          const stored = await setFirstThreadLocation(executor, {
-            ...(posted.channelName
-              ? { channelName: posted.channelName }
-              : undefined),
+  const move = async (): Promise<boolean> => {
+    try {
+      return await withThreadMutationLock(executor, threadId, async () => {
+        if (await isCoreTurnOpen(app, threadId)) {
+          coreTurnOpen = true;
+          return false;
+        }
+        if (
+          !(await claimProviderThread(executor, {
             threadId,
-            location: {
-              id: locationId,
-              provider: "slack",
-              teamId: channel.teamId,
-              channelId: channel.channelId,
-              threadTs,
-            },
-          });
-          if (!stored) throw MOVED_ELSEWHERE;
-          return true;
+            ...binding(threadTs),
+          }))
+        ) {
+          slackThreadTaken = true;
+          return false;
+        }
+        const stored = await setFirstThreadLocation(executor, {
+          ...(posted.channelName
+            ? { channelName: posted.channelName }
+            : undefined),
+          threadId,
+          location: {
+            id: locationId,
+            provider: "slack",
+            teamId: channel.teamId,
+            channelId: channel.channelId,
+            threadTs,
+          },
         });
-      } catch (error) {
-        if (error === MOVED_ELSEWHERE) return false;
-        throw error;
-      }
-    },
-  });
-  if (moved !== "moved") {
+        if (!stored) throw MOVED_ELSEWHERE;
+        return true;
+      });
+    } catch (error) {
+      if (error === MOVED_ELSEWHERE) return false;
+      throw error;
+    }
+  };
+  if (!(await move())) {
     await deleteSlackMessage(app, {
       channelId: channel.channelId,
       timestamp: posted.ts,
     });
-    if (moved === "busy" || coreTurnOpen) return { status: "busy" };
-    const current = await app.stores.conversations.get({
+    if (coreTurnOpen) return { status: "busy" };
+    const current = await app.stores.threads.get({
       threadId,
     });
     return {

@@ -5,7 +5,7 @@ import { SEARCHABLE_EVENT_TYPES } from "@/thread-events/search-watermark";
 import { eventSearchTextSql } from "./event-search-text";
 
 const MAX_SEARCHED_EVENT_CHARS = 200_000;
-export const DEFAULT_MAX_LEXEME_EVENTS = 2_000;
+export const DEFAULT_MAX_LEXEME_EVENTS = 200;
 const LEXEME_SEPARATORS = "/#\\:@?&=";
 const NUMBER_PUNCTUATION = "(?<=[0-9])[.-]|[.-](?=[0-9])";
 const LEXEME_SEPARATOR_SPACES = " ".repeat(LEXEME_SEPARATORS.length);

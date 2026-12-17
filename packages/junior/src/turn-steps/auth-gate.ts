@@ -10,7 +10,10 @@ import { isPersonSource, turnBehavior } from "@/threads/kind-behavior";
 import { recordAuthorizationRequested } from "@/threads/projection";
 import { createSqlThreadEventStore } from "@/threads/sql/history";
 import { createWebAuthorization } from "@/threads/web-authorization";
-import { authorizationId } from "@/chat/oauth-authorization";
+import {
+  authorizationId,
+  type OAuthAuthorization,
+} from "@/chat/oauth-authorization";
 import {
   formatProviderLabel,
   OAUTH_STATE_TTL_MS,
@@ -53,10 +56,40 @@ export function signInWaitReason(
 export type SignInWaiter = {
   userId: string;
   actor: UserActor;
-  source: Extract<Source, { kind: "slack" | "web" }>;
+  source: Extract<Source, { kind: "slack" | "web" | "local" }>;
 };
 
+export type SignInDeps = TurnContextDeps & {
+  localSignIn?: OAuthAuthorization | undefined;
+};
+
+function isSignInSource(
+  { localSignIn }: Pick<SignInDeps, "localSignIn">,
+  source: Source,
+): source is SignInWaiter["source"] {
+  return (
+    isPersonSource(source) ||
+    (source.kind === "local" && localSignIn !== undefined)
+  );
+}
+
+export function signInAuthorization(
+  deps: SignInDeps,
+  turn: Pick<ClaimedTurn, "turnId" | "threadId">,
+  { actor, userId }: Pick<SignInWaiter, "actor" | "userId">,
+): OAuthAuthorization | undefined {
+  if (actor.platform === "web") {
+    return createWebAuthorization(deps.app, {
+      actorId: userId,
+      threadId: turn.threadId,
+      turnId: turn.turnId,
+    });
+  }
+  return actor.platform === "local" ? deps.localSignIn : undefined;
+}
+
 export async function signInWaiter(
+  deps: Pick<SignInDeps, "localSignIn">,
   { requester, credentialContext }: TurnRequester,
   waitsForSignIn: () => Promise<boolean>,
 ): Promise<SignInWaiter | undefined> {
@@ -65,7 +98,7 @@ export async function signInWaiter(
   if (
     userId === undefined ||
     !isUserActor(actor) ||
-    !isPersonSource(requester.source) ||
+    !isSignInSource(deps, requester.source) ||
     !(await waitsForSignIn())
   ) {
     return undefined;
@@ -141,7 +174,7 @@ export function parseAuthWaitReason(
 }
 
 export function createAuthGate(
-  deps: TurnContextDeps,
+  deps: SignInDeps,
   turn: ClaimedTurn,
   turnRequester: TurnRequester,
 ): (tool: ToolDefinition, kind: "sandbox" | "call") => ToolDefinition {
@@ -168,7 +201,7 @@ export function createAuthGate(
         if (target instanceof PluginCredentialFailureError) {
           return failed(result, target.message);
         }
-        const waiter = await signInWaiter(turnRequester, () =>
+        const waiter = await signInWaiter(deps, turnRequester, () =>
           waitsForSignIn(deps, turn.threadId),
         );
         if (
@@ -288,7 +321,7 @@ async function waitsForSignIn(
 type LinkTarget = SignInWaiter & { provider: string; scope?: string };
 
 async function sendLink(
-  deps: TurnContextDeps,
+  deps: SignInDeps,
   turn: ClaimedTurn,
   { userId, actor, source, provider, scope }: LinkTarget,
 ): Promise<{ reused: boolean } | string> {
@@ -316,14 +349,7 @@ async function sendLink(
       threadTs: source.kind === "slack" ? source.threadTs : undefined,
       ...(scope ? { scope } : undefined),
       coreTurn: { threadId: turn.threadId, turnId: turn.turnId },
-      authorization:
-        actor.platform === "web"
-          ? createWebAuthorization(deps.app, {
-              actorId: userId,
-              threadId: turn.threadId,
-              turnId: turn.turnId,
-            })
-          : undefined,
+      authorization: signInAuthorization(deps, turn, { actor, userId }),
     });
     if (!started.ok) {
       return started.error;

@@ -21,12 +21,13 @@ import { resolveActorIdentityId } from "@/chat/identities/actor";
 import type { InboxItemChangeRecord } from "@/inbox/change-record";
 import { buildDeterministicTurnId } from "@/chat/state/turn-id";
 import {
-  appendAndEnqueueInboundMessage,
-  appendAndEnqueueExclusiveInboundMessage,
   type InboundMessage,
   type InboundMessageDelivery,
+} from "@/chat/task-execution/inbound-message";
+import {
+  appendAndEnqueueInboundMessage,
+  appendAndEnqueueExclusiveInboundMessage,
 } from "@/chat/task-execution/store";
-import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import { resolveThreadDestination } from "@/threads/destination";
 import { sameDestination } from "@/chat/destination";
 import type { ArtifactComments } from "@/artifacts/comments";
@@ -35,9 +36,8 @@ import { isThread, isTopLevel } from "@/threads/kind-behavior";
 
 type EnqueueOptions = {
   attachmentStorage?: AttachmentStorage;
-  conversationStore?: ThreadStore | undefined;
+  threadStore?: ThreadStore | undefined;
   nowMs?: number;
-  queue: ThreadWorkQueue;
   state?: StateAdapter;
 };
 
@@ -212,7 +212,7 @@ export async function recordWebThreadActivity(
   args: {
     actor: WebActor;
     threadId: string;
-    conversationStore?: ThreadStore | undefined;
+    threadStore?: ThreadStore | undefined;
     existing?: Thread | undefined;
     nowMs: number;
     rootTitle?: string;
@@ -221,7 +221,7 @@ export async function recordWebThreadActivity(
     spaceRootThreadId?: string;
   },
 ): Promise<Destination | undefined> {
-  const store = args.conversationStore ?? app.stores.conversations;
+  const store = args.threadStore ?? app.stores.threads;
   let existing =
     args.existing ?? (await store.get({ threadId: args.threadId }));
   if (!existing && args.spaceRootThreadId) {
@@ -340,7 +340,7 @@ export async function appendAndEnqueueWebMessage(
   const destination = await recordWebThreadActivity(app, {
     actor: input.actor,
     threadId: input.threadId,
-    conversationStore: options.conversationStore,
+    threadStore: options.threadStore,
     existing: input.conversation,
     nowMs,
     ...(input.rootTitle && { rootTitle: input.rootTitle }),
@@ -384,19 +384,16 @@ export async function appendAndEnqueueWebMessage(
           reviewItemChange: input.reviewItemChange,
         }),
       }),
-      conversationStore: options.conversationStore,
-      nowMs,
-      queue: options.queue,
-      state: options.state ?? app.state,
+      threadStore: options.threadStore,
     });
   let result: Awaited<ReturnType<typeof enqueueTo>>;
   try {
     result = await enqueueTo(destination);
   } catch (error) {
     if (!destination) throw error;
-    const stored = await (
-      options.conversationStore ?? app.stores.conversations
-    ).get({ threadId: input.threadId });
+    const stored = await (options.threadStore ?? app.stores.threads).get({
+      threadId: input.threadId,
+    });
     const current = resolveThreadDestination({
       threadId: input.threadId,
       existing: stored?.destination,

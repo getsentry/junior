@@ -25,7 +25,7 @@ async function recordOtherWork() {
     title: string,
     visibility: "private" | "public",
   ) =>
-    await testApp().stores.conversations.recordActivity({
+    await testApp().stores.threads.recordActivity({
       threadId,
       destination: {
         platform: "slack",
