@@ -4,7 +4,7 @@ import { JUNIOR_VERSION } from "@/version";
 export const JUNIOR_HEARTBEAT_ROUTE = "/api/internal/heartbeat";
 export const JUNIOR_HEARTBEAT_CRON_SCHEDULE = "* * * * *";
 export const JUNIOR_RETENTION_ROUTE = "/api/internal/retention";
-export const JUNIOR_RETENTION_CRON_SCHEDULE = "0 4 * * *";
+export const JUNIOR_RETENTION_CRON_SCHEDULE = "45 * * * *";
 export const JUNIOR_AUTO_ARCHIVE_ROUTE = "/api/internal/auto-archive";
 export const JUNIOR_AUTO_ARCHIVE_CRON_SCHEDULE = "17 * * * *";
 export const JUNIOR_THREAD_WORK_CALLBACK_ROUTE = "/api/internal/agent/continue";
