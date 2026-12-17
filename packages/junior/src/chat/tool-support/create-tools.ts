@@ -416,7 +416,7 @@ const STATIC_TOOL_BINDERS = {
   slackCanvasWrite: (run) =>
     createSlackCanvasWriteTool(run.context.app, run.state),
   slackThreadRead: (run) =>
-    createSlackThreadReadTool(run.context.app, slackOf(run), {
+    createSlackThreadReadTool(run.context.app, run.slack, {
       threadId: run.context.threadId,
       db: run.context.app.sql,
     }),
