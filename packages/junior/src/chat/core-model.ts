@@ -34,9 +34,7 @@ type ThreadRecordedOperation =
 
 type NoThread = { owner: "none" };
 
-export type ThreadModelCost =
-  | { conversationId: string; turnId?: string }
-  | NoThread;
+export type ThreadModelCost = { threadId: string; turnId?: string } | NoThread;
 
 type ModelCallAttribution =
   | { operation: ThreadRecordedOperation; cost: ThreadModelCost }
@@ -63,11 +61,11 @@ async function recordCost(
   costUsd: number | undefined,
 ): Promise<void> {
   const { cost, operation } = attribution;
-  if (costUsd === undefined || !("conversationId" in cost)) return;
+  if (costUsd === undefined || !("threadId" in cost)) return;
   await runBestEffort(
     async () => {
       await app.stores.events.append(
-        cost.conversationId,
+        cost.threadId,
         [
           {
             createdAtMs: Date.now(),
@@ -97,9 +95,9 @@ async function withCallPrivacy<T>(
   const current = getCurrentThreadPrivacy();
   const { cost } = attribution;
   let privacy = current ?? "private";
-  if ("conversationId" in cost && current !== "private") {
-    const stored = await app.stores.conversations.get({
-      conversationId: cost.conversationId,
+  if ("threadId" in cost && current !== "private") {
+    const stored = await app.stores.threads.get({
+      threadId: cost.threadId,
     });
     privacy = resolveThreadPrivacy({ visibility: stored?.visibility });
   }
@@ -176,8 +174,8 @@ export async function embedTexts(
   const result = await gateway.embedTexts({
     ...rest,
     gatewayApiKey: app.config.aiGateway.apiKey,
-    ...("conversationId" in cost
-      ? { metadata: { conversationId: cost.conversationId } }
+    ...("threadId" in cost
+      ? { metadata: { threadId: cost.threadId } }
       : undefined),
   });
   await recordCost(app, params, result.costUsd);
@@ -214,7 +212,7 @@ export async function transcribeFromUrl(
   app: ModelApp,
   params: Omit<
     Parameters<typeof transcription.transcribeFromUrl>[0],
-    "conversationId" | "gatewayApiKey"
+    "threadId" | "gatewayApiKey"
   > &
     ModelCallAttribution,
 ): Promise<Awaited<ReturnType<typeof transcription.transcribeFromUrl>>> {
@@ -222,9 +220,7 @@ export async function transcribeFromUrl(
   const result = await transcription.transcribeFromUrl({
     ...rest,
     gatewayApiKey: app.config.aiGateway.apiKey,
-    ...("conversationId" in cost
-      ? { conversationId: cost.conversationId }
-      : undefined),
+    ...("threadId" in cost ? { threadId: cost.threadId } : undefined),
   });
   await recordCost(app, params, result.costUsd);
   return result;

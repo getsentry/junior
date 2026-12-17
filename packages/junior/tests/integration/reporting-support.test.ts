@@ -28,8 +28,8 @@ describe("reporting support", () => {
     const { readThreadFeed } = await import("@/threads/list");
     const threadId = "slack:C-reporting-support:plugin-feed";
 
-    await app.stores.conversations.recordActivity({
-      conversationId: threadId,
+    await app.stores.threads.recordActivity({
+      threadId,
       channelName: "reporting-support-incidents",
       destination: {
         platform: "slack",
@@ -60,8 +60,8 @@ describe("reporting support", () => {
     const threadId = "local:reporting-support:run";
 
     await recordTurnSummary(app, {
-      conversationId: threadId,
-      destination: { platform: "local", conversationId: threadId },
+      threadId,
+      destination: { platform: "local", threadId },
       turnId: "reporting-support-local-turn",
       sliceId: 1,
       state: "completed",
@@ -69,15 +69,16 @@ describe("reporting support", () => {
       ttlMs: 60_000,
     });
 
-    await expect(
-      app.stores.conversations.get({ conversationId: threadId }),
-    ).resolves.toMatchObject({ conversationId: threadId, source: "local" });
+    await expect(app.stores.threads.get({ threadId })).resolves.toMatchObject({
+      threadId,
+      source: "local",
+    });
   });
 
   it.each([
     {
       name: "a G-prefixed private conversation",
-      conversationId: "slack:GREPORTSUPPORT:private",
+      threadId: "slack:GREPORTSUPPORT:private",
       channelId: "GREPORTSUPPORT",
       channelName: "reporting-support-private-room",
       title: "Reporting support sensitive escalation",
@@ -85,7 +86,7 @@ describe("reporting support", () => {
     },
     {
       name: "a source-confirmed private C-prefixed conversation",
-      conversationId: "slack:C-reporting-support:confirmed-private",
+      threadId: "slack:C-reporting-support:confirmed-private",
       channelId: "CREPORTSUPPORTPRIV",
       channelName: "reporting-support-stealth-project",
       title: "Reporting support stealth planning",
@@ -93,7 +94,7 @@ describe("reporting support", () => {
     },
     {
       name: "a C-prefixed conversation without confirmed public visibility",
-      conversationId: "slack:C-reporting-support:unknown",
+      threadId: "slack:C-reporting-support:unknown",
       channelId: "CREPORTSUPPORTUNK",
       channelName: "reporting-support-maybe-private-room",
       title: "Reporting support private by default",
@@ -102,8 +103,8 @@ describe("reporting support", () => {
   ])("redacts $name", async (testCase) => {
     const { readThreadFeed } = await import("@/threads/list");
 
-    await app.stores.conversations.recordActivity({
-      conversationId: testCase.conversationId,
+    await app.stores.threads.recordActivity({
+      threadId: testCase.threadId,
       channelName: testCase.channelName,
       destination: {
         platform: "slack" as const,
@@ -121,13 +122,13 @@ describe("reporting support", () => {
     const summaries = (await readThreadFeed(app)).threads;
     const serialized = JSON.stringify(summaries);
     const summary = summaries.find(
-      (item) => item.threadId === testCase.conversationId,
+      (item) => item.threadId === testCase.threadId,
     );
 
     expect(serialized).not.toContain(testCase.channelName);
     expect(serialized).not.toContain(testCase.title);
     expect(summary).toMatchObject({
-      threadId: testCase.conversationId,
+      threadId: testCase.threadId,
       channelName: "Private Thread",
       channelNameRedacted: true,
       displayTitle: "Private Thread",

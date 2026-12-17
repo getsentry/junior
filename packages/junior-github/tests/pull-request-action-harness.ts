@@ -152,7 +152,22 @@ function reviewAgainPull(github: GitHubState, reviewer: string) {
     submittedAt: review.submitted_at ?? null,
   });
   return {
-    baseRef: { refUpdateRule: null },
+    baseRef: {
+      refUpdateRule: null,
+      rules: {
+        nodes: github.requiredChecks
+          ? [
+              {
+                parameters: {
+                  requiredStatusChecks: github.requiredChecks.map(
+                    (context) => ({ context }),
+                  ),
+                },
+              },
+            ]
+          : [],
+      },
+    },
     baseRefName: "main",
     commits: {
       nodes: [
@@ -304,26 +319,6 @@ export function mockGitHub(github: GitHubState, requests: string[]) {
         return HttpResponse.json({ permission, role_name: permission });
       },
     ),
-    http.get(
-      "https://api.github.com/repos/getsentry/junior/rules/branches/main",
-      () => {
-        requests.push("rules");
-        return HttpResponse.json(
-          github.requiredChecks
-            ? [
-                {
-                  parameters: {
-                    required_status_checks: github.requiredChecks.map(
-                      (context) => ({ context }),
-                    ),
-                  },
-                  type: "required_status_checks",
-                },
-              ]
-            : [],
-        );
-      },
-    ),
     http.post("https://api.github.com/graphql", async ({ request }) => {
       const { operationName, variables } = (await request.json()) as {
         operationName: string;
@@ -346,6 +341,7 @@ export function mockGitHub(github: GitHubState, requests: string[]) {
         });
       }
       if (operationName === "PullRequestRequiredChecks") {
+        requests.push("required checks");
         return HttpResponse.json({
           data: { repository: { pullRequest: reviewAgainPull(github, "") } },
         });
@@ -453,7 +449,9 @@ export function mockGitHub(github: GitHubState, requests: string[]) {
         });
       }
       if (operationName === "PullRequestDraftReadiness") {
+        requests.push("draft readiness");
         const files = github.files === undefined ? [] : github.files;
+        const { baseRef, baseRefName, commits } = reviewAgainPull(github, "");
         return HttpResponse.json({
           data: {
             repository: {
@@ -463,6 +461,9 @@ export function mockGitHub(github: GitHubState, requests: string[]) {
               agents: github.agentsMd ? { text: github.agentsMd } : null,
               pullRequest: {
                 id: "PR_946",
+                baseRef,
+                baseRefName,
+                commits,
                 files: files && {
                   nodes: files.map((path) => ({ path })),
                   pageInfo: { endCursor: null, hasNextPage: false },
@@ -506,7 +507,15 @@ export function mockGitHub(github: GitHubState, requests: string[]) {
           ...(github.requestedReviewers ?? []),
           ...reviewers,
         ];
-        return HttpResponse.json({}, { status: 201 });
+        return HttpResponse.json(
+          {
+            requested_reviewers: github.requestedReviewers.map((login) => ({
+              login,
+            })),
+            updated_at: new Date().toISOString(),
+          },
+          { status: 201 },
+        );
       },
     ),
   );
@@ -577,8 +586,8 @@ export const requesterUsers = {
 };
 
 export type InboxItemCall =
-  | { conversationId: string; kind: "upsert"; notice: unknown }
-  | { conversationId: string; input: unknown; kind: "close" };
+  | { threadId: string; kind: "upsert"; notice: unknown }
+  | { threadId: string; input: unknown; kind: "close" };
 
 export function route(
   fixture: GitHubFixture,
@@ -595,7 +604,7 @@ export function route(
   let open: PluginReviewNotice | undefined =
     last?.kind === "upsert" ? (last.notice as PluginReviewNotice) : undefined;
   const inboxItems: PluginThreadInboxItems = {
-    forThread(conversationId) {
+    forThread(threadId) {
       return {
         async history() {
           return [];
@@ -617,7 +626,7 @@ export function route(
           }
           open = shown;
           calls.push({
-            conversationId,
+            threadId,
             kind: "upsert",
             notice: { ...notice, ask: await shownAsk(fixture, notice.subject) },
           });
@@ -634,7 +643,7 @@ export function route(
           }
           if (!open) return false;
           open = undefined;
-          calls.push({ conversationId, input, kind: "close" });
+          calls.push({ threadId, input, kind: "close" });
           return true;
         },
       };
@@ -732,18 +741,18 @@ export function route(
 
 export async function seedJuniorPullRequest(
   fixture: GitHubFixture,
-  conversationId: string | null,
+  threadId: string | null,
 ): Promise<void> {
   const at = new Date("2026-07-01T12:00:00.000Z");
   await recordJuniorPullRequest(fixture, {
-    conversationIds: ["slack:C123:1712345.0001"],
+    threadIds: ["slack:C123:1712345.0001"],
     number: 946,
     pullRequestId: "1001",
     repositoryId: "2001",
     updatedAt: at,
   });
   await fixture.db().insert(juniorGitHubPullRequestRequesters).values({
-    conversationId,
+    threadId,
     createdAt: at,
     identityId: "identity-requester",
     number: 946,

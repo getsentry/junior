@@ -16,13 +16,13 @@ async function recordOpenThread(
   app: AppContext,
   input: {
     channelId: string;
-    conversationId: string;
+    threadId: string;
     summary: string;
     title: string;
   },
 ): Promise<void> {
-  await app.stores.conversations.recordActivity({
-    conversationId: input.conversationId,
+  await app.stores.threads.recordActivity({
+    threadId: input.threadId,
     channelName: input.channelId.toLowerCase(),
     destination: {
       platform: "slack",
@@ -35,7 +35,7 @@ async function recordOpenThread(
     visibility: "public",
   });
   await storeThreadMetadataFixture(app.sql.db(), {
-    conversationId: input.conversationId,
+    threadId: input.threadId,
     summary: input.summary,
     throughSeq: 1,
   });
@@ -44,7 +44,7 @@ async function recordOpenThread(
 async function recordKafkaWork() {
   await recordOpenThread(testApp(), {
     channelId: "CKAFKA",
-    conversationId: KAFKA_THREAD_ID,
+    threadId: KAFKA_THREAD_ID,
     summary: "Someone is fixing the Kafka consumer lag in the ingest worker.",
     title: "Kafka consumer lag",
   });
@@ -59,7 +59,7 @@ describe.each(ENGINES)(
         await recordKafkaWork();
         await recordOpenThread(testApp(), {
           channelId: "CLUNCH",
-          conversationId: LUNCH_THREAD_ID,
+          threadId: LUNCH_THREAD_ID,
           summary: "The team lunch moved to Friday.",
           title: "Kafka lunch and learn",
         });

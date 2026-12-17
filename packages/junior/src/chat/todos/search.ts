@@ -33,9 +33,9 @@ export async function searchTodosForViewer(
   const todos = juniorTodos;
   const thread = alias(juniorThreads, "todo_conversation");
   const candidates = db
-    .select({ conversationId: todos.conversationId, id: todos.id })
+    .select({ threadId: todos.threadId, id: todos.id })
     .from(todos)
-    .innerJoin(thread, eq(thread.threadId, todos.conversationId))
+    .innerJoin(thread, eq(thread.threadId, todos.threadId))
     .innerJoin(
       juniorThreads,
       and(
@@ -57,7 +57,7 @@ export async function searchTodosForViewer(
         threadVisibleTo(juniorThreads, viewer.id),
       ),
     )
-    .orderBy(desc(todos.updatedAt), desc(todos.conversationId), desc(todos.id))
+    .orderBy(desc(todos.updatedAt), desc(todos.threadId), desc(todos.id))
     .limit(SEARCH_RANK_WINDOW)
     .as("todo_candidates");
   const todo = alias(juniorTodos, "todo");
@@ -65,7 +65,7 @@ export async function searchTodosForViewer(
   const title = todoFuzzyTitle(todo);
   const rows = await db
     .select({
-      conversationId: todo.conversationId,
+      threadId: todo.threadId,
       fuzzy: fuzzyRank(title, query),
       fuzzyMatched: fuzzyMatch(title, query),
       id: todo.id,
@@ -78,10 +78,7 @@ export async function searchTodosForViewer(
     .from(candidates)
     .innerJoin(
       todo,
-      and(
-        eq(todo.conversationId, candidates.conversationId),
-        eq(todo.id, candidates.id),
-      ),
+      and(eq(todo.threadId, candidates.threadId), eq(todo.id, candidates.id)),
     );
   const ranked = rankSearchMatches(
     scoredSearchMatches(rows, {
@@ -89,10 +86,10 @@ export async function searchTodosForViewer(
       lexical: (row) => (row.lexicalMatched ? Number(row.lexical) : undefined),
     }),
     {
-      key: (row) => `${row.conversationId}:${row.id}`,
+      key: (row) => `${row.threadId}:${row.id}`,
       tiebreak: (left, right) =>
         right.updatedAt.getTime() - left.updatedAt.getTime() ||
-        right.conversationId.localeCompare(left.conversationId) ||
+        right.threadId.localeCompare(left.threadId) ||
         right.id - left.id,
     },
   );
@@ -101,8 +98,8 @@ export async function searchTodosForViewer(
     ...ranked.filter((row) => !isOpenTodoStatus(row.status)),
   ]
     .slice(0, limit)
-    .map(({ conversationId, id, status, title }) => ({
-      threadId: conversationId,
+    .map(({ threadId, id, status, title }) => ({
+      threadId,
       id,
       status,
       title,

@@ -107,7 +107,7 @@ async function viewerMessagesApp() {
     "/",
     createJuniorApi({
       app: { ...testApp(), attachmentStorage: createMemoryAttachmentStorage() },
-      conversationWorkQueue: createThreadWorkQueueTestAdapter(),
+      threadWorkQueue: createThreadWorkQueueTestAdapter(),
       waitUntil: () => undefined,
     }),
   );
@@ -164,7 +164,7 @@ async function addQuestion(threadId: string, userId: string) {
     assignedToEveryone: false,
     assigneeUserIds: [userId],
     body: "",
-    conversationIds: [threadId],
+    threadIds: [threadId],
     kind: "action",
     nowMs: Date.now(),
     owner: { id: threadId, kind: "conversation" },
@@ -195,7 +195,7 @@ async function actOnItem(id: string, action: "dismiss") {
     "/",
     createJuniorApi({
       app: testApp(),
-      conversationWorkQueue: createThreadWorkQueueTestAdapter(),
+      threadWorkQueue: createThreadWorkQueueTestAdapter(),
     }),
   );
   const response = await app.request(
@@ -233,22 +233,22 @@ async function completeDashboardTurn(
   stored: { text: string } | null = { text: reply },
   {
     beforeTasks,
-    conversationId = `local:web:${randomUUID()}`,
+    threadId = `local:web:${randomUUID()}`,
     earlierReplies = [],
     turnSource,
     turnId = "turn-1",
   }: {
     beforeTasks?: (threadId: string) => Promise<void>;
-    conversationId?: string;
+    threadId?: string;
     earlierReplies?: string[];
     turnSource?: Source;
     turnId?: string;
   } = {},
 ): Promise<string[]> {
-  const source = createWebSource(conversationId, "private");
-  const destination = { platform: "local" as const, conversationId };
-  await app.stores.conversations.recordActivity({
-    conversationId,
+  const source = createWebSource(threadId, "private");
+  const destination = { platform: "local" as const, threadId };
+  await app.stores.threads.recordActivity({
+    threadId,
     destination,
     nowMs: Date.now(),
     sessionSource: source,
@@ -260,7 +260,7 @@ async function completeDashboardTurn(
   if (!user) throw new Error("Test user was not created");
   await upsertTurnRecord(app, {
     actor: webActorFromUser({ ...user, displayName: "Alice Example" }),
-    conversationId,
+    threadId,
     destination,
     piMessages: [...earlierReplies, reply].flatMap((text, index) => [
       {
@@ -286,7 +286,7 @@ async function completeDashboardTurn(
     turnId,
   });
   if (stored) {
-    await app.stores.events.append(conversationId, [
+    await app.stores.events.append(threadId, [
       {
         createdAtMs: Date.now(),
         data: {
@@ -298,11 +298,11 @@ async function completeDashboardTurn(
       },
     ]);
   }
-  await beforeTasks?.(conversationId);
+  await beforeTasks?.(threadId);
   const scheduled: string[] = [];
   await scheduleSessionCompletedPluginTasks(
     app,
-    { conversationId, sessionId: turnId },
+    { threadId, sessionId: turnId },
     async (message) => {
       if (message.plugin === THREAD_METADATA_TASK.plugin) return;
       scheduled.push(`${message.plugin}.${message.name}`);
@@ -414,7 +414,7 @@ describe("reply notification task", () => {
     const threadId = `local:web:${randomUUID()}`;
 
     await completeDashboardTurn(testApp(), "The deploy started.", undefined, {
-      conversationId: threadId,
+      threadId,
     });
     await recordThreadParticipant(testApp().sql, {
       actorIdentityId: (await resolveActorIdentityId(
@@ -423,7 +423,7 @@ describe("reply notification task", () => {
         webActorFromUser({ ...user!, displayName: "Alice Example" }),
       ))!,
       atMs: Date.now(),
-      conversationId: threadId,
+      threadId,
     });
     const [notice] = await replyNotices(threadId);
     expect(notice).toMatchObject({
@@ -450,7 +450,7 @@ describe("reply notification task", () => {
     ]);
 
     await completeDashboardTurn(testApp(), "The deploy finished.", undefined, {
-      conversationId: threadId,
+      threadId,
       earlierReplies: ["The deploy started."],
       turnId: "turn-2",
     });
@@ -479,7 +479,7 @@ describe("reply notification task", () => {
       "The deploy rolled back.",
       undefined,
       {
-        conversationId: threadId,
+        threadId,
         earlierReplies: ["The deploy started.", "The deploy finished."],
         turnId: "turn-3",
       },
@@ -496,7 +496,7 @@ describe("reply notification task", () => {
 
     await completeDashboardTurn(testApp(), "A bad migration.", undefined, {
       beforeTasks: (id) => readThread(id, Number.MAX_SAFE_INTEGER),
-      conversationId: threadId,
+      threadId,
       earlierReplies: [
         "The deploy started.",
         "The deploy finished.",
@@ -512,7 +512,7 @@ describe("reply notification task", () => {
 
     await completeDashboardTurn(testApp(), "It ran twice.", undefined, {
       beforeTasks: (id) => postFollowUp(id, "follow-up-2"),
-      conversationId: threadId,
+      threadId,
       earlierReplies: [
         "The deploy started.",
         "The deploy finished.",
@@ -546,7 +546,7 @@ describe("reply notification task", () => {
     const replies: string[] = [];
     const turn = async (reply: string, turnSource?: Source): Promise<void> => {
       await completeDashboardTurn(testApp(), reply, undefined, {
-        conversationId: threadId,
+        threadId,
         earlierReplies: [...replies],
         turnId: `turn-${replies.length + 1}`,
         ...(turnSource ? { turnSource } : undefined),

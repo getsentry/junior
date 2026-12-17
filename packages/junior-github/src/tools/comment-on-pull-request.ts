@@ -108,7 +108,7 @@ async function askRequester(
       })
     ).get(target.number);
     const login =
-      opener?.conversationId && owner?.identity?.id === opener.identityId
+      opener?.threadId && owner?.identity?.id === opener.identityId
         ? linkedGitHubLogin(owner.user)
         : undefined;
     if (!login) return false;

@@ -112,10 +112,10 @@ export async function endTurnWithAnswerTool(
 export async function startChildAgent(app: AppContext) {
   const parentDestination = {
     platform: "local",
-    conversationId: parentThreadId,
+    threadId: parentThreadId,
   } as const;
-  await app.stores.conversations.recordActivity({
-    conversationId: parentThreadId,
+  await app.stores.threads.recordActivity({
+    threadId: parentThreadId,
     destination: parentDestination,
     source: "internal",
   });
@@ -125,7 +125,7 @@ export async function startChildAgent(app: AppContext) {
       actor: { name: "parent-agent", platform: "system" },
       idempotencyKey: "cache-warming-child",
       input: "Summarize the durable task.",
-      parentConversationId: parentThreadId,
+      parentThreadId,
       parentToolCallId: "cache-warming-child",
       parentTurnId: "cache-warming-child",
       reasoningLevel: "medium",

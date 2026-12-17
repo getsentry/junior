@@ -135,7 +135,7 @@ export function createAgentGuardian(
   );
 
   const complete = async (args: {
-    conversationId: string | undefined;
+    threadId: string | undefined;
     prompt: string;
     signal: AbortSignal;
   }): Promise<{
@@ -153,9 +153,7 @@ export function createAgentGuardian(
         cost: { owner: "caller" },
         signal: args.signal,
         metadata: {
-          ...(args.conversationId
-            ? { conversationId: args.conversationId }
-            : undefined),
+          ...(args.threadId ? { threadId: args.threadId } : undefined),
           guardianRole: "tool_action_review",
         },
       });
@@ -193,7 +191,7 @@ export function createAgentGuardian(
           ...(destinationFacts ? [destinationFacts] : []),
         ].join("\n\n");
         const { costUsd, object } = await complete({
-          conversationId: proposal?.context.conversationId,
+          threadId: proposal?.context.threadId,
           prompt,
           signal: AbortSignal.any([
             signal,

@@ -219,7 +219,7 @@ export function createSignInHelpers(
       ? (
           await getWebAuthorization(app(), {
             actorId: webActorId,
-            conversationId: current().conversationId,
+            threadId: current().threadId,
           })
         )?.authorizationUrl
       : slackApiOutbox.authorizationLinks(ACTOR.userId).at(-1);
@@ -243,14 +243,14 @@ export function createSignInHelpers(
       .sql.db()
       .select({ status: juniorThreads.status })
       .from(juniorThreads)
-      .where(eq(juniorThreads.threadId, current().conversationId));
+      .where(eq(juniorThreads.threadId, current().threadId));
     return row?.status;
   }
   async function authorizationEvents(
     type: "authorization_requested" | "authorization_completed",
   ) {
     const events = await app().stores.events.loadEventsOfType(
-      current().conversationId,
+      current().threadId,
       type,
     );
     return events.map(({ data }) => data);
@@ -273,7 +273,7 @@ export function createSignInHelpers(
       source: {
         kind: "web",
         visibility: "private",
-        conversationId: current().conversationId,
+        threadId: current().threadId,
       },
       destination: null,
       ...(actorIdentityId ? { actorIdentityId } : undefined),
@@ -283,7 +283,7 @@ export function createSignInHelpers(
   function webPrompt() {
     return getWebAuthorization(app(), {
       actorId: WEB_ACTOR.userId,
-      conversationId: current().conversationId,
+      threadId: current().threadId,
     });
   }
 

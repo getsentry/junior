@@ -440,7 +440,7 @@ describe("core Turn compaction", () => {
       engine.fixture.sql,
       THREAD_ID,
       {
-        sourceConversationId: SOURCE_ID,
+        sourceThreadId: SOURCE_ID,
         historyVersion: 0,
         throughSeq: last!.seq,
       },
@@ -813,7 +813,7 @@ describe("core Turn background summary request", () => {
       client: {
         complete: async (request, signal) => {
           await appendInput(engine.engineCtx, {
-            conversationId: THREAD_ID,
+            threadId: THREAD_ID,
             actorIdentityId: OTHER,
             groupKey: turnGroupKey(OTHER, source),
             payload: { text: "Something else." },

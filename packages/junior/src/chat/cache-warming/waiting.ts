@@ -41,7 +41,7 @@ export async function readPendingWork(
   idleNeedsPendingWork: boolean,
 ): Promise<{ watches: Watch[]; waitingOn?: WaitingOn }> {
   const [watches, children] = await Promise.all([
-    listWatches(app, { conversationId: threadId }),
+    listWatches(app, { threadId }),
     listChildAgents(app, threadId),
   ]);
   if (children.some((child) => child.running)) {

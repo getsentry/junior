@@ -76,7 +76,7 @@ export const createSpaceOperation = defineOperation({
         })
         .strict(),
       toInput: ({ thread_id, name }, context) => ({
-        threadId: thread_id ?? context.conversationId,
+        threadId: thread_id ?? context.threadId,
         name,
       }),
     },

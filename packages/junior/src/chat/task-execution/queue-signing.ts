@@ -12,7 +12,7 @@ const threadQueueSign = {
   schema: threadQueueMessageSchema,
   separator: ":",
   signatureVersion: "v2" as const,
-  parts: (message: ThreadQueueMessage) => [message.conversationId],
+  parts: (message: ThreadQueueMessage) => [message.threadId],
 };
 
 export const THREAD_WORK_QUEUE_SIGNATURE_MAX_SKEW_MS =

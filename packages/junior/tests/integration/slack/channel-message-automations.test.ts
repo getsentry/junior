@@ -121,11 +121,11 @@ describe("Slack channel-message automations", () => {
     fixture = createConfiguredJuniorSqlFixture(testApp());
     await migrateSchema(fixture.sql);
     queue = createThreadWorkQueueTestAdapter();
-    await testApp().stores.conversations.recordActivity({
-      conversationId: "test:event-annotations",
+    await testApp().stores.threads.recordActivity({
+      threadId: "test:event-annotations",
       destination: {
         platform: "local",
-        conversationId: "test:event-annotations",
+        threadId: "test:event-annotations",
       },
       source: "local",
       nowMs: Date.now(),
@@ -198,7 +198,7 @@ describe("Slack channel-message automations", () => {
     expect(sent).toHaveLength(1);
     const dispatch = await getDispatchRecord(
       testApp(),
-      sent[0]!.conversationId.replace(/^agent-dispatch:/, ""),
+      sent[0]!.threadId.replace(/^agent-dispatch:/, ""),
     );
     expect(dispatch).toMatchObject({
       destination: { channelId: "C123", threadTs: "1712345.0004" },
@@ -213,17 +213,17 @@ describe("Slack channel-message automations", () => {
     expect(dispatch?.credentialSubject).toBeUndefined();
     expect(dispatch?.input).toContain("How do I connect the Jira integration?");
 
-    const runThreadId = sent[0]!.conversationId;
+    const runThreadId = sent[0]!.threadId;
     await postChannelMessage({
       text: `<@${SLACK_BOT_USER_ID}> any update?`,
       threadTs: "1712345.0004",
       ts: "1712345.0006",
     });
-    expect(
-      queue.sentRecords().map((record) => record.conversationId),
-    ).not.toContain("slack:C123:1712345.0004");
+    expect(queue.sentRecords().map((record) => record.threadId)).not.toContain(
+      "slack:C123:1712345.0004",
+    );
     const work = await getThreadWorkState({
-      conversationId: runThreadId,
+      threadId: runThreadId,
       state: testApp().state,
     });
     expect(work?.execution.pendingMessages).toContainEqual(
@@ -292,7 +292,7 @@ describe("Slack channel-message automations", () => {
     expect(sent).toHaveLength(1);
     const dispatch = await getDispatchRecord(
       testApp(),
-      sent[0]!.conversationId.replace(/^agent-dispatch:/, ""),
+      sent[0]!.threadId.replace(/^agent-dispatch:/, ""),
     );
     expect(dispatch).toMatchObject({
       destination: { channelId: "C123", threadTs: "1712346.0002" },
@@ -378,7 +378,7 @@ describe("Slack channel-message automations", () => {
     expect(sent).toHaveLength(1);
     const dispatch = await getDispatchRecord(
       testApp(),
-      sent[0]!.conversationId.replace(/^agent-dispatch:/, ""),
+      sent[0]!.threadId.replace(/^agent-dispatch:/, ""),
     );
     expect(dispatch).toMatchObject({
       destination: { channelId: "C123", threadTs: "1712348.0009" },
@@ -518,7 +518,7 @@ describe("Slack channel-message automations", () => {
     expect(sent).toHaveLength(1);
     const dispatch = await getDispatchRecord(
       testApp(),
-      sent[0]!.conversationId.replace(/^agent-dispatch:/, ""),
+      sent[0]!.threadId.replace(/^agent-dispatch:/, ""),
     );
     expect(dispatch).toMatchObject({
       destination: { channelId: "C123", threadTs: "1712347.0001" },

@@ -50,7 +50,7 @@ async function requestWithPrefix(
   { conversationPrivacy, modelId, ...prefix }: TurnRequestPrefix,
 ): Promise<void> {
   await requestBackgroundCompaction(app, {
-    conversationId: threadId,
+    threadId,
     conversationPrivacy,
     modelId,
     contextWindowTokens: bot.contextWindowTokens,
@@ -62,7 +62,7 @@ async function requestWithPrefix(
 
 export async function requestBeforeModelCall(
   deps: TurnBackgroundCompactionDeps,
-  turn: { conversationId: string; turnId: string },
+  turn: { threadId: string; turnId: string },
   request: ModelCallRequest,
   { compacted }: { compacted: boolean },
 ): Promise<void> {
@@ -89,7 +89,7 @@ export async function requestBeforeModelCall(
   }
   await requestWithPrefix(
     deps,
-    turn.conversationId,
+    turn.threadId,
     request.history.map((entry) => entry.message),
     prefix,
   );
@@ -98,7 +98,7 @@ export async function requestBeforeModelCall(
 export async function requestAfterTurnEnded(
   deps: TurnBackgroundCompactionDeps,
   { executor }: Pick<EngineContext, "executor">,
-  { conversationId, outcome, turnId }: TurnEndReport,
+  { threadId, outcome, turnId }: TurnEndReport,
 ): Promise<void> {
   if (!deps.queue || outcome === "cancelled") {
     return;
@@ -106,8 +106,8 @@ export async function requestAfterTurnEnded(
   const messages = (
     await loadAgentHistory(
       { executor },
-      conversationId,
-      await findRefusedReplySeqs({ executor }, conversationId),
+      threadId,
+      await findRefusedReplySeqs({ executor }, threadId),
     )
   ).entries
     .filter((entry) => entry.turnId === turnId)
@@ -136,11 +136,11 @@ export async function requestAfterTurnEnded(
   }
   const saved = await deps.app.state.get<TurnRequestPrefix>(prefixKey(turnId));
   if (saved) {
-    await requestWithPrefix(deps, conversationId, [reply], saved);
+    await requestWithPrefix(deps, threadId, [reply], saved);
     return;
   }
   await requestBackgroundCompaction(deps.app, {
-    conversationId,
+    threadId,
     conversationPrivacy: undefined,
     modelId: reply.model,
     contextWindowTokens: deps.bot.contextWindowTokens,

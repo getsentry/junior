@@ -149,11 +149,11 @@ export function withFileNote(result: unknown, note: string): unknown {
 }
 
 export function createFileSync(args: {
-  conversationId: string;
+  threadId: string;
   db: JuniorSqlDatabase;
   storage: Pick<AttachmentStorage, "get" | "put">;
 }): FileSync {
-  const { conversationId, db, storage } = args;
+  const { threadId, db, storage } = args;
   let known: Map<string, FileStat> | undefined;
   let pending: Promise<unknown> = Promise.resolve();
   let restoreNote: string | undefined;
@@ -170,7 +170,7 @@ export function createFileSync(args: {
       .from(juniorFiles)
       .where(
         and(
-          eq(juniorFiles.conversationId, conversationId),
+          eq(juniorFiles.threadId, threadId),
           isNotNull(juniorFiles.path),
           isNull(juniorFiles.deleteRequestedAt),
         ),
@@ -184,7 +184,7 @@ export function createFileSync(args: {
   ) => {
     const sha256 = createHash("sha256").update(body).digest("hex");
     if (sha256 === savedSha) return;
-    const key = storageKey(conversationId, sha256);
+    const key = storageKey(threadId, sha256);
     const contentType = inferMimeType(file.path);
     if (!storedShas.has(sha256)) {
       await storage.put({
@@ -208,14 +208,14 @@ export function createFileSync(args: {
       .insert(juniorFiles)
       .values({
         ...values,
-        conversationId,
+        threadId,
         createdAt: new Date(),
         id: randomUUID(),
         path: file.path,
         visibility: "conversation",
       })
       .onConflictDoUpdate({
-        target: [juniorFiles.conversationId, juniorFiles.path],
+        target: [juniorFiles.threadId, juniorFiles.path],
         set: values,
       });
   };
@@ -312,7 +312,7 @@ export function createFileSync(args: {
         .set({ deleteRequestedAt: new Date() })
         .where(
           and(
-            eq(juniorFiles.conversationId, conversationId),
+            eq(juniorFiles.threadId, threadId),
             inArray(juniorFiles.path, removed),
             isNull(juniorFiles.deleteRequestedAt),
           ),
@@ -351,7 +351,7 @@ export function createFileSync(args: {
       const body = await storage.get(row.storageKey);
       if (!body) {
         logWarn("file.restore.skipped", {
-          "app.conversation.id": conversationId,
+          "app.conversation.id": threadId,
           "error.type": "object_missing",
         });
         continue;
@@ -392,7 +392,7 @@ export function createFileSync(args: {
           return await save(workspace, known);
         } catch (error) {
           logException(error, "file.save.failed", {
-            "app.conversation.id": conversationId,
+            "app.conversation.id": threadId,
           });
           return `Files in ${FILES_DIR}/ were not saved because the save failed. The save runs again after the next bash, writeFile, or editFile call.`;
         }
@@ -409,7 +409,7 @@ export function createFileSync(args: {
         known = await restoreFiles(workspace);
       } catch (error) {
         logException(error, "file.restore.failed", {
-          "app.conversation.id": conversationId,
+          "app.conversation.id": threadId,
         });
         restoreNote = `Saved files in ${FILES_DIR}/ could not be restored to this Sandbox, so some may be missing. Their saved copies are kept.`;
       }

@@ -62,7 +62,7 @@ async function runWithTimeout<T>(
 
 async function runPluginHeartbeats(args: {
   app: AppContext;
-  conversationWorkQueue: ThreadWorkQueue;
+  threadWorkQueue: ThreadWorkQueue;
   dispatchForIdentity: IdentityDispatcher;
   events: AppEventPublisher;
   limit?: number;
@@ -88,7 +88,7 @@ async function runPluginHeartbeats(args: {
           heartbeat(
             createHeartbeatContext({
               app: args.app,
-              conversationWorkQueue: args.conversationWorkQueue,
+              threadWorkQueue: args.threadWorkQueue,
               dispatchForIdentity: args.dispatchForIdentity,
               events: createPluginEventPublisher(plugin, args.events),
               plugin,
@@ -124,7 +124,7 @@ export async function recoverPendingDispatchMailboxAppends(
     "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
   >,
   args: {
-    conversationWorkQueue: ThreadWorkQueue;
+    threadWorkQueue: ThreadWorkQueue;
     nowMs: number;
   },
 ): Promise<void> {
@@ -151,7 +151,7 @@ export async function recoverPendingDispatchMailboxAppends(
       }
       await enqueueAgentDispatch(app, dispatch, {
         nowMs: args.nowMs,
-        queue: args.conversationWorkQueue,
+        queue: args.threadWorkQueue,
       });
     } catch (error) {
       logException(error, "dispatch.mailbox.append_recovery.failed", {
@@ -164,15 +164,14 @@ export async function recoverPendingDispatchMailboxAppends(
 
 export async function runHeartbeat(args: {
   app: AppContext;
-  conversationWorkQueue?: ThreadWorkQueue | undefined;
+  threadWorkQueue?: ThreadWorkQueue | undefined;
   dispatchForIdentity: IdentityDispatcher;
   events: AppEventPublisher;
   nowMs: number;
   sendPluginTask: SendPluginTask;
   showInboxItem?: ShowInboxItem | undefined;
 }): Promise<void> {
-  const queue =
-    args.conversationWorkQueue ?? createVercelThreadWorkQueue(args.app);
+  const queue = args.threadWorkQueue ?? createVercelThreadWorkQueue(args.app);
   const endStoppedChildWork = createEndStoppedChildWork(args.app, { queue });
   await recoverThreadWork(args.app, {
     beforeWorkStops: async (threadId, inboundMessageIds) => {
@@ -193,12 +192,12 @@ export async function runHeartbeat(args: {
     logException(error, "conversation.status.stale_working.failed");
   }
   await recoverPendingDispatchMailboxAppends(args.app, {
-    conversationWorkQueue: queue,
+    threadWorkQueue: queue,
     nowMs: args.nowMs,
   });
   try {
     const dispatchCount = await runScheduledAutomationHeartbeat(args.app, {
-      conversationWorkQueue: queue,
+      threadWorkQueue: queue,
       nowMs: args.nowMs,
     });
     if (dispatchCount > 0) {
@@ -236,7 +235,7 @@ export async function runHeartbeat(args: {
   }
   await runPluginHeartbeats({
     app: args.app,
-    conversationWorkQueue: queue,
+    threadWorkQueue: queue,
     dispatchForIdentity: args.dispatchForIdentity,
     events: args.events,
     nowMs: args.nowMs,

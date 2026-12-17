@@ -271,9 +271,9 @@ describe("remote ACP HTTP", () => {
 
     const sessionId = await firstSession;
     await expect(
-      harness.conversationStore.get({ conversationId: sessionId }),
+      harness.threadStore.get({ threadId: sessionId }),
     ).resolves.toMatchObject({
-      conversationId: sessionId,
+      threadId: sessionId,
       source: "web",
       visibility: "private",
     });

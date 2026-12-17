@@ -109,7 +109,7 @@ public struct SettingsScreen: View {
               Text(app.server.isDemo ? "Demo" : app.server.baseURL.absoluteString)
                 .type(.sm, .medium).foregroundStyle(Tokens.text)
               if let version = app.serverVersion {
-                Text("junior version \(version)").type(.xs).foregroundStyle(Tokens.textMuted)
+                Text("junior version \(version.rawValue)").type(.xs).foregroundStyle(Tokens.textMuted)
               }
             }
             if let error = app.shellError { InlineError(text: error.localizedDescription) }
@@ -163,7 +163,7 @@ public struct SettingsScreen: View {
       let lines = try recentLogLines()
       let header = [
         "Junior iOS \(AppBuild.current.label)",
-        "Server \(app.server.baseURL.absoluteString), junior \(app.serverVersion ?? "unknown")",
+        "Server \(app.server.baseURL.absoluteString), junior \(app.serverVersion?.rawValue ?? "unknown")",
       ]
       UIPasteboard.general.string = (header + lines).joined(separator: "\n")
       logsResult = lines.count == 1 ? "Copied 1 line." : "Copied \(lines.count) lines."

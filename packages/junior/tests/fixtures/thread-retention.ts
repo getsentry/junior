@@ -35,25 +35,25 @@ export async function seedDestination(
 export async function seedThread(
   executor: JuniorSqlDatabase,
   args: {
-    conversationId: string;
+    threadId: string;
     destinationId?: string;
     lastActivityAtMs: number;
-    parentConversationId?: string;
+    parentThreadId?: string;
     title?: string | null;
     channelName?: string | null;
     withContent?: boolean;
   },
 ): Promise<void> {
   const at = new Date(args.lastActivityAtMs);
-  const [parent] = args.parentConversationId
+  const [parent] = args.parentThreadId
     ? await executor
         .db()
         .select({ rootThreadId: juniorThreads.rootThreadId })
         .from(juniorThreads)
-        .where(eq(juniorThreads.threadId, args.parentConversationId))
+        .where(eq(juniorThreads.threadId, args.parentThreadId))
     : [];
   const [destination] =
-    args.destinationId && !args.parentConversationId
+    args.destinationId && !args.parentThreadId
       ? await executor
           .db()
           .select({ visibility: juniorDestinations.visibility })
@@ -64,14 +64,14 @@ export async function seedThread(
     .db()
     .insert(juniorThreads)
     .values({
-      threadId: args.conversationId,
+      threadId: args.threadId,
       schemaVersion: 1,
       destinationId: args.destinationId ?? null,
-      parentThreadId: args.parentConversationId ?? null,
-      rootThreadId: args.parentConversationId
-        ? (parent?.rootThreadId ?? args.parentConversationId)
-        : args.conversationId,
-      kind: args.parentConversationId ? "task" : "thread",
+      parentThreadId: args.parentThreadId ?? null,
+      rootThreadId: args.parentThreadId
+        ? (parent?.rootThreadId ?? args.parentThreadId)
+        : args.threadId,
+      kind: args.parentThreadId ? "task" : "thread",
       title: args.title === undefined ? "A title" : args.title,
       channelName: args.channelName === undefined ? "eng" : args.channelName,
       actor: { platform: "slack", slackUserId: "U1", teamId: "T1" },
@@ -90,7 +90,7 @@ export async function seedThread(
       .db()
       .insert(juniorThreadEvents)
       .values({
-        threadId: args.conversationId,
+        threadId: args.threadId,
         seq: 0,
         historyVersion: 0,
         schemaVersion: 1,

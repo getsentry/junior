@@ -19,7 +19,7 @@ export function stopRequest(
     "/",
     createJuniorApi({
       app: appContext,
-      conversationWorkQueue: fixture.queue,
+      threadWorkQueue: fixture.queue,
     }),
   );
   return app.request(

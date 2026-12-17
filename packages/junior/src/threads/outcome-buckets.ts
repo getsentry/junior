@@ -22,7 +22,7 @@ export interface OutcomeBucket {
 const changes = juniorCodeChanges;
 const linked = alias(juniorThreads, "linked");
 const tree = alias(juniorThreads, "outcome_tree");
-const unnestedThreadId = sql<string>`unnest(${changes.conversationIds})`;
+const unnestedThreadId = sql<string>`unnest(${changes.threadIds})`;
 const linkedRoot = sql<string>`coalesce(${linked.rootThreadId}, ${linked.threadId})`;
 
 export interface WindowRoot {

@@ -11,7 +11,7 @@ import type { WaitUntilFn } from "@/handlers/types";
 
 export interface HeartbeatHandlerOptions {
   app: AppContext;
-  conversationWorkQueue?: ThreadWorkQueue;
+  threadWorkQueue?: ThreadWorkQueue;
   dispatchForIdentity: IdentityDispatcher;
   events: AppEventPublisher;
   sendPluginTask: SendPluginTask;
@@ -32,7 +32,7 @@ export async function GET(
   waitUntil(() =>
     runHeartbeat({
       app: options.app,
-      conversationWorkQueue: options.conversationWorkQueue,
+      threadWorkQueue: options.threadWorkQueue,
       dispatchForIdentity: options.dispatchForIdentity,
       events: options.events,
       nowMs,

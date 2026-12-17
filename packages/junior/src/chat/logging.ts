@@ -66,6 +66,7 @@ const LEGACY_KEY_MAP: Record<string, string> = {
   "gen_ai.request.messages": "gen_ai.input.messages",
   "gen_ai.response.text": "gen_ai.output.messages",
   "messaging.conversation.id": "messaging.message.conversation_id",
+  threadId: "app.conversation_id",
   bytes: "file.size",
   media_type: "app.file.mime_type",
   skillDir: "file.path",

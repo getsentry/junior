@@ -268,7 +268,7 @@ async function createSession(args: {
     `${args.connection.nonce}:${args.requestKey}`,
   )}`;
   await args.conversations.create({
-    conversationId: sessionId,
+    threadId: sessionId,
     user: args.user,
   });
   return sessionId;
@@ -287,7 +287,7 @@ async function acceptPrompt(args: {
     args.call.params,
   );
   const result = await args.conversations.prompt({
-    conversationId: params.sessionId,
+    threadId: params.sessionId,
     idempotencyKey: `${args.connection.nonce}:${args.requestKey}`,
     text: promptText(params.prompt),
     user: args.user,
@@ -340,7 +340,7 @@ async function createRequestReceipt(args: {
     rejectUnsupportedMcpServers(params.mcpServers);
     if (
       !(await args.conversations.hasAccess({
-        conversationId: params.sessionId,
+        threadId: params.sessionId,
         user: args.user,
       }))
     ) {
@@ -379,7 +379,7 @@ async function handleCancelNotification(args: {
     args.call.params,
   );
   const result = await args.conversations.cancel({
-    conversationId: params.sessionId,
+    threadId: params.sessionId,
     user: args.user,
   });
   if (result === "not_found") {
@@ -746,7 +746,7 @@ export function createAcpHttpHandler(
       const context: AcpErrorContext = {};
       if (authenticated) context.userId = authenticated.id;
       if (connectionId) context.connectionId = connectionId;
-      if (threadId) context.conversationId = threadId;
+      if (threadId) context.threadId = threadId;
       options.onError?.(error, "acp.transport.exception", context);
       return textResponse("ACP transport failed", 500);
     }

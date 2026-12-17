@@ -60,7 +60,7 @@ async function watchPullRequest(
   },
 ) {
   return await createWatch(app, {
-    conversationId: THREAD_ID,
+    threadId: THREAD_ID,
     expiresAtMs: Date.now() + 60_000,
     label: LABEL,
     namespace: "github",
@@ -100,7 +100,7 @@ async function watchJuniorPullRequest(app: AppContext, threadId = THREAD_ID) {
 async function listedWatches(context: AppContext, threadId: string) {
   const tool = createListWatchesTool({
     app: context,
-    conversationId: threadId,
+    threadId,
   } as ToolRuntimeContext);
   const { subscriptions } = (await tool.execute!({}, {} as never)) as {
     subscriptions: Record<string, unknown>[];
@@ -181,7 +181,7 @@ async function nextTurnContext(
   turnId: string,
 ): Promise<string> {
   await createTurnLifecycle(app).start({
-    conversationId: THREAD_ID,
+    threadId: THREAD_ID,
     createdAtMs: Date.now(),
     inputMessageIds: [`${turnId}-message`],
     surface: "internal",
@@ -190,7 +190,7 @@ async function nextTurnContext(
   return (
     buildTurnContextPrompt({
       conversationNotes: await loadTurnThreadNotes(app, {
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         turnId,
       }),
       includeSessionContext: false,
@@ -199,9 +199,7 @@ async function nextTurnContext(
 }
 
 function threadWakes() {
-  return queue
-    .sentRecords()
-    .filter(({ conversationId }) => conversationId === THREAD_ID);
+  return queue.sentRecords().filter(({ threadId }) => threadId === THREAD_ID);
 }
 
 describe("Quiet Events from GitHub", () => {
@@ -250,11 +248,11 @@ describe("Quiet Events from GitHub", () => {
     expect(threadWakes()).toEqual([]);
     const work = await getThreadWorkState({
       state: appContext.state,
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
     });
     expect(work?.messages ?? []).toEqual([]);
     await expect(
-      listWatches(appContext, { conversationId: THREAD_ID }),
+      listWatches(appContext, { threadId: THREAD_ID }),
     ).resolves.toEqual([]);
 
     const context = await nextTurnContext(appContext, "turn-after-merge");
@@ -280,7 +278,7 @@ describe("Quiet Events from GitHub", () => {
       match: { isDraft: true },
     });
     const otherPullRequest = await createWatch(appContext, {
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       events: ["pull_request.checks.failed"],
       expiresAtMs: Date.now() + 60_000,
       identifier: "getsentry/junior#692",
@@ -294,7 +292,7 @@ describe("Quiet Events from GitHub", () => {
 
     expect(threadWakes()).toEqual([]);
     await expect(
-      listWatches(appContext, { conversationId: THREAD_ID }),
+      listWatches(appContext, { threadId: THREAD_ID }),
     ).resolves.toEqual([expect.objectContaining({ id: otherPullRequest.id })]);
   });
 
@@ -376,7 +374,7 @@ describe("Quiet Events from GitHub", () => {
     await approve({ deliveryId: "delivery-redraft-approval", draft: true });
     const work = await getThreadWorkState({
       state: appContext.state,
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
     });
     expect(work?.execution.inboundMessageIds).toContain(
       `event:${draftWatch.id}:github:delivery-redraft-approval:pull_request.review.approved`,
@@ -399,7 +397,7 @@ describe("Quiet Events from GitHub", () => {
       }),
     ).rejects.toThrow("Watch match does not fit its events");
     await expect(
-      listWatches(appContext, { conversationId: THREAD_ID }),
+      listWatches(appContext, { threadId: THREAD_ID }),
     ).resolves.toEqual([]);
   });
 
@@ -409,8 +407,8 @@ describe("Quiet Events from GitHub", () => {
       events: ["pull_request.merged"],
       intent: "Tell the person when the pull request merges.",
     });
-    await appContext.stores.conversations.recordActivity({
-      conversationId: THREAD_ID,
+    await appContext.stores.threads.recordActivity({
+      threadId: THREAD_ID,
       destination: {
         channelId: "C123",
         platform: "slack",
@@ -468,7 +466,7 @@ async function mailboxTexts(
     (
       await getThreadWorkState({
         state: app.state,
-        conversationId: threadId,
+        threadId,
       })
     )?.messages ?? []
   ).map((message) => message.input.text);
@@ -524,7 +522,7 @@ describe("Quiet Events on a child agent's Watch", () => {
 
       expect(harness.runs.slice(runsBefore)).toEqual([
         expect.objectContaining({
-          conversationId: childId,
+          threadId: childId,
           instruction: expect.objectContaining({
             text: expect.stringMatching(/was approved[\s\S]*was merged/),
           }),
@@ -571,7 +569,7 @@ describe("Quiet Events on a child agent's Watch", () => {
         setThreadSpace(
           testApp(),
           rootId,
-          { rootConversationId: lead.conversationId, spaceId: space.id },
+          { rootThreadId: lead.threadId, spaceId: space.id },
           null,
         ),
       ).resolves.toBeUndefined();
@@ -593,7 +591,7 @@ describe("Quiet Events on a child agent's Watch", () => {
       await harness.drain(rootId);
 
       expect(
-        (await mailboxTexts(testApp(), lead.conversationId)).filter((text) =>
+        (await mailboxTexts(testApp(), lead.threadId)).filter((text) =>
           text.includes("getsentry/junior#691 is merged."),
         ),
       ).toEqual([expect.stringMatching(/^<agent-result [^>]*status="done"/)]);

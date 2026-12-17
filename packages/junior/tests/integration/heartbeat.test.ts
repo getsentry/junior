@@ -41,18 +41,15 @@ function createTestHeartbeatContext(
   context: AppContext,
   args: Omit<
     Parameters<typeof createHeartbeatContext>[0],
-    | "conversationWorkQueue"
-    | "dispatchForIdentity"
-    | "events"
-    | "sendPluginTask"
+    "threadWorkQueue" | "dispatchForIdentity" | "events" | "sendPluginTask"
   >,
 ) {
   return createHeartbeatContext({
     ...args,
-    conversationWorkQueue: threadWorkQueue,
+    threadWorkQueue,
     sendPluginTask: createVercelPluginTaskSender(args.app),
     dispatchForIdentity: createIdentityDispatcher(context, {
-      conversationWorkQueue: () => threadWorkQueue,
+      threadWorkQueue: () => threadWorkQueue,
     }),
     events: {
       async publish() {
@@ -68,17 +65,17 @@ function testHeartbeat(
   waitUntil: Parameters<typeof heartbeat>[1],
   options: Partial<Parameters<typeof heartbeat>[2]> = {},
 ) {
-  const queue = options.conversationWorkQueue ?? threadWorkQueue;
+  const queue = options.threadWorkQueue ?? threadWorkQueue;
   return heartbeat(request, waitUntil, {
     app: context,
     ...options,
-    conversationWorkQueue: queue,
+    threadWorkQueue: queue,
     sendPluginTask:
       options.sendPluginTask ?? createVercelPluginTaskSender(context),
     dispatchForIdentity:
       options.dispatchForIdentity ??
       createIdentityDispatcher(context, {
-        conversationWorkQueue: () => queue,
+        threadWorkQueue: () => queue,
       }),
     events:
       options.events ??
@@ -199,7 +196,7 @@ describe("plugin heartbeat", () => {
     vi.setSystemTime(staleNowMs);
     await upsertTurnRecord(appContext, {
       source: createWebSource(threadId),
-      conversationId: threadId,
+      threadId,
       turnId: sessionId,
       sliceId: 2,
       destination: SLACK_DESTINATION,
@@ -217,7 +214,7 @@ describe("plugin heartbeat", () => {
     await wakePausedTurn(
       appContext,
       {
-        conversationId: threadId,
+        threadId,
         destination: SLACK_DESTINATION,
         turnId: sessionId,
         expectedVersion: 1,
@@ -234,24 +231,24 @@ describe("plugin heartbeat", () => {
         headers: { authorization: "Bearer heartbeat-secret" },
       }),
       waitUntil.fn,
-      { conversationWorkQueue: queue },
+      { threadWorkQueue: queue },
     );
 
     expect(response.status).toBe(202);
     await waitUntil.flush();
     expect(queue.sentRecords()).toEqual([
       {
-        conversationId: threadId,
+        threadId,
         idempotencyKey: `heartbeat:pending:${threadId}:${TEST_NOW_MS}`,
       },
     ]);
     await expect(
       getThreadWorkState({
         state: appContext.state,
-        conversationId: threadId,
+        threadId,
       }),
     ).resolves.toMatchObject({
-      conversationId: threadId,
+      threadId,
       needsRun: true,
     });
   });
@@ -264,7 +261,7 @@ describe("plugin heartbeat", () => {
     vi.setSystemTime(staleNowMs);
     await upsertTurnRecord(appContext, {
       source: createWebSource(threadId),
-      conversationId: threadId,
+      threadId,
       turnId: sessionId,
       sliceId: 1,
       destination: SLACK_DESTINATION,
@@ -282,7 +279,7 @@ describe("plugin heartbeat", () => {
     await wakePausedTurn(
       appContext,
       {
-        conversationId: threadId,
+        threadId,
         destination: SLACK_DESTINATION,
         turnId: sessionId,
         expectedVersion: 1,
@@ -299,24 +296,24 @@ describe("plugin heartbeat", () => {
         headers: { authorization: "Bearer heartbeat-secret" },
       }),
       waitUntil.fn,
-      { conversationWorkQueue: queue },
+      { threadWorkQueue: queue },
     );
 
     expect(response.status).toBe(202);
     await waitUntil.flush();
     expect(queue.sentRecords()).toEqual([
       {
-        conversationId: threadId,
+        threadId,
         idempotencyKey: `heartbeat:pending:${threadId}:${TEST_NOW_MS}`,
       },
     ]);
     await expect(
       getThreadWorkState({
         state: appContext.state,
-        conversationId: threadId,
+        threadId,
       }),
     ).resolves.toMatchObject({
-      conversationId: threadId,
+      threadId,
       needsRun: true,
     });
   });
@@ -329,7 +326,7 @@ describe("plugin heartbeat", () => {
     vi.setSystemTime(staleNowMs);
     await upsertTurnRecord(appContext, {
       source: createWebSource(threadId),
-      conversationId: threadId,
+      threadId,
       turnId: sessionId,
       sliceId: 2,
       destination: SLACK_DESTINATION,
@@ -353,7 +350,7 @@ describe("plugin heartbeat", () => {
         headers: { authorization: "Bearer heartbeat-secret" },
       }),
       waitUntil.fn,
-      { conversationWorkQueue: queue },
+      { threadWorkQueue: queue },
     );
 
     expect(response.status).toBe(202);
@@ -362,7 +359,7 @@ describe("plugin heartbeat", () => {
     await expect(
       getThreadWorkState({
         state: appContext.state,
-        conversationId: threadId,
+        threadId,
       }),
     ).resolves.toBe(undefined);
   });
@@ -375,7 +372,7 @@ describe("plugin heartbeat", () => {
     vi.setSystemTime(staleNowMs);
     await upsertTurnRecord(appContext, {
       source: createWebSource(threadId),
-      conversationId: threadId,
+      threadId,
       turnId: sessionId,
       sliceId: 2,
       destination: SLACK_DESTINATION,
@@ -399,7 +396,7 @@ describe("plugin heartbeat", () => {
         headers: { authorization: "Bearer heartbeat-secret" },
       }),
       waitUntil.fn,
-      { conversationWorkQueue: queue },
+      { threadWorkQueue: queue },
     );
 
     expect(response.status).toBe(202);
@@ -408,7 +405,7 @@ describe("plugin heartbeat", () => {
     await expect(
       getThreadWorkState({
         state: appContext.state,
-        conversationId: threadId,
+        threadId,
       }),
     ).resolves.toBe(undefined);
   });
@@ -454,8 +451,8 @@ describe("plugin heartbeat", () => {
       source: { kind: "plugin_dispatch" },
     });
     await expect(
-      appContext.stores.conversations.get({
-        conversationId: getDispatchThreadId({ id: result.id }),
+      appContext.stores.threads.get({
+        threadId: getDispatchThreadId({ id: result.id }),
       }),
     ).resolves.toMatchObject({ kind: "thread", title: "Nightly sync" });
   });

@@ -17,7 +17,7 @@ export function threadDetailTouch(
 ) {
   return db.$with("conversation_detail_touch").as(
     bumpDetailVersion(db, threadIds).returning({
-      conversationId: juniorThreads.threadId,
+      threadId: juniorThreads.threadId,
     }),
   );
 }

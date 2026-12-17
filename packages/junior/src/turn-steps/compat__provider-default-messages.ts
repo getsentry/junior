@@ -28,7 +28,7 @@ export async function compat__isMessageHandled(
 export async function compat__saveProviderDefaultAnswer(
   app: Pick<AppContext, "config" | "stores">,
   args: {
-    conversationId: string;
+    threadId: string;
     request: Message;
     explicitMention: boolean;
     requestText: string;
@@ -57,6 +57,6 @@ export async function compat__saveProviderDefaultAnswer(
   });
   await appendThreadMessages(app.stores.events, {
     conversation: thread,
-    conversationId: args.conversationId,
+    threadId: args.threadId,
   });
 }

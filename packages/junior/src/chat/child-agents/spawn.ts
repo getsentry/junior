@@ -9,7 +9,7 @@ import { spawnChildAgent, type ChildTurnInbox } from "./create";
 import { AgentDepthLimitError } from "./errors";
 
 type SpawnOptions = {
-  conversationStore?: ThreadStore;
+  threadStore?: ThreadStore;
   maxAgentDepth: number;
   state?: StateAdapter;
 } & (
@@ -27,11 +27,7 @@ async function assertCanStartChildAgent(
 ): Promise<void> {
   const lineage = await readThreadLineage(app, threadId);
   const root = lineage[0];
-  if (
-    !root ||
-    root.parentConversationId ||
-    lineage.length - 1 > maxAgentDepth
-  ) {
+  if (!root || root.parentThreadId || lineage.length - 1 > maxAgentDepth) {
     throw new AgentDepthLimitError(maxAgentDepth);
   }
 }
@@ -43,7 +39,7 @@ export function bindSpawnAgent(
   >,
   run: Pick<
     AgentRun,
-    "actor" | "conversationId" | "credentialContext" | "dispatch" | "turnId"
+    "actor" | "threadId" | "credentialContext" | "dispatch" | "turnId"
   > & { actorIdentityId?: string | undefined },
   options: SpawnOptions,
 ): SpawnAgent | undefined {
@@ -56,11 +52,7 @@ export function bindSpawnAgent(
     call: { signal?: AbortSignal; toolCallId: string },
   ) => {
     call.signal?.throwIfAborted();
-    await assertCanStartChildAgent(
-      app,
-      run.conversationId,
-      options.maxAgentDepth,
-    );
+    await assertCanStartChildAgent(app, run.threadId, options.maxAgentDepth);
     return await spawnChildAgent(
       app,
       {
@@ -77,7 +69,7 @@ export function bindSpawnAgent(
         idempotencyKey: `${run.turnId}:${call.toolCallId}`,
         input: input.task,
         ...(input.kind ? { kind: input.kind } : undefined),
-        parentConversationId: run.conversationId,
+        parentThreadId: run.threadId,
         parentToolCallId: call.toolCallId,
         parentTurnId: run.turnId,
         ...(input.reasoningLevel

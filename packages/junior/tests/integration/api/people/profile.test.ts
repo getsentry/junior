@@ -69,7 +69,7 @@ describe("people profile API", () => {
     try {
       await migrateSchema(fixture.sql);
       await store.recordActivity({
-        conversationId: rootThreadId,
+        threadId: rootThreadId,
         actor: {
           email: "owner@example.com",
           platform: "slack",
@@ -85,7 +85,7 @@ describe("people profile API", () => {
         visibility: "private",
       });
       await store.recordActivity({
-        conversationId: childThreadId,
+        threadId: childThreadId,
         actor: {
           email: "child@example.com",
           platform: "slack",
@@ -101,7 +101,7 @@ describe("people profile API", () => {
         visibility: "public",
       });
       await store.recordActivity({
-        conversationId: ownerChildThreadId,
+        threadId: ownerChildThreadId,
         actor: {
           email: "owner@example.com",
           platform: "slack",
@@ -122,7 +122,7 @@ describe("people profile API", () => {
         .set({
           kind: "task",
           parentThreadId: rootThreadId,
-          rootThreadId: rootThreadId,
+          rootThreadId,
           visibility: null,
         })
         .where(eq(juniorThreads.threadId, childThreadId));
@@ -132,13 +132,13 @@ describe("people profile API", () => {
         .set({
           kind: "task",
           parentThreadId: rootThreadId,
-          rootThreadId: rootThreadId,
+          rootThreadId,
           visibility: null,
         })
         .where(eq(juniorThreads.threadId, ownerChildThreadId));
       const owner = { email: "owner@example.com", slackUserId: "U-owner" };
       const child = { email: "child@example.com", slackUserId: "U-child" };
-      for (const [conversationId, actor, durationMs, totalTokens] of [
+      for (const [threadId, actor, durationMs, totalTokens] of [
         [rootThreadId, owner, 300, 3],
         [childThreadId, child, 700, 7],
         [ownerChildThreadId, owner, 500, 5],
@@ -146,9 +146,9 @@ describe("people profile API", () => {
         const nowMs = Date.now();
         await store.recordExecution({
           actorIdentityId: await turnActorIdentityId(testApp(), fixture, actor),
-          conversationId,
+          threadId,
           createdAtMs: nowMs,
-          execution: { runId: `${conversationId}:turn`, status: "idle" },
+          execution: { runId: `${threadId}:turn`, status: "idle" },
           lastActivityAtMs: nowMs,
           metrics: { durationMs, usage: { totalTokens } },
           updatedAtMs: nowMs,
@@ -240,7 +240,7 @@ describe("people profile API", () => {
 
       const malformedThreadId = "slack:C-public:malformed-root";
       await store.recordActivity({
-        conversationId: malformedThreadId,
+        threadId: malformedThreadId,
         actor: {
           email: "malformed@example.com",
           platform: "slack",
@@ -258,12 +258,12 @@ describe("people profile API", () => {
       await fixture.sql
         .db()
         .update(juniorThreads)
-        .set({ rootThreadId: rootThreadId })
+        .set({ rootThreadId })
         .where(eq(juniorThreads.threadId, malformedThreadId));
       await recordTurn(testApp(), fixture, {
         actor: { email: "malformed@example.com", slackUserId: "U-malformed" },
         atMs: Date.now(),
-        conversationId: malformedThreadId,
+        threadId: malformedThreadId,
         runId: "malformed-turn",
       });
 
@@ -425,8 +425,8 @@ describe("people profile API", () => {
       });
       await recordWebThreadActivity(testApp(), {
         actor: webActor,
-        conversationId: webThreadId,
-        conversationStore: store,
+        threadId: webThreadId,
+        threadStore: store,
         nowMs: Date.parse("2026-06-15T11:00:00.000Z"),
       });
 
@@ -436,7 +436,7 @@ describe("people profile API", () => {
           fixture.sql,
           webActor,
         ),
-        conversationId: webThreadId,
+        threadId: webThreadId,
         createdAtMs: Date.parse("2026-06-15T11:00:00.000Z"),
         execution: { runId: "web-turn", status: "idle" },
         lastActivityAtMs: Date.parse("2026-06-15T11:00:00.000Z"),
@@ -479,7 +479,7 @@ describe("people profile API", () => {
       await migrateSchema(fixture.sql);
       const nowMs = Date.parse("2026-06-15T11:00:00.000Z");
       await store.recordActivity({
-        conversationId: "slack:C1:seed",
+        threadId: "slack:C1:seed",
         destination: {
           platform: "slack" as const,
           teamId: "T1",

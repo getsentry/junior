@@ -7,7 +7,7 @@ import { DELIVERY_RETRY_TOPIC } from "@/delivery/topic";
 
 const deliveryRetryMessageSchema = z
   .object({
-    conversationId: z.string().min(1),
+    threadId: z.string().min(1),
     destinationKey: z.string().min(1),
     traceContext: z
       .object({ trace: z.string().min(1) })
@@ -16,13 +16,13 @@ const deliveryRetryMessageSchema = z
   })
   .strict();
 
-export type DeliveryStream = { conversationId: string; destinationKey: string };
+export type DeliveryStream = { threadId: string; destinationKey: string };
 
 export function deliveryStreamLockKey({
-  conversationId,
+  threadId,
   destinationKey,
 }: DeliveryStream): string {
-  return `junior:delivery:${conversationId}:${destinationKey}`;
+  return `junior:delivery:${threadId}:${destinationKey}`;
 }
 
 const deliveryRetryTopic = signedTopic<DeliveryStream>({
@@ -32,7 +32,7 @@ const deliveryRetryTopic = signedTopic<DeliveryStream>({
     schema: deliveryRetryMessageSchema,
     signatureVersion: "v1",
     parts: (message) => [
-      message.conversationId,
+      message.threadId,
       message.destinationKey,
       message.traceContext?.trace ?? "",
     ],
@@ -40,7 +40,7 @@ const deliveryRetryTopic = signedTopic<DeliveryStream>({
   onRejected: (attributes) =>
     logWarn("delivery.retry.queue_message.rejected", attributes),
   attributes: (message) => ({
-    "gen_ai.conversation.id": message.conversationId,
+    "gen_ai.conversation.id": message.threadId,
   }),
 });
 
@@ -65,7 +65,7 @@ export function readDeliveryRetryMessages(
   return deliveryRetryTopic.consumer(ctx, (message, metadata) =>
     handle(
       {
-        conversationId: message.conversationId,
+        threadId: message.threadId,
         destinationKey: message.destinationKey,
       },
       metadata,

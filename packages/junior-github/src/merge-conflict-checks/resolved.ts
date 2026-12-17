@@ -23,6 +23,13 @@ export async function markGitHubConflict(
   await state.set(markKey(ref), true, MARK_TTL_MS);
 }
 
+export async function hasGitHubConflictMark(
+  state: PluginState,
+  ref: GitHubPullRequestRef,
+): Promise<boolean> {
+  return (await state.get(markKey(ref))) === true;
+}
+
 export function gitHubConflictResolvedEvents(
   ref: GitHubPullRequestRef,
   headSha: string,

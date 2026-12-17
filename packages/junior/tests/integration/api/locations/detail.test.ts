@@ -22,7 +22,7 @@ describe("location detail API", () => {
       await migrateSchema(fixture.sql);
       await store.recordActivity({
         channelName: "proj-alpha",
-        conversationId: "slack:C1:detail",
+        threadId: "slack:C1:detail",
         destination: {
           channelId: "C1",
           platform: "slack",
@@ -69,8 +69,8 @@ describe("location detail API", () => {
       locationDetailReportSchema.parse(await response.json());
 
       await store.recordActivity({
-        conversationId: "local:web:detail",
-        destination: { platform: "local", conversationId: "local:web:detail" },
+        threadId: "local:web:detail",
+        destination: { platform: "local", threadId: "local:web:detail" },
         nowMs: Date.parse("2026-06-15T11:00:00.000Z"),
         source: "web",
         visibility: "public",

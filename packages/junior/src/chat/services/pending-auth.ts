@@ -82,7 +82,7 @@ export function clearPendingAuth(
 export async function abandonReplacedPendingAuth(
   app: Pick<AppContext, "sql" | "state" | "stores">,
   args: {
-    conversationId: string | undefined;
+    threadId: string | undefined;
     previousPendingAuth: ThreadPendingAuthState | undefined;
     nextPendingAuth: ThreadPendingAuthState;
   },
@@ -90,10 +90,10 @@ export async function abandonReplacedPendingAuth(
   if (
     args.previousPendingAuth &&
     args.previousPendingAuth.sessionId !== args.nextPendingAuth.sessionId &&
-    args.conversationId
+    args.threadId
   ) {
     await abandonTurnRecord(app, {
-      conversationId: args.conversationId,
+      threadId: args.threadId,
       turnId: args.previousPendingAuth.sessionId,
       errorMessage:
         "Abandoned by a newer auth-blocked request in the same conversation.",

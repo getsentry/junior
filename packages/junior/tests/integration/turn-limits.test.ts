@@ -172,8 +172,8 @@ describe("core Turn limits", () => {
     const earlier = createAssistantMessage({ type: "text", text: "Working." });
     const { executor } = harness.engineCtx;
     await executor.transaction(() =>
-      withThreadEventLock(executor, harness.conversationId, () =>
-        appendAgentHistory(executor, harness.conversationId, turnId, [
+      withThreadEventLock(executor, harness.threadId, () =>
+        appendAgentHistory(executor, harness.threadId, turnId, [
           {
             item: historyItemFromPiMessage(
               {

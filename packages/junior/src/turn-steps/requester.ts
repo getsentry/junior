@@ -140,7 +140,7 @@ export async function findTurnRequester(
   }: Pick<EngineContext, "executor"> & {
     app: Pick<AppContext, "config" | "sql">;
   },
-  turn: Pick<ClaimedTurn, "turnId" | "conversationId">,
+  turn: Pick<ClaimedTurn, "turnId" | "threadId">,
 ): Promise<TurnRequester> {
   const rows = await executor
     .db()
@@ -164,12 +164,7 @@ export async function findTurnRequester(
   if (!requester) {
     throw new Error(`Turn ${turn.turnId} has no inputs`);
   }
-  const subject = await delegatedSubject(
-    app,
-    turn.conversationId,
-    inputs,
-    requester,
-  );
+  const subject = await delegatedSubject(app, turn.threadId, inputs, requester);
   return {
     inputs,
     requester,

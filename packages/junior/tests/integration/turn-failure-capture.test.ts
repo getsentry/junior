@@ -93,7 +93,7 @@ describe("the failure reports of a core Turn's steps", () => {
     });
     const [failed] = recordsNamed("conversation.work.failed");
     expect(failed?.attributes).toMatchObject({
-      ...stepContext(harness.conversationId, turnId),
+      ...stepContext(harness.threadId, turnId),
       "gen_ai.request.model": testApp().config.bot.modelId,
       "messaging.destination.name": harness.location.channelId,
       "messaging.message.conversation_id": expect.stringMatching(/^slack:/),
@@ -111,7 +111,7 @@ describe("the failure reports of a core Turn's steps", () => {
       expect.objectContaining({
         attributes: expect.objectContaining({
           "sentry.op": "gen_ai.chat",
-          ...stepContext(harness.conversationId, turnId),
+          ...stepContext(harness.threadId, turnId),
         }),
       }),
     );
@@ -119,7 +119,7 @@ describe("the failure reports of a core Turn's steps", () => {
       expect.objectContaining({
         attributes: expect.objectContaining({
           "sentry.op": "gen_ai.execute_tool",
-          ...stepContext(harness.conversationId, turnId),
+          ...stepContext(harness.threadId, turnId),
         }),
       }),
     );
@@ -144,7 +144,7 @@ describe("the failure reports of a core Turn's steps", () => {
     expect(recordsNamed("agent.turn.provider_error")).toEqual([
       expect.objectContaining({
         attributes: expect.objectContaining({
-          ...stepContext(harness.conversationId, turnId),
+          ...stepContext(harness.threadId, turnId),
           "app.ai.outcome": "provider_error",
           "app.ai.assistant_messages": 2,
           "app.ai.tool_call_count": 1,
@@ -185,12 +185,12 @@ describe("the failure reports of a core Turn's steps", () => {
       expect(agent).toMatchObject({
         name: `invoke_agent ${bot.name}`,
         attributes: expect.objectContaining({
-          ...stepContext(harness.conversationId, turnId),
+          ...stepContext(harness.threadId, turnId),
           "gen_ai.operation.name": "invoke_agent",
           "gen_ai.agent.model": bot.modelId,
           "gen_ai.output.type": "text",
           "app.conversation.privacy": "private",
-          "app.ai.session.conversation_id": harness.conversationId,
+          "app.ai.session.conversation_id": harness.threadId,
           "app.ai.turn.session_id": turnId,
         }),
       });
@@ -381,8 +381,7 @@ describe("the wake spans of a core Turn", () => {
     [
       "stopped",
       "a stop",
-      () =>
-        stopTurns(harness.engineCtx, harness.conversationId, MOVE_EVERY_INPUT),
+      () => stopTurns(harness.engineCtx, harness.threadId, MOVE_EVERY_INPUT),
     ],
     [
       "lost_lease",
@@ -463,8 +462,8 @@ describe("the end spans of a core Turn", () => {
       turn.startedAt!.getTime() - turn.createdAt.getTime(),
     ).toBeGreaterThanOrEqual(50);
     const base = {
-      "gen_ai.conversation.id": harness.conversationId,
-      "app.conversation.root_id": harness.conversationId,
+      "gen_ai.conversation.id": harness.threadId,
+      "app.conversation.root_id": harness.threadId,
       "app.turn.id": turnId,
       "app.turn.engine": "core",
     };
@@ -592,7 +591,7 @@ describe("the end spans of a core Turn", () => {
 
   it("gives a Turn that a local input started no chat.reply", async () => {
     harness = await createTurnHarness(testApp(), {
-      conversationId: "local:test:capture",
+      threadId: "local:test:capture",
     });
     await setModelReplies([
       createAssistantMessage({ type: "text", text: "Done." }),
@@ -603,7 +602,7 @@ describe("the end spans of a core Turn", () => {
       source: {
         kind: "local",
         visibility: "private",
-        conversationId: harness.conversationId,
+        threadId: harness.threadId,
       },
       destination: null,
     });
@@ -634,7 +633,7 @@ describe("main's log events of a core Turn", () => {
     expect(recordsNamed("agent.turn.started")).toEqual([
       expect.objectContaining({
         attributes: expect.objectContaining({
-          "gen_ai.conversation.id": harness.conversationId,
+          "gen_ai.conversation.id": harness.threadId,
           "app.turn.id": turnId,
           "app.turn.engine": "core",
           "app.message.id": expect.stringMatching(/^slack-event:/),
@@ -644,7 +643,7 @@ describe("main's log events of a core Turn", () => {
     expect(recordsNamed("agent.turn.completed")).toEqual([
       expect.objectContaining({
         attributes: expect.objectContaining({
-          "gen_ai.conversation.id": harness.conversationId,
+          "gen_ai.conversation.id": harness.threadId,
           "app.turn.id": turnId,
           "app.turn.engine": "core",
           "app.ai.outcome": "success",
@@ -682,7 +681,7 @@ describe("main's log events of a core Turn", () => {
     expect(recordsNamed("agent.turn.failed")).toEqual([
       expect.objectContaining({
         attributes: expect.objectContaining({
-          "gen_ai.conversation.id": harness.conversationId,
+          "gen_ai.conversation.id": harness.threadId,
           "app.turn.id": turnId,
           "app.turn.engine": "core",
         }),
@@ -715,7 +714,7 @@ describe("main's log events of a core Turn", () => {
     expect(recordsNamed("conversation.work.dead_lettered")).toEqual([
       expect.objectContaining({
         attributes: expect.objectContaining({
-          "gen_ai.conversation.id": harness.conversationId,
+          "gen_ai.conversation.id": harness.threadId,
           "app.turn.id": turnId,
           "app.turn.engine": "core",
           "app.conversation.source": "slack",

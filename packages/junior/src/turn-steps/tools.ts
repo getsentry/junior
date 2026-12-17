@@ -316,7 +316,7 @@ async function turnTools(
         : undefined;
     },
     toolRun: {
-      conversationId: turn.conversationId,
+      threadId: turn.threadId,
       models: deps.app.config.bot,
       turnId: turn.turnId,
       sandbox: () => ({
@@ -336,7 +336,7 @@ async function turnTools(
     pluginHookRunner,
     async (hooks) => {
       const sandboxRef = getPersistedSandboxState(
-        await getPersistedThreadState(deps.app, turn.conversationId),
+        await getPersistedThreadState(deps.app, turn.threadId),
       );
       return createAgentSandbox(deps.app, {
         actorCommandEnv: () => hooks.current.commandEnv(),
@@ -350,10 +350,10 @@ async function turnTools(
             )
           : undefined,
         skills: skills.available,
-        traceContext: { conversationId: turn.conversationId },
+        traceContext: { threadId: turn.threadId },
         tracePropagation: deps.sandboxTracePropagation,
         egressSignals: deps.sandboxEgressSignals,
-        conversationId: turn.conversationId,
+        threadId: turn.threadId,
         credentialEgress: requester.credentialContext,
         credentialAuditSource: credentialSource,
         locationConfiguration: place.locationConfiguration,
@@ -379,14 +379,14 @@ async function turnTools(
           hooks.current.prepareWorkspace(workspace, recipe.repos, signal),
         files: deps.attachmentStorage
           ? createFileSync({
-              conversationId: turn.conversationId,
+              threadId: turn.threadId,
               db: deps.app.sql,
               storage: deps.attachmentStorage,
             })
           : undefined,
         onSandboxRefChanged: () => {},
         persistSandboxRef: (sandboxRef) =>
-          persistThreadRuntimeState(deps.app, turn.conversationId, {
+          persistThreadRuntimeState(deps.app, turn.threadId, {
             sandboxRef,
           }),
       });
@@ -430,7 +430,7 @@ async function turnTools(
       onSkillLoaded: (loaded) =>
         recordLoadedSkill(
           deps.app,
-          turn.conversationId,
+          turn.threadId,
           skills.available.find(({ name }) => name === loaded.name) ?? loaded,
         ),
       writeGeneratedFiles,
@@ -469,7 +469,7 @@ async function turnTools(
     ? createArtifactDraftBuilds(deps.app, {
         sandbox,
         storage: deps.attachmentStorage,
-        threadId: turn.conversationId,
+        threadId: turn.threadId,
       })
     : undefined;
   const thenBuildDrafts = async <T>(name: string, run: Promise<T>) => {
@@ -537,7 +537,7 @@ async function turnTools(
     }),
   );
   const searchTools = createSearchToolsTool(deps.app, plan.catalogTools, {
-    cost: { conversationId: turn.conversationId, turnId: turn.turnId },
+    cost: { threadId: turn.threadId, turnId: turn.turnId },
     modelId: deps.app.config.bot.fastModelId,
   });
   const executeTool = createExecuteToolTool();
@@ -694,7 +694,7 @@ async function turnTools(
     },
     afterReply: async (messages) => {
       if (messages.at(-1)?.role === "assistant") {
-        await saveArtifactDrafts(deps.app, turn.conversationId, sandbox);
+        await saveArtifactDrafts(deps.app, turn.threadId, sandbox);
       }
       return await agentsInstructionsAfterReply(
         deps.app,

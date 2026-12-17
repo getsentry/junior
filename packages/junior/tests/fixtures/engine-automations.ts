@@ -85,9 +85,9 @@ export function engineAutomations({
       (
         await app.sql
           .db()
-          .select({ conversationId: juniorAutomationRuns.conversationId })
+          .select({ threadId: juniorAutomationRuns.threadId })
           .from(juniorAutomationRuns)
           .where(eq(juniorAutomationRuns.automationId, automationId))
-      ).flatMap((row) => (row.conversationId ? [row.conversationId] : [])),
+      ).flatMap((row) => (row.threadId ? [row.threadId] : [])),
   };
 }

@@ -170,6 +170,33 @@ export const PULL_REQUEST_DRAFT_READINESS = githubGraphql(`
       agents: object(expression: $agentsExpression) { ... on Blob { text } }
       pullRequest(number: $number) {
         id
+        baseRefName
+        baseRef {
+          refUpdateRule { requiredStatusCheckContexts }
+          rules(first: 100) {
+            nodes {
+              parameters {
+                ... on RequiredStatusChecksParameters { requiredStatusChecks { context } }
+              }
+            }
+          }
+        }
+        commits(last: 1) {
+          nodes {
+            commit {
+              statusCheckRollup {
+                contexts(first: 100) {
+                  pageInfo { hasNextPage }
+                  nodes {
+                    __typename
+                    ... on CheckRun { name status conclusion }
+                    ... on StatusContext { context state }
+                  }
+                }
+              }
+            }
+          }
+        }
         files(first: 100, after: $after) {
           pageInfo { hasNextPage endCursor }
           nodes { path }
@@ -179,13 +206,10 @@ export const PULL_REQUEST_DRAFT_READINESS = githubGraphql(`
   }
 `);
 
-export const OPEN_PULL_REQUEST_MERGEABILITY = githubGraphql(`
-  query OpenPullRequestMergeability($query: String!, $after: String) {
-    search(query: $query, type: ISSUE, first: 100, after: $after) {
-      pageInfo { hasNextPage endCursor }
-      nodes {
-        ... on PullRequest { number state mergeable headRefOid baseRefName title url }
-      }
+const PULL_REQUEST_MERGEABILITY = githubGraphql(`
+  query PullRequestMergeability($owner: String!, $name: String!, $number: Int!) {
+    repository(owner: $owner, name: $name) {
+      pullRequest(number: $number) { number state mergeable headRefOid baseRefName url }
     }
   }
 `);
@@ -287,7 +311,16 @@ export const PULL_REQUEST_REQUIRED_CHECKS = githubGraphql(`
     repository(owner: $owner, name: $name) {
       pullRequest(number: $number) {
         baseRefName
-        baseRef { refUpdateRule { requiredStatusCheckContexts } }
+        baseRef {
+          refUpdateRule { requiredStatusCheckContexts }
+          rules(first: 100) {
+            nodes {
+              parameters {
+                ... on RequiredStatusChecksParameters { requiredStatusChecks { context } }
+              }
+            }
+          }
+        }
         commits(last: 1) {
           nodes {
             commit {
@@ -314,7 +347,16 @@ export const PULL_REQUEST_REVIEW_AGAIN = githubGraphql(`
     repository(owner: $owner, name: $name) {
       pullRequest(number: $number) {
         baseRefName
-        baseRef { refUpdateRule { requiredStatusCheckContexts } }
+        baseRef {
+          refUpdateRule { requiredStatusCheckContexts }
+          rules(first: 100) {
+            nodes {
+              parameters {
+                ... on RequiredStatusChecksParameters { requiredStatusChecks { context } }
+              }
+            }
+          }
+        }
         reviewRequests(first: 100) {
           nodes { requestedReviewer { __typename ... on User { login } } }
         }
@@ -603,4 +645,10 @@ export function pullRequestConflictHistories(
   count: number,
 ): GitHubGraphqlOperation {
   return aliasedPullRequests(PULL_REQUEST_CONFLICT_HISTORY, count);
+}
+
+export function pullRequestMergeabilities(
+  count: number,
+): GitHubGraphqlOperation {
+  return aliasedPullRequests(PULL_REQUEST_MERGEABILITY, count);
 }

@@ -66,14 +66,14 @@ describe("conversation list card reads", () => {
       });
       await linkGitHubMember(appContext);
       const alice = await signedInViewer(appContext, "alice@example.com");
-      const store = appContext.stores.conversations;
+      const store = appContext.stores.threads;
       const urlOf = (index: number) => `${GITHUB_REPO}/pull/${index + 100}`;
       let rows = 0;
       const addRows = async (count: number) => {
         for (let index = rows; index < rows + count; index += 1) {
           const threadId = `slack:C123:card-${index}`;
           await store.recordActivity({
-            conversationId: threadId,
+            threadId,
             destination: {
               channelId: "C123",
               platform: "slack",
@@ -90,7 +90,7 @@ describe("conversation list card reads", () => {
             userId: alice.id,
           });
           await createPluginAnnotations({
-            conversationId: threadId,
+            threadId,
             db: appContext.sql.db(),
             plugin: "github",
           }).upsert({
@@ -152,7 +152,7 @@ describe("conversation list card reads", () => {
     const appContext = patchConfig(created, {
       dashboard: { baseURL: "https://junior.example.com" },
     });
-    const store = appContext.stores.conversations;
+    const store = appContext.stores.threads;
     const readPage = async (count: number, email: string) => {
       const viewer = await signedInViewer(appContext, email);
       const ids = Array.from(
@@ -161,7 +161,7 @@ describe("conversation list card reads", () => {
       );
       for (const threadId of ids) {
         await store.recordActivity({
-          conversationId: threadId,
+          threadId,
           destination: {
             channelId: "C123",
             platform: "slack",
@@ -178,7 +178,7 @@ describe("conversation list card reads", () => {
           userId: viewer.id,
         });
         await createPluginAnnotations({
-          conversationId: threadId,
+          threadId,
           db: appContext.sql.db(),
           plugin: "junior",
         }).upsert({

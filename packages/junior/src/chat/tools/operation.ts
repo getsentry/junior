@@ -92,8 +92,7 @@ export function createAgentOperationTool<
         attachmentStorage:
           context.attachmentStorage ?? context.app.attachmentStorage,
         queue:
-          context.conversationWorkQueue ??
-          createVercelThreadWorkQueue(context.app),
+          context.threadWorkQueue ?? createVercelThreadWorkQueue(context.app),
         waitUntil: vercelWaitUntil,
       };
       try {

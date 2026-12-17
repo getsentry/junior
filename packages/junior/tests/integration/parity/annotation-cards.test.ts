@@ -188,7 +188,7 @@ describe.each(ENGINES)(
         await later("1712345.000300");
         await fixture.drain();
 
-        const threadId = fixture.conversationId(THREAD_TS);
+        const threadId = fixture.threadId(THREAD_TS);
         expect(firstResultText(fixture.model.agentPrompts()[2])).toContain(
           "Read-only tickets tool returned objectAnnotations",
         );

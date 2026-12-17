@@ -71,7 +71,7 @@ async function watchingDeploy(engine: Engine) {
 function watchesOf(fixture: Fixture) {
   const watch = (input: { events: string[]; quietEvents?: string[] }) =>
     fixture.watch({
-      conversationId: fixture.conversationId(THREAD_TS),
+      threadId: fixture.threadId(THREAD_TS),
       expiresAtMs: Date.now() + 3_600_000,
       identifier: DEPLOY,
       intent: "Tell the person how the deploy goes.",

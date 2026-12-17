@@ -48,7 +48,7 @@ export type SpaceMoveRefusal =
   | "private_space";
 
 export interface SpaceMoveTarget {
-  rootConversationId: string;
+  rootThreadId: string;
   spaceId: string;
 }
 
@@ -101,7 +101,7 @@ export async function setThreadSpace(
         .from(juniorThreads)
         .where(
           and(
-            eq(juniorThreads.threadId, target.rootConversationId),
+            eq(juniorThreads.threadId, target.rootThreadId),
             eq(juniorThreads.spaceId, target.spaceId),
           ),
         );
@@ -112,7 +112,7 @@ export async function setThreadSpace(
       const own = await upsertDestination(
         db,
         destinationUpsertFromDestination({
-          conversationId: threadId,
+          threadId,
           destination: ownLocalDestination(threadId),
           visibility: "public",
         }),
@@ -123,7 +123,7 @@ export async function setThreadSpace(
     await db
       .update(juniorThreads)
       .set({
-        rootThreadId: target?.rootConversationId ?? threadId,
+        rootThreadId: target?.rootThreadId ?? threadId,
         destinationId: place.destinationId,
         location: place.location,
         detailVersion: nextDetailVersion,
@@ -131,13 +131,13 @@ export async function setThreadSpace(
       .where(
         inArray(
           juniorThreads.threadId,
-          sql`(select ${threadSubtreeColumns.conversationId} from ${threadSubtree([threadId])})`,
+          sql`(select ${threadSubtreeColumns.threadId} from ${threadSubtree([threadId])})`,
         ),
       );
     await db
       .update(juniorThreads)
       .set({
-        parentThreadId: target?.rootConversationId ?? null,
+        parentThreadId: target?.rootThreadId ?? null,
         ...(target
           ? {
               agentConfig: sql`coalesce(${juniorThreads.agentConfig}, '{}'::jsonb)`,

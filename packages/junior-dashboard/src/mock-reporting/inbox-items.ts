@@ -101,7 +101,7 @@ function isOpen(seed: MockItemSeed): boolean {
 
 function related(seed: MockItemSeed, all: readonly MockItemSeed[]) {
   if (!isOpen(seed)) return undefined;
-  const links = seed.linkedConversationIds ?? [];
+  const links = seed.linkedThreadIds ?? [];
   const items = all
     .filter(
       (other) =>
@@ -193,7 +193,7 @@ function payload(
     automationId,
     childLabel,
     threadId,
-    linkedConversationIds = [],
+    linkedThreadIds = [],
     plugin: _plugin,
     shared,
     subject: _subject,
@@ -226,7 +226,7 @@ function payload(
     canTake: false,
     threadIds:
       seed.todoId === undefined
-        ? [...(threadId ? [threadId] : []), ...linkedConversationIds]
+        ? [...(threadId ? [threadId] : []), ...linkedThreadIds]
         : [],
     kind: seed.kind ?? "action",
     owner: automationId

@@ -23,7 +23,7 @@ class MemoryThreadEventStore implements ThreadEventStore {
   private readonly idempotencyKeys = new Set<string>();
 
   async append(
-    _conversationId: string,
+    _threadId: string,
     events: NewThreadEvent[],
   ): Promise<ThreadEvent[]> {
     const appended: ThreadEvent[] = [];
@@ -54,7 +54,7 @@ class MemoryThreadEventStore implements ThreadEventStore {
   }
 
   async replaceHistory(
-    _conversationId: string,
+    _threadId: string,
     _replacement: CompactionReplacement,
   ): Promise<HistoryReplacementResult> {
     throw new Error("not implemented");
@@ -77,7 +77,7 @@ class MemoryThreadEventStore implements ThreadEventStore {
   }
 
   async loadByIdempotencyKey(
-    _conversationId: string,
+    _threadId: string,
     idempotencyKey: string,
   ): Promise<ThreadEvent | undefined> {
     return this.history.find(
@@ -86,7 +86,7 @@ class MemoryThreadEventStore implements ThreadEventStore {
   }
 
   async loadEventsAfter(
-    _conversationId: string,
+    _threadId: string,
     afterSeq: number,
   ): Promise<ThreadEvent[]> {
     return this.history.filter((event) => event.seq > afterSeq);
@@ -105,14 +105,14 @@ class MemoryThreadEventStore implements ThreadEventStore {
   }
 
   async loadEventsOfType(
-    _conversationId: string,
+    _threadId: string,
     type: string,
   ): Promise<ThreadEvent[]> {
     return this.history.filter((event) => event.data.type === type);
   }
 
   async loadLatestEventOfTypes(
-    _conversationId: string,
+    _threadId: string,
     types: readonly string[],
   ): Promise<ThreadEvent | undefined> {
     return [...this.history]
@@ -121,7 +121,7 @@ class MemoryThreadEventStore implements ThreadEventStore {
   }
 
   async loadCurrentEventsOfTypes(
-    _conversationId: string,
+    _threadId: string,
     types: readonly string[],
   ): Promise<ThreadEvent[]> {
     const version = await this.loadCurrentHistoryVersion();
@@ -132,7 +132,7 @@ class MemoryThreadEventStore implements ThreadEventStore {
   }
 
   async query(
-    _conversationId: string,
+    _threadId: string,
     query: ThreadEventQuery,
   ): Promise<ThreadEventPage> {
     const filtered = this.history.filter((event) => {
@@ -177,7 +177,7 @@ describe("conversation turn lifecycle", () => {
       watchQueue: createThreadWorkQueueTestAdapter,
     });
     const input = {
-      conversationId: "local:test:turn",
+      threadId: "local:test:turn",
       createdAtMs: 100,
       inputMessageIds: ["message-1"],
       surface: "internal" as const,
@@ -208,19 +208,19 @@ describe("conversation turn lifecycle", () => {
     });
 
     await lifecycle.complete({
-      conversationId: "local:test:turn",
+      threadId: "local:test:turn",
       createdAtMs: 200,
       outcome: "success",
       turnId: "turn-1",
     });
     await lifecycle.complete({
-      conversationId: "local:test:turn",
+      threadId: "local:test:turn",
       createdAtMs: 200,
       outcome: "success",
       turnId: "turn-1",
     });
     await lifecycle.fail({
-      conversationId: "local:test:turn",
+      threadId: "local:test:turn",
       createdAtMs: 300,
       failureCode: "delivery_failed",
       turnId: "turn-1",
@@ -252,7 +252,7 @@ describe("conversation turn lifecycle", () => {
 
     await expect(
       lifecycle.start({
-        conversationId: "local:test:turn",
+        threadId: "local:test:turn",
         createdAtMs: 100,
         inputMessageIds: ["message-1"],
         surface: "internal",

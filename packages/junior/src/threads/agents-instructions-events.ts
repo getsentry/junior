@@ -7,7 +7,7 @@ import {
 import type { RepositoryInstructions } from "@/chat/repository-instructions";
 
 type AgentsInstructionsTransitionArgs = {
-  conversationId: string;
+  threadId: string;
   instructions?: RepositoryInstructions | undefined;
   turnId: string;
 };
@@ -57,7 +57,7 @@ export async function recordAgentsInstructionsUpdated(
   app: Pick<AppContext, "stores">,
   args: AgentsInstructionsTransitionArgs,
 ): Promise<void> {
-  const previous = await loadAgentsEvent(app, args.conversationId);
+  const previous = await loadAgentsEvent(app, args.threadId);
   const instructions = args.instructions;
   if (
     previous &&
@@ -84,7 +84,7 @@ export async function recordAgentsInstructionsUpdated(
       ? { textBytes: Buffer.byteLength(instructions.text, "utf8") }
       : undefined),
   });
-  await app.stores.events.append(args.conversationId, [
+  await app.stores.events.append(args.threadId, [
     {
       createdAtMs: Date.now(),
       idempotencyKey: agentsInstructionsIdempotencyKey({

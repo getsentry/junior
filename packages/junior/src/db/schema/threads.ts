@@ -5,11 +5,11 @@ import {
   check,
   index,
   integer,
-  jsonb,
   pgTable,
   text,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
+import { jsonb } from "./jsonb";
 import { juniorDestinations } from "./destinations";
 import { juniorIdentities } from "./identities";
 import { juniorSpaces } from "./spaces";
