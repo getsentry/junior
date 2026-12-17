@@ -20,14 +20,15 @@ extension AppModel {
   public func startLiveActivity(_ threadId: ThreadID, title: String?) {
     guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
     let state = ThreadActivityAttributes.ContentState(status: ThreadStatus.working.rawValue, title: title)
-    if let activity = liveActivity(threadId) {
-      Task { await activity.update(ActivityContent(state: state, staleDate: nil)) }
+    let content = ActivityContent(state: state, staleDate: nil)
+    if liveActivity(threadId) != nil {
+      Task { await Self.show(content, threadId: threadId.rawValue, ending: false) }
       return
     }
     guard
       let activity = try? Activity<ThreadActivityAttributes>.request(
         attributes: ThreadActivityAttributes(threadId: threadId.rawValue),
-        content: ActivityContent(state: state, staleDate: nil), pushType: .token)
+        content: content, pushType: .token)
     else { return }
     sendPushTokens(of: activity)
   }
@@ -35,16 +36,24 @@ extension AppModel {
   /// Show what a read of the Thread found: update its Live Activity while
   /// it works, or end it.
   public func updateLiveActivity(_ thread: MCPThread, working: Bool) {
-    guard let activity = liveActivity(thread.threadId) else { return }
+    guard liveActivity(thread.threadId) != nil else { return }
     let state = ThreadActivityAttributes.ContentState(
       status: working ? ThreadStatus.working.rawValue : thread.status.rawValue, title: thread.title)
     let content = ActivityContent(state: state, staleDate: nil)
-    Task {
-      if working {
-        await activity.update(content)
-      } else {
-        await activity.end(content, dismissalPolicy: .default)
-      }
+    let threadId = thread.threadId.rawValue
+    Task { await Self.show(content, threadId: threadId, ending: !working) }
+  }
+
+  /// Off the main actor, since an `Activity` is not `Sendable`: it looks the
+  /// Live Activity up again instead of taking it from the caller.
+  nonisolated private static func show(
+    _ content: ActivityContent<ThreadActivityAttributes.ContentState>, threadId: String, ending: Bool
+  ) async {
+    guard let activity = activeLiveActivity(threadId) else { return }
+    if ending {
+      await activity.end(content, dismissalPolicy: .default)
+    } else {
+      await activity.update(content)
     }
   }
 
@@ -59,8 +68,12 @@ extension AppModel {
   /// An ended Live Activity stays on the Lock Screen for a while, so a new
   /// message starts another one.
   private func liveActivity(_ threadId: ThreadID) -> Activity<ThreadActivityAttributes>? {
+    Self.activeLiveActivity(threadId.rawValue)
+  }
+
+  nonisolated private static func activeLiveActivity(_ threadId: String) -> Activity<ThreadActivityAttributes>? {
     Activity<ThreadActivityAttributes>.activities.first {
-      $0.attributes.threadId == threadId.rawValue && [.active, .stale].contains($0.activityState)
+      $0.attributes.threadId == threadId && [.active, .stale].contains($0.activityState)
     }
   }
 
