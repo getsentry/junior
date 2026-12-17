@@ -34,6 +34,10 @@
 	<!-- Dictation, in the composers and in Ask Junior. Speech recognition runs
 	     on the device (SpeechAnalyzer), so it needs no speech recognition
 	     permission. -->
+	<!-- The work of a Thread that you send a message to, on the Lock Screen
+	     and in the Dynamic Island (JuniorWidgets). -->
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Junior listens when you say a message to it.</string>
 	<key>NSAppTransportSecurity</key>

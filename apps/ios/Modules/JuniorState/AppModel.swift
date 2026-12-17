@@ -166,6 +166,7 @@ public final class AppModel {
     }
     await noteServerVersion()
     didWrite()
+    startLiveActivity(accepted.threadId, title: nil)
     return accepted
   }
 

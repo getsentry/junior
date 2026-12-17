@@ -7,12 +7,15 @@ public enum RESTRoute: String, Sendable, CaseIterable {
   case listThreads, getThread, listThreadMessages, markThreadRead
   case createThread, sendThreadMessage, createAttachmentUpload
   case stopThread, cancelQueuedMessages, archiveThreads, pinThread, updateThread, leaveThread
+  case startLiveActivity
   case searchInboxItems, countInboxItems, getInboxItem
   case searchAutomations, getAutomation, listAutomationExecutions
 
   var method: String {
     switch self {
-    case .createThread, .sendThreadMessage, .createAttachmentUpload, .stopThread, .archiveThreads: "POST"
+    case .createThread, .sendThreadMessage, .createAttachmentUpload, .stopThread, .archiveThreads,
+      .startLiveActivity:
+      "POST"
     case .markThreadRead: "PUT"
     case .pinThread, .updateThread: "PATCH"
     case .cancelQueuedMessages, .leaveThread: "DELETE"
@@ -35,6 +38,7 @@ public enum RESTRoute: String, Sendable, CaseIterable {
     case .pinThread: "/api/threads/:threadId/pin"
     case .updateThread: "/api/threads/:threadId"
     case .leaveThread: "/api/threads/:threadId/participants/me"
+    case .startLiveActivity: "/api/threads/:threadId/live-activities"
     case .searchInboxItems: "/api/inbox-items"
     case .countInboxItems: "/api/inbox-items/count"
     case .getInboxItem: "/api/inbox-items/:id"

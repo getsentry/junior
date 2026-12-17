@@ -16,6 +16,7 @@ struct JuniorApp: App {
     // spend the same single-use refresh token.
     AppDependencyManager.shared.add(dependency: app)
     startSentry()
+    app.resumeLiveActivities()
     #if TESTING
       if Self.animationsOff { UIView.setAnimationsEnabled(false) }
     #endif

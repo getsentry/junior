@@ -57,6 +57,7 @@ final class ThreadModel {
       error = nil
       refreshFailed = false
       rebuild()
+      followLiveActivity(app)
       await markRead(app)
     } catch let error as JuniorAPIError {
       if state == nil { self.error = error } else { refreshFailed = true }
@@ -84,6 +85,7 @@ final class ThreadModel {
       cursor = after
       refreshFailed = false
       rebuild()
+      followLiveActivity(app)
       await markRead(app)
     } catch JuniorAPIError.tool {
       // The cursor stopped working (the transcript was replaced); start over.
@@ -108,6 +110,14 @@ final class ThreadModel {
       // Scrolling away from the top cancels the load; that is no failure.
       if !Task.isCancelled { actionError = "Could not load earlier messages." }
     }
+  }
+
+  /// A Turn that waits for the viewer to connect an account needs them, so it
+  /// does not count as work here.
+  private func followLiveActivity(_ app: AppModel) {
+    guard let state else { return }
+    let working = (state.thread.turnActive || !state.pendingMessages.isEmpty) && state.authorization == nil
+    app.updateLiveActivity(state.thread, working: working)
   }
 
   /// The page opens at the newest message, so reading it marks it read.
@@ -165,6 +175,7 @@ final class ThreadModel {
       actionError = nil
       if let pending = accepted.pendingMessages { state?.pendingMessages = pending }
       if let authorization = accepted.authorization { state?.authorization = authorization }
+      app.startLiveActivity(threadId, title: thread?.title)
       await refresh(app)
       return true
     } catch {
