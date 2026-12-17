@@ -15,7 +15,6 @@ import { signInWaitReason } from "@/turn-steps/auth-gate";
 import { installGateway } from "../fixtures/ai-gateway";
 import { createTestAppContext } from "../fixtures/app-context";
 import { evalOAuthPlugin } from "../fixtures/eval-oauth-plugin";
-import { freeLocalPort } from "../fixtures/local-port";
 import {
   EVAL_MCP_AUTH_PROVIDER,
   EVAL_MCP_AUTHORIZATION_ENDPOINT,
@@ -177,22 +176,16 @@ async function runSignInPrompt(args: {
       output.push(text);
     },
   };
-  const exitCode = await runChat(
-    ["--engine", "core", "-p", "look", "up", "my", "work"],
-    io,
-    { pluginSet: defineJuniorPlugins([args.plugin]) },
-  );
+  const exitCode = await runChat(["-p", "look", "up", "my", "work"], io, {
+    pluginSet: defineJuniorPlugins([args.plugin]),
+  });
   await Promise.all(approvals);
   return { approvals, errors, exitCode, output };
 }
 
-describe("junior chat --engine core -p sign-in", { timeout: 60_000 }, () => {
+describe("junior chat -p sign-in", { timeout: 60_000 }, () => {
   it("prints the MCP sign-in link and resumes the waiting Turn after the browser callback", async () => {
     vi.stubEnv("JUNIOR_BASE_URL", BASE_URL);
-    vi.stubEnv(
-      "JUNIOR_QUEUE_API_URL",
-      `http://127.0.0.1:${await freeLocalPort()}`,
-    );
     const model = await installGateway();
     model.reply(searchBudget, searchBudget, DONE);
 
@@ -206,6 +199,8 @@ describe("junior chat --engine core -p sign-in", { timeout: 60_000 }, () => {
       expect.stringMatching(
         /^Connect your Eval Auth account:\nhttps:\/\/eval-auth\.example\.test\/oauth\/authorize\?.+\nOnce you've authorized, I'll continue automatically\.$/,
       ),
+      expect.stringMatching(/^tool: searchMcpTools ok .*"returned_tools":0/),
+      expect.stringMatching(/^tool: searchMcpTools ok .*budget-echo/),
     ]);
     expect(approvals).toHaveLength(1);
     expect(output).toEqual([`${DONE}\n`]);
@@ -218,10 +213,6 @@ describe("junior chat --engine core -p sign-in", { timeout: 60_000 }, () => {
 
   it("syncs the plugin credential to the dev server and resumes the waiting Turn", async () => {
     vi.stubEnv("JUNIOR_BASE_URL", BASE_URL);
-    vi.stubEnv(
-      "JUNIOR_QUEUE_API_URL",
-      `http://127.0.0.1:${await freeLocalPort()}`,
-    );
     vi.stubEnv("PORT", DEV_SERVER_PORT);
     vi.stubEnv("EVAL_OAUTH_CLIENT_ID", "eval-oauth-client");
     vi.stubEnv("EVAL_OAUTH_CLIENT_SECRET", "eval-oauth-secret");
@@ -253,6 +244,8 @@ describe("junior chat --engine core -p sign-in", { timeout: 60_000 }, () => {
       expect.stringMatching(
         /^Connect your Eval OAuth account:\nhttps:\/\/example\.com\/junior-eval-oauth\/oauth\/authorize\?.+\nOnce you've authorized, I'll continue automatically\.$/,
       ),
+      expect.stringMatching(/^tool: evalOauth_issues /),
+      expect.stringMatching(/^tool: evalOauth_issues ok/),
     ]);
     expect(approvals).toHaveLength(1);
     expect(output).toEqual([`${DONE}\n`]);
