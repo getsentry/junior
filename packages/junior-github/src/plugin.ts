@@ -612,7 +612,10 @@ export function githubPlugin(
         if (typeof command !== "string") {
           return;
         }
-        const waitReason = gitHubWaitReason(command);
+        const waitReason =
+          ctx.tool.input["allow_wait"] === true
+            ? undefined
+            : gitHubWaitReason(command);
         if (waitReason) {
           ctx.decision.redirect(GITHUB_WAIT_REDIRECT, { reason: waitReason });
           return;

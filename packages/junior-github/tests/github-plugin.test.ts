@@ -4893,6 +4893,15 @@ via **Pat Requester**.
           ? { kind: "redirect", message: GITHUB_WAIT_REDIRECT, reason }
           : undefined,
       );
+
+      const allowed = beforeToolContext({
+        fullName: "David Cramer",
+        userId: "U039RR91S",
+        userName: "dcramer",
+      });
+      Object.assign(allowed.ctx.tool.input, { command, allow_wait: true });
+      await githubPlugin().hooks?.beforeToolExecute?.(allowed.ctx as never);
+      expect(allowed.blocked).toBeUndefined();
     },
   );
 

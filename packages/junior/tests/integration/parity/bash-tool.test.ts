@@ -160,6 +160,25 @@ describe.each(ENGINES)("bash on %s", { timeout: 60_000 }, (engine) => {
       ).toBeUndefined();
     });
 
+    it("runs a refused command when allow_wait is set", async () => {
+      const fixture = await createEngineFixture({ engine });
+      fixture.model.reply(
+        bash({
+          command: "touch /vercel/sandbox/waited || sleep 60",
+          allow_wait: true,
+        }),
+        "Done.",
+      );
+      await fixture.mention({ text: "Wait anyway.", ts: "1712345.000100" });
+      await fixture.drain();
+
+      const [result] = fixture.model.agentPrompts().slice(1).map(resultText);
+      expect(parsed(result)).toMatchObject({ exit_code: 0 });
+      expect(
+        await fixture.sandbox.readFile("/vercel/sandbox/waited"),
+      ).toBeDefined();
+    });
+
     it("runs short sleeps and a long sleep that is only an argument", async () => {
       const [result] = await runBash(
         engine,

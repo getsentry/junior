@@ -14469,7 +14469,7 @@
     "id": "tools-guardian:bash-long-sleep",
     "domain": "tools-guardian",
     "area": "sandbox-tools",
-    "behavior": "A bash command that waits, such as a sleep over 30 seconds, a sleep with a minute, hour, or day unit, or a loop that sleeps and polls a remote host, is refused before Guardian review and does not run, with an error that names watchEvents and watchTimer. Short sleeps, and a sleep that is only an argument of another command, run.",
+    "behavior": "A bash command that waits, such as a sleep over 30 seconds, a sleep with a minute, hour, or day unit, or a loop that sleeps and polls a remote host, is refused before Guardian review and does not run, with an error that names watchEvents and watchTimer. Short sleeps, a sleep that is only an argument of another command, and a command with allow_wait set to true run.",
     "sources": [
       "packages/junior/src/chat/bash-waits/registration.ts",
       "packages/junior/src/chat/bash-waits/wait-command.ts:bashWaitReason"
