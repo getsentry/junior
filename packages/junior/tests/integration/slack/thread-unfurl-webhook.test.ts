@@ -25,12 +25,14 @@ import {
 import { chatPostMessageOk } from "../../fixtures/slack/factories/api";
 import { resetTestEnv } from "../../fixtures/stub-env";
 import { useAppContext } from "../../fixtures/app-context";
-import { useMainTurnEngine } from "../../fixtures/main-turn-engine";
+import { useAcceptingQueue } from "../../fixtures/accepting-queue";
 
-useMainTurnEngine();
-
+const queueUrl = useAcceptingQueue();
 const testApp = useAppContext(() => ({
-  options: { dashboard: { baseURL: DASHBOARD } },
+  options: {
+    dashboard: { baseURL: DASHBOARD },
+    queue: { apiUrl: queueUrl() },
+  },
 }));
 const DASHBOARD = "https://junior.example.com";
 const SHARED_TS = "1712345.0001";

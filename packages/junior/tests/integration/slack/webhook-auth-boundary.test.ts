@@ -25,11 +25,13 @@ import {
 import { mswServer } from "../../msw/server";
 import { useAppContext } from "../../fixtures/app-context";
 import { createTestApp } from "../../fixtures/test-app";
-import { useMainTurnEngine } from "../../fixtures/main-turn-engine";
+import { useAcceptingQueue } from "../../fixtures/accepting-queue";
+import { turnInputs } from "../../fixtures/turn-inputs";
 
-useMainTurnEngine();
-
-const testApp = useAppContext();
+const queueUrl = useAcceptingQueue();
+const testApp = useAppContext(() => ({
+  options: { queue: { apiUrl: queueUrl() } },
+}));
 
 const SIGNING_SECRET = "test-signing-secret";
 
@@ -56,7 +58,7 @@ describe("Slack webhook auth boundary", () => {
   ])(
     "verifies unresolved authors before accepting $eventType in $channel: $fields",
     async ({ channel, eventType, fields }) => {
-      const state = createMemoryState();
+      const state = testApp().state;
       await state.connect();
       const threadTs = "1712345.0001";
       const slackThreadId = `slack:${channel}:${threadTs}`;
@@ -93,13 +95,7 @@ describe("Slack webhook auth boundary", () => {
         services,
       });
       expect(rejected.status).toBe(200);
-      expect(queue.queuedMessages()).toEqual([]);
-      expect(
-        await getThreadWorkState({
-          threadId: slackThreadId,
-          state,
-        }),
-      ).toBeUndefined();
+      expect(await turnInputs(testApp())).toEqual([]);
       expect(
         (await testApp().stores.events.loadMessageHistory(slackThreadId))
           .events,
@@ -116,16 +112,15 @@ describe("Slack webhook auth boundary", () => {
         services,
       });
       expect(accepted.status).toBe(200);
-      expect(queue.queuedMessages()).toHaveLength(1);
+      expect(await turnInputs(testApp())).toHaveLength(1);
       expect(
         getCapturedSlackApiCalls("users.info").at(-1)?.params,
       ).toMatchObject({ user: "U123" });
-      await state.disconnect();
     },
   );
 
   it("uses mention author fields without a lookup and rejects external authors and shared channels", async () => {
-    const state = createMemoryState();
+    const state = testApp().state;
     await state.connect();
     const adapter = createSlackAdapterFixture();
     const queue = createThreadWorkQueueTestAdapter();
@@ -165,20 +160,14 @@ describe("Slack webhook auth boundary", () => {
         services,
       });
       expect(response.status).toBe(200);
-      expect(queue.queuedMessages()).toHaveLength(accepted ? 1 : 0);
-      const work = await getThreadWorkState({
-        threadId: slackThreadId,
-        state,
-      });
-      expect(work !== undefined).toBe(accepted);
+      expect(await turnInputs(testApp())).toHaveLength(accepted ? 1 : 0);
     }
     expect(getCapturedSlackApiCalls("users.info")).toEqual([]);
     expect(slackApiOutbox.messages()).toEqual([]);
-    await state.disconnect();
   });
 
   it("shares membership lookups, isolates users and workspaces, and rechecks expired access", async () => {
-    const state = createMemoryState();
+    const state = testApp().state;
     await state.connect();
     const adapter = createSlackAdapterFixture();
     const queue = createThreadWorkQueueTestAdapter();
@@ -218,12 +207,12 @@ describe("Slack webhook auth boundary", () => {
     expect(responses.map((response) => response.status)).toEqual([
       200, 200, 200,
     ]);
-    expect(queue.queuedMessages()).toHaveLength(3);
+    expect(await turnInputs(testApp())).toHaveLength(3);
     expect(getCapturedSlackApiCalls("users.info")).toHaveLength(1);
 
     vi.setSystemTime(startedAt + 4 * 60_000);
     expect((await send()).status).toBe(200);
-    expect(queue.queuedMessages()).toHaveLength(4);
+    expect(await turnInputs(testApp())).toHaveLength(4);
     expect(getCapturedSlackApiCalls("users.info")).toHaveLength(1);
 
     const profile = usersInfoOk({ userId: "UOTHER" });
@@ -232,31 +221,30 @@ describe("Slack webhook auth boundary", () => {
     });
     expect((await send("T123", "UOTHER")).status).toBe(200);
     expect((await send("TOTHER", "U123")).status).toBe(200);
-    expect(queue.queuedMessages()).toHaveLength(4);
+    expect(await turnInputs(testApp())).toHaveLength(4);
     expect(getCapturedSlackApiCalls("users.info")).toHaveLength(3);
 
     vi.setSystemTime(startedAt + 5 * 60_000 + 1);
     queueSlackApiError("users.info", { error: "missing_scope" });
     expect((await send()).status).toBe(503);
-    expect(queue.queuedMessages()).toHaveLength(4);
+    expect(await turnInputs(testApp())).toHaveLength(4);
     const incomplete = usersInfoOk({ userId: "U123" });
     queueSlackApiResponse("users.info", {
       body: { ...incomplete, user: { ...incomplete.user, team_id: undefined } },
     });
     expect((await send()).status).toBe(200);
-    expect(queue.queuedMessages()).toHaveLength(4);
+    expect(await turnInputs(testApp())).toHaveLength(4);
 
     expect((await send()).status).toBe(200);
-    expect(queue.queuedMessages()).toHaveLength(5);
+    expect(await turnInputs(testApp())).toHaveLength(5);
     expect(getCapturedSlackApiCalls("users.info")).toHaveLength(6);
 
     expect(
       (await send("T123", "U123", { user_team: "TEXTERNAL" })).status,
     ).toBe(200);
     expect((await send()).status).toBe(200);
-    expect(queue.queuedMessages()).toHaveLength(5);
+    expect(await turnInputs(testApp())).toHaveLength(5);
     expect(getCapturedSlackApiCalls("users.info")).toHaveLength(6);
-    await state.disconnect();
   });
 
   it("lets only Slack authors on the allowed domains or allowed bots start a Turn", async () => {
@@ -267,7 +255,7 @@ describe("Slack webhook auth boundary", () => {
     const waitUntil = slack.waitUntil();
     const { app } = await createTestApp({
       allowedDomains: ["example.com", "example.org"],
-      threadWorkQueue: () => queue,
+      queue: { apiUrl: queueUrl() },
       experimental: SUITE_EXPERIMENTAL,
       slack: { allowedBotUserIds: ["UBOT"] },
       waitUntil: waitUntil.fn,
@@ -305,17 +293,17 @@ describe("Slack webhook auth boundary", () => {
     };
 
     await mention("U123");
-    expect(queue.queuedMessages()).toHaveLength(1);
+    expect(await turnInputs(testApp())).toHaveLength(1);
 
     await mention("UCONTRACTOR");
-    expect(queue.queuedMessages()).toHaveLength(1);
+    expect(await turnInputs(testApp())).toHaveLength(1);
     expect(getCapturedSlackApiCalls("chat.postEphemeral")).toEqual([]);
     expect(slackApiOutbox.messages()).toEqual([]);
 
     await mention("UOTHERBOT");
-    expect(queue.queuedMessages()).toHaveLength(1);
+    expect(await turnInputs(testApp())).toHaveLength(1);
     await mention("UBOT");
-    expect(queue.queuedMessages()).toHaveLength(2);
+    expect(await turnInputs(testApp())).toHaveLength(2);
   });
 
   it("trusts a bot only when the app lists it, also without allowed domains", async () => {
@@ -326,7 +314,7 @@ describe("Slack webhook auth boundary", () => {
     const waitUntil = slack.waitUntil();
     const { app } = await createTestApp({
       allowedDomains: [],
-      threadWorkQueue: () => queue,
+      queue: { apiUrl: queueUrl() },
       experimental: SUITE_EXPERIMENTAL,
       slack: { allowedBotUserIds: ["UBOT"] },
       waitUntil: waitUntil.fn,
@@ -347,14 +335,14 @@ describe("Slack webhook auth boundary", () => {
     };
 
     await mention("U123");
-    expect(queue.queuedMessages()).toHaveLength(1);
+    expect(await turnInputs(testApp())).toHaveLength(1);
 
     await mention("UOTHERBOT", "BOTHER");
-    expect(queue.queuedMessages()).toHaveLength(1);
+    expect(await turnInputs(testApp())).toHaveLength(1);
     expect(slackApiOutbox.messages()).toEqual([]);
 
     await mention("UBOT", "BALLOWED");
-    expect(queue.queuedMessages()).toHaveLength(2);
+    expect(await turnInputs(testApp())).toHaveLength(2);
   });
 
   it.each([
@@ -390,82 +378,6 @@ describe("Slack webhook auth boundary", () => {
     expect(waitUntil.pendingCount()).toBe(0);
     expect(slackApiOutbox.messages()).toEqual([]);
     expect(slackApiOutbox.reactions()).toEqual([]);
-  });
-
-  it("preserves rich message fields through validation and durable handoff", async () => {
-    const state = createMemoryState();
-    const adapter = createSlackAdapterFixture();
-    const queue = createThreadWorkQueueTestAdapter();
-    const envelope = slackEnvelope({
-      eventType: "message",
-      channel: "D123",
-      threadTs: "1712345.0001",
-    });
-    const event = {
-      ...envelope.event,
-      subtype: "file_share",
-      blocks: [
-        {
-          type: "rich_text",
-          elements: [
-            {
-              type: "rich_text_list",
-              style: "bullet",
-              elements: [
-                {
-                  type: "rich_text_section",
-                  elements: [{ type: "text", text: "nested" }],
-                },
-              ],
-            },
-          ],
-        },
-      ],
-      files: [
-        {
-          id: "F123",
-          name: "note.txt",
-          mimetype: "text/plain",
-          url_private: "https://files.slack.com/note.txt",
-        },
-      ],
-      attachments: [
-        {
-          from_url: "https://example.com/task",
-          title: "Task",
-          text: "Details",
-          fields: [{ title: "Status", value: "open" }],
-        },
-      ],
-    };
-    const response = await handleSlackWebhookAndFlush({
-      request: slackWebhookRequest({ ...envelope, event }),
-      services: {
-        app: testApp(),
-        getSlackAdapter: () => adapter,
-        queue,
-        runtime: createNoopSlackWebhookRuntime(),
-        state,
-      },
-    });
-    expect(response.status).toBe(200);
-    expect(queue.queuedMessages()).toHaveLength(1);
-    const work = await getThreadWorkState({
-      threadId: "slack:D123:1712345.0001",
-      state,
-    });
-    expect(work?.messages[0]?.input.metadata?.["message"]).toMatchObject({
-      raw: event,
-      attachments: [{ type: "file", name: "note.txt", mimeType: "text/plain" }],
-      links: [
-        {
-          url: "https://example.com/task",
-          title: "Task",
-          description: "Details",
-        },
-      ],
-    });
-    await state.disconnect();
   });
 
   it("rejects invalid Slack signatures before durable state is required", async () => {

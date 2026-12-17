@@ -31,20 +31,20 @@ import {
   revokeEvalMcpGrant,
 } from "../../msw/handlers/eval-mcp-auth";
 import { mswServer } from "../../msw/server";
-import { useMainTurnEngine } from "../../fixtures/main-turn-engine";
+import { useAcceptingQueue } from "../../fixtures/accepting-queue";
 
-useMainTurnEngine();
-
+const queueUrl = useAcceptingQueue();
 const EVAL_AUTH_PLUGIN_ROOT = path.resolve(
   import.meta.dirname,
   "../../fixtures/plugins/eval-auth",
 );
 const ANSWER = "The budget is ready.";
 
-const testApp = useAppContext({
+const testApp = useAppContext(() => ({
   env: { JUNIOR_BASE_URL: "https://junior.example.com" },
+  options: { queue: { apiUrl: queueUrl() } },
   paths: { pluginRoots: [EVAL_AUTH_PLUGIN_ROOT] },
-});
+}));
 
 async function askForBudget(
   thread: {

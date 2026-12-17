@@ -21,11 +21,12 @@ import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
 import { createSlackWebhookTestClient } from "../../fixtures/slack/webhook-client";
 import { resetTestEnv } from "../../fixtures/stub-env";
 import { useAppContext } from "../../fixtures/app-context";
-import { useMainTurnEngine } from "../../fixtures/main-turn-engine";
+import { useAcceptingQueue } from "../../fixtures/accepting-queue";
 
-useMainTurnEngine();
-
-const testApp = useAppContext();
+const queueUrl = useAcceptingQueue();
+const testApp = useAppContext(() => ({
+  options: { queue: { apiUrl: queueUrl() } },
+}));
 
 const SIGNING_SECRET = "test-signing-secret";
 const BOT_USER_ID = "U0BOT";

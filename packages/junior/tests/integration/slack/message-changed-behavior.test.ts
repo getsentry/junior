@@ -10,11 +10,12 @@ import {
 } from "../../fixtures/thread-work";
 import { slackEventsApiEnvelope } from "../../fixtures/slack/factories/events";
 import { useAppContext } from "../../fixtures/app-context";
-import { useMainTurnEngine } from "../../fixtures/main-turn-engine";
+import { useAcceptingQueue } from "../../fixtures/accepting-queue";
 
-useMainTurnEngine();
-
-const testApp = useAppContext();
+const queueUrl = useAcceptingQueue();
+const testApp = useAppContext(() => ({
+  options: { queue: { apiUrl: queueUrl() } },
+}));
 
 describe("Slack behavior: message_changed webhook ingress", () => {
   it("ignores an edit that adds a Junior mention", async () => {

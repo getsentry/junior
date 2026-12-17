@@ -22,11 +22,12 @@ import {
 } from "../../fixtures/slack/inbox-item-cards";
 import { ask } from "../../fixtures/questions";
 import { useAppContext } from "../../fixtures/app-context";
-import { useMainTurnEngine } from "../../fixtures/main-turn-engine";
+import { useAcceptingQueue } from "../../fixtures/accepting-queue";
 
-useMainTurnEngine();
-
-const testApp = useAppContext();
+const queueUrl = useAcceptingQueue();
+const testApp = useAppContext(() => ({
+  options: { queue: { apiUrl: queueUrl() } },
+}));
 
 describe("Slack webhook: who answers an Inbox item card", () => {
   beforeEach(setUpInboxItemCards);
