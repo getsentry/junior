@@ -41,7 +41,7 @@ export async function recoverThreadWork(
     queue: ThreadWorkQueue;
   },
 ): Promise<ThreadWorkRecoveryResult> {
-  if (!app.config.conversationWorkEnabled) {
+  if (!app.config.threadWorkEnabled) {
     logWarn("conversation.work.recovery.disabled");
     return { expiredLeaseCount: 0, pendingCount: 0 };
   }

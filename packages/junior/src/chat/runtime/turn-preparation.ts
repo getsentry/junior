@@ -47,14 +47,14 @@ export interface PreparedTurnState {
   configuration?: Record<string, unknown>;
   locationConfiguration?: LocationConfigurationService;
   conversation: ThreadState;
-  conversationContext?: string | undefined;
+  threadContext?: string | undefined;
   sandboxRef?: SandboxRef | undefined;
   userMessageAlreadyReplied?: boolean;
   userMessageId?: string;
 }
 
 export interface PrepareTurnStateDeps {
-  hydrateConversationVisionContext: (
+  hydrateThreadVisionContext: (
     thread: ThreadState,
     context: TurnContext & { threadTs?: string | undefined },
   ) => Promise<void>;
@@ -160,7 +160,7 @@ export function createPrepareTurnState(
     | "attachmentStorage"
     | "catalog"
     | "config"
-    | "conversationTitles"
+    | "threadTitles"
     | "plugins"
     | "sql"
     | "state"
@@ -229,7 +229,7 @@ export function createPrepareTurnState(
       hasPendingImageHydration(thread);
 
     if (isVisionEnabled(deps.bot) && shouldHydrateVisionContext) {
-      await deps.hydrateConversationVisionContext(thread, {
+      await deps.hydrateThreadVisionContext(thread, {
         threadId,
         slackThreadId: args.context.slackThreadId,
         channelId: args.context.channelId,
@@ -273,7 +273,7 @@ export function createPrepareTurnState(
       locationConfiguration,
       conversation: thread,
       sandboxRef,
-      conversationContext: threadContext,
+      threadContext,
       userMessageAlreadyReplied,
       userMessageId,
     };

@@ -153,7 +153,7 @@ export function createToolWaitWarmer(
             return;
           }
           const decision = decideWarmup({
-            conversationGapsMs: [],
+            threadGapsMs: [],
             globalGapsMs: await state.getList<number>(TOOL_WAIT_GAPS_KEY),
             idleMs: Date.now() - request.startedAtMs,
             idleHorizonMs: IDLE_HORIZON_MS,

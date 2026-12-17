@@ -25,6 +25,7 @@ export function createSendFilesTool(
     },
     description:
       "Attach one or more sandbox files to the active conversation. Files use the conversation's access rules; this does not publish public URLs.",
+    executionMode: "sequential",
     inputSchema: sendFilesInputSchema,
     outputSchema: sendFilesResultSchema,
     execute: (input, options) =>

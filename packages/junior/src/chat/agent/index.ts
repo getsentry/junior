@@ -340,7 +340,7 @@ async function executeAgentRunInPrivacyContext(
     inboundAttachmentCount: run.instruction.inboundAttachmentCount,
     omittedImageAttachmentCount: run.instruction.omittedImageAttachmentCount,
     piMessages: run.history ? [...run.history.messages] : undefined,
-    conversationContext: run.instruction.context,
+    threadContext: run.instruction.context,
   };
   const routing = {
     actor: run.actor,
@@ -722,14 +722,14 @@ async function executeAgentRunInPrivacyContext(
       availableSkills,
       configurationValues,
       connectedMcpProviders,
-      conversationPrivacy: threadPrivacy,
+      threadPrivacy,
       spaceId: space?.id,
       durability,
       forkPromptLocation,
       authorization,
       generatedFiles,
       invokedSkillNames,
-      conversationSkillNames: threadSkillNames,
+      threadSkillNames,
       onEvent: run.onEvent,
       onFatalToolError(error) {
         pendingPiHookError = error;
@@ -795,7 +795,7 @@ async function executeAgentRunInPrivacyContext(
       availableSkills,
       configurationValues,
       contextContentParts,
-      conversationPrivacy: threadPrivacy,
+      threadPrivacy,
       space,
       existingSessionPiMessages: existingSessionRecord?.piMessages,
       existingTurnMessages: currentTurnMessages,
@@ -922,7 +922,7 @@ async function executeAgentRunInPrivacyContext(
         history: readAgentHistory(agent!.state.messages),
         prefix: () => agentRequestPrefix(agent!),
         threadId,
-        conversationPrivacy: threadPrivacy,
+        threadPrivacy,
         modelId: activeModelId,
         contextWindowTokens: bot.contextWindowTokens,
         queue: run.environment?.backgroundCompactionQueue,

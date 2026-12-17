@@ -160,7 +160,7 @@ test.describe("new UI", () => {
         },
       });
     });
-    async function startConversation(message: string) {
+    async function startThread(message: string) {
       await page.goto(`${dashboard.baseURL}/conversations/new`);
       const outlineRead = waitForOutlineRead(page, DASHBOARD_QA_ROOT_THREAD_ID);
       await page.locator('[aria-placeholder="Message Junior…"]').fill(message);
@@ -169,7 +169,7 @@ test.describe("new UI", () => {
       await outlineRead;
     }
 
-    await startConversation("First question");
+    await startThread("First question");
     const tip = page
       .getByRole("dialog")
       .filter({ hasText: "Push notifications" });
@@ -203,7 +203,7 @@ test.describe("new UI", () => {
         ),
       ),
     ).toBe("1");
-    await startConversation("Second question");
+    await startThread("Second question");
     await expect(page.getByText("Second question")).toBeVisible();
     await expect(
       page.getByText("Get a push notification when Junior replies."),

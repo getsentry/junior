@@ -16,8 +16,8 @@ export type TurnBehavior = {
   waitsForSignIn: boolean;
   gated: boolean;
   sessionTasks: boolean;
-  conversationMetadata: boolean;
-  relatedConversations: boolean;
+  threadMetadata: boolean;
+  relatedThreads: boolean;
   slackFacts: boolean;
   tools: {
     agents: AgentTools;
@@ -39,8 +39,8 @@ const ROOT: TurnBehavior = {
   waitsForSignIn: true,
   gated: false,
   sessionTasks: true,
-  conversationMetadata: true,
-  relatedConversations: true,
+  threadMetadata: true,
+  relatedThreads: true,
   slackFacts: true,
   tools: {
     agents: "children",
@@ -57,13 +57,13 @@ const ROOT: TurnBehavior = {
 
 const ROOT_RUNTIME_TURN: TurnBehavior = {
   ...ROOT,
-  relatedConversations: false,
+  relatedThreads: false,
   tools: { ...ROOT.tools, settings: false },
 };
 
 const QUICK_QUESTION: TurnBehavior = {
   ...ROOT,
-  relatedConversations: false,
+  relatedThreads: false,
 };
 
 const PERSON_IN_THREAD: TurnBehavior = {
@@ -71,7 +71,7 @@ const PERSON_IN_THREAD: TurnBehavior = {
   promptMode: "thread",
   sender: "person",
   sessionTasks: false,
-  relatedConversations: false,
+  relatedThreads: false,
   slackFacts: false,
   tools: {
     ...ROOT.tools,
@@ -87,8 +87,8 @@ const CHILD_AGENT_TURN: TurnBehavior = {
   waitsForSignIn: false,
   gated: false,
   sessionTasks: false,
-  conversationMetadata: false,
-  relatedConversations: false,
+  threadMetadata: false,
+  relatedThreads: false,
   slackFacts: false,
   tools: {
     agents: "children_and_parent",
@@ -107,7 +107,7 @@ const AGENT_IN_THREAD: TurnBehavior = {
   ...CHILD_AGENT_TURN,
   promptMode: "thread",
   sender: "agent",
-  conversationMetadata: true,
+  threadMetadata: true,
 };
 
 const AUTOMATION_RUN: TurnBehavior = {
@@ -118,8 +118,8 @@ const AUTOMATION_RUN: TurnBehavior = {
   waitsForSignIn: true,
   gated: true,
   sessionTasks: true,
-  conversationMetadata: false,
-  relatedConversations: false,
+  threadMetadata: false,
+  relatedThreads: false,
   slackFacts: true,
   tools: {
     ...ROOT.tools,
@@ -133,14 +133,14 @@ const PERSON_IN_AUTOMATION: TurnBehavior = {
   ...ROOT,
   promptMode: "automation",
   sender: "person",
-  relatedConversations: false,
+  relatedThreads: false,
 };
 
 const LEAD: TurnBehavior = {
   ...ROOT,
   promptMode: "lead",
   sessionTasks: false,
-  conversationMetadata: false,
+  threadMetadata: false,
   tools: { ...ROOT.tools, joinLeave: false },
 };
 

@@ -305,7 +305,7 @@ export function createSlackThreadWorker(
     | "attachmentStorage"
     | "catalog"
     | "config"
-    | "conversationTitles"
+    | "threadTitles"
     | "plugins"
     | "queue"
     | "slackUsers"

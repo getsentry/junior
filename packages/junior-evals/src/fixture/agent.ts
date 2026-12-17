@@ -102,7 +102,7 @@ export interface FixtureAgent {
   redeploy(options: JuniorAppOptions): Promise<void>;
   run: RunAgent;
   createOtherSpace(name: string): Promise<{ id: string }>;
-  readConversationSpace(
+  readThreadSpace(
     threadId: string,
   ): Promise<{ id: string; name: string } | null>;
 }
@@ -851,7 +851,7 @@ export async function createFixtureAgent(
     close,
     redeploy,
     createOtherSpace,
-    readConversationSpace: (threadId) =>
+    readThreadSpace: (threadId) =>
       readThreadSpace(api, WEB_VIEWER_EMAIL, threadId),
   };
 }

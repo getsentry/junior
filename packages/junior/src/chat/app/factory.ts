@@ -55,8 +55,8 @@ export function createSlackRuntime(options: CreateSlackRuntimeOptions) {
   const { bot } = options.app.config;
   const services = createJuniorRuntimeServices(options.app, options.services);
   const prepareTurnState = createPrepareTurnState(options.app, {
-    hydrateConversationVisionContext:
-      services.visionContext.hydrateConversationVisionContext,
+    hydrateThreadVisionContext:
+      services.visionContext.hydrateThreadVisionContext,
     resolveBackfillMessageActors: async (messages, destination) => {
       if (destination.platform !== "slack") {
         throw new Error("Slack turn backfill requires a Slack destination");
@@ -96,8 +96,7 @@ export function createSlackRuntime(options: CreateSlackRuntimeOptions) {
         conversation: preparedState.conversation,
       });
     },
-    getPreparedConversationContext: (preparedState) =>
-      preparedState.conversationContext,
+    getPreparedThreadContext: (preparedState) => preparedState.threadContext,
     decideSubscribedReply: async (args) => {
       const decision = await services.subscribedReplyPolicy(args);
       if (decision.costUsd !== undefined && args.context.runId) {

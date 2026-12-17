@@ -307,7 +307,7 @@ async function historyUserMessage(
 ): Promise<{
   actor: ThreadMessageProvenance["actor"];
   agentMessage: PiMessage;
-  conversationMessage: ThreadMessage;
+  threadMessage: ThreadMessage;
 }> {
   const { conversation, input } = args;
   if (conversation.surface === "web") {
@@ -323,7 +323,7 @@ async function historyUserMessage(
       message: input.text,
       messageId: `api-msg:${randomUUID().replaceAll("-", "").slice(0, 24)}`,
     });
-    const [conversationMessage] = webTurnInputMessages([
+    const [threadMessage] = webTurnInputMessages([
       { author: webMessageAuthor(actor), message },
     ]);
     return {
@@ -341,7 +341,7 @@ async function historyUserMessage(
         ],
         timestamp: args.createdAtMs,
       },
-      conversationMessage: conversationMessage!,
+      threadMessage: threadMessage!,
     };
   }
   if (input.kind === "web_message") {
@@ -384,7 +384,7 @@ async function historyUserMessage(
       ],
       timestamp: args.createdAtMs,
     },
-    conversationMessage: {
+    threadMessage: {
       author: {
         fullName: author.fullName,
         isBot: false,
@@ -481,7 +481,7 @@ export async function loadHistory(
       input: turn.input,
       slack: args.slack,
     });
-    const turnId = buildDeterministicTurnId(message.conversationMessage.id);
+    const turnId = buildDeterministicTurnId(message.threadMessage.id);
     const visibility =
       conversation.surface === "slack" && index > 0
         ? slackInputVisibility(conversation, turn.input)
@@ -489,12 +489,12 @@ export async function loadHistory(
     if (visibility) {
       await appContext.stores.threads.recordActivity({
         threadId,
-        nowMs: message.conversationMessage.createdAtMs,
+        nowMs: message.threadMessage.createdAtMs,
         visibility,
       });
     }
     const webCursor = await savedMessageSeq(appContext, threadId);
-    state.messages.push(message.conversationMessage);
+    state.messages.push(message.threadMessage);
     await appendThreadMessages(appContext.stores.events, {
       conversation: state,
       threadId,
@@ -505,8 +505,8 @@ export async function loadHistory(
         : webCursor;
     await lifecycle.start({
       threadId,
-      createdAtMs: message.conversationMessage.createdAtMs,
-      inputMessageIds: [message.conversationMessage.id],
+      createdAtMs: message.threadMessage.createdAtMs,
+      inputMessageIds: [message.threadMessage.id],
       surface: conversation.surface === "slack" ? "slack" : "api",
       ...(threadContextThroughSeq === undefined
         ? undefined
@@ -520,8 +520,8 @@ export async function loadHistory(
       messages: agentHistory,
       provenance: agentProvenance,
     });
-    message.conversationMessage.meta = {
-      ...message.conversationMessage.meta,
+    message.threadMessage.meta = {
+      ...message.threadMessage.meta,
       replied: true,
     };
 
@@ -580,13 +580,13 @@ export async function loadHistory(
         agentMessage,
         conversation: state,
         threadId,
-        conversationMessageId: replyId,
+        threadMessageId: replyId,
         repliedAtMs,
       });
       args.replyMessages.set(historyReply, replyId);
     }
     if (turn.replies.length === 0) {
-      if (message.conversationMessage.meta?.explicitMention) {
+      if (message.threadMessage.meta?.explicitMention) {
         const [request, output] = toolCallPiMessages(
           appContext,
           { name: NO_REPLY_TOOL_NAME, arguments: {}, result: {} },

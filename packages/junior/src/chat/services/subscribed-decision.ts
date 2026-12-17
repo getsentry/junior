@@ -31,7 +31,7 @@ export type SubscribedReplyReason =
 export interface SubscribedDecisionInput {
   rawText: string;
   text: string;
-  conversationContext?: string | undefined;
+  threadContext?: string | undefined;
   hasAttachments?: boolean;
   isExplicitMention?: boolean;
   context: {
@@ -246,7 +246,7 @@ function parseTranscriptMessages(
 }
 
 function buildRouterEvidence(input: SubscribedDecisionInput): RouterEvidence {
-  const transcriptMessages = parseTranscriptMessages(input.conversationContext);
+  const transcriptMessages = parseTranscriptMessages(input.threadContext);
   const candidates = transcriptMessages.map((message) => {
     const text = truncateEvidenceText(message.text, MAX_MESSAGE_ENTRY_TOKENS);
     return {

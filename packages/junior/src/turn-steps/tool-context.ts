@@ -134,7 +134,7 @@ export async function buildTurnToolContext(
       : undefined),
     parentThreadId: conversation.parentThreadId,
     ...(location ? { location, locationId: location.id } : undefined),
-    conversationPrivacy: resolveThreadPrivacy({
+    threadPrivacy: resolveThreadPrivacy({
       visibility: conversation.visibility,
     }),
     spaceId: space?.id,

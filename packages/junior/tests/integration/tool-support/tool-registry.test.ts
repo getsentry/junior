@@ -40,7 +40,7 @@ function fullContext(
   platform: (typeof PLATFORMS)[number],
 ): ToolContext {
   const base = {
-    conversationPrivacy: "public" as const,
+    threadPrivacy: "public" as const,
     egress: { fetch: unavailable },
     turnTools: LISTED_TURN_TOOLS,
     runActorCommand: unavailable,

@@ -36,7 +36,7 @@ export function resolveThreadWorkTopic(
 ): string {
   return (
     topic?.trim() ||
-    app.config.queue.conversationWorkTopic ||
+    app.config.queue.threadWorkTopic ||
     DEFAULT_THREAD_WORK_QUEUE_TOPIC
   );
 }

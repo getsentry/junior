@@ -106,7 +106,7 @@ async function persistCompletedReplyState(
     | "attachmentStorage"
     | "catalog"
     | "config"
-    | "conversationTitles"
+    | "threadTitles"
     | "plugins"
     | "sql"
     | "state"
@@ -169,7 +169,7 @@ async function persistFailedReplyState(
     | "attachmentStorage"
     | "catalog"
     | "config"
-    | "conversationTitles"
+    | "threadTitles"
     | "plugins"
     | "sql"
     | "state"
@@ -192,7 +192,7 @@ async function persistFailedReplyState(
     nowMs: Date.now(),
     sessionId: turn.turnId,
     userMessageId: getTurnUserMessage(thread, turn.turnId)?.id,
-    markConversationMessage: markThreadMessage,
+    markThreadMessage,
   });
 
   await failTurnBestEffort(app, {
@@ -210,7 +210,7 @@ async function persistStoppedTurnState(
     | "attachmentStorage"
     | "catalog"
     | "config"
-    | "conversationTitles"
+    | "threadTitles"
     | "plugins"
     | "sql"
     | "state"
@@ -254,7 +254,7 @@ async function failPausedTurnStart(
     | "attachmentStorage"
     | "catalog"
     | "config"
-    | "conversationTitles"
+    | "threadTitles"
     | "plugins"
     | "sql"
     | "state"
@@ -664,7 +664,7 @@ async function failStrandedTurnWithFallback(
     | "attachmentStorage"
     | "catalog"
     | "config"
-    | "conversationTitles"
+    | "threadTitles"
     | "gatewayProviderCopies"
     | "plugins"
     | "queue"
@@ -697,7 +697,7 @@ async function failStrandedTurnWithFallback(
     nowMs: Date.now(),
     sessionId: failed.turnId,
     userMessageId: getTurnUserMessage(thread, failed.turnId)?.id,
-    markConversationMessage: markThreadMessage,
+    markThreadMessage,
   });
   await persistThreadStateById(app, args.threadId, {
     conversation: thread,

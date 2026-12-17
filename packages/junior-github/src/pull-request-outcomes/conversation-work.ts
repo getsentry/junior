@@ -3,7 +3,7 @@ import type {
   UnfinishedWorkResult,
 } from "@sentry/junior-plugin-api";
 
-export async function listGitHubConversationWork(
+export async function listGitHubThreadWork(
   codeChanges: Pick<PluginCodeChanges, "list">,
   threadIds: string[],
 ): Promise<Required<UnfinishedWorkResult>> {

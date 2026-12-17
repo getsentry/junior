@@ -108,7 +108,7 @@ describe.each(ENGINES)(
 
         const [run] = await fixture.automationRuns(id);
         expect(run?.status).not.toBe("running");
-        expect(await fixture.automationRunConversations(id)).toEqual([
+        expect(await fixture.automationRunThreads(id)).toEqual([
           expect.any(String),
         ]);
       });

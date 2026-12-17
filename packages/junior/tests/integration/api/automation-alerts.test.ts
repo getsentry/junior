@@ -167,7 +167,7 @@ describe("Automation alerts", () => {
         threadWorkQueue: () => fixture.queue,
       }),
       events: createEventAppPublisher(app, {
-        conversationWork: () => ({ queue: fixture.queue }),
+        threadWork: () => ({ queue: fixture.queue }),
       }),
       nowMs: Date.now(),
     });

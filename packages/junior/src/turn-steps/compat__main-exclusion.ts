@@ -23,7 +23,7 @@ export type MainTurnsApp = Pick<
   | "attachmentStorage"
   | "catalog"
   | "config"
-  | "conversationTitles"
+  | "threadTitles"
   | "gatewayProviderCopies"
   | "plugins"
   | "queue"

@@ -14,7 +14,7 @@ import { vi } from "vitest";
 import { juniorGitHubPullRequestRequesters } from "../src/db/schema";
 import { githubPlugin } from "../src/index";
 import { recordJuniorPullRequest } from "./code-index";
-import { conversationChangesThrough } from "./conversation-changes";
+import { threadChangesThrough } from "./conversation-changes";
 import { shownAsk, type GitHubFixture } from "./github-db";
 import { mswServer } from "./msw";
 import { memoryState, passThroughHttpCache } from "./plugin-harness";
@@ -673,7 +673,7 @@ export function route(
   const deps = {
     annotations,
     codeChanges: fixture.codeIndex.codeChanges,
-    threadChanges: conversationChangesThrough({
+    threadChanges: threadChangesThrough({
       inboxItems,
     }),
     db: fixture.db(),

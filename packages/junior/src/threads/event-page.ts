@@ -55,7 +55,7 @@ async function readThreadEventRows(
           '[]'::jsonb
         )
         else ${juniorThreadEvents.payload}
-      end`,
+      end`.mapWith(juniorThreadEvents.payload),
     })
     .from(juniorThreadEvents)
     .where(

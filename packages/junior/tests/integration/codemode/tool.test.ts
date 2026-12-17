@@ -99,7 +99,7 @@ describe("codemode tool", () => {
         onToolCall: (_id, toolName) => {
           started.push(toolName);
         },
-        conversationPrivacy: "private",
+        threadPrivacy: "private",
         actionReview: createToolActionReview({
           context: {
             actor: { platform: "local", userId: "local-user" },
@@ -135,7 +135,7 @@ describe("codemode tool", () => {
             cost: { owner: "none" },
             modelId: "test-fast-model",
           },
-          conversationPrivacy: "private",
+          threadPrivacy: "private",
           codeMode: {
             maxToolCallsPerTurn: testApp().config.bot.maxToolCallsPerTurn,
             countToolCall: resume.countToolCall,

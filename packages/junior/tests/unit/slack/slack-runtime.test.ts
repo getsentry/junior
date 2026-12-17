@@ -47,7 +47,7 @@ function createMockDeps(
       shouldReply: true,
       reason: "test",
     } satisfies SubscribedReplyDecision),
-    getPreparedConversationContext: vi.fn(() => undefined),
+    getPreparedThreadContext: vi.fn(() => undefined),
     ...overrides,
   };
 }
@@ -279,7 +279,7 @@ describe("createSlackTurnRuntime", () => {
 
     it("passes conversationContext from getPreparedConversationContext to decideSubscribedReply", async () => {
       const deps = createMockDeps(testApp(), {
-        getPreparedConversationContext: vi.fn(() => "some context"),
+        getPreparedThreadContext: vi.fn(() => "some context"),
       });
       const runtime = createSlackTurnRuntime<TestState>(deps);
       const slackThread = await createTestSlackThread(testApp(), {});
@@ -291,7 +291,7 @@ describe("createSlackTurnRuntime", () => {
       });
 
       expect(deps.decideSubscribedReply).toHaveBeenCalledWith(
-        expect.objectContaining({ conversationContext: "some context" }),
+        expect.objectContaining({ threadContext: "some context" }),
       );
     });
   });

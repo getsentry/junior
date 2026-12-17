@@ -88,7 +88,7 @@ export async function processThreadQueueMessage(
     AppContext,
     | "catalog"
     | "config"
-    | "conversationTitles"
+    | "threadTitles"
     | "plugins"
     | "queue"
     | "sql"
@@ -139,7 +139,7 @@ export async function consumeThreadQueueMessage(
     AppContext,
     | "catalog"
     | "config"
-    | "conversationTitles"
+    | "threadTitles"
     | "plugins"
     | "queue"
     | "sql"
@@ -183,7 +183,7 @@ function threadWorkCallback(
     AppContext,
     | "catalog"
     | "config"
-    | "conversationTitles"
+    | "threadTitles"
     | "plugins"
     | "queue"
     | "sql"
@@ -198,7 +198,7 @@ function threadWorkCallback(
     permanentError: (error) =>
       isThreadQueueMessageRejectedError(error) ? error.reason : undefined,
     skip: (metadata) => {
-      if (app.config.conversationWorkEnabled) {
+      if (app.config.threadWorkEnabled) {
         return false;
       }
       logWarn("conversation.work.processing.disabled", {
@@ -224,7 +224,7 @@ export function createVercelThreadWorkCallback(
     AppContext,
     | "catalog"
     | "config"
-    | "conversationTitles"
+    | "threadTitles"
     | "plugins"
     | "queue"
     | "sql"

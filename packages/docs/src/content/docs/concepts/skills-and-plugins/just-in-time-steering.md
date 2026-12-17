@@ -32,7 +32,7 @@ Steering never grants access. It cannot add credentials, widen an instruction, o
 ## Where Steering Comes From
 
 - **Skills**, when the request matches. The `github-code` skill gives the steps to edit, check, and open a pull request.
-- **Redirects**, before a tool runs. `git clone` gets the exact next call: `switchWorkspace` when a Workspace includes the repository, or else `github_cloneRepository`.
+- **Redirects**, before a tool runs. `git clone` gets the exact next call: `switchWorkspace` when a Workspace includes the repository, or else `github_cloneRepository`. A bash command that waits, such as a long `sleep` or `gh run watch`, does not run and says to watch for the event instead.
 - **Tool errors**, when a call fails. A denied push says to push a new branch and open a pull request.
 - **Nudges**, after a tool runs. A plugin adds a note under the result, and the result does not change.
 - **Event guidance**, when an Event wakes a Thread. A failed check says to fix only failures that the pull request caused, and never to skip a check.

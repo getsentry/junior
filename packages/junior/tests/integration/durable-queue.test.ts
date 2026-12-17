@@ -707,7 +707,7 @@ describe("durable queue contract", () => {
       await commitAcceptedReply(testApp(), {
         agentMessage: fauxAssistantMessage("Deploy checked."),
         threadId: THREAD_ID,
-        conversationMessageId: `${turnId}:assistant:1`,
+        threadMessageId: `${turnId}:assistant:1`,
         conversation: {
           schemaVersion: 1,
           messages: [

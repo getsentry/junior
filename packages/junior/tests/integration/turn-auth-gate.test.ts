@@ -40,7 +40,7 @@ const testApp = () => app;
 let harness: TurnHarness;
 const {
   linkState,
-  conversationStatus,
+  threadStatus,
   authorizationRequests,
   toolResults,
   sendFromWeb,
@@ -309,7 +309,7 @@ describe("the sign-in gate of a core Turn", () => {
         turnId,
       }),
     ]);
-    await expect(conversationStatus()).resolves.toBe("needs_input");
+    await expect(threadStatus()).resolves.toBe("needs_input");
 
     await harness.advanceTime(LINK_TTL_MS / 1000 + 1);
     await harness.runUntilIdle();
@@ -318,7 +318,7 @@ describe("the sign-in gate of a core Turn", () => {
       state: "waiting",
     });
     await expect(webPrompt()).resolves.toBeDefined();
-    await expect(conversationStatus()).resolves.toBe("needs_input");
+    await expect(threadStatus()).resolves.toBe("needs_input");
     expectNoSlackPosts();
   });
 
@@ -338,7 +338,7 @@ describe("the sign-in gate of a core Turn", () => {
       state: "cancelled",
     });
     await expect(webPrompt()).resolves.toBeUndefined();
-    await expect(conversationStatus()).resolves.toBe("stopped");
+    await expect(threadStatus()).resolves.toBe("stopped");
     expectNoSlackPosts();
   });
 
@@ -380,7 +380,7 @@ describe("the sign-in gate of a core Turn", () => {
     await expect(webPrompt()).resolves.toMatchObject({
       authorizationUrl: expect.stringContaining("junior-eval-oauth"),
     });
-    await expect(conversationStatus()).resolves.toBe("needs_input");
+    await expect(threadStatus()).resolves.toBe("needs_input");
   });
 
   it("keeps the web prompt for the person's newer link when a newer Turn replaces the waiting one", async () => {
@@ -404,7 +404,7 @@ describe("the sign-in gate of a core Turn", () => {
       state: "waiting",
     });
     await expect(linkState(WEB_ACTOR.userId)).resolves.not.toBe(olderLink);
-    await expect(conversationStatus()).resolves.toBe("needs_input");
+    await expect(threadStatus()).resolves.toBe("needs_input");
     expectNoSlackPosts();
   });
 

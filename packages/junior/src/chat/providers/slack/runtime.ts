@@ -95,7 +95,7 @@ export interface ReplyHooks {
 }
 
 interface SteeringDrainContext {
-  conversationContext?: string;
+  threadContext?: string;
 }
 
 export interface SlackTurnOptions extends ReplyHooks {
@@ -135,7 +135,7 @@ export interface SlackTurnRuntimeDependencies<TPreparedState> {
   assistantUserName: string;
   cancelWatches: (input: { threadId: string }) => Promise<void>;
   getBotUserId: () => string | undefined;
-  getPreparedConversationContext: (
+  getPreparedThreadContext: (
     preparedState: TPreparedState,
   ) => string | undefined;
   initializeAssistantThread: (event: {
@@ -531,7 +531,7 @@ export function createSlackTurnRuntime<
     const decision = await deps.decideSubscribedReply({
       rawText: text.rawText,
       text: text.userText,
-      conversationContext: threadContext,
+      threadContext,
       hasAttachments: content.hasAttachments,
       isExplicitMention: true,
       context,
@@ -597,7 +597,7 @@ export function createSlackTurnRuntime<
   };
 
   const selectAcceptedSteeringMessages = async (args: {
-    conversationContext: string | undefined;
+    threadContext: string | undefined;
     threadId: string;
     messages: SteeringCandidateMessage[];
     slackThread: SlackThread;
@@ -608,7 +608,7 @@ export function createSlackTurnRuntime<
         const decision = await decideSteeringMessage(
           args.slackThread,
           candidate,
-          args.conversationContext,
+          args.threadContext,
           args.threadId,
         );
         return {
@@ -787,7 +787,7 @@ export function createSlackTurnRuntime<
               }),
             selectMessages: (messages, drainContext) =>
               selectAcceptedSteeringMessages({
-                conversationContext: drainContext?.conversationContext,
+                threadContext: drainContext?.threadContext,
                 threadId,
                 messages,
                 slackThread,
@@ -1078,8 +1078,7 @@ export function createSlackTurnRuntime<
             await deps.decideSubscribedReply({
               rawText: combinedText.rawText,
               text: combinedText.userText,
-              conversationContext:
-                deps.getPreparedConversationContext(preparedState),
+              threadContext: deps.getPreparedThreadContext(preparedState),
               hasAttachments:
                 content.hasAttachments ||
                 queuedMessages.some(
@@ -1122,8 +1121,7 @@ export function createSlackTurnRuntime<
             return;
           }
 
-          const conversationContext =
-            deps.getPreparedConversationContext(preparedState);
+          const preparedContext = deps.getPreparedThreadContext(preparedState);
           const drainSteeringMessages = createAcceptedSteeringDrain(hooks, {
             botUserId: deps.getBotUserId(),
             botUserName: deps.assistantUserName,
@@ -1143,8 +1141,7 @@ export function createSlackTurnRuntime<
               }),
             selectMessages: (messages, drainContext) =>
               selectAcceptedSteeringMessages({
-                conversationContext:
-                  drainContext?.conversationContext ?? conversationContext,
+                threadContext: drainContext?.threadContext ?? preparedContext,
                 threadId,
                 messages,
                 slackThread,

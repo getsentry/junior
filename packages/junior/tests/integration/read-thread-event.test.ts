@@ -99,7 +99,7 @@ async function runScript(source: string) {
     pipeline: createToolPipeline(testApp(), {
       actionReview,
       catalogTools: {},
-      conversationPrivacy: "public",
+      threadPrivacy: "public",
       sandbox: new SkillSandbox([], []),
       spanContext: {},
     }),

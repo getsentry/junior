@@ -361,6 +361,9 @@ export function createSandbox(
       "process.exec",
       {
         "process.executable.name": "bash",
+        ...(rawInput["allowWait"] === true
+          ? { "app.sandbox.allow_wait": true }
+          : undefined),
       },
       async () => {
         const response = await executeBash({

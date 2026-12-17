@@ -36,7 +36,7 @@ function createDeps(): SlackTurnRuntimeDependencies<unknown> {
     decideSubscribedReply: vi
       .fn()
       .mockResolvedValue({ shouldReply: true, reason: "test" }),
-    getPreparedConversationContext: vi.fn(() => undefined),
+    getPreparedThreadContext: vi.fn(() => undefined),
   };
 }
 

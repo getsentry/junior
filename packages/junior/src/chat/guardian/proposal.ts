@@ -63,7 +63,7 @@ export interface ToolActionProposal {
   };
   evidence?: ToolActionEvidence;
   input: Record<string, unknown>;
-  rootConversation?: RootThread;
+  rootThread?: RootThread;
   script?: ToolActionScript;
   tool: {
     annotations?: ToolAnnotations;

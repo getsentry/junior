@@ -214,14 +214,14 @@ interface ToolWiringArgs {
   availableSkills: SkillMetadata[];
   configurationValues: Record<string, unknown>;
   connectedMcpProviders: Set<string>;
-  conversationPrivacy?: ThreadPrivacy | undefined;
+  threadPrivacy?: ThreadPrivacy | undefined;
   spaceId?: string | undefined;
   durability: AgentDurability;
   forkPromptLocation?: SlackLocation | undefined;
   authorization?: OAuthAuthorization | undefined;
   generatedFiles: FileUpload[];
   invokedSkillNames: readonly string[];
-  conversationSkillNames: readonly string[];
+  threadSkillNames: readonly string[];
   onEvent?: ((event: AgentEvent) => void | Promise<void>) | undefined;
   onFatalToolError(error: Error): void;
   preAgentPromptMessages: () => PiMessage[];
@@ -478,7 +478,7 @@ export async function wireAgentTools(
           locationId: args.run.location.id,
         }
       : undefined),
-    conversationPrivacy: args.conversationPrivacy,
+    threadPrivacy: args.threadPrivacy,
     spaceId: args.spaceId,
     forkPromptLocation: args.forkPromptLocation,
     userText: args.userInput,
@@ -545,7 +545,7 @@ export async function wireAgentTools(
       (args.currentActor && args.currentActor.platform !== "system") ||
       watch
         ? {
-            rootConversation: async () =>
+            rootThread: async () =>
               await readRootThread(args.app, {
                 actor: args.run.instruction.provenance
                   ? args.run.instruction.provenance.actor
@@ -580,7 +580,7 @@ export async function wireAgentTools(
   });
   const skills = loadableSkills(args.availableSkills, [
     ...args.invokedSkillNames,
-    ...args.conversationSkillNames,
+    ...args.threadSkillNames,
   ]);
   const tools = createTools(
     skills,
@@ -693,7 +693,7 @@ export async function wireAgentTools(
     pluginAuthOrchestration: pluginAuth,
     onToolCall,
     agentHooks: pluginHooks,
-    conversationPrivacy: args.conversationPrivacy,
+    threadPrivacy: args.threadPrivacy,
     onToolResult,
     actionReview,
     codeMode: {
@@ -728,7 +728,7 @@ export async function wireAgentTools(
           ...getMcpProviderErrorAttributes(closeError),
           "exception.message": getMcpAwareTelemetryMessage(
             closeError,
-            args.conversationPrivacy,
+            args.threadPrivacy,
           ),
         });
       }

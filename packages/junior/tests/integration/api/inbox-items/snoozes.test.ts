@@ -70,7 +70,7 @@ describe("snoozes", () => {
   let fixture: ThreadFixture;
   const publisher = (appContext: AppContext) =>
     createEventAppPublisher(appContext, {
-      conversationWork: () => ({ queue: fixture.queue }),
+      threadWork: () => ({ queue: fixture.queue }),
     });
   const heartbeat = (appContext: AppContext) =>
     runHeartbeat({

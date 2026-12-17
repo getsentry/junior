@@ -29,7 +29,7 @@ async function runTask(
 
 export async function runTurnEndTasks(args: {
   app: AppContext;
-  behavior: Pick<TurnBehavior, "conversationMetadata" | "sessionTasks">;
+  behavior: Pick<TurnBehavior, "threadMetadata" | "sessionTasks">;
   completed: boolean;
   threadId: string;
   send?: SendPluginTask;
@@ -57,7 +57,7 @@ export async function runTurnEndTasks(args: {
     }
     return;
   }
-  if (args.completed && behavior.conversationMetadata) {
+  if (args.completed && behavior.threadMetadata) {
     await send({ ...THREAD_METADATA_TASK, params });
   }
 }

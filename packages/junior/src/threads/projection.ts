@@ -289,7 +289,7 @@ export async function commitAcceptedReply(
   args: {
     agentMessage?: AssistantMessage;
     conversation: ThreadState;
-    conversationMessageId: string;
+    threadMessageId: string;
     threadId: string;
     providerConversationBindings?: ProviderThreadReference[] | undefined;
     repliedAtMs?: number;
@@ -304,7 +304,7 @@ export async function commitAcceptedReply(
           args.threadId,
           [
             {
-              idempotencyKey: `message:${args.conversationMessageId}:agent`,
+              idempotencyKey: `message:${args.threadMessageId}:agent`,
               data: historyItemFromPiMessage(agentMessage, contextProvenance),
               createdAtMs: messageTimestamp(agentMessage),
             },

@@ -8,7 +8,6 @@ import type {
 import { and, asc, desc, eq, sql, type SQL } from "drizzle-orm";
 import { readThreadAccessFromSql } from "@/threads/access";
 import { juniorThreadEvents } from "@/db/schema";
-import { readLegacyThreadKeys } from "@/threads/legacy-keys";
 
 function registeredEventName(
   plugin: PluginRegistration,
@@ -107,7 +106,7 @@ async function listPluginEvents(
         : asc(juniorThreadEvents.seq),
     );
   return rows.map((row) => ({
-    content: readLegacyThreadKeys(row.content),
+    content: row.content,
     createdAt: row.createdAt.toISOString(),
     seq: row.seq,
     ...(row.turnId ? { turnId: row.turnId } : undefined),

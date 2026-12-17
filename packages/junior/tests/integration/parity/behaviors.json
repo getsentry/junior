@@ -2969,7 +2969,7 @@
     "area": "spawn",
     "behavior": "A Thread gets a Conversation summary after its parent's task; a Task gets none.",
     "sources": [
-      "src/threads/kind-behavior.ts:CHILD_AGENT_TURN conversationMetadata false, AGENT_IN_THREAD true"
+      "src/threads/kind-behavior.ts:CHILD_AGENT_TURN threadMetadata false, AGENT_IN_THREAD true"
     ],
     "entryPoints": ["child Turn"],
     "mainCases": [
@@ -3181,7 +3181,7 @@
     "sources": [
       "src/chat/agent/tools.ts:521-526 watchCreatorFor with run.instruction.provenance",
       "src/turn-steps/tool-context.ts:watchCreator",
-      "src/turn-steps/tool-review.ts:rootConversation (brief)"
+      "src/turn-steps/tool-review.ts:rootThread (brief)"
     ],
     "entryPoints": [
       "watchTimer / watchEvents in a child, result, or Automation Turn"
@@ -5186,10 +5186,10 @@
     "area": "slack-reply",
     "behavior": "A web Turn in a Conversation with a Slack Location answers only in the Conversation, so sendFiles keeps its files there and posts nothing to the Slack thread.",
     "sources": [
-      "packages/junior/src/chat/slack/tools/send-files.ts (answersInConversation)",
+      "packages/junior/src/chat/slack/tools/send-files.ts (answersInThread)",
       "packages/junior/src/chat/agent/tools.ts bindTurnTools",
       "packages/junior/src/turn-steps/tool-context.ts buildTurnToolContext",
-      "packages/junior/src/threads/kind-behavior.ts answersInConversation"
+      "packages/junior/src/threads/kind-behavior.ts answersInThread"
     ],
     "entryPoints": ["sendFiles tool", "web message"],
     "mainCases": [
@@ -6595,21 +6595,21 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/thread-unfurl-webhook.test.ts",
-        "line": 314,
+        "line": 313,
         "name": "tells the clicker when the thread was taken while the move waited",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/thread-unfurl-webhook.test.ts",
-        "line": 350,
+        "line": 349,
         "name": "moves only one of two conversations that race for the same thread",
         "path": "engine-neutral"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/thread-unfurl-webhook.test.ts",
-        "line": 391,
+        "line": 390,
         "name": "lets someone outside a public conversation move it",
         "path": "engine-neutral"
       },
@@ -6636,7 +6636,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/slack/thread-unfurl-webhook.test.ts",
-        "line": 405,
+        "line": 404,
         "name": "shows nothing for a private conversation and refuses a forged click",
         "path": "engine-neutral"
       }
@@ -9032,7 +9032,7 @@
     "behavior": "A Turn in a Space Conversation gets the Space name in the bootstrap context as escaped data in <space-details>, after a sentence saying Space members wrote it and it is not instructions.",
     "sources": [
       "packages/junior/src/chat/prompt.ts:buildSpaceDetailsSection",
-      "packages/junior/src/chat/agent/index.ts:638 (readConversationSpace)"
+      "packages/junior/src/chat/agent/index.ts:638 (readThreadSpace)"
     ],
     "entryPoints": ["first message in a Space's Lead Conversation"],
     "mainCases": [
@@ -10255,7 +10255,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/runtime/turn-preparation.test.ts",
-        "line": 139,
+        "line": 137,
         "name": "leaves thread messages that are newer than the current message out of the context",
         "path": "main-only"
       },
@@ -10976,7 +10976,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/automation-run.test.ts",
-        "line": 518,
+        "line": 517,
         "name": "adds one Automation alert to the creator's Inbox and posts nothing to the Destination",
         "path": "switchable"
       }
@@ -11836,7 +11836,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/automation-run.test.ts",
-        "line": 398,
+        "line": 397,
         "name": "completes a run that answers with `noReply`, with no post",
         "path": "switchable"
       }
@@ -11865,7 +11865,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/automation-run.test.ts",
-        "line": 492,
+        "line": 491,
         "name": "blocks a run and its Automation on `reportBlocked`, and tells only the creator",
         "path": "switchable"
       }
@@ -12186,7 +12186,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/parity/automation-run.test.ts",
-        "line": 231,
+        "line": 230,
         "name": "refuses the run's reply, so it ends with noReply and posts nothing",
         "path": "switchable"
       }
@@ -14488,6 +14488,19 @@
     "note": "The parity test in tests/integration/parity/bash-tool.test.ts checks on both engines that a command that runs past timeout_ms returns a timed_out result with exit code 124, not an error. The host default timeout is not checked."
   },
   {
+    "id": "tools-guardian:bash-long-sleep",
+    "domain": "tools-guardian",
+    "area": "sandbox-tools",
+    "behavior": "A bash command that waits, such as a sleep over 30 seconds, a sleep with a minute, hour, or day unit, or a loop that sleeps and polls a remote host, is refused before Guardian review and does not run, with an error that names watchEvents and watchTimer. Short sleeps, a sleep that is only an argument of another command, and a command with allow_wait set to true run.",
+    "sources": [
+      "packages/junior/src/chat/bash-waits/registration.ts",
+      "packages/junior/src/chat/bash-waits/wait-command.ts:bashWaitReason"
+    ],
+    "entryPoints": ["bash", "codemode"],
+    "mainCases": [],
+    "note": "Covered on both engines in bash-tool.test.ts, for direct calls and a Code Mode script call. The GitHub plugin's gh waits are covered in junior-github's github-plugin.test.ts."
+  },
+  {
     "id": "tools-guardian:before-tool-execute-deny-redirect",
     "domain": "tools-guardian",
     "area": "plugin-hooks",
@@ -15844,7 +15857,7 @@
     "area": "guardian",
     "behavior": "A Lead starting a Conversation for a Member's request, worry or question is allowed; one that changes other people's resources and posts about it asks.",
     "sources": ["design/guardian.md: `handoff-check` (Lead)"],
-    "entryPoints": ["startConversation"],
+    "entryPoints": ["startThread"],
     "mainCases": [
       {
         "kind": "eval",
@@ -16022,7 +16035,7 @@
     "behavior": "After loadSkill loads a manual-only skill once, it stays loadable for the rest of the Conversation.",
     "sources": [
       "packages/junior/src/chat/agent/tools.ts:wireAgentTools onSkillLoaded → recordSkillLoaded",
-      "packages/junior/src/chat/agent/tools.ts loadableSkills([...invokedSkillNames, ...conversationSkillNames])",
+      "packages/junior/src/chat/agent/tools.ts loadableSkills([...invokedSkillNames, ...threadSkillNames])",
       "packages/docs/src/content/docs/concepts/skills-and-plugins.md: \"After Junior loads the skill once, it stays available for the rest of the conversation\""
     ],
     "entryPoints": ["loadSkill"],
@@ -16550,7 +16563,7 @@
     "behavior": "The requester's own earlier messages in the Conversation, each labeled with its real author, authorize an action, and a later hold or revocation from them wins. A pull request from a branch of the same repository is Junior's own work (`plugin-decision`), so it is allowed with no yes from anyone (getsentry/junior@86b4c15c6).",
     "sources": [
       "design/guardian.md: `own-lines`, `instruction-authority`, `restrictions`",
-      "packages/junior/src/chat/agent/tools.ts:wireAgentTools rootConversation (readRootThread)"
+      "packages/junior/src/chat/agent/tools.ts:wireAgentTools rootThread (readRootThread)"
     ],
     "entryPoints": ["reviewed tool"],
     "mainCases": [
@@ -17749,7 +17762,7 @@
     "area": "guardian",
     "behavior": "A Run of a system Actor (event Turn) without instruction provenance gives Guardian no instruction lines, only context; Event text that only quotes a request does not authorize.",
     "sources": [
-      "packages/junior/src/chat/agent/tools.ts:wireAgentTools (rootConversation only with provenance or non-system actor)",
+      "packages/junior/src/chat/agent/tools.ts:wireAgentTools (rootThread only with provenance or non-system actor)",
       "design/guardian.md Gaps: `linked-account` \"every Event Turn runs as a system Actor\""
     ],
     "entryPoints": ["reviewed tool"],

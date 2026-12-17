@@ -4,12 +4,12 @@ import {
   foreignKey,
   index,
   integer,
+  jsonb,
   pgTable,
   text,
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
-import { jsonb } from "./jsonb";
 import { juniorThreadEvents } from "./thread-events";
 import { timestamptz } from "./timestamps";
 import type { TurnDestination } from "./turn-inbox";

@@ -1,5 +1,6 @@
 import { sql, type SQL } from "drizzle-orm";
 import {
+  jsonb,
   type AnyPgColumn,
   boolean,
   index,
@@ -7,7 +8,6 @@ import {
   text,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
-import { jsonb } from "./jsonb";
 import type { IdentityKind } from "@/chat/identities/identity";
 import { timestamptz } from "./timestamps";
 import { juniorUsers } from "./users";

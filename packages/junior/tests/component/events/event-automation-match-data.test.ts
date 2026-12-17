@@ -73,7 +73,7 @@ describe("event automation match data", () => {
         },
       });
       const publisher = createEventAppPublisher(context, {
-        conversationWork: () => ({ state: createMemoryState() }),
+        threadWork: () => ({ state: createMemoryState() }),
       });
 
       await expect(

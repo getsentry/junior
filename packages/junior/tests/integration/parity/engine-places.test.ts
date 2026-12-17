@@ -288,7 +288,7 @@ describe.each(ENGINES)(
         await fixture.heartbeat();
         await fixture.drain();
 
-        const runs = await fixture.automationRunConversations(automationId);
+        const runs = await fixture.automationRunThreads(automationId);
         expect(runs).toHaveLength(1);
         expect(await turnEngines(testApp(), runs[0]!)).toEqual([other]);
       });

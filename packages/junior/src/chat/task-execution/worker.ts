@@ -376,7 +376,7 @@ async function processThreadWorkInContext(
   const startedAtMs = now(options);
   const softYieldDeadlineMs =
     startedAtMs +
-    (options.softYieldAfterMs ?? app.config.conversationWorkSoftYieldAfterMs);
+    (options.softYieldAfterMs ?? app.config.threadWorkSoftYieldAfterMs);
   let attemptMessageIds: string[] = [];
   let attemptSelectedMessageIds = new Set<string>();
   let attemptStartInterruptIds = new Set<string>();

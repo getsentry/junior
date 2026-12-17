@@ -189,7 +189,7 @@ async function nextTurnContext(
   });
   return (
     buildTurnContextPrompt({
-      conversationNotes: await loadTurnThreadNotes(app, {
+      threadNotes: await loadTurnThreadNotes(app, {
         threadId: THREAD_ID,
         turnId,
       }),
@@ -208,7 +208,7 @@ describe("Quiet Events from GitHub", () => {
     vi.stubEnv("GITHUB_WEBHOOK_SECRET", "test-secret");
     queue = createThreadWorkQueueTestAdapter();
     ({ app, context: appContext } = await createTestApp({
-      conversationWork: () => ({
+      threadWork: () => ({
         queue,
         run: async () => ({ status: "completed" }),
       }),
