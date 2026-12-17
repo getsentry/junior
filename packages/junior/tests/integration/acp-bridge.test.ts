@@ -22,6 +22,11 @@ import {
   nodeReadableStream,
   runAcpDaemon,
 } from "@/cli/acp-bridge/daemon";
+import {
+  savedEndpoint,
+  setupAgent,
+  signInAndSave,
+} from "@/cli/acp-bridge/setup";
 import { createThreadFixture } from "../fixtures/thread";
 import {
   ACP_TEST_URL,
@@ -272,6 +277,63 @@ async function loadSession(
 }
 
 describe("ACP stdio bridge", () => {
+  it("offers terminal setup on first use and saves the URL only after sign-in", async () => {
+    const configDir = await tempDir();
+    const url = "https://junior.test/api/acp";
+    await acp
+      .client({ name: "registry" })
+      .connectWith(setupAgent(), async (context) => {
+        const result = await initializeWithoutElicitation(context);
+        expect(result.authMethods).toMatchObject([
+          { type: "terminal", id: "junior", args: ["acp", "setup"] },
+        ]);
+        await expect(newSession(context)).rejects.toMatchObject({
+          code: acp.RequestError.authRequired().code,
+        });
+      });
+    const { app, appContext, fixture } = await createBridgeTarget();
+    const { bridge } = startBridge({
+      appContext,
+      email: fixture.actor.email,
+      fetch: cuttableFetch(app).fetch,
+      state: appContext.state,
+      store: await tempConnectionStore(),
+    });
+    const attached = attachClient(bridge);
+    try {
+      await signInAndSave({
+        stream: acp.ndJsonStream(attached.input, attached.output),
+        configDir,
+        url,
+        signIn: async (request) => {
+          expect(await savedEndpoint(configDir)).toBeUndefined();
+          await authorizeFromElicitation(appContext, {
+            email: fixture.actor.email,
+            params: {
+              mode: "url",
+              url: request.url,
+              message: request.message ?? "",
+              elicitationId: "setup",
+              requestId: "setup",
+            },
+            state: appContext.state,
+          });
+        },
+      });
+    } finally {
+      attached.end();
+      await attached.attached;
+    }
+    expect(await savedEndpoint(configDir)).toBe(url);
+    expect((await fs.stat(path.join(configDir, "acp-url"))).mode & 0o777).toBe(
+      0o600,
+    );
+    await withBridgeClient(bridge, async (context) => {
+      await initializeWithoutElicitation(context);
+      await newSession(context);
+    });
+  });
+
   it("replaces a daemon that runs other code, frames newline-delimited JSON-RPC over the daemon socket, and stops when idle", async () => {
     const { app, appContext, fixture } = await createBridgeTarget();
     const dir = await tempDir();
