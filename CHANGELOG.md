@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.353.0
+
+### New Features ✨
+
+- (sandbox) Refuse bash commands that wait for outside state by @BYK with @sentry-junior in [#5822](https://github.com/getsentry/junior/pull/5822)
+- (slack) Name people in slackThreadRead results by @BYK with @sentry-junior in [#5842](https://github.com/getsentry/junior/pull/5842)
+
+### Bug Fixes 🐛
+
+- (child-agents) Name mentioned people in results sent to the parent by @BYK with @sentry-junior in [#5820](https://github.com/getsentry/junior/pull/5820)
+- (github) Cut the sequential GitHub reads in the next action sync by @BYK with @sentry-junior in [#5828](https://github.com/getsentry/junior/pull/5828)
+- (retention) Run the retention purge every hour by @BYK with @sentry-junior in [#5845](https://github.com/getsentry/junior/pull/5845)
+- (sandbox) Install make in the sandbox base snapshot by @joshuarli with @sentry-junior in [#5716](https://github.com/getsentry/junior/pull/5716)
+- (threads) Read Conversation keys in thread event pages by @BYK with @sentry-junior in [#5846](https://github.com/getsentry/junior/pull/5846)
+
+### Internal Changes 🔧
+
+- (db) Turn off GIN fastupdate on the event lexemes index by @BYK with @sentry-junior in [#5840](https://github.com/getsentry/junior/pull/5840)
+- (threads) Rename the Thread store and work queue from Conversation names by @dcramer with @sentry-junior in [#5835](https://github.com/getsentry/junior/pull/5835)
+
 ## 0.352.0
 
 ### New Features ✨
