@@ -16,14 +16,6 @@ struct InboxWidget: Widget {
   }
 }
 
-/// The brand colors (`brand/README.md`). Junior shows only on ink or cream.
-private enum Brand {
-  static let ink = Color(red: 0x18 / 255, green: 0x10 / 255, blue: 0x24 / 255)
-  static let cream = Color(red: 0xff / 255, green: 0xf7 / 255, blue: 0xdf / 255)
-  static let yellow = Color(red: 0xfc / 255, green: 0xb8 / 255, blue: 0x18 / 255)
-  static let pink = Color(red: 0xec / 255, green: 0x4c / 255, blue: 0x98 / 255)
-}
-
 extension InboxMood {
   fileprivate var tint: Color {
     switch self {
@@ -85,7 +77,7 @@ private struct Summary: View {
     let mood = InboxMood(needsYou: count)
     VStack(alignment: .leading, spacing: 4) {
       HStack(alignment: .top) {
-        JuniorFace(mood: mood).frame(width: 56, height: 56)
+        JuniorFace(look: JuniorLook(mood)).frame(width: 56, height: 56)
         Spacer(minLength: 0)
         Text("\(count)")
           .font(.system(size: 40, weight: .bold, design: .rounded))
@@ -98,26 +90,6 @@ private struct Summary: View {
         .font(.caption.weight(.medium))
         .foregroundStyle(Brand.cream)
         .lineLimit(2)
-    }
-  }
-}
-
-/// Junior in the mood's look. Only the steady look is approved brand art
-/// (the avatar crop). The others are prototype art, generated from it, until
-/// design draws real ones.
-private struct JuniorFace: View {
-  let mood: InboxMood
-
-  var body: some View {
-    Image(asset).resizable().scaledToFit().accessibilityHidden(true)
-  }
-
-  private var asset: String {
-    switch mood {
-    case .clear: "JuniorProud"
-    case .steady: "JuniorCutout"
-    case .antsy: "JuniorAnxious"
-    case .frantic: "JuniorFrazzled"
     }
   }
 }
@@ -146,25 +118,6 @@ private struct WaitingList: View {
       }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-  }
-}
-
-/// Why there is no count. The Lock Screen sizes show only the text.
-private struct Notice: View {
-  @Environment(\.widgetFamily) private var family
-  let text: String
-
-  var body: some View {
-    switch family {
-    case .accessoryInline, .accessoryCircular, .accessoryRectangular:
-      Text(text).font(.caption)
-    default:
-      VStack(alignment: .leading, spacing: 6) {
-        Image("JuniorCutout").resizable().scaledToFit().frame(width: 40, height: 40).accessibilityHidden(true)
-        Text(text).font(.caption.weight(.medium)).foregroundStyle(Brand.cream)
-      }
-      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-    }
   }
 }
 
