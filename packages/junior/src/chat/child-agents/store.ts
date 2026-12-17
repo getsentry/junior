@@ -38,7 +38,7 @@ export async function childAgentStillWorks(
   if (await hasPendingThreadDelivery(app, threadId)) {
     return true;
   }
-  if ((await listWatches(app, { conversationId: threadId })).length > 0) {
+  if ((await listWatches(app, { threadId })).length > 0) {
     return true;
   }
   const work = await getThreadWorkState({
