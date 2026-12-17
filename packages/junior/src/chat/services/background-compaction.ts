@@ -163,7 +163,7 @@ function waitsForUse(event: ThreadEvent, nowMs: number): boolean {
 export async function requestBackgroundCompaction(
   app: Pick<AppContext, "state" | "stores" | "gatewayProviderCopies">,
   args: {
-    conversationId: string;
+    threadId: string;
     conversationPrivacy: ThreadPrivacy | undefined;
     modelId: string;
     contextWindowTokens: number;
@@ -198,7 +198,7 @@ export async function requestBackgroundCompaction(
 async function requestAboveMark(
   app: Pick<AppContext, "state" | "stores" | "gatewayProviderCopies">,
   args: {
-    conversationId: string;
+    threadId: string;
     conversationPrivacy: ThreadPrivacy | undefined;
     inputSize: number;
     modelId: string;
@@ -208,20 +208,20 @@ async function requestAboveMark(
 ): Promise<void> {
   const nowMs = Date.now();
   const eventStore = app.stores.events;
-  const latest = await loadLatestBackgroundCompaction(app, args.conversationId);
+  const latest = await loadLatestBackgroundCompaction(app, args.threadId);
   if (latest) {
     if (waitsForUse(latest.event, nowMs)) {
       return;
     }
     const facts = await Promise.all([
-      eventStore.loadEventsOfType(args.conversationId, "compaction_requested"),
-      eventStore.loadEventsOfType(args.conversationId, "compaction_prepared"),
+      eventStore.loadEventsOfType(args.threadId, "compaction_requested"),
+      eventStore.loadEventsOfType(args.threadId, "compaction_prepared"),
     ]);
     if (!mayRequest(facts.flat(), latest.historyVersion, nowMs)) {
       return;
     }
   }
-  const events = await eventStore.loadCurrentHistory(args.conversationId);
+  const events = await eventStore.loadCurrentHistory(args.threadId);
   const historyVersion = events[0]?.historyVersion;
   if (
     historyVersion === undefined ||
@@ -239,7 +239,7 @@ async function requestAboveMark(
   }
 
   const message = {
-    conversationId: args.conversationId,
+    threadId: args.threadId,
     historyVersion,
     markSeq,
   };
@@ -258,7 +258,7 @@ async function requestAboveMark(
     );
   }
   const appended = await eventStore.append(
-    args.conversationId,
+    args.threadId,
     [
       {
         idempotencyKey: `${backgroundCompactionId(message)}:requested`,
@@ -304,7 +304,7 @@ export async function processBackgroundCompaction(
   options: { enqueuedAtMs?: number; streamFn?: AgentRequestStreamFn } = {},
 ): Promise<void> {
   const startedAtMs = Date.now();
-  await withLogContext({ conversationId: message.conversationId }, () =>
+  await withLogContext({ threadId: message.threadId }, () =>
     withCompactionSpan("background", "summary", async () => {
       setSpanAttributes({
         "app.compaction.mark_seq": message.markSeq,
@@ -334,7 +334,7 @@ async function prepareSummary(
 ): Promise<JobOutcome> {
   const eventStore = app.stores.events;
   const state = app.state;
-  const events = await eventStore.loadCurrentHistory(message.conversationId);
+  const events = await eventStore.loadCurrentHistory(message.threadId);
   const isThisRequest = (event: ThreadEvent) =>
     (event.data.type === "compaction_requested" ||
       event.data.type === "compaction_prepared") &&
@@ -364,14 +364,14 @@ async function prepareSummary(
       | { outcome: "failed"; errorType: string; costUsd?: number },
   ): Promise<JobOutcome> => {
     const currentVersion = await eventStore.loadCurrentHistoryVersion(
-      message.conversationId,
+      message.threadId,
     );
     if (currentVersion !== message.historyVersion) {
       await state.delete(snapshotKey(message));
       return "stale";
     }
     await eventStore.append(
-      message.conversationId,
+      message.threadId,
       [
         {
           idempotencyKey: `${backgroundCompactionId(message)}:prepared`,
@@ -433,7 +433,7 @@ async function prepareSummary(
         }));
         const agent = new Agent({
           getApiKey: () => getGatewayApiKey(app.config.aiGateway.apiKey),
-          sessionId: message.conversationId,
+          sessionId: message.threadId,
           transformContext: createContextImageFitter(),
           streamFn: withAgentRequest(summaryStreamFn, {
             systemPrompt: snapshot.systemPrompt,

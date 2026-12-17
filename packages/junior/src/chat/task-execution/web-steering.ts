@@ -80,12 +80,11 @@ export function createWebSteeringDrain(
       }
       await persistThreadMessages(app, {
         conversation,
-        conversationId: context.conversationId,
+        threadId: context.threadId,
       });
 
       const saved =
-        (await getTurnRecord(app, context.conversationId, turnId))
-          ?.piMessages ?? [];
+        (await getTurnRecord(app, context.threadId, turnId))?.piMessages ?? [];
       const messages = withoutSavedSteeringMessages(
         saved,
         await mapBounded(joining, (message) =>

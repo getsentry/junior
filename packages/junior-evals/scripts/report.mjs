@@ -81,7 +81,7 @@ function scenarioResult(file, assertion) {
           cost_usd: metadata?.costUsd,
         }
       : null,
-    conversation_id: run?.artifacts?.conversationId ?? null,
+    conversation_id: run?.artifacts?.threadId ?? null,
   };
 }
 

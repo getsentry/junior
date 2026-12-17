@@ -32,7 +32,7 @@ async function replyWhileRunning(
   await fixture.drain();
   const marker = reply.text.replace(/^!! /, "");
   const prompts = fixture.model.agentPrompts().map(messageTexts);
-  const events = await fixture.events(fixture.conversationId(THREAD_TS));
+  const events = await fixture.events(fixture.threadId(THREAD_TS));
   return {
     requests: prompts.map((texts) => [
       texts.some((text) => text.includes("check the deploy")),

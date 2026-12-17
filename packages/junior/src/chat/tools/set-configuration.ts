@@ -81,7 +81,7 @@ export function createSetConfigurationTool(
     | "actor"
     | "app"
     | "configuration"
-    | "conversationId"
+    | "threadId"
     | "locationConfiguration"
     | "resolveActorIdentity"
   >,
@@ -91,9 +91,8 @@ export function createSetConfigurationTool(
     async execute(input) {
       const { key, value } = input;
       const location = context.locationConfiguration;
-      const spaceId = (
-        await readThreadSpace(context.app, context.conversationId)
-      )?.id;
+      const spaceId = (await readThreadSpace(context.app, context.threadId))
+        ?.id;
       if (!location && !spaceId) {
         throw new ToolInputError(
           "This conversation has no Slack channel or Space, so it has no configuration to change.",

@@ -18,7 +18,7 @@ export function turnAhead({ executor }: Pick<EngineContext, "executor">) {
     .from(ahead)
     .where(
       and(
-        eq(ahead.conversationId, juniorTurns.conversationId),
+        eq(ahead.threadId, juniorTurns.threadId),
         ne(ahead.id, juniorTurns.id),
         or(
           eq(ahead.state, "running"),
@@ -39,7 +39,7 @@ export function endWorkPending({ executor }: Pick<EngineContext, "executor">) {
     .from(ended)
     .where(
       and(
-        eq(ended.conversationId, juniorTurns.conversationId),
+        eq(ended.threadId, juniorTurns.threadId),
         ne(ended.id, juniorTurns.id),
         isNotNull(ended.startedAt),
         isNotNull(ended.endedAt),

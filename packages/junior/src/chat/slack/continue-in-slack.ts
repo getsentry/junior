@@ -53,17 +53,17 @@ export type ContinueInSlackResult =
   | { status: "busy" };
 
 export function isMovableToSlack(
-  thread: Pick<Thread, "conversationId" | "location" | "parentConversationId">,
+  thread: Pick<Thread, "threadId" | "location" | "parentThreadId">,
 ): boolean {
   return (
-    thread.conversationId.startsWith("local:web:") &&
+    thread.threadId.startsWith("local:web:") &&
     !thread.location &&
-    !thread.parentConversationId
+    !thread.parentThreadId
   );
 }
 
 export function canContinueInSlack(
-  thread: Pick<Thread, "conversationId" | "location" | "parentConversationId">,
+  thread: Pick<Thread, "threadId" | "location" | "parentThreadId">,
   access: Pick<ThreadAccess, "isParticipant" | "visibility"> | undefined,
 ): boolean {
   return (
@@ -79,7 +79,7 @@ async function movedMessageText(
   actorName: string,
 ): Promise<string> {
   const title = thread.title ?? "Untitled conversation";
-  const url = getDashboardThreadLink(app, thread.conversationId);
+  const url = getDashboardThreadLink(app, thread.threadId);
   return [
     `*${url ? formatSlackLink(url, title) : escapeSlackMrkdwnText(title)}*`,
     ...(thread.summary ? [`> ${escapeSlackMrkdwnText(thread.summary)}`] : []),
@@ -182,7 +182,7 @@ export async function continueThreadInSlack(
   },
 ): Promise<ContinueInSlackResult> {
   const { channel, conversation } = args;
-  const threadId = conversation.conversationId;
+  const threadId = conversation.threadId;
   if (
     conversation.execution.status === "running" ||
     conversation.execution.status === "paused" ||
@@ -195,7 +195,7 @@ export async function continueThreadInSlack(
     provider: "slack",
     providerDestinationId: channel.channelId,
     providerTenantId: channel.teamId,
-    providerConversationId: threadTs,
+    providerThreadId: threadTs,
   });
   if (
     args.threadTs &&
@@ -230,7 +230,7 @@ export async function continueThreadInSlack(
   let coreTurnOpen = false;
   const moved = await moveIdleThreadDestination({
     state: app.state,
-    conversationId: threadId,
+    threadId,
     destination,
     move: async () => {
       try {
@@ -241,7 +241,7 @@ export async function continueThreadInSlack(
           }
           if (
             !(await claimProviderThread(executor, {
-              conversationId: threadId,
+              threadId,
               ...binding(threadTs),
             }))
           ) {
@@ -252,7 +252,7 @@ export async function continueThreadInSlack(
             ...(posted.channelName
               ? { channelName: posted.channelName }
               : undefined),
-            conversationId: threadId,
+            threadId,
             location: {
               id: locationId,
               provider: "slack",
@@ -277,7 +277,7 @@ export async function continueThreadInSlack(
     });
     if (moved === "busy" || coreTurnOpen) return { status: "busy" };
     const current = await app.stores.conversations.get({
-      conversationId: threadId,
+      threadId,
     });
     return {
       message: slackThreadTaken

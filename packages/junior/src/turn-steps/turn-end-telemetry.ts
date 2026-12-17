@@ -45,19 +45,19 @@ export function turnEndTelemetry(
     };
     try {
       const base = {
-        "gen_ai.conversation.id": report.conversationId,
+        "gen_ai.conversation.id": report.threadId,
         "app.turn.id": report.turnId,
         "app.turn.engine": "core",
       };
       await logDeadLetteredInputs(deps, report);
       const first = await firstInput(deps, report.turnId);
-      const [found, rootConversationId, eventTypes] = await Promise.all([
+      const [found, rootThreadId, eventTypes] = await Promise.all([
         findTurnRequester(deps, report),
-        findRootThreadId(deps.executor, report.conversationId),
+        findRootThreadId(deps.executor, report.threadId),
         findTurnEventTypes(deps.executor, report.turnId),
       ]);
       const requester = logContextToAttributes({
-        rootConversationId,
+        rootThreadId,
         ...requesterLogContext(found),
         ...turnTriggerLogContext(found?.requester.source?.kind, eventTypes),
       });
@@ -100,7 +100,7 @@ export function turnEndTelemetry(
     } catch (error) {
       logException(error, "turn.end_telemetry.failed", {
         "app.turn.id": report.turnId,
-        "gen_ai.conversation.id": report.conversationId,
+        "gen_ai.conversation.id": report.threadId,
       });
     }
   };

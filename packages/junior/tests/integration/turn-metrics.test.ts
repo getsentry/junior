@@ -38,7 +38,7 @@ function reply(text: string) {
 
 function runMetrics(turnId: string) {
   return readThreadRunMetrics(harness.engineCtx.executor, {
-    conversationId: harness.conversationId,
+    threadId: harness.threadId,
     runId: turnId,
   });
 }
@@ -48,7 +48,7 @@ function metricRows() {
     .db()
     .select()
     .from(juniorThreadMetrics)
-    .where(eq(juniorThreadMetrics.threadId, harness.conversationId))
+    .where(eq(juniorThreadMetrics.threadId, harness.threadId))
     .orderBy(juniorThreadMetrics.metric);
 }
 
@@ -96,7 +96,7 @@ describe("Turn metrics", () => {
     );
 
     await publishTurnEnded(harness.engineCtx, {
-      conversationId: harness.conversationId,
+      threadId: harness.threadId,
       turnId,
     });
     await harness.runUntilIdle();
@@ -120,7 +120,7 @@ describe("Turn metrics", () => {
       .where(eq(juniorTurns.id, turnId));
 
     await recordTurnMetrics(harness.engineCtx, {
-      conversationId: harness.conversationId,
+      threadId: harness.threadId,
       turnId,
     });
 
@@ -150,7 +150,7 @@ describe("Turn metrics", () => {
     vi.spyOn(globalThis, "fetch").mockImplementationOnce(async (...args) => {
       await harness.send({ text: "And how many failed?" });
       await createTurn(harness.engineCtx, {
-        conversationId: harness.conversationId,
+        threadId: harness.threadId,
         priority: TURN_PRIORITY.supersede,
       });
       return send(...args);
@@ -168,13 +168,9 @@ describe("Turn metrics", () => {
 
   it("records nothing for a Turn that was stopped before it ran", async () => {
     const { turnId } = await harness.send({ text: "How many Turns?" });
-    await stopTurns(
-      harness.engineCtx,
-      harness.conversationId,
-      MOVE_EVERY_INPUT,
-    );
+    await stopTurns(harness.engineCtx, harness.threadId, MOVE_EVERY_INPUT);
     await publishTurnEnded(harness.engineCtx, {
-      conversationId: harness.conversationId,
+      threadId: harness.threadId,
       turnId,
     });
 

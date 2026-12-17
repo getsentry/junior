@@ -47,8 +47,8 @@ describe("conversation outline API", () => {
   it("lists the person messages of the whole Conversation with their replies", async () => {
     const threadId = "local:test:outline";
     await testApp().stores.conversations.recordActivity({
-      destination: { platform: "local" as const, conversationId: threadId },
-      conversationId: threadId,
+      destination: { platform: "local" as const, threadId },
+      threadId,
       nowMs: 1,
       source: "internal",
       title: "Outline",
@@ -105,7 +105,7 @@ describe("conversation outline API", () => {
         slackUserId: "U-participant",
         teamId: "TPRIVATE",
       },
-      conversationId: threadId,
+      threadId,
       destination: {
         channelId: "CPRIVATE",
         platform: "slack",

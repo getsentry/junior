@@ -100,7 +100,7 @@ describe.each(ENGINES)(
         await fixture.snapshotReady("relay");
 
         const updates = (
-          await fixture.events(fixture.conversationId(THREAD_TS))
+          await fixture.events(fixture.threadId(THREAD_TS))
         ).filter((event) => event.type === "message_updated");
         expect(updates.map((event) => event.payload["text"])).toEqual([
           expect.stringContaining(

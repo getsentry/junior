@@ -39,7 +39,7 @@ export async function childAgentStillWorks(
   }
   const work = await getThreadWorkState({
     state: app.state,
-    conversationId: threadId,
+    threadId,
   });
   if (
     (work?.messages ?? []).some(

@@ -478,7 +478,7 @@ async function mountApp({
     attachmentStorage,
     backgroundCompactionQueue,
     bindMessageAgent: (request) =>
-      compat__messageOnTargetEngine(context, request.conversationId, {
+      compat__messageOnTargetEngine(context, request.threadId, {
         core: bindMessageAgent(context, request, {
           agentInbox: async (message, childActor) =>
             await appendCoreAgentInput(context, message, {
@@ -493,7 +493,7 @@ async function mountApp({
         }),
       }),
     bindSpawnAgent: (request) =>
-      compat__spawnOnTargetEngine(context, request.conversationId, {
+      compat__spawnOnTargetEngine(context, request.threadId, {
         core: bindSpawnAgent(context, request, {
           maxAgentDepth: config.bot.maxAgentDepth,
           turnInbox: compat__coreChildInbox(context),

@@ -36,7 +36,7 @@ function reportTodo(
               : assignee.kind === "agent"
                 ? {
                     kind: "agent",
-                    threadId: assignee.conversationId,
+                    threadId: assignee.threadId,
                     ...(assignee.name ? { name: assignee.name } : undefined),
                   }
                 : assignee,
@@ -49,7 +49,7 @@ function reportTodo(
       : {
           assignee:
             assignee.kind === "agent"
-              ? { kind: "agent", threadId: assignee.conversationId }
+              ? { kind: "agent", threadId: assignee.threadId }
               : assignee.kind === "user"
                 ? { kind: "user", ...forViewer }
                 : { kind: assignee.kind },
@@ -67,7 +67,7 @@ export async function requireThreadTodos(
   options: { viewer?: User | undefined } = {},
 ): Promise<ThreadTodosReport> {
   const thread = await app.stores.conversations.get({
-    conversationId: threadId,
+    threadId,
   });
   if (!thread) throwApiError(404, "Thread not found.");
 

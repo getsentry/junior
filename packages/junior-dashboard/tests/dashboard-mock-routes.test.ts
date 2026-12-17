@@ -351,9 +351,15 @@ describe("dashboard canonical-event mock routes", () => {
           plugin: "github",
           status: "merged",
         }),
+        expect.objectContaining({
+          kind: "object",
+          key: "junior:internal:dashboard-qa:thread",
+          objectType: "conversation",
+          plugin: "junior",
+        }),
       ]),
     );
-    expect(dashboardQa.annotations).toHaveLength(4);
+    expect(dashboardQa.annotations).toHaveLength(5);
     expect(dashboardQa.sidebarAnnotations).toEqual([
       {
         icon: "git-merge",

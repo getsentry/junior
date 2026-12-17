@@ -174,11 +174,9 @@ export function ThreadPage(props: {
   const [askReveal, setAskReveal] = useState<
     TranscriptAskReveal & { turnId?: string | undefined }
   >();
-  const [revealConversationId, setRevealConversationId] = useState(
-    props.threadId,
-  );
-  if (revealConversationId !== props.threadId) {
-    setRevealConversationId(props.threadId);
+  const [revealThreadId, setRevealThreadId] = useState(props.threadId);
+  if (revealThreadId !== props.threadId) {
+    setRevealThreadId(props.threadId);
     setMemoryJumpSeq(undefined);
     setRevealSeq(undefined);
     setAskReveal(undefined);
@@ -533,7 +531,7 @@ export function ThreadPage(props: {
     <ArtifactCommentsContext value={artifactComments}>
       <ArtifactPreviewPanel
         card={preview}
-        conversationId={threadId}
+        threadId={threadId}
         editing={editing}
         onClose={() => setPreview(undefined)}
         lastEventSeq={props.detail.data?.events.at(-1)?.seq}
@@ -828,6 +826,7 @@ export function ThreadPage(props: {
                 live={live}
                 onEngage={engageComposer}
                 onFocusRequestDone={setReplyFocusDoneKey}
+                onOpenTask={subagent.open}
                 onPinRequest={requestPin}
                 ref={replyRef}
                 view={view}

@@ -14,7 +14,7 @@ import type { ProcessThreadWorkOptions } from "./worker";
 export async function requestLostLeaseRecovery(
   app: Pick<AppContext, "config" | "stores">,
   args: {
-    conversationId: string;
+    threadId: string;
     destination?: Destination | undefined;
     leaseToken: string;
     nowMs: number;
@@ -22,12 +22,12 @@ export async function requestLostLeaseRecovery(
   },
 ): Promise<void> {
   const before = await getThreadWorkState({
-    conversationId: args.conversationId,
+    threadId: args.threadId,
     state: args.options.state,
   });
   const retry = await recordThreadRetry(app, {
     beforeWorkStops: args.options.beforeWorkStops,
-    conversationId: args.conversationId,
+    threadId: args.threadId,
     leaseToken: args.leaseToken,
     conversationStore: args.options.conversationStore,
     nowMs: args.nowMs,
@@ -50,7 +50,7 @@ export async function requestLostLeaseRecovery(
     return;
   }
   const sliceRequested = await requestAnotherSlice(app, {
-    conversationId: args.conversationId,
+    threadId: args.threadId,
     destination: args.destination,
     leaseToken: args.leaseToken,
     conversationStore: args.options.conversationStore,
@@ -61,7 +61,7 @@ export async function requestLostLeaseRecovery(
     return;
   }
   const released = await releaseThreadWork(app, {
-    conversationId: args.conversationId,
+    threadId: args.threadId,
     leaseToken: args.leaseToken,
     conversationStore: args.options.conversationStore,
     nowMs: args.nowMs,
@@ -71,11 +71,11 @@ export async function requestLostLeaseRecovery(
     return;
   }
   await ensureThreadWake(app, {
-    conversationId: args.conversationId,
+    threadId: args.threadId,
     conversationStore: args.options.conversationStore,
     idempotencyKey: nudgeIdempotencyKey(
       "lost_lease",
-      args.conversationId,
+      args.threadId,
       args.nowMs,
     ),
     nowMs: args.nowMs,

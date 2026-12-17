@@ -3,9 +3,9 @@ import { listReplyActionItems } from "@/inbox/store";
 
 export async function readAskedRequests(
   app: AppContext,
-  conversationId: string,
+  threadId: string,
 ): Promise<unknown[]> {
-  return (await listReplyActionItems(app.sql.db(), conversationId)).flatMap(
-    (item) => (item.request ? [item.request] : []),
+  return (await listReplyActionItems(app.sql.db(), threadId)).flatMap((item) =>
+    item.request ? [item.request] : [],
   );
 }

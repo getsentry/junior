@@ -196,7 +196,7 @@ describe("tool action review", () => {
     const actionReview = createToolActionReview({
       context: {
         actor: { platform: "local", userId: "local-user" },
-        conversationId: "local:approval-test",
+        threadId: "local:approval-test",
         ...guardianAppDeps(testApp(), "local:approval-test"),
         source: LOCAL_SOURCE,
         userIntent: () => "Generate the report.",
@@ -229,7 +229,7 @@ describe("tool action review", () => {
       const actionReview = createToolActionReview({
         context: {
           actor,
-          conversationId: "local:approval-test",
+          threadId: "local:approval-test",
           ...guardianAppDeps(testApp(), "local:approval-test"),
           source: LOCAL_SOURCE,
           userIntent: () => "yes",
@@ -279,7 +279,7 @@ describe("tool action review", () => {
     const actionReview = createToolActionReview({
       context: {
         actor: { platform: "local", userId: "local-user" },
-        conversationId: "local:approval-test",
+        threadId: "local:approval-test",
         ...guardianAppDeps(testApp(), "local:approval-test"),
         source: LOCAL_SOURCE,
         userIntent: () => "yes, go ahead",
@@ -357,7 +357,7 @@ describe("tool action review", () => {
     const actionReview = createToolActionReview({
       context: {
         actor: { platform: "local", userId: "local-user" },
-        conversationId: "local:approval-test",
+        threadId: "local:approval-test",
         ...guardianAppDeps(app, "local:approval-test"),
         source: LOCAL_SOURCE,
         userIntent: () => "Put the numbers on the page.",
@@ -403,7 +403,7 @@ describe("tool action review", () => {
     const actionReview = createToolActionReview({
       context: {
         actor: { platform: "local", userId: "local-user" },
-        conversationId: "local:approval-test",
+        threadId: "local:approval-test",
         ...guardianAppDeps(testApp(), "local:approval-test"),
         source: LOCAL_SOURCE,
         userIntent: () => "Push the fix.",
@@ -447,7 +447,7 @@ describe("tool action review", () => {
       const actionReview = createToolActionReview({
         context: {
           actor: { platform: "local", userId: "local-user" },
-          conversationId: "local:approval-test",
+          threadId: "local:approval-test",
           ...guardianAppDeps(testApp(), "local:approval-test"),
           source: LOCAL_SOURCE,
           userIntent: () => "Tell me when acme/app#1 merges.",
@@ -491,7 +491,7 @@ describe("tool action review", () => {
     const actionReview = createToolActionReview({
       context: {
         actor: { platform: "local", userId: "local-user" },
-        conversationId: "local:approval-test",
+        threadId: "local:approval-test",
         ...guardianAppDeps(testApp(), "local:approval-test"),
         source: LOCAL_SOURCE,
         userIntent: () => "Update both pages.",
@@ -546,7 +546,7 @@ describe("tool action review", () => {
     const actionReview = createToolActionReview({
       context: {
         actor: { platform: "local", userId: "local-user" },
-        conversationId: "local:approval-test",
+        threadId: "local:approval-test",
         ...guardianAppDeps(testApp(), "local:approval-test"),
         source: LOCAL_SOURCE,
         userIntent: () => "Generate the report.",
@@ -661,7 +661,7 @@ describe("tool action review", () => {
     const actionReview = createToolActionReview({
       context: {
         actor: { platform: "local", userId: "local-user" },
-        conversationId: "local:approval-test",
+        threadId: "local:approval-test",
         ...guardianAppDeps(testApp(), "local:approval-test"),
         source: LOCAL_SOURCE,
         userIntent: () => "Generate the report.",

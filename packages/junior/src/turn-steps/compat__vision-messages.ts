@@ -9,6 +9,6 @@ export async function compat__saveVisionMessages(
 ): Promise<void> {
   await appendThreadMessages(app.stores.events, {
     conversation: thread,
-    conversationId: threadId,
+    threadId,
   });
 }

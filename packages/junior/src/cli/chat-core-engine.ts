@@ -64,7 +64,7 @@ type EndedTurn = { state: TurnState; endReason: string | null };
 
 async function waitForInputTurnEnd(
   { executor }: Pick<EngineContext, "executor">,
-  input: { conversationId: string; idempotencyKey: string },
+  input: { threadId: string; idempotencyKey: string },
   endHandled: () => boolean,
 ): Promise<EndedTurn> {
   const deadline = Date.now() + TURN_WAIT_TIMEOUT_MS;
@@ -106,7 +106,7 @@ async function lastAssistantText(
 export async function runCoreEnginePrompt(
   app: AppContext,
   args: {
-    conversationId: string;
+    threadId: string;
     message: string;
     sandboxEgressSignals: SandboxEgressSignalTransport;
   },
@@ -185,10 +185,10 @@ export async function runCoreEnginePrompt(
   });
   try {
     await app.stores.conversations.recordActivity({
-      conversationId: args.conversationId,
+      threadId: args.threadId,
       destination: localDestinationSchema.parse({
         platform: "local",
-        conversationId: args.conversationId,
+        threadId: args.threadId,
       }),
       nowMs: Date.now(),
       source: "local",
@@ -201,10 +201,10 @@ export async function runCoreEnginePrompt(
     const source = {
       kind: "local",
       visibility: "private",
-      conversationId: args.conversationId,
+      threadId: args.threadId,
     } as const;
     const input = {
-      conversationId: args.conversationId,
+      threadId: args.threadId,
       idempotencyKey: `local-cli:${randomUUID()}`,
     };
     await appendInput(engineCtx, {
@@ -227,7 +227,7 @@ export async function runCoreEnginePrompt(
     }
     return {
       outcome: "completed",
-      reply: await lastAssistantText(engineCtx, args.conversationId),
+      reply: await lastAssistantText(engineCtx, args.threadId),
     };
   } finally {
     await server.close();

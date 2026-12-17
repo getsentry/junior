@@ -25,7 +25,7 @@ const PLUGIN_TASK_SIGN_VERSION = "v1" as const;
 
 export const pluginTaskParamsSchema = z
   .object({
-    conversationId: z.string().min(1),
+    threadId: z.string().min(1),
     sessionId: z.string().min(1),
   })
   .strict();
@@ -75,7 +75,7 @@ const pluginTaskSign = {
       : [
           message.plugin,
           message.name,
-          message.params.conversationId,
+          message.params.threadId,
           message.params.sessionId,
         ],
 };
@@ -94,7 +94,7 @@ export function pluginTaskId(args: {
     .update("\0")
     .update(args.name)
     .update("\0")
-    .update(args.params.conversationId)
+    .update(args.params.threadId)
     .update("\0")
     .update(args.params.sessionId)
     .digest("hex")

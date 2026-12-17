@@ -40,11 +40,11 @@ async function saveMessages(
   thread.messages.push(...messages);
   await persistThreadMessages(testApp(), {
     conversation: thread,
-    conversationId: THREAD_ID,
+    threadId: THREAD_ID,
   });
   await hydrateThreadMessages(testApp(), {
     conversation: thread,
-    conversationId: THREAD_ID,
+    threadId: THREAD_ID,
   });
 }
 
@@ -53,7 +53,7 @@ async function startTurn(
   args: { hasHistory: boolean; inputMessageId: string; turnId: string },
 ): Promise<string | undefined> {
   await createTurnLifecycle(testApp()).start({
-    conversationId: THREAD_ID,
+    threadId: THREAD_ID,
     createdAtMs: Date.now(),
     inputMessageIds: [args.inputMessageId],
     surface: "slack",
@@ -63,7 +63,7 @@ async function startTurn(
   return await buildTurnThreadContext(testApp(), {
     assistantName: testApp().config.bot.name,
     conversation: thread,
-    conversationId: THREAD_ID,
+    threadId: THREAD_ID,
     excludeMessageIds: [args.inputMessageId],
     hasHistory: args.hasHistory,
     turnId: args.turnId,
@@ -73,7 +73,7 @@ async function startTurn(
 describe("Turn thread context", () => {
   it("shows only untagged thread Messages saved since the previous Turn", async () => {
     await testApp().stores.conversations.recordActivity({
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       destination: { platform: "slack", teamId: "T123", channelId: "C123" },
       nowMs: Date.now(),
     });
@@ -91,7 +91,7 @@ describe("Turn thread context", () => {
     expect(first).toContain("chatter before the first mention");
     expect(first).not.toContain("first request");
     await createTurnLifecycle(testApp()).complete({
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       createdAtMs: Date.now(),
       outcome: "success",
       turnId: "turn-first",
@@ -121,7 +121,7 @@ describe("Turn thread context", () => {
       buildTurnThreadContext(testApp(), {
         assistantName: testApp().config.bot.name,
         conversation: thread,
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         excludeMessageIds: ["m-second"],
         hasHistory: true,
         turnId: "turn-second",
@@ -129,7 +129,7 @@ describe("Turn thread context", () => {
     ).resolves.toBe(second);
 
     await createTurnLifecycle(testApp()).fail({
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       createdAtMs: Date.now(),
       failureCode: "agent_run_failed",
       turnId: "turn-second",

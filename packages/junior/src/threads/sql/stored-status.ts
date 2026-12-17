@@ -139,13 +139,13 @@ async function waitingForPerson(
     .from(juniorTurns)
     .where(
       and(
-        eq(juniorTurns.conversationId, thread.threadId),
+        eq(juniorTurns.threadId, thread.threadId),
         eq(juniorTurns.state, "waiting"),
         sql`exists (select 1 from jsonb_array_elements_text(${juniorTurns.waitReasons}) as reason where reason like ${`${AUTH_WAIT_REASON_PREFIX}%`})`,
       ),
     );
   const rows = await db
-    .select({ conversationId: thread.threadId })
+    .select({ threadId: thread.threadId })
     .from(thread)
     .where(
       and(
@@ -153,7 +153,7 @@ async function waitingForPerson(
         or(isNotNull(thread.automatedTurnLimitAt), exists(signInWait)),
       ),
     );
-  return rows.map((row) => row.conversationId);
+  return rows.map((row) => row.threadId);
 }
 
 function laterTurnStart(turnId: string) {
@@ -188,7 +188,7 @@ export async function settleStaleWorkingThreads(
     sql`not exists (select 1 from ${juniorTurnInbox} where ${coreInputWaitsWhere(thread.threadId)})`,
     sql`${latestTurnEvent} in ('turn_completed', 'turn_failed')`,
     sql`not exists (select 1 from ${juniorTurns} where ${and(
-      eq(juniorTurns.conversationId, thread.threadId),
+      eq(juniorTurns.threadId, thread.threadId),
       inArray(juniorTurns.state, ["queued", "running", "waiting"]),
     )})`,
   );
@@ -203,7 +203,7 @@ export async function settleStaleWorkingThreads(
         inArray(
           thread.threadId,
           db
-            .select({ conversationId: thread.threadId })
+            .select({ threadId: thread.threadId })
             .from(thread)
             .where(stale)
             .limit(limit),
@@ -211,6 +211,6 @@ export async function settleStaleWorkingThreads(
         stale,
       ),
     )
-    .returning({ conversationId: thread.threadId });
+    .returning({ threadId: thread.threadId });
   return settled.length;
 }

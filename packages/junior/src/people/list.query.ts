@@ -184,9 +184,7 @@ function activityRows(db: JuniorDatabase, since: Date, read: "day" | "hour") {
       identityId: sql<string>`${metrics.actorIdentityId}`.as(
         "turn_identity_id",
       ),
-      conversationId: sql<string>`${metrics.threadId}`.as(
-        "turn_conversation_id",
-      ),
+      threadId: sql<string>`${metrics.threadId}`.as("turn_conversation_id"),
     })
     .from(metrics)
     .where(
@@ -199,7 +197,7 @@ function activityRows(db: JuniorDatabase, since: Date, read: "day" | "hour") {
       .select({
         bucket: sql<Date>`${bucketTurns.bucket}`.as("activity_bucket"),
         userId: sql<string>`${juniorUsers.id}`.as("activity_user_id"),
-        rootConversationId: threadRootId.as("activity_root_id"),
+        rootThreadId: threadRootId.as("activity_root_id"),
       })
       .from(bucketTurns)
       .innerJoin(
@@ -209,7 +207,7 @@ function activityRows(db: JuniorDatabase, since: Date, read: "day" | "hour") {
       .innerJoin(juniorUsers, eq(juniorUsers.id, juniorIdentities.userId))
       .innerJoin(
         juniorThreads,
-        eq(juniorThreads.threadId, bucketTurns.conversationId),
+        eq(juniorThreads.threadId, bucketTurns.threadId),
       )
       .where(verifiedActorWhere())
       .groupBy(bucketTurns.bucket, juniorUsers.id, threadRootId),
@@ -228,7 +226,7 @@ function activityRows(db: JuniorDatabase, since: Date, read: "day" | "hour") {
         })
         .from(turns);
     const allPairs = pairs("people", sql`${turns.userId}`)
-      .unionAll(pairs("conversations", sql`${turns.rootConversationId}`))
+      .unionAll(pairs("conversations", sql`${turns.rootThreadId}`))
       .as("activity_pairs");
     const format = unit === "day" ? "YYYY-MM-DD" : 'YYYY-MM-DD"T"HH24';
     return db
@@ -314,9 +312,7 @@ function personRangeThreads(db: JuniorDatabase, nowMs: number, since: Date) {
       identityId: sql<string>`${metrics.actorIdentityId}`.as(
         "recent_identity_id",
       ),
-      conversationId: sql<string>`${metrics.threadId}`.as(
-        "recent_conversation_id",
-      ),
+      threadId: sql<string>`${metrics.threadId}`.as("recent_conversation_id"),
       lastAt: sql<Date>`max(${metrics.occurredAt})`.as("recent_last_at"),
     })
     .from(metrics)
@@ -336,7 +332,7 @@ function personRangeThreads(db: JuniorDatabase, nowMs: number, since: Date) {
     })
     .from(turns)
     .innerJoin(juniorIdentities, eq(juniorIdentities.id, turns.identityId))
-    .innerJoin(juniorThreads, eq(juniorThreads.threadId, turns.conversationId))
+    .innerJoin(juniorThreads, eq(juniorThreads.threadId, turns.threadId))
     .groupBy(juniorIdentities.userId, threadRootId)
     .as("person_recent_roots");
   const count = (range: Range) =>

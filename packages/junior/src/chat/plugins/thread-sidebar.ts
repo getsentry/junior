@@ -67,13 +67,13 @@ export async function listThreadSidebarAnnotations(
         cache: createPluginCache(app, plugin.manifest.name),
       });
       return Object.entries(result.annotationsByThreadId).flatMap(
-        ([conversationId, annotations]) => {
-          if (!candidates.has(conversationId)) return [];
+        ([threadId, annotations]) => {
+          if (!candidates.has(threadId)) return [];
           const parsed = threadSidebarAnnotationSchema
             .array()
             .safeParse(annotations);
           return parsed.success && parsed.data.length > 0
-            ? [{ annotations: parsed.data, conversationId }]
+            ? [{ annotations: parsed.data, threadId }]
             : [];
         },
       );
@@ -86,11 +86,8 @@ export async function listThreadSidebarAnnotations(
       return [];
     }
   });
-  for (const { annotations, conversationId } of results.flat()) {
-    selected[conversationId] = [
-      ...(selected[conversationId] ?? []),
-      ...annotations,
-    ];
+  for (const { annotations, threadId } of results.flat()) {
+    selected[threadId] = [...(selected[threadId] ?? []), ...annotations];
   }
   return selected;
 }

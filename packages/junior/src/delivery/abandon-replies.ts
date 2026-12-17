@@ -15,7 +15,7 @@ const ABANDONED_ERROR = "The Turn's end work gave up";
 
 export async function abandonPendingReplies(
   { executor, state }: Pick<HostEngineContext, "executor" | "state">,
-  turn: { conversationId: string; turnId: string },
+  turn: { threadId: string; turnId: string },
   botName: string,
 ): Promise<void> {
   const streams = await executor
@@ -27,7 +27,7 @@ export async function abandonPendingReplies(
     .where(pendingRows(turn))
     .orderBy(asc(juniorTurnOutbox.destinationKey));
   for (const { destinationKey } of streams) {
-    const stream = { conversationId: turn.conversationId, destinationKey };
+    const stream = { threadId: turn.threadId, destinationKey };
     // oxlint-disable-next-line no-await-in-loop -- One stream lock at a time.
     await executor.withLock(deliveryStreamLockKey(stream), () =>
       abandonStream({ executor, state }, turn, destinationKey, botName),
@@ -47,7 +47,7 @@ function pendingRows(turn: { turnId: string }, destinationKey?: string) {
 
 async function abandonStream(
   { executor, state }: Pick<HostEngineContext, "executor" | "state">,
-  turn: { conversationId: string; turnId: string },
+  turn: { threadId: string; turnId: string },
   destinationKey: string,
   botName: string,
 ): Promise<void> {
@@ -84,7 +84,7 @@ async function abandonStream(
     .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorThreadEvents.threadId, turn.conversationId),
+        eq(juniorThreadEvents.threadId, turn.threadId),
         inArray(
           juniorThreadEvents.seq,
           rows.map((row) => row.eventSeq),

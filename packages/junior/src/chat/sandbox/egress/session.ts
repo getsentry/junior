@@ -20,6 +20,7 @@ import {
   createEncryptedState,
   readEncryptedState,
 } from "@/chat/encryption/state";
+import { readLegacyThreadKeys } from "@/threads/legacy-keys";
 
 const SANDBOX_EGRESS_TOKEN_VERSION = "v1";
 const SANDBOX_EGRESS_HMAC_CONTEXT = "junior.sandbox_egress.v1";
@@ -115,7 +116,7 @@ function getSandboxEgressSecret(app: Pick<AppContext, "config">): string {
 export function createSandboxEgressCredentialToken(
   app: Pick<AppContext, "config">,
   input: {
-    conversationId?: string | undefined;
+    threadId?: string | undefined;
     credentials: CredentialContext;
     egressId: string;
     source?: CredentialAuditSource | undefined;
@@ -125,9 +126,7 @@ export function createSandboxEgressCredentialToken(
   const ttlMs = Math.max(1, input.ttlMs ?? DEFAULT_SESSION_TTL_MS);
   const now = Date.now();
   const context: SandboxEgressCredentialContext = {
-    ...(input.conversationId
-      ? { conversationId: input.conversationId }
-      : undefined),
+    ...(input.threadId ? { threadId: input.threadId } : undefined),
     credentials: input.credentials,
     egressId: input.egressId,
     expiresAtMs: now + ttlMs,
@@ -161,7 +160,9 @@ export function parseSandboxEgressCredentialToken(
     return undefined;
   }
   try {
-    return parseSandboxEgressContext(JSON.parse(fromBase64Url(encodedSession)));
+    return parseSandboxEgressContext(
+      readLegacyThreadKeys(JSON.parse(fromBase64Url(encodedSession))),
+    );
   } catch {
     return undefined;
   }

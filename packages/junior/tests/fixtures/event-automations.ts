@@ -43,7 +43,7 @@ export function context(
   };
   return {
     app: app,
-    conversationId: "test:event-annotations",
+    threadId: "test:event-annotations",
     actor,
     resolveActorIdentity: async () => {
       await upsertIdentity(app, app.sql, {

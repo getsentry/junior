@@ -29,7 +29,7 @@ const nonEmptyStringSchema = z.string().min(1);
 
 export const memoryRuntimeContextSchema = z
   .object({
-    conversationId: nonEmptyStringSchema.optional(),
+    threadId: nonEmptyStringSchema.optional(),
     locationId: nonEmptyStringSchema.optional(),
     actor: actorSchema.optional(),
     source: sourceSchema,

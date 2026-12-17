@@ -27,7 +27,7 @@ const BASE_TYPES = [
 export class HistoryBaseMissingError extends Error {
   constructor(base: HistoryBase) {
     super(
-      `Inherited history of ${base.sourceConversationId} through seq ${base.throughSeq} is no longer stored`,
+      `Inherited history of ${base.sourceThreadId} through seq ${base.throughSeq} is no longer stored`,
     );
     this.name = "HistoryBaseMissingError";
   }
@@ -115,7 +115,7 @@ async function selectSourceRows(
     .from(e)
     .where(
       and(
-        eq(e.threadId, base.sourceConversationId),
+        eq(e.threadId, base.sourceThreadId),
         eq(e.historyVersion, base.historyVersion),
         lte(e.seq, base.throughSeq),
         inArray(e.type, [...types]),
@@ -178,7 +178,7 @@ export async function historyBaseSession(
     .from(e)
     .where(
       and(
-        eq(e.threadId, base.sourceConversationId),
+        eq(e.threadId, base.sourceThreadId),
         eq(e.type, HISTORY_BASE_TYPE),
         eq(e.historyVersion, base.historyVersion),
         lte(e.seq, base.throughSeq),
@@ -187,7 +187,7 @@ export async function historyBaseSession(
     .limit(1);
   return sourceBase
     ? await historyBaseSession(executor, historyBaseFromRow(sourceBase))
-    : base.sourceConversationId;
+    : base.sourceThreadId;
 }
 
 export async function loadModelSession(
@@ -228,7 +228,7 @@ export async function loadHistoryBaseRow(
     .from(e)
     .where(
       and(
-        eq(e.threadId, base.sourceConversationId),
+        eq(e.threadId, base.sourceThreadId),
         eq(e.seq, seq),
         inArray(e.type, BASE_TYPES),
       ),
@@ -237,6 +237,6 @@ export async function loadHistoryBaseRow(
   const found =
     row && row.type !== HISTORY_BASE_TYPE
       ? row
-      : await loadHistoryBaseRow(executor, base.sourceConversationId, seq);
-  return found && { ...found, threadId: threadId, turnId: null };
+      : await loadHistoryBaseRow(executor, base.sourceThreadId, seq);
+  return found && { ...found, threadId, turnId: null };
 }

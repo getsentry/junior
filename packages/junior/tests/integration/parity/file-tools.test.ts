@@ -48,7 +48,7 @@ function toolResults(prompts: readonly AgentPrompt[]): ToolResult[] {
 async function reviewedTools(
   fixture: Awaited<ReturnType<typeof createEngineFixture>>,
 ): Promise<unknown[]> {
-  const events = await fixture.events(fixture.conversationId(THREAD_TS));
+  const events = await fixture.events(fixture.threadId(THREAD_TS));
   return events
     .filter((event) => event.type === "guardian_action_reviewed")
     .map((event) => event.payload["toolName"]);
@@ -138,7 +138,7 @@ describe.each(ENGINES)("file tools on %s", { timeout: 60_000 }, (engine) => {
         ],
       );
       expect(fixture.slackPosts(THREAD_TS)).toEqual(["Done."]);
-      const events = await fixture.events(fixture.conversationId(THREAD_TS));
+      const events = await fixture.events(fixture.threadId(THREAD_TS));
       expect(
         events
           .filter((event) => event.type === "attachments_delivered")
@@ -194,7 +194,7 @@ describe.each(ENGINES)("file tools on %s", { timeout: 60_000 }, (engine) => {
       fixture.model.reply("I'll send the dot later.");
       await fixture.mention({ text: "Send me the dot later.", ts: THREAD_TS });
       await fixture.drain();
-      const threadId = fixture.conversationId(THREAD_TS);
+      const threadId = fixture.threadId(THREAD_TS);
       await pauseThreadDelivery(testApp(), threadId);
 
       fixture.model.reply(
@@ -203,7 +203,7 @@ describe.each(ENGINES)("file tools on %s", { timeout: 60_000 }, (engine) => {
         "Done.",
       );
       await fixture.timerFires({
-        conversationId: threadId,
+        threadId,
         intent: "Send the dot.",
       });
       await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
@@ -230,7 +230,7 @@ describe.each(ENGINES)("file tools on %s", { timeout: 60_000 }, (engine) => {
       fixture.model.reply("Hi.");
       await fixture.mention({ text: "Hello.", ts: THREAD_TS });
       await fixture.drain();
-      const threadId = fixture.conversationId(THREAD_TS);
+      const threadId = fixture.threadId(THREAD_TS);
       await fixture.webJoin(threadId);
 
       fixture.model.reply(
@@ -240,7 +240,7 @@ describe.each(ENGINES)("file tools on %s", { timeout: 60_000 }, (engine) => {
       );
       await fixture.webMessage({
         text: "Send me the dot.",
-        conversationId: threadId,
+        threadId,
       });
       await fixture.drain();
 

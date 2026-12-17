@@ -105,7 +105,7 @@ async function runLookup(
       .db()
       .update(juniorThreads)
       .set({ visibility })
-      .where(eq(juniorThreads.threadId, harness.conversationId));
+      .where(eq(juniorThreads.threadId, harness.threadId));
   }
   await harness.runUntilIdle();
   await expect(harness.turn(turnId)).resolves.toMatchObject({

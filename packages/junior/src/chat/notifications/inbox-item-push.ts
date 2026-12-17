@@ -248,9 +248,9 @@ function wakePushUrl(
     return undefined;
   }
   if (item.kind === "action") return getDashboardInboxItemLink(app, item.id);
-  const [conversationId] = item.conversationIds;
-  if (item.subject.kind === INBOX_SUBJECT_KINDS.reply && conversationId) {
-    return getDashboardThreadLink(app, conversationId);
+  const [threadId] = item.threadIds;
+  if (item.subject.kind === INBOX_SUBJECT_KINDS.reply && threadId) {
+    return getDashboardThreadLink(app, threadId);
   }
   return undefined;
 }

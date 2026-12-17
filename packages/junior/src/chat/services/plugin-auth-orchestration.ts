@@ -41,7 +41,7 @@ export class PluginCredentialFailureError extends Error {
 
 export interface PluginAuthOrchestrationInput {
   abortAgent: () => void;
-  conversationId?: string;
+  threadId?: string;
   sessionId?: string;
   actorId?: string | undefined;
   actor?: Actor | undefined;
@@ -201,7 +201,7 @@ export function createPluginAuthOrchestration(
         source: input.source,
         threadTs: input.threadTs,
         ...(options?.scope ? { scope: options.scope } : undefined),
-        resumeConversationId: input.conversationId,
+        resumeThreadId: input.threadId,
         resumeSessionId: input.sessionId,
         authorization: input.authorization,
       });
@@ -227,14 +227,14 @@ export function createPluginAuthOrchestration(
       };
       await recordPendingAuth(nextPendingAuth);
       await abandonReplacedPendingAuth(app, {
-        conversationId: input.conversationId,
+        threadId: input.threadId,
         previousPendingAuth: input.pendingAuth,
         nextPendingAuth,
       });
     }
-    if (input.conversationId && input.sessionId) {
+    if (input.threadId && input.sessionId) {
       await recordAuthorizationRequested(app, {
-        conversationId: input.conversationId,
+        threadId: input.threadId,
         kind: "plugin",
         provider,
         actorId: input.actorId,

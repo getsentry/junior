@@ -55,7 +55,7 @@ async function slackConversation(
   teamId = "T123",
 ): Promise<void> {
   await app.stores.conversations.recordActivity({
-    conversationId: threadId,
+    threadId,
     destination: { platform: "slack", teamId, channelId },
     nowMs: Date.parse("2026-10-01T12:00:00.000Z"),
     source: "slack",
@@ -69,7 +69,7 @@ const services = () =>
 function context(threadId: string) {
   return {
     app: testApp(),
-    conversationId: threadId,
+    threadId,
     resolveActorIdentity: async () => undefined,
     source: { kind: "scheduled_automation" as const },
   };
@@ -112,7 +112,7 @@ async function legacyItem(
   threadId: string,
   assignee: User,
   item: {
-    conversationIds?: string[];
+    threadIds?: string[];
     kind: "action" | "notice";
     request: InboxItemNoticeRequest | InboxItemRequest;
     title: string;
@@ -123,7 +123,7 @@ async function legacyItem(
     assignedToEveryone: false,
     assigneeUserIds: [assignee.id],
     body: "Stored before askUserQuestion.",
-    conversationIds: item.conversationIds ?? [threadId],
+    threadIds: item.threadIds ?? [threadId],
     kind: item.kind,
     nowMs: Date.now(),
     owner: { id: threadId, kind: "conversation" },
@@ -179,13 +179,13 @@ describe("inbox item related links", () => {
         url: "https://sentry.example.com/canary",
       },
       {
-        conversationId: LATENCY_ID,
+        threadId: LATENCY_ID,
         label: "Checkout latency",
         note: "p95 rose after payments-v42.",
       },
     ];
     const rolloutItem = await legacyItem(testApp(), ROLLOUT_ID, ana, {
-      conversationIds: [ROLLOUT_ID, ROLLBACK_ID],
+      threadIds: [ROLLOUT_ID, ROLLBACK_ID],
       kind: "action",
       request: { ...REQUEST, related: links },
       title: "Approve the payments-v42 rollout",
@@ -317,7 +317,7 @@ describe("inbox item related links", () => {
         assignedToEveryone: false,
         assigneeUserIds: [ana.id],
         body: "About the pull request.",
-        conversationIds: [ROLLOUT_ID],
+        threadIds: [ROLLOUT_ID],
         kind: "action",
         nowMs,
         owner: { id: ROLLOUT_ID, kind: "conversation" },
@@ -360,7 +360,7 @@ describe("inbox item related links", () => {
         assignedToEveryone: false,
         assigneeUserIds: [ana.id],
         body: "Busy release.",
-        conversationIds: [BUSY_ID],
+        threadIds: [BUSY_ID],
         kind: "action",
         nowMs: start + index,
         request: REQUEST,

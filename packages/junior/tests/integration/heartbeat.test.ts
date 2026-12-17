@@ -199,7 +199,7 @@ describe("plugin heartbeat", () => {
     vi.setSystemTime(staleNowMs);
     await upsertTurnRecord(appContext, {
       source: createWebSource(threadId),
-      conversationId: threadId,
+      threadId,
       turnId: sessionId,
       sliceId: 2,
       destination: SLACK_DESTINATION,
@@ -217,7 +217,7 @@ describe("plugin heartbeat", () => {
     await wakePausedTurn(
       appContext,
       {
-        conversationId: threadId,
+        threadId,
         destination: SLACK_DESTINATION,
         turnId: sessionId,
         expectedVersion: 1,
@@ -241,17 +241,17 @@ describe("plugin heartbeat", () => {
     await waitUntil.flush();
     expect(queue.sentRecords()).toEqual([
       {
-        conversationId: threadId,
+        threadId,
         idempotencyKey: `heartbeat:pending:${threadId}:${TEST_NOW_MS}`,
       },
     ]);
     await expect(
       getThreadWorkState({
         state: appContext.state,
-        conversationId: threadId,
+        threadId,
       }),
     ).resolves.toMatchObject({
-      conversationId: threadId,
+      threadId,
       needsRun: true,
     });
   });
@@ -264,7 +264,7 @@ describe("plugin heartbeat", () => {
     vi.setSystemTime(staleNowMs);
     await upsertTurnRecord(appContext, {
       source: createWebSource(threadId),
-      conversationId: threadId,
+      threadId,
       turnId: sessionId,
       sliceId: 1,
       destination: SLACK_DESTINATION,
@@ -282,7 +282,7 @@ describe("plugin heartbeat", () => {
     await wakePausedTurn(
       appContext,
       {
-        conversationId: threadId,
+        threadId,
         destination: SLACK_DESTINATION,
         turnId: sessionId,
         expectedVersion: 1,
@@ -306,17 +306,17 @@ describe("plugin heartbeat", () => {
     await waitUntil.flush();
     expect(queue.sentRecords()).toEqual([
       {
-        conversationId: threadId,
+        threadId,
         idempotencyKey: `heartbeat:pending:${threadId}:${TEST_NOW_MS}`,
       },
     ]);
     await expect(
       getThreadWorkState({
         state: appContext.state,
-        conversationId: threadId,
+        threadId,
       }),
     ).resolves.toMatchObject({
-      conversationId: threadId,
+      threadId,
       needsRun: true,
     });
   });
@@ -329,7 +329,7 @@ describe("plugin heartbeat", () => {
     vi.setSystemTime(staleNowMs);
     await upsertTurnRecord(appContext, {
       source: createWebSource(threadId),
-      conversationId: threadId,
+      threadId,
       turnId: sessionId,
       sliceId: 2,
       destination: SLACK_DESTINATION,
@@ -362,7 +362,7 @@ describe("plugin heartbeat", () => {
     await expect(
       getThreadWorkState({
         state: appContext.state,
-        conversationId: threadId,
+        threadId,
       }),
     ).resolves.toBe(undefined);
   });
@@ -375,7 +375,7 @@ describe("plugin heartbeat", () => {
     vi.setSystemTime(staleNowMs);
     await upsertTurnRecord(appContext, {
       source: createWebSource(threadId),
-      conversationId: threadId,
+      threadId,
       turnId: sessionId,
       sliceId: 2,
       destination: SLACK_DESTINATION,
@@ -408,7 +408,7 @@ describe("plugin heartbeat", () => {
     await expect(
       getThreadWorkState({
         state: appContext.state,
-        conversationId: threadId,
+        threadId,
       }),
     ).resolves.toBe(undefined);
   });
@@ -455,7 +455,7 @@ describe("plugin heartbeat", () => {
     });
     await expect(
       appContext.stores.conversations.get({
-        conversationId: getDispatchThreadId({ id: result.id }),
+        threadId: getDispatchThreadId({ id: result.id }),
       }),
     ).resolves.toMatchObject({ kind: "thread", title: "Nightly sync" });
   });

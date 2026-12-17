@@ -401,7 +401,7 @@ async function grantForEgress(input: {
 
 function githubToolsContext(input?: {
   actor?: TestActor;
-  conversationId?: string;
+  threadId?: string;
   threadLink?: string;
   egressFetch?: (request: {
     operation: string;
@@ -420,7 +420,7 @@ function githubToolsContext(input?: {
   stateSet?: (input: { key: string; value: unknown }) => Promise<void> | void;
   subscribe?: ToolRegistrationHookContext["events"]["subscribe"];
 }) {
-  const conversationId = input?.conversationId ?? "local:test:github-tool";
+  const threadId = input?.threadId ?? "local:test:github-tool";
   const state = new Map<string, unknown>();
   const requests: Array<{
     operation: string;
@@ -440,7 +440,7 @@ function githubToolsContext(input?: {
       if (!actor || actor.platform === "system") return undefined;
       return { kind: "person", actor, ...(await input?.resolveActor?.()) };
     },
-    threadId: conversationId,
+    threadId,
     threads: {
       async findRelated(search: { query: string; repository?: string }) {
         return input?.findRelated?.(search) ?? [];
@@ -449,11 +449,11 @@ function githubToolsContext(input?: {
         return [];
       },
     },
-    destination: { platform: "local" as const, conversationId },
+    destination: { platform: "local" as const, threadId },
     source: input?.source ?? {
       kind: "local" as const,
       visibility: "private" as const,
-      conversationId,
+      threadId,
     },
     embedder: {},
     ...(input?.threadLink
@@ -1049,7 +1049,7 @@ describe("github plugin", () => {
         teamId: "T1",
         userId: "U1",
       },
-      conversationId: "slack:C123:1712345.0001",
+      threadId: "slack:C123:1712345.0001",
       source: {
         kind: "slack",
         teamId: "T1",
@@ -1152,7 +1152,7 @@ describe("github plugin", () => {
         teamId: "T1",
         userId: "U2",
       },
-      conversationId: "slack:C123:1712345.0002",
+      threadId: "slack:C123:1712345.0002",
     });
     const plugin = githubPlugin();
     const tool = bindPluginTool(
@@ -1185,7 +1185,7 @@ describe("github plugin", () => {
         teamId: "T1",
         userId: "U1",
       },
-      conversationId: "slack:C123:1712345.0003",
+      threadId: "slack:C123:1712345.0003",
     });
     const plugin = githubPlugin();
     const tool = bindPluginTool(
@@ -1218,7 +1218,7 @@ describe("github plugin", () => {
         teamId: "T1",
         userId: "U2",
       },
-      conversationId: "slack:C123:1712345.0004",
+      threadId: "slack:C123:1712345.0004",
     });
     const plugin = githubPlugin();
     const tool = bindPluginTool(
@@ -1250,7 +1250,7 @@ describe("github plugin", () => {
     }));
     const ctx = githubToolsContext({
       actor: { platform: "system", name: "junior" },
-      conversationId: "agent-dispatch:dispatch_1",
+      threadId: "agent-dispatch:dispatch_1",
       source: {
         kind: "event_automation",
         automationId: "evt_1",
@@ -1319,7 +1319,7 @@ describe("github plugin", () => {
     process.env["SENTRY_DSN"] = "https://public@o450000.ingest.sentry.io/12345";
     process.env["SENTRY_ORG_SLUG"] = "acme";
     const ctx = githubToolsContext({
-      conversationId: "slack:C123:1712345.0001",
+      threadId: "slack:C123:1712345.0001",
       threadLink: "https://junior.example.com/conversations/session",
     });
     const plugin = githubPlugin();
@@ -1351,7 +1351,7 @@ describe("github plugin", () => {
 
   it("replaces an existing Junior issue footer before creating issues", async () => {
     const ctx = githubToolsContext({
-      conversationId: "local:test:new-conversation",
+      threadId: "local:test:new-conversation",
     });
     const plugin = githubPlugin();
     const tool = bindPluginTool(
@@ -1697,7 +1697,7 @@ Conversation: \`local:test:old-conversation\`
         teamId: "T1",
         userId: "U1",
       },
-      conversationId: "slack:C123:1712345.0001",
+      threadId: "slack:C123:1712345.0001",
       egressFetch: async () =>
         new Response(
           JSON.stringify({
@@ -1864,10 +1864,10 @@ Conversation: \`local:test:old-conversation\`
   });
 
   it("records a new pull request for this Conversation, so its upkeep counts before the webhook", async () => {
-    const conversationId = "slack:C123:1712345.0771";
+    const threadId = "slack:C123:1712345.0771";
     const ctx = githubToolsContext({
       actor: PULL_REQUEST_REQUESTER,
-      conversationId,
+      threadId,
       egressFetch: async () =>
         new Response(
           JSON.stringify({
@@ -1905,7 +1905,7 @@ Conversation: \`local:test:old-conversation\`
 
     await expect(
       dbFixture.codeIndex.codeChanges.list({
-        threadIds: [conversationId],
+        threadIds: [threadId],
         repository: { name: "getsentry/junior", numbers: [7701] },
       }),
     ).resolves.toHaveLength(1);
@@ -2859,7 +2859,7 @@ Conversation: \`local:test:old-conversation\`
     process.env["SENTRY_ORG_SLUG"] = "acme";
     const ctx = githubToolsContext({
       actor: PULL_REQUEST_REQUESTER,
-      conversationId: "slack:C123:1712345.0001",
+      threadId: "slack:C123:1712345.0001",
       egressFetch: async () =>
         new Response(
           JSON.stringify({

@@ -66,7 +66,7 @@ function reply(
 async function runTurns(
   base: AppContext,
   turns: Array<{ atMs: number; prefixTokens: number }>,
-): Promise<{ app: AppContext; conversationId: string }> {
+): Promise<{ app: AppContext; threadId: string }> {
   let request = 0;
   const modelStream: AgentRequestStreamFn = () => {
     const stream = createAssistantMessageEventStream();
@@ -83,7 +83,7 @@ async function runTurns(
     vi.setSystemTime(turn.atMs);
     await agent.run(`Question ${index + 1}`);
   }
-  return { app, conversationId: agent.conversationId() };
+  return { app, threadId: agent.threadId() };
 }
 
 const gaps = (app: AppContext, segment: string) =>
@@ -114,18 +114,18 @@ describe("cache warming gap backfill", () => {
       1,
     );
 
-    const { app: configured, conversationId } = await runTurns(testApp(), [
+    const { app: configured, threadId: parentId } = await runTurns(testApp(), [
       { atMs: T0, prefixTokens: 60_000 },
       { atMs: T0 + 7 * MINUTE, prefixTokens: 60_000 },
       { atMs: T0 + 67 * MINUTE, prefixTokens: 1_000 },
       { atMs: T0 + 69 * MINUTE, prefixTokens: 60_000 },
     ]);
 
-    const threadId = `${conversationId}:thread`;
+    const threadId = `${parentId}:thread`;
     await configured.stores.conversations.createChild({
-      childConversationId: threadId,
+      childThreadId: threadId,
       kind: "thread",
-      parentConversationId: conversationId,
+      parentThreadId: parentId,
       nowMs: T0,
     });
     await configured.stores.events.append(threadId, [
@@ -183,7 +183,7 @@ describe("cache warming gap backfill", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     const threadId = "local:test:backfill-steer";
     await testApp().stores.conversations.recordActivity({
-      conversationId: threadId,
+      threadId,
       destination: { platform: "slack", teamId: "T123", channelId: "C123" },
       activityAtMs: T0,
       nowMs: T0,
@@ -235,15 +235,15 @@ describe("cache warming gap backfill", () => {
   it("completes with the gaps it has when its scan budget is used", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     mockTitleModel("Conversation title");
-    const { app: configured, conversationId } = await runTurns(testApp(), [
+    const { app: configured, threadId } = await runTurns(testApp(), [
       { atMs: T0 + 30 * MINUTE, prefixTokens: 60_000 },
       { atMs: T0 + 37 * MINUTE, prefixTokens: 60_000 },
     ]);
-    const taskId = `${conversationId}:task`;
+    const taskId = `${threadId}:task`;
     await configured.stores.conversations.createChild({
-      childConversationId: taskId,
+      childThreadId: taskId,
       kind: "task",
-      parentConversationId: conversationId,
+      parentThreadId: threadId,
       nowMs: T0,
     });
     await configured.stores.events.append(taskId, [
@@ -257,7 +257,7 @@ describe("cache warming gap backfill", () => {
     ]);
     for (let i = 0; i < 10; i++) {
       await configured.stores.conversations.recordActivity({
-        conversationId: `local:test:backfill-budget:${i}`,
+        threadId: `local:test:backfill-budget:${i}`,
         destination: { platform: "slack", teamId: "T123", channelId: "C123" },
         activityAtMs: T0 + 20 * MINUTE,
         nowMs: T0 + 20 * MINUTE,
@@ -306,7 +306,7 @@ describe("cache warming history replay", () => {
     kind?: "automation",
   ) {
     await app.stores.conversations.recordActivity({
-      conversationId: threadId,
+      threadId,
       destination: { platform: "slack", teamId: "T123", channelId: "C123" },
       activityAtMs: calls.at(-1)!.atMs,
       nowMs: calls[0]!.atMs,
@@ -400,7 +400,7 @@ describe("cache warming history replay", () => {
       "automation",
     );
     await testApp().stores.conversations.recordActivity({
-      conversationId: "local:test:replay-automation-child:task",
+      threadId: "local:test:replay-automation-child:task",
       destination: { platform: "slack", teamId: "T123", channelId: "C123" },
       activityAtMs: RUN,
       nowMs: RUN,
@@ -412,7 +412,7 @@ describe("cache warming history replay", () => {
           type: "subagent_started",
           subagentInvocationId: "replay-automation-child",
           subagentKind: "agent",
-          childConversationId: "local:test:replay-automation-child:task",
+          childThreadId: "local:test:replay-automation-child:task",
           parentToolCallId: "spawn-child",
           task: "Check the deploy.",
         },
@@ -427,7 +427,7 @@ describe("cache warming history replay", () => {
     const REPLY = RUN + 120 * MINUTE;
     const replyId = "local:test:replay-automation-reply";
     await testApp().stores.conversations.recordActivity({
-      conversationId: replyId,
+      threadId: replyId,
       destination: { platform: "slack", teamId: "T123", channelId: "C123" },
       activityAtMs: REPLY,
       nowMs: REPLY,

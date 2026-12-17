@@ -48,7 +48,7 @@ describe.each(ENGINES)("Turn owners on %s", { timeout: 60_000 }, (engine) => {
       });
       await fixture.drain();
 
-      const events = await fixture.events(fixture.conversationId(THREAD_TS));
+      const events = await fixture.events(fixture.threadId(THREAD_TS));
       expect(
         events.filter((event) => event.type === "turn_started"),
       ).toHaveLength(3);
@@ -83,7 +83,7 @@ describe.each(ENGINES)("Turn owners on %s", { timeout: 60_000 }, (engine) => {
       first.release();
       await fixture.drain();
 
-      const events = await fixture.events(fixture.conversationId(THREAD_TS));
+      const events = await fixture.events(fixture.threadId(THREAD_TS));
       expect(turnOutcomes(events)).toEqual(["cancelled", "success"]);
       const prompts = fixture.model
         .agentPrompts()

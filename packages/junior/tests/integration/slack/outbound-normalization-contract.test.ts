@@ -223,7 +223,7 @@ describe("Slack contract: outbound normalization", () => {
 
   it("passes block payloads with a top-level fallback text", async () => {
     const footer = buildSlackReplyFooter(testApp(), {
-      conversationId: "slack:C123:1700000000.000100",
+      threadId: "slack:C123:1700000000.000100",
     });
 
     await postSlackMessage(testApp(), {
@@ -277,7 +277,7 @@ describe("Slack contract: outbound normalization", () => {
       ],
     });
     const footer = buildSlackReplyFooter(app, {
-      conversationId: "slack:C123:1700000000.000100",
+      threadId: "slack:C123:1700000000.000100",
     });
 
     await postSlackMessage(app, {

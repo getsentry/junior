@@ -48,7 +48,7 @@ describe("people code API", () => {
     try {
       await migrateSchema(fixture.sql);
       await store.recordActivity({
-        conversationId: "slack:C1:alice",
+        threadId: "slack:C1:alice",
         destination: {
           platform: "slack",
           teamId: "T1",
@@ -66,7 +66,7 @@ describe("people code API", () => {
         nowMs: Date.parse("2026-08-20T10:00:00.000Z"),
       });
       await store.recordActivity({
-        conversationId: "slack:C1:bob",
+        threadId: "slack:C1:bob",
         destination: {
           platform: "slack",
           teamId: "T1",
@@ -241,7 +241,7 @@ describe("people code API", () => {
       const nowMs = Date.now();
       await store.recordActivity({
         actor,
-        conversationId: "slack:C1:fix",
+        threadId: "slack:C1:fix",
         nowMs: nowMs - 3_000,
         destination: channel,
         source: "slack",
@@ -250,7 +250,7 @@ describe("people code API", () => {
       });
       await store.recordActivity({
         actor,
-        conversationId: "slack:D1:secret",
+        threadId: "slack:D1:secret",
         nowMs: nowMs - 2_000,
         destination: { channelId: "D1", platform: "slack", teamId: "T1" },
         source: "slack",
@@ -259,7 +259,7 @@ describe("people code API", () => {
       });
       await store.recordActivity({
         actor,
-        conversationId: "agent-dispatch:sweep-run",
+        threadId: "agent-dispatch:sweep-run",
         destination: channel,
         nowMs: nowMs - 1_000,
         title: "Dependency sweep run",
@@ -298,7 +298,7 @@ describe("people code API", () => {
         updatedAtMs: nowMs,
       });
       await recordAutomationExecution(app, "sched_sweep", {
-        conversationId: "agent-dispatch:sweep-run",
+        threadId: "agent-dispatch:sweep-run",
         executionId: "sweep-run",
         nowMs,
         status: "completed",

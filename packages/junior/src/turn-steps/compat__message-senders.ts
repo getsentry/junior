@@ -39,7 +39,7 @@ export async function compat__inputMessageSenders(
       source.eventType === AGENT_UPDATE_EVENT_TYPE
     ) {
       senders[messageId] = {
-        conversationId: update.senderConversationId,
+        threadId: update.senderThreadId,
         turnId: update.senderTurnId,
       };
     }

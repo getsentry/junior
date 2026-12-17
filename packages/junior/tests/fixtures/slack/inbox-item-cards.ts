@@ -59,7 +59,7 @@ export async function slackThread(
       slackUserId: "U123",
       teamId: "T123",
     },
-    conversationId: threadId,
+    threadId,
     destination: {
       channelId: channelId!,
       platform: "slack",
@@ -87,7 +87,7 @@ export async function addItem(
   const tool = createAskUserQuestionTool(
     {
       app: app,
-      conversationId: threadId,
+      threadId,
       resolveActorIdentity: async () => actorIdentity(user),
       source: { kind: "slack" } as any,
     },
@@ -114,7 +114,7 @@ export async function updateItem(
   const tool = createUpdateInboxItemTool(
     {
       app: app,
-      conversationId: threadId,
+      threadId,
       resolveActorIdentity: async () => actorIdentity(user),
       source: { kind: "slack" } as any,
     },

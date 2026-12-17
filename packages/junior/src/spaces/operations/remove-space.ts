@@ -44,10 +44,7 @@ export const removeSpaceOperation = defineOperation({
     input: {
       schema: z.object({}).strict(),
       toInput: async (_input, context) => {
-        const space = await readThreadSpace(
-          context.app,
-          context.conversationId,
-        );
+        const space = await readThreadSpace(context.app, context.threadId);
         if (!space) {
           throw new ToolInputError(
             "This conversation is in no Space. No change to the call can fix this.",

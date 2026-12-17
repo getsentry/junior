@@ -83,11 +83,11 @@ export async function webViewerActor(
 }
 
 export type LoadedThread =
-  | { conversationId: string; surface: "web" }
+  | { threadId: string; surface: "web" }
   | {
       channelId: string;
       channelType: "channel" | "im";
-      conversationId: string;
+      threadId: string;
       surface: "slack";
       threadTs: string;
     };
@@ -99,9 +99,9 @@ interface HistoryTurn {
 
 async function savedMessageSeq(
   app: AppContext,
-  conversationId: string,
+  threadId: string,
 ): Promise<number | undefined> {
-  const history = await app.stores.events.loadMessageHistory(conversationId);
+  const history = await app.stores.events.loadMessageHistory(threadId);
   return latestThreadMessageSeq({
     messages: projectThreadMessages(history),
   });
@@ -160,7 +160,7 @@ async function recordRoot(
   if (conversation.surface === "web") {
     await recordWebThreadActivity(app, {
       actor: await webViewerActor(app, WEB_VIEWER_EMAIL),
-      conversationId: conversation.conversationId,
+      threadId: conversation.threadId,
       nowMs,
     });
     return;
@@ -173,7 +173,7 @@ async function recordRoot(
     ? slackInputVisibility(conversation, firstInput)
     : undefined;
   await app.stores.conversations.recordActivity({
-    conversationId: conversation.conversationId,
+    threadId: conversation.threadId,
     destination,
     nowMs,
     sessionSource: createSlackSource({
@@ -272,7 +272,7 @@ async function loadRecording(
     );
   }
   await recordRoot(app, conversation, Date.now());
-  await insertRecordedEvents(app, conversation.conversationId, recording);
+  await insertRecordedEvents(app, conversation.threadId, recording);
   if (conversation.surface === "slack") {
     const messages = recordedMessages(recording);
     for (const [index, message] of messages.entries()) {
@@ -287,15 +287,11 @@ async function loadRecording(
       });
     }
     if (messages.some((message) => message.role === "assistant")) {
-      await app.state.subscribe(conversation.conversationId);
+      await app.state.subscribe(conversation.threadId);
     }
   }
   return lastEventSeq(
-    await readThreadDetail(
-      args.api,
-      conversation.conversationId,
-      args.viewerEmail,
-    ),
+    await readThreadDetail(args.api, conversation.threadId, args.viewerEmail),
   );
 }
 
@@ -322,7 +318,7 @@ async function historyUserMessage(
     const message = buildWebInboundMessage({
       actor,
       authorIdentityId: await resolveActorIdentityId(app, app.sql, actor),
-      conversationId: conversation.conversationId,
+      threadId: conversation.threadId,
       createdAtMs: args.createdAtMs,
       message: input.text,
       messageId: `api-msg:${randomUUID().replaceAll("-", "").slice(0, 24)}`,
@@ -436,7 +432,7 @@ export async function loadHistory(
   },
 ): Promise<number> {
   const { conversation } = args;
-  const conversationId = conversation.conversationId;
+  const threadId = conversation.threadId;
   if (isRecordedThread(args.items)) {
     if (args.started) throw new Error("A recording starts a Conversation");
     return await loadRecording(appContext, { ...args, recording: args.items });
@@ -460,7 +456,7 @@ export async function loadHistory(
   }
   if (turns.length === 0) return BEFORE_FIRST_EVENT;
   const current = args.started
-    ? await loadThreadProjection(appContext, { conversationId })
+    ? await loadThreadProjection(appContext, { threadId })
     : undefined;
   let clockMs = Math.max(
     Date.now() - args.items.length - 1,
@@ -492,23 +488,23 @@ export async function loadHistory(
         : undefined;
     if (visibility) {
       await appContext.stores.conversations.recordActivity({
-        conversationId,
+        threadId,
         nowMs: message.conversationMessage.createdAtMs,
         visibility,
       });
     }
-    const webCursor = await savedMessageSeq(appContext, conversationId);
+    const webCursor = await savedMessageSeq(appContext, threadId);
     state.messages.push(message.conversationMessage);
     await appendThreadMessages(appContext.stores.events, {
       conversation: state,
-      conversationId,
+      threadId,
     });
     const threadContextThroughSeq =
       conversation.surface === "slack"
-        ? await savedMessageSeq(appContext, conversationId)
+        ? await savedMessageSeq(appContext, threadId)
         : webCursor;
     await lifecycle.start({
-      conversationId,
+      threadId,
       createdAtMs: message.conversationMessage.createdAtMs,
       inputMessageIds: [message.conversationMessage.id],
       surface: conversation.surface === "slack" ? "slack" : "api",
@@ -520,7 +516,7 @@ export async function loadHistory(
     agentHistory.push(message.agentMessage);
     agentProvenance.push({ authority: "instruction", actor: message.actor });
     await commitMessages(appContext, {
-      conversationId,
+      threadId,
       messages: agentHistory,
       provenance: agentProvenance,
     });
@@ -543,7 +539,7 @@ export async function loadHistory(
           }
         }
         await commitMessages(appContext, {
-          conversationId,
+          threadId,
           messages: agentHistory,
           provenance: agentProvenance,
         });
@@ -583,7 +579,7 @@ export async function loadHistory(
       await commitAcceptedReply(appContext, {
         agentMessage,
         conversation: state,
-        conversationId,
+        threadId,
         conversationMessageId: replyId,
         repliedAtMs,
       });
@@ -600,7 +596,7 @@ export async function loadHistory(
           agentHistory.push(...messages);
           agentProvenance.push(...messages.map(() => contextProvenance));
           await commitMessages(appContext, {
-            conversationId,
+            threadId,
             messages: agentHistory,
             provenance: agentProvenance,
           });
@@ -608,7 +604,7 @@ export async function loadHistory(
         const core = evalTurnEngine() === "core";
         if (core) await save(request);
         await recordToolExecutionStarted(appContext, {
-          conversationId,
+          threadId,
           createdAtMs: request.timestamp,
           idempotencyKey: undefined,
           toolCallId: output.toolCallId,
@@ -618,11 +614,11 @@ export async function loadHistory(
       }
       await appendThreadMessages(appContext.stores.events, {
         conversation: state,
-        conversationId,
+        threadId,
       });
     }
     await lifecycle.complete({
-      conversationId,
+      threadId,
       createdAtMs: tick(),
       outcome: turn.replies.length > 0 ? "success" : "no_reply",
       turnId,
@@ -634,9 +630,9 @@ export async function loadHistory(
     conversation.surface === "slack" &&
     turns.some((turn) => turn.replies.length > 0)
   ) {
-    await appContext.state.subscribe(conversationId);
+    await appContext.state.subscribe(threadId);
   }
   return lastEventSeq(
-    await readThreadDetail(args.api, conversationId, args.viewerEmail),
+    await readThreadDetail(args.api, threadId, args.viewerEmail),
   );
 }

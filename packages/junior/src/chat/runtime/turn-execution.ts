@@ -58,7 +58,7 @@ export async function executeTurn(
   }
 
   const liveWatch =
-    (await listWatches(app, { conversationId: run.conversationId })).length > 0;
+    (await listWatches(app, { threadId: run.threadId })).length > 0;
   const saved = await saveResult(outcome.result);
   await finishTurn(lifecycle, run, saved, outcome.result, liveWatch);
   return { status: "completed" };
@@ -72,7 +72,7 @@ async function finishTurn(
   liveWatch: boolean,
 ): Promise<void> {
   const common = {
-    conversationId: run.conversationId,
+    threadId: run.threadId,
     createdAtMs: saved.finishedAtMs ?? Date.now(),
     ...(run.actor
       ? { reportAs: parentResultActor(run.actor, run.source.kind) }

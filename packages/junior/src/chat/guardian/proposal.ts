@@ -55,7 +55,7 @@ export interface ToolActionProposal {
       | { platform: "local"; userId: string }
       | { platform: "slack"; teamId: string; userId: string }
       | { platform: "system"; name: string };
-    conversationId: string;
+    threadId: string;
     lead?: true;
     source: Source;
     userIntent: string;
