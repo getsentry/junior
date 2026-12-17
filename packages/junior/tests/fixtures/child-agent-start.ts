@@ -6,7 +6,7 @@ import { buildParentMessage } from "@/chat/child-agents/parent-message";
 import type { AgentConfig } from "@/threads/agent-config";
 import type { ThreadStore } from "@/threads/store";
 import type { CredentialContext } from "@/chat/credentials/context";
-import { appendAndEnqueueInboundMessage } from "@/chat/task-execution/store";
+import { appendAndEnqueueInboundMessage } from "@/turn-steps/inbound-append";
 import { coreTurnInbox } from "@/turn-steps/ingress";
 
 export async function sendParentMessage(

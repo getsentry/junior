@@ -77,5 +77,4 @@ packages/junior/src/chat/slack/tool-support/canvas/api.ts	throw new Error("Slack
 packages/junior/src/chat/slack/tool-support/canvas/api.ts	throw new Error("Slack returned no file metadata for canvas.");
 packages/junior/src/chat/slack/tool-support/list/api.ts	throw new Error( "Cannot add list items because title column could not be inferred", );
 packages/junior/src/chat/slack/tool-support/list/api.ts	throw new Error("Slack list was created without list_id");
-packages/junior/src/chat/tool-support/pi-tool-adapter.ts	throw new Error(`Tool ${toolName} does not define an executor.`);
 packages/junior/src/chat/tools/codemode.ts	throw new Error("codemode requires a tool call id.");

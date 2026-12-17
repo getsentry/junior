@@ -1,8 +1,8 @@
 import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { stopThreadTree } from "@/threads/session-stop";
-import { buildSlackInboundMessage } from "@/chat/task-execution/slack-work";
-import type { InboundMessage } from "@/chat/task-execution/inbound-message";
+import { buildSlackInboundMessage } from "@/chat/ingress/slack-inbound-message";
+import type { InboundMessage } from "@/turn-steps/inbound-message";
 import { ThreadImpl as SlackThreadImpl } from "chat";
 import { createSlackAdapterFixture } from "../fixtures/thread-work";
 import { getWebAuthorization } from "@/threads/web-authorization";

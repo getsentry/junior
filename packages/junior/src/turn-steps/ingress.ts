@@ -63,10 +63,10 @@ import { lookupSlackUser } from "@/chat/slack/user";
 import type {
   AppendInboundMessageResult,
   InboundMessage,
-} from "@/chat/task-execution/inbound-message";
-import { readInboundMessageSender } from "@/chat/task-execution/message-sender";
+} from "@/turn-steps/inbound-message";
+import { readInboundMessageSender } from "@/turn-steps/message-sender";
 import type { ChildTurnInbox } from "@/chat/child-agents/create";
-import { parseSlackMetadata } from "@/chat/task-execution/slack-metadata";
+import { parseSlackMetadata } from "@/chat/slack/message/metadata";
 import type { TurnDestination } from "@/db/schema/turn-inbox";
 import type { EngineContext } from "@/core/engine-context";
 import { TURN_SCOPED_PAYLOAD_FIELD } from "@/core/turn/inbox";

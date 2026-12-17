@@ -35,7 +35,7 @@ import {
 } from "@/chat/slack/assistant-thread/lifecycle";
 import type { ThreadStore } from "@/threads/store";
 import { withLock } from "@/chat/state/locks";
-import type { SlackMessageRoute } from "@/chat/task-execution/slack-metadata";
+import type { SlackMessageRoute } from "@/chat/slack/message/metadata";
 import {
   runWithSlackInstallation,
   verifySlackSignature,

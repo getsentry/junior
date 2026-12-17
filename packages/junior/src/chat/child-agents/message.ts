@@ -6,7 +6,7 @@ import type {
   MessageAgentInput,
 } from "@/chat/agent/types";
 import { actorFromRun } from "@/chat/agent/types";
-import type { InboundMessage } from "@/chat/task-execution/inbound-message";
+import type { InboundMessage } from "@/turn-steps/inbound-message";
 import type { Actor } from "@/chat/actor";
 import { labelMentions } from "@/api/mentions";
 import { findChildAgentThreadId } from "./bindings";

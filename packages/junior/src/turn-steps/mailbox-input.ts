@@ -1,8 +1,8 @@
 import { readMessageAttachments } from "@/chat/attachments/input";
 import { normalizeThreadText } from "@/chat/services/thread-memory";
 import type { ThreadAuthor, ThreadMessage } from "@/chat/state/thread";
-import type { MailboxTurnInput } from "@/chat/task-execution/mailbox-turn";
-import type { InboundMessage } from "@/chat/task-execution/inbound-message";
+import type { MailboxTurnInput } from "@/turn-steps/mailbox-turn";
+import type { InboundMessage } from "@/turn-steps/inbound-message";
 
 export function webThreadMessage(
   message: InboundMessage,

@@ -43,7 +43,7 @@ import type { StepFacts } from "@/core/turn/step";
 import { resolveRootVisibility } from "@/threads/sql/privacy";
 import { isTopLevel } from "@/threads/kind-behavior";
 import { juniorThreads, juniorTurnInbox } from "@/db/schema";
-import { turnTriggerLogContext } from "@/chat/task-execution/turn-telemetry";
+import { turnTriggerLogContext } from "@/turn-steps/turn-telemetry";
 import { compat__turnFailureLabels } from "./compat__turn-failure";
 import { inputSource } from "./input-source";
 import { modelFailureAttributes } from "./model-spans";

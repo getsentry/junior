@@ -16,7 +16,7 @@ import { getActiveTraceContext, logException } from "@/chat/logging";
 import { removeReactionFromMessage } from "@/chat/slack/outbound";
 import { getMessageTs } from "@/chat/runtime/slack-message";
 import { parseSlackThreadId } from "@/chat/slack/context";
-import type { InboundMessage } from "@/chat/task-execution/inbound-message";
+import type { InboundMessage } from "@/turn-steps/inbound-message";
 import {
   runWithSlackInstallation,
   type SlackInstallationContext,
@@ -33,7 +33,7 @@ import {
   serializedSlackThreadSchema,
   type SlackMessageMetadata,
   type SlackMessageRoute,
-} from "@/chat/task-execution/slack-metadata";
+} from "@/chat/slack/message/metadata";
 
 export async function clearSlackPendingReactions(
   app: Pick<AppContext, "config" | "state">,

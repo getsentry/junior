@@ -23,11 +23,11 @@ import { buildDeterministicTurnId } from "@/chat/state/turn-id";
 import {
   type InboundMessage,
   type InboundMessageDelivery,
-} from "@/chat/task-execution/inbound-message";
+} from "@/turn-steps/inbound-message";
 import {
   appendAndEnqueueInboundMessage,
   appendAndEnqueueExclusiveInboundMessage,
-} from "@/chat/task-execution/store";
+} from "@/turn-steps/inbound-append";
 import { resolveThreadDestination } from "@/threads/destination";
 import { sameDestination } from "@/chat/destination";
 import type { ArtifactComments } from "@/artifacts/comments";

@@ -2,7 +2,7 @@ import type { AppContext } from "@/app/context";
 import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import { describe, expect, it, onTestFinished } from "vitest";
-import { EVENT_MAX_WAIT_MS } from "@/chat/task-execution/mailbox-turn";
+import { EVENT_MAX_WAIT_MS } from "@/turn-steps/mailbox-turn";
 import { createTimerWatch } from "@/chat/events/store";
 import { runTimerWatchHeartbeat } from "@/chat/events/timers";
 import type { WatchCreator } from "@/chat/events/watch-creator";

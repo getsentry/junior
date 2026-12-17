@@ -14,7 +14,7 @@ import {
   webActorFromUser,
 } from "@/threads/web-input";
 import { stopThread } from "@/threads/stop";
-import { clearSlackPendingReactions } from "@/chat/task-execution/slack-work";
+import { clearSlackPendingReactions } from "@/chat/ingress/slack-inbound-message";
 import type { ThreadEventStore } from "@/threads/history";
 import { projectThreadMessages } from "@/threads/message-projection";
 import type { ThreadStore } from "@/threads/store";

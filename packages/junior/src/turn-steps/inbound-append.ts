@@ -10,7 +10,7 @@ import {
 import type {
   AppendInboundMessageResult,
   InboundMessage,
-} from "./inbound-message";
+} from "@/turn-steps/inbound-message";
 
 type IngressApp = Pick<
   AppContext,
