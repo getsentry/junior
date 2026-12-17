@@ -272,6 +272,10 @@ export function isProviderRetryError(error: unknown): error is ProviderError {
   return error instanceof ProviderError && error.retryable;
 }
 
+export function isProviderInputRejection(error: ProviderError): boolean {
+  return error.kind === "invalid_request" || error.kind === "content_policy";
+}
+
 export function findProviderError(error: unknown): ProviderError | undefined {
   const visited = new Set<unknown>();
   let current = error;

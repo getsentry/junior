@@ -1,5 +1,6 @@
 import { and, eq, gt, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import type { JuniorDatabase, JuniorSqlDatabase } from "@/db/db";
+import { juniorThreadEventEmbeddingSkips } from "@/db/schema/thread-event-embedding-skips";
 import { juniorThreadEventEmbeddings } from "@/db/schema/thread-event-embeddings";
 import { juniorThreadEventLexemes } from "@/db/schema/thread-event-lexemes";
 import { juniorThreadEvents } from "@/db/schema/thread-events";
@@ -102,6 +103,7 @@ export async function advanceSearchWatermark(
   const events = juniorThreadEvents;
   const lexemes = juniorThreadEventLexemes;
   const embeddings = juniorThreadEventEmbeddings;
+  const skips = juniorThreadEventEmbeddingSkips;
   return await withThreadEventLock(executor, threadId, async () => {
     const db = executor.db();
     let unindexed = db
@@ -122,6 +124,10 @@ export async function advanceSearchWatermark(
           eq(embeddings.model, embedding.model),
         ),
       );
+      unindexed = unindexed.leftJoin(
+        skips,
+        and(eq(skips.threadId, events.threadId), eq(skips.seq, events.seq)),
+      );
     }
     const firstUnindexed = unindexed.where(
       and(
@@ -132,7 +138,11 @@ export async function advanceSearchWatermark(
         or(
           isNull(lexemes.seq),
           embedding
-            ? and(sql`length(${lexemes.lexemes}) > 0`, isNull(embeddings.seq))
+            ? and(
+                sql`length(${lexemes.lexemes}) > 0`,
+                isNull(embeddings.seq),
+                isNull(skips.seq),
+              )
             : undefined,
         ),
       ),

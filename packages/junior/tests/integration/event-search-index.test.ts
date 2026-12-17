@@ -1,5 +1,5 @@
 import { describe, expect, it, onTestFinished, vi } from "vitest";
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { spawnChildAgent } from "@/chat/child-agents/create";
 import { eventIndexLockKey } from "@/threads/event-embedding";
 import { DEFAULT_MAX_LEXEME_EVENTS } from "@/threads/event-lexemes";
@@ -15,6 +15,7 @@ import {
   SEARCHABLE_EVENT_TYPES,
 } from "@/thread-events/search-watermark";
 import {
+  juniorThreadEventEmbeddingSkips,
   juniorThreadEventEmbeddings,
   juniorThreadEventLexemes,
   juniorThreadEvents,
@@ -110,6 +111,55 @@ async function appendMessages(app: AppContext, count: number, from = 0) {
       },
     })),
   );
+}
+
+async function embeddingRows(app: AppContext, threadId: string) {
+  const vectors = juniorThreadEventEmbeddings;
+  const skips = juniorThreadEventEmbeddingSkips;
+  const db = app.sql.db();
+  const [vectorRows, skipRows] = await Promise.all([
+    db
+      .select({ seq: vectors.seq })
+      .from(vectors)
+      .where(eq(vectors.threadId, threadId))
+      .orderBy(asc(vectors.seq)),
+    db
+      .select({ seq: skips.seq })
+      .from(skips)
+      .where(eq(skips.threadId, threadId))
+      .orderBy(asc(skips.seq)),
+  ]);
+  return {
+    rejected: skipRows.map((row) => row.seq),
+    vectors: vectorRows.map((row) => row.seq),
+  };
+}
+
+const UNREADABLE = "unreadable";
+
+function hasUnreadable(texts: string[]): boolean {
+  return texts.some((text) => text.includes(UNREADABLE));
+}
+
+function gatewayError(status: number, type: string): Response {
+  return Response.json(
+    { error: { message: `Embedding failed (${type}).`, type } },
+    { headers: { "retry-after-ms": "0" }, status },
+  );
+}
+
+async function appendUnreadableMessage(app: AppContext) {
+  await app.stores.events.append(THREAD_ID, [
+    {
+      createdAtMs: 3,
+      data: {
+        type: "message",
+        messageId: "m-unreadable",
+        role: "assistant",
+        text: `Deploy log is ${UNREADABLE}.`,
+      },
+    },
+  ]);
 }
 
 describe("event search index", () => {
@@ -483,4 +533,88 @@ describe("event search index with event embeddings", () => {
       last: 1,
     });
   });
+
+  it("leaves out only an event that the provider rejects for its input, and never sends it again", async () => {
+    const calls = await routeEmbeddings((texts) =>
+      hasUnreadable(texts)
+        ? gatewayError(400, "invalid_request_error")
+        : undefined,
+    );
+    await recordThread(testApp());
+    await appendMessages(testApp(), 2);
+    await appendUnreadableMessage(testApp());
+    await appendMessages(testApp(), 1, 3);
+    await runEventSearchHeartbeat(testApp());
+    await expect(embeddingRows(testApp(), THREAD_ID)).resolves.toEqual({
+      rejected: [2],
+      vectors: [0, 1, 3],
+    });
+    await expect(watermark(testApp(), THREAD_ID)).resolves.toEqual({
+      indexed: 3,
+      last: 3,
+    });
+
+    const sent = calls.length;
+    await appendMessages(testApp(), 1, 4);
+    await runEventSearchHeartbeat(testApp());
+    expect(calls.slice(sent).flat()).toEqual(["Deploy step 4 passed."]);
+    const moved = await watermark(testApp(), THREAD_ID);
+    expect(moved!.indexed).toBe(moved!.last);
+  });
+
+  it.each([
+    {
+      failure: "rate limit",
+      kind: "rate_limit",
+      fails: hasUnreadable,
+      response: () => gatewayError(429, "rate_limit_exceeded"),
+    },
+    {
+      failure: "server error",
+      kind: "server",
+      fails: hasUnreadable,
+      response: () => gatewayError(503, "internal_server_error"),
+    },
+    {
+      failure: "auth failure",
+      kind: "auth",
+      fails: hasUnreadable,
+      response: () => gatewayError(401, "authentication_error"),
+    },
+    {
+      failure: "rejection of every text",
+      kind: "invalid_request",
+      fails: () => true,
+      response: () => gatewayError(400, "invalid_request_error"),
+    },
+  ])(
+    "leaves out no event after a $failure, and embeds it on a later heartbeat",
+    async ({ fails, kind, response }) => {
+      let failing = true;
+      await routeEmbeddings((texts) =>
+        failing && fails(texts) ? response() : undefined,
+      );
+      await recordThread(testApp());
+      await appendMessages(testApp(), 2);
+      await appendUnreadableMessage(testApp());
+      await expect(runEventSearchHeartbeat(testApp())).rejects.toThrow(
+        `AI provider error: ${kind}`,
+      );
+      await expect(embeddingRows(testApp(), THREAD_ID)).resolves.toEqual({
+        rejected: [],
+        vectors: [],
+      });
+      await expect(watermark(testApp(), THREAD_ID)).resolves.toEqual({
+        indexed: -1,
+        last: 2,
+      });
+
+      failing = false;
+      await runEventSearchHeartbeat(testApp());
+      await expect(embeddingRows(testApp(), THREAD_ID)).resolves.toEqual({
+        rejected: [],
+        vectors: [0, 1, 2],
+      });
+    },
+  );
 });

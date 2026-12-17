@@ -79,7 +79,9 @@ function startGatewayEmulator(): Promise<Emulator> {
   return gatewayEmulator;
 }
 
-export async function routeEmbeddings(): Promise<string[][]> {
+export async function routeEmbeddings(
+  fail?: (texts: string[]) => Response | undefined,
+): Promise<string[][]> {
   const emulator = await startGatewayEmulator();
   const calls: string[][] = [];
   mswServer.use(
@@ -87,7 +89,10 @@ export async function routeEmbeddings(): Promise<string[][]> {
       "https://ai-gateway.vercel.sh/v4/ai/embedding-model",
       async ({ request }) => {
         const body = await request.text();
-        calls.push((JSON.parse(body) as { values: string[] }).values);
+        const texts = (JSON.parse(body) as { values: string[] }).values;
+        calls.push(texts);
+        const failure = fail?.(texts);
+        if (failure) return failure;
         return await fetch(
           bypass(new URL("/v4/ai/embedding-model", emulator.url), {
             method: "POST",
