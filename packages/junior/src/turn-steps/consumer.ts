@@ -119,7 +119,6 @@ export async function turnWakeConsumer(
     executor: engineCtx.executor,
     bot,
   });
-  const telemetry = stepTelemetry({ executor: engineCtx.executor, app }, bot);
   const defaultClient = client((send) => send);
   const vision = createVisionContextService(app, {
     bot,
@@ -140,6 +139,10 @@ export async function turnWakeConsumer(
     return true;
   };
   const run: RunWake = async (message) => {
+    const { endAgentRun, ...telemetry } = stepTelemetry(
+      { executor: engineCtx.executor, app },
+      bot,
+    );
     const statuses = new WeakMap<ClaimedTurn, StepStatus>();
     let claimedTurnId: string | undefined;
     const cacheWarming = compat__cacheWarmingWake(
@@ -278,6 +281,15 @@ export async function turnWakeConsumer(
     let outcome: Awaited<typeof advance> | undefined;
     try {
       outcome = await advance;
+      const workerOutcome = await recordWakeOutcome(
+        engineCtx,
+        outcome,
+        claimedTurnId,
+      );
+      endAgentRun(workerOutcome === "stopped" ? "cancelled" : undefined);
+    } catch (error) {
+      endAgentRun("internal_error");
+      throw error;
     } finally {
       await cacheWarming.stop();
       sandboxes.close();
@@ -285,7 +297,6 @@ export async function turnWakeConsumer(
         await stopChildAgentsOf(app, message.threadId, app.state);
       }
     }
-    await recordWakeOutcome(engineCtx, outcome, claimedTurnId);
     if (outcome === "waiting") {
       await routeHeldSlackMessages(app, engineCtx, message.threadId);
     }

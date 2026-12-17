@@ -79,7 +79,7 @@ attributes. Nested logs and spans inherit them.
 | Webhook not routed                   | `webhook.*`, `slack.event.*`, span `slack.message.ingress`                                           | `chat/ingress/slack-webhook.ts`                                 |
 | Queued but late, repeated, or no-op  | `conversation.queue.*`, `conversation.work.*`, spans `queue.publish`, `queue.process`, `app.worker.outcome` on `queue.process` (a core wake adds `waiting` and `stopped`) | `chat/task-execution/`, `turn-steps/consumer.ts` |
 | No final Slack reply                 | `agent.turn.*`, `slack.thread.post.failed`, `slack.action.*`, spans `chat.turn`, `chat.reply`        | `chat/providers/slack/`                                         |
-| Timeout, empty answer, bad reasoning | `agent.turn.*`, spans `gen_ai.invoke_agent`, `gen_ai.chat`, `agent.step.prepare`                     | `chat/agent/`, `turn-steps/step-telemetry.ts`                   |
+| Timeout, empty answer, bad reasoning | `agent.turn.*`, spans `gen_ai.invoke_agent`, `agent.step`, `gen_ai.chat`, `agent.step.prepare`       | `chat/agent/`, `turn-steps/step-telemetry.ts`                   |
 | Gated Turn sent nothing              | `app.turn.answer` on `agent.message.generated`, `agent.turn.answer.*`                                | `chat/services/turn-result.ts`                                  |
 | Slow or wrong action review          | `guardian.action_review.*`, span `guardian.action_review`, `app.guardian.*` on `gen_ai.execute_tool` | `chat/guardian/gate.ts`                                         |
 | Tool, MCP, or sandbox failure        | `agent.tool_call.failed`, `mcp.*`, `sandbox.*`, spans `gen_ai.execute_tool` (`error.type`, `app.tool_error.reason`: the `reason` code of a tool input error, such as a plugin redirect's code or `plugin_redirect`, else `unspecified`), `sandbox.*`, `bash` | `chat/tool-support/`, `chat/sandbox/`                           |
@@ -106,7 +106,7 @@ attributes. Nested logs and spans inherit them.
 | Conversation search lost meaning    | span `conversation_embeddings.backfill`, `app.conversation_embeddings.backfill.*`                    | `conversations/embedding-backfill.ts`                      |
 | Related conversations missing/noisy | span `plugin.hook userPrompt` (`related-conversations`), `app.related-conversations.*`, `related_conversations_provider_failed`, `plugin.user_prompt.hook.failed` | `chat/related-conversations/find.ts` |
 | History search index behind         | span `event_search.index`, `app.event_search.index.*`, `plugin.heartbeat.failed` (`event-search`)    | `conversations/event-embedding.ts`                         |
-| Tool calls ran one at a time         | `app.tool_batch.*` on `gen_ai.invoke_agent` (a core Turn: on each tool batch's step) | `chat/agent/tool-batch.ts`, `turn-steps/step-telemetry.ts` |
+| Tool calls ran one at a time         | `app.tool_batch.*` on `gen_ai.invoke_agent` (a core Turn: on each tool batch's `agent.step`) | `chat/agent/tool-batch.ts`, `turn-steps/step-telemetry.ts` |
 | Agent waited or polled in bash      | `app.tool_error.reason` on `gen_ai.execute_tool` (`bash`) for a refused command: `bash_sleep` and `bash_poll_loop` from `bash-waits`; `gh_run_watch`, `gh_pr_checks_watch` and `gh_poll_loop` from `github`. `app.sandbox.allow_wait` on `bash` when the agent set `allow_wait` | `chat/bash-waits/`, `junior-github/src/wait-command.ts`, `chat/sandbox/sandbox.ts` |
 | Sandbox command short on CPU or memory | `app.sandbox.cpu.*`, `app.sandbox.memory.*`, `app.sandbox.session.id` on `bash` | `chat/sandbox/command-resources.ts` |
 | Automation did not run or post       | `scheduled_automation.*`, `scheduled_automations.heartbeat.*`, `automation.blocked_notice.failed`    | `automations/schedules/`                                   |
@@ -158,14 +158,14 @@ attributes. Nested logs and spans inherit them.
 - A core wake's `queue.process` has the `app.turn.id` of the last Turn that it
   claimed. Its `app.worker.outcome` is `stopped` when a stop ended the lease of
   the step, and `lost_lease` for every other lost lease, such as a takeover.
-- A core step runs in one `gen_ai.invoke_agent` span under `queue.process`,
-  with `app.turn.step_seq`. A step is one model request, with
-  `agent.step.prepare` before `gen_ai.chat`, or one tool batch. Every span and
-  log in a step has `app.turn.id`. On main, the `gen_ai.*` spans are under
-  `chat.turn`, so find a core Turn's model spans by `app.turn.id`, not by the
-  trace of its `chat.turn`. A core step's `gen_ai.usage.*` and `app.cost.*`
-  are the sum of its model requests, and its `gen_ai.input.*` is the system
-  prompt and the messages after the last reply.
+- A core wake has one `gen_ai.invoke_agent` span under `queue.process` for
+  each Turn that it claims, with `app.turn.resumed` and, at its end,
+  `app.turn.step_count`. A Turn that runs in several wakes has one in each.
+  Its steps run in `agent.step` spans under it, with `app.turn.step_seq`. A
+  step is one model request, with `agent.step.prepare` before `gen_ai.chat`,
+  or one tool batch. Every span and log in a step has `app.turn.id`. On main,
+  the `gen_ai.*` spans are under `chat.turn`, so find a core Turn's model
+  spans by `app.turn.id`, not by the trace of its `chat.turn`.
 - A core step builds its tools in `agent.step.tools`, which has
   `mcp.restore`. Its sandbox stays open for the Turn's later steps in the wake.
   Core's `agent.step.prepare` builds the prompt of each model request. Main's
