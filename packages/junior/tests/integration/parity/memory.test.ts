@@ -1,7 +1,3 @@
-// Memory on both engines: passive extraction after a Turn, the explicit
-// memory write tools, which work only from a public Conversation and reuse
-// a duplicate, forgetting, and recall, which shows a memory once per
-// Conversation history as context to check.
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { executeTool, toolResults } from "../../fixtures/agent-teams";
@@ -13,12 +9,10 @@ const THREAD_TS = "1712345.000100";
 const PREFERENCE = "Prefers QA notes that mention database row checks.";
 const STATED = "I prefer QA notes that mention database row checks.";
 const WRITE_DISABLED =
-  "Only a person's message in a public Conversation can write memory.";
+  "Only a person's message in a public Thread can write memory.";
 const EXTRACTION = { disableRecall: true, disableExtraction: false };
 const RECALL = { disableRecall: false, disableExtraction: true };
-// A text that only the extraction request's schema has.
 const EXTRACTION_SCHEMA = '"contradictedMemories"';
-// A text that only the explicit write review request's schema has.
 const REVIEW_SCHEMA = "Reject reason. Null when storing.";
 
 const extracted = {
@@ -34,7 +28,6 @@ const extracted = {
   contradictedMemories: [],
 };
 
-// A catalog tool, so the model calls it through executeTool.
 const createMemory = {
   name: "executeTool",
   arguments: {
@@ -75,7 +68,7 @@ describe.each(ENGINES)("Memory on %s", { timeout: 30_000 }, (engine) => {
       await fixture.mention({ text: STATED, ts: THREAD_TS });
       await fixture.drain();
 
-      const events = await fixture.events(fixture.conversationId(THREAD_TS));
+      const events = await fixture.events(fixture.threadId(THREAD_TS));
       expect(capturedMemories(events)).toEqual([
         {
           archived: [],
@@ -98,9 +91,7 @@ describe.each(ENGINES)("Memory on %s", { timeout: 30_000 }, (engine) => {
       await fixture.directMessage({ text: STATED, ts: THREAD_TS });
       await fixture.drain();
 
-      const events = await fixture.events(
-        fixture.conversationId(THREAD_TS, "dm"),
-      );
+      const events = await fixture.events(fixture.threadId(THREAD_TS, "dm"));
       expect(events.map(({ type }) => type)).toContain("message");
       expect(capturedMemories(events)).toEqual([]);
     });
@@ -144,7 +135,6 @@ describe.each(ENGINES)("Memory on %s", { timeout: 30_000 }, (engine) => {
     it("shows a recalled memory once, not again in the next Turn", async () => {
       const fixture = await createEngineFixture({ engine, memory: RECALL });
       await mockRetrievalModels({ rerank: () => 0.9 });
-      // Another Conversation stores the memory, so this one did not teach it.
       fixture.model.reply({ text: "", toolCalls: [createMemory] }, "Saved.");
       fixture.model.replyObject(REVIEW_SCHEMA, stored);
       await fixture.mention({
@@ -170,7 +160,6 @@ describe.each(ENGINES)("Memory on %s", { timeout: 30_000 }, (engine) => {
         messageTexts(fixture.model.agentPrompts().at(index)!)
           .join("\n")
           .split(PREFERENCE).length - 1;
-      // Turn 1 recalls it, and Turn 2 replays Turn 1's context only.
       expect(recalled(-2)).toBe(1);
       expect(recalled(-1)).toBe(1);
     });
@@ -278,7 +267,7 @@ describe.each(ENGINES)("Memory on %s", { timeout: 30_000 }, (engine) => {
       });
       await fixture.drain();
 
-      const events = await fixture.events(fixture.conversationId(THREAD_TS));
+      const events = await fixture.events(fixture.threadId(THREAD_TS));
       expect(capturedMemories(events)).toEqual([
         {
           archived: [expect.objectContaining({ content: PREFERENCE })],

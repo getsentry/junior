@@ -1,7 +1,6 @@
 import * as ResizablePrimitive from "react-resizable-panels";
 import { cn } from "@dashboard/lib/utils";
 
-/** Lay out resizable panels in one row or column. */
 function ResizablePanelGroup({
   className,
   ...props
@@ -18,13 +17,8 @@ function ResizablePanelGroup({
   );
 }
 
-/** A panel size that follows the reader's font size, as the text inside does. */
 type RemSize = `${number}rem`;
 
-/**
- * A rem or percent size, or 0 for a collapsed panel. A px size does not grow
- * with the browser font size, so it stops fitting the rem-sized content.
- */
 type PanelSize = RemSize | `${number}%` | 0;
 
 type PanelProps = Omit<
@@ -37,12 +31,10 @@ type PanelProps = Omit<
   minSize?: PanelSize;
 };
 
-/** Hold one resizable region inside a panel group. */
 function ResizablePanel({ ...props }: PanelProps) {
   return <ResizablePrimitive.Panel data-slot="resizable-panel" {...props} />;
 }
 
-/** Drag or use arrow keys to resize the panels on each side. */
 function ResizableHandle({
   withHandle,
   className,

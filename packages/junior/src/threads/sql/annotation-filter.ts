@@ -14,25 +14,15 @@ import {
 
 const annotations = juniorThreadAnnotations;
 
-/**
- * Which Annotations a filter matches:
- * - `references`: keys or links in lower case, such as `owner/repo#12`. A
- *   key also matches its nested children that continue with `#`, so
- *   `owner/repo` matches each object of the repository.
- * - `subjects`: objects by their stored subject, which a rename keeps.
- */
 export interface AnnotationFilter {
   references: readonly string[];
   subjects: readonly InboxItemSubject[];
 }
 
-// `<repository>#<number>`, as a code change shows in the composer. The
-// number fits the integer column.
 const CODE_CHANGE_REFERENCE = /^(\S+)#(\d{1,9})$/;
 
 interface CodeChangeReference {
   number: number;
-  /** Only the code changes of this plugin, for a link that it claims. */
   provider?: string;
   repository: string;
 }
@@ -50,8 +40,6 @@ function codeChangeReference(
   };
 }
 
-// The plugin link type that claims a link names its object from the link
-// alone, such as `owner/repo#12` for a pull request link.
 function linkLabel(
   text: string,
   plugins: readonly PluginRegistration[],
@@ -70,8 +58,6 @@ function linkLabel(
   return linkType && label ? { label, provider: linkType.provider } : undefined;
 }
 
-// The subjects of the code changes that the references name, by the
-// current name of their repository.
 async function readCodeChangeSubjects(
   db: JuniorDatabase,
   references: readonly CodeChangeReference[],
@@ -115,12 +101,6 @@ async function readCodeChangeSubjects(
   );
 }
 
-/**
- * Resolve text that names an object, such as `owner/repo#12` or its link,
- * to an Annotation filter, without a provider call. A reference finds its
- * code change by the repository's current name, so an object of a renamed
- * repository still matches by its subject.
- */
 export async function resolveAnnotationFilter(
   db: JuniorDatabase,
   text: string,
@@ -138,7 +118,6 @@ export async function resolveAnnotationFilter(
   };
 }
 
-/** Match the Annotation rows that the filter names. */
 export function annotationMatches(filter: AnnotationFilter): SQL {
   const key = sql`lower(${annotations.key})`;
   return (
@@ -157,7 +136,6 @@ export function annotationMatches(filter: AnnotationFilter): SQL {
   );
 }
 
-/** Match Conversations that have an Annotation that the filter names. */
 export function hasMatchingAnnotation(
   threadId: AnyPgColumn,
   filter: AnnotationFilter,
@@ -165,32 +143,22 @@ export function hasMatchingAnnotation(
   return sql`exists (
     select 1
     from ${annotations}
-    where ${and(
-      eq(annotations.conversationId, threadId),
-      annotationMatches(filter),
-    )}
+    where ${and(eq(annotations.threadId, threadId), annotationMatches(filter))}
   )`;
 }
 
 const ANNOTATED_ALIAS = "annotated_conversations";
 
-/**
- * Match root Conversations where any Conversation in the tree has an
- * Annotation that `matches` accepts, such as `annotationMatches`. Tools
- * write the Annotation on the Conversation that ran them, which can be a
- * child agent.
- */
 export function treeHasMatchingAnnotation(
   rootThreadId: AnyPgColumn,
   matches: SQL,
 ): SQL {
-  // An alias, so the outer query's Conversation columns are not shadowed.
   const annotated = alias(juniorThreads, ANNOTATED_ALIAS);
   return sql`exists (
     select 1
     from ${annotations}
     inner join ${juniorThreads} as ${sql.identifier(ANNOTATED_ALIAS)}
-      on ${annotated.conversationId} = ${annotations.conversationId}
-    where ${and(eq(annotated.rootConversationId, rootThreadId), matches)}
+      on ${annotated.threadId} = ${annotations.threadId}
+    where ${and(eq(annotated.rootThreadId, rootThreadId), matches)}
   )`;
 }

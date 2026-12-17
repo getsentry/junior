@@ -33,7 +33,6 @@ import { freeLocalPort } from "../fixtures/local-port";
 import { mswServer } from "../msw/server";
 import { createRecordingDelivery } from "../fixtures/recording-delivery";
 
-// Each test starts its own local queue server on this port.
 const port = await freeLocalPort();
 const QUEUE_API_URL = `http://127.0.0.1:${port}`;
 const testApp = useAppContext({
@@ -42,7 +41,6 @@ const testApp = useAppContext({
 
 let server: LocalVercelQueueServer | undefined;
 
-/** The test app with `options` over its config, on the local queue server. */
 function configure(options: ConfigInput, env: Env = {}): AppContext {
   return useConfig(
     testApp(),
@@ -63,10 +61,6 @@ interface SentMessage {
   retentionSeconds: string | null;
 }
 
-/**
- * Record what the app sends to the queue server, and pass each request on:
- * each message, each receive's lease, and each acknowledgement.
- */
 function recordQueueRequests() {
   const sent: SentMessage[] = [];
   const leaseSeconds: string[] = [];
@@ -98,7 +92,6 @@ function recordQueueRequests() {
   return { sent, leaseSeconds, acks: () => acks };
 }
 
-/** Push each message of `topic` to `callback`, as the app routes it. */
 async function deliver(
   topic: string,
   consumerGroup: string,
@@ -111,7 +104,6 @@ async function deliver(
       request.url === url
         ? await callback(request)
         : new Response(null, { status: 404 }),
-    // The SDK leases each message for at least 30 seconds.
     maxLeaseSeconds: 1,
     port,
   });
@@ -185,7 +177,6 @@ describe("Workspace snapshot Vercel queue integration", () => {
       profileHash: "profile-hash",
     };
 
-    // An unsigned message is acknowledged without a run.
     await app.queue.send(WORKSPACE_SNAPSHOT_JOB_QUEUE_TOPIC, message);
     await waitFor(() => requests.acks() === 1);
     expect(runs).toEqual([]);
@@ -234,7 +225,6 @@ describe("Workspace snapshot Vercel queue integration", () => {
       profileHash: "profile-hash",
     });
 
-    // The sixth delivery shows that the fifth failure did not drop the job.
     await waitFor(() => runs === 6, 15_000);
   }, 20_000);
 });
@@ -249,7 +239,7 @@ describe("plugin task Vercel queue integration", () => {
     const message = {
       name: "extractMemories",
       params: {
-        conversationId: "local:test:plugin-send",
+        threadId: "local:test:plugin-send",
         sessionId: "turn-1",
       },
       plugin: "memory",
@@ -305,10 +295,9 @@ describe("conversation work Vercel queue integration", () => {
       createVercelThreadWorkCallback(configured, { run }),
     );
 
-    // Without a secret, the sign check would retry this message.
     await configured.queue.send("junior_test_conversation_work", {
       schemaVersion: 2,
-      conversationId: "slack:C123:1712345.0001",
+      threadId: "slack:C123:1712345.0001",
       signature: "signature",
       signatureVersion: "v2",
       signedAtMs: 1_000,
@@ -323,7 +312,6 @@ describe("conversation work Vercel queue integration", () => {
 describe("Turn wake Vercel queue integration", () => {
   it("uses the app's max duration in the visibility timeout", async () => {
     const requests = recordQueueRequests();
-    // createApp installs the host's max duration after this module loads.
     const configured = configure({ functionMaxDurationSeconds: 600 });
     const engineCtx = createEngineContext(configured);
     const callback = engineCtx.queue.createCallback(

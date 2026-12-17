@@ -20,12 +20,10 @@ const slackMessageEnvelopeSchema = z.object({
     .optional(),
 });
 
-// The Slack event fields of a serialized message.
 const rawMessageSchema = z.record(z.string(), z.unknown());
 
 export type SlackActionToken = z.output<typeof slackActionTokenSchema>;
 
-/** Parse the ephemeral search token from an untrusted Slack message envelope. */
 export function readSlackActionToken(
   message: unknown,
 ): SlackActionToken | undefined {
@@ -39,23 +37,15 @@ export function readSlackActionToken(
   return token.success ? token.data : undefined;
 }
 
-/**
- * The record that a sealed token belongs to: a Slack message's mailbox id in
- * its Conversation. Core's input for the message has the same key.
- */
 export type SlackActionTokenOwner = {
-  conversationId: string;
+  threadId: string;
   inboundMessageId: string;
 };
 
-// Junior stores the token only as ciphertext bound to its message, and opens
-// it only where a run of that message reads it (policies/security.md, Blast
-// radius).
 function tokenContext(owner: SlackActionTokenOwner): string {
-  return `slack_action_token:${owner.conversationId}:${owner.inboundMessageId}`;
+  return `slack_action_token:${owner.threadId}:${owner.inboundMessageId}`;
 }
 
-/** Encrypts a Slack message's action token for the message. */
 export function sealSlackActionToken(
   app: Pick<AppContext, "config">,
   owner: SlackActionTokenOwner,
@@ -64,10 +54,6 @@ export function sealSlackActionToken(
   return encryptSecret(app, token, tokenContext(owner));
 }
 
-/**
- * Opens a message's sealed action token. A token that no configured key
- * opens is missing, so the search tool stays disabled.
- */
 export function openSlackActionToken(
   app: Pick<AppContext, "config">,
   owner: SlackActionTokenOwner,
@@ -83,7 +69,6 @@ export function openSlackActionToken(
   }
 }
 
-/** A serialized Slack message with `raw.action_token` set to `token`. */
 export function withSlackActionToken<T extends { raw: unknown }>(
   message: T,
   token: SlackActionToken | undefined,
@@ -93,7 +78,6 @@ export function withSlackActionToken<T extends { raw: unknown }>(
   return { ...message, raw: { ...raw.data, action_token: token } };
 }
 
-/** A serialized Slack message without `raw.action_token`. */
 export function withoutSlackActionToken<T extends { raw: unknown }>(
   message: T,
 ): T {

@@ -5,10 +5,6 @@ import { pipeline } from "node:stream/promises";
 import { tarFileStream } from "@/chat/sandbox/tar";
 import type { SandboxFileStream } from "@/chat/sandbox/workspace";
 
-/**
- * Write a streamed file to the absolute host path `target` the way a sandbox
- * file API does: send it as a tar archive to `tar -x`.
- */
 export async function extractFileStream(
   target: string,
   file: SandboxFileStream,
@@ -26,7 +22,7 @@ export async function extractFileStream(
       Readable.from(
         tarFileStream({
           bytes: file.bytes,
-          content: file.content,
+          content: await file.open(),
           gid: process.getgid?.() ?? 0,
           mode: 0o644,
           path: target.replace(/^\/+/, ""),

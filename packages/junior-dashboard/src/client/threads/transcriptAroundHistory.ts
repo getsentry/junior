@@ -1,10 +1,3 @@
-/**
- * Open a long Conversation at the reader's read position or at a linked
- * event, Turn, or memory. Every read joins the Conversation's runs
- * (`transcriptEventRuns`), so a held start shows at once. The latest page
- * joins only after the run reaches it, so the transcript never has a gap; a
- * jump to the latest, or a poll past the run, shows the latest page at once.
- */
 import { useEffect, useMemo, useRef } from "react";
 import {
   queryOptions,
@@ -50,7 +43,6 @@ import {
   type EventRuns,
 } from "./transcriptEventRuns";
 
-/** The transcript to show and how to load more of it. */
 export type TranscriptHistory = {
   data: ThreadDetailReport | undefined;
   hasPreviousPage: boolean;
@@ -58,63 +50,42 @@ export type TranscriptHistory = {
   historyVersion: string;
   isLoadingPreviousPage: boolean;
   loadPreviousPage: () => void;
-  /** Set while newer pages have not reached the latest page. */
   newer?: {
     error: Error | null;
-    /** Load the next newer page, or retry a failed one. */
     load: () => void;
     loading: boolean;
-    /** Skip the newer pages and show the latest page. */
     showLatest: () => void;
   };
 };
 
-/**
- * The row that the transcript opens at: the `unreadCursor` of the read
- * position, or a linked event seq, Turn id, or Message id.
- */
 export type HistoryStart =
   | { around: string }
   | { event: string }
   | { message: string }
   | { turn: string };
 
-/**
- * Load the transcript from the events around `start`. Returns `undefined`
- * when there is no start, or when the first read fails, so the caller shows
- * the latest page instead.
- */
 export function useHistoryAround(input: {
   threadId: string;
-  /** The latest page, from the polled detail. */
   detail: ThreadDetailReport | undefined;
   start?: HistoryStart;
-  /** Skip the newer pages. The caller then passes no `start`. */
   onShowLatest: () => void;
-  /** The read around `start` failed. */
   onStartFailed?: () => void;
-  /** The page around `start`, when the detail brought it. */
   startPage?: ThreadEventPage;
 }):
   | (TranscriptHistory & {
       isPending: boolean;
-      /** The seq the start shows: the nearest held one past the last event. */
       shownSeq: number | undefined;
     })
   | undefined {
   const { threadId, detail, onShowLatest, onStartFailed, start } = input;
   const startKey = start ? historyStartKey(start) : undefined;
   const queryClient = useQueryClient();
-  // The runs live as long as the Conversation's queries: while a page shows
-  // it, and for the cache time after.
   const heldRuns = useQuery({
     initialData: NO_RUNS,
     queryFn: ({ client }) => readEventRuns(client, threadId),
     queryKey: eventRunsKey(threadId),
     staleTime: Infinity,
   }).data;
-  // The page that came with the detail joins the runs before the first
-  // render, so the transcript opens at once.
   const startPage = input.startPage;
   const runs = useMemo(
     () => (startPage ? joinEventPage(heldRuns, startPage) : heldRuns),
@@ -130,9 +101,6 @@ export function useHistoryAround(input: {
     return kept;
   }, [detail?.events]);
   const latestFirstSeq = latestEvents[0]?.seq;
-  // A start that the runs hold shows at once. Its query then reads only the
-  // events around it that the runs do not hold. The page from the detail
-  // needs no read.
   const startPageSeq = startPage?.events[0]?.seq;
   const heldSeq = start === undefined ? undefined : heldStartSeq(runs, start);
   const around = useQuery({
@@ -147,7 +115,6 @@ export function useHistoryAround(input: {
   const aroundData = around.data;
   const shownSeq =
     aroundData && "seq" in aroundData ? aroundData.seq : undefined;
-  // A run can leave the cache while it shows, when far reads pass the cap.
   const shownRunRef = useRef<{ key?: string; run?: ThreadEventPage }>({});
   const run =
     (shownSeq === undefined ? undefined : runAt(runs, shownSeq)) ??
@@ -156,7 +123,6 @@ export function useHistoryAround(input: {
       ? shownRunRef.current.run
       : undefined);
   shownRunRef.current = { key: startKey, run };
-  // A cached row whose run left the cache reads its events again.
   const lost = Boolean(start && aroundData && !run && !around.isFetching);
   const refetchAround = around.refetch;
   useEffect(() => {
@@ -168,12 +134,9 @@ export function useHistoryAround(input: {
   const earlier = useMutation({ mutationFn: readInto, retry: false });
   const newer = useMutation({ mutationFn: readInto, retry: false });
 
-  // The start whose run joined the latest page.
   const joinedRef = useRef<string>(undefined);
   const reached = run ? reachesLatest(run, latestFirstSeq) : false;
   if (reached) joinedRef.current = startKey;
-  // A poll skipped past the run after it joined the latest page, so the
-  // latest events on screen would leave until one more page loads.
   const skipped =
     run !== undefined && !reached && joinedRef.current === startKey;
   useEffect(() => {
@@ -240,12 +203,6 @@ export function useHistoryAround(input: {
 
 const NO_RUNS: EventRuns = [];
 
-/**
- * Keep the events that new events push out of the latest page. Without them,
- * the latest page would start after the newer pages again, and the transcript
- * would drop its latest events until one more page loads. A poll that skips
- * past the kept events starts over from its own events.
- */
 function keepLatestEvents(
   kept: ThreadReportEvent[],
   events: ThreadReportEvent[] | undefined,
@@ -258,10 +215,6 @@ function keepLatestEvents(
   return slid.length ? [...slid, ...events] : events;
 }
 
-/**
- * The newer pages reach the latest page when the latest page starts right
- * after them. Without latest events, they reach it when nothing follows them.
- */
 function reachesLatest(
   page: ThreadEventPage,
   latestFirstSeq: number | undefined,
@@ -273,13 +226,8 @@ function reachesLatest(
   return lastSeq + 1 >= latestFirstSeq;
 }
 
-/** How long the events around a start count as read. */
 const AROUND_STALE_MS = 30_000;
 
-/**
- * Read the events around a start before the reader picks it, for example
- * when an outline preview opens, so the jump to it needs no request.
- */
 export function prefetchHistoryAround(
   queryClient: QueryClient,
   threadId: string,
@@ -288,7 +236,6 @@ export function prefetchHistoryAround(
   return queryClient.prefetchQuery(aroundQuery(threadId, start));
 }
 
-/** True when the runs of the Conversation hold the row of a start. */
 export function holdsHistoryStart(
   queryClient: QueryClient,
   threadId: string,
@@ -299,7 +246,6 @@ export function holdsHistoryStart(
   );
 }
 
-/** The seq of the row of a start, when the runs hold it. */
 function heldStartSeq(
   runs: EventRuns,
   start: HistoryStart,
@@ -316,23 +262,13 @@ function heldStartSeq(
   return seq !== undefined && runAt(runs, seq) ? seq : undefined;
 }
 
-/**
- * The row that the transcript shows for a start, once the runs hold the
- * events around it. A Conversation with no events to show gives its page.
- */
 type AroundRow = { seq: number } | { page: ThreadEventPage };
 
-/**
- * Read the events around a start into the runs. A start that the runs hold
- * reads only what they miss around it.
- */
 function aroundQuery(threadId: string, start: HistoryStart) {
   return queryOptions({
     gcTime: AROUND_STALE_MS,
     queryFn: async ({ client }): Promise<AroundRow> => {
       const runs = readEventRuns(client, threadId);
-      // An event start reads only the events it lacks, even when the
-      // runs do not hold it yet.
       const seq =
         heldStartSeq(runs, start) ??
         ("event" in start ? Number(start.event) : undefined);
@@ -349,7 +285,6 @@ function aroundQuery(threadId: string, start: HistoryStart) {
         const shown = found ?? page.events[0]?.seq;
         return shown === undefined ? { page } : { seq: shown };
       }
-      // At most two reads: one on each side of the row.
       const readSides = ([first, second]: EventRead[]) =>
         Promise.all([
           first && readHeldPage(client, threadId, first),
@@ -357,16 +292,11 @@ function aroundQuery(threadId: string, start: HistoryStart) {
         ]);
       const firstReads = aroundReads(runs, seq);
       await readSides(firstReads);
-      // A read that joined another read of its cursor can stop short of
-      // the row. Then the row reads on from there. The same reads again
-      // would get the same events.
       const held = readEventRuns(client, threadId);
       const nextReads = runAt(held, seq) ? [] : aroundReads(held, seq);
       if (JSON.stringify(nextReads) !== JSON.stringify(firstReads)) {
         await readSides(nextReads);
       }
-      // A seq that no reporting event has, such as one past the last event,
-      // shows the nearest held event. Otherwise the row would read forever.
       const read = readEventRuns(client, threadId);
       if (runAt(read, seq)) return { seq };
       const near = nearestHeldSeq(read, seq);
@@ -389,17 +319,12 @@ function historyStartKey(start: HistoryStart): string | undefined {
   return Object.entries(start)[0]?.join(":");
 }
 
-/**
- * Read a page into the runs. A read from the cursor of a read in flight
- * joins it, so two reads that start at the same run end read no event twice.
- */
 function readHeldPage(
   queryClient: QueryClient,
   threadId: string,
   read: EventRead,
 ): Promise<ThreadEventPage> {
   const { after, before } = read.query;
-  // The cursor keys the read, so reads from one cursor join.
   // oxlint-disable-next-line @tanstack/query/exhaustive-deps
   return queryClient.fetchQuery({
     gcTime: 0,
@@ -422,7 +347,6 @@ function readHeldPage(
   });
 }
 
-/** Read one bounded page of events before, after, or around a boundary. */
 function readEventPage(
   threadId: string,
   query: Record<string, string>,
@@ -444,16 +368,11 @@ function readEventPage(
   });
 }
 
-/** A linked event seq, Turn id, or Message id. */
 export type ThreadLink =
   | { event: number }
   | { message: string }
   | { turn: string };
 
-/**
- * Read the link of a page URL. A Turn wins over an event, then a Message,
- * then a `#event-<seq>` row.
- */
 export function readThreadLink(
   params: URLSearchParams,
   hash: string,
@@ -468,7 +387,6 @@ export function readThreadLink(
   return row === undefined ? undefined : { event: row };
 }
 
-/** The page to open for a link, or nothing when `events` hold its row. */
 export function unheldLinkStart(
   events: readonly ThreadReportEvent[] | undefined,
   link: ThreadLink,

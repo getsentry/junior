@@ -25,15 +25,9 @@ describe("Sentry short id links", () => {
   });
 
   it("leaves keys that a tracker or another project could own", () => {
-    const text = [
-      // All digits: the shape of a Jira or Linear key.
-      "JUNIOR-123",
-      // Another project, or a tracker team with a base32-looking key.
-      "ENG-3ZK",
-      // Not Crockford base32, or not the case that Sentry shows.
-      "JUNIOR-3IL",
-      "junior-3zk",
-    ].join("\n");
+    const text = ["JUNIOR-123", "ENG-3ZK", "JUNIOR-3IL", "junior-3zk"].join(
+      "\n",
+    );
     expect(format(text)).toBe(text);
   });
 

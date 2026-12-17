@@ -2,11 +2,6 @@ import { expect, type Page } from "@playwright/test";
 
 import { DASHBOARD_SERVICE_WORKER_PATH } from "../src/service-worker";
 
-/**
- * Send the plain text push that the DevTools Push button sends to the
- * dashboard service worker. Return the titles of the worker's notifications
- * after Chrome displays the new one.
- */
 export async function showPlainTextPush(page: Page): Promise<string[]> {
   const cdp = await page.context().newCDPSession(page);
   const registrationId = new Promise<string>((resolve) => {
@@ -15,9 +10,6 @@ export async function showPlainTextPush(page: Page): Promise<string[]> {
       if (active) resolve(active.registrationId);
     });
   });
-  // Chrome stores a notification before it displays it. A getNotifications()
-  // call in that gap deletes the stored notification, so read only after
-  // Chrome reports the display.
   let displayed = false;
   cdp.on(
     "BackgroundService.backgroundServiceEventReceived",

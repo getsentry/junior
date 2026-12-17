@@ -75,7 +75,6 @@ import {
   type SlackMessageRoute,
 } from "@/chat/task-execution/slack-metadata";
 
-// Slack authors that one backfill looks up at once.
 const SLACK_AUTHOR_LOOKUP_CONCURRENCY = 5;
 
 function hasSteeringOverride(text: string): boolean {
@@ -125,7 +124,6 @@ function requireSlackAuthorId(message: Message): string {
   return authorId;
 }
 
-/** Clear cancelled Slack receipts without failing the stop or cancellation. */
 export async function clearSlackPendingReactions(
   app: Pick<AppContext, "config" | "state">,
   args: {
@@ -154,8 +152,6 @@ export async function clearSlackPendingReactions(
           }),
       });
     } catch (error) {
-      // Receipts are optional UI. Adapter and installation failures must not
-      // undo cancellation or prevent cleanup of the other queued messages.
       logException(error, "slack.processing.pending_reaction_cleanup.failed", {
         "messaging.message.id": record.inboundMessageId,
       });
@@ -182,7 +178,7 @@ function routeForRecords(records: InboundMessage[]): SlackMessageRoute {
   return records.some((record) => {
     const metadata = parseSlackMetadata(record.input.metadata);
     if (!metadata) {
-      throw new Error("Conversation mailbox record is not Slack metadata");
+      throw new Error("Thread mailbox record is not Slack metadata");
     }
     return metadata.route === "mention";
   })
@@ -190,7 +186,6 @@ function routeForRecords(records: InboundMessage[]): SlackMessageRoute {
     : "subscribed";
 }
 
-/** Rehydrate the Slack message payload before handing it back to runtime code. */
 function restoreMessage(
   app: Pick<AppContext, "config">,
   args: {
@@ -200,10 +195,9 @@ function restoreMessage(
 ): Message {
   const metadata = parseSlackMetadata(args.record.input.metadata);
   if (!metadata) {
-    throw new Error("Conversation mailbox record is not a Slack message");
+    throw new Error("Thread mailbox record is not a Slack message");
   }
 
-  // Only the run of the message opens its token, for main's search tool.
   const token = metadata.sealedActionToken
     ? openSlackActionToken(app, args.record, metadata.sealedActionToken)
     : undefined;
@@ -247,8 +241,6 @@ async function bindSlackActorIdentities(
         ),
       );
       if (profile && messages.some(getMessageAuthorIdentityId)) {
-        // Ingress resolved the Identity without a profile lookup. Save the
-        // profile names on it. Message writes never saved the email.
         await resolveActorIdentityId(
           app,
           app.sql,
@@ -307,7 +299,6 @@ function getPendingRecords(
   return work.execution.pendingMessages.sort(compareInboundMessages);
 }
 
-/** Build the worker run function for queued Slack conversation work. */
 export function createSlackThreadWorker(
   app: Pick<
     AppContext,
@@ -333,9 +324,6 @@ export function createSlackThreadWorker(
     const records = getPendingRecords({
       execution: { pendingMessages: [...context.attempt.messages] },
     });
-    // A Slack interruption that cannot join the active Turn makes the Turn
-    // yield at its next safe boundary. The next Run selects the interruption
-    // and supersedes the Turn before it starts its own.
     let yieldForSlackInterrupt = false;
     const shouldYield = (): boolean =>
       yieldForSlackInterrupt || context.shouldYield();
@@ -350,9 +338,7 @@ export function createSlackThreadWorker(
           installation: { teamId: destination.teamId },
           state,
           task: async () => {
-            await options.runNextPausedTurn(context.conversationId, {
-              // A resumed Run takes no steering. Input that can join its Turn
-              // waits for the Run to end.
+            await options.runNextPausedTurn(context.threadId, {
               drainSteeringMessages: (turn) => async () => {
                 await context.attempt.drain(async (pendingRecords) => {
                   yieldForSlackInterrupt ||= pendingRecords.some(
@@ -397,7 +383,7 @@ export function createSlackThreadWorker(
       return { status: "lost_lease" };
     }
     await supersedeTurnForInput(app, {
-      conversationId: context.conversationId,
+      threadId: context.threadId,
       message: latestRecord,
     });
 
@@ -447,13 +433,10 @@ export function createSlackThreadWorker(
             initialMessagesAcked = true;
           } catch {
             throw new TurnInputCommitLostError(
-              `Conversation work lease lost before Slack inbox ack for ${context.conversationId}`,
+              `Thread work lease lost before Slack inbox ack for ${context.threadId}`,
             );
           }
         };
-        // Only explicit Slack interruptions that can join the active Turn
-        // enter it. Deferred work and steered messages from other sources,
-        // such as the dashboard, stay pending for their own Turn.
         const drainSteeringMessages = async (
           accept: (
             messages: SteeringCandidateMessage[],
@@ -480,7 +463,7 @@ export function createSlackThreadWorker(
         try {
           if (route === "mention") {
             await options.runtime.handleNewMention(slackThread, latestMessage, {
-              conversationId: context.conversationId,
+              threadId: context.threadId,
               destination,
               messageContext,
               drainSteeringMessages,
@@ -496,7 +479,7 @@ export function createSlackThreadWorker(
               slackThread,
               latestMessage,
               {
-                conversationId: context.conversationId,
+                threadId: context.threadId,
                 destination,
                 messageContext,
                 drainSteeringMessages,
@@ -536,25 +519,23 @@ export function createSlackThreadWorker(
   };
 }
 
-/** Return the mailbox id of one Slack message or event in a Conversation. */
 export function slackInboundMessageId(args: {
-  conversationId: string;
+  threadId: string;
   installation?: SlackInstallationContext | undefined;
   slackId: string;
 }): string {
   return [
     "slack",
     args.installation?.teamId ?? args.installation?.enterpriseId ?? "unknown",
-    args.conversationId,
+    args.threadId,
     args.slackId,
   ].join(":");
 }
 
-/** Serialize a Slack message and the active trace into the durable mailbox. */
 export function buildSlackInboundMessage(
   app: Pick<AppContext, "config">,
   args: {
-    conversationId: string;
+    threadId: string;
     installation?: SlackInstallationContext;
     message: Message;
     receivedAtMs: number;
@@ -574,14 +555,14 @@ export function buildSlackInboundMessage(
   }
   const hasInterruptOverride = hasSteeringOverride(args.message.text);
   const inboundMessageId = slackInboundMessageId({
-    conversationId: args.conversationId,
+    threadId: args.threadId,
     installation: args.installation,
     slackId: args.message.id,
   });
   const token = readSlackActionToken(args.message);
   const thread = serializedSlackThreadSchema.parse(args.slackThread.toJSON());
   return {
-    conversationId: args.conversationId,
+    threadId: args.threadId,
     destination,
     inboundMessageId,
     delivery:
@@ -615,7 +596,7 @@ export function buildSlackInboundMessage(
           ? {
               sealedActionToken: sealSlackActionToken(
                 app,
-                { conversationId: args.conversationId, inboundMessageId },
+                { threadId: args.threadId, inboundMessageId },
                 token,
               ),
             }

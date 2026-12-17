@@ -13,12 +13,10 @@ import type { AttachmentStorage } from "@/chat/attachments/storage";
 import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import type { BackgroundCompactionQueue } from "@/chat/services/background-compaction-queue";
 
-/** Run one agent-run slice behind runtime-owned orchestration boundaries. */
 export interface AgentRunner {
   run(run: AgentRun): Promise<AgentRunOutcome>;
 }
 
-/** Compose the agent executor with stable host dependencies. */
 export function createAgentRunner(
   execute: (
     app: AppContext,
@@ -61,15 +59,12 @@ export function createAgentRunner(
             run.environment?.conversationWorkQueue ?? conversationWorkQueue,
           sandboxTracePropagation:
             run.environment?.sandboxTracePropagation ?? tracePropagation,
-          // Tool wiring binds agent tools after it reads the Turn's behavior.
           ...(bindSpawnAgent ? { bindSpawnAgent } : undefined),
           ...(bindSpawnAgent && bindMessageAgent
             ? { bindMessageAgent }
             : undefined),
         },
       };
-      // Attachment storage loads runtime config. Keep it behind execution so
-      // the local CLI can set its defaults before config is first read.
       const loadStoredAttachments = async (
         attachments: readonly MessageAttachment[],
       ): Promise<AgentAttachment[]> => {
@@ -79,7 +74,7 @@ export function createAgentRunner(
         if (!storage) throw new Error("Attachment storage is unavailable.");
         return await loadInputAttachments(app, {
           attachments,
-          conversationId: run.conversationId,
+          threadId: run.threadId,
           storage,
         });
       };
@@ -93,7 +88,6 @@ export function createAgentRunner(
       }
       const drainSteeringMessages = nextRun.durability?.drainSteeringMessages;
       if (drainSteeringMessages) {
-        // Steered web messages carry stored files like the instruction does.
         nextRun.durability = {
           ...nextRun.durability,
           drainSteeringMessages: (accept) =>

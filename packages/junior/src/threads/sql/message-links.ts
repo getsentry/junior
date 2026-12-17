@@ -9,18 +9,13 @@ import { batchMessageLinks, urlAttachmentId } from "../message-links";
 import { threadDetailTouch } from "./detail-version";
 
 type EventRow = {
-  conversationId: string;
+  threadId: string;
   createdAt: Date;
   payload: Record<string, unknown>;
   seq: number;
   type: string;
 };
 
-/**
- * The stored seqs of the Messages that new `message_updated` rows edit, so
- * their links can be replaced. An edit of a Message that is not stored yet
- * finds no seq here.
- */
 async function readEditedMessageSeqs(
   executor: JuniorSqlDatabase,
   threadId: string,
@@ -40,21 +35,15 @@ async function readEditedMessageSeqs(
     .from(e)
     .where(
       and(
-        eq(e.conversationId, threadId),
+        eq(e.threadId, threadId),
         eq(e.type, "message"),
         inArray(messageId, messageIds),
       ),
     )
     .orderBy(desc(e.seq));
-  // Newest first, so the first save of a duplicate id wins.
   return new Map(stored.map((row) => [row.messageId, row.seq]));
 }
 
-/**
- * Store the web links of new message events as `url` Attachments of their
- * Conversation, and where each message uses them. Call it in the transaction
- * that inserts the events, so a message is never stored without its links.
- */
 export async function writeMessageLinks(
   executor: JuniorSqlDatabase,
   threadId: string,
@@ -70,7 +59,7 @@ export async function writeMessageLinks(
       .delete(juniorMessageAttachments)
       .where(
         and(
-          eq(juniorMessageAttachments.conversationId, threadId),
+          eq(juniorMessageAttachments.threadId, threadId),
           inArray(juniorMessageAttachments.seq, replacedSeqs),
         ),
       );
@@ -98,7 +87,7 @@ async function insertLinks(
     withIds.map((link) => [
       link.attachmentId,
       {
-        conversationId: threadId,
+        threadId,
         createdAt: link.createdAt,
         id: link.attachmentId,
         kind: "url",
@@ -116,7 +105,7 @@ async function insertLinks(
     .values(
       withIds.map(({ attachmentId, position, seq }) => ({
         attachmentId,
-        conversationId: threadId,
+        threadId,
         position,
         seq,
       })),
@@ -124,7 +113,6 @@ async function insertLinks(
     .onConflictDoNothing();
 }
 
-/** Delete where purged messages use Attachments, with the messages. */
 export async function deleteMessageLinks(
   executor: JuniorSqlDatabase,
   threadIds: readonly string[],
@@ -132,5 +120,5 @@ export async function deleteMessageLinks(
   await executor
     .db()
     .delete(juniorMessageAttachments)
-    .where(inArray(juniorMessageAttachments.conversationId, [...threadIds]));
+    .where(inArray(juniorMessageAttachments.threadId, [...threadIds]));
 }

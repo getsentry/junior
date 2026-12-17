@@ -271,9 +271,9 @@ describe("remote ACP HTTP", () => {
 
     const sessionId = await firstSession;
     await expect(
-      harness.conversationStore.get({ conversationId: sessionId }),
+      harness.conversationStore.get({ threadId: sessionId }),
     ).resolves.toMatchObject({
-      conversationId: sessionId,
+      threadId: sessionId,
       source: "web",
       visibility: "private",
     });
@@ -690,9 +690,7 @@ describe("remote ACP HTTP", () => {
       throw new Error("ACP session SSE returned no body");
     const sessionReader = sessionStream.body.getReader();
     const sessionClosed = (async () => {
-      while (!(await sessionReader.read()).done) {
-        // Drain all session output until the server ends the stream.
-      }
+      while (!(await sessionReader.read()).done) {}
     })();
     if (!connectionId) throw new Error("ACP initialize returned no connection");
     if (!cookie) throw new Error("ACP client sent no connection cookie");

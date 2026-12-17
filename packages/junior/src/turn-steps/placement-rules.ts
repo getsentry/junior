@@ -1,8 +1,3 @@
-// The host's placement rules for core Turns: a person's input runs before
-// automated input, and Events wait out a batching window. A stop or the
-// automated-Turn limit holds Events, as main's `enqueueAutomatedInput`
-// does, and keeps them as Conversation notes for the next Turn. A stop also
-// drops a person's input or a parent message sent by it.
 import { eq } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
 import { isFromStoredParent, isPersonInput } from "@/threads/kind-behavior";
@@ -26,7 +21,6 @@ import { compat__writeHeldInputs } from "./compat__held-input";
 import { type HoldReason, writeHeldInputNotes } from "./held-input-notes";
 import { inputSource } from "./input-source";
 
-// A person's input goes before automated input that waits with it.
 const PERSON_RANK = 0;
 const AUTOMATED_RANK = 1;
 
@@ -37,27 +31,14 @@ const isParentMessage = (input: WaitingInput) =>
 const isWork = (input: WaitingInput) =>
   isPerson(input) || isParentMessage(input);
 
-// Main's mailbox Turns: web, Event and parent input. A new one ends every
-// other open one (`supersedeOpenMailboxTurns`), such as one that waits for a
-// sign-in, and leaves a Slack Turn's wait.
 const MAILBOX_SOURCES = new Set(["web", "event", "parent_message"]);
 
-/** What the rules decide, and when an input ends the stop or the limit. */
 type Decided = {
   decisions: Map<string, PlacementDecision>;
-  /** Events that a stop or the limit drops and keeps as notes. */
   kept?: { inputIds: string[]; reason: HoldReason };
-  /** The sent time of the latest input that ends the hold. */
   resumeAtMs?: number;
 };
 
-/**
- * Decides the waiting inputs of one Conversation, given its holds and the
- * time now. Events wait after the oldest waiting Event arrived as long as
- * main's delayed wake does for that many Events, so Events that arrive close
- * together share a Turn. An Event's sent time is when it occurred, which a
- * late webhook puts outside the window.
- */
 export function decidePlacement({
   inputs: waiting,
   storedParent,
@@ -67,7 +48,6 @@ export function decidePlacement({
   nowMs,
 }: {
   inputs: WaitingInput[];
-  /** The stored parent, read when a parent message waits. */
   storedParent?: string | undefined;
   stoppedAtMs: number | undefined;
   atTurnLimit?: boolean;
@@ -90,7 +70,6 @@ export function decidePlacement({
       kind: "place",
       rank: isPerson(input) ? PERSON_RANK : AUTOMATED_RANK,
     });
-  // A held Event starts no Turn. The next Turn sees its note.
   const keep = (reason: HoldReason): Decided["kept"] => {
     const inputIds = inputs.filter(isEvent).map((input) => input.inputId);
     for (const inputId of inputIds) {
@@ -99,8 +78,6 @@ export function decidePlacement({
     return { inputIds, reason };
   };
   if (stoppedAtMs !== undefined) {
-    // New work ends the stop, as main's `endStopForParentMessage` and its
-    // person resume do. A replayed parent message is no new input.
     const resumers = inputs.filter(
       (input) => isWork(input) && input.sentAt.getTime() > stoppedAtMs,
     );
@@ -123,8 +100,6 @@ export function decidePlacement({
         : undefined),
     };
   }
-  // At the limit, Events hold until a person's input or a parent message
-  // ends it, as main's `resumeForPersonInput` does.
   const limitEnders = atTurnLimit ? inputs.filter(endsAutomatedTurnLimit) : [];
   if (atTurnLimit && limitEnders.length === 0) {
     for (const input of inputs) {
@@ -159,7 +134,6 @@ export function decidePlacement({
   };
 }
 
-/** Build the placement rules that the host gives core. */
 export function createTurnPlacementRules(
   app: MainTurnsApp & Pick<AppContext, "slackAdapter">,
 ): PlacementRules {
@@ -177,12 +151,9 @@ export function createTurnPlacementRules(
       if (kept) {
         const host = { executor: context.executor, state: app.state };
         await writeHeldInputNotes(host, threadId, kept);
-        // Compat: main's readers show each held Event as skipped.
         await compat__writeHeldInputs(host, threadId, kept.inputIds);
       }
       if (resumeAtMs !== undefined) {
-        // Core holds the Conversation lock, and the resume takes it first, so
-        // the lock order matches every other writer's.
         await resumeThreadTree(app, threadId, resumeAtMs);
       }
       return {
@@ -194,8 +165,6 @@ export function createTurnPlacementRules(
         ),
       };
     },
-    // A dropped input lost its Turn, so its receipt clears as a stop clears
-    // it. A parent message from another parent has no receipt.
     async committed(threadId, { dropped, placed }) {
       if (dropped.length > 0) await clearSlackReceipts(app, dropped);
       await compat__endMainWaitsForPlaced(app, threadId, placed);
@@ -206,16 +175,14 @@ export function createTurnPlacementRules(
   };
 }
 
-// Its parent can change when a person moves the Conversation, so it is read
-// when a parent message takes a Turn.
 async function readStoredParent(
   { executor }: Pick<EngineContext, "executor">,
   threadId: string,
 ): Promise<string | undefined> {
   const [row] = await executor
     .db()
-    .select({ parentConversationId: juniorThreads.parentConversationId })
+    .select({ parentThreadId: juniorThreads.parentThreadId })
     .from(juniorThreads)
-    .where(eq(juniorThreads.conversationId, threadId));
-  return row?.parentConversationId ?? undefined;
+    .where(eq(juniorThreads.threadId, threadId));
+  return row?.parentThreadId ?? undefined;
 }

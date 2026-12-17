@@ -1,15 +1,9 @@
-/**
- * Slack render of the automated-turn limit notice
- * (`threads/automated-turn-limit.ts`). The post is best-effort:
- * a failed post must not fail the Turn or undo the hold.
- */
 import type { AppContext } from "@/app/context-types";
 import type { AutomatedTurnLimitNotice } from "@/threads/automated-turn-limit";
 import { logException } from "@/chat/logging";
 import type { Source } from "@sentry/junior-plugin-api";
 import { resolveSlackReplyTarget, sendSlackReply } from "@/chat/slack/reply";
 
-// The thread is where the person continues.
 function buildAutomatedTurnLimitResponse(
   notice: AutomatedTurnLimitNotice,
 ): string {
@@ -20,28 +14,19 @@ function buildAutomatedTurnLimitResponse(
   );
 }
 
-/**
- * Post the notice to the Conversation's Slack thread. A Conversation with
- * no Slack Location, a child agent, and a thread that its Conversation
- * detached from get no post. The dashboard still shows the notice.
- */
 export async function postAutomatedTurnLimitNotice(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
   args: {
-    conversationId: string;
+    threadId: string;
     notice: AutomatedTurnLimitNotice;
-    /** Source of the Turn that hit the limit. */
     source?: Source | undefined;
   },
 ): Promise<void> {
   try {
     const thread = await app.stores.conversations.get({
-      conversationId: args.conversationId,
+      threadId: args.threadId,
     });
-    // A child's Location is only a copy of its root's.
-    const location = thread?.parentConversationId
-      ? undefined
-      : thread?.location;
+    const location = thread?.parentThreadId ? undefined : thread?.location;
     if (
       location?.provider !== "slack" ||
       thread?.deliveryPausedAtMs !== undefined
@@ -49,18 +34,17 @@ export async function postAutomatedTurnLimitNotice(
       return;
     }
     await sendSlackReply(app, {
-      // The Location is the only Slack channel this path knows.
       ...resolveSlackReplyTarget({
         destination: location,
         location,
         source: args.source,
       }),
-      conversationId: args.conversationId,
+      threadId: args.threadId,
       text: buildAutomatedTurnLimitResponse(args.notice),
     });
   } catch (error) {
     logException(error, "automated_turn_limit.notice.failed", {
-      conversationId: args.conversationId,
+      threadId: args.threadId,
     });
   }
 }

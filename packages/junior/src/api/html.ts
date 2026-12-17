@@ -1,4 +1,3 @@
-/** Escape text before it enters server-rendered HTML. */
 export function escapeHtml(value: string): string {
   return value
     .replaceAll("&", "&amp;")
@@ -8,7 +7,6 @@ export function escapeHtml(value: string): string {
     .replaceAll("'", "&#039;");
 }
 
-/** Return true when a browser request comes from its own URL origin. */
 export function requestHasSameOrigin(request: Request): boolean {
   const origin = request.headers.get("origin");
   return (
@@ -16,11 +14,6 @@ export function requestHasSameOrigin(request: Request): boolean {
   );
 }
 
-/*
- * Sign-in page styles. Colors and fonts follow the dashboard tokens in
- * `junior-dashboard/src/tailwind.css`. Pages load no resources, so the
- * dashboard fonts apply only when the system has them.
- */
 const PAGE_STYLE = `
 :root {
   color-scheme: dark;
@@ -118,16 +111,9 @@ button:focus-visible, label input:focus-visible { outline: 2px solid var(--focus
 @media (prefers-reduced-motion: reduce) { button { transition: none; } }
 `;
 
-/**
- * Render one sign-in page that browsers cannot frame or cache. `bodyHtml`
- * follows the heading, and the caller escapes every value in it. Callers use
- * the `list`, `warning`, `actions`, and `primary` classes from `PAGE_STYLE`.
- */
 export function renderHtmlPage(page: {
   bodyHtml: string;
-  /** Extra `<head>` elements. The caller escapes every value in them. */
   headHtml?: string;
-  /** Page headers, such as its `content-security-policy`. */
   headers: Record<string, string>;
   status: number;
   title: string;

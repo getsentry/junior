@@ -9,7 +9,6 @@ import { logWarn } from "@/chat/logging";
 import { createPluginLogger } from "@/chat/plugins/logging";
 import { mapBounded } from "@/fan-out";
 
-/** Show native objects by default and let plugins select compact sidebar labels. */
 export async function listThreadSidebarAnnotations(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   threadIds: string[],
@@ -47,7 +46,6 @@ export async function listThreadSidebarAnnotations(
     );
     if (objects.length) selected[threadId] = objects;
   }
-  // Run the hooks at once, then add their annotations in plugin order.
   const results = await mapBounded(plugins, async (plugin) => {
     const hook = plugin.hooks?.threadSidebar;
     if (!hook) return [];
@@ -69,13 +67,13 @@ export async function listThreadSidebarAnnotations(
         cache: createPluginCache(app, plugin.manifest.name),
       });
       return Object.entries(result.annotationsByThreadId).flatMap(
-        ([conversationId, annotations]) => {
-          if (!candidates.has(conversationId)) return [];
+        ([threadId, annotations]) => {
+          if (!candidates.has(threadId)) return [];
           const parsed = threadSidebarAnnotationSchema
             .array()
             .safeParse(annotations);
           return parsed.success && parsed.data.length > 0
-            ? [{ annotations: parsed.data, conversationId }]
+            ? [{ annotations: parsed.data, threadId }]
             : [];
         },
       );
@@ -88,11 +86,8 @@ export async function listThreadSidebarAnnotations(
       return [];
     }
   });
-  for (const { annotations, conversationId } of results.flat()) {
-    selected[conversationId] = [
-      ...(selected[conversationId] ?? []),
-      ...annotations,
-    ];
+  for (const { annotations, threadId } of results.flat()) {
+    selected[threadId] = [...(selected[threadId] ?? []), ...annotations];
   }
   return selected;
 }

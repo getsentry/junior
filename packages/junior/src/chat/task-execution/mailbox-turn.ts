@@ -35,41 +35,34 @@ import { readParentMessage } from "@/chat/child-agents/parent-message-input";
 import type { ThreadWorkerContext } from "@/chat/task-execution/worker";
 import { legacyWebMailboxMetadataSchema } from "@/threads/web-mailbox";
 
-/** Mailbox Message with the Actor and Source facts needed to start a Turn. */
 export type MailboxTurnInput = {
   actor: Actor;
   author: ThreadAuthor;
-  /** Grants of a system Actor that a child agent's input continues. */
   credentialContext?: CredentialContext;
   message: InboundMessage;
-  /** The words of a parent message, without its tag and generic instructions. */
   requestText?: string;
   source: Source;
 };
 
-/** Actor and Source facts saved for one Turn. */
 export type TurnInputFacts = Pick<
   MailboxTurnInput,
   "actor" | "author" | "source"
 >;
 
-/**
- * Restore Turn input facts, with saved Message fallback for legacy cursors.
- *
+/*
  * TODO(dcramer): Remove Actor and Source reconstruction from the saved Message
  * after no deployed Turn cursor can omit either field.
  */
 export function turnInputFactsFromThreadMessage(
   message: ThreadMessage,
   args: {
-    conversationId: string;
+    threadId: string;
     location?: Location | undefined;
     savedActor?: Actor | undefined;
     savedSource?: Source | undefined;
     visibility?: ThreadPrivacy | undefined;
   },
 ): TurnInputFacts | undefined {
-  // A parent message's Turn always saved its Actor and Source.
   if (isParentMessageAuthor(message.author)) {
     return args.savedActor && args.savedSource
       ? {
@@ -83,16 +76,14 @@ export function turnInputFactsFromThreadMessage(
     return {
       actor: args.savedActor ?? EVENT_SYSTEM_ACTOR,
       author: message.author ?? EVENT_MESSAGE_AUTHOR,
-      // Stored Turns written before Source was saved can only restore the old
-      // provider stand-in from the Conversation.
       source:
         args.savedSource ??
         (args.location
           ? createWebSource(
-              args.conversationId,
+              args.threadId,
               args.visibility === "private" ? "private" : "public",
             )
-          : createLocalSource(args.conversationId)),
+          : createLocalSource(args.threadId)),
     };
   }
   const actor =
@@ -111,21 +102,20 @@ export function turnInputFactsFromThreadMessage(
       args.savedSource?.kind === "web"
         ? args.savedSource
         : createWebSource(
-            args.conversationId,
+            args.threadId,
             args.visibility === "private" ? "private" : "public",
           ),
   };
 }
 
-/** Normalize the selected mailbox Source with current Conversation visibility. */
 export function sourceFromTurnInput(args: {
-  conversationId: string;
+  threadId: string;
   source: Source;
   visibility?: ThreadPrivacy | undefined;
 }): Source {
   if (args.source.kind === "web") {
     return createWebSource(
-      args.conversationId,
+      args.threadId,
       args.visibility === "private" ? "private" : "public",
     );
   }
@@ -141,15 +131,16 @@ function hasEventActor(actors: readonly Actor[] | undefined): boolean {
   );
 }
 
-/** Return the active web Turn for one Conversation, if it has one. */
 async function getActiveThreadTurnId(
   app: Pick<AppContext, "sql" | "state" | "stores">,
   threadId: string,
 ): Promise<string | undefined> {
   const summaries = await listTurnSummaries(app, threadId);
-  // TODO(dcramer): Remove the surface check after Turn checkpoints store
-  // Source.kind and web Turn lookup reads it. Agent dispatch also writes the
-  // "api" surface, so its Turns must be excluded by dispatchId until then.
+  /*
+   * TODO(dcramer): Remove the surface check after Turn checkpoints store
+   * Source.kind and web Turn lookup reads it. Agent dispatch also writes the
+   * "api" surface, so its Turns must be excluded by dispatchId until then.
+   */
   const active = summaries.filter(
     (summary) =>
       summary.surface === "api" &&
@@ -157,7 +148,7 @@ async function getActiveThreadTurnId(
       (summary.state === "paused" || summary.state === "running"),
   );
   if (active.length > 1) {
-    throw new Error(`Conversation ${threadId} has multiple active web turns`);
+    throw new Error(`Thread ${threadId} has multiple active web turns`);
   }
   const turnId = active[0]?.turnId;
   if (!turnId) return undefined;
@@ -171,7 +162,6 @@ async function getActiveThreadTurnId(
     : undefined;
 }
 
-/** Return the web and event mailbox Turns that are paused or running. */
 export async function listActiveMailboxTurns(
   app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
   threadId: string,
@@ -179,9 +169,6 @@ export async function listActiveMailboxTurns(
   const summaries = (await listTurnSummaries(app, threadId)).filter(
     isOpenTurnSummary,
   );
-  // One cursor read rules out the Turns that are not mailbox Turns, so only
-  // the rest load their Turn history. A legacy cursor with no Source needs
-  // its Actors, which come from Turn history.
   const stored = await getStoredTurnFields(app, summaries);
   const candidates = summaries.filter((_summary, index) => {
     const fields = stored[index];
@@ -201,11 +188,6 @@ export async function listActiveMailboxTurns(
   );
 }
 
-/**
- * List the ids of the active mailbox Turns of several Conversations. It
- * reads the stored Turn cursors and not their Turn history, so unlike
- * `listActiveMailboxTurns` it keeps a Turn whose history was deleted.
- */
 export async function listActiveMailboxTurnIds(
   app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
   threadIds: readonly string[],
@@ -226,14 +208,12 @@ export async function listActiveMailboxTurnIds(
     summaries.map((summary, index) =>
       limit(async () => {
         const fields = stored[index];
-        // Only a legacy cursor with no Source needs its Actors, which come
-        // from Turn history.
         const turn =
           fields && !fields.source && fields.surface !== "api"
-            ? await getTurnRecord(app, summary.conversationId, summary.turnId)
+            ? await getTurnRecord(app, summary.threadId, summary.turnId)
             : fields;
         if (turn && isActiveMailboxTurn(turn)) {
-          turnIds.get(summary.conversationId)?.push(summary.turnId);
+          turnIds.get(summary.threadId)?.push(summary.turnId);
         }
       }),
     ),
@@ -248,8 +228,10 @@ function isOpenTurnSummary(summary: TurnSummary): boolean {
   );
 }
 
-// TODO(dcramer): Remove the legacy surface and Actor checks after deployed
-// Turn cursors all store Source.kind.
+/*
+ * TODO(dcramer): Remove the legacy surface and Actor checks after deployed Turn
+ * cursors all store Source.kind.
+ */
 function isActiveMailboxTurn(
   record: StoredTurnFields & Partial<Pick<TurnRecord, "actors">>,
 ): boolean {
@@ -264,21 +246,17 @@ function isActiveMailboxTurn(
   );
 }
 
-/** Return the active web or event mailbox Turn. */
 async function getActiveMailboxTurnId(
   app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
   threadId: string,
 ): Promise<string | undefined> {
   const active = await listActiveMailboxTurns(app, threadId);
   if (active.length > 1) {
-    throw new Error(
-      `Conversation ${threadId} has multiple active mailbox Turns`,
-    );
+    throw new Error(`Thread ${threadId} has multiple active mailbox Turns`);
   }
   return active[0]?.turnId;
 }
 
-/** Return the idle auth-paused web Turn for one Conversation. */
 export async function getAuthPausedThreadTurnId(
   app: Pick<AppContext, "sql" | "state" | "stores">,
   threadId: string,
@@ -291,7 +269,6 @@ export async function getAuthPausedThreadTurnId(
     : undefined;
 }
 
-/** Return the transcript author of a web Actor's Message. */
 export function webMessageAuthor(actor: WebActor): ThreadAuthor {
   return {
     email: actor.email,
@@ -301,7 +278,6 @@ export function webMessageAuthor(actor: WebActor): ThreadAuthor {
   };
 }
 
-/** Read one web input batch as Turn input. A batch with no web input gives []. */
 function parseWebMessages(
   messages: readonly InboundMessage[],
 ): MailboxTurnInput[] {
@@ -338,24 +314,14 @@ function parseWebMessages(
       actor,
       author: webMessageAuthor(actor),
       message: entry.message,
-      source: createWebSource(entry.message.conversationId),
+      source: createWebSource(entry.message.threadId),
     };
   });
 }
 
-/** Extra debounce time added per additional event already batched. */
 export const EVENT_WAIT_PER_EXTRA_MESSAGE_MS = 5_000;
-/** Upper bound on the debounce window regardless of batch size. */
 export const EVENT_MAX_WAIT_MS = 60_000;
 
-/**
- * Return how long an event batch must wait before its Turn starts.
- *
- * A resource-event burst (e.g. several check runs on one PR) should produce
- * one Turn instead of one per event. The window grows with batch size up to
- * EVENT_MAX_WAIT_MS, so later events in the same burst land in this batch.
- * Returns 0 when the batch can run now or does not start with an event.
- */
 export function getEventBatchDelayMs(
   messages: readonly InboundMessage[],
   eventWaitMs: number,
@@ -369,7 +335,6 @@ export function getEventBatchDelayMs(
   return Math.max(0, first.receivedAtMs + waitMs - nowMs);
 }
 
-/** How long after its first Event a batch of `count` Events waits. */
 export function eventBatchWaitMs(count: number, eventWaitMs: number): number {
   return Math.min(
     EVENT_MAX_WAIT_MS,
@@ -377,7 +342,6 @@ export function eventBatchWaitMs(count: number, eventWaitMs: number): number {
   );
 }
 
-/** Read an event batch as Turn input, or return [] when it is not only events. */
 function parseEventMessages(
   messages: readonly InboundMessage[],
 ): MailboxTurnInput[] {
@@ -411,11 +375,6 @@ function parseEventMessages(
   });
 }
 
-/**
- * Read a batch of parent messages as Turn input, or return [] when it is not
- * only parent messages. Each runs as the Actor of the parent's Turn, with its
- * grants, and is from the parent agent.
- */
 function parseParentMessages(
   messages: readonly InboundMessage[],
 ): MailboxTurnInput[] {
@@ -430,7 +389,7 @@ function parseParentMessages(
     const parentMessage = parentMessages[index]!;
     return {
       actor: parentMessage.actor,
-      author: parentMessageAuthor(parentMessage.parentConversationId),
+      author: parentMessageAuthor(parentMessage.parentThreadId),
       ...(parentMessage.credentialContext
         ? { credentialContext: parentMessage.credentialContext }
         : undefined),
@@ -440,15 +399,10 @@ function parseParentMessages(
   });
 }
 
-/** Web, event, or parent mailbox work selected for one lease. */
 export type MailboxTurnWork =
   | { kind: "mailbox"; batch: MailboxTurnInput[] }
   | { kind: "resume"; turnId: string };
 
-/**
- * Select web, event, or parent work from new mailbox input or a saved Turn.
- * Saved Actor data identifies a resumed event Turn.
- */
 export async function resolveMailboxTurnWork(
   app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
   context: ThreadWorkerContext,
@@ -469,6 +423,6 @@ export async function resolveMailboxTurnWork(
     return undefined;
   }
 
-  const turnId = await getActiveMailboxTurnId(app, context.conversationId);
+  const turnId = await getActiveMailboxTurnId(app, context.threadId);
   return turnId ? { kind: "resume", turnId } : undefined;
 }

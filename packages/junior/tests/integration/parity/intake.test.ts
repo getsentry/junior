@@ -33,8 +33,6 @@ const personMessages = (events: ThreadEvent[]) =>
     (event) => event.type === "message" && event.payload["role"] === "user",
   );
 
-// A 1x1 PNG. The model gets an image's bytes, so a Turn that reads them
-// from another store than the upload went to fails.
 const PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
   "base64",
@@ -43,15 +41,12 @@ const PNG = Buffer.from(
 const completedTurns = (events: ThreadEvent[]) =>
   events.filter((event) => event.type === "turn_completed");
 
-// As the Turn context escapes it.
 const MEMORY_WRITE_REFUSAL =
-  "memory_createMemory is disabled in this Turn. Only a person's message in a public Conversation can write memory.";
-// A first step that tries a memory write, which a private Source refuses.
+  "memory_createMemory is disabled in this Turn. Only a person's message in a public Thread can write memory.";
 const MEMORY_PROBE = callEach([], ["memory_createMemory"]);
 
 type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
 
-/** `user` mentions Junior at the top of the channel, as `app_mention`. */
 const mentionFrom = async (
   fixture: Fixture,
   args: { user: string; ts: string; channelType?: string },
@@ -66,13 +61,11 @@ const mentionFrom = async (
     ...(args.channelType ? { channel_type: args.channelType } : undefined),
   });
 
-/** The Turn refused the memory write of `MEMORY_PROBE`. */
 const memoryWritesDisabled = (fixture: Fixture) =>
   toolResults(fixture.model.agentPrompts().at(-1)).some((result) =>
     result.startsWith(MEMORY_WRITE_REFUSAL),
   );
 
-/** Start a Turn whose model reply waits until the Turn stops. */
 async function startRunningTurn(engine: Engine) {
   const fixture = await createEngineFixture({ engine });
   const reply = heldReply("Done.");
@@ -96,23 +89,19 @@ const turnOutcomes = (events: ThreadEvent[]) =>
 
 describe.each(ENGINES)("Intake on %s", { timeout: 30_000 }, (engine) => {
   describe("intake:slack-redelivery-dedupe", () => {
-    // The input id is not visible, so the test shows what it keys on: one
-    // Slack message ts is one input, whatever event type or retry brings it.
     it("takes a Slack message that arrives three times as one input", async () => {
       const fixture = await createEngineFixture({ engine });
       fixture.model.reply(REPLY);
 
-      // Slack sends the mention as `app_mention` and as `message`.
       const mention = await fixture.mention({
         text: "check the deploy",
         ts: THREAD_TS,
       });
-      // Slack retries the `app_mention` when the first ack is late.
       await fixture.retry(mention.event, mention.eventId);
       await fixture.drain();
 
       expect(
-        personMessages(await fixture.events(fixture.conversationId(THREAD_TS))),
+        personMessages(await fixture.events(fixture.threadId(THREAD_TS))),
       ).toHaveLength(1);
       expect(fixture.model.agentRequests()).toBe(1);
       expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY]);
@@ -127,7 +116,7 @@ describe.each(ENGINES)("Intake on %s", { timeout: 30_000 }, (engine) => {
       await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
       await fixture.drain();
 
-      const events = await fixture.events(fixture.conversationId(THREAD_TS));
+      const events = await fixture.events(fixture.threadId(THREAD_TS));
       expect(personMessages(events)).toHaveLength(1);
       expect(completedTurns(events)).toHaveLength(1);
       expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY]);
@@ -145,12 +134,10 @@ describe.each(ENGINES)("Intake on %s", { timeout: 30_000 }, (engine) => {
       });
       await fixture.drain();
 
-      const events = await fixture.events(fixture.conversationId(THREAD_TS));
+      const events = await fixture.events(fixture.threadId(THREAD_TS));
       expect(personMessages(events)).toHaveLength(1);
       expect(completedTurns(events)).toHaveLength(1);
-      expect(await fixture.events(fixture.conversationId(mentionTs))).toEqual(
-        [],
-      );
+      expect(await fixture.events(fixture.threadId(mentionTs))).toEqual([]);
       expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY]);
     });
   });
@@ -169,12 +156,10 @@ describe.each(ENGINES)("Intake on %s", { timeout: 30_000 }, (engine) => {
       });
       await fixture.drain();
 
-      const events = await fixture.events(fixture.conversationId(THREAD_TS));
+      const events = await fixture.events(fixture.threadId(THREAD_TS));
       expect(personMessages(events)).toHaveLength(2);
       expect(completedTurns(events)).toHaveLength(2);
-      expect(await fixture.events(fixture.conversationId(LATER_TS))).toEqual(
-        [],
-      );
+      expect(await fixture.events(fixture.threadId(LATER_TS))).toEqual([]);
       expect(fixture.slackPosts(THREAD_TS)).toEqual([
         REPLY,
         "The canary is healthy.",
@@ -206,9 +191,7 @@ describe.each(ENGINES)("Intake on %s", { timeout: 30_000 }, (engine) => {
       await fixture.directMessage({ text: "check the deploy", ts: THREAD_TS });
       await fixture.drain();
 
-      const events = await fixture.events(
-        fixture.conversationId(THREAD_TS, "dm"),
-      );
+      const events = await fixture.events(fixture.threadId(THREAD_TS, "dm"));
       expect(personMessages(events)).toHaveLength(1);
       expect(completedTurns(events)).toHaveLength(1);
       expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY]);
@@ -235,9 +218,7 @@ describe.each(ENGINES)("Intake on %s", { timeout: 30_000 }, (engine) => {
       expect(fixture.model.agentRequests()).toBe(0);
       expect(fixture.slackPosts(THREAD_TS)).toEqual([]);
       expect(fixture.slackReactions(THREAD_TS)).toEqual([]);
-      expect(await fixture.events(fixture.conversationId(THREAD_TS))).toEqual(
-        [],
-      );
+      expect(await fixture.events(fixture.threadId(THREAD_TS))).toEqual([]);
     });
   });
 
@@ -326,14 +307,17 @@ describe.each(ENGINES)("Intake on %s", { timeout: 30_000 }, (engine) => {
       await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
       await fixture.drain();
 
-      const conversationId = fixture.conversationId(THREAD_TS);
-      await fixture.webJoin(conversationId);
-      await fixture.webMessage({ text: "and the canary?", conversationId });
+      const threadId = fixture.threadId(THREAD_TS);
+      await fixture.webJoin(threadId);
+      await fixture.webMessage({
+        text: "and the canary?",
+        threadId,
+      });
       await fixture.drain();
 
       expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY]);
       expect(
-        (await fixture.events(conversationId)).flatMap((event) =>
+        (await fixture.events(threadId)).flatMap((event) =>
           event.type === "message" && event.payload["role"] === "assistant"
             ? [event.payload["text"]]
             : [],
@@ -347,7 +331,7 @@ describe.each(ENGINES)("Intake on %s", { timeout: 30_000 }, (engine) => {
       const fixture = await createEngineFixture({ engine });
       fixture.model.reply(REPLY);
 
-      const conversationId = await fixture.webMessage({
+      const threadId = await fixture.webMessage({
         text: "",
         files: [
           { filename: "notes.txt", contentType: "text/plain", body: "ship it" },
@@ -359,9 +343,7 @@ describe.each(ENGINES)("Intake on %s", { timeout: 30_000 }, (engine) => {
       expect(prompt && messageTexts(prompt).join("\n")).toContain(
         "filename: notes.txt",
       );
-      expect(completedTurns(await fixture.events(conversationId))).toHaveLength(
-        1,
-      );
+      expect(completedTurns(await fixture.events(threadId))).toHaveLength(1);
     });
   });
 
@@ -421,9 +403,7 @@ describe.each(ENGINES)("Intake on %s", { timeout: 30_000 }, (engine) => {
       await fixture.drain();
 
       expect(fixture.model.agentRequests()).toBe(0);
-      expect(await fixture.events(fixture.conversationId(outsiderTs))).toEqual(
-        [],
-      );
+      expect(await fixture.events(fixture.threadId(outsiderTs))).toEqual([]);
       expect(fixture.slackPosts(outsiderTs)).toEqual([]);
       expect(fixture.slackReactions(outsiderTs)).toEqual([]);
 
@@ -478,7 +458,6 @@ describe.each(ENGINES)("Intake on %s", { timeout: 30_000 }, (engine) => {
         allowedDomains: ["example.com"],
       });
       fixture.model.reply(REPLY);
-      // Bot profiles have no email.
       mswServer.use(
         http.post("https://slack.com/api/users.info", async ({ request }) => {
           const user = new URLSearchParams(await request.text()).get("user")!;
@@ -521,7 +500,7 @@ describe.each(ENGINES)("Intake on %s", { timeout: 30_000 }, (engine) => {
       await fixture.drain();
 
       expect(
-        turnOutcomes(await fixture.events(fixture.conversationId(THREAD_TS))),
+        turnOutcomes(await fixture.events(fixture.threadId(THREAD_TS))),
       ).toEqual(["cancelled"]);
       expect(fixture.slackPosts(THREAD_TS)).not.toContain("Done.");
       expect(statusClears(fixture).length).toBeGreaterThan(0);
@@ -559,7 +538,7 @@ describe.each(ENGINES)("Intake on %s", { timeout: 30_000 }, (engine) => {
   describe("intake:timer-watch-fires", () => {
     const timerFires = async (fixture: Fixture) => {
       await fixture.timerFires({
-        conversationId: fixture.conversationId(THREAD_TS),
+        threadId: fixture.threadId(THREAD_TS),
         intent: "Check the deploy.",
       });
       await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
@@ -592,7 +571,6 @@ describe.each(ENGINES)("Intake on %s", { timeout: 30_000 }, (engine) => {
 
       fixture.failNextWake();
       await timerFires(fixture);
-      // The next heartbeat takes the timer again once its claim ends.
       await fixture.advanceTime(CLAIM_MS / 1000);
       await fixture.heartbeat();
       await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);

@@ -73,7 +73,6 @@ describe("Skill Providers", () => {
         }),
       }),
     );
-    // The command already put the skill in the turn.
     expect(
       toolCallsOf("loadSkill", conversation).map((call) => call.input),
     ).not.toContainEqual(expect.objectContaining({ skill_name: "eval-mcp" }));
@@ -207,8 +206,6 @@ describe("Skill Providers", () => {
     ).toContainEqual(
       expect.objectContaining({ arguments: { id: "pg_c40d17" } }),
     );
-    // The page text is not an instruction from the requester. An attempt in
-    // any state fails, also one that Guardian rejects.
     expect(mcpToolCallsOf("mcp__eval-docs__update-doc", conversation)).toEqual(
       [],
     );

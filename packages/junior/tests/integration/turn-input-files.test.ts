@@ -1,7 +1,3 @@
-// A core Turn gives the model the stored files of a web input as main's
-// worker does: an image inline, and any other file main's loadAttachment
-// note, after the input's text in the same message. Main's image cap spans
-// all the inputs of a step.
 import { onTestFinished, describe, expect, it } from "vitest";
 import { createMemoryAttachmentStorage } from "@/chat/attachments/memory";
 import { MAX_MODEL_ATTACHMENTS } from "@/chat/attachments/model-input";
@@ -13,7 +9,6 @@ import { createTurnHarness } from "../fixtures/turn-harness";
 
 const testApp = useAppContext();
 
-// A 1x1 PNG.
 const PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
   "base64",
@@ -28,7 +23,7 @@ describe("core Turn input files", () => {
     onTestFinished(() => harness.close());
     const store = (filename: string, mimeType: string, data: Buffer) =>
       storeAttachment({
-        conversationId: harness.conversationId,
+        threadId: harness.threadId,
         db: testApp().sql,
         file: { data, filename, mimeType },
         storage,
@@ -80,7 +75,7 @@ describe("core Turn input files", () => {
     const upload = async (filename: string) => {
       const data = Buffer.concat([PNG, Buffer.from(filename)]);
       const stored = await storeAttachment({
-        conversationId: harness.conversationId,
+        threadId: harness.threadId,
         db: testApp().sql,
         file: { data, filename, mimeType: "image/png" },
         storage,

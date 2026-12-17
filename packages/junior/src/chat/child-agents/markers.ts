@@ -1,9 +1,3 @@
-/**
- * Dashboard records for child agent work. The parent Conversation gets one
- * `subagent_started` and one `subagent_ended` event for each parent message
- * to a child. These records are for the dashboard only: no runtime rule
- * reads them.
- */
 import type { AppContext } from "@/app/context-types";
 import type { StateAdapter } from "chat";
 import { and, eq, inArray } from "drizzle-orm";
@@ -14,45 +8,34 @@ import { juniorThreadEvents } from "@/db/schema";
 import type { TurnReasoningLevel } from "@/chat/reasoning-level";
 import { readChildThreadSender } from "./child-input";
 
-// The dashboard labels each child row with this kind.
 const SUBAGENT_KIND = "agent";
 const SUBAGENT_STARTED_KEY_PREFIX = "subagent_started:";
 const SUBAGENT_ENDED_KEY_PREFIX = "subagent_ended:";
 
-/**
- * The fields of one `subagent_started` marker. `markerId`, the id of the
- * parent message, names the marker and its `subagent_ended`. A retry with
- * the same id writes nothing.
- */
 export type SubagentStart = {
   agentName?: string | undefined;
-  childConversationId: string;
+  childThreadId: string;
   createdAtMs: number;
   input: string;
   markerId: string;
-  parentConversationId: string;
+  parentThreadId: string;
   parentToolCallId: string;
   reasoningLevel?: TurnReasoningLevel | undefined;
   title?: string | undefined;
 };
 
-/**
- * Record in the parent Conversation that a child agent got one task or
- * message. Write it before the input reaches the child's mailbox, so the
- * child cannot end first.
- */
 export async function recordSubagentStartedMarker(
   app: Pick<AppContext, "stores">,
   start: SubagentStart,
 ): Promise<void> {
-  await app.stores.events.append(start.parentConversationId, [
+  await app.stores.events.append(start.parentThreadId, [
     {
       idempotencyKey: `${SUBAGENT_STARTED_KEY_PREFIX}${start.markerId}`,
       data: {
         type: "subagent_started",
         subagentInvocationId: start.markerId,
         subagentKind: SUBAGENT_KIND,
-        childConversationId: start.childConversationId,
+        childThreadId: start.childThreadId,
         ...(start.agentName ? { agentName: start.agentName } : undefined),
         parentToolCallId: start.parentToolCallId,
         task: start.input,
@@ -66,17 +49,8 @@ export async function recordSubagentStartedMarker(
   ]);
 }
 
-/** How the child work that one marker names ended. */
 export type SubagentOutcome = "aborted" | "blocked" | "error" | "success";
 
-/**
- * Record in the parent Conversation how the work of a child agent ended.
- * Each parent message has its own `subagent_started` marker, named by the
- * message id, and each one that the child already took ends with `outcome`.
- * A parent message that still waits in the child's mailbox stays open,
- * because later work reads it, unless `includeWaiting` is set, as for a stop
- * that skips it. Write it before the child's result reaches the parent.
- */
 export async function recordChildAgentEnded(
   app: Pick<AppContext, "sql" | "state" | "stores">,
   childThreadId: string,
@@ -87,13 +61,11 @@ export async function recordChildAgentEnded(
     state?: StateAdapter | undefined;
   } = {},
 ): Promise<void> {
-  // Only a child agent stores an agent config. Its parent messages are the
-  // only input with these markers.
   if (!(await readAgentConfig(app, childThreadId))) {
     return;
   }
   const work = await getThreadWorkState({
-    conversationId: childThreadId,
+    threadId: childThreadId,
     state: options.state ?? app.state,
   });
   const running = new Set(work?.runningInboundMessageIds);
@@ -104,8 +76,6 @@ export async function recordChildAgentEnded(
           .map((message) => message.inboundMessageId)
           .filter((id) => !running.has(id)),
   );
-  // `inboundMessageIds` holds every id the mailbox got, waiting ones too,
-  // and a drop keeps them.
   const taken = (work?.execution.inboundMessageIds ?? []).filter(
     (id) => !waiting.has(id),
   );
@@ -118,11 +88,6 @@ export async function recordChildAgentEnded(
   );
 }
 
-/**
- * Record in the parent Conversation how one core Turn of a child agent
- * ended. The parent messages that the Turn read end with `outcome`. One that
- * waits for a later Turn is not an input of this Turn, so it stays open.
- */
 export async function recordCoreChildAgentEnded(
   app: Pick<AppContext, "sql" | "stores">,
   childThreadId: string,
@@ -139,12 +104,6 @@ export async function recordCoreChildAgentEnded(
   );
 }
 
-/**
- * Record in the parent Conversation that a child agent stops: the parent
- * messages that it runs or that wait for it end as `aborted`. Call it before
- * the stop cancels them. It reads both engines' state of the child's work:
- * after a flip of the configured engine, either can hold it.
- */
 export async function recordStoppedChildAgentEnded(
   app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
   childThreadId: string,
@@ -164,7 +123,6 @@ export async function recordStoppedChildAgentEnded(
   );
 }
 
-// Ends the open markers of the parent messages that the child took.
 async function endTakenMarkers(
   app: Pick<AppContext, "sql" | "stores">,
   childThreadId: string,
@@ -185,7 +143,7 @@ async function endTakenMarkers(
     .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorThreadEvents.conversationId, sender.parentConversationId),
+        eq(juniorThreadEvents.threadId, sender.parentThreadId),
         inArray(
           juniorThreadEvents.idempotencyKey,
           taken.flatMap((id) => [
@@ -202,17 +160,10 @@ async function endTakenMarkers(
       !found.has(`${SUBAGENT_ENDED_KEY_PREFIX}${id}`),
   );
   if (open.length > 0) {
-    await appendSubagentEnded(
-      app,
-      sender.parentConversationId,
-      open,
-      outcome,
-      nowMs,
-    );
+    await appendSubagentEnded(app, sender.parentThreadId, open, outcome, nowMs);
   }
 }
 
-// A marker that already ended keeps its outcome: its key is taken.
 async function appendSubagentEnded(
   app: Pick<AppContext, "stores">,
   parentThreadId: string,

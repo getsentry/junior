@@ -63,7 +63,7 @@ describe("which tool actions Guardian reviews", () => {
     expect(proposal).toMatchObject({
       context: {
         actor: { platform: "system", name: "scheduler" },
-        conversationId: "local:approval-test",
+        threadId: "local:approval-test",
         userIntent: "Run my scheduled report.",
       },
       evidence: {
@@ -92,7 +92,6 @@ describe("which tool actions Guardian reviews", () => {
       "callMcpTool",
       definition({
         approvalMode: "auto",
-        // Without `readOnlyHint: true`, partial annotations are unknown risk.
         annotations: {
           destructiveHint: false,
           openWorldHint: false,
@@ -195,7 +194,6 @@ describe("which tool actions Guardian reviews", () => {
     );
 
     expect(review).toHaveBeenCalledTimes(1);
-    // The proposal keeps the server's marks as `annotations`.
     expect(review.mock.calls[0]![0].tool).toMatchObject({
       annotations: { destructiveHint: false, readOnlyHint: true },
       name: "mcp__linear__search_issues",

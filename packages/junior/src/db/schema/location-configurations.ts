@@ -2,7 +2,6 @@ import { pgTable, primaryKey, text } from "drizzle-orm/pg-core";
 import { juniorDestinations } from "./destinations";
 import { timestamptz } from "./timestamps";
 
-/** Durable user configuration entries scoped to provider Locations. */
 export const juniorLocationConfigurations = pgTable(
   "junior_location_configurations",
   {

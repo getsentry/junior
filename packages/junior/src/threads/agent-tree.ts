@@ -10,42 +10,31 @@ import { readFirstHumanMessageTexts } from "./first-message";
 import { threadSummaryFromStoredThread } from "./summary";
 import { readThreadRecordFromSql } from "./record";
 
-/** Bound the parent chain that one agent tree reads. */
 const MAX_AGENT_TREE_DEPTH = 16;
 
-/** Name a child the viewer cannot read, or one with no agent label. */
 function childLabel(kind: ThreadKind): string {
   return kind === "thread" ? "Thread" : "Task";
 }
 
-/**
- * Read the agent tree of a child Conversation: its parent chain, root first,
- * with the child last. Returns undefined for a root Conversation. Each
- * Conversation has its own access check, so a viewer sees a label only where
- * they can see private content.
- */
 export async function readThreadAgentTree(
   app: Pick<AppContext, "plugins" | "sql" | "stores">,
-  thread: { conversationId: string; parentConversationId?: string },
+  thread: { threadId: string; parentThreadId?: string },
   readAccess: ThreadAccessReader,
 ): Promise<ThreadAgentTreeNode[] | undefined> {
-  // Every full detail read calls this, and a root Conversation must not need
-  // any read.
-  if (!thread.parentConversationId) {
+  if (!thread.parentThreadId) {
     return undefined;
   }
-  const lineage = (await readThreadLineage(app, thread.conversationId)).slice(
+  const lineage = (await readThreadLineage(app, thread.threadId)).slice(
     -MAX_AGENT_TREE_DEPTH,
   );
   if (lineage.length < 2) {
     return undefined;
   }
-  const ids = lineage.map((entry) => entry.conversationId);
+  const ids = lineage.map((entry) => entry.threadId);
   const kindById = new Map(
-    lineage.map((entry) => [entry.conversationId, entry.kind]),
+    lineage.map((entry) => [entry.threadId, entry.kind]),
   );
-  // After a cycle or the depth bound, the first entry is still a child.
-  const rootRecord = lineage[0]!.parentConversationId
+  const rootRecord = lineage[0]!.parentThreadId
     ? undefined
     : await readThreadRecordFromSql(app.sql.db(), ids[0]!);
   const root = rootRecord?.conversation;
@@ -61,8 +50,7 @@ export async function readThreadAgentTree(
   ]);
   return await mapBounded(ids, async (id) => {
     const itemAccess = access.get(id);
-    if (rootRecord && root?.conversationId === id) {
-      // The summary projection owns root titles and their privacy labels.
+    if (rootRecord && root?.threadId === id) {
       const summary = threadSummaryFromStoredThread({
         access: itemAccess,
         automationTitle: automationTitleByConversation.get(id),

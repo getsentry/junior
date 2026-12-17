@@ -1,9 +1,3 @@
-/**
- * The hold at the automated-turn limit (`design/thread-status.md`
- * `turn-limit`). Core records the notice as a transcript event. The
- * dashboard renders the event. Slack renders it in
- * `chat/slack/automated-turn-limit-notice.ts`.
- */
 import type { AppContext } from "@/app/context-types";
 import { readParentMessage } from "@/chat/child-agents/parent-message-input";
 import { isPersonInput } from "@/threads/kind-behavior";
@@ -16,32 +10,23 @@ import {
 import type { AutomatedTurnLimitUpdate } from "@/chat/services/automated-turn-limit";
 import { getThreadWorkState } from "@/chat/task-execution/store";
 
-/** The facts of the limit notice. */
 export interface AutomatedTurnLimitNotice {
   childAgent: boolean;
   maxTurns: number;
 }
 
-/**
- * Hold this Conversation's automated input after a Turn reaches the limit,
- * set `needs_input`, and record the notice. Its child agents keep running.
- * Return the notice for the caller's surface, or undefined when nothing
- * holds: new work that already waits ends the loop by itself.
- */
 export async function holdAtAutomatedTurnLimit(args: {
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">;
-  conversationId: string;
-  /** The Turn that reached the limit. */
+  threadId: string;
   turnId: string;
   update: AutomatedTurnLimitUpdate | undefined;
 }): Promise<AutomatedTurnLimitNotice | undefined> {
   if (!args.update?.reached) {
     return undefined;
   }
-  const { app, conversationId } = args;
+  const { app, threadId } = args;
   const pending =
-    (await getThreadWorkState({ conversationId, state: app.state }))
-      ?.messages ?? [];
+    (await getThreadWorkState({ threadId, state: app.state }))?.messages ?? [];
   if (
     pending.some(
       (message) => isPersonInput(message.source) || readParentMessage(message),
@@ -50,33 +35,32 @@ export async function holdAtAutomatedTurnLimit(args: {
     return undefined;
   }
   const nowMs = Date.now();
-  await setAutomatedTurnLimit(app, conversationId, new Date(nowMs));
-  await holdPendingInput(app, conversationId, { nowMs });
+  await setAutomatedTurnLimit(app, threadId, new Date(nowMs));
+  await holdPendingInput(app, threadId, { nowMs });
   return await appendAutomatedTurnLimitNotice(app, {
-    conversationId,
+    threadId,
     nowMs,
     turnId: args.turnId,
   });
 }
 
-/** Record the limit notice of the Turn that reached the limit. */
 export async function appendAutomatedTurnLimitNotice(
   app: Pick<AppContext, "config" | "stores">,
   args: {
-    conversationId: string;
+    threadId: string;
     nowMs: number;
     turnId: string;
   },
 ): Promise<AutomatedTurnLimitNotice> {
   const thread = await app.stores.conversations.get({
-    conversationId: args.conversationId,
+    threadId: args.threadId,
   });
   const notice: AutomatedTurnLimitNotice = {
-    childAgent: Boolean(thread?.parentConversationId),
+    childAgent: Boolean(thread?.parentThreadId),
     maxTurns: app.config.bot.automatedTurnLimit.maxTurns,
   };
   const { eventName, version } = automatedTurnLimitNoticeEvent;
-  await app.stores.events.append(args.conversationId, [
+  await app.stores.events.append(args.threadId, [
     {
       createdAtMs: args.nowMs,
       idempotencyKey: `native:${JUNIOR_NATIVE_EVENT_NAMESPACE}:${eventName}:${args.turnId}`,

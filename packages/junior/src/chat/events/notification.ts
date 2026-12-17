@@ -55,12 +55,6 @@ export interface EventNotification {
   untrustedText?: string;
 }
 
-/**
- * Collect the task facts for one subscribed Event.
- *
- * Keep this short: facts the model cannot reconstruct, plus a one-line handling
- * contract. Stable delivery rules live in runtime and docs, not this prompt.
- */
 export function eventTaskFacts(
   app: Pick<AppContext, "config" | "plugins">,
   subscription: Pick<Watch, "guidance" | "intent" | "label" | "resourceType">,
@@ -68,15 +62,10 @@ export function eventTaskFacts(
     EventNotification,
     "namespace" | "eventType" | "trustedSummary" | "data" | "untrustedText"
   >,
-  /** Mentions resolved from the Event people. */
   people: readonly string[] = [],
-  /** Resolved person who did what the Event describes. */
   doneBy?: EventDoneBy,
-  /** Core's decision for the Event author. */
   author: AuthorTrust = { status: "system" },
 ): EventTaskFacts {
-  // Plugin guidance for the event applies to every Watch. Watch guidance comes from
-  // the tool that created this Watch and applies only here.
   const guidance = [
     eventGuidance(buildEventCatalog(app), event.namespace, event.eventType),
     subscription.guidance?.[event.eventType],
@@ -99,10 +88,6 @@ export function eventTaskFacts(
   };
 }
 
-/**
- * Return the timer creator subject when every event in the batch carries a
- * valid subject for its own Watch and the same user.
- */
 export function timerWatchCredentialSubject(
   app: Pick<AppContext, "config">,
   threadId: string,
@@ -119,7 +104,7 @@ export function timerWatchCredentialSubject(
       !parsed.success ||
       !metadata.event.subscriptionId ||
       !verifyTimerWatchCredentialSubject(app, {
-        conversationId: threadId,
+        threadId,
         subject: parsed.data,
         watchId: metadata.event.subscriptionId,
       }) ||
@@ -132,11 +117,6 @@ export function timerWatchCredentialSubject(
   return shared;
 }
 
-/**
- * Read the saved Watch task facts from one Event mailbox entry. Entries
- * without a Watch or saved facts, such as child agent results and input queued
- * before facts were saved, return undefined and keep their own text.
- */
 export function readEventTaskFacts(
   message: InboundMessage,
 ):
@@ -150,7 +130,6 @@ export function readEventTaskFacts(
   return parsed.success ? { facts: parsed.data, metadata, watchId } : undefined;
 }
 
-/** One Watch Event of a batch: its Watch, saved task facts and type. */
 export type EventBatchEntry = {
   watchId: string;
   facts: EventTaskFacts;
@@ -158,10 +137,6 @@ export type EventBatchEntry = {
   source: string;
 };
 
-/**
- * Write several Watch Events as one `<task>`, with one group per Watch in
- * first-seen order, so shared instructions appear once.
- */
 export function renderEventTaskBatch(
   entries: readonly EventBatchEntry[],
 ): string {
@@ -202,15 +177,6 @@ export function renderEventTaskBatch(
   return renderTaskBatchInput({ groups: [...groups.values()] });
 }
 
-/**
- * Write the agent inputs for an Event batch, one prompt content part each.
- *
- * One Event keeps its own text. Several Watch Events become one `<task>`
- * with one group per Watch, so shared instructions appear once. Entries
- * without task facts, such as child agent results, keep their own text as
- * their own inputs after the task. `rendered` replaces the input of an entry
- * by inbound message id, such as a person change to an Inbox item.
- */
 export function renderEventBatchInputs(
   messages: readonly InboundMessage[],
   rendered: ReadonlyMap<string, RuntimeInstructionInput> = new Map(),
@@ -251,7 +217,6 @@ export function renderEventBatchInputs(
   ];
 }
 
-/** Return the conversation message entry for one Event input. */
 function messageEvent(message: InboundMessage): ThreadMessageEvent[] {
   const metadata = message.input.metadata;
   if (!isEventMailboxMetadata(metadata)) return [];
@@ -270,17 +235,6 @@ function messageEvent(message: InboundMessage): ThreadMessageEvent[] {
   ];
 }
 
-/**
- * Return the saved Message fields for the Event inputs of one Turn.
- *
- * A person change to an Inbox item is not one of the Message's own Events:
- * its record goes to `reviewItemChanges`, and the dashboard shows it as a
- * change row. The Message's own Event is its first Watch Event, the
- * kind the task message counts, or else its first other input, such as an
- * agent result. `events` lists the Watch Events when several arrived. When
- * changes share the Message with one own Event, `events` lists that Event, so
- * a reader can tell it from a Message that only records changes.
- */
 export function eventBatchMessageMeta(
   messages: readonly InboundMessage[],
 ): Pick<
@@ -332,9 +286,6 @@ export function eventBatchMessageMeta(
   };
 }
 
-// A linked trusted author writes the Event Message, like a Slack author. A
-// listed bot has no Identity, so it gets only its own author id. Batching splits
-// Messages whose authors differ. Other Events are written by the system.
 function eventMessageAuthor(
   author: AuthorTrust | undefined,
 ): Pick<InboundMessage["input"], "authorId" | "authorIdentityId"> {
@@ -344,25 +295,19 @@ function eventMessageAuthor(
   if (author.identityId) {
     return { authorId: EVENT_AUTHOR_ID, authorIdentityId: author.identityId };
   }
-  // No system Identity either: with it, the bot's Message could join a
-  // paused system Event Turn, whose owner has only that Identity.
   return { authorId: eventBotAuthorId(author.provider, author.handle) };
 }
 
-/** Build plain conversation mailbox input for one matched watch. */
 export function createEventInboundMessage(input: {
   event: EventNotification;
   subscription: Pick<
     Watch,
-    "conversationId" | "creator" | "credentialSubject" | "id"
+    "threadId" | "creator" | "credentialSubject" | "id"
   >;
   text: string;
-  /** Facts behind `text`, used when several Events share one message. */
   task?: EventTaskFacts;
-  /** Core's decision for the Event author. */
   author?: AuthorTrust;
   receivedAtMs?: number;
-  /** What an agent update says happened. */
   status?: string;
 }): InboundMessage {
   const metadata: EventMailboxMetadata = {
@@ -386,7 +331,7 @@ export function createEventInboundMessage(input: {
     },
   };
   return {
-    conversationId: input.subscription.conversationId,
+    threadId: input.subscription.threadId,
     createdAtMs: input.event.occurredAtMs,
     inboundMessageId: eventInboundMessageId(
       input.subscription.id,
@@ -403,32 +348,22 @@ export function createEventInboundMessage(input: {
   };
 }
 
-/**
- * Deliver a Quiet Event as a Conversation note. It starts no Turn, so the
- * automated-turn limit does not apply. The next Turn sees the note as
- * runtime context. Core writes how to use it before the Event facts, so a
- * long summary that the note limit cuts never loses that rule.
- */
 export async function addQuietEventNote(
   app: Pick<AppContext, "stores">,
   args: {
     event: EventNotification;
-    subscription: Pick<Watch, "conversationId" | "id" | "label">;
+    subscription: Pick<Watch, "threadId" | "id" | "label">;
   },
 ): Promise<void> {
   const { event, subscription } = args;
   await addThreadNote(app, {
-    conversationId: subscription.conversationId,
+    threadId: subscription.threadId,
     createdAtMs: event.occurredAtMs,
     key: `quiet_event:${subscription.id}:${event.eventKey}`,
     text: `A Watch received this Event quietly: it started no Turn, and nobody was told. Use it as current state. Do not tell people about it unless they ask or your work needs it. ${subscription.label}, ${event.eventType}: ${event.trustedSummary}`,
   });
 }
 
-/**
- * Whether a trusted Event author is the same User as the Watch creator, on
- * any linked account (`linked-account`).
- */
 async function authorIsCreator(
   app: Pick<AppContext, "sql" | "state">,
   creator: Actor | undefined,
@@ -442,24 +377,15 @@ async function authorIsCreator(
   return Boolean(mine?.user && mine.user.id === theirs?.user?.id);
 }
 
-/**
- * Enqueue a event as normal conversation mailbox input.
- *
- * The watch only names the conversation. Destination stays on the conversation
- * and is applied when the worker runs. A stopped Conversation holds the Event.
- */
 export async function enqueueEventNotification(
   app: Pick<
     AppContext,
     "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
   >,
   args: {
-    /** Core's decision for the Event author. */
     author?: AuthorTrust;
-    /** Resolved person who did what the Event describes. */
     doneBy?: EventDoneBy | undefined;
     event: EventNotification;
-    /** Mentions resolved from the Event people. */
     people?: readonly string[] | undefined;
     queue: ThreadWorkQueue;
     subscription: Watch;
@@ -488,7 +414,7 @@ export async function enqueueEventNotification(
       author: args.author,
       event: args.event,
       subscription: {
-        conversationId: args.subscription.conversationId,
+        threadId: args.subscription.threadId,
         creator: args.subscription.creator,
         credentialSubject: args.subscription.credentialSubject,
         id: args.subscription.id,

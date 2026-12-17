@@ -14,23 +14,13 @@ import { juniorGitHubPullRequestRequesters } from "../db/schema.js";
 
 const table = juniorGitHubPullRequestRequesters;
 
-/**
- * Save the person who asked Junior to open a pull request, after GitHub
- * opens it.
- *
- * `createdAt` is when the create call started. The row uses it, so the opener
- * stays the first row for the number. Any row for the number from before that
- * time belongs to an earlier repository with the same name, and is removed. A
- * retry of the same create call can call this again.
- */
 export async function recordGitHubPullRequestOpener(
   db: GitHubDb,
   input: {
-    conversationId: string;
+    threadId: string;
     createdAt: Date;
     identityId: string;
     number: number;
-    /** GitHub's id of the pull request, when the create result has it. */
     pullRequestId?: string | undefined;
     repositoryFullName: string;
   },
@@ -40,7 +30,7 @@ export async function recordGitHubPullRequestOpener(
   await db
     .insert(table)
     .values({
-      conversationId: input.conversationId,
+      threadId: input.threadId,
       createdAt: input.createdAt,
       identityId: input.identityId,
       number: input.number,
@@ -51,7 +41,7 @@ export async function recordGitHubPullRequestOpener(
     .onConflictDoUpdate({
       target: [table.repositoryFullName, table.number, table.identityId],
       set: {
-        conversationId: input.conversationId,
+        threadId: input.threadId,
         createdAt: input.createdAt,
         ...(pullRequestId ? { pullRequestId } : undefined),
       },
@@ -67,10 +57,6 @@ export async function recordGitHubPullRequestOpener(
     );
 }
 
-/**
- * Add a person who asked Junior to update a pull request. A person who is
- * already a requester keeps their row, so the opener does not change.
- */
 export async function recordGitHubPullRequestRequester(
   db: GitHubDb,
   input: {
@@ -95,20 +81,12 @@ export async function recordGitHubPullRequestRequester(
     });
 }
 
-/** The first person who asked Junior for a pull request. */
 export interface GitHubPullRequestOpener {
-  /** Set only for the person who asked Junior to open it. */
-  conversationId?: string;
+  threadId?: string;
   identityId: string;
-  /** GitHub's id of the pull request, when the opener's row has it. */
   pullRequestId?: string;
 }
 
-/**
- * Load the first requester of each pull request. This is the person who
- * asked Junior to open it, or, when the create had no identity, the first
- * person who asked Junior to update it.
- */
 export async function listGitHubPullRequestOpeners(
   db: GitHubDb,
   input: { numbers: number[]; repositoryFullName: string },
@@ -129,9 +107,7 @@ export async function listGitHubPullRequestOpeners(
     if (!openers.has(row.number)) {
       openers.set(row.number, {
         identityId: row.identityId,
-        ...(row.conversationId
-          ? { conversationId: row.conversationId }
-          : undefined),
+        ...(row.threadId ? { threadId: row.threadId } : undefined),
         ...(row.pullRequestId
           ? { pullRequestId: row.pullRequestId }
           : undefined),
@@ -141,37 +117,24 @@ export async function listGitHubPullRequestOpeners(
   return openers;
 }
 
-/**
- * Find the Conversation that opened a pull request, by GitHub's id of the
- * pull request. Unlike the name, the id holds after a repository rename.
- */
 export async function findGitHubPullRequestConversation(
   db: GitHubDb,
   pullRequestId: string,
 ): Promise<string | undefined> {
   const [row] = await db
-    .select({ conversationId: table.conversationId })
+    .select({ threadId: table.threadId })
     .from(table)
     .where(
-      and(
-        eq(table.pullRequestId, pullRequestId),
-        isNotNull(table.conversationId),
-      ),
+      and(eq(table.pullRequestId, pullRequestId), isNotNull(table.threadId)),
     )
     .limit(1);
-  return row?.conversationId ?? undefined;
+  return row?.threadId ?? undefined;
 }
 
-/**
- * Save GitHub's id of the pull request on its opener's row, when the row
- * has none yet, such as a row from before the create saved the id. The row
- * maps the id to the Conversation that owns the pull request's Inbox items,
- * so an item needs it before it is added.
- */
 export async function recordGitHubPullRequestOpenerId(
   db: GitHubDb,
   input: {
-    conversationId: string;
+    threadId: string;
     number: number;
     pullRequestId: string;
     repositoryFullName: string;
@@ -184,26 +147,22 @@ export async function recordGitHubPullRequestOpenerId(
       and(
         eq(table.repositoryFullName, input.repositoryFullName.toLowerCase()),
         eq(table.number, input.number),
-        eq(table.conversationId, input.conversationId),
+        eq(table.threadId, input.threadId),
         isNull(table.pullRequestId),
       ),
     );
 }
 
-/**
- * Whether a person asked Junior to open a pull request in one Conversation,
- * by GitHub's id of the pull request.
- */
 export async function wasGitHubPullRequestOpenedIn(
   db: GitHubDb,
-  input: { conversationId: string; pullRequestId: string },
+  input: { threadId: string; pullRequestId: string },
 ): Promise<boolean> {
   const [row] = await db
     .select({ number: table.number })
     .from(table)
     .where(
       and(
-        eq(table.conversationId, input.conversationId),
+        eq(table.threadId, input.threadId),
         eq(table.pullRequestId, input.pullRequestId),
       ),
     )
@@ -211,10 +170,6 @@ export async function wasGitHubPullRequestOpenedIn(
   return row !== undefined;
 }
 
-/**
- * Load every requester of each pull request: the person who asked Junior to
- * open it and each person who asked Junior to update it.
- */
 export async function listGitHubPullRequestRequesters(
   db: GitHubDb,
   input: { numbers: number[]; repositoryFullName: string },
@@ -239,17 +194,11 @@ export async function listGitHubPullRequestRequesters(
   return requesters;
 }
 
-/** One pull request that has saved requesters. */
 export interface GitHubPullRequestRef {
   number: number;
-  /** Lowercase `owner/name`. */
   repositoryFullName: string;
 }
 
-/**
- * Load the next pull requests that have saved requesters, after `after`, in
- * the order of their repository name and number.
- */
 export async function listGitHubPullRequestsWithRequesters(
   db: GitHubDb,
   input: { after?: GitHubPullRequestRef | undefined; limit: number },

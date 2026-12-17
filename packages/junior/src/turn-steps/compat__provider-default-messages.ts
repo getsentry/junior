@@ -1,7 +1,3 @@
-// Compat: exists only so main's readers keep working; delete it once they
-// read `junior_turns`. The thread's Messages are main's transcript, and the
-// thread-context block reads them. A provider default that ingress answers
-// starts no Turn, so its request and answer are only there.
 import type { Message } from "chat";
 import type { AppContext } from "@/app/context-types";
 import { appendThreadMessages } from "@/threads/messages";
@@ -16,7 +12,6 @@ import {
   buildDeterministicTurnId,
 } from "@/chat/state/turn-id";
 
-/** Whether the Conversation's Messages hold the message as handled. */
 export async function compat__isMessageHandled(
   app: Pick<AppContext, "stores">,
   threadId: string,
@@ -30,14 +25,10 @@ export async function compat__isMessageHandled(
   );
 }
 
-/**
- * Saves the request as a handled Message and the answer after it, with the
- * ids that main's Slack Turn gives them.
- */
 export async function compat__saveProviderDefaultAnswer(
   app: Pick<AppContext, "config" | "stores">,
   args: {
-    conversationId: string;
+    threadId: string;
     request: Message;
     explicitMention: boolean;
     requestText: string;
@@ -66,6 +57,6 @@ export async function compat__saveProviderDefaultAnswer(
   });
   await appendThreadMessages(app.stores.events, {
     conversation: thread,
-    conversationId: args.conversationId,
+    threadId: args.threadId,
   });
 }

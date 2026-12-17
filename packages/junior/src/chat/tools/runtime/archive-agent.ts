@@ -8,7 +8,7 @@ import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 
 const archiveAgentOutputSchema = juniorToolOutputSchema.extend({
-  conversation_id: z.string().min(1).describe("Archived child conversation ID"),
+  thread_id: z.string().min(1).describe("Archived child conversation ID"),
   archived_at: z.string().describe("When the child agent was archived"),
 });
 
@@ -25,7 +25,7 @@ export const archiveAgentToolDefinition = zodToolDefinition({
   },
   inputSchema: z
     .object({
-      conversation_id: z
+      thread_id: z
         .string()
         .trim()
         .min(1)
@@ -44,7 +44,6 @@ export const archiveAgentToolDefinition = zodToolDefinition({
   outputSchema: archiveAgentOutputSchema,
 });
 
-/** Create the tool that archives one child agent of one conversation. */
 export function createArchiveAgentTool(
   app: Pick<
     AppContext,
@@ -66,35 +65,30 @@ export function createArchiveAgentTool(
   return zodTool({
     ...archiveAgentToolDefinition,
     execute: async (input) => {
-      const childThreadId = input.conversation_id;
+      const childThreadId = input.thread_id;
       const child = await app.stores.conversations.get({
-        conversationId: childThreadId,
+        threadId: childThreadId,
       });
-      if (!child || child.parentConversationId !== threadId) {
+      if (!child || child.parentThreadId !== threadId) {
         throw new ToolInputError(
-          `${childThreadId} is not a child agent of this conversation. Use listAgents to find its conversation_id.`,
+          `${childThreadId} is not a child agent of this conversation. Use listAgents to find its thread_id.`,
         );
       }
       const result = await setThreadArchive(app, {
         applyToChildren: input.apply_to_children ?? false,
         archived: true,
-        conversationId: childThreadId,
-        // New activity after this read, such as a person's message, refuses
-        // the archive. An archived child keeps its time.
+        threadId: childThreadId,
         lastSeenAt: new Date(child.lastActivityAtMs).toISOString(),
       });
       switch (result.status) {
         case "archived":
-          // Archived work is done, so nothing in the archived tree runs. A
-          // retry after a failed stop stops what still runs. A person's
-          // message sent after the archive keeps running.
           await stopChildAgent(app, {
-            childConversationId: childThreadId,
-            parentConversationId: threadId,
+            childThreadId,
+            parentThreadId: threadId,
             sentAtMs: Date.parse(result.archivedAt),
           });
           return {
-            conversation_id: childThreadId,
+            thread_id: childThreadId,
             archived_at: result.archivedAt,
           };
         case "conflict":

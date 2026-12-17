@@ -35,13 +35,13 @@ type ThreadProjectionSource = Pick<
   | "actor"
   | "archivedAtMs"
   | "channelName"
-  | "conversationId"
+  | "threadId"
   | "createdAtMs"
   | "deliveryPausedAtMs"
   | "kind"
   | "lastActivityAtMs"
   | "location"
-  | "parentConversationId"
+  | "parentThreadId"
   | "source"
   | "summary"
   | "title"
@@ -79,7 +79,6 @@ function surfaceFromSource(
     source === "web" ||
     source === "scheduler"
   ) {
-    // Dashboard Conversations share the product api surface label.
     return source === "web" ? "api" : source;
   }
   return surfaceFromThreadId(threadId);
@@ -135,10 +134,10 @@ function titleFromThread(args: {
   visibility?: SlackChannelVisibility | undefined;
 }): string {
   // ast-grep-ignore: no-slack-thread-from-conversation-id -- read-only label or link; it does not post
-  const slackThread = parseSlackThreadId(args.conversation.conversationId);
+  const slackThread = parseSlackThreadId(args.conversation.threadId);
   const effectiveChannelName = args.conversation.channelName;
   const slackChannel = resolveSlackChannelContextFromThreadId({
-    slackThreadId: args.conversation.conversationId,
+    slackThreadId: args.conversation.threadId,
     channelName: effectiveChannelName,
     ...(args.visibility ? { visibility: args.visibility } : undefined),
   });
@@ -148,17 +147,14 @@ function titleFromThread(args: {
   return (
     privateLabel ??
     args.conversation.title ??
-    // Read-time fallback while a run's own title is unset. Nothing is stored.
     args.automationTitle ??
     slackStatsLocationLabel({
       channel: slackThread?.channelId,
       channelName: effectiveChannelName,
     }) ??
-    // Dispatched runs, such as automation runs, are not internal machinery.
     (args.conversation.source === "plugin"
       ? "Automation run"
-      : // Read-time fallback while title generation runs. Nothing is stored.
-        fallbackShortTitle(
+      : fallbackShortTitle(
           args.firstHumanMessageText ?? "",
           surfaceFallbackLabel(args.surface),
         ))
@@ -172,12 +168,12 @@ function channelNameFromThread(
 ): string | undefined {
   const effectiveChannelName = thread.channelName;
   // ast-grep-ignore: no-slack-thread-from-conversation-id -- read-only label or link; it does not post
-  const slackThread = parseSlackThreadId(thread.conversationId);
+  const slackThread = parseSlackThreadId(thread.threadId);
   if (!effectiveChannelName && !slackThread) {
     return undefined;
   }
   const slackChannel = resolveSlackChannelContextFromThreadId({
-    slackThreadId: thread.conversationId,
+    slackThreadId: thread.threadId,
     channelName: effectiveChannelName,
     ...(visibility ? { visibility } : undefined),
   });
@@ -193,14 +189,13 @@ function channelNameRedactedFromThread(
 ): boolean {
   const effectiveChannelName = thread.channelName;
   // ast-grep-ignore: no-slack-thread-from-conversation-id -- read-only label or link; it does not post
-  const slackThread = parseSlackThreadId(thread.conversationId);
+  const slackThread = parseSlackThreadId(thread.threadId);
   if (!effectiveChannelName && !slackThread) {
     return false;
   }
   return !canViewPrivateContent;
 }
 
-/** Describe whether a viewer can read one conversation's retained events. */
 export function threadEventHistory(args: {
   canExposePayload: boolean;
   transcriptPurgedAtMs?: number;
@@ -216,23 +211,18 @@ export function threadEventHistory(args: {
     : { status: "redacted", reason: "non_public_conversation" };
 }
 
-/** Project one durable conversation and its SQL metrics into the REST summary. */
 export function threadSummaryFromStoredThread(args: {
   access?: ThreadAccess | undefined;
-  /** Name of the Automation that started this conversation, when known. */
   automationTitle?: string | undefined;
   auxiliaryCosts?: ThreadSummaryReport["auxiliaryCosts"] | undefined;
   childAgentTotals?: ThreadSummaryReport["childAgentTotals"];
   conversation: ThreadProjectionSource;
   durationMs: number;
-  /** First human message text, used as the title until one is stored. */
   firstHumanMessageText?: string | undefined;
   locationId?: string;
   pinnedAtMs?: number | undefined;
   pinPosition?: number;
-  /** The Space of the root, or null for a one-off. Feed rows and the detail. */
   space?: SpaceRef | null;
-  /** The stored status, read with the row. */
   status: ThreadReportStatus;
   teamDomainByTeamId?: ReadonlyMap<string, string>;
   usage?: ThreadUsage | undefined;
@@ -244,10 +234,7 @@ export function threadSummaryFromStoredThread(args: {
     accessVisibility === "public" || accessVisibility === "private"
       ? accessVisibility
       : undefined;
-  const surface = surfaceFromSource(
-    conversation.source,
-    conversation.conversationId,
-  );
+  const surface = surfaceFromSource(conversation.source, conversation.threadId);
   const actorIdentity = actorIdentityReport(conversation.actor);
   const locationUrl = locationUrlFromThread({
     canViewPrivateContent,
@@ -257,7 +244,7 @@ export function threadSummaryFromStoredThread(args: {
       : undefined),
   });
   // ast-grep-ignore: no-slack-thread-from-conversation-id -- read-only label or link; it does not post
-  const slackThread = parseSlackThreadId(conversation.conversationId);
+  const slackThread = parseSlackThreadId(conversation.threadId);
   const channelName = channelNameFromThread(
     conversation,
     canViewPrivateContent,
@@ -269,7 +256,7 @@ export function threadSummaryFromStoredThread(args: {
   );
   const { status } = args;
   return {
-    threadId: conversation.conversationId,
+    threadId: conversation.threadId,
     cumulativeDurationMs: durationMs,
     displayTitle: titleFromThread({
       automationTitle: args.automationTitle,
@@ -280,12 +267,11 @@ export function threadSummaryFromStoredThread(args: {
       visibility,
     }),
     kind: conversation.kind,
-    // The summary holds private content, like the title.
     ...(canViewPrivateContent && conversation.summary
       ? { summary: conversation.summary }
       : undefined),
-    ...(conversation.parentConversationId
-      ? { parentThreadId: conversation.parentConversationId }
+    ...(conversation.parentThreadId
+      ? { parentThreadId: conversation.parentThreadId }
       : undefined),
     isParticipant: args.access?.isParticipant ?? false,
     ...(visibility ? { visibility } : undefined),
@@ -324,12 +310,10 @@ export function threadSummaryFromStoredThread(args: {
     ...(args.locationId && !channelNameRedacted
       ? { locationId: args.locationId }
       : undefined),
-    // What the Conversation menu offers, so a row's menu opens with all of
-    // its rows and none appears later.
     ...(canContinueInSlack(conversation, args.access)
       ? { canContinueInSlack: true as const }
       : undefined),
-    ...(args.access?.rootConversationId === conversation.conversationId &&
+    ...(args.access?.rootThreadId === conversation.threadId &&
     leaveEndsAccess(args.access)
       ? { leaveEndsAccess: true as const }
       : undefined),

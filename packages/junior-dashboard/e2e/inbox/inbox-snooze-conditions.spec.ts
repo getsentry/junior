@@ -12,13 +12,9 @@ import { mobile, screenshot } from "../screenshot";
 import { expect, test } from "../test";
 import { pickOption } from "../pick-option";
 
-// The dialog that Custom… opens.
 const customOf = (page: Page) =>
   page.getByRole("dialog", { name: "Custom snooze" });
 
-// Open the Event select of the condition at `index` in the Custom snooze
-// dialog, and return its list. A list that just closed stays in the page while
-// it fades out, with the same options, so wait for it to go first.
 async function openEvents(page: Page, index: number) {
   const events = page.getByRole("listbox", { name: "Events" });
   await expect(events).toHaveCount(0);
@@ -30,13 +26,11 @@ async function openEvents(page: Page, index: number) {
   return events;
 }
 
-// Pick the Event of the condition at `index` in the Custom snooze dialog.
 async function pickEvent(page: Page, index: number, phrase: string) {
   const events = await openEvents(page, index);
   await pickOption(events.getByRole("option", { exact: true, name: phrase }));
 }
 
-// The next snooze that the page saves.
 const snoozePost = (page: Page) =>
   page.waitForRequest(
     (request) =>
@@ -44,7 +38,6 @@ const snoozePost = (page: Page) =>
       new URL(request.url()).pathname.endsWith("/api/inbox/snoozes"),
   );
 
-// Only the inbox project runs `@new` tests.
 test.describe("custom snooze conditions", { tag: "@new" }, () => {
   const checkout = "Investigate checkout latency";
 
@@ -65,19 +58,15 @@ test.describe("custom snooze conditions", { tag: "@new" }, () => {
     });
     await menu.getByRole("button", { name: "Custom…" }).click();
     const dialog = customOf(page);
-    // The dialog opens with one condition on the row's own pull request, at
-    // its Event.
     await expect(
       dialog.getByRole("button", { exact: true, name: "This pull request" }),
     ).toBeVisible();
     await expect(dialog.getByRole("combobox", { name: "Event" })).toBeFocused();
-    // Snooze skips the untouched condition, so nothing ends the snooze yet.
     await dialog.getByRole("button", { exact: true, name: "Snooze" }).click();
     await expect(dialog.getByText("Pick a time or an event.")).toBeVisible();
     await pickEvent(page, 0, "is merged");
     await dialog.getByRole("button", { name: "Add condition" }).click();
     await pickEvent(page, 1, "is closed without merging");
-    // The viewer can dismiss the ask, so the Events can dismiss it.
     await dialog.getByRole("button", { name: "Dismiss" }).click();
     await expect(
       dialog.getByRole("group", { name: "When this pull request is merged" }),
@@ -89,7 +78,7 @@ test.describe("custom snooze conditions", { tag: "@new" }, () => {
     const created = snoozePost(page);
     await dialog.getByRole("button", { exact: true, name: "Snooze" }).click();
     expect((await created).postDataJSON()).toEqual({
-      conversationId: prReview.rootThreadId,
+      threadId: prReview.rootThreadId,
       inboxItemId: prReview.id,
       triggers: [
         { eventType: "pull_request.merged", outcome: "resolve" },
@@ -126,7 +115,6 @@ test.describe("custom snooze conditions", { tag: "@new" }, () => {
       "passes its checks again",
     ]);
 
-    // The filter takes the keys at once and matches phrases and Event names.
     const filter = page.getByPlaceholder("Filter events");
     await expect(filter).toBeFocused();
     await page.keyboard.type("merge conflict");
@@ -137,15 +125,12 @@ test.describe("custom snooze conditions", { tag: "@new" }, () => {
     await expect(
       events.getByRole("group", { name: "Merge conflict" }),
     ).toBeVisible();
-    // Desktop only: a phone opens the row in a sheet, which a resize
-    // would close.
     await screenshot(page, "inbox-snooze-event-filter", {
       lightTheme: true,
       view: "desktop",
     });
     await filter.fill("nothing like this");
     await expect(events.getByText("No events match.")).toBeVisible();
-    // Every Event here is a pull request Event, so that part matches none.
     await filter.fill("pull");
     await expect(events.getByText("No events match.")).toBeVisible();
     await filter.fill("draft");
@@ -190,17 +175,15 @@ test.describe("custom snooze conditions", { tag: "@new" }, () => {
       dialog.getByRole("group", { name: "On the event" }),
     ).toHaveCount(0);
     await pickEvent(page, 0, "passes its checks");
-    // A condition picked twice is one trigger.
     await dialog.getByRole("button", { name: "Add condition" }).click();
     await pickEvent(page, 1, "passes its checks");
     const created = snoozePost(page);
     await dialog.getByRole("button", { exact: true, name: "Snooze" }).click();
     expect((await created).postDataJSON()).toEqual({
-      conversationId: ask.rootThreadId,
+      threadId: ask.rootThreadId,
       inboxItemId: ask.id,
       triggers: [{ eventType: "pull_request.checks.passed", outcome: "wake" }],
     });
-    // The ask leaves the list. The Inbox opens the next row.
     await expect(
       page.getByRole("listitem").filter({ hasText: ask.subject.object.title }),
     ).toHaveCount(0);
@@ -217,8 +200,6 @@ test.describe("custom snooze conditions", { tag: "@new" }, () => {
     const menu = page.getByRole("dialog", { name: "Snooze until" });
     await menu.getByRole("button", { name: "Custom…" }).click();
     const dialog = customOf(page);
-    // The ask names no resource, so the dialog opens at the condition's
-    // page, and the search waits for the viewer.
     const pick = dialog.getByRole("button", {
       name: "Pick a pull request or issue",
     });
@@ -244,7 +225,6 @@ test.describe("custom snooze conditions", { tag: "@new" }, () => {
         name: "When getsentry/junior#3842 is merged",
       }),
     ).toBeVisible();
-    // A time too: the first of them ends the snooze.
     await dialog.getByLabel("Wake at").fill("2099-01-05T09:00");
     await screenshot(page, "inbox-snooze-named-resource", {
       lightTheme: true,
@@ -253,7 +233,7 @@ test.describe("custom snooze conditions", { tag: "@new" }, () => {
     const created = snoozePost(page);
     await dialog.getByRole("button", { exact: true, name: "Snooze" }).click();
     expect((await created).postDataJSON()).toEqual({
-      conversationId: rollout.rootThreadId,
+      threadId: rollout.rootThreadId,
       inboxItemId: rollout.id,
       triggers: [
         {
@@ -275,7 +255,6 @@ test.describe("custom snooze conditions", { tag: "@new" }, () => {
     dashboard,
     page,
   }) => {
-    // Hold the live cards until the test lets them through.
     let release = () => {};
     const held = new Promise<void>((resolve) => {
       release = resolve;
@@ -312,7 +291,6 @@ test.describe("custom snooze conditions", { tag: "@new" }, () => {
     ).toBeVisible();
   });
 
-  // Hold the live cards, and open the search of a new snooze condition.
   async function searchWithHeldCards(
     page: Page,
     dashboard: { baseURL: string },
@@ -345,7 +323,6 @@ test.describe("custom snooze conditions", { tag: "@new" }, () => {
     await search.fill("composer");
     const option = (number: number) =>
       page.getByRole("option", { name: new RegExp(`#${number}\\b`) });
-    // While the open rows wait, the first merged row has the highlight.
     await expect(option(3842)).toHaveAttribute("aria-disabled", "true");
     await expect(option(3760)).toHaveAttribute("aria-selected", "true");
     return { option, release, search };
@@ -391,11 +368,9 @@ test.describe("custom snooze conditions", { tag: "@new" }, () => {
   }) => {
     await page.setViewportSize(mobile);
     await mockInboxItems(page, { open: [license, prReview] });
-    // A phone shows the Inbox list on its own page.
     await page.goto(
       `${dashboard.baseURL}/inbox?view=inbox&type=prs&item=${prReview.id}`,
     );
-    // A phone opens the linked row in a sheet.
     await page
       .getByRole("dialog")
       .getByRole("button", { exact: true, name: "Snooze" })
@@ -414,7 +389,6 @@ test.describe("custom snooze conditions", { tag: "@new" }, () => {
       .getByPlaceholder("Search pull requests or paste a link")
       .fill(issue);
     await pickOption(page.getByRole("option", { name: issue }));
-    // The second condition offers the issue's Events.
     const events = await openEvents(page, 1);
     await expect(
       events.getByRole("option", { exact: true, name: "is merged" }),
@@ -432,15 +406,13 @@ test.describe("custom snooze conditions", { tag: "@new" }, () => {
     const created = snoozePost(page);
     await dialog.getByRole("button", { exact: true, name: "Snooze" }).click();
     expect((await created).postDataJSON()).toEqual({
-      conversationId: prReview.rootThreadId,
+      threadId: prReview.rootThreadId,
       inboxItemId: prReview.id,
       triggers: [
         { eventType: "pull_request.comment.created", outcome: "wake" },
         { eventType: "issue.closed", outcome: "wake", resourceUrl: issue },
       ],
     });
-    // The sheet closes under the dialog, back to the list, and the row
-    // leaves it.
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(
       page
@@ -459,7 +431,6 @@ test.describe("custom snooze conditions", { tag: "@new" }, () => {
     const menu = page.getByRole("dialog", { name: "Snooze until" });
     await menu.getByRole("button", { name: "Custom…" }).click();
     const dialog = customOf(page);
-    // The page button opens the search, which takes the keys at once.
     await dialog
       .getByRole("button", { exact: true, name: "This pull request" })
       .click();
@@ -471,14 +442,12 @@ test.describe("custom snooze conditions", { tag: "@new" }, () => {
     await expect(
       page.getByText("No pull requests match. Paste a link"),
     ).toBeVisible();
-    // The mock viewer cannot see this repository.
     const hidden = "https://github.com/acme/private/pull/1";
     await search.fill(hidden);
     await pickOption(page.getByRole("option", { name: hidden }));
     await expect(
       dialog.getByText("You cannot snooze on this link."),
     ).toBeVisible();
-    // A condition on another page is not skipped while it has no Event.
     await dialog.getByRole("button", { exact: true, name: "Snooze" }).click();
     await expect(
       dialog.getByText("Finish each condition, or remove it."),
@@ -486,7 +455,6 @@ test.describe("custom snooze conditions", { tag: "@new" }, () => {
     await expect(
       dialog.getByRole("combobox", { name: "Event" }),
     ).toBeDisabled();
-    // Back to the row's own pull request, from the keyboard.
     await dialog.getByRole("button", { exact: true, name: hidden }).click();
     await expect(search).toBeFocused();
     await page.keyboard.press("Enter");
@@ -494,7 +462,6 @@ test.describe("custom snooze conditions", { tag: "@new" }, () => {
     await expect(
       dialog.getByRole("group", { name: "When this pull request is merged" }),
     ).toBeVisible();
-    // A removed condition leaves only the time, which is not set.
     await dialog.getByRole("button", { name: "Remove condition" }).click();
     await dialog.getByRole("button", { exact: true, name: "Snooze" }).click();
     await expect(dialog.getByText("Pick a time or an event.")).toBeVisible();

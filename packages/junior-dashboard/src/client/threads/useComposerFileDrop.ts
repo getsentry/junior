@@ -4,25 +4,16 @@ function hasFiles(event: DragEvent): boolean {
   return event.dataTransfer?.types.includes("Files") ?? false;
 }
 
-// A file that lands outside every drop zone must not replace the dashboard
-// tab with the file.
 function refuseStrayDrop(event: DragEvent) {
   if (!hasFiles(event) || event.defaultPrevented) return;
   event.preventDefault();
   if (event.dataTransfer) event.dataTransfer.dropEffect = "none";
 }
 
-/**
- * Take files dragged over the composer's pane, its nearest
- * `data-file-drop-zone` ancestor, or over the form when it has none. Returns
- * true while files are over it and it takes them.
- */
 export function useComposerFileDrop(
   formRef: RefObject<HTMLFormElement | null>,
   options: {
-    /** Takes no files at all, such as a compact composer. */
     disabled: boolean;
-    /** Takes no files right now, such as while a send holds the draft. */
     locked: boolean;
     onDrop(files: File[]): void;
   },
@@ -30,7 +21,6 @@ export function useComposerFileDrop(
   const [dragging, setDragging] = useState(false);
   const optionsRef = useRef(options);
   optionsRef.current = options;
-  // A composer that never takes files leaves its pane to another one.
   const claimsPane = !options.disabled;
 
   useEffect(() => {
@@ -41,8 +31,6 @@ export function useComposerFileDrop(
       form;
     const accepts = () =>
       !optionsRef.current.disabled && !optionsRef.current.locked;
-    // Count enters and leaves: a drag over a child element leaves its
-    // parent, and Safari gives no related target to tell them apart.
     let depth = 0;
     const enter = (event: DragEvent) => {
       if (!hasFiles(event)) return;

@@ -28,30 +28,15 @@ type MessageOptions = {
   conversationStore?: ThreadStore;
   queue: ThreadWorkQueue | (() => ThreadWorkQueue);
   state?: StateAdapter;
-  /**
-   * A core Turn's child inbox. A message to a child goes there, and a
-   * message to the parent or to a top-level agent goes to `agentInbox`.
-   */
   turnInbox?: ChildTurnInbox;
   agentInbox?: AgentInbox;
 };
 
-/**
- * Appends an agent message to its target's core inbox and wakes the target.
- * `childActor` is the Actor of the child Turn that sent it, if a child did.
- */
 export type AgentInbox = (
   message: InboundMessage,
   childActor: Actor | undefined,
 ) => Promise<void>;
 
-/**
- * Bind a Run's Actor and credentials to messages for its parent and child
- * agents, and for other top-level agents. A message to a child continues that
- * child. A message to the parent wakes the parent like a result. A top-level
- * agent can also message another top-level agent that it has access to.
- * A core Turn binds the same facts of its requester.
- */
 export function bindMessageAgent(
   app: Pick<
     AppContext,
@@ -59,8 +44,8 @@ export function bindMessageAgent(
   >,
   run: Pick<
     AgentRun,
-    "actor" | "conversationId" | "credentialContext" | "dispatch" | "turnId"
-  >,
+    "actor" | "threadId" | "credentialContext" | "dispatch" | "turnId"
+  > & { actorIdentityId?: string | undefined },
   options: MessageOptions,
 ): MessageAgent | undefined {
   const actor = actorFromRun(run);
@@ -75,7 +60,7 @@ export function bindMessageAgent(
     const queue =
       typeof options.queue === "function" ? options.queue() : options.queue;
     if (input.to === PARENT_AGENT_TARGET) {
-      const sender = await readChildThreadSender(app, run.conversationId);
+      const sender = await readChildThreadSender(app, run.threadId);
       if (!sender) {
         throw new AgentMessageTargetError(
           "This conversation has no parent agent",
@@ -95,19 +80,19 @@ export function bindMessageAgent(
             state: options.state,
           }));
       return {
-        conversationId: sender.parentConversationId,
+        threadId: sender.parentThreadId,
         delivery: "queued",
       };
     }
     const childThreadId = await findChildAgentThreadId(app, {
-      parentConversationId: run.conversationId,
+      parentThreadId: run.threadId,
       target: input.to,
     });
     if (!childThreadId) {
       const message = {
         messageKey: `${run.turnId}:${call.toolCallId}`,
         senderActor: actor,
-        senderConversationId: run.conversationId,
+        senderThreadId: run.threadId,
         text: input.text,
         to: input.to,
       };
@@ -121,19 +106,22 @@ export function bindMessageAgent(
             queue,
             state: options.state,
           }));
-      return { conversationId: input.to, delivery: "queued" };
+      return { threadId: input.to, delivery: "queued" };
     }
     const { delivery } = await messageChildAgent(
       app,
       {
         actor,
-        childConversationId: childThreadId,
+        ...(run.actorIdentityId
+          ? { actorIdentityId: run.actorIdentityId }
+          : undefined),
+        childThreadId,
         ...(run.credentialContext
           ? { credentialContext: run.credentialContext }
           : undefined),
         idempotencyKey: `${run.turnId}:${call.toolCallId}`,
         input: input.text,
-        parentConversationId: run.conversationId,
+        parentThreadId: run.threadId,
         parentToolCallId: call.toolCallId,
         parentTurnId: run.turnId,
       },
@@ -141,6 +129,6 @@ export function bindMessageAgent(
         ? { ...options, queue: undefined, turnInbox: options.turnInbox }
         : { ...options, queue, turnInbox: undefined },
     );
-    return { conversationId: childThreadId, delivery };
+    return { threadId: childThreadId, delivery };
   };
 }

@@ -1,9 +1,3 @@
-/**
- * Structured logging for Junior runtime events: a stable event name plus the
- * attributes of one occurrence. `policies/observability.md` owns the naming
- * and emission rules. Bind context once with `withContext`, `withLogContext`,
- * or `withSpan`; durable boundaries must carry it explicitly.
- */
 import path from "node:path";
 import { styleText } from "node:util";
 import {
@@ -40,6 +34,7 @@ import {
 import type { LogEventName } from "@/chat/log-event-name";
 import { extractGenAiUsageSummary } from "@/usage";
 import { getDeploymentTelemetryAttributes } from "@/deployment";
+import { redactSecrets } from "@/chat/secret-redaction";
 
 type Primitive = string | number | boolean;
 type AttributeValue = Primitive | string[];
@@ -64,13 +59,6 @@ interface SentryUserIdentity {
 
 const MAX_STRING_VALUE = 1200;
 const EVENT_NAME_PATTERN = /^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+$/;
-const SECRETS_RE = [
-  /\b(sk-[A-Za-z0-9_-]{20,})\b/g,
-  /\b(xox[baprs]-[A-Za-z0-9-]{10,})\b/g,
-  /\bBearer\s+([A-Za-z0-9._\-+=]{20,})\b/gi,
-  /\b[A-Z0-9_]+(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD)\s*[=:]\s*([^\s"']{8,})/gi,
-];
-
 const LEGACY_KEY_MAP: Record<string, string> = {
   error: "exception.message",
   "error.stack": "exception.stacktrace",
@@ -78,6 +66,7 @@ const LEGACY_KEY_MAP: Record<string, string> = {
   "gen_ai.request.messages": "gen_ai.input.messages",
   "gen_ai.response.text": "gen_ai.output.messages",
   "messaging.conversation.id": "messaging.message.conversation_id",
+  threadId: "app.conversation_id",
   bytes: "file.size",
   media_type: "app.file.mime_type",
   skillDir: "file.path",
@@ -100,12 +89,10 @@ const LEGACY_KEY_MAP: Record<string, string> = {
   inferredScore: "app.skill.score",
 };
 
-/** Normalize runtime finish reasons to the telemetry spelling we emit. */
 export function normalizeGenAiFinishReason(reason: string): string {
   return reason === "toolUse" ? "tool_call" : reason;
 }
 
-/** Truncate message text for log attributes. */
 export function summarizeMessageText(text: string): string {
   const normalized = text.trim().replace(/\s+/g, " ");
   if (!normalized) {
@@ -184,7 +171,6 @@ function isProductionEnv(env: NodeJS.ProcessEnv): boolean {
   return environment.trim().toLowerCase() === "production";
 }
 
-/** Marks an audit event. Sentry keeps it in production. */
 const AUDIT_LOG_ATTRIBUTE = "app.log.audit";
 
 function shouldSuppressInfoLog(
@@ -250,94 +236,6 @@ function formatConsoleTimestamp(timestamp: Date): string {
     return timestamp.toTimeString().slice(0, 8);
   }
   return timestamp.toISOString();
-}
-
-function findNextBlankLineBoundary(
-  input: string,
-  start: number,
-): { start: number; end: number } | null {
-  const lfBoundary = input.indexOf("\n\n", start);
-  const crlfBoundary = input.indexOf("\r\n\r\n", start);
-
-  if (lfBoundary === -1 && crlfBoundary === -1) {
-    return null;
-  }
-  if (lfBoundary === -1) {
-    return { start: crlfBoundary, end: crlfBoundary + 4 };
-  }
-  if (crlfBoundary === -1 || lfBoundary < crlfBoundary) {
-    return { start: lfBoundary, end: lfBoundary + 2 };
-  }
-  return { start: crlfBoundary, end: crlfBoundary + 4 };
-}
-
-function redactPrivateKeyBlocks(input: string): string {
-  const beginPrefix = "-----BEGIN ";
-  const footerMarker = "-----";
-  let cursor = 0;
-  let output = "";
-
-  while (cursor < input.length) {
-    const begin = input.indexOf(beginPrefix, cursor);
-    if (begin === -1) {
-      output += input.slice(cursor);
-      break;
-    }
-
-    const labelStart = begin + beginPrefix.length;
-    const labelEnd = input.indexOf(footerMarker, labelStart);
-    if (labelEnd === -1) {
-      output += input.slice(cursor);
-      break;
-    }
-
-    const label = input.slice(labelStart, labelEnd);
-    if (!label.endsWith("PRIVATE KEY")) {
-      output += input.slice(cursor, labelEnd + footerMarker.length);
-      cursor = labelEnd + footerMarker.length;
-      continue;
-    }
-
-    const header = input.slice(begin, labelEnd + footerMarker.length);
-    const footer = `-----END ${label}-----`;
-    const footerStart = input.indexOf(footer, labelEnd + footerMarker.length);
-    if (footerStart === -1) {
-      const resumeBoundary = findNextBlankLineBoundary(
-        input,
-        labelEnd + footerMarker.length,
-      );
-      output += input.slice(cursor, begin);
-      output += `${header}\n...redacted...`;
-      if (!resumeBoundary) {
-        break;
-      }
-      output += input.slice(resumeBoundary.start, resumeBoundary.end);
-      cursor = resumeBoundary.end;
-      continue;
-    }
-
-    output += input.slice(cursor, begin);
-    output += `${header}\n...redacted...\n${footer}`;
-    cursor = footerStart + footer.length;
-  }
-
-  return output;
-}
-
-function redactSecrets(input: string): string {
-  let out = redactPrivateKeyBlocks(input);
-  for (const pattern of SECRETS_RE) {
-    out = out.replace(pattern, (full, token: string) => {
-      if (typeof token !== "string") {
-        return "***";
-      }
-      if (token.length < 12) {
-        return full.replace(token, "***");
-      }
-      return full.replace(token, `${token.slice(0, 4)}...${token.slice(-4)}`);
-    });
-  }
-  return out;
 }
 
 function toSnakeCase(value: string): string {
@@ -521,16 +419,8 @@ function toEmittedLogRecord(record: LogTapeRecord): EmittedLogRecord {
   };
 }
 
-/** Receives each converted record that a Junior logger emits. */
 type LogRecordWriter = (record: EmittedLogRecord) => void;
 
-/**
- * LogTape config that sends Junior's records to the console, to Sentry, and to
- * each extra writer. Only console lines get the trace ids and deployment
- * identity: the SDK adds the trace and the global scope attributes to Sentry
- * logs. Deployment identity comes from `env` and wins over event attributes,
- * because the process owns it.
- */
 export function createLogConfig(
   env: NodeJS.ProcessEnv,
   writers: Record<string, LogRecordWriter> = {},
@@ -576,12 +466,10 @@ export function createLogConfig(
   };
 }
 
-/** Configure Junior's logging for this process. `initSentry()` calls it. */
 export function configureLogging(env: NodeJS.ProcessEnv): void {
   configureSync(createLogConfig(env));
 }
 
-/** Throw unless this process configured Junior's logging. */
 export function assertLoggingConfigured(): void {
   const configured = getConfig()?.loggers.some(
     (logger) =>
@@ -633,7 +521,6 @@ function formatConsoleValue(value: AttributeValue): string {
     return quoteConsoleValue(JSON.stringify(value));
   }
 
-  // Bare values stay readable; everything else is safely quoted.
   if (/^[A-Za-z0-9._:/@+-]+$/.test(value)) {
     return value;
   }
@@ -742,9 +629,7 @@ function toRelativeConsolePath(value: string): string {
     ) {
       return relative;
     }
-  } catch {
-    // Ignore path projection failures and keep the original value.
-  }
+  } catch {}
 
   return normalized;
 }
@@ -1028,12 +913,6 @@ function emit(
   emitRecord([], level, eventName, attrs, body);
 }
 
-/**
- * Low-level adapter logger.
- *
- * Application runtime code should use the severity helpers below. This surface
- * exists for adapters that must preserve an external free-form body.
- */
 export const log = {
   debug<const N extends string>(
     eventName: LogEventName<N>,
@@ -1214,17 +1093,10 @@ function createChatSdkLoggerImpl(
   };
 }
 
-/** Create a Chat SDK logger that writes through Junior's logging. */
 export function createChatSdkLogger(): ChatSdkLogger {
   return createChatSdkLoggerImpl(["chat-sdk"], resolveChatSdkLogLevel());
 }
 
-/**
- * Run one operation with inherited correlation context.
- *
- * Call this at execution boundaries after reconstructing authoritative
- * context. Nested application logs should not receive the same context again.
- */
 export function withLogContext<T>(context: LogContext, callback: () => T): T {
   return runWithLogAttributes(contextToAttributes(context), callback);
 }
@@ -1233,7 +1105,6 @@ export function getLogContextAttributes(): LogAttributes {
   return getBoundLogAttributes();
 }
 
-/** Attach filterable non-user context tags to Sentry. */
 function setSentryTagsFromContext(context: LogContext): void {
   const attrs = contextToAttributes(context);
   for (const [key, value] of Object.entries(attrs)) {
@@ -1269,16 +1140,11 @@ function sentryUserFromIdentity(identity: SentryUserIdentity): Sentry.User {
   };
 }
 
-/** Bind actor identity to Sentry's native user fields. */
 export function setSentryUser(identity: SentryUserIdentity | undefined): void {
   if (!identity) return;
   Sentry.setUser(sentryUserFromIdentity(identity));
 }
 
-/**
- * Attach bound attributes to a scope for isolated exception capture. Error
- * events get no scope attributes, so they become tags, user, and context.
- */
 export function setSentryScopeContext(
   scope: Sentry.Scope,
   attrs: LogAttributes,
@@ -1305,10 +1171,6 @@ export function setSentryScopeContext(
   }
   scope.setContext("app", attrs);
 }
-
-// ---------------------------------------------------------------------------
-// High-level observability API (spans, error capture, convenience loggers)
-// ---------------------------------------------------------------------------
 
 type SpanAttributePrimitive = string | number | boolean;
 type SpanAttributeValue = SpanAttributePrimitive | string[];
@@ -1359,21 +1221,12 @@ function setAttributesOnSpan(
   span.setAttributes(normalizeSpanAttributes(attributes));
 }
 
-/**
- * Capture an error using context already bound to the current operation.
- */
 export function captureException(error: unknown): void {
   const normalizedError =
     error instanceof Error ? error : new Error(String(error));
   log.exception("exception.captured", normalizedError);
 }
 
-/**
- * Emit an informational event with occurrence-specific attributes.
- *
- * Bind correlation context at the owning operation boundary instead of
- * passing it here.
- */
 export function logInfo<const N extends string>(
   eventName: LogEventName<N>,
   attributes: Record<string, unknown> = {},
@@ -1381,13 +1234,6 @@ export function logInfo<const N extends string>(
   log.info(eventName, attributes);
 }
 
-/**
- * Emit an audit event: an info event that Sentry also keeps in production.
- *
- * Use it only to record who caused an external side effect and why. Other
- * info events stay out of Sentry in production. Sentry log retention is not
- * durable audit storage.
- */
 export function logAudit<const N extends string>(
   eventName: LogEventName<N>,
   attributes: Record<string, unknown> = {},
@@ -1395,12 +1241,6 @@ export function logAudit<const N extends string>(
   log.info(eventName, { ...attributes, [AUDIT_LOG_ATTRIBUTE]: true });
 }
 
-/**
- * Emit a warning event with occurrence-specific attributes.
- *
- * Bind correlation context at the owning operation boundary instead of
- * passing it here.
- */
 export function logWarn<const N extends string>(
   eventName: LogEventName<N>,
   attributes: Record<string, unknown> = {},
@@ -1408,11 +1248,6 @@ export function logWarn<const N extends string>(
   log.warn(eventName, attributes);
 }
 
-/**
- * Emit an error event without capturing an exception.
- *
- * Use `logException` when an actual exception instance owns the failure.
- */
 export function logError<const N extends string>(
   eventName: LogEventName<N>,
   attributes: Record<string, unknown> = {},
@@ -1420,13 +1255,6 @@ export function logError<const N extends string>(
   log.error(eventName, attributes);
 }
 
-/**
- * Emit an exception event and capture the exception with bound context.
- *
- * Exception event names should end in `.exception` when they describe a
- * generic operation exception. Existing domain failure events may retain a
- * `.failed` outcome when the event also covers non-exception failures.
- */
 export function logException<const N extends string>(
   error: unknown,
   eventName: LogEventName<N>,
@@ -1437,7 +1265,6 @@ export function logException<const N extends string>(
   return log.exception(eventName, normalizedError, attributes);
 }
 
-/** Run an optional side effect without changing the primary outcome. */
 export async function runBestEffort<const N extends string>(
   operation: () => Promise<void>,
   eventName: LogEventName<N>,
@@ -1450,17 +1277,12 @@ export async function runBestEffort<const N extends string>(
   }
 }
 
-/** Add context to the current operation and Sentry scope. */
 export function setTags(context: LogContext = {}): void {
   updateLogAttributes(contextToAttributes(context));
   setSentryTagsFromContext(context);
   setSentryUser(sentryUserIdentityFromContext(context));
 }
 
-/**
- * Create a LogContext from an incoming HTTP request. The SDK's `http.server`
- * span already records the method, URL, and user agent.
- */
 export function createRequestContext(
   request: Request,
   context: Partial<LogContext> = {},
@@ -1472,7 +1294,6 @@ export function createRequestContext(
   };
 }
 
-/** Run a callback within a scoped log context. */
 export async function withContext<T>(
   context: LogContext,
   callback: () => Promise<T>,
@@ -1480,7 +1301,6 @@ export async function withContext<T>(
   return withLogContext(context, callback);
 }
 
-/** Run a callback within a Sentry span and scoped log context. */
 export async function withSpan<T>(
   name: string,
   op: string,
@@ -1501,8 +1321,6 @@ export async function withSpan<T>(
             setAttributesOnSpan(span, attributes),
           );
         } catch (error) {
-          // Sentry sets the error status but not `error.type`. Keep a more
-          // specific type that the callback already set.
           if (spanToJSON(span).attributes?.["error.type"] === undefined) {
             span.setAttribute(
               "error.type",
@@ -1516,7 +1334,6 @@ export async function withSpan<T>(
   );
 }
 
-/** Return Sentry-standard trace propagation headers for the active span. */
 export function getTracePropagationHeaders(): TracePropagationHeaders {
   const traceData = getTraceData({ propagateTraceparent: true });
   if (!traceData) {
@@ -1533,7 +1350,6 @@ export function getTracePropagationHeaders(): TracePropagationHeaders {
   return headers;
 }
 
-/** Return the active trace as a durable trace context, if there is one. */
 export function getActiveTraceContext():
   | { baggage?: string | undefined; sentryTrace: string }
   | undefined {
@@ -1541,7 +1357,6 @@ export function getActiveTraceContext():
   return sentryTrace ? { baggage, sentryTrace } : undefined;
 }
 
-/** Set attributes on the currently active Sentry span. */
 export function setSpanAttributes(attributes: Record<string, unknown>): void {
   const span = getActiveSpan();
   if (!span) {
@@ -1550,7 +1365,6 @@ export function setSpanAttributes(attributes: Record<string, unknown>): void {
   setAttributesOnSpan(span, attributes);
 }
 
-/** Set the status of the currently active Sentry span. */
 export function setSpanStatus(status: "ok" | "error"): void {
   const span = getActiveSpan();
   if (!span) {
@@ -1561,7 +1375,6 @@ export function setSpanStatus(status: "ok" | "error"): void {
   );
 }
 
-/** Return the trace ID from the active Sentry span, if any. */
 export function getActiveTraceId(): string | undefined {
   try {
     const span = getActiveSpan();
@@ -1573,10 +1386,6 @@ export function getActiveTraceId(): string | undefined {
     return undefined;
   }
 }
-
-// ---------------------------------------------------------------------------
-// Gen-AI attribute serialization
-// ---------------------------------------------------------------------------
 
 const GEN_AI_DEFAULT_MAX_ATTRIBUTE_CHARS = 100_000;
 const GEN_AI_MAX_ARRAY_ITEMS = 50;
@@ -1650,7 +1459,6 @@ function sanitizeGenAiValue(
   return out;
 }
 
-/** Serialize a bounded AI value, omitting it when valid JSON cannot fit. */
 export function serializeGenAiAttribute(
   value: unknown,
   maxChars = GEN_AI_DEFAULT_MAX_ATTRIBUTE_CHARS,
@@ -1684,7 +1492,6 @@ function sumTokenCounts(
   return hasValue ? total : undefined;
 }
 
-/** Extract GenAI token and estimated USD cost attributes for tracing. */
 export function extractGenAiUsageAttributes(
   ...sources: unknown[]
 ): Partial<
@@ -1729,18 +1536,12 @@ export function extractGenAiUsageAttributes(
     ...(outputTokens !== undefined
       ? { "gen_ai.usage.output_tokens": outputTokens }
       : undefined),
-    // OTel has no monetary cost attributes, so report accounting generically.
     ...(cachedInputTokens !== undefined
       ? { "gen_ai.usage.cache_read.input_tokens": cachedInputTokens }
       : undefined),
     ...(cacheCreationTokens !== undefined
       ? { "gen_ai.usage.cache_creation.input_tokens": cacheCreationTokens }
       : undefined),
-    // Per-call ratio, because metric monitors cannot divide two sums. Calls
-    // that report no cache reads, such as embeddings, get no ratio. `avg()`
-    // weights each call the same, so it is usually below the token-weighted
-    // rate. Cache warmups (`junior.cache_warmup`) read almost all; exclude
-    // them to see agent calls.
     ...(cachedInputTokens !== undefined && semanticInputTokens
       ? {
           "gen_ai.usage.cache_hit_ratio":

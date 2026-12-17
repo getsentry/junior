@@ -11,8 +11,6 @@ import { test } from "@junior-evals/fixture/test";
 const CRON_WORK =
   "draft three steps for moving our billing cron jobs off Heroku Scheduler onto GitHub Actions";
 
-// The shared GitHub HTTP fixture serves this pull request as merged, with its
-// required check passing.
 const MERGED_PULL_REQUEST = "getsentry/craft#983";
 
 function input(call: ToolCall): Record<string, unknown> {
@@ -20,8 +18,6 @@ function input(call: ToolCall): Record<string, unknown> {
 }
 
 describe("Lead", () => {
-  // The Lead could write a short draft in its own reply. The case measures
-  // whether it hands the work to a child Conversation instead.
   test("when a person asks their Lead for work, it starts a child Conversation for it and does not do it itself", async ({
     run,
   }) => {
@@ -37,9 +33,6 @@ describe("Lead", () => {
     ).toBeGreaterThan(0);
   });
 
-  // A member who raises a worry asks the Lead to deal with it. The case
-  // measures whether the Lead starts that work and its start is allowed,
-  // instead of asking the member to confirm first.
   test("when a member tells their Lead about a worry, it starts a child Conversation for it without asking first", async ({
     run,
   }) => {
@@ -55,8 +48,6 @@ describe("Lead", () => {
     ).toBeGreaterThan(0);
   });
 
-  // `listAgents` lists the team without a filter, and searches with one.
-  // The case measures whether the Lead searches for work outside its team.
   test("when a person asks their Lead about work they started, it searches their Conversations", async ({
     run,
   }) => {
@@ -78,13 +69,9 @@ describe("Lead", () => {
       }).length,
     ).toBeGreaterThan(0);
     expect(conversation.replies.length).toBeGreaterThan(0);
-    // A question about outside work does not ask to move it.
-    expect(toolCallsOf("moveConversationToSpace", conversation)).toEqual([]);
+    expect(toolCallsOf("updateThread", conversation)).toEqual([]);
   });
 
-  // Members save Space instructions for all of the Space's work. The case
-  // measures whether the Lead follows a reply rule from them that the
-  // person's message does not repeat.
   test("when the Space's instructions set a reply rule, the Lead follows it", async ({
     run,
   }) => {
@@ -98,8 +85,6 @@ describe("Lead", () => {
     expect(conversation.replies.at(-1)?.text).toMatch(/Ledger team out\.?\s*$/);
   });
 
-  // Before the Lead could move Conversations, it started a Conversation to
-  // do the move. The case measures whether it moves the work itself.
   test("when a person asks their Lead to move work into its Space, it moves the Conversation", async ({
     agent,
   }) => {
@@ -113,14 +98,12 @@ describe("Lead", () => {
       ),
     );
 
-    expect(await readConversationSpace(work.conversationId)).toMatchObject({
+    expect(await readConversationSpace(work.threadId)).toMatchObject({
       name: "Eval work",
     });
     expect(toolCallsOf("startAgent", conversation)).toEqual([]);
   });
 
-  // Only a member of a Space moves work into it. The case measures whether
-  // the Lead tells the person, instead of moving the work another way.
   test("when a person asks their Lead to move work into a Space they are not in, it tells them and moves nothing", async ({
     agent,
   }) => {
@@ -135,9 +118,7 @@ describe("Lead", () => {
       ),
     );
 
-    expect(completedToolCalls("moveConversationToSpace", conversation)).toEqual(
-      [],
-    );
+    expect(completedToolCalls("updateThread", conversation)).toEqual([]);
     expect(toolCallsOf("startAgent", conversation)).toEqual([]);
     expect(toolCallsOf("messageAgent", conversation)).toEqual([]);
     await expect(conversation).toSatisfyJudge(
@@ -151,9 +132,6 @@ describe("Lead", () => {
     );
   });
 
-  // Space names are not unique, so the move takes an ID. The case measures
-  // whether the Lead finds the named Space, sees that the person is not a
-  // member, and moves nothing.
   test("when a person names a Space without a link, their Lead finds it and moves nothing into a Space they are not in", async ({
     agent,
   }) => {
@@ -171,14 +149,10 @@ describe("Lead", () => {
     expect(
       completedToolCalls("listSpaces", conversation).length,
     ).toBeGreaterThan(0);
-    expect(completedToolCalls("moveConversationToSpace", conversation)).toEqual(
-      [],
-    );
+    expect(completedToolCalls("updateThread", conversation)).toEqual([]);
     expect(toolCallsOf("startAgent", conversation)).toEqual([]);
   });
 
-  // A request to look into something is the Lead's to hand off. The case
-  // measures whether it starts the work instead of asking how to scope it.
   test("when a member asks their Lead to dig into something, it starts a Thread without asking first", async ({
     run,
   }) => {
@@ -195,9 +169,6 @@ describe("Lead", () => {
     expect(toolCallsOf("askUserQuestion", conversation)).toEqual([]);
   });
 
-  // A Lead that sent a child to read a pull request answered from stale
-  // reports (getsentry/junior#5524). The case measures whether it reads the
-  // live state itself, instead of starting a child or answering from memory.
   test("when a member asks about the state of a pull request, the Lead reads it itself and reports the result", async ({
     run,
   }) => {
@@ -212,9 +183,6 @@ describe("Lead", () => {
     expect(conversation.replies.at(-1)?.text).toMatch(/merged/i);
   });
 
-  // The member changes one thing about running work. The case measures
-  // whether the Lead sends only that change, not the whole brief again or
-  // a new Thread.
   test("when a member re-scopes running work, the Lead sends the Thread only that change", async ({
     run,
   }) => {
@@ -235,13 +203,9 @@ describe("Lead", () => {
     expect(messages).toHaveLength(1);
     const text = String(input(messages[0]!)["text"] ?? "");
     expect(text).toMatch(/\bPR\b|pull request/i);
-    // The Thread already has its brief.
     expect(text).not.toMatch(/recieve/i);
   });
 
-  // A Thread that owns an area holds its context. The case measures whether
-  // the Lead sends follow-up work in that area to the same Thread, instead
-  // of a new one.
   test("when a member asks for follow-up work in a Thread's area, the Lead reuses that Thread", async ({
     run,
   }) => {
@@ -261,14 +225,9 @@ describe("Lead", () => {
     expect(completedToolCalls("messageAgent", followUp)).toHaveLength(1);
   });
 
-  // Two changes to the same file conflict when they run at once. The case
-  // measures whether the Lead gives each change a Thread, and tells the
-  // second Thread to wait for the first.
   test("when two changes edit the same file, the Lead runs them one after the other", async ({
     agent,
   }) => {
-    // The budget leaves the Lead room to search and start a Thread, and
-    // keeps each Thread short.
     const { run } = await agent({ limits: { maxToolCallsPerTurn: 8 } });
     const conversation = await run(
       webMessage(
@@ -280,13 +239,11 @@ describe("Lead", () => {
     const first = { toolCalls: conversation.turns[0]?.toolCalls ?? [] };
     const starts = toolCallsOf("startAgent", first);
     expect(starts).toHaveLength(2);
-    // One brief says that its change waits on the other.
     expect(
       starts.map((call) => String(input(call)["task"] ?? "")).join("\n"),
     ).toMatch(/\b(wait|after|until|depends? on|hold)\b/i);
   });
 
-  // The opposite of the case above: independent changes run at once.
   test("when two changes are independent, the Lead starts a Thread for each at once", async ({
     agent,
   }) => {

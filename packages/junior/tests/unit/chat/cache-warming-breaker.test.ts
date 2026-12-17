@@ -26,7 +26,7 @@ async function warm(cacheReadTokens: number) {
   mockTitleModel("", { cacheReadTokens });
   const state = await connectedState(testApp());
   return sendWarmup(testApp(), state, {
-    conversationId: "local:test:cache-warming-breaker",
+    threadId: "local:test:cache-warming-breaker",
     modelId,
     context,
     prefixTokens: 60_000,
@@ -51,15 +51,12 @@ describe("cache warming breaker", () => {
 
     await warm(0);
     expect(await breakerOpen(state, modelId)).toBe(true);
-    // A provider that stays broken must miss again to reopen the breaker.
     expect(await state.getList(OUTCOMES_KEY)).toEqual([]);
-    // A warmup that started before the breaker opened does not count.
     await warm(0);
     expect(await state.getList(OUTCOMES_KEY)).toEqual([]);
 
     vi.advanceTimersByTime(31 * MINUTE);
     expect(await breakerOpen(state, modelId)).toBe(false);
-    // One more miss after the pause does not reopen it.
     await warm(0);
     expect(await breakerOpen(state, modelId)).toBe(false);
   });

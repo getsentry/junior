@@ -41,12 +41,12 @@ function actionReview(
   return createToolActionReview({
     context: {
       actor: { platform: "local", userId: "local-user" },
-      conversationId: "local:tool-review",
+      threadId: "local:tool-review",
       ...guardianAppDeps(testApp(), "local:tool-review"),
       source: {
         kind: "local",
         visibility: "private",
-        conversationId: "local:tool-review",
+        threadId: "local:tool-review",
       },
       userIntent: () => userIntent,
     },
@@ -870,7 +870,6 @@ describe("Pi tool adapter", () => {
         auth_required: authRequired,
       }),
     );
-    // A failed call's span has a reason, also when the call pauses for auth.
     expect(
       sentry.spans.find(
         (span) => span.attributes?.["sentry.op"] === "gen_ai.execute_tool",

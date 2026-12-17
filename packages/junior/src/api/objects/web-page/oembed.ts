@@ -1,9 +1,3 @@
-/**
- * A short, hand-kept list of well-known oEmbed providers. Every other page
- * falls back to its Open Graph tags. Junior uses only the plain oEmbed
- * fields, never `html`. A provider that needs an access token, such as
- * Instagram, is not listed.
- */
 import * as z from "zod";
 
 type Provider = { endpoint: string; schemes: string[] };
@@ -94,7 +88,6 @@ const PATTERNS = PROVIDERS.map((provider) => ({
   patterns: provider.schemes.map((scheme) => new URLPattern(scheme)),
 }));
 
-/** Return the oEmbed request URL for a page, or nothing for other hosts. */
 export function oembedRequestUrl(url: URL): string | undefined {
   const provider = PATTERNS.find((candidate) =>
     candidate.patterns.some((pattern) => pattern.test(url.href)),
@@ -106,10 +99,8 @@ export function oembedRequestUrl(url: URL): string | undefined {
   return request.href;
 }
 
-// A missing or bad field is left out, not a failed response.
 const optionalText = z.string().trim().min(1).optional().catch(undefined);
 
-// The plain oEmbed fields. `html` is not read, so it can never render.
 const oembedResponseSchema = z.object({
   title: optionalText,
   author_name: optionalText,
@@ -119,10 +110,8 @@ const oembedResponseSchema = z.object({
   cache_age: z.coerce.number().positive().optional().catch(undefined),
 });
 
-/** The plain fields of one oEmbed response. */
 export type OembedResponse = z.output<typeof oembedResponseSchema>;
 
-/** Read an oEmbed JSON body, or nothing when it is not one. */
 export function parseOembedResponse(body: string): OembedResponse | undefined {
   try {
     const parsed = oembedResponseSchema.safeParse(JSON.parse(body));

@@ -165,7 +165,7 @@ describe("Slack webhook: App Home events", () => {
     expect(queue.queuedMessages()).toEqual([
       {
         schemaVersion: 2,
-        conversationId: "slack:C123:1712345.0001",
+        threadId: "slack:C123:1712345.0001",
       },
     ]);
     expect(waitUntil.pendingCount()).toBe(0);
@@ -174,7 +174,6 @@ describe("Slack webhook: App Home events", () => {
     await expect(responsePromise).resolves.toMatchObject({ status: 200 });
   });
 
-  // Classic bot messages have no user: https://docs.slack.dev/reference/events/message/bot_message/
   it("drops classic bot messages without a verified author, even with a block mention", async () => {
     const state = createMemoryState();
     const client = createSlackWebhookTestClient({
@@ -225,7 +224,7 @@ describe("Slack webhook: App Home events", () => {
     expect(queue.queuedMessages()).toEqual([]);
     expect(
       await getThreadWorkState({
-        conversationId: "slack:C123:1712345.0002",
+        threadId: "slack:C123:1712345.0002",
         state,
       }),
     ).toBeUndefined();

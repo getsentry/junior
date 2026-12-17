@@ -8,11 +8,9 @@ import { runWithSlackInstallation } from "@/chat/slack/adapter-context";
 import { isRetryableSlackPostError } from "@/chat/slack/errors";
 import { resolveSlackReplyTarget, sendSlackReply } from "@/chat/slack/reply";
 
-/**
- * Deliver system Turn output to Slack without a webhook Message.
- *
- * TODO(dcramer): Replace this Location-taking function with Delivery bound to one
- * Location after Event work supplies Delivery before the Run.
+/*
+ * TODO(dcramer): Replace this Location-taking function with Delivery bound to
+ * one Location after Event work supplies Delivery before the Run.
  */
 export function createSlackSystemTurnDelivery(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
@@ -21,7 +19,7 @@ export function createSlackSystemTurnDelivery(
     state?: StateAdapter | undefined;
   },
 ): DeliverMessage {
-  return async ({ conversationId, location, text, cards }) => {
+  return async ({ threadId, location, text, cards }) => {
     if (location.provider !== "slack") {
       throw new Error(
         `Slack system Turn cannot deliver to ${String(location.provider)} Location`,
@@ -37,8 +35,7 @@ export function createSlackSystemTurnDelivery(
           await sendSlackReply(app, {
             ...resolveSlackReplyTarget({ destination: location, location }),
             cards,
-            conversationId,
-            // Plugin formatting reads the Location defaults, as Slack Turns do.
+            threadId,
             formatting: {
               configuration: await getLocationConfigurationService(app, {
                 platform: "slack",
@@ -57,17 +54,17 @@ export function createSlackSystemTurnDelivery(
       throw error;
     }
     const providerMessageId = messageIds.at(-1);
-    const providerConversationId = location.threadTs ?? messageIds[0];
+    const providerThreadId = location.threadTs ?? messageIds[0];
     return {
       ...(providerMessageId ? { providerMessageId } : undefined),
-      ...(providerConversationId
+      ...(providerThreadId
         ? {
             providerConversationBindings: [
               {
                 provider: "slack",
                 providerDestinationId: location.channelId,
                 providerTenantId: location.teamId,
-                providerConversationId,
+                providerThreadId,
               },
             ],
           }

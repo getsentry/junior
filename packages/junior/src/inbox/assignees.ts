@@ -11,24 +11,13 @@ import {
   juniorIdentities,
 } from "@/db/schema";
 
-/** Text that names Everyone in the agent's Inbox tools. */
 export const EVERYONE_ASSIGNEE = "everyone";
 
-/**
- * Find the Junior User of a chat mention, such as `<@U123>`, in one provider
- * tenant. Return undefined when the text is not a mention. Throw a
- * `ToolInputError` when it is a mention without a Junior User. App setup
- * supplies the provider version.
- */
 export type FindMentionedUserId = (
   text: string,
   tenant: ProviderTenant | undefined,
 ) => Promise<string | undefined>;
 
-/**
- * Resolve one assignee: Everyone, an email, or a mention. A mention must be
- * in the tenant of the item.
- */
 export async function resolveAssignee(
   app: Pick<AppContext, "state">,
   db: JuniorDatabase,
@@ -54,35 +43,29 @@ export async function resolveAssignee(
   );
 }
 
-/**
- * Return the active Participants of a Conversation: the people who have not
- * left it.
- */
 export async function activeParticipantUserIds(
   db: JuniorDatabase,
   threadId: string,
 ): Promise<string[]> {
-  // Participant rows belong to the root, so a child id reads its root's rows.
   const rows = await db
     .select({ userId: juniorThreadParticipants.userId })
     .from(juniorThreadParticipants)
     .innerJoin(
       juniorThreads,
       eq(
-        juniorThreadParticipants.rootConversationId,
-        sql`coalesce(${juniorThreads.rootConversationId}, ${juniorThreads.conversationId})`,
+        juniorThreadParticipants.rootThreadId,
+        sql`coalesce(${juniorThreads.rootThreadId}, ${juniorThreads.threadId})`,
       ),
     )
     .where(
       and(
-        eq(juniorThreads.conversationId, threadId),
+        eq(juniorThreads.threadId, threadId),
         isNull(juniorThreadParticipants.leftAt),
       ),
     );
   return rows.map((row) => row.userId);
 }
 
-/** Return the User who created an Automation, if Junior knows them. */
 export async function automationCreatorUserId(
   db: JuniorDatabase,
   automationId: string,

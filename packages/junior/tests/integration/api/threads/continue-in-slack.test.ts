@@ -66,11 +66,11 @@ function viewerApp(fixture: ThreadFixture) {
 
 function continueInSlack(
   app: ReturnType<typeof viewerApp>,
-  conversationId: string,
+  threadId: string,
   locationId: string,
 ) {
   return app.request(
-    `http://localhost/api/threads/${encodeURIComponent(conversationId)}/continue-in-slack`,
+    `http://localhost/api/threads/${encodeURIComponent(threadId)}/continue-in-slack`,
     {
       body: JSON.stringify({ locationId }),
       headers: { "content-type": "application/json" },
@@ -79,17 +79,13 @@ function continueInSlack(
   );
 }
 
-async function readDetail(
-  app: ReturnType<typeof viewerApp>,
-  conversationId: string,
-) {
+async function readDetail(app: ReturnType<typeof viewerApp>, threadId: string) {
   const response = await app.request(
-    `http://localhost/api/threads/${encodeURIComponent(conversationId)}`,
+    `http://localhost/api/threads/${encodeURIComponent(threadId)}`,
   );
   return threadDetailReportSchema.parse(await response.json());
 }
 
-/** Store the public channel that the dashboard picker lists. */
 async function publicChannelLocationId(
   fixture: ThreadFixture,
 ): Promise<string> {
@@ -112,7 +108,6 @@ async function publicChannelLocationId(
   return row.id;
 }
 
-/** Answer the Slack calls of one move to a channel that Junior must join. */
 function queueSlackMove() {
   queueSlackApiResponse("conversations.info", {
     body: threadsInfoOk({
@@ -132,7 +127,7 @@ function queueSlackMove() {
 describe("continue a dashboard conversation in Slack", () => {
   it("starts a thread that Slack replies and dashboard messages share", async () => {
     const fixture = await createThreadFixture(testApp());
-    const { threadId: conversationId } = await createAndEnqueueThread(
+    const { threadId } = await createAndEnqueueThread(
       testApp(),
       {
         actor: fixture.actor,
@@ -143,18 +138,16 @@ describe("continue a dashboard conversation in Slack", () => {
     );
     const locationId = await publicChannelLocationId(fixture);
     const app = viewerApp(fixture);
-    expect((await readDetail(app, conversationId)).canContinueInSlack).toBe(
-      true,
-    );
+    expect((await readDetail(app, threadId)).canContinueInSlack).toBe(true);
 
     queueSlackMove();
-    const response = await continueInSlack(app, conversationId, locationId);
+    const response = await continueInSlack(app, threadId, locationId);
     expect(response.status).toBe(200);
     expect(
       continueThreadInSlackResponseSchema.parse(await response.json()),
     ).toEqual({
       channelName: "proj-junior",
-      threadId: conversationId,
+      threadId,
       locationUrl: THREAD_URL,
     });
     expect(slackApiOutbox.calls("conversations.join")).toHaveLength(1);
@@ -167,33 +160,30 @@ describe("continue a dashboard conversation in Slack", () => {
     });
     expect(slackApiOutbox.messages()[0]?.params["thread_ts"]).toBeUndefined();
 
-    const detail = await readDetail(app, conversationId);
+    const detail = await readDetail(app, threadId);
     expect(detail.canContinueInSlack).toBeUndefined();
     expect(detail.channelName).toBe("proj-junior");
     expect(detail.visibility).toBe("public");
     expect(
-      (await fixture.conversationStore.get({ conversationId }))?.location,
+      (await fixture.conversationStore.get({ threadId }))?.location,
     ).toMatchObject({ channelId: "C123", threadTs: THREAD_TS });
 
-    // The move is one-way and happens once.
-    const again = await continueInSlack(app, conversationId, locationId);
+    const again = await continueInSlack(app, threadId, locationId);
     expect(again.status).toBe(409);
     expect(slackApiOutbox.messages()).toHaveLength(1);
 
-    // Queued and later dashboard messages carry the Slack Destination, so
-    // the worker does not write the dashboard Destination back.
     await appendAndEnqueueWebMessage(
       testApp(),
       {
         actor: fixture.actor,
-        conversationId,
+        threadId,
         idempotencyKey: "after-move",
         message: "Add a rollback step.",
       },
       fixture,
     );
     const work = await getThreadWorkState({
-      conversationId,
+      threadId,
       state: fixture.state,
     });
     expect(work?.messages.map((message) => message.destination)).toEqual([
@@ -201,7 +191,6 @@ describe("continue a dashboard conversation in Slack", () => {
       SLACK_DESTINATION,
     ]);
 
-    // A mention in the new thread reaches the same Conversation.
     const slackAdapter = createSlackAdapterFixture();
     const before = fixture.queue.queuedMessages().length;
     const webhook = await handleSlackWebhookAndFlush({
@@ -225,13 +214,13 @@ describe("continue a dashboard conversation in Slack", () => {
       fixture.queue
         .queuedMessages()
         .slice(before)
-        .map((message) => message.conversationId),
-    ).toEqual([conversationId]);
+        .map((message) => message.threadId),
+    ).toEqual([threadId]);
   });
 
   it("gives an earlier child the Slack Destination of its root", async () => {
     const fixture = await createThreadFixture(testApp());
-    const { threadId: conversationId } = await createAndEnqueueThread(
+    const { threadId } = await createAndEnqueueThread(
       testApp(),
       {
         actor: fixture.actor,
@@ -240,30 +229,30 @@ describe("continue a dashboard conversation in Slack", () => {
       },
       fixture,
     );
-    const childConversationId = `${conversationId}:child`;
+    const childThreadId = `${threadId}:child`;
     await fixture.conversationStore.createChild({
-      childConversationId,
+      childThreadId,
       kind: "task",
-      parentConversationId: conversationId,
+      parentThreadId: threadId,
     });
     const locationId = await publicChannelLocationId(fixture);
 
     queueSlackMove();
     const response = await continueInSlack(
       viewerApp(fixture),
-      conversationId,
+      threadId,
       locationId,
     );
     expect(response.status).toBe(200);
     const rows = await testApp()
       .sql.db()
       .select({
-        conversationId: juniorThreads.conversationId,
+        threadId: juniorThreads.threadId,
         destinationId: juniorThreads.destinationId,
         location: juniorThreads.location,
       })
       .from(juniorThreads)
-      .where(eq(juniorThreads.rootConversationId, conversationId));
+      .where(eq(juniorThreads.rootThreadId, threadId));
     const place = {
       destinationId: locationId,
       location: expect.objectContaining({
@@ -273,15 +262,15 @@ describe("continue a dashboard conversation in Slack", () => {
     };
     expect(rows).toEqual(
       expect.arrayContaining([
-        { conversationId, ...place },
-        { conversationId: childConversationId, ...place },
+        { threadId, ...place },
+        { threadId: childThreadId, ...place },
       ]),
     );
   });
 
   it("sends a dashboard message that races the move to Slack", async () => {
     const fixture = await createThreadFixture(testApp());
-    const { threadId: conversationId } = await createAndEnqueueThread(
+    const { threadId } = await createAndEnqueueThread(
       testApp(),
       {
         actor: fixture.actor,
@@ -293,13 +282,12 @@ describe("continue a dashboard conversation in Slack", () => {
     const locationId = await publicChannelLocationId(fixture);
     const app = viewerApp(fixture);
     queueSlackMove();
-    // The move lands after the send reads the dashboard Destination.
     let move: Response | undefined;
     const store = fixture.conversationStore;
-    const conversationStore: ThreadStore = Object.create(store);
-    conversationStore.get = async (args) => {
+    const threadStore: ThreadStore = Object.create(store);
+    threadStore.get = async (args) => {
       const snapshot = await store.get(args);
-      move ??= await continueInSlack(app, conversationId, locationId);
+      move ??= await continueInSlack(app, threadId, locationId);
       return snapshot;
     };
 
@@ -307,16 +295,16 @@ describe("continue a dashboard conversation in Slack", () => {
       testApp(),
       {
         actor: fixture.actor,
-        conversationId,
+        threadId,
         idempotencyKey: "during-move",
         message: "Add a rollback step.",
       },
-      { ...fixture, conversationStore },
+      { ...fixture, conversationStore: threadStore },
     );
     expect(move?.status).toBe(200);
     expect(sent.status).toBe("accepted");
     const work = await getThreadWorkState({
-      conversationId,
+      threadId,
       state: fixture.state,
     });
     expect(work?.messages.map((message) => message.destination)).toEqual([
@@ -327,7 +315,7 @@ describe("continue a dashboard conversation in Slack", () => {
 
   it("waits for a running Turn", async () => {
     const fixture = await createThreadFixture(testApp());
-    const { threadId: conversationId } = await createAndEnqueueThread(
+    const { threadId } = await createAndEnqueueThread(
       testApp(),
       {
         actor: fixture.actor,
@@ -337,7 +325,7 @@ describe("continue a dashboard conversation in Slack", () => {
       fixture,
     );
     const lease = await startThreadWork(testApp(), {
-      conversationId,
+      threadId,
       conversationStore: fixture.conversationStore,
       state: fixture.state,
     });
@@ -346,19 +334,19 @@ describe("continue a dashboard conversation in Slack", () => {
 
     const response = await continueInSlack(
       viewerApp(fixture),
-      conversationId,
+      threadId,
       locationId,
     );
     expect(response.status).toBe(409);
     expect(
-      (await fixture.conversationStore.get({ conversationId }))?.location,
+      (await fixture.conversationStore.get({ threadId }))?.location,
     ).toBeUndefined();
     expect(slackApiOutbox.messages()).toHaveLength(0);
   });
 
   it("keeps private dashboard conversations out of Slack", async () => {
     const fixture = await createThreadFixture(testApp());
-    const { threadId: conversationId } = await createAndEnqueueThread(
+    const { threadId } = await createAndEnqueueThread(
       testApp(),
       {
         actor: fixture.actor,
@@ -371,10 +359,10 @@ describe("continue a dashboard conversation in Slack", () => {
     const locationId = await publicChannelLocationId(fixture);
     const app = viewerApp(fixture);
     expect(
-      (await readDetail(app, conversationId)).canContinueInSlack,
+      (await readDetail(app, threadId)).canContinueInSlack,
     ).toBeUndefined();
 
-    const response = await continueInSlack(app, conversationId, locationId);
+    const response = await continueInSlack(app, threadId, locationId);
     expect(response.status).toBe(409);
     expect(slackApiOutbox.messages()).toHaveLength(0);
   });

@@ -1,4 +1,3 @@
-/** End a mailbox Turn that failed on its final attempt. */
 import type { AppContext } from "@/app/context-types";
 import type { Actor } from "@sentry/junior-plugin-api";
 import type { ThreadTurnFailureCode } from "@/threads/history";
@@ -15,7 +14,7 @@ import {
 } from "@/chat/task-execution/checkpoint";
 
 function captureThreadTurnFailure(args: {
-  conversationId: string;
+  threadId: string;
   error: unknown;
   failureCode: ThreadTurnFailureCode;
   runId?: string | undefined;
@@ -25,7 +24,7 @@ function captureThreadTurnFailure(args: {
     args.error,
     `conversation.turn.${args.failureCode}`,
     {
-      conversationId: args.conversationId,
+      threadId: args.threadId,
       ...(args.runId ? { runId: args.runId } : undefined),
       turnId: args.turnId,
     },
@@ -33,11 +32,6 @@ function captureThreadTurnFailure(args: {
   return typeof eventId === "string" ? eventId : undefined;
 }
 
-/**
- * Record a final-attempt failure on the Turn record, the Conversation, and
- * the Turn lifecycle, so the Turn ends failed and its update reaches the
- * starter and Watches. The caller still acknowledges the input.
- */
 export async function failThreadTurn(
   app: Pick<
     AppContext,
@@ -53,7 +47,7 @@ export async function failThreadTurn(
   >,
   args: {
     conversation: ThreadState;
-    conversationId: string;
+    threadId: string;
     failure: unknown;
     failureCode: ThreadTurnFailureCode;
     lifecycle: ThreadTurnLifecycle;
@@ -61,7 +55,6 @@ export async function failThreadTurn(
     modelFailureEventId: string | undefined;
     reportAs: Actor;
     runId: string | undefined;
-    /** The Sandbox that the Turn started with. */
     sandboxRef: SandboxRef | undefined;
     turnId: string;
     userMessageId: string;
@@ -69,7 +62,7 @@ export async function failThreadTurn(
 ): Promise<void> {
   const {
     conversation,
-    conversationId,
+    threadId,
     failure,
     failureCode,
     runId,
@@ -80,20 +73,17 @@ export async function failThreadTurn(
     args.modelFailureCaptureAttempted && failureCode === "agent_run_failed"
       ? args.modelFailureEventId
       : captureThreadTurnFailure({
-          conversationId,
+          threadId,
           error: failure,
           failureCode,
           runId,
           turnId,
         });
-  // Fail the Turn record too, or a later wake with no new input
-  // resumes this Turn as the open mailbox Turn (JUNIOR-9M). Its own
-  // try so a lock timeout here still fails the Conversation copy.
   try {
-    const latest = await getTurnRecord(app, conversationId, turnId);
+    const latest = await getTurnRecord(app, threadId, turnId);
     if (latest) {
       await failTurnRecord(app, {
-        conversationId,
+        threadId,
         errorMessage:
           failure instanceof Error ? failure.message : String(failure),
         expectedVersion: latest.version,
@@ -102,7 +92,7 @@ export async function failThreadTurn(
     }
   } catch (turnRecordError) {
     captureThreadTurnFailure({
-      conversationId,
+      threadId,
       error: turnRecordError,
       failureCode: "persistence_failed",
       runId,
@@ -117,13 +107,13 @@ export async function failThreadTurn(
       userMessageId,
       markConversationMessage: markThreadMessage,
     });
-    await persistThreadStateById(app, conversationId, {
+    await persistThreadStateById(app, threadId, {
       conversation,
       sandboxRef: args.sandboxRef ?? null,
     });
   } catch (persistenceError) {
     captureThreadTurnFailure({
-      conversationId,
+      threadId,
       error: persistenceError,
       failureCode: "persistence_failed",
       runId,
@@ -131,7 +121,7 @@ export async function failThreadTurn(
     });
   }
   await args.lifecycle.fail({
-    conversationId,
+    threadId,
     createdAtMs: Date.now(),
     ...(failureEventId ? { eventId: failureEventId } : undefined),
     failureCode,

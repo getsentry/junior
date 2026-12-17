@@ -10,7 +10,7 @@
     "packages/junior/tests/fixtures/agent.ts": 4,
     "packages/junior/tests/fixtures/anthropic-stream.ts": 1,
     "packages/junior/tests/fixtures/chat-runtime.ts": 1,
-    "packages/junior/tests/fixtures/thread-work.ts": 9,
+    "packages/junior/tests/fixtures/thread-work.ts": 8,
     "packages/junior/tests/fixtures/thread.ts": 5,
     "packages/junior/tests/fixtures/mcp-oauth-callback-harness.ts": 2,
     "packages/junior/tests/fixtures/model-stream.ts": 1,

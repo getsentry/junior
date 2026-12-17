@@ -15,16 +15,14 @@ import type {
   SandboxSession,
   SandboxSessionOptions,
 } from "@/chat/sandbox/workspace";
-import { SANDBOX_WORKSPACE_ROOT } from "@/chat/sandbox/paths";
+import {
+  SANDBOX_AGENT_CGROUP,
+  SANDBOX_CGROUP_ROOT,
+  SANDBOX_WORKSPACE_ROOT,
+} from "@/chat/sandbox/paths";
 import { mapBounded } from "@/fan-out";
 import type { AppContext } from "@/app/context-types";
 
-/**
- * Sandbox client options. Since 4.0, a client without `fetch` uses the SDK's
- * own undici `fetch` and skips process-level `fetch` replacements, such as the
- * eval proxy. So every request reads `globalThis.fetch` when it starts, and
- * the scope signal, when there is one, can abort it.
- */
 function clientOptions(app: Pick<AppContext, "config">, signal?: AbortSignal) {
   const fetch: typeof globalThis.fetch = (input, init) => {
     if (!signal) return globalThis.fetch(input, init);
@@ -38,7 +36,6 @@ function clientOptions(app: Pick<AppContext, "config">, signal?: AbortSignal) {
   return { ...getVercelSandboxCredentials(app), fetch };
 }
 
-/** The `@vercel/sandbox` calls that the provider makes. */
 export interface VercelSandboxSdk {
   create(params: Parameters<typeof Sandbox.create>[0]): Promise<Sandbox>;
   get(params: Parameters<typeof Sandbox.get>[0]): Promise<Sandbox>;
@@ -47,22 +44,18 @@ export interface VercelSandboxSdk {
 
 type VercelSandboxVmSession = ReturnType<Sandbox["currentSession"]>;
 
-/** The real `@vercel/sandbox` SDK. */
 export const vercelSandboxSdk: VercelSandboxSdk = {
   create: (params) => Sandbox.create(params),
   get: (params) => Sandbox.get(params),
   fileSystem: (session) => new FileSystem(session),
 };
 
-/** Pin Junior's sandbox contract to one Vercel session without SDK replay. */
 function adaptSession(
   app: Pick<AppContext, "config">,
   sdk: VercelSandboxSdk,
   sandbox: Sandbox,
   options?: SandboxSessionOptions,
 ): SandboxSession {
-  // Pin operations to the acquired VM session. The Sandbox convenience methods
-  // may resume and replay an operation after a lifecycle failure.
   const session = sandbox.currentSession();
   const fileSystem = sdk.fileSystem(session);
   const run = async <T>(operation: () => Promise<T>): Promise<T> => {
@@ -88,8 +81,6 @@ function adaptSession(
       await run(async () => await fileSystem.stat(filePath, statOptions)),
   };
 
-  // A resumed session lists Vercel's interactive shell port among its routes,
-  // and `update` rejects that port in `ports`, so it is not a preview.
   const previewPorts = () =>
     session.routes
       .map((route) => route.port)
@@ -103,7 +94,6 @@ function adaptSession(
     fs,
     createPreview(port) {
       return run(async () => {
-        // `ports` replaces the whole list, so keep the previews that exist.
         const ports = new Set(previewPorts());
         if (!ports.has(port)) {
           await sandbox.update({ ports: [...ports, port] });
@@ -116,7 +106,6 @@ function adaptSession(
     },
     keepRunningUntil(untilMs) {
       return run(async () => {
-        // `session.timeout` includes earlier extensions.
         const deadline = stopDeadline(session);
         if (deadline < untilMs) {
           await session.extendTimeout(untilMs - deadline);
@@ -182,25 +171,39 @@ function adaptSession(
   };
 }
 
-/**
- * The guest init refreshes the CA store after the session accepts commands,
- * and HTTPS clients fail until it ends, such as curl with exit 77. Vercel
- * images also lack `SANDBOX_WORKSPACE_ROOT`. The `[u]` keeps the pattern from
- * matching this command.
- */
+const CONTAIN_AGENT_COMMANDS = [
+  "set -eu",
+  `[ -d ${SANDBOX_AGENT_CGROUP} ] && exit 0`,
+  `mkdir -p ${SANDBOX_CGROUP_ROOT}/junior`,
+  "tries=0",
+  `until printf '+cpu +memory\\n' 2>/dev/null >${SANDBOX_CGROUP_ROOT}/cgroup.subtree_control; do`,
+  "  tries=$((tries + 1))",
+  '  [ "$tries" -le 5 ]',
+  `  pids=$(cat ${SANDBOX_CGROUP_ROOT}/cgroup.procs)`,
+  "  for pid in $pids; do",
+  `    printf '%s\\n' "$pid" 2>/dev/null >${SANDBOX_CGROUP_ROOT}/junior/cgroup.procs || :`,
+  "  done",
+  "done",
+  "kb=$(awk '/^MemTotal:/ { print $2 }' /proc/meminfo)",
+  `mkdir ${SANDBOX_AGENT_CGROUP}`,
+  `printf '%s\\n' $((kb * 768)) >${SANDBOX_AGENT_CGROUP}/memory.high`,
+  `printf '%s\\n' $((kb * 1024 * 17 / 20)) >${SANDBOX_AGENT_CGROUP}/memory.max`,
+  `printf '10\\n' >${SANDBOX_AGENT_CGROUP}/cpu.weight`,
+].join("\n");
+
 const PREPARE_GUEST = [
   "while grep -qsa '[u]pdate-ca-' /proc/[0-9]*/cmdline; do sleep 0.05; done",
   `mkdir -p ${SANDBOX_WORKSPACE_ROOT}`,
+  'sudo -n sh -c "$0" || :',
 ].join("\n");
 
-/** Wait for the boot CA refresh and create the workspace root. */
 async function prepareGuest(
   session: SandboxSession,
   signal?: AbortSignal,
 ): Promise<void> {
   const result = await session.runCommand({
     cmd: "sh",
-    args: ["-c", PREPARE_GUEST],
+    args: ["-c", PREPARE_GUEST, CONTAIN_AGENT_COMMANDS],
     signal,
   });
   if (result.exitCode !== 0) {
@@ -210,7 +213,6 @@ async function prepareGuest(
   }
 }
 
-/** Create a Sandbox and return a session pinned to its first VM session. */
 async function createSandboxSession(
   app: Pick<AppContext, "config">,
   sdk: VercelSandboxSdk,
@@ -245,7 +247,6 @@ async function createSandboxSession(
   return session;
 }
 
-/** Resume a named Sandbox and return a session pinned to its VM session. */
 async function getSandboxSession(
   app: Pick<AppContext, "config">,
   sdk: VercelSandboxSdk,
@@ -261,15 +262,10 @@ async function getSandboxSession(
   return session;
 }
 
-/** When Vercel stops this session. `extendTimeout` adds to this deadline. */
 function stopDeadline(session: ReturnType<Sandbox["currentSession"]>): number {
   return (session.startedAt ?? session.createdAt).getTime() + session.timeout;
 }
 
-/**
- * Move a running Sandbox's deadline to at least `untilMs`. `get` without
- * `resume` reads the Sandbox, and the pinned session never resumes it.
- */
 async function keepSandboxRunningUntil(
   app: Pick<AppContext, "config">,
   sdk: VercelSandboxSdk,
@@ -293,14 +289,12 @@ async function keepSandboxRunningUntil(
   try {
     await session.extendTimeout(input.untilMs - deadline);
   } catch (error) {
-    // It stopped since the read.
     if (vercelSandboxErrors.isUnavailable(error)) return false;
     throw error;
   }
   return true;
 }
 
-/** Create the named, persistent Sandbox that owns one Workspace snapshot build. */
 async function createWorkspaceSnapshotBuilder(
   app: Pick<AppContext, "config">,
   sdk: VercelSandboxSdk,
@@ -318,7 +312,6 @@ async function createWorkspaceSnapshotBuilder(
   await prepareGuest(adaptSession(app, sdk, sandbox), input.signal);
 }
 
-/** Resume the named Sandbox that owns one Workspace snapshot build. */
 async function getWorkspaceSnapshotBuilder(
   app: Pick<AppContext, "config">,
   sdk: VercelSandboxSdk,
@@ -350,7 +343,6 @@ async function getWorkspaceSnapshotBuilder(
   };
 }
 
-/** Permanently delete named Workspace snapshot builders without resuming them. */
 async function deleteWorkspaceSnapshotBuilders(
   app: Pick<AppContext, "config">,
   sdk: VercelSandboxSdk,
@@ -376,7 +368,6 @@ async function deleteWorkspaceSnapshotBuilders(
   if (hasError) throw firstError;
 }
 
-/** Create the Vercel Sandbox implementation of the sandbox provider. */
 export function createVercelSandboxProvider(
   app: Pick<AppContext, "config">,
   sdk: VercelSandboxSdk,

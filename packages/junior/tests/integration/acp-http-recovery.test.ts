@@ -386,14 +386,11 @@ describe("remote ACP recovery", () => {
   it("rejects another prompt and cancels while the Turn is auth-paused", async () => {
     try {
       resetTestEnv({
-        // The MCP callback uses the dashboard base URL of the ACP app.
         JUNIOR_BASE_URL: "http://junior.test",
         JUNIOR_SECRET: "junior-test-secret",
         JUNIOR_STATE_ADAPTER: "memory",
         SLACK_BOT_TOKEN: "xoxb-test-token",
       });
-      // The search connects the MCP provider. Without credentials, the Turn
-      // pauses for authorization and never reaches the reply.
       const harness = await createThreadWebHarness(
         testApp(),
         createModelStream([
@@ -482,7 +479,6 @@ describe("remote ACP recovery", () => {
 
       await expect(prompt).resolves.toEqual({ stopReason: "cancelled" });
       expect(harness.agentRuns).toHaveLength(1);
-      // The dashboard shows no connect prompt for the cancelled Turn.
       await expect(
         harness.pendingMessages(sessionId),
       ).resolves.not.toHaveProperty("authorization");
@@ -746,18 +742,18 @@ describe("remote ACP recovery", () => {
       testApp(),
       streamReplies("First Turn complete."),
     );
-    const conversations = createAcpThreads(testApp(), {
+    const threads = createAcpThreads(testApp(), {
       sql: testApp().sql,
       conversationStore: harness.conversationStore,
       eventStore: testApp().stores.events,
       queue: harness.queue,
       state: harness.state,
     });
-    const conversationId = `local:acp:${"1".repeat(32)}`;
+    const threadId = `local:acp:${"1".repeat(32)}`;
     const user = await signedInViewer(testApp(), harness.actor.email);
-    await conversations.create({ conversationId, user });
-    const first = await conversations.prompt({
-      conversationId,
+    await threads.create({ threadId, user });
+    const first = await threads.prompt({
+      threadId,
       idempotencyKey: "first",
       text: "Finish the first Turn.",
       user,
@@ -768,8 +764,7 @@ describe("remote ACP recovery", () => {
     await harness.drain();
 
     const failedAtMs = Date.now();
-    // Seed the residue of a Run that failed during cleanup.
-    const workKey = `junior:conversation:v2:${conversationId}`;
+    const workKey = `junior:conversation:v2:${threadId}`;
     const raw = (await harness.state.get(workKey)) as {
       execution: { status: string; updatedAtMs: number };
     };
@@ -777,9 +772,9 @@ describe("remote ACP recovery", () => {
     raw.execution.updatedAtMs = failedAtMs;
     await harness.state.set(workKey, raw);
     await expect(
-      conversations.readTurn({
+      threads.readTurn({
         afterCursor: first.afterCursor,
-        conversationId,
+        threadId,
         messageId: first.messageId,
         turnId: first.turnId,
       }),
@@ -787,8 +782,8 @@ describe("remote ACP recovery", () => {
       terminal: { outcome: "completed", status: "completed" },
     });
 
-    const second = await conversations.prompt({
-      conversationId,
+    const second = await threads.prompt({
+      threadId,
       idempotencyKey: "second",
       text: "Keep the next Turn active.",
       user,
@@ -797,7 +792,7 @@ describe("remote ACP recovery", () => {
       throw new Error(`Second ACP prompt was ${second.status}`);
     }
     await createTurnLifecycle(testApp()).start({
-      conversationId,
+      threadId,
       createdAtMs: Date.now(),
       inputMessageIds: [second.messageId],
       surface: "api",
@@ -805,9 +800,9 @@ describe("remote ACP recovery", () => {
     });
 
     await expect(
-      conversations.readTurn({
+      threads.readTurn({
         afterCursor: first.afterCursor,
-        conversationId,
+        threadId,
         messageId: first.messageId,
         turnId: first.turnId,
       }),

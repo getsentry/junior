@@ -7,7 +7,7 @@ pnpm add @sentry/junior @sentry/junior-vercel
 ```
 
 ```ts
-import { defineJuniorPlugins } from "@sentry/junior";
+import { defineJuniorPlugins } from "@sentry/junior/plugins";
 import { vercelPlugin } from "@sentry/junior-vercel";
 
 export const plugins = defineJuniorPlugins([vercelPlugin()]);

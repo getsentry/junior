@@ -1,6 +1,3 @@
-// A pending switch: `switchWorkspace` returned building, and the Turn of the
-// snapshot ready Event switches the sandbox before the model reads that
-// Event.
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
@@ -11,7 +8,6 @@ import { createEngineFixture, ENGINES, type Engine } from "../fixtures/engine";
 const THREAD_TS = "1712345.000100";
 const VIEWER = "viewer@example.com";
 
-// A repository provider for Workspaces, as the GitHub plugin is.
 const githubPlugin = defineJuniorPlugin({
   manifest: { name: "github", displayName: "GitHub", description: "GitHub" },
   hooks: { async workspacePrepare() {} },
@@ -27,7 +23,6 @@ const listWorkspaces = call("listWorkspaces", {});
 async function fixtureWith(engine: Engine, ...names: string[]) {
   const fixture = await createEngineFixture({
     engine,
-    // The queue server takes the Workspace snapshot job on main too.
     flippable: true,
     plugins: [githubPlugin],
   });
@@ -43,17 +38,14 @@ async function fixtureWith(engine: Engine, ...names: string[]) {
   }
   return {
     ...fixture,
-    /** The snapshot of `name` is built, and its ready Event's Turn runs. */
     async snapshotReady(name: string, before?: () => void | Promise<void>) {
       await fixture.snapshotBuilt(name);
       await before?.();
       await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
       await fixture.drain();
     },
-    /** The last input of each model request. */
     inputs: () =>
       fixture.model.agentPrompts().map((prompt) => messageTexts(prompt).at(-1)),
-    /** The `listWorkspaces` result of the latest model request. */
     listed: () =>
       JSON.parse(toolResults(fixture.model.agentPrompts().at(-1))[0]!) as {
         active_workspace_id: string | null;
@@ -97,8 +89,6 @@ describe.each(ENGINES)(
       expect(listed.active_workspace_id).toBe(idOf(listed, "relay"));
     });
 
-    // Main saves the Event Message before the run, and a resumed Turn reads
-    // its prompt from that Message.
     it.runIf(engine === "main")(
       "saves the outcome in the Event Message",
       async () => {
@@ -110,7 +100,7 @@ describe.each(ENGINES)(
         await fixture.snapshotReady("relay");
 
         const updates = (
-          await fixture.events(fixture.conversationId(THREAD_TS))
+          await fixture.events(fixture.threadId(THREAD_TS))
         ).filter((event) => event.type === "message_updated");
         expect(updates.map((event) => event.payload["text"])).toEqual([
           expect.stringContaining(
@@ -133,7 +123,6 @@ describe.each(ENGINES)(
       await fixture.mention({ text: "Set up relay, no, docs.", ts: THREAD_TS });
       await fixture.drain();
       await fixture.snapshotReady("relay");
-      // The later call cancelled the switch to relay: its Event starts no Turn.
       expect(fixture.model.agentPrompts()).toHaveLength(3);
       await fixture.snapshotReady("docs");
 
@@ -157,8 +146,6 @@ describe.each(ENGINES)(
 
       await fixture.mention({ text: "Set up relay.", ts: THREAD_TS });
       await fixture.drain();
-      // The relay Event is delivered, and its Watch completed, before the
-      // person asks for docs.
       await fixture.snapshotReady("relay", async () => {
         await fixture.mention({
           text: "Use docs instead.",

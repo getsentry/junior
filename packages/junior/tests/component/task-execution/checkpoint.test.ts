@@ -65,7 +65,6 @@ type StateOverrides = {
   [K in "get" | "set"]?: (state: AppState) => AppState[K];
 };
 
-/** Run `app` on its real state with some state calls replaced. */
 function withState(app: AppContext, overrides: StateOverrides): AppContext {
   const state = new Proxy(app.state, {
     get(target, prop) {
@@ -154,7 +153,7 @@ describe("turn checkpoint", () => {
       text: "repo instructions",
     });
     await upsertTurnRecord(app, {
-      conversationId: "local:ttl-split:turn",
+      threadId: "local:ttl-split:turn",
       piMessages: [runtimeContext],
       source: SLACK_SOURCE,
       turnId: "turn-ttl-split",
@@ -171,8 +170,6 @@ describe("turn checkpoint", () => {
     expect(appendToList.mock.calls[0]?.[0]).toBe(
       "junior:turn_cursor:v2:conversation:local:ttl-split:turn:index",
     );
-    // Recovery index stays on the resume window so terminal writes cannot
-    // expire unfinished sibling summaries.
     expect(appendToList.mock.calls[0]?.[2]?.ttlMs).toBe(24 * 60 * 60 * 1000);
     await expect(
       getTurnRecord(app, "local:ttl-split:turn", "turn-ttl-split"),
@@ -182,7 +179,7 @@ describe("turn checkpoint", () => {
     appendToList.mockClear();
     await upsertTurnRecord(app, {
       source: createWebSource("local:ttl-split:turn"),
-      conversationId: "local:ttl-split:turn",
+      threadId: "local:ttl-split:turn",
       piMessages: [runtimeContext],
       turnId: "turn-ttl-split",
       sliceId: 1,
@@ -208,21 +205,19 @@ describe("turn checkpoint", () => {
   ] as const)(
     "does not let delayed progress replace completion when $name",
     async ({ cursorState, summaryState }) => {
-      const conversationId = `agent-dispatch:delayed-${cursorState}`;
+      const threadId = `agent-dispatch:delayed-${cursorState}`;
       const turnId = `dispatch:delayed-${cursorState}`;
 
-      // Cursor and summary writes can finish in either order. A terminal state
-      // in either store must prevent delayed progress from changing the result.
       await upsertTurnRecord(app, {
-        source: createWebSource(conversationId),
-        conversationId,
+        source: createWebSource(threadId),
+        threadId,
         turnId,
         sliceId: 1,
         state: cursorState,
         piMessages: [],
       });
       if (cursorState === "completed") {
-        const indexKey = `junior:turn_cursor:v2:conversation:${conversationId}:index`;
+        const indexKey = `junior:turn_cursor:v2:conversation:${threadId}:index`;
         const stateAdapter = app.state;
         await stateAdapter.delete(indexKey);
         await stateAdapter.appendToList(
@@ -230,7 +225,7 @@ describe("turn checkpoint", () => {
           {
             schemaVersion: 2,
             version: 1,
-            conversationId,
+            threadId,
             turnId,
             sliceId: 1,
             state: summaryState,
@@ -240,23 +235,23 @@ describe("turn checkpoint", () => {
         );
       } else {
         await recordTurnSummary(app, {
-          conversationId,
+          threadId,
           turnId,
           sliceId: 1,
           state: summaryState,
         });
       }
       await recordTurnSummary(app, {
-        conversationId,
+        threadId,
         turnId,
         sliceId: 1,
         state: "running",
       });
 
-      await expect(listTurnSummaries(app, conversationId)).resolves.toEqual([
+      await expect(listTurnSummaries(app, threadId)).resolves.toEqual([
         expect.objectContaining({ state: summaryState, turnId }),
       ]);
-      await expect(getTurnRecord(app, conversationId, turnId)).resolves.toEqual(
+      await expect(getTurnRecord(app, threadId, turnId)).resolves.toEqual(
         expect.objectContaining({ state: cursorState, turnId }),
       );
     },
@@ -264,7 +259,7 @@ describe("turn checkpoint", () => {
 
   it("keeps dispatch correlation write-once across session summaries", async () => {
     await recordTurnSummary(app, {
-      conversationId: "agent-dispatch:dispatch_one",
+      threadId: "agent-dispatch:dispatch_one",
       dispatchId: "dispatch_one",
       turnId: "dispatch:dispatch_one",
       sliceId: 1,
@@ -273,7 +268,7 @@ describe("turn checkpoint", () => {
 
     await expect(
       recordTurnSummary(app, {
-        conversationId: "agent-dispatch:dispatch_one",
+        threadId: "agent-dispatch:dispatch_one",
         dispatchId: "dispatch_other",
         turnId: "dispatch:dispatch_one",
         sliceId: 1,
@@ -292,7 +287,7 @@ describe("turn checkpoint", () => {
     ];
 
     await upsertTurnRecord(app, {
-      conversationId: "conversation-1",
+      threadId: "conversation-1",
       turnId: "turn-1",
       sliceId: 1,
       state: "paused",
@@ -307,7 +302,7 @@ describe("turn checkpoint", () => {
       source: SLACK_SOURCE,
       mode: "paused",
       reason: "auth",
-      conversationId: "conversation-1",
+      threadId: "conversation-1",
       turnId: "turn-1",
       sliceId: 1,
       messages: [],
@@ -326,8 +321,10 @@ describe("turn checkpoint", () => {
       errorMessage: "plugin auth pause",
       piMessages: [priorMessages[0]],
     });
-    // TODO(dcramer): Remove this legacy fixture after no deployed Turn cursor
-    // can omit Actor.
+    /*
+     * TODO(dcramer): Remove this legacy fixture after no deployed Turn cursor
+     * can omit Actor.
+     */
     expect(sessionRecord).not.toHaveProperty("destination");
     expect(sessionRecord).not.toHaveProperty("actor");
   });
@@ -340,7 +337,7 @@ describe("turn checkpoint", () => {
     await upsertTurnRecord(app, {
       actor: SLACK_ACTOR,
       channelName: "runtime-team",
-      conversationId: "slack:C123:ops-bag",
+      threadId: "slack:C123:ops-bag",
       cumulativeDurationMs: 1_500,
       cumulativeUsage: usage,
       destination: SLACK_DESTINATION,
@@ -366,7 +363,7 @@ describe("turn checkpoint", () => {
     expect(redisRecord).toMatchObject({ actor: SLACK_ACTOR });
     await expect(
       app.stores.conversations.get({
-        conversationId: "slack:C123:ops-bag",
+        threadId: "slack:C123:ops-bag",
       }),
     ).resolves.toMatchObject({
       channelName: "runtime-team",
@@ -380,7 +377,7 @@ describe("turn checkpoint", () => {
 
     await upsertTurnRecord(app, {
       source: createWebSource("local:tool-call-total"),
-      conversationId: "local:tool-call-total",
+      threadId: "local:tool-call-total",
       cumulativeToolCallCount: 42,
       piMessages: [userMessage("keep counting")],
       turnId: "turn-tool-call-total",
@@ -400,13 +397,13 @@ describe("turn checkpoint", () => {
   });
 
   it("keeps session metrics when a work-lease mirror advances the execution run", async () => {
-    const conversationStore = app.stores.conversations;
-    const conversationId = "local:metrics-work-lease";
+    const threadStore = app.stores.conversations;
+    const threadId = "local:metrics-work-lease";
     const sessionId = "turn-metrics-work-lease";
 
     await upsertTurnRecord(app, {
-      source: createWebSource(conversationId),
-      conversationId,
+      source: createWebSource(threadId),
+      threadId,
       cumulativeDurationMs: 1_500,
       cumulativeUsage: { inputTokens: 7 },
       piMessages: [userMessage("metered turn")],
@@ -414,37 +411,35 @@ describe("turn checkpoint", () => {
       sliceId: 1,
       state: "running",
     });
-    const conversation = await conversationStore.get({ conversationId });
-    expect(conversation).toBeDefined();
-    await conversationStore.recordExecution({
-      conversationId,
-      createdAtMs: conversation!.createdAtMs,
+    const thread = await threadStore.get({ threadId });
+    expect(thread).toBeDefined();
+    await threadStore.recordExecution({
+      threadId,
+      createdAtMs: thread!.createdAtMs,
       execution: {
         runId: "work-lease-mirror",
         status: "running",
-        updatedAtMs: conversation!.execution.updatedAtMs! + 1,
+        updatedAtMs: thread!.execution.updatedAtMs! + 1,
       },
-      lastActivityAtMs: conversation!.lastActivityAtMs,
+      lastActivityAtMs: thread!.lastActivityAtMs,
       metrics: null,
-      updatedAtMs: conversation!.updatedAtMs + 1,
+      updatedAtMs: thread!.updatedAtMs + 1,
     });
 
-    const recovered = await getTurnRecord(app, conversationId, sessionId);
+    const recovered = await getTurnRecord(app, threadId, sessionId);
     expect(recovered).toMatchObject({
       cumulativeDurationMs: 1_500,
       cumulativeUsage: { inputTokens: 7 },
     });
     await upsertTurnRecord(app, {
-      source: createWebSource(conversationId),
-      conversationId,
+      source: createWebSource(threadId),
+      threadId,
       piMessages: recovered!.piMessages,
       turnId: sessionId,
       sliceId: 2,
       state: "paused",
     });
-    await expect(
-      conversationStore.get({ conversationId }),
-    ).resolves.toMatchObject({
+    await expect(threadStore.get({ threadId })).resolves.toMatchObject({
       executionMetrics: {
         durationMs: 1_500,
         runId: sessionId,
@@ -454,11 +449,11 @@ describe("turn checkpoint", () => {
   });
 
   it("does not inherit metrics from a prior session", async () => {
-    const conversationStore = app.stores.conversations;
-    const conversationId = "local:metrics-session-scope";
+    const threadStore = app.stores.conversations;
+    const threadId = "local:metrics-session-scope";
 
     await recordTurnSummary(app, {
-      conversationId,
+      threadId,
       cumulativeDurationMs: 1_500,
       cumulativeUsage: { inputTokens: 7 },
       turnId: "turn-first",
@@ -466,29 +461,27 @@ describe("turn checkpoint", () => {
       state: "completed",
     });
     await upsertTurnRecord(app, {
-      source: createWebSource(conversationId),
-      conversationId,
+      source: createWebSource(threadId),
+      threadId,
       piMessages: [userMessage("second")],
       turnId: "turn-second",
       sliceId: 1,
       state: "running",
     });
 
-    await expect(
-      conversationStore.get({ conversationId }),
-    ).resolves.toMatchObject({
+    await expect(threadStore.get({ threadId })).resolves.toMatchObject({
       execution: { runId: "turn-second" },
       executionMetrics: { durationMs: 0 },
     });
   });
 
   it("keeps an older turn's metrics and the newer turn's status after a newer turn writes metrics", async () => {
-    const conversationStore = app.stores.conversations;
-    const conversationId = "local:metrics-older-turn";
+    const threadStore = app.stores.conversations;
+    const threadId = "local:metrics-older-turn";
 
     await upsertTurnRecord(app, {
-      source: createWebSource(conversationId),
-      conversationId,
+      source: createWebSource(threadId),
+      threadId,
       cumulativeDurationMs: 1_500,
       cumulativeUsage: { inputTokens: 7, cost: { total: 0.07 } },
       piMessages: [userMessage("needs auth")],
@@ -497,14 +490,10 @@ describe("turn checkpoint", () => {
       sliceId: 1,
       state: "paused",
     });
-    const paused = await getTurnRecordForResume(
-      app,
-      conversationId,
-      "turn-paused",
-    );
+    const paused = await getTurnRecordForResume(app, threadId, "turn-paused");
     await upsertTurnRecord(app, {
-      source: createWebSource(conversationId),
-      conversationId,
+      source: createWebSource(threadId),
+      threadId,
       cumulativeDurationMs: 500,
       cumulativeUsage: { inputTokens: 3, cost: { total: 0.03 } },
       piMessages: [...paused!.piMessages, userMessage("newer message")],
@@ -513,25 +502,25 @@ describe("turn checkpoint", () => {
       state: "running",
     });
 
-    // A resume of the older Turn continues from its own totals.
     await expect(
-      getTurnRecordForResume(app, conversationId, "turn-paused"),
+      getTurnRecordForResume(app, threadId, "turn-paused"),
     ).resolves.toMatchObject({
       cumulativeDurationMs: 1_500,
       cumulativeUsage: { inputTokens: 7, cost: { total: 0.07 } },
     });
 
-    await abandonTurnRecord(app, { conversationId, turnId: "turn-paused" });
+    await abandonTurnRecord(app, {
+      threadId,
+      turnId: "turn-paused",
+    });
 
-    await expect(
-      conversationStore.get({ conversationId }),
-    ).resolves.toMatchObject({
+    await expect(threadStore.get({ threadId })).resolves.toMatchObject({
       execution: { runId: "turn-newer", status: "running" },
       executionMetrics: { durationMs: 500, runId: "turn-newer" },
     });
     await expect(
-      conversationStore.getRunMetrics({
-        conversationId,
+      threadStore.getRunMetrics({
+        threadId,
         runId: "turn-paused",
       }),
     ).resolves.toEqual({
@@ -542,11 +531,11 @@ describe("turn checkpoint", () => {
 
   it("records Slack turn activity without replacing confirmed visibility", async () => {
     vi.useFakeTimers({ now: 10_000 });
-    const conversationStore = app.stores.conversations;
+    const threadStore = app.stores.conversations;
 
     try {
-      await conversationStore.recordActivity({
-        conversationId: "slack:C123:turn-activity",
+      await threadStore.recordActivity({
+        threadId: "slack:C123:turn-activity",
         destination: SLACK_DESTINATION,
         nowMs: 8_000,
         source: "slack",
@@ -559,7 +548,7 @@ describe("turn checkpoint", () => {
             authorId: "U123",
             text: "start",
           },
-          conversationId: "slack:C123:turn-activity",
+          threadId: "slack:C123:turn-activity",
           createdAtMs: 9_000,
           destination: SLACK_DESTINATION,
           inboundMessageId: "turn-activity-message",
@@ -571,7 +560,7 @@ describe("turn checkpoint", () => {
       });
       await upsertTurnRecord(app, {
         channelName: "runtime-team",
-        conversationId: "slack:C123:turn-activity",
+        threadId: "slack:C123:turn-activity",
         destination: SLACK_DESTINATION,
         piMessages: [userMessage("ship it")],
         turnId: "turn-activity",
@@ -582,12 +571,12 @@ describe("turn checkpoint", () => {
       });
 
       await expect(
-        conversationStore.get({
-          conversationId: "slack:C123:turn-activity",
+        threadStore.get({
+          threadId: "slack:C123:turn-activity",
         }),
       ).resolves.toMatchObject({
         channelName: "runtime-team",
-        conversationId: "slack:C123:turn-activity",
+        threadId: "slack:C123:turn-activity",
         destination: SLACK_DESTINATION,
         lastActivityAtMs: 10_000,
         sessionSource: SLACK_SOURCE,
@@ -605,9 +594,9 @@ describe("turn checkpoint", () => {
   });
 
   it("stores Source and Actor on the Turn while keeping Destination out of Redis", async () => {
-    const conversationId = "slack:C123:no-nested-routing";
+    const threadId = "slack:C123:no-nested-routing";
     const turnId = "turn-no-nested-routing";
-    const conversationStore: ThreadStore = {
+    const threadStore: ThreadStore = {
       createChild: vi.fn(),
       get: vi.fn(),
       getConversationIdByProviderConversation: vi.fn(async () => undefined),
@@ -625,8 +614,8 @@ describe("turn checkpoint", () => {
 
     await upsertTurnRecord(app, {
       actor: SLACK_ACTOR,
-      conversationId,
-      conversationStore,
+      threadId,
+      conversationStore: threadStore,
       destination: SLACK_DESTINATION,
       piMessages: [userMessage("keep routing in sql")],
       turnId: turnId,
@@ -638,12 +627,10 @@ describe("turn checkpoint", () => {
 
     const stateAdapter = app.state;
     await stateAdapter.connect();
-    const stored = await stateAdapter.get(
-      turnCursorKey(conversationId, turnId),
-    );
+    const stored = await stateAdapter.get(turnCursorKey(threadId, turnId));
     expect(stored).toEqual(
       expect.objectContaining({
-        conversationId,
+        threadId,
         turnId,
         state: "running",
       }),
@@ -655,16 +642,15 @@ describe("turn checkpoint", () => {
       source: SLACK_SOURCE,
     });
 
-    const summaries = await listTurnSummaries(app, conversationId);
+    const summaries = await listTurnSummaries(app, threadId);
     expect(summaries).toHaveLength(1);
     expect(summaries[0]).not.toHaveProperty("destination");
     expect(summaries[0]).not.toHaveProperty("source");
     expect(summaries[0]).not.toHaveProperty("actor");
 
-    // Materialized reads restore Source and Actor without restoring Destination.
-    const record = await getTurnRecord(app, conversationId, turnId);
+    const record = await getTurnRecord(app, threadId, turnId);
     expect(record).toMatchObject({
-      conversationId,
+      threadId,
       turnId: turnId,
       state: "running",
     });
@@ -674,17 +660,17 @@ describe("turn checkpoint", () => {
       source: SLACK_SOURCE,
     });
 
-    expect(conversationStore.recordActivity).toHaveBeenCalledWith(
+    expect(threadStore.recordActivity).toHaveBeenCalledWith(
       expect.objectContaining({
-        conversationId,
+        threadId,
         destination: SLACK_DESTINATION,
         sessionSource: SLACK_SOURCE,
         source: "slack",
       }),
     );
-    expect(conversationStore.recordExecution).toHaveBeenCalledWith(
+    expect(threadStore.recordExecution).toHaveBeenCalledWith(
       expect.objectContaining({
-        conversationId,
+        threadId,
         destination: SLACK_DESTINATION,
         source: "slack",
       }),
@@ -692,9 +678,8 @@ describe("turn checkpoint", () => {
   });
 
   it("requires v2, keeps the Actor Identity id, and ignores unknown fields in stored turn cursors", async () => {
-    const conversationId = "slack:C123:cursor-unknown-fields";
+    const threadId = "slack:C123:cursor-unknown-fields";
     const turnId = "turn-unknown-fields";
-    // The Identity id a newer worker saved. It is not this Actor's own id.
     const savedIdentityId = await resolveActorIdentityId(app, app.sql, {
       ...SLACK_ACTOR,
       userId: "U-saved",
@@ -702,11 +687,11 @@ describe("turn checkpoint", () => {
     const stateAdapter = app.state;
     await stateAdapter.connect();
     await stateAdapter.set(
-      turnCursorKey(conversationId, turnId),
+      turnCursorKey(threadId, turnId),
       {
         schemaVersion: 2,
         version: 1,
-        conversationId,
+        threadId,
         turnId,
         sliceId: 1,
         state: "paused",
@@ -729,24 +714,18 @@ describe("turn checkpoint", () => {
       60_000,
     );
 
-    const stored = await stateAdapter.get(
-      turnCursorKey(conversationId, turnId),
-    );
+    const stored = await stateAdapter.get(turnCursorKey(threadId, turnId));
     await stateAdapter.set(
-      turnCursorKey(conversationId, turnId),
+      turnCursorKey(threadId, turnId),
       { ...(stored as Record<string, unknown>), schemaVersion: undefined },
       60_000,
     );
-    await expect(getTurnRecord(app, conversationId, turnId)).rejects.toThrow(
+    await expect(getTurnRecord(app, threadId, turnId)).rejects.toThrow(
       "Invalid input: expected 2",
     );
-    await stateAdapter.set(
-      turnCursorKey(conversationId, turnId),
-      stored,
-      60_000,
-    );
+    await stateAdapter.set(turnCursorKey(threadId, turnId), stored, 60_000);
 
-    const record = await getTurnRecord(app, conversationId, turnId);
+    const record = await getTurnRecord(app, threadId, turnId);
     expect(record).toMatchObject({ schemaVersion: 2, state: "paused" });
     expect(record).not.toHaveProperty("destination");
     expect(record).toMatchObject({
@@ -756,10 +735,8 @@ describe("turn checkpoint", () => {
     });
     expect(record).not.toHaveProperty("deprecatedFlag");
 
-    // A resume slice rewrites the cursor and keeps the id that a newer worker
-    // saved, even though this caller does not pass it.
     await upsertTurnRecord(app, {
-      conversationId,
+      threadId,
       destination: SLACK_DESTINATION,
       piMessages: [userMessage("resume")],
       turnId,
@@ -768,7 +745,7 @@ describe("turn checkpoint", () => {
       state: "running",
     });
     await expect(
-      stateAdapter.get(turnCursorKey(conversationId, turnId)),
+      stateAdapter.get(turnCursorKey(threadId, turnId)),
     ).resolves.toMatchObject({
       actorIdentityId: savedIdentityId,
       sliceId: 2,
@@ -779,7 +756,7 @@ describe("turn checkpoint", () => {
     await expect(
       upsertTurnRecord(app, {
         source: createWebSource("slack:C123:metadata-failure"),
-        conversationId: "slack:C123:metadata-failure",
+        threadId: "slack:C123:metadata-failure",
         conversationStore: failingThreadStore(),
         destination: SLACK_DESTINATION,
         piMessages: [userMessage("persist anyway")],
@@ -802,7 +779,7 @@ describe("turn checkpoint", () => {
   it("fails before storing a turn-session summary when SQL metadata fails", async () => {
     await expect(
       recordTurnSummary(app, {
-        conversationId: "slack:C123:summary-metadata-failure",
+        threadId: "slack:C123:summary-metadata-failure",
         conversationStore: failingThreadStore(),
         destination: SLACK_DESTINATION,
         turnId: "turn-summary-metadata-failure",
@@ -831,8 +808,8 @@ describe("turn checkpoint", () => {
   it("ignores unknown and invalid recovery-index entries", async () => {
     const stateAdapter = app.state;
     await stateAdapter.connect();
-    const conversationId = "slack:C123:summary-unknown-fields";
-    const indexKey = `junior:turn_cursor:v2:conversation:${conversationId}:index`;
+    const threadId = "slack:C123:summary-unknown-fields";
+    const indexKey = `junior:turn_cursor:v2:conversation:${threadId}:index`;
     const requester = {
       platform: "slack",
       teamId: "T123",
@@ -850,7 +827,7 @@ describe("turn checkpoint", () => {
       {
         schemaVersion: 2,
         version: 1,
-        conversationId,
+        threadId,
         cumulativeDurationMs: 0,
         lastProgressAtMs: 2,
         requester,
@@ -863,10 +840,10 @@ describe("turn checkpoint", () => {
       { ttlMs: 60_000 },
     );
 
-    const summaries = await listTurnSummaries(app, conversationId);
+    const summaries = await listTurnSummaries(app, threadId);
     expect(summaries).toHaveLength(1);
     expect(summaries[0]).toMatchObject({
-      conversationId,
+      threadId,
       turnId: "turn-summary-unknown-fields",
       state: "paused",
     });
@@ -882,7 +859,7 @@ describe("turn checkpoint", () => {
 
     await upsertTurnRecord(app, {
       source: createWebSource("conversation-auth-complete"),
-      conversationId: "conversation-auth-complete",
+      threadId: "conversation-auth-complete",
       turnId: "turn-auth-complete",
       sliceId: 1,
       state: "paused",
@@ -891,7 +868,7 @@ describe("turn checkpoint", () => {
       errorMessage: "plugin auth pause",
     });
     await recordAuthorizationCompleted(app, {
-      conversationId: "conversation-auth-complete",
+      threadId: "conversation-auth-complete",
       kind: "plugin",
       provider: "sentry",
       actorId: "U123",
@@ -918,7 +895,7 @@ describe("turn checkpoint", () => {
   });
 
   it("dual-writes actor identity to SQL without storing it in redis", async () => {
-    const conversationId = "slack:C123:actor-empty-commit";
+    const threadId = "slack:C123:actor-empty-commit";
     const sessionId = "turn-actor-empty-commit";
     const userMessage: PiMessage = {
       role: "user",
@@ -935,7 +912,7 @@ describe("turn checkpoint", () => {
     };
 
     await upsertTurnRecord(app, {
-      conversationId,
+      threadId,
       turnId: sessionId,
       sliceId: 1,
       state: "paused",
@@ -947,7 +924,7 @@ describe("turn checkpoint", () => {
       surface: "slack",
     });
 
-    const record = await getTurnRecord(app, conversationId, sessionId);
+    const record = await getTurnRecord(app, threadId, sessionId);
     expect(record).toMatchObject({
       actor,
       piMessages: [userMessage],
@@ -956,13 +933,11 @@ describe("turn checkpoint", () => {
 
     const stateAdapter = app.state;
     await stateAdapter.connect();
-    const stored = await stateAdapter.get(
-      turnCursorKey(conversationId, sessionId),
-    );
+    const stored = await stateAdapter.get(turnCursorKey(threadId, sessionId));
     expect(stored).toMatchObject({ actor });
 
     await expect(
-      app.stores.conversations.get({ conversationId }),
+      app.stores.conversations.get({ threadId }),
     ).resolves.toMatchObject({
       actor: {
         platform: "slack",
@@ -988,13 +963,13 @@ describe("turn checkpoint", () => {
     } as PiMessage;
 
     await commitMessages(app, {
-      conversationId: "conversation-turn-scope",
+      threadId: "conversation-turn-scope",
       messages: [previousQuestion],
     });
     await recordTurnStart(app, "conversation-turn-scope", "turn-scope");
     await upsertTurnRecord(app, {
       source: createWebSource("conversation-turn-scope"),
-      conversationId: "conversation-turn-scope",
+      threadId: "conversation-turn-scope",
       turnId: "turn-scope",
       sliceId: 1,
       state: "running",
@@ -1008,7 +983,7 @@ describe("turn checkpoint", () => {
     });
     await upsertTurnRecord(app, {
       source: createWebSource("conversation-turn-scope"),
-      conversationId: "conversation-turn-scope",
+      threadId: "conversation-turn-scope",
       turnId: "turn-scope",
       sliceId: 2,
       state: "completed",
@@ -1031,7 +1006,7 @@ describe("turn checkpoint", () => {
     ).toEqual([currentQuestion]);
     expect(scoped).toMatchObject({ actor: SLACK_ACTOR });
     const projection = await loadThreadProjection(app, {
-      conversationId: "conversation-turn-scope",
+      threadId: "conversation-turn-scope",
     });
     expect(projection.messages).toEqual([previousQuestion, currentQuestion]);
     const instructionActor = projection.provenance
@@ -1060,7 +1035,7 @@ describe("turn checkpoint", () => {
 
     await upsertTurnRecord(app, {
       source: createWebSource("conversation-provenance"),
-      conversationId: "conversation-provenance",
+      threadId: "conversation-provenance",
       turnId: "turn-provenance",
       sliceId: 1,
       state: "completed",
@@ -1078,8 +1053,6 @@ describe("turn checkpoint", () => {
       "conversation-provenance",
       "turn-provenance",
     );
-    // The current turn's user input is an instruction attributed to its actor;
-    // prior context and assistant output are unattributed context.
     expect(record?.piMessageProvenance).toEqual([
       { authority: "context" },
       {
@@ -1123,31 +1096,27 @@ describe("turn checkpoint", () => {
     await saveTurnCheckpoint(app, {
       source: createWebSource("conversation-multi-actor"),
       mode: "running",
-      conversationId: "conversation-multi-actor",
+      threadId: "conversation-multi-actor",
       turnId: "turn-multi-actor",
       sliceId: 1,
       messages: [aliceMessage],
       actor: alice,
     });
-    // A second human steers the same run; their message commits as an
-    // instruction attributed to bob, while Alice remains the bound run actor.
     await saveTurnCheckpoint(app, {
       source: createWebSource("conversation-multi-actor"),
       mode: "running",
-      conversationId: "conversation-multi-actor",
+      threadId: "conversation-multi-actor",
       turnId: "turn-multi-actor",
       sliceId: 2,
       messages: [aliceMessage, bobMessage],
       actor: alice,
       trailingMessageProvenance: [{ authority: "instruction", actor: bob }],
     });
-    // JUNIOR-PM: a redelivered worker saves input that is already committed.
-    // It must keep the committed provenance instead of failing every retry.
     await expect(
       saveTurnCheckpoint(app, {
         source: createWebSource("conversation-multi-actor"),
         mode: "running",
-        conversationId: "conversation-multi-actor",
+        threadId: "conversation-multi-actor",
         turnId: "turn-multi-actor",
         sliceId: 2,
         messages: [aliceMessage, bobMessage],
@@ -1156,9 +1125,6 @@ describe("turn checkpoint", () => {
       }),
     ).resolves.toBeDefined();
 
-    // getTurnRecord re-materializes from the stored record and the
-    // committed provenance, so this is also the continuation/materialization
-    // path — it must reproduce the same first-seen-ordered set.
     const record = await getTurnRecord(
       app,
       "conversation-multi-actor",
@@ -1175,11 +1141,10 @@ describe("turn checkpoint", () => {
   it("has an empty run-actors set for a system-actor run with no human instructions", async () => {
     await upsertTurnRecord(app, {
       source: createWebSource("conversation-system-actor"),
-      conversationId: "conversation-system-actor",
+      threadId: "conversation-system-actor",
       turnId: "turn-system-actor",
       sliceId: 1,
       state: "completed",
-      // No actor: nothing is attributed as an instruction actor.
       piMessages: [userMessage("system dispatch input")],
     });
 
@@ -1194,7 +1159,7 @@ describe("turn checkpoint", () => {
   it("carries cumulative diagnostics across pause records", async () => {
     await upsertTurnRecord(app, {
       source: createWebSource("conversation-1"),
-      conversationId: "conversation-1",
+      threadId: "conversation-1",
       turnId: "turn-1",
       sliceId: 1,
       state: "paused",
@@ -1220,7 +1185,7 @@ describe("turn checkpoint", () => {
       source: SLACK_SOURCE,
       mode: "paused",
       reason: "timeout",
-      conversationId: "conversation-1",
+      threadId: "conversation-1",
       turnId: "turn-1",
       sliceId: 1,
       durationMs: 2_250,
@@ -1268,7 +1233,7 @@ describe("turn checkpoint", () => {
 
     await upsertTurnRecord(app, {
       source: createWebSource("conversation-timeout-cap"),
-      conversationId: "conversation-timeout-cap",
+      threadId: "conversation-timeout-cap",
       turnId: "turn-timeout-cap",
       sliceId: app.config.bot.maxSlicesPerTurn,
       state: "paused",
@@ -1283,7 +1248,7 @@ describe("turn checkpoint", () => {
         source: createWebSource("conversation-timeout-cap"),
         mode: "paused",
         reason: "timeout",
-        conversationId: "conversation-timeout-cap",
+        threadId: "conversation-timeout-cap",
         turnId: "turn-timeout-cap",
         sliceId: app.config.bot.maxSlicesPerTurn,
         durationMs: 3_000,
@@ -1314,7 +1279,7 @@ describe("turn checkpoint", () => {
 
     await upsertTurnRecord(app, {
       source: createWebSource("conversation-auth-tail"),
-      conversationId: "conversation-auth-tail",
+      threadId: "conversation-auth-tail",
       turnId: "turn-auth-tail",
       sliceId: 1,
       state: "running",
@@ -1326,7 +1291,7 @@ describe("turn checkpoint", () => {
       source: createWebSource("conversation-auth-tail"),
       mode: "paused",
       reason: "auth",
-      conversationId: "conversation-auth-tail",
+      threadId: "conversation-auth-tail",
       turnId: "turn-auth-tail",
       sliceId: 1,
       messages: [
@@ -1364,7 +1329,6 @@ describe("turn checkpoint", () => {
       resumeReason: "auth",
       piMessages: safeBoundary,
     });
-    // The stored boundary does not hold the prompt that the tail claimed.
     expect(authSessionRecord?.promptSaved).toBeUndefined();
 
     await expect(
@@ -1381,7 +1345,7 @@ describe("turn checkpoint", () => {
       source: createWebSource("conversation-auth-empty"),
       mode: "paused",
       reason: "auth",
-      conversationId: "conversation-auth-empty",
+      threadId: "conversation-auth-empty",
       turnId: "turn-auth-empty",
       sliceId: 1,
       messages: [],
@@ -1389,7 +1353,7 @@ describe("turn checkpoint", () => {
     });
 
     expect(authRecord).toMatchObject({
-      conversationId: "conversation-auth-empty",
+      threadId: "conversation-auth-empty",
       turnId: "turn-auth-empty",
       state: "paused",
       piMessages: [],
@@ -1397,7 +1361,7 @@ describe("turn checkpoint", () => {
     });
     await expect(
       loadTurnCheckpoint(app, {
-        conversationId: "conversation-auth-empty",
+        threadId: "conversation-auth-empty",
         turnId: "turn-auth-empty",
       }),
     ).resolves.toMatchObject({
@@ -1405,15 +1369,13 @@ describe("turn checkpoint", () => {
       sliceId: 2,
     });
 
-    // An earlier turn left its reply at the tail of committed history. The
-    // pause keeps that history whole, so it commits without a branch.
     const committedHistory = [
       userMessage("earlier question"),
       assistantMessage("earlier reply", 2),
     ];
     await upsertTurnRecord(app, {
       source: createWebSource("conversation-auth-history"),
-      conversationId: "conversation-auth-history",
+      threadId: "conversation-auth-history",
       turnId: "turn-earlier",
       sliceId: 1,
       state: "completed",
@@ -1425,7 +1387,7 @@ describe("turn checkpoint", () => {
         source: createWebSource("conversation-auth-history"),
         mode: "paused",
         reason: "auth",
-        conversationId: "conversation-auth-history",
+        threadId: "conversation-auth-history",
         turnId: "turn-auth-history",
         sliceId: 1,
         messages: committedHistory,
@@ -1444,7 +1406,7 @@ describe("turn checkpoint", () => {
         source: createWebSource("conversation-timeout-empty"),
         mode: "paused",
         reason: "timeout",
-        conversationId: "conversation-timeout-empty",
+        threadId: "conversation-timeout-empty",
         turnId: "turn-timeout-empty",
         sliceId: 1,
         messages: [],
@@ -1472,7 +1434,7 @@ describe("turn checkpoint", () => {
       saveTurnCheckpoint(failingApp, {
         source: createWebSource("conversation-1"),
         mode: "completed",
-        conversationId: "conversation-1",
+        threadId: "conversation-1",
         turnId: "turn-1",
         sliceId: 1,
         messages: [
@@ -1488,12 +1450,12 @@ describe("turn checkpoint", () => {
   });
 
   it("retries the same completed totals without double-counting", async () => {
-    const conversationId = "local:completed-retry";
+    const threadId = "local:completed-retry";
     const turnId = "turn-completed-retry";
     const prompt = userMessage("count this");
     await upsertTurnRecord(app, {
-      source: createWebSource(conversationId),
-      conversationId,
+      source: createWebSource(threadId),
+      threadId,
       turnId,
       sliceId: 2,
       state: "paused",
@@ -1501,8 +1463,7 @@ describe("turn checkpoint", () => {
       cumulativeDurationMs: 1_000,
       cumulativeUsage: { inputTokens: 10 },
     });
-    // The first two cursor writes of the completed save fail.
-    const cursorKey = turnCursorKey(conversationId, turnId);
+    const cursorKey = turnCursorKey(threadId, turnId);
     let failedWrites = 0;
     const failingApp = withState(app, {
       set: (state) => async (key, value, ttlMs) => {
@@ -1515,9 +1476,9 @@ describe("turn checkpoint", () => {
     });
 
     await saveTurnCheckpoint(failingApp, {
-      source: createWebSource(conversationId),
+      source: createWebSource(threadId),
       mode: "completed",
-      conversationId,
+      threadId,
       turnId,
       durationMs: 500,
       usage: { inputTokens: 5 },
@@ -1525,9 +1486,7 @@ describe("turn checkpoint", () => {
     });
 
     expect(failedWrites).toBe(2);
-    await expect(
-      getTurnRecord(app, conversationId, turnId),
-    ).resolves.toMatchObject({
+    await expect(getTurnRecord(app, threadId, turnId)).resolves.toMatchObject({
       state: "completed",
       cumulativeDurationMs: 1_500,
       cumulativeUsage: { inputTokens: 15 },
@@ -1538,7 +1497,7 @@ describe("turn checkpoint", () => {
     await saveTurnCheckpoint(app, {
       source: createWebSource("conversation-completed"),
       mode: "completed",
-      conversationId: "conversation-completed",
+      threadId: "conversation-completed",
       turnId: "turn-completed",
       sliceId: 1,
       messages: [
@@ -1583,7 +1542,7 @@ describe("turn checkpoint", () => {
   it("commits dispatch outcome and delivery receipt with terminal state", async () => {
     await saveTurnCheckpoint(app, {
       mode: "completed",
-      conversationId: "agent-dispatch:dispatch_atomic",
+      threadId: "agent-dispatch:dispatch_atomic",
       turnId: "dispatch:dispatch_atomic",
       sliceId: 4,
       messages: [userMessage("done")],
@@ -1638,7 +1597,7 @@ describe("turn checkpoint", () => {
       saveTurnCheckpoint(app, {
         source: createWebSource("conversation-1"),
         mode: "running",
-        conversationId: "conversation-1",
+        threadId: "conversation-1",
         turnId: "turn-1",
         sliceId: 1,
         messages: userBoundary,
@@ -1649,7 +1608,7 @@ describe("turn checkpoint", () => {
       saveTurnCheckpoint(app, {
         source: createWebSource("conversation-1"),
         mode: "running",
-        conversationId: "conversation-1",
+        threadId: "conversation-1",
         turnId: "turn-1",
         sliceId: 1,
         messages: unsafeAssistantBoundary,
@@ -1666,7 +1625,7 @@ describe("turn checkpoint", () => {
       saveTurnCheckpoint(app, {
         source: createWebSource("conversation-1"),
         mode: "running",
-        conversationId: "conversation-1",
+        threadId: "conversation-1",
         turnId: "turn-1",
         sliceId: 1,
         messages: toolResultBoundary,
@@ -1696,7 +1655,7 @@ describe("turn checkpoint", () => {
       saveTurnCheckpoint(failingApp, {
         source: createWebSource("conversation-storage-failure"),
         mode: "running",
-        conversationId: "conversation-storage-failure",
+        threadId: "conversation-storage-failure",
         turnId: "turn-storage-failure",
         sliceId: 1,
         messages: [
@@ -1718,7 +1677,7 @@ describe("turn checkpoint", () => {
       saveTurnCheckpoint(app, {
         source: createWebSource("conversation-stale-checkpoint"),
         mode: "running",
-        conversationId: "conversation-stale-checkpoint",
+        threadId: "conversation-stale-checkpoint",
         turnId: "turn-stale-checkpoint",
         sliceId: 1,
         messages: [committedUser],
@@ -1728,7 +1687,7 @@ describe("turn checkpoint", () => {
       saveTurnCheckpoint(app, {
         source: createWebSource("conversation-stale-checkpoint"),
         mode: "running",
-        conversationId: "conversation-stale-checkpoint",
+        threadId: "conversation-stale-checkpoint",
         turnId: "turn-stale-checkpoint",
         sliceId: 1,
         messages: [staleUser],
@@ -1739,7 +1698,7 @@ describe("turn checkpoint", () => {
   });
 
   it("checks a checkpoint against history written after its turn record was read", async () => {
-    const conversationId = "conversation-stale-read";
+    const threadId = "conversation-stale-read";
     const turnId = "turn-stale-read";
     const request = userMessage("help me");
     const reply = assistantMessage("done", request.timestamp + 1);
@@ -1750,8 +1709,8 @@ describe("turn checkpoint", () => {
       read: Awaited<ReturnType<typeof getTurnRecord>>,
     ) =>
       upsertTurnRecord(app, {
-        source: createWebSource(conversationId),
-        conversationId,
+        source: createWebSource(threadId),
+        threadId,
         turnId,
         sliceId: 1,
         state: "running",
@@ -1760,18 +1719,16 @@ describe("turn checkpoint", () => {
       });
 
     await save([request], undefined);
-    const read = await getTurnRecord(app, conversationId, turnId);
-    // Another writer adds model history after the checkpoint read its record.
+    const read = await getTurnRecord(app, threadId, turnId);
     await recordAuthorizationCompleted(app, {
-      conversationId,
+      threadId,
       kind: "mcp",
       provider: "notion",
       actorId: "U123",
       authorizationId: "authorization-stale-read",
     });
-    const [, authObservation] = (
-      await loadThreadProjection(app, { conversationId })
-    ).messages;
+    const [, authObservation] = (await loadThreadProjection(app, { threadId }))
+      .messages;
 
     await expect(save([request], read)).rejects.toThrow(
       "changed before its committed boundary",
@@ -1780,9 +1737,7 @@ describe("turn checkpoint", () => {
       save([request, authObservation!, reply], read),
     ).resolves.toMatchObject({ piMessages: [request, authObservation, reply] });
 
-    // A history replacement after the read makes the commit read the new
-    // history version.
-    await app.stores.events.replaceHistory(conversationId, {
+    await app.stores.events.replaceHistory(threadId, {
       createdAtMs: summary.timestamp,
       data: {
         type: "compaction",
@@ -1807,7 +1762,7 @@ describe("turn checkpoint", () => {
     await saveTurnCheckpoint(app, {
       source: createWebSource("conversation-late-worker"),
       mode: "completed",
-      conversationId: "conversation-late-worker",
+      threadId: "conversation-late-worker",
       turnId: "turn-late-worker",
       sliceId: 1,
       messages: committed,
@@ -1816,7 +1771,7 @@ describe("turn checkpoint", () => {
       saveTurnCheckpoint(app, {
         source: createWebSource("conversation-late-worker"),
         mode: "running",
-        conversationId: "conversation-late-worker",
+        threadId: "conversation-late-worker",
         turnId: "turn-late-worker",
         sliceId: 1,
         messages: late,
@@ -1828,7 +1783,7 @@ describe("turn checkpoint", () => {
         source: createWebSource("conversation-late-worker"),
         mode: "paused",
         reason: "timeout",
-        conversationId: "conversation-late-worker",
+        threadId: "conversation-late-worker",
         turnId: "turn-late-worker",
         sliceId: 1,
         messages: late,
@@ -1872,7 +1827,7 @@ describe("turn checkpoint", () => {
       saveTurnCheckpoint(app, {
         source: createWebSource("conversation-mutated-prefix"),
         mode: "running",
-        conversationId: "conversation-mutated-prefix",
+        threadId: "conversation-mutated-prefix",
         turnId: "turn-mutated-prefix",
         sliceId: 1,
         messages: [user, assistantWithTools, toolResult],
@@ -1892,15 +1847,13 @@ describe("turn checkpoint", () => {
       saveTurnCheckpoint(app, {
         source: createWebSource("conversation-mutated-prefix"),
         mode: "running",
-        conversationId: "conversation-mutated-prefix",
+        threadId: "conversation-mutated-prefix",
         turnId: "turn-mutated-prefix",
         sliceId: 1,
         messages: [user, mutatedAssistant, toolResult, nextUser],
       }),
     ).resolves.toBeTruthy();
 
-    // Append-only: durable identity lets the suffix commit, but the already
-    // committed assistant envelope is not rewritten when Pi mutates usage.
     await expect(
       getTurnRecord(app, "conversation-mutated-prefix", "turn-mutated-prefix"),
     ).resolves.toMatchObject({
@@ -1921,7 +1874,7 @@ describe("turn checkpoint", () => {
     await saveTurnCheckpoint(app, {
       source: createWebSource("conversation-1"),
       mode: "running",
-      conversationId: "conversation-1",
+      threadId: "conversation-1",
       turnId: "turn-1",
       sliceId: 1,
       messages,
@@ -1932,7 +1885,7 @@ describe("turn checkpoint", () => {
       source: SLACK_SOURCE,
       mode: "paused",
       reason: "timeout",
-      conversationId: "conversation-1",
+      threadId: "conversation-1",
       turnId: "turn-1",
       sliceId: 1,
       messages: [],
@@ -1957,7 +1910,7 @@ describe("turn checkpoint", () => {
     const unsafeAssistant = assistantMessage("not committed", 2);
     await upsertTurnRecord(app, {
       source: createWebSource("conversation-branch"),
-      conversationId: "conversation-branch",
+      threadId: "conversation-branch",
       turnId: "turn-branch",
       sliceId: 1,
       state: "running",
@@ -1966,7 +1919,7 @@ describe("turn checkpoint", () => {
     await expect(
       upsertTurnRecord(app, {
         source: createWebSource("conversation-branch"),
-        conversationId: "conversation-branch",
+        threadId: "conversation-branch",
         turnId: "turn-branch",
         sliceId: 2,
         state: "paused",
@@ -1991,7 +1944,7 @@ describe("turn checkpoint", () => {
 
     const oldRecord = await upsertTurnRecord(app, {
       source: createWebSource("conversation-projection-pin"),
-      conversationId: "conversation-projection-pin",
+      threadId: "conversation-projection-pin",
       turnId: "turn-old",
       sliceId: 1,
       state: "paused",
@@ -2014,7 +1967,7 @@ describe("turn checkpoint", () => {
     });
     await upsertTurnRecord(app, {
       source: createWebSource("conversation-projection-pin"),
-      conversationId: "conversation-projection-pin",
+      threadId: "conversation-projection-pin",
       turnId: "turn-new",
       sliceId: 1,
       state: "completed",
@@ -2028,7 +1981,7 @@ describe("turn checkpoint", () => {
     });
 
     await failTurnRecord(app, {
-      conversationId: "conversation-projection-pin",
+      threadId: "conversation-projection-pin",
       turnId: "turn-old",
       expectedVersion: oldRecord.version,
       errorMessage: "stale timeout callback",
@@ -2037,14 +1990,14 @@ describe("turn checkpoint", () => {
     expect(
       (
         await loadThreadProjection(app, {
-          conversationId: "conversation-projection-pin",
+          threadId: "conversation-projection-pin",
         })
       ).messages,
     ).toEqual([newRequest, newFollowup]);
   });
 
   it("resumes an unfinished turn from a committed history replacement", async () => {
-    const conversationId = "conversation-replacement-resume";
+    const threadId = "conversation-replacement-resume";
     const turnId = "turn-replacement-resume";
     const staleRuntimeContext =
       "<runtime-turn-context>stale runtime context</runtime-turn-context>";
@@ -2063,15 +2016,15 @@ describe("turn checkpoint", () => {
     };
 
     await upsertTurnRecord(app, {
-      source: createWebSource(conversationId),
-      conversationId,
+      source: createWebSource(threadId),
+      threadId,
       turnId: turnId,
       sliceId: 1,
       state: "paused",
       resumeReason: "yield",
       piMessages: [oldRequest],
     });
-    await app.stores.events.replaceHistory(conversationId, {
+    await app.stores.events.replaceHistory(threadId, {
       createdAtMs: 2,
       data: {
         type: "compaction",
@@ -2087,7 +2040,7 @@ describe("turn checkpoint", () => {
     });
 
     await expect(
-      loadTurnCheckpoint(app, { conversationId, turnId }),
+      loadTurnCheckpoint(app, { threadId, turnId }),
     ).resolves.toMatchObject({
       resumed: true,
       record: {
@@ -2097,7 +2050,7 @@ describe("turn checkpoint", () => {
   });
 
   it("ignores model context left in an old turn cursor", async () => {
-    const conversationId = "conversation-old-context-resume";
+    const threadId = "conversation-old-context-resume";
     const turnId = "turn-old-context-resume";
     const instruction: PiMessage = {
       role: "user",
@@ -2111,8 +2064,8 @@ describe("turn checkpoint", () => {
     };
 
     await upsertTurnRecord(app, {
-      source: createWebSource(conversationId),
-      conversationId,
+      source: createWebSource(threadId),
+      threadId,
       turnId,
       sliceId: 1,
       state: "paused",
@@ -2120,7 +2073,7 @@ describe("turn checkpoint", () => {
       piMessages: [instruction],
     });
     const state = app.state;
-    const key = turnCursorKey(conversationId, turnId);
+    const key = turnCursorKey(threadId, turnId);
     const stored = await state.get(key);
     await state.set(
       key,
@@ -2142,7 +2095,10 @@ describe("turn checkpoint", () => {
       60_000,
     );
 
-    const resumed = await loadTurnCheckpoint(app, { conversationId, turnId });
+    const resumed = await loadTurnCheckpoint(app, {
+      threadId,
+      turnId,
+    });
 
     expect(resumed).toMatchObject({
       resumed: true,
@@ -2150,8 +2106,8 @@ describe("turn checkpoint", () => {
     });
     await expect(
       upsertTurnRecord(app, {
-        source: createWebSource(conversationId),
-        conversationId,
+        source: createWebSource(threadId),
+        threadId,
         turnId,
         sliceId: 2,
         state: "paused",
@@ -2176,7 +2132,7 @@ describe("turn checkpoint", () => {
 
     await upsertTurnRecord(app, {
       source: createWebSource("conversation-agents-order-resume"),
-      conversationId: "conversation-agents-order-resume",
+      threadId: "conversation-agents-order-resume",
       turnId: "turn-agents-order-resume",
       sliceId: 1,
       state: "paused",
@@ -2185,7 +2141,7 @@ describe("turn checkpoint", () => {
     });
 
     const resumed = await loadTurnCheckpoint(app, {
-      conversationId: "conversation-agents-order-resume",
+      threadId: "conversation-agents-order-resume",
       turnId: "turn-agents-order-resume",
     });
 

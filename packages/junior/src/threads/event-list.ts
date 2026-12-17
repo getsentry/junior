@@ -21,11 +21,6 @@ import {
   type ThreadReportEvent,
 } from "./schema/thread";
 
-/**
- * Where one page starts. Cursors come from earlier pages. A link target
- * (`event` seq, `turn` id, or `message` id) asks for the page around it, so
- * the dashboard opens a linked row with one request.
- */
 type ThreadEventsBoundary =
   | { after: string }
   | { around: string }
@@ -34,7 +29,6 @@ type ThreadEventsBoundary =
   | { message: string }
   | { turn: string };
 
-/** Read one bounded page of reporting events before, after, or around a boundary. */
 export async function readThreadEvents(
   app: Pick<
     AppContext,
@@ -63,7 +57,7 @@ export async function readThreadEvents(
   const transcriptPurgedAtMs = record.conversation.transcriptPurgedAtMs;
   const pageArgs = {
     canExposePayload,
-    conversationId: threadId,
+    threadId,
     limit: options.limit ?? THREAD_EVENT_PAGE_LIMIT,
   };
   const page: Awaited<ReturnType<typeof readThreadEventPageAround>> =
@@ -84,7 +78,7 @@ export async function readThreadEvents(
               beforeSeq: position.seq,
             });
   return await threadEventPageReport(app, executor, {
-    conversationId: threadId,
+    threadId,
     eventHistory: threadEventHistory({
       canExposePayload,
       ...(transcriptPurgedAtMs === undefined
@@ -95,7 +89,6 @@ export async function readThreadEvents(
   });
 }
 
-/** Resolve a page boundary to a direction and an event seq. */
 async function boundaryPosition(
   app: Pick<AppContext, "config">,
   db: JuniorDatabase,
@@ -120,17 +113,13 @@ async function boundaryPosition(
         ? (["around", boundary.around] as const)
         : (["before", boundary.before] as const);
   const cursor = decodeThreadCursor(app, {
-    conversationId: threadId,
+    threadId,
     cursor: value,
   });
   if (!cursor) throwApiError(400, "Invalid conversation cursor.");
   return { direction, seq: cursor.seq };
 }
 
-/**
- * Find the event that started a Turn. The `(conversation_id, type, seq)`
- * index reads only this Conversation's `turn_started` rows.
- */
 async function readTurnStartedSeq(
   db: JuniorDatabase,
   threadId: string,
@@ -141,7 +130,7 @@ async function readTurnStartedSeq(
     .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorThreadEvents.conversationId, threadId),
+        eq(juniorThreadEvents.threadId, threadId),
         eq(juniorThreadEvents.type, "turn_started"),
         sql`${juniorThreadEvents.payload}->>'turnId' = ${turnId}`,
       ),
@@ -150,10 +139,6 @@ async function readTurnStartedSeq(
   return row?.seq;
 }
 
-/**
- * Find the event that stored a Message. A fork copies its events with their
- * seq and payload, so the same id names one row in each Conversation.
- */
 async function readMessageSeq(
   db: JuniorDatabase,
   threadId: string,
@@ -164,7 +149,7 @@ async function readMessageSeq(
     .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorThreadEvents.conversationId, threadId),
+        eq(juniorThreadEvents.threadId, threadId),
         eq(juniorThreadEvents.type, "message"),
         sql`${juniorThreadEvents.payload}->>'messageId' = ${messageId}`,
       ),
@@ -173,12 +158,11 @@ async function readMessageSeq(
   return row?.seq;
 }
 
-/** Attach mentions and signed cursors to one bounded page of events. */
 export async function threadEventPageReport(
   app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "state">,
   executor: JuniorSqlDatabase,
   args: {
-    conversationId: string;
+    threadId: string;
     eventHistory: ThreadEventPage["eventHistory"];
     page: {
       events: ThreadReportEvent[];
@@ -187,12 +171,11 @@ export async function threadEventPageReport(
     };
   },
 ): Promise<ThreadEventPage> {
-  const { conversationId, page } = args;
-  const cursorAt = (seq: number) =>
-    encodeThreadCursor(app, { conversationId, seq });
+  const { threadId, page } = args;
+  const cursorAt = (seq: number) => encodeThreadCursor(app, { threadId, seq });
   return {
     events: (
-      await attachThreadMentions(app, executor, conversationId, {
+      await attachThreadMentions(app, executor, threadId, {
         events: page.events.map((event) => formatThreadEventText(app, event)),
       })
     ).events,

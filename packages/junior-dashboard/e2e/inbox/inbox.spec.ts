@@ -33,30 +33,25 @@ test.describe("new UI", () => {
     await mockInboxItems(page);
     await page.goto(`${dashboard.baseURL}/inbox`);
     const todo = page.getByRole("region", { name: "To do" });
-    // One row, or one stack of rows, per Conversation.
     await expect(
       todo.getByRole("link", { name: new RegExp(checkout) }),
     ).toBeVisible();
-    // A Conversation with no title is named after its newest item.
     await expect(
       todo
         .locator("li[data-inbox-stack]")
         .getByRole("link", { name: new RegExp(audit.title) })
         .first(),
     ).toBeVisible();
-    // The badge and To do count the same cards.
     const tab = page
       .getByRole("navigation", { name: "Primary" })
       .getByRole("link", { name: /^Inbox, \d+ waiting$/ });
     const badge = (await tab.getAttribute("aria-label"))!.replace(/\D/g, "");
     await expect(tab).toHaveText(new RegExp(`^Inbox\\s*${badge}$`));
     await expect(todo.getByText(badge, { exact: true })).toBeVisible();
-    // The Inbox has no heading of its own, and closed items show only in Done.
     await expect(page.getByRole("heading", { level: 1 })).toHaveCount(0);
     await expect(page.getByText(answered.title)).toHaveCount(0);
     await screenshot(page, "inbox", { lightTheme: true });
 
-    // A collapsed To do stays collapsed after a reload.
     await todo.getByRole("button", { name: /^To do/ }).click();
     await expect(todo.getByRole("list")).toHaveCount(0);
     await page.reload();
@@ -69,7 +64,6 @@ test.describe("new UI", () => {
     await expect(todo.getByRole("list").first()).toBeVisible();
   });
 
-  // One test per view, so each shoots its own view within the test timeout.
   test.describe("each entry lists its own rows under its name", () => {
     const primaryNav = (page: Page) =>
       page.getByRole("navigation", { name: "Primary" });
@@ -91,17 +85,13 @@ test.describe("new UI", () => {
         /^Threads$/,
         /^Code$/,
         /^Automations/,
-        // The viewer's Spaces.
         /Billing migration$/,
         /Mobile app$/,
         /Pricing launch$/,
-        // In flight: what needs input or failed, then work.
         /^Deployment investigation failed$/,
         /^Sandbox validation$/,
         new RegExp(checkout),
       ]);
-      // Like the badge: the "Pull request ready for review" notice does not
-      // count.
       await expect(
         page
           .getByRole("navigation", { name: "Asks to show" })
@@ -147,7 +137,6 @@ test.describe("new UI", () => {
       await expect(
         page.getByRole("heading", { level: 1, name: "Threads" }),
       ).toBeVisible();
-      // The row's own link; its summary can link the same Conversation.
       await expect(
         page
           .getByRole("region", { name: "Today" })
@@ -164,10 +153,8 @@ test.describe("new UI", () => {
     });
     await page.goto(`${dashboard.baseURL}/inbox`);
     const todo = page.getByRole("region", { name: "To do" });
-    // Each ask has its own row, in its stack or alone.
     const row = (item: { id: string }) =>
       todo.locator(`li[data-inbox-row="todo:${item.id}"]`);
-    // A row click expands the row. The list stays where it is.
     await row(audit).locator("[data-inbox-head]").first().click();
     const asks = page.getByRole("region", { name: /: asks$/ });
     await expect(asks).toHaveCount(1);
@@ -190,14 +177,11 @@ test.describe("new UI", () => {
       id: audit.id,
     });
 
-    // The license ask has its own form, so the audit's choice does not
-    // carry over, and its Dismiss closes only its own item.
     await expect(
       todo.locator(`li[data-inbox-row="todo:${audit.id}"]`),
     ).toHaveCount(0);
     const licenseRow = row(license);
     const licenseItem = licenseRow.locator("[data-inbox-card]");
-    // Next opens it: alone in its Conversation now, still in its own row.
     await expect(licenseRow).toHaveAttribute("data-expanded", "true");
     await expect(licenseItem).toBeVisible();
     await expect(
@@ -215,17 +199,13 @@ test.describe("new UI", () => {
     dashboard,
     page,
   }) => {
-    // Today is a calendar day, so the clock is fixed: on a real clock, half
-    // an hour ago is yesterday just after midnight.
     await page.clock.setFixedTime(NOW_MS);
-    // A question for Everyone is still a question, so a sweep leaves it.
     const teamAsk = {
       ...audit,
       owner: { id: "slack:C789:1770021600.000900", kind: "conversation" },
       rootThreadId: "slack:C789:1770021600.000900",
       assignedToEveryone: true,
       assignees: [],
-      // Recent, so it shows in Today above the older Conversations.
       createdAt: new Date(NOW_MS - 30 * 60_000).toISOString(),
       id: "item-team-ask",
       title: "Pick the on-call rotation",
@@ -234,13 +214,11 @@ test.describe("new UI", () => {
       open: [license, prReady, digest, teamAsk],
     });
     await page.goto(`${dashboard.baseURL}/inbox`);
-    // FYI dismisses its notices and says so; the questions stay.
     await page.getByRole("button", { name: "Dismiss 2 in FYI" }).click();
     await expect(page.getByText("Dismissed 2 FYIs")).toBeVisible();
     await expect(
       page.getByRole("link", { name: /Pick the on-call rotation/ }),
     ).toBeVisible();
-    // The toast with Undo does not outlast a phone view as well.
     await screenshot(page, "inbox-sweep", {
       lightTheme: true,
       view: "desktop",
@@ -249,7 +227,6 @@ test.describe("new UI", () => {
     await expect(
       page.getByRole("button", { name: "Dismiss 2 in FYI" }),
     ).toBeVisible();
-    // Only section headers sweep. No label says "need you".
     const sweeps = page.getByRole("button", { name: /^Dismiss \d+ in / });
     await expect(sweeps).toHaveText(
       Array(await sweeps.count()).fill(/^Dismiss \d+$/),
@@ -257,7 +234,6 @@ test.describe("new UI", () => {
     await expect(page.getByText(/\bneeds? you\b/i)).toHaveCount(0);
     expect(actions).toEqual([]);
 
-    // The sweep closes the items when the Undo window ends.
     await page.getByRole("button", { name: "Dismiss 2 in FYI" }).click();
     await expect
       .poll(() => actions.map((action) => action.id), { timeout: 10_000 })
@@ -281,8 +257,6 @@ test.describe("new UI", () => {
     await expect(page.getByText(/^Dismissed \d+ FYIs?$/)).toBeVisible();
     await expect(clearFyi).toHaveCount(0);
 
-    // The toast stays while a Conversation opens and while the Inbox leaves
-    // the page, and its Undo still works.
     await page
       .getByRole("list", { name: "In flight" })
       .getByRole("link", { name: new RegExp(checkout) })
@@ -324,7 +298,6 @@ test.describe("new UI", () => {
         ),
       }),
     );
-    // The Automation's alert in the Inbox. A resume closes it on the server.
     const open = [
       license,
       automationAlert("scheduled-1", "Weekly project summary"),
@@ -353,7 +326,6 @@ test.describe("new UI", () => {
       .getByRole("navigation", { name: "Primary" })
       .getByRole("link", { name: /^Inbox, \d+ waiting$/ });
 
-    // The Automations page lists them first, as To do, with the Inbox's rows.
     await page.goto(`${dashboard.baseURL}/automations`);
     const todo = page.getByRole("region", { exact: true, name: "To do" });
     await todo.getByRole("button", { name: /Weekly project summary/ }).click();
@@ -361,7 +333,6 @@ test.describe("new UI", () => {
     const details = page.getByRole("region", {
       name: "Weekly project summary: attention",
     });
-    // The header says why it is blocked, so the card does not say it again.
     await expect(
       todo.getByRole("button", { name: /Weekly project summary/ }),
     ).toContainText("Blocked · GitHub access expired.");
@@ -377,7 +348,6 @@ test.describe("new UI", () => {
     await expect
       .poll(() => lifecycle)
       .toEqual([{ action: "resume", revision: editor.value.revision }]);
-    // A resume closes the alert, so the badge drops at once.
     await expect(badge).toHaveAccessibleName(`Inbox, ${waiting - 1} waiting`);
     await expect(details).toHaveCount(0);
   });
@@ -413,7 +383,6 @@ test.describe("new UI", () => {
     dashboard,
     page,
   }) => {
-    // The linked item is past the first page, so its row loads on its own.
     await mockInboxItems(page, { open: [audit, rollout], pageSize: 1 });
     await page.goto(`${dashboard.baseURL}/review?item=${rollout.id}`);
     await expect(page).toHaveURL(/\/inbox\?view=inbox$/);
@@ -426,7 +395,6 @@ test.describe("new UI", () => {
     await page.goto(`${dashboard.baseURL}/inbox`);
     await expect(page).toHaveURL(`${dashboard.baseURL}/inbox`);
 
-    // A closed item opens in Done.
     await page.goto(`${dashboard.baseURL}/review?item=${answered.id}`);
     await expect(page).toHaveURL(/\/inbox\?view=done$/);
     await expect(
@@ -450,7 +418,6 @@ test.describe("new UI", () => {
       todo.locator(`li[data-inbox-row="todo:${rollout.id}"]`),
     ).toHaveAttribute("data-expanded", "true");
     await expect(asks).toBeInViewport();
-    // The link leaves the URL only once its row is on screen.
     await expect(page).not.toHaveURL(/[?&]item=/);
   });
 
@@ -462,17 +429,12 @@ test.describe("new UI", () => {
     await page.goto(`${dashboard.baseURL}/inbox?type=prs&item=${prReady.id}`);
     const asks = page.getByRole("region", { name: /: asks$/ });
     const card = asks.getByRole("region", { name: prReady.title });
-    // The card's Dismiss closes it. The item row's head names it and its
-    // kind, so the card says neither again.
     await expect(card).not.toContainText("FYI");
     await expect(
       card.getByRole("button", { exact: true, name: "Dismiss" }),
     ).toBeVisible();
     await expect(card.getByRole("heading")).toHaveCount(0);
 
-    // A Conversation row's head names the Conversation, so the ask keeps its
-    // title. In the Inbox, these asks stack as rows; Conversations keeps the
-    // Conversation row.
     await page.goto(
       `${dashboard.baseURL}/inbox?view=conversations&item=${prReady.id}`,
     );
@@ -482,8 +444,6 @@ test.describe("new UI", () => {
         .getByRole("heading", { name: prReady.title }),
     ).toBeVisible();
 
-    // Each question keeps its own Dismiss beside its Send, and the row's
-    // bar has none.
     const row = page.getByRole("region", { name: /: asks$/ });
     for (const question of [license, audit]) {
       const card = row.getByRole("region", { name: question.title });
@@ -501,15 +461,11 @@ test.describe("new UI", () => {
     dashboard,
     page,
   }) => {
-    // The Conversation that added the item is not in the feed, and no mock
-    // Conversation has its id, so its title does not load.
     await mockInboxItems(page, { open: [prReview] });
     await page.goto(`${dashboard.baseURL}/inbox?type=prs`);
     const row = page
       .locator("[data-inbox-row]")
       .filter({ hasText: prReview.subject.object.title });
-    // The head leads with the subject's title, so the second line does not
-    // say it again.
     await expect(
       row.getByText(prReview.subject.object.title, { exact: true }),
     ).toHaveCount(0);
@@ -549,11 +505,8 @@ test.describe("new UI", () => {
       `[id="${await toggle.getAttribute("aria-controls")}"]`,
     );
     await expect(clamp).toContainText("Release note 1");
-    // The card is not part of the clamped prose, and only one shows.
     await expect(clamp.getByRole("region", { name: card })).toHaveCount(0);
     await expect(page.getByRole("region", { name: card })).toHaveCount(1);
-    // In full means nothing clips it once it is scrolled to. The card's
-    // reads change its height, so scroll once they end.
     await waitForRequestsToEnd(page);
     await page.getByRole("region", { name: card }).scrollIntoViewIfNeeded();
     await expect(page.getByRole("region", { name: card })).toBeInViewport({
@@ -566,7 +519,6 @@ test.describe("new UI", () => {
     page,
   }) => {
     const turnId = "turn-rollout";
-    // Two fields, so the question has a form that ends with Send.
     const asked = {
       ...rollout,
       addedByTurnId: turnId,
@@ -643,16 +595,12 @@ test.describe("new UI", () => {
     await page.goto(`${dashboard.baseURL}/inbox?view=decisions`);
     const head = rowHead(page, rollout.title);
     await expect(head).toBeVisible();
-    // Nothing loads until the row expands.
     expect(reads).toBe(0);
     await head.click();
     const message = page.getByRole("region", { name: "Junior's message" });
     await expect(message).toContainText("The canary error rate is flat");
-    // The message names the person it mentions, as the transcript does.
     await expect(message).toContainText("Ada Lovelace");
     await expect(message).not.toContainText("U0MOCKADA");
-    // Junior's message comes first, then the question right under its
-    // label, then the form, which ends with Send on the right.
     const ask = page.locator("[data-inbox-item]").filter({ has: message });
     const send = ask.getByRole("button", { name: "Send" });
     const order = await ask.evaluate((section, asked) => {
@@ -677,7 +625,6 @@ test.describe("new UI", () => {
     await expect(send).toBeVisible();
     await expect(message).not.toContainText("Checking the canary first.");
     await expect(message).not.toContainText("Turn's reply");
-    // Long messages clamp, and the toggle opens the rest.
     const toggle = message.getByRole("button", {
       name: "Expand Junior's message",
     });
@@ -688,9 +635,6 @@ test.describe("new UI", () => {
     ).toHaveAttribute("aria-expanded", "true");
     await expect(message.getByText("Roll out when ready.")).toBeInViewport();
     expect(reads).toBe(1);
-    // A pin updates every cached feed. The Turn's message is not one of them,
-    // so the page keeps working. An item row has no Pin: the Conversations
-    // view pins its Conversation.
     await page
       .getByRole("navigation", { name: "Primary" })
       .getByRole("link", { name: /^Threads/ })
@@ -703,7 +647,6 @@ test.describe("new UI", () => {
     await expect(
       conversationRow.getByRole("button", { name: /^Unpin / }),
     ).toBeVisible();
-    // Back, the row is still open, and its message reads from the cache.
     await page.goBack();
     await expect(message).toContainText("The canary error rate is flat");
     expect(reads).toBe(1);
@@ -724,8 +667,6 @@ test.describe("new UI", () => {
             .getByRole("link", { name: new RegExp(checkout) }),
         ).toBeVisible();
       },
-      // The pull request on the checkout row reads its live state, and the
-      // pane reads the viewer's Spaces.
       { requests: 10, serialRounds: 2 },
     );
   });
@@ -750,8 +691,6 @@ test.describe("new UI", () => {
     ];
     const outsideIds = outside.map((item) => item.rootThreadId);
     await mockInboxItems(page, { open: outside });
-    // The feed leaves the Conversations out, so their titles load on their
-    // own.
     let feedLoaded = false;
     await page.route(
       (url) => url.pathname === "/api/threads",
@@ -799,8 +738,6 @@ test.describe("new UI", () => {
         has: page.getByRole("link", { name: new RegExp(audit.title) }),
       }),
     ).toContainText("Sandbox validation");
-    // Both titles come from one read of their cards, after the feed, and no
-    // Conversation is read on its own.
     expect(titleReads).toEqual([
       { afterFeed: true, ids: expect.arrayContaining(outsideIds) },
     ]);

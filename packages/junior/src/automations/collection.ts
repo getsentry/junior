@@ -29,12 +29,6 @@ import {
   juniorDestinations,
 } from "@/db/schema";
 
-/**
- * The collection applies access before counts, filter options, and paging.
- * It is the SQL form of `resolveViewerTaskCandidate`; keep the two aligned. A
- * public Destination only grants access inside a viewer's linked Slack
- * workspaces.
- */
 export function viewerAutomationCollection(
   app: Pick<AppContext, "sql">,
   viewer: Viewer,
@@ -50,7 +44,6 @@ export function viewerAutomationCollection(
   const automation = juniorAutomations;
   const destination = juniorDestinations;
   const isScheduled = eq(automation.kind, "scheduled");
-  // Keep this aligned with `isAutomationCreator`.
   const owned = or(
     inArray(automation.creatorIdentityId, identityIds),
     ...slackAccounts.map((account) =>
@@ -75,7 +68,6 @@ export function viewerAutomationCollection(
   )!;
   const lastRun = juniorAutomationRuns;
   const lastRunNeedsAttention = sql<boolean>`coalesce(${lastRun.status} in ('failed', 'blocked'), false)`;
-  // When the last run ended, or else when the Automation was created.
   const activityAtMs = sql<number>`coalesce(${lastRun.completedAtMs}, ${automation.createdAtMs})`;
   return db
     .select({
@@ -125,8 +117,6 @@ export function viewerAutomationCollection(
     .as("accessible_automations");
 }
 
-// `eventTriggerProblems` decides, the same check that the tools and the
-// dashboard use, so SQL does not keep its own copy of the rules.
 function eventTriggerAvailable(
   catalog: ReturnType<typeof automationEventCatalog>,
   trigger: unknown,
@@ -138,10 +128,6 @@ function eventTriggerAvailable(
   );
 }
 
-/**
- * List the accessible event automations whose trigger cannot work with the
- * enabled plugins.
- */
 async function unavailableEventAutomationIds(
   app: Pick<AppContext, "config" | "plugins" | "sql">,
   collection: ReturnType<typeof viewerAutomationCollection>,
@@ -157,11 +143,6 @@ async function unavailableEventAutomationIds(
   );
 }
 
-/**
- * Build the filters for Automations whose trigger cannot work and for those
- * that need attention: blocked, an unavailable trigger, or a last run that
- * failed or blocked. Paused and completed Automations never need attention.
- */
 async function attentionFilters(
   app: Pick<AppContext, "config" | "plugins" | "sql">,
   collection: ReturnType<typeof viewerAutomationCollection>,
@@ -182,24 +163,19 @@ async function attentionFilters(
   return { attention, unavailable };
 }
 
-/** Where a page of `sort=activity` ends: its last row's activity and ID. */
 export type AutomationActivityPosition = { activityAtMs: number; id: string };
 
-/** A viewer's access-scoped collection and the filters of one list query. */
 export type AutomationListSelection = {
   collection: ReturnType<typeof viewerAutomationCollection>;
   where: SQL | undefined;
 };
 
-/** Build the access-scoped collection and the filters of one list query. */
 export async function selectViewerAutomations(
   app: Pick<AppContext, "config" | "plugins" | "sql">,
   viewer: Viewer,
   input: AutomationListQuery,
 ): Promise<AutomationListSelection> {
   const collection = viewerAutomationCollection(app, viewer);
-  // The trigger check reads every accessible event Automation, so only the
-  // filters that use it pay for it.
   const { attention, unavailable } =
     input.scope === "attention" || input.state === "unavailable"
       ? await attentionFilters(app, collection)
@@ -224,7 +200,6 @@ export async function selectViewerAutomations(
       ? eq(collection.destination, input.destination)
       : undefined,
     input.skill ? eq(collection.skill, input.skill) : undefined,
-    // A pasted dashboard URL finds its Automation by ID.
     input.q
       ? sql`(strpos(lower(concat_ws(' ', ${collection.title}, ${collection.instruction}, ${collection.skill}, ${collection.resource})), ${input.q.toLowerCase()}) > 0 or strpos(${input.q.toLowerCase()}, lower(${collection.id})) > 0)`
       : undefined,
@@ -232,10 +207,6 @@ export async function selectViewerAutomations(
   return { collection, where };
 }
 
-/**
- * Read one `sort=activity` page: the rows after `after`, newest activity
- * first. `next` is set when more rows follow.
- */
 export async function readAutomationActivityPage(
   app: Pick<AppContext, "sql">,
   { collection, where }: AutomationListSelection,
@@ -243,11 +214,7 @@ export async function readAutomationActivityPage(
   after?: AutomationActivityPosition,
 ) {
   const db = app.sql.db();
-  const limit = pageSize + 1; // One extra row tells whether more follow.
-  // Sorting the collection by its last run's end time would read the last
-  // run of every row. Instead, walk runs newest first and keep each run that
-  // is a listed Automation's last run, and merge the Automations that have no
-  // run yet by creation time.
+  const limit = pageSize + 1;
   const run = alias(juniorAutomationRuns, "page_run");
   const withRun = db
     .select({
@@ -305,7 +272,6 @@ export async function readAutomationActivityPage(
   };
 }
 
-/** Read an SQL page by offset and complete, access-scoped counts and filter options. */
 export async function readAutomationCollection(
   app: Pick<AppContext, "config" | "plugins" | "sql">,
   viewer: Viewer,
@@ -339,11 +305,6 @@ export async function readAutomationCollection(
   return { rows, page, pageSize: input.pageSize, ...facets };
 }
 
-/**
- * Read the match total, the scope counts, and the creator and Destination
- * options. Separate statements run in parallel on their own connections,
- * which measured faster than one grouped statement.
- */
 export async function readAutomationFacets(
   app: Pick<AppContext, "sql">,
   { collection, where }: AutomationListSelection,

@@ -1,5 +1,3 @@
-// Each engine's wake queue: the topic that a deployment's wakes go on, and
-// the kill switch's acknowledgement before the signature check.
 import { http, passthrough } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AppContext } from "@/app/context";
@@ -37,7 +35,6 @@ const THREAD_TS = "1712345.000100";
 const THREAD_ID = "slack:C123:1712345.000100";
 const WORK_TOPIC_ENV = { JUNIOR_CONVERSATION_WORK_QUEUE_TOPIC: "preview_work" };
 
-// Each test starts its own local queue server on this port.
 const port = await freeLocalPort();
 const QUEUE_API_URL = `http://127.0.0.1:${port}`;
 const testApp = useAppContext({
@@ -55,13 +52,11 @@ afterEach(async () => {
 const configure = (env: Env = {}): AppContext =>
   useConfig(testApp(), { queue: { apiUrl: QUEUE_API_URL } }, env);
 
-/** The route that runs each engine's wakes. */
 const WAKE_ROUTE: Record<Engine, string> = {
   main: JUNIOR_THREAD_WORK_CALLBACK_ROUTE,
   core: JUNIOR_TURN_WAKE_CALLBACK_ROUTE,
 };
 
-/** Record the topic of each message that the app sends, and each ack. */
 function recordQueueRequests() {
   const topics: string[] = [];
   let acks = 0;
@@ -81,19 +76,17 @@ function recordQueueRequests() {
   return { topics, acks: () => acks };
 }
 
-/** Sends one wake of the Conversation, as the engine's ingress does. */
 async function sendWake(engine: Engine, app: AppContext): Promise<void> {
   if (engine === "main") {
     await createVercelThreadWorkQueue(app).send({
       schemaVersion: THREAD_QUEUE_SCHEMA_VERSION,
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
     });
   } else {
     await publishWake(createEngineContext(app), THREAD_ID);
   }
 }
 
-/** The engine's wake callback, which records each run. */
 async function wakeCallback(engine: Engine, app: AppContext, run: () => void) {
   if (engine === "main") {
     return createVercelThreadWorkCallback(app, {
@@ -190,9 +183,8 @@ describe.each(ENGINES)("Wake queue on %s", { timeout: 60_000 }, (engine) => {
         port,
       });
 
-      // Without a secret, the signature check would retry this message.
       await app.queue.send(topic, {
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         signature: "signature",
         signatureVersion: "v1",
         signedAtMs: Date.now(),

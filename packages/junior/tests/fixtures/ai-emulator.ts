@@ -1,9 +1,3 @@
-// The AI emulator of the model tests: `emulate`'s AI service, in process on a
-// free port. It answers model requests on the real Anthropic Messages wire,
-// so pi-ai's `streamSimple` parses each reply as it does in production. Rules
-// script the replies and inject faults. Each test worker runs one emulator,
-// which `ai-emulator-server.ts` owns. Each test starts with no rules and no
-// recorded calls.
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import type { AppContext } from "@/app/context-types";
 import { modelStreamFor } from "@/chat/pi/model-streams";
@@ -25,14 +19,8 @@ type ModelReplyEvent =
     }
   | { type: "decision"; answers: Record<string, unknown> };
 
-/**
- * What the emulator answers to a model request. The first rule that matches
- * answers. `times` limits how often a rule answers. See the AI API section
- * of `emulate`'s README for every field.
- */
 export type ModelRule = {
   match?: {
-    /** The kind of request, such as `decision`. Default `text`. */
     task?: "text" | "decision" | "transcription";
     model?: string;
     stream?: boolean;
@@ -45,21 +33,17 @@ export type ModelRule = {
   error?: {
     status: number;
     message: string;
-    /** The error type of an AI Gateway body. Default from `status`. */
     type?: string;
     headers?: Record<string, string>;
   };
   fault?: { kind: "disconnect"; afterChunks: number };
 };
 
-/** One model request that the emulator answered. */
 export type ModelCall = {
   model: string;
   stream: boolean;
   status: number;
-  /** `none`, or the fault that a rule injected. */
   fault: string;
-  /** The request's messages as the emulator records them. */
   messages: Array<{
     role: string;
     parts: Array<{ type: string; text?: string }>;
@@ -78,10 +62,6 @@ async function control(path: string, init: RequestInit = {}) {
   return (await response.json()) as unknown;
 }
 
-/**
- * The model client of `app`, with its requests sent to the emulator through
- * `wrapSend`.
- */
 export function emulatedModelClient(
   app: Pick<AppContext, "config" | "state" | "gatewayProviderCopies">,
   wrapSend: WrapModelSend = (send) => send,
@@ -95,9 +75,7 @@ export function emulatedModelClient(
       return {
         ...model,
         baseUrl: emulator.url,
-        // The emulator takes no system message after the first message, as
 
-        // main's test model, so pi-ai folds them into the system prompt.
         compat: { ...model.compat, supportsMidConvoSystemMessages: false },
       };
     },
@@ -105,7 +83,6 @@ export function emulatedModelClient(
   });
 }
 
-/** Replaces the emulator's rules. The emulator needs an id for each rule. */
 export async function setModelRules(rules: ModelRule[]): Promise<void> {
   await control("/_ai/rules", {
     method: "PUT",
@@ -116,12 +93,10 @@ export async function setModelRules(rules: ModelRule[]): Promise<void> {
   });
 }
 
-/** The model requests of the test so far, oldest first. */
 export async function modelCalls(): Promise<ModelCall[]> {
   return (await control("/_ai/calls")) as ModelCall[];
 }
 
-/** The system prompt that a model request sent. */
 export function systemPromptOf(
   call: ModelCall | undefined,
 ): string | undefined {
@@ -131,17 +106,14 @@ export function systemPromptOf(
     .join("");
 }
 
-/** Injected fault: the model provider answers 529 overloaded. */
 export function modelOverloaded(): ModelRule {
   return { error: { status: 529, message: "Overloaded" } };
 }
 
-/** Injected fault: the model provider rejects the request, so no retry helps. */
 export function modelRejected(): ModelRule {
   return { error: { status: 400, message: "Invalid request" } };
 }
 
-/** Injected fault: the model provider answers 429 and asks for a wait. */
 export function modelRateLimited(retryAfterSeconds: number): ModelRule {
   return {
     error: {
@@ -152,12 +124,10 @@ export function modelRateLimited(retryAfterSeconds: number): ModelRule {
   };
 }
 
-/** Injected fault: the reply `text` hits the output token limit. */
 export function replyCutOff(text: string): ModelRule {
   return { reply: [{ type: "text", text }], finish: "length" };
 }
 
-/** Injected fault: the stream closes after the first chunk of `text`. */
 export function streamDisconnected(text: string): ModelRule {
   return {
     match: { stream: true },
@@ -166,10 +136,6 @@ export function streamDisconnected(text: string): ModelRule {
   };
 }
 
-/**
- * The emulator rule that answers with the text and tool calls of a reply.
- * Tool calls keep their ids.
- */
 export function replyRule(reply: AssistantMessage): ModelRule {
   if (reply.stopReason !== "stop" && reply.stopReason !== "toolUse") {
     throw new Error(`The emulator cannot end a reply with ${reply.stopReason}`);
@@ -192,10 +158,6 @@ export function replyRule(reply: AssistantMessage): ModelRule {
   };
 }
 
-/**
- * Answers the next model requests in order, one per request. A reply is a
- * model reply or a rule, such as a fault.
- */
 export async function setModelReplies(
   replies: Array<AssistantMessage | ModelRule>,
 ): Promise<void> {

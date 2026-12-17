@@ -48,14 +48,13 @@ function apiWithViewer(
   return app;
 }
 
-/** Record a Slack conversation with one large file that is not stored yet. */
 async function recordPendingSlackFile(
   slackFileId: string,
   visibility: "private" | "public" = "public",
 ) {
-  const conversationId = `slack:C-${visibility}:pending-${slackFileId}`;
+  const threadId = `slack:C-${visibility}:pending-${slackFileId}`;
   await testApp().stores.conversations.recordActivity({
-    conversationId,
+    threadId,
     destination: {
       channelId: "CPENDING",
       platform: "slack",
@@ -68,7 +67,7 @@ async function recordPendingSlackFile(
   });
   const storage = createMemoryAttachmentStorage();
   const stored = await storeAttachment({
-    conversationId,
+    threadId,
     db: testApp().sql,
     file: {
       bytes: 30_000_000,
@@ -79,14 +78,14 @@ async function recordPendingSlackFile(
     },
     storage,
   });
-  return { conversationId, storage, stored };
+  return { threadId, storage, stored };
 }
 
 describe("conversation attachment API", () => {
   it("returns attachment bytes for public conversations", async () => {
-    const conversationId = "slack:C-public:attachment";
+    const threadId = "slack:C-public:attachment";
     await testApp().stores.conversations.recordActivity({
-      conversationId,
+      threadId,
       destination: {
         channelId: "CPUBLIC",
         platform: "slack",
@@ -99,7 +98,7 @@ describe("conversation attachment API", () => {
     });
     const storage = createMemoryAttachmentStorage();
     const stored = await storeAttachment({
-      conversationId,
+      threadId,
       db: testApp().sql,
       file: {
         data: Buffer.from("hello image"),
@@ -110,7 +109,7 @@ describe("conversation attachment API", () => {
     });
 
     const response = await apiWithViewer(undefined, storage).request(
-      `http://localhost/api/threads/${encodeURIComponent(conversationId)}/attachments/${stored.id}`,
+      `http://localhost/api/threads/${encodeURIComponent(threadId)}/attachments/${stored.id}`,
     );
 
     expect(response.status).toBe(200);
@@ -122,9 +121,9 @@ describe("conversation attachment API", () => {
   });
 
   it("serves one byte range so media players can play and seek", async () => {
-    const conversationId = "slack:C-public:video-attachment";
+    const threadId = "slack:C-public:video-attachment";
     await testApp().stores.conversations.recordActivity({
-      conversationId,
+      threadId,
       destination: {
         channelId: "CPUBLIC",
         platform: "slack",
@@ -137,7 +136,7 @@ describe("conversation attachment API", () => {
     });
     const storage = createMemoryAttachmentStorage();
     const stored = await storeAttachment({
-      conversationId,
+      threadId,
       db: testApp().sql,
       file: {
         data: Buffer.from("0123456789"),
@@ -149,7 +148,7 @@ describe("conversation attachment API", () => {
     const app = apiWithViewer(undefined, storage);
     const read = (range?: string) =>
       app.request(
-        `http://localhost/api/threads/${encodeURIComponent(conversationId)}/attachments/${stored.id}`,
+        `http://localhost/api/threads/${encodeURIComponent(threadId)}/attachments/${stored.id}`,
         range ? { headers: { range } } : undefined,
       );
 
@@ -159,15 +158,12 @@ describe("conversation attachment API", () => {
     expect(whole.headers.get("content-disposition")).toMatch(/^inline;/);
     expect(await whole.text()).toBe("0123456789");
 
-    // A same-window download link needs `attachment`, or some browsers
-    // replace the page with the video.
     const saved = await app.request(
-      `http://localhost/api/threads/${encodeURIComponent(conversationId)}/attachments/${stored.id}?download=true`,
+      `http://localhost/api/threads/${encodeURIComponent(threadId)}/attachments/${stored.id}?download=true`,
     );
     expect(saved.status).toBe(200);
     expect(saved.headers.get("content-disposition")).toMatch(/^attachment;/);
 
-    // Safari probes with `bytes=0-1` before it plays a video.
     for (const [range, body, contentRange] of [
       ["bytes=0-1", "01", "bytes 0-1/10"],
       ["bytes=4-", "456789", "bytes 4-9/10"],
@@ -187,7 +183,7 @@ describe("conversation attachment API", () => {
     expect(unsatisfiable.headers.get("content-range")).toBe("bytes */10");
 
     const empty = await storeAttachment({
-      conversationId,
+      threadId,
       db: testApp().sql,
       file: {
         data: Buffer.alloc(0),
@@ -197,13 +193,12 @@ describe("conversation attachment API", () => {
       storage,
     });
     const emptySuffix = await app.request(
-      `http://localhost/api/threads/${encodeURIComponent(conversationId)}/attachments/${empty.id}`,
+      `http://localhost/api/threads/${encodeURIComponent(threadId)}/attachments/${empty.id}`,
       { headers: { range: "bytes=-3" } },
     );
     expect(emptySuffix.status).toBe(416);
     expect(emptySuffix.headers.get("content-range")).toBe("bytes */0");
 
-    // HTTP lets a server ignore a range header it does not support.
     for (const range of ["bytes=0-1,4-5", "bytes=5-2", "items=0-1"]) {
       const ignored = await read(range);
       expect(ignored.status).toBe(200);
@@ -212,7 +207,7 @@ describe("conversation attachment API", () => {
   });
 
   it("returns attachment bytes only to private-conversation participants", async () => {
-    const conversationId = "slack:C-private:attachment";
+    const threadId = "slack:C-private:attachment";
     await testApp().stores.conversations.recordActivity({
       actor: {
         email: "participant@example.com",
@@ -220,7 +215,7 @@ describe("conversation attachment API", () => {
         slackUserId: "U-participant",
         teamId: "TPRIVATE",
       },
-      conversationId,
+      threadId,
       destination: {
         channelId: "CPRIVATE",
         platform: "slack",
@@ -233,7 +228,7 @@ describe("conversation attachment API", () => {
     });
     const storage = createMemoryAttachmentStorage();
     const stored = await storeAttachment({
-      conversationId,
+      threadId,
       db: testApp().sql,
       file: {
         data: Buffer.from("secret"),
@@ -243,7 +238,7 @@ describe("conversation attachment API", () => {
       },
       storage,
     });
-    await testApp().stores.events.append(conversationId, [
+    await testApp().stores.events.append(threadId, [
       {
         createdAtMs: 2,
         data: {
@@ -255,7 +250,7 @@ describe("conversation attachment API", () => {
         },
       },
     ]);
-    const detailPath = `http://localhost/api/threads/${encodeURIComponent(conversationId)}`;
+    const detailPath = `http://localhost/api/threads/${encodeURIComponent(threadId)}`;
     const visible = await (
       await apiWithViewer("participant@example.com", storage).request(
         detailPath,
@@ -283,7 +278,7 @@ describe("conversation attachment API", () => {
       body: JSON.stringify({
         bytes: 8,
         contentType: "image/png",
-        threadId: conversationId,
+        threadId,
         filename: "image.png",
         idempotencyKey: "outsider-upload",
       }),
@@ -291,7 +286,7 @@ describe("conversation attachment API", () => {
     expect(rejectedWrite.status).toBe(403);
     expect(storage.objects.size).toBe(1);
 
-    const path = `http://localhost/api/threads/${encodeURIComponent(conversationId)}/attachments/${stored.id}`;
+    const path = `http://localhost/api/threads/${encodeURIComponent(threadId)}/attachments/${stored.id}`;
 
     const anonymous = await apiWithViewer(undefined, storage).request(path);
     expect(anonymous.status).toBe(404);
@@ -368,9 +363,9 @@ describe("conversation attachment API", () => {
   });
 
   it("shows a large Slack file as pending in the transcript until it is stored", async () => {
-    const { conversationId, storage, stored } =
+    const { threadId, storage, stored } =
       await recordPendingSlackFile("FDEFERRED");
-    await testApp().stores.events.append(conversationId, [
+    await testApp().stores.events.append(threadId, [
       {
         createdAtMs: 2,
         data: {
@@ -386,7 +381,7 @@ describe("conversation attachment API", () => {
 
     const detail = await (
       await api.request(
-        `http://localhost/api/threads/${encodeURIComponent(conversationId)}`,
+        `http://localhost/api/threads/${encodeURIComponent(threadId)}`,
       )
     ).json();
     expect(detail.events[0].data.attachments).toEqual([
@@ -400,11 +395,9 @@ describe("conversation attachment API", () => {
     ]);
     expect(getCapturedSlackApiCalls("files.info")).toEqual([]);
 
-    // A tool stores the file. A poll from the earlier read gets the latest
-    // page again, now without the pending flag.
     const attachment = await readLiveAttachment({
       attachmentId: stored.id,
-      conversationId,
+      threadId,
       db: testApp().sql,
     });
     await storeDeferredAttachment({
@@ -418,7 +411,7 @@ describe("conversation attachment API", () => {
     });
     const polled = await (
       await api.request(
-        `http://localhost/api/threads/${encodeURIComponent(conversationId)}?after=${encodeURIComponent(detail.appendCursor)}`,
+        `http://localhost/api/threads/${encodeURIComponent(threadId)}?after=${encodeURIComponent(detail.appendCursor)}`,
       )
     ).json();
     expect(polled.appended).toBeUndefined();
@@ -433,7 +426,7 @@ describe("conversation attachment API", () => {
   });
 
   it("streams a large Slack file from Slack on every download and never stores it", async () => {
-    const { conversationId, storage, stored } =
+    const { threadId, storage, stored } =
       await recordPendingSlackFile("FSTREAMED");
     const body = "recording bytes";
     const url =
@@ -450,10 +443,8 @@ describe("conversation attachment API", () => {
     queueSlackPrivateFileDownload({ body });
     queueSlackPrivateFileDownload({ body });
     const api = apiWithViewer("viewer@example.com", storage);
-    const path = `http://localhost/api/threads/${encodeURIComponent(conversationId)}/attachments/${stored.id}?download=true`;
+    const path = `http://localhost/api/threads/${encodeURIComponent(threadId)}/attachments/${stored.id}?download=true`;
 
-    // HEAD asks Slack about the file but downloads nothing. The dashboard
-    // uses it to learn why a download failed.
     const check = await api.request(path, { method: "HEAD" });
     expect(check.status).toBe(200);
     expect(getCapturedSlackFileDownloadCalls()).toEqual([]);
@@ -485,12 +476,12 @@ describe("conversation attachment API", () => {
   });
 
   it("reports a deleted Slack file when the dashboard asks for it", async () => {
-    const { conversationId, storage, stored } =
+    const { threadId, storage, stored } =
       await recordPendingSlackFile("FDELETED");
     queueSlackApiError("files.info", { error: "file_not_found" });
     queueSlackApiError("files.info", { error: "file_not_found" });
     const api = apiWithViewer("viewer@example.com", storage);
-    const path = `http://localhost/api/threads/${encodeURIComponent(conversationId)}/attachments/${stored.id}`;
+    const path = `http://localhost/api/threads/${encodeURIComponent(threadId)}/attachments/${stored.id}`;
 
     const check = await api.request(path, { method: "HEAD" });
     const response = await api.request(path);
@@ -505,11 +496,11 @@ describe("conversation attachment API", () => {
   });
 
   it("refuses a Slack download for viewers who cannot see the conversation", async () => {
-    const { conversationId, storage, stored } = await recordPendingSlackFile(
+    const { threadId, storage, stored } = await recordPendingSlackFile(
       "FPRIVATEPENDING",
       "private",
     );
-    const path = `http://localhost/api/threads/${encodeURIComponent(conversationId)}/attachments/${stored.id}`;
+    const path = `http://localhost/api/threads/${encodeURIComponent(threadId)}/attachments/${stored.id}`;
 
     const outsider = await apiWithViewer(
       "outsider@example.com",
@@ -524,9 +515,9 @@ describe("conversation attachment API", () => {
   });
 
   it("needs a signed-in viewer for a Slack download in a public conversation", async () => {
-    const { conversationId, storage, stored } =
+    const { threadId, storage, stored } =
       await recordPendingSlackFile("FPUBLICANON");
-    const path = `http://localhost/api/threads/${encodeURIComponent(conversationId)}/attachments/${stored.id}?download=true`;
+    const path = `http://localhost/api/threads/${encodeURIComponent(threadId)}/attachments/${stored.id}?download=true`;
     const anonymous = apiWithViewer(undefined, storage);
 
     const check = await anonymous.request(path, { method: "HEAD" });
@@ -545,10 +536,8 @@ describe("conversation attachment API", () => {
     const here = await recordPendingSlackFile("FHERE");
     const elsewhere = await recordPendingSlackFile("FELSEWHERE");
     const api = apiWithViewer("viewer@example.com", here.storage);
-    const base = `http://localhost/api/threads/${encodeURIComponent(here.conversationId)}/attachments`;
+    const base = `http://localhost/api/threads/${encodeURIComponent(here.threadId)}/attachments`;
 
-    // A row id from another conversation, a raw Slack file id, and an
-    // unknown id all miss the conversation-scoped lookup.
     for (const attachmentId of [
       elsewhere.stored.id,
       "FELSEWHERE",
@@ -563,9 +552,9 @@ describe("conversation attachment API", () => {
   });
 
   it("hides purge-marked attachments", async () => {
-    const conversationId = "slack:C-public:purged-attachment";
+    const threadId = "slack:C-public:purged-attachment";
     await testApp().stores.conversations.recordActivity({
-      conversationId,
+      threadId,
       destination: {
         channelId: "CPUBLIC",
         platform: "slack",
@@ -578,7 +567,7 @@ describe("conversation attachment API", () => {
     });
     const storage = createMemoryAttachmentStorage();
     const stored = await storeAttachment({
-      conversationId,
+      threadId,
       db: testApp().sql,
       file: {
         data: Buffer.from("gone"),
@@ -594,7 +583,7 @@ describe("conversation attachment API", () => {
       .where(eq(juniorAttachments.id, stored.id));
 
     const response = await apiWithViewer(undefined, storage).request(
-      `http://localhost/api/threads/${encodeURIComponent(conversationId)}/attachments/${stored.id}`,
+      `http://localhost/api/threads/${encodeURIComponent(threadId)}/attachments/${stored.id}`,
     );
     expect(response.status).toBe(404);
   });

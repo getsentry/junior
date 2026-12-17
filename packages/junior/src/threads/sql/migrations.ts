@@ -1,4 +1,3 @@
-/** SQL schema migrations for durable Junior records. */
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readMigrationFiles, type MigrationMeta } from "drizzle-orm/migrator";
@@ -10,12 +9,9 @@ import {
 } from "@/db/migrate";
 import { juniorSqlSchema as schema } from "@/db/schema";
 
-// A schema without the core Drizzle journal must upgrade through this release
-// first. Keep this guard.
 const CORE_MIGRATION_BRIDGE_VERSION = "0.107.1";
 const MIGRATIONS_TABLE = "__drizzle_junior_core";
 
-/** Resolve the packaged Drizzle migration directory in source or built output. */
 function migrationFolder(): string {
   const moduleDir = dirname(fileURLToPath(import.meta.url));
   const packageRoot =
@@ -38,7 +34,6 @@ interface CoreMigrationResult {
   scanned: number;
 }
 
-/** Read core migration rows and detect existing pre-journal Junior tables. */
 async function loadCoreMigrationState(
   executor: JuniorSqlMigrationExecutor,
 ): Promise<CoreMigrationState> {
@@ -75,7 +70,6 @@ function migrationResult(
   };
 }
 
-/** Reject legacy databases that must first run the bridge release upgrade. */
 function assertSupportedMigrationState(state: CoreMigrationState): void {
   if (!state.hasJuniorTables || state.records) {
     return;
@@ -87,7 +81,6 @@ function assertSupportedMigrationState(state: CoreMigrationState): void {
 
 export { schema };
 
-/** Apply the packaged Drizzle migrations during `junior upgrade`. */
 export async function migrateSchema(
   executor: JuniorSqlMigrationExecutor,
 ): Promise<CoreMigrationResult> {

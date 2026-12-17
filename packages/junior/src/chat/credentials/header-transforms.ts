@@ -1,6 +1,5 @@
 import type { CredentialHeaderTransform } from "@/chat/credentials/broker";
 
-/** Merge transforms by domain so later transforms override earlier headers. */
 export function mergeHeaderTransforms(
   transforms: CredentialHeaderTransform[],
 ): CredentialHeaderTransform[] {

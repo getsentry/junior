@@ -14,7 +14,7 @@ const THREAD_ID = "slack:C123:1700000000.000300";
 describe("pinThread MCP tool", () => {
   it("pins a Conversation for the viewer and unpins it", async () => {
     await seedMcpThread(testApp(), {
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       email: MCP_TEST_VIEWER,
       title: "Viewer incident",
     });
@@ -40,7 +40,7 @@ describe("pinThread MCP tool", () => {
 
   it("reports another person's Conversation as not found", async () => {
     await seedMcpThread(testApp(), {
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       email: MCP_TEST_OTHER_VIEWER,
       title: "Other incident",
     });
@@ -52,7 +52,7 @@ describe("pinThread MCP tool", () => {
 
     expect(result).toMatchObject({
       isError: true,
-      content: [{ type: "text", text: "Conversation not found." }],
+      content: [{ type: "text", text: "Thread not found." }],
     });
   });
 });

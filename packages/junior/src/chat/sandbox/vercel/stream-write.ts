@@ -6,14 +6,8 @@ import { FAN_OUT_CONCURRENCY } from "@/fan-out";
 
 type VmSession = ReturnType<Sandbox["currentSession"]>;
 
-// Vercel rejects a request body above about 4.5 MB with 413
-// FUNCTION_PAYLOAD_TOO_LARGE, so each upload carries one part of this size.
 const PART_BYTES = 4 * 1024 * 1024;
 
-/**
- * Split `content` into parts of `PART_BYTES`; only the last can be shorter.
- * Fails when `content` yields more or fewer than `bytes` bytes.
- */
 async function* fileParts(
   content: ReadableStream<Uint8Array>,
   bytes: number,
@@ -60,12 +54,6 @@ async function run(
   }
 }
 
-/**
- * Stream one file to a Vercel Sandbox session. Up to `FAN_OUT_CONCURRENCY`
- * parts upload at once, and `dd` writes each part at its offset in the file.
- * So the host holds that many parts, and the sandbox holds the file and that
- * many parts.
- */
 export async function writeVercelFileStream(
   session: VmSession,
   file: SandboxFileStream,
@@ -109,7 +97,7 @@ export async function writeVercelFileStream(
       signal,
     );
     let index = 0;
-    for await (const part of fileParts(file.content, file.bytes)) {
+    for await (const part of fileParts(await file.open(), file.bytes)) {
       const write: Promise<void> = writePart(part, index)
         .catch((error: unknown) => {
           failure ??= { error };
@@ -126,7 +114,6 @@ export async function writeVercelFileStream(
   } catch (error) {
     stop.abort();
     await Promise.all(inFlight);
-    // The first failed part is the cause; the aborts it caused are not.
     throw failure ? failure.error : error;
   } finally {
     await session

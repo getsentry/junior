@@ -2,32 +2,28 @@ import { and, asc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorThreadEvents } from "@/db/schema";
 
-/**
- * Read the text of the first human message for each untitled conversation.
- * Read-time titles use it while the generated title is still unset.
- */
 export async function readFirstHumanMessageTexts(
   db: JuniorDatabase,
   threads: ReadonlyArray<{
-    conversationId: string;
+    threadId: string;
     title?: string | null | undefined;
   }>,
 ): Promise<Map<string, string>> {
   const untitledIds = threads.flatMap((thread) =>
-    thread.title ? [] : [thread.conversationId],
+    thread.title ? [] : [thread.threadId],
   );
   if (untitledIds.length === 0) return new Map();
 
   const text = sql<string>`${juniorThreadEvents.payload}->>'text'`;
   const rows = await db
-    .selectDistinctOn([juniorThreadEvents.conversationId], {
-      conversationId: juniorThreadEvents.conversationId,
+    .selectDistinctOn([juniorThreadEvents.threadId], {
+      threadId: juniorThreadEvents.threadId,
       text: text.as("text"),
     })
     .from(juniorThreadEvents)
     .where(
       and(
-        inArray(juniorThreadEvents.conversationId, untitledIds),
+        inArray(juniorThreadEvents.threadId, untitledIds),
         eq(juniorThreadEvents.type, "message"),
         sql`${juniorThreadEvents.payload}->>'role' = 'user'`,
         sql`coalesce(${juniorThreadEvents.payload}->'meta'->'author'->>'isBot', 'false') <> 'true'`,
@@ -35,10 +31,10 @@ export async function readFirstHumanMessageTexts(
       ),
     )
     .orderBy(
-      juniorThreadEvents.conversationId,
+      juniorThreadEvents.threadId,
       asc(juniorThreadEvents.createdAt),
       asc(juniorThreadEvents.seq),
     );
 
-  return new Map(rows.map((row) => [row.conversationId, row.text]));
+  return new Map(rows.map((row) => [row.threadId, row.text]));
 }

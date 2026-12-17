@@ -1,15 +1,3 @@
-/**
- * Turn checkpoint — public resume cursor for one turn.
- *
- * Part of conversation execution with mailbox + lease + worker.
- * History is SQL (`commitMessages`). This module is the only external gate
- * for turn cursor storage (`turn-cursor.ts` is internal).
- *
- * Public API:
- * - `loadTurnCheckpoint({ conversationId, turnId })`
- * - `saveTurnCheckpoint({ mode, conversationId, turnId, messages, ... })`
- * - fail / abandon / summary helpers for terminal and recovery edges
- */
 import type { TurnWatch } from "@/chat/events/watch-creator";
 import type { AppContext } from "@/app/context-types";
 import type { ThreadPrivacy } from "@/chat/thread-privacy";
@@ -67,7 +55,6 @@ export {
   recordTurnSummary,
 };
 
-/** Loaded resume cursor. A resumed checkpoint always has its record. */
 export type TurnCheckpoint =
   | {
       resumed: true;
@@ -80,18 +67,11 @@ export type TurnCheckpoint =
       record?: TurnRecord | undefined;
     };
 
-/**
- * Lifecycle fields for a checkpoint write.
- * Routing/metrics/provenance are only for SQL dual-write / resume restore.
- * Profile, reasoning, concrete model id, and skills are not checkpoint fields.
- */
 interface TurnCheckpointWrite {
-  conversationId: string;
+  threadId: string;
   turnId: string;
   messages: PiMessage[];
-  /** Required for running/paused; optional for completed/failed (falls back to stored). */
   sliceId?: number | undefined;
-  // --- SQL dual-write / restore only ---
   actor?: Actor | undefined;
   channelName?: string | undefined;
   credentialSubject?: CredentialSubject | undefined;
@@ -102,13 +82,9 @@ interface TurnCheckpointWrite {
   dispatchOutcome?: AgentDispatchOutcome | undefined;
   source: Source;
   surface?: AgentTurnSurface | undefined;
-  /** Tool calls charged to this turn; survives history replacement. */
   cumulativeToolCallCount?: number | undefined;
-  /** The turn limit already blocked one step; survives history replacement. */
   turnLimitWrappedUp?: boolean | undefined;
-  /** This slice added the Turn's prompt to the saved messages. */
   promptSaved?: boolean | undefined;
-  /** Times recovery resumed this turn after a lost worker; survives later writes. */
   lostWorkerResumeCount?: number | undefined;
   trailingMessageProvenance?: ThreadMessageProvenance[] | undefined;
   turnContexts?: PluginTurnContext[] | undefined;
@@ -124,12 +100,7 @@ type ProgressCheckpointArgs =
       mode: "paused";
       reason: TurnPauseReason;
       sliceId: number;
-      /** A pause that would start a slice past this fails the turn. */
       maxSlicesPerTurn: number;
-      /**
-       * The turn paused before it added its prompt, so `messages` is committed
-       * history. Its tail can be the reply of an earlier turn.
-       */
       beforePrompt?: boolean;
     });
 
@@ -160,7 +131,6 @@ function addDurationMs(
   return total;
 }
 
-/** Boundary safe to continue after auth/timeout (trim mid-assistant). */
 export function continuableMessages(
   messages: PiMessage[],
   fallback?: PiMessage[],
@@ -172,31 +142,20 @@ export function continuableMessages(
   return trimTrailingAssistantMessages(fallback ?? []);
 }
 
-/** Load resume cursor for one turn. */
 export async function loadTurnCheckpoint(
   app: Pick<AppContext, "sql" | "state" | "stores">,
   args: {
-    conversationId: string;
+    threadId: string;
     turnId: string;
   },
 ): Promise<TurnCheckpoint> {
-  const record = await getTurnRecordForResume(
-    app,
-    args.conversationId,
-    args.turnId,
-  );
+  const record = await getTurnRecordForResume(app, args.threadId, args.turnId);
   if (record?.state === "paused") {
     return { resumed: true, sliceId: record.sliceId, record };
   }
   return { resumed: false, sliceId: 1, record };
 }
 
-/**
- * Save turn progress.
- *
- * - `running` / `paused`: best-effort; returns the stored record or undefined
- * - `completed` / `failed`: retries until write accepts; throws on hard failure
- */
 export function saveTurnCheckpoint(
   app: Pick<AppContext, "sql" | "state" | "stores">,
   args: ProgressCheckpointArgs,
@@ -209,10 +168,7 @@ export async function saveTurnCheckpoint(
   app: Pick<AppContext, "sql" | "state" | "stores">,
   args: SaveTurnCheckpointArgs,
 ): Promise<TurnRecord | undefined | void> {
-  // A resumed turn continues the trace from the caller's span, not from the
-  // save span.
   const traceContext = getActiveTraceContext();
-  // The agent loop waits for running saves after each tool step.
   return await withSpan(
     "turn.checkpoint.save",
     "turn.checkpoint.save",
@@ -239,7 +195,7 @@ function sharedWrite(
   latest?: TurnRecord,
 ) {
   return {
-    conversationId: args.conversationId,
+    threadId: args.threadId,
     source: args.source,
     turnId: args.turnId,
     ...definedProps({
@@ -272,7 +228,7 @@ async function saveRunning(
     return undefined;
   }
   try {
-    const latest = await getTurnRecord(app, args.conversationId, args.turnId);
+    const latest = await getTurnRecord(app, args.threadId, args.turnId);
     return await upsertTurnRecord(app, {
       ...sharedWrite(args, traceContext, latest),
       ...definedProps({
@@ -287,9 +243,6 @@ async function saveRunning(
       state: "running",
     });
   } catch (error) {
-    // Quiet only branch races and late workers on best-effort running
-    // checkpoints. The span keeps the reason: a resume that must save its
-    // input fails on it.
     if (error instanceof TurnAlreadyFinishedError) {
       setSpanAttributes({
         "app.turn.checkpoint.rejected": error.name,
@@ -299,7 +252,7 @@ async function saveRunning(
       setSpanAttributes({ "app.turn.checkpoint.rejected": error.name });
     } else {
       logException(error, "agent.turn.checkpoint.running.failed", {
-        "app.ai.resume_conversation_id": args.conversationId,
+        "app.ai.resume_conversation_id": args.threadId,
         "app.ai.resume_session_id": args.turnId,
         "app.ai.resume_slice_id": args.sliceId,
       });
@@ -314,13 +267,10 @@ async function savePaused(
   traceContext: TraceContext,
   setSpanAttributes: SetSpanAttributes,
 ): Promise<TurnRecord | undefined> {
-  // Yield keeps the current slice; auth/timeout/retry advance it.
   const keepSlice = args.reason === "yield";
   const nextSliceId = keepSlice ? args.sliceId : args.sliceId + 1;
   try {
-    const latest = await getTurnRecord(app, args.conversationId, args.turnId);
-    // Committed history stays whole. A trimmed copy is a branch of it, and
-    // the resumed turn adds its prompt after the tail.
+    const latest = await getTurnRecord(app, args.threadId, args.turnId);
     const keepsMessages =
       args.reason === "yield" ||
       args.beforePrompt === true ||
@@ -353,8 +303,6 @@ async function savePaused(
         errorMessage: args.errorMessage,
       }),
       piMessages: messages,
-      // The stored boundary keeps its own prompt flag. The flag in `args`
-      // describes messages that this save does not store.
       ...(keepsMessages ? undefined : { promptSaved: undefined }),
       resumeReason: args.reason,
     };
@@ -379,14 +327,12 @@ async function savePaused(
           : args.sliceId,
       }),
       sliceId: nextSliceId,
-      // Stored name is historical; means "paused, may continue".
       state: "paused",
     });
   } catch (error) {
     if (error instanceof TurnSliceLimitExceededError) {
       throw error;
     }
-    // A late worker cannot pause a finished Turn. Callers see an unsaved pause.
     if (error instanceof TurnAlreadyFinishedError) {
       setSpanAttributes({
         "app.turn.checkpoint.rejected": error.name,
@@ -395,7 +341,7 @@ async function savePaused(
       return undefined;
     }
     logException(error, "agent.turn.checkpoint.paused.failed", {
-      "app.ai.resume_conversation_id": args.conversationId,
+      "app.ai.resume_conversation_id": args.threadId,
       "app.ai.resume_session_id": args.turnId,
       "app.ai.resume_from_slice_id": args.sliceId,
       "app.ai.resume_next_slice_id": nextSliceId,
@@ -412,7 +358,7 @@ async function saveDone(
 ): Promise<void> {
   let latest: TurnRecord | undefined;
   await persistWithRetry(async () => {
-    latest = await getTurnRecord(app, args.conversationId, args.turnId);
+    latest = await getTurnRecord(app, args.threadId, args.turnId);
   });
   const sliceId = args.sliceId ?? latest?.sliceId;
   if (sliceId === undefined) {
@@ -440,16 +386,10 @@ async function saveDone(
   });
 }
 
-/** Recovery resumes a turn at most once after its worker stops checking in. */
 const MAX_LOST_WORKER_RESUMES = 1;
-/**
- * Saved on the paused turn when recovery resumes it. The resumed run replaces
- * it at its first save.
- */
 export const LOST_WORKER_RESUME_MESSAGE =
   "Turn lost its worker; resuming from its last boundary";
 
-/** True when a resumed turn lost its worker again before it saved anything. */
 export function lostWorkerBeforeFirstSave(turn: TurnRecord): boolean {
   return (
     turn.errorMessage === LOST_WORKER_RESUME_MESSAGE &&
@@ -457,11 +397,6 @@ export function lostWorkerBeforeFirstSave(turn: TurnRecord): boolean {
   );
 }
 
-/**
- * Pause a turn whose worker stopped checking in, so it resumes from its last
- * save. Returns false when the turn already used its resume or has no slice
- * left.
- */
 export async function pauseLostWorkerTurn(
   app: Pick<AppContext, "sql" | "state" | "stores">,
   turn: TurnRecord,
@@ -469,7 +404,6 @@ export async function pauseLostWorkerTurn(
 ): Promise<boolean> {
   if (
     (turn.lostWorkerResumeCount ?? 0) >= MAX_LOST_WORKER_RESUMES ||
-    // Past the slice limit, the save fails the turn without a reply.
     turn.sliceId + 1 > maxSlicesPerTurn
   ) {
     return false;
@@ -477,7 +411,7 @@ export async function pauseLostWorkerTurn(
   const paused = await saveTurnCheckpoint(app, {
     mode: "paused",
     reason: "retry",
-    conversationId: turn.conversationId,
+    threadId: turn.threadId,
     turnId: turn.turnId,
     sliceId: turn.sliceId,
     maxSlicesPerTurn,
@@ -488,7 +422,7 @@ export async function pauseLostWorkerTurn(
   });
   if (!paused) return false;
   logWarn("agent.turn.lost_worker.resumed", {
-    "app.ai.conversation_id": turn.conversationId,
+    "app.ai.conversation_id": turn.threadId,
     "app.ai.session_id": turn.turnId,
     "app.ai.resume_slice_id": paused.sliceId,
   });

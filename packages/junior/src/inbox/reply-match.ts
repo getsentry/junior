@@ -6,10 +6,8 @@ import { userInputQuestionText } from "@/inbox/user-input-request";
 import { inboxItemHeadline } from "./subject-heads";
 
 const MATCH_CONFIDENCE_THRESHOLD = 0.7;
-/** A slow decision keeps the items open instead of delaying the close. */
 const MATCH_TIMEOUT_MS = 10_000;
 
-/** The parts of an Inbox item that the decision model reads. */
 export type ReplyMatchItem = Pick<
   InboxItem,
   "ask" | "body" | "id" | "request" | "subjectName" | "title"
@@ -50,15 +48,10 @@ function matchQuestion(item: ReplyMatchItem) {
   };
 }
 
-/**
- * Return the ids of the open items that a person's reply answers. One
- * decision call judges each item on its own, so a reply can answer one item,
- * several items, or none. A failed decision throws.
- */
 export async function matchReplyToInboxItems(
   app: Pick<AppContext, "config" | "stores">,
   args: {
-    conversationId: string;
+    threadId: string;
     items: ReplyMatchItem[];
     text: string;
   },
@@ -68,12 +61,12 @@ export async function matchReplyToInboxItems(
   const keys = args.items.map((_, index) => `item_${index}`);
   const result = await completeDecision(app, {
     metadata: {
-      conversationId: args.conversationId,
+      threadId: args.threadId,
       modelId: app.config.bot.decisionModelId,
     },
     modelId: app.config.bot.decisionModelId,
     operation: "inbox_item_reply_match",
-    cost: { conversationId: args.conversationId },
+    cost: { threadId: args.threadId },
     questions: Object.fromEntries(
       args.items.map((item, index) => [keys[index]!, matchQuestion(item)]),
     ),
@@ -84,7 +77,6 @@ export async function matchReplyToInboxItems(
   for (const [index, item] of args.items.entries()) {
     const answer = result.answers[keys[index]!];
     if (answer?.choice !== "answers") continue;
-    // A provider without probabilities still returns its most likely choice.
     const probability = answer.probabilities?.answers ?? 1;
     if (probability >= MATCH_CONFIDENCE_THRESHOLD) matched.add(item.id);
   }

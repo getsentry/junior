@@ -9,8 +9,8 @@ import { buildDeterministicAssistantMessageId } from "@/chat/state/turn-id";
 
 describe("conversation memory title source", () => {
   it("selects the earliest human message known for the thread", () => {
-    const conversation = coerceThreadState({});
-    conversation.messages = [
+    const thread = coerceThreadState({});
+    thread.messages = [
       {
         id: "assistant-1",
         role: "assistant",
@@ -34,14 +34,14 @@ describe("conversation memory title source", () => {
       },
     ];
 
-    expect(getThreadTitleSourceMessage(conversation)?.text).toBe(
+    expect(getThreadTitleSourceMessage(thread)?.text).toBe(
       "Original incident summary",
     );
   });
 
   it("ignores bot-authored user messages when choosing the title source", () => {
-    const conversation = coerceThreadState({});
-    conversation.messages = [
+    const thread = coerceThreadState({});
+    thread.messages = [
       {
         id: "bot-user-1",
         role: "user",
@@ -58,9 +58,7 @@ describe("conversation memory title source", () => {
       },
     ];
 
-    expect(getThreadTitleSourceMessage(conversation)?.text).toBe(
-      "Real user request",
-    );
+    expect(getThreadTitleSourceMessage(thread)?.text).toBe("Real user request");
   });
 });
 
@@ -79,8 +77,8 @@ describe("normalizeConversationText", () => {
 
 describe("turnHasReply", () => {
   it("recognizes delivered assistant message ids", () => {
-    const conversation = coerceThreadState({});
-    conversation.messages = [
+    const thread = coerceThreadState({});
+    thread.messages = [
       {
         id: buildDeterministicAssistantMessageId("turn-1"),
         role: "assistant",
@@ -89,8 +87,8 @@ describe("turnHasReply", () => {
       },
     ];
 
-    expect(turnHasReply(conversation, "turn-1")).toBe(true);
-    expect(turnHasReply(conversation, "turn-2")).toBe(false);
-    expect(turnHasReply(conversation, "turn-3")).toBe(false);
+    expect(turnHasReply(thread, "turn-1")).toBe(true);
+    expect(turnHasReply(thread, "turn-2")).toBe(false);
+    expect(turnHasReply(thread, "turn-3")).toBe(false);
   });
 });

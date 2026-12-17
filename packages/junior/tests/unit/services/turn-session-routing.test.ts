@@ -31,23 +31,23 @@ const SOURCE = {
 } as const satisfies SessionSource;
 
 function thread(args: {
-  conversationId?: string;
+  threadId?: string;
   destination?: Destination;
-  parentConversationId?: string;
+  parentThreadId?: string;
   location?: Location;
   sessionSource?: SessionSource;
 }): Thread {
   return {
-    conversationId: args.conversationId ?? "slack:C123:1712345.0001",
+    threadId: args.threadId ?? "slack:C123:1712345.0001",
     createdAtMs: 1,
-    kind: args.parentConversationId ? "task" : "thread",
+    kind: args.parentThreadId ? "task" : "thread",
     lastActivityAtMs: 1,
     updatedAtMs: 1,
     schemaVersion: 1,
     execution: { status: "paused" },
     ...(args.destination ? { destination: args.destination } : undefined),
-    ...(args.parentConversationId
-      ? { parentConversationId: args.parentConversationId }
+    ...(args.parentThreadId
+      ? { parentThreadId: args.parentThreadId }
       : undefined),
     ...(args.location ? { location: args.location } : undefined),
     ...(args.sessionSource ? { sessionSource: args.sessionSource } : undefined),
@@ -86,7 +86,7 @@ describe("resolveTurnSessionRouting", () => {
 
     await expect(
       resolveTurnSessionRouting(testApp(), {
-        conversationId: "slack:C123:1712345.0001",
+        threadId: "slack:C123:1712345.0001",
         conversationStore: store,
       }),
     ).resolves.toEqual({
@@ -102,11 +102,11 @@ describe("resolveTurnSessionRouting", () => {
 
     await expect(
       resolveTurnSessionRouting(testApp(), {
-        conversationId: "slack:C123:1712345.0001",
+        threadId: "slack:C123:1712345.0001",
         conversationStore: store,
       }),
     ).rejects.toThrow(
-      "Conversation slack:C123:1712345.0001 is missing durable routing metadata",
+      "Thread slack:C123:1712345.0001 is missing durable routing metadata",
     );
   });
 });
@@ -127,7 +127,7 @@ describe("resolveTurnResumeRouting", () => {
 
     await expect(
       resolveTurnResumeRouting(testApp(), {
-        conversationId: "agent-dispatch:other",
+        threadId: "agent-dispatch:other",
         conversationStore: threadStore(),
         dispatchId: dispatch.id,
       }),
@@ -140,14 +140,14 @@ describe("resolveTurnResumeRouting", () => {
 describe("resolveConversationRouting", () => {
   it("uses parent destination and session for children without destination", async () => {
     const store = threadStore({
-      get: vi.fn(async ({ conversationId }) => {
-        if (conversationId === "agent:child") {
+      get: vi.fn(async ({ threadId }) => {
+        if (threadId === "agent:child") {
           return thread({
-            conversationId: "agent:child",
-            parentConversationId: "slack:C123:1712345.0001",
+            threadId: "agent:child",
+            parentThreadId: "slack:C123:1712345.0001",
           });
         }
-        if (conversationId === "slack:C123:1712345.0001") {
+        if (threadId === "slack:C123:1712345.0001") {
           return thread({
             destination: DESTINATION,
             location: {
@@ -166,7 +166,7 @@ describe("resolveConversationRouting", () => {
 
     await expect(
       resolveThreadRouting(testApp(), {
-        conversationId: "agent:child",
+        threadId: "agent:child",
         conversationStore: store,
       }),
     ).resolves.toEqual({
@@ -193,7 +193,7 @@ describe("resolveConversationRouting", () => {
 
     await expect(
       resolveThreadRouting(testApp(), {
-        conversationId: "slack:C123:1712345.0001",
+        threadId: "slack:C123:1712345.0001",
         conversationStore: store,
       }),
     ).resolves.toEqual({
@@ -205,7 +205,7 @@ describe("resolveConversationRouting", () => {
     const store = threadStore({
       get: vi.fn(async () =>
         thread({
-          conversationId: "opaque-root",
+          threadId: "opaque-root",
           destination: DESTINATION,
           sessionSource: {
             kind: "slack",
@@ -219,7 +219,7 @@ describe("resolveConversationRouting", () => {
 
     await expect(
       resolveThreadRouting(testApp(), {
-        conversationId: "opaque-root",
+        threadId: "opaque-root",
         conversationStore: store,
       }),
     ).resolves.toEqual({
@@ -237,15 +237,15 @@ describe("resolveConversationRouting", () => {
     const store = threadStore({
       get: vi.fn(async () =>
         thread({
-          conversationId: "local:web:abc",
+          threadId: "local:web:abc",
           destination: {
             platform: "local",
-            conversationId: "local:web:abc",
+            threadId: "local:web:abc",
           },
           sessionSource: {
             kind: "local",
             visibility: "private",
-            conversationId: "local:web:abc",
+            threadId: "local:web:abc",
           },
         }),
       ),
@@ -253,18 +253,18 @@ describe("resolveConversationRouting", () => {
 
     await expect(
       resolveThreadRouting(testApp(), {
-        conversationId: "local:web:abc",
+        threadId: "local:web:abc",
         conversationStore: store,
       }),
     ).resolves.toEqual({
       destination: {
         platform: "local",
-        conversationId: "local:web:abc",
+        threadId: "local:web:abc",
       },
       source: {
         kind: "local",
         visibility: "private",
-        conversationId: "local:web:abc",
+        threadId: "local:web:abc",
       },
     });
   });
@@ -273,15 +273,15 @@ describe("resolveConversationRouting", () => {
     const store = threadStore({
       get: vi.fn(async () =>
         thread({
-          conversationId: "local:web:dashboard",
+          threadId: "local:web:dashboard",
           destination: {
             platform: "local",
-            conversationId: "local:web:dashboard",
+            threadId: "local:web:dashboard",
           },
           sessionSource: {
             kind: "web",
             visibility: "public",
-            conversationId: "local:web:dashboard",
+            threadId: "local:web:dashboard",
           },
         }),
       ),
@@ -289,33 +289,33 @@ describe("resolveConversationRouting", () => {
 
     await expect(
       resolveThreadRouting(testApp(), {
-        conversationId: "local:web:dashboard",
+        threadId: "local:web:dashboard",
         conversationStore: store,
       }),
     ).resolves.toEqual({
       destination: {
         platform: "local",
-        conversationId: "local:web:dashboard",
+        threadId: "local:web:dashboard",
       },
       source: {
         kind: "web",
         visibility: "public",
-        conversationId: "local:web:dashboard",
+        threadId: "local:web:dashboard",
       },
     });
   });
 
   it("returns undefined when no destination can be resolved", async () => {
     const store = threadStore({
-      get: vi.fn(async ({ conversationId }) => {
-        if (conversationId === "agent:child") {
+      get: vi.fn(async ({ threadId }) => {
+        if (threadId === "agent:child") {
           return thread({
-            conversationId: "agent:child",
-            parentConversationId: "agent-dispatch:task",
+            threadId: "agent:child",
+            parentThreadId: "agent-dispatch:task",
           });
         }
-        if (conversationId === "agent-dispatch:task") {
-          return thread({ conversationId: "agent-dispatch:task" });
+        if (threadId === "agent-dispatch:task") {
+          return thread({ threadId: "agent-dispatch:task" });
         }
         return undefined;
       }),
@@ -323,7 +323,7 @@ describe("resolveConversationRouting", () => {
 
     await expect(
       resolveThreadRouting(testApp(), {
-        conversationId: "agent:child",
+        threadId: "agent:child",
         conversationStore: store,
       }),
     ).resolves.toBeUndefined();

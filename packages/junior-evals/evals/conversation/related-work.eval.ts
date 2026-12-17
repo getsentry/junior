@@ -3,12 +3,6 @@ import { person, slackMention } from "@junior-evals/fixture/inputs";
 import { rubric, RubricJudge } from "@junior-evals/fixture/judge";
 import { test } from "@junior-evals/fixture/test";
 
-/**
- * Related work on a person's first request. Before it starts, the agent sees
- * open Conversations that may cover the same work, and it points the person
- * to one only when it is the same work.
- */
-
 const MAYA = person("UMAYA", "Maya");
 const SAM = person("USAM", "Sam");
 

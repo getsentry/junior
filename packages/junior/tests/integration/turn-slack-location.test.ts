@@ -17,16 +17,15 @@ describe.each(ENGINES)(
       await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
       await fixture.drain();
 
-      const conversationId = fixture.conversationId(THREAD_TS);
+      const threadId = fixture.threadId(THREAD_TS);
       await expect(
-        testApp().stores.conversations.get({ conversationId }),
+        testApp().stores.conversations.get({ threadId }),
       ).resolves.toMatchObject({
         destination: { platform: "slack", channelId: expect.any(String) },
         location: { provider: "slack", threadTs: fixture.slackTs(THREAD_TS) },
         visibility: "public",
       });
-      // The model reads the message with no leading bot mention.
-      const personMessages = (await fixture.events(conversationId)).filter(
+      const personMessages = (await fixture.events(threadId)).filter(
         (event) => event.type === "message" && event.payload["role"] === "user",
       );
       expect(personMessages).toEqual([

@@ -12,10 +12,6 @@ import type { WatchCreator } from "@/chat/events/watch-creator";
 import { receivesQuietEvents } from "@/chat/events/quiet-events";
 import { RESOURCE_SUBSCRIPTION_DEFAULT_TTL_MS } from "@/chat/events/tool-support";
 
-/**
- * Let a plugin create Watches for one Conversation on its own resources,
- * from a tool or from the answer to one of its Inbox items.
- */
 export function createPluginWatches(
   app: Pick<AppContext, "config" | "sql" | "state">,
   plugin: PluginRegistration,
@@ -65,8 +61,7 @@ export function createPluginWatches(
         );
       }
       const subscription = await createWatch(app, {
-        conversationId: threadId,
-        // Plugin code wrote the intent, so it clears only `unrequested`.
+        threadId,
         creator: creator ? { ...creator, plugin: pluginName } : undefined,
         events: input.events,
         expiresAtMs: Date.now() + RESOURCE_SUBSCRIPTION_DEFAULT_TTL_MS,
@@ -82,8 +77,6 @@ export function createPluginWatches(
         quietEvents: input.quietEvents,
         resourceType: input.resource.type,
       });
-      // Quiet Events never wake the Conversation, so the agent does not
-      // count on them. It can still watch them with watchEvents.
       return {
         events: (await receivesQuietEvents(app, threadId))
           ? turnEvents(subscription)
@@ -94,10 +87,6 @@ export function createPluginWatches(
   };
 }
 
-/**
- * Let a plugin read and create the Watches of one Conversation outside a
- * tool call, such as when a person answers one of its Inbox items.
- */
 export function createPluginThreadWatches(
   app: Pick<AppContext, "config" | "sql" | "state">,
   plugin: PluginRegistration,
@@ -107,7 +96,7 @@ export function createPluginThreadWatches(
     ...createPluginWatches(app, plugin, threadId),
     async watching({ eventType, identifier }) {
       const normalized = normalizeEventIdentifier(plugin.events, identifier);
-      const watches = await listWatches(app, { conversationId: threadId });
+      const watches = await listWatches(app, { threadId });
       return watches.some(
         (watch) =>
           watch.namespace === plugin.manifest.name &&

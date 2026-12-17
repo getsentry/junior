@@ -29,23 +29,20 @@ const AUTOMATION_RUN = {
   actor: { platform: "system", name: "automation" },
 } as const;
 
-/** A parent message from `parentThreadId`. */
-const parentMessage = (parentConversationId: string) =>
+const parentMessage = (parentThreadId: string) =>
   ({
     source: {
       kind: "parent_message",
-      parentConversationId,
+      parentThreadId,
     } satisfies Source,
     actor: { platform: "system", name: "parent" },
   }) as const;
 
-/** A harness whose Conversation has `kind`, or none, as old rows have. */
 async function harnessOf(kind: ThreadKind | null) {
   harness = await createTurnHarness(testApp());
   await setKind(kind);
 }
 
-/** Like `harnessOf`, under a new parent. Returns the parent's id. */
 async function childHarnessOf(kind: ThreadKind | null) {
   harness = await createTurnHarness(testApp());
   const parent = await harness.addParent();
@@ -58,7 +55,7 @@ async function setKind(kind: ThreadKind | null) {
     .db()
     .update(juniorThreads)
     .set({ kind })
-    .where(eq(juniorThreads.conversationId, harness.conversationId));
+    .where(eq(juniorThreads.threadId, harness.threadId));
 }
 
 async function layouts() {
@@ -68,7 +65,6 @@ async function layouts() {
   );
 }
 
-/** Runs one Turn on `input` that the model answers with text. */
 async function runTurn(input: Parameters<TurnHarness["send"]>[0]) {
   await setModelReplies([
     createAssistantMessage({ type: "text", text: "Done." }),
@@ -163,12 +159,12 @@ describe("the Prompt mode of core Turns", () => {
 
     const { behavior } = await readTurnThread(
       harness.engineCtx,
-      { conversationId: harness.conversationId },
+      { threadId: harness.threadId },
       {
         source: {
           kind: "local",
           visibility: "private",
-          conversationId: harness.conversationId,
+          threadId: harness.threadId,
         },
       },
     );
@@ -196,7 +192,6 @@ describe("the Prompt mode of core Turns", () => {
 
     await layouts();
 
-    // The test app has no SOUL.md, so each read logs the default.
     expect(
       records
         .slice(before)

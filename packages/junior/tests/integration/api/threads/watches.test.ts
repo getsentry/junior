@@ -30,10 +30,10 @@ const testApp = useAppContext();
 
 const NOW_MS = Date.now();
 
-async function requestWatches(app: AppContext, conversationId: string) {
+async function requestWatches(app: AppContext, threadId: string) {
   const api = await signedInJuniorApi(app, "reader@example.com");
   return await api.request(
-    `http://localhost/api/threads/${encodeURIComponent(conversationId)}/watches`,
+    `http://localhost/api/threads/${encodeURIComponent(threadId)}/watches`,
   );
 }
 
@@ -49,9 +49,9 @@ async function viewerApi(email: string) {
   return { app, viewer };
 }
 
-async function listWatchIds(app: Hono<JuniorApiEnv>, conversationId: string) {
+async function listWatchIds(app: Hono<JuniorApiEnv>, threadId: string) {
   const response = await app.request(
-    `http://localhost/api/threads/${encodeURIComponent(conversationId)}/watches`,
+    `http://localhost/api/threads/${encodeURIComponent(threadId)}/watches`,
   );
   expect(response.status).toBe(200);
   return threadWatchesReportSchema
@@ -59,13 +59,9 @@ async function listWatchIds(app: Hono<JuniorApiEnv>, conversationId: string) {
     .watches.map((watch) => watch.id);
 }
 
-function cancel(
-  app: Hono<JuniorApiEnv>,
-  conversationId: string,
-  watchId: string,
-) {
+function cancel(app: Hono<JuniorApiEnv>, threadId: string, watchId: string) {
   return app.request(
-    `http://localhost/api/threads/${encodeURIComponent(conversationId)}/watches/${encodeURIComponent(watchId)}`,
+    `http://localhost/api/threads/${encodeURIComponent(threadId)}/watches/${encodeURIComponent(watchId)}`,
     { method: "DELETE" },
   );
 }
@@ -84,20 +80,20 @@ describe("conversation watches API", () => {
       createdApp.context,
     );
     const reviewer = {
-      childConversationId: await startChildAgent(createdApp.context, {
+      childThreadId: await startChildAgent(createdApp.context, {
         actor: slackSpawnInput.actor,
         agentName: "reviewer",
         conversationStore,
         idempotencyKey: "watches-reviewer",
         nowMs: NOW_MS,
-        parentConversationId: slackParentThreadId,
+        parentThreadId: slackParentThreadId,
         queue: createThreadWorkQueueTestAdapter(),
       }),
     };
     await createWatch(
       createdApp.context,
       {
-        conversationId: slackParentThreadId,
+        threadId: slackParentThreadId,
         events: ["pull_request.checks.failed"],
         expiresAtMs: NOW_MS + 3_600_000,
         identifier: "getsentry/junior#1",
@@ -112,7 +108,7 @@ describe("conversation watches API", () => {
     await createWatch(
       createdApp.context,
       {
-        conversationId: reviewer.childConversationId,
+        threadId: reviewer.childThreadId,
         events: ["pull_request.review_comment.created"],
         expiresAtMs: NOW_MS + 7_200_000,
         identifier: "getsentry/junior#2",
@@ -147,7 +143,7 @@ describe("conversation watches API", () => {
         },
         {
           childAgent: {
-            threadId: reviewer.childConversationId,
+            threadId: reviewer.childThreadId,
             name: "reviewer",
           },
           intent: "Reply to review comments.",
@@ -162,7 +158,7 @@ describe("conversation watches API", () => {
     await createWatch(
       testApp(),
       {
-        conversationId: parentThreadId,
+        threadId: parentThreadId,
         events: ["message.posted"],
         expiresAtMs: NOW_MS + 3_600_000,
         identifier: "C123",
@@ -191,12 +187,12 @@ describe("conversation watches API", () => {
   });
 
   it("lets participants cancel a timer or an event Watch", async () => {
-    const conversationId = "local:test:watches-cancel";
-    const otherConversationId = "local:test:watches-other";
-    for (const id of [conversationId, otherConversationId]) {
+    const threadId = "local:test:watches-cancel";
+    const otherThreadId = "local:test:watches-other";
+    for (const id of [threadId, otherThreadId]) {
       await testApp().stores.conversations.recordActivity({
-        conversationId: id,
-        destination: { platform: "local", conversationId: id },
+        threadId: id,
+        destination: { platform: "local", threadId: id },
         nowMs: NOW_MS,
         source: "internal",
         visibility: "private",
@@ -209,19 +205,19 @@ describe("conversation watches API", () => {
       .insert(juniorThreadParticipants)
       .values({
         lastMessageAt: new Date(NOW_MS),
-        rootConversationId: conversationId,
+        rootThreadId: threadId,
         userId: owner.viewer.id,
       });
     const timer = await createTimerWatch(testApp(), {
       afterMs: 60_000,
-      conversationId,
+      threadId,
       intent: "Remind me to check the deploy.",
       toolCallId: "tool-call-timer",
     });
     const event = await createWatch(
       testApp(),
       {
-        conversationId,
+        threadId,
         events: ["message.posted"],
         expiresAtMs: NOW_MS + 3_600_000,
         identifier: "C123",
@@ -230,14 +226,12 @@ describe("conversation watches API", () => {
         namespace: "slack",
         resourceType: "channel",
       },
-      // The timer reads the test clock, which restarts for each test, so
-      // NOW_MS can be before or after it. Create the event Watch after it.
       { nowMs: timer.createdAtMs + 1_000 },
     );
     const other = await createWatch(
       testApp(),
       {
-        conversationId: otherConversationId,
+        threadId: otherThreadId,
         events: ["message.posted"],
         expiresAtMs: NOW_MS + 3_600_000,
         identifier: "C456",
@@ -250,7 +244,7 @@ describe("conversation watches API", () => {
     );
 
     const response = await owner.app.request(
-      `http://localhost/api/threads/${encodeURIComponent(conversationId)}/watches`,
+      `http://localhost/api/threads/${encodeURIComponent(threadId)}/watches`,
     );
     expect(
       threadWatchesReportSchema.parse(await response.json()).watches,
@@ -264,27 +258,16 @@ describe("conversation watches API", () => {
       { id: event.id, intent: "Answer follow-up questions." },
     ]);
 
-    // A viewer who cannot read the private Conversation learns nothing.
-    expect((await cancel(outsider.app, conversationId, timer.id)).status).toBe(
-      404,
-    );
-    // A Watch of another Conversation cannot be cancelled through this one.
-    expect((await cancel(owner.app, conversationId, other.id)).status).toBe(
-      404,
-    );
-    expect(await listWatchIds(owner.app, conversationId)).toEqual([
+    expect((await cancel(outsider.app, threadId, timer.id)).status).toBe(404);
+    expect((await cancel(owner.app, threadId, other.id)).status).toBe(404);
+    expect(await listWatchIds(owner.app, threadId)).toEqual([
       timer.id,
       event.id,
     ]);
 
-    expect((await cancel(owner.app, conversationId, timer.id)).status).toBe(
-      204,
-    );
-    expect((await cancel(owner.app, conversationId, event.id)).status).toBe(
-      204,
-    );
-    expect(await listWatchIds(owner.app, conversationId)).toEqual([]);
-    // The cancelled timer never fires.
+    expect((await cancel(owner.app, threadId, timer.id)).status).toBe(204);
+    expect((await cancel(owner.app, threadId, event.id)).status).toBe(204);
+    expect(await listWatchIds(owner.app, threadId)).toEqual([]);
     expect(
       (await takeDueTimerWatches(testApp(), timer.firesAtMs! + 1_000)).map(
         (watch) => watch.id,
@@ -297,7 +280,7 @@ describe("conversation watches API", () => {
     const watch = await createWatch(
       testApp(),
       {
-        conversationId: slackParentThreadId,
+        threadId: slackParentThreadId,
         events: ["pull_request.merged"],
         expiresAtMs: NOW_MS + 3_600_000,
         identifier: "getsentry/junior#3",

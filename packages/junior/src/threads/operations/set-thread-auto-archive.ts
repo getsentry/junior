@@ -3,7 +3,6 @@ import { threadAutoArchiveSchema } from "../schema/archive";
 import { setThreadAutoArchive } from "../auto-archive";
 import { threadIdInput } from "./inputs";
 
-/** Override the viewer's auto-archive default for one Conversation. */
 export const setThreadAutoArchiveOperation = defineOperation({
   name: "setThreadAutoArchive",
   description:
@@ -11,8 +10,8 @@ export const setThreadAutoArchiveOperation = defineOperation({
   input: threadAutoArchiveSchema.extend(threadIdInput),
   output: threadAutoArchiveSchema,
   annotations: writeAnnotations,
-  run: (viewer, { autoArchive, threadId: conversationId }, services) =>
-    setThreadAutoArchive(services.app, viewer, conversationId, autoArchive),
+  run: (viewer, { autoArchive, threadId }, services) =>
+    setThreadAutoArchive(services.app, viewer, threadId, autoArchive),
   api: {
     method: "PATCH",
     path: "/api/threads/:threadId/auto-archive",

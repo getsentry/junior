@@ -19,7 +19,6 @@ import {
 
 const run = promisify(execFile);
 
-/** Serve `/flaky` as one 504 and then the file, and `/missing` as a 404. */
 async function startDownloadServer(): Promise<{ server: Server; url: string }> {
   let flakyRequests = 0;
   const server = createServer((request, response) => {
@@ -36,12 +35,13 @@ async function startDownloadServer(): Promise<{ server: Server; url: string }> {
 }
 
 describe("global sandbox runtime dependencies", () => {
-  it("provisions Docker, Compose, ripgrep, and make from Ubuntu packages", () => {
+  it("provisions Docker, Compose, ripgrep, unzip, and make from Ubuntu packages", () => {
     expect(GLOBAL_RUNTIME_DEPENDENCIES).toEqual([
       { type: "system", package: "docker.io" },
       { type: "system", package: "docker-buildx" },
       { type: "system", package: "docker-compose-v2" },
       { type: "system", package: "ripgrep" },
+      { type: "system", package: "unzip" },
       { type: "system", package: "make" },
     ]);
   });

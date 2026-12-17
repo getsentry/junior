@@ -1,4 +1,3 @@
-/** Build Workspace snapshots in a background job. */
 import type { AppContext } from "@/app/context-types";
 import { credentialContextForActor } from "@/chat/credentials/context";
 import { logInfo } from "@/chat/logging";
@@ -29,7 +28,6 @@ const SNAPSHOT_BUILD_SYSTEM_ACTOR = {
   name: "workspace-snapshot",
 } as const;
 
-/** Leave time to send the next job before this request ends. */
 const JOB_STOP_BUFFER_MS = 40_000;
 
 async function publishFinishedEvent(
@@ -97,7 +95,6 @@ function shouldStopJob(): boolean {
   );
 }
 
-/** Run a snapshot build and send another job if it needs more time. */
 export async function processWorkspaceSnapshotJob(
   app: Pick<
     AppContext,
@@ -115,7 +112,6 @@ export async function processWorkspaceSnapshotJob(
   message: WorkspaceSnapshotJobMessage,
   options: {
     signal?: AbortSignal;
-    /** Main's queue, which the finished Event wakes. */
     queue?: ThreadWorkQueue | undefined;
   } = {},
 ): Promise<void> {
@@ -217,7 +213,6 @@ export async function processWorkspaceSnapshotJob(
   await sendNextWorkspaceSnapshotJob(app, message);
 }
 
-/** Start a snapshot build when no ready snapshot exists. */
 export async function ensureWorkspaceSnapshotBuild(
   app: Pick<
     AppContext,

@@ -1,3 +1,4 @@
+import { recordedEgressSignals } from "../fixtures/egress-signals";
 import type { AppContext } from "@/app/context";
 import { turnBehavior } from "@/threads/kind-behavior";
 import { generateKeyPairSync } from "node:crypto";
@@ -42,7 +43,6 @@ const FIXTURE_PLUGIN_ROOT = path.resolve(
   import.meta.dirname,
   "../fixtures/plugins/sandbox-egress",
 );
-// The app loads its local plugins from the fixture.
 const APP_PATHS = {
   ...resolveAppContentPaths(process.cwd()),
   pluginRoots: [FIXTURE_PLUGIN_ROOT],
@@ -114,12 +114,10 @@ function traceHeadersFor(
   return allow?.[host]?.[0]?.transform?.[0]?.headers;
 }
 
-// Sandbox tools ask for a credential by sending the plugin placeholder.
 const PLACEHOLDER_AUTHORIZATION = "Bearer host_managed_credential";
 
 function proxiedRequest(input: {
   body?: BodyInit;
-  /** The Authorization header. `null` sends none, as git does. */
   credential?: string | null;
   forwardURL: string;
   headers?: Record<string, string>;
@@ -153,7 +151,6 @@ function proxiedRequest(input: {
   });
 }
 
-/** Return the headers that Node's built-in fetch sends on its own. */
 async function nodeFetchHeaders(): Promise<Record<string, string>> {
   const server = createServer((_request, response) => response.end());
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -342,7 +339,6 @@ function mockGitHubDefaultBranch() {
   );
 }
 
-/** A Git push body: one ref update, the flush packet, then binary pack data. */
 function gitPushBody(ref: string): Uint8Array<ArrayBuffer> {
   const command = `${"1".repeat(40)} ${"2".repeat(40)} ${ref}\0report-status side-band-64k`;
   const commands = `${(command.length + 4).toString(16).padStart(4, "0")}${command}0000`;
@@ -362,7 +358,6 @@ function gitPushBody(ref: string): Uint8Array<ArrayBuffer> {
 describe("sandbox egress proxy integration", () => {
   const records = useLogRecords();
   let modules: LoadedModules;
-  // Vercel is the sandbox provider whose forwarded requests these tests send.
   const buildVercelNetworkPolicy = (
     app: AppContext,
     input: Parameters<EgressPolicyModule["buildSandboxEgressNetworkPolicy"]>[1],
@@ -447,7 +442,6 @@ describe("sandbox egress proxy integration", () => {
     expect(forwardUrlFor(policy, PROVIDER_HOST)).toBe(
       `${BASE_URL}/api/internal/sandbox-egress/${credentialToken}`,
     );
-    // The provider's other domain gets no credentials.
     expect(() => forwardUrlFor(policy, `git.${PROVIDER_HOST}`)).toThrow(
       `Missing forwardURL for git.${PROVIDER_HOST}`,
     );
@@ -466,7 +460,6 @@ describe("sandbox egress proxy integration", () => {
       buildVercelNetworkPolicy(modules.app, { credentialToken }),
       PROVIDER_HOST,
     );
-    // The upstream never answers. Only the deadline ends the request.
     const stalledFetch = (_url: URL | string, init?: RequestInit) =>
       new Promise<Response>((_resolve, reject) => {
         init?.signal?.addEventListener("abort", () =>
@@ -502,11 +495,6 @@ describe("sandbox egress proxy integration", () => {
   });
 
   it("returns auth-required via canonical egress credential error when broker has no user token", async () => {
-    // Broker-backed provider (sandbox-egress-test fixture) with no stored user OAuth token.
-    // Since the fixture has no `oauth` section, the broker throws CredentialUnavailableError
-    // for the missing-env-token case. This should be normalized to an egress credential error
-    // before reaching the proxy, and the proxy should return the canonical auth-required 401.
-    // Remove the env token, so the broker has no credential.
     const app = patchConfig(modules.app, {
       pluginEnv: {
         ...modules.app.config.pluginEnv,
@@ -534,7 +522,6 @@ describe("sandbox egress proxy integration", () => {
     );
 
     expect(response.status).toBe(401);
-    // A refused request is on record with its decision and reason.
     expect(
       records.find(
         (record) =>
@@ -550,10 +537,8 @@ describe("sandbox egress proxy integration", () => {
     expect(body).toContain("junior-auth-required");
     expect(body).toContain("provider=sandbox-egress-test");
 
-    // Auth signal should be recorded in state
-    const signal = await modules.session.consumeSandboxEgressAuthRequiredSignal(
-      app,
-      EGRESS_ID,
+    const signal = await recordedEgressSignals(app, EGRESS_ID).then(
+      (signals) => signals.authRequired,
     );
     expect(signal).toMatchObject({
       provider: "sandbox-egress-test",
@@ -592,9 +577,8 @@ describe("sandbox egress proxy integration", () => {
       "junior-auth-required provider=oauth-broker grant=default access=read",
     );
     await expect(
-      modules.session.consumeSandboxEgressAuthRequiredSignal(
-        configured,
-        EGRESS_ID,
+      recordedEgressSignals(configured, EGRESS_ID).then(
+        (signals) => signals.authRequired,
       ),
     ).resolves.toMatchObject({
       provider: "oauth-broker",
@@ -798,7 +782,7 @@ describe("sandbox egress proxy integration", () => {
     const credentialToken = modules.session.createSandboxEgressCredentialToken(
       modules.app,
       {
-        conversationId: "conversation-1",
+        threadId: "conversation-1",
         credentials: { actor: { type: "user", userId: ACTOR_ID } },
         egressId: EGRESS_ID,
         ttlMs: 60_000,
@@ -858,7 +842,6 @@ describe("sandbox egress proxy integration", () => {
       "gen_ai.conversation.id": "conversation-1",
       "user.id": ACTOR_ID,
     });
-    // Reads are on record too, not only writes.
     const readAudit = records.find(
       (record) =>
         record.eventName === "sandbox.egress.upstream.requested" &&
@@ -1051,17 +1034,17 @@ describe("sandbox egress proxy integration", () => {
       import("@/chat/tool-support/pi-tool-adapter"),
       import("@/chat/tool-support/create-tools"),
     ]);
-    const conversationId = "local:test:plugin-egress-tool";
+    const threadId = "local:test:plugin-egress-tool";
     const tools = toolsModule.createTools(
       [],
       {},
       {
         app: configured,
         turnTools: rootTurnTools,
-        conversationId,
+        threadId,
         destination: {
           platform: "local",
-          conversationId,
+          threadId,
         },
         egress: createPluginEgress(configured, {
           credentialContext: { actor: { type: "user", userId: ACTOR_ID } },
@@ -1073,7 +1056,7 @@ describe("sandbox egress proxy integration", () => {
         workspace: {} as Parameters<
           typeof toolsModule.createTools
         >[2]["workspace"],
-        source: createLocalSource(conversationId),
+        source: createLocalSource(threadId),
       },
       { toolState: toolsModule.createToolState() },
     );
@@ -1169,9 +1152,8 @@ describe("sandbox egress proxy integration", () => {
       "junior-auth-required provider=managed-egress grant=installation-read access=read",
     );
     await expect(
-      modules.session.consumeSandboxEgressAuthRequiredSignal(
-        configured,
-        EGRESS_ID,
+      recordedEgressSignals(configured, EGRESS_ID).then(
+        (signals) => signals.authRequired,
       ),
     ).resolves.toMatchObject({
       provider: "managed-egress",
@@ -1286,7 +1268,7 @@ describe("sandbox egress proxy integration", () => {
     const credentialToken = modules.session.createSandboxEgressCredentialToken(
       configured,
       {
-        conversationId: "slack:C123:1700000000.000100",
+        threadId: "slack:C123:1700000000.000100",
         credentials: { actor: { type: "user", userId: ACTOR_ID } },
         egressId: EGRESS_ID,
         ttlMs: 60_000,
@@ -1297,8 +1279,6 @@ describe("sandbox egress proxy integration", () => {
       GITHUB_API_HOST,
     );
     const resetAtSeconds = Math.floor(Date.now() / 1000) + 30 * 60;
-    // The first response sets the baseline and costs 1 point. The second
-    // costs the 2,000 points that `x-ratelimit-used` rose by.
     const used = [100, 2_100];
     const upstreamFetch = vi.fn(async () => {
       const spent = used.shift() ?? 0;
@@ -1337,7 +1317,7 @@ describe("sandbox egress proxy integration", () => {
     expect(denied.status).toBe(403);
     await expect(denied.json()).resolves.toEqual({
       error: expect.stringContaining(
-        "this Conversation has used 2001 of its 2000 Sandbox GraphQL points for this hour",
+        "this Thread has used 2001 of its 2000 Sandbox GraphQL points for this hour",
       ),
     });
     expect(upstreamFetch).toHaveBeenCalledTimes(2);
@@ -1598,9 +1578,8 @@ describe("sandbox egress proxy integration", () => {
     expect(response.status).toBe(403);
     expect(upstreamFetch).not.toHaveBeenCalled();
     await expect(
-      modules.session.consumeSandboxEgressPermissionDeniedSignal(
-        configured,
-        EGRESS_ID,
+      recordedEgressSignals(configured, EGRESS_ID).then(
+        (signals) => signals.permissionDenied,
       ),
     ).resolves.toMatchObject({
       message: expect.stringContaining(
@@ -1646,8 +1625,6 @@ describe("sandbox egress proxy integration", () => {
     const upstreamFetch = vi.fn(
       async () => new Response(null, { status: 202 }),
     );
-    // Production can deliver an already-used body stream. The proxy cannot
-    // tell whether the body was empty, so it must not forward the write.
     const request = proxiedRequest({
       body: "{}",
       forwardURL,
@@ -1739,9 +1716,8 @@ describe("sandbox egress proxy integration", () => {
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toEqual(graphqlBody);
     await expect(
-      modules.session.consumeSandboxEgressPermissionDeniedSignal(
-        configured,
-        EGRESS_ID,
+      recordedEgressSignals(configured, EGRESS_ID).then(
+        (signals) => signals.permissionDenied,
       ),
     ).resolves.toMatchObject({
       provider: "github",
@@ -1817,9 +1793,8 @@ describe("sandbox egress proxy integration", () => {
     expect(response.status).toBe(403);
     await expect(response.json()).resolves.toEqual(body);
     await expect(
-      modules.session.consumeSandboxEgressPermissionDeniedSignal(
-        configured,
-        EGRESS_ID,
+      recordedEgressSignals(configured, EGRESS_ID).then(
+        (signals) => signals.permissionDenied,
       ),
     ).resolves.toMatchObject({
       provider: "github",
@@ -1887,9 +1862,8 @@ describe("sandbox egress proxy integration", () => {
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toEqual(graphqlBody);
     await expect(
-      modules.session.consumeSandboxEgressPermissionDeniedSignal(
-        configured,
-        EGRESS_ID,
+      recordedEgressSignals(configured, EGRESS_ID).then(
+        (signals) => signals.permissionDenied,
       ),
     ).resolves.toBeUndefined();
   });
@@ -1932,9 +1906,8 @@ describe("sandbox egress proxy integration", () => {
     });
     expect(upstreamFetch).not.toHaveBeenCalled();
     await expect(
-      modules.session.consumeSandboxEgressAuthRequiredSignal(
-        configured,
-        EGRESS_ID,
+      recordedEgressSignals(configured, EGRESS_ID).then(
+        (signals) => signals.authRequired,
       ),
     ).resolves.toBeUndefined();
   });
@@ -2097,9 +2070,8 @@ describe("sandbox egress proxy integration", () => {
     });
     expect(upstreamFetch).not.toHaveBeenCalled();
     await expect(
-      modules.session.consumeSandboxEgressAuthRequiredSignal(
-        configured,
-        EGRESS_ID,
+      recordedEgressSignals(configured, EGRESS_ID).then(
+        (signals) => signals.authRequired,
       ),
     ).resolves.toBeUndefined();
   });
@@ -2151,9 +2123,8 @@ describe("sandbox egress proxy integration", () => {
     });
     expect(upstreamFetch).not.toHaveBeenCalled();
     await expect(
-      modules.session.consumeSandboxEgressAuthRequiredSignal(
-        configured,
-        EGRESS_ID,
+      recordedEgressSignals(configured, EGRESS_ID).then(
+        (signals) => signals.authRequired,
       ),
     ).resolves.toBeUndefined();
   });
@@ -2310,9 +2281,8 @@ describe("sandbox egress proxy integration", () => {
     );
 
     await expect(
-      modules.session.consumeSandboxEgressAuthRequiredSignal(
-        configured,
-        EGRESS_ID,
+      recordedEgressSignals(configured, EGRESS_ID).then(
+        (signals) => signals.authRequired,
       ),
     ).resolves.toMatchObject({
       provider: "managed-egress",
@@ -2361,9 +2331,8 @@ describe("sandbox egress proxy integration", () => {
     );
     expect(upstreamFetch).not.toHaveBeenCalled();
     await expect(
-      modules.session.consumeSandboxEgressAuthRequiredSignal(
-        configured,
-        EGRESS_ID,
+      recordedEgressSignals(configured, EGRESS_ID).then(
+        (signals) => signals.authRequired,
       ),
     ).resolves.toMatchObject({
       provider: "github",
@@ -2376,7 +2345,6 @@ describe("sandbox egress proxy integration", () => {
     });
   });
 
-  /** Send one Sandbox request and return the response and the upstream headers. */
   async function sendFromSandbox(
     app: AppContext,
     input: {
@@ -2433,7 +2401,6 @@ describe("sandbox egress proxy integration", () => {
       "Bearer integration-egress-token",
     );
 
-    // Git and other tools send the placeholder as a Basic auth password.
     const basic = await sendFromSandbox(modules.app, {
       credential: `Basic ${Buffer.from("x-access-token:ghp_host_managed_credential").toString("base64")}`,
       upstreamHost: PROVIDER_HOST,
@@ -2466,9 +2433,8 @@ describe("sandbox egress proxy integration", () => {
     expect(bare.upstream[0]?.get("authorization")).toBeNull();
     expect(issueCredential).not.toHaveBeenCalled();
     await expect(
-      modules.session.consumeSandboxEgressAuthRequiredSignal(
-        configured,
-        EGRESS_ID,
+      recordedEgressSignals(configured, EGRESS_ID).then(
+        (signals) => signals.authRequired,
       ),
     ).resolves.toBeUndefined();
   });
@@ -2494,7 +2460,6 @@ describe("sandbox egress proxy integration", () => {
       "token person-test-login",
     );
 
-    // A browser that a person signed in keeps its session.
     const browser = await sendFromSandbox(configured, {
       credential: null,
       headers: { cookie: "user_session=person" },
@@ -2529,8 +2494,6 @@ describe("sandbox egress proxy integration", () => {
       toolsSendNoCredential: true,
     });
 
-    // CLIs such as `sentry` use Node's built-in fetch, which sends
-    // `Sec-Fetch-Mode` but is not a browser. Send the headers that it sends.
     const nodeFetch = await sendFromSandbox(configured, {
       headers: await nodeFetchHeaders(),
       upstreamHost: PROVIDER_HOST,
@@ -2539,7 +2502,6 @@ describe("sandbox egress proxy integration", () => {
       "Bearer integration-egress-token",
     );
 
-    // A page script can send the placeholder too.
     const placeholder = await sendFromSandbox(configured, {
       headers: { "sec-fetch-mode": "cors", "sec-fetch-site": "cross-site" },
       upstreamHost: PROVIDER_HOST,
@@ -2580,7 +2542,6 @@ describe("sandbox egress proxy integration", () => {
       error: "Deletes are blocked here.",
     });
     expect(denied.upstream).toHaveLength(0);
-    // The hook knows that Junior adds no credential to this request.
     expect(grantForEgress.mock.calls[0]?.[0].request.withoutCredential).toBe(
       true,
     );

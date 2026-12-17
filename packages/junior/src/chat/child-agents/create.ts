@@ -42,16 +42,10 @@ import {
 } from "./parent-message";
 import { spawnChildAgentInputSchema, type SpawnChildAgentInput } from "./types";
 
-/** Cap concurrent active children one parent can keep in flight. */
 export const MAX_ACTIVE_CHILD_AGENTS = 8;
 
 type SpawnInput = ReturnType<typeof spawnChildAgentInputSchema.parse>;
 
-/**
- * A stopped child agent cannot start or give work to child agents until its
- * parent gives it new work, which ends the stop. A root Conversation has no
- * agent config, so it always passes.
- */
 async function assertCanGiveChildWork(
   app: Pick<AppContext, "sql">,
   parentThreadId: string,
@@ -64,14 +58,6 @@ async function assertCanGiveChildWork(
   }
 }
 
-/**
- * Throw when giving work to one child agent would put its parent over
- * `MAX_ACTIVE_CHILD_AGENTS`. A child agent is active while its listing shows
- * open work, so a busy child already counts and messages queued for it do not
- * count again. A new or idle child becomes active. This is the only place the
- * rule for which child agents count lives. `active` is the parent's active
- * children from `listOpenChildAgents`.
- */
 function assertChildAgentCapacity(
   active: readonly string[],
   childThreadId: string,
@@ -85,60 +71,48 @@ function assertChildAgentCapacity(
   throw new ChildAgentLimitError(MAX_ACTIVE_CHILD_AGENTS);
 }
 
-/**
- * Create the Conversation of one new child agent and bind its name, after
- * the checks that every new child passes: its parent can give work, the name
- * is free, and the parent has room. Call it under the parent lock, in the
- * same transaction, so no other create can take this name or room first.
- */
 async function createChildAgentThread(
   app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
   input: SpawnInput,
   childThreadId: string,
   nowMs: number,
 ): Promise<void> {
-  await assertCanGiveChildWork(app, input.parentConversationId);
+  await assertCanGiveChildWork(app, input.parentThreadId);
   if (
     input.agentName &&
     (await getAgentBinding(app, {
       name: input.agentName,
-      parentConversationId: input.parentConversationId,
+      parentThreadId: input.parentThreadId,
     }))
   ) {
     throw new AgentNameInUseError(input.agentName);
   }
   assertChildAgentCapacity(
-    await listOpenChildAgents(app, input.parentConversationId),
+    await listOpenChildAgents(app, input.parentThreadId),
     childThreadId,
   );
   await app.stores.conversations.createChild({
-    childConversationId: childThreadId,
+    childThreadId,
     kind: input.kind,
-    parentConversationId: input.parentConversationId,
+    parentThreadId: input.parentThreadId,
     nowMs,
     source: "internal",
-    // The spawn title names the child, so title generation skips it.
     ...(input.title ? { title: input.title } : undefined),
   });
   if (input.agentName) {
     await app.sql.db().insert(juniorAgentBindings).values({
-      childConversationId: childThreadId,
+      childThreadId,
       name: input.agentName,
-      parentConversationId: input.parentConversationId,
+      parentThreadId: input.parentThreadId,
     });
   }
 }
 
-/**
- * The core Turn inbox of child agents. A parent message is written under the
- * parent lock, in its transaction, and the child wakes after it commits.
- */
 export type ChildTurnInbox = {
   write(message: InboundMessage): Promise<void>;
   wake(message: InboundMessage): Promise<void>;
 };
 
-/** Main's mailbox and its queue, or a core Turn inbox, gets the messages. */
 export type ChildAgentDelivery =
   | { queue: ThreadWorkQueue; turnInbox?: undefined }
   | { queue?: undefined; turnInbox: ChildTurnInbox };
@@ -148,15 +122,6 @@ type ChildAgentWorkOptions = ChildAgentDelivery & {
   state?: StateAdapter | undefined;
 };
 
-/**
- * Give one task or message to a child agent. Under
- * the parent lock, `prepare` runs the checks of its caller. Unless it finds
- * a spawn replay or leaves a note, the parent's `subagent_started` marker
- * and the parent message are written. The message reaches the mailbox under
- * the lock, so the next spawn counts the child as active. The wake runs
- * after the lock commits, so the child's worker reads the new Conversation;
- * a lost wake is recovered like any other stranded mailbox input.
- */
 async function giveChildAgentWork<T>(
   app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
   work: Parameters<typeof buildParentMessage>[0] &
@@ -169,21 +134,19 @@ async function giveChildAgentWork<T>(
 ): Promise<T> {
   const message = buildParentMessage(work);
   const prepared = await app.sql.withLock(
-    getChildAgentLockName(work.parentConversationId),
+    getChildAgentLockName(work.parentThreadId),
     async () => {
       const prepared = await prepare();
       if (prepared.delivery === "noted" || prepared.delivery === "replay") {
         return prepared;
       }
-      // The marker pairs by the parent message id, so the child's end finds
-      // it by key.
       await recordSubagentStartedMarker(app, {
         agentName: work.agentName,
-        childConversationId: work.childConversationId,
+        childThreadId: work.childThreadId,
         createdAtMs: work.nowMs,
         input: work.text,
         markerId: message.inboundMessageId,
-        parentConversationId: work.parentConversationId,
+        parentThreadId: work.parentThreadId,
         parentToolCallId: work.parentToolCallId,
         reasoningLevel: work.reasoningLevel,
         title: work.title,
@@ -204,10 +167,8 @@ async function giveChildAgentWork<T>(
     return prepared.value;
   }
   await ensureThreadWake(app, {
-    conversationId: work.childConversationId,
+    threadId: work.childThreadId,
     conversationStore: options.conversationStore,
-    // The only earlier wake of a new child came from a spawn that rolled
-    // back, and it may be spent, so a new child gets its own.
     ...(prepared.delivery === "new_child"
       ? {
           idempotencyKey: `${message.inboundMessageId}:${randomUUID()}`,
@@ -220,7 +181,6 @@ async function giveChildAgentWork<T>(
   return prepared.value;
 }
 
-/** Build the agent config that a spawn stores. */
 function spawnAgentConfig(input: SpawnInput): AgentConfig {
   return agentConfigSchema.parse({
     ...(input.agentType ? { agentType: input.agentType } : undefined),
@@ -231,14 +191,6 @@ function spawnAgentConfig(input: SpawnInput): AgentConfig {
   });
 }
 
-/**
- * Return whether a Conversation's current Turn is stopped: its run has a stop
- * request, or the stop came after the Turn started. A stop's time is when its
- * message was sent, so a Turn that started before the stop arrived still has
- * the stop request. Any other stop from before the Turn does not count: a
- * later Turn runs past it, such as one for the reply of a Thread that a
- * person resumed. With no record of the Turn's start, any stop counts.
- */
 async function isStoppedInTurn(
   app: Pick<
     AppContext,
@@ -248,18 +200,11 @@ async function isStoppedInTurn(
   turnId: string,
   state: StateAdapter,
 ): Promise<boolean> {
-  // A stop request on the current run stops it even after a person resumed
-  // the Conversation.
-  const runId = (await getThreadWorkState({ conversationId: threadId, state }))
-    ?.execution.runId;
-  if (
-    runId &&
-    (await hasThreadStop({ conversationId: threadId, runId, state }))
-  ) {
+  const runId = (await getThreadWorkState({ threadId, state }))?.execution
+    .runId;
+  if (runId && (await hasThreadStop({ threadId, runId, state }))) {
     return true;
   }
-  // A stop of a core Turn writes no run stop request. It cancels the Turn.
-  // A core Turn id is a uuid, and main's is not, also after a flip.
   if (
     z.uuid().safeParse(turnId).success &&
     (await isStopCancelled({ executor: app.sql }, turnId))
@@ -274,20 +219,14 @@ async function isStoppedInTurn(
   return start === undefined || stoppedAtMs >= start.startedAtMs;
 }
 
-/**
- * Check a spawn replay against the child that the first spawn stored: its
- * kind, its name, and its agent config. A replay sends nothing, so the first
- * task, Actor, and credentials stay, and other input there gains no
- * authority.
- */
 async function assertSameSpawn(
   app: Pick<AppContext, "sql" | "stores">,
   input: SpawnInput,
-  child: { conversationId: string; kind: string },
+  child: { threadId: string; kind: string },
 ): Promise<void> {
   const [sender, config] = await Promise.all([
-    readChildThreadSender(app, child.conversationId),
-    readAgentConfig(app, child.conversationId),
+    readChildThreadSender(app, child.threadId),
+    readAgentConfig(app, child.threadId),
   ]);
   const expected = spawnAgentConfig(input);
   if (
@@ -298,18 +237,11 @@ async function assertSameSpawn(
     config?.reasoningLevel !== expected.reasoningLevel
   ) {
     throw new Error(
-      `Spawn idempotency key was reused with different input for ${child.conversationId}`,
+      `Spawn idempotency key was reused with different input for ${child.threadId}`,
     );
   }
 }
 
-/**
- * Create or replay one child agent: its Conversation, its binding, its agent
- * config, and its task as a parent message. The spawn's idempotency key
- * names the child Conversation, so a replay finds it in SQL and sends
- * nothing. The child exists in SQL only when its task reached its mailbox in
- * the same transaction.
- */
 export async function spawnChildAgent(
   app: Pick<
     AppContext,
@@ -318,36 +250,34 @@ export async function spawnChildAgent(
   rawInput: SpawnChildAgentInput & { parentTurnId: string },
   options: ChildAgentWorkOptions,
   nowMs = Date.now(),
-): Promise<{ childConversationId: string }> {
+): Promise<{ childThreadId: string }> {
   const { parentTurnId, ...spawnInput } = rawInput;
   const input = spawnChildAgentInputSchema.parse(spawnInput);
   const childThreadId = getSpawnedChildThreadId(
-    input.parentConversationId,
+    input.parentThreadId,
     input.idempotencyKey,
   );
   await giveChildAgentWork(
     app,
     {
       ...input,
-      childConversationId: childThreadId,
+      childThreadId,
       nowMs,
       text: input.input,
     },
     options,
     async () => {
       const child = await app.stores.conversations.get({
-        conversationId: childThreadId,
+        threadId: childThreadId,
       });
       if (child) {
         await assertSameSpawn(app, input, child);
         return { delivery: "replay", value: undefined };
       }
-      // A new child has no Turn to read a note, so a stopped parent cannot
-      // start one.
       if (
         await isStoppedInTurn(
           app,
-          input.parentConversationId,
+          input.parentThreadId,
           parentTurnId,
           options.state ?? app.state,
         )
@@ -362,27 +292,20 @@ export async function spawnChildAgent(
           agentConfig: spawnAgentConfig(input),
           detailVersion: nextDetailVersion,
         })
-        .where(eq(juniorThreads.conversationId, childThreadId));
+        .where(eq(juniorThreads.threadId, childThreadId));
       if (input.fork) {
         await commitForkHistory(app, {
-          childConversationId: childThreadId,
-          parentConversationId: input.parentConversationId,
+          childThreadId,
+          parentThreadId: input.parentThreadId,
           parentToolCallId: input.parentToolCallId,
         });
       }
       return { delivery: "new_child", value: undefined };
     },
   );
-  return { childConversationId: childThreadId };
+  return { childThreadId };
 }
 
-/**
- * Give one `messageAgent` message to a child agent, as a parent message. `findChildAgentThreadId` must have found
- * the child under this parent. `queued` means the child already has open
- * work, so it reads the message after that work. While the parent is
- * stopped, the message becomes a Conversation note on the child instead: it
- * starts no work and ends no stop, and the child's next Turn shows it.
- */
 export async function messageChildAgent(
   app: Pick<
     AppContext,
@@ -390,11 +313,12 @@ export async function messageChildAgent(
   >,
   input: {
     actor: Actor;
-    childConversationId: string;
+    actorIdentityId?: string | undefined;
+    childThreadId: string;
     credentialContext?: CredentialContext | undefined;
     idempotencyKey: string;
     input: string;
-    parentConversationId: string;
+    parentThreadId: string;
     parentToolCallId: string;
     parentTurnId: string;
   },
@@ -402,7 +326,7 @@ export async function messageChildAgent(
   nowMs = Date.now(),
 ): Promise<{ delivery: "noted" | "queued" | "started" }> {
   const { parentTurnId, ...work } = input;
-  const sender = await readChildThreadSender(app, input.childConversationId);
+  const sender = await readChildThreadSender(app, input.childThreadId);
   const delivery = await giveChildAgentWork(
     app,
     {
@@ -417,23 +341,23 @@ export async function messageChildAgent(
       if (
         await isStoppedInTurn(
           app,
-          input.parentConversationId,
+          input.parentThreadId,
           parentTurnId,
           options.state ?? app.state,
         )
       ) {
         await addThreadNote(app, {
-          conversationId: input.childConversationId,
+          threadId: input.childThreadId,
           createdAtMs: nowMs,
-          key: `stopped-parent-message:${input.parentConversationId}:${input.idempotencyKey}`,
+          key: `stopped-parent-message:${input.parentThreadId}:${input.idempotencyKey}`,
           text: `Your parent agent sent this message while it was stopped, so it started no work: ${input.input}`,
         });
         return { delivery: "noted", value: "noted" as const };
       }
-      await assertCanGiveChildWork(app, input.parentConversationId);
-      const active = await listOpenChildAgents(app, input.parentConversationId);
-      assertChildAgentCapacity(active, input.childConversationId);
-      const queued = active.includes(input.childConversationId);
+      await assertCanGiveChildWork(app, input.parentThreadId);
+      const active = await listOpenChildAgents(app, input.parentThreadId);
+      assertChildAgentCapacity(active, input.childThreadId);
+      const queued = active.includes(input.childThreadId);
       return {
         delivery: "message",
         value: queued ? ("queued" as const) : ("started" as const),

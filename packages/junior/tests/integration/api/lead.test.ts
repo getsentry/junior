@@ -64,11 +64,11 @@ async function readLeadId(
 
 async function postMessage(
   app: Hono<JuniorApiEnv>,
-  conversationId: string,
+  threadId: string,
   idempotencyKey: string,
 ): Promise<Response> {
   return await app.request(
-    `http://localhost/api/threads/${encodeURIComponent(conversationId)}/messages`,
+    `http://localhost/api/threads/${encodeURIComponent(threadId)}/messages`,
     {
       body: JSON.stringify({ idempotencyKey, message: "Check the deploy." }),
       headers: { "content-type": "application/json" },
@@ -86,13 +86,11 @@ describe("Lead API", () => {
     expect((await apiFor().request(spacePath(spaceId))).status).toBe(401);
     const leadId = await readLeadId(ana, spaceId);
     expect(await readLeadId(ana, spaceId)).toBe(leadId);
-    // The Lead is public like the Space, so anyone reads the same one.
     expect(await readLeadId(bo, spaceId)).toBe(leadId);
     expect(
       await readLeadId(ana, await createSpace(ana, "Mobile app")),
     ).not.toBe(leadId);
 
-    // A rename renames the Lead too.
     const renamed = await ana.request(
       `http://localhost/api/spaces/${encodeURIComponent(spaceId)}`,
       {
@@ -115,12 +113,10 @@ describe("Lead API", () => {
       threadId: leadId,
       status: "accepted",
     });
-    // Only members message a Lead, as any root.
     expect((await postMessage(bo, leadId, "lead-api-bo-message")).status).toBe(
       403,
     );
 
-    // ACP acts only in the person's own Conversations.
     const state = testApp().state;
     await state.connect();
     await expect(
@@ -130,7 +126,7 @@ describe("Lead API", () => {
         queue,
         state,
       }).prompt({
-        conversationId: leadId,
+        threadId: leadId,
         idempotencyKey: "lead-api-cy-acp",
         text: "Check the deploy.",
         user: await signedInViewer(testApp(), "lead-api-cy@example.com"),
@@ -145,8 +141,6 @@ describe("Lead API", () => {
     const spaceId = await createSpace(api, "Release notes");
     const leadId = await readLeadId(api, spaceId);
     expect((await postMessage(api, leadId, "lead-api-lists")).status).toBe(200);
-    // What a finished Run of the Lead writes, so the person's profile would
-    // count it as a Conversation of theirs.
     const nowMs = Date.now();
     await testApp().stores.conversations.recordExecution({
       actorIdentityId: await resolveActorIdentityId(
@@ -154,7 +148,7 @@ describe("Lead API", () => {
         testApp().sql,
         webActorFromUser(viewer),
       ),
-      conversationId: leadId,
+      threadId: leadId,
       createdAtMs: nowMs,
       execution: { runId: `${leadId}:turn`, status: "idle" },
       lastActivityAtMs: nowMs,
@@ -178,12 +172,10 @@ describe("Lead API", () => {
             await api.request(`http://localhost/api/threads${query}`)
           ).json(),
         )
-        .threads.map((conversation) => conversation.threadId);
+        .threads.map((thread) => thread.threadId);
     expect(await feedIds("")).toEqual([work.threadId]);
     expect(await feedIds(`?spaceId=${spaceId}`)).toEqual([]);
-    // A search finds the Space by its Lead, whose title is the Space's name.
     expect(await feedIds("?q=Release")).toEqual([leadId]);
-    // A repository's search has no membership, so it leaves the Lead out.
     await recordCodeChange(testApp().sql.db(), "github", {
       threadIds: [leadId],
       number: 1,

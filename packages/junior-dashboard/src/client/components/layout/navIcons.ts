@@ -15,7 +15,6 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-// Plugin pages without an entry here use the generic plugin icon.
 const NAV_ICONS: Record<string, LucideIcon> = {
   admin: ShieldCheck,
   automations: Zap,
@@ -31,7 +30,6 @@ const NAV_ICONS: Record<string, LucideIcon> = {
   system: Gauge,
 };
 
-/** Return the icon for a nav item key. */
 export function navItemIcon(key: string): LucideIcon {
   return NAV_ICONS[key] ?? Boxes;
 }

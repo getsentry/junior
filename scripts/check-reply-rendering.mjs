@@ -2,30 +2,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { CONSTRUCTS, SURFACES } from "./reply-rendering-constructs.mjs";
 
-/**
- * Reply rendering check. A construct that reply content can hold must render
- * on every surface that shows replies, natively or with a fallback that
- * keeps its content (getsentry/junior#4236).
- * `scripts/reply-rendering-constructs.mjs` lists each construct and how
- * each surface renders it.
- *
- * - Each construct has one entry per surface. An `unsupported` entry fails,
- *   unless `BASELINE` lists it. The baseline lists the gaps that existed when
- *   this check was added, and may only shrink.
- * - Each entry points at its renderer code: `marker` must be in `file`.
- * - `HANDLERS` reads the constructs that some renderers list. Each name must
- *   belong to a construct, so a construct cannot ship on one surface only.
- */
-
 const REGISTRY = "scripts/reply-rendering-constructs.mjs";
 const BASELINE = "scripts/reply-rendering-baseline.json";
 const HOW = new Set(["native", "fallback", "unsupported"]);
 
-/**
- * Renderer code that lists the constructs that a surface handles. `block`
- * starts the part of the file to read. It ends at the `}` or `};` line with
- * the same indent. `name` matches each construct name in it.
- */
 export const HANDLERS = [
   {
     surface: "dashboard",
@@ -55,7 +35,6 @@ export const HANDLERS = [
   },
 ];
 
-/** Return the names that one handler finds, or undefined without its block. */
 export function handledNames(source, handler) {
   const start = source.indexOf(handler.block);
   if (start === -1) return undefined;
@@ -72,11 +51,6 @@ function describe(id, surface, support) {
   return `${id} on ${surface} (${support.file})`;
 }
 
-/**
- * Report the problems of a registry. `read(file)` returns the text of a repo
- * file, or undefined when it does not exist. `baseline` holds the
- * `construct/surface` keys of the known gaps.
- */
 export function checkRegistry({
   constructs,
   surfaces,
@@ -150,7 +124,6 @@ export function checkRegistry({
   return errors;
 }
 
-/** Check the registry against the repo. */
 export function run({ root }) {
   const read = (file) => {
     const full = path.join(root, file);

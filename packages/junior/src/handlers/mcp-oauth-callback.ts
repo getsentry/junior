@@ -1,11 +1,3 @@
-/**
- * MCP OAuth callback handler.
- *
- * Public signed callbacks relay to the owning CLI. The loopback callback
- * finalizes local MCP authorization and leaves continuation to that CLI.
- * Slack callbacks save authorization readiness and wake the conversation
- * worker. Only that worker can change agent history or resume the Turn.
- */
 import type { AppContext } from "@/app/context-types";
 import { acquireActiveLock } from "@/chat/state/locks";
 import { coerceThreadState } from "@/chat/state/thread";
@@ -91,11 +83,8 @@ function callbackPages(botName: string) {
 }
 
 interface McpOAuthCallbackOptions {
-  /** The bot name, which brands the callback page. */
   botName: string;
-  /** Queue used to wake parked turns after authorization completes. */
   conversationWorkQueue?: ThreadWorkQueue;
-  /** Continues a core Turn that waits on the sign-in. */
   engineCtx?: HostEngineContext;
 }
 
@@ -130,7 +119,6 @@ function htmlResponse(
   });
 }
 
-/** Queue the exact MCP authorization attempt without changing thread state. */
 async function wakeAuthorizedMcpTurn(
   app: Pick<AppContext, "config" | "queue" | "sql" | "state" | "stores">,
   args: {
@@ -145,7 +133,7 @@ async function wakeAuthorizedMcpTurn(
   await wakeAuthorizedTurn(
     app,
     {
-      conversationId: authSession.conversationId,
+      threadId: authSession.threadId,
       destination: authSession.destination,
       turnId: authSession.sessionId,
       kind: "mcp",
@@ -164,13 +152,6 @@ async function wakeAuthorizedMcpTurn(
   );
 }
 
-/**
- * How one sign-in attempt relates to its Conversation. `waiting`: the request
- * that sent the link still waits for it. `ended`: that request no longer
- * waits, for example because a person stopped it. The sign-in still saves
- * the credential for later requests. `expired`: a newer attempt replaced this
- * one, or it has no Conversation.
- */
 type McpAuthorizationAttempt = "waiting" | "ended" | "expired";
 
 async function readMcpAuthorizationAttempt(
@@ -226,13 +207,13 @@ function coreEngineContext(
 
 function mcpThreadId(authSession: McpAuthSessionState): string | undefined {
   if (authSession.coreTurn) {
-    return authSession.coreTurn.conversationId;
+    return authSession.coreTurn.threadId;
   }
   if (
     authSession.destination?.platform === "local" ||
     authSession.source?.kind === "web"
   ) {
-    return authSession.conversationId;
+    return authSession.threadId;
   }
   if (authSession.channelId && authSession.threadTs) {
     return `slack:${authSession.channelId}:${authSession.threadTs}`;
@@ -240,7 +221,6 @@ function mcpThreadId(authSession: McpAuthSessionState): string | undefined {
   return undefined;
 }
 
-/** Commit one shared credential mutation only while no newer attempt replaced this one. */
 async function runCurrentMcpCredentialMutation<T>(
   app: Pick<AppContext, "state">,
   authSession: McpAuthSessionState,
@@ -278,7 +258,6 @@ async function runCurrentMcpCredentialMutation<T>(
   }
 }
 
-/** Exchange MCP credentials and queue the authorized Turn before reporting success. */
 export async function GET(
   app: Pick<
     AppContext,
@@ -302,8 +281,6 @@ export async function GET(
     return htmlResponse(options.botName, "missing_state");
   }
   if (error) {
-    // Provider denied or failed auth. Clear client/discovery only while this
-    // attempt still owns the conversation lock, matching success-path writes.
     try {
       const pendingSession = await getMcpAuthSession(app, state);
       if (pendingSession && pendingSession.provider === provider) {
@@ -394,13 +371,12 @@ export async function GET(
           options.engineCtx,
         ),
     );
-    // Junior now holds this person's MCP token for the provider.
     logAudit("mcp.oauth_callback.completed", {
       "user.id": authSession.userId,
       "app.actor.type": "user",
       "app.actor.id": authSession.userId,
       "app.credential.provider": provider,
-      "gen_ai.conversation.id": authSession.conversationId,
+      "gen_ai.conversation.id": authSession.threadId,
     });
     let providerLabel: string | undefined;
     try {
@@ -410,7 +386,7 @@ export async function GET(
     }
     try {
       await recordAuthenticationLinked(app, {
-        conversationId: authSession.conversationId,
+        threadId: authSession.threadId,
         provider,
         actorId: authSession.userId,
         authorizationId: authorizationId({
@@ -436,8 +412,6 @@ export async function GET(
 
     const { coreTurn } = authSession;
     if (coreTurn) {
-      // As on a plugin's sign-in, the core Turns that it covers continue,
-      // and a web prompt for it clears even when its Turn ended.
       await resumeSignInTurn(
         app,
         coreEngineContext(options.engineCtx),
@@ -451,26 +425,24 @@ export async function GET(
       );
       await deleteWebAuthorization(app, {
         actorId: authSession.userId,
-        conversationId: coreTurn.conversationId,
+        threadId: coreTurn.threadId,
       });
     } else if (authSession.source?.kind === "web" && authSession.destination) {
       waitUntil(async () => {
         const turn = await getTurnRecord(
           app,
-          authSession.conversationId,
+          authSession.threadId,
           authSession.sessionId,
         );
-        // Always clear the dashboard prompt. A superseded/abandoned turn must
-        // not leave a stale connect banner after OAuth completes late.
         await deleteWebAuthorization(app, {
           actorId: authSession.userId,
-          conversationId: authSession.conversationId,
+          threadId: authSession.threadId,
         });
         if (!turn || turn.state !== "paused" || turn.resumeReason !== "auth") {
           return;
         }
         await recordAuthorizationCompleted(app, {
-          conversationId: authSession.conversationId,
+          threadId: authSession.threadId,
           kind: "mcp",
           provider,
           actorId: authSession.userId,
@@ -483,7 +455,7 @@ export async function GET(
         await wakePausedTurn(
           app,
           {
-            conversationId: authSession.conversationId,
+            threadId: authSession.threadId,
             destination: authSession.destination!,
             turnId: authSession.sessionId,
             expectedVersion: turn.version,
@@ -505,7 +477,7 @@ export async function GET(
       authSession.source?.kind === "web"
         ? getDashboardThreadLink(
             app,
-            coreTurn?.conversationId ?? authSession.conversationId,
+            coreTurn?.threadId ?? authSession.threadId,
           )
         : undefined;
     if (attempt === "ended") {
@@ -513,8 +485,6 @@ export async function GET(
     }
     return htmlResponse(options.botName, "success", {
       returnUrl,
-      // Web roots keep a local destination for conversation-only delivery.
-      // Only the CLI path should get the local-client success copy.
       local:
         authSession.destination?.platform === "local" &&
         authSession.source?.kind !== "web",

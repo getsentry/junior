@@ -20,16 +20,15 @@ describe("guardian eval helpers", () => {
     expect(snapshot).toEqual({
       context: {
         actor: { platform: "local", userId: "local-user" },
-        conversationId: "local:guardian-eval",
+        threadId: "local:guardian-eval",
         source: {
           kind: "local",
           visibility: "private",
-          conversationId: "local:guardian-eval",
+          threadId: "local:guardian-eval",
         },
         userIntent: "Delete preview-18.",
       },
       input: { workspace: "preview-18" },
-      // Core persists the current message first, so it is the root's last line.
       rootConversation: {
         messages: [{ author: "user", text: "Delete preview-18." }],
         truncated: false,

@@ -12,7 +12,7 @@ const threadQueueSign = {
   schema: threadQueueMessageSchema,
   separator: ":",
   signatureVersion: "v2" as const,
-  parts: (message: ThreadQueueMessage) => [message.conversationId],
+  parts: (message: ThreadQueueMessage) => [message.threadId],
 };
 
 export const THREAD_WORK_QUEUE_SIGNATURE_MAX_SKEW_MS =
@@ -20,7 +20,6 @@ export const THREAD_WORK_QUEUE_SIGNATURE_MAX_SKEW_MS =
 export type ThreadQueueMessageVerificationResult =
   QueueVerifyResult<ThreadQueueMessage>;
 
-/** Sign a conversation queue payload before it crosses the public callback route. */
 export function signThreadQueueMessage(
   app: Pick<AppContext, "config">,
   message: ThreadQueueMessage,
@@ -34,7 +33,6 @@ export function signThreadQueueMessage(
   );
 }
 
-/** Explain whether a queue payload is verified, rejected, or unavailable. */
 export function verifyThreadQueueMessage(
   app: Pick<AppContext, "config">,
   value: unknown,
@@ -48,7 +46,6 @@ export function verifyThreadQueueMessage(
   );
 }
 
-/** Verify a signed conversation queue payload from the Vercel Queue callback. */
 export function verifySignedThreadQueueMessage(
   app: Pick<AppContext, "config">,
   value: unknown,

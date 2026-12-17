@@ -47,11 +47,6 @@ import { isPublicThread } from "@/threads/sql/privacy";
 
 const RECENT_LIMIT = 25;
 const ACTIVITY_DAYS = 90;
-/**
- * Location id for every public Conversation with a `local` destination. Each
- * such Conversation has its own destination row, so they report as one
- * Dashboard location instead of one row per Conversation.
- */
 const DASHBOARD_LOCATION_ID = "dashboard";
 const treeThread = alias(juniorThreads, "location_tree_conversation");
 const treeAggregateColumns = threadAggregateColumns({
@@ -147,8 +142,6 @@ function locationColumns() {
     destinationProvider: juniorDestinations.provider,
     destinationProviderId: juniorDestinations.providerDestinationId,
     destinationVisibility: juniorDestinations.visibility,
-    // A root keeps the visibility it was created with, even after its
-    // Destination changes, so a public Location can hold private roots.
     rootVisibility: juniorThreads.visibility,
   };
 }
@@ -179,10 +172,6 @@ type LocationAggregateRow = AggregateRow & {
   lastSeenAt: Date;
 };
 
-/**
- * Admit only public roots at complete persisted-public destinations as named
- * locations.
- */
 function locationFromAggregate(
   row: LocationAggregateRow,
 ): LocationSummaryReport | undefined {
@@ -219,7 +208,6 @@ function locationFromAggregate(
   return location;
 }
 
-/** Add one location, merging it into an earlier one with the same id. */
 function mergeLocation(
   locations: Map<string, LocationSummaryReport>,
   location: LocationSummaryReport,
@@ -251,10 +239,7 @@ async function directoryRows(db: JuniorDatabase) {
       ...threadRangeColumns(),
     })
     .from(juniorThreads)
-    .innerJoin(
-      treeThread,
-      eq(treeThread.rootConversationId, juniorThreads.conversationId),
-    )
+    .innerJoin(treeThread, eq(treeThread.rootThreadId, juniorThreads.threadId))
     .leftJoin(
       juniorDestinations,
       eq(juniorDestinations.id, juniorThreads.destinationId),
@@ -363,7 +348,6 @@ function directoryActivitySixHours(
   }>,
   nowMs: number,
 ): LocationActivityDayReport[] {
-  // hourRows use hour keys; sum into 6-hour buckets for 7d charts.
   const hours = fillUtcHours({
     count: WINDOW_SEVEN_DAY_HOURS,
     empty: emptyLocationActivityDay,
@@ -377,7 +361,6 @@ function directoryActivitySixHours(
   });
 }
 
-/** Load public locations plus one complete privacy-safe aggregate for non-public activity. */
 export async function readLocationDirectoryFromSql(
   db: JuniorDatabase,
 ): Promise<LocationDirectoryReport> {
@@ -422,7 +405,7 @@ async function recentLocationRows(db: JuniorDatabase, locationId: string) {
   return db
     .select({
       channelName: juniorThreads.channelName,
-      conversationId: juniorThreads.conversationId,
+      threadId: juniorThreads.threadId,
       createdAt: juniorThreads.createdAt,
       destinationId: juniorDestinations.id,
       durationMs: juniorThreads.durationMs,
@@ -434,7 +417,7 @@ async function recentLocationRows(db: JuniorDatabase, locationId: string) {
       executionUpdatedAt: juniorThreads.executionUpdatedAt,
       fullName: juniorUsers.displayName,
       kind: juniorThreads.kind,
-      parentConversationId: juniorThreads.parentConversationId,
+      parentThreadId: juniorThreads.parentThreadId,
       archivedAt: juniorThreads.archivedAt,
       handle: juniorIdentities.handle,
       lastActivityAt: juniorThreads.lastActivityAt,
@@ -460,14 +443,10 @@ async function recentLocationRows(db: JuniorDatabase, locationId: string) {
     )
     .leftJoin(juniorUsers, eq(juniorUsers.id, juniorIdentities.userId))
     .where(publicLocationWhere(locationId))
-    .orderBy(
-      desc(juniorThreads.lastActivityAt),
-      asc(juniorThreads.conversationId),
-    )
+    .orderBy(desc(juniorThreads.lastActivityAt), asc(juniorThreads.threadId))
     .limit(RECENT_LIMIT);
 }
 
-/** Load one public location's complete activity while bounding only recent conversations. */
 export async function readLocationDetailFromSql(
   app: Pick<AppContext, "sql">,
   db: JuniorDatabase,
@@ -498,7 +477,7 @@ export async function readLocationDetailFromSql(
         .from(juniorThreads)
         .innerJoin(
           treeThread,
-          eq(treeThread.rootConversationId, juniorThreads.conversationId),
+          eq(treeThread.rootThreadId, juniorThreads.threadId),
         )
         .innerJoin(
           juniorDestinations,
@@ -514,7 +493,7 @@ export async function readLocationDetailFromSql(
         .from(juniorThreads)
         .innerJoin(
           treeThread,
-          eq(treeThread.rootConversationId, juniorThreads.conversationId),
+          eq(treeThread.rootThreadId, juniorThreads.threadId),
         )
         .innerJoin(
           juniorDestinations,
@@ -530,7 +509,7 @@ export async function readLocationDetailFromSql(
         .from(juniorThreads)
         .innerJoin(
           treeThread,
-          eq(treeThread.rootConversationId, juniorThreads.conversationId),
+          eq(treeThread.rootThreadId, juniorThreads.threadId),
         )
         .innerJoin(
           juniorDestinations,
@@ -552,7 +531,7 @@ export async function readLocationDetailFromSql(
         .from(juniorThreads)
         .innerJoin(
           treeThread,
-          eq(treeThread.rootConversationId, juniorThreads.conversationId),
+          eq(treeThread.rootThreadId, juniorThreads.threadId),
         )
         .innerJoin(
           juniorDestinations,
@@ -627,7 +606,7 @@ export async function readLocationDetailFromSql(
 
   const activity = activityDays(days, nowMs, ACTIVITY_DAYS);
   const hourlyActivity = activityHours(hours, nowMs);
-  const recentThreadIds = recentRows.map((row) => row.conversationId);
+  const recentThreadIds = recentRows.map((row) => row.threadId);
   const [
     accessByConversation,
     metricsByRoot,
@@ -651,12 +630,12 @@ export async function readLocationDetailFromSql(
     generatedAt: new Date(nowMs).toISOString(),
     recentThreads: recentRows.map((row) =>
       summaryFromRow(row, {
-        access: accessByConversation.get(row.conversationId),
-        automationTitle: automationTitleByConversation.get(row.conversationId),
+        access: accessByConversation.get(row.threadId),
+        automationTitle: automationTitleByConversation.get(row.threadId),
         firstHumanMessageText: firstHumanMessageTextByConversation.get(
-          row.conversationId,
+          row.threadId,
         ),
-        metrics: metricsByRoot.get(row.conversationId),
+        metrics: metricsByRoot.get(row.threadId),
       }),
     ),
     source: "conversation_index",

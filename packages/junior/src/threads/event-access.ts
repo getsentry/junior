@@ -1,41 +1,29 @@
-/**
- * Read access to a Conversation's durable event log for model-facing tools,
- * under `policies/conversation-access.md`. The current Conversation tree is
- * always readable. Other Conversations are readable when they are public, at
- * the same Destination as the current one, or in its private Space.
- */
 import { canReadThread } from "@/threads/access";
 import type { ThreadEvent } from "@/threads/history";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 
-/**
- * Throw a repairable tool error unless the active context may read the event
- * log of `conversationId`. "Not found" and "no access" get the same error, so
- * the error does not show that a private Conversation exists.
- */
 export async function assertCanReadThreadEvents(
   context: ToolRuntimeContext,
   threadId: string,
 ): Promise<void> {
   const notAccessible = new ToolInputError(
-    `Conversation events are not accessible: ${threadId}. Check conversation_id, or search Conversations to find one that you can read.`,
+    `Thread events are not accessible: ${threadId}. Check thread_id, or search Threads to find one that you can read.`,
   );
   const [readable, target] = await Promise.all([
-    canReadThread(context.app.sql.db(), context.conversationId, threadId),
-    context.app.stores.conversations.get({ conversationId: threadId }),
+    canReadThread(context.app.sql.db(), context.threadId, threadId),
+    context.app.stores.conversations.get({ threadId }),
   ]);
   if (!readable || !target) {
     throw notAccessible;
   }
   if (target.transcriptPurgedAtMs !== undefined) {
     throw new ToolInputError(
-      `Conversation transcript was purged: ${threadId}. No change to the call can fix this.`,
+      `Thread transcript was purged: ${threadId}. No change to the call can fix this.`,
     );
   }
 }
 
-/** Replace replacement history with its item count; the original events stay readable by seq. */
 export function stripReplacementHistory(
   data: ThreadEvent["data"],
 ): ThreadEvent["data"] | Record<string, unknown> {

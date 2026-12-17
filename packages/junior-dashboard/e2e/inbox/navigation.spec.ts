@@ -28,9 +28,6 @@ test.describe("new UI", () => {
     await page.goto(`${dashboard.baseURL}/inbox`);
 
     const primary = page.getByRole("navigation", { name: "Primary" });
-    // One list of labelled rows: the Inbox views, Conversations, Code, and
-    // Automations. The Inbox filters its asks by type, so the pane has no
-    // rows for them. No tab bar sits above them.
     await expect(page.getByRole("tablist")).toHaveCount(0);
     const rows = primary.getByRole("link");
     const names = [
@@ -51,8 +48,6 @@ test.describe("new UI", () => {
       primary.getByRole("link", { name: /^(Pull requests|Decisions)/ }),
     ).toHaveCount(0);
 
-    // Automations keeps the same pane, with its row marked. Its page code
-    // loads on the first visit, not with the Inbox.
     expect(automationsChunkLoads).toEqual([]);
     await primary.getByRole("link", { name: /^Automations/ }).click();
     await expect(page).toHaveURL(`${dashboard.baseURL}/automations`);
@@ -64,7 +59,6 @@ test.describe("new UI", () => {
       primary.getByRole("link", { name: /^Automations/ }),
     ).toHaveAttribute("aria-current", "page");
     await expect(rows.nth(0)).toHaveAccessibleName(/^Inbox, \d+ waiting$/);
-    // The profile row keeps the running spend totals in view.
     const profile = page.getByRole("button", {
       name: /^Open profile menu for Dashboard User\./,
     });
@@ -74,12 +68,10 @@ test.describe("new UI", () => {
     await expect(profile).toContainText("$0.46 7d/$0.46 30d");
     await screenshot(page, "navigation-pane-automations", { view: "desktop" });
 
-    // The pane is part of the layout: a width set on one page holds on all.
     const resize = page.getByRole("separator", { name: "Resize sidebar" });
     const paneWidth = async () =>
       Number(await resize.getAttribute("aria-valuenow"));
     const startWidth = await paneWidth();
-    // The pane starts slim, so the list beside it has the room.
     expect(startWidth).toBe(288);
     await resize.focus();
     await page.keyboard.press("ArrowRight");
@@ -102,7 +94,6 @@ test.describe("new UI", () => {
     const label = search.getByText("Search", { exact: true });
     const chip = search.locator("kbd");
     const shortcut = /^Search \((Ctrl K|⌘K)\)$/;
-    // The default width fits "Search" and the chip, untruncated.
     await expect(chip).toBeVisible();
     await expect
       .poll(() => label.evaluate((el) => el.scrollWidth <= el.clientWidth))
@@ -113,8 +104,6 @@ test.describe("new UI", () => {
       "Meta+K Control+K",
     );
 
-    // A saved width wins over the default. At the pane's minimum width the
-    // chip goes; the tooltip keeps the shortcut.
     await page.evaluate(() =>
       localStorage.setItem("junior:pane-width-rem", "13"),
     );
@@ -128,6 +117,37 @@ test.describe("new UI", () => {
       "aria-keyshortcuts",
       "Meta+K Control+K",
     );
+  });
+
+  test("an area pane's header keeps the way back and the count at the pane's minimum width", async ({
+    page,
+    dashboard,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`${dashboard.baseURL}/automations`);
+    const resize = page.getByRole("separator", { name: "Resize sidebar" });
+    await resize.focus();
+    for (let step = 0; step < 5; step++) await page.keyboard.press("ArrowLeft");
+    await expect(resize).toHaveAttribute("aria-valuenow", "208");
+    await page
+      .getByRole("button", { name: /^Open profile menu for Dashboard User\./ })
+      .click();
+    await page.getByRole("menuitem", { name: "Memories" }).click();
+    await expect(page).toHaveURL(`${dashboard.baseURL}/memories`);
+
+    const pane = page.getByRole("navigation", {
+      exact: true,
+      name: "Memories",
+    });
+    const back = pane.getByRole("link", { exact: true, name: "Automations" });
+    const count = pane.getByRole("link", { name: /^Inbox, \d+ waiting$/ });
+    await expect(back).toHaveAttribute("href", "/automations");
+    await expect(pane.getByRole("heading", { name: "Memories" })).toBeVisible();
+    await expect(count).toBeVisible();
+    await back.focus();
+    await page.keyboard.press("Tab");
+    await expect(count).toBeFocused();
+    await screenshot(page, "memories-narrow-pane", { view: "desktop" });
   });
 
   test("the pane's spend meter shows both totals on one line", async ({
@@ -152,7 +172,6 @@ test.describe("new UI", () => {
     });
     const meter = profile.locator("[data-spend-meter]");
 
-    // Amounts of $1,000 and up shorten, with the exact amounts in the tooltip.
     await page.goto(`${dashboard.baseURL}/inbox`);
     await expect(profile).toHaveAccessibleName(
       `Open profile menu for Dashboard User. ${EXACT}.`,
@@ -160,7 +179,6 @@ test.describe("new UI", () => {
     await expect(meter).toHaveText("$2.1K 7d/$7K 30d");
     await expect(meter).toHaveAttribute("title", EXACT);
 
-    // Amounts under $1,000 stay exact.
     await page.unroute("**/api/people/me/spend");
     await page.reload();
     await expect(meter).toHaveText("$0.46 7d/$0.46 30d");
@@ -170,7 +188,6 @@ test.describe("new UI", () => {
     page,
     dashboard,
   }) => {
-    // One of the viewer's Automations is blocked, so it waits on them.
     const report = structuredClone(automationReport);
     Object.assign(
       report.automations.find((automation) => automation.id === "scheduled-1")!,
@@ -196,20 +213,16 @@ test.describe("new UI", () => {
     await page.goto(`${dashboard.baseURL}/inbox`);
     const primary = page.getByRole("navigation", { name: "Primary" });
     const automations = primary.getByRole("link", { name: /^Automations/ });
-    // The row sits with Conversations, and its count is the Inbox's To do
-    // Automations, which its page lists first.
     await expect(automations).toHaveAccessibleName("Automations, 1 waiting");
     await automations.click();
     const todo = page.getByRole("region", { exact: true, name: "To do" });
     await expect(todo.getByRole("listitem")).toHaveText([
       /Weekly project summary/,
     ]);
-    // The old Automations bundle opens the page instead.
     await page.goto(`${dashboard.baseURL}/?view=automations`);
     await expect(page).toHaveURL(`${dashboard.baseURL}/automations`);
     await page.goto(`${dashboard.baseURL}/review?bundle=automations`);
     await expect(page).toHaveURL(`${dashboard.baseURL}/automations`);
-    // The pane stays on the Automation pages too.
     const runsRead = page.waitForResponse(
       (response) =>
         new URL(response.url()).pathname === "/api/automations/runs",
@@ -231,7 +244,6 @@ test.describe("new UI", () => {
       .getByRole("navigation", { name: "Primary" })
       .getByRole("link", { name: /^Inbox/ });
     await expect(inbox).toHaveAttribute("href", "/inbox");
-    // The old link would bounce the reader back to Automations.
     await inbox.click();
     await expect(page).toHaveURL(`${dashboard.baseURL}/inbox`);
     await expect(inbox).toHaveAttribute("aria-current", "page");
@@ -271,7 +283,6 @@ test.describe("new UI", () => {
         page.getByRole("button", { name, exact: true }),
       ).toBeVisible();
     }
-    // New on Automations starts the ask in a new conversation.
     await page.getByRole("button", { name: "New automation" }).click();
     await expect(page).toHaveURL(`${dashboard.baseURL}/conversations/new`);
     await expect(page.getByLabel("Start a thread")).toHaveText(
@@ -288,7 +299,6 @@ test.describe("new UI", () => {
     await page.goto(`${dashboard.baseURL}/automations`);
     const composer = page.getByLabel("Start a thread");
 
-    // An open menu owns the key.
     await page.keyboard.press("ControlOrMeta+k");
     const palette = page.getByRole("dialog", { name: "Go to thread" });
     const search = palette.getByRole("combobox");
@@ -301,17 +311,14 @@ test.describe("new UI", () => {
     await page.keyboard.press("n");
     await expect(page).toHaveURL(`${dashboard.baseURL}/conversations/new`);
     await expect(composer).toBeFocused();
-    // In the composer, N is text.
     await page.keyboard.press("n");
     await expect(composer).toHaveText("n", { useInnerText: true });
 
-    // The New button names the key.
     const newButton = page.getByRole("button", { name: "New thread" });
     await expect(newButton).toHaveAttribute("aria-keyshortcuts", "N");
     await newButton.hover();
     await expect(page.getByRole("tooltip")).toHaveText(/New thread\s*N/);
 
-    // N asks for a new message, so a failed send's error does not come back.
     await page.route("**/api/threads", async (route) => {
       if (route.request().method() !== "POST") {
         await route.fallback();
@@ -334,8 +341,6 @@ test.describe("new UI", () => {
     await expect(composer).toBeFocused();
     await expect(failed).toBeHidden();
 
-    // Settings turns single-key shortcuts off: N does nothing, and the
-    // tooltip stops naming it.
     await page.goto(`${dashboard.baseURL}/settings`);
     const singleKeys = page.getByRole("checkbox", {
       name: "Single-key shortcuts",
@@ -363,13 +368,11 @@ test.describe("new UI", () => {
     await expect(primary).toBeVisible();
     await page.getByRole("button", { name: "Hide sidebar" }).click();
     await expect(primary).toBeHidden();
-    // Only the toggle and the command palette stay.
     const show = page.getByRole("button", { name: "Show sidebar" });
     await expect(show).toBeFocused();
     await expect(
       page.getByRole("button", { name: "Go to thread" }),
     ).toBeVisible();
-    // The header keeps the spend totals where it has room for them.
     const spend = page.getByRole("group", { name: SPEND_LABEL, exact: true });
     await expect(spend).toBeVisible();
     await page.setViewportSize({ width: 1000, height: 800 });
@@ -378,7 +381,6 @@ test.describe("new UI", () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await expect(spend).toBeVisible();
 
-    // The choice survives a reload and a move to another page.
     await page.reload();
     await expect(primary).toBeHidden();
     await page.goto(`${dashboard.baseURL}/inbox`);
@@ -386,7 +388,6 @@ test.describe("new UI", () => {
     const entries = page.getByRole("navigation", { name: "Primary" });
     await expect(entries).toBeHidden();
 
-    // Cmd/Ctrl+B shows it again.
     await page.keyboard.press("ControlOrMeta+b");
     await expect(primary).toBeVisible();
     await expect(entries).toBeVisible();
@@ -406,10 +407,7 @@ test.describe("new UI", () => {
     await expect(inbox).toHaveAttribute("aria-current", "page");
     await automations.click();
     await expect(page).toHaveURL(`${dashboard.baseURL}/automations/runs`);
-    // The row links to its top level only once it marks the page. The URL
-    // changes first.
     await expect(automations).toHaveAttribute("aria-current", "page");
-    // A press on the row that shows goes back to its top level.
     const listRead = page.waitForResponse(
       (response) =>
         new URL(response.url()).pathname === "/api/automations" &&
@@ -419,8 +417,6 @@ test.describe("new UI", () => {
     await expect(page).toHaveURL(`${dashboard.baseURL}/automations`);
     await listRead;
 
-    // The pane's search bar opens the command palette, which reads the
-    // viewer's Automations when it opens.
     await page.getByRole("button", { name: /^Search/ }).click();
     await expect(
       page
@@ -452,8 +448,6 @@ test.describe("new UI", () => {
     });
     const backToInbox = page.getByRole("link", { name: "Back to Inbox" });
 
-    // A direct link has no origin, so Conversations owns the page, and
-    // Back goes there. The view is the list the page is in, not the page.
     await page.goto(conversationUrl);
     await expect(title).toBeVisible();
     await expect(conversations).toHaveAttribute("aria-current", "true");
@@ -468,8 +462,6 @@ test.describe("new UI", () => {
     );
     await expect(conversations).toHaveAttribute("aria-current", "page");
 
-    // Opened from Conversations, it stays there after a reload, Back, and
-    // Forward.
     await openRow(
       page
         .getByRole("region", { exact: true, name: "Threads" })
@@ -493,8 +485,6 @@ test.describe("new UI", () => {
     await expect(title).toBeVisible();
     await expect(conversations).toHaveAttribute("aria-current", "true");
 
-    // Opened from the Inbox, it stays in the Inbox after a reload. Its
-    // In flight row is the page, so only that row is fully marked.
     await page.goto(`${dashboard.baseURL}/inbox`);
     const inFlightRow = page
       .getByRole("list", { name: "In flight" })
@@ -519,7 +509,6 @@ test.describe("new UI", () => {
     page,
     dashboard,
   }) => {
-    // An ask from a Conversation that is not in flight.
     const triage = "slack:CQA123:1770000000.000100";
     await mockInboxItems(page, {
       open: [
@@ -557,14 +546,12 @@ test.describe("new UI", () => {
     const root = page.locator("html");
     await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
     await expect(root).toHaveAttribute("data-density", "compact");
-    // Comfortable gives a row's summary more lines.
     const row = page
       .getByRole("region", { exact: true, name: "Threads" })
       .getByRole("listitem")
       .filter({
         has: page.getByRole("link", { name: /Checkout latency triage/ }),
       });
-    // The clamp holds the summary's display text.
     const summary = row
       .getByText(/traced to payments-v42/)
       .locator("xpath=ancestor-or-self::*[contains(@class, 'line-clamp')][1]");
@@ -577,9 +564,6 @@ test.describe("new UI", () => {
     await expect(root).toHaveAttribute("data-density", "comfortable");
     await expect(summary).toHaveClass(/line-clamp-2/);
     await page.reload({ waitUntil: "commit" });
-    // The rows on screen read the cards of their links again after the
-    // reload. Wait from the commit of the new document, so a read from the
-    // page before the reload does not count.
     const cardsRead = ["pull/2201", "people/dev"].map((link) =>
       page.waitForResponse((response) => {
         const url = new URL(response.url());
@@ -618,7 +602,6 @@ test.describe("new UI", () => {
     await page.keyboard.press("ControlOrMeta+Alt+KeyB");
     await expect(details).toBeVisible();
 
-    // Zen mode hides both and leaves the conversation.
     await page.keyboard.press("ControlOrMeta+Alt+KeyY");
     await expect(pane).toBeHidden();
     await expect(details).toBeHidden();
@@ -627,7 +610,6 @@ test.describe("new UI", () => {
     await expect(pane).toBeVisible();
     await expect(details).toBeVisible();
 
-    // Leaving it restores the panels as they were, here with details hidden.
     await page.keyboard.press("ControlOrMeta+Alt+KeyB");
     await expect(details).toBeHidden();
     await page.keyboard.press("ControlOrMeta+Alt+KeyY");
@@ -636,7 +618,6 @@ test.describe("new UI", () => {
     await expect(pane).toBeVisible();
     await expect(details).toBeHidden();
 
-    // Every page has Zen mode; without details, it hides the pane.
     for (const path of ["/settings", "/"]) {
       await page.goto(`${dashboard.baseURL}${path}`);
       await page.keyboard.press("ControlOrMeta+Alt+KeyY");
@@ -662,12 +643,10 @@ test.describe("new UI", () => {
     await expect(pane).toBeVisible();
     await expect(pageLinks).toHaveCount(0);
 
-    // Closing the pane shows them, because nothing else lists the pages.
     await page.keyboard.press("ControlOrMeta+KeyB");
     await expect(pane).toBeHidden();
     await expect(pageLinks).toBeVisible();
 
-    // Zen mode hides the page chrome, and the page links with it.
     await page.keyboard.press("ControlOrMeta+Alt+KeyY");
     await expect(pageLinks).toHaveCount(0);
     await page.keyboard.press("ControlOrMeta+Alt+KeyY");
@@ -726,7 +705,6 @@ test.describe("new UI", () => {
     });
     await entry.click();
 
-    // Send waits for a topic and a comment.
     const dialog = page.getByRole("dialog", { name: "Send feedback" });
     const send = dialog.getByRole("button", { name: "Send" });
     await expect(dialog.getByRole("radio", { checked: true })).toHaveCount(0);
@@ -756,8 +734,6 @@ test.describe("new UI", () => {
       tags: { "app.feedback.topic": "new_ui" },
     });
 
-    // On a phone the entry is in the navigation sheet, and the dialog opens
-    // over it.
     await page.setViewportSize(mobile);
     await page.getByRole("button", { name: "Open navigation" }).click();
     await page

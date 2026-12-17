@@ -35,9 +35,6 @@ import { useAppContext } from "../fixtures/app-context";
 
 const testApp = useAppContext();
 
-// Each path that ends a Turn reports its end to the host once, after the
-// commit that records its Turn-ended send. Sending again reports nothing.
-
 const REASON = "auth:plugin:github";
 const OTHER = "identity:other";
 
@@ -62,7 +59,6 @@ afterEach(async () => {
   await engine.close();
 });
 
-/** Appends an input from another person, which waits for a placement. */
 async function inputFromOther(delivery: "interrupt" | "defer") {
   const source = {
     kind: "slack",
@@ -71,7 +67,7 @@ async function inputFromOther(delivery: "interrupt" | "defer") {
     visibility: "public",
   } as const;
   await appendInput(engine.engineCtx, {
-    conversationId: THREAD_ID,
+    threadId: THREAD_ID,
     actorIdentityId: OTHER,
     groupKey: turnGroupKey(OTHER, source),
     payload: { text: "Something else." },
@@ -84,20 +80,17 @@ async function inputFromOther(delivery: "interrupt" | "defer") {
   });
 }
 
-/** Supersedes the test's Turn with another person's interrupt. */
 async function supersede() {
   await inputFromOther("interrupt");
   await placeInputs(engine.engineCtx, THREAD_ID, PLACE_EVERY_INPUT);
 }
 
-/** Runs the model step that calls the wait tool, then the tool step. */
 async function waitStep() {
   const step = stepWith(testApp(), [signInCallReply()], [waitTool(REASON)]);
   await engine.advance(step);
   await engine.advance(step);
 }
 
-/** Makes the test's Turn wait on `REASON`. */
 async function waitOnReason() {
   await engine.addTestInput("Open the PR.");
   await waitStep();
@@ -112,14 +105,12 @@ async function expireWait() {
     .where(eq(juniorTurns.id, turnId));
 }
 
-/** The Turns whose Turn-ended message the queue holds. */
 function endsSent() {
   return engine.queue
     .pending(TURN_ENDED_TOPIC)
     .map((message) => messageTurnId(message.payload));
 }
 
-/** The report of the test's Turn. */
 function reportOf(outcome: string) {
   return expect.objectContaining({ turnId, outcome });
 }
@@ -141,7 +132,7 @@ describe("the end report of a core Turn", () => {
     const turn = await engine.readTurn();
     expect(engine.turnEnds).toEqual([
       {
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         turnId,
         startedAtMs: turn.startedAt!.getTime(),
         endedAtMs: turn.endedAt!.getTime(),

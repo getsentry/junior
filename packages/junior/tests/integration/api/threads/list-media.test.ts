@@ -21,12 +21,12 @@ describe("conversation list API media", () => {
       const storage = createMemoryAttachmentStorage();
       const publicId = "slack:C123:media";
       const privateId = "slack:D123:media";
-      for (const [conversationId, channelId, visibility] of [
+      for (const [threadId, channelId, visibility] of [
         [publicId, "C123", "public"],
         [privateId, "D123", "private"],
       ] as const) {
         await store.recordActivity({
-          conversationId,
+          threadId,
           nowMs: Date.now(),
           destination: { platform: "slack", teamId: "T123", channelId },
           visibility,
@@ -42,7 +42,7 @@ describe("conversation list API media", () => {
       ].entries()) {
         stored.push(
           await storeAttachment({
-            conversationId: publicId,
+            threadId: publicId,
             db: fixture.sql,
             file: {
               data: Buffer.from(filename),
@@ -60,7 +60,7 @@ describe("conversation list API media", () => {
         .set({ deleteRequestedAt: new Date(2_000) })
         .where(eq(juniorAttachments.id, stored[4]!.id));
       await storeAttachment({
-        conversationId: privateId,
+        threadId: privateId,
         db: fixture.sql,
         file: {
           data: Buffer.from("secret"),
@@ -70,8 +70,6 @@ describe("conversation list API media", () => {
         storage,
       });
 
-      // The current dashboard does not ask, so it gets none and pays no
-      // query for them.
       const plain = threadFeedSchema.parse(
         await (
           await createJuniorApi({ app: testApp() }).request(
@@ -85,13 +83,13 @@ describe("conversation list API media", () => {
         "http://localhost/api/threads?include=media",
       );
       expect(response.status).toBe(200);
-      const conversations = new Map(
+      const threads = new Map(
         threadFeedSchema
           .parse(await response.json())
           .threads.map((item) => [item.threadId, item]),
       );
 
-      expect(conversations.get(publicId)?.media).toEqual([
+      expect(threads.get(publicId)?.media).toEqual([
         { contentType: "image/png", filename: "fourth.png", id: stored[3]!.id },
         { contentType: "image/png", filename: "third.png", id: stored[2]!.id },
         {
@@ -100,8 +98,8 @@ describe("conversation list API media", () => {
           id: stored[1]!.id,
         },
       ]);
-      expect(conversations.get(privateId)).toBeDefined();
-      expect(conversations.get(privateId)?.media).toBeUndefined();
+      expect(threads.get(privateId)).toBeDefined();
+      expect(threads.get(privateId)?.media).toBeUndefined();
     } finally {
       await fixture.close();
     }

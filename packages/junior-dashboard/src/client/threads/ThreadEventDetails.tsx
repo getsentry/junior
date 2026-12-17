@@ -13,16 +13,9 @@ import type { ThreadTranscript } from "../types";
 import { useEventTime } from "./eventTime";
 import { EventDetails } from "./EventDetails";
 
-// Step buttons keep focus at the ends of the log, so style the ARIA state.
-// They sit in one bordered group, so they are a little smaller than `size-9`.
 const stepButtonClass =
   "size-8 data-disabled:cursor-not-allowed data-disabled:opacity-50 data-disabled:hover:bg-transparent data-disabled:hover:text-dashboard-text-muted";
 
-/**
- * Show the selected event without blocking the main conversation's event log.
- * Without an event, show a loading state while a linked event loads.
- * `previous` and `next` are the adjacent visible rows of the event log.
- */
 export function ThreadEventDetails(props: {
   conversation?: ThreadTranscript | undefined;
   event?: ThreadReportEvent | undefined;
@@ -34,9 +27,6 @@ export function ThreadEventDetails(props: {
 }) {
   const { conversation, event, onSelect } = props;
   const time = useEventTime();
-  // The sequence number matches the `event` link parameter and the row label.
-  // The line stays on one row beside the actions. The tooltip keeps the
-  // milliseconds that the short timestamp leaves out.
   const timestamp = event ? (
     <p className="m-0 flex min-w-0 gap-x-1.5 whitespace-nowrap font-sans text-xs tabular-nums text-dashboard-text-muted">
       <span className="shrink-0">#{event.seq}</span>
@@ -110,8 +100,6 @@ export function ThreadEventDetails(props: {
       sheetTitle={event?.data.type}
       title={title}
     >
-      {/* Own the scroll here, so a new event starts at the top with closed
-          disclosures, and the sheet actions stay below the content. */}
       <div
         className={cn(
           "h-full min-w-0 overflow-y-auto overscroll-contain p-4 pb-[max(1rem,env(safe-area-inset-bottom))]",
@@ -132,10 +120,6 @@ export function ThreadEventDetails(props: {
   );
 }
 
-/**
- * Keep the body quiet while the event loads. The header placeholders carry the
- * state, so the panel does not compete with the log skeleton.
- */
 function EventDetailsLoading() {
   return (
     <div aria-busy="true" role="status">

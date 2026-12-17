@@ -25,8 +25,6 @@ describe("conversation index Redis storage", () => {
   let keyPrefix: string;
   let state: AppState;
 
-  // Each case runs on real Redis under its own key prefix. CI runs Redis at
-  // REDIS_URL. Locally, compose.yaml runs it on port 6382.
   const openRedisState = () => {
     const config = testApp().config;
     keyPrefix = `junior_test_${randomUUID()}`;
@@ -59,7 +57,7 @@ describe("conversation index Redis storage", () => {
     const { commands } = await measureRedis(() =>
       requestThreadWork(testApp(), {
         state: redisState,
-        conversationId: "conversation-redis",
+        threadId: "conversation-redis",
         destination: SLACK_DESTINATION,
         nowMs: 1_000,
       }),
@@ -86,7 +84,7 @@ describe("conversation index Redis storage", () => {
     const redisState = openRedisState();
     await requestThreadWork(testApp(), {
       state: redisState,
-      conversationId: "conversation-redis",
+      threadId: "conversation-redis",
       destination: SLACK_DESTINATION,
       nowMs: 1_000,
     });
@@ -105,9 +103,7 @@ describe("conversation index Redis storage", () => {
 
     expect(result).toEqual({
       active: ["conversation-redis"],
-      byActivity: [
-        expect.objectContaining({ conversationId: "conversation-redis" }),
-      ],
+      byActivity: [expect.objectContaining({ threadId: "conversation-redis" })],
     });
     expect(commands).toContainEqual(
       `ZRANGEBYSCORE ${keyPrefix}:${THREAD_ACTIVE_INDEX_KEY} -inf 2000 WITHSCORES LIMIT 0 5`,

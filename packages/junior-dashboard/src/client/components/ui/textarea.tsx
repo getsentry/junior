@@ -4,7 +4,6 @@ import { cn } from "@dashboard/lib/utils";
 import { textControlClass } from "./input";
 import { submitFormOnModEnter } from "./submit-shortcut";
 
-/** Render an unstyled text area. Ctrl+Enter or Cmd+Enter sends its form. */
 function BareTextarea(props: ComponentProps<"textarea">) {
   return (
     <textarea
@@ -17,7 +16,6 @@ function BareTextarea(props: ComponentProps<"textarea">) {
   );
 }
 
-/** Render a text area with the dashboard text control surface. */
 function Textarea({ className, ...props }: ComponentProps<"textarea">) {
   return (
     <BareTextarea

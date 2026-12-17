@@ -67,7 +67,7 @@ async function pluginEvents(
   getPluginTools({
     app: context,
     turnTools: rootTurnTools,
-    conversationId: THREAD_ID,
+    threadId: THREAD_ID,
     destination: SLACK_DESTINATION,
     egress: { fetch: async () => new Response("ok") },
     source: createSlackSource({
@@ -81,7 +81,6 @@ async function pluginEvents(
 }
 
 describe("Quiet Events", () => {
-  // tests/integration/quiet-watch-events.test.ts covers delivery.
   it("lists only the events that start a Turn in the subscribe result", async () => {
     const events = await pluginEvents(createThreadWorkQueueTestAdapter());
 

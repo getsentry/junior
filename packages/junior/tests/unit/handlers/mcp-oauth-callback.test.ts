@@ -64,15 +64,14 @@ async function callback(
   );
 }
 
-/** Record that the conversation waits on `authSessionId` from `actorId`. */
 async function waitForSignIn(args: {
-  conversationId: string;
+  threadId: string;
   authSessionId: string;
   actorId?: string;
   sessionId?: string;
 }): Promise<void> {
-  const conversation = coerceThreadState({});
-  conversation.processing.pendingAuth = {
+  const thread = coerceThreadState({});
+  thread.processing.pendingAuth = {
     authSessionId: args.authSessionId,
     kind: "mcp",
     provider: PROVIDER,
@@ -80,19 +79,18 @@ async function waitForSignIn(args: {
     sessionId: args.sessionId ?? "turn-1",
     linkSentAtMs: 1,
   };
-  await persistThreadRuntimeState(testApp(), args.conversationId, {
-    conversation,
+  await persistThreadRuntimeState(testApp(), args.threadId, {
+    conversation: thread,
   });
 }
 
-/** Store a Slack sign-in attempt that has not reached the provider. */
 async function putSlackAuthSession(authSessionId: string): Promise<void> {
   await putMcpAuthSession(testApp(), {
     schemaVersion: 2,
     authSessionId,
     provider: PROVIDER,
     userId: "U123",
-    conversationId: SLACK_THREAD_ID,
+    threadId: SLACK_THREAD_ID,
     sessionId: "turn-1",
     userMessage: "use MCP",
     channelId: "C123",
@@ -102,12 +100,8 @@ async function putSlackAuthSession(authSessionId: string): Promise<void> {
   });
 }
 
-/**
- * Start a sign-in like an agent run does, then approve it at the provider.
- * Returns the callback query that the provider redirects to.
- */
 async function approveSignIn(session: {
-  conversationId: string;
+  threadId: string;
   userId?: string;
   destination?: Destination;
   source?: Source;
@@ -176,7 +170,7 @@ describe("mcp oauth callback handler", () => {
   it("clears stale DCR client and discovery state on provider error callbacks", async () => {
     await putSlackAuthSession("state-123");
     await waitForSignIn({
-      conversationId: SLACK_THREAD_ID,
+      threadId: SLACK_THREAD_ID,
       authSessionId: "state-123",
     });
     await putMcpStoredOAuthCredentials(testApp(), "U123", PROVIDER, {
@@ -203,7 +197,7 @@ describe("mcp oauth callback handler", () => {
     };
     await putSlackAuthSession("state-123");
     await waitForSignIn({
-      conversationId: SLACK_THREAD_ID,
+      threadId: SLACK_THREAD_ID,
       authSessionId: "state-newer",
       sessionId: "turn-2",
     });
@@ -226,12 +220,12 @@ describe("mcp oauth callback handler", () => {
 
   it("logs safe metadata for callback provider failures", async () => {
     const signIn = await approveSignIn({
-      conversationId: SLACK_THREAD_ID,
+      threadId: SLACK_THREAD_ID,
       channelId: "C123",
       threadTs: "1700000000.001",
     });
     await waitForSignIn({
-      conversationId: SLACK_THREAD_ID,
+      threadId: SLACK_THREAD_ID,
       authSessionId: signIn.state,
     });
     mswServer.use(
@@ -263,7 +257,7 @@ describe("mcp oauth callback handler", () => {
   it("expires callbacks that do not match the current pending attempt", async () => {
     await putSlackAuthSession("state-123");
     await waitForSignIn({
-      conversationId: SLACK_THREAD_ID,
+      threadId: SLACK_THREAD_ID,
       authSessionId: "newer-state",
     });
 
@@ -278,7 +272,7 @@ describe("mcp oauth callback handler", () => {
 
   it("saves the credential when the request no longer waits for it", async () => {
     const signIn = await approveSignIn({
-      conversationId: SLACK_THREAD_ID,
+      threadId: SLACK_THREAD_ID,
       channelId: "C123",
       threadTs: "1700000000.001",
     });
@@ -296,20 +290,18 @@ describe("mcp oauth callback handler", () => {
 
   it("rechecks the exact attempt inside shared credential mutations", async () => {
     const signIn = await approveSignIn({
-      conversationId: SLACK_THREAD_ID,
+      threadId: SLACK_THREAD_ID,
       channelId: "C123",
       threadTs: "1700000000.001",
     });
     await waitForSignIn({
-      conversationId: SLACK_THREAD_ID,
+      threadId: SLACK_THREAD_ID,
       authSessionId: signIn.state,
     });
-    // A newer sign-in replaces this one while the provider issues its token.
-    // The resolver returns nothing, so the provider still answers.
     mswServer.use(
       http.post(TOKEN_ENDPOINT, async () => {
         await waitForSignIn({
-          conversationId: SLACK_THREAD_ID,
+          threadId: SLACK_THREAD_ID,
           authSessionId: "newer-state",
         });
       }),
@@ -325,12 +317,15 @@ describe("mcp oauth callback handler", () => {
   });
 
   it("returns local close guidance after successful local MCP authorization", async () => {
-    const conversationId = "local:cli:thread";
+    const threadId = "local:cli:thread";
     const signIn = await approveSignIn({
-      conversationId,
-      destination: { platform: "local", conversationId },
+      threadId,
+      destination: { platform: "local", threadId },
     });
-    await waitForSignIn({ conversationId, authSessionId: signIn.state });
+    await waitForSignIn({
+      threadId,
+      authSessionId: signIn.state,
+    });
 
     const response = await callback(signIn.query);
 
@@ -346,15 +341,15 @@ describe("mcp oauth callback handler", () => {
   });
 
   it("keeps web success copy when destination is local", async () => {
-    const conversationId = "local:web:alice";
+    const threadId = "local:web:alice";
     const signIn = await approveSignIn({
-      conversationId,
+      threadId,
       userId: "dashboard:alice",
-      destination: { platform: "local", conversationId },
-      source: { kind: "web", conversationId, visibility: "private" },
+      destination: { platform: "local", threadId },
+      source: { kind: "web", threadId, visibility: "private" },
     });
     await waitForSignIn({
-      conversationId,
+      threadId,
       authSessionId: signIn.state,
       actorId: "dashboard:alice",
     });

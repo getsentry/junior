@@ -105,7 +105,6 @@ describe("Linear webhook events", () => {
   });
 
   it("turns each identifier into filters that select only its events", () => {
-    // Another issue in the same team, and the same number in another team.
     const events = [
       ["sre-123", "sre"],
       ["SRE-124", "SRE"],
@@ -118,7 +117,6 @@ describe("Linear webhook events", () => {
       return normalizeLinearEvents({ body, linearEvent: "Issue" });
     });
     const toMatch = (event: { identifier: string }): EventMatch => {
-      // Saved identifiers went through the plugin's `normalizeIdentifier`.
       const identifier = event.identifier.toUpperCase();
       return /-\d+$/.test(identifier)
         ? { issueIdentifier: identifier }
@@ -144,7 +142,6 @@ describe("Linear webhook events", () => {
     ).toEqual([
       {
         data: {
-          issueId: "2174add1-f7c8-44e3-bbf3-2d60b5ea8bc9",
           issueIdentifier: "SRE-123",
           teamKey: "SRE",
           url: "https://linear.app/getsentry/issue/SRE-123/disk-xyz",

@@ -1,4 +1,3 @@
-/** Own the agent tool results of the cache warming reads, in snake_case. */
 import * as z from "zod";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type {
@@ -39,7 +38,6 @@ function agentSavings(
   };
 }
 
-/** The savings report as the agent tool returns it. */
 export const agentSavingsReportSchema = z
   .object({
     days: z.array(agentSavingsSchema.extend({ date: z.string() })),
@@ -52,7 +50,6 @@ export const agentSavingsReportSchema = z
   })
   .strict();
 
-/** Map the savings report to its agent tool result. */
 export function agentSavingsReport(report: CacheWarmingSavingsReport) {
   return {
     days: report.days.map((day) => ({ date: day.date, ...agentSavings(day) })),
@@ -67,7 +64,6 @@ const agentCallsSchema = z
   .object({ calls: count, input_tokens: count, cache_write_tokens: count })
   .strict();
 
-/** The cache health report as the agent tool returns it. */
 export const agentCacheHealthSchema = z
   .object({
     window: z.enum(["24h", "7d"]),
@@ -118,8 +114,6 @@ function agentCalls(calls: Calls) {
   };
 }
 
-// A report with no data has nothing to return, and the model can only tell
-// the person why.
 function unreadableHealthError(
   report: Exclude<CacheHealthReport, { status: "ok" }>,
 ): ToolInputError {
@@ -143,7 +137,6 @@ function unreadableHealthError(
   }
 }
 
-/** Map the cache health report to its agent tool result. */
 export function agentCacheHealth(report: CacheHealthReport) {
   if (report.status !== "ok") throw unreadableHealthError(report);
   return {

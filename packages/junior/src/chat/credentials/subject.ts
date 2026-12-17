@@ -12,7 +12,6 @@ type SlackDirectPluginCredentialSubject = Extract<
   { allowedWhen: "private-direct-conversation" }
 >;
 
-/** Encode ordered signing fields without allowing delimiter ambiguity. */
 function buildPayload(parts: string[]): string {
   return [CREDENTIAL_SUBJECT_HMAC_CONTEXT, ...parts].join("\0");
 }
@@ -31,7 +30,6 @@ function timingSafeMatch(expected: string, actual: string): boolean {
   return timingSafeEqual(expectedBuffer, actualBuffer);
 }
 
-/** Create a delegated user credential subject for a verified Slack DM turn. */
 export function createSlackDirectCredentialSubject(input: {
   channelId: string | undefined;
   teamId: string | undefined;
@@ -51,7 +49,6 @@ export function createSlackDirectCredentialSubject(input: {
   };
 }
 
-/** Bind a delegated user subject to the Slack DM destination being dispatched. */
 export function bindSlackDirectCredentialSubject(
   app: Pick<AppContext, "config">,
   input: {
@@ -93,7 +90,6 @@ export function bindSlackDirectCredentialSubject(
   };
 }
 
-/** Verify that a delegated subject was signed for the dispatch destination. */
 export function verifySlackDirectCredentialSubject(
   app: Pick<AppContext, "config">,
   input: {
@@ -135,7 +131,6 @@ export function verifySlackDirectCredentialSubject(
   return timingSafeMatch(expected, binding.signature);
 }
 
-/** Bind a delegated user subject to one scheduler task dispatch. */
 export function bindScheduledAutomationCredentialSubject(
   app: Pick<AppContext, "config">,
   input: {
@@ -176,7 +171,6 @@ export function bindScheduledAutomationCredentialSubject(
   };
 }
 
-/** Verify that a delegated subject was signed for one scheduler task. */
 export function verifyScheduledAutomationCredentialSubject(
   app: Pick<AppContext, "config">,
   input: {
@@ -213,7 +207,6 @@ export function verifyScheduledAutomationCredentialSubject(
   return timingSafeMatch(expected, binding.signature);
 }
 
-/** Bind a delegated user subject to one event automation dispatch. */
 export function bindEventAutomationCredentialSubject(
   app: Pick<AppContext, "config">,
   input: {
@@ -259,7 +252,6 @@ export function bindEventAutomationCredentialSubject(
   };
 }
 
-/** Verify that a delegated subject was signed for one event automation. */
 export function verifyEventAutomationCredentialSubject(
   app: Pick<AppContext, "config">,
   input: {
@@ -296,23 +288,22 @@ export function verifyEventAutomationCredentialSubject(
   return timingSafeMatch(expected, binding.signature);
 }
 
-/** Bind the user who set a timer Watch to that one Watch. */
 export function bindTimerWatchCredentialSubject(
   app: Pick<AppContext, "config">,
   input: {
-    conversationId: string;
+    threadId: string;
     userId: string;
     watchId: string;
   },
 ): CredentialSubject | undefined {
   const secret = app.config.secrets.juniorSecret;
   const userId = parseActorUserId(input.userId);
-  const { conversationId, watchId } = input;
+  const { threadId, watchId } = input;
   if (
     !secret ||
     !userId ||
-    !conversationId ||
-    conversationId !== conversationId.trim() ||
+    !threadId ||
+    threadId !== threadId.trim() ||
     !watchId ||
     watchId !== watchId.trim()
   ) {
@@ -325,21 +316,20 @@ export function bindTimerWatchCredentialSubject(
     allowedWhen: "timer-watch",
     binding: {
       type: "timer-watch",
-      conversationId,
+      threadId,
       watchId,
       signature: signPayload(
         secret,
-        buildPayload(["timer-watch", conversationId, watchId, userId]),
+        buildPayload(["timer-watch", threadId, watchId, userId]),
       ),
     },
   };
 }
 
-/** Verify that a delegated subject was signed for one timer Watch. */
 export function verifyTimerWatchCredentialSubject(
   app: Pick<AppContext, "config">,
   input: {
-    conversationId: string;
+    threadId: string;
     subject: CredentialSubject;
     watchId: string;
   },
@@ -353,7 +343,7 @@ export function verifyTimerWatchCredentialSubject(
     !isActorUserId(subject.userId) ||
     subject.allowedWhen !== "timer-watch" ||
     binding.type !== "timer-watch" ||
-    binding.conversationId !== input.conversationId ||
+    binding.threadId !== input.threadId ||
     binding.watchId !== input.watchId
   ) {
     return false;
@@ -363,7 +353,7 @@ export function verifyTimerWatchCredentialSubject(
     secret,
     buildPayload([
       "timer-watch",
-      binding.conversationId,
+      binding.threadId,
       binding.watchId,
       subject.userId,
     ]),

@@ -40,8 +40,6 @@ describe("Slack behavior: message_changed webhook ingress", () => {
         channel: "D12345",
         channel_type: "im",
         hidden: true,
-        // Slack omits this field. Set it so membership passes and only the
-        // subtype filter can drop the edit.
         user: original.event.user,
         ts: "1700000200.000200",
         event_ts: "1700000200.000200",
@@ -70,7 +68,7 @@ describe("Slack behavior: message_changed webhook ingress", () => {
 
     expect(queue.queuedMessages()).toHaveLength(1);
     const work = await getThreadWorkState({
-      conversationId: "slack:D12345:1700000100.000100",
+      threadId: "slack:D12345:1700000100.000100",
       state,
     });
     expect(work?.messages.map((message) => message.input.text)).toEqual([

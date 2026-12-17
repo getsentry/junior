@@ -48,20 +48,20 @@ useDatabase();
 
 const testApp = useAppContext();
 
-const CONVERSATION_ID = "local:conversation-1";
+const THREAD_ID = "local:conversation-1";
 const LOCAL_SOURCE = {
   kind: "local",
   visibility: "private",
-  conversationId: CONVERSATION_ID,
+  threadId: THREAD_ID,
 } as const;
 const WEB_SOURCE = {
   kind: "web",
   visibility: "private",
-  conversationId: CONVERSATION_ID,
+  threadId: THREAD_ID,
 } as const;
 const CONTINUE = { outcome: "continue" as const, messages: [] };
 const PLACE_ALL: PlacementRules = {
-  decide: async (_conversationId, inputs) => ({
+  decide: async (_threadId, inputs) => ({
     decisions: new Map(
       inputs.map((input) => [input.inputId, { kind: "place", rank: 0 }]),
     ),
@@ -69,13 +69,10 @@ const PLACE_ALL: PlacementRules = {
   committed: async () => {},
   endsWait: () => false,
 };
-// The wake a worker gets when nothing is open or waits.
 const IDLE_WAKE = { open: undefined, waiting: [] };
 
 type AppendedInput = Parameters<typeof appendInput>[1];
 
-// Builds the group key the way the host does, so these cases cover Junior's
-// rule: one Actor and one Source kind per Turn.
 function keyed(input: Omit<AppendedInput, "groupKey">): AppendedInput {
   return {
     ...input,
@@ -84,24 +81,16 @@ function keyed(input: Omit<AppendedInput, "groupKey">): AppendedInput {
 }
 const LEASE_MS = 60_000;
 
-const wakeMessageSchema = z.looseObject({ conversationId: z.string() });
+const wakeMessageSchema = z.looseObject({ threadId: z.string() });
 const endedMessageSchema = z.looseObject({ turnId: z.string() });
 
-/**
- * A wake that the queue took: the committed open Turn and waiting inputs
- * that a worker would find then.
- */
 type Publish = { open: string | undefined; waiting: string[] };
 
-// The observer reads on its own connection, so it sees only committed rows,
-// as a worker that takes the message does. Postgres fixtures share one
-// database per test worker; PGlite fixtures do not.
 describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
   let fixture: LocalJuniorSqlFixture;
   let engineCtx: EngineContext;
   let observer: LocalJuniorSqlFixture;
   let publishes: Publish[];
-  // The Turns whose end message was sent, in send order.
   let ended: string[];
 
   beforeEach(async () => {
@@ -114,7 +103,6 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
       tracer: engineTracer,
       owner: "worker-a",
       leaseMs: LEASE_MS,
-      // Core records nothing of its own when a Turn ends.
       recordTurnEnd: async () => {},
     };
     observer = await createJuniorSqlFixture();
@@ -135,18 +123,14 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
     await fixture.sql
       .db()
       .insert(juniorThreads)
-      .values(buildJuniorSqlThread({ conversationId: CONVERSATION_ID }));
+      .values(buildJuniorSqlThread({ threadId: THREAD_ID }));
     publishes = [];
     ended = [];
-    // The queue is the external edge, so the test takes its sends.
     vi.spyOn(testApp().queue, "send").mockImplementation(
       async (topic, payload) => {
         if (topic === TURN_WAKE_TOPIC) {
-          const { conversationId } = wakeMessageSchema.parse(payload);
-          const open = await findOpenTurn(
-            { executor: observer.sql },
-            conversationId,
-          );
+          const { threadId } = wakeMessageSchema.parse(payload);
+          const open = await findOpenTurn({ executor: observer.sql }, threadId);
           publishes.push({
             open: open?.turnId,
             waiting: await committedWaiting(),
@@ -179,7 +163,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
 
   function input(idempotencyKey: string): Omit<AppendedInput, "groupKey"> {
     return {
-      conversationId: CONVERSATION_ID,
+      threadId: THREAD_ID,
       actorIdentityId: "identity:actor",
       payload: { text: `Message ${idempotencyKey}` },
       idempotencyKey,
@@ -201,22 +185,19 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
     );
   }
 
-  // Appends an input, then runs the placement that its wake's loop runs.
-  // Undefined when the input still waits.
   async function schedule(
     idempotencyKey: string,
     overrides: Partial<Omit<AppendedInput, "groupKey">> = {},
   ): Promise<{ turnId: string | undefined }> {
     await append(idempotencyKey, overrides);
-    await placeInputs(engineCtx, CONVERSATION_ID, PLACE_ALL);
+    await placeInputs(engineCtx, THREAD_ID, PLACE_ALL);
     const turn = await findInputTurn(engineCtx, {
-      conversationId: CONVERSATION_ID,
+      threadId: THREAD_ID,
       idempotencyKey,
     });
     return { turnId: turn?.turnId };
   }
 
-  // `schedule` for an input that the placement must place.
   async function place(
     idempotencyKey: string,
     overrides: Partial<Omit<AppendedInput, "groupKey">> = {},
@@ -300,7 +281,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
       TURN_WAKE_TOPIC,
       expect.anything(),
       expect.objectContaining({
-        idempotencyKey: `wake:${CONVERSATION_ID}:event-1`,
+        idempotencyKey: `wake:${THREAD_ID}:event-1`,
       }),
     );
   });
@@ -315,13 +296,12 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
       .mocked(testApp().queue.send)
       .mock.calls.map(([, , options]) => options?.idempotencyKey);
     expect(keys).toEqual([
-      `wake:${CONVERSATION_ID}:event-1`,
-      `wake:${CONVERSATION_ID}:event-1`,
+      `wake:${THREAD_ID}:event-1`,
+      `wake:${THREAD_ID}:event-1`,
     ]);
   });
 
   it("keeps the input when the wake fails, and the retry wakes", async () => {
-    // Injected fault: the queue rejects the send after the insert.
     vi.mocked(testApp().queue.send).mockRejectedValueOnce(
       new Error("Queue unavailable"),
     );
@@ -331,14 +311,13 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
       { turnId: null, idempotencyKey: "event-1" },
     ]);
 
-    // The source retries the same input.
     await expect(append("event-1")).resolves.toEqual({ duplicate: true });
     expect(publishes).toEqual([{ open: undefined, waiting: ["event-1"] }]);
   });
 
   it("appends while another writer holds the Conversation lock", async () => {
     await observer.sql.transaction(() =>
-      withThreadEventLock(observer.sql, CONVERSATION_ID, async () => {
+      withThreadEventLock(observer.sql, THREAD_ID, async () => {
         await expect(append("event-1")).resolves.toEqual({ duplicate: false });
       }),
     );
@@ -364,7 +343,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
 
     const dropped = await dropUnclaimedInputsWhere(
       engineCtx,
-      CONVERSATION_ID,
+      THREAD_ID,
       undefined,
     );
 
@@ -375,10 +354,9 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
     await expect(readTurns()).resolves.toEqual([
       { id: first.turnId, state: "cancelled", priority: 1 },
     ]);
-    // A claimed Turn whose attempt has not taken its inputs yet.
     const second = await place("event-3");
     const running = await claim(second.turnId);
-    await dropUnclaimedInputsWhere(engineCtx, CONVERSATION_ID, undefined);
+    await dropUnclaimedInputsWhere(engineCtx, THREAD_ID, undefined);
     await expect(holdsLease(engineCtx, running)).resolves.toBe(false);
     expect(ended).toEqual([first.turnId, second.turnId]);
   });
@@ -411,7 +389,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
       },
       [],
     );
-    await placeInputs(engineCtx, CONVERSATION_ID, PLACE_ALL);
+    await placeInputs(engineCtx, THREAD_ID, PLACE_ALL);
 
     const [, second, third] = await readInputs();
     expect(second!.turnId).not.toBeNull();
@@ -432,7 +410,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
     ]);
 
     await complete(a1.turnId);
-    await placeInputs(engineCtx, CONVERSATION_ID, PLACE_ALL);
+    await placeInputs(engineCtx, THREAD_ID, PLACE_ALL);
 
     const [, b, a, w] = await readInputs();
     expect(b!.turnId).not.toBeNull();
@@ -446,7 +424,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
       ...input("event-2"),
       groupKey: "host:other-group",
     });
-    await placeInputs(engineCtx, CONVERSATION_ID, PLACE_ALL);
+    await placeInputs(engineCtx, THREAD_ID, PLACE_ALL);
 
     const [, other] = await readInputs();
     expect(other!.turnId).toBeNull();
@@ -470,9 +448,8 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
     await reconcileTurn(engineCtx, first.turnId);
 
     expect(publishes).toEqual([{ open: undefined, waiting: ["event-2"] }]);
-    await placeInputs(engineCtx, CONVERSATION_ID, PLACE_ALL);
+    await placeInputs(engineCtx, THREAD_ID, PLACE_ALL);
     const [, second] = await readInputs();
-    // The next Turn waits for the first Turn's Turn-ended work.
     await expect(
       claimTurn(engineCtx, second!.turnId!),
     ).resolves.toBeUndefined();
@@ -492,8 +469,6 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
     });
     const bob = await interruptFrom("identity:other", "event-3");
 
-    // Interrupts go first, so bob's Turn supersedes alice's. The deferred
-    // input of bob's group waits, since a Turn is open.
     expect(deferred).toEqual({ turnId: undefined });
     await expect(readEnd(bob.turnId!)).resolves.toMatchObject({ priority: 0 });
     await expect(claimTurn(engineCtx, bob.turnId!)).resolves.toBeUndefined();
@@ -577,10 +552,8 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
     let claimed: Awaited<ReturnType<typeof claimTurn>> | "pending" = "pending";
     let claiming: Promise<void> | undefined;
 
-    // The observer holds the lock the way placeInputs does while it places
-    // inputs, so the claim cannot start the Turn in between.
     await observer.sql.transaction(() =>
-      withThreadEventLock(observer.sql, CONVERSATION_ID, async () => {
+      withThreadEventLock(observer.sql, THREAD_ID, async () => {
         claiming = claimTurn(engineCtx, turn.turnId).then((result) => {
           claimed = result;
         });
@@ -636,12 +609,10 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
       { open: undefined, waiting: ["event-1", "event-2"] },
     ]);
 
-    // The lease is gone, so a second fail changes nothing.
     await expect(fail()).resolves.toBe(false);
     await expect(readInputs()).resolves.toEqual(waiting);
 
-    // The next placement puts them in a new Turn together.
-    await placeInputs(engineCtx, CONVERSATION_ID, PLACE_ALL);
+    await placeInputs(engineCtx, THREAD_ID, PLACE_ALL);
     const [next] = (await readInputs()).map((input) => input.turnId);
     expect(next).not.toBe(failed.turnId);
     await expect(readInputs()).resolves.toEqual([
@@ -666,7 +637,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
         .db()
         .select({ seq: juniorThreadEvents.seq })
         .from(juniorThreadEvents)
-        .where(eq(juniorThreadEvents.conversationId, CONVERSATION_ID));
+        .where(eq(juniorThreadEvents.threadId, THREAD_ID));
     const before = await readEvents();
     const inputs = await readInputs();
 
@@ -712,7 +683,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
       { failureCode: "model_failed" },
       { prompt: [], messages: [] },
     );
-    await placeInputs(engineCtx, CONVERSATION_ID, PLACE_ALL);
+    await placeInputs(engineCtx, THREAD_ID, PLACE_ALL);
 
     const [first, second, other] = await readInputs();
     expect(first!.turnId).not.toBeNull();
@@ -772,7 +743,6 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
     await expect(readInputs()).resolves.toEqual([
       { turnId: completed.turnId, idempotencyKey: "event-1" },
     ]);
-    // The end wakes the Conversation, in case input waits behind the Turn.
     expect(publishes).toEqual([IDLE_WAKE]);
   });
 
@@ -780,11 +750,10 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
     const cancelled = await place("event-1");
     publishes = [];
 
-    await stopTurns(engineCtx, CONVERSATION_ID, MOVE_EVERY_INPUT);
+    await stopTurns(engineCtx, THREAD_ID, MOVE_EVERY_INPUT);
     await reconcileTurn(engineCtx, cancelled.turnId);
 
     expect(publishes).toEqual([IDLE_WAKE, IDLE_WAKE]);
-    // The stop's send is recorded, so the later reconcile sends none.
     expect(ended).toEqual([cancelled.turnId]);
     await expect(readTurns()).resolves.toHaveLength(1);
     await expect(readInputs()).resolves.toEqual([
@@ -800,7 +769,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
 
     const { turnIds: stopped } = await stopTurns(
       engineCtx,
-      CONVERSATION_ID,
+      THREAD_ID,
       MOVE_EVERY_INPUT,
     );
     await reconcileTurn(engineCtx, running.turnId);
@@ -815,7 +784,6 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
       state: "cancelled",
     });
     expect([...ended].sort()).toEqual([running.turnId, queued.turnId!].sort());
-    // Each end wakes the Conversation, and the wakes find nothing to start.
     expect(publishes).toEqual([IDLE_WAKE, IDLE_WAKE, IDLE_WAKE]);
   });
 
@@ -831,7 +799,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
     });
     publishes = [];
 
-    const stopped = await stopTurns(engineCtx, CONVERSATION_ID, {
+    const stopped = await stopTurns(engineCtx, THREAD_ID, {
       ...MOVE_EVERY_INPUT,
       sentAtOrBeforeMs: at(1).getTime(),
     });
@@ -855,14 +823,11 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
     ]);
     await expect(readTurns()).resolves.toHaveLength(1);
     expect(ended).toEqual([running.turnId]);
-    // The stopped Turn's reconcile wakes the Conversation after the commit.
     expect(publishes).toEqual([
       { open: undefined, waiting: ["event-2", "event-3"] },
     ]);
 
-    // Inputs of two group keys cannot share a Turn, so the placement that
-    // the wake runs gives the first a Turn, and the second waits behind it.
-    await placeInputs(engineCtx, CONVERSATION_ID, PLACE_ALL);
+    await placeInputs(engineCtx, THREAD_ID, PLACE_ALL);
     const [, next, after] = await readInputs();
     expect(next!.turnId).not.toBeNull();
     expect(next!.turnId).not.toBe(running.turnId);
@@ -878,7 +843,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
       new Error("queue unavailable"),
     );
 
-    const stopped = await stopTurns(engineCtx, CONVERSATION_ID, {
+    const stopped = await stopTurns(engineCtx, THREAD_ID, {
       ...MOVE_EVERY_INPUT,
       sentAtOrBeforeMs: at(1).getTime(),
     });
@@ -891,9 +856,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
     ]);
     await expect(
       findUnplacedThreads(engineCtx, { staleMs: 0, limit: 10_000 }),
-    ).resolves.toContainEqual(
-      expect.objectContaining({ conversationId: CONVERSATION_ID }),
-    );
+    ).resolves.toContainEqual(expect.objectContaining({ threadId: THREAD_ID }));
   });
 
   it("still wakes the Conversation when a stop's Turn-ended send fails, and the wake's start sends it", async () => {
@@ -911,7 +874,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
     });
     publishes = [];
 
-    await stopTurns(engineCtx, CONVERSATION_ID, {
+    await stopTurns(engineCtx, THREAD_ID, {
       ...MOVE_EVERY_INPUT,
       sentAtOrBeforeMs: at(1).getTime(),
     });
@@ -919,8 +882,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
     expect(publishes).toEqual([{ open: undefined, waiting: ["event-2"] }]);
     expect(ended).toEqual([]);
     send.mockImplementation(deliver);
-    // What each wake runs first.
-    await publishEndedTurns(engineCtx, CONVERSATION_ID);
+    await publishEndedTurns(engineCtx, THREAD_ID);
     expect(ended).toEqual([running.turnId]);
   });
 
@@ -933,7 +895,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
       await append(key, { sentAt: at(minute) });
     }
 
-    const stopped = await stopTurns(engineCtx, CONVERSATION_ID, {
+    const stopped = await stopTurns(engineCtx, THREAD_ID, {
       ...MOVE_EVERY_INPUT,
       sentAtOrBeforeMs: at(1).getTime(),
     });
@@ -964,7 +926,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
     await append("later", { sentAt: at(2) });
     publishes = [];
 
-    const stopped = await stopTurns(engineCtx, CONVERSATION_ID, {
+    const stopped = await stopTurns(engineCtx, THREAD_ID, {
       ...MOVE_EVERY_INPUT,
       sentAtOrBeforeMs: at(1).getTime(),
     });
@@ -981,11 +943,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input schedule", () => {
     await claim(running.turnId);
     await place("event-2");
 
-    const stopped = await stopTurns(
-      engineCtx,
-      CONVERSATION_ID,
-      MOVE_EVERY_INPUT,
-    );
+    const stopped = await stopTurns(engineCtx, THREAD_ID, MOVE_EVERY_INPUT);
 
     expect(stopped.dropped.map((input) => input.idempotencyKey)).toEqual([
       "event-1",

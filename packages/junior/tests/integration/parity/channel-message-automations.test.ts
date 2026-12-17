@@ -1,7 +1,3 @@
-// A channel-message Automation on each engine: a Turn creates it in the
-// channel, and each new top-level message there runs it, with the reply in
-// that message's thread. Thread replies, bot posts, and other channels do
-// not run it.
 import { describe, expect, it } from "vitest";
 import type { AgentStep } from "../../fixtures/ai-gateway";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
@@ -66,8 +62,6 @@ describe.each(ENGINES)(
             ...(args.botId ? { bot_id: args.botId } : undefined),
           });
 
-        // A thread reply, a bot's post, and a message in another channel
-        // do not run it, since its match names none of them.
         await message({ ts: "reply", threadTs: "setup" });
         await message({ ts: "bot-post", botId: "B0OTHER" });
         await fixture.slackEvent({

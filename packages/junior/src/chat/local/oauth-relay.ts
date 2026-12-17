@@ -16,7 +16,6 @@ const localOAuthRelayPayloadSchema = z
   })
   .strict();
 
-/** Derive the HMAC key used only for signed local OAuth relay state. */
 function relayKey(app: Pick<AppContext, "config">): Uint8Array {
   const secret = app.config.secrets.juniorSecret;
   if (!secret) {
@@ -25,7 +24,6 @@ function relayKey(app: Pick<AppContext, "config">): Uint8Array {
   return new TextEncoder().encode(secret);
 }
 
-/** Create an OAuth state value that can be safely relayed to a local CLI callback. */
 export async function createLocalOAuthState(
   app: Pick<AppContext, "config">,
   port: number,
@@ -43,7 +41,6 @@ export async function createLocalOAuthState(
   return `${LOCAL_OAUTH_STATE_PREFIX}.${token}`;
 }
 
-/** Resolve a signed local OAuth state to its loopback callback port. */
 async function localOAuthRelayPort(
   app: Pick<AppContext, "config">,
   state: string,
@@ -69,7 +66,6 @@ async function localOAuthRelayPort(
   }
 }
 
-/** Redirect a provider callback from the public dev URL to the owning local CLI. */
 export async function relayLocalOAuthCallback(
   app: Pick<AppContext, "config">,
   request: Request,

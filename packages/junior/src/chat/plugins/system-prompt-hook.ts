@@ -14,13 +14,6 @@ import {
 
 const systemPromptMessageArraySchema = z.array(promptMessageSchema);
 
-/**
- * Collect the guidance of `plugins` for the static system prompts of one
- * platform, in plugin name order, so a build and the runtime give the same
- * text. Every Prompt mode on the platform reuses it. A hook gets no database
- * or cache. A hook that throws, returns invalid guidance, or goes over the
- * guidance budget throws an error that names its plugin, so the build fails.
- */
 export async function getPluginSystemPromptContributions(
   plugins: readonly PluginRegistration[],
   platform: Platform,

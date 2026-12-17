@@ -1,23 +1,16 @@
 import * as z from "zod";
 
-/**
- * The Conversation and Turn that sent one inbound message, such as a child's
- * reply to its parent. The sender writes it at `input.metadata.sender`, so
- * readers never take meaning from the message id.
- */
 export const inboundMessageSenderSchema = z
   .object({
-    conversationId: z.string().min(1),
+    threadId: z.string().min(1),
     turnId: z.string().min(1),
   })
   .strict();
 
 export type InboundMessageSender = z.output<typeof inboundMessageSenderSchema>;
 
-/** Sender fields of each inbound message id that has them. */
 export type InboundMessageSenders = Record<string, InboundMessageSender>;
 
-/** Read the sender fields that one inbound message stores, if any. */
 export function readInboundMessageSender(message: {
   input: { metadata?: Record<string, unknown> | undefined };
 }): InboundMessageSender | undefined {
@@ -27,10 +20,6 @@ export function readInboundMessageSender(message: {
   return parsed.success ? parsed.data : undefined;
 }
 
-/**
- * Keep the sender fields of `messages` next to their ids, so a reader still
- * has them after the mailbox drops the message itself.
- */
 export function withMessageSenders(
   senders: InboundMessageSenders | undefined,
   messages: readonly {
@@ -48,7 +37,6 @@ export function withMessageSenders(
   return next;
 }
 
-/** Decode stored sender fields. Invalid entries are dropped. */
 export function normalizeMessageSenders(
   value: unknown,
 ): InboundMessageSenders | undefined {

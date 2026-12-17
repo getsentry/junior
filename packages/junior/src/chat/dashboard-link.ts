@@ -9,8 +9,6 @@ import type { AppContext } from "@/app/context-types";
 
 type DashboardLinkOptions = NonNullable<ChatConfig["dashboard"]>;
 
-// The dashboard settings that createApp passed, or undefined when the
-// dashboard is off and links are not built.
 function dashboardLinkOptions(
   app: Pick<AppContext, "config">,
 ): DashboardLinkOptions | undefined {
@@ -65,7 +63,6 @@ function resolveDashboardPath(
   return `${baseURL}${path}`;
 }
 
-/** Build the dashboard conversation URL when the core dashboard is enabled. */
 export function getDashboardThreadLink(
   app: Pick<AppContext, "config">,
   threadId: string,
@@ -76,10 +73,6 @@ export function getDashboardThreadLink(
   );
 }
 
-/**
- * Return whether a URL is under the core dashboard base path. Other pages on
- * the same host are not Junior's.
- */
 export function isDashboardLink(
   app: Pick<AppContext, "config">,
   url: URL,
@@ -96,15 +89,12 @@ export function isDashboardLink(
   );
 }
 
-/** Build the dashboard settings URL when the core dashboard is enabled. */
 export function getDashboardSettingsLink(
   app: Pick<AppContext, "config">,
 ): string | undefined {
   return resolveDashboardPath(app, "/settings");
 }
 
-// Return the decoded segment after one dashboard page prefix, if the URL
-// is that page.
 function parseDashboardPageLink(
   app: Pick<AppContext, "config">,
   url: string,
@@ -117,7 +107,6 @@ function parseDashboardPageLink(
   if (link.origin !== base.origin || !link.pathname.startsWith(base.pathname)) {
     return undefined;
   }
-  // A trailing slash names the same page, as in link filters.
   const path = link.pathname.slice(base.pathname.length);
   const segment = path.endsWith("/") ? path.slice(0, -1) : path;
   if (!segment || segment.includes("/")) return undefined;
@@ -128,7 +117,6 @@ function parseDashboardPageLink(
   }
 }
 
-/** Return the Conversation id in a dashboard conversation URL, if it is one. */
 export function parseDashboardThreadLink(
   app: Pick<AppContext, "config">,
   url: string,
@@ -136,7 +124,6 @@ export function parseDashboardThreadLink(
   return parseDashboardPageLink(app, url, "/conversations/");
 }
 
-/** Build the dashboard URL of one Space's page. */
 export function getDashboardSpaceLink(
   app: Pick<AppContext, "config">,
   spaceId: string,
@@ -144,7 +131,6 @@ export function getDashboardSpaceLink(
   return resolveDashboardPath(app, `/spaces/${encodeURIComponent(spaceId)}`);
 }
 
-/** Build the dashboard URL of one person's page. */
 export function getDashboardPersonLink(
   app: Pick<AppContext, "config">,
   email: string,
@@ -152,7 +138,6 @@ export function getDashboardPersonLink(
   return resolveDashboardPath(app, `/people/${encodeURIComponent(email)}`);
 }
 
-/** Return the email in a dashboard person URL, if it is one. */
 export function parseDashboardPersonLink(
   app: Pick<AppContext, "config">,
   url: string,
@@ -160,10 +145,6 @@ export function parseDashboardPersonLink(
   return parseDashboardPageLink(app, url, "/people/");
 }
 
-/**
- * Return the link filter for one dashboard page pattern, such as
- * `/conversations/*`, when the core dashboard is enabled.
- */
 export function getDashboardLinkFilter(
   app: Pick<AppContext, "config">,
   pagePattern: string,
@@ -178,7 +159,6 @@ export function getDashboardLinkFilter(
   });
 }
 
-/** Build the dashboard task detail URL when the core dashboard is enabled. */
 export function getDashboardTaskLink(
   app: Pick<AppContext, "config">,
   taskId: string,
@@ -189,7 +169,6 @@ export function getDashboardTaskLink(
   );
 }
 
-/** Return the Automation id in a dashboard Automation URL, if it is one. */
 export function parseDashboardTaskLink(
   app: Pick<AppContext, "config">,
   url: string,
@@ -197,7 +176,6 @@ export function parseDashboardTaskLink(
   return parseDashboardPageLink(app, url, "/automations/");
 }
 
-/** Build the Inbox URL that selects one Inbox item. */
 export function getDashboardInboxItemLink(
   app: Pick<AppContext, "config">,
   itemId: string,
@@ -205,10 +183,6 @@ export function getDashboardInboxItemLink(
   return resolveDashboardPath(app, `/inbox?item=${encodeURIComponent(itemId)}`);
 }
 
-/**
- * Build the dashboard URL that opens the snooze form of one Inbox item. A
- * chat card links it, since a message there looks the same to everyone.
- */
 export function getDashboardInboxItemSnoozeLink(
   app: Pick<AppContext, "config">,
   itemId: string,
@@ -219,7 +193,6 @@ export function getDashboardInboxItemSnoozeLink(
   );
 }
 
-/** Public icon asset URL. Headless and local installs keep text-only identity. */
 export function getDashboardObjectIconLink(
   app: Pick<AppContext, "config">,
   icon: ObjectIconName,

@@ -47,10 +47,9 @@ function apiFor(email: string): Hono<JuniorApiEnv> {
   return app;
 }
 
-/** Join a public root, as the dashboard does. */
-async function join(email: string, conversationId: string) {
+async function join(email: string, threadId: string) {
   return await apiFor(email).request(
-    `http://localhost/api/threads/${encodeURIComponent(conversationId)}/participants/me`,
+    `http://localhost/api/threads/${encodeURIComponent(threadId)}/participants/me`,
     { method: "PUT" },
   );
 }
@@ -59,9 +58,9 @@ describe("conversation messages API", () => {
   it("takes Messages only from Participants: a reader of a public conversation Joins first", async () => {
     const { actor, conversationStore, queue, state } =
       await createThreadFixture(testApp());
-    const post = async (conversationId: string, idempotencyKey: string) =>
+    const post = async (threadId: string, idempotencyKey: string) =>
       await apiFor("newcomer@example.com").request(
-        `http://localhost/api/threads/${encodeURIComponent(conversationId)}/messages`,
+        `http://localhost/api/threads/${encodeURIComponent(threadId)}/messages`,
         {
           body: JSON.stringify({ idempotencyKey, message: "Can I help?" }),
           headers: { "content-type": "application/json" },
@@ -88,7 +87,6 @@ describe("conversation messages API", () => {
         )
       ).json(),
     );
-    // A dashboard message steers the running Turn, like a Slack mention.
     expect(pending.messages).toContainEqual(
       expect.objectContaining({
         delivery: "interrupt",
@@ -112,8 +110,6 @@ describe("conversation messages API", () => {
 
   it("does not link a Slack root Actor to a person who posts from the dashboard", async () => {
     const { conversationStore } = await createThreadFixture(testApp());
-    // Slack returned no email for the person who started these threads, so
-    // their Slack Identity has no User.
     const starter = {
       platform: "slack" as const,
       slackUserId: "U0STARTER",
@@ -121,10 +117,10 @@ describe("conversation messages API", () => {
     };
     const posted = "slack:C123:1794290907.000001";
     const other = "slack:C123:1794290907.000002";
-    for (const conversationId of [posted, other]) {
+    for (const threadId of [posted, other]) {
       await conversationStore.recordActivity({
         actor: starter,
-        conversationId,
+        threadId,
         destination: SLACK_DESTINATION,
         source: "slack",
         visibility: "public",
@@ -160,11 +156,11 @@ describe("conversation messages API", () => {
     const newcomerRoots = await testApp()
       .sql.db()
       .select({
-        rootConversationId: juniorThreadParticipants.rootConversationId,
+        rootThreadId: juniorThreadParticipants.rootThreadId,
       })
       .from(juniorThreadParticipants)
       .where(eq(juniorThreadParticipants.userId, newcomer.id));
-    expect(newcomerRoots).not.toContainEqual({ rootConversationId: other });
+    expect(newcomerRoots).not.toContainEqual({ rootThreadId: other });
   });
 
   it("shows a person that a dashboard conversation mentions by name", async () => {
@@ -190,8 +186,6 @@ describe("conversation messages API", () => {
       ).json(),
     );
 
-    // A dashboard conversation is in no Slack workspace, so the mention
-    // resolves from Junior's people.
     const pending = threadPendingMessagesReportSchema.parse(
       await (
         await api.request(
@@ -209,11 +203,122 @@ describe("conversation messages API", () => {
       }),
     ]);
   });
+
+  it("serves the getThread view as a REST route", async () => {
+    const { actor } = await createThreadFixture(testApp());
+    const api = apiFor(actor.email);
+    const created = (await (
+      await api.request("http://localhost/api/threads", {
+        body: JSON.stringify({ idempotencyKey: "state-rest", message: "Hi" }),
+        headers: { "content-type": "application/json" },
+        method: "POST",
+      })
+    ).json()) as { messageId: string; threadId: string };
+    const state = `http://localhost/api/threads/${encodeURIComponent(created.threadId)}/state`;
+
+    const opened = await api.request(`${state}?includeReasoning=true`);
+    expect(opened.status).toBe(200);
+    const view = (await opened.json()) as { cursor: string };
+    expect(view).toMatchObject({
+      cursor: expect.any(String),
+      pendingMessages: [
+        expect.objectContaining({ messageId: created.messageId }),
+      ],
+      thread: expect.objectContaining({ threadId: created.threadId }),
+    });
+
+    const after = await api.request(
+      `${state}?after=${encodeURIComponent(view.cursor)}`,
+    );
+    expect(after.status).toBe(200);
+    expect(await after.json()).toMatchObject({ messages: [] });
+
+    expect((await api.request(`${state}?after=bogus`)).status).toBe(400);
+  });
+
+  it("serves the listThreadMessages page as a REST route", async () => {
+    const { actor } = await createThreadFixture(testApp());
+    const api = apiFor(actor.email);
+    const created = (await (
+      await api.request("http://localhost/api/threads", {
+        body: JSON.stringify({ idempotencyKey: "page-rest", message: "Hi" }),
+        headers: { "content-type": "application/json" },
+        method: "POST",
+      })
+    ).json()) as { threadId: string };
+
+    const page = await api.request(
+      `http://localhost/api/threads/${encodeURIComponent(created.threadId)}/messages?limit=5`,
+    );
+    expect(page.status).toBe(200);
+    expect(await page.json()).toEqual({ messages: [] });
+  });
+
+  it("returns what a REST client needs to follow a new conversation", async () => {
+    const { actor } = await createThreadFixture(testApp());
+    const api = apiFor(actor.email);
+    const created = await api.request("http://localhost/api/threads", {
+      body: JSON.stringify({ idempotencyKey: "follow-rest", message: "Hi" }),
+      headers: { "content-type": "application/json" },
+      method: "POST",
+    });
+    expect(created.status).toBe(200);
+    const accepted = (await created.json()) as {
+      cursor: string;
+      messageId: string;
+      threadId: string;
+    };
+    expect(accepted).toMatchObject({
+      cursor: expect.any(String),
+      pendingMessages: [
+        expect.objectContaining({ messageId: accepted.messageId }),
+      ],
+    });
+
+    const state = await api.request(
+      `http://localhost/api/threads/${encodeURIComponent(accepted.threadId)}/state?after=${encodeURIComponent(accepted.cursor)}`,
+    );
+    expect(state.status).toBe(200);
+    expect(await state.json()).toMatchObject({ messages: [] });
+  });
+
+  it("sends a REST message that waits for the running Turn and returns how to follow it", async () => {
+    const { actor } = await createThreadFixture(testApp());
+    const api = apiFor(actor.email);
+    const created = (await (
+      await api.request("http://localhost/api/threads", {
+        body: JSON.stringify({ idempotencyKey: "send-first", message: "Hi" }),
+        headers: { "content-type": "application/json" },
+        method: "POST",
+      })
+    ).json()) as { threadId: string };
+    const sent = await api.request(
+      `http://localhost/api/threads/${encodeURIComponent(created.threadId)}/messages`,
+      {
+        body: JSON.stringify({
+          delivery: "defer",
+          idempotencyKey: "send-rest",
+          message: "And this",
+        }),
+        headers: { "content-type": "application/json" },
+        method: "POST",
+      },
+    );
+    expect(sent.status).toBe(200);
+    const accepted = (await sent.json()) as { messageId: string };
+    expect(accepted).toMatchObject({
+      cursor: expect.any(String),
+      pendingMessages: expect.arrayContaining([
+        expect.objectContaining({
+          delivery: "defer",
+          messageId: accepted.messageId,
+        }),
+      ]),
+    });
+  });
 });
 
 describe("conversation messages on the core Turn engine", () => {
-  // Core publishes each Turn message to Vercel Queues. The server keeps them
-  // with no consumer, so a test reads only the stored input.
   let queueServer: LocalVercelQueueServer;
 
   beforeAll(async () => {
@@ -232,7 +337,7 @@ describe("conversation messages on the core Turn engine", () => {
     const { actor, conversationStore, queue, state } =
       await createThreadFixture(configured);
     const sourceOf = async (visibility: "private" | "public") => {
-      const { threadId: conversationId } = await createAndEnqueueThread(
+      const { threadId } = await createAndEnqueueThread(
         configured,
         {
           actor,
@@ -246,7 +351,7 @@ describe("conversation messages on the core Turn engine", () => {
         .db()
         .select({ source: juniorTurnInbox.source })
         .from(juniorTurnInbox)
-        .where(eq(juniorTurnInbox.conversationId, conversationId));
+        .where(eq(juniorTurnInbox.threadId, threadId));
       return input?.source;
     };
 

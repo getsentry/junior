@@ -9,10 +9,9 @@ import type { OpenTurn } from "@/core/turn/state";
 const SOURCE = {
   kind: "local",
   visibility: "private",
-  conversationId: "local:conversation-1",
+  threadId: "local:conversation-1",
 } as const;
 
-// Inputs in sent order, as placement reads them.
 function inputs(
   ...specs: Array<[id: string, group: string, delivery?: "interrupt" | "steer"]>
 ): WaitingInput[] {
@@ -50,7 +49,6 @@ function turn(turnId: string, groupKey: string, started: boolean): OpenTurn {
   };
 }
 
-// Plans with host rules that let no input end a waiting Turn.
 const planOf = (args: Omit<Parameters<typeof planPlacement>[0], "endsWait">) =>
   planPlacement({ endsWait: () => false, ...args });
 
@@ -93,8 +91,6 @@ describe("planPlacement", () => {
       openTurns: [turn("turn-a", "A", true)],
     });
 
-    // a1 could join no Turn either: a deferred input never joins a started
-    // Turn, and the walk stopped at b1.
     expect(plan.steps).toEqual([]);
   });
 

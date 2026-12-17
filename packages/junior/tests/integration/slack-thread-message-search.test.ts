@@ -23,10 +23,10 @@ async function executeTool<TInput>(tool: any, input: TInput) {
 
 describe("searchConversationMessages", () => {
   it("searches the authorized public workspace and returns cross-channel permalinks", async () => {
-    const conversations = testApp().stores.conversations;
+    const threads = testApp().stores.conversations;
     const events = testApp().stores.events;
-    await conversations.recordActivity({
-      conversationId: "slack:CARCHIVE:1700000000.100000",
+    await threads.recordActivity({
+      threadId: "slack:CARCHIVE:1700000000.100000",
       channelName: "archive",
       destination: {
         platform: "slack",
@@ -77,7 +77,7 @@ describe("searchConversationMessages", () => {
       count: 1,
       matches: [
         {
-          conversation_id: "slack:CARCHIVE:1700000000.100000",
+          thread_id: "slack:CARCHIVE:1700000000.100000",
           thread_ts: "1700000000.100000",
           message_id: "1700000000.100001",
           message_role: "user",
@@ -104,12 +104,11 @@ describe("searchConversationMessages", () => {
       matches: [
         expect.objectContaining({
           channel_id: "CARCHIVE",
-          conversation_id: "slack:CARCHIVE:1700000000.100000",
+          thread_id: "slack:CARCHIVE:1700000000.100000",
         }),
       ],
     });
 
-    // With the dashboard, its link replaces the Slack thread link.
     const dashboardApp = patchConfig(testApp(), {
       dashboard: {
         baseURL: "https://junior.example.com",

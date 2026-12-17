@@ -51,7 +51,6 @@ import { useAppContext } from "../fixtures/app-context";
 
 const testApp = useAppContext();
 
-/** Start a child whose spawn Turn has ended, so it has no open work. */
 async function startIdleChild(harness: Harness, kind: "task" | "thread") {
   const childId = await startThread(testApp(), harness, `${kind}-spawn`, {
     kind,
@@ -62,11 +61,11 @@ async function startIdleChild(harness: Harness, kind: "task" | "thread") {
   return childId;
 }
 
-async function createDeployWatch(harness: Harness, conversationId: string) {
+async function createDeployWatch(harness: Harness, threadId: string) {
   await createWatch(
     testApp(),
     {
-      conversationId,
+      threadId,
       events: ["deployment.failed"],
       expiresAtMs: Date.now() + 600_000,
       identifier: "getsentry/junior",
@@ -79,18 +78,17 @@ async function createDeployWatch(harness: Harness, conversationId: string) {
   );
 }
 
-/** Spawn one helper agent of a child, as the child's `startAgent` does. */
 async function createHelper(
   harness: Harness,
   childId: string,
   overrides: Partial<Parameters<typeof spawnChildAgent>[1]> = {},
 ): Promise<ChildAgentSender> {
-  const { childConversationId } = await spawnChildAgent(
+  const { childThreadId } = await spawnChildAgent(
     testApp(),
     {
       ...slackSpawnInput,
       idempotencyKey: "helper",
-      parentConversationId: childId,
+      parentThreadId: childId,
       parentToolCallId: "helper",
       parentTurnId: "child-turn",
       ...overrides,
@@ -101,10 +99,9 @@ async function createHelper(
       state: harness.state,
     },
   );
-  return { childConversationId, parentConversationId: childId };
+  return { childThreadId, parentThreadId: childId };
 }
 
-/** Send a helper's `reply` to its parent, the child. */
 async function sendHelperReply(
   harness: Harness,
   sender: ChildAgentSender,
@@ -120,7 +117,6 @@ async function sendHelperReply(
     turnId: "turn_helper",
     state: harness.state,
   });
-  // Event input waits for its burst window, as on a root.
   vi.setSystemTime(Date.now() + 60_000);
 }
 
@@ -129,7 +125,7 @@ async function parentMessages() {
     (
       await getThreadWorkState({
         state: testApp().state,
-        conversationId: slackParentThreadId,
+        threadId: slackParentThreadId,
       })
     )?.messages ?? []
   );
@@ -139,7 +135,6 @@ async function parentMessageTexts() {
   return (await parentMessages()).map((message) => message.input.text);
 }
 
-/** The Conversation notes of the parent. */
 async function parentNoteTexts() {
   const page = await testApp().stores.events.query(slackParentThreadId, {
     limit: 100,
@@ -157,9 +152,6 @@ describe("child Turns on the Conversation loop", () => {
     vi.useRealTimers();
   });
 
-  // A grandchild's result runs on the child's Conversation loop as the Actor
-  // of the grandchild's Turn only. The grants of the timer Turn that spawned
-  // the grandchild do not come with it.
   it("runs a grandchild result as its Turn's Actor without the spawn's grants", async () => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
     const harness = await createHarness(testApp());
@@ -170,7 +162,7 @@ describe("child Turns on the Conversation loop", () => {
         credentialContext: {
           actor: EVENT_SYSTEM_ACTOR,
           subject: bindTimerWatchCredentialSubject(testApp(), {
-            conversationId: childId,
+            threadId: childId,
             userId: webTestActor.userId,
             watchId: "watch-1",
           })!,
@@ -181,7 +173,7 @@ describe("child Turns on the Conversation loop", () => {
         state: harness.state,
       })({
         actor: EVENT_SYSTEM_ACTOR,
-        conversationId: helper.childConversationId,
+        threadId: helper.childThreadId,
         update: { status: "blocked", text: "Needs a token." },
         turnId: "turn_helper",
       });
@@ -191,7 +183,7 @@ describe("child Turns on the Conversation loop", () => {
       const run = harness.runs.at(-1)!;
       expect(run).toMatchObject({
         actor: EVENT_SYSTEM_ACTOR,
-        conversationId: childId,
+        threadId: childId,
       });
       expect(run.credentialContext).toEqual({ actor: EVENT_SYSTEM_ACTOR });
     } finally {
@@ -199,9 +191,6 @@ describe("child Turns on the Conversation loop", () => {
     }
   });
 
-  // A helper's result is data from the helper, not the person's instruction.
-  // The Turn runs as the person, but the result does not count as a
-  // message from them, also after the Turn resumes.
   it("runs a helper result as context, not as the person's instruction", async () => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
     const harness = await createHarness(testApp());
@@ -213,13 +202,11 @@ describe("child Turns on the Conversation loop", () => {
             .sql.db()
             .select({ at: juniorThreads.lastMessageAt })
             .from(juniorThreads)
-            .where(eq(juniorThreads.conversationId, threadId))
+            .where(eq(juniorThreads.threadId, threadId))
         )[0]?.at;
       const lastMessageBefore = await lastMessageAt();
       const latestInstructionBefore =
         await testApp().stores.events.loadLatestInstruction(threadId);
-      // The first run takes the result and yields. The next run resumes
-      // that Turn and ends it without a reply.
       harness.onRun(async (run) => {
         const resumed =
           harness.runs.filter((earlier) => earlier.turnId === run.turnId)
@@ -234,8 +221,7 @@ describe("child Turns on the Conversation loop", () => {
       await harness.drain(threadId);
 
       const resultRuns = harness.runs.filter(
-        (run) =>
-          run.conversationId === threadId && run.source?.kind === "event",
+        (run) => run.threadId === threadId && run.source?.kind === "event",
       );
       expect(resultRuns).toHaveLength(2);
       for (const run of resultRuns) {
@@ -249,30 +235,25 @@ describe("child Turns on the Conversation loop", () => {
           },
         });
       }
-      // Compaction keeps the parent's task as the last instruction.
       await expect(
         testApp().stores.events.loadLatestInstruction(threadId),
       ).resolves.toEqual(latestInstructionBefore);
-      // The dashboard and the Inbox see no new message.
       await expect(lastMessageAt()).resolves.toEqual(lastMessageBefore);
-      // No person used the Thread, so its parent can archive it.
       const archive = createArchiveAgentTool(testApp(), slackParentThreadId);
       await expect(
         archive.execute!(
           archive.prepareArguments({
             apply_to_children: true,
-            conversation_id: threadId,
+            thread_id: threadId,
           }),
           {},
         ),
-      ).resolves.toMatchObject({ conversation_id: threadId });
+      ).resolves.toMatchObject({ thread_id: threadId });
     } finally {
       await harness.close();
     }
   });
 
-  // Every Turn of a child answers its parent, so each one keeps it running,
-  // whoever started it.
   it.each([{ input: "helper reply" }, { input: "person message" }] as const)(
     "shows a Thread as running while its Turn runs ($input)",
     async ({ input }) => {
@@ -284,7 +265,7 @@ describe("child Turns on the Conversation loop", () => {
         harness.onRun(async () => {
           seen.push(
             await createListAgentsTool(testApp(), {
-              conversationId: slackParentThreadId,
+              threadId: slackParentThreadId,
             }).execute!({}, {}),
             (
               await listUnreportedSiblingAgents(
@@ -293,7 +274,7 @@ describe("child Turns on the Conversation loop", () => {
                 "agent:sibling",
                 [],
               )
-            ).map((agent) => agent.childConversationId),
+            ).map((agent) => agent.childThreadId),
           );
           throw new Error("stop after reading the run");
         });
@@ -324,13 +305,11 @@ describe("child Turns on the Conversation loop", () => {
     const harness = await createHarness(testApp());
     try {
       const childId = await startIdleChild(harness, "task");
-      // A sibling's waiting person message also answers the parent.
       const threadId = await startIdleChild(
         { ...harness, agentName: `${harness.agentName}-sibling` },
         "thread",
       );
       await sendPersonMessage(testApp(), harness, threadId, "person-message");
-      // The Event is in its debounce window, so no worker has taken it.
       await appendAndEnqueueInboundMessage(testApp(), {
         message: createEventInboundMessage({
           event: {
@@ -341,7 +320,7 @@ describe("child Turns on the Conversation loop", () => {
             occurredAtMs: Date.now(),
             trustedSummary: "A deployment failed.",
           },
-          subscription: { conversationId: childId, id: "watch-1" },
+          subscription: { threadId: childId, id: "watch-1" },
           text: "Deploy failed.",
         }),
         queue: harness.queue,
@@ -349,13 +328,13 @@ describe("child Turns on the Conversation loop", () => {
       });
 
       const { agents } = (await createListAgentsTool(testApp(), {
-        conversationId: slackParentThreadId,
+        threadId: slackParentThreadId,
       }).execute!({}, {})) as {
-        agents: Array<{ conversation_id: string; status: string }>;
+        agents: Array<{ thread_id: string; status: string }>;
       };
       expect(
         Object.fromEntries(
-          agents.map((agent) => [agent.conversation_id, agent.status]),
+          agents.map((agent) => [agent.thread_id, agent.status]),
         ),
       ).toEqual({ [childId]: "working", [threadId]: "working" });
       await expect(
@@ -367,8 +346,8 @@ describe("child Turns on the Conversation loop", () => {
         ),
       ).resolves.toEqual(
         expect.arrayContaining([
-          expect.objectContaining({ childConversationId: childId }),
-          expect.objectContaining({ childConversationId: threadId }),
+          expect.objectContaining({ childThreadId: childId }),
+          expect.objectContaining({ childThreadId: threadId }),
         ]),
       );
     } finally {
@@ -376,11 +355,6 @@ describe("child Turns on the Conversation loop", () => {
     }
   });
 
-  // A Turn that only the Thread's own Watch Events started sends its parent
-  // its final text, and the parent decides what to do, whether or not a
-  // Watch is left. An Event that
-  // arrives during the Turn runs next, and sends its own update. The Turn's
-  // own input does not wait, even before the Turn acks it.
   it.each([
     { watchLeft: false, eventWaits: false, acked: true, updates: 1 },
     { watchLeft: false, eventWaits: false, acked: false, updates: 1 },
@@ -407,7 +381,7 @@ describe("child Turns on the Conversation loop", () => {
                 occurredAtMs: Date.now(),
                 trustedSummary: "A deployment failed.",
               },
-              subscription: { conversationId: childId, id: "watch-1" },
+              subscription: { threadId: childId, id: "watch-1" },
               text: "Deploy failed.",
             }),
             queue: harness.queue,
@@ -437,14 +411,13 @@ describe("child Turns on the Conversation loop", () => {
           return outcome;
         });
         await harness.drain(childId);
-        // The heartbeat wakes the Event that waited out its burst window.
         await runHeartbeatAfterLeasesExpire(testApp(), harness.queue);
         await harness.drain(childId);
 
         expect(harness.runs.slice(runsBefore)).toEqual(
           Array.from({ length: eventWaits ? 2 : 1 }, () =>
             expect.objectContaining({
-              conversationId: childId,
+              threadId: childId,
               source: expect.objectContaining({ kind: "event" }),
             }),
           ),
@@ -469,9 +442,6 @@ describe("child Turns on the Conversation loop", () => {
     },
   );
 
-  // The parent already watches the child agents it starts, so watching one
-  // returns that Watch and stores no second one. Each update reaches the
-  // parent once.
   it("gives the parent one update per child Turn through the Watch it got at the start", async () => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
     const harness = await createHarness(testApp());
@@ -480,11 +450,10 @@ describe("child Turns on the Conversation loop", () => {
       const watchTool = createWatchEventsTool(
         {
           app: testApp(),
-          conversationId: slackParentThreadId,
+          threadId: slackParentThreadId,
         } as ToolRuntimeContext,
         buildEventCatalog(testApp()),
       );
-      // A repeat call gets the same Watch.
       for (const call of [1, 2]) {
         await expect(
           watchTool.execute!(
@@ -506,7 +475,7 @@ describe("child Turns on the Conversation loop", () => {
       }
       await expect(
         listWatches(testApp(), {
-          conversationId: slackParentThreadId,
+          threadId: slackParentThreadId,
           state: harness.state,
         }),
       ).resolves.toEqual([]);
@@ -528,8 +497,6 @@ describe("child Turns on the Conversation loop", () => {
     }
   });
 
-  // A `noReply` end while the Thread's work goes on starts a Turn for each
-  // Watch on the Thread, with the Thread's note, as it does for the starter.
   it("wakes a Watch on a Thread with the Thread's note when it ends with noReply", async () => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
     const harness = await createHarness(testApp());
@@ -539,7 +506,7 @@ describe("child Turns on the Conversation loop", () => {
       await createWatch(
         testApp(),
         {
-          conversationId: slackParentThreadId,
+          threadId: slackParentThreadId,
           events: ["agent.update"],
           expiresAtMs: Date.now() + 600_000,
           identifier: childId,
@@ -579,12 +546,6 @@ describe("child Turns on the Conversation loop", () => {
     }
   });
 
-  // A person's Turn in a Thread reports to the parent like an agent's Turn.
-  // The person also sees its final text. Final text while a helper works is
-  // a message, as a `reply` is. A `noReply` end reports also when a Watch is
-  // left, and the parent decides. The parent runs it as the Event system
-  // Actor, never as the person. The parent's listing shows how the person's
-  // Turn ended.
   it.each([
     {
       end: "final text",
@@ -644,7 +605,7 @@ describe("child Turns on the Conversation loop", () => {
         await harness.drain(childId);
 
         expect(harness.runs.at(-1)).toMatchObject({
-          conversationId: childId,
+          threadId: childId,
           source: { kind: "web" },
         });
         expect(
@@ -663,7 +624,7 @@ describe("child Turns on the Conversation loop", () => {
             : [],
         );
         const { agents } = (await createListAgentsTool(testApp(), {
-          conversationId: slackParentThreadId,
+          threadId: slackParentThreadId,
         }).execute!({}, {})) as { agents: Array<{ last_result?: string }> };
         expect(agents[0]?.last_result).toBe(lastResult);
       } finally {
@@ -672,9 +633,6 @@ describe("child Turns on the Conversation loop", () => {
     },
   );
 
-  // A person's Turn in a Thread can start a helper, which runs as that
-  // person. Its result runs in the Thread as the person, and the Thread's
-  // result carries the person's Actor to the parent.
   it("passes a Thread helper's Actor through to the parent", async () => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
     const harness = await createHarness(testApp());
@@ -692,7 +650,7 @@ describe("child Turns on the Conversation loop", () => {
 
       expect(harness.runs.at(-1)).toMatchObject({
         actor: webTestActor,
-        conversationId: childId,
+        threadId: childId,
       });
       expect(
         (await parentMessages())
@@ -729,31 +687,27 @@ describe("child Turns on the Conversation loop", () => {
             "person-message",
           );
         }
-        // The runner throws on each try, so the last try fails the Turn.
         for (let tries = 0; tries < THREAD_WORK_MAX_RETRIES; tries++) {
           await harness.drain(childId);
           await runHeartbeatAfterLeasesExpire(testApp(), harness.queue);
         }
 
-        expect(harness.runs.at(-1)).toMatchObject({ conversationId: childId });
+        expect(harness.runs.at(-1)).toMatchObject({ threadId: childId });
         expect(
           (await parentMessageTexts())
             .slice(before.length)
             .filter((text) => text.includes("stop after reading the run")),
         ).toEqual([expect.stringMatching(/status="failed"/)]);
-        // The failure wins over the completed Turn before it.
         const listLastResult = async () =>
           (
             (await createListAgentsTool(testApp(), {
-              conversationId: slackParentThreadId,
+              threadId: slackParentThreadId,
             }).execute!({}, {})) as { agents: Array<{ last_result?: string }> }
           ).agents[0]?.last_result;
         await expect(listLastResult()).resolves.toBe("failed");
 
-        // A stopped Turn after the failure is not a result, so the failure
-        // stays the child's result.
         harness.onRun(async (run) => {
-          await storeThreadStop(testApp(), run.conversationId);
+          await storeThreadStop(testApp(), run.threadId);
           await run.durability?.checkStop?.();
           run.signal?.throwIfAborted();
           throw new Error("The stored stop did not abort the run");
@@ -783,8 +737,6 @@ describe("child Turns on the Conversation loop", () => {
     },
   );
 
-  // Routing, the stop skips, and the status read one rule, so a reply that
-  // the stop drops never shows the child as running.
   it("does not wait for a child whose queued grandchild reply a stop drops", async () => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
     const harness = await createHarness(testApp());
@@ -794,14 +746,14 @@ describe("child Turns on the Conversation loop", () => {
       await sendHelperReply(harness, helper);
       await expect(
         createStopAgentTool(testApp(), childId).execute!(
-          { conversation_id: helper.childConversationId },
+          { thread_id: helper.childThreadId },
           {},
         ),
       ).resolves.toMatchObject({ stopped: true });
 
       await expect(
         createListAgentsTool(testApp(), {
-          conversationId: slackParentThreadId,
+          threadId: slackParentThreadId,
         }).execute!({}, {}),
       ).resolves.toEqual({
         agents: [expect.objectContaining({ status: "idle" })],
@@ -817,8 +769,6 @@ describe("child Turns on the Conversation loop", () => {
       const runCount = harness.runs.length;
       await harness.drain(childId);
       expect(harness.runs).toHaveLength(runCount);
-      // The dropped reply's queued work ended, so the child does not show
-      // as working.
       await expect(
         readThreadTreeStates(testApp(), testApp().sql.db(), [childId]),
       ).resolves.toEqual(
@@ -837,7 +787,7 @@ describe("child Turns on the Conversation loop", () => {
       const helper = await createHelper(harness, childId);
       await expect(
         createStopAgentTool(testApp(), childId).execute!(
-          { conversation_id: helper.childConversationId },
+          { thread_id: helper.childThreadId },
           {},
         ),
       ).resolves.toMatchObject({ stopped: true });
@@ -858,9 +808,7 @@ describe("child Turns on the Conversation loop", () => {
     try {
       const childId = await startIdleChild(harness, "task");
       harness.onRun(async (run) => {
-        // Only the stored stop is set. No stop request reaches the worker.
-        await storeThreadStop(testApp(), run.conversationId);
-        // The agent loop checks for a stop at each step boundary.
+        await storeThreadStop(testApp(), run.threadId);
         await run.durability?.checkStop?.();
         run.signal?.throwIfAborted();
         throw new Error("The stored stop did not abort the run");
@@ -870,7 +818,7 @@ describe("child Turns on the Conversation loop", () => {
       await harness.processUntilRun(childId);
       const run = harness.runs.at(-1)!;
       expect(run).toMatchObject({
-        conversationId: childId,
+        threadId: childId,
         source: { kind: "event" },
       });
       await expect(loadTurnEvents(testApp(), childId)).resolves.toContainEqual(
@@ -882,12 +830,9 @@ describe("child Turns on the Conversation loop", () => {
           }),
         }),
       );
-      // A stop is not a result, and it drops the child's unread result of
-      // its task Turn, so the parent hears nothing.
       await expect(parentMessageTexts()).resolves.toEqual([]);
-      // The listing keeps the result of the task Turn before the stop.
       const { agents } = (await createListAgentsTool(testApp(), {
-        conversationId: slackParentThreadId,
+        threadId: slackParentThreadId,
       }).execute!({}, {})) as { agents: Array<{ last_result?: string }> };
       expect(agents[0]?.last_result).toBe("done");
     } finally {
@@ -903,7 +848,7 @@ describe("child Turns on the Conversation loop", () => {
       await createWatch(
         testApp(),
         {
-          conversationId: childId,
+          threadId: childId,
           events: ["pull_request.merge_conflict"],
           expiresAtMs: Date.now() + 60_000,
           identifier: "getsentry/junior#3796",
@@ -915,11 +860,10 @@ describe("child Turns on the Conversation loop", () => {
         { state: harness.state },
       );
       const { maxTurns } = testApp().config.bot.automatedTurnLimit;
-      // The Turn that reached the limit holds the child's automated input.
       await expect(
         holdAtAutomatedTurnLimit({
           app: testApp(),
-          conversationId: childId,
+          threadId: childId,
           turnId: "child-turn-at-limit",
           update: { automatedTurns: maxTurns, reached: true },
         }),
@@ -946,10 +890,9 @@ describe("child Turns on the Conversation loop", () => {
         await expect(mergeConflict(headSha)).resolves.toEqual({ enqueued: 0 });
       }
 
-      // The child keeps its Watch and holds its Events as skipped Messages.
       await expect(
         listWatches(testApp(), {
-          conversationId: childId,
+          threadId: childId,
           state: harness.state,
         }),
       ).resolves.toHaveLength(1);
@@ -960,17 +903,14 @@ describe("child Turns on the Conversation loop", () => {
         expect.stringContaining("getsentry/junior#3796 has merge conflicts."),
       ]);
 
-      // New work from the parent ends the hold when it runs, not when it is
-      // appended, so a hold set between the two still ends. Its Turn reads
-      // the held Events.
       await messageChildAgent(
         testApp(),
         {
           actor: slackSpawnInput.actor,
-          childConversationId: childId,
+          childThreadId: childId,
           idempotencyKey: "parent-turn:after-limit",
           input: "Fix the conflicts now.",
-          parentConversationId: slackParentThreadId,
+          parentThreadId: slackParentThreadId,
           parentToolCallId: "parent-turn:after-limit",
           parentTurnId: "parent-turn:after-limit",
         },

@@ -4,11 +4,6 @@ import pLimit from "p-limit";
 import { publint } from "publint";
 import { formatMessage } from "publint/utils";
 
-// Run publint on each package directory given as an argument:
-// `node scripts/package-lint.mjs packages/junior packages/junior-github`.
-// Each run packs its package with `pnpm pack`, and starting pnpm takes most
-// of that time, so the packages run in parallel in one process.
-
 const packageDirs = process.argv.slice(2);
 const results = await pLimit(os.availableParallelism()).map(
   packageDirs,

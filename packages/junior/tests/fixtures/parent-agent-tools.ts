@@ -7,7 +7,6 @@ import { getThreadWorkState } from "@/chat/task-execution/store";
 import { slackSpawnInput } from "./child-agents";
 import { slackParentRun, type Harness } from "./thread-input";
 
-/** The parent's Turn, as the root Turn code binds it to agent tools. */
 export function parentRun(turnId = "parent-turn"): AgentRun {
   return slackParentRun({
     credentialContext: {
@@ -17,7 +16,6 @@ export function parentRun(turnId = "parent-turn"): AgentRun {
   });
 }
 
-/** Spawn a child from the parent's Turn with `startAgent`. */
 export async function spawn(
   app: AppContext,
   harness: Harness,
@@ -26,16 +24,15 @@ export async function spawn(
   state: StateAdapter = harness.state,
   turnId?: string,
 ) {
-  const { childConversationId } = await bindSpawnAgent(app, parentRun(turnId), {
+  const { childThreadId } = await bindSpawnAgent(app, parentRun(turnId), {
     maxAgentDepth: app.config.bot.maxAgentDepth,
     conversationStore: harness.conversationStore,
     queue: harness.queue,
     state,
   })!({ task: "Check the deploy.", ...input }, { toolCallId });
-  return childConversationId;
+  return childThreadId;
 }
 
-/** Send a child a message from the parent's Turn with `messageAgent`. */
 export async function message(
   app: AppContext,
   harness: Harness,
@@ -49,11 +46,13 @@ export async function message(
   })!({ text: "Check it again.", to }, { toolCallId });
 }
 
-/** Read the texts that wait in one Conversation's mailbox. */
-export async function mailboxTexts(harness: Harness, conversationId: string) {
+export async function mailboxTexts(harness: Harness, threadId: string) {
   return (
     (
-      await getThreadWorkState({ conversationId, state: harness.state })
+      await getThreadWorkState({
+        threadId,
+        state: harness.state,
+      })
     )?.messages.map((entry) => entry.input.text) ?? []
   );
 }

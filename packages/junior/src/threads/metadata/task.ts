@@ -26,29 +26,16 @@ import { generateThreadMetadata } from "./generate";
 import { threadMetadataInputFromSql } from "./input";
 import { readThreadMetadata, writeThreadMetadata } from "./store";
 
-/**
- * Queue identity of the metadata task on the session-completed task queue.
- * No plugin has this name, so it cannot collide with a plugin task.
- */
 export const THREAD_METADATA_TASK = {
   plugin: "junior",
   name: "updateConversationMetadata",
 } as const;
 
-// The holder extends the lock while it works, so a crashed holder frees it
-// within this TTL, before the queue retries the crashed task.
 const LOCK_TTL_MS = 60 * 1_000;
-// The holder covers newer Turns before it releases the lock, so a task that
-// finds the lock held can skip. The wait covers only the gap between the
-// holder's last check and its release.
 const LOCK_WAIT_MS = 5_000;
-// Bounds how many updates one holder stores before it releases the lock.
 const MAX_PASSES = 3;
-// Bounds how many newer completed Turns catch-up reads to find one that
-// needs metadata.
 const CATCH_UP_TURN_LIMIT = 20;
 
-/** Return whether a user gave this Turn an instruction. */
 function hasUserInstruction(record: CompletedTurn): boolean {
   return record.messages.some(
     ({ message, provenance }) =>
@@ -66,7 +53,6 @@ function logSkip(threadId: string, reason: string): void {
   });
 }
 
-/** Return the Turn's reason to get no metadata, if it has one. */
 async function turnSkipReason(
   app: Pick<
     AppContext,
@@ -75,17 +61,15 @@ async function turnSkipReason(
   threadId: string,
   record: CompletedTurn,
 ): Promise<string | undefined> {
-  // TODO(dcramer): Remove the routing Source fallback after every deployed
-  // Turn cursor stores Source.
+  /*
+   * TODO(dcramer): Remove the routing Source fallback after every deployed Turn
+   * cursor stores Source.
+   */
   const source =
-    record.source ??
-    (await resolveThreadRouting(app, { conversationId: threadId }))?.source;
+    record.source ?? (await resolveThreadRouting(app, { threadId }))?.source;
   if (!source) {
     throw new Error(`Completed Turn ${record.turnId} is missing Source`);
   }
-  // Only a request, from a person or a parent agent, gets a summary. The Turn
-  // behavior cannot say this, because one behavior also runs Event Turns,
-  // such as the Watch Events of a child Thread. Tasks skip metadata by kind.
   if (
     source.kind !== "slack" &&
     source.kind !== "web" &&
@@ -100,10 +84,6 @@ async function turnSkipReason(
   return undefined;
 }
 
-/**
- * Return the newest Turn that completed after `afterSeq` and needs metadata.
- * Turns whose own task skips them on purpose do not count.
- */
 async function readNewerTurnNeedingMetadata(
   app: Pick<
     AppContext,
@@ -121,7 +101,7 @@ async function readNewerTurnNeedingMetadata(
     .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorThreadEvents.conversationId, threadId),
+        eq(juniorThreadEvents.threadId, threadId),
         eq(juniorThreadEvents.type, "turn_completed"),
         gt(juniorThreadEvents.seq, afterSeq),
       ),
@@ -150,7 +130,7 @@ async function readTurnCompletedSeq(
     .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorThreadEvents.conversationId, threadId),
+        eq(juniorThreadEvents.threadId, threadId),
         eq(juniorThreadEvents.type, "turn_completed"),
         sql`${juniorThreadEvents.payload}->>'turnId' = ${turnId}`,
       ),
@@ -160,59 +140,46 @@ async function readTurnCompletedSeq(
   const seq = rows[0]?.seq;
   if (seq === undefined) {
     throw new Error(
-      `Completed Turn ${turnId} has no terminal event in Conversation ${threadId}`,
+      `Completed Turn ${turnId} has no terminal event in Thread ${threadId}`,
     );
   }
   return seq;
 }
 
-/** The models that write metadata and its embedding. */
 type MetadataModels = Pick<BotConfig, "embeddingModelId" | "fastModelId">;
 
-/**
- * Store the metadata and embedding through one completed Turn unless newer
- * metadata already covers it. Returns the event seq that the metadata covers.
- */
 async function storeMetadataThroughTurn(
   app: Pick<
     AppContext,
     "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
   >,
   args: {
-    conversationId: string;
+    threadId: string;
     models: MetadataModels;
     terminalSeq: number;
     turnId: string;
   },
 ): Promise<number> {
-  const { conversationId, terminalSeq, turnId } = args;
+  const { threadId, terminalSeq, turnId } = args;
   const db = app.sql.db();
   const embed = createThreadEmbedder(app, {
-    cost: { conversationId, turnId },
+    cost: { threadId, turnId },
     modelId: args.models.embeddingModelId,
     operation: "conversation_embedding",
   });
-  const previous = await readThreadMetadata(db, conversationId);
+  const previous = await readThreadMetadata(db, threadId);
   if (
     previous?.throughSeq !== undefined &&
     previous.throughSeq >= terminalSeq
   ) {
-    // A retry after the metadata write embeds again here. The embedding
-    // write skips a vector that is already current.
     await storeThreadEmbedding(db, embed, {
-      conversationId,
+      threadId,
       metadata: previous,
     });
-    logSkip(conversationId, "turn_already_covered");
+    logSkip(threadId, "turn_already_covered");
     return previous.throughSeq;
   }
-  const input = await threadMetadataInputFromSql(
-    app,
-    conversationId,
-    terminalSeq,
-  );
-  // The update runs after the reply and shares no prompt prefix with the
-  // Turn, so the main model's cache cannot help.
+  const input = await threadMetadataInputFromSql(app, threadId, terminalSeq);
   const modelId = args.models.fastModelId;
   const generated = await generateThreadMetadata({
     completeObject: (request) =>
@@ -220,24 +187,22 @@ async function storeMetadataThroughTurn(
         ...request,
         modelId,
         operation: "conversation_metadata",
-        cost: { conversationId, turnId },
+        cost: { threadId, turnId },
       }),
     input,
     previous: previous?.summary ? { summary: previous.summary } : undefined,
   });
   const stored = await writeThreadMetadata(db, {
-    conversationId,
+    threadId,
     throughSeq: terminalSeq,
     ...generated,
   });
   if (!stored) {
-    logSkip(conversationId, "turn_already_covered");
+    logSkip(threadId, "turn_already_covered");
     return terminalSeq;
   }
-  // The metadata is stored first, so an embedding failure cannot lose
-  // it. The failure fails the task, and its retry embeds again above.
   await storeThreadEmbedding(db, embed, {
-    conversationId,
+    threadId,
     metadata: {
       ...generated,
       throughSeq: terminalSeq,
@@ -247,43 +212,39 @@ async function storeMetadataThroughTurn(
   return terminalSeq;
 }
 
-/**
- * Update the summary and Conversation embedding after one completed Turn.
- * Runs on the session-completed task queue, never on the reply path. A retry repeats only the steps that did not finish.
- */
 export async function updateThreadMetadata(
   app: Pick<
     AppContext,
     "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
   >,
   args: {
-    conversationId: string;
+    threadId: string;
     models: MetadataModels;
     turnId: string;
   },
 ): Promise<void> {
-  const { conversationId, turnId } = args;
-  const record = await readCompletedTurn(app, conversationId, turnId);
+  const { threadId, turnId } = args;
+  const record = await readCompletedTurn(app, threadId, turnId);
   if (!record) {
     throw new Error(`Turn ${turnId} is not completed for its metadata`);
   }
-  const skipReason = await turnSkipReason(app, conversationId, record);
+  const skipReason = await turnSkipReason(app, threadId, record);
   if (skipReason) {
-    logSkip(conversationId, skipReason);
+    logSkip(threadId, skipReason);
     return;
   }
   const executor = app.sql;
   const thread = await createSqlStore(executor, app.state).get({
-    conversationId,
+    threadId,
   });
   if (thread && !hasThreadMetadata(thread.kind)) {
-    logSkip(conversationId, "task_conversation");
+    logSkip(threadId, "task_conversation");
     return;
   }
   if (thread?.transcriptPurgedAtMs !== undefined) {
-    const root = await resolveRootVisibility(executor, conversationId);
+    const root = await resolveRootVisibility(executor, threadId);
     if (root.visibility !== "public") {
-      logSkip(conversationId, "purged_private");
+      logSkip(threadId, "purged_private");
       return;
     }
   }
@@ -292,34 +253,30 @@ export async function updateThreadMetadata(
   await state.connect();
   const locked = await withLock(
     state,
-    `conversation_metadata:${conversationId}`,
+    `conversation_metadata:${threadId}`,
     async () => {
       const db = app.sql.db();
       let turn = {
-        terminalSeq: await readTurnCompletedSeq(db, conversationId, turnId),
+        terminalSeq: await readTurnCompletedSeq(db, threadId, turnId),
         turnId,
       };
       /* oxlint-disable no-await-in-loop -- Each pass needs the metadata that the pass before stored. MAX_PASSES caps the loop. */
       for (let pass = 1; ; pass++) {
         const throughSeq = await storeMetadataThroughTurn(app, {
-          conversationId,
+          threadId,
           models: args.models,
           ...turn,
         });
-        // A newer Turn that found this lock held skipped its update. Cover
-        // it now, or a Conversation that goes quiet keeps stale metadata.
         const latest = await readNewerTurnNeedingMetadata(
           app,
           db,
-          conversationId,
+          threadId,
           throughSeq,
         );
         if (!latest) return;
         if (pass >= MAX_PASSES) {
-          // That Turn's own task already skipped. Fail so the queue retries
-          // this task, which goes straight to the newest Turn.
           throw new Error(
-            `Conversation metadata catch-up stopped after ${MAX_PASSES} passes with Turn ${latest.turnId} uncovered in Conversation ${conversationId}`,
+            `Thread metadata catch-up stopped after ${MAX_PASSES} passes with Turn ${latest.turnId} uncovered in Thread ${threadId}`,
           );
         }
         turn = latest;
@@ -329,6 +286,6 @@ export async function updateThreadMetadata(
     { keepAlive: true, ttlMs: LOCK_TTL_MS, waitMs: LOCK_WAIT_MS },
   );
   if (!locked.acquired) {
-    logSkip(conversationId, "update_in_progress");
+    logSkip(threadId, "update_in_progress");
   }
 }

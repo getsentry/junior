@@ -6,8 +6,6 @@ import { resetSlackApiMockState } from "./handlers/slack-api";
 import { enforceUnhandledExternalRequestFailure, mswServer } from "./server";
 import { resetWorkloadIdentityMockState } from "./handlers/workload-identity";
 
-// Force test-safe Slack credentials at module evaluation time so any test module
-// importing bot/chat runtime at top-level sees deterministic values.
 process.env["SLACK_BOT_TOKEN"] = "xoxb-test-token";
 process.env["SLACK_BOT_USER_TOKEN"] = "xoxp-test-token";
 process.env["SLACK_SIGNING_SECRET"] = "test-signing-secret";
@@ -29,8 +27,6 @@ if (typeof liveAiGateway !== "boolean") {
   );
 }
 
-// MSW is enabled globally for both tests and evals. Keep Slack HTTP contract
-// assertions in tests/integration and keep evals focused on behavior outcomes.
 beforeAll(() => {
   mswServer.listen({
     onUnhandledRequest(request) {

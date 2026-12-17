@@ -43,10 +43,6 @@ import {
 import { fadeOverflowClass, fadeWhenOverflowing } from "../textFade";
 import { SpacesNav } from "../spaces/SpacesNav";
 
-/**
- * Where an In flight Conversation started, when that is not the dashboard:
- * an Automation, scheduled or event, or Slack.
- */
 function OriginMark(props: { conversation: Thread }) {
   const className = "size-4 text-dashboard-text-faint";
   if (props.conversation.kind === "automation")
@@ -70,7 +66,6 @@ function InFlightRow(props: {
     move: drag?.move,
     selected: props.selected,
   });
-  // A resting pointer reads the detail, so the row menu opens with it.
   const prefetch = usePrefetchThread(conversation.id);
   return (
     <ContextMenu onOpenChange={actions.onMenuOpenChange}>
@@ -90,25 +85,16 @@ function InFlightRow(props: {
           aria-current={props.selected ? "page" : undefined}
           aria-keyshortcuts={drag ? "Alt+ArrowUp Alt+ArrowDown" : undefined}
           className={cn(
-            // A pin or the origin mark leads the row, where a Space row
-            // shows its icon.
             paneEntryClass(props.selected ? "page" : undefined, props.phone),
-            // Phones always show the `⋯`, so the title stops before it.
             "max-sm:pr-10",
-            // The row shows which Conversation its open menu acts on. The
-            // row stays lit while the pointer is on its pin or `⋯`, which
-            // sit beside the link, not in it.
             !props.selected &&
               "group-hover:bg-dashboard-fill-hover group-data-popup-open:bg-dashboard-fill-hover group-has-data-popup-open:bg-dashboard-fill-hover",
-            // A long press opens the row menu, not the iOS link callout.
             "[-webkit-touch-callout:none]",
           )}
           data-row-menu=""
           draggable={drag ? false : undefined}
           to={threadPath(conversation.id)}
         >
-          {/* The pin takes the origin's place. Its Unpin button sits over
-              this cell, outside the link. */}
           {pinned ? (
             <span aria-hidden="true" className="size-4" />
           ) : (
@@ -120,8 +106,6 @@ function InFlightRow(props: {
           >
             {conversation.displayTitle}
           </span>
-          {/* The `⋯` takes the state's place while it shows. Phones show
-              both. */}
           <StatusIndicator
             className="sm:group-focus-within:invisible sm:group-hover:invisible sm:group-has-data-popup-open:invisible"
             state={statusIndicatorState(conversation)}
@@ -143,7 +127,6 @@ function InFlightRow(props: {
                   ROW_ACTION_BUTTON_CLASS,
                   ROW_ACTIONS_REVEAL_CLASS,
                   "absolute top-1/2 right-1 -translate-y-1/2 border-0 bg-transparent p-0",
-                  // The `⋯` stays while its menu is open.
                   "sm:data-popup-open:pointer-events-auto sm:data-popup-open:opacity-100",
                 )}
                 type="button"
@@ -163,11 +146,6 @@ function InFlightRow(props: {
   );
 }
 
-/**
- * The pin that leads an In flight row. A pointer on it shows Unpin, and a
- * click unpins. A touch passes through to the row, so a tap opens the
- * Conversation and does not unpin by accident; the row menu unpins there.
- */
 function UnpinButton(props: {
   disabled: boolean;
   onUnpin(): void;
@@ -195,23 +173,12 @@ function UnpinButton(props: {
   );
 }
 
-/**
- * The pane, like Google Inbox: no list of Conversations, only the
- * destinations that open a list in the main area, then the viewer's
- * Spaces, then the Conversations in flight, running or pinned, each one
- * click away. Pins drag into a new order here. Every page with destinations
- * shows it.
- */
 export function InboxNav(props: {
-  /** On a phone the entries are a page, and each opens its list page. */
   phone?: boolean;
-  selectedConversationId?: string;
-  /** The Space of the selected Conversation. A child is in its root's. */
+  selectedThreadId?: string;
   selectedSpaceId?: string;
 }) {
   const data = useInboxData();
-  // On a phone the entries are a screen of their own, so Back from what
-  // they open returns here.
   useInboxReturnHere(props.phone ? inboxViewPath("inbox") : undefined);
   const reorderPins = useReorderPinnedThreads();
   const { showActionError } = useThreadActionToasts();
@@ -245,8 +212,6 @@ export function InboxNav(props: {
             In flight
             <span className={dashboardCountClass}>{data.inFlight.length}</span>
           </h2>
-          {/* Every pin here shows, in the stored order. The API places
-              the pins that a drop leaves out after the ones it lists. */}
           <PinnedThreadOrder
             conversations={data.inFlightPinned}
             onError={onReorderError}
@@ -262,14 +227,12 @@ export function InboxNav(props: {
                   conversation={conversation}
                   key={conversation.id}
                   phone={props.phone}
-                  selected={props.selectedConversationId === conversation.id}
+                  selected={props.selectedThreadId === conversation.id}
                 />
               ))}
             </ul>
           </PinnedThreadOrder>
           {data.idleRows.length > 0 ? (
-            // A row of its own, so its text starts where a title does,
-            // after the icon column and its gap.
             <button
               aria-controls={inFlightId}
               aria-expanded={expanded}

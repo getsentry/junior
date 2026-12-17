@@ -24,7 +24,10 @@ import {
   readThreadData,
   readThreadEvents,
 } from "../src/client/threads/queries";
-import { threadSideReadQueryKey } from "../src/client/threads/threadSideReads";
+import {
+  refreshSideReadsOnChange,
+  threadSideReadQueryKey,
+} from "../src/client/threads/threadSideReads";
 import {
   INBOX_ITEMS_QUERY_KEY,
   inboxItemListQueryKey,
@@ -33,8 +36,6 @@ import { dashboardCoreQueryOptions } from "../src/client/api";
 import { fetchDashboardJson } from "../src/client/http";
 import { createTestAppContext } from "../../junior/tests/fixtures/app-context";
 
-// Client builds: the one the page loaded, and one a later deploy serves.
-// Both run the same Junior version.
 const PAGE_BUILD = "dashboard-page0000.js";
 const NEW_BUILD = "dashboard-next0000.js";
 
@@ -240,16 +241,12 @@ describe("dashboard client API", () => {
     const client = new QueryClient();
     const options = threadDetailQueryOptions(ARCHIVED_THREAD_ID);
     const detailPath = `/api/threads/${encodeURIComponent(ARCHIVED_THREAD_ID)}`;
-    // The details panel and the transcript's questions read these beside
-    // the detail report. An Inbox list that
-    // shows an item of this Conversation shows its subject from this
-    // detail, so it refreshes with it. The versions poll refreshes the other
-    // Inbox item reads.
     const inbox = inboxItemListQueryKey({ forViewer: true, sort: "waiting" });
     const otherInbox = inboxItemListQueryKey({ forViewer: true });
     const sideReads = [
       threadSideReadQueryKey(ARCHIVED_THREAD_ID, "agents"),
       threadSideReadQueryKey(ARCHIVED_THREAD_ID, "questions"),
+      threadSideReadQueryKey(ARCHIVED_THREAD_ID, "memories"),
       inboxItemListQueryKey({ threadId: ARCHIVED_THREAD_ID }),
       inbox,
       [...INBOX_ITEMS_QUERY_KEY, "detail", "item-1"],
@@ -260,7 +257,6 @@ describe("dashboard client API", () => {
     ];
     const listOf = (ownerId: string) => ({
       pageParams: [undefined],
-      // The API names the root of an owner that the viewer can see.
       pages: [
         {
           items: [
@@ -291,9 +287,8 @@ describe("dashboard client API", () => {
         false,
         false,
         false,
+        false,
       ]);
-      // Each read brings the mailbox with the detail. An unchanged poll gets
-      // only the mailbox and keeps the cached detail.
       expect(reads).toEqual([
         [`${detailPath}?mailbox=true`, 200],
         [`${detailPath}?mailbox=true`, 200],
@@ -310,6 +305,7 @@ describe("dashboard client API", () => {
       expect(sideReadsInvalidated()).toEqual([
         true,
         true,
+        false,
         true,
         true,
         false,
@@ -319,7 +315,6 @@ describe("dashboard client API", () => {
         false,
       ]);
 
-      // The detail endpoint must also reject a valid old validator after logout.
       signedIn = false;
       const denied = await app.fetch(
         new Request(`http://localhost${detailPath}`, {
@@ -335,13 +330,63 @@ describe("dashboard client API", () => {
     }
   });
 
+  it("refreshes a Thread's memories only for Turn, recall, and capture events", () => {
+    const client = new QueryClient();
+    const memories = threadSideReadQueryKey("slack:C1:123", "memories");
+    const event = (
+      seq: number,
+      data: ThreadReportEvent["data"],
+    ): ThreadReportEvent => ({ seq, createdAt: "2026-01-01T00:00:00Z", data });
+    const reply = (seq: number) =>
+      event(seq, { type: "reply_posted", plugin: "slack", text: "hi" });
+    const started = (seq: number) =>
+      event(seq, { type: "turn_lifecycle", turnId: "t", state: "started" });
+    const recall = (seq: number) =>
+      event(seq, {
+        type: "turn_context",
+        turnId: "t",
+        pluginName: "memory",
+        kind: "recall",
+        version: 1,
+        content: {},
+      });
+    const capture = (seq: number) =>
+      event(seq, {
+        type: "structured_event",
+        namespace: "memory",
+        name: "memories_captured",
+        version: 3,
+        presentation: { icon: "brain", title: "1 memory captured" },
+      });
+    const refreshed = (
+      previous: ThreadReportEvent[],
+      next: ThreadReportEvent[],
+    ) => {
+      client.setQueryData(memories, {});
+      refreshSideReadsOnChange(
+        client,
+        "slack:C1:123",
+        { detailEtag: "before", events: previous },
+        { detailEtag: "after", events: next },
+      );
+      return client.getQueryState(memories)?.isInvalidated;
+    };
+    try {
+      expect(refreshed([reply(1)], [reply(1), started(2)])).toBe(true);
+      expect(refreshed([started(2)], [started(2), recall(3)])).toBe(true);
+      expect(refreshed([recall(3)], [recall(3), capture(4)])).toBe(true);
+      expect(refreshed([capture(4)], [capture(4), reply(5)])).toBe(false);
+    } finally {
+      client.clear();
+    }
+  });
+
   it("keeps polling a running Turn after a failed refresh, even when it needs input", () => {
     const options = threadDetailQueryOptions("slack:C1:123");
     const interval = options.refetchInterval;
     if (typeof interval !== "function") {
       throw new Error("Expected a dynamic polling interval");
     }
-    // A partial TanStack Query object holds only the fields the interval reads.
     // oxlint-disable-next-line anti-slop/no-chained-type-assertions
     const query = {
       state: {
@@ -356,7 +401,6 @@ describe("dashboard client API", () => {
           lastProgressAt: generatedAt,
           lastSeenAt: generatedAt,
           startedAt: generatedAt,
-          // An open action item outranks the running Turn in `status`.
           status: "needs_input",
           surface: "slack",
           turnActive: true,
@@ -373,7 +417,6 @@ describe("dashboard client API", () => {
     expect(dashboardBuildDrift(NEW_BUILD)).toBe(true);
     expect(dashboardBuildDrift(PAGE_BUILD)).toBe(false);
     expect(dashboardBuildDrift()).toBe(false);
-    // A page from a server without a client build knows no build to compare.
     vi.stubGlobal("window", {});
     expect(dashboardBuildDrift(NEW_BUILD)).toBe(false);
   });

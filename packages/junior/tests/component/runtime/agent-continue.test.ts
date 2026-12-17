@@ -69,12 +69,12 @@ describe("paused turn scheduling", () => {
 
   it("marks paused turns runnable and wakes the durable queue", async () => {
     const queue = createThreadWorkQueueTestAdapter();
-    const conversationId = "slack:C123:1712345.0001";
+    const threadId = "slack:C123:1712345.0001";
 
     await wakePausedTurn(
       testApp(),
       {
-        conversationId,
+        threadId,
         destination: SLACK_DESTINATION,
         turnId: "turn_msg_1",
         expectedVersion: 3,
@@ -84,17 +84,17 @@ describe("paused turn scheduling", () => {
 
     expect(queue.sentRecords()).toEqual([
       {
-        conversationId,
-        idempotencyKey: `agent-continue:${conversationId}:turn_msg_1:3:1000`,
+        threadId,
+        idempotencyKey: `agent-continue:${threadId}:turn_msg_1:3:1000`,
       },
     ]);
     await expect(
       getThreadWorkState({
         state: testApp().state,
-        conversationId,
+        threadId,
       }),
     ).resolves.toMatchObject({
-      conversationId,
+      threadId,
       destination: SLACK_DESTINATION,
       needsRun: true,
       lastEnqueuedAtMs: 1_000,
@@ -103,12 +103,12 @@ describe("paused turn scheduling", () => {
 
   it("coalesces continuation wakes while an accepted nudge is recent", async () => {
     const queue = createThreadWorkQueueTestAdapter();
-    const conversationId = "slack:C123:1712345.0001";
+    const threadId = "slack:C123:1712345.0001";
 
     await wakePausedTurn(
       testApp(),
       {
-        conversationId,
+        threadId,
         destination: SLACK_DESTINATION,
         turnId: "turn_msg_1",
         expectedVersion: 3,
@@ -120,7 +120,7 @@ describe("paused turn scheduling", () => {
     await wakePausedTurn(
       testApp(),
       {
-        conversationId,
+        threadId,
         destination: SLACK_DESTINATION,
         turnId: "turn_msg_1",
         expectedVersion: 4,
@@ -132,10 +132,10 @@ describe("paused turn scheduling", () => {
     await expect(
       getThreadWorkState({
         state: testApp().state,
-        conversationId,
+        threadId,
       }),
     ).resolves.toMatchObject({
-      conversationId,
+      threadId,
       needsRun: true,
       lastEnqueuedAtMs: 1_000,
     });
@@ -144,18 +144,17 @@ describe("paused turn scheduling", () => {
   it("fails a running turn only after exclusive ownership is available", async () => {
     const { runNextPausedTurn } =
       await import("@/chat/task-execution/paused-turn");
-    const conversationId = "slack:C123:1712345.0006";
+    const threadId = "slack:C123:1712345.0006";
     const turnId = "turn_msg_6";
     const state = testApp().state;
     await state.connect();
 
     await upsertTurnRecord(testApp(), {
-      conversationId,
+      threadId,
       turnId: turnId,
       sliceId: 1,
       state: "running",
       destination: SLACK_DESTINATION,
-      // The turn already used its lost-worker resume, so recovery fails it.
       lostWorkerResumeCount: 1,
       source: slackSessionSource("1712345.0006"),
       piMessages: [
@@ -166,7 +165,7 @@ describe("paused turn scheduling", () => {
         },
       ],
     });
-    await persistThreadStateById(testApp(), conversationId, {
+    await persistThreadStateById(testApp(), threadId, {
       conversation: {
         schemaVersion: 1,
         messages: [
@@ -187,7 +186,7 @@ describe("paused turn scheduling", () => {
     await wakePausedTurn(
       testApp(),
       {
-        conversationId,
+        threadId,
         destination: SLACK_DESTINATION,
         turnId,
         expectedVersion: 1,
@@ -195,7 +194,7 @@ describe("paused turn scheduling", () => {
       { queue, state },
     );
     const owner = await startThreadWork(testApp(), {
-      conversationId,
+      threadId,
       state,
     });
     if (owner.status !== "acquired") throw new Error("Expected worker lease");
@@ -203,7 +202,7 @@ describe("paused turn scheduling", () => {
       queue,
       state,
       run: async () => {
-        await runNextPausedTurn(conversationId, {
+        await runNextPausedTurn(threadId, {
           app: testApp(),
           agentRunner: agentRunnerShouldNotRun,
           pausedTurns: createPausedTurns(testApp()),
@@ -216,19 +215,19 @@ describe("paused turn scheduling", () => {
       processThreadWork(testApp(), queue.takeMessage(), worker),
     ).resolves.toEqual({ status: "active" });
     await expect(
-      getTurnRecord(testApp(), conversationId, turnId),
+      getTurnRecord(testApp(), threadId, turnId),
     ).resolves.toMatchObject({
       state: "running",
     });
 
     await releaseThreadWork(testApp(), {
-      conversationId,
+      threadId,
       leaseToken: owner.leaseToken,
       state,
     });
     await processThreadWork(testApp(), queue.takeMessage(), worker);
     await expect(
-      getTurnRecord(testApp(), conversationId, turnId),
+      getTurnRecord(testApp(), threadId, turnId),
     ).resolves.toMatchObject({
       state: "failed",
       errorMessage: "Turn lost its worker before reaching a safe boundary",
@@ -238,11 +237,11 @@ describe("paused turn scheduling", () => {
   it("fails continuation summaries whose metadata cannot materialize", async () => {
     const { runNextPausedTurn } =
       await import("@/chat/task-execution/paused-turn");
-    const conversationId = "slack:C123:1712345.0003";
+    const threadId = "slack:C123:1712345.0003";
 
     await upsertTurnRecord(testApp(), {
-      source: createWebSource(conversationId),
-      conversationId,
+      source: createWebSource(threadId),
+      threadId,
       turnId: "turn_msg_3",
       sliceId: 1,
       state: "paused",
@@ -252,7 +251,7 @@ describe("paused turn scheduling", () => {
     });
 
     await expect(
-      runNextPausedTurn(conversationId, {
+      runNextPausedTurn(threadId, {
         app: testApp(),
         agentRunner: agentRunnerShouldNotRun,
         pausedTurns: createPausedTurns(testApp()),
@@ -260,7 +259,7 @@ describe("paused turn scheduling", () => {
       }),
     ).resolves.toBe(false);
     await expect(
-      getTurnRecord(testApp(), conversationId, "turn_msg_3"),
+      getTurnRecord(testApp(), threadId, "turn_msg_3"),
     ).resolves.toMatchObject({
       state: "failed",
       errorMessage: "Awaiting paused-turn metadata could not be materialized",
@@ -270,11 +269,11 @@ describe("paused turn scheduling", () => {
   it("fails stale continuations skipped during resume startup", async () => {
     const { runNextPausedTurn } =
       await import("@/chat/task-execution/paused-turn");
-    const conversationId = "slack:C123:1712345.0004";
+    const threadId = "slack:C123:1712345.0004";
     const sessionId = "turn_1712345_0004";
 
     await upsertTurnRecord(testApp(), {
-      conversationId,
+      threadId,
       turnId: sessionId,
       sliceId: 2,
       state: "paused",
@@ -289,7 +288,7 @@ describe("paused turn scheduling", () => {
         },
       ],
     });
-    await persistThreadStateById(testApp(), conversationId, {
+    await persistThreadStateById(testApp(), threadId, {
       conversation: {
         schemaVersion: 1,
         messages: [
@@ -313,7 +312,7 @@ describe("paused turn scheduling", () => {
     });
 
     await expect(
-      runNextPausedTurn(conversationId, {
+      runNextPausedTurn(threadId, {
         app: testApp(),
         agentRunner: agentRunnerShouldNotRun,
         pausedTurns: createPausedTurns(testApp()),
@@ -321,7 +320,7 @@ describe("paused turn scheduling", () => {
       }),
     ).resolves.toBe(false);
     await expect(
-      getTurnRecord(testApp(), conversationId, sessionId),
+      getTurnRecord(testApp(), threadId, sessionId),
     ).resolves.toMatchObject({
       state: "failed",
       errorMessage: "Awaiting paused turn was stale before it could run",

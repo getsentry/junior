@@ -29,12 +29,8 @@ import { useAppContext } from "../../../fixtures/app-context";
 
 const testApp = useAppContext();
 
-/** Set the stored status of Conversations, as the events that set it do. */
-async function setStatus(
-  conversationIds: string[],
-  status: StoredThreadStatus,
-) {
-  await setThreadStatus(testApp().sql.db(), conversationIds, {
+async function setStatus(threadIds: string[], status: StoredThreadStatus) {
+  await setThreadStatus(testApp().sql.db(), threadIds, {
     status,
   });
 }
@@ -47,11 +43,11 @@ describe("conversation tree roll-up", () => {
       "1700000000.000400",
     );
     const childIds = ["agent:roll-up-a", "agent:roll-up-b"];
-    for (const childConversationId of childIds) {
+    for (const childThreadId of childIds) {
       await fixture.conversationStore.createChild({
-        childConversationId,
+        childThreadId,
         kind: "task",
-        parentConversationId: rootId,
+        parentThreadId: rootId,
       });
     }
     const [a, b] = childIds as [string, string];
@@ -60,7 +56,6 @@ describe("conversation tree roll-up", () => {
       treeState: "done",
       watching: false,
     });
-    // A child's stop is not the tree's: only the top shows `stopped`.
     await setStatus([a], "stopped");
     await expect(fixture.tree(rootId)).resolves.toMatchObject({
       treeState: "done",
@@ -82,7 +77,6 @@ describe("conversation tree roll-up", () => {
         treeState: expected,
       });
     }
-    // The root's own status covers only its own work.
     await expect(fixture.status(rootId)).resolves.toBe("done");
   });
 
@@ -104,33 +98,32 @@ describe("conversation tree roll-up", () => {
     };
     const parent = await spawnChildAgent(testApp(), {
       ...args,
-      parentConversationId: rootId,
+      parentThreadId: rootId,
       idempotencyKey: "tree-depth-parent",
     });
     const sibling = await spawnChildAgent(testApp(), {
       ...args,
-      parentConversationId: rootId,
+      parentThreadId: rootId,
       idempotencyKey: "tree-depth-sibling",
     });
     const grandchild = await spawnChildAgent(testApp(), {
       ...args,
-      parentConversationId: parent.childConversationId,
+      parentThreadId: parent.childThreadId,
       idempotencyKey: "tree-depth-grandchild",
     });
     for (const child of [parent, sibling, grandchild]) {
-      fixture.queue.takeMessageFor(child.childConversationId);
+      fixture.queue.takeMessageFor(child.childThreadId);
     }
-    await setStatus([grandchild.childConversationId], "needs_input");
+    await setStatus([grandchild.childThreadId], "needs_input");
 
     await expect(fixture.feedTree(rootId)).resolves.toMatchObject({
       treeState: "needs_input",
     });
-    await expect(fixture.tree(parent.childConversationId)).resolves.toEqual({
+    await expect(fixture.tree(parent.childThreadId)).resolves.toEqual({
       treeState: "needs_input",
       watching: false,
     });
-    // The sibling's own spawned Turn still waits in the queue.
-    await expect(fixture.tree(sibling.childConversationId)).resolves.toEqual({
+    await expect(fixture.tree(sibling.childThreadId)).resolves.toEqual({
       treeState: "working",
       watching: false,
     });
@@ -143,11 +136,11 @@ describe("conversation tree roll-up", () => {
       fixture.conversationStore,
       "1700000000.000470",
     );
-    for (const childConversationId of ["agent:feed-ask", "agent:feed-done"]) {
+    for (const childThreadId of ["agent:feed-ask", "agent:feed-done"]) {
       await fixture.conversationStore.createChild({
-        childConversationId,
+        childThreadId,
         kind: "thread",
-        parentConversationId: rootId,
+        parentThreadId: rootId,
       });
     }
     await setStatus(["agent:feed-ask"], "needs_input");
@@ -169,70 +162,68 @@ describe("conversation tree roll-up", () => {
 
   it("watches while a pending Timer alone waits, until it ends", async () => {
     const fixture = await createStatusFixture(testApp());
-    const conversationId = await recordSlackRoot(
+    const threadId = await recordSlackRoot(
       fixture.conversationStore,
       "1700000000.000500",
     );
-    const childConversationId = "agent:tree-timer-child";
+    const childThreadId = "agent:tree-timer-child";
     await fixture.conversationStore.createChild({
-      childConversationId,
+      childThreadId,
       kind: "task",
-      parentConversationId: conversationId,
+      parentThreadId: threadId,
       title: "Check the deployment later",
     });
     const timer = await createTimerWatch(testApp(), {
       afterMs: 600_000,
-      conversationId: childConversationId,
+      threadId: childThreadId,
       intent: "Check the deployment.",
       toolCallId: "tree-timer",
     });
     const watching = { treeState: "idle", watching: true };
-    await expect(fixture.tree(conversationId)).resolves.toEqual(watching);
-    await expect(fixture.feedTree(conversationId)).resolves.toEqual(watching);
-    await expect(fixture.tree(childConversationId)).resolves.toEqual(watching);
+    await expect(fixture.tree(threadId)).resolves.toEqual(watching);
+    await expect(fixture.feedTree(threadId)).resolves.toEqual(watching);
+    await expect(fixture.tree(childThreadId)).resolves.toEqual(watching);
 
     await cancelWatch(testApp(), {
-      conversationId: childConversationId,
+      threadId: childThreadId,
       id: timer.id,
     });
-    await expect(fixture.tree(conversationId)).resolves.toEqual(IDLE);
+    await expect(fixture.tree(threadId)).resolves.toEqual(IDLE);
 
-    // A stopped Conversation starts no Turn for its Watches.
-    await watchDeployment(testApp(), conversationId);
-    await expect(fixture.tree(conversationId)).resolves.toEqual(watching);
-    const stopped = await fixture.request(
-      `${detailPath(conversationId)}/stop`,
-      { method: "POST" },
-    );
+    await watchDeployment(testApp(), threadId);
+    await expect(fixture.tree(threadId)).resolves.toEqual(watching);
+    const stopped = await fixture.request(`${detailPath(threadId)}/stop`, {
+      method: "POST",
+    });
     expect(stopped.status).toBe(200);
-    await expect(fixture.status(conversationId)).resolves.toBe("stopped");
-    await expect(fixture.tree(conversationId)).resolves.toMatchObject({
+    await expect(fixture.status(threadId)).resolves.toBe("stopped");
+    await expect(fixture.tree(threadId)).resolves.toMatchObject({
       watching: false,
     });
   });
 
   it("skips archived children and their descendants", async () => {
     const fixture = await createStatusFixture(testApp());
-    const conversationId = await recordSlackRoot(
+    const threadId = await recordSlackRoot(
       fixture.conversationStore,
       "1700000000.000550",
     );
-    const childConversationId = "agent:tree-archived-child";
-    const grandchildConversationId = "agent:tree-archived-grandchild";
+    const childThreadId = "agent:tree-archived-child";
+    const grandchildThreadId = "agent:tree-archived-grandchild";
     await fixture.conversationStore.createChild({
-      childConversationId,
+      childThreadId,
       kind: "thread",
-      parentConversationId: conversationId,
+      parentThreadId: threadId,
     });
     await fixture.conversationStore.createChild({
-      childConversationId: grandchildConversationId,
+      childThreadId: grandchildThreadId,
       kind: "task",
-      parentConversationId: childConversationId,
+      parentThreadId: childThreadId,
     });
-    await setStatus([conversationId, childConversationId], "done");
-    await setStatus([grandchildConversationId], "needs_input");
-    await watchDeployment(testApp(), childConversationId);
-    await expect(fixture.tree(conversationId)).resolves.toEqual({
+    await setStatus([threadId, childThreadId], "done");
+    await setStatus([grandchildThreadId], "needs_input");
+    await watchDeployment(testApp(), childThreadId);
+    await expect(fixture.tree(threadId)).resolves.toEqual({
       treeState: "needs_input",
       watching: true,
     });
@@ -241,20 +232,19 @@ describe("conversation tree roll-up", () => {
       .sql.db()
       .select({ lastActivityAt: juniorThreads.lastActivityAt })
       .from(juniorThreads)
-      .where(eq(juniorThreads.conversationId, childConversationId));
+      .where(eq(juniorThreads.threadId, childThreadId));
     await expect(
       setThreadArchive(testApp(), {
         applyToChildren: true,
         archived: true,
-        conversationId: childConversationId,
+        threadId: childThreadId,
         lastSeenAt: child!.lastActivityAt.toISOString(),
       }),
     ).resolves.toMatchObject({ status: "archived" });
     const done = { treeState: "done", watching: false };
-    await expect(fixture.tree(conversationId)).resolves.toEqual(done);
-    await expect(fixture.feedTree(conversationId)).resolves.toEqual(done);
-    // An archived Conversation still counts for itself.
-    await expect(fixture.tree(childConversationId)).resolves.toEqual({
+    await expect(fixture.tree(threadId)).resolves.toEqual(done);
+    await expect(fixture.feedTree(threadId)).resolves.toEqual(done);
+    await expect(fixture.tree(childThreadId)).resolves.toEqual({
       treeState: "done",
       watching: true,
     });
@@ -262,21 +252,20 @@ describe("conversation tree roll-up", () => {
 
   it("reads the roll-up of a feed page and a detail in one statement", async () => {
     const fixture = await createStatusFixture(testApp());
-    const conversationId = await recordSlackRoot(
+    const threadId = await recordSlackRoot(
       fixture.conversationStore,
       "1700000000.000600",
     );
     await recordSlackRoot(fixture.conversationStore, "1700000000.000700");
     const addChildren = async (childIds: string[]) => {
-      for (const childConversationId of childIds) {
+      for (const childThreadId of childIds) {
         await fixture.conversationStore.createChild({
-          childConversationId,
+          childThreadId,
           kind: "task",
-          parentConversationId: conversationId,
+          parentThreadId: threadId,
         });
       }
     };
-    // The feed and the detail keep one budget however big the tree grows.
     const expectBudget = async (tree: {
       treeState: string;
       watching: boolean;
@@ -287,12 +276,12 @@ describe("conversation tree roll-up", () => {
       );
       const row = threadFeedSchema
         .parse(await feed.json())
-        .threads.find((row) => row.threadId === conversationId);
+        .threads.find((row) => row.threadId === threadId);
       expect({ treeState: row?.treeState, watching: row?.watching }).toEqual(
         tree,
       );
       const detail = await expectSqlBudget(
-        () => fixture.request(detailPath(conversationId)),
+        () => fixture.request(detailPath(threadId)),
         { statements: 19, serialRounds: 5 },
       );
       const report = threadDetailReportSchema.parse(await detail.json());
@@ -342,7 +331,7 @@ describe("conversation tree roll-up", () => {
       method: "POST",
     });
     expect(started.status).toBe(200);
-    const { threadId: conversationId } = acceptedThreadMessageSchema.parse(
+    const { threadId } = acceptedThreadMessageSchema.parse(
       await started.json(),
     );
     await fixture.start("space-roll-up-one-off");
@@ -355,15 +344,13 @@ describe("conversation tree roll-up", () => {
       .sql.db()
       .select({ lastActivityAt: juniorThreads.lastActivityAt })
       .from(juniorThreads)
-      .where(eq(juniorThreads.conversationId, conversationId));
+      .where(eq(juniorThreads.threadId, threadId));
     await setThreadArchive(testApp(), {
       applyToChildren: false,
       archived: true,
-      conversationId,
+      threadId,
       lastSeenAt: row!.lastActivityAt.toISOString(),
     });
-    // An archived Conversation counts for nothing, and the one-off, which
-    // failed too, counts for no Space.
     await expect(spaceTreeState()).resolves.not.toBe("failed");
   });
 });

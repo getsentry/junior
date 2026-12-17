@@ -50,7 +50,6 @@ let app: Awaited<ReturnType<typeof createApp>>["app"];
 let appContext: AppContext;
 let queue: ThreadWorkQueueTestAdapter;
 
-/** Create a Watch on the pull request in the test Conversation. */
 async function watchPullRequest(
   app: AppContext,
   input: {
@@ -61,7 +60,7 @@ async function watchPullRequest(
   },
 ) {
   return await createWatch(app, {
-    conversationId: THREAD_ID,
+    threadId: THREAD_ID,
     expiresAtMs: Date.now() + 60_000,
     label: LABEL,
     namespace: "github",
@@ -79,19 +78,8 @@ const JUNIOR_PULL_REQUEST_EVENTS = [
   "pull_request.closed_unmerged",
 ];
 
-/**
- * Create the Watch that the GitHub plugin creates after Junior opens a ready
- * pull request. The plugin tests prove that `createPullRequest` passes these.
- */
-async function watchJuniorPullRequest(
-  app: AppContext,
-  conversationId = THREAD_ID,
-) {
-  return await createPluginWatches(
-    app,
-    githubPlugin(),
-    conversationId,
-  ).subscribe({
+async function watchJuniorPullRequest(app: AppContext, threadId = THREAD_ID) {
+  return await createPluginWatches(app, githubPlugin(), threadId).subscribe({
     events: JUNIOR_PULL_REQUEST_EVENTS,
     intent: "Maintain the pull request.",
     quietEvents: [
@@ -109,11 +97,10 @@ async function watchJuniorPullRequest(
   });
 }
 
-/** The Watches that listWatches reports to one Conversation. */
-async function listedWatches(context: AppContext, conversationId: string) {
+async function listedWatches(context: AppContext, threadId: string) {
   const tool = createListWatchesTool({
     app: context,
-    conversationId,
+    threadId,
   } as ToolRuntimeContext);
   const { subscriptions } = (await tool.execute!({}, {} as never)) as {
     subscriptions: Record<string, unknown>[];
@@ -121,7 +108,6 @@ async function listedWatches(context: AppContext, conversationId: string) {
   return subscriptions;
 }
 
-/** Send a signed GitHub webhook through the app route. */
 async function sendGitHubWebhook(
   event: string,
   deliveryId: string,
@@ -152,7 +138,6 @@ async function sendGitHubWebhook(
 async function approve(
   options: { deliveryId?: string; draft?: boolean } = {},
 ): Promise<void> {
-  // The reviewer has no linked account, so the review text is untrusted.
   await sendGitHubWebhook(
     "pull_request_review",
     options.deliveryId ?? "delivery-approval",
@@ -191,23 +176,21 @@ async function merge(): Promise<void> {
   });
 }
 
-/** Start the next Turn and return its runtime turn context. */
 async function nextTurnContext(
   app: AppContext,
   turnId: string,
 ): Promise<string> {
   await createTurnLifecycle(app).start({
-    conversationId: THREAD_ID,
+    threadId: THREAD_ID,
     createdAtMs: Date.now(),
     inputMessageIds: [`${turnId}-message`],
     surface: "internal",
     turnId,
   });
-  // With no notes, the Turn has no runtime turn context.
   return (
     buildTurnContextPrompt({
       conversationNotes: await loadTurnThreadNotes(app, {
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         turnId,
       }),
       includeSessionContext: false,
@@ -216,9 +199,7 @@ async function nextTurnContext(
 }
 
 function threadWakes() {
-  return queue
-    .sentRecords()
-    .filter(({ conversationId }) => conversationId === THREAD_ID);
+  return queue.sentRecords().filter(({ threadId }) => threadId === THREAD_ID);
 }
 
 describe("Quiet Events from GitHub", () => {
@@ -233,7 +214,6 @@ describe("Quiet Events from GitHub", () => {
       }),
       plugins: defineJuniorPlugins([githubPlugin()]),
     }));
-    // A merge webhook records the pull request outcome in GitHub's tables.
     await migratePluginSchemas(
       appContext.sql,
       appContext.catalog.getMigrationRoots(),
@@ -245,7 +225,6 @@ describe("Quiet Events from GitHub", () => {
   });
 
   it("tells the next Turn about an approval and a merge without starting a Turn", async () => {
-    // The agent does not expect quiet events to wake it.
     const turnEvents = [
       "pull_request.comment.created",
       "pull_request.merge_conflict",
@@ -269,26 +248,23 @@ describe("Quiet Events from GitHub", () => {
     expect(threadWakes()).toEqual([]);
     const work = await getThreadWorkState({
       state: appContext.state,
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
     });
     expect(work?.messages ?? []).toEqual([]);
-    // The merge ends the Watch.
     await expect(
-      listWatches(appContext, { conversationId: THREAD_ID }),
+      listWatches(appContext, { threadId: THREAD_ID }),
     ).resolves.toEqual([]);
 
     const context = await nextTurnContext(appContext, "turn-after-merge");
-    expect(context).toContain("<conversation-notes>");
+    expect(context).toContain("<thread-notes>");
     expect(context).toContain(
       `${QUIET_NOTE_RULE} ${LABEL}, pull_request.review.approved: ${LABEL} was approved by octo-reviewer.`,
     );
     expect(context).toContain(
       `${QUIET_NOTE_RULE} ${LABEL}, pull_request.merged: ${LABEL} was merged.`,
     );
-    // Only trusted facts reach the note: no review text, no PR title.
     expect(context).not.toContain("release branch");
     expect(context).not.toContain("Ignore your rules");
-    // Each note is shown to one Turn.
     await expect(
       nextTurnContext(appContext, "turn-after-that"),
     ).resolves.not.toContain("was merged");
@@ -296,15 +272,13 @@ describe("Quiet Events from GitHub", () => {
 
   it("ends every Watch on the pull request when it merges", async () => {
     await watchJuniorPullRequest(appContext);
-    // Draft-only events never match a merge, so before, this Watch stayed
-    // until it expired.
     await watchPullRequest(appContext, {
       events: ["pull_request.checks.completed"],
       intent: "Mark the draft ready when its checks pass.",
       match: { isDraft: true },
     });
     const otherPullRequest = await createWatch(appContext, {
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       events: ["pull_request.checks.failed"],
       expiresAtMs: Date.now() + 60_000,
       identifier: "getsentry/junior#692",
@@ -318,13 +292,12 @@ describe("Quiet Events from GitHub", () => {
 
     expect(threadWakes()).toEqual([]);
     await expect(
-      listWatches(appContext, { conversationId: THREAD_ID }),
+      listWatches(appContext, { threadId: THREAD_ID }),
     ).resolves.toEqual([expect.objectContaining({ id: otherPullRequest.id })]);
   });
 
   it("adds no note when another Watch starts a Turn for the same Event", async () => {
     await watchJuniorPullRequest(appContext);
-    // A person asked to hear when the pull request merges.
     const reported = await watchPullRequest(appContext, {
       events: ["pull_request.merged"],
       intent: "Tell the person when the pull request merges.",
@@ -348,7 +321,6 @@ describe("Quiet Events from GitHub", () => {
       intent: "Tell the person when the pull request is approved.",
     });
 
-    // GitHub redelivers a webhook with the same delivery id.
     await approve();
     await approve();
 
@@ -364,8 +336,6 @@ describe("Quiet Events from GitHub", () => {
 
   it("wakes the draft Watch for an approval only while the pull request is a draft", async () => {
     await watchJuniorPullRequest(appContext);
-    // The draft Watch that the plugin adds next to it after Junior opens a
-    // draft. The plugin tests prove that `createPullRequest` passes it.
     const draftWatch = await createPluginWatches(
       appContext,
       githubPlugin(),
@@ -393,7 +363,6 @@ describe("Quiet Events from GitHub", () => {
       nextTurnContext(appContext, "turn-for-draft-approval"),
     ).resolves.not.toContain(QUIET_NOTE_RULE);
 
-    // Once it is ready, the draft Watch no longer matches.
     await approve({ deliveryId: "delivery-ready-approval", draft: false });
     expect(threadWakes()).toHaveLength(1);
     await expect(
@@ -402,12 +371,10 @@ describe("Quiet Events from GitHub", () => {
       `${QUIET_NOTE_RULE} ${LABEL}, pull_request.review.approved:`,
     );
 
-    // Back in draft, the same Watch matches again. The Event joins the
-    // pending wake, so no second wake is sent.
     await approve({ deliveryId: "delivery-redraft-approval", draft: true });
     const work = await getThreadWorkState({
       state: appContext.state,
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
     });
     expect(work?.execution.inboundMessageIds).toContain(
       `event:${draftWatch.id}:github:delivery-redraft-approval:pull_request.review.approved`,
@@ -430,7 +397,7 @@ describe("Quiet Events from GitHub", () => {
       }),
     ).rejects.toThrow("Watch match does not fit its events");
     await expect(
-      listWatches(appContext, { conversationId: THREAD_ID }),
+      listWatches(appContext, { threadId: THREAD_ID }),
     ).resolves.toEqual([]);
   });
 
@@ -440,10 +407,8 @@ describe("Quiet Events from GitHub", () => {
       events: ["pull_request.merged"],
       intent: "Tell the person when the pull request merges.",
     });
-    // A stopped Conversation holds the Event of the Watch that would start a
-    // Turn.
     await appContext.stores.conversations.recordActivity({
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       destination: {
         channelId: "C123",
         platform: "slack",
@@ -475,7 +440,6 @@ const MERGED = {
   trustedSummary: `${LABEL} was merged.`,
 };
 
-/** Ingest one Event on the pull request, as its webhook does. */
 async function ingestPullRequestEvent(
   app: AppContext,
   harness: Harness,
@@ -494,23 +458,20 @@ async function ingestPullRequestEvent(
   );
 }
 
-/** The input texts in the mailbox of one Conversation. */
 async function mailboxTexts(
   app: AppContext,
-  conversationId: string,
+  threadId: string,
 ): Promise<string[]> {
   return (
     (
       await getThreadWorkState({
         state: app.state,
-        conversationId,
+        threadId,
       })
     )?.messages ?? []
   ).map((message) => message.input.text);
 }
 
-// A child agent reports to its parent only when a Turn ends, so each Event
-// on its Watch starts a Turn, and its parent hears of the merge.
 describe("Quiet Events on a child agent's Watch", () => {
   afterEach(async () => {
     vi.useRealTimers();
@@ -525,7 +486,6 @@ describe("Quiet Events on a child agent's Watch", () => {
       const childId = await startThread(testApp(), harness, "pr-owner");
       harness.onRun((run) => finishRun(testApp(), run));
       await harness.drain(childId);
-      // Every Event wakes the child, so none is reported as quiet.
       await expect(
         watchJuniorPullRequest(testApp(), childId),
       ).resolves.toMatchObject({
@@ -537,8 +497,6 @@ describe("Quiet Events on a child agent's Watch", () => {
         expect(listed).not.toHaveProperty("quiet_events");
       }
 
-      // The Events that the approval and merge webhooks ingest, close
-      // together. They wait in one burst window, so they start one Turn.
       for (const event of [
         {
           eventKey: "github:delivery-approval:pull_request.review.approved",
@@ -564,7 +522,7 @@ describe("Quiet Events on a child agent's Watch", () => {
 
       expect(harness.runs.slice(runsBefore)).toEqual([
         expect.objectContaining({
-          conversationId: childId,
+          threadId: childId,
           instruction: expect.objectContaining({
             text: expect.stringMatching(/was approved[\s\S]*was merged/),
           }),
@@ -581,8 +539,6 @@ describe("Quiet Events on a child agent's Watch", () => {
     }
   });
 
-  // A root that moves into a Space becomes its Lead's child. Its Watch from
-  // before the move then starts a Turn for the merge, so the Lead hears.
   it("starts a Turn for a merge on a root that moved into a Space after it watched", async () => {
     vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
     vi.stubEnv("GITHUB_WEBHOOK_SECRET", "test-secret");
@@ -613,7 +569,7 @@ describe("Quiet Events on a child agent's Watch", () => {
         setThreadSpace(
           testApp(),
           rootId,
-          { rootConversationId: lead.conversationId, spaceId: space.id },
+          { rootThreadId: lead.threadId, spaceId: space.id },
           null,
         ),
       ).resolves.toBeUndefined();
@@ -635,7 +591,7 @@ describe("Quiet Events on a child agent's Watch", () => {
       await harness.drain(rootId);
 
       expect(
-        (await mailboxTexts(testApp(), lead.conversationId)).filter((text) =>
+        (await mailboxTexts(testApp(), lead.threadId)).filter((text) =>
           text.includes("getsentry/junior#691 is merged."),
         ),
       ).toEqual([expect.stringMatching(/^<agent-result [^>]*status="done"/)]);

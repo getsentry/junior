@@ -23,7 +23,6 @@ function parseJson(body: string): unknown {
   }
 }
 
-/** Create the public, signed Linear event webhook route. */
 export function createLinearWebhookRoute(args: {
   events: EventPublisher;
   webhookSecret(): string | undefined;

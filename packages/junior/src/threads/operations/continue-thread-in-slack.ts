@@ -6,7 +6,6 @@ import {
 import { continueThreadInSlackForViewer } from "../continue-in-slack";
 import { threadIdInput } from "./inputs";
 
-/** Move one dashboard Conversation to a Slack thread. */
 export const continueThreadInSlackOperation = defineOperation({
   name: "continueThreadInSlack",
   description:
@@ -14,8 +13,8 @@ export const continueThreadInSlackOperation = defineOperation({
   input: continueThreadInSlackBodySchema.extend(threadIdInput),
   output: continueThreadInSlackResponseSchema,
   annotations: { ...writeAnnotations, idempotentHint: false },
-  run: (viewer, { threadId: conversationId, ...body }, services) =>
-    continueThreadInSlackForViewer(services.app, viewer, conversationId, body),
+  run: (viewer, { threadId, ...body }, services) =>
+    continueThreadInSlackForViewer(services.app, viewer, threadId, body),
   api: {
     method: "POST",
     path: "/api/threads/:threadId/continue-in-slack",

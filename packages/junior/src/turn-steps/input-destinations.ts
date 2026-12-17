@@ -1,7 +1,3 @@
-// Where an input's answer goes. Main posts an Event Turn's text to the
-// Conversation's Location when the Turn delivers there, and a gated Turn's
-// `reply` there. Ingress reads it when the Event arrives, and
-// `event-location.ts` reads it again when the Turn starts.
 import {
   exactDestinationKey,
   type Destination,
@@ -14,7 +10,6 @@ import {
 import type { ThreadStore } from "@/threads/store";
 import type { TurnInputPayload } from "./input-payload";
 
-/** Where an Event input of the Conversation answers, from its Location. */
 export async function eventDestinations(
   threadStore: ThreadStore,
   threadId: string,
@@ -22,7 +17,7 @@ export async function eventDestinations(
   destination: Destination | null;
   answerDestinations?: TurnInputPayload["answerDestinations"];
 }> {
-  const thread = await threadStore.get({ conversationId: threadId });
+  const thread = await threadStore.get({ threadId });
   if (!thread) return { destination: null };
   const { location } = thread;
   const behavior = turnBehavior({
@@ -47,7 +42,6 @@ export async function eventDestinations(
   };
 }
 
-/** Each place once, in order, so a `reply` posts to a thread once. */
 export function keyedDestinations(destinations: Destination[]) {
   const seen = new Set<string>();
   return destinations.flatMap((destination) => {
@@ -58,7 +52,6 @@ export function keyedDestinations(destinations: Destination[]) {
   });
 }
 
-/** A Destination with its `exactDestinationKey`. */
 export function withDestinationKey(destination: Destination | null) {
   return {
     destination,

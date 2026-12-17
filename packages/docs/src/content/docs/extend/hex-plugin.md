@@ -32,7 +32,7 @@ pnpm add @sentry/junior @sentry/junior-hex
 Add `hexPlugin()` to the plugin set exported from `plugins.ts`:
 
 ```ts title="plugins.ts"
-import { defineJuniorPlugins } from "@sentry/junior";
+import { defineJuniorPlugins } from "@sentry/junior/plugins";
 import { hexPlugin } from "@sentry/junior-hex";
 
 export const plugins = defineJuniorPlugins([hexPlugin()]);

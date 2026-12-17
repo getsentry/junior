@@ -1,29 +1,21 @@
 import { randomUUID } from "node:crypto";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { encodeThreadCursor } from "@/threads/cursor";
 import * as z from "zod";
 import { createThreadForViewer } from "@/threads/create";
 import { threadTitleSchema } from "@/threads/schema/title";
-import { getDashboardThreadLink } from "@/chat/dashboard-link";
 import {
-  mcpAcceptedMessageSchema,
+  mcpToolAcceptedMessage,
+  mcpToolAcceptedMessageSchema,
   mcpIdempotencyKeySchema,
   mcpMessageTextSchema,
-  mcpSendInputError,
-  mcpUploadIdsSchema,
-  readMcpPendingWorkAfterSend,
+  readSentMessageFollowUp,
 } from "../thread";
 import {
   apiToolError,
-  mcpToolError,
   mcpToolResult,
   type McpToolContext,
 } from "../tool-context";
 
-/**
- * Register `createConversation`, which starts a dashboard Conversation with
- * the user's first message. Junior starts a Turn for it.
- */
 export function registerCreateThreadTool(
   server: McpServer,
   { app, attachmentStorage, queue, user }: McpToolContext,
@@ -48,9 +40,8 @@ export function registerCreateThreadTool(
             "`private` keeps it to its participants. `public` lets people in your workspace find and read it.",
           ),
         idempotencyKey: mcpIdempotencyKeySchema,
-        uploadIds: mcpUploadIdsSchema.optional(),
       },
-      outputSchema: mcpAcceptedMessageSchema,
+      outputSchema: mcpToolAcceptedMessageSchema,
       annotations: {
         destructiveHint: false,
         idempotentHint: false,
@@ -58,13 +49,7 @@ export function registerCreateThreadTool(
         readOnlyHint: false,
       },
     },
-    async ({ idempotencyKey, message, title, uploadIds, visibility }) => {
-      const inputError = mcpSendInputError({
-        idempotencyKey,
-        message,
-        uploadIds,
-      });
-      if (inputError) return mcpToolError(inputError);
+    async ({ idempotencyKey, message, title, visibility }) => {
       let accepted;
       try {
         accepted = await createThreadForViewer(
@@ -74,7 +59,6 @@ export function registerCreateThreadTool(
             idempotencyKey: idempotencyKey ?? randomUUID(),
             message,
             ...(title ? { title } : undefined),
-            ...(uploadIds ? { uploadIds } : undefined),
             visibility,
           },
           { attachmentStorage, queue },
@@ -82,17 +66,12 @@ export function registerCreateThreadTool(
       } catch (error) {
         return apiToolError(error);
       }
-      const { threadId } = accepted;
-      return mcpToolResult({
-        ...accepted,
-        ...(await readMcpPendingWorkAfterSend(app, user, threadId)),
-        // A new Thread has no events yet.
-        cursor: encodeThreadCursor(app, {
-          conversationId: threadId,
-          seq: -1,
+      return mcpToolResult(
+        mcpToolAcceptedMessage({
+          ...accepted,
+          ...(await readSentMessageFollowUp(app, user, accepted, -1)),
         }),
-        url: getDashboardThreadLink(app, threadId),
-      });
+      );
     },
   );
 }

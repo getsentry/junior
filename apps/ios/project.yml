@@ -99,7 +99,7 @@ targets:
       - package: JuniorKit
       - target: JuniorState
       - target: JuniorComponents
-  JuniorConversations:
+  JuniorThreads:
     templates: [Module]
     dependencies:
       - package: JuniorKit
@@ -133,7 +133,7 @@ targets:
       - target: JuniorState
       - target: JuniorComponents
       - target: JuniorInbox
-      - target: JuniorConversations
+      - target: JuniorThreads
       - target: JuniorAutomations
       - target: JuniorSettings
       - target: JuniorStickers
@@ -166,7 +166,7 @@ targets:
       Test: Config/JuniorStickers.xcconfig
       Release: Config/JuniorStickers.xcconfig
   # Junior in the share sheet: shared images and a message start a
-  # Conversation, with the app's sign-in.
+  # Thread, with the app's sign-in.
   JuniorShare:
     type: app-extension
     platform: iOS
@@ -253,7 +253,7 @@ schemes:
           value: /tmp/junior-shots
           isEnabled: false
         - variable: JUNIOR_IOS_SHOTS
-          value: conversations__dark|/|dark
+          value: threads__dark|/|dark
           isEnabled: false
         - variable: JUNIOR_IOS_ORIENTATION
           value: landscape

@@ -17,7 +17,7 @@ const THREAD_ID = "slack:C123:1700000000.000300";
 describe("markThreadRead MCP tool", () => {
   it("marks every message read and does not move back", async () => {
     await seedMcpThread(testApp(), {
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       email: MCP_TEST_VIEWER,
       title: "Viewer incident",
     });
@@ -48,7 +48,7 @@ describe("markThreadRead MCP tool", () => {
 
   it("reports another person's private Conversation as not found", async () => {
     await seedMcpThread(testApp(), {
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       email: MCP_TEST_OTHER_VIEWER,
       title: "Other incident",
       visibility: "private",
@@ -61,7 +61,7 @@ describe("markThreadRead MCP tool", () => {
 
     expect(result).toMatchObject({
       isError: true,
-      content: [{ type: "text", text: "Conversation not found." }],
+      content: [{ type: "text", text: "Thread not found." }],
     });
   });
 });

@@ -40,17 +40,17 @@ describe("conversation SQL store", () => {
       const store = createSqlStore(fixture.sql, testApp().state);
       await migrateSchema(fixture.sql);
       await store.recordActivity({
-        conversationId: "agent-dispatch:dispatch-1",
+        threadId: "agent-dispatch:dispatch-1",
         destination: inboundMessage("binding").destination,
         nowMs: 1_000,
       });
 
       await store.bindProviderConversation({
-        conversationId: "agent-dispatch:dispatch-1",
+        threadId: "agent-dispatch:dispatch-1",
         provider: "slack",
         providerDestinationId: "C123",
         providerTenantId: "T123",
-        providerConversationId: "1700000000.100000",
+        providerThreadId: "1700000000.100000",
       });
 
       await expect(
@@ -58,31 +58,31 @@ describe("conversation SQL store", () => {
           provider: "slack",
           providerDestinationId: "C123",
           providerTenantId: "T123",
-          providerConversationId: "1700000000.100000",
+          providerThreadId: "1700000000.100000",
         }),
       ).resolves.toBe("agent-dispatch:dispatch-1");
       await expect(
         store.bindProviderConversation({
-          conversationId: "agent-dispatch:dispatch-1",
+          threadId: "agent-dispatch:dispatch-1",
           provider: "slack",
           providerDestinationId: "C123",
           providerTenantId: "T123",
-          providerConversationId: "1700000000.100000",
+          providerThreadId: "1700000000.100000",
         }),
       ).resolves.toBeUndefined();
       await store.bindProviderConversation({
-        conversationId: "agent-dispatch:dispatch-1",
+        threadId: "agent-dispatch:dispatch-1",
         provider: "slack",
         providerDestinationId: "C123",
         providerTenantId: "T123",
-        providerConversationId: "1700000000.200000",
+        providerThreadId: "1700000000.200000",
       });
       await expect(
         store.getConversationIdByProviderConversation({
           provider: "slack",
           providerDestinationId: "C123",
           providerTenantId: "T123",
-          providerConversationId: "1700000000.200000",
+          providerThreadId: "1700000000.200000",
         }),
       ).resolves.toBe("agent-dispatch:dispatch-1");
     } finally {
@@ -96,31 +96,31 @@ describe("conversation SQL store", () => {
     try {
       const store = createSqlStore(fixture.sql, testApp().state);
       await migrateSchema(fixture.sql);
-      for (const conversationId of [
+      for (const threadId of [
         "agent-dispatch:dispatch-1",
         "agent-dispatch:dispatch-2",
       ]) {
         await store.recordActivity({
-          conversationId,
-          destination: inboundMessage(conversationId).destination,
+          threadId,
+          destination: inboundMessage(threadId).destination,
           nowMs: 1_000,
         });
       }
       await store.bindProviderConversation({
-        conversationId: "agent-dispatch:dispatch-1",
+        threadId: "agent-dispatch:dispatch-1",
         provider: "slack",
         providerDestinationId: "C123",
         providerTenantId: "T123",
-        providerConversationId: "1700000000.100000",
+        providerThreadId: "1700000000.100000",
       });
 
       await expect(
         store.bindProviderConversation({
-          conversationId: "agent-dispatch:dispatch-2",
+          threadId: "agent-dispatch:dispatch-2",
           provider: "slack",
           providerDestinationId: "C123",
           providerTenantId: "T123",
-          providerConversationId: "1700000000.100000",
+          providerThreadId: "1700000000.100000",
         }),
       ).rejects.toThrow("already bound to another conversation");
     } finally {
@@ -136,15 +136,15 @@ describe("conversation SQL store", () => {
       await migrateSchema(fixture.sql);
       const at = new Date(1);
       await fixture.sql.db().insert(juniorThreads).values({
-        conversationId: "parent-without-root",
+        threadId: "parent-without-root",
         createdAt: at,
         lastActivityAt: at,
         updatedAt: at,
         executionStatus: "idle",
       });
       await fixture.sql.db().insert(juniorThreads).values({
-        conversationId: "child:missing-parent",
-        parentConversationId: "parent-without-root",
+        threadId: "child:missing-parent",
+        parentThreadId: "parent-without-root",
         createdAt: at,
         lastActivityAt: at,
         updatedAt: at,
@@ -153,16 +153,16 @@ describe("conversation SQL store", () => {
 
       await expect(
         store.recordActivity({
-          conversationId: "child:missing-parent",
+          threadId: "child:missing-parent",
           nowMs: 2,
         }),
-      ).rejects.toThrow("Conversation parent is missing its persisted root");
+      ).rejects.toThrow("Thread parent is missing its persisted root");
       await expect(
-        store.get({ conversationId: "child:missing-parent" }),
+        store.get({ threadId: "child:missing-parent" }),
       ).resolves.toMatchObject({
-        conversationId: "child:missing-parent",
+        threadId: "child:missing-parent",
         lastActivityAtMs: 1,
-        parentConversationId: "parent-without-root",
+        parentThreadId: "parent-without-root",
       });
     } finally {
       await fixture.close();
@@ -176,34 +176,34 @@ describe("conversation SQL store", () => {
       const store = createSqlStore(fixture.sql, testApp().state);
       await migrateSchema(fixture.sql);
       await store.recordActivity({
-        conversationId: "kind-root",
+        threadId: "kind-root",
         destination: inboundMessage("activity").destination,
         nowMs: 1,
       });
       await store.createChild({
-        childConversationId: "agent:kind-task",
+        childThreadId: "agent:kind-task",
         kind: "task",
-        parentConversationId: "kind-root",
+        parentThreadId: "kind-root",
         nowMs: 2,
       });
       await store.recordActivity({
-        conversationId: "agent:kind-task",
+        threadId: "agent:kind-task",
         nowMs: 3,
       });
 
+      await expect(store.get({ threadId: "kind-root" })).resolves.toMatchObject(
+        { kind: "thread" },
+      );
       await expect(
-        store.get({ conversationId: "kind-root" }),
-      ).resolves.toMatchObject({ kind: "thread" });
-      await expect(
-        store.get({ conversationId: "agent:kind-task" }),
+        store.get({ threadId: "agent:kind-task" }),
       ).resolves.toMatchObject({ kind: "task" });
       await expect(
         store.createChild({
-          childConversationId: "agent:kind-task",
+          childThreadId: "agent:kind-task",
           kind: "thread",
-          parentConversationId: "kind-root",
+          parentThreadId: "kind-root",
         }),
-      ).rejects.toThrow("Conversation kind changed for agent:kind-task");
+      ).rejects.toThrow("Thread kind changed for agent:kind-task");
 
       const at = new Date(4);
       const row = {
@@ -218,15 +218,13 @@ describe("conversation SQL store", () => {
           .insert(juniorThreads)
           .values({
             ...row,
-            conversationId: "agent:kind-lead-child",
+            threadId: "agent:kind-lead-child",
             kind: "lead",
-            parentConversationId: "kind-root",
+            parentThreadId: "kind-root",
           }),
       ).rejects.toMatchObject({
         cause: {
-          message: expect.stringContaining(
-            "junior_conversations_kind_parent_check",
-          ),
+          message: expect.stringContaining("junior_threads_kind_parent_check"),
         },
       });
       await expect(
@@ -235,14 +233,12 @@ describe("conversation SQL store", () => {
           .insert(juniorThreads)
           .values({
             ...row,
-            conversationId: "kind-task-root",
+            threadId: "kind-task-root",
             kind: "task",
           }),
       ).rejects.toMatchObject({
         cause: {
-          message: expect.stringContaining(
-            "junior_conversations_kind_parent_check",
-          ),
+          message: expect.stringContaining("junior_threads_kind_parent_check"),
         },
       });
       await expect(
@@ -251,33 +247,31 @@ describe("conversation SQL store", () => {
           .insert(juniorThreads)
           .values({
             ...row,
-            conversationId: "agent:kind-unknown",
+            threadId: "agent:kind-unknown",
             kind: "unknown" as "task",
-            parentConversationId: "kind-root",
+            parentThreadId: "kind-root",
           }),
       ).rejects.toMatchObject({
         cause: {
-          message: expect.stringContaining("junior_conversations_kind_check"),
+          message: expect.stringContaining("junior_threads_kind_check"),
         },
       });
 
-      // A history append creates a root row for the child id after
-      // createChild reads it and before createChild writes it.
       const readChild = store.get.bind(store);
       vi.spyOn(store, "get").mockImplementation(async (args) => {
         const existing = await readChild(args);
-        if (args.conversationId === "agent:kind-raced") {
-          await ensureThreadRow(fixture.sql, args.conversationId, 5);
+        if (args.threadId === "agent:kind-raced") {
+          await ensureThreadRow(fixture.sql, args.threadId, 5);
         }
         return existing;
       });
       await expect(
         store.createChild({
-          childConversationId: "agent:kind-raced",
+          childThreadId: "agent:kind-raced",
           kind: "task",
-          parentConversationId: "kind-root",
+          parentThreadId: "kind-root",
         }),
-      ).rejects.toThrow("Conversation parent changed for agent:kind-raced");
+      ).rejects.toThrow("Thread parent changed for agent:kind-raced");
     } finally {
       await fixture.close();
     }
@@ -292,11 +286,11 @@ describe("conversation SQL store", () => {
 
       await expect(
         store.recordActivity({
-          conversationId: "root-without-destination",
+          threadId: "root-without-destination",
           nowMs: 1_000,
         }),
       ).rejects.toThrow(
-        "Conversation root-without-destination requires a destination at create",
+        "Thread root-without-destination requires a destination at create",
       );
     } finally {
       await fixture.close();
@@ -312,7 +306,7 @@ describe("conversation SQL store", () => {
       const destination = inboundMessage("activity").destination;
 
       await store.recordExecution({
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         createdAtMs: 2_000,
         destination,
         execution: { status: "idle", updatedAtMs: 2_000 },
@@ -322,7 +316,7 @@ describe("conversation SQL store", () => {
       });
 
       await store.recordActivity({
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         channelName: "eng-runtime",
         destination,
         actor: {
@@ -346,12 +340,12 @@ describe("conversation SQL store", () => {
         visibility: "public",
       });
 
-      const conversations = await store.listByActivity({
+      const threads = await store.listByActivity({
         limit: 5,
       });
-      expect(conversations).toMatchObject([
+      expect(threads).toMatchObject([
         {
-          conversationId: THREAD_ID,
+          threadId: THREAD_ID,
           channelName: "eng-runtime",
           destination: {
             platform: "slack",
@@ -376,8 +370,8 @@ describe("conversation SQL store", () => {
           },
         },
       ]);
-      expect(conversations[0]?.execution).not.toHaveProperty("pendingCount");
-      expect(conversations[0]?.execution).not.toHaveProperty("pendingMessages");
+      expect(threads[0]?.execution).not.toHaveProperty("pendingCount");
+      expect(threads[0]?.execution).not.toHaveProperty("pendingMessages");
 
       const linkedRows = await fixture.sql
         .db()
@@ -407,7 +401,7 @@ describe("conversation SQL store", () => {
           juniorIdentities,
           eq(juniorIdentities.id, juniorThreads.actorIdentityId),
         )
-        .where(eq(juniorThreads.conversationId, THREAD_ID));
+        .where(eq(juniorThreads.threadId, THREAD_ID));
       expect(linkedRows).toEqual([
         {
           actorIdentityId: linkedRows[0]?.actorIdentityId,
@@ -449,11 +443,9 @@ describe("conversation SQL store", () => {
             slackUserId: "U-stale",
           },
         })
-        .where(eq(juniorThreads.conversationId, THREAD_ID));
+        .where(eq(juniorThreads.threadId, THREAD_ID));
 
-      await expect(
-        store.get({ conversationId: THREAD_ID }),
-      ).resolves.toMatchObject({
+      await expect(store.get({ threadId: THREAD_ID })).resolves.toMatchObject({
         destination: {
           platform: "slack",
           teamId: "T123",
@@ -473,27 +465,27 @@ describe("conversation SQL store", () => {
         },
       });
 
-      const localConversationId = "local:test:location";
+      const localThreadId = "local:test:location";
       await store.recordActivity({
-        conversationId: localConversationId,
+        threadId: localThreadId,
         destination: {
           platform: "local",
-          conversationId: localConversationId,
+          threadId: localThreadId,
         },
         nowMs: 4_000,
         sessionSource: {
           kind: "local",
           visibility: "private",
-          conversationId: localConversationId,
+          threadId: localThreadId,
         },
         source: "local",
         visibility: "private",
       });
-      const localConversation = await store.get({
-        conversationId: localConversationId,
+      const localThread = await store.get({
+        threadId: localThreadId,
       });
-      expect(localConversation).toBeDefined();
-      expect(localConversation).not.toHaveProperty("location");
+      expect(localThread).toBeDefined();
+      expect(localThread).not.toHaveProperty("location");
     } finally {
       await fixture.close();
     }
@@ -539,7 +531,7 @@ describe("conversation SQL store", () => {
       );
 
       await store.recordActivity({
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         destination: inboundMessage("identity").destination,
         actor: {
           platform: "slack",
@@ -569,10 +561,10 @@ describe("conversation SQL store", () => {
       ]);
       expect(secondIdentity.userId).toBe(identity.userId);
 
-      const actorConversations = await store.listByActivity({ limit: 5 });
-      expect(actorConversations).toMatchObject([
+      const actorThreads = await store.listByActivity({ limit: 5 });
+      expect(actorThreads).toMatchObject([
         {
-          conversationId: THREAD_ID,
+          threadId: THREAD_ID,
           actor: {
             email: "alice@example.com",
             fullName: "Alice Example",
@@ -581,9 +573,7 @@ describe("conversation SQL store", () => {
           },
         },
       ]);
-      await expect(
-        store.get({ conversationId: THREAD_ID }),
-      ).resolves.toMatchObject({
+      await expect(store.get({ threadId: THREAD_ID })).resolves.toMatchObject({
         actor: {
           email: "alice@example.com",
           fullName: "Alice Example",
@@ -596,9 +586,7 @@ describe("conversation SQL store", () => {
         .update(juniorUsers)
         .set({ displayName: "" })
         .where(eq(juniorUsers.primaryEmailNormalized, "alice@example.com"));
-      await expect(
-        store.get({ conversationId: THREAD_ID }),
-      ).resolves.toMatchObject({
+      await expect(store.get({ threadId: THREAD_ID })).resolves.toMatchObject({
         actor: {
           fullName: "Alice Other Device",
           slackUserId: "U456",
@@ -662,7 +650,7 @@ describe("conversation SQL store", () => {
       await migrateSchema(fixture.sql);
 
       await store.recordActivity({
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         destination: inboundMessage("unlinked").destination,
         actor: {
           fullName: "Unlinked User",
@@ -675,9 +663,7 @@ describe("conversation SQL store", () => {
         nowMs: 1_000,
       });
 
-      await expect(
-        store.get({ conversationId: THREAD_ID }),
-      ).resolves.toMatchObject({
+      await expect(store.get({ threadId: THREAD_ID })).resolves.toMatchObject({
         actor: {
           fullName: "Unlinked User",
           slackUserId: "U123",
@@ -773,7 +759,7 @@ describe("conversation SQL store", () => {
       await migrateSchema(fixture.sql);
 
       await store.recordActivity({
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         destination: inboundMessage("identity-fill").destination,
         actor: {
           platform: "slack",
@@ -783,10 +769,8 @@ describe("conversation SQL store", () => {
         source: "slack",
         nowMs: 1_000,
       });
-      // A later write does not save the root Actor's Identity again. The
-      // person's own Turns save their Slack profile on that Identity.
       await store.recordActivity({
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         destination: inboundMessage("identity-fill").destination,
         actor: {
           email: "Casey@Example.com",
@@ -798,10 +782,8 @@ describe("conversation SQL store", () => {
         source: "slack",
         nowMs: 2_000,
       });
-      // An event write without an Actor, such as a mailbox mirror after the
-      // Redis work state expired, must not replace the Slack root Actor.
       await store.recordExecution({
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         createdAtMs: 1_000,
         execution: { status: "idle", updatedAtMs: 3_000 },
         lastActivityAtMs: 3_000,
@@ -812,7 +794,7 @@ describe("conversation SQL store", () => {
 
       await expect(store.listByActivity({ limit: 5 })).resolves.toMatchObject([
         {
-          conversationId: THREAD_ID,
+          threadId: THREAD_ID,
           actor: { platform: "slack", slackUserId: "U123", teamId: "T123" },
           source: "slack",
         },
@@ -833,7 +815,7 @@ describe("conversation SQL store", () => {
       const destination = inboundMessage("session-source").destination;
 
       await store.recordActivity({
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         destination,
         source: "slack",
         sessionSource: {
@@ -846,9 +828,7 @@ describe("conversation SQL store", () => {
         },
         nowMs: 1_000,
       });
-      await expect(
-        store.get({ conversationId: THREAD_ID }),
-      ).resolves.toMatchObject({
+      await expect(store.get({ threadId: THREAD_ID })).resolves.toMatchObject({
         sessionSource: {
           kind: "slack",
           visibility: "public",
@@ -858,9 +838,8 @@ describe("conversation SQL store", () => {
         },
       });
 
-      // Later turns must not overwrite the session-stable locator.
       await store.recordActivity({
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         destination,
         sessionSource: {
           kind: "slack",
@@ -871,9 +850,7 @@ describe("conversation SQL store", () => {
         },
         nowMs: 2_000,
       });
-      await expect(
-        store.get({ conversationId: THREAD_ID }),
-      ).resolves.toMatchObject({
+      await expect(store.get({ threadId: THREAD_ID })).resolves.toMatchObject({
         sessionSource: {
           kind: "slack",
           visibility: "public",
@@ -895,16 +872,15 @@ describe("conversation SQL store", () => {
       await migrateSchema(fixture.sql);
       const destination = inboundMessage("visibility").destination;
 
-      // Slack reports this C-prefixed channel private (channel_type: group).
       await store.recordActivity({
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         destination,
         visibility: "private",
         nowMs: 1_000,
       });
-      await expect(
-        store.get({ conversationId: THREAD_ID }),
-      ).resolves.toMatchObject({ visibility: "private" });
+      await expect(store.get({ threadId: THREAD_ID })).resolves.toMatchObject({
+        visibility: "private",
+      });
       await expect(
         store.getDestinationVisibility({
           provider: "slack",
@@ -913,20 +889,17 @@ describe("conversation SQL store", () => {
         }),
       ).resolves.toBe("private");
 
-      // A signal-less write must not clobber the stored value.
       await store.recordActivity({
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         destination,
         nowMs: 2_000,
       });
-      await expect(
-        store.get({ conversationId: THREAD_ID }),
-      ).resolves.toMatchObject({ visibility: "private" });
+      await expect(store.get({ threadId: THREAD_ID })).resolves.toMatchObject({
+        visibility: "private",
+      });
 
-      // A channel converted private -> public updates its Destination, but
-      // the root keeps the visibility it was created with.
       await store.recordActivity({
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         destination,
         visibility: "public",
         nowMs: 3_000,
@@ -938,37 +911,34 @@ describe("conversation SQL store", () => {
           providerDestinationId: "C123",
         }),
       ).resolves.toBe("public");
-      await expect(
-        store.get({ conversationId: THREAD_ID }),
-      ).resolves.toMatchObject({ visibility: "private" });
+      await expect(store.get({ threadId: THREAD_ID })).resolves.toMatchObject({
+        visibility: "private",
+      });
 
-      // A new root in the channel takes the current value. A later change
-      // back to private leaves it public: a known limitation.
       const otherThreadId = `${THREAD_ID}.other`;
       await store.recordActivity({
-        conversationId: otherThreadId,
+        threadId: otherThreadId,
         destination,
         nowMs: 4_000,
       });
       await store.recordActivity({
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         destination,
         visibility: "private",
         nowMs: 5_000,
       });
       await expect(
-        store.get({ conversationId: otherThreadId }),
+        store.get({ threadId: otherThreadId }),
       ).resolves.toMatchObject({ visibility: "public" });
 
-      // A child copies its root's visibility.
       await store.createChild({
-        childConversationId: "agent:visibility-task",
+        childThreadId: "agent:visibility-task",
         kind: "task",
-        parentConversationId: THREAD_ID,
+        parentThreadId: THREAD_ID,
         nowMs: 6_000,
       });
       await expect(
-        store.get({ conversationId: "agent:visibility-task" }),
+        store.get({ threadId: "agent:visibility-task" }),
       ).resolves.toMatchObject({ visibility: "private" });
     } finally {
       await fixture.close();
@@ -982,17 +952,15 @@ describe("conversation SQL store", () => {
       const store = createSqlStore(fixture.sql, testApp().state);
       await migrateSchema(fixture.sql);
 
-      // A write without a live source signal remains unknown even though the
-      // channel id is C-prefixed. The Run treats the missing value as private.
       await store.recordActivity({
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         destination: inboundMessage("unsigned").destination,
         nowMs: 1_000,
       });
-      const conversation = await store.get({
-        conversationId: THREAD_ID,
+      const thread = await store.get({
+        threadId: THREAD_ID,
       });
-      expect(conversation).not.toHaveProperty("visibility");
+      expect(thread).not.toHaveProperty("visibility");
       await expect(
         store.getDestinationVisibility({
           provider: "slack",
@@ -1001,25 +969,23 @@ describe("conversation SQL store", () => {
         }),
       ).resolves.toBeUndefined();
 
-      // A child of a root with no visibility has none either. The first
-      // live signal fills both.
       await store.createChild({
-        childConversationId: "agent:unsigned-task",
+        childThreadId: "agent:unsigned-task",
         kind: "task",
-        parentConversationId: THREAD_ID,
+        parentThreadId: THREAD_ID,
         nowMs: 2_000,
       });
       await expect(
-        store.get({ conversationId: "agent:unsigned-task" }),
+        store.get({ threadId: "agent:unsigned-task" }),
       ).resolves.not.toHaveProperty("visibility");
       await store.recordActivity({
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         destination: inboundMessage("signed").destination,
         visibility: "public",
         nowMs: 3_000,
       });
-      for (const conversationId of [THREAD_ID, "agent:unsigned-task"]) {
-        await expect(store.get({ conversationId })).resolves.toMatchObject({
+      for (const threadId of [THREAD_ID, "agent:unsigned-task"]) {
+        await expect(store.get({ threadId })).resolves.toMatchObject({
           visibility: "public",
         });
       }
@@ -1036,7 +1002,7 @@ describe("conversation SQL store", () => {
       await migrateSchema(fixture.sql);
 
       await store.recordActivity({
-        conversationId: "slack:C0KNOWN:1700000000.100",
+        threadId: "slack:C0KNOWN:1700000000.100",
         channelName: "proj-foo",
         destination: {
           platform: "slack",
@@ -1081,7 +1047,7 @@ describe("conversation SQL store", () => {
       await migrateSchema(fixture.sql);
 
       await store.recordActivity({
-        conversationId: "slack:C0ONE:1700000000.100",
+        threadId: "slack:C0ONE:1700000000.100",
         channelName: "dupes",
         destination: {
           platform: "slack",
@@ -1092,7 +1058,7 @@ describe("conversation SQL store", () => {
         visibility: "public",
       });
       await store.recordActivity({
-        conversationId: "slack:C0TWO:1700000000.200",
+        threadId: "slack:C0TWO:1700000000.200",
         channelName: "#dupes",
         destination: {
           platform: "slack",
@@ -1122,8 +1088,8 @@ describe("conversation SQL store", () => {
       await migrateSchema(fixture.sql);
       await fixture.sql.execute(
         `
-INSERT INTO junior_conversations (
-  conversation_id,
+INSERT INTO junior_threads (
+  thread_id,
   destination_json,
   actor_json,
   created_at,
@@ -1144,8 +1110,8 @@ INSERT INTO junior_conversations (
       );
       await fixture.sql.execute(
         `
-INSERT INTO junior_conversations (
-  conversation_id,
+INSERT INTO junior_threads (
+  thread_id,
   actor_json,
   created_at,
   last_activity_at,
@@ -1164,11 +1130,11 @@ INSERT INTO junior_conversations (
       );
 
       await expect(
-        store.get({ conversationId: "slack:C123:invalid-json" }),
-      ).rejects.toThrow("Conversation legacy destination is not migrated");
+        store.get({ threadId: "slack:C123:invalid-json" }),
+      ).rejects.toThrow("Thread legacy destination is not migrated");
       await expect(
-        store.get({ conversationId: "slack:C123:legacy-actor" }),
-      ).rejects.toThrow("Conversation legacy actor is not migrated");
+        store.get({ threadId: "slack:C123:legacy-actor" }),
+      ).rejects.toThrow("Thread legacy actor is not migrated");
     } finally {
       await fixture.close();
     }
@@ -1182,7 +1148,7 @@ INSERT INTO junior_conversations (
       await migrateSchema(fixture.sql);
 
       await store.recordExecution({
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         createdAtMs: 1_000,
         destination: inboundMessage("exec-fresh").destination,
         execution: {
@@ -1198,7 +1164,7 @@ INSERT INTO junior_conversations (
         updatedAtMs: 5_000,
       });
       await store.recordExecution({
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         createdAtMs: 1_000,
         execution: {
           runId: "run-old",
@@ -1211,9 +1177,7 @@ INSERT INTO junior_conversations (
         updatedAtMs: 4_000,
       });
 
-      await expect(
-        store.get({ conversationId: THREAD_ID }),
-      ).resolves.toMatchObject({
+      await expect(store.get({ threadId: THREAD_ID })).resolves.toMatchObject({
         lastActivityAtMs: 6_000,
         execution: {
           lastCheckpointAtMs: 5_000,
@@ -1235,7 +1199,7 @@ INSERT INTO junior_conversations (
       const store = createSqlStore(fixture.sql, testApp().state);
       await migrateSchema(fixture.sql);
       await store.recordExecution({
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         createdAtMs: 500,
         destination: inboundMessage("exec-metrics").destination,
         execution: {
@@ -1251,7 +1215,7 @@ INSERT INTO junior_conversations (
         updatedAtMs: 1_000,
       });
       await store.recordExecution({
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         createdAtMs: 1_000,
         execution: {
           runId: "run-1",
@@ -1273,7 +1237,7 @@ INSERT INTO junior_conversations (
         updatedAtMs: 2_000,
       });
       await store.recordExecution({
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         createdAtMs: 1_000,
         execution: {
           runId: "run-2",
@@ -1285,7 +1249,7 @@ INSERT INTO junior_conversations (
         updatedAtMs: 3_000,
       });
       await store.recordExecution({
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         createdAtMs: 1_000,
         execution: {
           runId: "run-1",
@@ -1307,7 +1271,7 @@ INSERT INTO junior_conversations (
         updatedAtMs: 4_000,
       });
       await store.recordExecution({
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         createdAtMs: 1_000,
         execution: {
           runId: "run-1",
@@ -1331,8 +1295,8 @@ SELECT
   execution_duration_ms AS "executionDurationMs",
   metric_run_id AS "metricRunId",
   usage_json AS usage
-FROM junior_conversations
-WHERE conversation_id = $1
+FROM junior_threads
+WHERE thread_id = $1
 `,
         [THREAD_ID],
       );
@@ -1350,8 +1314,8 @@ WHERE conversation_id = $1
         await fixture.sql.query<{ metric: string; value: number }>(
           `
 SELECT metric, value
-FROM junior_conversation_metrics
-WHERE conversation_id = $1 AND run_id = 'run-1'
+FROM junior_thread_metrics
+WHERE thread_id = $1 AND run_id = 'run-1'
 ORDER BY metric
 `,
           [THREAD_ID],
@@ -1379,7 +1343,7 @@ ORDER BY metric
       await migrateSchema(fixture.sql);
 
       await store.recordExecution({
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         createdAtMs: 1_000,
         destination: inboundMessage("exec-timestamps").destination,
         execution: {
@@ -1394,7 +1358,7 @@ ORDER BY metric
         updatedAtMs: 5_000,
       });
       await store.recordExecution({
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         createdAtMs: 1_000,
         execution: {
           runId: "run-summary",
@@ -1406,9 +1370,7 @@ ORDER BY metric
         updatedAtMs: 6_000,
       });
 
-      await expect(
-        store.get({ conversationId: THREAD_ID }),
-      ).resolves.toMatchObject({
+      await expect(store.get({ threadId: THREAD_ID })).resolves.toMatchObject({
         execution: {
           lastCheckpointAtMs: 5_000,
           lastEnqueuedAtMs: 4_000,
@@ -1430,12 +1392,12 @@ ORDER BY metric
       await migrateSchema(fixture.sql);
 
       await store.recordActivity({
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         destination: inboundMessage("created-at").destination,
         nowMs: 5_000,
       });
       await store.recordExecution({
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         createdAtMs: 1_000,
         execution: {
           status: "running",
@@ -1446,9 +1408,7 @@ ORDER BY metric
         updatedAtMs: 6_000,
       });
 
-      await expect(
-        store.get({ conversationId: THREAD_ID }),
-      ).resolves.toMatchObject({
+      await expect(store.get({ threadId: THREAD_ID })).resolves.toMatchObject({
         createdAtMs: 1_000,
         lastActivityAtMs: 6_000,
         updatedAtMs: 6_000,
@@ -1466,7 +1426,7 @@ ORDER BY metric
       const store = createSqlStore(fixture.sql, testApp().state);
       await migrateSchema(fixture.sql);
       await store.recordExecution({
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         createdAtMs: 1_000,
         destination: inboundMessage("active-target").destination,
         execution: { status: "running", updatedAtMs: 1_500 },
@@ -1499,7 +1459,7 @@ ORDER BY metric
       const store = createSqlStore(fixture.sql, testApp().state);
       await migrateSchema(fixture.sql);
       await store.recordExecution({
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         createdAtMs: 1_000,
         destination: inboundMessage("completed-target").destination,
         execution: {
@@ -1535,7 +1495,7 @@ ORDER BY metric
       const store = createSqlStore(fixture.sql, testApp().state);
       await migrateSchema(fixture.sql);
       await store.recordExecution({
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         createdAtMs: 1_000,
         destination: inboundMessage("hung-target").destination,
         execution: {
@@ -1550,7 +1510,7 @@ ORDER BY metric
       await upsertTurnRecord(testApp(), {
         source: createWebSource(THREAD_ID),
         conversationStore: store,
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         destination: inboundMessage("hung-target").destination,
         lastProgressAtMs: 1_000,
         piMessages: [],
@@ -1593,7 +1553,7 @@ ORDER BY metric
         state,
       });
       const lease = await startThreadWork(testApp(), {
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         conversationStore: store,
         nowMs: 2_000,
         state,
@@ -1602,7 +1562,7 @@ ORDER BY metric
         throw new Error("expected a lease");
       }
       await requestAnotherSlice(testApp(), {
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         conversationStore: store,
         destination: message.destination,
         leaseToken: lease.leaseToken,
@@ -1614,7 +1574,7 @@ ORDER BY metric
         .db()
         .select({ executionStatus: juniorThreads.executionStatus })
         .from(juniorThreads)
-        .where(eq(juniorThreads.conversationId, THREAD_ID));
+        .where(eq(juniorThreads.threadId, THREAD_ID));
       expect(row?.executionStatus).toBe("paused");
     } finally {
       await fixture.close();
@@ -1635,7 +1595,7 @@ ORDER BY metric
         state,
       });
       const lease = await startThreadWork(testApp(), {
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         conversationStore: store,
         nowMs: 2_000,
         state,
@@ -1646,7 +1606,7 @@ ORDER BY metric
       }
 
       await drainThreadMailbox(testApp(), {
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         conversationStore: store,
         handle: async () => {},
         leaseToken: lease.leaseToken,
@@ -1654,9 +1614,7 @@ ORDER BY metric
         state,
       });
 
-      await expect(
-        store.get({ conversationId: THREAD_ID }),
-      ).resolves.toMatchObject({
+      await expect(store.get({ threadId: THREAD_ID })).resolves.toMatchObject({
         execution: {
           status: "running",
           updatedAtMs: 3_000,

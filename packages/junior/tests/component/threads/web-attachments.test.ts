@@ -49,7 +49,6 @@ async function createWebApp() {
     filename: string;
     idempotencyKey: string;
   };
-  /** Ask for one upload like the browser does. */
   const reserve = async (file: UploadFile) => {
     const response = await app.request("/api/attachment-uploads", {
       body: JSON.stringify({
@@ -64,7 +63,6 @@ async function createWebApp() {
     expect(response.status).toBe(200);
     return attachmentUploadSchema.parse(await response.json());
   };
-  /** Reserve one upload, then write its bytes. */
   const upload = async (file: UploadFile) => {
     const { target, uploadId } = await reserve(file);
     const put = await app.request(target.url, {
@@ -95,7 +93,6 @@ describe("web attachment input", () => {
         filename: "build.log",
         idempotencyKey,
       }),
-      // The browser guesses the type from the name. Only bytes make an image.
       await upload({
         body: Buffer.from("not a png"),
         contentType: "image/png",
@@ -116,13 +113,11 @@ describe("web attachment input", () => {
       });
     const accepted = await (await create()).json();
     expect(accepted.status).toBe("accepted");
-    // A retry is the same Message with the same attachments.
     expect(await (await create()).json()).toEqual({
       ...accepted,
       status: "duplicate",
     });
     expect(storage.objects.size).toBe(3);
-    // A sent file keeps its bytes.
     const rewrite = await app.request(
       `/api/attachment-uploads/${uploadIds[0]}`,
       {
@@ -166,11 +161,9 @@ describe("web attachment input", () => {
     expect(outsider.messages[0]).toMatchObject({ redacted: true });
     expect(outsider.messages[0].attachments).toBeUndefined();
 
-    // Like Slack: a small image goes to the model, other files point to
-    // loadAttachment.
     const input = await loadInputAttachments(testApp(), {
       attachments: pending.messages[0].attachments,
-      conversationId: accepted.threadId,
+      threadId: accepted.threadId,
       storage,
     });
     expect(input[0]).toMatchObject({ mediaType: "image/png", data: png });
@@ -205,7 +198,6 @@ describe("web attachment input", () => {
     expect((await (await send("unwritten", [unwritten])).json()).error).toBe(
       "Upload of pixel.png is not complete. Attach it again.",
     );
-    // An upload belongs to one Message idempotency key and one viewer.
     expect((await send("second", [otherMessage])).status).toBe(400);
     const outsiderUpload = await app.request("/api/attachment-uploads", {
       body: JSON.stringify({
@@ -258,7 +250,7 @@ describe("web attachment input", () => {
           bytes: large.byteLength,
         },
       ],
-      conversationId: accepted.threadId,
+      threadId: accepted.threadId,
       storage,
     });
     expect(input?.data).toBeUndefined();
@@ -270,7 +262,6 @@ describe("web attachment input", () => {
       nowMs: Date.now() + 25 * HOUR_MS,
       storage,
     });
-    // The sent file belongs to its attachment now. The unsent one is gone.
     expect([...storage.objects.keys()]).toEqual([
       expect.stringContaining(uploadId),
     ]);

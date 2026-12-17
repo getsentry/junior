@@ -12,11 +12,11 @@ const testApp = useAppContext();
 
 it("shows a reply that a plugin tool posted once, and keeps it out of the tool result", async () => {
   const fixture = await createThreadFixture(testApp());
-  const conversationId = "local:web:tool-replies";
+  const threadId = "local:web:tool-replies";
   await fixture.conversationStore.recordActivity({
-    conversationId,
+    threadId,
     actor: { email: fixture.actor.email, fullName: fixture.actor.fullName },
-    destination: { platform: "local", conversationId },
+    destination: { platform: "local", threadId },
     source: "web",
     visibility: "private",
     title: "Tool replies",
@@ -26,20 +26,19 @@ it("shows a reply that a plugin tool posted once, and keeps it out of the tool r
   const text = "The empty state reuses the skeleton now.";
   const post = () =>
     recordToolReply(testApp(), {
-      conversationId,
+      threadId,
       plugin: "forge",
       result: { target: "comment", url, reply: { text, url } },
       toolCallId: "comment-1",
     });
 
   await expect(post()).resolves.toEqual({ target: "comment", url });
-  // A retried tool call records no second reply.
   await post();
 
-  const history = await testApp().stores.events.loadHistory(conversationId);
+  const history = await testApp().stores.events.loadHistory(threadId);
   const posted = history.filter((event) => event.data.type === "reply_posted");
   expect(posted).toHaveLength(1);
-  const detail = await readThreadDetail(testApp(), conversationId, {
+  const detail = await readThreadDetail(testApp(), threadId, {
     viewer: await signedInViewer(testApp(), fixture.actor.email),
   });
   expect(

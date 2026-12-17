@@ -1,16 +1,3 @@
-/**
- * Vercel Blob mock for the agent test fixture.
- *
- * Junior stores conversation attachments, such as files that `sendFiles`
- * delivers, in Vercel Blob. This mock keeps the objects of one test in
- * memory. The eval configs set a fake `BLOB_READ_WRITE_TOKEN`.
- *
- * The Blob SDK sends every request with its own `undici` fetch, which MSW
- * does not see. So a local server answers the SDK. The mock points uploads,
- * deletes, signed tokens, and presigned uploads at it with
- * `VERCEL_BLOB_API_URL`. Reads go to the URL of the store, which no setting
- * changes, so an `undici` interceptor sends them to the local server.
- */
 import {
   createServer,
   type IncomingMessage,
@@ -38,14 +25,12 @@ function pathnameOf(url: string): string {
     : url;
 }
 
-/** Whether a request goes to a private Vercel Blob store. */
 function isBlobStore(origin: string | URL | undefined): boolean {
   return origin
     ? BLOB_STORE_ORIGIN.test(new URL(String(origin)).origin)
     : false;
 }
 
-/** Install the Vercel Blob mock for the current test. */
 export async function installBlobMock(): Promise<BlobMock> {
   const objects = new Map<string, { body: Buffer; contentType: string }>();
 
@@ -71,8 +56,6 @@ export async function installBlobMock(): Promise<BlobMock> {
     }
     response.setHeader("content-type", "application/json");
     if (request.method === "PUT" && url.pathname === "/") {
-      // A presigned upload carries its options in the signed URL. Reject one
-      // that would add a suffix or overwrite, or that has no store id.
       if (
         url.searchParams.has("vercel-blob-delegation") &&
         (url.searchParams.get("vercel-blob-add-random-suffix") !== "false" ||
@@ -102,8 +85,6 @@ export async function installBlobMock(): Promise<BlobMock> {
       return;
     }
     if (request.method === "POST" && url.pathname === "/signed-token") {
-      // The SDK reads the scope from the token payload and signs presigned
-      // URLs with `clientSigningToken`. The mock does not check signatures.
       const scope = JSON.parse(body.toString() || "{}") as object;
       const payload = Buffer.from(
         JSON.stringify({ ...scope, storeId: "store_evalstore" }),

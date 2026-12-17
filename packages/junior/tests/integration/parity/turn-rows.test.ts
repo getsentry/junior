@@ -1,5 +1,3 @@
-// How a Turn starts and ends in the Conversation's events, and what a failing
-// Turn leaves: its note, and its late input and own input for the next one.
 import { asc, eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { juniorThreadEvents } from "@/db/schema";
@@ -29,9 +27,7 @@ const ofType = (events: ThreadEvent[], type: string) =>
 
 const testApp = useAppContext();
 
-// For each turn_started row, the text of the Message at its thread context
-// cursor. Seqs differ by engine, so the test compares what they point to.
-async function threadContextTexts(conversationId: string) {
+async function threadContextTexts(threadId: string) {
   const rows = await testApp()
     .sql.db()
     .select({
@@ -40,7 +36,7 @@ async function threadContextTexts(conversationId: string) {
       payload: juniorThreadEvents.payload,
     })
     .from(juniorThreadEvents)
-    .where(eq(juniorThreadEvents.conversationId, conversationId))
+    .where(eq(juniorThreadEvents.threadId, threadId))
     .orderBy(asc(juniorThreadEvents.seq));
   return rows
     .filter((row) => row.type === "turn_started")
@@ -62,7 +58,7 @@ describe.each(ENGINES)("Turn rows on %s", { timeout: 30_000 }, (engine) => {
       await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
       await fixture.drain();
 
-      const events = await fixture.events(fixture.conversationId(THREAD_TS));
+      const events = await fixture.events(fixture.threadId(THREAD_TS));
       const input = events.findIndex(
         (event) => event.type === "message" && event.payload["role"] === "user",
       );
@@ -88,9 +84,10 @@ describe.each(ENGINES)("Turn rows on %s", { timeout: 30_000 }, (engine) => {
       });
       await fixture.drain();
 
-      expect(
-        await threadContextTexts(fixture.conversationId(THREAD_TS)),
-      ).toEqual(["check the deploy", "check again"]);
+      expect(await threadContextTexts(fixture.threadId(THREAD_TS))).toEqual([
+        "check the deploy",
+        "check again",
+      ]);
     });
 
     it("points a web Turn's thread context before its own input", async () => {
@@ -98,14 +95,17 @@ describe.each(ENGINES)("Turn rows on %s", { timeout: 30_000 }, (engine) => {
       fixture.model.replyIn("Check again.", "Still green.");
       fixture.model.reply("All green.");
 
-      const conversationId = await fixture.webMessage({
+      const threadId = await fixture.webMessage({
         text: "Check the deploy.",
       });
       await fixture.drain();
-      await fixture.webMessage({ text: "Check again.", conversationId });
+      await fixture.webMessage({
+        text: "Check again.",
+        threadId,
+      });
       await fixture.drain();
 
-      expect(await threadContextTexts(conversationId)).toEqual([
+      expect(await threadContextTexts(threadId)).toEqual([
         undefined,
         "All green.",
       ]);
@@ -120,13 +120,12 @@ describe.each(ENGINES)("Turn rows on %s", { timeout: 30_000 }, (engine) => {
       await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
       await fixture.drain();
 
-      const events = await fixture.events(fixture.conversationId(THREAD_TS));
+      const events = await fixture.events(fixture.threadId(THREAD_TS));
       expect(
         ofType(events, "assistant_message").map(
           (event) =>
             JSON.parse(String(event.payload["message"]))["thinkingLevel"],
         ),
-        // The fixture app's reasoning level.
       ).toEqual(["high"]);
     });
   });
@@ -145,7 +144,7 @@ describe.each(ENGINES)("Turn rows on %s", { timeout: 30_000 }, (engine) => {
       });
       await fixture.drain();
 
-      const events = await fixture.events(fixture.conversationId(THREAD_TS));
+      const events = await fixture.events(fixture.threadId(THREAD_TS));
       const turnIds = ofType(events, "turn_started").map(
         (event) => event.payload["turnId"],
       );
@@ -170,7 +169,7 @@ describe.each(ENGINES)("Turn rows on %s", { timeout: 30_000 }, (engine) => {
       for (const ts of [THREAD_TS, LATER_TS, OTHER_TS]) {
         await fixture.mention({ text: "check the deploy", ts });
         await fixture.drain();
-        const events = await fixture.events(fixture.conversationId(ts));
+        const events = await fixture.events(fixture.threadId(ts));
         ends.push(
           ...events
             .filter(
@@ -206,7 +205,7 @@ describe.each(ENGINES)("Turn rows on %s", { timeout: 30_000 }, (engine) => {
 
       const prompts = await run();
 
-      const child = resultChild(rootPrompts(prompts)[1]!).conversation_id;
+      const child = resultChild(rootPrompts(prompts)[1]!).thread_id;
       const outcomes = ofType(
         await fixture.events(child),
         "turn_completed",
@@ -244,7 +243,7 @@ describe.each(ENGINES)("Turn rows on %s", { timeout: 30_000 }, (engine) => {
       await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
       await fixture.drain();
 
-      const events = await fixture.events(fixture.conversationId(THREAD_TS));
+      const events = await fixture.events(fixture.threadId(THREAD_TS));
       expect(ofType(events, "turn_failed")).toHaveLength(1);
       expect(ofType(events, "turn_completed")).toEqual([]);
       const posts = fixture.slackPosts(THREAD_TS);
@@ -291,7 +290,7 @@ describe.each(ENGINES)("Turn rows on %s", { timeout: 30_000 }, (engine) => {
       await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
       await fixture.drain();
 
-      const events = await fixture.events(fixture.conversationId(THREAD_TS));
+      const events = await fixture.events(fixture.threadId(THREAD_TS));
       expect(ofType(events, "turn_failed")).toHaveLength(1);
       const posts = fixture.slackPosts(THREAD_TS);
       expect(posts).toEqual([expect.stringContaining("content policy")]);

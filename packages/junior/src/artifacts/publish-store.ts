@@ -1,7 +1,3 @@
-/**
- * The stored state of artifact drafts and of the publishes that people ask
- * for from a dev preview, so the dashboard shows both without asking git.
- */
 import { randomUUID } from "node:crypto";
 import { and, eq, inArray, lt, or } from "drizzle-orm";
 import type { JuniorSqlDatabase } from "@/db/db";
@@ -10,29 +6,22 @@ import {
   juniorArtifacts,
 } from "@/db/schema/artifacts";
 
-/**
- * A running publish whose job stopped without a result after this long
- * failed. It is longer than one queue delivery may run.
- */
 export const ARTIFACT_PUBLISH_STALE_MS = 10 * 60_000;
 
-/** Why a publish failed, when its job stopped before it said. */
 export const ARTIFACT_PUBLISH_STOPPED_ERROR =
   "Publishing stopped before it finished. Try again.";
 
 type ArtifactPublishStatus =
   (typeof juniorArtifactPublishes.$inferSelect)["status"];
 
-/** One publish of an artifact's draft, as the dashboard shows it. */
 export interface ArtifactPublish {
   error: string | null;
   status: ArtifactPublishStatus;
   updatedAt: Date;
 }
 
-/** One requested publish, as its job reads it. */
 export interface ArtifactPublishRequest {
-  conversationId: string;
+  threadId: string;
   id: string;
   requestedByUserId: string;
   slug: string;
@@ -45,7 +34,6 @@ function isStale(row: { status: string; updatedAt: Date }, nowMs: number) {
   );
 }
 
-/** Record that origin keeps `commitSha` as the artifact's newest draft. */
 export async function recordArtifactDraft(
   db: JuniorSqlDatabase,
   slug: string,
@@ -58,7 +46,6 @@ export async function recordArtifactDraft(
     .where(eq(juniorArtifacts.slug, slug));
 }
 
-/** Forget the artifact's draft when a publish took in `commitSha`. */
 export async function clearArtifactDraft(
   db: JuniorSqlDatabase,
   slug: string,
@@ -76,7 +63,6 @@ export async function clearArtifactDraft(
     );
 }
 
-/** When the artifact's unpublished draft was saved, or null for none. */
 export async function readArtifactDraftSavedAt(
   db: JuniorSqlDatabase,
   slug: string,
@@ -89,10 +75,6 @@ export async function readArtifactDraftSavedAt(
   return row?.savedAt ?? null;
 }
 
-/**
- * Read the artifact's latest requested publish. A queued or running one
- * whose job stopped long ago reads as failed.
- */
 export async function readArtifactPublish(
   db: JuniorSqlDatabase,
   slug: string,
@@ -113,13 +95,9 @@ export async function readArtifactPublish(
     : row;
 }
 
-/**
- * Queue a publish of the artifact's draft, unless one is queued or running.
- * Returns the new request, or undefined when one is already in progress.
- */
 export async function requestArtifactPublish(
   db: JuniorSqlDatabase,
-  args: { conversationId: string; requestedByUserId: string; slug: string },
+  args: { threadId: string; requestedByUserId: string; slug: string },
   nowMs = Date.now(),
 ): Promise<ArtifactPublishRequest | undefined> {
   const request = { ...args, id: randomUUID() };
@@ -144,12 +122,6 @@ export async function requestArtifactPublish(
   return row ? request : undefined;
 }
 
-/**
- * Start the job of a requested publish. Returns the request when this job
- * owns it now: it is queued, or its last job stopped long ago. Returns
- * undefined when a newer request replaced it or it already finished, and
- * `running` while another job of it may still run.
- */
 export async function claimArtifactPublish(
   db: JuniorSqlDatabase,
   args: { id: string; slug: string },
@@ -176,7 +148,7 @@ export async function claimArtifactPublish(
       ),
     )
     .returning({
-      conversationId: juniorArtifactPublishes.conversationId,
+      threadId: juniorArtifactPublishes.threadId,
       id: juniorArtifactPublishes.id,
       requestedByUserId: juniorArtifactPublishes.requestedByUserId,
       slug: juniorArtifactPublishes.slug,
@@ -195,7 +167,6 @@ export async function claimArtifactPublish(
   return current?.status === "running" ? "running" : undefined;
 }
 
-/** Record how the job of a requested publish ended. */
 export async function finishArtifactPublish(
   db: JuniorSqlDatabase,
   request: Pick<ArtifactPublishRequest, "id" | "slug">,

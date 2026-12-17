@@ -8,6 +8,7 @@ import type {
 import { and, asc, desc, eq, sql, type SQL } from "drizzle-orm";
 import { readThreadAccessFromSql } from "@/threads/access";
 import { juniorThreadEvents } from "@/db/schema";
+import { readLegacyThreadKeys } from "@/threads/legacy-keys";
 
 function registeredEventName(
   plugin: PluginRegistration,
@@ -25,7 +26,6 @@ function registeredEventName(
   return eventName;
 }
 
-/** Create Conversation event reads bound to one plugin namespace. */
 export function createPluginThreadEventReader(
   app: Pick<AppContext, "sql">,
   plugin: PluginRegistration,
@@ -40,7 +40,7 @@ export function createPluginThreadEventReader(
       if (!access?.canViewPrivateContent) return undefined;
 
       return await listPluginEvents(app, {
-        filters: [eq(juniorThreadEvents.conversationId, input.threadId)],
+        filters: [eq(juniorThreadEvents.threadId, input.threadId)],
         newestFirst: true,
         plugin,
         eventName,
@@ -49,14 +49,10 @@ export function createPluginThreadEventReader(
   };
 }
 
-/**
- * Create event reads bound to one plugin namespace and one Turn. A plugin
- * task reads what the plugin emitted earlier in the Turn that it processes.
- */
 export function createPluginTurnEventReader(
   app: Pick<AppContext, "sql">,
   args: {
-    conversationId: string;
+    threadId: string;
     plugin: PluginRegistration;
     turnId: string;
   },
@@ -66,7 +62,7 @@ export function createPluginTurnEventReader(
       return await listPluginEvents(app, {
         eventName: registeredEventName(args.plugin, input.eventName),
         filters: [
-          eq(juniorThreadEvents.conversationId, args.conversationId),
+          eq(juniorThreadEvents.threadId, args.threadId),
           sql`${juniorThreadEvents.payload}->>'turnId' = ${args.turnId}`,
         ],
         newestFirst: false,
@@ -111,7 +107,7 @@ async function listPluginEvents(
         : asc(juniorThreadEvents.seq),
     );
   return rows.map((row) => ({
-    content: row.content,
+    content: readLegacyThreadKeys(row.content),
     createdAt: row.createdAt.toISOString(),
     seq: row.seq,
     ...(row.turnId ? { turnId: row.turnId } : undefined),

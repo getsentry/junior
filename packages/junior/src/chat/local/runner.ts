@@ -1,11 +1,3 @@
-/**
- * Local agent turn runtime.
- *
- * This module owns the Slack-free execution boundary for CLI-originated turns:
- * it persists local conversation state, invokes the shared agent runner with
- * a local destination, and only commits assistant delivery after the CLI sink
- * accepts each completed tool-free assistant message.
- */
 import type { AppContext } from "@/app/context-types";
 import { messageCardText } from "@/threads/cards";
 import { loadPendingMessageCards } from "@/threads/pending-cards";
@@ -75,7 +67,7 @@ const LOCAL_FAILURE_EVENT_NAMES = {
 } as const satisfies Record<ThreadTurnFailureCode, string>;
 
 export interface LocalAgentTurnInput {
-  conversationId: string;
+  threadId: string;
   message: string;
 }
 
@@ -93,7 +85,6 @@ export type LocalToolResult = ToolExecutionReport;
 export interface LocalAgentTurnDeps {
   agentRunner: AgentRunner;
   app: AppContext;
-  /** Complete local OAuth callback lifecycle; omit to disable interactive auth. */
   authorization?: OAuthAuthorization & {
     cancel: () => void;
     wait: () => Promise<void>;
@@ -106,14 +97,14 @@ export interface LocalAgentTurnDeps {
 }
 
 export interface LocalAgentTurnResult {
-  conversationId: string;
+  threadId: string;
   outcome: AgentRunResult["diagnostics"]["outcome"];
 }
 
 function localDestination(threadId: string): LocalDestination {
   const parsed = localDestinationSchema.safeParse({
     platform: "local",
-    conversationId: threadId,
+    threadId,
   });
   if (!parsed.success) {
     throw new Error("Invalid local conversation id");
@@ -131,13 +122,13 @@ function localRunId(): string {
 
 function captureLocalBoundaryFailure(args: {
   capture: typeof logException;
-  conversationId: string;
+  threadId: string;
   error: unknown;
   failureCode: ThreadTurnFailureCode;
   runId?: string | undefined;
 }): string | undefined {
   setTags({
-    conversationId: args.conversationId,
+    threadId: args.threadId,
     ...(args.runId ? { runId: args.runId } : undefined),
   });
   const eventId = args.capture(
@@ -148,15 +139,14 @@ function captureLocalBoundaryFailure(args: {
   return eventId && SENTRY_EVENT_ID_PATTERN.test(eventId) ? eventId : undefined;
 }
 
-/** Load durable local Pi history from the conversation-event projection. */
 async function loadLocalPiMessages(
   app: Pick<AppContext, "stores">,
   args: {
-    conversationId: string;
+    threadId: string;
   },
 ): Promise<AgentHistory | undefined> {
   const projection = await loadThreadProjection(app, {
-    conversationId: args.conversationId,
+    threadId: args.threadId,
   });
   if (projection.messages.length === 0) {
     return undefined;
@@ -164,16 +154,15 @@ async function loadLocalPiMessages(
   return projection;
 }
 
-/** Run one local CLI message through Junior's shared agent-run boundary. */
 export async function runLocalAgentTurn(
   input: LocalAgentTurnInput,
   deps: LocalAgentTurnDeps,
 ): Promise<LocalAgentTurnResult> {
   return withLogContext(
     {
-      conversationId: input.conversationId,
-      destinationName: input.conversationId,
-      messageConversationId: input.conversationId,
+      threadId: input.threadId,
+      destinationName: input.threadId,
+      messageThreadId: input.threadId,
       platform: "local",
       userId: "local-cli",
       userName: "local",
@@ -190,25 +179,22 @@ async function runLocalAgentTurnInContext(
   if (!text) {
     throw new Error("Local agent message must not be empty");
   }
-  const destination = localDestination(input.conversationId);
-  const source = createLocalSource(destination.conversationId);
+  const destination = localDestination(input.threadId);
+  const source = createLocalSource(destination.threadId);
   const lifecycle = createTurnLifecycle(deps.app);
 
   await deps.app.stores.conversations.recordActivity({
-    conversationId: input.conversationId,
+    threadId: input.threadId,
     destination,
     nowMs: Date.now(),
     source: "local",
     visibility: "private",
   });
-  const persisted = await getPersistedThreadState(
-    deps.app,
-    input.conversationId,
-  );
+  const persisted = await getPersistedThreadState(deps.app, input.threadId);
   const thread = coerceThreadState(persisted);
   await hydrateThreadMessages(deps.app, {
     conversation: thread,
-    conversationId: input.conversationId,
+    threadId: input.threadId,
   });
   let sandboxRef = getPersistedSandboxState(persisted);
   const initialSandboxRef = sandboxRef;
@@ -226,21 +212,18 @@ async function runLocalAgentTurnInContext(
       userId: "local-cli",
       userName: "local",
     },
-    // The local CLI has no per-person id, so it uses the system Identity.
     authorIdentityId: SYSTEM_IDENTITY_ID,
     meta: {
       explicitMention: true,
       replied: false,
     },
   });
-  // The source message is durable before execution begins or an active turn is
-  // advertised. A caller may safely retry lifecycle start by its stable key.
   await persistThreadMessages(deps.app, {
     conversation: thread,
-    conversationId: input.conversationId,
+    threadId: input.threadId,
   });
   await lifecycle.start({
-    conversationId: input.conversationId,
+    threadId: input.threadId,
     createdAtMs: Date.now(),
     inputMessageIds: [userMessageId],
     surface: "internal",
@@ -267,7 +250,6 @@ async function runLocalAgentTurnInContext(
     userName: "local",
   };
   let assistantMessageDelivered = false;
-  /** Print and record one completed assistant message in local conversation order. */
   const deliverAssistantMessage = async (
     reply: AssistantMessage | string,
   ): Promise<void> => {
@@ -278,7 +260,7 @@ async function runLocalAgentTurnInContext(
       return;
     }
     failureCode = "delivery_failed";
-    const cards = await loadPendingMessageCards(deps.app, input.conversationId);
+    const cards = await loadPendingMessageCards(deps.app, input.threadId);
     await deps.deliverReply({
       text: [text, ...cards.map(messageCardText)].join("\n\n"),
     });
@@ -298,11 +280,11 @@ async function runLocalAgentTurnInContext(
               agentMessage: message,
               conversation: thread,
               conversationMessageId: recordedMessageId,
-              conversationId: input.conversationId,
+              threadId: input.threadId,
             })
           : persistThreadMessages(deps.app, {
               conversation: thread,
-              conversationId: input.conversationId,
+              threadId: input.threadId,
             }),
       );
     } catch (error) {
@@ -314,11 +296,11 @@ async function runLocalAgentTurnInContext(
     failureCode = "agent_run_failed";
   };
   try {
-    await persistThreadStateById(deps.app, input.conversationId, {
+    await persistThreadStateById(deps.app, input.threadId, {
       conversation: thread,
     });
     const piMessages = await loadLocalPiMessages(deps.app, {
-      conversationId: input.conversationId,
+      threadId: input.threadId,
     });
     failureCode = "agent_run_failed";
     const runAgent = async (history: AgentHistory | undefined) => {
@@ -331,7 +313,7 @@ async function runLocalAgentTurnInContext(
           }
         : undefined;
       return await deps.agentRunner.run({
-        conversationId: input.conversationId,
+        threadId: input.threadId,
         turnId,
         runId: currentRunId,
         instruction: {
@@ -374,14 +356,14 @@ async function runLocalAgentTurnInContext(
         durability: {
           onSandboxRefChanged: async (nextSandboxRef) => {
             sandboxRef = nextSandboxRef;
-            await persistThreadStateById(deps.app, input.conversationId, {
+            await persistThreadStateById(deps.app, input.threadId, {
               conversation: thread,
               sandboxRef,
             });
           },
           recordPendingAuth: async (pendingAuth) => {
             thread.processing.pendingAuth = pendingAuth;
-            await persistThreadStateById(deps.app, input.conversationId, {
+            await persistThreadStateById(deps.app, input.threadId, {
               conversation: thread,
               sandboxRef,
             });
@@ -400,7 +382,7 @@ async function runLocalAgentTurnInContext(
       }
       completeAuthPauseTurn({ conversation: thread, sessionId: turnId });
       // oxlint-disable-next-line no-await-in-loop -- Each step of an authorization resume waits on the step before.
-      await persistThreadStateById(deps.app, input.conversationId, {
+      await persistThreadStateById(deps.app, input.threadId, {
         conversation: thread,
         sandboxRef,
       });
@@ -408,7 +390,7 @@ async function runLocalAgentTurnInContext(
       await deps.authorization.wait();
       // oxlint-disable-next-line no-await-in-loop -- Each step of an authorization resume waits on the step before.
       await recordAuthorizationCompleted(deps.app, {
-        conversationId: input.conversationId,
+        threadId: input.threadId,
         kind: pendingAuth.kind,
         provider: pendingAuth.provider,
         actorId: pendingAuth.actorId,
@@ -418,13 +400,12 @@ async function runLocalAgentTurnInContext(
           provider: pendingAuth.provider,
         }),
       });
-      // Resuming after authorization starts the next durable session slice.
       completionSliceId += 1;
       // oxlint-disable-next-line no-await-in-loop -- Each step of an authorization resume waits on the step before.
       outcome = await runAgent(
         // oxlint-disable-next-line no-await-in-loop -- Each step of an authorization resume waits on the step before.
         await loadLocalPiMessages(deps.app, {
-          conversationId: input.conversationId,
+          threadId: input.threadId,
         }),
       );
     }
@@ -433,8 +414,6 @@ async function runLocalAgentTurnInContext(
     }
     reply = outcome.result;
 
-    // Failed turns deliver the sanitized fallback (or genuine partial model
-    // text), never raw exception strings and never silence.
     modelFailureCaptureAttempted = reply.diagnostics.outcome !== "success";
     const finalized = finalizeFailedTurnReplyWithEvent(deps.app, { reply });
     reply = finalized.reply;
@@ -458,7 +437,7 @@ async function runLocalAgentTurnInContext(
         ? modelFailureEventId
         : captureLocalBoundaryFailure({
             capture: logException,
-            conversationId: input.conversationId,
+            threadId: input.threadId,
             error,
             failureCode,
             runId: currentRunId,
@@ -471,20 +450,20 @@ async function runLocalAgentTurnInContext(
         userMessageId,
         markConversationMessage: markThreadMessage,
       });
-      await persistThreadStateById(deps.app, input.conversationId, {
+      await persistThreadStateById(deps.app, input.threadId, {
         conversation: thread,
         sandboxRef: initialSandboxRef ?? null,
       });
     } catch (persistenceError) {
       const persistenceEventId = captureLocalBoundaryFailure({
         capture: logException,
-        conversationId: input.conversationId,
+        threadId: input.threadId,
         error: persistenceError,
         failureCode: "persistence_failed",
         runId: currentRunId,
       });
       await lifecycle.fail({
-        conversationId: input.conversationId,
+        threadId: input.threadId,
         createdAtMs: Date.now(),
         ...(persistenceEventId ? { eventId: persistenceEventId } : undefined),
         failureCode: "persistence_failed",
@@ -497,7 +476,7 @@ async function runLocalAgentTurnInContext(
       );
     }
     await lifecycle.fail({
-      conversationId: input.conversationId,
+      threadId: input.threadId,
       createdAtMs: Date.now(),
       ...(failureEventId ? { eventId: failureEventId } : undefined),
       failureCode,
@@ -508,17 +487,14 @@ async function runLocalAgentTurnInContext(
 
   deps.authorization?.cancel();
   try {
-    await persistThreadStateById(deps.app, input.conversationId, {
+    await persistThreadStateById(deps.app, input.threadId, {
       conversation: completedState.conversation,
       sandboxRef: reply.sandboxRef ?? sandboxRef,
     });
     if (reply.piMessages?.length) {
-      // Destination acceptance is the completion boundary: this first commits
-      // the final assistant messages to the event log and marks the session
-      // record completed only after the CLI sink accepted the reply.
       await saveTurnCheckpoint(deps.app, {
         mode: "completed",
-        conversationId: input.conversationId,
+        threadId: input.threadId,
         turnId,
         sliceId: completionSliceId,
         messages: reply.piMessages,
@@ -533,13 +509,13 @@ async function runLocalAgentTurnInContext(
   } catch (error) {
     const persistenceEventId = captureLocalBoundaryFailure({
       capture: logException,
-      conversationId: input.conversationId,
+      threadId: input.threadId,
       error,
       failureCode: "persistence_failed",
       runId: currentRunId,
     });
     await lifecycle.fail({
-      conversationId: input.conversationId,
+      threadId: input.threadId,
       createdAtMs: Date.now(),
       ...(persistenceEventId ? { eventId: persistenceEventId } : undefined),
       failureCode: "persistence_failed",
@@ -550,7 +526,7 @@ async function runLocalAgentTurnInContext(
 
   if (reply.diagnostics.outcome === "success") {
     await lifecycle.complete({
-      conversationId: input.conversationId,
+      threadId: input.threadId,
       createdAtMs: Date.now(),
       outcome: assistantMessageDelivered ? "success" : "no_reply",
       ...(reply.awaitingAnswer ? { awaitingAnswer: true } : undefined),
@@ -558,7 +534,7 @@ async function runLocalAgentTurnInContext(
     });
   } else {
     await lifecycle.fail({
-      conversationId: input.conversationId,
+      threadId: input.threadId,
       createdAtMs: Date.now(),
       ...(modelFailureEventId ? { eventId: modelFailureEventId } : undefined),
       failureCode: "model_execution_failed",
@@ -573,7 +549,7 @@ async function runLocalAgentTurnInContext(
       await scheduleSessionCompletedPluginTasks(
         deps.app,
         {
-          conversationId: input.conversationId,
+          threadId: input.threadId,
           sessionId: turnId,
         },
         async (message) => {
@@ -581,7 +557,7 @@ async function runLocalAgentTurnInContext(
             await processPluginTask(message, { app: deps.app });
           } catch (error) {
             logException(error, "local.plugin.session_completion_task.failed", {
-              conversationId: input.conversationId,
+              threadId: input.threadId,
               pluginName: message.plugin,
               taskName: message.name,
               turnId,
@@ -591,14 +567,14 @@ async function runLocalAgentTurnInContext(
       );
     } catch (error) {
       logException(error, "local.plugin.session_completion_task.failed", {
-        conversationId: input.conversationId,
+        threadId: input.threadId,
         turnId,
       });
     }
   }
 
   return {
-    conversationId: input.conversationId,
+    threadId: input.threadId,
     outcome: reply.diagnostics.outcome,
   };
 }

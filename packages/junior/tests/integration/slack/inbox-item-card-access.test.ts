@@ -45,7 +45,6 @@ describe("Slack webhook: who answers an Inbox item card", () => {
       "**Decision**: Rotate the deploy key?",
     );
 
-    // Only an assignee can act. Ben gets an ephemeral note.
     await click({
       actionId: "junior_review_item:dismiss",
       actionTs: "1712345.0003",
@@ -67,9 +66,8 @@ describe("Slack webhook: who answers an Inbox item card", () => {
     expect(JSON.stringify(blocksOf(updates[0]))).toContain(
       "ana@example.com dismissed this",
     );
-    // A dismiss starts no Turn. The thread saves it as a handled Message.
     const work = await getThreadWorkState({
-      conversationId: THREAD,
+      threadId: THREAD,
       state,
     });
     expect(work?.messages ?? []).toEqual([]);
@@ -104,7 +102,6 @@ describe("Slack webhook: who answers an Inbox item card", () => {
     await linkSlackUser(testApp(), "guest@contractor.dev", "UGUEST");
     await linkSlackUser(testApp(), "ext@partner.dev", "UEXT");
 
-    // The agent asks without naming anyone, so the question goes to Ana.
     const { item } = await addItem(testApp(), ana, {
       questions: [SHIP_QUESTION],
     });
@@ -131,16 +128,12 @@ describe("Slack webhook: who answers an Inbox item card", () => {
         ],
       });
 
-    // The workspace and domain checks still apply: a guest outside the
-    // allowed domains and a Slack Connect user cannot answer.
     await choose("UGUEST", "1712345.0002");
     await choose("UEXT", "1712345.0003", "TEXTERNAL");
     expect((await getInboxItem(testApp().sql.db(), item.id))?.status).toBe(
       "open",
     );
 
-    // Ben is in the channel but not assigned. He can open the answer form
-    // and answer.
     await click({
       actionId: "junior_review_item:answer",
       actionTs: "1712345.0005",
@@ -149,7 +142,6 @@ describe("Slack webhook: who answers an Inbox item card", () => {
     });
     const opened = slackApiOutbox.calls("views.open");
     expect(opened).toHaveLength(1);
-    // The question shows above its choices, not under them as a hint.
     const [question] = (opened[0]!.params["view"] as any).blocks;
     expect(question).toMatchObject({
       label: { text: "Decision: Ship release 1.2.3?" },
@@ -162,9 +154,8 @@ describe("Slack webhook: who answers an Inbox item card", () => {
       closedBy: { email: "ben@example.com" },
       status: "done",
     });
-    // The answer is Ben's own Slack input, so its Turn runs as him.
     const work = await getThreadWorkState({
-      conversationId: THREAD,
+      threadId: THREAD,
       state,
     });
     expect(work?.messages.map((message) => message.input.authorId)).toEqual([
@@ -172,8 +163,4 @@ describe("Slack webhook: who answers an Inbox item card", () => {
     ]);
     expect(work?.messages[0]?.input.text).toContain("Decision (q1): Ship it");
   });
-
-  // Which open question a reply answers is a decision model choice, so the
-  // classifier eval `inbox-item-replies.eval.ts` checks it with the real model.
-  // These cases cover the rules that apply before or after that choice.
 });

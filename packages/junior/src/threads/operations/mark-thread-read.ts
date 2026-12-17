@@ -4,7 +4,6 @@ import { threadReadPositionSchema } from "../schema/read-position";
 import { reportThreadRead } from "../read-position";
 import { threadIdInput } from "./inputs";
 
-/** Move the viewer's read position in one Conversation forward. */
 export const markThreadReadOperation = defineOperation({
   name: "markThreadRead",
   description:
@@ -12,8 +11,8 @@ export const markThreadReadOperation = defineOperation({
   input: threadReadPositionSchema.extend(threadIdInput),
   output: threadReadPositionSchema,
   annotations: writeAnnotations,
-  run: (viewer, { threadId: conversationId, ...body }, services) =>
-    reportThreadRead(services.app, viewer, conversationId, body),
+  run: (viewer, { threadId, ...body }, services) =>
+    reportThreadRead(services.app, viewer, threadId, body),
   api: {
     method: "PUT",
     path: "/api/threads/:threadId/read-position",
@@ -35,9 +34,8 @@ export const markThreadReadOperation = defineOperation({
             ),
         })
         .strict(),
-      // The store cuts a value past the last event to the last event.
-      toInput: ({ threadId: conversationId, lastReadSeq }) => ({
-        threadId: conversationId,
+      toInput: ({ threadId, lastReadSeq }) => ({
+        threadId,
         lastReadSeq: lastReadSeq ?? Number.MAX_SAFE_INTEGER,
       }),
     },

@@ -77,7 +77,7 @@ function editTool(
       agentHooks: createPluginHookRunner(app, {
         toolRun: {
           models: app.config.bot,
-          conversationId: THREAD_ID,
+          threadId: THREAD_ID,
           turnId: TURN_ID,
           sandbox: () => ({
             workspace: sandboxWorkspace,
@@ -196,7 +196,6 @@ describe("afterToolExecute plugin hooks", () => {
       /This action ran, but policy rejected its result\.[\s\S]*Reason: Eval edits need a person\./,
     );
 
-    // A failed Workspace lookup skips the checks and keeps the result.
     const { tool: unknownWorkspaceTool } = editTool(
       created.context,
       fakeSandbox(""),
@@ -277,7 +276,7 @@ describe("afterToolExecute plugin hooks", () => {
         agentHooks: createPluginHookRunner(created.context, {
           toolRun: {
             models: created.context.config.bot,
-            conversationId: THREAD_ID,
+            threadId: THREAD_ID,
             turnId: TURN_ID,
             sandbox: () => ({
               workspace: fakeSandbox(""),

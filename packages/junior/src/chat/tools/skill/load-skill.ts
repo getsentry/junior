@@ -9,10 +9,6 @@ import { loadSkillResult } from "@/chat/skill-load";
 import type { Skill, SkillMetadata } from "@/chat/skills";
 import type { AppContext } from "@/app/context-types";
 
-// The entries of the catalog tools that the skill lists and this Turn can
-// call. A direct tool is left out, because the model has its schema. The
-// list never grants a tool: a disabled tool, or one that the Turn does not
-// have, is left out too.
 function skillToolEntries(
   skill: Skill,
   catalogTools: Record<string, AnyToolDefinition>,
@@ -33,17 +29,12 @@ function skillToolEntries(
   });
 }
 
-/**
- * Create the tool that loads skill instructions for the current turn.
- *
- * @runBuilt loadSkill
- */
+/** @runBuilt loadSkill */
 export function createLoadSkillTool(
   app: Pick<AppContext, "catalog">,
   availableSkills: SkillMetadata[],
   options?: {
     onSkillLoaded?: ((skill: Skill) => void | Promise<void>) | undefined;
-    /** The Turn's catalog tools, read when a skill loads. */
     catalogTools?: (() => Record<string, AnyToolDefinition>) | undefined;
   },
 ) {

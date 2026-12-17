@@ -45,7 +45,7 @@ type AdjudicationResponse = {
 
 function slackRuntime(threadTs: string, userId = "U123") {
   return {
-    conversationId: `slack:C123:${threadTs}`,
+    threadId: `slack:C123:${threadTs}`,
     locationId: "location:T123:C123",
     actor: { platform: "slack" as const, teamId: "T123", userId },
     source: createSlackSource({
@@ -72,7 +72,6 @@ function cosineEmbedding(cosine: number): number[] {
   return embedding;
 }
 
-/** Fake embedder: listed texts get their vector, others an unrelated one. */
 function testEmbedder(vectors: Record<string, number[]>) {
   return {
     model: "test-embedding-model",
@@ -88,7 +87,6 @@ function testEmbedder(vectors: Record<string, number[]>) {
   };
 }
 
-/** Fake memory model: one extraction response and one adjudication response. */
 function memoryModel(
   extraction: ExtractionResponse,
   adjudication: AdjudicationResponse = {
@@ -149,7 +147,7 @@ function taskContext(args: {
     actorUserId: runtime.userId,
     actors: [actor],
     completedAtMs: TEST_NOW_MS,
-    threadId: runtime.conversationId,
+    threadId: runtime.threadId,
     destination: { platform: "slack", teamId: "T123", channelId: "C123" },
     runId: "slack-turn-retire",
     source: runtime.source,
@@ -336,12 +334,11 @@ describe("automatic memory retirement", () => {
       expect(await vectorCount(fixture, old.id)).toBe(0);
       expect(await signalRows(fixture, old.id)).toEqual([
         expect.objectContaining({
-          conversationId: "slack:C123:1718800099.000000",
+          threadId: "slack:C123:1718800099.000000",
           idempotencyKey: expect.stringMatching(/^session:/),
           signal: "contradicted",
         }),
       ]);
-      // A retry of the write that made the old memory does not bring it back.
       const retry = await createMemoryStore(
         fixture.db(),
         slackRuntime("1718800001.000000"),
@@ -396,13 +393,11 @@ describe("automatic memory retirement", () => {
       const emitted: PluginThreadEventValue[] = [];
       const { model } = memoryModel({
         contradictedMemories: [
-          // Assistant text is not evidence.
           {
             evidenceMessageIndices: [1],
             memoryRef: "m1",
             replacementIndex: null,
           },
-          // The run actor cannot retire another User's preference.
           {
             evidenceMessageIndices: [0],
             memoryRef: "m2",
@@ -470,8 +465,6 @@ describe("automatic memory retirement", () => {
         supersededIds: [old.id],
       };
 
-      // A plain statement of the current fact does not look across
-      // Conversations, so the old memory stays.
       const plain = memoryModel(extraction(false), supersede);
       await processMemorySession(
         taskContext({
@@ -516,7 +509,7 @@ describe("automatic memory retirement", () => {
       });
       expect(await signalRows(fixture, old.id)).toEqual([
         expect.objectContaining({
-          conversationId: "slack:C123:1718800100.000000",
+          threadId: "slack:C123:1718800100.000000",
           signal: "superseded",
         }),
       ]);

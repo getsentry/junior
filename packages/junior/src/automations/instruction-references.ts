@@ -3,7 +3,6 @@ import { slackMention } from "@/chat/slack/mrkdwn";
 import { AutomationEditError } from "./edit-rules";
 import { automationTaskText, type AutomationTask } from "./task";
 
-/** A person account in the workspace of the Automation Destination. */
 type InstructionPerson = { slackUserId: string; fullName?: string | undefined };
 
 function namesPerson(text: string, name: string): boolean {
@@ -21,11 +20,6 @@ function wordCount(text: string, word: string): number {
   return text.match(new RegExp(`\\b${word}\\b`, "gi"))?.length ?? 0;
 }
 
-/**
- * Return a first-person word that the text uses more often than the previous
- * text, or undefined. A creator's "my" that the edit keeps stays allowed, but
- * a new "me" next to it does not.
- */
 function addedFirstPerson(text: string, previousText: string) {
   return FIRST_PERSON_WORDS.find(
     (word) => wordCount(text, word) > wordCount(previousText, word),
@@ -39,28 +33,12 @@ function refersTo(text: string, person: InstructionPerson): boolean {
   );
 }
 
-/**
- * Return why the text cannot run later, or undefined.
- *
- * An Automation runs later without the request. So "this channel" means
- * nothing to the run. Its outcomes already say where it posts, so the text
- * names the channel only where the run reads or acts on it. Each run reads
- * "the Automation creator" as its creator, so the text calls the creator
- * that. Every other requester needs their Slack mention, because a display
- * name does not notify the person and it can match another person. Their
- * "me" needs it too, because each run reads "me" as the creator. A run
- * ends with `reply`, `noReply`, or `reportBlocked`, so a legacy no-reply
- * marker does nothing. A problem that the previous text already had stays
- * allowed, so an edit does not have to rewrite text that the requester did
- * not change.
- */
 function taskTextProblem(
   text: string,
   references: {
     creator: InstructionPerson;
     requester?: InstructionPerson | undefined;
     previousText: string;
-    /** "instruction" or "context". */
     label: string;
   },
 ): string | undefined {
@@ -95,12 +73,9 @@ function taskTextProblem(
   return `The ${label} names ${requester.fullName} without a Slack mention. Write ${mention} for this person.`;
 }
 
-/** People and the saved task that the task text checks compare against. */
 type TaskTextReferences = {
   creator: InstructionPerson;
-  /** The person who edits the task, when it is not a new Automation. */
   requester?: InstructionPerson | undefined;
-  /** The task before this edit. Unset for a new Automation. */
   current?: AutomationTask | undefined;
 };
 
@@ -108,11 +83,6 @@ function previousTaskText(current: AutomationTask | undefined): string {
   return (current && automationTaskText(current)) ?? "";
 }
 
-/**
- * Return why each task text of an Automation tool call cannot run later.
- * The tools check every text field, also when the fields do not form a
- * valid task, so that one rejection names every problem of the call.
- */
 export function automationTaskTextProblems(
   texts: {
     instruction?: string | undefined;
@@ -135,12 +105,6 @@ export function automationTaskTextProblems(
   return problems;
 }
 
-/**
- * Reject task text that a later run cannot use. The dashboard edit API calls
- * this. Restoring a saved version does not, because that text was accepted
- * when it was saved. Text that the current task already had is not checked
- * again.
- */
 export function requireAutomationTaskText(
   task: AutomationTask,
   references: TaskTextReferences,

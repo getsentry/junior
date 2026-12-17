@@ -4,20 +4,14 @@ import { juniorThreads } from "@/db/schema";
 import { nextDetailVersion } from "@/threads/sql/detail-version";
 import { resolveRootVisibility } from "@/threads/sql/privacy";
 
-/**
- * The word-search vector of a Conversation's title and summary. It matches
- * the expression of `junior_conversations_search_idx`, so searches use it.
- */
 export const threadSearchVector = sql`to_tsvector('english', coalesce(${juniorThreads.title}, '') || ' ' || coalesce(${juniorThreads.summary}, ''))`;
 
-/** The stored Conversation metadata that a Turn may update. */
 export type ThreadMetadata = {
   summary?: string;
   throughSeq?: number;
   title?: string;
 };
 
-/** Read the Conversation metadata of one Conversation. */
 export async function readThreadMetadata(
   db: JuniorDatabase,
   threadId: string,
@@ -29,7 +23,7 @@ export async function readThreadMetadata(
       title: juniorThreads.title,
     })
     .from(juniorThreads)
-    .where(eq(juniorThreads.conversationId, threadId))
+    .where(eq(juniorThreads.threadId, threadId))
     .limit(1);
   if (!row) return undefined;
   return {
@@ -39,15 +33,10 @@ export async function readThreadMetadata(
   };
 }
 
-/**
- * Store the summary that covers events through `throughSeq`. Returns false
- * when stored metadata already covers that event, so a retry or an older
- * Turn never replaces newer metadata.
- */
 export async function writeThreadMetadata(
   db: JuniorDatabase,
   input: {
-    conversationId: string;
+    threadId: string;
     summary: string;
     throughSeq: number;
   },
@@ -56,21 +45,19 @@ export async function writeThreadMetadata(
     const [conversation] = await tx
       .select({ transcriptPurgedAt: juniorThreads.transcriptPurgedAt })
       .from(juniorThreads)
-      .where(eq(juniorThreads.conversationId, input.conversationId))
+      .where(eq(juniorThreads.threadId, input.threadId))
       .for("update");
     if (!conversation) {
-      throw new Error(`Conversation ${input.conversationId} is unavailable`);
+      throw new Error(`Thread ${input.threadId} is unavailable`);
     }
-    // Purge cleared the metadata of a private Conversation. A summary written
-    // now would bring purged content back.
     if (conversation.transcriptPurgedAt) {
       const root = await resolveRootVisibility(
         { db: () => tx },
-        input.conversationId,
+        input.threadId,
       );
       if (root.visibility !== "public") {
         throw new Error(
-          `Cannot store metadata for purged non-public Conversation ${input.conversationId}`,
+          `Cannot store metadata for purged non-public Thread ${input.threadId}`,
         );
       }
     }
@@ -83,14 +70,14 @@ export async function writeThreadMetadata(
       })
       .where(
         and(
-          eq(juniorThreads.conversationId, input.conversationId),
+          eq(juniorThreads.threadId, input.threadId),
           or(
             isNull(juniorThreads.metadataThroughSeq),
             lt(juniorThreads.metadataThroughSeq, input.throughSeq),
           ),
         ),
       )
-      .returning({ conversationId: juniorThreads.conversationId });
+      .returning({ threadId: juniorThreads.threadId });
     return updated.length > 0;
   });
 }

@@ -1,60 +1,30 @@
-// Decides where a Conversation's waiting inputs go, with no writes, so the
-// order rules have unit tests. The host's rules say which inputs wait, drop
-// or run, and core owns the order and which Turn takes each input. Within one
-// rank, sent order is strict: when A1 B1 A2 wait and B1 must wait for A1's
-// Turn, A2 waits too, so A2 never runs before B1.
 import type { EngineContext } from "@/core/engine-context";
 import type { TurnInput } from "@/core/turn/inbox";
 import { type OpenTurn, type Turn, TURN_PRIORITY } from "@/core/turn/state";
 import type { TurnSource } from "@/db/schema/turn-inbox";
 
-/**
- * How an input treats a Turn that is running when the input is placed:
- * `interrupt` joins it at its next step, `steer` joins it only when it is a
- * Turn of the input's group, `defer` waits for a Turn of its own. An
- * `interrupt` for a Turn of another group supersedes it; a `steer` waits.
- */
 export type MailboxDelivery = "interrupt" | "steer" | "defer";
 
-/** An input that no Turn has taken yet, as placement reads it. */
 export type WaitingInput = {
   inputId: string;
   groupKey: string;
   delivery: MailboxDelivery;
-  /** Where the input came from. Core passes it to the host's rules only. */
   source: TurnSource;
   sentAt: Date;
-  /** When the scheduler wrote the input. */
   receivedAt: Date;
 };
 
-/**
- * What the host's rules decide for one waiting input. `place` lets it take
- * a Turn now, after the inputs of a lower `rank`. `hold` keeps it waiting
- * and wakes the Conversation at `until`, which each placement must give
- * again for the same hold: the wake's key is that time. `drop` ends it.
- */
 export type PlacementDecision =
   | { kind: "place"; rank: number }
   | { kind: "hold"; until: number }
   | { kind: "drop" };
 
-/**
- * Facts that only the host knows, as rules for waiting inputs. Core calls
- * `decide` under the Conversation lock with every waiting input in sent
- * order, the database's time, and the executor of that lock's transaction.
- */
 export type PlacementRules = {
   decide(
     threadId: string,
     inputs: WaitingInput[],
     context: Pick<EngineContext, "executor"> & { nowMs: number },
   ): Promise<{ decisions: Map<string, PlacementDecision> }>;
-  /**
-   * Runs once a placement that dropped or placed inputs commits, so the host
-   * can clean up what it did at ingress for dropped inputs, and act on
-   * placed ones in writes that the placement's rollback must not leave.
-   */
   committed(
     threadId: string,
     placement: {
@@ -62,20 +32,9 @@ export type PlacementRules = {
       placed: Pick<WaitingInput, "source">[];
     },
   ): Promise<void>;
-  /**
-   * True when a new Turn of `input` ends `waiting`, a waiting Turn that the
-   * input does not join, as when new input replaces a wait for a person.
-   */
   endsWait(input: WaitingInput, waiting: OpenTurn): boolean;
 };
 
-/**
- * The rule for which Turn takes an input; the host's group key says who may
- * share one. An input joins its group's Turn that waits at a tool call, and
- * ignores other waiting Turns. An interrupt joins its group's started Turn or
- * supersedes another's. Any input joins its group's last Turn of its kind
- * until that Turn starts, else needs a new Turn.
- */
 function assignTurn(
   input: { groupKey: string; delivery: MailboxDelivery },
   openTurns: OpenTurn[],
@@ -92,7 +51,6 @@ function assignTurn(
   const live = openTurns.filter((turn) => turn.state !== "waiting");
   const started = live.find((turn) => turn.started);
   if (input.delivery !== "defer" && started) {
-    // A Turn that waited can be started and queue behind the running Turn.
     const own = live.find((turn) => turn.started && sameGroup(turn));
     if (own) {
       return { join: own };
@@ -104,11 +62,7 @@ function assignTurn(
       };
     }
   }
-  // A Turn takes interrupts or deferred input, not both, and waiting
-  // interrupts run first.
   const interrupt = input.delivery !== "defer";
-  // An interrupt's Turn can go ahead of Turns of deferred input, so the
-  // last Turn of its kind need not be the last in line.
   const last = interrupt
     ? [...live].reverse().find((turn) => turn.interrupt)
     : live.at(-1);
@@ -120,7 +74,6 @@ function assignTurn(
   ) {
     return { join: last };
   }
-  // With no Turn started, it goes ahead of Turns of deferred input only.
   if (
     interrupt &&
     !started &&
@@ -132,57 +85,37 @@ function assignTurn(
   return { create: { priority: TURN_PRIORITY.normal } };
 }
 
-/**
- * The Turn that a placement step puts its input in: an open Turn, or `new:<n>`
- * for the Turn that an earlier step of the same plan creates.
- */
 type PlannedTurn = string;
 
-/** One input that takes a Turn, in the order the writer applies them. */
 type PlacementStep =
   | { inputId: string; join: PlannedTurn }
   | {
       inputId: string;
       create: PlannedTurn;
       priority: number;
-      /** The started Turn that the new Turn supersedes. */
       supersede?: string | undefined;
-      /** The waiting Turns that the new Turn ends. */
       endWaits?: string[];
     };
 
-/** What a placement writes, from `planPlacement`. */
 export type PlacementPlan = {
   drop: string[];
-  /** The earliest `until` of a hold, in epoch ms. */
   wakeAtMs?: number;
   steps: PlacementStep[];
-  /** Waiting Turns that an input joined, which queue again. */
   resume?: string[];
 };
 
 const NEW_TURN_PREFIX = "new:";
 
-// Interrupts go before steers, so a steer that must wait, or that joins a
-// Turn, never comes before an interrupt that would supersede that Turn.
 const DELIVERY_ORDER: Record<MailboxDelivery, number> = {
   interrupt: 0,
   steer: 1,
   defer: 2,
 };
 
-/** True for the id that a plan gives a Turn it creates. */
 export function isPlannedNewTurn(turn: PlannedTurn): boolean {
   return turn.startsWith(NEW_TURN_PREFIX);
 }
 
-/**
- * Plans a placement. Inputs to place go interrupts first, then steers, then
- * by rank, then in sent order, each to the Turn that `assignTurn` picks. An
- * input that needs a new Turn while a Turn that does not wait is open, and
- * does not supersede it, stops the walk: it and every later input wait. A
- * new Turn ends each waiting Turn that `endsWait` names for its input.
- */
 export function planPlacement({
   inputs,
   decisions,
@@ -252,9 +185,6 @@ export function planPlacement({
         ? { endWaits: endWaits.map((turn) => turn.turnId) }
         : undefined),
     });
-    // As `findOpenTurns` would read them: a supersede or an interrupt that
-    // goes ahead runs first, and a superseded or ended Turn takes no more
-    // inputs.
     const left = turns.filter(
       (turn) => turn !== choice.supersede && !endWaits.includes(turn),
     );

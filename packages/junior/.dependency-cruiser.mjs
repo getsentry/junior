@@ -1,8 +1,5 @@
 import fs from "node:fs";
 
-// The files outside the composition roots that import the app context today.
-// `baseline-growth:check` lets the list only shrink, and the
-// `app-context-importers-current` rule fails on a stale entry.
 const APP_CONTEXT_IMPORTERS_PATH =
   "scripts/app-context-importers-baseline.json";
 const appContextImporters = JSON.parse(
@@ -20,7 +17,6 @@ const appContextImporterPaths = appContextImporters.map(
   (file) => `^${file.replaceAll(".", "\\.")}$`,
 );
 
-/** @type {import("dependency-cruiser").IConfiguration} */
 export default {
   forbidden: [
     {
@@ -172,13 +168,11 @@ export default {
       to: {
         path: "^src/",
         pathNot:
-          "^src/(config/|chat/(optional-string|reasoning-level|slack/emoji|pi/gateway-models)\\.ts$)",
+          "^src/(config/|chat/(optional-string|reasoning-level|emoji|pi/gateway-models)\\.ts$)",
         reachable: true,
       },
     },
   ],
-  // An empty `path` list matches every module, so the rule goes away with
-  // the last entry.
   required:
     appContextImporterPaths.length === 0
       ? []
@@ -201,9 +195,6 @@ export default {
     },
     includeOnly: "^src/",
     moduleSystems: ["es6"],
-    // Read imports from the TypeScript AST. The default transpiles each file
-    // to JavaScript first, which takes about two thirds of the run. The AST
-    // also has `import type` edges, so the rules check those too.
     parser: "tsc",
     tsConfig: {
       fileName: "./tsconfig.json",

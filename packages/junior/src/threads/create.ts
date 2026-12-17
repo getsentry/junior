@@ -32,7 +32,6 @@ import { canAddThreadMessages, readThreadAccessFromSql } from "./access";
 import { getSpaceRoot } from "@/spaces/root";
 import { requireSpaceForWork } from "./space";
 
-/** Check uploads before accepting work. A bad upload is a request error. */
 async function verifyUploads(
   executor: JuniorSqlExecutor,
   scope: AttachmentUploadScope,
@@ -54,12 +53,6 @@ async function verifyUploads(
   }
 }
 
-/**
- * Return the Conversation that a viewer's web Message goes to.
- *
- * Without an id, it is the new root that the Message idempotency key names.
- * An existing Conversation must accept web Messages from this viewer.
- */
 export async function requireWebMessageThread(
   app: Pick<AppContext, "sql" | "stores">,
   viewer: User,
@@ -70,13 +63,13 @@ export async function requireWebMessageThread(
     return createThreadId({ actorEmail: viewer.email, idempotencyKey });
   }
   const thread = await app.stores.conversations.get({
-    conversationId: threadId,
+    threadId,
   });
   if (!thread) {
-    throwApiError(404, "Conversation not found.");
+    throwApiError(404, "Thread not found.");
   }
   if (!acceptsWebMessages(thread)) {
-    throwApiError(409, "Conversation does not accept web messages.");
+    throwApiError(409, "Thread does not accept web messages.");
   }
 
   const access = await readThreadAccessFromSql(
@@ -100,13 +93,11 @@ function actorFromViewer(viewer: User): WebActor {
   });
 }
 
-/** Services that accept web input into the conversation work queue. */
 interface WebInputServices {
   attachmentStorage: AttachmentStorage;
   queue: ThreadWorkQueue;
 }
 
-/** Create a dashboard root conversation and enqueue its first message. */
 export async function createThreadForViewer(
   app: Pick<
     AppContext,
@@ -116,7 +107,6 @@ export async function createThreadForViewer(
   body: CreateThreadBody,
   services: WebInputServices,
 ): Promise<AcceptedThreadMessage> {
-  // A Conversation in a Space has the Space's visibility.
   const space = body.spaceId
     ? await requireSpaceForWork(app, viewer, body.spaceId)
     : undefined;
@@ -124,12 +114,11 @@ export async function createThreadForViewer(
     throwApiError(400, `A conversation in this Space is ${space.visibility}.`);
   }
   const visibility = space?.visibility ?? body.visibility;
-  // Work in a Space starts as a child of its root.
   const spaceRoot = space ? await getSpaceRoot(app, space.id) : undefined;
   const uploads = await verifyUploads(
     app.sql,
     {
-      conversationId: await requireWebMessageThread(
+      threadId: await requireWebMessageThread(
         app,
         viewer,
         undefined,
@@ -153,9 +142,7 @@ export async function createThreadForViewer(
         uploads,
         ...(body.title ? { title: body.title } : undefined),
         ...(visibility ? { visibility } : undefined),
-        ...(spaceRoot
-          ? { spaceRootConversationId: spaceRoot.conversationId }
-          : undefined),
+        ...(spaceRoot ? { spaceRootThreadId: spaceRoot.threadId } : undefined),
       },
       {
         conversationStore: app.stores.conversations,
@@ -169,7 +156,6 @@ export async function createThreadForViewer(
   return accepted;
 }
 
-/** Append one viewer message to an existing conversation. */
 export async function appendThreadMessageForViewer(
   app: Pick<
     AppContext,
@@ -192,7 +178,7 @@ export async function appendThreadMessageForViewer(
   const uploads = await verifyUploads(
     app.sql,
     {
-      conversationId: threadId,
+      threadId,
       idempotencyKey: body.idempotencyKey,
       userId: viewer.id,
     },
@@ -205,7 +191,7 @@ export async function appendThreadMessageForViewer(
       app,
       {
         actor,
-        conversationId: threadId,
+        threadId,
         delivery,
         idempotencyKey: body.idempotencyKey,
         message: body.message,
@@ -218,14 +204,9 @@ export async function appendThreadMessageForViewer(
         queue: services.queue,
       },
     );
-  // A dashboard message answers the open questions that the agent asked in
-  // this Conversation, like a typed Slack reply. The viewer also saw the
-  // transcript so far. The message can wait as pending with no event, so
-  // move the read position here: it closes the reply notice, and a reply
-  // task that runs later sees the read and adds no notice.
   const applyAccepted = async () => {
     await closeInboxItemsAnsweredByReply(app, {
-      conversationId: threadId,
+      threadId,
       delivery: {
         queue: services.queue,
         show: createInboxItemShow(app, () => app.slackAdapter()),
@@ -242,15 +223,13 @@ export async function appendThreadMessageForViewer(
     try {
       accepted = await append();
     } catch (error) {
-      // A failed queue send can follow a saved append. The message still
-      // answers then.
       const messageId = await webMessageId({
         threadId,
         idempotencyKey: body.idempotencyKey,
       });
       if (
         await compat__webMessageSaved(app, {
-          conversationId: threadId,
+          threadId,
           messageId,
         })
       ) {

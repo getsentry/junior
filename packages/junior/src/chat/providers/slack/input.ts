@@ -14,7 +14,6 @@ import { getMessageActorIdentity } from "@/chat/services/message-actor-identity"
 import { acquireActiveLock } from "@/chat/state/locks";
 import { withoutSavedSteeringMessages } from "@/chat/agent/prompt";
 
-/** Return the actor stored with one inbound Slack message. */
 export function inboundMessageActor(
   queued: QueuedTurnMessage,
 ): AgentSteeringMessage["actor"] {
@@ -30,7 +29,6 @@ export function inboundMessageActor(
   };
 }
 
-/** Return the authority stored with one inbound Slack message. */
 export function inboundMessageProvenance(
   queued: QueuedTurnMessage,
   teamId: string,
@@ -50,7 +48,6 @@ export function inboundMessageProvenance(
   return instructionProvenanceFor(author);
 }
 
-/** Collect attachments from the current Slack message and its batch. */
 export function collectAttachments(
   message: Message,
   batchedMessages?: QueuedTurnMessage[],
@@ -61,14 +58,10 @@ export function collectAttachments(
   ];
 }
 
-/**
- * Save each steering message once. Return false when a resumed Run is active
- * so the mailbox delivery stays pending.
- */
 export async function saveSteeringMessages(
   app: Pick<AppContext, "sql" | "state" | "stores">,
   args: {
-    conversationId: string;
+    threadId: string;
     messages: Array<{
       message: PiMessage;
       provenance: ThreadMessageProvenance;
@@ -80,13 +73,13 @@ export async function saveSteeringMessages(
   }
   const state = app.state;
   await state.connect();
-  const lock = await acquireActiveLock(state, args.conversationId);
+  const lock = await acquireActiveLock(state, args.threadId);
   if (!lock) {
     return false;
   }
   try {
     const projection = await loadThreadProjection(app, {
-      conversationId: args.conversationId,
+      threadId: args.threadId,
     });
     const missing = withoutSavedSteeringMessages(
       projection.messages,
@@ -97,7 +90,7 @@ export async function saveSteeringMessages(
       return true;
     }
     await commitMessages(app, {
-      conversationId: args.conversationId,
+      threadId: args.threadId,
       messages: [
         ...projection.messages,
         ...missing.map((entry) => entry.message),

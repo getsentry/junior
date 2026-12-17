@@ -1,5 +1,3 @@
-// The pushes that a dashboard reply and a new ask send to a person's devices,
-// on both Turn engines.
 import { createECDH, randomBytes, type ECDH } from "node:crypto";
 import { createRequire } from "node:module";
 import { http, HttpResponse } from "msw";
@@ -35,7 +33,6 @@ const ASK = {
 };
 const NO_REPLY = { text: "", toolCalls: [{ name: "noReply", arguments: {} }] };
 
-// web-push encrypts with http_ece. The test reads the payload with it.
 const ece = createRequire(createRequire(import.meta.url).resolve("web-push"))(
   "http_ece",
 ) as {
@@ -70,7 +67,6 @@ describe.each(ENGINES)("Reply pushes on %s", { timeout: 60_000 }, (engine) => {
     );
   });
 
-  /** A fixture whose viewer's phone takes pushes at any time. */
   async function subscribed() {
     const fixture = await createEngineFixture({
       engine,
@@ -105,18 +101,18 @@ describe.each(ENGINES)("Reply pushes on %s", { timeout: 60_000 }, (engine) => {
     it("pushes a dashboard reply to the starter's phone", async () => {
       const fixture = await subscribed();
       fixture.model.reply("The deploy finished.");
-      const conversationId = await fixture.webMessage({
+      const threadId = await fixture.webMessage({
         text: "check the deploy",
       });
       await fixture.drain();
 
-      const title = (await fixture.conversationMetadata(conversationId))?.title;
+      const title = (await fixture.conversationMetadata(threadId))?.title;
       expect(title).toBeTruthy();
       expect(pushes).toEqual([
         expect.objectContaining({
           body: "The deploy finished.",
           title,
-          url: `${DASHBOARD_URL}/conversations/${encodeURIComponent(conversationId)}`,
+          url: `${DASHBOARD_URL}/conversations/${encodeURIComponent(threadId)}`,
         }),
       ]);
     });
@@ -126,13 +122,14 @@ describe.each(ENGINES)("Reply pushes on %s", { timeout: 60_000 }, (engine) => {
     it("pushes a new ask once to its assignee, and clears it once answered", async () => {
       const fixture = await subscribed();
       fixture.model.reply(ASK, NO_REPLY, "Again.");
-      const conversationId = await fixture.webMessage({ text: "can we ship" });
+      const threadId = await fixture.webMessage({ text: "can we ship" });
       await fixture.drain();
-      await fixture.webMessage({ text: "still there?", conversationId });
+      await fixture.webMessage({
+        text: "still there?",
+        threadId,
+      });
       await fixture.drain();
 
-      // The person's typed reply answered the ask, so the next push clears
-      // the ask's push.
       const [ask] = pushes;
       expect(pushes).toEqual([
         {
@@ -162,13 +159,10 @@ describe.each(ENGINES)("Reply pushes on %s", { timeout: 60_000 }, (engine) => {
       await fixture.mention({ text: "can we ship", ts: "away" });
       await fixture.drain();
 
-      // The card posts at once, and the push waits for an answer in Slack.
       await later(4 * 60);
       const beforeWait = [...pushes];
-      // The assignee is away in Slack, so the card did not reach them.
       await later(60);
       const afterAway = [...pushes];
-      // Active in Slack, Slack's own notification reached them.
       queueSlackApiResponse("users.getPresence", {
         body: usersGetPresenceOk("active"),
       });

@@ -44,7 +44,7 @@ describe("automated-turn limit", () => {
       harness.onRun((run) => finishRun(testApp(), run));
       const viewer = await signedInViewer(testApp(), webTestActor.email);
       const actor = { ...webTestActor, userId: viewer.id };
-      const { threadId: conversationId } = await createAndEnqueueThread(
+      const { threadId } = await createAndEnqueueThread(
         testApp(),
         {
           actor,
@@ -53,29 +53,28 @@ describe("automated-turn limit", () => {
         },
         work,
       );
-      await harness.drain(conversationId);
-      const { childConversationId } = await spawnChildAgent(testApp(), {
+      await harness.drain(threadId);
+      const { childThreadId } = await spawnChildAgent(testApp(), {
         ...work,
         idempotencyKey: `child-of-root-at-limit:${harness.agentName}`,
-        parentConversationId: conversationId,
+        parentThreadId: threadId,
       });
-      await harness.drain(childConversationId);
-      await harness.drain(conversationId);
+      await harness.drain(childThreadId);
+      await harness.drain(threadId);
       const setTimer = async (id: string, afterMs: number, intent: string) =>
         await execute(
-          createWatchTimerTool({ ...context(testApp()), conversationId: id }),
+          createWatchTimerTool({ ...context(testApp()), threadId: id }),
           { after_ms: afterMs, intent },
           `${id}:${intent}`,
         );
-      await setTimer(conversationId, 60_000, "Check the root deploy.");
-      await setTimer(conversationId, 180_000, "Check the root deploy again.");
-      await setTimer(childConversationId, 180_000, "Check the child deploy.");
+      await setTimer(threadId, 60_000, "Check the root deploy.");
+      await setTimer(threadId, 180_000, "Check the root deploy again.");
+      await setTimer(childThreadId, 180_000, "Check the child deploy.");
       const limit = testApp().config.bot.automatedTurnLimit;
-      // Earlier automated Turns leave the root one Turn below the limit.
       while (
         (
           await countAutomatedTurn(testApp(), {
-            conversationId,
+            threadId,
             limit,
             state,
           })
@@ -85,19 +84,17 @@ describe("automated-turn limit", () => {
       const readDetail = async (id: string) =>
         (await readThreadDetail(testApp(), id, { viewer }))!;
 
-      // The root's timer Turn reaches the limit.
       const runsBefore = runs.length;
       clock.mockReturnValue(clock() + 60_000);
       await runTimerWatchHeartbeat(testApp(), { nowMs: clock(), queue });
       clock.mockReturnValue(clock() + 120_000);
-      await harness.drain(conversationId);
+      await harness.drain(threadId);
       expect(runs).toHaveLength(runsBefore + 1);
-      const detail = await readDetail(conversationId);
+      const detail = await readDetail(threadId);
       expect(detail.status).toBe("needs_input");
       await expect(
-        getThreadStoppedAtMs(testApp(), conversationId),
+        getThreadStoppedAtMs(testApp(), threadId),
       ).resolves.toBeUndefined();
-      // The dashboard shows the notice. A web root has no Slack thread.
       expect(detail.events.map((event) => event.data)).toContainEqual(
         expect.objectContaining({
           type: "structured_event",
@@ -113,48 +110,42 @@ describe("automated-turn limit", () => {
         ),
       ).toEqual([]);
 
-      // The root holds its next timer. The child's own timer runs a Turn,
-      // and its result to the root is held too.
       await runTimerWatchHeartbeat(testApp(), { nowMs: clock(), queue });
       clock.mockReturnValue(clock() + 120_000);
-      await harness.drain(conversationId);
-      await harness.drain(childConversationId);
-      await harness.drain(conversationId);
-      expect(
-        runs.slice(runsBefore + 1).map((run) => run.conversationId),
-      ).toEqual([childConversationId]);
+      await harness.drain(threadId);
+      await harness.drain(childThreadId);
+      await harness.drain(threadId);
+      expect(runs.slice(runsBefore + 1).map((run) => run.threadId)).toEqual([
+        childThreadId,
+      ]);
       await expect(
-        getThreadStoppedAtMs(testApp(), childConversationId),
+        getThreadStoppedAtMs(testApp(), childThreadId),
       ).resolves.toBeUndefined();
-      expect((await readDetail(childConversationId)).status).not.toBe(
-        "stopped",
-      );
-      expect((await readDetail(conversationId)).status).toBe("needs_input");
+      expect((await readDetail(childThreadId)).status).not.toBe("stopped");
+      expect((await readDetail(threadId)).status).toBe("needs_input");
       expect(
-        (await stoppedThreadMessageTexts(testApp(), conversationId)).join("\n"),
+        (await stoppedThreadMessageTexts(testApp(), threadId)).join("\n"),
       ).toContain("Check the root deploy again.");
 
-      // A person's message ends the hold. Its Turn reads the held input,
-      // and the count starts again.
       await appendAndEnqueueWebMessage(
         testApp(),
         {
           actor,
-          conversationId,
+          threadId,
           idempotencyKey: `after-limit:${harness.agentName}`,
           message: "Keep watching.",
         },
         work,
       );
-      await harness.drain(conversationId);
+      await harness.drain(threadId);
       const personRun = runs.at(-1)!;
-      expect(personRun.conversationId).toBe(conversationId);
+      expect(personRun.threadId).toBe(threadId);
       expect(JSON.stringify(personRun.instruction.inputs)).toContain(
         "Check the root deploy again.",
       );
-      expect((await readDetail(conversationId)).status).not.toBe("needs_input");
+      expect((await readDetail(threadId)).status).not.toBe("needs_input");
       await expect(
-        getAutomatedTurnLimitState(testApp(), { conversationId, state }),
+        getAutomatedTurnLimitState(testApp(), { threadId, state }),
       ).resolves.toMatchObject({ automatedTurns: 0 });
     } finally {
       await harness.close();
@@ -162,9 +153,9 @@ describe("automated-turn limit", () => {
   });
 
   it("renders the notice in the Slack thread unless the thread is detached", async () => {
-    const conversationId = "slack:C123:1700000000.100";
+    const threadId = "slack:C123:1700000000.100";
     await testApp().stores.conversations.recordActivity({
-      conversationId,
+      threadId,
       destination: {
         channelId: "C123",
         platform: "slack",
@@ -176,48 +167,46 @@ describe("automated-turn limit", () => {
       title: "Watched pull request",
       visibility: "private",
     });
-    await pauseThreadDelivery(testApp(), conversationId);
+    await pauseThreadDelivery(testApp(), threadId);
 
     const { maxTurns } = testApp().config.bot.automatedTurnLimit;
     const reached = { automatedTurns: maxTurns, reached: true };
     const notice = await holdAtAutomatedTurnLimit({
       app: testApp(),
-      conversationId,
+      threadId,
       turnId: "turn-1",
       update: reached,
     });
     expect(notice).toEqual({ childAgent: false, maxTurns });
-    // While the hold lasts, `working` still wins and a later status reads
-    // `needs_input`.
     const storedStatus = async () =>
       (
         await testApp()
           .sql.db()
           .select({ status: juniorThreads.status })
           .from(juniorThreads)
-          .where(eq(juniorThreads.conversationId, conversationId))
+          .where(eq(juniorThreads.threadId, threadId))
       )[0]?.status;
     await expect(storedStatus()).resolves.toBe("needs_input");
-    await setThreadStatus(testApp().sql.db(), [conversationId], {
+    await setThreadStatus(testApp().sql.db(), [threadId], {
       status: "working",
     });
     await expect(storedStatus()).resolves.toBe("working");
-    await setThreadStatus(testApp().sql.db(), [conversationId], {
+    await setThreadStatus(testApp().sql.db(), [threadId], {
       status: "idle",
     });
     await expect(storedStatus()).resolves.toBe("needs_input");
     await postAutomatedTurnLimitNotice(testApp(), {
-      conversationId,
+      threadId,
       notice: notice!,
     });
     await expect(
-      getThreadStoppedAtMs(testApp(), conversationId),
+      getThreadStoppedAtMs(testApp(), threadId),
     ).resolves.toBeUndefined();
     expect(getCapturedSlackApiCalls("chat.postMessage")).toEqual([]);
 
-    await resumeThreadDelivery(testApp(), conversationId);
+    await resumeThreadDelivery(testApp(), threadId);
     await postAutomatedTurnLimitNotice(testApp(), {
-      conversationId,
+      threadId,
       notice: notice!,
     });
     expect(

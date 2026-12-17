@@ -4,10 +4,6 @@ import { Check, Share2 } from "lucide-react";
 
 import { threadPath } from "./threadRoutes";
 
-/**
- * Share a conversation link without changing who can access it. The label,
- * icon, and `feedback` status text name the result of the last share.
- */
 export function useShareThreadLink(threadId: string) {
   const href = useHref(threadPath(threadId));
   const [status, setStatus] = useState<
@@ -33,8 +29,6 @@ export function useShareThreadLink(threadId: string) {
   async function share() {
     setStatus("sharing");
     const url = new URL(href, window.location.origin).href;
-    // Touch-first devices use the native sheet, including tablets. Desktop
-    // browsers keep copy-link behavior even when they support native sharing.
     if (
       window.matchMedia("(pointer: coarse)").matches &&
       typeof navigator.share === "function"
@@ -43,7 +37,6 @@ export function useShareThreadLink(threadId: string) {
         await navigator.share({ url });
         setStatus("idle");
       } catch (error) {
-        // Dismissing the sheet must not copy a link or show an error.
         setStatus(
           error instanceof DOMException && error.name === "AbortError"
             ? "idle"

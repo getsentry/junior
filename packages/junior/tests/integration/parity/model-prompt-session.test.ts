@@ -1,6 +1,3 @@
-// The AI Gateway session of the model's requests: one per Conversation, so
-// its requests share prompt-cache affinity. Also the model and reasoning
-// effort that each request asks for.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
 
@@ -33,12 +30,12 @@ describe.each(ENGINES)("Model session on %s", { timeout: 30_000 }, (engine) => {
       });
       await fixture.drain();
 
-      const thread = fixture.conversationId(THREAD_TS);
+      const thread = fixture.threadId(THREAD_TS);
       expect(fixture.model.agentSessions()).toEqual([
         thread,
         thread,
         thread,
-        fixture.conversationId(OTHER_THREAD_TS),
+        fixture.threadId(OTHER_THREAD_TS),
       ]);
     });
   });
@@ -64,7 +61,6 @@ describe.each(ENGINES)("Model session on %s", { timeout: 30_000 }, (engine) => {
         await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
         await fixture.drain();
 
-        // The fixture records only requests for anthropic/claude-opus-5.5.
         expect(
           fixture.model.agentPrompts().map((prompt) => prompt.effort),
         ).toEqual([effort, effort]);

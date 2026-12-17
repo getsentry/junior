@@ -10,7 +10,6 @@ import {
   inboxSnoozeSchema,
 } from "@/inbox/snoozes/schema";
 
-/** Snooze the open items of one Inbox row for the viewer. */
 export const snoozeInboxRowOperation = defineOperation({
   name: "snoozeInboxRow",
   description:

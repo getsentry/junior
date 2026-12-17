@@ -22,18 +22,16 @@ import { useDatabase } from "../../fixtures/sql";
 import { mockTitleModel } from "../../fixtures/title-model";
 
 useDatabase();
-// Prompt hooks embed the Turn input for recall.
 beforeEach(() => {
   mockEmbeddings(() => [1, 0]);
 });
 
 const LOCAL_DESTINATION = {
   platform: "local",
-  conversationId: "local:test:plugin-prompt-hooks",
+  threadId: "local:test:plugin-prompt-hooks",
 } satisfies Destination;
-const LOCAL_SOURCE = createLocalSource(LOCAL_DESTINATION.conversationId);
+const LOCAL_SOURCE = createLocalSource(LOCAL_DESTINATION.threadId);
 
-// The texts that the user prompt hook got, oldest first.
 const userPromptTexts: string[] = [];
 
 type ModelMessage = {
@@ -41,7 +39,6 @@ type ModelMessage = {
   content: string | Array<{ type: string; text?: string }>;
 };
 
-/** Answer each model request with "Done." and keep the requests. */
 function recordedModel(): Array<{ messages: ModelMessage[] }> {
   const requests: Array<{ messages: ModelMessage[] }> = [];
   mockTitleModel("Done.", {
@@ -51,7 +48,6 @@ function recordedModel(): Array<{ messages: ModelMessage[] }> {
   return requests;
 }
 
-/** The text of the last user message of a model request. */
 function lastUserText(request: { messages: ModelMessage[] } | undefined) {
   const message = request?.messages
     .filter(({ role }) => role === "user")
@@ -94,7 +90,7 @@ describe("plugin prompt hook composition", () => {
   it("renders prompt messages from plugin hooks", async () => {
     const requests = recordedModel();
     await executeAgentRun(testApp(), {
-      conversationId: LOCAL_DESTINATION.conversationId,
+      threadId: LOCAL_DESTINATION.threadId,
       turnId: "turn-plugin-prompt-hooks",
       instruction: {
         text: "hello",
@@ -123,7 +119,6 @@ describe("plugin prompt hook composition", () => {
       }),
       renderPrompt: ({ memories }) => memories[0]!.content,
     });
-    // A plain method that reads `this`, not a definePromptContext closure.
     const note: PromptContextContribution = {
       context: {
         kind: "note",
@@ -159,7 +154,7 @@ describe("plugin prompt hook composition", () => {
     const turnId = "turn-plugin-structured-context";
     const requests = recordedModel();
     await executeAgentRun(app, {
-      conversationId: LOCAL_DESTINATION.conversationId,
+      threadId: LOCAL_DESTINATION.threadId,
       turnId,
       instruction: { text: "hello" },
       destination: LOCAL_DESTINATION,
@@ -170,7 +165,7 @@ describe("plugin prompt hook composition", () => {
     expect(JSON.stringify(requests[0]?.messages)).toContain("Run the tests.");
     const eventStore = app.stores.events;
     const stored = await eventStore.loadByIdempotencyKey(
-      LOCAL_DESTINATION.conversationId,
+      LOCAL_DESTINATION.threadId,
       `turn:${turnId}:context:notes:0`,
     );
     expect(stored?.data).toEqual({
@@ -184,7 +179,7 @@ describe("plugin prompt hook composition", () => {
       },
     });
     const storedMethod = await eventStore.loadByIdempotencyKey(
-      LOCAL_DESTINATION.conversationId,
+      LOCAL_DESTINATION.threadId,
       `turn:${turnId}:context:notes:1`,
     );
     expect(storedMethod?.data).toEqual({
@@ -236,13 +231,13 @@ describe("plugin prompt hook composition", () => {
 
     const turnId = "turn-plugin-context-input-redelivery";
     const request = {
-      conversationId: LOCAL_DESTINATION.conversationId,
+      threadId: LOCAL_DESTINATION.threadId,
       turnId,
       instruction: { text: "hello" },
       destination: LOCAL_DESTINATION,
       source: LOCAL_SOURCE,
     };
-    await recordTurnStart(app, request.conversationId, turnId);
+    await recordTurnStart(app, request.threadId, turnId);
     const requests = recordedModel();
     await expect(
       executeAgentRun(app, {
@@ -266,7 +261,7 @@ describe("plugin prompt hook composition", () => {
       "Use pnpm snapshot 2.",
     );
     const stored = await app.stores.events.loadByIdempotencyKey(
-      LOCAL_DESTINATION.conversationId,
+      LOCAL_DESTINATION.threadId,
       `turn:${turnId}:context:notes:0`,
     );
     expect(stored?.data).toMatchObject({
@@ -280,7 +275,7 @@ describe("plugin prompt hook composition", () => {
   it("runs user prompt hooks for non-bootstrap follow-up prompts", async () => {
     const firstRequests = recordedModel();
     await executeAgentRun(testApp(), {
-      conversationId: LOCAL_DESTINATION.conversationId,
+      threadId: LOCAL_DESTINATION.threadId,
       turnId: "turn-plugin-prompt-follow-up-1",
       instruction: {
         text: "hello",
@@ -296,7 +291,7 @@ describe("plugin prompt hook composition", () => {
 
     const secondRequests = recordedModel();
     await executeAgentRun(testApp(), {
-      conversationId: LOCAL_DESTINATION.conversationId,
+      threadId: LOCAL_DESTINATION.threadId,
       turnId: "turn-plugin-prompt-follow-up-2",
       instruction: {
         text: "again",
@@ -323,7 +318,7 @@ describe("plugin prompt hook composition", () => {
     const requests = recordedModel();
     let steered = false;
     await executeAgentRun(testApp(), {
-      conversationId: LOCAL_DESTINATION.conversationId,
+      threadId: LOCAL_DESTINATION.threadId,
       turnId: "turn-plugin-prompt-steering",
       instruction: {
         text: "hello",
@@ -352,8 +347,8 @@ describe("plugin prompt hook composition", () => {
 
   it("runs user prompt hooks when a resumed record has no prompt checkpoint", async () => {
     await upsertTurnRecord(testApp(), {
-      source: createWebSource(LOCAL_DESTINATION.conversationId),
-      conversationId: LOCAL_DESTINATION.conversationId,
+      source: createWebSource(LOCAL_DESTINATION.threadId),
+      threadId: LOCAL_DESTINATION.threadId,
       turnId: "turn-plugin-prompt-resume-before-prompt",
       sliceId: 1,
       state: "paused",
@@ -364,7 +359,7 @@ describe("plugin prompt hook composition", () => {
 
     const requests = recordedModel();
     await executeAgentRun(testApp(), {
-      conversationId: LOCAL_DESTINATION.conversationId,
+      threadId: LOCAL_DESTINATION.threadId,
       turnId: "turn-plugin-prompt-resume-before-prompt",
       instruction: {
         text: "resume me",
@@ -382,12 +377,12 @@ describe("plugin prompt hook composition", () => {
   it("does not run user prompt hooks when a resumed record has a prompt checkpoint", async () => {
     await recordTurnStart(
       testApp(),
-      LOCAL_DESTINATION.conversationId,
+      LOCAL_DESTINATION.threadId,
       "turn-plugin-prompt-resume-after-prompt",
     );
     await upsertTurnRecord(testApp(), {
-      source: createWebSource(LOCAL_DESTINATION.conversationId),
-      conversationId: LOCAL_DESTINATION.conversationId,
+      source: createWebSource(LOCAL_DESTINATION.threadId),
+      threadId: LOCAL_DESTINATION.threadId,
       turnId: "turn-plugin-prompt-resume-after-prompt",
       sliceId: 1,
       state: "paused",
@@ -405,7 +400,7 @@ describe("plugin prompt hook composition", () => {
 
     const requests = recordedModel();
     await executeAgentRun(testApp(), {
-      conversationId: LOCAL_DESTINATION.conversationId,
+      threadId: LOCAL_DESTINATION.threadId,
       turnId: "turn-plugin-prompt-resume-after-prompt",
       instruction: {
         text: "resume me",
@@ -414,7 +409,6 @@ describe("plugin prompt hook composition", () => {
       source: LOCAL_SOURCE,
     });
 
-    // The run continues from the checkpointed prompt and sends no new one.
     expect(userPromptTexts).toEqual([]);
     expect(lastUserText(requests[0])).toBe("checkpointed prompt");
     expect(JSON.stringify(requests[0]?.messages)).not.toContain(

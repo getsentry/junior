@@ -42,7 +42,6 @@ describe("Linear plugin package", () => {
       "/plugins/linear",
     );
 
-    // The host's own text reaches Guardian unchanged.
     expect(manifest.reviewContext).toBe(
       "Issues in the Linear team PY are public.",
     );
@@ -52,7 +51,6 @@ describe("Linear plugin package", () => {
     await expect(
       guardian("save_comment", { issueId: "WEB-12" }),
     ).resolves.toEqual({ target: "Linear team WEB", audience: "internal" });
-    // A team name or a UUID could be a public team.
     await expect(
       guardian("save_issue", { team: "Python SDK", title: "x" }),
     ).resolves.toEqual({ target: "Linear Python SDK", audience: "world" });
@@ -60,12 +58,63 @@ describe("Linear plugin package", () => {
       target: "Linear 6f1c-uuid",
       audience: "world",
     });
-    // A move gets the audience of the team it lands on.
     await expect(
       guardian("save_issue", { id: "WEB-12", team: "PY" }),
     ).resolves.toEqual({ target: "Linear team PY", audience: "world" });
-    // A read has no entry, so it keeps the manifest default.
     expect(Object.keys(tools)).toEqual(["save_issue", "save_comment"]);
+  });
+
+  it("gives a write that names an issue by UUID the team Junior read", async () => {
+    const entries = new Map<string, unknown>();
+    const cache = {
+      async get(key: string) {
+        return entries.get(key);
+      },
+      async update(
+        key: string,
+        next: (current: unknown) => { value: unknown } | undefined,
+      ) {
+        const entry = next(entries.get(key));
+        if (entry) entries.set(key, entry.value);
+      },
+    };
+    const registration = linearPlugin({ publicTeams: ["PY"] });
+    const read = (issue: { id?: string; uuid: string }) =>
+      registration.hooks!.afterMcpTool!({
+        cache,
+        tool: { name: "get_issue", arguments: { id: issue.uuid } },
+        result: { content: [{ type: "text", text: JSON.stringify(issue) }] },
+      } as never);
+    const comment = (issueId: string) =>
+      registration.hooks!.guardian!.tools!["save_comment"]!(
+        { issueId, body: "x" },
+        { cache } as never,
+      );
+    const internal = "b1036ed8-4f46-43c8-89ac-01f666447012";
+    const synced = "995c4942-ca1a-4c30-b908-145acc70bcbb";
+
+    await read({ id: "JS-4254", uuid: internal });
+    await read({ id: "PY-7", uuid: synced });
+
+    await expect(comment(internal)).resolves.toEqual({
+      target: "Linear team JS",
+      audience: "internal",
+    });
+    await expect(comment(synced)).resolves.toEqual({
+      target: "Linear team PY",
+      audience: "world",
+    });
+    const unread = "2fc32f18-ed2c-44cf-881b-9c57cbba04b6";
+    await expect(comment(unread)).resolves.toEqual({
+      target: `Linear ${unread}`,
+      audience: "world",
+    });
+    const keyless = "6a108f80-65eb-4c91-be9a-426b7c10ec17";
+    await read({ uuid: keyless });
+    await expect(comment(keyless)).resolves.toEqual({
+      target: `Linear ${keyless}`,
+      audience: "world",
+    });
   });
 
   it("tells Guardian the public teams when the host gives no text", () => {

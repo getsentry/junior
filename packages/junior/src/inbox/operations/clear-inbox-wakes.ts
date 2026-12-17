@@ -3,10 +3,6 @@ import { clearInboxWakeReasons } from "@/inbox/snoozes/store";
 import { defineOperation, writeAnnotations } from "@/api/operation";
 import { inboxSnoozeWakesClearSchema } from "@/inbox/snoozes/schema";
 
-/**
- * Clear why the viewer's items woke, because the viewer opened them. Only
- * the viewer's own snoozes change.
- */
 export const clearInboxWakesOperation = defineOperation({
   name: "clearInboxWakes",
   description: "Clear why your snoozed inbox items woke, after you open them.",

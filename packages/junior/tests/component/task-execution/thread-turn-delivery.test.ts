@@ -23,38 +23,32 @@ describe("Event Turn delivery to a Location", () => {
   it("saves a child's Event reply and posts nothing to its root's Location", async () => {
     const { conversationStore, queue, state } =
       await createThreadFixture(testApp());
-    const rootConversationId = "slack:C123";
+    const rootThreadId = "slack:C123";
     const destination = {
       platform: "slack" as const,
       teamId: "T123",
       channelId: "C123",
     };
     await conversationStore.recordActivity({
-      conversationId: rootConversationId,
+      threadId: rootThreadId,
       destination,
       nowMs: 1,
       source: "slack",
     });
-    const conversationId = getSpawnedChildThreadId(
-      rootConversationId,
-      "researcher",
-    );
+    const threadId = getSpawnedChildThreadId(rootThreadId, "researcher");
     await conversationStore.createChild({
-      childConversationId: conversationId,
+      childThreadId: threadId,
       kind: "task",
       nowMs: 1,
-      parentConversationId: rootConversationId,
+      parentThreadId: rootThreadId,
     });
-    await expect(conversationStore.get({ conversationId })).resolves.toEqual(
+    await expect(conversationStore.get({ threadId })).resolves.toEqual(
       expect.objectContaining({
         location: expect.objectContaining({ channelId: "C123" }),
       }),
     );
     await appendAndEnqueueInboundMessage(testApp(), {
       conversationStore,
-      // Production sends a child to its own worker before this one. Here the
-      // Turn worker gets a child with a Destination, to check that it still
-      // never posts.
       message: {
         ...createEventInboundMessage({
           event: {
@@ -66,7 +60,10 @@ describe("Event Turn delivery to a Location", () => {
             trustedSummary: "Code change review requested",
           },
           receivedAtMs: 2,
-          subscription: { conversationId, id: "child-subscription-1" },
+          subscription: {
+            threadId,
+            id: "child-subscription-1",
+          },
           text: "Code change review requested",
         }),
         destination,
@@ -113,7 +110,7 @@ describe("Event Turn delivery to a Location", () => {
 
     expect(deliverMessage).not.toHaveBeenCalled();
     const replies = (
-      await testApp().stores.events.loadHistory(conversationId)
+      await testApp().stores.events.loadHistory(threadId)
     ).flatMap((event) =>
       event.data.type === "message" && event.data.role === "assistant"
         ? [event.data.text]

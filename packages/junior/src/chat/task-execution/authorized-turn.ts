@@ -1,7 +1,3 @@
-/**
- * OAuth callbacks save readiness, not agent history. The conversation worker
- * consumes this event under its lease before it resumes the paused Turn.
- */
 import type { AppContext } from "@/app/context-types";
 import * as z from "zod";
 import type { Destination } from "@sentry/junior-plugin-api";
@@ -24,19 +20,18 @@ function authorizationKey(
   return `turn:${turn.turnId}:authorization:${turn.version}`;
 }
 
-/** Save authorization for this parked boundary without changing model history. */
 export async function recordTurnAuthorization(
   app: Pick<AppContext, "sql" | "state" | "stores">,
   args: z.infer<typeof authorizationSchema> & {
-    conversationId: string;
+    threadId: string;
     destination: Destination;
     turnId: string;
   },
 ) {
-  const turn = await getTurnRecord(app, args.conversationId, args.turnId);
+  const turn = await getTurnRecord(app, args.threadId, args.turnId);
   if (!turn || turn.state !== "paused" || turn.resumeReason !== "auth") return;
   await app.stores.events.append(
-    args.conversationId,
+    args.threadId,
     [
       {
         idempotencyKey: authorizationKey(turn),
@@ -54,20 +49,19 @@ export async function recordTurnAuthorization(
     { activity: "preserve" },
   );
   return {
-    conversationId: args.conversationId,
+    threadId: args.threadId,
     destination: args.destination,
     turnId: turn.turnId,
     expectedVersion: turn.version,
   };
 }
 
-/** Read authorization for the exact pause; a later auth pause needs its own callback. */
 export async function getTurnAuthorization(
   app: Pick<AppContext, "stores">,
   turn: TurnRecord,
 ) {
   const event = await app.stores.events.loadByIdempotencyKey(
-    turn.conversationId,
+    turn.threadId,
     authorizationKey(turn),
   );
   if (event?.data.type !== "structured_event") return undefined;

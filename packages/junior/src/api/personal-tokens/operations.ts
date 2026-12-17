@@ -1,4 +1,3 @@
-/** Own the operations of the viewer's personal API tokens. */
 import * as z from "zod";
 import { throwApiError } from "../http";
 import {
@@ -20,7 +19,6 @@ import {
   revokePersonalToken,
 } from "../../personal-tokens/store";
 
-/** List the viewer's personal API tokens. */
 export const listPersonalTokensOperation = defineOperation({
   name: "listPersonalTokens",
   description: "List your personal API tokens.",
@@ -33,10 +31,6 @@ export const listPersonalTokensOperation = defineOperation({
   api: { method: "GET", path: "/api/personal-tokens" },
 });
 
-/**
- * Create a personal API token. With `previewOrigin`, it creates the token
- * only when Junior made that Preview for the viewer.
- */
 export const createPersonalTokenOperation = defineOperation({
   name: "createPersonalToken",
   description: "Create a personal API token.",
@@ -62,7 +56,6 @@ export const createPersonalTokenOperation = defineOperation({
   api: { method: "POST", path: "/api/personal-tokens" },
 });
 
-/** Revoke one of the viewer's personal API tokens. */
 export const revokePersonalTokenOperation = defineOperation({
   name: "revokePersonalToken",
   description: "Revoke one of your personal API tokens.",
@@ -82,7 +75,6 @@ export const revokePersonalTokenOperation = defineOperation({
   api: { method: "DELETE", path: "/api/personal-tokens/:id" },
 });
 
-/** Every personal API token operation. */
 export const personalTokenOperations: readonly SignedInOperation[] = [
   listPersonalTokensOperation,
   createPersonalTokenOperation,

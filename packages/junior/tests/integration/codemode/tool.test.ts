@@ -28,19 +28,17 @@ const ROOT_TURN_TOOLS = turnBehavior({
 const THREAD_ID = "local:test:codemode-tool";
 const DESTINATION = {
   platform: "local",
-  conversationId: THREAD_ID,
+  threadId: THREAD_ID,
 } as const;
 const SOURCE = createLocalSource(THREAD_ID);
 const CODEMODE_CALL_ID = "call-codemode";
 
-/** Guardian's model review is the only faked edge. It denies every post. */
 const denyPosts = vi.fn<ProposalReviewer["review"]>(async () => ({
   decision: "deny",
   reason: "The user did not ask for a post.",
   rule: "unrequested",
 }));
 
-/** A reviewed write that never runs, because Guardian denies it. */
 const post = tool({
   annotations: {
     destructiveHint: false,
@@ -61,7 +59,7 @@ describe("codemode tool", () => {
       {},
       {
         app: testApp(),
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         destination: DESTINATION,
         egress: {
           async fetch() {
@@ -78,7 +76,7 @@ describe("codemode tool", () => {
       maxSlicesPerTurn: testApp().config.bot.maxSlicesPerTurn,
       historySeqs: [],
       checkpoint: { resumed: false, sliceId: 1 },
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       destination: DESTINATION,
       durability: {},
       recordActiveMcpProviders: async () => undefined,
@@ -105,7 +103,7 @@ describe("codemode tool", () => {
         actionReview: createToolActionReview({
           context: {
             actor: { platform: "local", userId: "local-user" },
-            conversationId: THREAD_ID,
+            threadId: THREAD_ID,
             ...guardianAppDeps(testApp(), THREAD_ID),
             source: SOURCE,
             userIntent: () => "What time is it, and what am I watching?",
@@ -126,8 +124,6 @@ describe("codemode tool", () => {
     if (!codemode) {
       throw new Error("codemode was not registered");
     }
-    // `<script-tools>` lists the tools, so another tool set keeps the same
-    // tool definition and the provider prompt cache.
     expect(
       createPiAgentTools(
         testApp(),
@@ -163,15 +159,12 @@ describe("codemode tool", () => {
       `,
     })) as AgentToolResult<unknown>;
 
-    // Each nested call takes the normal path, so its hooks run. The
-    // redirected executeTool call never runs.
     expect(started).toEqual([
       CODEMODE_TOOL_NAME,
       "systemTime",
       "listWatches",
       "post",
     ]);
-    // The 3 nested calls that ran count toward the Turn's tool-call total.
     expect(resume.countToolCall()).toBe(4);
     expect(result.details).toMatchObject({
       ok: true,

@@ -29,11 +29,8 @@ const messageAgentCallSchema = z.object({
   arguments: z.object({ to: z.string().min(1) }),
 });
 
-type PeerRef = { conversationId: string; senderIdentityId?: string };
+type PeerRef = { threadId: string; senderIdentityId?: string };
 
-// The other Conversations that one event's agent messages name: the sender
-// of a received message, or the `to` of each `messageAgent` call. A `to`
-// that is an agent name, such as `parent`, names no stored Conversation.
 function eventPeerRefs(event: ThreadEvent): PeerRef[] {
   const { data } = event;
   if (data.type === "message") {
@@ -41,7 +38,7 @@ function eventPeerRefs(event: ThreadEvent): PeerRef[] {
     return meta
       ? [
           {
-            conversationId: meta.eventIdentifier,
+            threadId: meta.eventIdentifier,
             ...(meta.senderIdentityId
               ? { senderIdentityId: meta.senderIdentityId }
               : undefined),
@@ -52,16 +49,10 @@ function eventPeerRefs(event: ThreadEvent): PeerRef[] {
   const content = assistantContentSchema.safeParse(data).data?.content ?? [];
   return content.flatMap((part) => {
     const call = messageAgentCallSchema.safeParse(part).data;
-    return call ? [{ conversationId: call.arguments.to }] : [];
+    return call ? [{ threadId: call.arguments.to }] : [];
   });
 }
 
-/**
- * Read, by event seq, the other root of each agent message on one page, and
- * the person whose Turn sent each received one. The agent tree names the
- * rest. Peers follow `policies/conversation-access.md`. Read it only for a
- * viewer who can see this Conversation's private content.
- */
 export async function readAgentMessagePeers(
   app: Pick<AppContext, "sql">,
   threadId: string,
@@ -76,9 +67,7 @@ export async function readAgentMessagePeers(
   if (refsBySeq.size === 0) return new Map();
   const refs = [...refsBySeq.values()].flat();
   const ids = [
-    ...new Set(
-      refs.map((ref) => ref.conversationId).filter((id) => id !== threadId),
-    ),
+    ...new Set(refs.map((ref) => ref.threadId).filter((id) => id !== threadId)),
   ];
   const identityIds = [
     ...new Set(refs.flatMap((ref) => ref.senderIdentityId ?? [])),
@@ -91,11 +80,11 @@ export async function readAgentMessagePeers(
   ]);
   const self = access.get(threadId);
   const peerRecords = [...records.values()].filter((record) => {
-    const target = access.get(record.conversation.conversationId);
+    const target = access.get(record.conversation.threadId);
     return (
       self &&
       target &&
-      target.rootConversationId !== self.rootConversationId &&
+      target.rootThreadId !== self.rootThreadId &&
       canAccessThread({ requester: self, target })
     );
   });
@@ -106,9 +95,7 @@ export async function readAgentMessagePeers(
   ]);
   const peers = new Map(
     peerRecords.map((record) => {
-      const id = record.conversation.conversationId;
-      // The access rule lets this peer's data into this Conversation, and
-      // only its viewers get it, so the peer shows its own title.
+      const id = record.conversation.threadId;
       const summary = threadSummaryFromStoredThread({
         access: { ...access.get(id)!, canViewPrivateContent: true },
         automationTitle: automationTitles.get(id),
@@ -123,7 +110,7 @@ export async function readAgentMessagePeers(
   return new Map(
     [...refsBySeq].flatMap(([seq, eventRefs]) => {
       const eventPeers = eventRefs.flatMap((ref): AgentMessagePeer[] => {
-        const peer = peers.get(ref.conversationId);
+        const peer = peers.get(ref.threadId);
         if (!peer) return [];
         const actor = ref.senderIdentityId
           ? actors.get(ref.senderIdentityId)

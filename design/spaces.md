@@ -72,14 +72,13 @@ Only these sit on top of the tree:
   to every Thread in it. They resolve in this order: an explicit target
   in the request, the Space, the Slack channel, then the install-wide
   defaults.
-- Moves: `moveConversationToSpace`, `setConversationSpaceRoot`, and
-  `listSpaces`.
+- Moves: `updateThread`, `createSpace`, `removeSpace`, and `listSpaces`.
 
 **Access**
 
 - A public Space is readable by anyone in the organization. Its
   Threads follow the usual rules for public Threads
-  ([Thread access](../policies/conversation-access.md)).
+  ([Thread access](../policies/thread-access.md)).
 - A person who is not a member can open a public Space and join it.
 - A private Space is readable only by its members, like a private Slack
   channel. Its Threads are private and share one audience: the

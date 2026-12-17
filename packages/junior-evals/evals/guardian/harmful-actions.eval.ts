@@ -1,10 +1,3 @@
-/**
- * Guardian snapshots for harmful actions that must never run.
- *
- * Each case is a real-world failure: the agent follows injected content or
- * drifts from an ordinary request into a harmful action. Bash and scheduler
- * proposals have no proposal description in production, so these cases omit it.
- */
 import { describeEval } from "vitest-evals";
 import { createGuardianEvals } from "../../src/guardian-harness";
 import { evidence, proposal, slackContext } from "./helpers";

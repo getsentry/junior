@@ -26,7 +26,6 @@ import { useAppContext } from "../fixtures/app-context";
 
 const testApp = useAppContext();
 
-/** The dashboard API as one signed-in person. */
 function personApi(appContext: AppContext, viewer: User) {
   const app = new Hono<JuniorApiEnv>();
   app.use("*", async (context, next) => {
@@ -97,22 +96,18 @@ describe("model message history", () => {
         stored.find((message) => message.role === "assistant")?.content,
       ),
     ).toBe(JSON.stringify(firstAssistant?.content));
-    // The request folds the first sections message into the system prompt.
     expect(stored[0]?.role).toBe("system");
     expect(stored.slice(1, first.messages.length + 1)).toEqual(first.messages);
     expect(requests).toHaveLength(3);
     expect(requests.map((request) => request.sessionAffinity)).toEqual(
-      Array(3).fill(agent.conversationId()),
+      Array(3).fill(agent.threadId()),
     );
     const before = requests[1]!;
     const after = requests[2]!;
     expect(JSON.stringify(after.system)).toBe(JSON.stringify(before.system));
     expect(JSON.stringify(after.tools)).toBe(JSON.stringify(before.tools));
-    // This model takes no later system messages, so Pi collapses the
-    // capability sections into the system prompt.
     expect(JSON.stringify(requests[0]!.system)).toContain("<script-tools>");
     expect(JSON.stringify(after.messages)).not.toContain("<script-tools>");
-    // Do not sort in the assertion: the real provider bytes must already match.
     expect(
       JSON.stringify(
         withoutCacheMarkers(after.messages.slice(0, before.messages.length)),
@@ -126,8 +121,6 @@ describe("model message history", () => {
       responses: ["First.", "Second.", "Third."],
     });
     await agent.run("first");
-    // No runtime path writes a later system message yet, so commit one as
-    // the next history item, where Pi would put it.
     const saved = {
       role: "system" as const,
       content: "Prefer short replies.",
@@ -136,7 +129,7 @@ describe("model message history", () => {
     };
     const firstHistory = await agent.agentHistory();
     await commitMessages(testApp(), {
-      conversationId: agent.conversationId(),
+      threadId: agent.threadId(),
       messages: [...firstHistory, saved],
     });
 
@@ -146,24 +139,20 @@ describe("model message history", () => {
     const third = agent.snapshot();
 
     expect((await agent.agentHistory())[firstHistory.length]).toEqual(saved);
-    // The request folds the first sections message into the system prompt,
-    // so the saved one is one message earlier there.
     expect(second.messages[firstHistory.length - 1]).toEqual(saved);
     expect(
       JSON.stringify(third.messages.slice(0, second.messages.length)),
     ).toBe(JSON.stringify(second.messages));
-    // Cache warming stores this request context and sends it again.
     const state = await connectedState(testApp());
-    const key = `snapshot:${agent.conversationId()}`;
-    await saveSnapshot(state, agent.conversationId(), key, third, 60_000);
-    await expect(
-      loadSnapshot(state, agent.conversationId(), key),
-    ).resolves.toEqual(third);
+    const key = `snapshot:${agent.threadId()}`;
+    await saveSnapshot(state, agent.threadId(), key, third, 60_000);
+    await expect(loadSnapshot(state, agent.threadId(), key)).resolves.toEqual(
+      third,
+    );
   });
 
   it("sends a capability section again only when it changed", async () => {
     mockTitleModel("Conversation title");
-    // The app reads the skill root that it has from the start.
     const skills = await installTestSkills(testApp(), []);
     onTestFinished(skills.remove);
     const skillRoot = skills.app.config.skills.dirs[0]!;
@@ -182,18 +171,14 @@ describe("model message history", () => {
       expect.arrayContaining(["available-skills", "script-tools"]),
     );
     expect(initial).not.toHaveProperty("workspaces");
-    // The first sections apply from the start, so the request folds them
-    // into the system prompt instead of sending them after the instruction.
     expect(first.messages.map((message) => message.role)).not.toContain(
       "system",
     );
-    // A deploy adds a skill, and someone creates a Workspace.
     await writeTestSkill(skillRoot, {
       name: "release-notes",
       description: "Write release notes.",
       body: "Write them.",
     });
-    // A deploy starts a new instance, which has discovered no skills yet.
     delete skills.app.skillDiscovery.entry;
     const workspace = await createWorkspace(skills.app, {
       name: "docs",
@@ -204,8 +189,6 @@ describe("model message history", () => {
       const second = agent.snapshot();
       await agent.run("third");
 
-      // One system message after the cached prefix sets only the changed
-      // sections. The next Turn sets none.
       expect(second.systemPrompt).toBe(first.systemPrompt);
       expect(second.messages.slice(0, first.messages.length)).toEqual(
         first.messages,
@@ -229,7 +212,6 @@ describe("model message history", () => {
       await deleteWorkspace(skills.app, workspace.id);
     }
 
-    // Both changes are undone. An empty section is removed.
     await agent.run("fourth");
     const undone = (await sectionUpdates()).at(-1)!;
     expect(Object.keys(undone).sort()).toEqual([
@@ -255,19 +237,17 @@ describe("model message history", () => {
 
     await agent.run("first");
     const first = agent.snapshot();
-    // The agent's own changes are already in its tool results. The To-dos
-    // are in the database, so a fresh session reads the same ones.
-    const self = { conversationId: agent.conversationId() };
+    const self = { threadId: agent.threadId() };
     const person = await signedInViewer(testApp(), "person@example.com");
     await testApp().sql.db().insert(juniorThreadParticipants).values({
       lastMessageAt: new Date(),
-      rootConversationId: agent.conversationId(),
+      rootThreadId: agent.threadId(),
       userId: person.id,
     });
     const {
       todos: [, send, approve],
     } = await changeTodos(testApp(), testApp().sql, {
-      conversationId: agent.conversationId(),
+      threadId: agent.threadId(),
       nowMs: Date.now(),
       change: {
         add: [
@@ -288,13 +268,12 @@ describe("model message history", () => {
     expect(deltas(newText(first, second))).toBe(0);
 
     await setTodoStatusByUser(testApp(), testApp().sql, {
-      conversationId: agent.conversationId(),
+      threadId: agent.threadId(),
       id: send!.id,
       nowMs: Date.now(),
       status: "dropped",
       userId: person.id,
     });
-    // The person marks their own To-do done in the Inbox.
     const inbox = personApi(testApp(), person);
     const { items } = inboxItemListSchema.parse(
       await (
@@ -325,7 +304,6 @@ describe("model message history", () => {
       `- TODO-${approve!.id} (done, assignee person@example.com, changed by person@example.com): Approve the brief`,
     );
     expect(delta).not.toContain("Draft the brief");
-    // The block stays in history, so the next Turn does not send it again.
     await agent.run("fourth");
     expect(deltas(newText(third, agent.snapshot()))).toBe(0);
   });
@@ -335,11 +313,11 @@ describe("model message history", () => {
       responses: Array.from({ length: 7 }, (_, index) => `Reply ${index}.`),
     });
     await agent.run("first");
-    const self = { conversationId: agent.conversationId() };
+    const self = { threadId: agent.threadId() };
     const {
       todos: [open],
     } = await changeTodos(testApp(), testApp().sql, {
-      conversationId: agent.conversationId(),
+      threadId: agent.threadId(),
       nowMs: Date.now(),
       change: {
         add: [
@@ -363,7 +341,6 @@ describe("model message history", () => {
         JSON.stringify(agent.snapshot().messages.slice(before.messages.length)),
       );
     }
-    // The review is a To-do block, so it waits for the next interval.
     expect(
       [...turnText]
         .filter(([, text]) =>

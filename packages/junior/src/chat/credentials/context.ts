@@ -40,7 +40,7 @@ const eventAutomationCredentialSubjectBindingSchema = z
 const timerWatchCredentialSubjectBindingSchema = z
   .object({
     type: z.literal("timer-watch"),
-    conversationId: exactNonBlankStringSchema,
+    threadId: exactNonBlankStringSchema,
     watchId: exactNonBlankStringSchema,
     signature: z.string().min(1),
   })
@@ -125,18 +125,6 @@ export type CredentialSystemActor = z.output<
 export type CredentialSubject = z.output<typeof credentialSubjectSchema>;
 export type CredentialContext = z.output<typeof credentialContextSchema>;
 
-/**
- * Build credential authority from the run actor.
- *
- * `actor` is the rich execution principal. This projects the credential stub
- * tools/auth need from it:
- * - user actor → `{ actor: { type: "user", userId } }`
- * - system actor → `{ actor: systemActor, subject? }`
- *
- * They only diverge when a system run carries an explicit delegated `subject`
- * (scheduled/event-automation creator credentials). Callers should set `actor` first,
- * then derive this — do not hand-build parallel shapes.
- */
 export function credentialContextForActor(
   actor: Actor,
   subject?: CredentialSubject,
@@ -150,12 +138,6 @@ export function credentialContextForActor(
   return { actor: { type: "user", userId: actor.userId } };
 }
 
-/**
- * Name the person accountable for credential authority in logs.
- *
- * `userId` is the user actor, or the owner of delegated credentials when the
- * system acts for an Automation or Watch. `actorType` says who acted.
- */
 export function credentialLogContext(context: CredentialContext): LogContext {
   if ("type" in context.actor) {
     return {
@@ -178,12 +160,6 @@ export function credentialLogContext(context: CredentialContext): LogContext {
   };
 }
 
-/**
- * Name the run's people in logs: the accountable person and who acted.
- *
- * A user actor is the accountable person. A system actor names the owner of
- * delegated credentials, when the run has them.
- */
 export function actorLogContext(
   actor: Actor | undefined,
   credentialContext: CredentialContext | undefined,
@@ -203,7 +179,6 @@ export function actorLogContext(
   };
 }
 
-/** Return the user whose OAuth token may satisfy this credential request. */
 export function credentialUserSubjectId(
   context: CredentialContext,
 ): string | undefined {
@@ -213,7 +188,6 @@ export function credentialUserSubjectId(
   return "subject" in context ? context.subject?.userId : undefined;
 }
 
-/** Parse an untrusted credential context payload from sandbox egress state. */
 export function parseCredentialContext(
   value: unknown,
 ): CredentialContext | undefined {

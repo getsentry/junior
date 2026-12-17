@@ -1,21 +1,10 @@
 import type { Thread } from "../types";
 import { attentionOrder } from "./threadSections";
 
-/** Threads that the sidebar shows under one root before "Show N more". */
 const SIDEBAR_THREAD_LIMIT = 3;
 
-/** One sidebar Thread row with its nesting depth under the root. */
 type SidebarThread = { conversation: Thread; depth: number };
 
-/**
- * Pick the Threads that the sidebar shows under one root, in
- * `attentionOrder` at each level, as the Threads panel shows them. A
- * collapsed root shows its first direct Threads in that order, plus the
- * direct Thread that holds the open Thread. A nested Thread shows only under its
- * shown parent, so a row never sits under an unrelated Thread.
- * `omittedCount` is the root's Threads that the feed left out; it shows only
- * once every loaded Thread shows.
- */
 export function sidebarThreads(
   root: Pick<Thread, "omittedThreadCount" | "threads">,
   options: { expanded: boolean; selectedId?: string | undefined },

@@ -1,5 +1,3 @@
-// The engine fixture's Automations: a Scheduled automation that comes due,
-// and the run state that its dashboard pages read.
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
@@ -12,7 +10,6 @@ import {
 import { juniorAutomationRuns } from "@/db/schema/automation-runs";
 import { TEST_CHANNEL_ID, TEST_USER_ID } from "./slack/factories/ids";
 
-/** The Automation helpers of an engine fixture's deployed app. */
 export function engineAutomations({
   app,
   heartbeat,
@@ -23,12 +20,6 @@ export function engineAutomations({
   slackTeamId: string;
 }) {
   return {
-    /**
-     * The person's one-off Scheduled automation, which posts to the
-     * fixture's channel and then to each channel of `alsoTo`, comes due on
-     * the heartbeat route. A string is an instruction task. With
-     * `postsNothing`, it has no outcomes. Returns its id.
-     */
     scheduledRunDue: async (
       task: string | AutomationTask,
       {
@@ -78,10 +69,8 @@ export function engineAutomations({
       await heartbeat();
       return id;
     },
-    /** An Automation's status, as its dashboard page shows it. */
     automationStatus: async (id: string) =>
       (await readScheduledAutomation(app.sql.db(), id))?.status,
-    /** An Automation's runs, as its dashboard page lists them. */
     automationRuns: async (automationId: string) =>
       await app.sql
         .db()
@@ -92,14 +81,13 @@ export function engineAutomations({
         })
         .from(juniorAutomationRuns)
         .where(eq(juniorAutomationRuns.automationId, automationId)),
-    /** The Conversation of each of an Automation's runs. */
     automationRunConversations: async (automationId: string) =>
       (
         await app.sql
           .db()
-          .select({ conversationId: juniorAutomationRuns.conversationId })
+          .select({ threadId: juniorAutomationRuns.threadId })
           .from(juniorAutomationRuns)
           .where(eq(juniorAutomationRuns.automationId, automationId))
-      ).flatMap((row) => (row.conversationId ? [row.conversationId] : [])),
+      ).flatMap((row) => (row.threadId ? [row.threadId] : [])),
   };
 }

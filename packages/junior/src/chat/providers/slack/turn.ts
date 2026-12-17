@@ -1,9 +1,3 @@
-/**
- * Add Slack behavior around one Turn.
- *
- * This module owns Slack status, delivery, and state.
- * It calls `executeTurn` to run and finish the Turn.
- */
 import type { AppContext } from "@/app/context-types";
 import { mapBounded } from "@/fan-out";
 import { loadPendingMessageCards } from "@/threads/pending-cards";
@@ -169,10 +163,6 @@ import {
 } from "@/chat/providers/slack/input";
 import { resolveSlackChannelFacts } from "@/chat/slack/channel-facts";
 
-/**
- * Persist post-delivery Redis scratch with a short retry after durable SQL
- * completion has succeeded.
- */
 async function persistThreadRuntimeStateWithRetry(
   app: Pick<AppContext, "state">,
   threadId: string,
@@ -183,31 +173,24 @@ async function persistThreadRuntimeStateWithRetry(
 
 interface LoadedPiMessagesForTurn {
   piMessages?: PiMessage[];
-  /** Event seq of each loaded message. */
   seqs: readonly number[];
 }
 
-/**
- * Resolve the Pi history for this Slack turn from the most precise durable
- * boundary available: active turn record first, then the projection. The
- * agent compacts it before its first model request.
- * Both are SQL-backed; there is no thread-state fallback.
- */
 async function loadPiMessagesForTurn(
   app: Pick<AppContext, "sql" | "state" | "stores">,
   args: {
-    conversationId?: string;
+    threadId?: string;
     activeTurnId?: string | undefined;
   },
 ): Promise<LoadedPiMessagesForTurn> {
-  if (!args.conversationId) {
+  if (!args.threadId) {
     return { seqs: [] };
   }
 
   if (args.activeTurnId) {
     const sessionRecord = await getTurnRecord(
       app,
-      args.conversationId,
+      args.threadId,
       args.activeTurnId,
     );
     if (sessionRecord?.piMessages.length) {
@@ -222,7 +205,7 @@ async function loadPiMessagesForTurn(
   }
 
   const projection = await loadThreadProjection(app, {
-    conversationId: args.conversationId,
+    threadId: args.threadId,
   });
   if (projection.messages.length > 0) {
     return { piMessages: projection.messages, seqs: projection.seqs };
@@ -233,7 +216,6 @@ async function loadPiMessagesForTurn(
 
 interface SlackTurnDeps {
   app: AppContext;
-  /** Keeps background work, such as title projection, alive after the turn. */
   waitUntil?: ((task: Promise<unknown>) => void) | undefined;
   executeTurn: ExecuteTurn;
   getSlackAdapter: () => SlackAdapter;
@@ -241,7 +223,7 @@ interface SlackTurnDeps {
   resolveUserAttachments: (
     attachments: Message["attachments"] | undefined,
     context: {
-      conversationId?: string;
+      threadId?: string;
       slackThreadId?: string | undefined;
       actorId?: string | undefined;
       channelId?: string | undefined;
@@ -261,7 +243,6 @@ interface SlackTurnDeps {
   sendPluginTask: SendPluginTask;
 }
 
-/** Build the Slack caller that prepares input and delivers output for a Turn. */
 export function createSlackTurn(deps: SlackTurnDeps) {
   const turnLifecycle = createTurnLifecycle(deps.app);
   const { bot } = deps.app.config;
@@ -271,7 +252,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
     message: Message,
     options: {
       beforeFirstResponsePost?: () => Promise<void>;
-      conversationId: string;
+      threadId: string;
       destination: Destination;
       explicitMention?: boolean;
       ack?: () => Promise<void>;
@@ -316,9 +297,6 @@ export function createSlackTurn(deps: SlackTurnDeps) {
       channelDescription: channelFacts.description,
       channelType: slackChannelType,
     });
-    // Persist only the live Slack signal. It refreshes the Destination row that
-    // every Conversation in the channel shares. Dispatch messages carry no
-    // channel type, so their stale saved visibility never reaches that row.
     const destinationVisibility =
       threadVisibilityFromSlackChannelType(slackChannelType);
     const assistantThreadContext = getAssistantThreadContext(message);
@@ -342,28 +320,26 @@ export function createSlackTurn(deps: SlackTurnDeps) {
     const slackActionToken = readSlackActionToken(message);
     const runId =
       options.execution?.dispatch?.id ?? getRunId(slackThread, message);
-    const { conversationId } = options;
+    const { threadId } = options;
 
     await withSpan(
       "chat.reply",
       "chat.reply",
       {
-        conversationId,
-        messageConversationId: slackThreadId,
+        threadId,
+        messageThreadId: slackThreadId,
         userId: message.author.userId,
         destinationName: channelId,
         runId,
         assistantUserName: bot.name,
         modelId: bot.modelId,
-        // A dispatch run has no `chat.turn`, so its spans get the trigger here.
         ...sourceTriggerLogContext(source),
       },
       async () => {
-        // Save Location and visibility before the agent reads the Conversation.
         await deps.app.stores.conversations.recordActivity({
           activityAtMs: message.metadata.dateSent.getTime(),
           channelName,
-          conversationId,
+          threadId,
           destination,
           sessionSource: source,
           source: "slack",
@@ -391,12 +367,9 @@ export function createSlackTurn(deps: SlackTurnDeps) {
           ),
         );
         const effectiveUserText = currentText.userText;
-        // Actor first, then credential projection. Dispatch already binds both
-        // (and any delegated subject); other turns derive credentials from actor.
         let executionActor: Actor | undefined;
         let credentialContext: CredentialContext | undefined;
         if (options.execution) {
-          // Dispatch always owns actor + credentials (including subject).
           executionActor = options.execution.dispatch.actor;
           credentialContext = options.execution.credentialContext;
         } else {
@@ -428,7 +401,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
             destination,
             locationConfiguration: options.execution?.locationConfiguration,
             context: {
-              conversationId,
+              threadId,
               slackThreadId,
               actorId: slackActorId,
               channelId,
@@ -467,7 +440,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
             await beforeFirstResponsePost();
             await sendSlackReply(deps.app, {
               ...replyTarget,
-              conversationId,
+              threadId,
               replyAttribution: options.execution?.dispatch?.replyAttribution,
               text,
             });
@@ -487,7 +460,6 @@ export function createSlackTurn(deps: SlackTurnDeps) {
         ): Promise<AgentSteeringMessage[]> => {
           return await mapBounded(queuedMessages, async (queued) => {
             const attachments = queued.message.attachments;
-            // An answer steers in as its Inbox item tag.
             const inboxItemInput = await loadInboxItemInput(
               deps.app,
               getMessageInboxItemChange(queued.message),
@@ -503,7 +475,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
                   ? countPotentialImageAttachments(attachments)
                   : 0,
               attachments: await deps.resolveUserAttachments(attachments, {
-                conversationId,
+                threadId,
                 slackThreadId,
                 actorId: queued.message.author.userId,
                 channelId,
@@ -514,11 +486,10 @@ export function createSlackTurn(deps: SlackTurnDeps) {
             };
           });
         };
-        /** Save new messages before completing the mailbox delivery. */
         const saveMessagesForPausedTurn = async (
           pausedTurnId: string,
         ): Promise<boolean> => {
-          if (!conversationId) {
+          if (!threadId) {
             return true;
           }
           const messagesForPausedTurn = [
@@ -532,8 +503,6 @@ export function createSlackTurn(deps: SlackTurnDeps) {
               userText: currentText.userText,
             },
           ].filter(
-            // Redelivery of the paused Turn's own message must not duplicate
-            // the prompt that already started the session.
             (queued) =>
               buildDeterministicTurnId(queued.message.id) !== pausedTurnId,
           );
@@ -547,7 +516,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
             provenance: steering.provenance,
           }));
           return saveSteeringMessages(deps.app, {
-            conversationId,
+            threadId,
             messages: steeringMessages,
           });
         };
@@ -562,7 +531,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
             );
           options.onTurnDeliveryAccepted?.(deliveredMessage?.meta?.slackTs);
           options.onTurnOutcome?.({ outcome: "completed" });
-          await persistThreadStateById(deps.app, conversationId, {
+          await persistThreadStateById(deps.app, threadId, {
             conversation: preparedState.conversation,
           });
           await options.onTurnStatePersisted?.();
@@ -570,17 +539,13 @@ export function createSlackTurn(deps: SlackTurnDeps) {
           await options.onTurnCompleted?.();
           return;
         }
-        if (conversationId && activeTurnId) {
+        if (threadId && activeTurnId) {
           const pausedTurn = await deps.pausedTurns.get({
-            conversationId,
+            threadId,
             turnId: activeTurnId,
           });
           if (pausedTurn) {
-            // Save agent input before resuming the Turn. Complete the mailbox
-            // delivery only after that input is visible in agent history.
             if (!(await saveMessagesForPausedTurn(pausedTurn.turnId))) {
-              // A resumed Run is saving the same history. Keep this mailbox
-              // delivery pending until that Run finishes.
               throw new TurnInputDeferredError();
             }
             try {
@@ -596,7 +561,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
               throw error;
             }
 
-            await persistThreadStateById(deps.app, conversationId, {
+            await persistThreadStateById(deps.app, threadId, {
               conversation: preparedState.conversation,
             });
             await options.onTurnStatePersisted?.();
@@ -606,15 +571,11 @@ export function createSlackTurn(deps: SlackTurnDeps) {
 
           const sessionRecord = await getTurnRecord(
             deps.app,
-            conversationId,
+            threadId,
             activeTurnId,
           );
           if (sessionRecord?.state === "paused") {
             if (sessionRecord.resumeReason === "auth") {
-              // A user follow-up gets its own Turn. The Turn that waits for
-              // authorization stays paused, so a later authorization can
-              // still resume it. Only one Run has the Conversation lease, so
-              // the two Turns do not run at the same time.
               markTurnClosed({
                 conversation: preparedState.conversation,
                 nowMs: Date.now(),
@@ -623,7 +584,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
               activeTurnId = undefined;
             } else {
               await failTurnRecord(deps.app, {
-                conversationId,
+                threadId,
                 expectedVersion: sessionRecord.version,
                 turnId: activeTurnId,
                 errorMessage:
@@ -650,7 +611,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
           await beforeFirstResponsePost();
           await sendSlackReply(deps.app, {
             ...replyTarget,
-            conversationId,
+            threadId,
             text: configReply.text,
           });
           markThreadMessage(
@@ -675,7 +636,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
               source: "slack",
             },
           });
-          await persistThreadStateById(deps.app, conversationId, {
+          await persistThreadStateById(deps.app, threadId, {
             conversation: preparedState.conversation,
           });
           await options.onTurnStatePersisted?.();
@@ -686,9 +647,9 @@ export function createSlackTurn(deps: SlackTurnDeps) {
           conversation: preparedState.conversation,
           nextTurnId: turnId,
         });
-        if (conversationId && preparedState.userMessageId) {
+        if (threadId && preparedState.userMessageId) {
           await turnLifecycle.start({
-            conversationId,
+            threadId,
             createdAtMs: Date.now(),
             inputMessageIds: [
               ...new Set([
@@ -705,12 +666,11 @@ export function createSlackTurn(deps: SlackTurnDeps) {
             turnId,
           });
         }
-        if (conversationId) {
+        if (threadId) {
           const turnStartedAtMs = message.metadata.dateSent.getTime();
-          // Record the diagnostic summary without delaying the reply.
           void recordTurnSummary(deps.app, {
             channelName,
-            conversationId,
+            threadId,
             turnId: turnId,
             sliceId: 1,
             startedAtMs: turnStartedAtMs,
@@ -729,7 +689,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
           });
         }
         setTags({
-          conversationId,
+          threadId,
         });
         if (shouldEmitDevAgentTrace(deps.app)) {
           logInfo("agent.turn.started", {
@@ -737,7 +697,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
             ...(messageTs ? { "messaging.message.id": messageTs } : undefined),
           });
         }
-        await persistThreadStateById(deps.app, conversationId, {
+        await persistThreadStateById(deps.app, threadId, {
           conversation: preparedState.conversation,
         });
         await options.onTurnStatePersisted?.();
@@ -759,7 +719,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
         const userAttachments = await deps.resolveUserAttachments(
           turnAttachments,
           {
-            conversationId,
+            threadId,
             slackThreadId,
             actorId: slackActorId,
             channelId,
@@ -778,11 +738,6 @@ export function createSlackTurn(deps: SlackTurnDeps) {
           getSlackAdapter: deps.getSlackAdapter,
           loadingMessages: bot.loadingMessages,
         });
-        // `running`: an error fails the Turn. `settled`: the result is
-        // delivered or chosen silent, so a later error only logs and never
-        // posts a second, failure reply. `released`: this Run saved the end of
-        // the Turn, or another owner finishes it. The cast keeps all three
-        // values, because `saveResult` sets `settled` inside a callback.
         let runState = "running" as "running" | "settled" | "released";
         let acceptedReply: { slackTs?: string } | undefined;
         let turnCompletionNotified = false;
@@ -796,7 +751,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
           }
           await recordTurnSummary(deps.app, {
             channelName,
-            conversationId,
+            threadId,
             destination,
             destinationVisibility,
             dispatchId,
@@ -822,7 +777,6 @@ export function createSlackTurn(deps: SlackTurnDeps) {
           await options.onTurnCompleted?.();
           turnCompletionNotified = true;
         };
-        /** Post and record one completed assistant message in the active thread. */
         const deliverAssistantMessage = async (
           reply: AssistantMessage | string,
           terminalDispatchOutcome?: "blocked" | "failed",
@@ -834,14 +788,12 @@ export function createSlackTurn(deps: SlackTurnDeps) {
             return;
           }
           boundaryFailureCode = "delivery_failed";
-          const cards = await loadPendingMessageCards(deps.app, conversationId);
+          const cards = await loadPendingMessageCards(deps.app, threadId);
           let slackMessageTs: string[] = [];
           const messageDestinations: Array<{
             destination: Extract<Destination, { platform: "slack" }>;
             messageId: string;
           }> = [];
-          // Prep runs outside the post try/catch so non-Slack failures are not
-          // classified as retryable delivery errors.
           await beforeFirstResponsePost();
           try {
             const outcomes = options.execution?.dispatch?.outcomes;
@@ -855,17 +807,13 @@ export function createSlackTurn(deps: SlackTurnDeps) {
                     configuration: preparedState.configuration,
                     teamId: outcome.destination.teamId,
                   },
-                  conversationId,
+                  threadId,
                   replyAttribution:
                     options.execution?.dispatch?.replyAttribution,
                   text,
                   threadTs: outcome.destination.threadTs,
                 });
                 slackMessageTs.push(...messageIds);
-                // A thread reply binds the thread, so replies there reach
-                // this Conversation. Its work runs at one Destination, so a
-                // thread elsewhere, such as the creator's DM, stays unbound
-                // and a reply there starts its own Conversation.
                 if (!sameDestination(outcome.destination, destination)) {
                   continue;
                 }
@@ -880,7 +828,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
               slackMessageTs = await sendSlackReply(deps.app, {
                 ...replyTarget,
                 cards,
-                conversationId,
+                threadId,
                 formatting: {
                   configuration: preparedState.configuration,
                   teamId: destination.teamId,
@@ -935,7 +883,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
                 ...(agentMessage ? { agentMessage } : undefined),
                 conversation: preparedState.conversation,
                 conversationMessageId: recordedMessageId,
-                conversationId,
+                threadId,
                 ...(options.execution?.dispatch &&
                 messageDestinations.length > 0
                   ? {
@@ -944,7 +892,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
                           provider: "slack",
                           providerDestinationId: messageDestination.channelId,
                           providerTenantId: messageDestination.teamId,
-                          providerConversationId: messageId,
+                          providerThreadId: messageId,
                         }),
                       ),
                     }
@@ -963,7 +911,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
               await persistWithRetry(() =>
                 recordTurnSummary(deps.app, {
                   channelName,
-                  conversationId,
+                  threadId,
                   destination,
                   destinationVisibility,
                   dispatchId: options.execution?.dispatch?.id,
@@ -988,13 +936,11 @@ export function createSlackTurn(deps: SlackTurnDeps) {
 
         try {
           const loadedPiMessages = await loadPiMessagesForTurn(deps.app, {
-            conversationId,
+            threadId,
             activeTurnId,
           });
           let piMessages = loadedPiMessages.piMessages;
-          // Batched steering below is this Turn's input, not earlier history.
           const hasHistory = Boolean(piMessages?.length);
-          // Each batched steering message keeps its own Actor and authority.
           const batchedSteeringMessages = (
             await resolveSteeringMessages(
               (options.queuedMessages ?? []).filter(
@@ -1005,22 +951,15 @@ export function createSlackTurn(deps: SlackTurnDeps) {
             message: buildSteeringPiMessage(steering),
             provenance: steering.provenance,
           }));
-          // Save the batch before starting the Run so every Actor stays attached
-          // to the right instruction. The first Turn checkpoint can then reuse
-          // that saved history.
           if (
             !(await saveSteeringMessages(deps.app, {
-              conversationId,
+              threadId,
               messages: batchedSteeringMessages,
             }))
           ) {
-            // A resumed Run is saving the same history. Keep this mailbox
-            // delivery pending and do not start without the saved messages.
             throw new TurnInputDeferredError();
           }
           if (batchedSteeringMessages.length > 0) {
-            // A repeated mailbox delivery may reload saved steering messages.
-            // Add only messages that are not already in agent history.
             const newSteeringMessages = withoutSavedSteeringMessages(
               piMessages ?? [],
               batchedSteeringMessages.map((entry) => entry.message),
@@ -1032,11 +971,8 @@ export function createSlackTurn(deps: SlackTurnDeps) {
           }
 
           status.update();
-          // Title generation is automatic on transcript persist. DM threads only
-          // project the stored/in-flight title to Slack once it settles. The
-          // turn does not wait for slow titles; the worker's waitUntil owns it.
           const titleProjection = resolveThreadTitle(deps.app, {
-            conversationId,
+            threadId,
           })
             .then(async (title) => {
               if (!title) return;
@@ -1059,9 +995,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
           const promptThreadContext = await buildTurnThreadContext(deps.app, {
             assistantName: bot.name,
             conversation: preparedState.conversation,
-            conversationId,
-            // Queued mentions steer in as history. Queued untagged Messages
-            // reach the agent only through thread context.
+            threadId,
             excludeMessageIds: [
               ...(options.queuedMessages ?? [])
                 .filter((queued) => queued.explicitMention)
@@ -1082,8 +1016,6 @@ export function createSlackTurn(deps: SlackTurnDeps) {
                   async (queuedMessages) => {
                     acceptedMessages =
                       await resolveSteeringMessages(queuedMessages);
-                    // Record before accepting, so a failed write leaves the
-                    // messages pending instead of missing from the transcript.
                     for (const queued of queuedMessages) {
                       upsertThreadMessage(
                         preparedState.conversation,
@@ -1096,7 +1028,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
                     }
                     await persistThreadMessages(deps.app, {
                       conversation: preparedState.conversation,
-                      conversationId,
+                      threadId,
                     });
                     await accept(acceptedMessages);
                   },
@@ -1108,7 +1040,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
               }
             : undefined;
           const location = (
-            await deps.app.stores.conversations.get({ conversationId })
+            await deps.app.stores.conversations.get({ threadId })
           )?.location;
           const savedInput = await savedInputInstruction(deps.app, {
             runtime: Boolean(options.execution?.dispatch),
@@ -1116,7 +1048,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
             text: effectiveUserText,
           });
           const run: AgentRun = {
-            conversationId,
+            threadId,
             turnId,
             ...(runId ? { runId } : undefined),
             instruction: {
@@ -1133,7 +1065,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
                 deps.app,
                 {
                   conversation: preparedState.conversation,
-                  conversationId,
+                  threadId,
                   turnId,
                 },
                 savedInput,
@@ -1143,15 +1075,11 @@ export function createSlackTurn(deps: SlackTurnDeps) {
               omittedImageAttachmentCount,
               attachments: userAttachments,
             },
-            // Steering added after the load is not in `seqs`, so it belongs
-            // to this Turn.
             history: piMessages
               ? { messages: piMessages, seqs: loadedPiMessages.seqs }
               : undefined,
             credentialContext,
-            // Always set the execution Actor when known.
             actor: executionActor,
-            // A dispatch runs as its own Actor, whatever its message says.
             ...(!options.execution && message.author.isBot === true
               ? { actorIsApp: true }
               : undefined),
@@ -1199,13 +1127,13 @@ export function createSlackTurn(deps: SlackTurnDeps) {
               shouldYield: options.shouldYield,
               checkIn: options.checkIn,
               onSandboxRefChanged: async (sandboxRef) => {
-                await persistThreadStateById(deps.app, conversationId, {
+                await persistThreadStateById(deps.app, threadId, {
                   sandboxRef,
                 });
               },
               recordPendingAuth: async (pendingAuth) => {
                 preparedState.conversation.processing.pendingAuth = pendingAuth;
-                await persistThreadStateById(deps.app, conversationId, {
+                await persistThreadStateById(deps.app, threadId, {
                   conversation: preparedState.conversation,
                 });
               },
@@ -1249,14 +1177,11 @@ export function createSlackTurn(deps: SlackTurnDeps) {
             let saveFailed = false;
             let saveFailureEventId: string | undefined;
             try {
-              // Save the accepted delivery first so recovery cannot send the
-              // reply again. Save Conversation messages next and Redis state
-              // last.
-              if (conversationId && finalResult.piMessages?.length) {
+              if (threadId && finalResult.piMessages?.length) {
                 await saveTurnCheckpoint(deps.app, {
                   mode: "completed",
                   channelName,
-                  conversationId,
+                  threadId,
                   turnId,
                   durationMs: finalResult.diagnostics.durationMs,
                   usage: finalResult.diagnostics.usage,
@@ -1276,10 +1201,10 @@ export function createSlackTurn(deps: SlackTurnDeps) {
                   surface: options.execution?.surface ?? "slack",
                   dispatchId: options.execution?.dispatch?.id,
                 });
-              } else if (conversationId) {
+              } else if (threadId) {
                 await recordTurnSummary(deps.app, {
                   channelName,
-                  conversationId,
+                  threadId,
                   cumulativeDurationMs: finalResult.diagnostics.durationMs,
                   cumulativeUsage: finalResult.diagnostics.usage,
                   turnId,
@@ -1302,35 +1227,33 @@ export function createSlackTurn(deps: SlackTurnDeps) {
               await persistWithRetry(() =>
                 persistThreadMessages(deps.app, {
                   conversation: completedState.conversation,
-                  conversationId,
+                  threadId,
                 }),
               );
               await persistThreadRuntimeStateWithRetry(
                 deps.app,
-                conversationId,
+                threadId,
                 completedState,
               );
               const automatedTurnLimit =
                 await recordFinishedTurnForAutomatedLimit(deps.app, {
-                  conversationId,
+                  threadId,
                   source,
                 });
               const notice = await holdAtAutomatedTurnLimit({
                 app: deps.app,
-                conversationId,
+                threadId,
                 turnId,
                 update: automatedTurnLimit,
               });
               if (notice) {
                 await postAutomatedTurnLimitNotice(deps.app, {
-                  conversationId,
+                  threadId,
                   notice,
                   source,
                 });
               }
             } catch (saveError) {
-              // The user already saw the reply. Record the save failure without
-              // posting a second error reply.
               saveFailed = true;
               saveFailureEventId = logException(
                 saveError,
@@ -1384,12 +1307,12 @@ export function createSlackTurn(deps: SlackTurnDeps) {
                 nowMs: Date.now(),
                 sessionId: turnId,
               });
-              await persistThreadStateById(deps.app, conversationId, {
+              await persistThreadStateById(deps.app, threadId, {
                 conversation: preparedState.conversation,
               });
-              if (conversationId) {
+              if (threadId) {
                 await turnLifecycle.fail({
-                  conversationId,
+                  threadId,
                   createdAtMs: Date.now(),
                   ...(authFailureEventId
                     ? { eventId: authFailureEventId }
@@ -1409,7 +1332,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
               conversation: preparedState.conversation,
               sessionId: turnId,
             });
-            await persistThreadStateById(deps.app, conversationId, {
+            await persistThreadStateById(deps.app, threadId, {
               conversation: preparedState.conversation,
             });
             runState = "released";
@@ -1417,24 +1340,20 @@ export function createSlackTurn(deps: SlackTurnDeps) {
           }
           if (outcome.status === "suspended") {
             options.onTurnOutcome?.({ outcome: "awaiting_resume" });
-            // Soft yield follows shouldYield(). Hard timeout under a worker that
-            // can hand the lease back also yields so the next wake gets a full
-            // host budget. Live webhook paths have no shouldYield and schedule a
-            // wake instead.
             if (
               options.shouldYield &&
               (options.shouldYield() || outcome.reason === "timeout")
             ) {
               throw new CooperativeTurnYieldError();
             }
-            if (!destination || !conversationId) {
+            if (!destination || !threadId) {
               throw new Error(
                 "Paused turn requires a destination and conversation id",
               );
             }
             try {
               await deps.pausedTurns.wake({
-                conversationId,
+                threadId,
                 destination,
                 turnId: turnId,
                 expectedVersion: outcome.resumeVersion,
@@ -1465,15 +1384,12 @@ export function createSlackTurn(deps: SlackTurnDeps) {
             });
           }
           await notifyTurnCompleted();
-          if (
-            completedResult.diagnostics.outcome === "success" &&
-            conversationId
-          ) {
+          if (completedResult.diagnostics.outcome === "success" && threadId) {
             try {
               await scheduleSessionCompletedPluginTasks(
                 deps.app,
                 {
-                  conversationId,
+                  threadId,
                   sessionId: turnId,
                 },
                 deps.sendPluginTask,
@@ -1487,12 +1403,6 @@ export function createSlackTurn(deps: SlackTurnDeps) {
           }
         } catch (error) {
           if (runState === "settled") {
-            // Errors after the completed run produced output or intentional
-            // silence (redundant-ack cleanup, completion callbacks) must not
-            // fail the turn or trigger the visible failure fallback.
-            // Still mark the turn completed so processing reactions run the
-            // complete lifecycle (remove thinking + add done), including for
-            // reaction-only / no-reply turns with no thread post.
             logException(
               error,
               "slack.reply.post_delivery_commit.failed",
@@ -1517,7 +1427,6 @@ export function createSlackTurn(deps: SlackTurnDeps) {
             runState = "released";
             throw error;
           }
-          // Another worker holds the Lease and owns this Turn's outcome.
           const leaseLoss =
             error instanceof AgentRunError ? error.cause : error;
           if (isTurnInputCommitLostError(leaseLoss)) {
@@ -1529,7 +1438,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
           if (options.stopSignal?.aborted) {
             runState = "released";
             await abandonTurnRecord(deps.app, {
-              conversationId,
+              threadId,
               turnId,
               errorMessage: "Turn interrupted",
             });
@@ -1546,11 +1455,11 @@ export function createSlackTurn(deps: SlackTurnDeps) {
               nowMs: Date.now(),
               sessionId: turnId,
             });
-            await persistThreadStateById(deps.app, conversationId, {
+            await persistThreadStateById(deps.app, threadId, {
               conversation: preparedState.conversation,
             });
             await turnLifecycle.complete({
-              conversationId,
+              threadId,
               createdAtMs: Date.now(),
               outcome: "cancelled",
               turnId,
@@ -1588,11 +1497,11 @@ export function createSlackTurn(deps: SlackTurnDeps) {
                 markThreadMessage(thread, messageId, patch);
               },
             });
-            if (conversationId) {
+            if (threadId) {
               try {
                 await recordTurnSummary(deps.app, {
                   channelName,
-                  conversationId,
+                  threadId,
                   turnId: turnId,
                   sliceId: 1,
                   startedAtMs: message.metadata.dateSent.getTime(),
@@ -1613,12 +1522,12 @@ export function createSlackTurn(deps: SlackTurnDeps) {
                 });
                 const sessionRecord = await getTurnRecord(
                   deps.app,
-                  conversationId,
+                  threadId,
                   turnId,
                 );
                 if (sessionRecord) {
                   await failTurnRecord(deps.app, {
-                    conversationId,
+                    threadId,
                     expectedVersion: sessionRecord.version,
                     turnId: turnId,
                     errorMessage:
@@ -1632,7 +1541,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
                 );
               }
             }
-            await persistThreadStateById(deps.app, conversationId, {
+            await persistThreadStateById(deps.app, threadId, {
               conversation: preparedState.conversation,
             });
             if (shouldEmitDevAgentTrace(deps.app)) {

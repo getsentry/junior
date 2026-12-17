@@ -1,5 +1,3 @@
-// Main's Turn when one of its own writes fails: the faults hit the app's real
-// state store and database, and the test reads only what people see.
 import { describe, expect, it, vi } from "vitest";
 import type { AppState } from "@/chat/state/adapter";
 import { heldReply, messageTexts } from "../fixtures/ai-gateway";
@@ -22,13 +20,11 @@ const turnEnds = (events: ThreadEvent[]) =>
         : [],
   );
 
-/** Main's Turn id for the message with Slack ts label `label`. */
 const turnId = (
   fixture: Awaited<ReturnType<typeof createEngineFixture>>,
   label: string,
 ) => `turn_${fixture.slackTs(label).replace(".", "_")}`;
 
-/** Make `state.set` throw for the writes that `fails` picks. */
 function failStateWrites(
   state: AppState,
   fails: (key: string, value: unknown) => boolean,
@@ -59,9 +55,9 @@ describe("Main's Turn after a failed write", { timeout: 60_000 }, () => {
 
     expect(fixture.model.agentRequests()).toBe(1);
     expect(fixture.slackPosts(THREAD_TS)).not.toContain("Late reply.");
-    expect(
-      turnEnds(await fixture.events(fixture.conversationId(THREAD_TS))),
-    ).toEqual([`${turnId(fixture, THREAD_TS)}:failed`]);
+    expect(turnEnds(await fixture.events(fixture.threadId(THREAD_TS)))).toEqual(
+      [`${turnId(fixture, THREAD_TS)}:failed`],
+    );
   });
 
   it("answers a steering message once in a Turn of its own when the running Turn cannot save it", async () => {
@@ -94,7 +90,7 @@ describe("Main's Turn after a failed write", { timeout: 60_000 }, () => {
       "Checked the other service.",
     ]);
     expect(
-      turnEnds(await fixture.events(fixture.conversationId(THREAD_TS))),
+      turnEnds(await fixture.events(fixture.threadId(THREAD_TS))),
     ).toContain(`${turnId(fixture, "1712345.000200")}:success`);
   });
 
@@ -102,8 +98,6 @@ describe("Main's Turn after a failed write", { timeout: 60_000 }, () => {
     const fixture = await createEngineFixture({ engine: "main" });
     let turnSaved = false;
     let failed = false;
-    // The acknowledgement drops the input from the pending messages that the
-    // Conversation's record keeps, after the Turn saved its prompt.
     failStateWrites(fixture.state, (key, value) => {
       if (key.includes("turn_cursor")) turnSaved = true;
       const pending = (value as { execution?: { pendingMessages?: unknown[] } })

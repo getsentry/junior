@@ -12,14 +12,8 @@ import { listThreadsWithWatches } from "@/chat/events/store";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorThreads } from "@/db/schema";
 
-/**
- * The most Conversations of one tree whose Watches a read checks, newest
- * activity first. A tree with more children than this can miss a Watch on
- * an old child.
- */
 const WATCH_LOOKUP_LIMIT = 50;
 
-/** The roll-up of one Conversation's tree, and whether its tree watches. */
 export type ThreadTreeRead = {
   treeState: ThreadReportStatus;
   watching: boolean;
@@ -27,7 +21,7 @@ export type ThreadTreeRead = {
 
 const ROLL_UP_ORDER = ["needs_input", "failed", "working", "idle"] as const;
 
-const scopeId = threadSubtreeColumns.scopeConversationId;
+const scopeId = threadSubtreeColumns.scopeThreadId;
 const status = juniorThreads.status;
 const rollUp = sql<ThreadReportStatus>`case
   ${sql.join(
@@ -36,61 +30,42 @@ const rollUp = sql<ThreadReportStatus>`case
     ),
     sql` `,
   )}
-  when bool_or(${juniorThreads.conversationId} = ${scopeId} and ${status} = 'stopped') then 'stopped'
+  when bool_or(${juniorThreads.threadId} = ${scopeId} and ${status} = 'stopped') then 'stopped'
   else 'done'
 end`;
-// A stopped Conversation saves its Watch Events and starts no Turn.
 const watchable = sql<string[] | null>`(array_agg(${
-  juniorThreads.conversationId
+  juniorThreads.threadId
 } order by ${desc(juniorThreads.lastActivityAt)}) filter (where ${isNull(
   juniorThreads.stoppedAt,
 )}))[1:${WATCH_LOOKUP_LIMIT}]`;
 
-/**
- * One row for each Conversation's tree, with `columns` grouped over it. An
- * archived child counts for nothing. A root reads its tree from
- * `junior_conversations_root_idx`; only a child walks down by parent.
- */
 function treeRows<T extends Record<string, SQL>>(
   db: JuniorDatabase,
   scope: ThreadSubtreeScope,
   columns: T,
 ) {
   return db
-    .select({ conversationId: scopeId, ...columns })
+    .select({ threadId: scopeId, ...columns })
     .from(juniorThreads)
     .innerJoin(
       threadSubtree(scope),
-      eq(threadSubtreeColumns.conversationId, juniorThreads.conversationId),
+      eq(threadSubtreeColumns.threadId, juniorThreads.threadId),
     )
     .where(
-      or(
-        eq(juniorThreads.conversationId, scopeId),
-        isNull(juniorThreads.archivedAt),
-      ),
+      or(eq(juniorThreads.threadId, scopeId), isNull(juniorThreads.archivedAt)),
     )
     .groupBy(scopeId);
 }
 
-/**
- * Read the roll-up of each Conversation's tree
- * (`design/thread-status.md`).
- */
 export async function readThreadRollUps(
   db: JuniorDatabase,
   threadIds: readonly string[],
 ): Promise<Map<string, ThreadReportStatus>> {
   if (threadIds.length === 0) return new Map();
   const rows = await treeRows(db, threadIds, { treeState: rollUp });
-  return new Map(rows.map((row) => [row.conversationId, row.treeState]));
+  return new Map(rows.map((row) => [row.threadId, row.treeState]));
 }
 
-/**
- * Match the roots whose roll-up asks for a person, `needs_input` or
- * `failed`, as the feed's status dot shows it. It reads stored statuses
- * through `junior_conversations_needs_person_idx`, not the Inbox. Archived
- * members do not count; the feed lists no archived root.
- */
 export function rollUpNeedsPerson(
   db: JuniorDatabase,
   rootThreadId: AnyPgColumn,
@@ -100,12 +75,11 @@ export function rollUpNeedsPerson(
     rootThreadId,
     db
       .select({
-        rootConversationId: sql<string>`coalesce(${member.rootConversationId}, ${member.conversationId})`,
+        rootThreadId: sql<string>`coalesce(${member.rootThreadId}, ${member.threadId})`,
       })
       .from(member)
       .where(
         and(
-          // A literal list, so the planner can match the partial index.
           sql`${member.status} in ('needs_input', 'failed')`,
           isNull(member.archivedAt),
         ),
@@ -113,7 +87,6 @@ export function rollUpNeedsPerson(
   );
 }
 
-/** Read the roll-up of each Conversation's tree, and whether it watches. */
 export async function readThreadTreeStates(
   app: Pick<AppContext, "config" | "state">,
   db: JuniorDatabase,
@@ -125,11 +98,11 @@ export async function readThreadTreeStates(
     watchable,
   });
   const watched = await listThreadsWithWatches(app, {
-    conversationIds: [...new Set(rows.flatMap((row) => row.watchable ?? []))],
+    threadIds: [...new Set(rows.flatMap((row) => row.watchable ?? []))],
   });
   return new Map(
     rows.map((row) => [
-      row.conversationId,
+      row.threadId,
       {
         treeState: row.treeState,
         watching: (row.watchable ?? []).some((id) => watched.has(id)),

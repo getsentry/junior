@@ -1,6 +1,5 @@
 import { expect } from "vitest";
 
-/** Match the versioned Junior photo path of one Identity. */
 export function avatarPath(identityId: string) {
   return expect.stringMatching(
     new RegExp(

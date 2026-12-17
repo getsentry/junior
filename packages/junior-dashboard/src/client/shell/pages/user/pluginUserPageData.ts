@@ -18,10 +18,6 @@ export type PluginUserPageRecordAction = NonNullable<
   PluginUserPageRecord["actions"]
 >[number];
 
-/**
- * Load one plugin page with shared filter, pagination, and action behavior.
- * Text search lives in the command palette.
- */
 export function usePluginUserPageData(page: PluginUserPageLink) {
   const [searchParams, setSearchParams] = useSearchParams();
   const queryClient = useQueryClient();
@@ -29,7 +25,6 @@ export function usePluginUserPageData(page: PluginUserPageLink) {
   const filter = searchParams.get("filter")?.trim() ?? "";
 
   const query = useInfiniteQuery({
-    // An empty cursor reads the first page.
     initialPageParam: "",
     queryKey: [
       "dashboard",
@@ -68,8 +63,6 @@ export function usePluginUserPageData(page: PluginUserPageLink) {
       deleteDashboardResource(recordAction.href),
     onMutate: () => ({ pluginName: page.pluginName }),
     onSuccess: async (_result, _recordAction, context) => {
-      // Drop detail caches first so a forgotten permalink is not refetched
-      // while list/summary queries refresh under the same plugin prefix.
       queryClient.removeQueries({
         queryKey: [
           "dashboard",
@@ -87,7 +80,6 @@ export function usePluginUserPageData(page: PluginUserPageLink) {
     },
   });
 
-  // Callers ask for the action's confirmation before they run it.
   function runAction(recordAction: PluginUserPageRecordAction) {
     if (actionStarted.current) return;
     actionStarted.current = true;

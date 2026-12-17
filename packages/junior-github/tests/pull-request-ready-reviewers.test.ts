@@ -58,7 +58,6 @@ const pullRequest = {
   user: { login: "sentry-junior[bot]" },
 };
 
-/** Plugin state that the tool and the webhook share. */
 function memoryState(): PluginState {
   const values = new Map<string, unknown>();
   return {
@@ -86,7 +85,6 @@ function route(
   fixture: GitHubFixture,
   options: { state?: PluginState; warnings?: string[] } = {},
 ): PluginRoute {
-  // The next-action item has its own tests.
   const inboxItems: PluginThreadInboxItems = {
     forThread() {
       return {
@@ -99,7 +97,6 @@ function route(
   };
   const [webhook] = githubPlugin().hooks!.routes!({
     httpCache: passThroughHttpCache,
-    // The ready webhook refreshes its cached pull request.
     cache: {
       async getOrLoad(_key, load) {
         return (await load()).value;
@@ -128,9 +125,7 @@ function route(
     plugin: { name: "github" },
     inboxItems,
     state: options.state ?? memoryState(),
-    // The ready webhook starts the next-action sync, which has its own tests.
     tasks: { async start() {} },
-    // The requester linked the GitHub account `Requester`.
     users: {
       readIdentity: async (identityId: string) =>
         identityId === "identity-requester"
@@ -149,14 +144,14 @@ function route(
 async function seedJuniorPullRequest(fixture: GitHubFixture): Promise<void> {
   const at = new Date("2026-07-01T12:00:00.000Z");
   await recordJuniorPullRequest(fixture, {
-    conversationIds: [CONVERSATION_ID],
+    threadIds: [CONVERSATION_ID],
     number: 946,
     pullRequestId: "1001",
     repositoryId: "2001",
     updatedAt: at,
   });
   await fixture.db().insert(juniorGitHubPullRequestRequesters).values({
-    conversationId: CONVERSATION_ID,
+    threadId: CONVERSATION_ID,
     createdAt: at,
     identityId: "identity-requester",
     number: 946,
@@ -180,7 +175,6 @@ describe("review request when a draft is ready", () => {
     vi.unstubAllEnvs();
   });
 
-  /** Open a draft through the tool, as the requester asked in Slack. */
   async function createDraft(
     fixture: GitHubFixture,
     state: PluginState,
@@ -195,7 +189,7 @@ describe("review request when a draft is ready", () => {
         codeChanges: fixture.codeIndex.codeChanges,
         threadId: CONVERSATION_ID,
         db: fixture.db(),
-        destination: { platform: "local", conversationId: CONVERSATION_ID },
+        destination: { platform: "local", threadId: CONVERSATION_ID },
         egress: {
           async fetch({ operation }: { operation: string }) {
             operations.push(operation);
@@ -236,7 +230,7 @@ describe("review request when a draft is ready", () => {
     return operations;
   }
 
-  function readyForReview() {
+  function readyForReview(sender = "hubot-bot") {
     return signedRequest(
       {
         action: "ready_for_review",
@@ -246,18 +240,16 @@ describe("review request when a draft is ready", () => {
           head: { ref: "feat/inbox-ask" },
           state: "open",
         },
+        sender: { login: sender },
       },
       "pull_request",
     );
   }
 
-  /**
-   * Serve the ready webhook's GitHub calls and record each review request.
-   * `reviews` are the reviews that people submitted on the draft.
-   */
   function serveReviewRequests(
     status = 201,
     reviews: { login: string; state: string }[] = [],
+    requested: string[] = [],
   ): unknown[] {
     const requests: unknown[] = [];
     mswServer.use(
@@ -270,9 +262,13 @@ describe("review request when a draft is ready", () => {
           }),
       ),
       http.get("https://api.github.com/repos/getsentry/junior/pulls/946", () =>
-        HttpResponse.json({ draft: false, html_url: PULL_URL, number: 946 }),
+        HttpResponse.json({
+          draft: false,
+          html_url: PULL_URL,
+          number: 946,
+          requested_reviewers: requested.map((login) => ({ login })),
+        }),
       ),
-      // The next-action check and the review request read the same state.
       http.post("https://api.github.com/graphql", () =>
         HttpResponse.json({
           data: {
@@ -308,7 +304,6 @@ describe("review request when a draft is ready", () => {
           },
         }),
       ),
-      // The base branch requires no checks.
       http.get(
         "https://api.github.com/repos/getsentry/junior/rules/branches/main",
         () => HttpResponse.json([]),
@@ -318,6 +313,13 @@ describe("review request when a draft is ready", () => {
         async ({ request }) => {
           requests.push(await request.json());
           return HttpResponse.json({}, { status });
+        },
+      ),
+      http.delete(
+        "https://api.github.com/repos/getsentry/junior/pulls/946/requested_reviewers",
+        async ({ request }) => {
+          requests.push({ removed: await request.json() });
+          return HttpResponse.json({});
         },
       ),
     );
@@ -360,6 +362,21 @@ describe("review request when a draft is ready", () => {
       reviews: [{ login: "requester", state: "APPROVED" }],
     },
     {
+      expected: [],
+      name: "neither asks nor removes the requester who marked the draft ready",
+      requested: ["Requester"],
+      reviewers: undefined,
+      reviews: [],
+      sender: "requester",
+    },
+    {
+      expected: [{ reviewers: ["hubot"] }],
+      name: "does not ask the named reviewer who marked the draft ready",
+      reviewers: ["octocat", "hubot"],
+      reviews: [],
+      sender: "Octocat",
+    },
+    {
       expected: [{ reviewers: ["hubot"] }],
       name: "asks only the named reviewers who did not review the draft",
       reviewers: ["octocat", "hubot"],
@@ -374,14 +391,14 @@ describe("review request when a draft is ready", () => {
         { login: "Requester", state: "DISMISSED" },
       ],
     },
-  ])("$name", async ({ expected, reviewers, reviews }) => {
+  ])("$name", async ({ expected, requested, reviewers, reviews, sender }) => {
     const fixture = await createGitHubFixture();
-    const requests = serveReviewRequests(201, reviews);
+    const requests = serveReviewRequests(201, reviews, requested);
     try {
       const state = memoryState();
       await createDraft(fixture, state, reviewers);
 
-      await route(fixture, { state }).handler(readyForReview());
+      await route(fixture, { state }).handler(readyForReview(sender));
       expect(requests).toEqual(expected);
     } finally {
       await fixture.close();
@@ -392,7 +409,6 @@ describe("review request when a draft is ready", () => {
     const fixture = await createGitHubFixture();
     const requests = serveReviewRequests();
     try {
-      // The first call stops before it saves the named reviewers.
       const state = memoryState();
       const set = state.set.bind(state);
       let dropped = false;

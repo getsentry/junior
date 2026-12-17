@@ -7,7 +7,6 @@ import {
   deleteMcpStoredOAuthCredentials,
 } from "@/chat/mcp/auth-store";
 
-/** Remove one provider connection and its exact stored account identity. */
 export async function unlinkProvider(
   app: Pick<AppContext, "config" | "sql" | "state">,
   userId: string,

@@ -5,7 +5,6 @@ import { cn } from "../styles";
 const interactiveSelector =
   "a, button, input, select, textarea, [role='button'], [role='link']";
 
-/** Render a consistently interactive row while preserving nested controls. */
 export function SelectableRow(props: {
   children: ReactNode;
   className?: string;

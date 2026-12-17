@@ -1,9 +1,3 @@
-/**
- * The agent update of one ended Turn, read from the events that the Turn
- * stored. A Watch on the Conversation gets the same update that a parent
- * gets from a child agent: the reply, the `noReply` note, or what blocks
- * it. Every Turn stores these events, whatever surface ran it.
- */
 import type {
   AgentUpdate,
   AgentUpdateStatus,
@@ -17,20 +11,14 @@ import type {
 } from "./history";
 import type { ThreadKind } from "./store";
 
-// The answer of a Turn is among its newest events, so a short page of the
-// newest events of one type finds it.
 const TURN_ANSWER_PAGE_SIZE = 20;
 
-/** Where one ended Turn sits in the event log, and how it ended. */
 export interface EndedTurn {
-  conversationId: string;
+  threadId: string;
   outcome: "success" | "no_reply" | "cancelled" | "blocked";
-  /** Seq of the Turn's `turn_started` event. */
   startSeq: number;
-  /** Seq of the Turn's terminal event. */
   terminalSeq: number;
   turnId: string;
-  /** The answer that the worker that ended the Turn saw, when it has one. */
   answerText?: string | undefined;
 }
 
@@ -39,7 +27,7 @@ async function readTurnEvents(
   turn: EndedTurn,
   types: ["message", "message_updated"] | ["tool_result"],
 ): Promise<ThreadEvent[]> {
-  const page = await events.query(turn.conversationId, {
+  const page = await events.query(turn.threadId, {
     beforeSeq: turn.terminalSeq,
     limit: TURN_ANSWER_PAGE_SIZE,
     types,
@@ -47,7 +35,6 @@ async function readTurnEvents(
   return page.events.filter((event) => event.seq > turn.startSeq);
 }
 
-/** Return the text of the last reply that the Turn delivered. */
 async function readReplyText(
   events: ThreadEventStore,
   turn: EndedTurn,
@@ -65,7 +52,6 @@ async function readReplyText(
   return replies.at(-1) ?? "";
 }
 
-/** Return the `noReply` note or the blocked report that ended the Turn. */
 async function readAnswerText(
   events: ThreadEventStore,
   turn: EndedTurn,
@@ -83,11 +69,6 @@ async function readAnswerText(
   return answer.reply.text;
 }
 
-/**
- * The agent update status of a Turn that ended without a failure. A
- * cancelled Turn reports nothing: new input or a stop replaced it, and each
- * of them reports.
- */
 export const TURN_OUTCOME_STATUSES = {
   blocked: "blocked",
   cancelled: undefined,
@@ -98,7 +79,6 @@ export const TURN_OUTCOME_STATUSES = {
   Extract<AgentUpdateStatus, "blocked" | "done"> | undefined
 >;
 
-/** Return the agent update of a Turn that ended without a failure. */
 export async function readTurnUpdate(
   events: ThreadEventStore,
   turn: EndedTurn,
@@ -114,10 +94,6 @@ export async function readTurnUpdate(
   };
 }
 
-/**
- * Return the agent update of a failed Turn. Raw error text is not stored, so
- * only the worker that saw the failure has `failureText`.
- */
 export function failedTurnUpdate(
   failureCode: ThreadTurnFailureCode,
   failureText?: string,
@@ -128,7 +104,6 @@ export function failedTurnUpdate(
   };
 }
 
-/** Return the agent update of a Conversation whose worker died on every try. */
 export function workerLostTurnUpdate(kind: ThreadKind): AgentUpdate {
   return {
     status: "failed",

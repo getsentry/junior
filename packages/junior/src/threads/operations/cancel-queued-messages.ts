@@ -6,7 +6,6 @@ import {
 import { cancelThreadPendingMessagesForViewer } from "../cancel-pending-messages";
 import { threadIdInput } from "./inputs";
 
-/** Drop the messages that wait for the running Turn. The Turn continues. */
 export const cancelQueuedMessagesOperation = defineOperation({
   name: "cancelQueuedMessages",
   description:
@@ -14,13 +13,8 @@ export const cancelQueuedMessagesOperation = defineOperation({
   input: cancelThreadPendingMessagesBodySchema.extend(threadIdInput),
   output: cancelThreadPendingMessagesResponseSchema,
   annotations: { ...writeAnnotations, destructiveHint: true },
-  run: (viewer, { threadId: conversationId, ...body }, services) =>
-    cancelThreadPendingMessagesForViewer(
-      services.app,
-      viewer,
-      conversationId,
-      body,
-    ),
+  run: (viewer, { threadId, ...body }, services) =>
+    cancelThreadPendingMessagesForViewer(services.app, viewer, threadId, body),
   api: {
     method: "DELETE",
     path: "/api/threads/:threadId/queued-messages",

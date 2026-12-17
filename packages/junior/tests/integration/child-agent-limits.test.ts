@@ -18,13 +18,12 @@ import { useAppContext } from "../fixtures/app-context";
 
 const testApp = useAppContext();
 
-/** Spawn one child agent, as startAgent does. */
 async function spawn(
   harness: Harness,
   idempotencyKey: string,
-  input: { agentName?: string; parentConversationId?: string } = {},
+  input: { agentName?: string; parentThreadId?: string } = {},
 ) {
-  const { childConversationId } = await spawnChildAgent(
+  const { childThreadId } = await spawnChildAgent(
     testApp(),
     {
       ...slackSpawnInput,
@@ -40,23 +39,22 @@ async function spawn(
       state: harness.state,
     },
   );
-  return childConversationId;
+  return childThreadId;
 }
 
-/** Send one parent message to a child, as messageAgent does. */
 async function message(
   harness: Harness,
-  childConversationId: string,
+  childThreadId: string,
   idempotencyKey: string,
 ) {
   return await messageChildAgent(
     testApp(),
     {
       actor: slackSpawnInput.actor,
-      childConversationId,
+      childThreadId,
       idempotencyKey,
       input: "More work.",
-      parentConversationId: slackParentThreadId,
+      parentThreadId: slackParentThreadId,
       parentToolCallId: idempotencyKey,
       parentTurnId: idempotencyKey,
     },
@@ -64,18 +62,17 @@ async function message(
   );
 }
 
-/** Spawn the cap of children below one parent at the same time. */
 async function spawnFullCap(
   harness: Harness,
   prefix: string,
-  parentConversationId?: string,
+  parentThreadId?: string,
 ) {
   return await Promise.all(
     Array.from({ length: MAX_ACTIVE_CHILD_AGENTS }, (_, index) =>
       spawn(
         harness,
         `${prefix}-${index}`,
-        parentConversationId ? { parentConversationId } : {},
+        parentThreadId ? { parentThreadId } : {},
       ),
     ),
   );
@@ -108,11 +105,10 @@ describe("child agent names and limits", () => {
         contention.find((result) => result.status === "rejected"),
       ).toMatchObject({ reason: expect.any(AgentNameInUseError) });
 
-      // The replay ran no second task.
       harness.onRun((run) => finishRun(testApp(), run));
       await harness.drain(first);
       await harness.drain(spawned[0]!);
-      expect(harness.runs.map((run) => run.conversationId)).toEqual([
+      expect(harness.runs.map((run) => run.threadId)).toEqual([
         first,
         spawned[0],
       ]);
@@ -133,13 +129,10 @@ describe("child agent names and limits", () => {
       await expect(spawn(harness, "limit-overflow")).rejects.toBeInstanceOf(
         ChildAgentLimitError,
       );
-      // A replay of an open spawn is not new fan-out.
       await expect(spawn(harness, "limit-0")).resolves.toBe(active[0]);
-      // A message to an idle child makes it active, so it needs room.
       await expect(
         message(harness, idle, "limit-idle-message"),
       ).rejects.toBeInstanceOf(ChildAgentLimitError);
-      // A busy child already counts, so a message to it queues.
       await expect(
         message(harness, active[0]!, "limit-busy-message"),
       ).resolves.toEqual({ delivery: "queued" });
@@ -147,15 +140,12 @@ describe("child agent names and limits", () => {
       for (const childId of active) {
         await harness.drain(childId);
       }
-      // Finished children free their room.
       const coordinator = await spawn(harness, "limit-coordinator");
 
-      // A nested coordinator's own open work does not count as one of its
-      // children, so it can still start the full cap of children.
       await spawnFullCap(harness, "limit-nested", coordinator);
       await expect(
         spawn(harness, "limit-nested-overflow", {
-          parentConversationId: coordinator,
+          parentThreadId: coordinator,
         }),
       ).rejects.toBeInstanceOf(ChildAgentLimitError);
     } finally {

@@ -8,9 +8,6 @@ import type { SandboxSession } from "@/chat/sandbox/workspace";
 import type { Workspace } from "@/workspaces/types";
 import { sleep } from "@/chat/sleep";
 
-// Snapshot resolution owns cache and lock coordination. Profile selection and
-// sandbox installation stay in their neighboring modules.
-// v2 adds required buildDurationMs. Old v1 keys age out via TTL.
 const SNAPSHOT_CACHE_PREFIX = "junior:sandbox_snapshot_profile:v2";
 const SNAPSHOT_LOCK_PREFIX = "junior:sandbox_snapshot_lock";
 const SNAPSHOT_CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
@@ -28,7 +25,6 @@ const cachedSnapshotSchema = z
   })
   .strict();
 
-/** Pointer from one dependency profile to its reusable snapshot. */
 export type CachedSnapshot = z.output<typeof cachedSnapshotSchema>;
 
 export type ResolveOutcome =
@@ -44,7 +40,6 @@ export type RebuildReason =
   | "force_rebuild"
   | "snapshot_missing";
 
-/** Result of resolving the reusable snapshot for one dependency profile. */
 export interface Snapshot {
   snapshotId?: string;
   profileHash?: string;
@@ -52,7 +47,6 @@ export interface Snapshot {
   cacheHit: boolean;
   resolveOutcome: ResolveOutcome;
   rebuildReason?: RebuildReason;
-  /** Present when the Redis registry has a concrete snapshot entry. */
   createdAtMs?: number;
   buildDurationMs?: number;
 }
@@ -78,7 +72,6 @@ function profileLockKey(profileHash: string): string {
   return `${SNAPSHOT_LOCK_PREFIX}:${profileHash}`;
 }
 
-/** Read one cached snapshot pointer; only a missing key is a cache miss. */
 export async function getCachedSnapshot(
   app: Pick<AppContext, "state">,
   profileHash: string,
@@ -102,7 +95,6 @@ export async function getCachedSnapshot(
   return parsed.data;
 }
 
-/** Persist one dependency profile's reusable snapshot pointer. */
 export async function setCachedSnapshot(
   app: Pick<AppContext, "state">,
   entry: CachedSnapshot,
@@ -166,15 +158,12 @@ async function build(
       } finally {
         try {
           await sandbox.stop();
-        } catch {
-          // Snapshot creation may already finalize the sandbox; cleanup stays best-effort.
-        }
+        } catch {}
       }
     },
   );
 }
 
-/** Run one profile build under a timeout-buffered lock or reuse its result. */
 async function withBuildLock(
   app: Pick<AppContext, "state">,
   profileHash: string,
@@ -295,7 +284,6 @@ function getRebuildReason(params: {
   return undefined;
 }
 
-/** Resolve or build the reusable snapshot for the current dependency profile. */
 export async function resolve(
   app: Pick<
     AppContext,
@@ -366,8 +354,6 @@ export async function resolve(
           if (params.staleSnapshotId) {
             return candidate.snapshotId !== params.staleSnapshotId;
           }
-          // Force rebuild requests should ignore snapshots that existed before this
-          // call but can reuse a fresh snapshot produced by a concurrent builder.
           return candidate.snapshotId !== cached?.snapshotId;
         }
         return !profile.isStale(app, currentProfile, candidate.createdAtMs);

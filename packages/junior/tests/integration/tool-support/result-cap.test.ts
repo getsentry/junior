@@ -48,12 +48,11 @@ const definitions = {
 
 const THREAD_ID = "local:test:result-cap";
 
-/** MCP calls need action review. Guardian's model is faked to allow them. */
 const allowAll = () =>
   createToolActionReview({
     context: {
       actor: { platform: "local", userId: "local-user" },
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       ...guardianAppDeps(testApp(), THREAD_ID),
       source: createLocalSource(THREAD_ID),
       userIntent: () => "Read the docs page.",
@@ -114,7 +113,6 @@ function contentText(result: AgentToolResult<unknown>): string {
   return first!.text;
 }
 
-/** Connect a real MCP client to an in-process server with one large tool. */
 async function bigMcpTool(): Promise<{
   callMcpTool: AnyToolDefinition;
   close: () => Promise<void>;
@@ -154,7 +152,6 @@ async function bigMcpTool(): Promise<{
   };
 }
 
-/** Split cut text into the shown head, the one-line note, and the tail. */
 function splitCut(text: string): { head: string; note: string; tail: string } {
   const start = text.indexOf("\n[cut: ");
   const end = text.indexOf("\n", start + 1);
@@ -179,12 +176,9 @@ describe("tool result cap", () => {
     expect(writeFiles).toHaveBeenCalledOnce();
     const file = writeFiles.mock.calls[0]![0][0]!;
     expect(file.path).toMatch(/^\/tmp\/jr\/spills\/[0-9a-f]{8}$/);
-    // Compare large strings as booleans, so a failure does not print them.
-    // JSON is saved pretty-printed, so readFile and grep can page through it.
     expect(file.content === JSON.stringify({ text: BIG_TEXT }, null, 2)).toBe(
       true,
     );
-    // Half from the start and half from the end, with the note between.
     const { head, note, tail } = splitCut(contentText(result));
     expect(head === fullText.slice(0, TOOL_RESULT_MAX_CHARS / 2)).toBe(true);
     expect(tail === fullText.slice(-TOOL_RESULT_MAX_CHARS / 2)).toBe(true);
@@ -193,7 +187,6 @@ describe("tool result cap", () => {
     );
     expect((result.details as { text: string }).text === BIG_TEXT).toBe(true);
 
-    // A catalog call through executeTool is a model call too.
     const catalogResult = (await find("executeTool").execute("call-catalog", {
       tool_name: "bigResult",
       arguments: {},
@@ -202,7 +195,6 @@ describe("tool result cap", () => {
   });
 
   it("never splits a surrogate pair at either cut edge", async () => {
-    // Both edges fall inside an emoji, so each part drops that emoji.
     const text = `abcd\u{1F600}${"-".repeat(20)}\u{1F600}wxyz`;
 
     const result = await capToolResult(
@@ -260,7 +252,6 @@ describe("tool result cap", () => {
   });
 
   it("says the full result was not saved when the write fails", async () => {
-    // Injected fault: the Sandbox write fails.
     const writeFiles = vi.fn(async (_files: SavedFile[]) => {
       throw new Error("sandbox unavailable");
     });
@@ -308,7 +299,6 @@ describe("tool result cap", () => {
 
       expect(writeFiles).toHaveBeenCalledOnce();
       const file = writeFiles.mock.calls[0]![0][0]!;
-      // Text that is not JSON is saved unchanged.
       expect(file.content === BIG_TEXT).toBe(true);
       expect(splitCut(contentText(result)).note).toContain(
         `full: ${file.path}`,

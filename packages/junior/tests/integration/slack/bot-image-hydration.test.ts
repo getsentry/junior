@@ -20,8 +20,6 @@ import { resetTestEnv } from "../../fixtures/stub-env";
 const testApp = useAppContext();
 
 const listSlackThreadRepliesMock = vi.fn();
-// Inline vision summaries are the fallback when a profile model cannot read
-// images.
 const TEXT_ONLY_MODEL_ID = "alibaba/qwen3.7-max";
 const PNG_BYTES = Buffer.from([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d,
@@ -119,10 +117,8 @@ describe("bot image hydration", () => {
       },
     });
 
-    // The prior visible message lives in SQL now; thread-state only carries the
-    // backfill/vision scratch that keeps this run from re-backfilling.
-    const seededConversation = coerceThreadState({});
-    seededConversation.messages.push({
+    const seededThread = coerceThreadState({});
+    seededThread.messages.push({
       id: "1700000000.100",
       role: "user",
       text: "candidate profile image posted earlier",
@@ -131,8 +127,8 @@ describe("bot image hydration", () => {
       author: { userId: "U-user", userName: "user" },
     });
     await persistThreadMessages(app, {
-      conversation: seededConversation,
-      conversationId: "slack:C0IMAGE:1700000000.000",
+      conversation: seededThread,
+      threadId: "slack:C0IMAGE:1700000000.000",
     });
 
     await slackRuntime.handleNewMention(
@@ -151,7 +147,7 @@ describe("bot image hydration", () => {
         },
       }),
       {
-        conversationId: firstThread.id,
+        threadId: firstThread.id,
         destination: createTestDestination(firstThread),
       },
     );
@@ -178,7 +174,7 @@ describe("bot image hydration", () => {
         },
       }),
       {
-        conversationId: secondThread.id,
+        threadId: secondThread.id,
         destination: createTestDestination(secondThread),
       },
     );
@@ -218,8 +214,8 @@ describe("bot image hydration", () => {
       { AI_VISION_MODEL: "openai/gpt-5.4" },
     );
     const slackThreadId = "slack:C0IMAGE:1700000008.000";
-    const seededConversation = coerceThreadState({});
-    seededConversation.messages.push({
+    const seededThread = coerceThreadState({});
+    seededThread.messages.push({
       id: "1700000008.100",
       role: "user",
       text: "expired screenshot",
@@ -232,8 +228,8 @@ describe("bot image hydration", () => {
       author: { userId: "U-user", userName: "user" },
     });
     await persistThreadMessages(app, {
-      conversation: seededConversation,
-      conversationId: slackThreadId,
+      conversation: seededThread,
+      threadId: slackThreadId,
     });
     const slackThread = await createTestSlackThread(app, { id: slackThreadId });
 
@@ -253,7 +249,7 @@ describe("bot image hydration", () => {
         },
       }),
       {
-        conversationId: slackThread.id,
+        threadId: slackThread.id,
         destination: createTestDestination(slackThread),
       },
     );
@@ -315,7 +311,7 @@ describe("bot image hydration", () => {
         ],
       }),
       {
-        conversationId: slackThread.id,
+        threadId: slackThread.id,
         destination: createTestDestination(slackThread),
       },
     );
@@ -325,12 +321,12 @@ describe("bot image hydration", () => {
       conversation: Record<string, unknown>;
     };
     expect(persistedState.conversation).not.toHaveProperty("vision");
-    const conversation = coerceThreadState(await slackThread.getState());
+    const thread = coerceThreadState(await slackThread.getState());
     await hydrateThreadMessages(app, {
-      conversation,
-      conversationId: slackThread.id,
+      conversation: thread,
+      threadId: slackThread.id,
     });
-    const persistedMessage = conversation.messages.find(
+    const persistedMessage = thread.messages.find(
       (entry) => entry.meta?.slackTs === "1700000001.200",
     );
     expect(persistedMessage).toMatchObject({
@@ -394,7 +390,7 @@ describe("bot image hydration", () => {
         ],
       }),
       {
-        conversationId: firstThread.id,
+        threadId: firstThread.id,
         destination: createTestDestination(firstThread),
       },
     );
@@ -417,8 +413,6 @@ describe("bot image hydration", () => {
       message: {} as never,
     }));
 
-    // Capture scratch before createRuntime reloads modules and forks a fresh
-    // memory adapter; seed it into the second instance below.
     const firstScratch = await firstThread.getState();
     const secondRuntime = await createRuntime(
       {
@@ -456,7 +450,7 @@ describe("bot image hydration", () => {
         },
       }),
       {
-        conversationId: secondThread.id,
+        threadId: secondThread.id,
         destination: createTestDestination(secondThread),
       },
     );
@@ -467,14 +461,13 @@ describe("bot image hydration", () => {
     const persistedState = (await secondThread.getState()) as {
       conversation: Record<string, unknown>;
     };
-    const conversation = coerceThreadState(await secondThread.getState());
+    const thread = coerceThreadState(await secondThread.getState());
     await hydrateThreadMessages(secondRuntime.app, {
-      conversation,
-      conversationId: secondThread.id,
+      conversation: thread,
+      threadId: secondThread.id,
     });
     expect(
-      conversation.messages.find((message) => message.id === "1700000002.100")
-        ?.meta,
+      thread.messages.find((message) => message.id === "1700000002.100")?.meta,
     ).toEqual(
       expect.objectContaining({
         imagesHydrated: true,
@@ -576,7 +569,7 @@ describe("bot image hydration", () => {
         ],
       }),
       {
-        conversationId: "slack:C0IMAGE:1700000003.000",
+        threadId: "slack:C0IMAGE:1700000003.000",
         destination: createTestDestination(
           await createTestSlackThread(appContext, {
             id: "slack:C0IMAGE:1700000003.000",
@@ -715,7 +708,7 @@ describe("bot image hydration", () => {
         ],
       }),
       {
-        conversationId: "slack:C0IMAGE:1700000004.000",
+        threadId: "slack:C0IMAGE:1700000004.000",
         destination: createTestDestination(
           await createTestSlackThread(appContext, {
             id: "slack:C0IMAGE:1700000004.000",
@@ -808,7 +801,7 @@ describe("bot image hydration", () => {
         ],
       }),
       {
-        conversationId: "slack:C0IMAGE:1700000005.000",
+        threadId: "slack:C0IMAGE:1700000005.000",
         destination: createTestDestination(
           await createTestSlackThread(appContext, {
             id: "slack:C0IMAGE:1700000005.000",

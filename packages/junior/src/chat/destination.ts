@@ -8,7 +8,6 @@ import {
   parseSlackTeamId,
 } from "@/chat/slack/ids";
 
-/** Build Junior's canonical destination from Slack workspace and channel ids. */
 export function createSlackDestination(input: {
   channelId: string | undefined;
   teamId: string | undefined;
@@ -21,13 +20,11 @@ export function createSlackDestination(input: {
   return { platform: "slack", teamId, channelId };
 }
 
-/** Parse and validate a serialized destination that crossed a runtime boundary. */
 export function parseDestination(value: unknown): Destination | undefined {
   const parsed = destinationSchema.safeParse(value);
   return parsed.success ? parsed.data : undefined;
 }
 
-/** Require a Slack destination at a Slack-only runtime boundary. */
 export function requireSlackDestination(
   destination: Destination | undefined,
   action: string,
@@ -38,7 +35,6 @@ export function requireSlackDestination(
   throw new Error(`${action} requires a Slack destination`);
 }
 
-/** Compare two destinations without relying on object identity. */
 export function sameDestination(
   left: Destination,
   right: Destination,
@@ -47,7 +43,7 @@ export function sameDestination(
     return false;
   }
   if (left.platform === "local" && right.platform === "local") {
-    return left.conversationId === right.conversationId;
+    return left.threadId === right.threadId;
   }
   if (left.platform === "slack" && right.platform === "slack") {
     return left.teamId === right.teamId && left.channelId === right.channelId;
@@ -55,10 +51,9 @@ export function sameDestination(
   return false;
 }
 
-/** Return the lock/index-safe storage key for a destination. */
 export function destinationKey(destination: Destination): string {
   if (destination.platform === "local") {
-    return destination.conversationId;
+    return destination.threadId;
   }
   return `slack:${destination.teamId}:${destination.channelId}`;
 }

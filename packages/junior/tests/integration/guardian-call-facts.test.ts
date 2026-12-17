@@ -37,14 +37,10 @@ describe("Guardian call facts", () => {
     await fixture.close();
   });
 
-  async function isOwn(
-    conversationIds: string[],
-    plugin = "github",
-    number = 691,
-  ) {
+  async function isOwn(threadIds: string[], plugin = "github", number = 691) {
     const ctx = guardianContext(testApp(), {
       plugin,
-      conversationIds: async () => conversationIds,
+      threadIds: async () => threadIds,
     });
     const changes = await ctx.codeChanges.list({
       threadIds: await ctx.threadIds(),
@@ -54,7 +50,6 @@ describe("Guardian call facts", () => {
   }
 
   it("counts a pull request that this work's code records hold", async () => {
-    // A child of the Conversation that opened it is the same work.
     await expect(isOwn(["agent:child-1", ROOT])).resolves.toBe(true);
   });
 

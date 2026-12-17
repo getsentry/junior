@@ -17,7 +17,6 @@ function registeredDefinition(
   );
 }
 
-/** Keep operation idempotency stable when a registered event schema advances. */
 function eventIdentityVersion(
   plugin: PluginRegistration,
   definition: PluginThreadEventDefinition,
@@ -31,11 +30,10 @@ function eventIdentityVersion(
   return version;
 }
 
-/** Create a conversation-bound writer for one plugin operation. */
 export function createPluginThreadEvents(
   app: Pick<AppContext, "stores">,
   args: {
-    conversationId: string;
+    threadId: string;
     operationId: string;
     plugin: PluginRegistration;
     turnId: string;
@@ -52,7 +50,7 @@ export function createPluginThreadEvents(
       const content = definition.parse(value.data);
       const identityVersion = eventIdentityVersion(args.plugin, definition);
       await app.stores.events.append(
-        args.conversationId,
+        args.threadId,
         [
           {
             createdAtMs: Date.now(),
@@ -75,7 +73,6 @@ export function createPluginThreadEvents(
   };
 }
 
-/** Render a stored plugin event through its currently registered definition. */
 export function renderPluginThreadEvent(
   app: Pick<
     AppContext,

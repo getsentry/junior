@@ -1,7 +1,3 @@
-// A deploy that flips `JUNIOR_TURN_ENGINE` leaves the old engine's work
-// running, since queue sends stay on the deployment that sent them. The
-// Conversation's next input goes to the new engine, which waits until the
-// old engine's Turn ends.
 import { eq } from "drizzle-orm";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { threadPendingMessagesReportSchema } from "@/threads/schema/pending-messages";
@@ -26,7 +22,6 @@ import {
 
 const records = useLogRecords();
 
-// The new engine's warning that it waits on the old one.
 const WAIT_WARNINGS = {
   main: { eventName: "turn.placement.held_for_main", engine: "core" },
   core: { eventName: "conversation.work.nudge.deferred", engine: "main" },
@@ -37,7 +32,6 @@ const NEXT_TS = "1712345.009200";
 
 const testApp = useAppContext();
 
-// An MCP provider whose first use waits for the person's sign-in.
 const budgetPlugin = defineJuniorPlugin({
   manifest: {
     name: EVAL_MCP_AUTH_PROVIDER,
@@ -60,7 +54,6 @@ const searchBudget = {
   ],
 };
 
-/** Each Turn that started, and the engine that ran it: core's have a row. */
 async function startedTurns() {
   const db = testApp().sql.db();
   const started = (
@@ -100,7 +93,6 @@ describe.each(ENGINES)(
             threadTs: THREAD_TS,
           }),
         );
-        // The new engine saw the input and started nothing.
         expect(fixture.model.agentRequests()).toBe(1);
         const waited = WAIT_WARNINGS[engine];
         expect(
@@ -127,9 +119,7 @@ describe.each(ENGINES)(
           [true, false],
           [true, true],
         ]);
-        const lifecycle = (
-          await fixture.events(fixture.conversationId(THREAD_TS))
-        )
+        const lifecycle = (await fixture.events(fixture.threadId(THREAD_TS)))
           .map((event) => event.type)
           .filter(
             (type) => type === "turn_started" || type === "turn_completed",
@@ -172,7 +162,7 @@ describe.each(ENGINES)(
         const before = await startedTurns();
         await fixture.webMessage({
           text: "Never mind. What is 17 + 25?",
-          conversationId: id,
+          threadId: id,
         });
         await fixture.drain();
 
@@ -183,8 +173,6 @@ describe.each(ENGINES)(
         expect(after.map((turn) => turn.engine)).toEqual([
           engine === "core" ? "main" : "core",
         ]);
-        // The waiting Turn ends with no reply, as main's own new input ends
-        // it, and the new engine's Turn answers.
         const ended = (await fixture.events(id))
           .filter((event) => event.type === "turn_completed")
           .map((event) => [event.payload["turnId"], event.payload["outcome"]]);
@@ -236,8 +224,6 @@ describe.each(ENGINES)(
         const after = (await startedTurns()).filter(
           (turn) => !before.some((each) => each.turnId === turn.turnId),
         );
-        // The first child's message Turn, the second child's Turn, and the
-        // root's Turns for their results.
         expect(after.length).toBeGreaterThanOrEqual(3);
         const newEngine = engine === "core" ? "main" : "core";
         expect(after.map((turn) => turn.engine)).toEqual(

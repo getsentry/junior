@@ -109,7 +109,7 @@ function parseCredentialResult(
 
 export interface EgressGrantInput {
   bodyText?: string;
-  conversationId?: string;
+  threadId?: string;
   gitPush?: PluginGitPush;
   graphql?: PluginGraphqlRequest;
   method: string;
@@ -119,7 +119,6 @@ export interface EgressGrantInput {
   withoutCredential?: true;
 }
 
-/** Ask a plugin which grant an outbound request needs. */
 export async function selectPluginGrant(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   input: EgressGrantInput,
@@ -135,9 +134,7 @@ export async function selectPluginGrant(
       ...(input.bodyText !== undefined
         ? { bodyText: input.bodyText }
         : undefined),
-      ...(input.conversationId
-        ? { threadId: input.conversationId }
-        : undefined),
+      ...(input.threadId ? { threadId: input.threadId } : undefined),
       ...(input.gitPush ? { gitPush: input.gitPush } : undefined),
       ...(input.graphql ? { graphql: input.graphql } : undefined),
       method: input.method,
@@ -152,7 +149,7 @@ export async function selectPluginGrant(
 }
 
 export interface EgressResponseInput {
-  conversationId?: string;
+  threadId?: string;
   grant: PluginGrant;
   method: string;
   operation?: string;
@@ -171,7 +168,6 @@ export interface EgressResponseEffects {
   };
 }
 
-/** Let the owning plugin inspect an upstream response without changing pass-through behavior. */
 export async function onPluginEgressResponse(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   input: EgressResponseInput,
@@ -195,9 +191,7 @@ export async function onPluginEgressResponse(
       permissionDenied = { message: trimmed };
     },
     request: {
-      ...(input.conversationId
-        ? { threadId: input.conversationId }
-        : undefined),
+      ...(input.threadId ? { threadId: input.threadId } : undefined),
       method: input.method,
       ...(input.operation ? { operation: input.operation } : undefined),
       url: input.upstreamUrl.toString(),
@@ -207,7 +201,6 @@ export async function onPluginEgressResponse(
   return permissionDenied ? { permissionDenied } : {};
 }
 
-/** Return whether a plugin owns credential issuance for egress. */
 export function hasEgressCredentialHooks(
   app: Pick<AppContext, "plugins">,
   provider: string,
@@ -227,7 +220,6 @@ export interface IssueCredentialInput {
   userTokenStore: UserTokenStore;
 }
 
-/** Return providers that can verify an OAuth account for identity storage. */
 export function getOAuthAccountProviders(
   app: Pick<AppContext, "plugins">,
 ): string[] {
@@ -236,7 +228,6 @@ export function getOAuthAccountProviders(
     .map((plugin) => plugin.manifest.name);
 }
 
-/** Ask a plugin which provider account belongs to an OAuth token. */
 export async function resolvePluginOAuthAccount(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   input: {
@@ -264,7 +255,6 @@ export async function resolvePluginOAuthAccount(
       );
 }
 
-/** Ask a plugin to issue headers or describe why the selected grant is unavailable. */
 export async function issuePluginCredential(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   input: IssueCredentialInput,

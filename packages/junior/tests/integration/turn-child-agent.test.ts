@@ -1,8 +1,3 @@
-// Messages between agents on the core Turn engine. Placement drops a parent
-// message that does not come from the Conversation's stored parent, as
-// main's sender check does, and a child's message to its parent runs as the
-// child Turn's Actor. tests/integration/parity/agent-teams.test.ts covers
-// what both engines do.
 import { eq } from "drizzle-orm";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
@@ -19,7 +14,7 @@ describe("a parent message on core", () => {
   it.each([
     ["names a Conversation that is not its parent", "agent:someone-else"],
     ["names no parent", undefined],
-  ])("is dropped when it %s", async (_case, parentConversationId) => {
+  ])("is dropped when it %s", async (_case, parentThreadId) => {
     const harness = await createTurnHarness(testApp());
     onTestFinished(() => harness.close());
 
@@ -27,7 +22,7 @@ describe("a parent message on core", () => {
       text: "Do this instead.",
       source: {
         kind: "parent_message",
-        ...(parentConversationId ? { parentConversationId } : undefined),
+        ...(parentThreadId ? { parentThreadId } : undefined),
       },
       destination: null,
     });
@@ -38,7 +33,7 @@ describe("a parent message on core", () => {
       .db()
       .select({ droppedAt: juniorTurnInbox.droppedAt })
       .from(juniorTurnInbox)
-      .where(eq(juniorTurnInbox.conversationId, harness.conversationId));
+      .where(eq(juniorTurnInbox.threadId, harness.threadId));
     expect(input?.droppedAt).toBeInstanceOf(Date);
     await expect(modelCalls()).resolves.toHaveLength(0);
   });
@@ -65,7 +60,7 @@ describe("a child's message to its parent on core", () => {
       },
       "Done.",
     );
-    const rootId = fixture.conversationId("1712345.000100");
+    const rootId = fixture.threadId("1712345.000100");
     await fixture.mention({ text: "delegate", ts: "1712345.000100" });
     await fixture.drain();
     await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
@@ -74,11 +69,10 @@ describe("a child's message to its parent on core", () => {
     const [person, message] = await fixture.turnInputs(rootId);
     expect(message?.payload).toMatchObject({
       actor: { platform: "slack", userId: TEST_USER_ID },
-      agentUpdate: { senderConversationId: expect.stringMatching(/^agent:/) },
+      agentUpdate: { senderThreadId: expect.stringMatching(/^agent:/) },
     });
     expect(message?.payload["actor"]).toEqual(person?.payload["actor"]);
     expect(message?.actorIdentityId).toBe(person?.actorIdentityId);
-    // One Turn per author, never with Watch Events.
     expect(message?.groupKey).toMatch(
       new RegExp(`^${person?.actorIdentityId}:event:agent-invocation:slack:`),
     );
@@ -88,8 +82,8 @@ describe("a child's message to its parent on core", () => {
 describe("a top-level agent's message on core", () => {
   it("runs in a Turn of its sender, apart from Watch Events", async () => {
     const fixture = await createEngineFixture({ engine: "core" });
-    const other = fixture.conversationId("1712345.000900");
-    const sender = fixture.conversationId("1712345.000100");
+    const other = fixture.threadId("1712345.000900");
+    const sender = fixture.threadId("1712345.000100");
     fixture.model.replyIn("OTHER-ROOT", "Waiting.", "Noted.");
     fixture.model.replyIn(
       "delegate",

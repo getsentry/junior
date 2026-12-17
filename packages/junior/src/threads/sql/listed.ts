@@ -4,31 +4,18 @@ import { UNLISTED_KINDS } from "@/threads/kind-behavior";
 import { isSpaceRoot } from "@/spaces/tree-space";
 import { juniorThreads } from "@/db/schema";
 
-/** Match top-level Conversations: tree roots, with no parent. */
 export function topLevelThread(): SQL {
-  return isNull(juniorThreads.parentConversationId);
+  return isNull(juniorThreads.parentThreadId);
 }
 
-/**
- * Match Conversations that are not a Space's root. Its Space's page opens
- * the root, so lists leave it out.
- */
 export function notSpaceRoot(): SQL {
   return not(isSpaceRoot(juniorThreads));
 }
 
-/** Match Conversations of a kind that lists show. See `UNLISTED_KINDS`. */
 export function listedKind(thread: { kind: AnyPgColumn }): SQL {
-  // A writer of an older deploy can leave kind null, which `not in` drops.
   return or(isNull(thread.kind), notInArray(thread.kind, [...UNLISTED_KINDS]))!;
 }
 
-/**
- * Match Conversations that lists and searches may show: roots of a listed
- * kind that are not a Space's root. Each list adds its own access
- * and scope filters. Structural root checks, such as retention, do not use
- * this.
- */
 export function listedThread(): SQL {
   return and(topLevelThread(), listedKind(juniorThreads), notSpaceRoot())!;
 }

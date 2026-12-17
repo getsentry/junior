@@ -27,22 +27,12 @@ import { useAnchorClass } from "./links";
 import { MessageLink } from "../components/MessageLink";
 import { PersonInline, PersonReference } from "../components/PersonReference";
 
-// Fits most live cards, such as a pull request or a task. A taller card
-// scrolls in its body.
 const RESERVED_PREVIEW_HEIGHT_CLASS = "h-[min(22rem,var(--available-height))]";
 
 const KnownObjectsContext = createContext<KnownObjects>(new Map());
 
-/**
- * Let display text show the saved object of each link that points to an
- * Annotation of this Conversation, until the link's live card resolves.
- */
 export function KnownObjectsProvider(props: {
   annotations: ThreadDetailReport["annotations"];
-  /**
-   * More saved objects, such as an Inbox row's linked work, for the links
-   * that no Annotation names.
-   */
   cards?: readonly OwnedObjectAnnotation[];
   children: ReactNode;
 }) {
@@ -67,9 +57,6 @@ export function KnownObjectsProvider(props: {
   );
 }
 
-/**
- * Return the saved object that a link points to, when one is known.
- */
 export function useKnownObject(href: string | undefined): {
   card: OwnedObjectAnnotation | undefined;
 } {
@@ -78,14 +65,8 @@ export function useKnownObject(href: string | undefined): {
   return { card: key ? objects.get(key) : undefined };
 }
 
-// A long title would fill a sentence. The card shows all of it.
 const MAX_LINK_TITLE_CHARS = 80;
 
-/**
- * Return the link text of an object: its title, then its short label, such
- * as "Fix the retry (#3035)". A repository prefix is dropped from the label.
- * A message has no title of its own, so its link shows where it is.
- */
 function objectLinkText(card: OwnedObjectAnnotation): string {
   if (card.objectType === "message") return card.label;
   const hash = card.label.lastIndexOf("#");
@@ -100,19 +81,11 @@ function objectLinkText(card: OwnedObjectAnnotation): string {
   return labelRepeatsTitle(card) ? title : `${title} (${label})`;
 }
 
-// A link without a title of its own uses its label as the title, and a long
-// title can be cut short as the label, with or without "…". Neither label
-// adds anything.
 function labelRepeatsTitle(card: OwnedObjectAnnotation): boolean {
   const label = card.label.endsWith("…") ? card.label.slice(0, -1) : card.label;
   return card.title.startsWith(label);
 }
 
-/**
- * Lead a link label in running text with the state icon of a pull request or
- * an open or closed issue. Other labels stay plain text. A card without a
- * state, such as a saved one, shows no icon: gray would read as a draft.
- */
 export function ObjectStateLabel(props: {
   card: OwnedObjectAnnotation;
   children: ReactNode;
@@ -124,12 +97,9 @@ export function ObjectStateLabel(props: {
       (card.objectType === "task" &&
         objectPresentation(card).tone !== "neutral"));
   if (!showsState) return props.children;
-  // A browser may break a line right after an icon. The nowrap parent of the
-  // icon and the label's first letter stops that. The label still wraps.
   return (
     <span className="whitespace-nowrap">
       <ObjectIcon
-        // One em keeps the icon to the size of the text around it.
         className="mr-[0.25em] size-[1em]"
         decorative
         facts={card.facts}
@@ -141,7 +111,6 @@ export function ObjectStateLabel(props: {
   );
 }
 
-/** Return the thumbnail of a video or image page, the only part it shows alone. */
 export function mediaThumbnail(
   card: OwnedObjectAnnotation,
 ): string | undefined {
@@ -150,11 +119,6 @@ export function mediaThumbnail(
     : undefined;
 }
 
-/**
- * Show the object card when the reader hovers or focuses the link. With
- * `reserveHeight`, the card has a fixed height, so it does not jump when a
- * live card replaces a saved one.
- */
 export function ObjectLinkPreview(props: {
   card: OwnedObjectAnnotation;
   children: ReactNode;
@@ -167,7 +131,6 @@ export function ObjectLinkPreview(props: {
       className={
         props.reserveHeight ? RESERVED_PREVIEW_HEIGHT_CLASS : undefined
       }
-      // The hover card is the frame, so it stays whole while the card scrolls.
       content={
         <ObjectCard
           card={props.card}
@@ -175,8 +138,6 @@ export function ObjectLinkPreview(props: {
           fill={props.reserveHeight}
         />
       }
-      // Running text links carry no outbound icon, so a paragraph of links
-      // reads as text.
       trigger={<MessageLink className={props.className} href={props.href} />}
     >
       {props.children}
@@ -184,10 +145,6 @@ export function ObjectLinkPreview(props: {
   );
 }
 
-/**
- * Show a bare URL in running text as a plain link with the object title. The
- * link opens the URL and previews the card.
- */
 export function ObjectTitleLink(props: {
   card: OwnedObjectAnnotation;
   href: string;
@@ -208,11 +165,6 @@ export function ObjectTitleLink(props: {
   );
 }
 
-/**
- * Show the thumbnail of a video or image page that stands alone on its line.
- * The image opens the URL and previews the card. A thumbnail that fails to
- * load shows the title link instead.
- */
 export function ObjectThumbnailLink(props: {
   card: OwnedObjectAnnotation;
   href: string;
@@ -237,11 +189,6 @@ export function ObjectThumbnailLink(props: {
   );
 }
 
-/**
- * Show a bare URL to a person in running text as a GitHub-style mention:
- * the photo, then `@Name`. A person with a People page gets the person card;
- * another account, such as a GitHub account, previews its own card.
- */
 export function PersonLink(props: {
   card: OwnedObjectAnnotation;
   href: string;

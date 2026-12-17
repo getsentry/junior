@@ -2,7 +2,6 @@ import { type AppContext } from "@/app/context";
 import type { User } from "@sentry/junior-plugin-api";
 import { resolveViewerUserFromSql } from "@/chat/plugins/viewer";
 
-/** A person signed in to the dashboard, linked to a Slack workspace. */
 export async function user(
   app: AppContext,
   email: string,

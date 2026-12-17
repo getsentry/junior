@@ -2,9 +2,9 @@ import * as z from "zod";
 import { defineOperation, writeAnnotations } from "@/api/operation";
 import { threadJoinResponseSchema } from "../schema/participation";
 import { joinThread } from "../participation";
+import { agentParticipation } from "./agent-tool";
 import { threadIdInput } from "./inputs";
 
-/** The viewer joins a Conversation. Nobody adds another person this way. */
 export const joinThreadOperation = defineOperation({
   name: "joinThread",
   description:
@@ -12,11 +12,16 @@ export const joinThreadOperation = defineOperation({
   input: z.object(threadIdInput).strict(),
   output: threadJoinResponseSchema,
   annotations: writeAnnotations,
-  run: (viewer, { threadId: conversationId }, services) =>
-    joinThread(services.app, viewer, conversationId),
+  run: (viewer, { threadId }, services) =>
+    joinThread(services.app, viewer, threadId),
   api: {
     method: "PUT",
     path: "/api/threads/:threadId/participants/me",
   },
   mcp: { title: "Join conversation", scope: "conversations:manage" },
+  agent: {
+    ...agentParticipation,
+    description:
+      "Join a conversation for the current user. It puts the conversation back in their feed. Only an invite adds them back to a private conversation that they left.",
+  },
 });

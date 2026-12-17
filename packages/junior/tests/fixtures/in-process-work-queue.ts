@@ -1,18 +1,3 @@
-/**
- * In-process conversation work queue for fixtures that run a whole app.
- *
- * It replaces the Vercel Queue transport. Each sent message runs through the
- * app's worker after its delay, and messages can run at the same time, as on
- * Vercel. The fixture waits for every delivery before a call returns.
- *
- * The worker also sends messages itself, for example to continue a turn that
- * stopped at its deadline. The queue knows such a message because the worker
- * sends it during a delivery.
- *
- * A delivery only tells the worker to check a Conversation. So the fixture
- * starts a delayed delivery early when nothing else runs, unless the product
- * asked for more time: that one waits for `startDueDeliveries`.
- */
 import { AsyncLocalStorage } from "node:async_hooks";
 import type {
   ThreadQueueMessage,
@@ -26,57 +11,25 @@ type Consume = (
   delivery: { messageId: string },
 ) => Promise<void>;
 
-/** Queue that the fixture gives to `createApp({ conversationWorkQueue })`. */
 export interface InProcessWorkQueue extends ThreadWorkQueue {
-  /**
-   * Bind the worker of an app. Each `createApp()` call binds its own worker,
-   * and later deliveries run on the last one, as after a deploy.
-   */
   connect(consume: Consume): ThreadWorkQueue;
-  /** Deliveries that are waiting for their delay or running. */
   pending(): Promise<void>[];
-  /** Pending deliveries, except those that wait for the clock to move. */
   running(): Promise<void>[];
-  /** Deliveries that run or are about to, not ones that wait for a delay. */
   started(): Promise<void>[];
-  /** When the last delivery was due to start, or 0 before the first one. */
   latestStartAtMs(): number;
-  /**
-   * Start the delayed delivery that is due first, now. Returns false when a
-   * delivery runs or is held, or when none can start early.
-   */
   startDelayedDelivery(): boolean;
-  /** Start each delayed delivery whose due time `Date.now()` has passed. */
   startDueDeliveries(): void;
-  /** When the first delivery that waits for the clock is due, if any. */
   waitingDueAtMs(): number | undefined;
-  /** Hold deliveries until `release()`, so inputs form one mailbox batch. */
   hold(): void;
   release(): void;
-  /**
-   * Post an input of the test. A progress handler posts input during a
-   * delivery, and the app can send a queue message for that input, as it does
-   * for a stop. That message is not from the worker.
-   */
   asInput<T>(post: () => Promise<T>): Promise<T>;
-  /**
-   * Called before a delivery starts when the worker sent its message. The
-   * delivery waits until the hook finishes.
-   */
-  setRequeueHook(
-    hook: ((conversationId: string) => Promise<void>) | undefined,
-  ): void;
-  /** Make the next send fail, as a queue that refuses a message. */
+  setRequeueHook(hook: ((threadId: string) => Promise<void>) | undefined): void;
   rejectNextSend(): void;
-  /** The Conversation of each sent message, in send order. */
-  sentConversationIds(): string[];
-  /** Failures from deliveries since the last call. */
+  sentThreadIds(): string[];
   takeErrors(): unknown[];
-  /** Stop starting deliveries. Running ones finish, and delayed ones end. */
   close(): void;
 }
 
-/** Create the fixture's in-process queue. */
 export function createInProcessWorkQueue(): InProcessWorkQueue {
   let consume: Consume | undefined;
   let held = false;
@@ -89,16 +42,14 @@ export function createInProcessWorkQueue(): InProcessWorkQueue {
   const waitingForTime = new Set<Promise<void>>();
   const waitingForDelay = new Set<Promise<void>>();
   const errors: unknown[] = [];
-  const sentConversationIds: string[] = [];
-  // Set while the worker runs a delivery. `early` is true when the delivery
-  // started before its delay ended.
+  const sentThreadIds: string[] = [];
   const inDelivery = new AsyncLocalStorage<{ early: boolean }>();
   const delayed = new Set<{
     dueAtMs: number;
     canStartEarly: boolean;
     startNow(early: boolean): void;
   }>();
-  let requeueHook: ((conversationId: string) => Promise<void>) | undefined;
+  let requeueHook: ((threadId: string) => Promise<void>) | undefined;
 
   const deliver = (
     message: ThreadQueueMessage,
@@ -107,15 +58,13 @@ export function createInProcessWorkQueue(): InProcessWorkQueue {
     sender: { early: boolean } | undefined,
   ) => {
     const fromWorker = sender !== undefined;
-    // When an early delivery sent this message, the product asked for more
-    // time, so the delivery starts only when the clock passes its due time.
     const waitsForTime = delayMs > 0 && sender?.early === true;
     if (!waitsForTime) {
       latestStartAtMs = Math.max(latestStartAtMs, Date.now() + delayMs);
     }
     const delivery: Promise<void> = new Promise<void>((resolve) => {
       const start = async (early: boolean) => {
-        if (fromWorker) await requeueHook?.(message.conversationId);
+        if (fromWorker) await requeueHook?.(message.threadId);
         const run = consume;
         if (closed || !run) return;
         await inDelivery.run({ early }, () => run(message, { messageId }));
@@ -170,13 +119,12 @@ export function createInProcessWorkQueue(): InProcessWorkQueue {
         rejectNext = false;
         throw new Error("The queue refused the message");
       }
-      // Vercel Queues drop a repeated idempotency key within retention.
       const key = options?.idempotencyKey;
       const existing = key ? sentKeys.get(key) : undefined;
       if (existing) {
         return { messageId: existing };
       }
-      sentConversationIds.push(message.conversationId);
+      sentThreadIds.push(message.threadId);
       nextMessageId += 1;
       const messageId = `in-process-${nextMessageId}`;
       if (key) {
@@ -202,7 +150,6 @@ export function createInProcessWorkQueue(): InProcessWorkQueue {
     started: () => [...pending].filter((each) => !waitingForDelay.has(each)),
     latestStartAtMs: () => latestStartAtMs,
     startDelayedDelivery() {
-      // A pending delivery that does not wait for its delay runs or is held.
       if (pending.size !== delayed.size) return false;
       const [next] = [...delayed]
         .filter((wait) => wait.canStartEarly)
@@ -235,7 +182,7 @@ export function createInProcessWorkQueue(): InProcessWorkQueue {
     setRequeueHook(hook) {
       requeueHook = hook;
     },
-    sentConversationIds: () => [...sentConversationIds],
+    sentThreadIds: () => [...sentThreadIds],
     takeErrors: () => errors.splice(0),
     close() {
       closed = true;

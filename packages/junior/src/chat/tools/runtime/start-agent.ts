@@ -30,11 +30,11 @@ import { saveObjectAnnotations } from "@/threads/annotation-results";
 import { postsStartCard } from "@/threads/kind-behavior";
 
 const startAgentOutputSchema = juniorToolOutputSchema.extend({
-  conversation_id: z
+  thread_id: z
     .string()
     .min(1)
     .describe(
-      "Conversation ID of the new agent. Pass it to messageAgent, stopAgent, or archiveAgent.",
+      "Thread ID of the new agent. Pass it to messageAgent, stopAgent, or archiveAgent.",
     ),
   url: z
     .string()
@@ -99,14 +99,11 @@ const childInputSchema = z
   })
   .strict();
 
-/** Static definition of `startAgent`. */
 export const startAgentToolDefinition = zodToolDefinition({
   description:
     "Start an asynchronous child agent with its own sandbox and tool budget. Its result arrives in a later turn. A Thread is a work item that people own and message. A Task is background work that only you message. Delegate reading: a Task for each independent track that needs real investigation (start every track in the same message), a long read-only investigation, or a review. Keep writes, such as code changes and pull requests, in this conversation, unless people want to steer that work as its own Thread.",
   exposure: "modelOnly",
-  // Action review judges the actions that the task names.
   approvalMode: "auto",
-  // A child agent is part of this organization's work.
   guardian: (input) => ({
     target: {
       ref: input.name ? `new child agent ${input.name}` : "new child agent",
@@ -123,13 +120,12 @@ export const startAgentToolDefinition = zodToolDefinition({
   outputSchema: startAgentOutputSchema,
 });
 
-/** Create the `startAgent` tool that starts child agents of one Turn. */
 export function createStartAgentTool(
   app: Pick<
     AppContext,
     "config" | "gatewayProviderCopies" | "plugins" | "sql" | "state" | "stores"
   >,
-  conversationId: string,
+  threadId: string,
   spawnAgent: NonNullable<ToolRuntimeContext["spawnAgent"]>,
   titleModel: { cost: ThreadModelCost; modelId: string },
 ) {
@@ -196,27 +192,22 @@ export function createStartAgentTool(
         }
         throw error;
       }
-      const url = getDashboardThreadLink(app, result.childConversationId);
+      const url = getDashboardThreadLink(app, result.childThreadId);
       const objectCards =
         postsStartCard(input.kind ?? undefined) && url
-          ? await saveObjectAnnotations(
-              app,
-              conversationId,
-              CORE_ANNOTATION_PLUGIN,
-              [
-                {
-                  action: "created",
-                  kind: "object",
-                  objectType: "conversation",
-                  key: result.childConversationId,
-                  title: title ?? fallbackShortTitle(input.task, "Thread"),
-                  url,
-                },
-              ],
-            )
+          ? await saveObjectAnnotations(app, threadId, CORE_ANNOTATION_PLUGIN, [
+              {
+                action: "created",
+                kind: "object",
+                objectType: "conversation",
+                key: result.childThreadId,
+                title: title ?? fallbackShortTitle(input.task, "Thread"),
+                url,
+              },
+            ])
           : undefined;
       return {
-        conversation_id: result.childConversationId,
+        thread_id: result.childThreadId,
         ...(url ? { url } : undefined),
         ...(objectCards ? { objectCards } : undefined),
       };

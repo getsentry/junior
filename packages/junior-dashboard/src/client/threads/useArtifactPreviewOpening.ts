@@ -7,13 +7,10 @@ import { useEffect, useEffectEvent, useState } from "react";
 import { fetchDashboardJson, post } from "../http";
 import { useAppendThreadMessage } from "./queries";
 
-/** Whether the panel can show the dev preview yet. */
 export type ArtifactPreviewOpening = "opening" | "running" | "failed";
 
 const POLL_INTERVAL_MS = 2_000;
-// A dev server that runs answers within a minute or so.
 const START_TIMEOUT_MS = 90_000;
-// Junior clones the artifact again, installs it, and starts it in a Turn.
 const REOPEN_TIMEOUT_MS = 5 * 60_000;
 
 function sleep(ms: number, signal: AbortSignal): Promise<void> {
@@ -26,10 +23,6 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
   });
 }
 
-/**
- * Bring a dev preview up: start its dev server again when it stopped, and
- * ask Junior in the Thread when only a Turn can open it.
- */
 async function openPreview(args: {
   askJunior(): Promise<void>;
   signal: AbortSignal;
@@ -53,31 +46,24 @@ async function openPreview(args: {
     }
   }
   while (Date.now() < deadline) {
-    // Each read waits for the one before it.
     // oxlint-disable-next-line no-await-in-loop
     await sleep(POLL_INTERVAL_MS, args.signal);
     // oxlint-disable-next-line no-await-in-loop
     const status = await read();
     if (status === "running") return "running";
-    // A started server that stopped exited. Junior's preview is not up yet.
     if (status === "stopped" && !askedJunior) return "failed";
   }
   return "failed";
 }
 
-/**
- * Open the dev preview of `slug` while `enabled`, and return its state and a
- * retry that opens it again after it failed.
- */
 export function useArtifactPreviewOpening(
-  conversationId: string,
+  threadId: string,
   slug: string,
   enabled: boolean,
 ): { retry(): void; state: ArtifactPreviewOpening } {
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<ArtifactPreviewOpening>("opening");
-  const append = useAppendThreadMessage(conversationId);
-  // The person's click asks for it, so the message is theirs.
+  const append = useAppendThreadMessage(threadId);
   const askJunior = useEffectEvent(async () => {
     await append.mutateAsync({
       idempotencyKey: crypto.randomUUID(),
@@ -98,7 +84,6 @@ export function useArtifactPreviewOpening(
         if (!signal.aborted) setState(next);
       },
       () => {
-        // The panel offers Try again for any failed read or start.
         if (!signal.aborted) setState("failed");
       },
     );

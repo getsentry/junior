@@ -5,7 +5,6 @@ function codeLinks(app: Pick<AppContext, "plugins">, provider: string) {
     ?.codeLinks;
 }
 
-/** Providers whose installed plugin builds code links. */
 export function linkedCodeProviders(
   app: Pick<AppContext, "plugins">,
 ): string[] {
@@ -14,10 +13,6 @@ export function linkedCodeProviders(
   );
 }
 
-/**
- * Build the web page of one code change from its repository and number.
- * Undefined when no installed plugin builds links for the provider.
- */
 export function codeChangeUrl(
   app: Pick<AppContext, "plugins">,
   change: {
@@ -29,10 +24,6 @@ export function codeChangeUrl(
   return codeLinks(app, change.provider)?.change(change);
 }
 
-/**
- * Build the web page of one repository from its name. Undefined when no
- * installed plugin builds links for the provider.
- */
 export function codeRepositoryUrl(
   app: Pick<AppContext, "plugins">,
   repository: {

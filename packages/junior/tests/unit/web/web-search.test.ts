@@ -14,7 +14,6 @@ const testApp = useAppContext({
 
 const LANGUAGE_MODEL_URL = "https://ai-gateway.vercel.sh/v4/ai/language-model";
 
-/** One AI Gateway language model request. */
 interface SearchRequest {
   authorization: string | null;
   modelId: string | null;
@@ -22,10 +21,6 @@ interface SearchRequest {
   signal: AbortSignal;
 }
 
-/**
- * Answer every AI Gateway language model call with `answer`. Returns the
- * requests that it received.
- */
 function answerSearch(
   answer: () => Response | Promise<Response>,
 ): SearchRequest[] {
@@ -44,7 +39,6 @@ function answerSearch(
   return requests;
 }
 
-/** A parallel search answer with these results, as AI Gateway returns it. */
 function searched(
   results: Array<Record<string, unknown>>,
   providerMetadata?: Record<string, unknown>,
@@ -75,12 +69,10 @@ function searched(
   });
 }
 
-/** An AI Gateway error answer. */
 function gatewayError(status: number, type: string, message: string): Response {
   return HttpResponse.json({ error: { message, type } }, { status });
 }
 
-// A search that never answers, so the tool times out.
 const neverAnswers = () => new Promise<Response>(() => {});
 
 describe("createWebSearchTool", () => {
@@ -91,10 +83,10 @@ describe("createWebSearchTool", () => {
   });
 
   it("uses AI Gateway parallel search, maps tool results, and records the cost", async () => {
-    const conversationId = "local:test:web-search-cost";
+    const threadId = "local:test:web-search-cost";
     await testApp().stores.conversations.recordActivity({
-      destination: { platform: "local", conversationId },
-      conversationId,
+      destination: { platform: "local", threadId },
+      threadId,
       nowMs: 1_000,
       source: "internal",
     });
@@ -112,7 +104,7 @@ describe("createWebSearchTool", () => {
     );
 
     const tool = createWebSearchTool(testApp(), "anthropic/claude-sonnet-4.6", {
-      conversationId,
+      threadId,
     });
     if (typeof tool.execute !== "function") {
       throw new Error("webSearch execute function missing");
@@ -157,7 +149,7 @@ describe("createWebSearchTool", () => {
         },
       ],
     });
-    const events = await testApp().stores.events.loadHistory(conversationId);
+    const events = await testApp().stores.events.loadHistory(threadId);
     expect(events.map((event) => event.data)).toEqual([
       {
         type: "structured_event",
@@ -247,7 +239,6 @@ describe("createWebSearchTool", () => {
       () => undefined,
       (error: unknown) => error,
     );
-    // Credential resolution is async before the request starts.
     await vi.waitFor(() => expect(requests[0]?.signal.aborted).toBe(false));
     await vi.advanceTimersByTimeAsync(60_000);
     await expect(settled).resolves.toMatchObject({
@@ -280,8 +271,6 @@ describe("createWebSearchTool", () => {
       throw new Error("abort listener blew up");
     };
 
-    // The tool's controller is the first one that the search makes. Only it
-    // breaks, so the fetch below aborts as usual.
     const originalAC = globalThis.AbortController;
     let handedOut = false;
     globalThis.AbortController = class extends originalAC {

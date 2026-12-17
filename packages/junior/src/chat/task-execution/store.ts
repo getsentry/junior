@@ -97,7 +97,7 @@ function duplicateInboundNudgeIdempotencyKey(
   message: InboundMessage,
   nowMs: number,
 ): string {
-  return `duplicate:${message.conversationId}:${message.inboundMessageId}:${nowMs}`;
+  return `duplicate:${message.threadId}:${message.inboundMessageId}:${nowMs}`;
 }
 
 function hasRecentEnqueueMarker(
@@ -118,13 +118,13 @@ function now(): number {
 async function recordExecutionMetadata(
   app: Pick<AppContext, "stores">,
   args: {
-    conversationId: string;
+    threadId: string;
     conversationStore?: ThreadStore | undefined;
     state: StateAdapter;
   },
 ): Promise<void> {
   const thread = await workState.getThread({
-    conversationId: args.conversationId,
+    threadId: args.threadId,
     state: args.state,
   });
   if (!thread) {
@@ -132,7 +132,7 @@ async function recordExecutionMetadata(
   }
   await metadataStore(app, args).recordExecution({
     channelName: thread.channelName,
-    conversationId: thread.conversationId,
+    threadId: thread.threadId,
     createdAtMs: thread.createdAtMs,
     destination: thread.destination,
     execution: {
@@ -151,23 +151,20 @@ async function recordExecutionMetadata(
   });
 }
 
-/** Return a persisted conversation record, if one exists. */
 export async function getThread(args: {
-  conversationId: string;
+  threadId: string;
   state: StateAdapter;
 }) {
   return await workState.getThread(args);
 }
 
-/** Return a persisted conversation work record, if one exists. */
 export async function getThreadWorkState(args: {
-  conversationId: string;
+  threadId: string;
   state: StateAdapter;
 }) {
   return await workState.getThreadWorkState(args);
 }
 
-/** Return the persisted work records of several Conversations in one read. */
 export async function getThreadWorkStates(
   app: Pick<AppContext, "config" | "state">,
   threadIds: readonly string[],
@@ -175,12 +172,11 @@ export async function getThreadWorkStates(
   return await workState.getThreadWorkStates(app, threadIds);
 }
 
-/** Count one failed conversation execution and persist its terminal retry state. */
 export async function recordThreadRetry(
   app: Pick<AppContext, "config" | "stores">,
   args: {
     beforeWorkStops?: workState.BeforeWorkStops | undefined;
-    conversationId: string;
+    threadId: string;
     conversationStore?: ThreadStore | undefined;
     leaseToken: string;
     nowMs?: number;
@@ -192,17 +188,10 @@ export async function recordThreadRetry(
   return result;
 }
 
-/**
- * Ensure runnable conversation work has one accepted queue wake-up nudge.
- *
- * Ordinary wakes coalesce on a recent accepted marker. A caller can ignore the
- * marker without replacing an active lease. Replacement is only for consumed
- * or known-stale deliveries where another queue nudge must exist.
- */
 export async function ensureThreadWake(
   app: Pick<AppContext, "config" | "stores">,
   args: {
-    conversationId: string;
+    threadId: string;
     conversationStore?: ThreadStore | undefined;
     delayMs?: number | undefined;
     idempotencyKey: string;
@@ -215,7 +204,7 @@ export async function ensureThreadWake(
 ): Promise<EnsureThreadWakeResult> {
   const nowMs = args.nowMs ?? now();
   const thread = await workState.getThread({
-    conversationId: args.conversationId,
+    threadId: args.threadId,
     state: args.state,
   });
   if (!thread || !hasRunnableThreadWork(thread)) {
@@ -239,7 +228,7 @@ export async function ensureThreadWake(
   const queueResult = await args.queue.send(
     {
       schemaVersion: THREAD_QUEUE_SCHEMA_VERSION,
-      conversationId: args.conversationId,
+      threadId: args.threadId,
     },
     {
       delayMs: args.delayMs,
@@ -247,7 +236,7 @@ export async function ensureThreadWake(
     },
   );
   await markThreadWorkEnqueued(app, {
-    conversationId: args.conversationId,
+    threadId: args.threadId,
     conversationStore: args.conversationStore,
     nowMs,
     state: args.state,
@@ -255,7 +244,6 @@ export async function ensureThreadWake(
   return { status: "enqueued", queueMessageId: queueResult?.messageId };
 }
 
-/** Persist one inbound message idempotently in its conversation mailbox. */
 export async function appendInboundMessage(
   app: Pick<AppContext, "config" | "sql" | "stores">,
   args: {
@@ -269,18 +257,13 @@ export async function appendInboundMessage(
     ...args,
   });
   await recordExecutionMetadata(app, {
-    conversationId: args.message.conversationId,
+    threadId: args.message.threadId,
     conversationStore: args.conversationStore,
     state: args.state,
   });
   return result;
 }
 
-/**
- * Record an inbound message id that skips the mailbox. When the claim is
- * saved but its metadata write fails, this releases the claim, so a
- * redelivery can claim it again.
- */
 export async function claimInboundMessage(
   app: Pick<AppContext, "config" | "stores">,
   args: {
@@ -294,7 +277,7 @@ export async function claimInboundMessage(
   if (result.status === "claimed") {
     try {
       await recordExecutionMetadata(app, {
-        conversationId: args.message.conversationId,
+        threadId: args.message.threadId,
         conversationStore: args.conversationStore,
         state: args.state,
       });
@@ -328,7 +311,7 @@ async function enqueueAfterAppend(
   let idempotencyKey = args.message.inboundMessageId;
   if (appendResult.status === "duplicate") {
     const thread = await workState.getThread({
-      conversationId: args.message.conversationId,
+      threadId: args.message.threadId,
       state: args.state,
     });
     if (!thread) {
@@ -336,7 +319,7 @@ async function enqueueAfterAppend(
     }
     if (hasRecentEnqueueMarker(thread, nowMs)) {
       await recordExecutionMetadata(app, {
-        conversationId: args.message.conversationId,
+        threadId: args.message.threadId,
         conversationStore: args.conversationStore,
         state: args.state,
       });
@@ -347,7 +330,7 @@ async function enqueueAfterAppend(
     );
     if (!duplicateStillPending) {
       await recordExecutionMetadata(app, {
-        conversationId: args.message.conversationId,
+        threadId: args.message.threadId,
         conversationStore: args.conversationStore,
         state: args.state,
       });
@@ -356,12 +339,10 @@ async function enqueueAfterAppend(
     idempotencyKey = duplicateInboundNudgeIdempotencyKey(args.message, nowMs);
   }
   const wake = await ensureThreadWake(app, {
-    conversationId: args.message.conversationId,
+    threadId: args.message.threadId,
     conversationStore: args.conversationStore,
     delayMs: args.queueDelayMs,
     idempotencyKey,
-    // Human input must not wait out an event's queue delay. An active worker
-    // still owns the mailbox, so do not replace its wake.
     ignoreEnqueueMarker: args.message.source === "event" ? undefined : true,
     nowMs,
     queue: args.queue,
@@ -370,7 +351,7 @@ async function enqueueAfterAppend(
   });
   if (wake.status !== "enqueued") {
     await recordExecutionMetadata(app, {
-      conversationId: args.message.conversationId,
+      threadId: args.message.threadId,
       conversationStore: args.conversationStore,
       state: args.state,
     });
@@ -383,56 +364,42 @@ async function enqueueAfterAppend(
   };
 }
 
-/**
- * Whether either Turn engine saved this inbound message, as
- * `appendAndEnqueueInboundMessage` saves it. After a flip of the configured
- * engine, a retry can reach the engine that did not save it.
- */
 export async function isInboundMessageSaved(
   app: Pick<AppContext, "config" | "queue" | "sql" | "state" | "stores">,
   args: {
-    conversationId: string;
+    threadId: string;
     inboundMessageId: string;
-    /** The Slack message's id, which a request that core answered keeps. */
     messageId: string;
     state: StateAdapter;
   },
 ): Promise<boolean> {
   const work = await getThreadWorkState({
-    conversationId: args.conversationId,
+    threadId: args.threadId,
     state: args.state,
   });
   if (work?.execution.inboundMessageIds.includes(args.inboundMessageId)) {
     return true;
   }
-  // Core ingress answers some requests with no input, as handled Messages.
   return (
     (await hasInput(createEngineContext(app), {
-      conversationId: args.conversationId,
+      threadId: args.threadId,
       idempotencyKey: args.inboundMessageId,
-    })) ||
-    (await compat__isMessageHandled(app, args.conversationId, args.messageId))
+    })) || (await compat__isMessageHandled(app, args.threadId, args.messageId))
   );
 }
 
-// Compat: the engine of the input's Conversation, as its root's Space or
-// channel sets it.
 async function inputEngine(
   app: Pick<AppContext, "config" | "sql">,
   args: { message: InboundMessage; turnEngine?: TurnEngine | undefined },
 ): Promise<TurnEngine> {
   return (
     args.turnEngine ??
-    (await compat__engineFor(app, args.message.conversationId, {
+    (await compat__engineFor(app, args.message.threadId, {
       destination: args.message.destination,
     }))
   );
 }
 
-/**
- * Persist inbound work and ensure a worker wake-up. On the core Turn engine,
- * append it as a core input instead.
- */
 export async function appendAndEnqueueInboundMessage(
   app: Pick<
     AppContext,
@@ -444,16 +411,12 @@ export async function appendAndEnqueueInboundMessage(
     nowMs?: number;
     queue: ThreadWorkQueue;
     queueDelayMs?: number;
-    /** Render the message text under the mailbox lock. */
     renderText?: workState.RenderInboundText;
     replaceExistingWake?: true;
 
-    /** The bot's Slack user id, which core strips from a mention's text. */
     slackBotUserId?: string | undefined;
-    /** Core settles the Slack receipt of a message that is not a mention. */
     slackReceipt?: true;
     state: StateAdapter;
-    /** The engine that the caller resolved for this input, if it did. */
     turnEngine?: TurnEngine;
   },
 ): Promise<AppendAndEnqueueInboundMessageResult> {
@@ -481,10 +444,6 @@ export async function appendAndEnqueueInboundMessage(
   return result;
 }
 
-/**
- * Persist exclusive inbound work and wake its worker when admitted. On the
- * core Turn engine, append it as a core input instead.
- */
 export async function appendAndEnqueueExclusiveInboundMessage(
   app: Pick<
     AppContext,
@@ -516,16 +475,13 @@ export async function appendAndEnqueueExclusiveInboundMessage(
   });
 }
 
-/** Persist a stop request for the current Conversation run. */
 export async function stopThreadWork(
   app: Pick<AppContext, "config" | "stores">,
   args: {
-    conversationId: string;
+    threadId: string;
     conversationStore?: ThreadStore | undefined;
     nowMs?: number;
-    /** Runs once the stop request is saved, before its metadata write. */
     onStopSaved?: () => void;
-    /** Stop only person input sent at or before this time. */
     sentAtOrBeforeMs?: number | undefined;
     state: StateAdapter;
   },
@@ -538,11 +494,10 @@ export async function stopThreadWork(
   return result;
 }
 
-/** Finish an observed stop request under the current worker lease. */
 export async function completeThreadStop(
   app: Pick<AppContext, "config" | "stores">,
   args: {
-    conversationId: string;
+    threadId: string;
     conversationStore?: ThreadStore | undefined;
     leaseToken: string;
     nowMs?: number;
@@ -557,11 +512,10 @@ export async function completeThreadStop(
   return result;
 }
 
-/** Clear an accepted wake marker after its delivery finds no runnable work. */
 export async function clearConsumedThreadWake(
   app: Pick<AppContext, "config" | "stores">,
   args: {
-    conversationId: string;
+    threadId: string;
     conversationStore?: ThreadStore | undefined;
     nowMs?: number;
     state: StateAdapter;
@@ -574,11 +528,10 @@ export async function clearConsumedThreadWake(
   return result;
 }
 
-/** Mark a conversation runnable when there is no new mailbox message. */
 export async function requestThreadWork(
   app: Pick<AppContext, "config" | "stores">,
   args: {
-    conversationId: string;
+    threadId: string;
     destination: InboundMessage["destination"];
     conversationStore?: ThreadStore;
     nowMs?: number;
@@ -587,14 +540,13 @@ export async function requestThreadWork(
 ) {
   const result = await workState.requestThreadWork(args);
   await recordExecutionMetadata(app, {
-    conversationId: args.conversationId,
+    threadId: args.threadId,
     conversationStore: args.conversationStore,
     state: args.state,
   });
   return result;
 }
 
-/** Record visible conversation activity without making the conversation runnable. */
 export async function recordThreadActivity(
   app: Pick<AppContext, "config" | "stores">,
   args: Parameters<ThreadStore["recordActivity"]>[0] & {
@@ -604,17 +556,16 @@ export async function recordThreadActivity(
 ) {
   await workState.recordThreadActivity(args);
   await recordExecutionMetadata(app, {
-    conversationId: args.conversationId,
+    threadId: args.threadId,
     conversationStore: args.conversationStore,
     state: args.state,
   });
 }
 
-/** Record that a wake-up nudge was accepted for the conversation. */
 async function markThreadWorkEnqueued(
   app: Pick<AppContext, "config" | "stores">,
   args: {
-    conversationId: string;
+    threadId: string;
     conversationStore?: ThreadStore | undefined;
     nowMs?: number;
     state: StateAdapter;
@@ -624,11 +575,10 @@ async function markThreadWorkEnqueued(
   await recordExecutionMetadata(app, args);
 }
 
-/** Try to acquire the durable execution lease for one conversation. */
 export async function startThreadWork(
   app: Pick<AppContext, "config" | "queue" | "sql" | "state" | "stores">,
   args: {
-    conversationId: string;
+    threadId: string;
     conversationStore?: ThreadStore | undefined;
     nowMs?: number;
     state: StateAdapter;
@@ -636,18 +586,14 @@ export async function startThreadWork(
 ) {
   const result = await workState.startThreadWork({
     ...args,
-    whileOtherEngineIdle: compat__whileCoreIdle(app, args.conversationId),
+    whileOtherEngineIdle: compat__whileCoreIdle(app, args.threadId),
   });
   await recordExecutionMetadata(app, args);
   return result;
 }
 
-/**
- * Extend the durable execution lease when the worker checks in. It does not
- * write the stored execution: after a Turn ends, that write reads as new work.
- */
 export async function checkInThreadWork(args: {
-  conversationId: string;
+  threadId: string;
   leaseToken: string;
   nowMs?: number;
   state: StateAdapter;
@@ -655,7 +601,6 @@ export async function checkInThreadWork(args: {
   return await workState.checkInThreadWork(args);
 }
 
-/** Drain pending mailbox entries after the caller accepts responsibility. */
 export async function drainThreadMailbox(
   app: Pick<AppContext, "config" | "stores">,
   args: Parameters<typeof workState.drainThreadMailbox>[0] & {
@@ -670,9 +615,8 @@ export async function drainThreadMailbox(
   return result.messages;
 }
 
-/** Record the input of the attempt that the lease holder starts. */
 export async function claimThreadAttempt(args: {
-  conversationId: string;
+  threadId: string;
   inboundMessageIds: readonly string[];
   leaseToken: string;
   nowMs?: number;
@@ -681,11 +625,10 @@ export async function claimThreadAttempt(args: {
   return await workState.claimThreadAttempt(args);
 }
 
-/** Acknowledge leased mailbox entries after the handler accepts responsibility. */
 export async function ackMessages(
   app: Pick<AppContext, "config" | "stores">,
   args: {
-    conversationId: string;
+    threadId: string;
     inboundMessageIds: string[];
     leaseToken: string;
     conversationStore?: ThreadStore | undefined;
@@ -698,11 +641,10 @@ export async function ackMessages(
   return result;
 }
 
-/** Cancel human-facing pending mailbox rows without requiring a worker lease. */
 export async function cancelHumanFacingPendingMessages(
   app: Pick<AppContext, "config" | "stores">,
   args: {
-    conversationId: string;
+    threadId: string;
     inboundMessageIds?: readonly string[];
     receivedBeforeMs?: number;
     conversationStore?: ThreadStore;
@@ -717,11 +659,10 @@ export async function cancelHumanFacingPendingMessages(
   return result;
 }
 
-/** Drop pending mailbox rows by id without requiring a worker lease. */
 export async function dropPendingMessages(
   app: Pick<AppContext, "config" | "stores">,
   args: {
-    conversationId: string;
+    threadId: string;
     inboundMessageIds: readonly string[];
     conversationStore?: ThreadStore;
     nowMs?: number;
@@ -735,11 +676,10 @@ export async function dropPendingMessages(
   return dropped;
 }
 
-/** Remove and return the pending Event input of a Conversation. */
 export async function takePendingEventMessages(
   app: Pick<AppContext, "config" | "stores">,
   args: {
-    conversationId: string;
+    threadId: string;
     conversationStore?: ThreadStore;
     nowMs?: number;
     state: StateAdapter;
@@ -752,23 +692,20 @@ export async function takePendingEventMessages(
   return taken;
 }
 
-/** Mark one author's queued web messages as interrupts. */
 export async function steerWebPendingMessages(args: {
   authorIds: readonly string[];
-  conversationId: string;
+  threadId: string;
   inboundMessageIds: readonly string[];
   nowMs?: number;
   state: StateAdapter;
 }) {
-  // Delivery mode is not part of execution metadata, so there is nothing to record.
   return await workState.steerWebPendingMessages(args);
 }
 
-/** Mark the leased conversation as needing another queue-delivered slice. */
 export async function requestAnotherSlice(
   app: Pick<AppContext, "config" | "stores">,
   args: {
-    conversationId: string;
+    threadId: string;
     destination: InboundMessage["destination"];
     leaseToken: string;
     conversationStore?: ThreadStore | undefined;
@@ -781,11 +718,10 @@ export async function requestAnotherSlice(
   return result;
 }
 
-/** Begin a requested turn resume without releasing the current lease. */
 export async function beginThreadResume(
   app: Pick<AppContext, "config" | "stores">,
   args: {
-    conversationId: string;
+    threadId: string;
     leaseToken: string;
     conversationStore?: ThreadStore | undefined;
     nowMs?: number;
@@ -799,11 +735,10 @@ export async function beginThreadResume(
   return result;
 }
 
-/** Release the durable execution lease without changing completion state. */
 export async function releaseThreadWork(
   app: Pick<AppContext, "config" | "stores">,
   args: {
-    conversationId: string;
+    threadId: string;
     leaseToken: string;
     conversationStore?: ThreadStore | undefined;
     nowMs?: number;
@@ -815,18 +750,15 @@ export async function releaseThreadWork(
   return result;
 }
 
-/** Finish a leased conversation and report whether runnable work remains. */
 export async function completeThreadWork(
   app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
   args: {
-    conversationId: string;
+    threadId: string;
     leaseToken: string;
     madeProgress?: boolean;
     conversationStore?: ThreadStore | undefined;
-    /** Slack installation lookup for a move that waited for this Run. */
     getSlackAdapter?: (() => SlackAdapter) | undefined;
     nowMs?: number;
-    /** Keep a raced stop runnable after a stop-aware adapter returns. */
     resumeIfStopped?: boolean;
     state: StateAdapter;
   },
@@ -837,54 +769,44 @@ export async function completeThreadWork(
   return result;
 }
 
-/**
- * Store one Destination move until the Run that holds the Conversation ends,
- * on either Turn engine. `idle` means the caller moves now.
- */
 export async function deferThreadMove(
   app: Pick<AppContext, "sql">,
-  args: { conversationId: string; move: unknown; state: StateAdapter },
+  args: { threadId: string; move: unknown; state: StateAdapter },
 ) {
   return await workState.deferThreadMove({
     ...args,
-    otherEngineHolds: () => compat__coreTurnOpen(app, args.conversationId),
+    otherEngineHolds: () => compat__coreTurnOpen(app, args.threadId),
   });
 }
 
-/**
- * Run the Slack "Continue here" click that waited for this Run to end. Its
- * failure is logged here, so it never fails the Run that already finished.
- */
 export async function runDeferredMove(
   app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
   args: {
-    conversationId: string;
+    threadId: string;
     getSlackAdapter?: (() => SlackAdapter) | undefined;
     state: StateAdapter;
   },
 ): Promise<void> {
   const move = await workState.takeDeferredThreadMove({
     ...args,
-    otherEngineHolds: () => compat__coreTurnOpen(app, args.conversationId),
+    otherEngineHolds: () => compat__coreTurnOpen(app, args.threadId),
   });
   if (move === undefined) return;
   try {
-    // Load on first use: the Slack move imports this module.
     const { continueDeferredSlackClick } =
       await import("@/chat/ingress/slack-thread-unfurl");
     await continueDeferredSlackClick(app, move, args.getSlackAdapter);
   } catch (error) {
     logException(error, "slack.continue_here.deferred.failed", {
-      "gen_ai.conversation.id": args.conversationId,
+      "gen_ai.conversation.id": args.threadId,
     });
   }
 }
 
-/** Record one failed delivery attempt and dead-letter messages at their limit. */
 export async function recordAttemptFailure(
   app: Pick<AppContext, "config" | "stores">,
   args: {
-    conversationId: string;
+    threadId: string;
     inboundMessageIds: string[];
     leaseToken: string;
     conversationStore?: ThreadStore | undefined;
@@ -899,11 +821,10 @@ export async function recordAttemptFailure(
   return result;
 }
 
-/** Record a terminal failure completion for a leased conversation. */
 export async function deadLetterAttempt(
   app: Pick<AppContext, "config" | "stores">,
   args: {
-    conversationId: string;
+    threadId: string;
     leaseToken: string;
     conversationStore?: ThreadStore | undefined;
     nowMs?: number;
@@ -915,12 +836,11 @@ export async function deadLetterAttempt(
   return result;
 }
 
-/** Recover an expired lease and persist the resulting retry state. */
 export async function clearExpiredThreadLease(
   app: Pick<AppContext, "config" | "stores">,
   args: {
     beforeWorkStops?: workState.BeforeWorkStops | undefined;
-    conversationId: string;
+    threadId: string;
     conversationStore?: ThreadStore;
     nowMs?: number;
     state: StateAdapter;
@@ -931,15 +851,10 @@ export async function clearExpiredThreadLease(
   return result;
 }
 
-/**
- * Remove a stale active index entry. Stored work whose record is missing or
- * invalid can never run, so it fails first. A failed write keeps the entry
- * for the next heartbeat.
- */
 export async function pruneActiveThread(
   app: Pick<AppContext, "plugins" | "stores">,
   args: {
-    conversationId: string;
+    threadId: string;
     conversationStore?: ThreadStore | undefined;
     state: StateAdapter;
   },
@@ -948,12 +863,11 @@ export async function pruneActiveThread(
     ...args,
     beforeLostPrune: async () =>
       await metadataStore(app, args).failLostExecution({
-        conversationId: args.conversationId,
+        threadId: args.threadId,
       }),
   });
 }
 
-/** List active conversation ids by oldest execution update first. */
 export async function listActiveThreadIds(args: {
   limit?: number;
   staleBeforeMs?: number;
@@ -962,7 +876,6 @@ export async function listActiveThreadIds(args: {
   return await workState.listActiveThreadIds(args);
 }
 
-/** List retained conversations by newest visible activity first. */
 export async function listThreadsByActivity(args: {
   limit?: number;
   state: StateAdapter;

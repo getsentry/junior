@@ -65,9 +65,6 @@ const testState = {
 
 describe("Pi Agent lifecycle", () => {
   it("converts turn_end listener exceptions into error turns", async () => {
-    // Junior does its step work in an awaited `turn_end` listener and keeps
-    // the error, because Pi reports it only as an error turn. Pi emits
-    // `turn_end` again for that error turn.
     const listenerError = new Error("turn_end listener failed");
     const agent = new Agent({
       initialState: testState,
@@ -93,8 +90,6 @@ describe("Pi Agent lifecycle", () => {
   });
 
   it("runs prepareNextTurn only before another model call", async () => {
-    // Junior compacts in `turn_end`, so a final answer never reaches this
-    // hook. Steering queued in `turn_end` starts one more model call.
     const prepareNextTurn = vi.fn(async () => undefined);
     const agent = new Agent({
       initialState: testState,

@@ -11,7 +11,6 @@ interface EditFileInput {
   edits: TextReplacement[];
 }
 
-/** Accept common edit argument variants before Pi validates the canonical schema. */
 function prepareEditFileArguments(input: unknown): EditFileInput {
   return prepareTextReplacementArguments(input);
 }
@@ -48,7 +47,6 @@ export const editFileToolDefinition = zodToolDefinition({
   outputSchema: juniorToolOutputSchema,
 });
 
-/** Create the sandbox edit tool definition exposed to the agent. */
 export function createEditFileTool() {
   return zodTool({
     ...editFileToolDefinition,

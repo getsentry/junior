@@ -19,9 +19,6 @@ import { githubPlugin } from "../src/index";
 import { conversationChangesThrough } from "./conversation-changes";
 import { shownAsk, type GitHubFixture } from "./github-db";
 
-/** A signed GitHub webhook delivery. */
-
-/** The key of a plugin item's subject in the harness: `<kind>:<id>`. */
 export function subjectKey(subject: { id: string; kind: string }): string {
   return `${subject.kind}:${subject.id}`;
 }
@@ -45,7 +42,6 @@ export function signedRequest(input: {
   });
 }
 
-/** A plugin cache in memory with no TTL, so a test reads what a hook wrote. */
 export function memoryCache(): HeartbeatHookContext["cache"] {
   const cacheEntries = new Map<string, unknown>();
   return {
@@ -80,11 +76,6 @@ export function memoryCache(): HeartbeatHookContext["cache"] {
   };
 }
 
-/**
- * What a `guardian` reads in a test: repositories that GitHub reports with
- * `visibility`, and code-change records that hold this work's pull request
- * only when `own` is true.
- */
 export function guardianContext(
   options: { own?: boolean; visibility?: { private: boolean } } = {},
 ): GuardianContext {
@@ -108,15 +99,10 @@ export function guardianContext(
   };
 }
 
-/**
- * Core owns the HTTP cache, so these reads go to GitHub as they are. Core
- * integration tests cover the saved ETags.
- */
 export const passThroughHttpCache: PluginHttpCache = {
   fetch: async ({ send }) => await send({}),
 };
 
-/** Plugin state in memory, with expiry. */
 export function memoryState(): PluginState {
   const stored = new Map<string, { expiresAtMs: number; value: unknown }>();
   const live = (key: string) => {
@@ -151,14 +137,8 @@ export function memoryState(): PluginState {
   };
 }
 
-/**
- * The GitHub plugin's webhook route and heartbeat with real wiring, and fake
- * Junior services that record what the plugin sends them. The Watch made
- * after Junior creates pull request getsentry/junior#946 matches events.
- */
 export function createPluginHarness(
   fixture: GitHubFixture,
-  /** The people that the plugin reads. Nobody, unless a test sets them. */
   users: PluginStartedTaskContext["users"] = {
     async findLinkedIdentityIds() {
       return new Map();
@@ -171,35 +151,24 @@ export function createPluginHarness(
   const recorded = {
     annotations: [] as Array<{
       annotation: ThreadAnnotationInput;
-      conversationId: string;
+      threadId: string;
     }>,
-    /** Batches of annotation and Inbox item changes, in order. */
     batches: [] as ThreadChangeBatch[],
-    /** Objects that a heartbeat or task changed, so pages read them again. */
     changedObjects: [] as ObjectSubject[],
     closedNotices: [] as string[],
     heartbeatLogs: [] as Array<[level: string, message: string]>,
-    /** Tasks that the plugin started and that have not run yet. */
     startedTasks: [] as PluginTaskStartInput[],
-    /** Inbox items added. A change to an open item adds none. */
     notices: [] as Array<{
-      conversationId: string;
-      /** With the ask that the Inbox shows when the item changes. */
+      threadId: string;
       notice: PluginReviewNotice & { ask?: string | undefined };
     }>,
     published: [] as EventInput[],
-    /** Watches that the plugin made, with the events published before. */
     subscribed: [] as Array<{
       events: string[];
       identifier: string;
       publishedBefore: number;
     }>,
   };
-  /**
-   * Whether any Watch gets comments, conflicts, and conflict fixes on the
-   * watched pull requests, and whether the Conversation that asked for 946
-   * has its own conflict Watch.
-   */
   const watches = {
     comments: true,
     conflicts: true,
@@ -207,14 +176,9 @@ export function createPluginHarness(
     ownConflicts: true,
     pullRequests: ["getsentry/junior#946"],
   };
-  /** Inbox and publish calls that fail before one succeeds. */
   const failures = { publish: 0, upsert: 0 };
   const state = memoryState();
   const { codeChanges } = fixture.codeIndex;
-  /**
-   * The items of each subject, newest first, with the assignees of the
-   * open one, like core's item history.
-   */
   const items = new Map<
     string,
     Array<PluginInboxItemRecord & { assignees: string[] }>
@@ -224,7 +188,6 @@ export function createPluginHarness(
     const latest = items.get(key)?.[0];
     return latest?.status === "open" ? latest : undefined;
   };
-  /** Close the open item of a subject, and return whether one was open. */
   const closeItem = (
     key: string,
     close: Pick<PluginInboxItemRecord, "action" | "closedAtMs" | "status">,
@@ -255,7 +218,7 @@ export function createPluginHarness(
     },
   };
   const inboxItems: HeartbeatHookContext["inboxItems"] = {
-    forThread(conversationId) {
+    forThread(threadId) {
       return {
         async history(subject) {
           return (items.get(subjectKey(subject)) ?? []).map(
@@ -267,9 +230,6 @@ export function createPluginHarness(
             failures.upsert -= 1;
             throw new Error("The Inbox is down");
           }
-          // Like core: a person joins only when asked, and the item
-          // closes when nobody is left. `notices` records each item that
-          // opens and each ask that pushes.
           const key = subjectKey(notice.subject);
           const on = openItem(key);
           const assignees = notice.assigneeIdentityIds.filter(
@@ -294,7 +254,7 @@ export function createPluginHarness(
             ]);
           }
           recorded.notices.push({
-            conversationId,
+            threadId,
             notice: { ...notice, ask: await shownAsk(fixture, notice.subject) },
           });
         },
@@ -371,10 +331,10 @@ export function createPluginHarness(
       async objectChanged(subject) {
         recorded.changedObjects.push(subject);
       },
-      forThread(conversationId) {
+      forThread(threadId) {
         return {
           async upsert(annotation) {
-            recorded.annotations.push({ annotation, conversationId });
+            recorded.annotations.push({ annotation, threadId });
           },
           async remove() {},
           async list() {
@@ -413,7 +373,6 @@ export function createPluginHarness(
     });
   }
 
-  /** Run the started tasks, as the plugin task queue does. */
   async function runStartedTasks(): Promise<void> {
     const unused = () => {
       throw new Error("The started GitHub tasks here do not use this");
@@ -457,10 +416,6 @@ export function createPluginHarness(
     }
   }
 
-  /**
-   * A person runs a kind action on an open item. Like core, the item closes
-   * first, then the plugin gets the action.
-   */
   async function act(input: {
     action: string;
     threadId: string;
@@ -487,7 +442,6 @@ export function createPluginHarness(
       state,
       watches: {
         canSubscribe: true,
-        // Only the Conversation's own Watch counts, not `hasMatch`.
         async watching({ eventType, identifier }) {
           return (
             input.threadId === "slack:C1:1.0" &&
@@ -512,10 +466,6 @@ export function createPluginHarness(
     });
   }
 
-  /**
-   * A person's Dismiss of an item that only they are on: core closes it and
-   * tells the plugin nothing.
-   */
   const dismiss = (key: string) => {
     closeItem(key, { status: "dismissed" });
   };

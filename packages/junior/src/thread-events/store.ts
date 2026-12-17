@@ -1,7 +1,3 @@
-// Storage of a Conversation's events: one ordered list that core and the host
-// both append to. It knows no event types. Each writer validates and encodes
-// its own rows, and does its own side effects. Call these under
-// `withThreadEventLock`.
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { JuniorSqlDatabase } from "@/db/db";
 import { sanitizePostgresJson } from "@/db/postgres-json";
@@ -9,22 +5,18 @@ import { juniorThreadEvents } from "@/db/schema";
 
 type EventRowInsert = typeof juniorThreadEvents.$inferInsert;
 
-/** One validated, encoded event row to store. */
 export type NewEventRow = {
   type: string;
   schemaVersion: number;
   payload: Record<string, unknown>;
   idempotencyKey?: string | undefined;
   actorIdentityId?: string | undefined;
-  /** The Turn that writes the row, when a Turn writes it. */
   turnId?: string | undefined;
   createdAtMs: number;
 };
 
-/** Where the next event goes: its seq and the current History version. */
 export type EventCursor = { nextSeq: number; historyVersion: number };
 
-/** Read the next seq and the current History version of a Conversation. */
 export async function readEventCursor(
   executor: JuniorSqlDatabase,
   threadId: string,
@@ -38,7 +30,7 @@ export async function readEventCursor(
       >`max(${juniorThreadEvents.historyVersion})`,
     })
     .from(juniorThreadEvents)
-    .where(eq(juniorThreadEvents.conversationId, threadId));
+    .where(eq(juniorThreadEvents.threadId, threadId));
   return {
     nextSeq: row?.maxSeq == null ? 0 : Number(row.maxSeq) + 1,
     historyVersion:
@@ -46,10 +38,6 @@ export async function readEventCursor(
   };
 }
 
-/**
- * Drop the events whose idempotency key is already stored, or repeats an
- * earlier event of the same call. Events without a key are always kept.
- */
 export async function unseenEvents<T extends { idempotencyKey?: string }>(
   executor: JuniorSqlDatabase,
   threadId: string,
@@ -66,7 +54,7 @@ export async function unseenEvents<T extends { idempotencyKey?: string }>(
       .from(juniorThreadEvents)
       .where(
         and(
-          eq(juniorThreadEvents.conversationId, threadId),
+          eq(juniorThreadEvents.threadId, threadId),
           inArray(juniorThreadEvents.idempotencyKey, keys),
         ),
       );
@@ -80,7 +68,6 @@ export async function unseenEvents<T extends { idempotencyKey?: string }>(
   });
 }
 
-/** Store rows in order from the cursor, at its History version. */
 export async function insertEventRows(
   executor: JuniorSqlDatabase,
   threadId: string,
@@ -95,10 +82,6 @@ export async function insertEventRows(
   );
 }
 
-/**
- * Store a History replacement row. It starts the next History version, so
- * every later row belongs to the history that it sets.
- */
 export async function insertHistoryReplacementRow(
   executor: JuniorSqlDatabase,
   threadId: string,
@@ -121,7 +104,7 @@ async function insertAt(
   rows: ReadonlyArray<{ row: NewEventRow; seq: number }>,
 ): Promise<EventRowInsert[]> {
   const values = rows.map(({ row, seq }): EventRowInsert => ({
-    conversationId: threadId,
+    threadId: threadId,
     seq,
     historyVersion,
     schemaVersion: row.schemaVersion,

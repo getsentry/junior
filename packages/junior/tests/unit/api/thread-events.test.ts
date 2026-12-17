@@ -188,8 +188,6 @@ describe("conversation report event projection", () => {
         },
       },
     });
-    // A parent agent wrote this child input. An earlier release stored the
-    // id of the work that wrote it.
     const agentInput = event(2, {
       type: "message",
       messageId: "agent-invocation:invocation-1:input",
@@ -197,8 +195,6 @@ describe("conversation report event projection", () => {
       text: "audit the repo",
       meta: { agentInvocationId: "invocation-1" },
     });
-    // Each Inbox item change keeps its own record, so the dashboard shows
-    // what the message did, not the item's current state.
     const answer = event(3, {
       type: "message",
       messageId: "answer-1",
@@ -1044,7 +1040,6 @@ describe("conversation report event projection", () => {
           },
         ],
       }),
-      // Stored by retired model handoff; the report skips it.
       event(2, {
         type: "handoff",
         modelProfile: "handoff",
@@ -1073,7 +1068,7 @@ describe("conversation report event projection", () => {
         agentName: "release-checker",
         task: "Check the private release notes.",
         title: "Private release notes",
-        childConversationId: "child-conversation-1",
+        childThreadId: "child-conversation-1",
       }),
     ];
 
@@ -1129,7 +1124,6 @@ describe("conversation report event projection", () => {
           inputMessageIds: ["private-input-id"],
           surface: "slack",
         }),
-        // Retired Turn router and model handoff rows are skipped.
         event(2, {
           type: "turn_routed",
           turnId: "turn-1",
@@ -1185,7 +1179,7 @@ describe("conversation report event projection", () => {
           modelId: "private-child-model-id",
           parentToolCallId: "private-parent-tool-id",
           reasoningLevel: "private-reasoning-level",
-          childConversationId: "child-conversation-1",
+          childThreadId: "child-conversation-1",
         }),
         event(10, {
           type: "subagent_ended",
@@ -1197,7 +1191,7 @@ describe("conversation report event projection", () => {
           type: "subagent_started",
           subagentInvocationId: "legacy-subagent-invocation",
           subagentKind: "advisor",
-          childConversationId: "legacy-child-conversation",
+          childThreadId: "legacy-child-conversation",
         }),
         event(12, {
           type: "subagent_ended",

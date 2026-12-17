@@ -14,17 +14,9 @@ import { mockAnthropicStream } from "../../fixtures/anthropic-stream";
 import { mockEmbeddings } from "../../fixtures/retrieval-models";
 import { useDatabase } from "../../fixtures/sql";
 
-/**
- * Proves the `run.actors` runtime threading contract: plugin hooks see the
- * run actor first, and the actors of steering messages after they drain into
- * the run, without ever an unattributable steering message.
- */
-
-// The actors that a plugin's `beforeToolExecute` saw, one entry per tool call.
 const toolCalls: Array<{ actor: Actor | undefined; actors: Actor[] }> = [];
 
 useDatabase();
-// Prompt hooks embed the Turn input for recall.
 beforeEach(() => {
   mockEmbeddings(() => [1, 0]);
   toolCalls.length = 0;
@@ -49,9 +41,9 @@ const testApp = useAppContext({
 
 const LOCAL_DESTINATION = {
   platform: "local",
-  conversationId: "local:test:plugin-run-actors",
+  threadId: "local:test:plugin-run-actors",
 } satisfies Destination;
-const LOCAL_SOURCE = createLocalSource(LOCAL_DESTINATION.conversationId);
+const LOCAL_SOURCE = createLocalSource(LOCAL_DESTINATION.threadId);
 
 const RUN_ACTOR = {
   platform: "local",
@@ -71,10 +63,6 @@ const BATCHED_ACTOR = {
   fullName: "Batched Actor",
 } as const;
 
-/**
- * Inject one batch of steering messages after each model call, in order:
- * first a message without a known actor, then one from `STEERING_ACTOR`.
- */
 function steeringBatches(): AgentDurability["drainSteeringMessages"] {
   const batches: Array<{ authority: "instruction"; actor?: Actor }> = [
     { authority: "instruction" },
@@ -91,13 +79,12 @@ function steeringBatches(): AgentDurability["drainSteeringMessages"] {
 
 describe("run actor composition", () => {
   it("shows plugin hooks the committed actors, and those that steering adds", async () => {
-    const conversationId = LOCAL_DESTINATION.conversationId;
+    const threadId = LOCAL_DESTINATION.threadId;
     const turnId = "turn-run-actors";
-    // A fresh run's committed prefix: batched input from another actor.
     await upsertTurnRecord(testApp(), {
-      source: createWebSource(conversationId),
+      source: createWebSource(threadId),
       actor: RUN_ACTOR,
-      conversationId,
+      threadId,
       turnId,
       sliceId: 1,
       state: "running",
@@ -123,7 +110,7 @@ describe("run actor composition", () => {
     ]);
 
     await executeAgentRun(testApp(), {
-      conversationId,
+      threadId,
       turnId,
       instruction: { text: "hello" },
       destination: LOCAL_DESTINATION,
@@ -133,11 +120,8 @@ describe("run actor composition", () => {
     });
 
     expect(toolCalls).toEqual([
-      // Before any steering.
       { actor: RUN_ACTOR, actors: [BATCHED_ACTOR, RUN_ACTOR] },
-      // After a steering message without a known actor.
       { actor: RUN_ACTOR, actors: [BATCHED_ACTOR, RUN_ACTOR] },
-      // After a steering message from another actor.
       { actor: RUN_ACTOR, actors: [BATCHED_ACTOR, RUN_ACTOR, STEERING_ACTOR] },
     ]);
   });

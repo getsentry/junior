@@ -1,10 +1,3 @@
-/**
- * Local chat CLI command.
- *
- * This module owns terminal argument parsing and output delivery for `junior
- * chat`; the agent runtime stays behind the local runner, and invalid CLI input
- * must fail before conversation state is created.
- */
 import {
   stdin as defaultStdin,
   stderr as defaultStderr,
@@ -65,7 +58,6 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-/** Deliver text-only local replies. */
 async function deliverReply(io: ChatIo, reply: LocalAgentReply): Promise<void> {
   try {
     await io.write(formatReply(reply));
@@ -130,18 +122,12 @@ function writeStream(
   });
 }
 
-/** Load the app plugin module so source-mode local chat matches server wiring. */
 async function loadLocalPluginSet(): Promise<JuniorPluginSet | undefined> {
   return await loadAppPluginSet(process.cwd(), async (moduleRef) =>
     localPluginLoader.import<Record<string, unknown>>(moduleRef.importPath),
   );
 }
 
-/**
- * Run a local chat command with its app context. Local chat is ephemeral by
- * default: it uses the memory state adapter unless `JUNIOR_STATE_ADAPTER` is
- * set, so Redis is opt-in.
- */
 async function withLocalChatContext<T>(
   pluginSet: JuniorPluginSet | null | undefined,
   options: ConfigInput,
@@ -201,7 +187,6 @@ function formatReply(reply: LocalAgentReply): string {
   return `${lines.join("\n") || "[empty response]"}\n`;
 }
 
-/** Create a fresh local conversation id for one CLI process invocation. */
 function newRunThreadId(): string {
   const threadId = normalizeLocalThreadId({
     alias: `run-${randomUUID()}`,
@@ -216,7 +201,6 @@ function localDevServerUrl(): string {
   return `http://127.0.0.1:${process.env["PORT"]?.trim() || "3000"}`;
 }
 
-/** Wire the shared local-turn setup so prompt and interactive runs stay identical. */
 async function prepareLocalChatRun(io: ChatIo, app: AppContext) {
   const { runLocalAgentTurn } = await import("@/chat/local/runner");
   const { startLocalOAuthCallbackServer } =
@@ -243,11 +227,10 @@ async function prepareLocalChatRun(io: ChatIo, app: AppContext) {
     await processThreadWork(app, message, {
       state: app.state,
       queue: localThreadWork.queue,
-      // The local queue carries only child Conversation work.
       run: async (context) => {
         await resumeForPersonInput(
           app,
-          context.conversationId,
+          context.threadId,
           context.attempt.messages,
         );
         return await runThread(app, context, { runTurn });
@@ -256,9 +239,6 @@ async function prepareLocalChatRun(io: ChatIo, app: AppContext) {
   });
   agentRunner = createAgentRunner(executeAgentRun, {
     app,
-    // The local CLI does not send child results or messages back to the
-    // root Conversation, so a Turn that can message its parent gets no
-    // messageAgent here.
     bindMessageAgent: (request, agents) =>
       agents === "children_and_parent"
         ? undefined
@@ -308,13 +288,12 @@ async function prepareLocalChatRun(io: ChatIo, app: AppContext) {
         await oauthCallback.close();
       }
     },
-    conversationId: newRunThreadId(),
+    threadId: newRunThreadId(),
     runLocalAgentTurn,
     deps,
   };
 }
 
-// Prompt and interactive runs embed events, like a deployed app can.
 const LOCAL_RUN_CONFIG: ConfigInput = { eventEmbeddings: { enabled: true } };
 
 async function runPrompt(
@@ -326,12 +305,12 @@ async function runPrompt(
     pluginSet,
     LOCAL_RUN_CONFIG,
     async (context) => {
-      const { close, conversationId, runLocalAgentTurn, deps } =
+      const { close, threadId, runLocalAgentTurn, deps } =
         await prepareLocalChatRun(io, context);
       try {
         const result = await runLocalAgentTurn(
           {
-            conversationId,
+            threadId,
             message: options.message,
           },
           deps,
@@ -355,7 +334,7 @@ async function runCorePrompt(
     const { createLocalSandboxEgressSignalTransport } =
       await import("@/chat/local/sandbox-egress-signals");
     const result = await runCoreEnginePrompt(context, {
-      conversationId: newRunThreadId(),
+      threadId: newRunThreadId(),
       message: options.message,
       sandboxEgressSignals:
         createLocalSandboxEgressSignalTransport(localDevServerUrl()),
@@ -374,7 +353,7 @@ async function runInteractive(
   pluginSet: JuniorPluginSet | null | undefined,
 ): Promise<void> {
   await withLocalChatContext(pluginSet, LOCAL_RUN_CONFIG, async (context) => {
-    const { close, conversationId, runLocalAgentTurn, deps } =
+    const { close, threadId, runLocalAgentTurn, deps } =
       await prepareLocalChatRun(io, context);
     const rl = readline.createInterface({
       input: io.input,
@@ -394,7 +373,7 @@ async function runInteractive(
         try {
           await runLocalAgentTurn(
             {
-              conversationId,
+              threadId,
               message,
             },
             deps,
@@ -414,7 +393,6 @@ async function runInteractive(
   });
 }
 
-/** Run the local Junior chat command. */
 export async function runChat(
   argv: string[],
   io: ChatIo = DEFAULT_IO,

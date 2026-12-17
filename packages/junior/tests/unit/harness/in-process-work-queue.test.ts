@@ -2,9 +2,9 @@ import { installTestClock } from "@sentry/junior-testing/clock";
 import { describe, expect, it } from "vitest";
 import { createInProcessWorkQueue } from "../../fixtures/in-process-work-queue";
 
-const message = (conversationId: string) => ({
+const message = (threadId: string) => ({
   schemaVersion: 2 as const,
-  conversationId,
+  threadId,
 });
 
 async function drain(queue: ReturnType<typeof createInProcessWorkQueue>) {
@@ -23,8 +23,8 @@ describe("createInProcessWorkQueue", () => {
       order.push(`delivery ${deliveries}`);
       if (deliveries === 1) await queue.send(message("c1"));
     });
-    queue.setRequeueHook(async (conversationId) => {
-      order.push(`requeued ${conversationId}`);
+    queue.setRequeueHook(async (threadId) => {
+      order.push(`requeued ${threadId}`);
     });
 
     await queue.send(message("c1"));
@@ -40,12 +40,11 @@ describe("createInProcessWorkQueue", () => {
     queue.connect(async () => {
       deliveries += 1;
       if (deliveries === 1) {
-        // A progress handler posts the input while the turn runs.
         await queue.asInput(() => queue.send(message("c1")));
       }
     });
-    queue.setRequeueHook(async (conversationId) => {
-      requeued.push(conversationId);
+    queue.setRequeueHook(async (threadId) => {
+      requeued.push(threadId);
     });
 
     await queue.send(message("c1"));
@@ -60,8 +59,8 @@ describe("createInProcessWorkQueue", () => {
     let finishFirst = () => {};
     const delivered: string[] = [];
     queue.connect(async (message) => {
-      delivered.push(message.conversationId);
-      if (message.conversationId === "c1") {
+      delivered.push(message.threadId);
+      if (message.threadId === "c1") {
         await new Promise<void>((resolve) => {
           finishFirst = resolve;
         });
@@ -86,14 +85,12 @@ describe("createInProcessWorkQueue", () => {
     let deliveries = 0;
     queue.connect(async () => {
       deliveries += 1;
-      // The product asks for more time.
       if (deliveries === 1)
         await queue.send(message("c1"), { delayMs: 30_000 });
     });
 
     await queue.send(message("c1"), { delayMs: 60_000 });
     expect(queue.waitingDueAtMs()).toBeUndefined();
-    // The delivery re-sends before `startDelayedDelivery` returns.
     const beforeResendMs = Date.now();
     expect(queue.startDelayedDelivery()).toBe(true);
     while (queue.running().length > 0) await Promise.race(queue.running());
@@ -116,15 +113,14 @@ describe("createInProcessWorkQueue", () => {
   it("runs later deliveries on the worker that connected last", async () => {
     const queue = createInProcessWorkQueue();
     const delivered: string[] = [];
-    queue.connect(async ({ conversationId }) => {
-      delivered.push(`old ${conversationId}`);
+    queue.connect(async ({ threadId }) => {
+      delivered.push(`old ${threadId}`);
     });
     await queue.send(message("c1"));
     await drain(queue);
 
-    // A redeployed app binds the same queue to its own worker.
-    queue.connect(async ({ conversationId }) => {
-      delivered.push(`new ${conversationId}`);
+    queue.connect(async ({ threadId }) => {
+      delivered.push(`new ${threadId}`);
     });
     await queue.send(message("c1"));
     await drain(queue);

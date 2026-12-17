@@ -15,17 +15,8 @@ import { DOCKER_SANDBOX_LABEL } from "@/chat/sandbox/docker/settings";
 import { SANDBOX_WORKSPACE_ROOT } from "@/chat/sandbox/paths";
 import type { AppContext } from "@/app/context-types";
 
-// Module overview: build the local image that stands in for a Vercel Sandbox
-// image. It matches the parts of `vercel/sandbox/node:24` that Junior uses:
-// Ubuntu 26.04, Node 24 in `/usr/local`, `apt-get`, passwordless `sudo`, the
-// `ubuntu` user with home `/vercel`, and the workspace directory.
-
 const BASE_IMAGE = { name: "ubuntu", tag: "26.04" };
 const RUNTIME_REPOSITORY = "junior-sandbox-runtime";
-/**
- * Node.js release for each runtime. Ubuntu 26.04 packages Node 22, so the
- * image installs the official build, as the Vercel image does.
- */
 const NODE_RELEASES: Record<
   string,
   { version: string; sha256: { x64: string; arm64: string } }
@@ -45,7 +36,6 @@ const COMMON_PACKAGES = [
   "iptables",
   "openssl",
   "procps",
-  // The egress relay runs `socat`. See `relay.ts`.
   "socat",
   "sudo",
   "unzip",
@@ -87,7 +77,6 @@ function runtimeTag(runtime: string): string {
     .update(`${BASE_IMAGE.name}:${BASE_IMAGE.tag}\n${buildScript(runtime)}`)
     .digest("hex")
     .slice(0, 12);
-  // A Docker tag allows only letters, digits, `_`, `.`, and `-`.
   return `${runtime.replace(/[^\w.-]/g, "-")}-${hash}`;
 }
 
@@ -118,7 +107,6 @@ async function pullBaseImage(
     query: { fromImage: BASE_IMAGE.name, tag: BASE_IMAGE.tag },
     signal,
   });
-  // Pull errors arrive as JSON lines in a 200 response.
   const lines = (await readStream(stream)).toString("utf8").split("\n");
   for (const line of lines) {
     if (!line.trim()) continue;
@@ -127,13 +115,6 @@ async function pullBaseImage(
   }
 }
 
-/**
- * Return the local image for a sandbox runtime. Build it on first use.
- *
- * The tag holds a hash of the build script, so a changed script builds a new
- * image. Two processes may build the same image at once. The last commit wins,
- * and both images work.
- */
 export async function ensureRuntimeImage(
   app: Pick<AppContext, "config">,
   runtime: string,
@@ -191,8 +172,6 @@ export async function ensureRuntimeImage(
       method: "DELETE",
       path: `/containers/${created.Id}`,
       query: { force: true, v: true },
-    }).catch(() => {
-      // Best-effort cleanup of the build container.
-    });
+    }).catch(() => {});
   }
 }

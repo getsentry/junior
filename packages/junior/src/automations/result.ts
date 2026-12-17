@@ -1,4 +1,3 @@
-/** Result fields and the card that scheduled and event Automations share. */
 import type { AppContext } from "@/app/context-types";
 import type { AnnotatedObject, TaskOutcome } from "@sentry/junior-plugin-api";
 import * as z from "zod";
@@ -12,7 +11,6 @@ import { effectiveTaskOutcomes } from "@/chat/task-outcomes";
 import { destinationFilterValue, type AutomationDestination } from "./creator";
 import { automationTaskDescription, type AutomationTask } from "./task";
 
-/** Model-facing fields that every Automation result has. */
 export const automationResultFieldSchemas = {
   destination: z
     .object({
@@ -23,6 +21,7 @@ export const automationResultFieldSchemas = {
     .strict(),
   credential_mode: z.enum(["system", "creator"]),
   is_creator: z.boolean(),
+  can_enable_creator_credentials: z.boolean(),
   outcomes: z
     .array(
       z
@@ -46,7 +45,6 @@ export const automationResultFieldSchemas = {
     .strict(),
 };
 
-/** Project the fields that every Automation has into its result shape. */
 export function automationResultFields(
   task: {
     createdBy: { fullName?: string | undefined; userName?: string | undefined };
@@ -64,6 +62,7 @@ export function automationResultFields(
     },
     credential_mode: task.credentialMode,
     is_creator: isCreator,
+    can_enable_creator_credentials: isCreator,
     outcomes: effectiveTaskOutcomes(task.outcomes, task.destination).map(
       (outcome) => ({
         action: outcome.action,
@@ -80,10 +79,6 @@ export function automationResultFields(
   };
 }
 
-/**
- * Save the Annotation of an Automation that a tool changed, and return the
- * tool result. The card reads the Automation live.
- */
 export async function saveAutomationCardResult<
   T extends { id: string; title: string | null; url: string | null },
 >(

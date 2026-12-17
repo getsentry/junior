@@ -2,20 +2,14 @@ import { randomBytes } from "node:crypto";
 import { escapeHtml, renderHtmlPage } from "@/api/html";
 import { ARTIFACT_SIGN_IN_BLOCKED_MESSAGE } from "./open-path";
 
-/**
- * Tell a viewer that a dev preview's server is not running, and how to start
- * it again. It is a 503, so Vite's client keeps polling and reloads once a
- * new preview answers. The dashboard frames it, so frame-ancestors, not
- * X-Frame-Options, says where it may show.
- */
 export function notRunningPage(args: {
   botName: string;
   conversationUrl: string | undefined;
   dashboardOrigin: string;
 }): Response {
   const thread = args.conversationUrl
-    ? `<a href="${escapeHtml(args.conversationUrl)}" target="_top">its Conversation</a>`
-    : "its Conversation";
+    ? `<a href="${escapeHtml(args.conversationUrl)}" target="_top">its Thread</a>`
+    : "its Thread";
   const response = renderHtmlPage({
     bodyHtml: `    <p>Its dev server stopped. Ask ${escapeHtml(args.botName)} in ${thread} to open it again.</p>`,
     headers: {
@@ -28,12 +22,6 @@ export function notRunningPage(args: {
   return response;
 }
 
-/**
- * The page for a browser that dropped an artifact host's session cookie, such
- * as Safari in a frame. Signing in again would loop, or end at a sign-in page
- * that refuses to load in a frame. It tells the framing dashboard, which
- * offers a new tab, and links to one itself.
- */
 export function signInBlockedPage(args: {
   dashboardOrigin: string;
   href: string;

@@ -2,7 +2,6 @@ import { interceptTestEvalOauthHttp } from "./eval-oauth";
 import { interceptTestGitHubHttp } from "./github";
 import { interceptTestSentryHttp } from "./sentry";
 
-/** Provider-neutral HTTP request passed by transports that can intercept external calls. */
 export interface HttpInterceptRequest {
   provider: string;
   request: Request;
@@ -25,7 +24,6 @@ const TEST_HTTP_FIXTURES = [
   interceptTestEvalOauthHttp,
 ];
 
-/** Intercept test-owned external HTTP traffic before live network forwarding. */
 export async function interceptTestHttp(
   input: HttpInterceptRequest,
 ): Promise<Response> {

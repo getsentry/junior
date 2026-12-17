@@ -17,7 +17,6 @@ function collectInferTypeParameterNames(
   names: Set<string>,
 ): void {
   if (node.type === "TSInferType") names.add(node.typeParameter.name.name);
-  // ESTree nodes are plain objects that the visitor keys index.
   // oxlint-disable-next-line anti-slop/no-chained-type-assertions
   const record = node as unknown as Readonly<Record<string, unknown>>;
   for (const key of visitorKeys[node.type] ?? []) {
@@ -34,7 +33,6 @@ function collectInferTypeParameterNames(
   }
 }
 
-/** Collect type binders that are in scope at a node and can shadow module aliases. */
 export function lexicalTypeParameterNames(
   node: ESTree.Node,
   visitorKeys: VisitorKeys,

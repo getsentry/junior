@@ -24,7 +24,7 @@ useDatabase();
 
 const PROVIDER = "eval-auth";
 const AUTHORIZATION_URL = "https://eval-auth.example.test/authorize?state=1";
-const CONVERSATION_ID = "local:cli:conversation-1";
+const THREAD_ID = "local:cli:conversation-1";
 
 const testApp = useAppContext({
   paths: {
@@ -41,7 +41,6 @@ function plugin(): PluginDefinition {
   return definition;
 }
 
-/** Store the authorization URL, as the MCP SDK does before it reports 401. */
 async function redirect(
   provider: OAuthClientProvider | undefined,
 ): Promise<StateBackedMcpOAuthClientProvider> {
@@ -54,10 +53,10 @@ async function redirect(
 
 async function seedAuthPausedTurn(turnId: string): Promise<void> {
   await upsertTurnRecord(testApp(), {
-    conversationId: CONVERSATION_ID,
+    threadId: THREAD_ID,
     turnId,
     sliceId: 1,
-    source: createLocalSource(CONVERSATION_ID),
+    source: createLocalSource(THREAD_ID),
     state: "paused",
     resumeReason: "auth",
     piMessages: [],
@@ -98,7 +97,7 @@ describe("createMcpAuthOrchestration", () => {
     const abortAgent = vi.fn();
     const orchestration = createMcpAuthOrchestration(testApp(), {
       abortAgent,
-      conversationId: CONVERSATION_ID,
+      threadId: THREAD_ID,
       sessionId: "scheduled:sched_1:1000",
       actorId: "U123",
       channelId: "C123",
@@ -131,7 +130,7 @@ describe("createMcpAuthOrchestration", () => {
     const abortAgent = vi.fn();
     const orchestration = createMcpAuthOrchestration(testApp(), {
       abortAgent,
-      conversationId: CONVERSATION_ID,
+      threadId: THREAD_ID,
       sessionId: "run_bot",
       actorId: "U123",
       channelId: "C123",
@@ -159,7 +158,7 @@ describe("createMcpAuthOrchestration", () => {
     const abortAgent = vi.fn();
     const orchestration = createMcpAuthOrchestration(testApp(), {
       abortAgent,
-      conversationId: CONVERSATION_ID,
+      threadId: THREAD_ID,
       sessionId: "run_new",
       actorId: "U123",
       channelId: "C123",
@@ -179,7 +178,6 @@ describe("createMcpAuthOrchestration", () => {
   it("sends a fresh link when the pending auth belongs to a previous session", async () => {
     await seedAuthPausedTurn("run_old");
     const abortAgent = vi.fn();
-    // Links that Slack had when each pending auth was recorded.
     const linksWhenRecorded: string[][] = [];
     const recordPendingAuth = vi.fn(() => {
       linksWhenRecorded.push(slackApiOutbox.authorizationLinks("U123"));
@@ -187,7 +185,7 @@ describe("createMcpAuthOrchestration", () => {
 
     const orchestration = createMcpAuthOrchestration(testApp(), {
       abortAgent,
-      conversationId: CONVERSATION_ID,
+      threadId: THREAD_ID,
       sessionId: "run_new",
       actorId: "U123",
       channelId: "C123",
@@ -233,9 +231,7 @@ describe("createMcpAuthOrchestration", () => {
       }),
     );
     expect(linksWhenRecorded).toEqual([[]]);
-    expect(
-      await getTurnRecord(testApp(), CONVERSATION_ID, "run_old"),
-    ).toMatchObject({
+    expect(await getTurnRecord(testApp(), THREAD_ID, "run_old")).toMatchObject({
       state: "abandoned",
       errorMessage:
         "Abandoned by a newer auth-blocked request in the same conversation.",
@@ -259,7 +255,7 @@ describe("createMcpAuthOrchestration", () => {
       authSessionId: "auth_existing",
       provider: PROVIDER,
       userId: "U123",
-      conversationId: CONVERSATION_ID,
+      threadId: THREAD_ID,
       sessionId: "run_1",
       userMessage: "use MCP",
       authorizationUrl: AUTHORIZATION_URL,
@@ -269,7 +265,7 @@ describe("createMcpAuthOrchestration", () => {
 
     const orchestration = createMcpAuthOrchestration(testApp(), {
       abortAgent,
-      conversationId: CONVERSATION_ID,
+      threadId: THREAD_ID,
       sessionId: "run_1",
       actorId: "U123",
       channelId: "C123",
@@ -317,7 +313,7 @@ describe("createMcpAuthOrchestration", () => {
 
     const orchestration = createMcpAuthOrchestration(testApp(), {
       abortAgent,
-      conversationId: CONVERSATION_ID,
+      threadId: THREAD_ID,
       sessionId: "run_new",
       actorId: "U123",
       channelId: "C123",
@@ -346,9 +342,9 @@ describe("createMcpAuthOrchestration", () => {
     expect(
       await getMcpAuthSession(testApp(), provider.authSessionId),
     ).toBeUndefined();
-    expect(
-      await getTurnRecord(testApp(), CONVERSATION_ID, "run_old"),
-    ).toMatchObject({ state: "paused" });
+    expect(await getTurnRecord(testApp(), THREAD_ID, "run_old")).toMatchObject({
+      state: "paused",
+    });
     expect(abortAgent).not.toHaveBeenCalled();
   });
 });

@@ -35,13 +35,10 @@ import { readThreadFeed } from "./list";
 import { requireThreadPendingMessages } from "./pending-messages";
 import type { OperationServices } from "@/api/operation";
 
-/** Where the API mounts these routes. */
 export const THREADS_API_PATH = "/api/threads";
 
-/** Where the API mounts the upload route. */
 export const ATTACHMENT_UPLOADS_API_PATH = "/api/attachment-uploads";
 
-/** Create the HTTP routes owned by the conversations API. */
 export function createThreadRoutes(
   options: OperationServices,
 ): Hono<JuniorApiEnv> {
@@ -65,7 +62,6 @@ export function createThreadRoutes(
         status,
       } = context.req.valid("query");
       const viewer = context.get("viewer");
-      // The feed does not mark waiting rows, so the read reports their count.
       let waitingRows = 0;
       const feed = await readThreadFeed(options.app, {
         ...(actorEmail ? { actorEmail } : undefined),
@@ -80,9 +76,6 @@ export function createThreadRoutes(
         status,
         ...(viewer ? { viewer } : undefined),
       });
-      // The token hashes the page itself, so it holds everything that the
-      // query and the viewer change on it. Comparing it here, not in
-      // `revalidateContent`, skips the response parse and serialization.
       const version = contentVersion(feed);
       const headers = contentVersionHeaders(version);
       if (context.req.header(CONTENT_VERSION_HEADER) === version) {
@@ -103,19 +96,14 @@ export function createThreadRoutes(
       "Invalid query parameters.",
     ),
     async (context) => {
-      const { threadId: conversationId } = context.req.valid("param");
+      const { threadId } = context.req.valid("param");
       const { limit, ...boundary } = context.req.valid("query");
       const viewer = context.get("viewer");
-      const report = await readThreadEvents(
-        options.app,
-        conversationId,
-        boundary,
-        {
-          limit,
-          ...(viewer ? { viewer } : undefined),
-        },
-      );
-      if (!report) throwApiError(404, "Conversation not found.");
+      const report = await readThreadEvents(options.app, threadId, boundary, {
+        limit,
+        ...(viewer ? { viewer } : undefined),
+      });
+      if (!report) throwApiError(404, "Thread not found.");
       return jsonResponse(threadEventPageSchema, report);
     },
   );
@@ -133,15 +121,13 @@ export function createThreadRoutes(
       "Invalid query parameters.",
     ),
     async (context) => {
-      const { attachmentId, threadId: conversationId } =
-        context.req.valid("param");
+      const { attachmentId, threadId } = context.req.valid("param");
       const { download } = context.req.valid("query");
       const viewer = context.get("viewer");
       return await threadAttachmentResponse(options.app, {
         attachmentId,
-        conversationId,
+        threadId,
         download: download === true,
-        // Hono answers HEAD with the GET route and drops the body.
         headOnly: context.req.method === "HEAD",
         range: context.req.header("range"),
         storage: options.attachmentStorage,
@@ -159,30 +145,23 @@ export function createThreadRoutes(
       "Invalid query parameters.",
     ),
     async (context) => {
-      const { threadId: conversationId } = context.req.valid("param");
+      const { threadId } = context.req.valid("param");
       const { mailbox: withMailbox, ...query } = context.req.valid("query");
       const viewer = context.get("viewer");
       const viewerOptions = viewer ? { viewer } : undefined;
       const sentVersion = context.req.header(THREAD_DETAIL_VERSION_HEADER);
-      // The mailbox and the detail state share one access read.
       const readAccess = createThreadAccessReader(options.app.sql.db(), viewer);
       const readMailbox = () =>
-        requireThreadPendingMessages(options.app, conversationId, {
+        requireThreadPendingMessages(options.app, threadId, {
           readAccess,
           ...viewerOptions,
         });
       const readVersion = () =>
-        readThreadDetailEtag(options.app.sql.db(), conversationId, {
+        readThreadDetailEtag(options.app.sql.db(), threadId, {
           limit: query.limit,
           readAccess,
           ...viewerOptions,
         });
-      // Read the mailbox before history, as two separate reads would, so
-      // input that moves from the mailbox to history is in at least one.
-      // Polls send the last token: compare it before the report is built,
-      // because building the report is the expensive part. A poll that may
-      // answer with the mailbox alone reads the token after the mailbox:
-      // input that left the mailbox is then in history, which changes it.
       const [mailbox, version] =
         withMailbox && sentVersion
           ? [await readMailbox(), await readVersion()]
@@ -206,7 +185,7 @@ export function createThreadRoutes(
             )
           : new Response(null, { status: 304, headers });
       }
-      const report = await readThreadDetail(options.app, conversationId, {
+      const report = await readThreadDetail(options.app, threadId, {
         ...query,
         ...(version
           ? {
@@ -219,7 +198,7 @@ export function createThreadRoutes(
           : undefined),
         ...viewerOptions,
       });
-      if (!report) throwApiError(404, "Conversation not found.");
+      if (!report) throwApiError(404, "Thread not found.");
       const init = headers ? { headers } : undefined;
       return mailbox
         ? jsonResponse(
@@ -234,11 +213,6 @@ export function createThreadRoutes(
   return app;
 }
 
-/**
- * Create the route that takes the bytes of an upload when storage cannot sign
- * a browser write. An upload belongs to no Conversation until a Message
- * attaches it, so it has its own path.
- */
 export function createAttachmentUploadRoutes(
   options: Pick<OperationServices, "app" | "attachmentStorage">,
 ): Hono<JuniorApiEnv> {

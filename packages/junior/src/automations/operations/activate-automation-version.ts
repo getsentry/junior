@@ -16,7 +16,6 @@ import {
 import { agentAutomationWrite, automationIdInput } from "./agent-tool";
 import { mapAutomationErrors } from "./errors";
 
-/** Make a saved version the current settings again. */
 export const activateAutomationVersionOperation = defineOperation({
   name: "activateAutomationVersion",
   description:
@@ -62,7 +61,6 @@ export const activateAutomationVersionOperation = defineOperation({
             ),
         })
         .strict(),
-      // The agent restores over whatever version is current now.
       toInput: async ({ automation_id, version }, { app }, viewer) => {
         const current = await requireToolAutomation(
           app,
@@ -78,17 +76,15 @@ export const activateAutomationVersionOperation = defineOperation({
     },
     output: {
       schema: automationToolResultSchema,
-      // The reply shows the changed Automation as a card.
-      toOutput: async ({ id }, { app, conversationId }, viewer) =>
+      toOutput: async ({ id }, { app, threadId }, viewer) =>
         automationToolResult(
           app,
-          conversationId,
+          threadId,
           await requireToolAutomation(app, { viewer }, id),
           buildEventCatalog(app),
           "changed",
         ),
     },
-    // Only people in this organization see an Automation.
     guardian: ({ automation_id }) => ({
       target: { ref: `Automation ${automation_id}`, audience: "internal" },
     }),

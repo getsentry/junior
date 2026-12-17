@@ -11,22 +11,37 @@ const testApp = useAppContext();
 
 const DAY_MS = 24 * 60 * 60 * 1_000;
 
-const backfill = readMigrationFiles({
+const THREAD_TABLE_RENAMES: ReadonlyArray<readonly [string, string]> = [
+  ['"junior_conversations"', '"junior_threads"'],
+  ['"junior_conversation_events"', '"junior_thread_events"'],
+  ['"events"."conversation_id",', '"events"."thread_id" AS "conversation_id",'],
+  [
+    '"events"."conversation_id" = "conversations"."conversation_id"',
+    '"events"."thread_id" = "conversations"."thread_id"',
+  ],
+  ['GROUP BY "events"."conversation_id"', 'GROUP BY "events"."thread_id"'],
+];
+
+function onThreadTables(statement: string): string {
+  return THREAD_TABLE_RENAMES.reduce((renamed, [from, to]) => {
+    if (!renamed.includes(from)) throw new Error(`Backfill lacks ${from}`);
+    return renamed.replace(from, to);
+  }, statement);
+}
+
+const backfillStatement = readMigrationFiles({
   migrationsFolder: fileURLToPath(new URL("../../migrations", import.meta.url)),
 })
   .flatMap((migration) => migration.sql)
   .find((statement) =>
     statement.includes('INSERT INTO "junior_message_attachments"'),
   );
+const backfill = backfillStatement && onThreadTables(backfillStatement);
 
-// A link too long for a btree index entry. Hex digests do not compress, so
-// the index cannot fit it by compression.
 const longUrl = `https://long.example/${Array.from({ length: 50 }, (_, index) =>
   createHash("sha256").update(String(index)).digest("hex"),
 ).join("")}`;
 
-// Text that tests each rule of the URL pattern: Slack and Markdown wrappers,
-// quotes, every whitespace that JavaScript `\s` matches, and non-ASCII paths.
 const texts = [
   "See https://a.example/x?y=1, then <https://b.example/p|label> and (https://c.example/q).",
   "No-break\u00a0https://d.example/a\u00a0tail, em\u2003https://e.example/b\u2028x, wide\u3000https://f.example/c\ufeffz",
@@ -42,7 +57,7 @@ const texts = [
 
 type LinkRow = {
   attachmentId: string;
-  conversationId: string;
+  threadId: string;
   kind: string;
   position: number | null;
   seq: number;
@@ -58,9 +73,9 @@ describe("attachment url fill migration", () => {
       const store = createSqlStore(fixture.sql, testApp().state);
       const recentId = "slack:C123:recent";
       const oldId = "slack:C123:old";
-      for (const conversationId of [recentId, oldId]) {
+      for (const threadId of [recentId, oldId]) {
         await store.recordActivity({
-          conversationId,
+          threadId,
           nowMs: Date.now(),
           destination: { platform: "slack", teamId: "T123", channelId: "C123" },
           visibility: "public",
@@ -84,8 +99,6 @@ describe("attachment url fill migration", () => {
           },
         ]);
       }
-      // An edit replaces the links of its message, at the seq of the first
-      // save. Updates carry the message's meta, as `messages.ts` writes them.
       const edit = (index: number, text: string) => {
         const explicitMention = mentions[index % mentions.length];
         return {
@@ -124,12 +137,12 @@ describe("attachment url fill migration", () => {
         },
       ]);
       await fixture.sql.execute(
-        `UPDATE junior_conversations SET last_activity_at = $1 WHERE conversation_id = $2`,
+        `UPDATE junior_threads SET last_activity_at = $1 WHERE thread_id = $2`,
         [new Date(Date.now() - 31 * DAY_MS), oldId],
       );
       const readRows = () =>
         fixture.sql.query<LinkRow>(`
-SELECT m.conversation_id AS "conversationId", m.seq, m.position,
+SELECT m.conversation_id AS "threadId", m.seq, m.position,
   m.attachment_id AS "attachmentId", a.kind, a.url
 FROM junior_message_attachments m
 JOIN junior_attachments a
@@ -137,14 +150,10 @@ JOIN junior_attachments a
 ORDER BY m.conversation_id, m.seq, m.position
 `);
       const written = await readRows();
-      expect(written.filter((row) => row.conversationId === oldId)).toEqual([
+      expect(written.filter((row) => row.threadId === oldId)).toEqual([
         expect.objectContaining({ url: "https://old.example/" }),
       ]);
-      const recentWritten = written.filter(
-        (row) => row.conversationId === recentId,
-      );
-      // The "false" mention rule drops 4 of the 10 messages, and message 5
-      // lost its links in an edit.
+      const recentWritten = written.filter((row) => row.threadId === recentId);
       expect(new Set(recentWritten.map((row) => row.seq)).size).toBe(5);
       const urlsOf = (seq: number | undefined) =>
         recentWritten.filter((row) => row.seq === seq).map((row) => row.url);
@@ -158,8 +167,6 @@ ORDER BY m.conversation_id, m.seq, m.position
         expect.objectContaining({ url: "https://m.example/путь/😀?q=é" }),
       );
       expect(recentWritten.map((row) => row.url)).not.toContain(longUrl);
-      // A repeat in one message keeps its first position, and trailing
-      // punctuation is not part of a link.
       expect(urlsOf(seqs[4])).toEqual([
         "https://v.example/",
         "https://w.example/a",
@@ -176,7 +183,6 @@ ORDER BY m.conversation_id, m.seq, m.position
       );
       await fixture.sql.execute(backfill);
       expect(await readRows()).toEqual(recentWritten);
-      // A second run inserts nothing new.
       await fixture.sql.execute(backfill);
       expect(await readRows()).toEqual(recentWritten);
     } finally {

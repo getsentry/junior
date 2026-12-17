@@ -35,15 +35,15 @@ describe("Space archive API", () => {
       first,
       "local:spaces-archive-thread",
     );
-    const archiveConversation = async (conversationId: string) => {
+    const archiveThread = async (threadId: string) => {
       const conversation = await testApp().stores.conversations.get({
-        conversationId,
+        threadId,
       });
       return await request(ana, "POST", "/threads/archive", {
         applyToChildren: true,
         threads: [
           {
-            threadId: conversationId,
+            threadId,
             lastSeenAt: new Date(
               conversation?.lastActivityAtMs ?? 0,
             ).toISOString(),
@@ -51,11 +51,9 @@ describe("Space archive API", () => {
         ],
       });
     };
-    // A Conversation archived on its own stays archived after a restore.
-    expect((await archiveConversation(done)).status).toBe(200);
+    expect((await archiveThread(done)).status).toBe(200);
 
     await send(ana, "PATCH", `/${space.id}/archive`, { archived: true });
-    // A repeat or concurrent archive keeps the first archive's time.
     await send(ana, "PATCH", `/${space.id}/archive`, { archived: true });
     expect(await spaceFeed(ana, space.id)).toEqual([]);
     expect(
@@ -69,18 +67,17 @@ describe("Space archive API", () => {
     expect(
       (
         await testApp().stores.conversations.get({
-          conversationId: outside,
+          threadId: outside,
         })
       )?.archivedAtMs,
     ).toBeUndefined();
     expect(
       (
         await testApp().stores.conversations.get({
-          conversationId: thread,
+          threadId: thread,
         })
       )?.archivedAtMs,
     ).toBeDefined();
-    // An archived Space takes no new work.
     expect(
       (
         await request(ana, "POST", "/threads", {
@@ -91,29 +88,23 @@ describe("Space archive API", () => {
       ).status,
     ).toBe(409);
 
-    // A raced second archive keeps the first time, so restore still
-    // brings back what the archive archived.
     const lead = await getSpaceRoot(testApp(), space.id);
     await setThreadArchive(testApp(), {
       applyToChildren: true,
       archived: true,
-      conversationId: lead.conversationId,
+      threadId: lead.threadId,
     });
     await send(ana, "PATCH", `/${space.id}/archive`, { archived: false });
     expect(
       (await spaceFeed(ana, space.id)).map((row) => row.threadId).sort(),
     ).toEqual([first, second].sort());
 
-    // The Space's archive is its Lead's, so archiving the Lead as any root
-    // archives the Space.
-    expect((await archiveConversation(lead.conversationId)).status).toBe(200);
+    expect((await archiveThread(lead.threadId)).status).toBe(200);
     expect(
       spaceSchema.parse(await (await send(ana, "GET", `/${space.id}`)).json())
         .archivedAt,
     ).not.toBeNull();
 
-    // A retry after a failed stop stops the tree again, though the stop
-    // added activity after what the page saw.
     await resumeThreadTree(testApp(), first, Date.now());
     expect(await getThreadStoppedAtMs(testApp(), first)).toBeUndefined();
     expect(
@@ -122,7 +113,7 @@ describe("Space archive API", () => {
           applyToChildren: true,
           threads: [
             {
-              threadId: lead.conversationId,
+              threadId: lead.threadId,
               lastSeenAt: new Date(0).toISOString(),
             },
           ],
@@ -131,19 +122,17 @@ describe("Space archive API", () => {
     ).toBe(200);
     expect(await getThreadStoppedAtMs(testApp(), first)).toBeDefined();
 
-    // A second Space archive stops the Space again too.
     await resumeThreadTree(testApp(), first, Date.now());
     await send(ana, "PATCH", `/${space.id}/archive`, { archived: true });
     expect(await getThreadStoppedAtMs(testApp(), first)).toBeDefined();
 
-    // A restore of the Lead as any root restores the Space row too.
     expect(
       (
         await request(ana, "POST", "/threads/archive", {
           archived: false,
           threads: [
             {
-              threadId: lead.conversationId,
+              threadId: lead.threadId,
               lastSeenAt: new Date(0).toISOString(),
             },
           ],

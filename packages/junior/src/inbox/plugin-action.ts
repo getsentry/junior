@@ -10,11 +10,6 @@ import type { InboxItemDelivery } from "./changes";
 import { createPluginInboxItems } from "./plugin";
 import { ownerThreadId, type InboxItem } from "./store";
 
-/**
- * Give a kind action that a person ran on a plugin item to the plugin that
- * added it, so the plugin does the work. The action starts no Turn. Throws
- * when the plugin fails, so the person can retry the same action.
- */
 export async function runPluginInboxItemAction(
   app: Pick<
     AppContext,
@@ -39,7 +34,6 @@ export async function runPluginInboxItemAction(
 ): Promise<void> {
   const { item } = args;
   const pluginName = inboxItemPlugin(item);
-  // A plugin adds items only for a Conversation.
   const threadId = ownerThreadId(item);
   if (!pluginName || !threadId) return;
   const plugin = app.plugins.find((p) => p.manifest.name === pluginName);
@@ -63,7 +57,7 @@ export async function runPluginInboxItemAction(
     inboxItems: {
       forThread: (threadId) =>
         createPluginInboxItems(app, {
-          conversationId: threadId,
+          threadId,
           plugin: pluginName,
           show: args.delivery.show,
         }),

@@ -1,18 +1,11 @@
 import type { ThreadAccessReader } from "./access";
 
-/** Fork links of one Conversation, as stored. */
 type ThreadForkLinks = {
-  /** Listed forks, oldest first, at most 50. */
   forkIds: string[];
-  /** The source of this fork, when it still exists. */
-  forkedFrom?: { conversationId: string; title: string | null };
+  forkedFrom?: { threadId: string; title: string | null };
   forkable: boolean;
 };
 
-/**
- * Read fork state for the viewer: whether they can ask a Quick question, and
- * the source and fork links that they can open.
- */
 export async function readThreadForks(
   threadId: string,
   links: ThreadForkLinks,
@@ -26,7 +19,7 @@ export async function readThreadForks(
   const access = await readAccess([
     threadId,
     ...forkIds,
-    ...(forkedFrom ? [forkedFrom.conversationId] : []),
+    ...(forkedFrom ? [forkedFrom.threadId] : []),
   ]);
   const canOpen = (id: string) => access.get(id)?.canViewPrivateContent;
   if (!canOpen(threadId)) {
@@ -35,10 +28,10 @@ export async function readThreadForks(
   return {
     canAskQuickQuestion: links.forkable,
     forks: forkIds.filter(canOpen),
-    ...(forkedFrom && canOpen(forkedFrom.conversationId)
+    ...(forkedFrom && canOpen(forkedFrom.threadId)
       ? {
           forkedFrom: {
-            threadId: forkedFrom.conversationId,
+            threadId: forkedFrom.threadId,
             ...(forkedFrom.title ? { title: forkedFrom.title } : undefined),
           },
         }

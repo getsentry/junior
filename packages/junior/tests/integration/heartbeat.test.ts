@@ -108,10 +108,10 @@ function createCredentialSubject(
 
 async function persistActiveTurn(
   app: AppContext,
-  conversationId: string,
+  threadId: string,
   activeTurnId?: string,
 ): Promise<void> {
-  await persistThreadStateById(app, conversationId, {
+  await persistThreadStateById(app, threadId, {
     conversation: {
       schemaVersion: 1,
       messages: [],
@@ -193,13 +193,13 @@ describe("plugin heartbeat", () => {
 
   it("reschedules stale paused turn records", async () => {
     const queue = createThreadWorkQueueTestAdapter();
-    const conversationId = "slack:C123:1712345.0001";
+    const threadId = "slack:C123:1712345.0001";
     const sessionId = "turn-timeout";
     const staleNowMs = TEST_NOW_MS - 3 * 60 * 1000;
     vi.setSystemTime(staleNowMs);
     await upsertTurnRecord(appContext, {
-      source: createWebSource(conversationId),
-      conversationId,
+      source: createWebSource(threadId),
+      threadId,
       turnId: sessionId,
       sliceId: 2,
       destination: SLACK_DESTINATION,
@@ -213,11 +213,11 @@ describe("plugin heartbeat", () => {
         } as PiMessage,
       ],
     });
-    await persistActiveTurn(appContext, conversationId, sessionId);
+    await persistActiveTurn(appContext, threadId, sessionId);
     await wakePausedTurn(
       appContext,
       {
-        conversationId,
+        threadId,
         destination: SLACK_DESTINATION,
         turnId: sessionId,
         expectedVersion: 1,
@@ -241,30 +241,30 @@ describe("plugin heartbeat", () => {
     await waitUntil.flush();
     expect(queue.sentRecords()).toEqual([
       {
-        conversationId,
-        idempotencyKey: `heartbeat:pending:${conversationId}:${TEST_NOW_MS}`,
+        threadId,
+        idempotencyKey: `heartbeat:pending:${threadId}:${TEST_NOW_MS}`,
       },
     ]);
     await expect(
       getThreadWorkState({
         state: appContext.state,
-        conversationId,
+        threadId,
       }),
     ).resolves.toMatchObject({
-      conversationId,
+      threadId,
       needsRun: true,
     });
   });
 
   it("reschedules stale cooperative yield continuation records", async () => {
     const queue = createThreadWorkQueueTestAdapter();
-    const conversationId = "slack:C123:1712345.0008";
+    const threadId = "slack:C123:1712345.0008";
     const sessionId = "turn-yield";
     const staleNowMs = TEST_NOW_MS - 3 * 60 * 1000;
     vi.setSystemTime(staleNowMs);
     await upsertTurnRecord(appContext, {
-      source: createWebSource(conversationId),
-      conversationId,
+      source: createWebSource(threadId),
+      threadId,
       turnId: sessionId,
       sliceId: 1,
       destination: SLACK_DESTINATION,
@@ -278,11 +278,11 @@ describe("plugin heartbeat", () => {
         } as PiMessage,
       ],
     });
-    await persistActiveTurn(appContext, conversationId, sessionId);
+    await persistActiveTurn(appContext, threadId, sessionId);
     await wakePausedTurn(
       appContext,
       {
-        conversationId,
+        threadId,
         destination: SLACK_DESTINATION,
         turnId: sessionId,
         expectedVersion: 1,
@@ -306,30 +306,30 @@ describe("plugin heartbeat", () => {
     await waitUntil.flush();
     expect(queue.sentRecords()).toEqual([
       {
-        conversationId,
-        idempotencyKey: `heartbeat:pending:${conversationId}:${TEST_NOW_MS}`,
+        threadId,
+        idempotencyKey: `heartbeat:pending:${threadId}:${TEST_NOW_MS}`,
       },
     ]);
     await expect(
       getThreadWorkState({
         state: appContext.state,
-        conversationId,
+        threadId,
       }),
     ).resolves.toMatchObject({
-      conversationId,
+      threadId,
       needsRun: true,
     });
   });
 
   it("skips stale paused turn records for inactive runs", async () => {
     const queue = createThreadWorkQueueTestAdapter();
-    const conversationId = "slack:C123:1712345.0007";
+    const threadId = "slack:C123:1712345.0007";
     const sessionId = "turn-timeout-inactive";
     const staleNowMs = TEST_NOW_MS - 3 * 60 * 1000;
     vi.setSystemTime(staleNowMs);
     await upsertTurnRecord(appContext, {
-      source: createWebSource(conversationId),
-      conversationId,
+      source: createWebSource(threadId),
+      threadId,
       turnId: sessionId,
       sliceId: 2,
       destination: SLACK_DESTINATION,
@@ -343,7 +343,7 @@ describe("plugin heartbeat", () => {
         } as PiMessage,
       ],
     });
-    await persistActiveTurn(appContext, conversationId, "turn-newer");
+    await persistActiveTurn(appContext, threadId, "turn-newer");
     vi.setSystemTime(TEST_NOW_MS);
 
     const waitUntil = createWaitUntilCollector();
@@ -362,20 +362,20 @@ describe("plugin heartbeat", () => {
     await expect(
       getThreadWorkState({
         state: appContext.state,
-        conversationId,
+        threadId,
       }),
     ).resolves.toBe(undefined);
   });
 
   it("does not scan stale paused turn records outside active conversation work", async () => {
     const queue = createThreadWorkQueueTestAdapter();
-    const conversationId = "slack:C123:1712345.0009";
+    const threadId = "slack:C123:1712345.0009";
     const sessionId = "turn-timeout-no-active-work";
     const staleNowMs = TEST_NOW_MS - 3 * 60 * 1000;
     vi.setSystemTime(staleNowMs);
     await upsertTurnRecord(appContext, {
-      source: createWebSource(conversationId),
-      conversationId,
+      source: createWebSource(threadId),
+      threadId,
       turnId: sessionId,
       sliceId: 2,
       destination: SLACK_DESTINATION,
@@ -389,7 +389,7 @@ describe("plugin heartbeat", () => {
         } as PiMessage,
       ],
     });
-    await persistActiveTurn(appContext, conversationId, sessionId);
+    await persistActiveTurn(appContext, threadId, sessionId);
     vi.setSystemTime(TEST_NOW_MS);
 
     const waitUntil = createWaitUntilCollector();
@@ -408,7 +408,7 @@ describe("plugin heartbeat", () => {
     await expect(
       getThreadWorkState({
         state: appContext.state,
-        conversationId,
+        threadId,
       }),
     ).resolves.toBe(undefined);
   });
@@ -453,11 +453,9 @@ describe("plugin heartbeat", () => {
       metadata: { runId: "run-1" },
       source: { kind: "plugin_dispatch" },
     });
-    // The dispatch Conversation starts with the passed title, so title
-    // generation skips it.
     await expect(
       appContext.stores.conversations.get({
-        conversationId: getDispatchThreadId({ id: result.id }),
+        threadId: getDispatchThreadId({ id: result.id }),
       }),
     ).resolves.toMatchObject({ kind: "thread", title: "Nightly sync" });
   });

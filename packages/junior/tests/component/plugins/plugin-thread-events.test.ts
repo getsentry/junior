@@ -52,7 +52,7 @@ function completedMessages(): PiMessage[] {
 async function recordCompletedSession(
   app: AppContext,
   args: {
-    conversationId: string;
+    threadId: string;
     sessionId: string;
   },
 ): Promise<void> {
@@ -65,15 +65,15 @@ async function recordCompletedSession(
       userId: "local-cli",
       userName: "local",
     },
-    conversationId: args.conversationId,
+    threadId: args.threadId,
     destination: {
       platform: "local",
-      conversationId: args.conversationId,
+      threadId: args.threadId,
     },
     piMessages: completedMessages(),
     turnId: args.sessionId,
     sliceId: 1,
-    source: createLocalSource(args.conversationId),
+    source: createLocalSource(args.threadId),
     state: "completed",
     surface: "internal",
   });
@@ -82,7 +82,7 @@ async function recordCompletedSession(
 describe("plugin conversation events", () => {
   it("binds user prompt hooks to the current turn and model history, and deduplicates retries", async () => {
     const runId = randomUUID();
-    const conversationId = `local:test:prompt-event-${runId}`;
+    const threadId = `local:test:prompt-event-${runId}`;
     const sessionId = `prompt-event-session:${runId}`;
     const recallEvent = defineThreadEvent({
       name: "memories_recalled",
@@ -140,25 +140,28 @@ describe("plugin conversation events", () => {
     const { getPluginUserPromptContributions } =
       await import("@/chat/plugins/hooks/prompt");
     const builtApp = createTestAppContext({ plugins: [plugin] });
-    await recordCompletedSession(builtApp, { conversationId, sessionId });
+    await recordCompletedSession(builtApp, {
+      threadId,
+      sessionId,
+    });
     const eventStore = builtApp.stores.events;
-    await eventStore.append(conversationId, [
+    await eventStore.append(threadId, [
       turnContext("prompt-event-demo"),
       turnContext("other-plugin"),
     ]);
     const request = {
       context: {
         app: builtApp,
-        conversationId,
-        destination: { platform: "local" as const, conversationId },
-        source: createLocalSource(conversationId),
+        threadId,
+        destination: { platform: "local" as const, threadId },
+        source: createLocalSource(threadId),
         userText: "Recall relevant memory.",
       },
       turnId: sessionId,
     };
 
     await getPluginUserPromptContributions(builtApp, request);
-    await eventStore.replaceHistory(conversationId, {
+    await eventStore.replaceHistory(threadId, {
       createdAtMs: 2_000,
       data: {
         type: "compaction",
@@ -167,17 +170,14 @@ describe("plugin conversation events", () => {
       },
     });
     await getPluginUserPromptContributions(builtApp, request);
-    await eventStore.append(conversationId, [
+    await eventStore.append(threadId, [
       turnContext("prompt-event-demo", 3_000),
     ]);
-    // Another Turn of the same Conversation emits its own event.
     await getPluginUserPromptContributions(builtApp, {
       ...request,
       turnId: `${sessionId}:next`,
     });
 
-    // A hook reads only its own plugin's contexts, and a History replacement
-    // drops the earlier ones.
     expect(histories).toEqual([
       {
         contexts: [
@@ -190,7 +190,6 @@ describe("plugin conversation events", () => {
         ],
       },
       { startedAtMs: 2_000, contexts: [] },
-      // Only the context of the current History version comes back.
       {
         startedAtMs: 2_000,
         contexts: [
@@ -203,7 +202,7 @@ describe("plugin conversation events", () => {
         ],
       },
     ]);
-    const events = await eventStore.loadHistory(conversationId);
+    const events = await eventStore.loadHistory(threadId);
     expect(
       events.filter(
         (event) =>
@@ -226,12 +225,11 @@ describe("plugin conversation events", () => {
       }),
     ]);
 
-    // A task reads only the events of the Turn that it processes.
     const { processPluginTask } = await import("@/chat/plugins/task-runner");
     await processPluginTask(
       {
         name: "processSession",
-        params: { conversationId, sessionId },
+        params: { threadId, sessionId },
         plugin: "prompt-event-demo",
       },
       { app: builtApp },
@@ -247,7 +245,7 @@ describe("plugin conversation events", () => {
 
   it("aggregates event cost inside the owning plugin namespace", async () => {
     const runId = randomUUID();
-    const conversationId = `local:test:event-cost-${runId}`;
+    const threadId = `local:test:event-cost-${runId}`;
     const sessionId = `event-cost-session:${runId}`;
     const completedEvent = defineThreadEvent({
       name: "session_processed",
@@ -288,11 +286,14 @@ describe("plugin conversation events", () => {
       await import("@/chat/plugins/hooks/reports");
     const { processPluginTask } = await import("@/chat/plugins/task-runner");
     const builtApp = createTestAppContext({ plugins: [plugin] });
-    await recordCompletedSession(builtApp, { conversationId, sessionId });
+    await recordCompletedSession(builtApp, {
+      threadId,
+      sessionId,
+    });
     await processPluginTask(
       {
         name: "processSession",
-        params: { conversationId, sessionId },
+        params: { threadId, sessionId },
         plugin: "event-cost-demo",
       },
       { app: builtApp },
@@ -307,7 +308,6 @@ describe("plugin conversation events", () => {
       events: 1,
     });
 
-    // Past days come from the cache, and the current day is read again.
     const costEvent = (createdAtMs: number) => ({
       createdAtMs,
       data: {
@@ -320,7 +320,7 @@ describe("plugin conversation events", () => {
     });
     const threeDaysAgoMs = Date.now() - 3 * 24 * 60 * 60 * 1_000;
     await builtApp.stores.events.append(
-      conversationId,
+      threadId,
       [costEvent(threeDaysAgoMs), costEvent(Date.now())],
       { activity: "preserve" },
     );
@@ -341,7 +341,7 @@ describe("plugin conversation events", () => {
 
   it("deduplicates task events across schema versions without refreshing activity", async () => {
     const runId = randomUUID();
-    const conversationId = `local:test:structured-events-${runId}`;
+    const threadId = `local:test:structured-events-${runId}`;
     const sessionId = `structured-event-session:${runId}`;
     const completedEventV1 = defineThreadEvent({
       name: "session_processed",
@@ -389,7 +389,10 @@ describe("plugin conversation events", () => {
     const builtApp = createTestAppContext({
       plugins: [plugin([completedEventV1])],
     });
-    await recordCompletedSession(builtApp, { conversationId, sessionId });
+    await recordCompletedSession(builtApp, {
+      threadId,
+      sessionId,
+    });
     const db = builtApp.sql.db();
     await db
       .update(juniorThreads)
@@ -398,8 +401,8 @@ describe("plugin conversation events", () => {
         transcriptPurgedAt: new Date(2_500),
         updatedAt: new Date(2_000),
       })
-      .where(eq(juniorThreads.conversationId, conversationId));
-    const readConversationState = async () => {
+      .where(eq(juniorThreads.threadId, threadId));
+    const readThreadState = async () => {
       const [row] = await db
         .select({
           lastActivityAt: juniorThreads.lastActivityAt,
@@ -407,13 +410,13 @@ describe("plugin conversation events", () => {
           updatedAt: juniorThreads.updatedAt,
         })
         .from(juniorThreads)
-        .where(eq(juniorThreads.conversationId, conversationId));
+        .where(eq(juniorThreads.threadId, threadId));
       return row;
     };
-    const conversationState = await readConversationState();
+    const threadState = await readThreadState();
     const message = {
       name: "processSession",
-      params: { conversationId, sessionId },
+      params: { threadId, sessionId },
       plugin: "task-event-demo",
     };
 
@@ -424,8 +427,8 @@ describe("plugin conversation events", () => {
     });
     await processPluginTask(message, { app: secondApp });
 
-    expect(await readConversationState()).toEqual(conversationState);
-    const events = await secondApp.stores.events.loadHistory(conversationId);
+    expect(await readThreadState()).toEqual(threadState);
+    const events = await secondApp.stores.events.loadHistory(threadId);
     expect(
       events.filter((event) => event.data.type === "structured_event"),
     ).toEqual([

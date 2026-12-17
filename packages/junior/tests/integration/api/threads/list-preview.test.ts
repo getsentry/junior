@@ -15,25 +15,21 @@ describe("conversation list API activity preview", () => {
       await migrateSchema(fixture.sql);
       const store = createSqlStore(fixture.sql, testApp().state);
       const messages = {
-        // The cut falls inside a word.
         "slack:C123:long": "words ".repeat(5_000),
-        // The mention starts before the cut and ends after it.
         "slack:C123:mention": `${"a".repeat(390)}<@UPARTICIPANT1> rest`,
-        // A `<` in prose is not a Slack token.
         "slack:C123:prose": `x < y ${"words ".repeat(100)}`,
-        // The cut falls between the two halves of the emoji.
         "slack:C123:emoji": `${"b".repeat(398)}😀 rest`,
       };
-      for (const [index, [conversationId, text]] of Object.entries(
+      for (const [index, [threadId, text]] of Object.entries(
         messages,
       ).entries()) {
         await store.recordActivity({
-          conversationId,
+          threadId,
           nowMs: Date.now(),
           destination: { platform: "slack", teamId: "T123", channelId: "C123" },
           visibility: "public",
         });
-        await testApp().stores.events.append(conversationId, [
+        await testApp().stores.events.append(threadId, [
           {
             createdAtMs: 1_000 + index,
             data: {

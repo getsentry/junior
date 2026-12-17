@@ -8,20 +8,12 @@ import { findOpenTurns } from "@/core/turn/state";
 
 class CoreTurnOpenError extends Error {}
 
-/**
- * Main's `withIdleThread`, which sees only main's Runs, that is also
- * busy while the Conversation has an open core Turn: queued, running, or
- * waiting, as main is busy while a Run is paused. `work` writes with `write`,
- * which checks under the Conversation lock that core places Turns under.
- */
 export async function compat__withIdleThread<T>(
   app: Pick<AppContext, "sql">,
-  args: { conversationId: string; state: StateAdapter },
+  args: { threadId: string; state: StateAdapter },
   work: (fence: () => Promise<void>, write: CompactionWrite) => Promise<T>,
 ): Promise<T | "busy"> {
   const write: CompactionWrite = (writeApp, threadId, plan) =>
-    // Core creates Turns under this lock (`placeInputs`), and
-    // `replaceHistory` takes it again, so no Turn opens before the write.
     withThreadEventLock(app.sql, threadId, async () => {
       const open = await findOpenTurns({ executor: app.sql }, threadId);
       if (open.length > 0) throw new CoreTurnOpenError();

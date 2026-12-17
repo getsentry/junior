@@ -1,11 +1,3 @@
-/**
- * Durable To-dos of a Conversation. The list's own agent changes them with
- * `todos_updateTodos`; a person can change a status in the dashboard. A child
- * agent can close the To-dos assigned to it, and a read closes the rest
- * once the child's result has reached this Conversation. Each
- * change takes a new version from one global sequence, so the next Turn can
- * show the model only the changes that it has not seen.
- */
 import type { AppContext } from "@/app/context-types";
 import { and, asc, eq, inArray, is, isNotNull, ne, sql } from "drizzle-orm";
 import { alias, PgAsyncDatabase } from "drizzle-orm/pg-core";
@@ -39,12 +31,8 @@ import {
 
 const TODOS_LOCK_PREFIX = "junior:todos";
 
-/** Where a stored assignee points: a Conversation's agent or a User. */
-export type StoredTodoAssignee =
-  | { conversationId: string }
-  | { userId: string };
+export type StoredTodoAssignee = { threadId: string } | { userId: string };
 
-/** Fields of a new To-do. */
 export interface NewTodo {
   title: string;
   notes?: string | undefined;
@@ -52,7 +40,6 @@ export interface NewTodo {
   assignee: StoredTodoAssignee;
 }
 
-/** Changes to one To-do. `notes: null` clears the notes. */
 export interface TodoUpdate {
   id: number;
   title?: string | undefined;
@@ -61,7 +48,6 @@ export interface TodoUpdate {
   assignee?: StoredTodoAssignee | undefined;
 }
 
-/** One batch of agent changes, applied in one transaction. */
 export interface TodoChange {
   add: NewTodo[];
   update: TodoUpdate[];
@@ -76,8 +62,8 @@ function nextVersion() {
 
 function assigneeColumns(assignee: StoredTodoAssignee) {
   return "userId" in assignee
-    ? { assigneeConversationId: null, assigneeUserId: assignee.userId }
-    : { assigneeConversationId: assignee.conversationId, assigneeUserId: null };
+    ? { assigneeThreadId: null, assigneeUserId: assignee.userId }
+    : { assigneeThreadId: assignee.threadId, assigneeUserId: null };
 }
 
 function requireKnownIds(rows: Map<number, TodoRow>, ids: number[]) {
@@ -89,7 +75,6 @@ function requireKnownIds(rows: Map<number, TodoRow>, ids: number[]) {
   }
 }
 
-/** Check that each id is known and changes once. */
 function validateChange(rows: Map<number, TodoRow>, change: TodoChange) {
   const touched = [...change.update.map((todo) => todo.id), ...change.remove];
   requireKnownIds(rows, touched);
@@ -100,16 +85,12 @@ function validateChange(rows: Map<number, TodoRow>, change: TodoChange) {
   }
 }
 
-// The most characters of open To-do text. Each Turn context can show every
-// open To-do, and plugins share one budget for Turn contexts.
 const MAX_OPEN_TODOS_CHARS = 8_000;
 
 function openTodosChars(todos: readonly Todo[]): number {
   return renderTodosSnapshot(todos)?.length ?? 0;
 }
 
-// A change that closes or shortens To-dos always applies, so a list that a
-// person pushed over the limit can shrink.
 function requireOpenTodosFit(before: readonly Todo[], after: readonly Todo[]) {
   const chars = openTodosChars(after);
   if (chars <= MAX_OPEN_TODOS_CHARS || chars <= openTodosChars(before)) {
@@ -120,12 +101,6 @@ function requireOpenTodosFit(before: readonly Todo[], after: readonly Todo[]) {
   );
 }
 
-// A Drizzle transaction, not `executor.transaction`: the Inbox item writes
-// of `syncTodoInboxItems` open their own transactions, which nest as
-// savepoints only inside a Drizzle one. Call it outside an executor
-// transaction. `sync` syncs the Conversation's To-do items in the
-// transaction. The items that it added or changed push after the commit,
-// because the push reads them outside the transaction.
 async function withTodosLock<T>(
   app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "sql" | "state">,
   executor: JuniorSqlDatabase,
@@ -142,7 +117,7 @@ async function withTodosLock<T>(
     );
     return await callback(tx, async (nowMs) => {
       itemIds = await syncTodoInboxItems(app, tx, {
-        conversationId: threadId,
+        threadId,
         nowMs,
       });
     });
@@ -151,191 +126,152 @@ async function withTodosLock<T>(
   return result;
 }
 
-/**
- * Apply one batch of changes from the list's own agent. Return the To-dos it
- * added or updated, and the To-dos whose status a person set last and the
- * change replaced, as they were before it. Throws `ToolInputError` for an
- * unknown id, an id that changes twice, or a change that makes the open
- * To-dos too long.
- */
 export async function changeTodos(
   app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "sql" | "state">,
   executor: JuniorSqlDatabase,
-  args: { conversationId: string; change: TodoChange; nowMs: number },
+  args: { threadId: string; change: TodoChange; nowMs: number },
 ): Promise<{ todos: Todo[]; replacedPersonChanges: Todo[] }> {
-  const { change, conversationId } = args;
+  const { change, threadId } = args;
   const now = new Date(args.nowMs);
-  return await withTodosLock(
-    app,
-    executor,
-    conversationId,
-    async (db, sync) => {
-      const rows = new Map(
-        (
-          await db
-            .select()
-            .from(juniorTodos)
-            .where(eq(juniorTodos.conversationId, conversationId))
-        ).map((row) => [row.id, row]),
-      );
-      validateChange(rows, change);
-      // A person can change a status during a Turn, after the Turn context
-      // showed the To-dos. The agent's change wins, and its result shows what
-      // it replaced, since no later To-do delta can.
-      const replacedIds = change.update
-        .filter((update) => {
-          const row = rows.get(update.id)!;
-          return (
-            row.changedByUserId !== null &&
-            update.status !== undefined &&
-            update.status !== row.status
-          );
+  return await withTodosLock(app, executor, threadId, async (db, sync) => {
+    const rows = new Map(
+      (
+        await db
+          .select()
+          .from(juniorTodos)
+          .where(eq(juniorTodos.threadId, threadId))
+      ).map((row) => [row.id, row]),
+    );
+    validateChange(rows, change);
+    const replacedIds = change.update
+      .filter((update) => {
+        const row = rows.get(update.id)!;
+        return (
+          row.changedByUserId !== null &&
+          update.status !== undefined &&
+          update.status !== row.status
+        );
+      })
+      .map((update) => update.id);
+    const before = await readTodos(db, threadId);
+    const replacedPersonChanges = before.filter((todo) =>
+      replacedIds.includes(todo.id),
+    );
+    if (change.remove.length > 0) {
+      await db
+        .delete(juniorTodos)
+        .where(
+          and(
+            eq(juniorTodos.threadId, threadId),
+            inArray(juniorTodos.id, change.remove),
+          ),
+        );
+    }
+    const changedIds: number[] = [];
+    /* oxlint-disable no-await-in-loop -- Writes share one transaction. */
+    for (const update of change.update) {
+      await db
+        .update(juniorTodos)
+        .set({
+          ...(update.title !== undefined ? { title: update.title } : undefined),
+          ...(update.notes !== undefined ? { notes: update.notes } : undefined),
+          ...(update.status ? { status: update.status } : undefined),
+          ...(update.assignee ? assigneeColumns(update.assignee) : undefined),
+          changedByUserId: null,
+          changedByThreadId: null,
+          updatedAt: now,
+          version: nextVersion(),
         })
-        .map((update) => update.id);
-      const before = await readTodos(db, conversationId);
-      const replacedPersonChanges = before.filter((todo) =>
-        replacedIds.includes(todo.id),
-      );
-      if (change.remove.length > 0) {
-        await db
-          .delete(juniorTodos)
-          .where(
-            and(
-              eq(juniorTodos.conversationId, conversationId),
-              inArray(juniorTodos.id, change.remove),
-            ),
-          );
-      }
-      const changedIds: number[] = [];
-      /* oxlint-disable no-await-in-loop -- Writes share one transaction. */
-      for (const update of change.update) {
-        await db
-          .update(juniorTodos)
-          .set({
-            ...(update.title !== undefined
-              ? { title: update.title }
-              : undefined),
-            ...(update.notes !== undefined
-              ? { notes: update.notes }
-              : undefined),
-            ...(update.status ? { status: update.status } : undefined),
-            ...(update.assignee ? assigneeColumns(update.assignee) : undefined),
-            changedByUserId: null,
-            changedByConversationId: null,
-            updatedAt: now,
-            version: nextVersion(),
-          })
-          .where(
-            and(
-              eq(juniorTodos.conversationId, conversationId),
-              eq(juniorTodos.id, update.id),
-            ),
-          );
-        changedIds.push(update.id);
-      }
-      /* oxlint-enable no-await-in-loop */
-      // Insert one at a time, so ids follow the order of `add`.
-      /* oxlint-disable no-await-in-loop -- Insert one at a time so ids follow the order of add. */
-      for (const todo of change.add) {
-        const [inserted] = await db
-          .insert(juniorTodos)
-          .values({
-            conversationId,
-            id: nextVersion(),
-            title: todo.title,
-            notes: todo.notes ?? null,
-            status: todo.status,
-            ...assigneeColumns(todo.assignee),
-            version: nextVersion(),
-            createdAt: now,
-            updatedAt: now,
-          })
-          .returning({ id: juniorTodos.id });
-        changedIds.push(inserted!.id);
-      }
-      /* oxlint-enable no-await-in-loop */
-      const todos = await readTodos(db, conversationId);
-      // Throwing rolls the transaction back.
-      requireOpenTodosFit(before, todos);
-      await sync(args.nowMs);
-      // Open detail views of the Conversation reload the To-dos on this bump.
-      await touchThreadDetail(db, [conversationId]);
-      return {
-        todos: changedIds.flatMap(
-          (id) => todos.find((todo) => todo.id === id) ?? [],
-        ),
-        replacedPersonChanges,
-      };
-    },
-  );
+        .where(
+          and(
+            eq(juniorTodos.threadId, threadId),
+            eq(juniorTodos.id, update.id),
+          ),
+        );
+      changedIds.push(update.id);
+    }
+    /* oxlint-enable no-await-in-loop */
+    /* oxlint-disable no-await-in-loop -- Insert one at a time so ids follow the order of add. */
+    for (const todo of change.add) {
+      const [inserted] = await db
+        .insert(juniorTodos)
+        .values({
+          threadId,
+          id: nextVersion(),
+          title: todo.title,
+          notes: todo.notes ?? null,
+          status: todo.status,
+          ...assigneeColumns(todo.assignee),
+          version: nextVersion(),
+          createdAt: now,
+          updatedAt: now,
+        })
+        .returning({ id: juniorTodos.id });
+      changedIds.push(inserted!.id);
+    }
+    /* oxlint-enable no-await-in-loop */
+    const todos = await readTodos(db, threadId);
+    requireOpenTodosFit(before, todos);
+    await sync(args.nowMs);
+    await touchThreadDetail(db, [threadId]);
+    return {
+      todos: changedIds.flatMap(
+        (id) => todos.find((todo) => todo.id === id) ?? [],
+      ),
+      replacedPersonChanges,
+    };
+  });
 }
 
-/**
- * Set the status of one To-do for a person, and return the To-do. Returns
- * undefined when the Conversation has no such To-do. With `assignedOnly`,
- * the To-do must still be open and assigned to the person when the change
- * applies under the lock, so Done on a stale Inbox item cannot close a
- * To-do that the agent gave to someone else.
- */
 export async function setTodoStatusByUser(
   app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "sql" | "state">,
   executor: JuniorSqlDatabase,
   args: {
     assignedOnly?: boolean;
-    conversationId: string;
+    threadId: string;
     id: number;
     nowMs: number;
     status: TodoStatus;
     userId: string;
   },
 ): Promise<Todo | undefined> {
-  const { conversationId } = args;
-  return await withTodosLock(
-    app,
-    executor,
-    conversationId,
-    async (db, sync) => {
-      const updated = await db
-        .update(juniorTodos)
-        .set({
-          status: args.status,
-          changedByUserId: args.userId,
-          changedByConversationId: null,
-          updatedAt: new Date(args.nowMs),
-          version: nextVersion(),
-        })
-        .where(
-          and(
-            eq(juniorTodos.conversationId, conversationId),
-            eq(juniorTodos.id, args.id),
-            args.assignedOnly
-              ? and(
-                  eq(juniorTodos.assigneeUserId, args.userId),
-                  inArray(juniorTodos.status, [...OPEN_TODO_STATUSES]),
-                )
-              : undefined,
-          ),
-        )
-        .returning({ id: juniorTodos.id });
-      if (updated.length === 0) return undefined;
-      await sync(args.nowMs);
-      await touchThreadDetail(db, [conversationId]);
-      const todos = await readTodos(db, conversationId);
-      return todos.find((todo) => todo.id === args.id);
-    },
-  );
+  const { threadId } = args;
+  return await withTodosLock(app, executor, threadId, async (db, sync) => {
+    const updated = await db
+      .update(juniorTodos)
+      .set({
+        status: args.status,
+        changedByUserId: args.userId,
+        changedByThreadId: null,
+        updatedAt: new Date(args.nowMs),
+        version: nextVersion(),
+      })
+      .where(
+        and(
+          eq(juniorTodos.threadId, threadId),
+          eq(juniorTodos.id, args.id),
+          args.assignedOnly
+            ? and(
+                eq(juniorTodos.assigneeUserId, args.userId),
+                inArray(juniorTodos.status, [...OPEN_TODO_STATUSES]),
+              )
+            : undefined,
+        ),
+      )
+      .returning({ id: juniorTodos.id });
+    if (updated.length === 0) return undefined;
+    await sync(args.nowMs);
+    await touchThreadDetail(db, [threadId]);
+    const todos = await readTodos(db, threadId);
+    return todos.find((todo) => todo.id === args.id);
+  });
 }
 
-/**
- * Close To-dos of one Conversation that are assigned to one of its child
- * agents, for that child. Each change names the child, so the parent sees it
- * in its next To-do delta. Returns the changed To-dos.
- */
 async function closeChildTodos(
   db: JuniorDatabase,
   args: {
-    childConversationId: string;
-    conversationId: string;
+    childThreadId: string;
+    threadId: string;
     nowMs: number;
     statuses: ReadonlyMap<number, ClosedTodoStatus>;
   },
@@ -349,28 +285,21 @@ async function closeChildTodos(
       .set({
         status,
         changedByUserId: null,
-        changedByConversationId: args.childConversationId,
+        changedByThreadId: args.childThreadId,
         updatedAt: new Date(args.nowMs),
         version: nextVersion(),
       })
       .where(
-        and(
-          eq(juniorTodos.conversationId, args.conversationId),
-          eq(juniorTodos.id, id),
-        ),
+        and(eq(juniorTodos.threadId, args.threadId), eq(juniorTodos.id, id)),
       );
   }
   /* oxlint-enable no-await-in-loop */
-  await touchThreadDetail(db, [args.conversationId]);
-  return (await readTodos(db, args.conversationId)).filter((todo) =>
+  await touchThreadDetail(db, [args.threadId]);
+  return (await readTodos(db, args.threadId)).filter((todo) =>
     ids.includes(todo.id),
   );
 }
 
-/**
- * List the ids of To-dos assigned to one Conversation in other lists. Only a
- * parent can assign a To-do to a Conversation, so they are its parent's.
- */
 export async function listParentTodoIds(
   executor: JuniorSqlDatabase,
   threadId: string,
@@ -381,22 +310,18 @@ export async function listParentTodoIds(
     .from(juniorTodos)
     .where(
       and(
-        eq(juniorTodos.assigneeConversationId, threadId),
-        ne(juniorTodos.conversationId, threadId),
+        eq(juniorTodos.assigneeThreadId, threadId),
+        ne(juniorTodos.threadId, threadId),
       ),
     );
   return new Set(rows.map((row) => row.id));
 }
 
-/**
- * Close To-dos of the parent that are assigned to the calling child agent.
- * Throws `ToolInputError` for an id that the parent did not assign to it.
- */
 export async function closeTodosForChild(
   app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "sql" | "state">,
   executor: JuniorSqlDatabase,
   args: {
-    childConversationId: string;
+    childThreadId: string;
     nowMs: number;
     statuses: ReadonlyMap<number, ClosedTodoStatus>;
   },
@@ -404,37 +329,30 @@ export async function closeTodosForChild(
   const ids = [...args.statuses.keys()];
   const assigned = and(
     inArray(juniorTodos.id, ids),
-    eq(juniorTodos.assigneeConversationId, args.childConversationId),
-    ne(juniorTodos.conversationId, args.childConversationId),
+    eq(juniorTodos.assigneeThreadId, args.childThreadId),
+    ne(juniorTodos.threadId, args.childThreadId),
   );
   const [owner] = await executor
     .db()
-    .selectDistinct({ conversationId: juniorTodos.conversationId })
+    .selectDistinct({ threadId: juniorTodos.threadId })
     .from(juniorTodos)
     .where(assigned);
   if (!owner) return rejectUnassigned(ids);
-  return await withTodosLock(
-    app,
-    executor,
-    owner.conversationId,
-    async (db) => {
-      const rows = await db
-        .select({ id: juniorTodos.id })
-        .from(juniorTodos)
-        .where(
-          and(eq(juniorTodos.conversationId, owner.conversationId), assigned),
-        );
-      const found = new Set(rows.map((row) => row.id));
-      const others = ids.filter((id) => !found.has(id));
-      if (others.length > 0) return rejectUnassigned(others);
-      return await closeChildTodos(db, {
-        childConversationId: args.childConversationId,
-        conversationId: owner.conversationId,
-        nowMs: args.nowMs,
-        statuses: args.statuses,
-      });
-    },
-  );
+  return await withTodosLock(app, executor, owner.threadId, async (db) => {
+    const rows = await db
+      .select({ id: juniorTodos.id })
+      .from(juniorTodos)
+      .where(and(eq(juniorTodos.threadId, owner.threadId), assigned));
+    const found = new Set(rows.map((row) => row.id));
+    const others = ids.filter((id) => !found.has(id));
+    if (others.length > 0) return rejectUnassigned(others);
+    return await closeChildTodos(db, {
+      childThreadId: args.childThreadId,
+      threadId: owner.threadId,
+      nowMs: args.nowMs,
+      statuses: args.statuses,
+    });
+  });
 }
 
 function rejectUnassigned(ids: readonly number[]): never {
@@ -443,30 +361,22 @@ function rejectUnassigned(ids: readonly number[]): never {
   );
 }
 
-/** How a child's work ended for its parent's To-dos: which child, how, and when. */
 type ChildWorkEnd = {
   atMs: number;
-  childConversationId: string;
+  childThreadId: string;
   status: ClosedTodoStatus;
 };
 
-/**
- * Read the stopped results of child agents that wait in either engine's
- * mailbox of a Conversation. A stop drops the child's To-dos; a done result
- * closes nothing, as a child that watches work reports after each Turn. A
- * Turn reads its To-dos before it takes its input, so it sees every result.
- */
 async function readChildStops(
   app: Pick<AppContext, "config" | "sql" | "state">,
   threadId: string,
 ): Promise<ChildWorkEnd[]> {
-  // On core, the stopped result waits as an inbox row until a Turn reads it.
   const core = (await findUnreadAgentUpdates(app, threadId)).flatMap((update) =>
     update.stopped
       ? [
           {
             atMs: update.sentAtMs,
-            childConversationId: update.senderConversationId,
+            childThreadId: update.senderThreadId,
             status: "dropped" as const,
           },
         ]
@@ -474,7 +384,7 @@ async function readChildStops(
   );
   const work = await getThreadWorkState({
     state: app.state,
-    conversationId: threadId,
+    threadId,
   });
   const main = (work?.execution.pendingMessages ?? []).flatMap((message) => {
     const sender = readInboundMessageSender(message);
@@ -485,7 +395,7 @@ async function readChildStops(
       ? [
           {
             atMs: message.createdAtMs,
-            childConversationId: sender.conversationId,
+            childThreadId: sender.threadId,
             status: "dropped" as const,
           },
         ]
@@ -494,7 +404,6 @@ async function readChildStops(
   return [...main, ...core];
 }
 
-/** Read when child agents of a Conversation were archived. Archive closes their To-dos as done. */
 async function readChildArchives(
   db: JuniorDatabase,
   threadId: string,
@@ -503,28 +412,23 @@ async function readChildArchives(
   const rows = await db
     .select({
       archivedAt: juniorThreads.archivedAt,
-      childConversationId: juniorThreads.conversationId,
+      childThreadId: juniorThreads.threadId,
     })
     .from(juniorThreads)
     .where(
       and(
-        eq(juniorThreads.parentConversationId, threadId),
-        inArray(juniorThreads.conversationId, [...childThreadIds]),
+        eq(juniorThreads.parentThreadId, threadId),
+        inArray(juniorThreads.threadId, [...childThreadIds]),
         isNotNull(juniorThreads.archivedAt),
       ),
     );
-  return rows.flatMap(({ archivedAt, childConversationId }) =>
+  return rows.flatMap(({ archivedAt, childThreadId }) =>
     archivedAt
-      ? [{ atMs: archivedAt.getTime(), childConversationId, status: "done" }]
+      ? [{ atMs: archivedAt.getTime(), childThreadId, status: "done" }]
       : [],
   );
 }
 
-/**
- * Close the open To-dos of a Conversation whose child ended its work after
- * the To-do last changed: done when the child was archived, dropped when it
- * was stopped. Stored state decides it, so a repeat read changes nothing.
- */
 async function settleChildTodos(
   app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "sql" | "state">,
   executor: JuniorSqlDatabase,
@@ -538,7 +442,7 @@ async function settleChildTodos(
   const childIds = [
     ...new Set(
       assigned.flatMap((todo) =>
-        todo.assignee.kind === "agent" ? [todo.assignee.conversationId] : [],
+        todo.assignee.kind === "agent" ? [todo.assignee.threadId] : [],
       ),
     ),
   ];
@@ -552,14 +456,11 @@ async function settleChildTodos(
   const byChild = new Map<string, Map<number, ClosedTodoStatus>>();
   for (const todo of assigned) {
     if (todo.assignee.kind !== "agent") continue;
-    const childId = todo.assignee.conversationId;
-    // The newest end after the To-do's last change decides it. A To-do
-    // given to a child after that waits for the next one.
+    const childId = todo.assignee.threadId;
     const latest = results
       .filter(
         (result) =>
-          result.childConversationId === childId &&
-          result.atMs > todo.updatedAtMs,
+          result.childThreadId === childId && result.atMs > todo.updatedAtMs,
       )
       .reduce<ChildWorkEnd | undefined>(
         (newest, result) =>
@@ -575,12 +476,11 @@ async function settleChildTodos(
   if (byChild.size === 0) return false;
   const nowMs = Date.now();
   await withTodosLock(app, executor, threadId, async (db) => {
-    // Close only To-dos that no change replaced since the read.
     const current = new Map(
       (await readTodos(db, threadId)).map((todo) => [todo.id, todo.version]),
     );
     /* oxlint-disable no-await-in-loop -- Writes share one transaction. */
-    for (const [childConversationId, statuses] of byChild) {
+    for (const [childThreadId, statuses] of byChild) {
       const unchanged = new Map(
         [...statuses].filter(
           ([id]) =>
@@ -588,8 +488,8 @@ async function settleChildTodos(
         ),
       );
       await closeChildTodos(db, {
-        childConversationId,
-        conversationId: threadId,
+        childThreadId,
+        threadId,
         nowMs,
         statuses: unchanged,
       });
@@ -599,11 +499,6 @@ async function settleChildTodos(
   return true;
 }
 
-/**
- * List every To-do of one Conversation, oldest first, with assignees
- * resolved. A To-do assigned to a child agent that was archived or stopped
- * since it last changed is closed first.
- */
 export async function listTodos(
   app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "sql" | "state">,
   executor: JuniorSqlDatabase,
@@ -636,11 +531,8 @@ async function readTodos(
     .leftJoin(
       juniorAgentBindings,
       and(
-        eq(juniorAgentBindings.parentConversationId, threadId),
-        eq(
-          juniorAgentBindings.childConversationId,
-          juniorTodos.assigneeConversationId,
-        ),
+        eq(juniorAgentBindings.parentThreadId, threadId),
+        eq(juniorAgentBindings.childThreadId, juniorTodos.assigneeThreadId),
       ),
     )
     .leftJoin(assignedUser, eq(assignedUser.id, juniorTodos.assigneeUserId))
@@ -648,14 +540,11 @@ async function readTodos(
     .leftJoin(
       changedByAgent,
       and(
-        eq(changedByAgent.parentConversationId, threadId),
-        eq(
-          changedByAgent.childConversationId,
-          juniorTodos.changedByConversationId,
-        ),
+        eq(changedByAgent.parentThreadId, threadId),
+        eq(changedByAgent.childThreadId, juniorTodos.changedByThreadId),
       ),
     )
-    .where(eq(juniorTodos.conversationId, threadId))
+    .where(eq(juniorTodos.threadId, threadId))
     .orderBy(asc(juniorTodos.id));
   return rows.map(
     ({
@@ -675,15 +564,14 @@ async function readTodos(
         ? {
             kind: "user" as const,
             userId: todo.assigneeUserId,
-            // The foreign key keeps the User while the To-do points to it.
             email: assignedUserEmail ?? "",
             ...(assignedUserName ? { name: assignedUserName } : undefined),
           }
-        : (todo.assigneeConversationId ?? threadId) === threadId
+        : (todo.assigneeThreadId ?? threadId) === threadId
           ? { kind: "self" as const }
           : {
               kind: "agent" as const,
-              conversationId: todo.assigneeConversationId!,
+              threadId: todo.assigneeThreadId!,
               ...(agentName ? { name: agentName } : undefined),
             },
       version: todo.version,
@@ -696,10 +584,10 @@ async function readTodos(
             },
           }
         : undefined),
-      ...(todo.changedByConversationId
+      ...(todo.changedByThreadId
         ? {
             changedByAgent: {
-              conversationId: todo.changedByConversationId,
+              threadId: todo.changedByThreadId,
               ...(changedByAgentName
                 ? { name: changedByAgentName }
                 : undefined),
@@ -712,10 +600,6 @@ async function readTodos(
   );
 }
 
-/**
- * Narrow the database of a plugin hook context to the To-do database. Core
- * passes its Postgres database or a transaction of it.
- */
 export function todosDb(db: unknown): JuniorDatabase {
   if (!is(db, PgAsyncDatabase)) {
     throw new TypeError("To-dos need a Postgres database.");
@@ -723,13 +607,10 @@ export function todosDb(db: unknown): JuniorDatabase {
   return db;
 }
 
-/** Delete the To-dos of purged Conversations. Titles and notes are content. */
 export async function deleteTodos(
   db: JuniorDatabase,
   threadIds: string[],
 ): Promise<void> {
   if (threadIds.length === 0) return;
-  await db
-    .delete(juniorTodos)
-    .where(inArray(juniorTodos.conversationId, threadIds));
+  await db.delete(juniorTodos).where(inArray(juniorTodos.threadId, threadIds));
 }

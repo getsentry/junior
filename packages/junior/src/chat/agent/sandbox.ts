@@ -1,10 +1,3 @@
-/**
- * Agent-facing sandbox adaptation.
- *
- * The sandbox module owns provider lifecycle and recovery. This module adds
- * agent-specific preparation, durable reference propagation, custom command
- * routing, and generated-file materialization.
- */
 import type { AppContext } from "@/app/context-types";
 import type { FileUpload } from "chat";
 import type { PluginSandbox } from "@sentry/junior-plugin-api";
@@ -35,20 +28,17 @@ import type { GeneratedFileRef } from "@/chat/sandbox/file-uploads";
 import { normalizeToolResult } from "@/chat/tool-support/normalize-result";
 
 export interface AgentSandboxOptions {
-  /** Env that the plugins' `commandEnv` hooks set for the Turn's Actor. */
   actorCommandEnv(): Promise<Record<string, string>>;
   sandboxRef?: SandboxRef | undefined;
-  /** Replace a session near the provider's cap before any work. */
   rotateOldSession?: boolean | undefined;
   workspace?: Workspace | undefined;
   skills: SkillMetadata[];
   traceContext: LogContext;
   tracePropagation?: SandboxEgressTracePropagationConfig | undefined;
   egressSignals?: SandboxEgressSignalTransport | undefined;
-  conversationId?: string;
+  threadId?: string;
   credentialEgress?: CredentialContext | undefined;
   credentialAuditSource?: CredentialAuditSource;
-  /** Saves and restores the Conversation's files. Unset without attachment storage. */
   files?: FileSync | undefined;
   locationConfiguration?: LocationConfigurationService | undefined;
   prepareSandbox(workspace: SandboxWorkspace): void | Promise<void>;
@@ -62,11 +52,9 @@ export interface AgentSandboxOptions {
 }
 
 export interface AgentSandbox {
-  /** Resolve the AGENTS.md bundle for the selected repository directory. */
   captureRepositoryInstructions(
     signal?: AbortSignal,
   ): Promise<RepositoryInstructions | undefined>;
-  /** See `SandboxAccess.runActorCommand`. */
   runActorCommand: SandboxAccess["runActorCommand"];
   readonly tools: SandboxTools;
   readonly workspace: SandboxWorkspace;
@@ -95,7 +83,6 @@ function textContent(value: unknown): string {
     : "";
 }
 
-/** Adapt agent sandbox execution for plugin-owned workspace tools. */
 export function createPluginToolSandbox(
   sandbox: Pick<AgentSandbox, "tools" | "workspace">,
   options: { handleAuthSignal(details: unknown): Promise<void> },
@@ -120,9 +107,11 @@ export function createPluginToolSandbox(
         ...(input.signal ? { signal: input.signal } : undefined),
       });
       const normalized = normalizeToolResult(result, { toolName: "bash" });
-      await options.handleAuthSignal(normalized.details);
-      input.signal?.throwIfAborted();
       const details = record(normalized.details);
+      if (details["exit_code"] !== 0) {
+        await options.handleAuthSignal(normalized.details);
+      }
+      input.signal?.throwIfAborted();
       if (details["status"] === "building") {
         const message =
           typeof details["message"] === "string" && details["message"].trim()
@@ -173,7 +162,6 @@ function bashCommand(input: unknown): string | undefined {
     : undefined;
 }
 
-/** Create run-scoped sandbox capabilities adapted to the current agent context. */
 export function createAgentSandbox(
   app: Pick<
     AppContext,
@@ -198,7 +186,7 @@ export function createAgentSandbox(
     traceContext: options.traceContext,
     tracePropagation: options.tracePropagation,
     egressSignals: options.egressSignals,
-    conversationId: options.conversationId,
+    threadId: options.threadId,
     credentialEgress: options.credentialEgress,
     credentialAuditSource: options.credentialAuditSource,
     prepare: async (workspace) => {
@@ -227,15 +215,13 @@ export function createAgentSandbox(
         if (command) {
           const result = await maybeExecuteJrRpcCustomCommand(app, command, {
             locationConfiguration: options.locationConfiguration,
-            conversationId: options.conversationId,
+            threadId: options.threadId,
           });
           if (result.handled) {
             return formatSandboxCommandResult(result.result);
           }
         }
         const result = await sandbox.tools.execute(params);
-        // Save even after an abort: the tool finished, and a later restore
-        // would put the old saved copy back over its changes.
         if (!options.files) return result;
         const note = await options.files.afterToolCall(
           params.toolName,

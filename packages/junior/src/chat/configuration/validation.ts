@@ -59,10 +59,6 @@ function collectStringValues(
   }
 }
 
-/**
- * Return why `value` cannot be stored under `key`, such as secret material
- * or a value that `turn.engine` does not take.
- */
 export function validateConfigValue(
   key: string,
   value: unknown,

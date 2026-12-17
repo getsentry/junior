@@ -8,7 +8,6 @@ import {
   disconnectConnectionResponseSchema,
 } from "../schema/connection";
 
-/** Disconnect one of the viewer's plugin accounts. */
 export const disconnectConnectionOperation = defineOperation({
   name: "disconnectConnection",
   description: "Disconnect one of your plugin accounts.",

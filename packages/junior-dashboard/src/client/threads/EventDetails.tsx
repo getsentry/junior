@@ -16,7 +16,6 @@ import { DetailsCard } from "./DetailsList";
 import { DisplayText } from "../display-text/DisplayText";
 import { EventUsage } from "./EventUsage";
 
-/** Present event content as readable sections, with the exact report available on demand. */
 export function EventDetails({ event }: { event: ThreadReportEvent }) {
   const data = event.data;
   const mentions = event.mentions ?? [];
@@ -172,8 +171,6 @@ function RawEventJson({ event }: { event: ThreadReportEvent }) {
   );
 }
 
-// Top-level groups use the conversation details card. A titled card is a
-// region, so readers can jump to a section such as "Message".
 function DetailSection(props: { title?: string; children: ReactNode }) {
   return (
     <DetailsCard label={props.title} title={props.title}>
@@ -184,7 +181,6 @@ function DetailSection(props: { title?: string; children: ReactNode }) {
   );
 }
 
-// A group inside a card, such as a tool input. It does not nest another card.
 function DetailSubsection(props: { title: string; children: ReactNode }) {
   return (
     <section
@@ -211,7 +207,6 @@ function fieldLabel(key: string): string {
     .replace(/\bapi\b/gi, "API");
 }
 
-// Keep arbitrary tool and context payloads readable without guessing their schema.
 function DetailValue({ value }: { value: unknown }) {
   if (Array.isArray(value)) {
     return value.length ? (

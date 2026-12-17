@@ -1,7 +1,3 @@
-/**
- * Cards for the core link types. These functions only shape data that the
- * caller already read for the viewer, so the dashboard mocks can use them.
- */
 import type { ObjectAnnotation } from "@sentry/junior-plugin-api";
 import type {
   ActorIdentity,
@@ -9,7 +5,6 @@ import type {
 } from "@/threads/schema/thread";
 
 const MAX_LABEL_CHARS = 256;
-// The length limit of one text fact.
 const MAX_FACT_CHARS = 160;
 
 const threadStates = {
@@ -21,14 +16,16 @@ const threadStates = {
   working: "working",
 } satisfies Record<ThreadSummaryReport["status"], string>;
 
+export function threadCardStatus(
+  summary: Pick<ThreadSummaryReport, "archivedAt" | "status">,
+): string {
+  return summary.archivedAt ? "archived" : threadStates[summary.status];
+}
+
 function personName(person: ActorIdentity): string | undefined {
   return person.fullName ?? person.slackUserName ?? person.email;
 }
 
-/**
- * Build the card of one Conversation that the viewer may read. Give
- * `description` only when the viewer may see private content.
- */
 export function threadObjectCard(args: {
   description?: string | undefined;
   participants: readonly ActorIdentity[];
@@ -49,7 +46,7 @@ export function threadObjectCard(args: {
     label: summary.displayTitle.slice(0, MAX_LABEL_CHARS),
     title: summary.displayTitle.slice(0, 512),
     url: args.url,
-    status: summary.archivedAt ? "archived" : threadStates[summary.status],
+    status: threadCardStatus(summary),
     ...(args.description
       ? { description: args.description.slice(0, 4000) }
       : undefined),
@@ -61,9 +58,7 @@ export function threadObjectCard(args: {
   };
 }
 
-/** Build the card of one known person from what the People pages show. */
 export function personObjectCard(args: {
-  /** A verified linked GitHub login, from account linking only. */
   githubHandle?: string;
   person: ActorIdentity & { email: string };
   url: string;
@@ -89,7 +84,6 @@ export function personObjectCard(args: {
   };
 }
 
-// Long enough to know the message, short enough to never copy a whole one.
 const MAX_SNIPPET_CHARS = 280;
 const MAX_TITLE_CHARS = 100;
 
@@ -97,13 +91,8 @@ function truncate(text: string, max: number): string {
   return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
 }
 
-/**
- * Build the card of one chat message. Give `text` only when the viewer may
- * read the message: the card shows a short snippet of it, never all of it.
- */
 export function messageObjectCard(args: {
   author?: string;
-  /** Where the message is, such as `#general` or `Direct message`. */
   channel: string;
   key: string;
   sentAt?: string;
@@ -135,10 +124,6 @@ export function messageObjectCard(args: {
   };
 }
 
-/**
- * Build the card of one public web page from its oEmbed fields or meta
- * tags. `thumbnailUrl` must be a Junior image path.
- */
 export function webPageObjectCard(args: {
   author?: string | undefined;
   description?: string | undefined;

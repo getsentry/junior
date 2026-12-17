@@ -1,11 +1,11 @@
 import { createHash, randomBytes } from "node:crypto";
 import type { AppContext } from "@/app/context";
 import { Hono } from "hono";
-import { JUNIOR_IOS_CLIENT } from "@/api/mcp/oauth/client-metadata";
+import { JUNIOR_IOS_CLIENT } from "@/api/oauth/client-metadata";
 import {
   exchangeAuthorizationCode,
   issueAuthorizationCode,
-} from "@/api/mcp/oauth/grants";
+} from "@/api/oauth/grants";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defineJuniorPlugins } from "@sentry/junior";
 import { findUserByEmail, setUserAdminFromSql } from "@/chat/plugins/viewer";
@@ -26,7 +26,6 @@ beforeEach(() => {
   appContext = createTestAppContext();
 });
 
-/** Issue an OAuth access token to the iOS app for one resource. */
 async function issueOAuthToken(resource: string, scope: string) {
   const verifier = randomBytes(32).toString("base64url");
   const redirectUri = JUNIOR_IOS_CLIENT.redirectUris[0]!;
@@ -233,7 +232,6 @@ describe("dashboard plugin routes", () => {
     const mcp = await remove(mcpToken);
     expect(personal.status).toBe(401);
     expect(mcp.status).toBe(401);
-    // Authenticating a token records its use, so the token was never read.
     expect(
       await listPersonalTokens(appContext, "person@sentry.io"),
     ).toMatchObject([{ lastUsedAt: null }]);
@@ -285,7 +283,6 @@ describe("dashboard plugin routes", () => {
       pluginName: "notes",
     });
 
-    // The admin role comes from the stored user, not from the sign-in session.
     await setUserAdminFromSql(
       appContext,
       appContext.sql.db(),
@@ -324,7 +321,6 @@ describe("dashboard plugin routes", () => {
       new Request("http://localhost/api/plugins/viewer/viewer"),
     );
     await expect(response.json()).resolves.toEqual({ viewerEmail: null });
-    // Core still resolves the dev viewer. The plugin route does not see it.
     expect(await findUserByEmail(appContext, "dev@example.com")).toMatchObject({
       email: "dev@example.com",
     });

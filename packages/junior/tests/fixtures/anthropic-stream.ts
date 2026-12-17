@@ -17,11 +17,9 @@ export type AnthropicRequest = {
   system?: unknown;
   tools?: unknown;
   messages: Array<{ role: string; content: unknown }>;
-  /** The `x-session-affinity` request header. */
   sessionAffinity: string | null;
 };
 
-/** Fake only the HTTP response; Pi still parses output and serializes requests. */
 export function mockAnthropicStream(
   modelId: string,
   outputs: Block[][],
@@ -104,7 +102,6 @@ export function mockAnthropicStream(
   return requests;
 }
 
-/** Omit cache markers on provider blocks, never inside tool arguments or text. */
 export function withoutCacheMarkers(
   messages: AnthropicRequest["messages"],
 ): unknown {

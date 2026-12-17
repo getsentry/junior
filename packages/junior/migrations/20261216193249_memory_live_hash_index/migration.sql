@@ -1,0 +1,2 @@
+-- The heartbeat's missing-vector check reads the id, content hash, and expiry of each live memory. With this index it reads them from the index, not from every memory row.
+CREATE INDEX CONCURRENTLY IF NOT EXISTS "junior_memory_memories_live_hash_idx" ON "junior_memory_memories" ("id","content_hash","expires_at_ms") WHERE "archived_at_ms" IS NULL AND "superseded_at_ms" IS NULL AND "superseded_by_id" IS NULL;

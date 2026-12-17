@@ -20,7 +20,6 @@ describe("merge conflict check after a push to the default branch", () => {
   let h: PluginHarness;
   let github: ConflictGitHub;
 
-  // A webhook starts the merge state patch, and the queue runs it.
   const deliver = async (
     deliveryId: string,
     request: Request = commentRequest(deliveryId),
@@ -53,7 +52,6 @@ describe("merge conflict check after a push to the default branch", () => {
   let mergeability: Record<number, string>;
   let headSha: string;
   let approvals: Set<number>;
-  /** The timeline of 946 on GitHub. */
   let timeline: Array<{ __typename: string; [field: string]: unknown }>;
   const pushes = () =>
     timeline.filter((item) =>
@@ -72,7 +70,6 @@ describe("merge conflict check after a push to the default branch", () => {
       (item) => !pushes().includes(item) && !baseChanges().includes(item),
     );
   let historyReads: number;
-  /** The pull requests of the heartbeat's aliased history reads. */
   let historyPullRequests: number[];
   let duringRead: (() => Promise<void>) | undefined;
 
@@ -113,10 +110,8 @@ describe("merge conflict check after a push to the default branch", () => {
           variables: Record<string, unknown> & { query?: string };
         };
         const history = (number: unknown) => ({
-          // An hour before `pushedAt`.
           createdAt: new Date(pushedAt - 60 * minute).toISOString(),
           reviewDecision: approvals.has(Number(number)) ? "APPROVED" : null,
-          // GitHub's `last` windows of the query.
           baseChanges: { nodes: baseChanges().slice(-10) },
           discussion: { nodes: discussion().slice(-50) },
           pushes: { nodes: pushes().slice(-100) },
@@ -129,7 +124,6 @@ describe("merge conflict check after a push to the default branch", () => {
             },
           });
         }
-        // The heartbeat reads histories in one aliased query.
         if (operationName === "PullRequestConflictHistory") {
           historyReads += 1;
           const data: Record<string, unknown> = {};
@@ -186,8 +180,6 @@ describe("merge conflict check after a push to the default branch", () => {
       mergeable,
       state: "open",
     });
-    // The entry of #946 says mergeable, and the one of #947 still knows
-    // a fixed conflict.
     for (const [number, mergeable] of [
       [946, true],
       [947, false],
@@ -210,14 +202,12 @@ describe("merge conflict check after a push to the default branch", () => {
     await deliver("push-1", pushRequest("refs/heads/main"));
     vi.setSystemTime(pushedAt + minute);
     await deliver("push-2", pushRequest("refs/heads/main"));
-    // The push webhook makes no GitHub call.
     expect(searches).toHaveLength(0);
 
     await heartbeat(pushedAt + minute);
     expect(searches).toHaveLength(0);
 
     await heartbeat(pushedAt + 2 * minute);
-    // One search for the open Junior pull requests.
     expect(searches).toEqual([
       "repo:getsentry/junior is:pr is:open author:app/sentry-junior",
     ]);
@@ -236,7 +226,6 @@ describe("merge conflict check after a push to the default branch", () => {
       expect.objectContaining({ identifier: "getsentry/junior" }),
     ]);
     expect(github.pullRequestReads).toBe(0);
-    // Only the conflicted pull request reads its history.
     expect(historyReads).toBe(1);
 
     await heartbeat(pushedAt + 10 * minute);
@@ -269,7 +258,6 @@ describe("merge conflict check after a push to the default branch", () => {
     ).toEqual(["getsentry/junior#946", "getsentry/junior#947"]);
     expect(historyReads).toBe(1);
     expect(historyPullRequests).toEqual([946, 947]);
-    // The search and the history read share the token of the repository.
     expect(tokenMints).toBe(1);
   });
 
@@ -331,7 +319,6 @@ describe("merge conflict check after a push to the default branch", () => {
   const hour = 60 * minute;
   const day = 24 * hour;
 
-  /** Fix events for 946. Core delivers each event key once. */
   const fixedShas = () => [
     ...new Set(
       conflicts()
@@ -340,7 +327,6 @@ describe("merge conflict check after a push to the default branch", () => {
     ),
   ];
 
-  /** Push to main with a head commit on 946, and run the check. */
   async function checkAt(nowMs: number, sha: string): Promise<void> {
     vi.setSystemTime(nowMs);
     headSha = sha.repeat(40);
@@ -349,7 +335,6 @@ describe("merge conflict check after a push to the default branch", () => {
     await heartbeat(nowMs + 2 * minute);
   }
 
-  /** A review or comment on 946 on GitHub. */
   function reviewAt(nowMs: number, author: "Bot" | "User"): void {
     timeline.push({
       __typename: "PullRequestReview",
@@ -363,7 +348,7 @@ describe("merge conflict check after a push to the default branch", () => {
       .db()
       .insert(juniorGitHubPullRequestRequesters)
       .values({
-        conversationId: "slack:C1:1.0",
+        threadId: "slack:C1:1.0",
         createdAt: new Date(pushedAt),
         identityId: "identity-jane",
         number: 946,
@@ -373,7 +358,6 @@ describe("merge conflict check after a push to the default branch", () => {
       });
   }
 
-  /** Fix 946 with head `1`, and check it a day later with the same head. */
   async function fixThatDoesNotLand(): Promise<void> {
     approvals.add(946);
     await checkAt(pushedAt, "1");
@@ -394,7 +378,7 @@ describe("merge conflict check after a push to the default branch", () => {
       .db()
       .insert(juniorGitHubPullRequestRequesters)
       .values({
-        conversationId: "slack:C1:2.0",
+        threadId: "slack:C1:2.0",
         createdAt: new Date(pushedAt),
         identityId: "identity-jane",
         number: 947,
@@ -408,18 +392,14 @@ describe("merge conflict check after a push to the default branch", () => {
     mergeability[946] = "MERGEABLE";
     h.batches.length = 0;
     await checkAt(pushedAt + day + hour, "2");
-    // One batch closes the items of every mergeable pull request.
     expect(
       h.batches.map((batch) =>
         batch.inboxItems?.map((entry) => entry.close.subject.id).sort(),
       ),
     ).toEqual([["9460", "9470"]]);
-    // Nothing is left to close.
     await checkAt(pushedAt + day + 2 * hour, "2");
     expect(h.closedNotices).toEqual(["merge_conflict:9460"]);
 
-    // The closed item was not dismissed, so when the conflict comes back
-    // and the fix still did not land, Junior asks again.
     mergeability[946] = "CONFLICTING";
     await checkAt(pushedAt + day + 3 * hour, "1");
     expect(h.notices).toHaveLength(2);
@@ -442,18 +422,15 @@ describe("merge conflict check after a push to the default branch", () => {
   it("fixes once a day while people work on the pull request", async () => {
     await askedInSlack();
     await checkAt(pushedAt, "1");
-    // Main moved again, but the last fix was less than a day ago.
     await checkAt(pushedAt + 6 * hour, "2");
     expect(fixedShas()).toEqual(["1"]);
 
-    // A review by a person keeps the pull request active.
     reviewAt(pushedAt + 30 * hour, "User");
     await checkAt(pushedAt + 31 * hour, "3");
     await checkAt(pushedAt + 56 * hour, "4");
     expect(fixedShas()).toEqual(["1", "3", "4"]);
     expect(h.notices).toEqual([]);
 
-    // Many comments do not hide the last fix, so the daily wait holds.
     for (let i = 0; i < 120; i += 1) {
       timeline.push({
         __typename: "IssueComment",
@@ -463,7 +440,6 @@ describe("merge conflict check after a push to the default branch", () => {
     }
     await checkAt(pushedAt + 3 * day, "5");
     expect(fixedShas()).toEqual(["1", "3", "4"]);
-    // People still work on it, so the fixes go on past 3 in total.
     await checkAt(pushedAt + 3 * day + 9 * hour, "6");
     expect(fixedShas()).toEqual(["1", "3", "4", "6"]);
     expect(h.notices).toEqual([]);
@@ -471,16 +447,11 @@ describe("merge conflict check after a push to the default branch", () => {
 
   it("fixes nothing and asks nobody when nobody worked on it for 2 days, until it is approved", async () => {
     await askedInSlack();
-    // The pull request opened an hour before `pushedAt`. A review by a bot
-    // is not activity by a person.
     reviewAt(pushedAt + day, "Bot");
     await checkAt(pushedAt + 2 * day, "1");
     await checkAt(pushedAt + 3 * day, "2");
     expect(fixedShas()).toEqual([]);
 
-    // An approved pull request waits only for the fix to merge, so it
-    // gets one at once, up to 3 in a row. A check of the same head commit
-    // does not count as another fix.
     approvals.add(946);
     await checkAt(pushedAt + 4 * day, "4");
     await checkAt(pushedAt + 4 * day + 30 * minute, "4");
@@ -488,10 +459,8 @@ describe("merge conflict check after a push to the default branch", () => {
     await checkAt(pushedAt + 4 * day + 2 * hour, "6");
     await checkAt(pushedAt + 4 * day + 3 * hour, "7");
     expect(fixedShas()).toEqual(["4", "5", "6"]);
-    // Junior waits for a person after 3 fixes in a row, and tells nobody.
     expect(h.notices).toEqual([]);
 
-    // Activity by a person starts the count again.
     reviewAt(pushedAt + 4 * day + 4 * hour, "User");
     await checkAt(pushedAt + 4 * day + 5 * hour, "8");
     expect(fixedShas()).toEqual(["4", "5", "6", "8"]);
@@ -500,14 +469,11 @@ describe("merge conflict check after a push to the default branch", () => {
   it("starts the count again when a person merges the pull request below it in a stack", async () => {
     await askedInSlack();
     approvals.add(946);
-    // Three fixes of conflicts with the branch below, with no activity by
-    // a person since.
     await checkAt(pushedAt, "1");
     await checkAt(pushedAt + hour, "2");
     await checkAt(pushedAt + 2 * hour, "3");
     expect(fixedShas()).toEqual(["1", "2", "3"]);
 
-    // Junior retargets the pull request itself. That is not activity.
     timeline.push({
       __typename: "BaseRefChangedEvent",
       actor: { __typename: "Bot" },
@@ -516,8 +482,6 @@ describe("merge conflict check after a push to the default branch", () => {
     await checkAt(pushedAt + 3 * hour + minute, "4");
     expect(fixedShas()).toEqual(["1", "2", "3"]);
 
-    // A person merges the pull request below, and GitHub moves 946 to
-    // main, where it conflicts.
     timeline.push({
       __typename: "AutomaticBaseChangeSucceededEvent",
       actor: { __typename: "User" },
@@ -530,8 +494,6 @@ describe("merge conflict check after a push to the default branch", () => {
 
   it("counts only the fixes it started, not merges and force pushes for requested work", async () => {
     await askedInSlack();
-    // Junior merged main and force-pushed for work that a person asked for
-    // in Slack, with no activity by a person on GitHub.
     for (let i = 1; i <= 3; i += 1) {
       timeline.push(
         {
@@ -560,14 +522,13 @@ describe("merge conflict check after a push to the default branch", () => {
     await checkAt(pushedAt + hour, "1");
     expect(fixedShas()).toEqual(["1"]);
     expect(h.notices).toEqual([]);
-    // The first ask fails, so the next check asks.
     h.failures.upsert = 1;
     await checkAt(pushedAt + day, "1");
     expect(h.notices).toEqual([]);
     await checkAt(pushedAt + day + hour, "1");
     expect(h.notices).toEqual([
       {
-        conversationId: "slack:C1:1.0",
+        threadId: "slack:C1:1.0",
         notice: {
           askedIdentityIds: ["identity-jane"],
           assigneeIdentityIds: ["identity-jane"],
@@ -581,8 +542,6 @@ describe("merge conflict check after a push to the default branch", () => {
       },
     ]);
 
-    // A Dismiss tells the plugin nothing. Junior asked once, so it does
-    // not ask again, also after activity by a person.
     h.dismiss("merge_conflict:9460");
     reviewAt(pushedAt + 2 * day, "User");
     await checkAt(pushedAt + 2 * day + hour, "1");
@@ -595,8 +554,6 @@ describe("merge conflict check after a push to the default branch", () => {
     h.failures.publish = 1;
     await checkAt(pushedAt, "1").catch(() => undefined);
     expect(fixedShas()).toEqual([]);
-    // The next check of the same head commit publishes the same event key,
-    // which core delivers once.
     await checkAt(pushedAt + 10 * minute, "1");
     expect(fixedShas()).toEqual(["1"]);
   });
@@ -617,12 +574,7 @@ describe("merge conflict check after a push to the default branch", () => {
     await fixThatDoesNotLand();
     expect(h.notices).toHaveLength(1);
 
-    // Resume reads the head commit from GitHub and starts a fix of it,
-    // even when a check already started one of the same commit.
     github.pullRequest.head.sha = "1".repeat(40);
-    // The Conversation's Watch expired while fixes waited, though another
-    // Conversation still watches. Resume adds the Watch again before it
-    // starts the fix, so the fix reaches the Conversation.
     h.watches.ownConflicts = false;
     const publishedBefore = h.published.length;
     await h.act(resume);
@@ -643,14 +595,10 @@ describe("merge conflict check after a push to the default branch", () => {
       }),
       expect.objectContaining({ identifier: "getsentry/junior" }),
     ]);
-    // Until the fix that Resume started lands, a check starts no second
-    // fix, though an approved pull request skips the daily wait.
     const published = conflicts().length;
     await checkAt(pushedAt + day + hour + 10 * minute, "1");
     expect(conflicts()).toHaveLength(published);
 
-    // The count starts again from the Resume, so the next conflicts get
-    // fixes, up to 3 in a row with the fix that Resume started.
     await checkAt(pushedAt + day + 2 * hour, "5");
     await checkAt(pushedAt + day + 3 * hour, "6");
     await checkAt(pushedAt + day + 4 * hour, "7");
@@ -662,7 +610,6 @@ describe("merge conflict check after a push to the default branch", () => {
     await askedInSlack();
     await fixThatDoesNotLand();
     expect(h.notices).toHaveLength(1);
-    // The opener's row keeps the name from when Junior opened it.
     await fixture
       .db()
       .update(juniorGitHubPullRequestRequesters)
@@ -675,8 +622,6 @@ describe("merge conflict check after a push to the default branch", () => {
       expect.objectContaining({ identifier: "getsentry/junior#946" }),
       expect.objectContaining({ identifier: "getsentry/junior" }),
     ]);
-    // The opener's old name hides the item history from the conflict
-    // check. The fix that Resume started still gets no second publish.
     const published = conflicts().length;
     await checkAt(pushedAt + day + hour + 10 * minute, "1");
     expect(conflicts()).toHaveLength(published);
@@ -685,14 +630,12 @@ describe("merge conflict check after a push to the default branch", () => {
   it("adds no fix for a conflict check during Resume after a repository rename", async () => {
     await askedInSlack();
     await fixThatDoesNotLand();
-    // The opener's row keeps the name from when Junior opened it.
     await fixture
       .db()
       .update(juniorGitHubPullRequestRequesters)
       .set({ repositoryFullName: "getsentry/junior-old" });
     github.pullRequest.head.sha = "1".repeat(40);
     const published = conflicts().length;
-    // The check of a new head runs while Resume reads the pull request.
     vi.setSystemTime(resume.nowMs);
     github.duringPullRequestRead = () => checkAt(resume.nowMs, "2");
     await h.act(resume);
@@ -708,8 +651,6 @@ describe("merge conflict check after a push to the default branch", () => {
     await askedInSlack();
     await fixThatDoesNotLand();
     expect(h.notices).toHaveLength(1);
-    // No pull request with the item's id was opened in this Conversation,
-    // so the Resume starts no fix. Core closed the item already.
     const published = conflicts().length;
     await h.act({ ...resume, threadId: "slack:C9:9.0" });
     expect(conflicts()).toHaveLength(published);
@@ -722,7 +663,6 @@ describe("merge conflict check after a push to the default branch", () => {
     await fixThatDoesNotLand();
     expect(h.notices).toHaveLength(1);
     github.pullRequest.head.sha = "1".repeat(40);
-    // The check runs minutes after the click, while Resume reads.
     vi.setSystemTime(resume.nowMs);
     github.duringPullRequestRead = () => checkAt(resume.nowMs, "1");
     await h.act(resume);
@@ -734,8 +674,6 @@ describe("merge conflict check after a push to the default branch", () => {
     await askedInSlack();
     await fixThatDoesNotLand();
     expect(h.notices).toHaveLength(1);
-    // GitHub can merge it by the time of the Resume, so Resume saves
-    // nothing, and the next conflict asks again at once, with no wait.
     github.pullRequest.mergeable = true;
     const published = conflicts().length;
     await h.act(resume);
@@ -750,12 +688,8 @@ describe("merge conflict check after a push to the default branch", () => {
     expect(h.notices).toHaveLength(1);
     github.pullRequest.head.sha = "1".repeat(40);
     await h.act(resume);
-    // The Watch is still active, so Resume adds no second one.
     expect(h.subscribed).toEqual([]);
 
-    // Core already delivered a fix of this head commit, and Resume closed
-    // the item. So when no fix lands, the next check a day later asks
-    // again, once, and Resume on the new item starts another fix.
     await checkAt(pushedAt + day + hour + 10 * minute, "1");
     expect(h.notices).toHaveLength(1);
     await checkAt(pushedAt + 2 * day + hour, "1");

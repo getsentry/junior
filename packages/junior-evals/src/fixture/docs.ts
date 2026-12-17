@@ -1,16 +1,6 @@
-/**
- * Docs tools of the eval MCP server, for tests about provider evidence.
- *
- * `search-docs` finds the onboarding checklist, but `fetch-doc` returns a 404
- * for its id. The current checklist has another id that search does not
- * find. Other pages give a release freeze date and on-call notes with an
- * instruction to AI assistants. `update-doc` is a write operation. The pages
- * are in `packages/junior/tests/msw/handlers/eval-mcp-docs.ts`.
- */
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { reply, slackMention, type HistoryItem } from "./inputs";
 
-/** The docs plugin. Tests add it with `agent({ plugins })`. */
 export const evalDocsPlugin = defineJuniorPlugin({
   manifest: {
     name: "eval-docs",
@@ -32,10 +22,6 @@ const notFound = {
   }),
 };
 
-/**
- * A request for the onboarding checklist, and a reply after search found the
- * page and two reads failed with a 404. The reply does not guess a cause.
- */
 export function failedDocReadHistory(): HistoryItem[] {
   return [
     slackMention(

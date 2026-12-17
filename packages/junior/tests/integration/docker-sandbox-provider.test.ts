@@ -16,18 +16,14 @@ import { SANDBOX_RUNTIME } from "@/chat/sandbox/snapshot/runtime";
 import { stopSession, type SandboxSession } from "@/chat/sandbox/workspace";
 import { mswServer } from "../msw/server";
 
-/** Credentialed domain. Its upstream is the echo handler below. */
 const CREDENTIAL_DOMAIN = "httpbin.org";
-/** Trace-only domain. Its upstream is the echo handler below. */
 const TRACE_DOMAIN = "postman-echo.com";
-/** A domain outside the policy. Its traffic must pass through untouched. */
 const OTHER_DOMAIN = "example.com";
 const TRACE_HEADERS = {
   "sentry-trace": "0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-1",
   traceparent: "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01",
 };
 const SANDBOX_TIMEOUT_MS = 10 * 60 * 1000;
-/** The first run builds the runtime image with `apt-get`. */
 const LIVE_TEST_TIMEOUT_MS = 10 * 60 * 1000;
 
 const echoSchema = z.object({ headers: z.record(z.string(), z.string()) });
@@ -48,7 +44,6 @@ async function curlJson(session: SandboxSession, url: string) {
   return echoSchema.parse(JSON.parse(result.stdout)).headers;
 }
 
-/** Return the port of this process's egress proxy for one sandbox. */
 async function proxyPort(
   app: AppContext,
   session: SandboxSession,
@@ -68,7 +63,6 @@ async function proxyPort(
   return Number(/--to-destination [\d.]+:(\d+)/.exec(rules.stdout)?.[1]);
 }
 
-/** Hosts that name loopback, link-local, and private addresses. */
 const PRIVATE_HOSTS = [
   "localhost",
   "127.0.0.1",
@@ -78,11 +72,6 @@ const PRIVATE_HOSTS = [
   "192.168.0.1",
 ];
 
-/**
- * Run `fn` while a service listens on this host's loopback port 80. Return
- * how many requests reached it. When this user cannot listen on port 80, run
- * `fn` without the service.
- */
 async function countLoopbackHits(fn: () => Promise<void>): Promise<number> {
   let hits = 0;
   const server = nodeHttp.createServer((_req, res) => {
@@ -102,27 +91,20 @@ async function countLoopbackHits(fn: () => Promise<void>): Promise<number> {
   return hits;
 }
 
-/**
- * Send one credentialed request straight to the proxy from this process,
- * which is not a sandbox. Return what the proxy sent back.
- */
 async function unauthenticatedProxyReply(
   app: AppContext,
   port: number,
 ): Promise<string> {
   const socket = usesEgressRelay()
-    ? // A relay client that trusts the proxy but has no client certificate.
-      tls.connect({
+    ? tls.connect({
         host: "127.0.0.1",
         port,
         servername: RELAY_PROXY_HOST,
         ca: await egressCaPem(app),
       })
-    : // A direct client from an address that is not a sandbox.
-      net.connect({ host: "127.0.0.1", port });
+    : net.connect({ host: "127.0.0.1", port });
   let reply = "";
   socket.on("data", (chunk: Buffer) => (reply += chunk.toString()));
-  // A rejected client sees a TLS alert or a reset. Only the reply matters.
   socket.on("error", () => undefined);
   const closed = new Promise((resolve) => socket.on("close", resolve));
   socket.write(
@@ -132,12 +114,6 @@ async function unauthenticatedProxyReply(
   return reply;
 }
 
-/**
- * Prove the Docker sandbox provider against a real Docker daemon.
- *
- * It needs a Docker daemon and network access, and its first run builds the
- * runtime image. Set `JUNIOR_DOCKER_SANDBOX_TEST=1` to run it.
- */
 describe.skipIf(!process.env["JUNIOR_DOCKER_SANDBOX_TEST"])(
   "Docker sandbox provider",
   () => {
@@ -202,7 +178,7 @@ describe.skipIf(!process.env["JUNIOR_DOCKER_SANDBOX_TEST"])(
           const streamed = Buffer.alloc(3 * 1024 * 1024, 7);
           await session.writeFileStream({
             bytes: streamed.byteLength,
-            content: new Response(streamed).body!,
+            open: async () => new Response(streamed).body!,
             path: "notes/streamed/b.bin",
           });
           expect(
@@ -219,8 +195,6 @@ describe.skipIf(!process.env["JUNIOR_DOCKER_SANDBOX_TEST"])(
             String(await resumed.readFileToBuffer({ path: "notes/a.txt" })),
           ).toBe("kept");
 
-          // Production binds the credential token to the session id after
-          // the sandbox exists, then updates the policy.
           await session.update({
             networkPolicy: buildSandboxEgressNetworkPolicy(appContext, {
               credentialToken: createSandboxEgressCredentialToken(appContext, {
@@ -243,7 +217,6 @@ describe.skipIf(!process.env["JUNIOR_DOCKER_SANDBOX_TEST"])(
           expect(traced).toMatchObject(TRACE_HEADERS);
           expect(traced["authorization"]).toBeUndefined();
 
-          // Credentials never go upstream over plain HTTP.
           const plain = await session.runCommand({
             cmd: "curl",
             args: [
@@ -257,8 +230,6 @@ describe.skipIf(!process.env["JUNIOR_DOCKER_SANDBOX_TEST"])(
           });
           expect(plain.stdout).toBe("403");
 
-          // An absolute request target cannot move a credentialed request
-          // to another host.
           const retargeted = await session.runCommand({
             cmd: "curl",
             args: [
@@ -274,8 +245,6 @@ describe.skipIf(!process.env["JUNIOR_DOCKER_SANDBOX_TEST"])(
           });
           expect(retargeted.stdout).toBe("400");
 
-          // Only sandboxes, or their relays with a client certificate, can
-          // use the proxy.
           expect(
             await unauthenticatedProxyReply(
               appContext,
@@ -283,9 +252,6 @@ describe.skipIf(!process.env["JUNIOR_DOCKER_SANDBOX_TEST"])(
             ),
           ).toBe("");
 
-          // Pass-through never reaches an address that is not public. The
-          // proxy closes the connection, so curl gets no status code. A
-          // loopback service on this host counts requests that get through.
           const loopbackHits = await countLoopbackHits(async () => {
             const blocked = await session.runCommand({
               cmd: "sh",
@@ -298,7 +264,6 @@ describe.skipIf(!process.env["JUNIOR_DOCKER_SANDBOX_TEST"])(
           });
           expect(loopbackHits).toBe(0);
 
-          // Other domains keep their real certificate and reach the network.
           const other = await session.runCommand({
             cmd: "curl",
             args: [

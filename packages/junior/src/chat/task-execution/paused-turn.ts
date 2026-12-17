@@ -1,11 +1,3 @@
-/**
- * Worker continue for paused turns under the conversation lease.
- *
- * Lives with mailbox + lease + checkpoint. Queue workers reach this through
- * app composition. Expected-version checks drop stale callbacks before
- * generation; started continues must durably record success, failure, auth
- * pause, or another safe pause boundary.
- */
 import type { AppContext } from "@/app/context-types";
 import { instructionActorFor } from "@/chat/agent/prompt";
 import { withHeldInput } from "@/threads/held-input";
@@ -87,35 +79,27 @@ import { requireSlackDestination } from "@/chat/destination";
 import { latestProgressStatus } from "@/chat/runtime/report-progress";
 import { resolveResumeExecutionIdentity } from "@/chat/task-execution/resume-identity";
 
-/** Runtime ports for paused turn scheduling. */
 export interface PausedTurnOptions {
   agentRunner: AgentRunner;
   app: AppContext;
-  /** Exact persisted input ids accepted while running the paused turn. */
   inputMessageIds?: readonly string[];
   routingContext?: Pick<
     AgentRun,
     "actor" | "credentialContext" | "dispatch" | "surface"
   >;
-  /** Sends the plugin tasks of a completed Turn. */
   sendPluginTask: SendPluginTask;
-  /** Paused Turns of the app, on the queue that the app chose. */
   pausedTurns: PausedTurns;
 }
 
-/** Per-worker controls for one paused turn. */
 export interface PausedTurnRunOptions {
-  /** Builds the steering drain of the resumed Run for its Turn. */
   drainSteeringMessages?: (
     turn: TurnRecord,
   ) => AgentDurability["drainSteeringMessages"];
   shouldYield?: (() => boolean) | undefined;
   checkIn?: (() => Promise<boolean>) | undefined;
-  /** Aborts the resumed Run when someone stops the Conversation. */
   stopSignal?: AbortSignal | undefined;
 }
 
-/** Persist a delivered paused-turn reply as the terminal thread state. */
 async function persistCompletedReplyState(
   app: Pick<
     AppContext,
@@ -134,14 +118,11 @@ async function persistCompletedReplyState(
     reply: AgentRunResult;
   },
 ): Promise<void> {
-  const currentState = await getPersistedThreadState(
-    app,
-    args.turn.conversationId,
-  );
+  const currentState = await getPersistedThreadState(app, args.turn.threadId);
   const thread = coerceThreadState(currentState);
   await hydrateThreadMessages(app, {
     conversation: thread,
-    conversationId: args.turn.conversationId,
+    threadId: args.turn.threadId,
   });
   const userMessage = getTurnUserMessage(thread, args.turn.turnId);
   const statePatch = buildDeliveredTurnStatePatch({
@@ -151,12 +132,11 @@ async function persistCompletedReplyState(
     userMessageId: userMessage?.id,
   });
 
-  await persistThreadStateById(app, args.turn.conversationId, {
+  await persistThreadStateById(app, args.turn.threadId, {
     ...statePatch,
   });
 }
 
-/** Mark the run record failed without masking the original paused-turn error. */
 async function failTurnBestEffort(
   app: Pick<AppContext, "sql" | "state" | "stores">,
   args: {
@@ -166,7 +146,7 @@ async function failTurnBestEffort(
 ): Promise<void> {
   try {
     await failTurnRecord(app, {
-      conversationId: args.turn.conversationId,
+      threadId: args.turn.threadId,
       expectedVersion: args.turn.version,
       turnId: args.turn.turnId,
       errorMessage: args.errorMessage,
@@ -176,14 +156,13 @@ async function failTurnBestEffort(
       error,
       "agent.continue.session_record.failure_persistence.failed",
       {
-        "app.ai.conversation_id": args.turn.conversationId,
+        "app.ai.conversation_id": args.turn.threadId,
         "app.ai.session_id": args.turn.turnId,
       },
     );
   }
 }
 
-/** Persist failed thread and turn state after a paused run cannot finish. */
 async function persistFailedReplyState(
   app: Pick<
     AppContext,
@@ -200,11 +179,11 @@ async function persistFailedReplyState(
   turn: TurnRecord,
   errorMessage = "Paused agent run failed while continuing",
 ): Promise<void> {
-  const currentState = await getPersistedThreadState(app, turn.conversationId);
+  const currentState = await getPersistedThreadState(app, turn.threadId);
   const thread = coerceThreadState(currentState);
   await hydrateThreadMessages(app, {
     conversation: thread,
-    conversationId: turn.conversationId,
+    threadId: turn.threadId,
   });
   clearPendingAuth(thread, turn.turnId);
 
@@ -220,12 +199,11 @@ async function persistFailedReplyState(
     turn,
     errorMessage,
   });
-  await persistThreadStateById(app, turn.conversationId, {
+  await persistThreadStateById(app, turn.threadId, {
     conversation: thread,
   });
 }
 
-/** Close a paused turn that was stopped before it delivered a reply. */
 async function persistStoppedTurnState(
   app: Pick<
     AppContext,
@@ -242,15 +220,15 @@ async function persistStoppedTurnState(
   turn: TurnRecord,
 ): Promise<void> {
   await abandonTurnRecord(app, {
-    conversationId: turn.conversationId,
+    threadId: turn.threadId,
     turnId: turn.turnId,
     errorMessage: "Turn interrupted",
   });
-  const currentState = await getPersistedThreadState(app, turn.conversationId);
+  const currentState = await getPersistedThreadState(app, turn.threadId);
   const thread = coerceThreadState(currentState);
   await hydrateThreadMessages(app, {
     conversation: thread,
-    conversationId: turn.conversationId,
+    threadId: turn.threadId,
   });
   clearPendingAuth(thread, turn.turnId);
   const userMessageId = getTurnUserMessage(thread, turn.turnId)?.id;
@@ -265,12 +243,11 @@ async function persistStoppedTurnState(
     nowMs: Date.now(),
     sessionId: turn.turnId,
   });
-  await persistThreadStateById(app, turn.conversationId, {
+  await persistThreadStateById(app, turn.threadId, {
     conversation: thread,
   });
 }
 
-/** Convert startup failures into durable failed state before rethrowing. */
 async function failPausedTurnStart(
   app: Pick<
     AppContext,
@@ -300,7 +277,7 @@ async function failPausedTurnStart(
       persistError,
       "agent.continue.startup_failure_persist.failed",
       {
-        "app.ai.conversation_id": args.turn.conversationId,
+        "app.ai.conversation_id": args.turn.threadId,
         "app.ai.session_id": args.turn.turnId,
       },
     );
@@ -320,14 +297,14 @@ function isPausedTurn(summary: TurnSummary): boolean {
 async function failPausedTurn(
   app: Pick<AppContext, "sql" | "state" | "stores">,
   args: {
-    conversationId: string;
+    threadId: string;
     errorMessage: string;
     expectedVersion?: number;
     summary: TurnSummary;
   },
 ): Promise<void> {
   const failed = await failTurnRecord(app, {
-    conversationId: args.conversationId,
+    threadId: args.threadId,
     expectedVersion: args.expectedVersion ?? args.summary.version,
     turnId: args.summary.turnId,
     errorMessage: args.errorMessage,
@@ -337,17 +314,12 @@ async function failPausedTurn(
   await recordFailedDispatchTurn(app, failed);
 }
 
-/**
- * Continue one paused Slack agent run from durable conversation state.
- *
- * Returns false when the session became stale before generation began.
- */
 export async function runPausedTurn(
   payload: PausedTurnRequest,
   options: PausedTurnOptions,
   runOptions: PausedTurnRunOptions = {},
 ): Promise<boolean> {
-  return withLogContext({ conversationId: payload.conversationId }, () =>
+  return withLogContext({ threadId: payload.threadId }, () =>
     runPausedTurnInContext(payload, options, runOptions),
   );
 }
@@ -362,11 +334,11 @@ async function runPausedTurnInContext(
     "Paused turn",
   );
   const routing = await resolveThreadRouting(options.app, {
-    conversationId: payload.conversationId,
+    threadId: payload.threadId,
   });
   const pausedTurn = await getTurnRecord(
     options.app,
-    payload.conversationId,
+    payload.threadId,
     payload.turnId,
   );
   const target = resolveSlackReplyTarget({
@@ -379,7 +351,7 @@ async function runPausedTurnInContext(
   return await resumeSlackTurn({
     app: options.app,
     messageText: "",
-    conversationId: payload.conversationId,
+    threadId: payload.threadId,
     turnId: payload.turnId,
     traceContext: payload.traceContext,
     channelId: target.channelId,
@@ -397,7 +369,7 @@ async function runPausedTurnInContext(
       let turn: TurnRecord | undefined;
       try {
         const checkpoint = await loadTurnCheckpoint(options.app, {
-          conversationId: payload.conversationId,
+          threadId: payload.threadId,
           turnId: payload.turnId,
         });
         turn = checkpoint.record;
@@ -417,12 +389,12 @@ async function runPausedTurnInContext(
 
         const currentState = await getPersistedThreadState(
           options.app,
-          payload.conversationId,
+          payload.threadId,
         );
         const thread = coerceThreadState(currentState);
         await hydrateThreadMessages(options.app, {
           conversation: thread,
-          conversationId: payload.conversationId,
+          threadId: payload.threadId,
         });
         const dispatchId = activeTurn.dispatchId ?? dispatch?.id;
         const dispatchUserMessage = dispatchId
@@ -435,9 +407,8 @@ async function runPausedTurnInContext(
         const userMessage =
           getTurnUserMessage(thread, payload.turnId) ?? dispatchUserMessage;
         if (!userMessage) {
-          // Never throw out of beforeStart (issue #727); fail the session visibly.
           await failStrandedTurnWithFallback(options.app, {
-            conversationId: payload.conversationId,
+            threadId: payload.threadId,
             errorMessage: `Unable to locate the persisted user message for paused turn "${payload.turnId}"`,
             turn: activeTurn,
           });
@@ -461,18 +432,18 @@ async function runPausedTurnInContext(
                 pendingAuth.authSessionId !== authorization.authSessionId))
           ) {
             await abandonTurnRecord(options.app, {
-              conversationId: payload.conversationId,
+              threadId: payload.threadId,
               turnId: turn.turnId,
               errorMessage: "Authorization no longer belongs to this request",
             });
             await createTurnLifecycle(options.app).complete({
-              conversationId: payload.conversationId,
+              threadId: payload.threadId,
               createdAtMs: Date.now(),
               outcome: "cancelled",
               turnId: turn.turnId,
             });
             clearPendingAuth(thread, turn.turnId);
-            await persistThreadStateById(options.app, payload.conversationId, {
+            await persistThreadStateById(options.app, payload.threadId, {
               conversation: thread,
             });
             return false;
@@ -485,14 +456,14 @@ async function runPausedTurnInContext(
 
         const identity = await resolveResumeExecutionIdentity(options.app, {
           actor: activeTurn.actor,
-          conversationId: payload.conversationId,
+          threadId: payload.threadId,
           routingContext: options.routingContext,
           teamId: destination.teamId,
           userMessage,
         });
         if (!identity) {
           await failStrandedTurnWithFallback(options.app, {
-            conversationId: payload.conversationId,
+            threadId: payload.threadId,
             errorMessage:
               "Unable to rebuild the Slack actor for the paused turn",
             turn: activeTurn,
@@ -508,11 +479,11 @@ async function runPausedTurnInContext(
         }
         if (authorization) {
           await recordAuthorizationCompleted(options.app, {
-            conversationId: payload.conversationId,
+            threadId: payload.threadId,
             ...authorization,
           });
           thread.processing.activeTurnId = turn.turnId;
-          await persistThreadStateById(options.app, payload.conversationId, {
+          await persistThreadStateById(options.app, payload.threadId, {
             conversation: thread,
           });
         }
@@ -523,7 +494,7 @@ async function runPausedTurnInContext(
         );
         const sandboxRef = getPersistedSandboxState(currentState);
         const routing = await resolveTurnResumeRouting(options.app, {
-          conversationId: payload.conversationId,
+          threadId: payload.threadId,
           dispatchId,
         });
         const source = routing.source;
@@ -531,11 +502,7 @@ async function runPausedTurnInContext(
 
         const turnMessages = savedTurnMessages(
           activeTurn,
-          await loadTurnStart(
-            options.app,
-            payload.conversationId,
-            payload.turnId,
-          ),
+          await loadTurnStart(options.app, payload.threadId, payload.turnId),
         ).map(({ message }) => message);
         const recordDispatchOutcome = async (
           dispatchOutcome: "blocked" | "failed",
@@ -544,7 +511,7 @@ async function runPausedTurnInContext(
             return;
           }
           await recordTurnSummary(options.app, {
-            conversationId: payload.conversationId,
+            threadId: payload.threadId,
             destination: routingDestination,
             dispatchId: dispatch.id,
             dispatchOutcome,
@@ -567,15 +534,12 @@ async function runPausedTurnInContext(
           run: {
             instruction: {
               ...(instructionActor ? { actor: instructionActor } : undefined),
-              // Attachment fields come from the turn user message context helper.
               ...getTurnUserReplyAttachmentContext(userMessage),
-              // A pause before the first prompt checkpoint saves no prompt,
-              // so held input is added again here.
               ...(await withHeldInput(
                 options.app,
                 {
                   conversation: thread,
-                  conversationId: payload.conversationId,
+                  threadId: payload.threadId,
                   turnId: payload.turnId,
                 },
                 await savedInputInstruction(options.app, {
@@ -587,20 +551,15 @@ async function runPausedTurnInContext(
                 }),
               )),
             },
-            // A dispatch reads only history saved for this Turn. Other input
-            // must not become part of a system Turn. Other Turns read
-            // Conversation history. This keeps queued steering visible.
             history: dispatchId
               ? {
                   messages: activeTurn.piMessages,
                   seqs: activeTurn.piMessageSeqs,
                 }
               : await loadThreadProjection(options.app, {
-                  conversationId: payload.conversationId,
+                  threadId: payload.threadId,
                 }),
             actor,
-            // Each slice of an app's Turn sees no person, as the first did.
-            // An Event message also has a bot author, but a system Actor.
             ...(!dispatchId &&
             !isEventThreadMessage(userMessage) &&
             userMessage.author?.isBot === true
@@ -632,13 +591,9 @@ async function runPausedTurnInContext(
               checkIn: runOptions.checkIn,
               recordPendingAuth: async (nextPendingAuth) => {
                 thread.processing.pendingAuth = nextPendingAuth;
-                await persistThreadStateById(
-                  options.app,
-                  payload.conversationId,
-                  {
-                    conversation: thread,
-                  },
-                );
+                await persistThreadStateById(options.app, payload.threadId, {
+                  conversation: thread,
+                });
               },
             },
           },
@@ -661,7 +616,7 @@ async function runPausedTurnInContext(
           },
           onPostDeliveryCommitFailure: async () => {
             await failTurnRecord(options.app, {
-              conversationId: activeTurn.conversationId,
+              threadId: activeTurn.threadId,
               expectedVersion: activeTurn.version,
               turnId: activeTurn.turnId,
               errorMessage:
@@ -672,17 +627,17 @@ async function runPausedTurnInContext(
           onAuthPause: async () => {
             await persistAuthPauseTurnState(options.app, {
               sessionId: payload.turnId,
-              threadStateId: payload.conversationId,
+              threadStateId: payload.threadId,
             });
             await recordDispatchOutcome("blocked");
             logWarn("agent.continue.reparked_for_auth", {
-              "app.ai.conversation_id": payload.conversationId,
+              "app.ai.conversation_id": payload.threadId,
               "app.ai.session_id": payload.turnId,
             });
           },
           onSuspend: async (resumeVersion) => {
             await options.pausedTurns.wake({
-              conversationId: payload.conversationId,
+              threadId: payload.threadId,
               destination: payload.destination,
               turnId: payload.turnId,
               expectedVersion: resumeVersion,
@@ -703,7 +658,6 @@ async function runPausedTurnInContext(
   });
 }
 
-/** Terminally fail a stranded turn and post the standard visible fallback. */
 async function failStrandedTurnWithFallback(
   app: Pick<
     AppContext,
@@ -720,23 +674,23 @@ async function failStrandedTurnWithFallback(
     | "stores"
   >,
   args: {
-    conversationId: string;
+    threadId: string;
     errorMessage: string;
     turn: TurnRecord;
   },
 ): Promise<boolean> {
   const failed = await failTurnRecord(app, {
-    conversationId: args.conversationId,
+    threadId: args.threadId,
     expectedVersion: args.turn.version,
     turnId: args.turn.turnId,
     errorMessage: args.errorMessage,
   });
   if (!failed) return false;
-  const currentState = await getPersistedThreadState(app, args.conversationId);
+  const currentState = await getPersistedThreadState(app, args.threadId);
   const thread = coerceThreadState(currentState);
   await hydrateThreadMessages(app, {
     conversation: thread,
-    conversationId: args.conversationId,
+    threadId: args.threadId,
   });
   markTurnFailed({
     conversation: thread,
@@ -745,18 +699,17 @@ async function failStrandedTurnWithFallback(
     userMessageId: getTurnUserMessage(thread, failed.turnId)?.id,
     markConversationMessage: markThreadMessage,
   });
-  await persistThreadStateById(app, args.conversationId, {
+  await persistThreadStateById(app, args.threadId, {
     conversation: thread,
   });
 
   const eventName = "agent.turn.stranded_session.failed";
   const eventId = logException(new Error(args.errorMessage), eventName, {
-    "app.ai.conversation_id": args.conversationId,
+    "app.ai.conversation_id": args.threadId,
     "app.ai.session_id": failed.turnId,
   });
-  // Record the failure in history so the next turn knows about it.
   await createTurnLifecycle(app).fail({
-    conversationId: args.conversationId,
+    threadId: args.threadId,
     createdAtMs: Date.now(),
     ...(eventId ? { eventId } : undefined),
     failureCode: "agent_run_failed",
@@ -764,11 +717,9 @@ async function failStrandedTurnWithFallback(
   });
   let replyAttribution: ReplyAttribution | undefined;
   if (failed.dispatchId) {
-    // The dispatch record owns the routing of a dispatch Conversation. Its
-    // Conversation has no Slack session Source.
     const dispatch = await getDispatchRecord(app, failed.dispatchId);
     await recordTurnSummary(app, {
-      conversationId: args.conversationId,
+      threadId: args.threadId,
       destination: dispatch?.destination,
       dispatchId: failed.dispatchId,
       dispatchOutcome: "failed",
@@ -778,7 +729,6 @@ async function failStrandedTurnWithFallback(
       state: "failed",
       surface: failed.surface,
     });
-    // A dispatch whose record is gone has no known outputs.
     if (
       !dispatch ||
       !postsRunNotices(buildDispatchRoutingContext(dispatch).dispatch)
@@ -790,12 +740,12 @@ async function failStrandedTurnWithFallback(
   let routing: TurnResumeRouting;
   try {
     routing = await resolveTurnResumeRouting(app, {
-      conversationId: args.conversationId,
+      threadId: args.threadId,
       dispatchId: failed.dispatchId,
     });
   } catch (error) {
     logException(error, "agent.turn.stranded_session.routing_unavailable", {
-      "app.ai.conversation_id": args.conversationId,
+      "app.ai.conversation_id": args.threadId,
       "app.ai.session_id": failed.turnId,
     });
     return true;
@@ -810,7 +760,7 @@ async function failStrandedTurnWithFallback(
   });
   await sendSlackReply(app, {
     ...target,
-    conversationId: args.conversationId,
+    threadId: args.threadId,
     replyAttribution,
     text: buildTurnFailureResponse(
       app,
@@ -823,13 +773,12 @@ async function failStrandedTurnWithFallback(
 const LOST_WORKER_FAILURE =
   "Turn lost its worker before reaching a safe boundary";
 
-/** Resume the first valid paused Slack session for an idle conversation. */
 export async function runNextPausedTurn(
   threadId: string,
   options: PausedTurnOptions,
   runOptions: PausedTurnRunOptions = {},
 ): Promise<boolean> {
-  return withLogContext({ conversationId: threadId }, () =>
+  return withLogContext({ threadId }, () =>
     runNextPausedTurnInContext(threadId, options, runOptions),
   );
 }
@@ -844,12 +793,10 @@ async function runNextPausedTurnInContext(
   const thread = coerceThreadState(persisted);
   await hydrateThreadMessages(options.app, {
     conversation: thread,
-    conversationId: threadId,
+    threadId,
   });
   const newest = summaries[0];
 
-  // SQL can already report completion while Redis still contains a running
-  // cursor for the same turn. Inspect both before deciding recovery is done.
   const running = newest
     ? await getTurnRecord(options.app, threadId, newest.turnId)
     : undefined;
@@ -864,7 +811,7 @@ async function runNextPausedTurnInContext(
             message.id.startsWith(`${running.turnId}:assistant:`),
         );
       const completed = await completeTurnRecord(options.app, {
-        conversationId: threadId,
+        threadId,
         expectedVersion: running.version,
         resultMessageId: acceptedReply?.meta?.slackTs,
         turnId: running.turnId,
@@ -881,10 +828,6 @@ async function runNextPausedTurnInContext(
       return false;
     }
 
-    // An expired lease means the worker stopped checking in. Its process may
-    // be dead or blocked, and recovery cannot tell which. Resume the turn once
-    // from its last save. A second loss fails the turn, so one bad turn cannot
-    // block one instance after another.
     if (
       !(await pauseLostWorkerTurn(
         options.app,
@@ -893,7 +836,7 @@ async function runNextPausedTurnInContext(
       ))
     ) {
       await failStrandedTurnWithFallback(options.app, {
-        conversationId: threadId,
+        threadId,
         errorMessage: LOST_WORKER_FAILURE,
         turn: running,
       });
@@ -908,13 +851,11 @@ async function runNextPausedTurnInContext(
     if (!isPausedTurn(summary)) {
       continue;
     }
-    // Recovery runs the resumed turn right away. If a later wake still finds
-    // the resume message, the resumed run lost its worker before it saved.
     if (summary.turnId !== resumedTurnId && summary.resumeReason === "retry") {
       const turn = await getTurnRecord(options.app, threadId, summary.turnId);
       if (turn && lostWorkerBeforeFirstSave(turn)) {
         await failStrandedTurnWithFallback(options.app, {
-          conversationId: threadId,
+          threadId,
           errorMessage: LOST_WORKER_FAILURE,
           turn,
         });
@@ -923,13 +864,13 @@ async function runNextPausedTurnInContext(
     }
 
     const request = await getPausedTurnRequest(options.app, {
-      conversationId: threadId,
+      threadId,
       turnId: summary.turnId,
     });
     if (!request) {
       if (summary.resumeReason === "auth") continue;
       await failPausedTurn(options.app, {
-        conversationId: threadId,
+        threadId,
         summary,
         errorMessage: "Awaiting paused-turn metadata could not be materialized",
       });
@@ -941,7 +882,7 @@ async function runNextPausedTurnInContext(
     }
 
     await failPausedTurn(options.app, {
-      conversationId: threadId,
+      threadId,
       expectedVersion: request.expectedVersion,
       summary,
       errorMessage: "Awaiting paused turn was stale before it could run",

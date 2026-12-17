@@ -24,7 +24,6 @@ import {
   type ThreadReportEventData,
 } from "./schema/thread";
 
-/** Canonical event types that can contribute to the reporting projection. */
 export const threadReportSourceEventTypes = [
   "message",
   "message_handled",
@@ -37,6 +36,7 @@ export const threadReportSourceEventTypes = [
   "structured_event",
   "attachments_delivered",
   "reply_posted",
+  "reaction_added",
   "turn_completed",
   "turn_failed",
   "compaction",
@@ -116,7 +116,6 @@ type ToolStart = {
   seq: number;
 };
 
-/** Retain model-visible text and media descriptors, dropping all opaque fields. */
 function sanitizeModelContentPart(
   value: unknown,
 ): ReportingModelContentPart | undefined {
@@ -131,7 +130,6 @@ function sanitizeModelContentPart(
   };
 }
 
-/** Convert allowlisted Pi content parts into the reporting result value. */
 function modelVisibleToolOutput(content: unknown[]): unknown {
   const sanitized = content
     .map(sanitizeModelContentPart)
@@ -159,12 +157,6 @@ function reportMessageActorIdentity(
   return Object.keys(actorIdentity).length > 0 ? actorIdentity : undefined;
 }
 
-/**
- * Mark a child's input that its parent agent wrote, so the dashboard does not
- * show the person who started the root as its author. Rows from earlier
- * releases store the id of the work that wrote them at the
- * `agentInvocationId` meta key. A parent message names its author.
- */
 export function reportParentAgentInput(message: {
   agentInvocationId: unknown;
   authorUserId: unknown;
@@ -175,7 +167,6 @@ export function reportParentAgentInput(message: {
     : undefined;
 }
 
-/** Project native assistant tool calls through the existing reporting shape. */
 function reportToolCalls(args: {
   canExposePayload: boolean;
   createdAtMs: number;
@@ -204,7 +195,6 @@ function reportToolCalls(args: {
   return calls.length > 0 ? { type: "tool_calls", calls } : undefined;
 }
 
-/** Project assistant reasoning with tool ids retained only for display order. */
 function reportAssistantMessage(args: {
   canExposePayload: boolean;
   createdAtMs: number;
@@ -268,7 +258,6 @@ function reportAssistantMessage(args: {
     : undefined;
 }
 
-/** Project a native tool result without exposing host-only result details. */
 function reportToolResult(args: {
   canExposePayload: boolean;
   message: unknown;
@@ -310,7 +299,6 @@ function reportToolResult(args: {
   };
 }
 
-/** Return tool result ids that may need start metadata from outside a page. */
 export function threadReportToolResultIds(events: ThreadEvent[]): string[] {
   return [
     ...new Set(
@@ -324,7 +312,6 @@ export function threadReportToolResultIds(events: ThreadEvent[]): string[] {
 
 const storedMessageEventsSchema = z.array(threadReportMessageEventSchema);
 
-/** Read the Events listed on a message that holds several Events. */
 function reportMessageEvents(
   meta: Record<string, unknown> | undefined,
 ): { events: z.output<typeof storedMessageEventsSchema> } | undefined {
@@ -336,7 +323,6 @@ const storedInboxItemChangesSchema = z
   .array(inboxItemChangeRecordSchema)
   .min(1);
 
-/** Read the Inbox item changes that a message records. */
 function reportInboxItemChanges(
   meta: Record<string, unknown> | undefined,
 ):
@@ -348,7 +334,6 @@ function reportInboxItemChanges(
   return parsed.success ? { reviewItemChanges: parsed.data } : undefined;
 }
 
-/** Read the artifact comments that a web message carries. */
 function reportArtifactComments(
   meta: Record<string, unknown> | undefined,
 ): { artifactComments: ArtifactComments } | undefined {
@@ -356,7 +341,6 @@ function reportArtifactComments(
   return parsed.success ? { artifactComments: parsed.data } : undefined;
 }
 
-// The report has no `cancelled` state. A cancelled Turn has no reply.
 const TURN_COMPLETED_STATES = {
   success: "succeeded",
   no_reply: "no_reply",
@@ -462,8 +446,6 @@ function reportEventData(
           : undefined),
         ...(args.canExposePayload
           ? {
-              // A Parent message is stored as the child model's input. The
-              // Turn keeps the parent's own words as its request text.
               text:
                 parentInput && typeof data.meta?.["requestText"] === "string"
                   ? data.meta["requestText"]
@@ -523,6 +505,15 @@ function reportEventData(
         text: data.text,
         ...(data.url ? { url: data.url } : undefined),
       };
+    case "reaction_added":
+      if (!args.canExposePayload) {
+        return undefined;
+      }
+      return {
+        type: "reaction_added",
+        messageId: data.messageId,
+        emoji: data.emoji,
+      };
     case "guardian_action_reviewed":
       return {
         type: "guardian_action_reviewed",
@@ -556,8 +547,6 @@ function reportEventData(
         ...(data.failureReason
           ? { failureReason: data.failureReason }
           : undefined),
-        // Slack failure replies already show event ids, so keep them on the
-        // conversation report too.
         ...(eventId ? { eventId } : undefined),
         ...(sentryEventUrl ? { sentryEventUrl } : undefined),
       };
@@ -574,13 +563,10 @@ function reportEventData(
       };
     }
     default:
-      // Unsupported and host-only facts do not affect this observational view.
       return undefined;
   }
 }
 
-// The child name, task, and title are model content, so they follow payload
-// access.
 function reportSubagentLabel(
   data: Extract<ThreadEvent["data"], { type: "subagent_started" }>,
   canExposePayload: boolean,
@@ -593,8 +579,6 @@ function reportSubagentLabel(
   };
 }
 
-// A child with no row, or a page counted before its kinds are read, shows as
-// a Task: only a Thread links to a page of its own.
 function childKind(
   threadIds: ReadonlySet<string> | undefined,
   threadId: string,
@@ -602,22 +586,14 @@ function childKind(
   return threadIds?.has(threadId) ? "thread" : "task";
 }
 
-/**
- * Project canonical events into the ordered reporting boundary.
- *
- * `canExposePayload` must come from the authorized conversation-detail policy;
- * this projection never derives visibility or authorization from event data.
- */
 export function projectThreadReportEventPage(args: {
   app: Pick<
     AppContext,
     "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
   >;
   canExposePayload: boolean;
-  /** Child Conversations that subagent events name and that are Threads. */
   threadIds?: ReadonlySet<string>;
   events: ThreadEvent[];
-  /** The Conversation's first event. */
   firstEvent?: ThreadEvent;
   subagentStartEvents?: ThreadEvent[];
   toolStartEvents?: ThreadEvent[];
@@ -725,8 +701,8 @@ export function projectThreadReportEventPage(args: {
         type: "subagent",
         startedSeq: event.seq,
         startedAt: new Date(event.createdAtMs).toISOString(),
-        childThreadId: event.data.childConversationId,
-        childKind: childKind(args.threadIds, event.data.childConversationId),
+        childThreadId: event.data.childThreadId,
+        childKind: childKind(args.threadIds, event.data.childThreadId),
         subagentKind: event.data.subagentKind,
         ...reportSubagentLabel(event.data, args.canExposePayload),
         status: "running",
@@ -741,11 +717,8 @@ export function projectThreadReportEventPage(args: {
           type: "subagent",
           startedSeq: started.seq,
           startedAt: new Date(started.createdAtMs).toISOString(),
-          childThreadId: started.data.childConversationId,
-          childKind: childKind(
-            args.threadIds,
-            started.data.childConversationId,
-          ),
+          childThreadId: started.data.childThreadId,
+          childKind: childKind(args.threadIds, started.data.childThreadId),
           subagentKind: started.data.subagentKind,
           ...reportSubagentLabel(started.data, args.canExposePayload),
           ...(started.data.parentToolCallId

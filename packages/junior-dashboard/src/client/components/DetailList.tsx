@@ -2,7 +2,6 @@ import type { ReactNode } from "react";
 
 import { cn } from "../styles";
 
-/** Group labeled details into the shared dashboard definition-list surface. */
 export function DetailList(props: { children: ReactNode; className?: string }) {
   return (
     <dl
@@ -16,7 +15,6 @@ export function DetailList(props: { children: ReactNode; className?: string }) {
   );
 }
 
-/** Render one labeled value inside a DetailList. */
 export function Detail(props: {
   children: ReactNode;
   label: ReactNode;

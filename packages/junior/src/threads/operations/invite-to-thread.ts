@@ -6,7 +6,6 @@ import {
 import { inviteToThread } from "../participation";
 import { threadIdInput } from "./inputs";
 
-/** Add a person to one Conversation as a Participant. */
 export const inviteToThreadOperation = defineOperation({
   name: "inviteToThread",
   description:
@@ -14,8 +13,8 @@ export const inviteToThreadOperation = defineOperation({
   input: threadInviteBodySchema.extend(threadIdInput),
   output: threadInviteResponseSchema,
   annotations: writeAnnotations,
-  run: (viewer, { threadId: conversationId, ...body }, services) =>
-    inviteToThread(services.app, viewer, conversationId, body),
+  run: (viewer, { threadId, ...body }, services) =>
+    inviteToThread(services.app, viewer, threadId, body),
   api: {
     method: "POST",
     path: "/api/threads/:threadId/participants",

@@ -1,8 +1,3 @@
-/**
- * The background work after a Turn ends: plugin session tasks and
- * Conversation metadata. A failure is logged, so this work never changes
- * the Turn's outcome.
- */
 import type { AppContext } from "@/app/context-types";
 import { THREAD_METADATA_TASK } from "@/threads/metadata/task";
 import type { TurnBehavior } from "@/threads/kind-behavior";
@@ -24,7 +19,7 @@ async function runTask(
     await processPluginTask(message, { app });
   } catch (error) {
     logException(error, "conversation.plugin.session_completion_task.failed", {
-      conversationId: threadId,
+      threadId,
       pluginName: message.plugin,
       taskName: message.name,
       turnId,
@@ -32,26 +27,20 @@ async function runTask(
   }
 }
 
-/**
- * Run the work after one ended Turn. A completed Turn with session tasks
- * runs every session task, which includes metadata. Any other completed Turn
- * updates its metadata when its behavior asks for it, as a Thread's does.
- * With `send`, the tasks go to the plugin task queue instead of running here.
- */
 export async function runTurnEndTasks(args: {
   app: AppContext;
   behavior: Pick<TurnBehavior, "conversationMetadata" | "sessionTasks">;
   completed: boolean;
-  conversationId: string;
+  threadId: string;
   send?: SendPluginTask;
   turnId: string;
 }): Promise<void> {
-  const { behavior, conversationId, turnId } = args;
-  const params = { conversationId, sessionId: turnId };
+  const { behavior, threadId, turnId } = args;
+  const params = { threadId, sessionId: turnId };
   const send =
     args.send ??
     (async (message: PluginTaskQueueMessage) => {
-      await runTask(args.app, message, conversationId, turnId);
+      await runTask(args.app, message, threadId, turnId);
     });
   if (args.completed && behavior.sessionTasks) {
     try {
@@ -61,7 +50,7 @@ export async function runTurnEndTasks(args: {
         error,
         "conversation.plugin.session_completion_task.failed",
         {
-          conversationId,
+          threadId,
           turnId,
         },
       );

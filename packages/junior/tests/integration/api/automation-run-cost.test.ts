@@ -39,7 +39,7 @@ function authenticatedApi(email: string) {
 describe("Automation run cost", () => {
   test("follows usage that a run's Conversation gains after the run", async () => {
     const fixture = createConfiguredJuniorSqlFixture(testApp());
-    const conversationStore = createSqlStore(fixture.sql, testApp().state);
+    const threadStore = createSqlStore(fixture.sql, testApp().state);
     try {
       await migrateSchema(fixture.sql);
       const actor = {
@@ -53,10 +53,10 @@ describe("Automation run cost", () => {
         platform: "slack" as const,
         teamId: "T123",
       };
-      const runConversationId = "agent-dispatch:cost-run";
-      await conversationStore.recordActivity({
+      const runThreadId = "agent-dispatch:cost-run";
+      await threadStore.recordActivity({
         actor,
-        conversationId: runConversationId,
+        threadId: runThreadId,
         destination,
         title: "Automation run",
         visibility: "public",
@@ -97,8 +97,8 @@ describe("Automation run cost", () => {
         updatedAtMs: nowMs,
       });
       const recordTurn = async (runId: string, costUsd: number) =>
-        await conversationStore.recordExecution({
-          conversationId: runConversationId,
+        await threadStore.recordExecution({
+          threadId: runThreadId,
           createdAtMs: runAtMs,
           execution: { runId, status: "idle", updatedAtMs: Date.now() },
           lastActivityAtMs: Date.now(),
@@ -131,26 +131,21 @@ describe("Automation run cost", () => {
         };
       };
 
-      // The run's Turn writes usage before the run records its outcome.
       await recordTurn("turn-1", 0.2);
       await recordAutomationExecution(testApp(), "sched_cost", {
-        conversationId: runConversationId,
+        threadId: runThreadId,
         executionId: "cost-run",
         nowMs: runAtMs,
         status: "completed",
       });
       expect(await readCost()).toEqual({ day: 0.2, total: 0.2, week: 0.2 });
 
-      // A follow-up Turn in the run's Conversation adds usage later.
-      // The usage update carries the copy to the run: a separate copy
-      // statement goes over this budget.
       await expectSqlBudget(() => recordTurn("turn-2", 0.05), {
         statements: 18,
         serialRounds: 18,
       });
       expect(await readCost()).toEqual({ day: 0.25, total: 0.25, week: 0.25 });
 
-      // Each stored run cost is the cost of its Conversation in micro-USD.
       const [parity] = await fixture.sql
         .db()
         .select({
@@ -160,7 +155,7 @@ describe("Automation run cost", () => {
         .from(juniorAutomationRuns)
         .innerJoin(
           juniorThreads,
-          eq(juniorThreads.conversationId, juniorAutomationRuns.conversationId),
+          eq(juniorThreads.threadId, juniorAutomationRuns.threadId),
         )
         .where(eq(juniorAutomationRuns.id, "cost-run"));
       expect(parity).toEqual({ conversation: 0.25, run: 250_000 });

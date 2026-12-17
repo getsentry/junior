@@ -5,11 +5,9 @@ import { createPostgresJuniorSqlExecutor } from "./postgres";
 import type { SqlDriver } from "@/chat/config";
 import { DEFAULT_SQL_STATEMENT_TIMEOUT_MS } from "@/config/sql";
 
-/** Create the SQL executor appropriate for the configured database URL. */
 export function createJuniorSqlExecutor(args: {
   connectionString: string;
   driver: SqlDriver;
-  /** Receives Postgres `INFO` messages, such as a migration's report. */
   onInfo?: (message: string) => void;
   statementTimeoutMs?: number | false;
 }): JuniorSqlExecutor {

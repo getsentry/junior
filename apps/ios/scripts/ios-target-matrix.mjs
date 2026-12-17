@@ -1,22 +1,9 @@
-/**
- * `actions/github-script` step that builds the `modules` matrix of
- * `.github/workflows/ios.yml` from the XcodeGen target graph in
- * `apps/ios/project.yml`, so a new module gets a build job, and a new
- * dependency changes its cache key, with no change to the workflow. It also
- * writes the spec that links the app to the modules those jobs built.
- */
-
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
 
 const IOS_DIR = "apps/ios";
 const SPEC_QUERY = '{"targetTemplates": .targetTemplates, "targets": .targets}';
 
-/**
- * A target with its templates applied. Lists from the templates and the
- * target are joined, which is enough to read its type, sources, and
- * dependencies.
- */
 function resolveTarget(spec, name) {
   const target = spec.targets[name];
   if (!target) throw new Error(`project.yml has no target ${name}`);
@@ -33,7 +20,6 @@ function resolveTarget(spec, name) {
   };
 }
 
-/** The target and every target it depends on, directly or through another. */
 function withDependencies(spec, name, seen = new Set()) {
   if (seen.has(name)) return seen;
   seen.add(name);
@@ -43,12 +29,6 @@ function withDependencies(spec, name, seen = new Set()) {
   return seen;
 }
 
-/**
- * One matrix entry for each static library target: its name, and the globs of
- * the sources that it and its dependencies compile, one per line, for
- * `hashFiles`. A source may be a folder or a file, so each path gets both
- * itself and `/**`; `hashFiles` hashes only files.
- */
 export function modulesMatrix(spec) {
   const include = Object.keys(spec.targets ?? {})
     .filter((name) => resolveTarget(spec, name).type === "library.static")
@@ -72,12 +52,6 @@ export function modulesMatrix(spec) {
   return { include };
 }
 
-/**
- * An XcodeGen spec that includes `project.yml` and links each application to
- * the static libraries in `modulesDir` (a path in the repository) in place of
- * their targets, so its build compiles no module again. Config/Junior.xcconfig
- * puts `modulesDir` on the app's import path.
- */
 export function prebuiltAppSpec(spec, modulesDir) {
   const modules = path.relative(IOS_DIR, modulesDir);
   const targets = Object.fromEntries(
@@ -102,10 +76,6 @@ export function prebuiltAppSpec(spec, modulesDir) {
   return { include: ["project.yml"], targets };
 }
 
-/**
- * Read the target graph with `yq`, set the `matrix` output, and write the
- * `prebuiltAppSpec` for the modules in `modulesDir` to `appSpecPath`.
- */
 export async function writeModulesMatrix({
   core,
   exec,

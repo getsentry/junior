@@ -37,7 +37,6 @@ const DASHBOARD_QA_CHILD_IDS = [
 
 describe("dashboard canonical-event mock routes", () => {
   afterEach(() => {
-    // Keep the default archived fixture available for later visual/mock runs.
     resetMockThreadViewerState();
   });
 
@@ -123,7 +122,6 @@ describe("dashboard canonical-event mock routes", () => {
       source: string;
     };
     expect(body.source).toBe("conversation_index");
-    // The mock pages the feed like the API, so read the next page too.
     expect(body.nextCursor).toBeDefined();
     const nextPage = await app.fetch(
       new Request(
@@ -353,9 +351,15 @@ describe("dashboard canonical-event mock routes", () => {
           plugin: "github",
           status: "merged",
         }),
+        expect.objectContaining({
+          kind: "object",
+          key: "junior:internal:dashboard-qa:thread",
+          objectType: "conversation",
+          plugin: "junior",
+        }),
       ]),
     );
-    expect(dashboardQa.annotations).toHaveLength(4);
+    expect(dashboardQa.annotations).toHaveLength(5);
     expect(dashboardQa.sidebarAnnotations).toEqual([
       {
         icon: "git-merge",
@@ -490,7 +494,6 @@ describe("dashboard canonical-event mock routes", () => {
         parentThreadId: DASHBOARD_QA_ROOT_THREAD_ID,
         archivedAt: expect.any(String),
       });
-      // The child-agents report keeps archived Threads for "Show archived".
       const childAgents = threadChildAgentsReportSchema.parse(
         await (
           await app.fetch(
@@ -521,7 +524,6 @@ describe("dashboard canonical-event mock routes", () => {
         expect.objectContaining({ kind: "task" }),
       ]);
 
-      // The Thread has a nested Thread, so it archives with its children.
       expect(
         (await archiveThread(DASHBOARD_QA_THREAD_ID, true, true)).status,
       ).toBe(200);
@@ -533,8 +535,6 @@ describe("dashboard canonical-event mock routes", () => {
         DASHBOARD_QA_ARCHIVED_THREAD_ID,
       ]);
 
-      // Like the API, a Task with an unarchived child needs applyToChildren,
-      // and its child cannot be restored while the Task is archived.
       const planId = DASHBOARD_QA_CHILD_IDS[0]!;
       const refused = await archiveThread(planId, true);
       expect(refused.status).toBe(409);
@@ -575,7 +575,6 @@ describe("dashboard canonical-event mock routes", () => {
       new Request(parentPath, { headers: version }),
     );
     expect(unchanged.status).toBe(304);
-    // The mailbox changes apart from the version, so a poll gets it alone.
     const withMailbox = await app.fetch(
       new Request(`${parentPath}?mailbox=true`, { headers: version }),
     );
@@ -611,7 +610,6 @@ describe("dashboard mock sends", () => {
     resetMockDashboardState();
   });
 
-  // The API reads the app context when it is built, so build it per test.
   let app: ReturnType<typeof createDashboardApp>;
   beforeEach(() => {
     app = createDashboardApp({
@@ -694,7 +692,6 @@ describe("dashboard mock sends", () => {
       status: "duplicate",
     });
 
-    // A Quick question at the reply copies the end of its Turn too.
     const fork = await post(
       `/threads/${encodeURIComponent(accepted.threadId)}/quick-questions`,
       {
@@ -795,7 +792,6 @@ describe("dashboard mock Spaces", () => {
     ).archivedAt;
 
   it("restores only the Conversations that the Space's archive archived", async () => {
-    // Both roots are in the Billing migration Space.
     const billing = "6f1c2a7e-3b4d-4e5f-8a6b-7c8d9e0f1a21";
     const onItsOwn = "internal:history-6";
     const withTheSpace = "internal:questions-qa";
@@ -817,7 +813,6 @@ describe("dashboard mock Spaces", () => {
       (await patch(`/spaces/${billing}/archive`, { archived: true })).status,
     ).toBe(200);
     expect(await archivedAt(withTheSpace)).toBeTruthy();
-    // The Space's archive leaves the earlier archive as it was.
     expect(await archivedAt(onItsOwn)).toBe(ownArchive);
 
     expect(

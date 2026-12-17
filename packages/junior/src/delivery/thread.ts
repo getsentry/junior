@@ -1,7 +1,3 @@
-// Delivery of an outbox row to another Conversation's core inbox: a child
-// agent's update to its parent. It writes the input in the row's
-// transaction, and the caller wakes the target after the commit. Compat:
-// while the parent's engine is main, main's intake takes it and wakes it.
 import type { AppContext } from "@/app/context-types";
 import { readChildThreadSender } from "@/chat/child-agents/child-input";
 import { getChildAgentLockName } from "@/chat/child-agents/ids";
@@ -12,26 +8,18 @@ import { compat__engineFor } from "@/chat/configuration/compat__turn-engine";
 import { compat__enqueueUpdateOnMain } from "@/turn-steps/compat__agent-intake";
 import { writeCoreAgentInput } from "@/turn-steps/ingress";
 
-/** The input to wake after the commit of a delivered row. */
 export type ThreadWake = {
-  conversationId: string;
+  threadId: string;
   inboundMessageId: string;
 };
 
-/**
- * Writes the update of one outbox row to the inbox of its sender's stored
- * parent, as main sends it to the parent it reads at the update. An update
- * of a sender that has no parent now, or is stopped, is `skipped`, as main's
- * mailbox drops it. A row that is no agent update `failed`. A `sent` row
- * that main's intake took has no wake left.
- */
 export async function deliverToThread(
   app: Pick<
     AppContext,
     "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
   >,
   row: {
-    conversationId: string;
+    threadId: string;
     turnId: string;
     event: Record<string, unknown> | undefined;
   },
@@ -45,14 +33,12 @@ export async function deliverToThread(
   if (!update) {
     return { state: "failed", error: "The event is not an agent update" };
   }
-  const sender = await readChildThreadSender(app, row.conversationId);
+  const sender = await readChildThreadSender(app, row.threadId);
   if (!sender) {
     return { state: "skipped" };
   }
-  // The parent's child agent lock orders sibling updates, so each one's
-  // `waiting_on` sees the updates written before it.
   const sent = await app.sql.withLock(
-    getChildAgentLockName(sender.parentConversationId),
+    getChildAgentLockName(sender.parentThreadId),
     async () => {
       const input = await starterUpdateInput(app, {
         actor: update.actor,
@@ -63,8 +49,7 @@ export async function deliverToThread(
         update: { status: update.status, text: update.text },
       });
       if (!input) return undefined;
-      // The parent's engine takes the update.
-      if ((await compat__engineFor(app, input.conversationId)) === "main") {
+      if ((await compat__engineFor(app, input.threadId)) === "main") {
         await compat__enqueueUpdateOnMain(app, input, compat__mainWorkQueue);
         return { wake: undefined };
       }
@@ -74,7 +59,7 @@ export async function deliverToThread(
       });
       return {
         wake: {
-          conversationId: input.conversationId,
+          threadId: input.threadId,
           inboundMessageId: input.inboundMessageId,
         },
       };

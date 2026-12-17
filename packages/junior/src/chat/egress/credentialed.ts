@@ -34,46 +34,22 @@ import {
   pluginAuditAttributesSchema,
 } from "@sentry/junior-plugin-api";
 
-// Module overview: own credentialed provider forwarding after a caller has
-// authenticated the request source and resolved its provider.
-//
-// `proxy.ts` first proves that the request came from the expected Vercel
-// Sandbox VM and reconstructs the upstream URL from Vercel forwarding headers.
-// This module starts after that point: it chooses the provider grant, obtains
-// credential header transforms, and forwards the upstream request. It records
-// the permission signal that the sandbox command runner consumes afterward, and
-// returns a needed credential for the caller to ask for.
-//
-// Keep this file about the provider request itself. Source authentication and
-// forwarded-header parsing belong to callers such as the sandbox proxy; lease
-// persistence and auth/permission signal storage stay in their caller-specific
-// adapters until a second host/plugin caller needs a different storage surface.
-
 const UPSTREAM_TOKEN_REJECTION_STATUS = 401;
 const UPSTREAM_PERMISSION_REJECTION_STATUS = 403;
 const GRANT_SELECTION_BODY_TEXT_LIMIT_BYTES = 64 * 1024;
 
-/**
- * Intercepts the already-authenticated provider request before live forwarding.
- *
- * Tests use this to inspect the exact upstream request after grant selection
- * and credential header injection, without weakening the proxy verification
- * path that runs before this hook is reached.
- */
 export type CredentialedEgressHttpInterceptor = (input: {
   provider: string;
   request: Request;
   upstreamUrl: URL;
 }) => Promise<Response | undefined>;
 
-/** Runtime dependencies for the credentialed provider forwarding step. */
 export interface CredentialedEgressDeps {
   fetch?: typeof fetch;
   interceptHttp?: CredentialedEgressHttpInterceptor;
   tracePropagation?: SandboxEgressTracePropagationConfig;
 }
 
-/** A credential that the request needs and the host could not issue. */
 export interface CredentialedEgressAuthRequired {
   authorization?: SandboxEgressCredentialLease["authorization"];
   grant: SandboxEgressCredentialLease["grant"];
@@ -82,11 +58,6 @@ export interface CredentialedEgressAuthRequired {
   provider: string;
 }
 
-/**
- * The response for the caller. `authRequired` is set when the response is a
- * 401 because the request needs a credential. Each caller decides how to ask
- * for it.
- */
 export interface CredentialedEgressResult {
   authRequired?: CredentialedEgressAuthRequired;
   response: Response;
@@ -123,10 +94,6 @@ function policyDeniedResponse(error: EgressPolicyDenied): Response {
   );
 }
 
-/**
- * Name the egress decision on every outcome event, so one query over
- * `app.egress.policy.decision` gives the full trail for a request.
- */
 export function egressDecisionAttributes(
   decision: "allowed" | "denied",
   reason?: string,
@@ -226,10 +193,6 @@ function isEgressPolicyDenied(error: unknown): error is EgressPolicyDenied {
   );
 }
 
-/**
- * Record one forwarded provider request as an audit event, so Sentry keeps
- * reads and writes in production.
- */
 function logSandboxEgressUpstreamRequest(input: {
   credentialContext: SandboxEgressCredentialContext;
   egressId: string;
@@ -278,12 +241,6 @@ async function requestBodyBytes(
   return await request.arrayBuffer();
 }
 
-/**
- * Explain a request body that the runtime delivered already used.
- *
- * The forwarded headers cannot show whether the body was empty, so the proxy
- * does not send a credentialed write upstream without its payload.
- */
 function unreadableBodyResponse(eventId: string | undefined): Response {
   return Response.json(
     {
@@ -296,7 +253,6 @@ function unreadableBodyResponse(eventId: string | undefined): Response {
   );
 }
 
-/** Identify GitHub review writes whose body decides whether a grant is safe. */
 function isGitHubPullRequestReviewPost(input: {
   provider: string;
   requestMethod: string;
@@ -393,12 +349,6 @@ async function recordSandboxPolicyDenied(
   });
 }
 
-/**
- * Forward a request that gets no credential, with its own headers.
- *
- * Proxy-only and hop-by-hop headers are still stripped, and trace headers
- * follow the same propagation rules as credentialed requests.
- */
 async function forwardWithoutCredential(input: {
   activeEgressId: string;
   body: ArrayBuffer | undefined;
@@ -456,15 +406,6 @@ async function forwardWithoutCredential(input: {
   });
 }
 
-/**
- * Forward one verified sandbox egress request with host-managed credentials.
- *
- * The caller must already have authenticated the sandbox VM, checked the signed
- * credential context, and resolved the provider for `upstreamUrl`. This function
- * then selects the read/write grant, issues or reuses a short-lived credential
- * lease, and applies its header transforms. A provider auth failure becomes a
- * 401 response and `authRequired`, not raw upstream details for the agent.
- */
 export async function executeCredentialedEgressRequest(
   app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
   input: {
@@ -475,12 +416,7 @@ export async function executeCredentialedEgressRequest(
     provider: string;
     request: Request;
     upstreamUrl: URL;
-    /** Use only the credential subject's own stored OAuth token. */
     userOAuthOnly?: boolean;
-    /**
-     * Forward the request without a credential, because it carries its own
-     * or asks for none. The plugin's egress policy still applies.
-     */
     withoutCredential?: Exclude<SandboxCredentialRequest, "placeholder">;
   },
 ): Promise<CredentialedEgressResult> {
@@ -528,8 +464,8 @@ export async function executeCredentialedEgressRequest(
       })
         ? { bodyText: grantSelectionBodyText(body) }
         : undefined),
-      ...(credentialContext.conversationId
-        ? { conversationId: credentialContext.conversationId }
+      ...(credentialContext.threadId
+        ? { threadId: credentialContext.threadId }
         : undefined),
       ...(isGitReceivePack(request.method, upstreamUrl)
         ? { gitPush: readGitPush(body) }
@@ -560,7 +496,6 @@ export async function executeCredentialedEgressRequest(
         ...pluginAuditAttributesSchema.safeParse(error.auditAttributes).data,
         ...egressDecisionAttributes("denied", error.message),
       });
-      // Sandbox commands read this signal. Host plugin tools read the 403.
       await recordSandboxPolicyDenied(app, {
         credentialContext,
         message: error.message,
@@ -675,7 +610,6 @@ export async function executeCredentialedEgressRequest(
   }
 
   const fetchImpl = deps.fetch ?? fetch;
-  // One retry after upstream 403: clear/replace the cached lease, then try again.
   let retriedAfter403 = false;
 
   /* oxlint-disable no-await-in-loop -- The loop sends the request again only after a 403, and each step waits on the step before. */
@@ -709,8 +643,8 @@ export async function executeCredentialedEgressRequest(
     let pluginPermissionDenied: { message: string } | undefined;
     try {
       const effects = await onPluginEgressResponse(app, {
-        ...(credentialContext.conversationId
-          ? { conversationId: credentialContext.conversationId }
+        ...(credentialContext.threadId
+          ? { threadId: credentialContext.threadId }
           : undefined),
         provider,
         grant: lease.grant,
@@ -763,17 +697,11 @@ export async function executeCredentialedEgressRequest(
         "error.type": `http_${upstream.status}`,
       });
     }
-    // A workload identity token always acts as the same service account or
-    // app, so a new token cannot fix an HTTP 403. Apps and Google APIs also
-    // use 403 for resource access and quota errors, so egress forwards the
-    // 403 body and keeps the shared lease.
     const workloadIdentity = isWorkloadIdentityProvider(app, provider);
     if (
       upstream.status === UPSTREAM_TOKEN_REJECTION_STATUS &&
       workloadIdentity
     ) {
-      // A federated bot credential has no account that a person can connect,
-      // so report it as unavailable instead of starting an auth flow.
       const message = `Upstream rejected the ${provider} workload identity credential with HTTP ${upstream.status}.`;
       logWarn("sandbox.egress.upstream_auth.rejected", {
         ...attributes(lease, upstream.status),

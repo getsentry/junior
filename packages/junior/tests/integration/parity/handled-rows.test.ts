@@ -1,4 +1,3 @@
-// The `message_handled` rows of an ended Turn, which main's projection reads.
 import { describe, expect, it } from "vitest";
 import {
   createEngineFixture,
@@ -8,7 +7,6 @@ import {
 
 const THREAD_TS = "1712345.000100";
 
-// Each visible Message row and `message_handled` row, by role or Message.
 function messageRows(events: ThreadEvent[]): string[] {
   const user = events.find(
     (event) => event.type === "message" && event.payload["role"] === "user",
@@ -40,7 +38,7 @@ describe.each(ENGINES)(
         await fixture.mention({ text: "Reply with: noted", ts: THREAD_TS });
         await fixture.drain();
 
-        const events = await fixture.events(fixture.conversationId(THREAD_TS));
+        const events = await fixture.events(fixture.threadId(THREAD_TS));
         expect(messageRows(events)).toEqual([
           "message:user",
           "handled:input",
@@ -60,7 +58,7 @@ describe.each(ENGINES)(
         await fixture.mention({ text: "Do not reply.", ts: THREAD_TS });
         await fixture.drain();
 
-        const events = await fixture.events(fixture.conversationId(THREAD_TS));
+        const events = await fixture.events(fixture.threadId(THREAD_TS));
         expect(fixture.slackPosts(THREAD_TS)).toEqual([]);
         expect(messageRows(events)).toEqual([
           "message:user",
@@ -81,7 +79,7 @@ describe.each(ENGINES)(
         await fixture.mention({ text: "Hi.", ts: THREAD_TS });
         await fixture.drain();
 
-        const events = await fixture.events(fixture.conversationId(THREAD_TS));
+        const events = await fixture.events(fixture.threadId(THREAD_TS));
         expect(fixture.slackPosts(THREAD_TS)).toEqual([
           expect.stringMatching(/rejected this request as invalid/),
         ]);

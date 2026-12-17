@@ -14,13 +14,8 @@ const DEFAULT_LIMIT = 10;
 const DEFAULT_CONTENT_TYPES = ["messages"] as const;
 const CONTENT_TYPES = ["messages", "files", "channels", "users"] as const;
 
-/** Unix-second bound for public search filters. */
 const unixTimestampParam = z.coerce.number().int().nonnegative();
 
-/**
- * Optional search bound at the use site. Blank strings omit the filter instead
- * of coercing to epoch. Shared value shape stays required above.
- */
 function optionalUnixTimestampParam(description: string) {
   return z
     .preprocess(
@@ -31,7 +26,6 @@ function optionalUnixTimestampParam(description: string) {
     .describe(description);
 }
 
-/** Normalize an optional bound after input parse (or raw test execute paths). */
 function normalizeOptionalUnixTimestamp(value: unknown): number | undefined {
   if (value === undefined || value === null) {
     return undefined;
@@ -42,7 +36,6 @@ function normalizeOptionalUnixTimestamp(value: unknown): number | undefined {
   return unixTimestampParam.parse(value);
 }
 
-/** Canonical public-search message result. */
 const searchMessageSchema = z.object({
   author_name: z.string().min(1).optional().describe("Author display name."),
   author_user_id: z.string().min(1).optional().describe("Author user ID."),
@@ -57,7 +50,6 @@ const searchMessageSchema = z.object({
   url: z.string().url().describe("Link to the message."),
 });
 
-/** Canonical public-search file result. */
 const searchFileSchema = z.object({
   file_id: z.string().min(1).describe("File ID."),
   title: z.string().min(1).optional().describe("File title."),
@@ -75,7 +67,6 @@ const searchFileSchema = z.object({
     .describe("File preview or content snippet."),
 });
 
-/** Canonical public-search channel result. */
 const searchChannelSchema = z.object({
   channel_id: z.string().min(1).describe("Channel ID."),
   channel_name: z.string().min(1).optional().describe("Channel name."),
@@ -89,7 +80,6 @@ const searchChannelSchema = z.object({
   url: z.string().url().optional().describe("Link to the channel."),
 });
 
-/** Canonical public-search user result. */
 const searchUserSchema = z.object({
   user_id: z.string().min(1).describe("User ID."),
   user_name: z.string().min(1).optional().describe("Username."),
@@ -123,7 +113,6 @@ type SearchUser = z.infer<typeof searchUserSchema>;
 
 const nonEmptyString = z.string().trim().min(1);
 
-/** Keep valid non-empty strings; drop blank, whitespace, and non-string values. */
 const optionalWireString = z.preprocess((value) => {
   if (typeof value !== "string") {
     return undefined;
@@ -132,7 +121,6 @@ const optionalWireString = z.preprocess((value) => {
   return trimmed === "" ? undefined : trimmed;
 }, nonEmptyString.optional());
 
-/** Keep valid absolute URLs; drop blank, invalid, and non-string values. */
 const optionalWireUrl = z.preprocess((value) => {
   if (typeof value !== "string") {
     return undefined;
@@ -149,13 +137,11 @@ const optionalWireUrl = z.preprocess((value) => {
   }
 }, z.string().url().optional());
 
-/** Keep booleans; drop every other type. */
 const optionalWireBoolean = z.preprocess(
   (value) => (typeof value === "boolean" ? value : undefined),
   z.boolean().optional(),
 );
 
-/** Slack wire shape for one search message. */
 const slackSearchMessageWireSchema = z
   .object({
     author_name: optionalWireString,
@@ -182,7 +168,6 @@ const slackSearchMessageWireSchema = z
       : undefined),
   }));
 
-/** Slack wire shape for one search file. */
 const slackSearchFileWireSchema = z
   .object({
     id: optionalWireString,
@@ -230,12 +215,10 @@ const slackSearchFileWireSchema = z
     };
   });
 
-/** Read the channel ID from a Slack archive permalink such as `/archives/C123`. */
 function channelIdFromPermalink(permalink: string | undefined) {
   return permalink?.match(/\/archives\/([A-Z0-9]+)(?:[/?#]|$)/)?.[1];
 }
 
-/** Slack wire shape for one search channel. */
 const slackSearchChannelWireSchema = z
   .object({
     id: optionalWireString,
@@ -249,7 +232,6 @@ const slackSearchChannelWireSchema = z
     permalink: optionalWireUrl,
   })
   .transform((value): SearchChannel | undefined => {
-    // Slack's channel hits carry the ID only in the permalink.
     const channelId =
       value.channel_id ?? value.id ?? channelIdFromPermalink(value.permalink);
     if (!channelId) {
@@ -272,7 +254,6 @@ const slackSearchChannelWireSchema = z
     };
   });
 
-/** Slack wire shape for one search user. */
 const slackSearchUserWireSchema = z
   .object({
     id: optionalWireString,
@@ -311,7 +292,6 @@ const slackSearchResponseSchema = z.object({
       files: z.array(z.unknown()).default([]),
       channels: z.array(z.unknown()).default([]),
       users: z.array(z.unknown()).default([]),
-      // Slack often returns "" on the final page; omit rather than fail the parse.
       next_cursor: optionalWireString,
     })
     .default({
@@ -414,7 +394,6 @@ export const slackPublicSearchToolDefinition = zodToolDefinition({
   outputSchema: publicSearchOutputSchema,
 });
 
-/** Create the public-channel Slack search tool. */
 export function createSlackPublicSearchTool(
   app: Pick<AppContext, "config">,
   actionToken?: SlackActionToken,

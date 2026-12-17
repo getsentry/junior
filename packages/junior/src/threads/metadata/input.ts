@@ -15,7 +15,6 @@ import {
 
 const EVENT_PAGE_SIZE = 500;
 
-/** What the Conversation metadata model reads for one Conversation. */
 export type ThreadMetadataInput = {
   title?: string;
   visibility: "private" | "public";
@@ -48,7 +47,7 @@ async function readReportEventsThrough(
     const page = await readThreadEventPage(app, {
       beforeSeq,
       canExposePayload: true,
-      conversationId: threadId,
+      threadId,
       limit: EVENT_PAGE_SIZE,
     });
     pages.unshift(page.events);
@@ -61,11 +60,6 @@ async function readReportEventsThrough(
   return [...bySequence.values()].sort((left, right) => left.seq - right.seq);
 }
 
-/**
- * Build model input from SQL through one durable event. The caller owns the
- * boundary, so a Turn that completes during the read cannot be covered by
- * metadata that never saw it.
- */
 export async function threadMetadataInputFromSql(
   app: Pick<
     AppContext,
@@ -76,10 +70,10 @@ export async function threadMetadataInputFromSql(
 ): Promise<ThreadMetadataInput> {
   const db = app.sql.db();
   const thread = await createSqlStore(app.sql, app.state).get({
-    conversationId: threadId,
+    threadId,
   });
   if (!thread) {
-    throw new Error(`Conversation ${threadId} is unavailable`);
+    throw new Error(`Thread ${threadId} is unavailable`);
   }
   const [events, annotations, codeChanges] = await Promise.all([
     readReportEventsThrough(app, threadId, throughSeq),
@@ -99,7 +93,7 @@ export async function threadMetadataInputFromSql(
         juniorCodeRepositories,
         eq(juniorCodeRepositories.id, juniorCodeChanges.repositoryId),
       )
-      .where(arrayContains(juniorCodeChanges.conversationIds, [threadId])),
+      .where(arrayContains(juniorCodeChanges.threadIds, [threadId])),
   ]);
   const location = thread.location;
   return {
@@ -138,7 +132,6 @@ export async function threadMetadataInputFromSql(
     resources: annotations.flatMap((annotation) => {
       const { url } = annotation;
       if (!url) return [];
-      // The plugin label is short, such as `owner/repo#123`.
       const label = annotationLabel(app, { ...annotation, url });
       return [
         {

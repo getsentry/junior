@@ -30,46 +30,42 @@ async function authenticatedApi(email: string) {
 }
 
 async function storeThread(args: {
-  conversationId: string;
+  threadId: string;
   nowMs: number;
   visibility: "private" | "public";
 }) {
   await testApp().stores.conversations.recordActivity({
-    conversationId: args.conversationId,
-    destination: { platform: "local", conversationId: args.conversationId },
+    threadId: args.threadId,
+    destination: { platform: "local", threadId: args.threadId },
     nowMs: args.nowMs,
     source: "internal",
-    title: args.conversationId,
+    title: args.threadId,
     visibility: args.visibility,
   });
 }
 
-async function addParticipant(conversationId: string, userId: string) {
+async function addParticipant(threadId: string, userId: string) {
   await testApp()
     .sql.db()
     .insert(juniorThreadParticipants)
     .values({
       lastMessageAt: new Date(1_000),
-      rootConversationId: conversationId,
+      rootThreadId: threadId,
       userId,
     });
 }
 
-function setPin(
-  app: Hono<JuniorApiEnv>,
-  conversationId: string,
-  pinned: boolean,
-) {
-  return app.request(`http://localhost/api/threads/${conversationId}/pin`, {
+function setPin(app: Hono<JuniorApiEnv>, threadId: string, pinned: boolean) {
+  return app.request(`http://localhost/api/threads/${threadId}/pin`, {
     body: JSON.stringify({ pinned }),
     headers: { "content-type": "application/json" },
     method: "PATCH",
   });
 }
 
-function setPinOrder(app: Hono<JuniorApiEnv>, conversationIds: string[]) {
+function setPinOrder(app: Hono<JuniorApiEnv>, threadIds: string[]) {
   return app.request("http://localhost/api/threads/pin-order", {
-    body: JSON.stringify({ threadIds: conversationIds }),
+    body: JSON.stringify({ threadIds }),
     headers: { "content-type": "application/json" },
     method: "PUT",
   });
@@ -80,18 +76,15 @@ async function pinPositions(
 ) {
   const feed = await readThreadFeed(testApp(), { viewer });
   return Object.fromEntries(
-    feed.threads.map((conversation) => [
-      conversation.threadId,
-      conversation.pinPosition,
-    ]),
+    feed.threads.map((thread) => [thread.threadId, thread.pinPosition]),
   );
 }
 
 async function feedIds(viewer: Parameters<typeof readThreadFeed>[1]) {
   const feed = await readThreadFeed(testApp(), viewer);
-  return feed.threads.map((conversation) => ({
-    conversationId: conversation.threadId,
-    pinned: Boolean(conversation.pinnedAt),
+  return feed.threads.map((thread) => ({
+    threadId: thread.threadId,
+    pinned: Boolean(thread.pinnedAt),
   }));
 }
 
@@ -100,12 +93,12 @@ describe("conversation pin API", () => {
     const older = "local:test:pin-older";
     const newer = "local:test:pin-newer";
     await storeThread({
-      conversationId: older,
+      threadId: older,
       nowMs: 1_000,
       visibility: "private",
     });
     await storeThread({
-      conversationId: newer,
+      threadId: newer,
       nowMs: 2_000,
       visibility: "private",
     });
@@ -126,23 +119,19 @@ describe("conversation pin API", () => {
     expect(pinThreadResponseSchema.parse(await pin.json())).toEqual({
       pinnedAt: expect.any(String),
     });
-    // The older pinned root sorts before newer activity, so it stays inside
-    // the feed limit.
     await expect(feedIds({ viewer })).resolves.toEqual([
-      { conversationId: older, pinned: true },
-      { conversationId: newer, pinned: false },
+      { threadId: older, pinned: true },
+      { threadId: newer, pinned: false },
     ]);
     await expect(feedIds({ viewer: other.viewer })).resolves.toEqual([
-      { conversationId: newer, pinned: false },
-      { conversationId: older, pinned: false },
+      { threadId: newer, pinned: false },
+      { threadId: older, pinned: false },
     ]);
-    // A child uses its root's pin, so the API refuses a child pin or unpin
-    // and names the root.
     const child = "agent:pin-child";
     await testApp().stores.conversations.createChild({
-      childConversationId: child,
+      childThreadId: child,
       kind: "task",
-      parentConversationId: newer,
+      parentThreadId: newer,
     });
     for (const pinned of [true, false]) {
       const childPin = await setPin(app, child, pinned);
@@ -152,10 +141,9 @@ describe("conversation pin API", () => {
       });
     }
     await expect(feedIds({ viewer })).resolves.toEqual([
-      { conversationId: older, pinned: true },
-      { conversationId: newer, pinned: false },
+      { threadId: older, pinned: true },
+      { threadId: newer, pinned: false },
     ]);
-    // A pin is viewer state, so an open detail page revalidates.
     const pinnedDetail = await app.request(detailPath, {
       headers: { [THREAD_DETAIL_VERSION_HEADER]: unpinnedEtag },
     });
@@ -178,40 +166,35 @@ describe("conversation pin API", () => {
       method: "POST",
     });
     expect(archive.status).toBe(200);
-    // Archive applies to everyone but leaves each person's pin alone.
     expect(
       threadDetailReportSchema.parse(
         await readThreadDetail(testApp(), older, { viewer }),
       ).pinnedAt,
     ).toEqual(expect.any(String));
     await expect(feedIds({ viewer: other.viewer })).resolves.toEqual([
-      { conversationId: newer, pinned: false },
+      { threadId: newer, pinned: false },
     ]);
-    // A pin restores the archive for everyone.
     expect((await setPin(other.app, older, true)).status).toBe(200);
     await expect(feedIds({ viewer })).resolves.toEqual([
-      { conversationId: older, pinned: true },
-      { conversationId: newer, pinned: false },
+      { threadId: older, pinned: true },
+      { threadId: newer, pinned: false },
     ]);
-    // Pins do not use up a page and do not repeat on later pages.
     const newest = "local:test:pin-newest";
     await storeThread({
-      conversationId: newest,
+      threadId: newest,
       nowMs: 3_000,
       visibility: "private",
     });
     await addParticipant(newest, viewer.id);
-    // More pins than one page, idle for longer than every unpinned row:
-    // the first page still has them all.
     const idlePins = ["local:test:pin-idle-a", "local:test:pin-idle-b"];
-    for (const [index, conversationId] of idlePins.entries()) {
+    for (const [index, threadId] of idlePins.entries()) {
       await storeThread({
-        conversationId,
+        threadId,
         nowMs: 100 + index,
         visibility: "private",
       });
-      await addParticipant(conversationId, viewer.id);
-      expect((await setPin(app, conversationId, true)).status).toBe(200);
+      await addParticipant(threadId, viewer.id);
+      expect((await setPin(app, threadId, true)).status).toBe(200);
     }
     const firstPage = await readThreadFeedFromSql(testApp(), {
       limit: 1,
@@ -229,24 +212,22 @@ describe("conversation pin API", () => {
     });
     expect(secondPage.threads.map((row) => row.threadId)).toEqual([newer]);
     expect(secondPage.nextCursor).toBeUndefined();
-    // An Automation run has no parent, so it takes its own pin like a root.
     await testApp()
       .sql.db()
       .update(juniorThreads)
       .set({ kind: "automation" })
-      .where(eq(juniorThreads.conversationId, newer));
+      .where(eq(juniorThreads.threadId, newer));
     expect((await setPin(app, newer, true)).status).toBe(200);
     expect(
       threadDetailReportSchema.parse(
         await readThreadDetail(testApp(), newer, { viewer }),
       ),
     ).toMatchObject({ kind: "automation", pinnedAt: expect.any(String) });
-    // So does a lead.
     await testApp()
       .sql.db()
       .update(juniorThreads)
       .set({ kind: "lead" })
-      .where(eq(juniorThreads.conversationId, older));
+      .where(eq(juniorThreads.threadId, older));
     expect((await setPin(app, older, false)).status).toBe(200);
     expect(
       threadDetailReportSchema.parse(
@@ -266,7 +247,7 @@ describe("conversation pin API", () => {
     const other = await authenticatedApi("order-other@example.com");
     for (const [index, id] of [first, second, third, unpinned].entries()) {
       await storeThread({
-        conversationId: id,
+        threadId: id,
         nowMs: 1_000 + index,
         visibility: "private",
       });
@@ -278,7 +259,6 @@ describe("conversation pin API", () => {
     }
     expect((await setPin(other.app, first, true)).status).toBe(200);
 
-    // An unpinned id gets no place.
     const reorder = await setPinOrder(app, [third, first, unpinned, second]);
     expect(reorder.status).toBe(200);
     expect(
@@ -290,7 +270,6 @@ describe("conversation pin API", () => {
       [third]: 0,
       [unpinned]: undefined,
     });
-    // The order belongs to the viewer.
     await expect(pinPositions(other.viewer)).resolves.toEqual({
       [first]: undefined,
       [second]: undefined,
@@ -298,7 +277,6 @@ describe("conversation pin API", () => {
       [unpinned]: undefined,
     });
 
-    // A placed pin that the list leaves out moves after the listed pins.
     expect((await setPinOrder(app, [second, third])).status).toBe(200);
     await expect(pinPositions(viewer)).resolves.toMatchObject({
       [first]: 3,
@@ -306,7 +284,6 @@ describe("conversation pin API", () => {
       [third]: 1,
     });
 
-    // A pin made again has no place, so it sorts first.
     await setPin(app, first, false);
     await setPin(app, first, true);
     expect((await pinPositions(viewer))[first]).toBeUndefined();
@@ -318,27 +295,23 @@ describe("conversation pin API", () => {
     const shared = "local:test:pin-public";
     const hidden = "local:test:pin-private";
     await storeThread({
-      conversationId: shared,
+      threadId: shared,
       nowMs: 1_000,
       visibility: "public",
     });
     await storeThread({
-      conversationId: hidden,
+      threadId: hidden,
       nowMs: 1_000,
       visibility: "private",
     });
-    // A child of a hidden conversation must not reveal it, so access comes
-    // before the child refusal, which names the root.
     const hiddenChild = "agent:pin-private-child";
     await testApp().stores.conversations.createChild({
-      childConversationId: hiddenChild,
+      childThreadId: hiddenChild,
       kind: "task",
-      parentConversationId: hidden,
+      parentThreadId: hidden,
     });
     const { app, viewer } = await authenticatedApi("reader@example.com");
 
-    // A reader of a public conversation is not a participant. A pin would add
-    // a participant row, which grants send and control access.
     expect((await setPin(app, shared, true)).status).toBe(404);
     expect((await setPin(app, hidden, true)).status).toBe(404);
     expect((await setPin(app, hiddenChild, true)).status).toBe(404);

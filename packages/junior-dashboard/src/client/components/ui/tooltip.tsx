@@ -10,7 +10,6 @@ import {
 } from "react";
 import { cn } from "@dashboard/lib/utils";
 
-/** Open dashboard tooltips at once and keep them open briefly for the pointer to reach them. */
 function TooltipProvider({
   delay = 0,
   closeDelay = 150,
@@ -26,13 +25,8 @@ function TooltipProvider({
   );
 }
 
-/** Link the open popup to its trigger. Base UI leaves this to the app. */
 const TooltipDescriptionContext = createContext<string | undefined>(undefined);
 
-/**
- * Wide screens with a fine hover pointer show tooltips. On smaller or touch
- * screens, a tooltip can cover the menu that its trigger opens.
- */
 const TOOLTIP_MEDIA_QUERY =
   "(min-width: 48rem) and (hover: hover) and (pointer: fine)";
 
@@ -46,7 +40,6 @@ function tooltipMediaMatches() {
   return window.matchMedia(TOOLTIP_MEDIA_QUERY).matches;
 }
 
-/** Own one tooltip's open state. It stays off where tooltips are not shown. */
 function Tooltip({
   disabled,
   onOpenChange,
@@ -77,10 +70,6 @@ function Tooltip({
   );
 }
 
-/**
- * Show the tooltip on mouse hover or keyboard focus. Touch does not open it.
- * A click keeps it open, so copy and share feedback stays visible.
- */
 function TooltipTrigger({
   closeOnClick = false,
   ...props
@@ -101,10 +90,8 @@ const tooltipContentVariants = cva(
   {
     variants: {
       size: {
-        /** Selectable detail cards, such as chart buckets and metric breakdowns. */
         default:
           "min-w-36 max-w-lg px-3 py-2 leading-relaxed text-muted-foreground",
-        /** One short label for an icon-only control. */
         compact: "px-2.5 py-1.5 leading-none text-foreground",
       },
     },
@@ -112,7 +99,6 @@ const tooltipContentVariants = cva(
   },
 );
 
-/** Show tooltip text beside its trigger and keep it inside the viewport. */
 function TooltipContent({
   className,
   side = "top",
@@ -127,9 +113,6 @@ function TooltipContent({
   const id = useContext(TooltipDescriptionContext);
   return (
     <TooltipPrimitive.Portal>
-      {/* Fixed, so a tooltip past the viewport edge does not add page
-          scrollbars. In Safari, a closing tooltip whose label grows, such as
-          "Close thread menu", sits past the edge for a frame. */}
       <TooltipPrimitive.Positioner
         align={align}
         collisionPadding={8}
@@ -152,7 +135,6 @@ function TooltipContent({
   );
 }
 
-/** Name what a detail tooltip describes, such as a chart bucket date. */
 function TooltipTitle({ className, ...props }: ComponentProps<"div">) {
   return (
     <div

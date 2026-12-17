@@ -38,7 +38,7 @@ function summedCostNumber(field: string): SQL<number | null> {
 }
 
 interface UsageAggregateRow {
-  scopeConversationId: string;
+  scopeThreadId: string;
   isChildAgent: boolean;
   conversations: number;
   durationMs: number;
@@ -89,26 +89,18 @@ function usageFromAggregate(
   return hasAgentTurnUsage(result) ? result : undefined;
 }
 
-/** Saved work of all child agents below one Conversation, at any depth. */
 export interface ChildAgentMetrics {
-  /** Number of child Conversations below the Conversation. */
   count: number;
   durationMs: number;
   usage?: AgentTurnUsage;
 }
 
-/** Saved work of one Conversation and all its child agents. */
 export interface ThreadTreeMetrics {
   durationMs: number;
   usage?: AgentTurnUsage;
-  /** Present only when the Conversation has child agents. */
   childAgents?: ChildAgentMetrics;
 }
 
-/**
- * Aggregate saved runtime and usage in PostgreSQL. The total for each selected
- * Conversation includes itself and all its child agents at any depth.
- */
 export async function readThreadTreeMetricsFromSql(
   db: JuniorDatabase,
   scope: ThreadSubtreeScope,
@@ -121,10 +113,10 @@ export async function readThreadTreeMetricsFromSql(
     ${usage}->>'cachedInputTokens',
     ${usage}->>'cacheCreationTokens'
   ) is not null`;
-  const isChildAgent = sql<boolean>`(${threadSubtreeColumns.conversationId} <> ${threadSubtreeColumns.scopeConversationId})`;
+  const isChildAgent = sql<boolean>`(${threadSubtreeColumns.threadId} <> ${threadSubtreeColumns.scopeThreadId})`;
   const rows: UsageAggregateRow[] = await db
     .select({
-      scopeConversationId: threadSubtreeColumns.scopeConversationId,
+      scopeThreadId: threadSubtreeColumns.scopeThreadId,
       isChildAgent,
       conversations: sql<number>`count(*)::integer`.mapWith(Number),
       durationMs: sql<number>`coalesce(sum(${juniorThreads.durationMs}), 0)::double precision`,
@@ -148,22 +140,22 @@ export async function readThreadTreeMetricsFromSql(
     .from(juniorThreads)
     .innerJoin(
       threadSubtree(scope),
-      eq(threadSubtreeColumns.conversationId, juniorThreads.conversationId),
+      eq(threadSubtreeColumns.threadId, juniorThreads.threadId),
     )
-    .groupBy(threadSubtreeColumns.scopeConversationId, isChildAgent);
+    .groupBy(threadSubtreeColumns.scopeThreadId, isChildAgent);
 
   const ownRows = new Map<string, UsageAggregateRow>();
   const childRows = new Map<string, UsageAggregateRow>();
   for (const row of rows) {
-    (row.isChildAgent ? childRows : ownRows).set(row.scopeConversationId, row);
+    (row.isChildAgent ? childRows : ownRows).set(row.scopeThreadId, row);
   }
   const result = new Map<string, ThreadTreeMetrics>();
-  for (const [conversationId, own] of ownRows) {
+  for (const [threadId, own] of ownRows) {
     const ownUsage = usageFromAggregate(own);
-    const child = childRows.get(conversationId);
+    const child = childRows.get(threadId);
     const childUsage = child ? usageFromAggregate(child) : undefined;
     const usage = addAgentTurnUsage(ownUsage, childUsage);
-    result.set(conversationId, {
+    result.set(threadId, {
       durationMs: own.durationMs + (child?.durationMs ?? 0),
       ...(usage ? { usage } : undefined),
       ...(child
@@ -180,10 +172,6 @@ export async function readThreadTreeMetricsFromSql(
   return result;
 }
 
-/**
- * Project the child agent part of tree metrics into the API shape. Return
- * nothing when the Conversation has no child agents.
- */
 export function childAgentTotalsReport(
   metrics: ThreadTreeMetrics | undefined,
   auxiliaryCosts?: ThreadTreeAuxiliaryCosts,

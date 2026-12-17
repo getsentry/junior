@@ -39,7 +39,6 @@ export interface CreateSlackRuntimeOptions {
   pausedTurns: PausedTurns;
   sendPluginTask: SendPluginTask;
   services?: JuniorRuntimeServiceOverrides | undefined;
-  /** Keeps background work started by a turn alive. */
   waitUntil?: ((task: Promise<unknown>) => void) | undefined;
 }
 
@@ -92,8 +91,8 @@ export function createSlackRuntime(options: CreateSlackRuntimeOptions) {
     modelId: bot.modelId,
     now: options.now ?? (() => Date.now()),
     prepareTurnState,
-    persistPreparedState: async ({ conversationId, preparedState }) => {
-      await persistThreadStateById(options.app, conversationId, {
+    persistPreparedState: async ({ threadId, preparedState }) => {
+      await persistThreadStateById(options.app, threadId, {
         conversation: preparedState.conversation,
       });
     },
@@ -103,7 +102,7 @@ export function createSlackRuntime(options: CreateSlackRuntimeOptions) {
       const decision = await services.subscribedReplyPolicy(args);
       if (decision.costUsd !== undefined && args.context.runId) {
         await recordSubscribedReplyRoute(options.app, {
-          conversationId: args.context.conversationId,
+          threadId: args.context.threadId,
           costUsd: decision.costUsd,
           reason: decision.reason,
           runId: args.context.runId,
@@ -116,13 +115,13 @@ export function createSlackRuntime(options: CreateSlackRuntimeOptions) {
       return decision;
     },
     recordSkippedSteeringMessage: async ({
-      conversationId,
+      threadId,
       message,
       decision,
       text,
     }) => {
       const thread = coerceThreadState(
-        await getPersistedThreadState(options.app, conversationId),
+        await getPersistedThreadState(options.app, threadId),
       );
       recordSkippedThreadMessage({
         conversation: thread,
@@ -130,19 +129,19 @@ export function createSlackRuntime(options: CreateSlackRuntimeOptions) {
         skippedReason: decision.reason,
         text: text.userText,
       });
-      await persistThreadStateById(options.app, conversationId, {
+      await persistThreadStateById(options.app, threadId, {
         conversation: thread,
       });
     },
     recordSkippedSubscribedTurn: async ({
-      conversationId,
+      threadId,
       message,
       decision,
       completedAtMs,
       text,
     }) => {
       const thread = coerceThreadState(
-        await getPersistedThreadState(options.app, conversationId),
+        await getPersistedThreadState(options.app, threadId),
       );
       recordSkippedThreadMessage({
         conversation: thread,
@@ -152,12 +151,12 @@ export function createSlackRuntime(options: CreateSlackRuntimeOptions) {
       });
       clearSkippedTurnIfActive(thread, message.id);
       thread.processing.lastCompletedAtMs = completedAtMs;
-      await persistThreadStateById(options.app, conversationId, {
+      await persistThreadStateById(options.app, threadId, {
         conversation: thread,
       });
     },
     onSubscribedMessageSkipped: async ({
-      conversationId,
+      threadId,
       message,
       preparedState,
       decision,
@@ -173,7 +172,7 @@ export function createSlackRuntime(options: CreateSlackRuntimeOptions) {
       );
       clearSkippedTurnIfActive(preparedState.conversation, message.id);
       preparedState.conversation.processing.lastCompletedAtMs = completedAtMs;
-      await persistThreadStateById(options.app, conversationId, {
+      await persistThreadStateById(options.app, threadId, {
         conversation: preparedState.conversation,
       });
     },

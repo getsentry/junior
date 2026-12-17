@@ -16,7 +16,7 @@ describe("conversation list API usage rollup", () => {
     try {
       await migrateSchema(fixture.sql);
       await store.recordActivity({
-        conversationId: "slack:C1:root",
+        threadId: "slack:C1:root",
         destination: {
           platform: "slack" as const,
           teamId: "T1",
@@ -29,29 +29,28 @@ describe("conversation list API usage rollup", () => {
         .db()
         .update(juniorThreads)
         .set({ usage: { inputTokens: 10 } })
-        .where(eq(juniorThreads.conversationId, "slack:C1:root"));
+        .where(eq(juniorThreads.threadId, "slack:C1:root"));
       const childAt = new Date(2_000);
       await fixture.sql
         .db()
         .insert(juniorThreads)
         .values({
-          conversationId: "advisor:child",
-          parentConversationId: "slack:C1:root",
-          rootConversationId: "slack:C1:root",
+          threadId: "advisor:child",
+          parentThreadId: "slack:C1:root",
+          rootThreadId: "slack:C1:root",
           createdAt: childAt,
           lastActivityAt: childAt,
           updatedAt: childAt,
           executionStatus: "idle",
           usage: { outputTokens: 5 },
         });
-      // A parent link to the root with another root is not part of its tree.
       await fixture.sql
         .db()
         .insert(juniorThreads)
         .values({
-          conversationId: "advisor:stray-child",
-          parentConversationId: "slack:C1:root",
-          rootConversationId: "advisor:stray-child",
+          threadId: "advisor:stray-child",
+          parentThreadId: "slack:C1:root",
+          rootThreadId: "advisor:stray-child",
           createdAt: childAt,
           lastActivityAt: childAt,
           updatedAt: childAt,
@@ -63,7 +62,7 @@ describe("conversation list API usage rollup", () => {
         .insert(juniorThreadEvents)
         .values([
           {
-            conversationId: "slack:C1:root",
+            threadId: "slack:C1:root",
             createdAt: new Date(3_000),
             historyVersion: 1,
             payload: {
@@ -76,7 +75,7 @@ describe("conversation list API usage rollup", () => {
             type: "structured_event",
           },
           {
-            conversationId: "advisor:child",
+            threadId: "advisor:child",
             createdAt: new Date(4_000),
             historyVersion: 1,
             payload: { costUsd: 0.0003 },
@@ -118,13 +117,11 @@ describe("conversation list API usage rollup", () => {
         ],
       });
 
-      // Later reads add only events after the cached seqs, including the
-      // events of a child agent that started after the first read.
       const laterChildAt = new Date(5_000);
       await fixture.sql.db().insert(juniorThreads).values({
-        conversationId: "advisor:later-child",
-        parentConversationId: "advisor:child",
-        rootConversationId: "slack:C1:root",
+        threadId: "advisor:later-child",
+        parentThreadId: "advisor:child",
+        rootThreadId: "slack:C1:root",
         createdAt: laterChildAt,
         lastActivityAt: laterChildAt,
         updatedAt: laterChildAt,
@@ -135,7 +132,7 @@ describe("conversation list API usage rollup", () => {
         .insert(juniorThreadEvents)
         .values([
           {
-            conversationId: "slack:C1:root",
+            threadId: "slack:C1:root",
             createdAt: new Date(6_000),
             historyVersion: 1,
             payload: {
@@ -148,7 +145,7 @@ describe("conversation list API usage rollup", () => {
             type: "structured_event",
           },
           {
-            conversationId: "advisor:later-child",
+            threadId: "advisor:later-child",
             createdAt: new Date(7_000),
             historyVersion: 1,
             payload: { costUsd: 0.0004 },
@@ -180,19 +177,16 @@ describe("conversation list API usage rollup", () => {
         ],
       });
 
-      // A purged root gets new events under the same id, with seq starting
-      // again at 0. Its totals start again, even when its last seq is the
-      // cached one again.
       await fixture.sql
         .db()
         .delete(juniorThreadEvents)
-        .where(eq(juniorThreadEvents.conversationId, "slack:C1:root"));
+        .where(eq(juniorThreadEvents.threadId, "slack:C1:root"));
       await fixture.sql
         .db()
         .insert(juniorThreadEvents)
         .values([
           {
-            conversationId: "slack:C1:root",
+            threadId: "slack:C1:root",
             createdAt: new Date(8_000),
             historyVersion: 1,
             payload: { costUsd: 0.0005 },
@@ -200,7 +194,7 @@ describe("conversation list API usage rollup", () => {
             type: "turn_routed",
           },
           {
-            conversationId: "slack:C1:root",
+            threadId: "slack:C1:root",
             createdAt: new Date(9_000),
             historyVersion: 1,
             payload: { role: "user", text: "again" },
@@ -239,7 +233,7 @@ describe("conversation list API usage rollup", () => {
     try {
       await migrateSchema(fixture.sql);
       await store.recordActivity({
-        conversationId: "slack:C1:invalid-root",
+        threadId: "slack:C1:invalid-root",
         destination: {
           platform: "slack" as const,
           teamId: "T1",
@@ -253,18 +247,18 @@ describe("conversation list API usage rollup", () => {
         .update(juniorThreads)
         .set({
           durationMs: 100,
-          rootConversationId: null,
+          rootThreadId: null,
           usage: { inputTokens: 10 },
         })
-        .where(eq(juniorThreads.conversationId, "slack:C1:invalid-root"));
+        .where(eq(juniorThreads.threadId, "slack:C1:invalid-root"));
       const childAt = new Date(2_000);
       await fixture.sql
         .db()
         .insert(juniorThreads)
         .values({
-          conversationId: "advisor:invalid-root-child",
-          parentConversationId: "slack:C1:invalid-root",
-          rootConversationId: "slack:C1:invalid-root",
+          threadId: "advisor:invalid-root-child",
+          parentThreadId: "slack:C1:invalid-root",
+          rootThreadId: "slack:C1:invalid-root",
           createdAt: childAt,
           lastActivityAt: childAt,
           updatedAt: childAt,
@@ -277,7 +271,7 @@ describe("conversation list API usage rollup", () => {
         .insert(juniorThreadEvents)
         .values([
           {
-            conversationId: "slack:C1:invalid-root",
+            threadId: "slack:C1:invalid-root",
             createdAt: new Date(3_000),
             historyVersion: 1,
             payload: {
@@ -290,7 +284,7 @@ describe("conversation list API usage rollup", () => {
             type: "structured_event",
           },
           {
-            conversationId: "advisor:invalid-root-child",
+            threadId: "advisor:invalid-root-child",
             createdAt: new Date(4_000),
             historyVersion: 1,
             payload: { costUsd: 0.0003 },

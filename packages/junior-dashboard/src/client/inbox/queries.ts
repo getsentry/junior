@@ -41,24 +41,16 @@ import { isCodeChangeItem } from "./inboxModel";
 type InboxItemCount = z.output<typeof inboxItemCountSchema>;
 type InboxItemList = z.output<typeof inboxItemListSchema>;
 
-/** Prefix of every Inbox item read, for refreshes after a change. */
 export const INBOX_ITEMS_QUERY_KEY = ["dashboard", "inbox-items"] as const;
 
 type InboxItemListFilters = {
-  /** Only Automation alerts. */
   automationAlerts?: boolean;
-  /** Lists the done and dismissed items instead, newest closed first. */
   closed?: boolean;
   threadId?: string;
   enabled?: boolean;
   forViewer?: boolean;
   q?: string;
-  /** Only the items in Inbox rows that the viewer snoozed: Snoozed. */
   snoozed?: boolean;
-  /**
-   * `waiting` pages the open items that wait on the viewer first, so the
-   * first page holds what needs them now.
-   */
   sort?: "waiting";
 };
 
@@ -76,18 +68,12 @@ function inboxItemListSearch(filters: InboxItemListFilters) {
   return params.toString();
 }
 
-/** Key one Inbox item. Each Inbox item row reads its own item. */
 export function inboxItemQueryKey(id: string | undefined) {
   return [...INBOX_ITEMS_QUERY_KEY, "detail", id];
 }
 
 const INBOX_ITEM_COLLECTIONS = ["count", "list", "waiting-threads"] as const;
 
-/**
- * Refresh the Inbox item reads that a change to known items moves: the
- * count, the lists, and the waiting Conversations. Write each changed item
- * to its own key, so the rows of the other items do not refetch.
- */
 export function invalidateInboxItemCollections(queryClient: QueryClient) {
   return Promise.all(
     INBOX_ITEM_COLLECTIONS.map((collection) =>
@@ -98,23 +84,15 @@ export function invalidateInboxItemCollections(queryClient: QueryClient) {
   );
 }
 
-/** Key the Inbox item list that these filters read. */
 export function inboxItemListQueryKey(filters: InboxItemListFilters) {
   return [...INBOX_ITEMS_QUERY_KEY, "list", inboxItemListSearch(filters)];
 }
 
-/**
- * Refresh the Inbox item lists that show an item that one Conversation
- * added. The item's subject card reads that Conversation's detail, so a
- * change there, such as a merged pull request, can come with a change to
- * the item. Only mounted lists refetch.
- */
 export function invalidateInboxItemListsOfThread(
   queryClient: QueryClient,
   threadId: string,
 ) {
   const lists = [...INBOX_ITEMS_QUERY_KEY, "list"];
-  // Each list key ends with the search of its filters.
   const searches = new Set(
     queryClient
       .getQueriesData<InboxItemListCache>({ queryKey: lists })
@@ -131,12 +109,6 @@ export function invalidateInboxItemListsOfThread(
   });
 }
 
-/**
- * List the open Inbox items that the viewer can see, one page at a time.
- * A search also finds archived items, with the first page. `items` holds the
- * items of every loaded page, and `query` loads more. `forViewer` drops the
- * items that are assigned only to other people.
- */
 export function useInboxItemsData(filters: InboxItemListFilters) {
   const search = inboxItemListSearch(filters);
   const query = useInfiniteQuery({
@@ -160,10 +132,6 @@ export function useInboxItemsData(filters: InboxItemListFilters) {
   return { items, moreArchived: Boolean(pages?.[0]?.moreArchived), query };
 }
 
-/**
- * Read one Inbox item, for a link to an item outside the current list.
- * `placeholder` shows until the read finishes.
- */
 export function useInboxItemData(
   id: string | undefined,
   placeholder?: InboxItemPayload,
@@ -186,7 +154,6 @@ function inboxItemQuery(id: string | undefined) {
   };
 }
 
-/** What one item's own read says now, or `pending` while it reads. */
 type InboxItemState = InboxItemPayload | "closed" | "pending";
 
 function inboxItemStates(
@@ -199,18 +166,12 @@ function inboxItemStates(
   return reads.map((read) => {
     if (read.isFetching) return "pending";
     if (read.data) return read.data.status === "open" ? read.data : "closed";
-    // A missing item is gone. Another failure says nothing.
     return read.error instanceof DashboardApiError && read.error.status === 404
       ? "closed"
       : "pending";
   });
 }
 
-/**
- * Read each item again by itself when the caller first asks about it,
- * and say whether it is open, closed, or still reading. A list read holds
- * only its loaded pages, so an item that leaves it may still be open.
- */
 export function useInboxItemStates(ids: readonly string[]): InboxItemState[] {
   return useQueries({
     queries: ids.map((id) => ({
@@ -221,15 +182,9 @@ export function useInboxItemStates(ids: readonly string[]): InboxItemState[] {
   });
 }
 
-/**
- * Read the titles of the Conversations linked to an item from their cards,
- * in one request for all of them. A Conversation that the viewer cannot
- * read has no title.
- */
 export function useLinkedThreadTitles(
   threadIds: readonly string[],
 ): (string | undefined)[] {
-  // A static render has no page origin to link to, so it reads no titles.
   const urls = typeof window === "undefined" ? [] : threadIds.map(threadUrl);
   const listed = useListedObjects(urls);
   return threadIds.map(
@@ -238,27 +193,17 @@ export function useLinkedThreadTitles(
   );
 }
 
-/** The mutation key of every `useInboxItemAction` action. */
 export const INBOX_ITEM_ACTION_KEY = [...INBOX_ITEMS_QUERY_KEY, "action"];
 
 const inboxItemActionVariablesSchema = z.object({
   body: inboxItemActionSchema,
   id: z.string(),
-  /** The question that the item asks, so its transcript card closes too. */
   question: z.object({ threadId: z.string(), id: z.string() }).optional(),
-  /** The Conversations where this action starts a Turn. */
-  turnConversationIds: z.array(z.string()).optional(),
+  turnThreadIds: z.array(z.string()).optional(),
 });
 
-/** One action on one Inbox item, as `useInboxItemAction` sends it. */
 type InboxItemAction = z.output<typeof inboxItemActionVariablesSchema>;
 
-/**
- * The arguments of one action on an item, for `useInboxItemAction`. They
- * name the question that the item asks, and, for an answer to a question
- * that a Turn added, the Conversations where the answer starts a Turn. A
- * plugin does the work of its item's answer itself.
- */
 export function inboxItemActionArgs(
   item: Pick<
     InboxItemPayload,
@@ -274,18 +219,16 @@ export function inboxItemActionArgs(
       ? { question: { threadId, id: item.subject.id } }
       : undefined),
     ...(body.action === "submit" && item.addedByTurnId
-      ? { turnConversationIds: item.threadIds }
+      ? { turnThreadIds: item.threadIds }
       : undefined),
   };
 }
 
 const inboxItemActionResultSchema = z.object({
-  /** Client time when the server answered the action. */
   acceptedAtMs: z.number(),
   item: inboxItemSchema,
 });
 
-/** One action of the viewer, as the mutation cache holds it. */
 export type InboxItemActionState = InboxItemAction & {
   error: Error | null;
   result?: z.output<typeof inboxItemActionResultSchema>;
@@ -293,7 +236,6 @@ export type InboxItemActionState = InboxItemAction & {
   submittedAt: number;
 };
 
-/** The action that a mutation of `useInboxItemAction` sends, and its state. */
 export function inboxItemActionState(
   mutation: Mutation<unknown, Error, unknown, unknown>,
 ): InboxItemActionState | undefined {
@@ -312,7 +254,6 @@ export function inboxItemActionState(
   };
 }
 
-/** Whether an action closes its item, unless the server says otherwise. */
 export function closesItem(body: InboxItemActionBody): boolean {
   return body.action !== "take";
 }
@@ -322,14 +263,11 @@ type InboxItemListCache = InfiniteData<
   string | undefined
 >;
 
-/** Where one item showed in each open list, so it can go back there. */
 type ItemPlaces = {
   item: InboxItemPayload;
   places: { index: number; page: number; queryKey: QueryKey }[];
 };
 
-// Lists of closed items, and searches, which also show closed items, keep
-// an item that closes.
 function listsOpenItems(queryKey: QueryKey): boolean {
   const search = new URLSearchParams(String(queryKey.at(-1) ?? ""));
   return !search.has("status") && !search.has("q");
@@ -367,17 +305,12 @@ function changeCounts(
   );
 }
 
-/**
- * Take an item that closes out of every open list and the counts at once.
- * Return where it was, to put it back if the action fails.
- */
 async function takeOutClosedItem(
   queryClient: QueryClient,
   id: string,
 ): Promise<ItemPlaces | undefined> {
   const lists = { queryKey: [...INBOX_ITEMS_QUERY_KEY, "list"] };
   const counts = { queryKey: [...INBOX_ITEMS_QUERY_KEY, "count"] };
-  // A read in flight would write the item back.
   await Promise.all([
     queryClient.cancelQueries(lists),
     queryClient.cancelQueries(counts),
@@ -424,13 +357,6 @@ function takeItemOutOfOpenLists(
   return item ? { item, places } : undefined;
 }
 
-/**
- * Read an item again by itself when the state of its subject's live card
- * changes, such as a pull request that merged, and take it out of the open
- * lists if it closed. The server closes the item in the webhook that
- * changes the card, and this read is faster than the list read that the
- * versions poll starts, so the row does not wait on a stale ask.
- */
 export function useItemFollowsSubjectState(
   id: string | undefined,
   state: string | undefined,
@@ -453,23 +379,15 @@ export function useItemFollowsSubjectState(
       .fetchQuery({ ...inboxItemQuery(id), staleTime: 0 })
       .then((item) => {
         if (item.status !== "open" && takeItemOutOfOpenLists(queryClient, id))
-          // A count read can already have the close, so it reads again
-          // instead of taking one off.
           void queryClient.invalidateQueries({
             queryKey: [...INBOX_ITEMS_QUERY_KEY, "count"],
           });
       })
-      // The list read that the moved token starts shows the change too.
       .catch(() => undefined);
   }, [id, state, queryClient]);
 }
 
-/**
- * Put a failed action's item back where it was. Only this item changes,
- * so the other actions in flight keep their own changes.
- */
 function putBackItem(queryClient: QueryClient, { item, places }: ItemPlaces) {
-  // A read that already shows the item again also counted it.
   let restored = false;
   for (const place of places) {
     queryClient.setQueryData<InboxItemListCache>(place.queryKey, (list) => {
@@ -504,18 +422,10 @@ function putBackItem(queryClient: QueryClient, { item, places }: ItemPlaces) {
   if (restored) changeCounts(queryClient, item, 1);
 }
 
-/** How many Inbox item actions are in flight. */
 export function inboxItemActionsInFlight(queryClient: QueryClient): number {
   return queryClient.isMutating({ mutationKey: INBOX_ITEM_ACTION_KEY });
 }
 
-/**
- * Take, submit, or dismiss one Inbox item. A close takes the item out of
- * the lists and counts before the server answers, and puts it back if it
- * fails. The other reads show the action through `viewerItemActions.ts`.
- * Then the linked Conversations read again at once, since it can start a
- * Turn there. The lists read again after the last action in flight.
- */
 export function useInboxItemAction() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -539,14 +449,9 @@ export function useInboxItemAction() {
         queryKey: inboxItemQueryKey(args.id),
       });
     },
-    // The row of an item that this closes reads it by itself, so it starts
-    // from the answer. The reads below start at once and nothing waits on
-    // them.
     onSuccess: ({ item }) => {
       if (item.status !== "open") clearAnswerDraft(item.id);
       queryClient.setQueryData(inboxItemQueryKey(item.id), item);
-      // The action sends each linked Conversation a message, which can
-      // start a Turn. An idle detail would wait for the versions poll.
       for (const threadId of item.threadIds) {
         void queryClient.invalidateQueries({
           exact: true,
@@ -555,22 +460,17 @@ export function useInboxItemAction() {
       }
       const threadId = itemThreadId(item);
       if (!threadId) return;
-      // A To-do item's action can change the To-do, which Details lists.
       if (item.todoId !== undefined) {
         void queryClient.invalidateQueries({
           queryKey: threadSideReadQueryKey(threadId, "todos"),
         });
       }
-      // A question's transcript card reads the question, which this can close.
       if (item.subject.kind === "question") {
         void queryClient.invalidateQueries({
           queryKey: threadSideReadQueryKey(threadId, "questions"),
         });
       }
     },
-    // The lists read again after the last action in flight. The action does
-    // not wait for them: `useClosedByViewerInboxItemIds` leaves its item out
-    // of a read that still has it open.
     onSettled: () => {
       if (inboxItemActionsInFlight(queryClient) === 1)
         void invalidateInboxItemCollections(queryClient);
@@ -578,10 +478,6 @@ export function useInboxItemAction() {
   });
 }
 
-/**
- * Open Inbox items, newest first, that one Conversation waits on the viewer
- * for, and when the wait began (the oldest item).
- */
 export type WaitingThread = {
   items: Array<{ plugin?: string; title: string }>;
   waitingSince: string;
@@ -598,11 +494,6 @@ const waitingThreadsQuery = {
   retry: false,
 };
 
-/**
- * Return the Conversations that wait on the viewer, by Conversation id: each
- * has a linked open action item assigned to the viewer. An agent's action
- * asks a question; a plugin's action asks for a step such as a merge.
- */
 export function useWaitingThreads(): ReadonlyMap<string, WaitingThread> {
   const query = useQuery(waitingThreadsQuery);
   const conversations = query.data?.threads;

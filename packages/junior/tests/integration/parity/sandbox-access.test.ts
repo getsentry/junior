@@ -1,7 +1,3 @@
-// What the Sandbox gives out on each engine: a Preview URL that Guardian
-// reviews and that the requester may send a personal token to, auth env
-// vars that hold only a placeholder, and a connect prompt when the person
-// has no connection.
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it, vi } from "vitest";
@@ -24,16 +20,12 @@ import { mswServer } from "../../msw/server";
 
 const THREAD_TS = "1712345.000100";
 const NEXT_TS = "1712345.000200";
-// The email that the Slack fake gives the test user.
 const REQUESTER_EMAIL = "testuser@example.com";
 const DEMO_SECRET = "demo-real-secret";
 
-// Another person in the channel, and the email that the Slack fake gives
-// them.
 const OTHER_USER_ID = "U0OTHER";
 const OTHER_EMAIL = "u0other@example.com";
 
-/** Whether the person with `email` may send a personal token to `url`. */
 async function recorded(
   fixture: Awaited<ReturnType<typeof createEngineFixture>>,
   email: string,
@@ -45,7 +37,6 @@ async function recorded(
   );
 }
 
-// A provider whose sandbox commands authenticate with DEMO_AUTH_TOKEN.
 const demoPlugin = defineJuniorPlugin({
   manifest: {
     name: "demo",
@@ -59,8 +50,6 @@ const demoPlugin = defineJuniorPlugin({
   },
 });
 
-// The eval OAuth provider, whose API is on a reserved domain that MSW
-// answers. Its sandbox commands reach the API through the Sandbox's egress.
 const ISSUES_HOST = "issues.eval-oauth.test";
 const issuesPlugin = defineJuniorPlugin({
   ...evalOAuthPlugin,
@@ -85,7 +74,6 @@ function call(name: string, args: Record<string, unknown>): AgentStep {
 const createPreview = (port: number) =>
   call("executeTool", { tool_name: "createPreview", arguments: { port } });
 
-/** The tool result that the model read after each tool step, in order. */
 function toolResults(prompts: readonly AgentPrompt[]): unknown[] {
   return prompts.flatMap((prompt) => {
     const content = prompt.messages.at(-1)?.content;
@@ -139,7 +127,6 @@ describe.each(ENGINES)(
           { port: 3000 },
           { port: 4000 },
         ]);
-        // The denied call made no Preview, so its URL has no record.
         const admin = shared.url.replace("-3000.", "-4000.");
         expect(await recorded(fixture, REQUESTER_EMAIL, admin)).toBe(false);
         expect(fixture.slackPosts(THREAD_TS)).toEqual([
@@ -148,8 +135,6 @@ describe.each(ENGINES)(
         ]);
       });
 
-      // A resumed Sandbox's Previews are recorded for the person whose Turn
-      // resumed it (src/chat/agent/tools.ts:183-191).
       it("records a Preview for the person whose later Turn reopens its Sandbox", async () => {
         mockGuardianModel(["allow", "allow"]);
         const fixture = await createEngineFixture({ engine });
@@ -194,8 +179,6 @@ describe.each(ENGINES)(
 
     describe("tools-guardian:env-placeholder", () => {
       it("gives a sandbox command the placeholder in a provider's auth env var, never the real token", async () => {
-        // The host holds the real token, and the local Sandbox inherits the
-        // host env, so only the placeholder keeps it out.
         vi.stubEnv("DEMO_AUTH_TOKEN", DEMO_SECRET);
         const fixture = await createEngineFixture({
           engine,
@@ -240,8 +223,6 @@ describe.each(ENGINES)(
         await fixture.mention({ text: "List my issues.", ts: THREAD_TS });
         await fixture.drain();
 
-        // The command's request did not reach the provider, and the Turn
-        // waits for the sign-in.
         expect(sent).toEqual([]);
         expect(fixture.model.agentPrompts()).toHaveLength(1);
         expect(slackApiOutbox.authorizationLinks(TEST_USER_ID)).toHaveLength(1);

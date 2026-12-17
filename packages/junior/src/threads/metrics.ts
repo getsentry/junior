@@ -19,7 +19,6 @@ function finite(value: number | undefined): number | undefined {
     : undefined;
 }
 
-/** Convert one Run summary to metric rows. */
 export function threadMetricValues(args: {
   durationMs: number;
   usage?: AgentTurnUsage | undefined;
@@ -38,14 +37,9 @@ export function threadMetricValues(args: {
   };
 }
 
-/**
- * Read one Run's stored totals from its metric rows.
- *
- * Returns undefined when the Run has no rows. Cost keeps only its total.
- */
 export async function readThreadRunMetrics(
   executor: JuniorSqlDatabase,
-  args: { conversationId: string; runId: string },
+  args: { threadId: string; runId: string },
 ): Promise<ThreadRunMetrics | undefined> {
   const rows = await executor
     .db()
@@ -56,7 +50,7 @@ export async function readThreadRunMetrics(
     .from(juniorThreadMetrics)
     .where(
       and(
-        eq(juniorThreadMetrics.conversationId, args.conversationId),
+        eq(juniorThreadMetrics.threadId, args.threadId),
         eq(juniorThreadMetrics.runId, args.runId),
       ),
     );
@@ -77,7 +71,6 @@ export async function readThreadRunMetrics(
     Object.entries({
       ...components,
       reasoningTokens: values.get("reasoning_tokens"),
-      // `total_tokens` repeats the component sum when components exist.
       totalTokens: hasComponents ? undefined : values.get("total_tokens"),
       cost:
         costMicroUsd === undefined
@@ -91,13 +84,11 @@ export async function readThreadRunMetrics(
   };
 }
 
-/** Replace one Run's metric rows and refresh its Conversation totals. */
 export async function replaceThreadMetrics(
   executor: JuniorSqlDatabase,
   args: {
-    /** Identity of the Turn Actor. People spend reads it. */
     actorIdentityId?: string | undefined;
-    conversationId: string;
+    threadId: string;
     runId: string;
     occurredAtMs: number;
     updatedAtMs: number;
@@ -111,7 +102,7 @@ export async function replaceThreadMetrics(
     .from(juniorThreadMetrics)
     .where(
       and(
-        eq(juniorThreadMetrics.conversationId, args.conversationId),
+        eq(juniorThreadMetrics.threadId, args.threadId),
         eq(juniorThreadMetrics.runId, args.runId),
       ),
     )
@@ -123,7 +114,7 @@ export async function replaceThreadMetrics(
     .delete(juniorThreadMetrics)
     .where(
       and(
-        eq(juniorThreadMetrics.conversationId, args.conversationId),
+        eq(juniorThreadMetrics.threadId, args.threadId),
         eq(juniorThreadMetrics.runId, args.runId),
       ),
     );
@@ -138,7 +129,7 @@ export async function replaceThreadMetrics(
       : [
           {
             actorIdentityId: args.actorIdentityId ?? null,
-            conversationId: args.conversationId,
+            threadId: args.threadId,
             runId: args.runId,
             metric,
             value,
@@ -153,7 +144,7 @@ export async function replaceThreadMetrics(
   const metric = (name: ThreadMetric) => sql<number>`(
     select sum(${juniorThreadMetrics.value})
     from ${juniorThreadMetrics}
-    where ${juniorThreadMetrics.conversationId} = ${args.conversationId}
+    where ${juniorThreadMetrics.threadId} = ${args.threadId}
       and ${juniorThreadMetrics.metric} = ${name}
   )`;
   const totalTokens = metric("total_tokens");
@@ -169,13 +160,9 @@ export async function replaceThreadMetrics(
       or ${metric("cached_input_tokens")} is not null
       or ${metric("cache_creation_tokens")} is not null
   `;
-  // Usage JSON keeps the provider's USD shape.
   const cost = sql`case when ${metric("cost_micro_usd")} is null then null
     else jsonb_build_object('total', ${microUsdToUsdSql(metric("cost_micro_usd"))}) end`;
   const db = executor.db();
-  // The usage update and the copy of its cost to the Conversation's run are
-  // one statement, so they commit together. RETURNING gives the new usage; the
-  // outer update cannot read it from the table in the same statement.
   const usageUpdate = db.$with("conversation_usage_update").as(
     db
       .update(juniorThreads)
@@ -202,7 +189,7 @@ export async function replaceThreadMetrics(
       end`,
         detailVersion: nextDetailVersion,
       })
-      .where(eq(juniorThreads.conversationId, args.conversationId))
+      .where(eq(juniorThreads.threadId, args.threadId))
       .returning({
         costMicroUsd: costMicroUsdExpr(juniorThreads.usage).as(
           "cost_micro_usd",
@@ -215,5 +202,5 @@ export async function replaceThreadMetrics(
     .set({
       costMicroUsd: sql`(select ${usageUpdate.costMicroUsd} from ${usageUpdate})`,
     })
-    .where(eq(juniorAutomationRuns.conversationId, args.conversationId));
+    .where(eq(juniorAutomationRuns.threadId, args.threadId));
 }

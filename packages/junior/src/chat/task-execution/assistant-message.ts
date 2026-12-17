@@ -12,36 +12,31 @@ import {
 import { persistWithRetry } from "@/chat/services/persist-retry";
 import type { ThreadState } from "@/chat/state/thread";
 
-/** Facts returned after provider Delivery. */
 export type DeliveryResult = {
   providerMessageId?: string;
   providerConversationBindings?: ProviderThreadReference[];
 };
 
-/**
- * Deliver one Message through the provider that owns its Location.
- *
+/*
  * TODO(dcramer): Delete DeliveryResult and DeliverMessage after the core Turn
  * lifecycle stores completed assistant Messages and the mailbox worker can
  * accept provider Delivery directly.
  */
 export type DeliverMessage = (input: {
   cards?: MessageCard[];
-  conversationId: string;
+  threadId: string;
   location: Location;
   text: string;
 }) => Promise<DeliveryResult>;
 
-/** Store one assistant Message and its Agent history. */
 export async function commitAssistantMessage(
   app: Pick<AppContext, "sql" | "state">,
   args: {
-    /** The bot name, as the author of the Message. */
     assistantName: string;
     cards?: MessageCard[];
     agentMessage?: AssistantMessage;
     conversation: ThreadState;
-    conversationId: string;
+    threadId: string;
     deliveryResult?: DeliveryResult;
     sessionId: string;
     source?: "slack" | "web";
@@ -59,8 +54,10 @@ export async function commitAssistantMessage(
     userMessageId: args.userMessageId,
   });
   if (args.deliveryResult?.providerMessageId) {
-    // TODO(dcramer): Remove this Slack-only branch after Message update can
-    // store a provider Message ID.
+    /*
+     * TODO(dcramer): Remove this Slack-only branch after Message update can
+     * store a provider Message ID.
+     */
     markThreadMessage(args.conversation, threadMessageId, {
       slackTs: args.deliveryResult.providerMessageId,
     });
@@ -73,7 +70,7 @@ export async function commitAssistantMessage(
           : undefined),
         conversation: args.conversation,
         conversationMessageId: threadMessageId,
-        conversationId: args.conversationId,
+        threadId: args.threadId,
         providerConversationBindings:
           args.deliveryResult?.providerConversationBindings,
       }),

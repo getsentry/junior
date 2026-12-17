@@ -1,8 +1,3 @@
-/**
- * Build the related work for a text: the ranked open Conversations, with
- * their roots, who takes part, and their open code changes. A person's first
- * request and plugin tools both read this one shape. See `rankRelatedWork`.
- */
 import type { AppContext } from "@/app/context-types";
 import type {
   PluginEmbedder,
@@ -20,7 +15,6 @@ import {
 } from "./participants";
 import { rankRelatedWork, type RelatedWorkRanking } from "./rank";
 
-// Short enough that three Conversations stay a small part of the prompt.
 const MAX_SUMMARY_CHARS = 300;
 
 type RelatedWorkApp = Pick<
@@ -29,7 +23,7 @@ type RelatedWorkApp = Pick<
 >;
 
 interface RelatedCodeChange {
-  conversationIds: string[];
+  threadIds: string[];
   ref: string;
   title?: string;
   url?: string;
@@ -48,14 +42,12 @@ function truncateSummary(summary: string): string {
     : summary;
 }
 
-// A pull request is linked only to the Conversation that opened it, and a
-// child agent's work can be its root's pull request.
 async function listOpenCodeChanges(
   app: RelatedWorkApp,
   input: {
-    conversationIds: string[];
+    threadIds: string[];
     repository?: string;
-    requesterConversationId: string;
+    requesterThreadId: string;
   },
 ): Promise<RelatedCodeChange[]> {
   const byProvider = await mapBounded(
@@ -63,7 +55,7 @@ async function listOpenCodeChanges(
     async (provider) =>
       (
         await listCodeChanges(app.sql.db(), provider, {
-          threadIds: input.conversationIds,
+          threadIds: input.threadIds,
           ...(input.repository
             ? { repository: { name: input.repository } }
             : undefined),
@@ -73,9 +65,7 @@ async function listOpenCodeChanges(
   );
   return byProvider
     .flat()
-    .filter(
-      ({ change }) => !change.threadIds.includes(input.requesterConversationId),
-    )
+    .filter(({ change }) => !change.threadIds.includes(input.requesterThreadId))
     .map(({ change, provider }) => {
       const url = codeChangeUrl(app, {
         number: change.number,
@@ -83,7 +73,7 @@ async function listOpenCodeChanges(
         repository: change.repository.name,
       });
       return {
-        conversationIds: change.threadIds,
+        threadIds: change.threadIds,
         ref: `${change.repository.name}#${change.number}`,
         ...(change.title ? { title: change.title } : undefined),
         ...(url ? { url } : undefined),
@@ -97,23 +87,23 @@ async function toRelatedWorkThread(
   participants: RelatedParticipants | undefined,
   codeChanges: RelatedCodeChange[],
 ): Promise<RelatedWorkThread> {
-  const url = getDashboardThreadLink(app, result.conversationId);
+  const url = getDashboardThreadLink(app, result.threadId);
   const root =
-    result.rootConversationId === result.conversationId
+    result.rootThreadId === result.threadId
       ? undefined
       : await app.stores.conversations.get({
-          conversationId: result.rootConversationId,
+          threadId: result.rootThreadId,
         });
-  const rootUrl = root && getDashboardThreadLink(app, root.conversationId);
-  const owners = [result.conversationId, result.rootConversationId];
+  const rootUrl = root && getDashboardThreadLink(app, root.threadId);
+  const owners = [result.threadId, result.rootThreadId];
   return {
-    conversation_id: result.conversationId,
+    thread_id: result.threadId,
     ...(result.title ? { title: result.title } : undefined),
     status: result.status,
     ...(url ? { url } : undefined),
     ...(root
       ? {
-          root_conversation_id: root.conversationId,
+          root_thread_id: root.threadId,
           ...(root.title ? { root_title: root.title } : undefined),
           ...(rootUrl ? { root_url: rootUrl } : undefined),
         }
@@ -126,25 +116,18 @@ async function toRelatedWorkThread(
       ? { summary: truncateSummary(result.summary) }
       : undefined),
     code_changes: codeChanges
-      .filter((change) =>
-        change.conversationIds.some((id) => owners.includes(id)),
-      )
-      .map(({ conversationIds: _conversationIds, ...change }) => change),
+      .filter((change) => change.threadIds.some((id) => owners.includes(id)))
+      .map(({ threadIds: _threadIds, ...change }) => change),
   };
 }
 
-/**
- * Find the related work for `query` from the requester Conversation. With
- * `repository`, list only code changes in that repository.
- */
 export async function findRelatedWork(
   app: RelatedWorkApp,
   input: {
     embedder: PluginEmbedder;
     query: string;
     repository?: string;
-    requesterConversationId: string;
-    /** The person who asks, to name them `you` in participants. */
+    requesterThreadId: string;
     requesterUserId: () => Promise<string | undefined>;
     reranker: PluginReranker;
   },
@@ -155,32 +138,27 @@ export async function findRelatedWork(
   const ranking = await rankRelatedWork(app, input);
   const top = ranking.results;
   if (top.length === 0) return { conversations: [], ranking };
-  const rootThreadIds = [
-    ...new Set(top.map((result) => result.rootConversationId)),
-  ];
+  const rootThreadIds = [...new Set(top.map((result) => result.rootThreadId))];
   const [participants, codeChanges] = await Promise.all([
     input.requesterUserId().then((requesterUserId) =>
       listRelatedParticipants(app.sql.db(), {
         requesterUserId,
-        rootConversationIds: rootThreadIds,
+        rootThreadIds,
       }),
     ),
     listOpenCodeChanges(app, {
-      conversationIds: [
-        ...new Set([
-          ...top.map((result) => result.conversationId),
-          ...rootThreadIds,
-        ]),
+      threadIds: [
+        ...new Set([...top.map((result) => result.threadId), ...rootThreadIds]),
       ],
       ...(input.repository ? { repository: input.repository } : undefined),
-      requesterConversationId: input.requesterConversationId,
+      requesterThreadId: input.requesterThreadId,
     }),
   ]);
   const threads = await mapBounded(top, (result) =>
     toRelatedWorkThread(
       app,
       result,
-      participants.get(result.rootConversationId),
+      participants.get(result.rootThreadId),
       codeChanges,
     ),
   );

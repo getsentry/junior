@@ -1,5 +1,3 @@
-// The Automation tools and updateUserCustomization, called by a Turn on
-// each engine: create, schedule checks, pause, resume, run now, delete.
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import type { AgentPrompt, AgentStep } from "../../fixtures/ai-gateway";
@@ -19,7 +17,6 @@ const WEEKLY = {
 };
 const SCHEDULE_TEXT = "Every week on Monday at 09:00 (America/Los_Angeles)";
 
-/** A deferred tool's call, through executeTool. */
 const call = (name: string, args: Record<string, unknown>): AgentStep => ({
   text: "",
   toolCalls: [
@@ -58,7 +55,6 @@ const automationResultSchema = z.object({
 const automation = (run: ToolRun | undefined) =>
   automationResultSchema.parse(JSON.parse(run!.content)).automation;
 
-/** A Slack thread whose first Turn runs `steps`; returns its results. */
 async function slackTurn(engine: Engine, steps: AgentStep[]) {
   const fixture = await createEngineFixture({ engine });
   fixture.model.reply(...steps, "Done.");
@@ -102,7 +98,6 @@ describe.each(ENGINES)(
             instruction: "Digest: Summarize open issues.",
           },
         });
-        // Each error then lists the tool's expected arguments.
         const refused = (message: string) => ({
           content: expect.stringContaining(`${message} Expected arguments: `),
           isError: true,
@@ -249,7 +244,6 @@ describe.each(ENGINES)(
         await fixture.mention({ text: "set up the digest", ts: THREAD_TS });
         await fixture.drain();
 
-        // The first result has the tool's full input schema.
         const found = firstResult(fixture.model.agentPrompts()[1]!)!.content;
         expect(found).toContain('"tool_name":"createAutomation"');
         expect(found).toContain("manual-digest (manual only), weekly-digest.");
@@ -263,7 +257,7 @@ describe.each(ENGINES)(
           experimental: { "user-customization": true },
         });
         fixture.model.reply(
-          call("updateUserCustomization", { customization: "Be brief." }),
+          call("saveUserCustomization", { customization: "Be brief." }),
           "Saved.",
         );
         await fixture.webMessage({ text: "remember to be brief" });

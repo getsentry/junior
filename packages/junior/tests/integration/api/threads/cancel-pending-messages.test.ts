@@ -32,10 +32,10 @@ describe("conversation cancel pending messages API", () => {
   it("clears a queued Slack receipt when a participant cancels it", async () => {
     const { actor, conversationStore } = await createThreadFixture(testApp());
     const harness = await createThreadWorkSlackHarness(testApp());
-    const conversationId = THREAD_ID;
+    const threadId = THREAD_ID;
     await conversationStore.recordActivity({
       actor: { email: actor.email },
-      conversationId,
+      threadId,
       destination: SLACK_DESTINATION,
       nowMs: Date.now(),
       source: "slack",
@@ -46,7 +46,7 @@ describe("conversation cancel pending messages API", () => {
     const result = await cancelThreadPendingMessagesForViewer(
       testApp(),
       await signedInViewer(testApp(), "alice@example.com"),
-      conversationId,
+      threadId,
     );
     expect(result.cancelledCount).toBe(1);
     expect(slackApiOutbox.reactionRemovals()[0]?.params).toMatchObject({
@@ -72,7 +72,7 @@ describe("conversation cancel pending messages API", () => {
       testApp(),
       {
         actor,
-        conversationId: created.threadId,
+        threadId: created.threadId,
         idempotencyKey: "cancel-second",
         message: "second",
       },
@@ -80,20 +80,20 @@ describe("conversation cancel pending messages API", () => {
     );
 
     const lease = await startThreadWork(testApp(), {
-      conversationId: created.threadId,
+      threadId: created.threadId,
       nowMs: 2_000,
       state,
     });
     expect(lease.status).toBe("acquired");
     if (lease.status !== "acquired") throw new Error("Expected work lease");
     await releaseThreadWork(testApp(), {
-      conversationId: created.threadId,
+      threadId: created.threadId,
       leaseToken: lease.leaseToken,
       nowMs: 3_000,
       state,
     });
     await expect(
-      getThread({ conversationId: created.threadId, state }),
+      getThread({ threadId: created.threadId, state }),
     ).resolves.toMatchObject({
       execution: { runId: expect.any(String), status: "pending" },
     });
@@ -133,7 +133,7 @@ describe("conversation cancel pending messages API", () => {
     expect(report.messages).toEqual([]);
 
     const work = await getThread({
-      conversationId: created.threadId,
+      threadId: created.threadId,
       state,
     });
     expect(work?.execution.pendingMessages).toEqual([]);
@@ -161,7 +161,7 @@ describe("conversation cancel pending messages API", () => {
       testApp(),
       {
         actor,
-        conversationId: created.threadId,
+        threadId: created.threadId,
         idempotencyKey: "cancel-snapshot-later",
         message: "later",
       },
@@ -193,7 +193,7 @@ describe("conversation cancel pending messages API", () => {
     expect(cancelled.cancelledInboundMessageIds).toEqual([created.messageId]);
 
     const work = await getThread({
-      conversationId: created.threadId,
+      threadId: created.threadId,
       state,
     });
     expect(
@@ -239,7 +239,7 @@ describe("conversation cancel pending messages API", () => {
     expect(response.status).toBe(404);
 
     const work = await getThread({
-      conversationId: created.threadId,
+      threadId: created.threadId,
       state,
     });
     expect(work?.execution.pendingMessages).toHaveLength(1);
@@ -259,12 +259,12 @@ describe("conversation cancel pending messages API", () => {
     );
 
     const existing = await getThread({
-      conversationId: created.threadId,
+      threadId: created.threadId,
       state,
     });
     await appendInboundMessage(testApp(), {
       message: {
-        conversationId: created.threadId,
+        threadId: created.threadId,
         createdAtMs: Date.now(),
         delivery: "defer",
         ...(existing?.destination
@@ -303,7 +303,7 @@ describe("conversation cancel pending messages API", () => {
     expect(cancelled.cancelledInboundMessageIds).toEqual([created.messageId]);
 
     const work = await getThread({
-      conversationId: created.threadId,
+      threadId: created.threadId,
       state,
     });
     expect(

@@ -1,4 +1,3 @@
-/** Plugin HTTP routes, dashboard API routes, and Slack links. */
 import type { AppContext } from "@/app/context-types";
 import {
   normalizeEventIdentifier,
@@ -37,7 +36,6 @@ export interface PluginRouteRegistration extends PluginRoute {
 export interface PluginApiRouteRegistration {
   app: PluginRouteApp;
   pluginName: string;
-  /** Path where the dashboard mounts the app. */
   prefix: string;
 }
 
@@ -52,7 +50,6 @@ const PLUGIN_ROUTE_METHODS = new Set<PluginRouteMethod>([
   "ALL",
 ]);
 
-/** Normalize route methods so JS plugins cannot register invalid verbs. */
 function routeMethods(
   route: PluginRoute,
   pluginName: string,
@@ -102,7 +99,6 @@ function requirePublishedEvent(
   }
 }
 
-/** The core event publisher that plugin event publishers write to. */
 export interface AppEventPublisher {
   hasMatch?(events: Event[]): Promise<boolean>;
   neededMatchKeys?(input: {
@@ -114,10 +110,6 @@ export interface AppEventPublisher {
   publish(event: Event): Promise<void>;
 }
 
-/**
- * Bind the core event publisher to one plugin. Events get the plugin's
- * namespace, and the plugin can publish only the event types it registered.
- */
 export function createPluginEventPublisher(
   plugin: PluginRegistration,
   appEvents: AppEventPublisher,
@@ -176,17 +168,14 @@ export function createPluginEventPublisher(
   };
 }
 
-/** Collect route handlers exposed by plugins for app-level mounting. */
 export function getPluginRoutes(options: {
   app: Pick<
     AppContext,
     "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
   >;
   dispatchForIdentity: IdentityDispatcher;
-  /** Shows an Inbox item that a plugin route changed. App setup supplies it. */
   showInboxItem?: ShowInboxItem;
   events: AppEventPublisher;
-  /** Sends the tasks that routes start. */
   sendPluginTask: SendPluginTask;
 }): PluginRouteRegistration[] {
   const routes: PluginRouteRegistration[] = [];
@@ -219,7 +208,7 @@ export function getPluginRoutes(options: {
       inboxItems: {
         forThread: (threadId) =>
           createPluginInboxItems(options.app, {
-            conversationId: threadId,
+            threadId,
             plugin: pluginName,
             show: options.showInboxItem ?? (async () => {}),
           }),
@@ -282,7 +271,6 @@ export function getPluginRoutes(options: {
   return routes;
 }
 
-/** Collect authenticated product API route apps of plugins and core features. */
 export function getPluginApiRoutes(
   app: Pick<
     AppContext,
@@ -326,7 +314,6 @@ export function getPluginApiRoutes(
   return routes;
 }
 
-/** Return only absolute HTTP(S) URLs that Slack can render as footer links. */
 function trustedSlackFooterUrl(
   pluginName: string,
   link: SlackFooterLink | undefined,
@@ -354,7 +341,6 @@ function trustedSlackFooterUrl(
   return parsed.toString();
 }
 
-/** Resolve the first plugin footer URL for finalized Slack replies. */
 export function getPluginSlackFooterLink(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   threadId: string,

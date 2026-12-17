@@ -33,49 +33,33 @@ export const ACTIVITY_DAYS = 365;
 
 const metrics = juniorThreadMetrics;
 
-/** Sum the values of one metric among grouped metric rows. */
 export function metricSum(metric: ThreadMetric) {
   return sql`sum(${metrics.value}) FILTER (WHERE ${metrics.metric} = ${metric})`;
 }
 
-/** Sum the spend of Turn metric rows read straight from their table. */
 export const turnMetricColumns = {
   costMicroUsd: microUsdSql(metricSum("cost_micro_usd")),
 };
 
-/** Root Conversation of a person's Turn, for status, location, and surface. */
 export const turnRoot = alias(juniorThreads, "person_turn_root");
 
-/** Root of a Conversation row: itself when it has no root. */
 export const threadRootId = sql<string>`coalesce(
-  ${juniorThreads.rootConversationId},
-  ${juniorThreads.conversationId}
+  ${juniorThreads.rootThreadId},
+  ${juniorThreads.threadId}
 )`;
 
-/**
- * Read one row per verified person and root Conversation where they ran a
- * Turn, over all time: the Turn range and the duration and token totals.
- *
- * The person and metric filters apply to the metric rows, and the rows are
- * grouped before any join. Every Run writes a `duration_ms` row, so these
- * two metrics mark every Turn.
- */
 export function personRoots(db: JuniorDatabase, email?: string) {
   const verifiedIdentities = db
     .select({ id: juniorIdentities.id })
     .from(juniorIdentities)
     .innerJoin(juniorUsers, eq(juniorUsers.id, juniorIdentities.userId))
     .where(verifiedActorWhere(email));
-  // Group the metric rows before any join, so the joins read one row per
-  // identity and Conversation.
   const threads = db
     .select({
       identityId: sql<string>`${metrics.actorIdentityId}`.as(
         "turn_identity_id",
       ),
-      conversationId: sql<string>`${metrics.conversationId}`.as(
-        "turn_conversation_id",
-      ),
+      threadId: sql<string>`${metrics.threadId}`.as("turn_conversation_id"),
       firstAt: sql<Date>`min(${metrics.occurredAt})`.as("turn_first_at"),
       lastAt: sql<Date>`max(${metrics.occurredAt})`.as("turn_last_at"),
       durationMs: metricSum("duration_ms").as("turn_duration_ms"),
@@ -88,17 +72,16 @@ export function personRoots(db: JuniorDatabase, email?: string) {
         inArray(metrics.metric, ["duration_ms", "total_tokens"]),
       ),
     )
-    .groupBy(metrics.actorIdentityId, metrics.conversationId)
+    .groupBy(metrics.actorIdentityId, metrics.threadId)
     .as("person_conversation_turns");
   return db
     .select({
       userId: sql<string>`${juniorIdentities.userId}`.as("root_user_id"),
-      rootConversationId: threadRootId.as("person_root_id"),
+      rootThreadId: threadRootId.as("person_root_id"),
       firstAt: sql<Date>`min(${threads.firstAt})`.as("root_first_at"),
       lastAt: sql<Date>`max(${threads.lastAt})`.as("root_last_at"),
       durationMs: sql`sum(${threads.durationMs})`.as("root_duration_ms"),
       tokens: sql`sum(${threads.tokens})`.as("root_tokens"),
-      // Web identities use the email as the subject. Only Slack fills these.
       slackUserId: sql<
         string | null
       >`max(CASE WHEN ${juniorIdentities.provider} = 'slack' THEN ${juniorIdentities.providerSubjectId} END)`.as(
@@ -112,29 +95,17 @@ export function personRoots(db: JuniorDatabase, email?: string) {
     })
     .from(threads)
     .innerJoin(juniorIdentities, eq(juniorIdentities.id, threads.identityId))
-    .innerJoin(
-      juniorThreads,
-      eq(juniorThreads.conversationId, threads.conversationId),
-    )
+    .innerJoin(juniorThreads, eq(juniorThreads.threadId, threads.threadId))
     .groupBy(juniorIdentities.userId, threadRootId)
     .as("person_roots");
 }
 
-/** Rows from {@link personRoots}. */
 export type PersonRoots = ReturnType<typeof personRoots>;
 
-/** Join a person's roots to the root Conversation rows. */
 export function personRootJoin(roots: PersonRoots) {
-  return eq(turnRoot.conversationId, roots.rootConversationId);
+  return eq(turnRoot.threadId, roots.rootThreadId);
 }
 
-/**
- * Aggregate rows from {@link personRoots} joined to {@link turnRoot}. A
- * Conversation counts once for each person who ran a Turn in it, and child
- * Conversation Turns count for the root. Each row is one root of one person,
- * so plain counts need no DISTINCT. Active and failed read the root's current
- * status.
- */
 export function rootAggregateColumns(roots: PersonRoots) {
   return {
     active: sql<number>`(count(*) FILTER (WHERE ${threadIsActiveSql(turnRoot)}))::integer`,
@@ -145,13 +116,7 @@ export function rootAggregateColumns(roots: PersonRoots) {
   };
 }
 
-/**
- * Count the UTC days on which the grouped person ran a Turn. A correlated
- * subquery runs once per person through the actor index, so a bad row
- * estimate cannot make Postgres repeat it once per root.
- */
 function personActiveDays(db: JuniorDatabase) {
-  // Any metric row marks a Turn, so the actor index alone answers this.
   const days = db
     .selectDistinct({
       day: sql`(${metrics.occurredAt} AT TIME ZONE 'UTC')::date`.as("turn_day"),
@@ -174,10 +139,6 @@ function personActiveDays(db: JuniorDatabase) {
     .from(days)})::integer`;
 }
 
-/**
- * Select the identity, Turn range, and totals of one person from roots
- * grouped by person and joined to {@link juniorUsers}.
- */
 export function personTotalColumns(db: JuniorDatabase, roots: PersonRoots) {
   return {
     ...rootAggregateColumns(roots),
@@ -191,13 +152,11 @@ export function personTotalColumns(db: JuniorDatabase, roots: PersonRoots) {
   };
 }
 
-/** Normalize emails before matching people API rows. */
 export function normalizeEmail(email: string | undefined): string | undefined {
   const normalized = email?.trim().toLowerCase();
   return normalized || undefined;
 }
 
-/** Build a zeroed totals object for people API aggregations. */
 export function emptyTotals(): ActorTotalsReport {
   return {
     active: 0,
@@ -208,7 +167,6 @@ export function emptyTotals(): ActorTotalsReport {
   };
 }
 
-/** Build a zeroed activity day for the people profile window. */
 export function emptyActivityDay(date: string): ActorActivityDayReport {
   return {
     active: 0,
@@ -219,7 +177,6 @@ export function emptyActivityDay(date: string): ActorActivityDayReport {
   };
 }
 
-/** Fill the fixed people profile activity window from sparse day totals. */
 export function activityDays(
   days: Map<string, ActorActivityDayReport>,
   nowMs: number,
@@ -232,10 +189,6 @@ export function activityDays(
   });
 }
 
-/**
- * Fill the trailing 7-day people activity hour window from known hour totals.
- * 24h charts use the last 24 points. 7d charts sum hours into 6-hour buckets.
- */
 export function activityHours(
   hours: Map<string, ActorActivityDayReport>,
   nowMs: number,
@@ -248,10 +201,6 @@ export function activityHours(
   });
 }
 
-/**
- * Fill trailing 6-hour people activity buckets from hour keys or hour rows.
- * Hour keys must be summed into 6-hour keys first.
- */
 export function activitySixHours(
   hours:
     | Map<string, ActorActivityDayReport>
@@ -267,7 +216,6 @@ export function activitySixHours(
   });
 }
 
-/** Return deterministic stats rows for people API responses. */
 export function statsItems(map: Map<string, ThreadStatsItem>) {
   return [...map.values()].sort(
     (left, right) =>
@@ -277,13 +225,6 @@ export function statsItems(map: Map<string, ThreadStatsItem>) {
   );
 }
 
-/**
- * Build the verified person actor predicate shared by People aggregate and
- * recent-row queries.
- *
- * Any provider counts, so Slack and dashboard (web) Conversations roll up to
- * the same person. System identities never count.
- */
 export function verifiedActorWhere(email?: string) {
   const normalizedEmail = normalizeEmail(email);
   return and(
@@ -296,14 +237,10 @@ export function verifiedActorWhere(email?: string) {
   );
 }
 
-/** Read the Conversations where a person ran a Turn, by their last Turn. */
 export async function recentActorRows(db: JuniorDatabase, email: string) {
-  // Every Run writes one `duration_ms` row.
   const lastTurns = db
     .select({
-      conversationId: sql<string>`${metrics.conversationId}`.as(
-        "turn_conversation_id",
-      ),
+      threadId: sql<string>`${metrics.threadId}`.as("turn_conversation_id"),
       lastTurnAt: sql`max(${metrics.occurredAt})`.as("last_turn_at"),
     })
     .from(metrics)
@@ -313,12 +250,12 @@ export async function recentActorRows(db: JuniorDatabase, email: string) {
     )
     .innerJoin(juniorUsers, eq(juniorUsers.id, juniorIdentities.userId))
     .where(and(verifiedActorWhere(email), eq(metrics.metric, "duration_ms")))
-    .groupBy(metrics.conversationId)
+    .groupBy(metrics.threadId)
     .as("person_last_turns");
   return db
     .select({
       channelName: juniorThreads.channelName,
-      conversationId: juniorThreads.conversationId,
+      threadId: juniorThreads.threadId,
       createdAt: juniorThreads.createdAt,
       destinationId: juniorDestinations.id,
       durationMs: juniorThreads.durationMs,
@@ -327,9 +264,8 @@ export async function recentActorRows(db: JuniorDatabase, email: string) {
       executionUpdatedAt: juniorThreads.executionUpdatedAt,
       fullName: juniorUsers.displayName,
       kind: juniorThreads.kind,
-      parentConversationId: juniorThreads.parentConversationId,
+      parentThreadId: juniorThreads.parentThreadId,
       archivedAt: juniorThreads.archivedAt,
-      // Web identities use the email as the subject. Only Slack fills these.
       handle: sql<
         string | null
       >`CASE WHEN ${juniorIdentities.provider} = 'slack' THEN ${juniorIdentities.handle} END`,
@@ -344,10 +280,7 @@ export async function recentActorRows(db: JuniorDatabase, email: string) {
       usage: juniorThreads.usage,
     })
     .from(lastTurns)
-    .innerJoin(
-      juniorThreads,
-      eq(juniorThreads.conversationId, lastTurns.conversationId),
-    )
+    .innerJoin(juniorThreads, eq(juniorThreads.threadId, lastTurns.threadId))
     .leftJoin(
       juniorIdentities,
       eq(juniorIdentities.id, juniorThreads.actorIdentityId),
@@ -358,6 +291,6 @@ export async function recentActorRows(db: JuniorDatabase, email: string) {
       eq(juniorDestinations.id, juniorThreads.destinationId),
     )
     .where(notSpaceRoot())
-    .orderBy(desc(lastTurns.lastTurnAt), asc(juniorThreads.conversationId))
+    .orderBy(desc(lastTurns.lastTurnAt), asc(juniorThreads.threadId))
     .limit(RECENT_LIMIT);
 }

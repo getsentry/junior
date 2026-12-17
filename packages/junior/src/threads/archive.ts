@@ -28,19 +28,9 @@ type ArchiveResult =
   | { archivedAt: string; status: "archived" }
   | { status: "restored" };
 
-/**
- * Archive or restore one Conversation, root or child, for everyone. Archive
- * refuses while any descendant is unarchived, unless `applyToChildren`
- * archives them too, and when the unarchived Conversation has activity
- * after `lastSeenAt`. Without `lastSeenAt`, archive does not check activity.
- * Restore changes only this Conversation unless
- * `applyToChildren` also restores the descendants archived with it, and it
- * refuses while an ancestor is archived. A restore of a root by `userId`
- * turns off auto-archive for that person.
- */
 export async function setThreadArchive(
   app: Pick<AppContext, "sql">,
-  args: { applyToChildren: boolean; conversationId: string } & (
+  args: { applyToChildren: boolean; threadId: string } & (
     | { archived: true; lastSeenAt?: string }
     | { archived: false; userId: string }
   ),
@@ -52,21 +42,17 @@ export async function setThreadArchive(
       .select({
         archivedAt: juniorThreads.archivedAt,
         lastActivityAt: juniorThreads.lastActivityAt,
-        rootConversationId: juniorThreads.rootConversationId,
+        rootThreadId: juniorThreads.rootThreadId,
       })
       .from(juniorThreads)
-      .where(eq(juniorThreads.conversationId, args.conversationId))
+      .where(eq(juniorThreads.threadId, args.threadId))
       .limit(1)
       .for("update");
     if (!target) return { status: "missing" as const };
-    // A root stores itself as its root. Older rows may leave it null.
-    const rootThreadId = target.rootConversationId ?? args.conversationId;
+    const rootThreadId = target.rootThreadId ?? args.threadId;
     const tree = await readThreadTrees(db, [rootThreadId]);
-    const descendants = threadDescendants(tree, args.conversationId);
+    const descendants = threadDescendants(tree, args.threadId);
     if (args.archived) {
-      // An archived target has no newer activity to protect, and the stop
-      // of its work can add some. So a retry after a failed stop archives
-      // again and stops what is still running.
       if (
         !target.archivedAt &&
         args.lastSeenAt !== undefined &&
@@ -81,15 +67,12 @@ export async function setThreadArchive(
           unarchivedChildCount: unarchived.length,
         };
       }
-      // An archived target keeps its time, so a raced or repeated archive
-      // writes the time that a restore of the target clears. Descendants
-      // that are already archived keep their own time.
       const archivedAt = target.archivedAt ?? new Date();
       await setArchivedAt(
         db,
         [
-          ...(target.archivedAt ? [] : [args.conversationId]),
-          ...unarchived.map((node) => node.conversationId),
+          ...(target.archivedAt ? [] : [args.threadId]),
+          ...unarchived.map((node) => node.threadId),
         ],
         archivedAt,
       );
@@ -98,49 +81,42 @@ export async function setThreadArchive(
         status: "archived" as const,
       };
     }
-    // The topmost archived ancestor is the one to restore first.
-    const archivedAncestor = threadAncestors(tree, args.conversationId)
+    const archivedAncestor = threadAncestors(tree, args.threadId)
       .filter((node) => node.archivedAt)
       .at(-1);
     if (archivedAncestor) {
       return {
-        archivedAncestorId: archivedAncestor.conversationId,
+        archivedAncestorId: archivedAncestor.threadId,
         status: "archived_ancestor" as const,
       };
     }
-    // One archive writes one time to the target and the descendants that it
-    // archived. A descendant archived before keeps its own time, so it stays
-    // archived, and an undo restores only what the archive wrote.
-    const archivedAt = tree.get(args.conversationId)?.archivedAt?.getTime();
+    const archivedAt = tree.get(args.threadId)?.archivedAt?.getTime();
     await setArchivedAt(
       db,
       [
-        args.conversationId,
+        args.threadId,
         ...(args.applyToChildren && archivedAt !== undefined
           ? descendants
               .filter((node) => node.archivedAt?.getTime() === archivedAt)
-              .map((node) => node.conversationId)
+              .map((node) => node.threadId)
           : []),
       ],
       null,
     );
-    if (args.conversationId === rootThreadId) {
-      // A manual restore means the conversation is not done for this person,
-      // so no auto-archive may archive it again, and it joins them again
-      // (contract: `participation.ts`).
+    if (args.threadId === rootThreadId) {
       // oxlint-disable-next-line junior/touch-conversation-detail -- the detail ETag reads the auto-archive choice on each request.
       await db
         .insert(juniorThreadParticipants)
         .values({
           autoArchive: false,
           lastMessageAt: target.lastActivityAt,
-          rootConversationId: rootThreadId,
+          rootThreadId,
           userId: args.userId,
         })
         .onConflictDoUpdate({
           target: [
             juniorThreadParticipants.userId,
-            juniorThreadParticipants.rootConversationId,
+            juniorThreadParticipants.rootThreadId,
           ],
           set: { autoArchive: false, leftAt: null },
         });
@@ -149,12 +125,6 @@ export async function setThreadArchive(
   });
 }
 
-/**
- * Stop the running work of an archived Conversation and of the archived
- * Conversations below it. Archived work is done, so nothing in the archived
- * tree keeps running. It reads the tree each time, so a retry stops what an
- * earlier call left running.
- */
 export async function stopArchivedWork(
   app: Pick<
     AppContext,
@@ -176,42 +146,34 @@ export async function stopArchivedWork(
 ): Promise<void> {
   const db = app.sql.db();
   const [target] = await db
-    .select({ rootConversationId: juniorThreads.rootConversationId })
+    .select({ rootThreadId: juniorThreads.rootThreadId })
     .from(juniorThreads)
-    .where(eq(juniorThreads.conversationId, threadId))
+    .where(eq(juniorThreads.threadId, threadId))
     .limit(1);
   if (!target) return;
-  const tree = await readThreadTrees(db, [
-    target.rootConversationId ?? threadId,
-  ]);
+  const tree = await readThreadTrees(db, [target.rootThreadId ?? threadId]);
   const archivedIds = [
     tree.get(threadId),
     ...threadDescendants(tree, threadId),
-  ].flatMap((node) => (node?.archivedAt ? [node.conversationId] : []));
+  ].flatMap((node) => (node?.archivedAt ? [node.threadId] : []));
   if (archivedIds.length === 0) return;
-  // A stop also stops the child agents below it, and only a direct stop of
-  // a child agent reports to its parent. So stop the target and each
-  // Conversation that is not a child agent, and let the stop reach the rest.
-  // An earlier stop does not skip one: work may have resumed below it since.
   const stops = await db
-    .select({ conversationId: juniorThreads.conversationId })
+    .select({ threadId: juniorThreads.threadId })
     .from(juniorThreads)
     .where(
       and(
-        inArray(juniorThreads.conversationId, archivedIds),
+        inArray(juniorThreads.threadId, archivedIds),
         or(
-          eq(juniorThreads.conversationId, threadId),
+          eq(juniorThreads.threadId, threadId),
           isNull(juniorThreads.agentConfig),
         ),
       ),
     );
-  // Each stop drops only person input sent by its archive, so a person's
-  // message sent after it keeps running.
-  await mapBounded(stops, ({ conversationId }) =>
+  await mapBounded(stops, ({ threadId }) =>
     stopThread(app, {
-      conversationId,
+      threadId,
       queue,
-      sentAtMs: tree.get(conversationId)?.archivedAt?.getTime(),
+      sentAtMs: tree.get(threadId)?.archivedAt?.getTime(),
     }),
   );
 }
@@ -232,11 +194,6 @@ type ArchiveApp = Pick<
   | "stores"
 >;
 
-/**
- * Archive or restore one Conversation for everyone. Only a participant may
- * do it. The rules are those of `setThreadArchive`, and an archive
- * stops the running work of what it archived.
- */
 async function archiveThread(
   app: ArchiveApp,
   viewer: User,
@@ -247,7 +204,7 @@ async function archiveThread(
   const db = app.sql.db();
   const access = await readThreadAccessFromSql(db, [threadId], viewer);
   if (!access.get(threadId)?.isParticipant) {
-    throwApiError(404, "Conversation not found.");
+    throwApiError(404, "Thread not found.");
   }
   const { applyToChildren } = body;
   const result = await setThreadArchive(
@@ -256,22 +213,19 @@ async function archiveThread(
       ? {
           applyToChildren,
           archived: true,
-          conversationId: threadId,
+          threadId,
           lastSeenAt: body.lastSeenAt,
         }
       : {
           applyToChildren,
           archived: false,
-          conversationId: threadId,
+          threadId,
           userId: viewer.id,
         },
   );
   switch (result.status) {
     case "archived":
       await stopArchivedWork(app, threadId, services.queue);
-      // Archive also reads the conversation to the end for the person who
-      // archived it. The archive saw no newer activity, so the end is what
-      // they saw. Other participants keep their read position.
       await markThreadRead(db, viewer, threadId, {
         lastReadSeq: Number.MAX_SAFE_INTEGER,
       });
@@ -279,9 +233,9 @@ async function archiveThread(
     case "restored":
       return { archivedAt: null };
     case "missing":
-      throwApiError(404, "Conversation not found.");
+      throwApiError(404, "Thread not found.");
     case "conflict":
-      throwApiError(409, "Conversation received new activity.");
+      throwApiError(409, "Thread received new activity.");
     case "unarchived_children":
       throwApiError(
         409,
@@ -292,16 +246,11 @@ async function archiveThread(
     case "archived_ancestor":
       throwApiError(
         409,
-        `Conversation ${result.archivedAncestorId} above this one is archived. Restore it first.`,
+        `Thread ${result.archivedAncestorId} above this one is archived. Restore it first.`,
       );
   }
 }
 
-/**
- * Archive or restore the listed Conversations in order, or archive every
- * done Conversation of the viewer. The first listed Conversation that fails
- * stops the request, and the ones before it stay changed.
- */
 export async function archiveThreads(
   app: ArchiveApp,
   viewer: User,
@@ -312,12 +261,12 @@ export async function archiveThreads(
     return await archiveViewerDoneThreads(app, viewer);
   }
   const threads: ArchiveThreadsResponse["threads"] = [];
-  for (const { threadId: conversationId, lastSeenAt } of body.threads ?? []) {
-    // oxlint-disable-next-line no-await-in-loop -- Conversations change in order, so a failure leaves the ones before it changed.
+  for (const { threadId, lastSeenAt } of body.threads ?? []) {
+    // oxlint-disable-next-line no-await-in-loop -- Threads change in order, so a failure leaves the ones before it changed.
     const { archivedAt } = await archiveThread(
       app,
       viewer,
-      conversationId,
+      threadId,
       {
         applyToChildren: body.applyToChildren ?? false,
         archived: body.archived,
@@ -325,7 +274,7 @@ export async function archiveThreads(
       },
       services,
     );
-    threads.push({ threadId: conversationId, archivedAt });
+    threads.push({ threadId, archivedAt });
   }
   return { threads };
 }

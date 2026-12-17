@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Outline tag (`ConversationContextTags`): 24pt, radius 6, `border`. It
+/// Outline tag (`ThreadContextTags`): 24pt, radius 6, `border`. It
 /// hugs its content up to `maxWidth`, then truncates.
 public struct TagChip<Leading: View>: View {
   public let label: String

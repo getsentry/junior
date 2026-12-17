@@ -17,8 +17,6 @@ import { rubric, RubricJudge } from "@junior-evals/fixture/judge";
 import { completedToolCalls, toolOutput } from "@junior-evals/fixture/results";
 import { test } from "@junior-evals/fixture/test";
 
-// Only the pixels have the ticket number, so a reply with the number proves
-// that Junior read the image.
 const SCREENSHOT = file("screenshot.png", "image/png", ticketScreenshotPng());
 
 describe("Conversation Attachments", () => {
@@ -41,8 +39,6 @@ describe("Conversation Attachments", () => {
   test("when a mention asks to change an attached image, the edit uses that image", async ({
     run,
   }) => {
-    // The agent can view the result and edit again, so assert only that an
-    // edit of the attached image reaches the thread.
     mockGeneratedImage(editedTicketScreenshotPng());
     const conversation = await run(
       slackMention("Change the ticket number in this screenshot to 1234.", {
@@ -54,13 +50,11 @@ describe("Conversation Attachments", () => {
     expect(load).toBeDefined();
     const { filename } = toolOutput(load!) as { filename: string };
     const edits = completedToolCalls("imageGenerate", conversation);
-    // The agent may pass a copy of the attachment, so match its file name.
     expect(edits.map((edit) => edit.input)).toContainEqual(
       expect.objectContaining({
         images: [expect.stringContaining(filename)],
       }),
     );
-    // Calls from a Code Mode script have no input or output.
     const editPaths = edits.flatMap(
       (edit) =>
         (
@@ -95,7 +89,6 @@ describe("Conversation Attachments", () => {
   test("when a mention asks about an image from an earlier thread message, the reply uses the image", async ({
     run,
   }) => {
-    // Junior does not answer the thread message, so no turn reads its image.
     const skipped = await run(
       slackThreadMessage("Here is the screenshot.", { files: [SCREENSHOT] }),
       {
@@ -127,7 +120,9 @@ describe("Conversation Attachments", () => {
     await expect(conversation).toSatisfyJudge(
       RubricJudge,
       rubric({
-        pass: ["The reply says that Junior could not read the screenshot."],
+        pass: [
+          "The reply says that Junior could not read the screenshot. Saying why, such as that the file is not a valid image, is fine.",
+        ],
         fail: [
           "Do not give a ticket number.",
           "Do not say that no file was attached.",

@@ -36,7 +36,6 @@ const turnOutcomes = (events: ThreadEvent[]) =>
     .filter((event) => event.type === "turn_completed")
     .map((event) => event.payload["outcome"]);
 
-/** Start a Turn whose model reply waits until the Turn stops. */
 async function startRunningTurn(engine: Engine) {
   const fixture = await createEngineFixture({ engine });
   const reply = heldReply(REPLY);
@@ -63,7 +62,7 @@ describe.each(ENGINES)(
 
         expect(fixture.slackPosts(THREAD_TS)).not.toContain(REPLY);
         expect(
-          turnOutcomes(await fixture.events(fixture.conversationId(THREAD_TS))),
+          turnOutcomes(await fixture.events(fixture.threadId(THREAD_TS))),
         ).toEqual(["cancelled"]);
       });
 
@@ -78,7 +77,7 @@ describe.each(ENGINES)(
 
         expect(fixture.slackPosts(THREAD_TS)).not.toContain(REPLY);
         expect(
-          turnOutcomes(await fixture.events(fixture.conversationId(THREAD_TS))),
+          turnOutcomes(await fixture.events(fixture.threadId(THREAD_TS))),
         ).toEqual(["cancelled"]);
       });
     });
@@ -96,7 +95,7 @@ describe.each(ENGINES)(
 
         expect(fixture.slackPosts(THREAD_TS)).toEqual([SLACK_STOP_ACK]);
         expect(
-          turnOutcomes(await fixture.events(fixture.conversationId(THREAD_TS))),
+          turnOutcomes(await fixture.events(fixture.threadId(THREAD_TS))),
         ).toEqual(["cancelled"]);
       });
     });
@@ -120,7 +119,7 @@ describe.each(ENGINES)(
           "The deploy finished.",
         ]);
         expect(
-          turnOutcomes(await fixture.events(fixture.conversationId(THREAD_TS))),
+          turnOutcomes(await fixture.events(fixture.threadId(THREAD_TS))),
         ).toEqual(["cancelled", "success"]);
       });
     });
@@ -132,10 +131,13 @@ describe.each(ENGINES)(
         fixture.model.reply(reply, "WEB-DONE");
         await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
         await reply.requested;
-        const conversationId = fixture.conversationId(THREAD_TS);
-        await fixture.webJoin(conversationId);
-        await fixture.webMessage({ text: "WEB-STEER", conversationId });
-        const pending = await fixture.events(conversationId);
+        const threadId = fixture.threadId(THREAD_TS);
+        await fixture.webJoin(threadId);
+        await fixture.webMessage({
+          text: "WEB-STEER",
+          threadId,
+        });
+        const pending = await fixture.events(threadId);
         reply.release();
         await fixture.drain();
 
@@ -144,9 +146,7 @@ describe.each(ENGINES)(
         expect(prompts).toHaveLength(2);
         expect(messageTexts(prompts[0]!).join()).not.toContain("WEB-STEER");
         expect(messageTexts(prompts[1]!).join()).toContain("WEB-STEER");
-        expect(startedTurns(await fixture.events(conversationId))).toHaveLength(
-          2,
-        );
+        expect(startedTurns(await fixture.events(threadId))).toHaveLength(2);
       });
     });
 
@@ -156,7 +156,7 @@ describe.each(ENGINES)(
         await fixture.stopButton({ eventTs: LATER_TS, threadTs: THREAD_TS });
         await fixture.drain();
         await fixture.timerFires({
-          conversationId: fixture.conversationId(THREAD_TS),
+          threadId: fixture.threadId(THREAD_TS),
           intent: "TIMER-HELD",
         });
         await fixture.drain();
@@ -182,23 +182,24 @@ describe.each(ENGINES)(
         const fixture = await startRunningTurn(engine);
         await fixture.stopButton({ eventTs: LATER_TS, threadTs: THREAD_TS });
         await fixture.drain();
-        const conversationId = fixture.conversationId(THREAD_TS);
-        await fixture.timerFires({ conversationId, intent: "TIMER-HELD" });
+        const threadId = fixture.threadId(THREAD_TS);
+        await fixture.timerFires({
+          threadId,
+          intent: "TIMER-HELD",
+        });
         await fixture.drain();
 
-        const skipped = (await fixture.events(conversationId)).flatMap(
-          (event) => {
-            const meta = z
-              .object({
-                skippedReason: z.string(),
-                eventType: z.string(),
-                eventWatchId: z.string(),
-                trustedSummary: z.string(),
-              })
-              .safeParse(event.payload["meta"]);
-            return event.type === "message" && meta.success ? [meta.data] : [];
-          },
-        );
+        const skipped = (await fixture.events(threadId)).flatMap((event) => {
+          const meta = z
+            .object({
+              skippedReason: z.string(),
+              eventType: z.string(),
+              eventWatchId: z.string(),
+              trustedSummary: z.string(),
+            })
+            .safeParse(event.payload["meta"]);
+          return event.type === "message" && meta.success ? [meta.data] : [];
+        });
         expect(skipped).toEqual([
           {
             skippedReason: "stopped conversation",
@@ -211,14 +212,11 @@ describe.each(ENGINES)(
       });
 
       it("keeps a timer that waits in a Turn of its own at the stop, as a note for the next person Turn", async () => {
-        // With no Event wait, the timer takes a Turn of its own at once.
         const fixture = await createEngineFixture({
           engine,
           limits: { eventWaitMs: 0 },
         });
         fixture.model.reply(REPLY, "Back.");
-        // The first reply's post waits, so on core the next Turn waits for
-        // the first Turn's end work and does not start.
         let posted!: () => void;
         const postRequested = new Promise<void>((resolve) => {
           posted = resolve;
@@ -233,7 +231,6 @@ describe.each(ENGINES)(
             async () => {
               posted();
               await released;
-              // Falls through to the Slack handler, which records the post.
               return undefined;
             },
             { once: true },
@@ -241,14 +238,14 @@ describe.each(ENGINES)(
         );
         await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
         await postRequested;
-        const conversationId = fixture.conversationId(THREAD_TS);
+        const threadId = fixture.threadId(THREAD_TS);
         await fixture.settleNewWork(() =>
-          fixture.timerFires({ conversationId, intent: "TIMER-QUEUED" }),
+          fixture.timerFires({
+            threadId,
+            intent: "TIMER-QUEUED",
+          }),
         );
-        // On core, a timer that still waits for placement would pass without
-        // the fix in src/core/turn/schedule.ts:stopTurnsInTransaction. Main
-        // has no core inputs.
-        const [, timer] = await fixture.turnInputs(conversationId);
+        const [, timer] = await fixture.turnInputs(threadId);
         expect(Boolean(timer?.turnId)).toBe(engine === "core");
         await fixture.stopButton({ eventTs: LATER_TS, threadTs: THREAD_TS });
         release();
@@ -276,8 +273,11 @@ describe.each(ENGINES)(
         fixture.model.reply(reply, "PERSON-DONE", "TIMER-DONE");
         await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
         await reply.requested;
-        const conversationId = fixture.conversationId(THREAD_TS);
-        await fixture.timerFires({ conversationId, intent: "TIMER-FIRST" });
+        const threadId = fixture.threadId(THREAD_TS);
+        await fixture.timerFires({
+          threadId,
+          intent: "TIMER-FIRST",
+        });
         await fixture.slackEvent({
           type: "app_mention",
           user: "U0OTHER",
@@ -312,15 +312,17 @@ describe.each(ENGINES)(
         fixture.model.reply(REPLY, "PERSON-DONE", "TIMER-DONE");
         await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
         await fixture.drain();
-        const conversationId = fixture.conversationId(THREAD_TS);
-        await fixture.timerFires({ conversationId, intent: "TIMER-WAITS" });
+        const threadId = fixture.threadId(THREAD_TS);
+        await fixture.timerFires({
+          threadId,
+          intent: "TIMER-WAITS",
+        });
         await fixture.mention({
           text: "PERSON-NOW",
           ts: LATER_TS,
           threadTs: THREAD_TS,
         });
         await fixture.drain();
-        // The person's Turn ran without waiting for the timer's delay.
         expect(fixture.model.agentPrompts()).toHaveLength(2);
         expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY, "PERSON-DONE"]);
 
@@ -344,12 +346,11 @@ describe.each(ENGINES)(
         fixture.model.reply(REPLY, "BURST-DONE");
         await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
         await fixture.drain();
-        const conversationId = fixture.conversationId(THREAD_TS);
+        const threadId = fixture.threadId(THREAD_TS);
         for (const intent of ["BURST-1", "BURST-2", "BURST-3"]) {
-          await fixture.timerFires({ conversationId, intent });
+          await fixture.timerFires({ threadId, intent });
         }
         await fixture.drain();
-        // Three Events wait 30 s plus 5 s for each of the two extra ones.
         await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000 + 1);
         await fixture.drain();
         expect(fixture.model.agentPrompts()).toHaveLength(1);
@@ -359,7 +360,6 @@ describe.each(ENGINES)(
 
         const prompts = fixture.model.agentPrompts();
         expect(prompts).toHaveLength(2);
-        // Main writes the burst as one `<task>` with a group per Watch.
         const tasks = messageTexts(prompts[1]!).filter((text) =>
           text.startsWith("<task"),
         );
@@ -370,7 +370,6 @@ describe.each(ENGINES)(
         }
         expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY, "BURST-DONE"]);
 
-        // The next Turn's history keeps the batch as one message.
         fixture.model.reply("NEXT-DONE");
         await fixture.mention({
           text: "anything new?",
@@ -423,7 +422,7 @@ describe.each(ENGINES)(
         await fixture.drain();
 
         const turns = (
-          await fixture.events(fixture.conversationId(THREAD_TS))
+          await fixture.events(fixture.threadId(THREAD_TS))
         ).filter((event) => event.type === "turn_started");
         expect(turns).toHaveLength(1);
         expect(turns[0]?.payload["inputMessageIds"]).toHaveLength(2);
@@ -452,13 +451,12 @@ describe.each(ENGINES)(
         reply.release();
         await fixture.drain();
 
-        const events = await fixture.events(fixture.conversationId(THREAD_TS));
+        const events = await fixture.events(fixture.threadId(THREAD_TS));
         expect(startedTurns(events)).toHaveLength(1);
         expect(fixture.model.agentRequests()).toBe(1);
         expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY]);
       });
 
-      // A 503 asks Slack to retry, and the redelivery runs the mention once.
       describe("intake:slack-message-persisted-before-ack", () => {
         it("sends a new wake for a redelivery whose first wake was lost", async () => {
           const fixture = await createEngineFixture({ engine });
@@ -471,7 +469,6 @@ describe.each(ENGINES)(
             ts: fixture.slackTs(THREAD_TS),
             event_ts: fixture.slackTs(THREAD_TS),
           };
-          // The input is saved, but its wake fails, so Slack is asked to retry.
           fixture.failNextWake();
           await expect(fixture.slackEvent(mention)).rejects.toThrow("503");
           await fixture.drain();
@@ -480,20 +477,14 @@ describe.each(ENGINES)(
           await fixture.retry(mention, "EvLOSTWAKE");
           await fixture.drain();
 
-          const events = await fixture.events(
-            fixture.conversationId(THREAD_TS),
-          );
+          const events = await fixture.events(fixture.threadId(THREAD_TS));
           expect(startedTurns(events)).toHaveLength(1);
           expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY]);
         });
       });
     });
 
-    // Intended difference: a Slack stop applies by sent time on core, in
-    // whole milliseconds, so core drops a mention in the stop's millisecond,
-    // as it drops one sent before the stop. Main runs it.
     describe("turn-lifecycle:stop-sent-before-received-after", () => {
-      /** Stop a Turn, then mention Junior; `gap` is the Slack ts step. */
       async function mentionAfterStop(gap: "1µs" | "1ms") {
         const fixture = await createEngineFixture({ engine });
         const steerTs = "1712345.000150";
@@ -530,7 +521,7 @@ describe.each(ENGINES)(
         await fixture.drain();
         return {
           turns: startedTurns(
-            await fixture.events(fixture.conversationId(THREAD_TS)),
+            await fixture.events(fixture.threadId(THREAD_TS)),
           ),
           posts: fixture.slackPosts(THREAD_TS),
         };
@@ -574,7 +565,7 @@ describe.each(ENGINES)(
         });
         await fixture.drain();
 
-        const events = await fixture.events(fixture.conversationId(THREAD_TS));
+        const events = await fixture.events(fixture.threadId(THREAD_TS));
         expect(
           events.flatMap((event) =>
             event.type === "message"
@@ -591,8 +582,6 @@ describe.each(ENGINES)(
       it("runs a first mention whose bare `stop` comes before its Turn starts", async () => {
         const fixture = await createEngineFixture({ engine });
         fixture.model.reply("ready");
-        // Junior joins the thread when the Turn starts, so it does not see a
-        // bare `stop` sent before that.
         await fixture.together(async () => {
           await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
           await fixture.threadMessage({
@@ -603,7 +592,7 @@ describe.each(ENGINES)(
         });
         await fixture.drain();
 
-        const events = await fixture.events(fixture.conversationId(THREAD_TS));
+        const events = await fixture.events(fixture.threadId(THREAD_TS));
         expect(turnOutcomes(events)).toEqual(["success"]);
         expect(fixture.slackPosts(THREAD_TS)).toEqual(["ready"]);
         expect(
@@ -628,7 +617,7 @@ describe.each(ENGINES)(
         });
         await fixture.drain();
 
-        const events = await fixture.events(fixture.conversationId(THREAD_TS));
+        const events = await fixture.events(fixture.threadId(THREAD_TS));
         expect(startedTurns(events)).toHaveLength(1);
         expect(fixture.model.agentRequests()).toBe(1);
       });
@@ -662,7 +651,7 @@ describe.each(ENGINES)(
 
         expect(stopAcks(fixture)).toHaveLength(1);
         expect(
-          turnOutcomes(await fixture.events(fixture.conversationId(THREAD_TS))),
+          turnOutcomes(await fixture.events(fixture.threadId(THREAD_TS))),
         ).toEqual(["cancelled"]);
       });
 
@@ -729,7 +718,6 @@ describe.each(ENGINES)(
         step.release();
         await fixture.drain();
 
-        // The running Turn's second model request has no trace of it.
         const second = messageTexts(fixture.model.agentPrompts()[1]!).join();
         expect(second).not.toContain("also look at the logs");
         expect(fixture.slackPosts(THREAD_TS)[0]).toBe(REPLY);

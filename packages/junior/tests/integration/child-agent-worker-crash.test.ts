@@ -44,17 +44,13 @@ import { useAppContext } from "../fixtures/app-context";
 
 const testApp = useAppContext();
 
-/**
- * Integration tests do not run the agent. This runner reads each run and the
- * Turn saved for it, then stops the run.
- */
 function readingAgentRunner() {
   const runs: Array<{ run: AgentRun; turn?: TurnRecord | undefined }> = [];
   const agentRunner: AgentRunner = {
     run: async (run) => {
       runs.push({
         run,
-        turn: await getTurnRecord(testApp(), run.conversationId, run.turnId),
+        turn: await getTurnRecord(testApp(), run.threadId, run.turnId),
       });
       throw new Error("stop after reading the run");
     },
@@ -62,7 +58,6 @@ function readingAgentRunner() {
   return { agentRunner, runs };
 }
 
-/** Spawn one child agent of a parent, as `startAgent` does. */
 async function spawnChild(
   options: {
     conversationStore: ThreadStore;
@@ -70,7 +65,7 @@ async function spawnChild(
     state: StateAdapter;
   },
   idempotencyKey: string,
-  input: { kind?: "task" | "thread"; parentConversationId?: string } = {},
+  input: { kind?: "task" | "thread"; parentThreadId?: string } = {},
 ) {
   return (
     await spawnChildAgent(
@@ -84,7 +79,7 @@ async function spawnChild(
       },
       options,
     )
-  ).childConversationId;
+  ).childThreadId;
 }
 
 async function parentMessageTexts() {
@@ -92,7 +87,7 @@ async function parentMessageTexts() {
     (
       await getThreadWorkState({
         state: testApp().state,
-        conversationId: parentThreadId,
+        threadId: parentThreadId,
       })
     )?.messages.map((message) => message.input.text) ?? []
   );
@@ -103,9 +98,6 @@ describe("child agent worker crash", () => {
     vi.useRealTimers();
   });
 
-  // When every try of a child Turn is killed, its parent learns it, whoever
-  // started the Turn. A child whose lost Turn already replied sent its answer. A reply of an earlier Turn does not
-  // answer the lost one.
   it.each([
     { kind: "task" as const, notices: 1, replied: "no" },
     { kind: "task" as const, notices: 0, replied: "this Turn" },
@@ -121,8 +113,6 @@ describe("child agent worker crash", () => {
       });
       const { conversationStore, fixture } =
         await prepareParentThread(testApp());
-      // The child's first task ends without a `reply`. Later tries are
-      // killed before the agent runs.
       const { killWorker, process, queue, state } =
         await createThreadWorkHarness(testApp(), {
           run: (run) => finishRun(testApp(), run),
@@ -136,30 +126,28 @@ describe("child agent worker crash", () => {
         const helperId = await spawnChild(
           options,
           `loop-crash-helper-${kind}`,
-          { parentConversationId: childId },
+          { parentThreadId: childId },
         );
         if (person) {
-          // A person's Message wakes the Thread instead.
           await appendAndEnqueueWebMessage(
             testApp(),
             {
               actor: webTestActor,
-              conversationId: childId,
+              threadId: childId,
               idempotencyKey: "person-1",
               message: "What did you find?",
             },
             options,
           );
         } else {
-          // The helper's `reply` wakes the child on the Conversation loop.
           await enqueueStarterUpdate(testApp(), {
             actor: spawnInput.actor,
             messageKey: "helper-reply",
             queue,
             update: { status: "done", text: "Helper fact." },
             sender: {
-              childConversationId: helperId,
-              parentConversationId: childId,
+              childThreadId: helperId,
+              parentThreadId: childId,
             },
             turnId: "turn_helper",
             state,
@@ -167,11 +155,10 @@ describe("child agent worker crash", () => {
         }
         vi.setSystemTime(Date.now() + 60_000);
         if (replied === "an earlier Turn") {
-          // An earlier Turn read its input and replied.
           const earlier = getAgentReplyMessageId(helperId, "earlier-reply");
           await appendInboundMessage(testApp(), {
             message: {
-              conversationId: childId,
+              threadId: childId,
               createdAtMs: Date.now() - 1,
               delivery: "defer",
               inboundMessageId: earlier,
@@ -182,22 +169,21 @@ describe("child agent worker crash", () => {
             state,
           });
           await dropPendingMessages(testApp(), {
-            conversationId: childId,
+            threadId: childId,
             inboundMessageIds: [earlier],
             state,
           });
           await createPublishChildTurn(testApp(), { queue, state })({
             actor: EVENT_SYSTEM_ACTOR,
-            conversationId: childId,
+            threadId: childId,
             update: { status: "done", text: "Earlier answer." },
             turnId: buildDeterministicTurnId(earlier),
           });
         }
         if (replied === "this Turn") {
-          // The Turn sent its `reply`, and then its worker was lost.
           await createPublishChildTurn(testApp(), { queue, state })({
             actor: EVENT_SYSTEM_ACTOR,
-            conversationId: childId,
+            threadId: childId,
             update: { status: "done", text: "Answer." },
             turnId: buildDeterministicTurnId(
               getAgentReplyMessageId(helperId, "helper-reply"),
@@ -205,7 +191,6 @@ describe("child agent worker crash", () => {
           });
         }
         for (let tries = 1; tries <= THREAD_WORK_MAX_RETRIES; tries++) {
-          // Injected fault: the worker of this try is killed mid-run.
           await killWorker(queue.takeMessageFor(childId));
           await runHeartbeatAfterLeasesExpire(testApp(), queue);
         }
@@ -220,7 +205,7 @@ describe("child agent worker crash", () => {
           ),
         );
         await expect(
-          conversationStore.get({ conversationId: childId }),
+          conversationStore.get({ threadId: childId }),
         ).resolves.toMatchObject({ execution: { status: "failed" } });
       } finally {
         await fixture.close();
@@ -242,11 +227,11 @@ describe("child agent worker crash", () => {
         neverRunAgentRunner(),
       );
       try {
-        const { childConversationId } = await bindSpawnAgent(
+        const { childThreadId } = await bindSpawnAgent(
           testApp(),
           {
             actor: { platform: "local", userId: "local-user" },
-            conversationId: parentThreadId,
+            threadId: parentThreadId,
             turnId: "parent-turn",
           },
           {
@@ -257,8 +242,7 @@ describe("child agent worker crash", () => {
           },
         )!({ kind, task: "Check the deploy." }, { toolCallId: "call-1" });
         for (let tries = 1; tries <= THREAD_WORK_MAX_RETRIES; tries++) {
-          // Injected fault: the worker of this try is killed mid-run.
-          await killWorker(queue.takeMessageFor(childConversationId));
+          await killWorker(queue.takeMessageFor(childThreadId));
           await runHeartbeatAfterLeasesExpire(testApp(), queue);
         }
 
@@ -268,9 +252,8 @@ describe("child agent worker crash", () => {
           ),
         ).toEqual([expect.stringMatching(/status="failed"/)]);
         await expect(
-          conversationStore.get({ conversationId: childConversationId }),
+          conversationStore.get({ threadId: childThreadId }),
         ).resolves.toMatchObject({ execution: { status: "failed" } });
-        // No Turn ended, so the failed work alone makes the child fail.
         const [listed] = await listChildAgents(testApp(), parentThreadId);
         expect(listed).toMatchObject({ status: "failed" });
         expect(listed).not.toHaveProperty("lastResult");
@@ -295,11 +278,11 @@ describe("child agent worker crash", () => {
         { conversationStore, queue, state },
         "task",
       );
-      const { childConversationId: threadId } = await bindSpawnAgent(
+      const { childThreadId: threadId } = await bindSpawnAgent(
         testApp(),
         {
           actor: { platform: "local", userId: "local-user" },
-          conversationId: taskId,
+          threadId: taskId,
           turnId: "task-turn",
         },
         { conversationStore, maxAgentDepth: 2, queue, state },
@@ -308,7 +291,6 @@ describe("child agent worker crash", () => {
         { toolCallId: "call-1" },
       );
       for (let tries = 1; tries <= THREAD_WORK_MAX_RETRIES; tries++) {
-        // Injected fault: the worker of this try is killed mid-run.
         await killWorker(queue.takeMessageFor(threadId));
         await runHeartbeatAfterLeasesExpire(testApp(), queue);
       }
@@ -341,8 +323,6 @@ describe("child agent worker crash", () => {
         { conversationStore, queue, state },
         "lost-worker-1",
       );
-      // Injected fault: the worker is killed after its run saved its input,
-      // as at the end of its host request.
       await killWorker(queue.takeMessageFor(childId), {
         afterInputSaved: true,
       });
@@ -352,7 +332,6 @@ describe("child agent worker crash", () => {
       await runHeartbeatAfterLeasesExpire(testApp(), queue);
       await process(queue.takeMessageFor(childId));
 
-      // The next run continues the same Turn from the saved input.
       expect(runner.runs).toEqual([
         {
           run: expect.objectContaining({ turnId: killedTurnId }),
@@ -377,8 +356,6 @@ describe("child agent worker crash", () => {
     }
   });
 
-  // The host kills a request at its deadline. A child's agent run must stop
-  // first, so it pauses instead of losing its worker.
   it("ends a child's agent run when its host request ends", async () => {
     const { conversationStore, fixture } = await prepareParentThread(testApp());
     const runner = readingAgentRunner();
@@ -389,7 +366,6 @@ describe("child agent worker crash", () => {
         { conversationStore, queue, state },
         "near-deadline",
       );
-      // Injected fault: the host request has 2.5s left.
       const { requestDeadlineAtMs } = await processNearRequestDeadline(
         queue.takeMessageFor(childId),
         2_500,

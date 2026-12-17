@@ -3,14 +3,8 @@ import type { AppContext } from "@/app/context-types";
 import { setThreadDeliveryForViewer } from "./delivery";
 import { renameThread } from "./rename";
 import type { UpdateThreadBody, UpdateThreadResponse } from "./schema/update";
-import { setThreadSpaceForViewer, setThreadSpaceRootForViewer } from "./space";
+import { setThreadSpaceForViewer } from "./space";
 
-/**
- * Apply each field that the body sets to one Conversation, in the order
- * title, Space, Delivery. Each change checks the viewer's access itself.
- * The first change that fails stops the request, and the changes before it
- * stay.
- */
 export async function updateThread(
   app: Pick<
     AppContext,
@@ -38,12 +32,6 @@ export async function updateThread(
       spaceId: body.spaceId,
     });
     response.space = moved.space;
-  } else if (body.spaceRoot !== undefined) {
-    const rooted = await setThreadSpaceRootForViewer(app, viewer, threadId, {
-      spaceRoot: body.spaceRoot,
-      name: body.spaceName,
-    });
-    response.space = rooted.space;
   }
   if (body.deliveryPaused !== undefined) {
     const delivery = await setThreadDeliveryForViewer(app, viewer, threadId, {

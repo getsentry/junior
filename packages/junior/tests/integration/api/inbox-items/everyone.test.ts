@@ -61,7 +61,7 @@ async function addAsk(input: {
     assignedToEveryone: false,
     assigneeUserIds: input.assigneeUserIds,
     body: "It waits on a person.",
-    conversationIds: [THREAD_ID],
+    threadIds: [THREAD_ID],
     subject: { id: input.key, kind: "question" },
     kind: "action",
     nowMs: input.nowMs,
@@ -87,7 +87,7 @@ describe("inbox item with no assignees", () => {
     const fixture = await createThreadFixture(testApp());
     const nowMs = Date.parse("2026-10-01T12:00:00.000Z");
     await testApp().stores.conversations.recordActivity({
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       destination: { platform: "slack", teamId: "T123", channelId: "CPUB" },
       nowMs,
       source: "slack",
@@ -101,8 +101,6 @@ describe("inbox item with no assignees", () => {
       nowMs: nowMs + 1_000,
     });
 
-    // The list that the dashboard reads. To do holds the asks that are not
-    // for Everyone; Up for grabs holds the rest.
     const list = await api(fixture, ana)("?for=viewer&sort=waiting");
     expect(list.items).toMatchObject([
       { id: anasAsk, assignedToEveryone: false, canAct: true },
@@ -118,14 +116,11 @@ describe("inbox item with no assignees", () => {
       threads: [{ items: [{ title: "Ask b" }] }],
     });
 
-    // Everyone stays in the owner's workspace: a person of another
-    // workspace does not get these items in their Inbox.
     const carl = await user(testApp(), "carl@example.com", "T999");
     expect(
       (await api(fixture, carl)("?for=viewer&sort=waiting")).items,
     ).toEqual([]);
 
-    // Its Slack card names Everyone, as the card of an item for Everyone does.
     const item = await getInboxItem(testApp().sql.db(), unassigned);
     if (!item) throw new Error("the ask is missing");
     expect(
@@ -143,7 +138,7 @@ describe("inbox item in a private Conversation", () => {
     const fixture = await createThreadFixture(testApp());
     const privateId = "slack:CPRIV:1.000001";
     await testApp().stores.conversations.recordActivity({
-      conversationId: privateId,
+      threadId: privateId,
       destination: { platform: "slack", teamId: "T123", channelId: "CPRIV" },
       nowMs: Date.parse("2026-10-01T12:00:00.000Z"),
       source: "slack",
@@ -151,19 +146,18 @@ describe("inbox item in a private Conversation", () => {
     });
     const ana = await user(testApp(), "ana@example.com");
     const ben = await user(testApp(), "ben@example.com");
-    // Ana takes part in the private Conversation. Ben does not.
     await testApp()
       .sql.db()
       .insert(juniorThreadParticipants)
       .values({
         lastMessageAt: new Date("2026-10-01T12:00:00.000Z"),
-        rootConversationId: privateId,
+        rootThreadId: privateId,
         userId: ana.id,
       });
     const add = createAskUserQuestionTool(
       {
         app: testApp(),
-        conversationId: privateId,
+        threadId: privateId,
         resolveActorIdentity: async () => ({
           identity: { id: `identity:${ana.id}` } as any,
           user: ana,
@@ -191,14 +185,12 @@ describe("inbox item in a private Conversation", () => {
     const added = await ask();
     expect(added.item).toMatchObject({ visibility: "private" });
 
-    // The item goes to Ana, who asked.
     const anas = await api(fixture, ana)("?for=viewer&sort=waiting");
     expect(anas.items).toMatchObject([{ id: added.item.id, canAct: true }]);
     expect(await api(fixture, ana)(`/${added.item.id}`)).toMatchObject({
       id: added.item.id,
       canAct: true,
     });
-    // Ben cannot see the Conversation, so the item is not for him.
     expect((await api(fixture, ben)("?for=viewer&sort=waiting")).items).toEqual(
       [],
     );
@@ -213,7 +205,6 @@ describe("inbox item in a private Space", () => {
     const ana = await user(testApp(), "ana@example.com");
     const ben = await user(testApp(), "ben@example.com");
     const cy = await user(testApp(), "cy@example.com");
-    // Ana's private Space has Cy as a member. Ben joined it and left.
     const space = await createSpace(testApp(), {
       creator: ana,
       instructions: null,
@@ -221,15 +212,14 @@ describe("inbox item in a private Space", () => {
       visibility: "private",
     });
     const lead = await getSpaceRoot(testApp(), space.id);
-    const privateId = lead.conversationId;
-    // A Space's members are its Lead's Participants.
+    const privateId = lead.threadId;
     await testApp()
       .sql.db()
       .insert(juniorThreadParticipants)
       .values(
         [cy, ben].map((member) => ({
           lastMessageAt: new Date(nowMs),
-          rootConversationId: privateId,
+          rootThreadId: privateId,
           userId: member.id,
         })),
       );
@@ -239,7 +229,7 @@ describe("inbox item in a private Space", () => {
       assignedToEveryone: false,
       assigneeUserIds: [],
       body: "It waits on a person.",
-      conversationIds: [privateId],
+      threadIds: [privateId],
       subject: { id: "space-ask", kind: "question" },
       kind: "notice",
       nowMs,
@@ -274,7 +264,6 @@ describe("inbox item for Everyone", () => {
       await inboxItemsApi(testApp(), fixture, cal).get("")
     ).json();
     expect(list.items).toMatchObject([{ id, canAct: true, canTake: true }]);
-    // An item for Everyone needs no one until a person takes it.
     expect(
       await (await inboxItemsApi(testApp(), fixture, cal).get("/count")).json(),
     ).toEqual({
@@ -290,7 +279,6 @@ describe("inbox item for Everyone", () => {
       ).json(),
     ).toEqual({ threads: [] });
 
-    // The next item is created later, so the list order is fixed.
     await new Promise((resolve) => setTimeout(resolve, 2));
     const otherId = await addItem(testApp(), {
       kind: "notice",
@@ -299,8 +287,6 @@ describe("inbox item for Everyone", () => {
       assignees: ["everyone"],
     });
 
-    // The list pages the open items, oldest first. A cursor reads the next
-    // page of the same list only.
     const first = await (
       await inboxItemsApi(testApp(), fixture, cal).get("?limit=1")
     ).json();
@@ -335,7 +321,6 @@ describe("inbox item for Everyone", () => {
     expect(await malformed.json()).toEqual({
       error: "Invalid inbox item cursor.",
     });
-    // A cursor that an open tab got before a deploy still reads its page.
     const tabCursor = Buffer.from(
       JSON.stringify({
         createdAtMs: Date.parse(first.items[0].createdAt),
@@ -352,7 +337,6 @@ describe("inbox item for Everyone", () => {
         ).json()
       ).items,
     ).toMatchObject([{ id: otherId }]);
-    // Items for Everyone stay in the inbox list.
     expect(
       (
         await (
@@ -361,8 +345,6 @@ describe("inbox item for Everyone", () => {
       ).items,
     ).toMatchObject([{ id }, { id: otherId }]);
 
-    // The take committed, but its messages did not go out. A retry of the
-    // take sends them.
     await takeInboxItem(testApp().sql.db(), {
       id,
       nowMs: Date.now(),
@@ -400,9 +382,6 @@ describe("inbox item for Everyone", () => {
         },
       ],
     });
-    // A take starts no Turn. The Conversation saves it as a handled
-    // Message with its record, so the dashboard still shows it, and a later
-    // answer does not change what it shows.
     expect(await pendingMessages(testApp(), "slack:CPUB:1.000001")).toEqual([]);
     expect(
       await savedChanges(testApp(), "slack:CPUB:1.000001", "taken"),
@@ -414,10 +393,9 @@ describe("inbox item for Everyone", () => {
         }),
       }),
     ]);
-    // A local CLI Conversation saves it the same way.
     await testApp().stores.conversations.recordActivity({
-      conversationId: CLI_THREAD_ID,
-      destination: { platform: "local", conversationId: CLI_THREAD_ID },
+      threadId: CLI_THREAD_ID,
+      destination: { platform: "local", threadId: CLI_THREAD_ID },
       nowMs: Date.parse("2026-10-01T12:00:00.000Z"),
       source: "local",
       visibility: "public",
@@ -425,7 +403,7 @@ describe("inbox item for Everyone", () => {
     const item = await getInboxItem(testApp().sql.db(), id);
     await sendInboxItemMessages(testApp(), {
       change: { kind: "taken", user: cal },
-      item: { ...item!, conversationIds: [CLI_THREAD_ID] },
+      item: { ...item!, threadIds: [CLI_THREAD_ID] },
       nowMs: Date.now(),
       queue: fixture.queue,
     });
@@ -434,13 +412,11 @@ describe("inbox item for Everyone", () => {
       1,
     );
 
-    // A dismiss also starts no Turn. It is saved the same way.
     const dismissed = await inboxItemsApi(testApp(), fixture, cal).act(id, {
       action: "dismiss",
     });
     expect(dismissed.status).toBe(200);
     expect(await pendingMessages(testApp(), "slack:CPUB:1.000001")).toEqual([]);
-    // The Message names Cal's Identity, so the dashboard shows his photo.
     const [calIdentity] = await testApp()
       .sql.db()
       .select({ id: juniorIdentities.id })
@@ -462,10 +438,8 @@ describe("inbox item for Everyone", () => {
         }),
       }),
     ]);
-    // The next Turn gets the dismiss as a note, so the agent does not keep
-    // treating the item as open.
     await createTurnLifecycle(testApp()).start({
-      conversationId: "slack:CPUB:1.000001",
+      threadId: "slack:CPUB:1.000001",
       createdAtMs: Date.now(),
       inputMessageIds: ["after-dismiss-message"],
       surface: "internal",
@@ -473,7 +447,7 @@ describe("inbox item for Everyone", () => {
     });
     expect(
       await loadTurnThreadNotes(testApp(), {
-        conversationId: "slack:CPUB:1.000001",
+        threadId: "slack:CPUB:1.000001",
         turnId: "after-dismiss",
       }),
     ).toEqual([

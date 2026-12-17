@@ -15,13 +15,7 @@ import {
 import type { ToolState } from "@/chat/tool-support/types";
 import { zodTool } from "@/chat/tool-support/zod-tool";
 
-/**
- * Deliver files to the active Slack Location and retain Conversation
- * attachments. While the Conversation is detached from Slack, or when the
- * Turn answers only in the Conversation, files are only retained.
- *
- * @runBuilt sendFiles
- */
+/** @runBuilt sendFiles */
 export function createSlackSendFilesTool(
   app: Pick<AppContext, "config" | "sql" | "stores">,
   context: SlackPostTarget,
@@ -46,8 +40,6 @@ export function createSlackSendFilesTool(
         }
         return;
       }
-      // Read the pause at send time: a person can detach while this Turn
-      // runs.
       if (await isThreadDeliveryPaused(app, threadId)) {
         if (!attachments) {
           throw new ToolInputError(
@@ -80,7 +72,7 @@ export function createSlackSendFilesTool(
     execute: (input, options) =>
       sendFiles(app, input, options, state, materializeFile, {
         ...(attachments
-          ? { attachments: { ...attachments, conversationId: threadId } }
+          ? { attachments: { ...attachments, threadId } }
           : undefined),
         delivery,
       }),

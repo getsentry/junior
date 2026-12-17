@@ -1,6 +1,6 @@
 import { bindPluginTool } from "@sentry/junior-testing/plugin-tool";
 import { describe, expect, it, vi } from "vitest";
-import { githubConversationIds } from "../src/conversation-footer";
+import { githubThreadIds } from "../src/conversation-footer";
 import { gitHubUpdateIssueTool } from "../src/tools/update-issue";
 
 const linkedUser = {
@@ -33,7 +33,6 @@ function assignedIssue(assignees: string[]): Response {
 
 function toolContext(response?: Response, user?: typeof linkedUser) {
   const fetch = vi.fn(async (input: { operation: string }) => {
-    // Updates read the body that is on GitHub before they write.
     if (input.operation === "github.issue.get") {
       return new Response(
         JSON.stringify({
@@ -115,8 +114,6 @@ describe("updateIssue", () => {
       state: "open",
       target: "updateIssue",
       title: "Updated title",
-      // The Annotation stores the title and the link. Its card reads the
-      // rest live.
       objectAnnotations: [
         {
           action: "changed",
@@ -132,7 +129,6 @@ describe("updateIssue", () => {
       subscription: { events: ["issue.comment.created"], id: "subscription-1" },
       url: "https://github.com/getsentry/junior/issues/691",
     });
-    // The updated issue gets the same Watch as a created one.
     expect(subscribe).toHaveBeenCalledWith(
       expect.objectContaining({
         events: ["issue.comment.created"],
@@ -155,12 +151,9 @@ describe("updateIssue", () => {
       "https://api.github.com/repos/getsentry/junior/issues/691",
     );
     const body = (await call?.request.clone().json()) as { body: string };
-    // A new requester joins the requesters already on GitHub.
     expect(body.body).toContain("via @lcian, **David Cramer**.");
     expect(body.body).toContain("[View Session](https://example.com/session)");
-    // The Conversation that wrote the body before stays in the footer, so a
-    // close still reaches its card.
-    expect(githubConversationIds(body.body)).toEqual([
+    expect(githubThreadIds(body.body)).toEqual([
       "slack:C123:123.456",
       "slack:C123:111.222",
     ]);
@@ -179,7 +172,6 @@ describe("updateIssue", () => {
       ),
     ).resolves.toMatchObject({ assignees: ["lcian", "dcramer"], number: 691 });
 
-    // Only the add endpoint is called. An issue PATCH would replace assignees.
     expect(fetch).toHaveBeenCalledTimes(1);
     const call = fetch.mock.calls[0]?.[0];
     expect(call).toMatchObject({ operation: "github.issue.assign" });

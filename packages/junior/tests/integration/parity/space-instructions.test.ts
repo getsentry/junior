@@ -1,5 +1,3 @@
-// The instructions of a Space in the prompts of a Conversation in it, on
-// each engine.
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { createEngineFixture, ENGINES } from "../../fixtures/engine";
@@ -36,16 +34,15 @@ describe.each(ENGINES)(
             })
           ).json(),
         );
-        const conversationId = space.rootThreadId;
+        const threadId = space.rootThreadId;
         const turn = async (text: string) => {
-          await fixture.webMessage({ text, conversationId });
+          await fixture.webMessage({ text, threadId });
           await fixture.drain();
           return JSON.stringify(fixture.model.agentPrompts().at(-1)!.messages);
         };
         fixture.model.reply("Fixed.", "Added.", "Opened.", "Done.");
 
         expect(await turn("Fix the retry bug.")).toContain(INSTRUCTIONS);
-        // Only the first Turn's context in history has them.
         expect(
           (await turn("Also add a test.")).split(INSTRUCTIONS),
         ).toHaveLength(2);
@@ -61,7 +58,7 @@ describe.each(ENGINES)(
 
         await send(`/api/spaces/${space.id}`, "PATCH", { instructions: "" });
         expect(await turn("Thanks.")).toContain(
-          "This Conversation no longer has Space instructions.",
+          "This Thread no longer has Space instructions.",
         );
       });
     });

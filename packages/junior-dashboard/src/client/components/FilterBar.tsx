@@ -4,7 +4,6 @@ import { cn } from "../styles";
 import { Badge } from "./ui/badge";
 import { Tabs, TabsList, TabsTrigger } from "./ui/tabs";
 
-/** Render one labeled control group inside a filter bar. */
 export function FilterGroup(props: {
   children: ReactNode;
   className?: string;
@@ -32,7 +31,6 @@ export type FilterTabItem = {
   value: string;
 };
 
-/** Render collection-style filter tabs with optional counts. */
 export function FilterTabList(props: {
   ariaLabel: string;
   items: readonly FilterTabItem[];

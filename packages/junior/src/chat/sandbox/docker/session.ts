@@ -25,12 +25,7 @@ import type {
   SandboxSessionOptions,
 } from "@/chat/sandbox/workspace";
 
-// Module overview: Junior's `SandboxSession` contract on top of one running
-// sandbox container. Commands use Docker exec. Files use Docker's archive API.
-
-/** Image repository for every snapshot that this provider captures. */
 export const SNAPSHOT_REPOSITORY = "junior-sandbox-snapshot";
-/** Go's `os.ModeDir` bit in Docker's path stat header. */
 const MODE_DIR = 2 ** 31;
 
 function absolute(filePath: string, cwd?: string): string {
@@ -79,8 +74,6 @@ async function writeFiles(
         : file.content,
     mode: file.mode ?? 0o644,
   }));
-  // Create parent directories as the sandbox user, like a Vercel Sandbox
-  // write. Docker would create missing parents as root.
   const parents = [
     ...new Set(entries.map((entry) => path.posix.dirname(entry.path))),
   ];
@@ -108,7 +101,6 @@ async function writeFileStream(
   signal?: AbortSignal,
 ): Promise<void> {
   const target = absolute(file.path);
-  // Create parent directories as the sandbox user, as `writeFiles` does.
   await runRawExec(
     app,
     id,
@@ -121,7 +113,7 @@ async function writeFileStream(
     query: { path: "/" },
     body: tarFileStream({
       bytes: file.bytes,
-      content: file.content,
+      content: await file.open(),
       gid: SANDBOX_FILE_OWNER.gid,
       mode: 0o644,
       path: target.replace(/^\/+/, ""),
@@ -213,7 +205,6 @@ function fileSystem(
   };
 }
 
-/** Commit the container to a local image and return the image id. */
 export async function commitSnapshot(
   app: Pick<AppContext, "config">,
   id: string,
@@ -234,7 +225,6 @@ export async function commitSnapshot(
   return committed.Id;
 }
 
-/** Junior's sandbox session contract for one running sandbox container. */
 export function adaptSession(
   app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
   container: SandboxContainer,
@@ -266,7 +256,6 @@ export function adaptSession(
   return {
     sandboxId: container.name,
     sessionId: id,
-    // A restarted container keeps its id, so a new id is a new container.
     keepsFilesAcrossSessions: false,
     startedAtMs: container.startedAtMs,
     fs: wrapped,

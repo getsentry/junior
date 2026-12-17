@@ -11,10 +11,11 @@ import {
 } from "@/api/schema";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
-import { createJoinThreadTool } from "@/chat/tools/join-thread";
-import { createLeaveThreadTool } from "@/chat/tools/leave-thread";
+import { createAgentOperationTool } from "@/chat/tools/operation";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
+import { joinThreadOperation } from "@/threads/operations/join-thread";
+import { leaveThreadOperation } from "@/threads/operations/leave-thread";
 import { createThreadWorkQueueTestAdapter } from "../../../fixtures/thread-work";
 import { useAppContext } from "../../../fixtures/app-context";
 
@@ -26,20 +27,13 @@ const rootTurnTools = turnBehavior({
   personInput: true,
 }).tools;
 
-// The contract is the comment at the top of
-// `src/threads/participation.ts`. Each test is one of its
-// scenarios. Tests go through the public API, the agent tool, and stored
-// Slack Turns only, so storage can change without test changes.
-
 const THREAD_ID = "slack:C1:participation";
 let nowMs = 1_000;
 
-/** The Slack user id of a test person, such as `UANA`. */
 function slackUserId(name: string): string {
   return `U${name.toUpperCase()}`;
 }
 
-/** A dashboard viewer who is also a Slack user, by default in workspace T1. */
 async function person(name: string, teamId = "T1") {
   const email = `${name}@example.com`;
   const viewer = await resolveViewerUser(testApp(), email);
@@ -73,7 +67,6 @@ async function person(name: string, teamId = "T1") {
   return {
     identityId: identityId!,
     viewer,
-    /** Call the Conversations API as this person. */
     api,
     async feedRows(query = "") {
       const response = await api(query);
@@ -81,16 +74,13 @@ async function person(name: string, teamId = "T1") {
       return threadFeedSchema.parse(await response.json()).threads;
     },
     async feed(query = "") {
-      return (await this.feedRows(query)).map(
-        (conversation) => conversation.threadId,
-      );
+      return (await this.feedRows(query)).map((thread) => thread.threadId);
     },
     async open() {
       const response = await api(`/${THREAD_ID}`);
       expect(response.status).toBe(200);
       return threadDetailReportSchema.parse(await response.json());
     },
-    /** Invite a person by their User id. Returns the response. */
     async invite(invitee: { viewer: { id: string } }) {
       return await api(`/${THREAD_ID}/participants`, {
         body: JSON.stringify({ userId: invitee.viewer.id }),
@@ -98,7 +88,6 @@ async function person(name: string, teamId = "T1") {
         method: "POST",
       });
     },
-    /** Send a dashboard Message. */
     async post(message: string) {
       nowMs += 1_000;
       const response = await api(`/${THREAD_ID}/messages`, {
@@ -147,7 +136,6 @@ async function person(name: string, teamId = "T1") {
 
 type Person = Awaited<ReturnType<typeof person>>;
 
-/** Call an agent tool in a Turn that `actor` started in this Conversation. */
 async function agentJoinsOrLeaves(actor: Person, joined: boolean) {
   const identity: Identity = {
     id: actor.identityId,
@@ -157,23 +145,23 @@ async function agentJoinsOrLeaves(actor: Person, joined: boolean) {
   const context = {
     app: testApp(),
     turnTools: rootTurnTools,
-    conversationId: THREAD_ID,
-    destination: { platform: "local", conversationId: THREAD_ID },
+    threadId: THREAD_ID,
+    destination: { platform: "local", threadId: THREAD_ID },
     egress: { fetch: async () => new Response("ok") },
     resolveActorIdentity: async () => ({ identity, user: actor.viewer }),
     source: createLocalSource(THREAD_ID),
     workspace: {} as ToolRuntimeContext["workspace"],
   } as ToolRuntimeContext;
-  const tool = joined
-    ? createJoinThreadTool(context)
-    : createLeaveThreadTool(context);
+  const tool = createAgentOperationTool(
+    joined ? joinThreadOperation : leaveThreadOperation,
+    context,
+  );
   if (!tool.execute || !tool.prepareArguments) {
     throw new Error("the join or leave tool is missing");
   }
   return await tool.execute(tool.prepareArguments({}), {});
 }
 
-/** Store one Slack Message from the person, and a Turn that reads it. */
 async function say(someone: Person, mentionsJunior: boolean, text?: string) {
   nowMs += 1_000;
   const messageId = `message-${nowMs}`;
@@ -203,13 +191,10 @@ async function say(someone: Person, mentionsJunior: boolean, text?: string) {
   ]);
 }
 
-/** Given Ana and Ben both mentioned Junior in one Slack thread. */
 async function sharedThread(
   starter?: string,
   visibility: "private" | "public" = "public",
 ) {
-  // The starter's Slack actor has no email, so no User exists yet and they
-  // get no participant row. `person(starter)` links a User later.
   await testApp().stores.conversations.recordActivity({
     ...(starter
       ? {
@@ -220,7 +205,7 @@ async function sharedThread(
           },
         }
       : undefined),
-    conversationId: THREAD_ID,
+    threadId: THREAD_ID,
     destination: { channelId: "C1", platform: "slack", teamId: "T1" },
     nowMs,
     source: "internal",
@@ -243,8 +228,6 @@ describe("conversation Join and Leave", () => {
     await ana.leave();
 
     expect(await ana.feed()).toEqual([]);
-    // A row of your active feed says that you joined, so its menu offers
-    // Leave before the detail loads. A search row does not know.
     expect(await ben.feedRows()).toMatchObject([{ joined: true }]);
     expect(await ana.open()).toMatchObject({ joined: false });
     const [searched] = await ana.feedRows("?q=shared");
@@ -320,7 +303,6 @@ describe("conversation Join and Leave", () => {
     await ana.leave();
     await ben.leave();
 
-    // A Message that does not address Junior still restores the archive.
     await say(ben, false);
     expect(await ben.feed()).toEqual([THREAD_ID]);
     expect(await ana.feed()).toEqual([]);
@@ -341,7 +323,6 @@ describe("conversation Join and Leave", () => {
     expect(await cleo.feed()).toEqual([THREAD_ID]);
     expect(await cleo.open()).toMatchObject({ joined: true });
 
-    // An existing Participant keeps their own choice to leave.
     await ben.leave();
     expect(await (await ana.invite(ben)).json()).toEqual({
       added: false,
@@ -417,7 +398,6 @@ describe("conversation Join and Leave", () => {
   });
 });
 
-/** Ana starts a private dashboard Conversation and is its only Participant. */
 async function privateDashboardThread() {
   const ana = await person("ana");
   const response = await ana.api("", {
@@ -431,10 +411,10 @@ async function privateDashboardThread() {
     method: "POST",
   });
   expect(response.status).toBe(200);
-  const { threadId: conversationId } = (await response.json()) as {
+  const { threadId } = (await response.json()) as {
     threadId: string;
   };
-  const path = `/${encodeURIComponent(conversationId)}`;
+  const path = `/${encodeURIComponent(threadId)}`;
   const as = (someone: Person) => ({
     invite: (invitee: Person) =>
       someone.api(`${path}/participants`, {
@@ -448,16 +428,14 @@ async function privateDashboardThread() {
       expect(response.status).toBe(200);
       return threadDetailReportSchema.parse(await response.json());
     },
-    /** The version token that this person's detail polls compare. */
     version: async () =>
       (await someone.api(path)).headers.get(THREAD_VERSION_HEADER),
-    /** Whether this person can read the Conversation's private content. */
     reads: async () => {
       const detail = await as(someone).open();
       return detail.eventHistory.status !== "redacted";
     },
   });
-  return { ana, as, conversationId };
+  return { ana, as, threadId };
 }
 
 describe("private conversation membership", () => {
@@ -471,7 +449,6 @@ describe("private conversation membership", () => {
       leaveEndsAccess: true,
     });
 
-    // Someone outside cannot add themselves or anyone else.
     expect((await as(ben).invite(cleo)).status).toBe(404);
 
     const before = await as(ana).version();
@@ -479,7 +456,6 @@ describe("private conversation membership", () => {
       added: true,
     });
     expect(await as(ben).reads()).toBe(true);
-    // Ana's open page polls the version, and the Participants changed.
     expect(await as(ana).version()).not.toBe(before);
     expect(await (await as(ben).invite(cleo)).json()).toEqual({
       added: true,
@@ -492,7 +468,6 @@ describe("private conversation membership", () => {
     const ben = await person("ben");
     await as(ana).invite(ben);
 
-    // Nobody can remove another person: leave acts only on the caller.
     expect((await as(ben).leave()).status).toBe(200);
     expect(await as(ben).reads()).toBe(false);
     expect((await as(ben).leave()).status).toBe(404);
@@ -500,14 +475,13 @@ describe("private conversation membership", () => {
   });
 
   it("the person who started it stays out after they leave", async () => {
-    const { ana, as, conversationId } = await privateDashboardThread();
+    const { ana, as, threadId } = await privateDashboardThread();
     const ben = await person("ben");
     await as(ana).invite(ben);
     expect((await as(ana).leave()).status).toBe(200);
 
-    // A later Turn writes the root again.
     await testApp().stores.conversations.recordActivity({
-      conversationId,
+      threadId,
     });
     expect(await as(ana).reads()).toBe(false);
     expect(await as(ben).reads()).toBe(true);
@@ -528,10 +502,10 @@ describe("private conversation membership", () => {
   });
 
   it("a mention in a private Message adds nobody: only Invite shares it", async () => {
-    const { ana, as, conversationId } = await privateDashboardThread();
+    const { ana, as, threadId } = await privateDashboardThread();
     const ben = await person("ben");
     const response = await ana.api(
-      `/${encodeURIComponent(conversationId)}/messages`,
+      `/${encodeURIComponent(threadId)}/messages`,
       {
         body: JSON.stringify({
           idempotencyKey: "private-mention",
@@ -553,7 +527,6 @@ describe("private conversation membership", () => {
     });
     expect(left.status).toBe(200);
 
-    // It stays public, so Ana can still find it and join again.
     expect(await ana.feed()).toEqual([]);
     expect(await ben.feed()).toEqual([THREAD_ID]);
     expect(await ana.feed("?q=shared")).toEqual([THREAD_ID]);

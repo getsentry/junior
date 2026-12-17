@@ -3,7 +3,6 @@ import { pinThreadBodySchema, pinThreadResponseSchema } from "../schema/pin";
 import { pinThread } from "../pin";
 import { threadIdInput } from "./inputs";
 
-/** Pin or unpin one top-level Conversation for the viewer. */
 export const pinThreadOperation = defineOperation({
   name: "pinThread",
   description:
@@ -11,8 +10,8 @@ export const pinThreadOperation = defineOperation({
   input: pinThreadBodySchema.extend(threadIdInput),
   output: pinThreadResponseSchema,
   annotations: writeAnnotations,
-  run: (viewer, { threadId: conversationId, ...body }, services) =>
-    pinThread(services.app, viewer, conversationId, body),
+  run: (viewer, { threadId, ...body }, services) =>
+    pinThread(services.app, viewer, threadId, body),
   api: { method: "PATCH", path: "/api/threads/:threadId/pin" },
   mcp: { title: "Pin conversation", scope: "conversations:manage" },
 });

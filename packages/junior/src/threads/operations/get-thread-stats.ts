@@ -8,8 +8,6 @@ import {
 } from "../schema/stats";
 import { readThreadStats } from "../stats";
 
-// The agent gets the last 30 days one by one. All 90 days, with the hour
-// buckets, are bigger than one tool result.
 const AGENT_DAYS = 30;
 
 const usd = z.number();
@@ -80,7 +78,6 @@ function agentStats(report: ThreadStatsReport) {
   };
 }
 
-/** Read Thread activity and model spend, for the System page. */
 export const getThreadStatsOperation = defineOperation({
   name: "getThreadStats",
   description:

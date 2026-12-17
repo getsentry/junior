@@ -19,20 +19,18 @@ async function requireViewer(app: AppContext, email: string) {
   return viewer;
 }
 
-/** Store one root Conversation that the named viewer takes part in. */
 export async function seedMcpThread(
   app: AppContext,
   args: {
-    conversationId: string;
+    threadId: string;
     email: string;
     title: string;
-    /** Public by default. */
     visibility?: "private" | "public";
   },
 ): Promise<void> {
   const sql = app.sql;
   await createSqlStore(sql, app.state).recordActivity({
-    conversationId: args.conversationId,
+    threadId: args.threadId,
     destination: DESTINATION,
     nowMs: Date.now(),
     title: args.title,
@@ -41,15 +39,14 @@ export async function seedMcpThread(
   const viewer = await requireViewer(app, args.email);
   await sql.db().insert(juniorThreadParticipants).values({
     lastMessageAt: new Date(),
-    rootConversationId: args.conversationId,
+    rootThreadId: args.threadId,
     userId: viewer.id,
   });
 }
 
-/** Append user and assistant messages to one Conversation, oldest first. */
 export async function appendMcpMessages(
   app: AppContext,
-  conversationId: string,
+  threadId: string,
   messages: readonly {
     messageId?: string;
     role: "assistant" | "user";
@@ -59,7 +56,7 @@ export async function appendMcpMessages(
 ): Promise<void> {
   const nowMs = Date.now();
   await app.stores.events.append(
-    conversationId,
+    threadId,
     messages.map(({ messageId, role, text, meta }, index) => ({
       data: {
         type: "message" as const,
@@ -73,14 +70,13 @@ export async function appendMcpMessages(
   );
 }
 
-/** Append one model step that holds only reasoning to one Conversation. */
 export async function appendMcpReasoning(
   app: AppContext,
-  conversationId: string,
+  threadId: string,
   reasoning: string,
 ): Promise<void> {
   const nowMs = Date.now();
-  await app.stores.events.append(conversationId, [
+  await app.stores.events.append(threadId, [
     {
       data: historyItemFromPiMessage(
         {
@@ -113,31 +109,27 @@ export async function appendMcpReasoning(
   ]);
 }
 
-/** Store one open Inbox item assigned to the named viewer. */
 export async function seedMcpInboxItem(
   app: AppContext,
   args: {
-    /** Also assign it to Everyone. The viewer stays a named assignee. */
     assignedToEveryone?: boolean;
-    conversationId: string;
+    threadId: string;
     email: string;
-    /** A notice is a reply notice, with no question. Defaults to an action. */
     kind?: "action" | "notice";
-    /** False assigns it to no one by name. Defaults to the viewer. */
     namesViewer?: boolean;
     title: string;
   },
 ): Promise<InboxItem> {
   const viewer = await requireViewer(app, args.email);
   const item = await insertInboxItem(app, app.sql.db(), {
-    owner: { id: args.conversationId, kind: "conversation" },
+    owner: { id: args.threadId, kind: "conversation" },
     assignedToEveryone: args.assignedToEveryone ?? false,
     assigneeUserIds: args.namesViewer === false ? [] : [viewer.id],
     body: "Pick one.",
-    conversationIds: [args.conversationId],
+    threadIds: [args.threadId],
     nowMs: Date.now(),
     ...(args.kind === "notice"
-      ? { kind: "notice", subject: { id: args.conversationId, kind: "reply" } }
+      ? { kind: "notice", subject: { id: args.threadId, kind: "reply" } }
       : {
           kind: "action",
           subject: { id: args.title, kind: "question" },
@@ -159,7 +151,6 @@ export async function seedMcpInboxItem(
   return item;
 }
 
-/** Link a Slack identity in `T123` to the named viewer. */
 export async function linkMcpSlackIdentity(
   app: AppContext,
   args: { email: string; slackUserId: string },
@@ -171,18 +162,12 @@ export async function linkMcpSlackIdentity(
       slackUserId: args.slackUserId,
       teamId: DESTINATION.teamId,
     },
-    conversationId: `slack:${DESTINATION.channelId}:${args.slackUserId}:link`,
+    threadId: `slack:${DESTINATION.channelId}:${args.slackUserId}:link`,
     destination: DESTINATION,
     visibility: "public",
   });
 }
 
-/**
- * Store one daily scheduled Automation that the named viewer created. Its
- * creator gets a Slack identity in `T123` with the given Slack user ID. A
- * private Automation posts to a private channel, which hides it from people
- * who did not create it.
- */
 export async function seedMcpAutomation(
   app: AppContext,
   args: {
@@ -205,7 +190,7 @@ export async function seedMcpAutomation(
       slackUserId: args.slackUserId,
       teamId: destination.teamId,
     },
-    conversationId: `slack:${destination.channelId}:${args.id}`,
+    threadId: `slack:${destination.channelId}:${args.id}`,
     destination,
     visibility: args.visibility,
   });

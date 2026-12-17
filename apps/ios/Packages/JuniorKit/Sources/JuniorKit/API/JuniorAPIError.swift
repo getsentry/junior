@@ -5,7 +5,7 @@ public enum JuniorAPIError: Error, Equatable, Sendable, LocalizedError {
   /// No sign-in, or Junior ended it (expired, revoked, or the domain was removed).
   case signedOut
   case signIn(String)
-  /// A tool refused the call, such as an unknown Conversation or a stale archive.
+  /// A tool refused the call, such as an unknown Thread or a stale archive.
   case tool(String)
   case server(status: Int, message: String?)
   case decoding(String)

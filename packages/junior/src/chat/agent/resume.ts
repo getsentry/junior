@@ -1,8 +1,3 @@
-/**
- * In-memory resume helpers for one execution slice.
- *
- * Durable writes go through `saveTurnCheckpoint` only.
- */
 import type { TurnWatch } from "@/chat/events/watch-creator";
 import type { AppContext } from "@/app/context-types";
 import type { Destination, Source } from "@sentry/junior-plugin-api";
@@ -50,7 +45,6 @@ import { isTurnMessage } from "@/chat/task-execution/turn-membership";
 interface ResumeStateArgs {
   channelName?: string | undefined;
   credentialSubject?: CredentialSubject;
-  /** The Watch that started the Turn, so a resume keeps it. */
   watch?: TurnWatch;
   destination: Destination;
   dispatchId?: string;
@@ -58,15 +52,13 @@ interface ResumeStateArgs {
   recordActiveMcpProviders: () => Promise<void>;
   actor?: Actor | undefined;
   runSource: Source;
-  conversationId: string;
+  threadId: string;
   turnId: string;
   checkpoint: TurnCheckpoint;
   startedAtMs: number;
   surface: AgentTurnSurface;
   turnStart?: TurnStart | undefined;
-  /** Event seq of each message of the history that the caller loaded. */
   historySeqs: readonly number[];
-  /** Slices one turn may use, from the bot config. */
   maxSlicesPerTurn: number;
 }
 
@@ -82,7 +74,6 @@ function extractSliceUsage(
   return hasAgentTurnUsage(usage) ? usage : undefined;
 }
 
-/** Stable fingerprint of a parked boundary. */
 function boundaryKey(messages: PiMessage[]): string {
   return messages
     .map((message) => {
@@ -106,7 +97,6 @@ function boundaryKey(messages: PiMessage[]): string {
     .join("\u0002");
 }
 
-/** Create resume state for one slice. */
 export function createResumeState(
   app: Pick<AppContext, "sql" | "state" | "stores">,
   args: ResumeStateArgs,
@@ -118,18 +108,12 @@ export function createResumeState(
   let resumeMessages: PiMessage[] = [];
   let yieldPrepared = false;
   let pausedBeforePrompt = false;
-  // Length of the slice's messages once it added its prompt. A checkpoint
-  // that saves at least that many messages saves the prompt.
   let promptMessageCount: number | undefined;
   let promptSaved = false;
   let turnContexts: PluginTurnContext[] = [];
-  // Event seq of each committed agent message, by position. A slice only
-  // appends to its messages, so a message past the end is not committed yet:
-  // this slice added it. A history replacement brings its own seqs.
   let committedSeqs: readonly number[] = args.checkpoint.resumed
     ? args.checkpoint.record.piMessageSeqs
     : args.historySeqs;
-  // Durable across slices and history replacement; not derived from live messages.
   let cumulativeToolCallCount =
     args.checkpoint.record?.cumulativeToolCallCount ?? 0;
   let turnLimitWrappedUp = args.checkpoint.record?.turnLimitWrappedUp ?? false;
@@ -152,7 +136,7 @@ export function createResumeState(
     promptSaved ||
     (promptMessageCount !== undefined && messages.length >= promptMessageCount);
   const writeBase = (messages: readonly PiMessage[]) => ({
-    conversationId: args.conversationId,
+    threadId: args.threadId,
     turnId: args.turnId,
     channelName: args.channelName,
     credentialSubject: args.credentialSubject,
@@ -177,12 +161,6 @@ export function createResumeState(
     get timedOut(): boolean {
       return timedOut;
     },
-    /**
-     * True when the agent message at `index` belongs to this Turn. Without
-     * a `turn_started` event, nothing tells committed messages of this Turn
-     * from earlier history, so only the messages that this slice added
-     * belong to it.
-     */
     isTurnMessageAt(messages: readonly PiMessage[], index: number): boolean {
       const message = messages[index];
       if (!message || message.role === "system") {
@@ -197,32 +175,26 @@ export function createResumeState(
         isTurnMessage(args.turnStart, seq, message)
       );
     },
-    /** The agent messages that belong to this Turn. */
     turnMessages(messages: readonly PiMessage[]): PiMessage[] {
       return messages.filter((_, index) =>
         this.isTurnMessageAt(messages, index),
       );
     },
-    /** Record that the slice's messages hold its prompt at `messageCount`. */
     markPromptAdded(messageCount: number): void {
       promptMessageCount = messageCount;
     },
     setBeforeMessageCount(count: number): void {
       beforeMessageCount = count;
     },
-    /** Usage that earlier slices of this turn saved. */
     get priorSliceUsage(): AgentTurnUsage | undefined {
       return args.checkpoint.record?.cumulativeUsage;
     },
-    /** True once a step of this turn hit a limit and wrapped up. */
     get turnLimitWrappedUp(): boolean {
       return turnLimitWrappedUp;
     },
-    /** Save the wrap-up so later slices stop instead of wrapping up again. */
     markTurnLimitWrappedUp(): void {
       turnLimitWrappedUp = true;
     },
-    /** Charge one tool call to the durable turn total and return the total. */
     countToolCall(): number {
       cumulativeToolCallCount += 1;
       return cumulativeToolCallCount;
@@ -230,37 +202,23 @@ export function createResumeState(
     setTurnContexts(contexts: PluginTurnContext[]): void {
       turnContexts = contexts;
     },
-    /**
-     * Use a history replacement that is already committed: its seqs, and its
-     * messages as the resume baseline, so a later pause cannot save the
-     * history from before it.
-     */
     adoptReplacement(messages: PiMessage[], seqs: readonly number[]): void {
       committedSeqs = seqs;
       this.adoptCommittedBoundary(messages);
-      // The replacement covers a prompt that the slice already added, also
-      // when it is shorter, and later messages extend it.
       if (promptMessageCount !== undefined) {
         promptMessageCount = messages.length;
       }
     },
-    /** Use an already committed boundary as the resume baseline. */
     adoptCommittedBoundary(messages: PiMessage[]): void {
       latestSafeBoundaryMessages = [...messages];
       resumeMessages = [...messages];
     },
     captureResumeSnapshot(messages: PiMessage[]): void {
-      // A yield keeps the boundary it chose. A hard timeout in the same step
-      // sees live history that can end in Pi's aborted message.
       if (yieldPrepared) {
         return;
       }
       resumeMessages = [...messages];
     },
-    /**
-     * Pause at committed history, before the turn adds its prompt. The tail
-     * can be the reply of an earlier turn, so the pause keeps it.
-     */
     captureHistoryBeforePrompt(messages: PiMessage[]): void {
       resumeMessages = [...messages];
       pausedBeforePrompt = true;
@@ -298,7 +256,6 @@ export function createResumeState(
       promptSaved = holdsPrompt(messages);
       committedSeqs = saved.piMessageSeqs;
       latestSafeBoundaryMessages = [...messages];
-      // Writing the same boundary does not count as progress.
       const persistedKey = boundaryKey(continuableMessages(messages, messages));
       if (
         resumedBoundaryKey.length === 0 ||
@@ -318,7 +275,7 @@ export function createResumeState(
       );
       if (!persisted && args.durability.onInputCommitted) {
         throw new TurnInputCommitLostError(
-          `Durable turn input could not be checkpointed for conversation=${args.conversationId} turn=${args.turnId}`,
+          `Durable turn input could not be checkpointed for conversation=${args.threadId} turn=${args.turnId}`,
         );
       }
       return persisted;
@@ -363,7 +320,7 @@ export function createResumeState(
           errorMessage: pause.message,
         });
         if (!record) {
-          throw new AuthPausePersistenceError(args.conversationId, args.turnId);
+          throw new AuthPausePersistenceError(args.threadId, args.turnId);
         }
         return {
           status: "awaiting_auth",
@@ -380,17 +337,12 @@ export function createResumeState(
         ) {
           throw error;
         }
-        throw new AuthPausePersistenceError(
-          args.conversationId,
-          args.turnId,
-          error,
-        );
+        throw new AuthPausePersistenceError(args.threadId, args.turnId, error);
       }
     },
     async translateSuspension(ending: {
       currentUsage?: AgentTurnUsage | undefined;
       error: unknown;
-      /** The run classified the error as transient. */
       retryable?: boolean;
     }): Promise<AgentRunOutcome | undefined> {
       const { error } = ending;
@@ -407,20 +359,14 @@ export function createResumeState(
       }
 
       if (reason === "retry") {
-        // The failed step was never saved; run it again from the last safe
-        // boundary.
         resumeMessages = [...latestSafeBoundaryMessages];
       }
 
-      // Compare the boundary we would actually persist (after trim/fallback).
       const parkMessages =
         reason === "yield"
           ? [...resumeMessages]
           : continuableMessages(resumeMessages, latestSafeBoundaryMessages);
       const parkKey = boundaryKey(parkMessages);
-      // Soft yield / retry with no new boundary is a stuck loop. Hard timeout
-      // may burn a whole slice on one model call without new work; re-park and
-      // let the slice limit stop endless slow attempts.
       if (
         reason !== "timeout" &&
         !advancedPastResume &&
@@ -428,7 +374,7 @@ export function createResumeState(
         parkKey === resumedBoundaryKey
       ) {
         logWarn("agent.turn.no_progress.failed", {
-          "app.ai.resume_conversation_id": args.conversationId,
+          "app.ai.resume_conversation_id": args.threadId,
           "app.ai.resume_session_id": args.turnId,
           "app.ai.resume_slice_id": currentSliceId,
           "app.ai.resume_reason": reason,
@@ -443,7 +389,7 @@ export function createResumeState(
             "Turn made no progress: continue parked at the same boundary",
         });
         throw new Error(
-          `Turn made no progress for conversation=${args.conversationId} turn=${args.turnId}`,
+          `Turn made no progress for conversation=${args.threadId} turn=${args.turnId}`,
         );
       }
 
@@ -464,7 +410,7 @@ export function createResumeState(
       });
       if (!record) {
         throw new Error(
-          `Failed to persist continuation for conversation=${args.conversationId} turn=${args.turnId}`,
+          `Failed to persist continuation for conversation=${args.threadId} turn=${args.turnId}`,
         );
       }
       if (record.state === "paused") {

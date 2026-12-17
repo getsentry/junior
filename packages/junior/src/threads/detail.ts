@@ -37,13 +37,11 @@ import { readAutomationTitlesByThreadId } from "@/automations/execution-stats";
 import { readThreadAuthors } from "./participants";
 import { readThreadTreeStates } from "./tree-state";
 
-/** Project stored metadata and a bounded event page into a signed history cursor. */
 function projectThreadDetail(
   app: Pick<AppContext, "config">,
   args: {
     access?: ThreadAccess | undefined;
     appendCursor?: string;
-    /** Events hold only the events after the request's `after` cursor. */
     appended?: boolean;
     pinnedAtMs?: number;
     automationTitle?: string | undefined;
@@ -72,7 +70,7 @@ function projectThreadDetail(
   },
 ): ThreadDetailReport {
   const { conversation } = args;
-  const threadId = conversation.conversationId;
+  const threadId = conversation.threadId;
   const transcriptPurgedAtMs = conversation.transcriptPurgedAtMs;
   const canExposePayload = args.access?.canViewPrivateContent ?? false;
   const modelUsage = transcriptPurgedAtMs === undefined ? args.modelUsage : [];
@@ -112,7 +110,7 @@ function projectThreadDetail(
     ...(args.previousSeq !== undefined
       ? {
           previousCursor: encodeThreadCursor(app, {
-            conversationId: threadId,
+            threadId,
             seq: args.previousSeq,
           }),
         }
@@ -128,7 +126,7 @@ function projectThreadDetail(
     ...(args.unreadAfterSeq !== undefined
       ? {
           unreadCursor: encodeThreadCursor(app, {
-            conversationId: threadId,
+            threadId,
             seq: args.unreadAfterSeq,
           }),
         }
@@ -176,13 +174,10 @@ async function readThreadDetailFromSql(
   const canExposePayload = access?.canViewPrivateContent ?? false;
 
   const isPurged = record.conversation.transcriptPurgedAtMs !== undefined;
-  // A poll extends the events that it has only while they still project the
-  // same way. The first read of a visit asks for the unread page, which needs
-  // the latest page.
   const after =
     options.after && !options.unreadPage && !isPurged
       ? decodeThreadCursor(app, {
-          conversationId: threadId,
+          threadId,
           cursor: options.after,
         })
       : undefined;
@@ -200,22 +195,20 @@ async function readThreadDetailFromSql(
       const newer = await readThreadEventPageAfter(app, {
         afterSeq,
         canExposePayload,
-        conversationId: threadId,
+        threadId,
         limit: options.limit,
       });
-      // A reader more than a page behind gets the latest page instead.
       if (newer.nextSeq === undefined) {
         return { appended: true, events: newer.events };
       }
     }
     return readThreadEventPage(app, {
       canExposePayload,
-      conversationId: threadId,
+      threadId,
       latestTurns: options.latestTurns,
       limit: options.limit,
     });
   };
-  // Access is known, so the event page reads beside the metadata.
   const [
     agentTree,
     annotations,
@@ -233,15 +226,13 @@ async function readThreadDetailFromSql(
     readThreadAgentTree(
       app,
       {
-        conversationId: threadId,
-        ...(record.conversation.parentConversationId
-          ? { parentConversationId: record.conversation.parentConversationId }
+        threadId,
+        ...(record.conversation.parentThreadId
+          ? { parentThreadId: record.conversation.parentThreadId }
           : undefined),
       },
       readAccess,
     ),
-    // Only a viewer who can see private content gets the annotations, so
-    // only they read the objects. A page load reads only the caches.
     (canExposePayload
       ? listThreadAnnotationsById(db, subtree).then((saved) =>
           readLiveAnnotations(
@@ -268,7 +259,7 @@ async function readThreadDetailFromSql(
     readThreadTreeMetricsFromSql(db, subtree),
     readThreadAuthors(db, threadId),
     readThreadSourceTask(app, {
-      conversationId: threadId,
+      threadId,
       ...(options.viewer ? { viewer: options.viewer } : undefined),
     }),
     resolveSlackTeamDomains(
@@ -280,8 +271,6 @@ async function readThreadDetailFromSql(
     readThreadTreeStates(app, db, subtree),
     readPage(),
   ]);
-  // Events hold the latest page. A reader who is further behind starts from
-  // their read position instead, so they need a cursor there.
   const firstSeq = page.events[0]?.seq;
   const unreadAfterSeq =
     readPosition !== undefined &&
@@ -290,7 +279,6 @@ async function readThreadDetailFromSql(
     readPosition.lastReadSeq + 1 < firstSeq
       ? readPosition.lastReadSeq
       : undefined;
-  // The summary is shown only to viewers who can see private content.
   const summary = canExposePayload ? record.conversation.summary : undefined;
   const [{ events, summaryMentions }, unreadPage, sidebarAnnotations] =
     await Promise.all([
@@ -300,20 +288,16 @@ async function readThreadDetailFromSql(
           ...(summary ? { summary } : undefined),
         }),
       ),
-      // Only the first read of a visit asks for this page, not each poll. The
-      // page is optional: without it, the dashboard reads it with an `around`
-      // request, which reports the same failure on its own route. So a failed
-      // page must not fail the detail.
       options.unreadPage && unreadAfterSeq !== undefined
         ? readThreadEventPageAround(app, {
             canExposePayload,
-            conversationId: threadId,
+            threadId,
             limit: options.limit,
             seq: unreadAfterSeq,
           })
             .then((around) =>
               threadEventPageReport(app, executor, {
-                conversationId: threadId,
+                threadId,
                 eventHistory: threadEventHistory({ canExposePayload }),
                 page: around,
               }),
@@ -328,7 +312,6 @@ async function readThreadDetailFromSql(
           ).then((byThread) => byThread[threadId])
         : undefined,
     ]);
-  // A poll with no newer events keeps the cursor that it sent.
   const appendedAfterSeq = page.appended ? afterSeq : undefined;
   const metrics = metricsByConversation.get(threadId);
   const auxiliaryCosts = auxiliaryCostsByConversation.get(threadId);
@@ -341,7 +324,7 @@ async function readThreadDetailFromSql(
       ? undefined
       : {
           appendCursor: encodeThreadCursor(app, {
-            conversationId: threadId,
+            threadId,
             seq: page.events.at(-1)?.seq ?? appendedAfterSeq ?? -1,
             transcript: state.transcriptVersion,
           }),
@@ -375,7 +358,7 @@ async function readThreadDetailFromSql(
     { name: "Project conversation detail", op: "function" },
     () => projectThreadDetail(app, detail),
   );
-  const isRoot = access?.rootConversationId === threadId;
+  const isRoot = access?.rootThreadId === threadId;
   return {
     ...report,
     ...state.forks,
@@ -384,8 +367,6 @@ async function readThreadDetailFromSql(
     ...(report.isParticipant && state.autoArchive !== undefined
       ? { autoArchive: state.autoArchive }
       : undefined),
-    // Only a root is joined or left. A child follows its root. A person who
-    // is not a Participant of a public root can Join it.
     ...(isRoot &&
     (report.isParticipant
       ? state.joined !== undefined
@@ -396,13 +377,8 @@ async function readThreadDetailFromSql(
   };
 }
 
-/** Turns in the default page: enough to read the latest exchange in context. */
 const DETAIL_LATEST_TURNS = 3;
 
-/**
- * Load one conversation from its canonical event history. Without `limit`,
- * events hold the latest Turns, up to the default limit.
- */
 export async function readThreadDetail(
   app: Pick<
     AppContext,
@@ -418,12 +394,9 @@ export async function readThreadDetail(
   >,
   threadId: string,
   options: {
-    /** An `appendCursor`: return only newer events when it still applies. */
     after?: string | undefined;
     limit?: number | undefined;
-    /** The record and state that the route already read for the ETag. */
     stored?: DetailStateRead;
-    /** Also read the page around the read position. */
     unreadPage?: boolean | undefined;
     viewer?: User;
   } = {},

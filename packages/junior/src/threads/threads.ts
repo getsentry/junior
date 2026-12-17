@@ -15,12 +15,6 @@ import { threadSummaryFromStoredThread } from "./summary";
 import { threadFromRecordRow, selectThreadRecords } from "./record";
 import { readThreadTreeStates } from "./tree-state";
 
-/**
- * Find where a Thread nests: its nearest ancestor that is a listed row or a
- * Thread, and the listed row above it. A Thread under a Task moves up.
- * Returns undefined when an ancestor is archived, because an archive hides
- * its whole subtree.
- */
 function findThreadPlacement(
   threadId: string,
   tree: ReadonlyMap<string, ThreadTreeNode>,
@@ -28,27 +22,20 @@ function findThreadPlacement(
 ): { listedId: string; parentId: string } | undefined {
   let placement: string | undefined;
   for (const ancestor of threadAncestors(tree, threadId)) {
-    if (rootIds.has(ancestor.conversationId)) {
+    if (rootIds.has(ancestor.threadId)) {
       return {
-        listedId: ancestor.conversationId,
-        parentId: placement ?? ancestor.conversationId,
+        listedId: ancestor.threadId,
+        parentId: placement ?? ancestor.threadId,
       };
     }
     if (ancestor.archivedAt) return undefined;
-    if (isThread(ancestor)) placement ??= ancestor.conversationId;
+    if (isThread(ancestor)) placement ??= ancestor.threadId;
   }
   return undefined;
 }
 
-/** The stored Threads of the listed roots, before access applies. */
 type FeedThreadRecords = Awaited<ReturnType<typeof readFeedThreadRecords>>;
 
-/**
- * Read the stored Threads under the listed rows for the feed, with their
- * read-time titles and each Thread's roll-up. It needs
- * no access, so it can start with the other feed reads. The caller passes only unarchived roots, so a root archive
- * hides its tree with no writes to the children.
- */
 export async function readFeedThreadRecords(
   app: Pick<AppContext, "config" | "state">,
   db: JuniorDatabase,
@@ -58,22 +45,17 @@ export async function readFeedThreadRecords(
   const rows = await selectThreadRecords(db)
     .innerJoin(
       threadSubtree(rootIds),
-      eq(threadSubtreeColumns.conversationId, juniorThreads.conversationId),
+      eq(threadSubtreeColumns.threadId, juniorThreads.threadId),
     )
     .where(
       and(
-        // A child Thread below a listed row. A Space's feed lists the
-        // root's children, which have a parent too.
         eq(juniorThreads.kind, "thread"),
-        isNotNull(juniorThreads.parentConversationId),
-        notInArray(juniorThreads.conversationId, rootIds),
+        isNotNull(juniorThreads.parentThreadId),
+        notInArray(juniorThreads.threadId, rootIds),
         isNull(juniorThreads.archivedAt),
       ),
     )
-    .orderBy(
-      desc(juniorThreads.lastActivityAt),
-      asc(juniorThreads.conversationId),
-    );
+    .orderBy(desc(juniorThreads.lastActivityAt), asc(juniorThreads.threadId));
   if (rows.length === 0) return undefined;
   const threads = rows.map((row) => ({
     conversation: threadFromRecordRow(row),
@@ -87,7 +69,7 @@ export async function readFeedThreadRecords(
     readThreadTreeStates(
       app,
       db,
-      threads.map(({ conversation }) => conversation.conversationId),
+      threads.map(({ conversation }) => conversation.threadId),
     ),
   ]);
   return {
@@ -98,20 +80,11 @@ export async function readFeedThreadRecords(
   };
 }
 
-/** The Threads that a feed row lists, and how many the cap left out. */
 type FeedRowThreads = {
   omittedThreadCount: number;
   threads: ThreadFeedItem[];
 };
 
-/**
- * Nest the shown Threads of `readFeedThreadRecords` under their nearest shown
- * ancestor. A Thread shows when it and every ancestor have no
- * `archived_at`. A Thread uses the access of its root. `tree` holds the
- * trees of at least the listed roots. Each root lists at most
- * `THREAD_FEED_THREAD_LIMIT` Threads, depth first in activity order,
- * so a kept Thread always has its parent.
- */
 export function nestFeedThreads(
   records: FeedThreadRecords,
   tree: ReadonlyMap<string, ThreadTreeNode>,
@@ -122,22 +95,15 @@ export function nestFeedThreads(
   const childrenByParent = new Map<string, ThreadFeedItem[]>();
   const placedByRoot = new Map<string, number>();
   for (const { conversation, row } of threads) {
-    const placement = findThreadPlacement(
-      conversation.conversationId,
-      tree,
-      rootIds,
-    );
+    const placement = findThreadPlacement(conversation.threadId, tree, rootIds);
     if (!placement) continue;
     const { listedId, parentId } = placement;
     placedByRoot.set(listedId, (placedByRoot.get(listedId) ?? 0) + 1);
-    // Thread usage covers only the Thread. Roots show tree totals.
     const summary = threadSummaryFromStoredThread({
       access: accessByRoot.get(listedId),
       conversation,
       durationMs: row.conversation.durationMs,
-      firstHumanMessageText: firstHumanMessageTexts.get(
-        conversation.conversationId,
-      ),
+      firstHumanMessageText: firstHumanMessageTexts.get(conversation.threadId),
       status: row.status,
       ...(row.conversation.usage
         ? { usage: row.conversation.usage }
@@ -146,11 +112,10 @@ export function nestFeedThreads(
     const siblings = childrenByParent.get(parentId) ?? [];
     siblings.push({
       ...summary,
-      ...treeStates.get(conversation.conversationId),
+      ...treeStates.get(conversation.threadId),
     });
     childrenByParent.set(parentId, siblings);
   }
-  // Parent edges are set once at create, so placements form a forest.
   const nest = (
     items: ThreadFeedItem[],
     budget: { left: number },

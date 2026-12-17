@@ -1,5 +1,3 @@
-// A plugin that starts work for a linked person's Identity, on each engine:
-// one public Conversation that runs a Turn on the person's request.
 import {
   defineJuniorPlugin,
   type RouteRegistrationHookContext,
@@ -57,14 +55,11 @@ describe.each(ENGINES)(
         expect(messageTexts(prompts[0]!).join("\n")).toContain(
           "Look at demo issue 7.",
         );
-        const { threadId: conversationId } = z
-          .object({ threadId: z.string() })
-          .parse(result);
-        const replies = (await fixture.events(conversationId)).flatMap(
-          (event) =>
-            event.type === "message" && event.payload["role"] === "assistant"
-              ? [event.payload["text"]]
-              : [],
+        const { threadId } = z.object({ threadId: z.string() }).parse(result);
+        const replies = (await fixture.events(threadId)).flatMap((event) =>
+          event.type === "message" && event.payload["role"] === "assistant"
+            ? [event.payload["text"]]
+            : [],
         );
         expect(replies).toEqual(["Issue 7 looks fine."]);
       });

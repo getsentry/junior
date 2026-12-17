@@ -3,16 +3,9 @@ import { useRef, type CSSProperties, type ReactNode } from "react";
 import { useMobileViewportHeight } from "../../mobileViewport";
 import { cn } from "../../styles";
 
-/**
- * Own the dashboard visual-viewport shell.
- *
- * Only this component may pin pages with separate scroll panes to visualViewport
- * geometry and write the related CSS variables / body scroll lock.
- */
 export function VisualViewportShell(props: {
   children: ReactNode;
   className?: string;
-  /** Pin pages with separate scroll panes to the mobile visual viewport. */
   enabled: boolean;
   style?: CSSProperties;
 }) {

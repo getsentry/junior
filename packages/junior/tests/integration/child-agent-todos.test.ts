@@ -26,7 +26,7 @@ describe("To-dos of child agents", () => {
       actor: slackSpawnInput.actor,
       conversationStore: harness.conversationStore,
       idempotencyKey,
-      parentConversationId: slackParentThreadId,
+      parentThreadId: slackParentThreadId,
       queue: harness.queue,
       state: harness.state,
       ...input,
@@ -40,7 +40,6 @@ describe("To-dos of child agents", () => {
       const childId = await spawnChild(harness, "parent-turn:call-1", {
         kind: "thread",
       });
-      // The Thread takes its task quietly, so its parent gets nothing.
       harness.onRun((run) => finishRun(testApp(), run));
       await harness.drain(childId);
       vi.setSystemTime(Date.now() + 1_000);
@@ -48,7 +47,7 @@ describe("To-dos of child agents", () => {
         change: {
           add: [
             {
-              assignee: { conversationId: childId },
+              assignee: { threadId: childId },
               status: "open",
               title: "Check the deploy",
             },
@@ -56,12 +55,10 @@ describe("To-dos of child agents", () => {
           remove: [],
           update: [],
         },
-        conversationId: slackParentThreadId,
+        threadId: slackParentThreadId,
         nowMs: Date.now(),
       });
 
-      // A person's Turn in the Thread also reports to the parent, which
-      // leaves the To-do open.
       vi.setSystemTime(Date.now() + 1_000);
       await sendPersonMessage(testApp(), harness, childId, "person-1");
       harness.onRun(

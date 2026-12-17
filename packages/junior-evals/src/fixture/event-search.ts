@@ -1,13 +1,3 @@
-/**
- * Keyword search alone for a `searchConversationEvents` call of the agent.
- *
- * Event search fuses keyword and meaning ranks. A case that proves meaning
- * search compares the agent's result with what keyword search alone returns
- * for the same input. It runs the product search without an embedder, over
- * the events before the latest Turn: the events that the agent's searches in
- * that Turn look for. The agent's own events in that Turn, such as its reply,
- * came after its first search.
- */
 import type { AppContext } from "@/app/context";
 import * as z from "zod";
 import {
@@ -16,7 +6,6 @@ import {
 } from "@/threads/event-search";
 import { KNOWN_THREAD_EVENT_TYPES, type ThreadEvent } from "@/threads/history";
 
-// The fields of the tool input that change what the search returns.
 const searchInputSchema = z.object({
   after_seq: z.number().int().nullish(),
   before_seq: z.number().int().nullish(),
@@ -25,15 +14,14 @@ const searchInputSchema = z.object({
   types: z.array(z.enum(KNOWN_THREAD_EVENT_TYPES)).nullish(),
 });
 
-/** Return the events that keyword search alone finds for the agent's search input. */
 export async function keywordSearchEvents(
   app: AppContext,
-  conversationId: string,
+  threadId: string,
   input: unknown,
 ): Promise<ThreadEvent[]> {
   const search = searchInputSchema.parse(input ?? {});
   if (!search.query) return [];
-  const latestTurn = await app.stores.events.query(conversationId, {
+  const latestTurn = await app.stores.events.query(threadId, {
     limit: 1,
     types: ["turn_started"],
   });
@@ -43,7 +31,7 @@ export async function keywordSearchEvents(
       ? (search.before_seq ?? undefined)
       : Math.min(turnSeq, search.before_seq ?? turnSeq);
   const matches = await searchThreadEventText(app.sql.db(), {
-    conversationId,
+    threadId,
     limit: search.limit ?? DEFAULT_EVENT_SEARCH_LIMIT,
     query: search.query,
     ...(search.after_seq == null ? undefined : { afterSeq: search.after_seq }),

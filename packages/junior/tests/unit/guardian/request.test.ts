@@ -10,7 +10,7 @@ import {
 const agentMessage = (text: string) =>
   renderDataTag(
     "agent-message",
-    { conversation_id: "conv-lead", source: "top_level_agent" },
+    { thread_id: "conv-lead", source: "top_level_agent" },
     TOP_LEVEL_AGENT_WRITER,
     text,
     TOP_LEVEL_AGENT_USE,
@@ -20,7 +20,7 @@ function proposal(userIntent: string): ToolActionProposal {
   return {
     context: {
       actor: { platform: "system", name: "event" },
-      conversationId: "local:guardian-test",
+      threadId: "local:guardian-test",
       source: {
         kind: "event",
         eventKey: "agent-message:conv-lead:1",
@@ -61,7 +61,7 @@ describe("guardianMessages", () => {
     expect(guardianMessages(proposal(agentMessage(text)))).toEqual([
       {
         from: "context",
-        text: "[The agent of Conversation conv-lead sent this brief:]",
+        text: "[The agent of Thread conv-lead sent this brief:]",
       },
       { from: "instruction", text, brief: true },
     ]);
@@ -100,8 +100,6 @@ describe("guardianMessages", () => {
 
   it("makes the Watch intent the instruction and labels the Event author", () => {
     const person = { platform: "slack", teamId: "T1", userId: "U1" } as const;
-    // Delivery marks an author whose linked account is the creator's.
-    // A trusted bot is verified but has no linked person.
     const event = (byCreator: boolean, verified: boolean, person = true) => ({
       instructions: "Maintain acme/app#1. Fix review feedback and push.",
       about: "GitHub PR acme/app#1",

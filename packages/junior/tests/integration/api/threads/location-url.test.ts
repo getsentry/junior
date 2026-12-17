@@ -13,13 +13,13 @@ describe("conversation Location URL", () => {
   test("returns a link for a viewable Slack Location", async () => {
     const fixture = createConfiguredJuniorSqlFixture(testApp());
     const store = createSqlStore(fixture.sql, testApp().state);
-    const conversationId = "slack:C123:location-url";
+    const threadId = "slack:C123:location-url";
     const locationUrl =
       "https://example.slack.com/archives/C123/p1700000000000100?thread_ts=1700000000.000100&cid=C123";
     try {
       await migrateSchema(fixture.sql);
       await store.recordActivity({
-        conversationId,
+        threadId,
         destination: {
           platform: "slack",
           teamId: "T123",
@@ -40,12 +40,12 @@ describe("conversation Location URL", () => {
         .db()
         .update(juniorThreads)
         .set({ sessionSource: null })
-        .where(eq(juniorThreads.conversationId, conversationId));
+        .where(eq(juniorThreads.threadId, threadId));
 
       await expect(readThreadFeedFromSql(testApp())).resolves.toMatchObject({
         threads: [
           expect.objectContaining({
-            threadId: conversationId,
+            threadId,
             locationUrl,
           }),
         ],
@@ -69,19 +69,19 @@ describe("conversation Location URL", () => {
             threadTs: "1700000000.000100",
           },
         })
-        .where(eq(juniorThreads.conversationId, conversationId));
+        .where(eq(juniorThreads.threadId, threadId));
 
       await expect(readThreadFeedFromSql(testApp())).resolves.toMatchObject({
         threads: [
           expect.objectContaining({
-            threadId: conversationId,
+            threadId,
             locationUrl,
           }),
         ],
       });
 
       await store.recordActivity({
-        conversationId: "slack:D123:1700000000.000200",
+        threadId: "slack:D123:1700000000.000200",
         destination: {
           platform: "slack",
           teamId: "T123",
@@ -101,8 +101,7 @@ describe("conversation Location URL", () => {
       const privateSummary = (
         await readThreadFeedFromSql(testApp())
       ).threads.find(
-        (conversation) =>
-          conversation.threadId === "slack:D123:1700000000.000200",
+        (thread) => thread.threadId === "slack:D123:1700000000.000200",
       );
       expect(privateSummary).toBeDefined();
       expect(privateSummary).not.toHaveProperty("locationUrl");
@@ -111,13 +110,12 @@ describe("conversation Location URL", () => {
         displayTitle: "Direct Message",
       });
 
-      // Instances share found domains, so a new instance skips team.info.
       await expect(testApp().state.get("slack-team-domain:T123")).resolves.toBe(
         "example",
       );
       await testApp().state.set("slack-team-domain:T456", "shared", 60_000);
       await store.recordActivity({
-        conversationId: "slack:C456:1700000000.000300",
+        threadId: "slack:C456:1700000000.000300",
         destination: {
           platform: "slack",
           teamId: "T456",
@@ -137,8 +135,7 @@ describe("conversation Location URL", () => {
       const sharedSummary = (
         await readThreadFeedFromSql(testApp())
       ).threads.find(
-        (conversation) =>
-          conversation.threadId === "slack:C456:1700000000.000300",
+        (thread) => thread.threadId === "slack:C456:1700000000.000300",
       );
       expect(sharedSummary?.locationUrl).toMatch(
         /^https:\/\/shared\.slack\.com\/archives\/C456\//,

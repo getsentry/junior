@@ -52,8 +52,8 @@ function createMockDeps(
   };
 }
 
-async function turnFailureCodes(conversationId: string) {
-  return (await testApp().stores.events.loadHistory(conversationId)).flatMap(
+async function turnFailureCodes(threadId: string) {
+  return (await testApp().stores.events.loadHistory(threadId)).flatMap(
     (event) =>
       event.data.type === "turn_failed" ? [event.data.failureCode] : [],
   );
@@ -68,7 +68,7 @@ describe("createSlackTurnRuntime", () => {
       const message = createTestMessage({ text: "hey bot" });
 
       await runtime.handleNewMention(slackThread, message, {
-        conversationId: slackThread.id,
+        threadId: slackThread.id,
         destination: createTestDestination(slackThread),
       });
 
@@ -100,7 +100,7 @@ describe("createSlackTurnRuntime", () => {
       });
 
       await runtime.handleNewMention(slackThread, latest, {
-        conversationId: slackThread.id,
+        threadId: slackThread.id,
         destination: createTestDestination(slackThread),
         messageContext: {
           skipped: [skipped],
@@ -159,7 +159,7 @@ describe("createSlackTurnRuntime", () => {
         const message = createTestMessage({ id: "m-failed-turn" });
 
         await runtime.handleNewMention(slackThread, message, {
-          conversationId: slackThread.id,
+          threadId: slackThread.id,
           destination: createTestDestination(slackThread),
           isFinalAttempt,
         });
@@ -197,7 +197,7 @@ describe("createSlackTurnRuntime", () => {
       });
 
       await runtime.handleSubscribedMessage(slackThread, message, {
-        conversationId: slackThread.id,
+        threadId: slackThread.id,
         destination: createTestDestination(slackThread),
       });
 
@@ -236,13 +236,13 @@ describe("createSlackTurnRuntime", () => {
 
       await expect(
         runtime.handleSubscribedMessage(slackThread, message, {
-          conversationId: slackThread.id,
+          threadId: slackThread.id,
           destination: createTestDestination(slackThread),
         }),
       ).resolves.toBeUndefined();
 
       expect(deps.cancelWatches).toHaveBeenCalledWith({
-        conversationId: slackThread.id,
+        threadId: slackThread.id,
       });
       expect(slackThread.subscribed).toBe(true);
       expect(slackThread.posts).toHaveLength(1);
@@ -263,7 +263,7 @@ describe("createSlackTurnRuntime", () => {
       });
 
       await runtime.handleSubscribedMessage(slackThread, message, {
-        conversationId: slackThread.id,
+        threadId: slackThread.id,
         destination: createTestDestination(slackThread),
       });
 
@@ -286,7 +286,7 @@ describe("createSlackTurnRuntime", () => {
       const message = createTestMessage({});
 
       await runtime.handleSubscribedMessage(slackThread, message, {
-        conversationId: slackThread.id,
+        threadId: slackThread.id,
         destination: createTestDestination(slackThread),
       });
 

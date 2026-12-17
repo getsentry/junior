@@ -1,5 +1,3 @@
-// A completed core Turn as the work after a Turn reads it, from the rows that
-// core already stores: the Turn, its inputs, and the history it wrote.
 import type { AppContext } from "@/app/context-types";
 import type { CompletedTurn } from "@/threads/completed-turn";
 import {
@@ -13,7 +11,6 @@ import { findTurnRequester, inputProvenance } from "./requester";
 
 const CONTEXT: ThreadMessageProvenance = { authority: "context" };
 
-/** Read a core Turn. Undefined when it is unknown or did not complete. */
 export async function readCoreCompletedTurn(
   app: Pick<AppContext, "config" | "sql">,
   turnId: string,
@@ -26,14 +23,13 @@ export async function readCoreCompletedTurn(
   const { inputs, requester } = await findTurnRequester(ctx, turn);
   const history = await loadTurnAgentHistoryEntries(ctx, turnId);
   return {
-    conversationId: turn.conversationId,
+    threadId: turn.threadId,
     turnId,
     completedAtMs: turn.endedAt.getTime(),
     source: requester.source,
     actor: requester.payload.actor,
     actors: instructionActors(inputs.map(inputProvenance)),
     dispatchId: undefined,
-    // As main's Turn messages, system messages are host state.
     messages: history.flatMap(({ message, provenance }) =>
       message.role === "system"
         ? []

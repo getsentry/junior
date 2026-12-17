@@ -3,7 +3,6 @@ import type { ThreadEvent } from "@/threads/history";
 import { readMessageAttachments } from "@/chat/attachments/input";
 import type { JuniorSqlDatabase } from "@/db/db";
 
-/** Resolve saved Slack file references without exposing private storage details. */
 export async function hydrateMessageAttachments(
   db: JuniorSqlDatabase,
   threadId: string,
@@ -18,7 +17,7 @@ export async function hydrateMessageAttachments(
   if (!ids.length) return;
   const attachments = await matchSlackAttachments({
     db,
-    conversationId: threadId,
+    threadId,
     providerIds: ids,
   });
   const byFileId = new Map(

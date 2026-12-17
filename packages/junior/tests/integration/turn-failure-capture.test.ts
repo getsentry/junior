@@ -30,11 +30,6 @@ import { useSentryCapture } from "../fixtures/sentry";
 
 const testApp = useAppContext();
 
-// Instrumentation: the host gives a core Turn's steps and end main's spans,
-// reports, and log context. A tools builder that throws stands in for a host
-// failure. Core's reports are in advance-turn-failures.test.ts and
-// turn-end-report.test.ts, the host's names in step-telemetry.test.ts.
-
 const { endedSpans, events, spans } = useSentryCapture();
 const records = useLogRecords();
 let harness: TurnHarness;
@@ -43,7 +38,6 @@ afterEach(async () => {
   await harness.close();
 });
 
-/** A tools builder that throws each of `failures` once, then gives `tools`. */
 function failingTools(
   failures: Error[],
   tools: ToolDefinition[] = [],
@@ -61,18 +55,16 @@ function recordsNamed(eventName: string) {
   return records.filter((record) => record.eventName === eventName);
 }
 
-// Other reports, such as of the embedding requests, can come in the same step.
 function sentryEventsOf(message: string) {
   return events.filter(
     (event) => event.exception?.values?.[0]?.value === message,
   );
 }
 
-/** Main's run context on a step's logs, captures and spans. */
-function stepContext(conversationId: string, turnId: string) {
+function stepContext(threadId: string, turnId: string) {
   return {
-    "gen_ai.conversation.id": conversationId,
-    "app.conversation.root_id": conversationId,
+    "gen_ai.conversation.id": threadId,
+    "app.conversation.root_id": threadId,
     "app.turn.id": turnId,
     "user.id": ACTOR.userId,
     "app.actor.type": "user",
@@ -101,8 +93,7 @@ describe("the failure reports of a core Turn's steps", () => {
     });
     const [failed] = recordsNamed("conversation.work.failed");
     expect(failed?.attributes).toMatchObject({
-      ...stepContext(harness.conversationId, turnId),
-      // Logs, not spans, carry the model and the Slack thread, as on main.
+      ...stepContext(harness.threadId, turnId),
       "gen_ai.request.model": testApp().config.bot.modelId,
       "messaging.destination.name": harness.location.channelId,
       "messaging.message.conversation_id": expect.stringMatching(/^slack:/),
@@ -120,7 +111,7 @@ describe("the failure reports of a core Turn's steps", () => {
       expect.objectContaining({
         attributes: expect.objectContaining({
           "sentry.op": "gen_ai.chat",
-          ...stepContext(harness.conversationId, turnId),
+          ...stepContext(harness.threadId, turnId),
         }),
       }),
     );
@@ -128,7 +119,7 @@ describe("the failure reports of a core Turn's steps", () => {
       expect.objectContaining({
         attributes: expect.objectContaining({
           "sentry.op": "gen_ai.execute_tool",
-          ...stepContext(harness.conversationId, turnId),
+          ...stepContext(harness.threadId, turnId),
         }),
       }),
     );
@@ -150,11 +141,10 @@ describe("the failure reports of a core Turn's steps", () => {
       state: "failed",
       failureCode: "model_failed",
     });
-    // The earlier step's call and result count, with the failed reply.
     expect(recordsNamed("agent.turn.provider_error")).toEqual([
       expect.objectContaining({
         attributes: expect.objectContaining({
-          ...stepContext(harness.conversationId, turnId),
+          ...stepContext(harness.threadId, turnId),
           "app.ai.outcome": "provider_error",
           "app.ai.assistant_messages": 2,
           "app.ai.tool_call_count": 1,
@@ -182,15 +172,12 @@ describe("the failure reports of a core Turn's steps", () => {
 
     const { bot } = testApp().config;
     const op = (span: (typeof spans)[number]) => span.attributes?.["sentry.op"];
-    // Each step also writes the Slack status, in its own `http.client` span.
     const childOps = (parent: (typeof spans)[number] | undefined) =>
       spans
         .filter((span) => span.parent_span_id === parent?.span_id)
         .map(op)
         .filter((childOp) => childOp !== "http.client");
     const agents = spans.filter((span) => op(span) === "gen_ai.invoke_agent");
-    // A step is one model request or one tool batch: the tool call, the
-    // batch that runs it, then the reply.
     expect(
       agents.map((agent) => agent.attributes?.["app.turn.step_seq"]),
     ).toEqual([0, 1, 2]);
@@ -198,12 +185,12 @@ describe("the failure reports of a core Turn's steps", () => {
       expect(agent).toMatchObject({
         name: `invoke_agent ${bot.name}`,
         attributes: expect.objectContaining({
-          ...stepContext(harness.conversationId, turnId),
+          ...stepContext(harness.threadId, turnId),
           "gen_ai.operation.name": "invoke_agent",
           "gen_ai.agent.model": bot.modelId,
           "gen_ai.output.type": "text",
           "app.conversation.privacy": "private",
-          "app.ai.session.conversation_id": harness.conversationId,
+          "app.ai.session.conversation_id": harness.threadId,
           "app.ai.turn.session_id": turnId,
         }),
       });
@@ -221,8 +208,6 @@ describe("the failure reports of a core Turn's steps", () => {
     });
     expect(toolCall?.attributes).not.toHaveProperty("app.tool_batch.count");
     expect(reply?.attributes).not.toHaveProperty("app.tool_batch.count");
-    // As main, a step's agent span sums its model requests. A private
-    // Conversation records message metadata, never content.
     for (const step of [toolCall, reply]) {
       expect(step?.attributes).toMatchObject({
         "gen_ai.usage.input_tokens": expect.any(Number),
@@ -312,7 +297,6 @@ describe("the step facts of a core Turn, in main's names", () => {
   });
 });
 
-/** Each wake's `app.worker.outcome`, in the order the wakes ended. */
 function workerOutcomes() {
   return spans
     .filter((span) => span.attributes?.["sentry.op"] === "queue.process")
@@ -320,7 +304,6 @@ function workerOutcomes() {
     .filter((outcome) => outcome !== undefined);
 }
 
-/** Each wake's `app.worker.outcome` and `app.turn.id`, in end order. */
 function wakeAttributes() {
   return spans
     .filter((span) => span.attributes?.["app.worker.outcome"] !== undefined)
@@ -330,7 +313,6 @@ function wakeAttributes() {
     }));
 }
 
-/** A send tool that runs `interrupt`, then works until its signal aborts. */
 function interruptedTool(interrupt: () => Promise<unknown>): ToolDefinition {
   return {
     ...sendTool([]),
@@ -352,19 +334,15 @@ describe("the wake spans of a core Turn", () => {
     await setModelReplies([
       createAssistantMessage({ type: "text", text: "Both done." }),
     ]);
-    // Each input sends a wake. The first wake runs both inputs' Turn.
     const first = await harness.append({ text: "Summarize it." });
     await harness.append({ text: "And list the owners." });
 
     await harness.runUntilIdle();
 
-    // Only a wake that claims a Turn names it.
     expect(wakeAttributes()).toEqual([
       { outcome: "completed", turnId: await harness.inputTurn(first) },
       { outcome: "no_work", turnId: undefined },
     ]);
-    // Each of core's queue messages names its engine: the wakes, and the
-    // Turn-ended and delivery messages.
     const engines = spans
       .filter((span) => span.attributes?.["sentry.op"] === "queue.process")
       .map((span) => span.attributes?.["app.turn.engine"]);
@@ -403,14 +381,12 @@ describe("the wake spans of a core Turn", () => {
     [
       "stopped",
       "a stop",
-      () =>
-        stopTurns(harness.engineCtx, harness.conversationId, MOVE_EVERY_INPUT),
+      () => stopTurns(harness.engineCtx, harness.threadId, MOVE_EVERY_INPUT),
     ],
     [
       "lost_lease",
       "a takeover",
       async (turnId: string) => {
-        // The invocation's lease expires, so another worker claims the Turn.
         await harness.engineCtx.executor
           .db()
           .update(juniorTurns)
@@ -448,8 +424,6 @@ describe("the wake spans of a core Turn", () => {
     await harness.send({ text: "Send it." });
     await harness.runUntilIdle();
 
-    // The wake that ends the Turn has no budget left to place waiting
-    // inputs, so it sends one more wake, which finds none.
     expect(workerOutcomes()).toEqual([
       "yielded",
       "yielded",
@@ -459,7 +433,6 @@ describe("the wake spans of a core Turn", () => {
   });
 });
 
-/** The ended spans of `op`. */
 function spansOf(op: string) {
   return endedSpans
     .map((span) => Sentry.spanToJSON(span))
@@ -476,7 +449,6 @@ describe("the end spans of a core Turn", () => {
       createAssistantMessage({ type: "text", text: "Sent." }),
     ]);
     const { turnId } = await harness.send({ text: "Send it." });
-    // The input waits in the queue before the first claim.
     await new Promise((resolve) => setTimeout(resolve, 50));
 
     await harness.runUntilIdle();
@@ -486,18 +458,15 @@ describe("the end spans of a core Turn", () => {
       start_timestamp: turn.startedAt!.getTime() / 1000,
       end_timestamp: turn.endedAt!.getTime() / 1000,
     };
-    // Both times come from the database clock.
     expect(
       turn.startedAt!.getTime() - turn.createdAt.getTime(),
     ).toBeGreaterThanOrEqual(50);
     const base = {
-      "gen_ai.conversation.id": harness.conversationId,
-      "app.conversation.root_id": harness.conversationId,
+      "gen_ai.conversation.id": harness.threadId,
+      "app.conversation.root_id": harness.threadId,
       "app.turn.id": turnId,
       "app.turn.engine": "core",
     };
-    // Main's run context of the requester: the platform, the person and the
-    // Slack thread.
     const requester = {
       "app.platform": "slack",
       "user.id": ACTOR.userId,
@@ -516,7 +485,6 @@ describe("the end spans of a core Turn", () => {
         }),
       }),
     ]);
-    // The input has no received time, as rows from before ingress stored it.
     expect(spansOf("chat.turn")[0]?.attributes).not.toHaveProperty(
       "app.turn.delivery_lag_ms",
     );
@@ -581,10 +549,6 @@ describe("the end spans of a core Turn", () => {
       createAssistantMessage({ type: "text", text: "Done again." }),
     ]);
     const db = harness.engineCtx.executor.db();
-    /**
-     * Sends an input that ingress received `lagMs` after its send. Gives
-     * its Turn's wait from that receipt to its start.
-     */
     async function sendReceivedAfter(lagMs: number): Promise<number> {
       const sent = await harness.send({ text: "Summarize it." });
       const [row] = await db
@@ -612,7 +576,6 @@ describe("the end spans of a core Turn", () => {
     }
 
     await sendReceivedAfter(250);
-    // A clock that runs behind gives a negative lag.
     const skewedWaitMs = await sendReceivedAfter(-1_000);
 
     const [lagged, skewed] = spansOf("chat.turn");
@@ -621,7 +584,6 @@ describe("the end spans of a core Turn", () => {
     });
     expect(skewed?.attributes).toBeDefined();
     expect(skewed?.attributes).not.toHaveProperty("app.turn.delivery_lag_ms");
-    // Its wait still runs from ingress's receipt to the Turn's start.
     expect(skewed?.attributes?.["app.turn.wait_ms"]).toBe(
       Math.round(skewedWaitMs),
     );
@@ -629,7 +591,7 @@ describe("the end spans of a core Turn", () => {
 
   it("gives a Turn that a local input started no chat.reply", async () => {
     harness = await createTurnHarness(testApp(), {
-      conversationId: "local:test:capture",
+      threadId: "local:test:capture",
     });
     await setModelReplies([
       createAssistantMessage({ type: "text", text: "Done." }),
@@ -640,7 +602,7 @@ describe("the end spans of a core Turn", () => {
       source: {
         kind: "local",
         visibility: "private",
-        conversationId: harness.conversationId,
+        threadId: harness.threadId,
       },
       destination: null,
     });
@@ -651,9 +613,6 @@ describe("the end spans of a core Turn", () => {
   });
 });
 
-// Main logs a run's start and end only in development
-// (chat/providers/slack/turn.ts:734, :1469, :1653), and its dead letters
-// always (chat/task-execution/worker.ts:157).
 describe("main's log events of a core Turn", () => {
   const devApp = useAppContext({
     options: { development: { enabled: true } },
@@ -671,12 +630,10 @@ describe("main's log events of a core Turn", () => {
     const { turnId } = await harness.send({ text: "Send it." });
     await harness.runUntilIdle();
 
-    // One start for the Turn, not one for each of its two steps. The
-    // harness's Slack input has no ts, so its id is its key.
     expect(recordsNamed("agent.turn.started")).toEqual([
       expect.objectContaining({
         attributes: expect.objectContaining({
-          "gen_ai.conversation.id": harness.conversationId,
+          "gen_ai.conversation.id": harness.threadId,
           "app.turn.id": turnId,
           "app.turn.engine": "core",
           "app.message.id": expect.stringMatching(/^slack-event:/),
@@ -686,7 +643,7 @@ describe("main's log events of a core Turn", () => {
     expect(recordsNamed("agent.turn.completed")).toEqual([
       expect.objectContaining({
         attributes: expect.objectContaining({
-          "gen_ai.conversation.id": harness.conversationId,
+          "gen_ai.conversation.id": harness.threadId,
           "app.turn.id": turnId,
           "app.turn.engine": "core",
           "app.ai.outcome": "success",
@@ -724,7 +681,7 @@ describe("main's log events of a core Turn", () => {
     expect(recordsNamed("agent.turn.failed")).toEqual([
       expect.objectContaining({
         attributes: expect.objectContaining({
-          "gen_ai.conversation.id": harness.conversationId,
+          "gen_ai.conversation.id": harness.threadId,
           "app.turn.id": turnId,
           "app.turn.engine": "core",
         }),
@@ -744,7 +701,6 @@ describe("main's log events of a core Turn", () => {
   });
 
   it("logs conversation.work.dead_lettered for each input of a Turn that failed on each try", async () => {
-    // Injected fault: building the step's tools fails each time.
     harness = await createTurnHarness(testApp(), {
       tools: () => Promise.reject(new Error("The tool registry is down")),
     });
@@ -758,11 +714,10 @@ describe("main's log events of a core Turn", () => {
     expect(recordsNamed("conversation.work.dead_lettered")).toEqual([
       expect.objectContaining({
         attributes: expect.objectContaining({
-          "gen_ai.conversation.id": harness.conversationId,
+          "gen_ai.conversation.id": harness.threadId,
           "app.turn.id": turnId,
           "app.turn.engine": "core",
           "app.conversation.source": "slack",
-          // The last of four tries ends the Turn.
           "app.inbound.attempt_count": 5,
           "app.inbound.message_id": inputId,
           "app.inbound.pending_count": 0,

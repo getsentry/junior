@@ -19,7 +19,7 @@ const threadId = "local:test:plugin-tasks";
 const sessionId = "task-session-1";
 const destination = {
   platform: "local",
-  conversationId: threadId,
+  threadId,
 } as const;
 
 function testPiMessages(messages: Array<Record<string, unknown>>): PiMessage[] {
@@ -70,17 +70,17 @@ class PluginTaskQueueTestAdapter {
 async function recordCompletedSession(
   app: AppContext,
   args: {
-    conversationId: string;
+    threadId: string;
     sessionId: string;
   },
 ): Promise<void> {
   const { upsertTurnRecord } =
     await import("@/chat/task-execution/turn-cursor");
   await upsertTurnRecord(app, {
-    conversationId: args.conversationId,
+    threadId: args.threadId,
     destination: {
       ...destination,
-      conversationId: args.conversationId,
+      threadId: args.threadId,
     },
     actor: {
       fullName: "Local CLI",
@@ -100,40 +100,35 @@ async function recordCompletedSession(
     ]),
     turnId: args.sessionId,
     sliceId: 1,
-    source: createLocalSource(args.conversationId),
+    source: createLocalSource(args.threadId),
     state: "completed",
     surface: "internal",
   });
 }
 
-/**
- * Seed the durable visible transcript through the SQL-backed message store, the
- * authority the task runner now hydrates its public-Slack context from. The
- * legacy `conversation.messages` thread-state field is no longer persisted.
- */
 async function seedVisibleMessages(
   app: AppContext,
-  conversationId: string,
+  threadId: string,
   messages: ThreadMessage[],
 ): Promise<void> {
   const { coerceThreadState } = await import("@/chat/state/thread");
   const { persistThreadMessages } = await import("@/threads/messages");
-  const conversation = coerceThreadState({});
-  conversation.messages.push(...messages);
+  const thread = coerceThreadState({});
+  thread.messages.push(...messages);
   await persistThreadMessages(app, {
-    conversation,
-    conversationId,
+    conversation: thread,
+    threadId,
   });
 }
 
 describe("plugin background tasks", () => {
   it("schedules and runs session.completed tasks from durable session records", async () => {
     const runId = randomUUID();
-    const runConversationId = `${threadId}-${runId}`;
+    const runThreadId = `${threadId}-${runId}`;
     const runSessionId = `${sessionId}:${runId}`;
     const runDestination = {
       ...destination,
-      conversationId: runConversationId,
+      threadId: runThreadId,
     };
     const runSource = { kind: "plugin_dispatch" } as const;
     const runActor = { name: "plugin", platform: "system" } as const;
@@ -162,7 +157,7 @@ describe("plugin background tasks", () => {
       ],
     });
     await builtApp.stores.conversations.recordActivity({
-      conversationId: runConversationId,
+      threadId: runThreadId,
       destination: runDestination,
       source: "internal",
     });
@@ -201,16 +196,15 @@ describe("plugin background tasks", () => {
         content: "Understood.",
       },
     ]);
-    // The first two messages are an earlier Turn.
     const { commitMessages } = await import("@/threads/projection");
     await commitMessages(builtApp, {
-      conversationId: runConversationId,
+      threadId: runThreadId,
       messages: piMessages.slice(0, 2),
     });
     const { recordTurnStart } = await import("../../fixtures/turn-start");
-    await recordTurnStart(builtApp, runConversationId, runSessionId);
+    await recordTurnStart(builtApp, runThreadId, runSessionId);
     await upsertTurnRecord(builtApp, {
-      conversationId: runConversationId,
+      threadId: runThreadId,
       destination: runDestination,
       piMessages,
       turnId: runSessionId,
@@ -221,17 +215,15 @@ describe("plugin background tasks", () => {
       surface: "internal",
     });
     expect(
-      await getTurnRecord(builtApp, runConversationId, runSessionId),
+      await getTurnRecord(builtApp, runThreadId, runSessionId),
     ).toBeDefined();
 
     await scheduleSessionCompletedPluginTasks(
       builtApp,
-      { conversationId: runConversationId, sessionId: runSessionId },
+      { threadId: runThreadId, sessionId: runSessionId },
       (message) => queue.send(message),
     );
     const messages = queue.queuedMessages();
-    // Core Memory also extracts memories from every completed Turn, and core
-    // Conversation metadata updates the summary.
     expect(messages.map((message) => message.plugin)).toEqual([
       "task-demo",
       "memory",
@@ -242,10 +234,9 @@ describe("plugin background tasks", () => {
 
     expect(loadedRuns).toEqual([
       expect.objectContaining({
-        threadId: runConversationId,
+        threadId: runThreadId,
         destination: runDestination,
         runId: runSessionId,
-        // Exposed from the full-run provenance: the single instruction author.
         actors: [runActor],
         transcript: [
           {
@@ -278,9 +269,9 @@ describe("plugin background tasks", () => {
 
   it("exposes only the instruction content when a user turn embeds another user's thread-transcript block", async () => {
     const runId = randomUUID();
-    const runConversationId = `${threadId}-embedded-${runId}`;
+    const runThreadId = `${threadId}-embedded-${runId}`;
     const runSessionId = `${sessionId}:embedded:${runId}`;
-    const runSource = createLocalSource(runConversationId);
+    const runSource = createLocalSource(runThreadId);
     const queue = new PluginTaskQueueTestAdapter();
     const loadedRuns: PluginRunContext[] = [];
     const { processPluginTask, scheduleSessionCompletedPluginTasks } =
@@ -306,10 +297,6 @@ describe("plugin background tasks", () => {
       ],
     });
 
-    // The live runtime embeds prior-thread context (here Bob's verbatim
-    // message) in the same user-turn text that carries the current
-    // instruction. The projection must never surface that embedded text on an
-    // instruction-authority entry.
     const embeddedUserText = [
       "<thread-transcript>",
       '  <message index="1" role="user" author_id="U_BOB" author_name="bob">',
@@ -323,10 +310,10 @@ describe("plugin background tasks", () => {
     ].join("\n");
 
     const { recordTurnStart } = await import("../../fixtures/turn-start");
-    await recordTurnStart(builtApp, runConversationId, runSessionId);
+    await recordTurnStart(builtApp, runThreadId, runSessionId);
     await upsertTurnRecord(builtApp, {
-      conversationId: runConversationId,
-      destination: { ...destination, conversationId: runConversationId },
+      threadId: runThreadId,
+      destination: { ...destination, threadId: runThreadId },
       piMessages: testPiMessages([
         {
           role: "user",
@@ -349,7 +336,7 @@ describe("plugin background tasks", () => {
 
     await scheduleSessionCompletedPluginTasks(
       builtApp,
-      { conversationId: runConversationId, sessionId: runSessionId },
+      { threadId: runThreadId, sessionId: runSessionId },
       (message) => queue.send(message),
     );
     await processPluginTask(queue.queuedMessages()[0]!, {
@@ -380,9 +367,6 @@ describe("plugin background tasks", () => {
         isRunActor: true,
       },
     ]);
-    // Bob's embedded preference must not appear in ANY instruction-authority
-    // entry, so a passive consumer cannot cite Alice's instruction while
-    // reading Bob's text out of the same block.
     for (const entry of instructionEntries) {
       expect(entry.type === "message" && entry.text).not.toMatch(/emoji/i);
       expect(entry.type === "message" && entry.text).not.toMatch(
@@ -394,7 +378,7 @@ describe("plugin background tasks", () => {
   it("projects prior public Slack thread messages as context-authority transcript entries", async () => {
     const teamId = "T123";
     const channelId = "C123";
-    const slackConversationId = "slack:C123:1700000000.000000";
+    const slackThreadId = "slack:C123:1700000000.000000";
     const slackSessionId = "slack-session-context";
     const runActor = { platform: "system", name: "scheduler" } as const;
     const source = { kind: "scheduled_automation" } as const;
@@ -424,13 +408,13 @@ describe("plugin background tasks", () => {
     });
 
     await builtApp.stores.conversations.recordActivity({
-      conversationId: slackConversationId,
+      threadId: slackThreadId,
       destination: { platform: "slack", teamId, channelId },
       source: "scheduler",
       visibility: "public",
     });
 
-    await seedVisibleMessages(builtApp, slackConversationId, [
+    await seedVisibleMessages(builtApp, slackThreadId, [
       {
         id: "m-bob",
         role: "user",
@@ -448,9 +432,9 @@ describe("plugin background tasks", () => {
     ]);
 
     const { recordTurnStart } = await import("../../fixtures/turn-start");
-    await recordTurnStart(builtApp, slackConversationId, slackSessionId);
+    await recordTurnStart(builtApp, slackThreadId, slackSessionId);
     await upsertTurnRecord(builtApp, {
-      conversationId: slackConversationId,
+      threadId: slackThreadId,
       destination: { platform: "slack", teamId, channelId },
       piMessages: testPiMessages([
         { role: "user", content: "Deploy the release now." },
@@ -466,7 +450,7 @@ describe("plugin background tasks", () => {
 
     await scheduleSessionCompletedPluginTasks(
       builtApp,
-      { conversationId: slackConversationId, sessionId: slackSessionId },
+      { threadId: slackThreadId, sessionId: slackSessionId },
       (message) => queue.send(message),
     );
     await processPluginTask(queue.queuedMessages()[0]!, {
@@ -485,8 +469,6 @@ describe("plugin background tasks", () => {
       },
       isRunActor: false,
     });
-    // The active run-actor instruction appears once; the context projection is
-    // deduplicated against messages already present in the run transcript.
     expect(
       transcript.filter(
         (entry) =>
@@ -507,7 +489,7 @@ describe("plugin background tasks", () => {
     const teamId = "T123";
     const channelId = "C123";
     const completionMs = 1_700_000_001_000;
-    const slackConversationId = "slack:C123:1700000000.000200";
+    const slackThreadId = "slack:C123:1700000000.000200";
     const slackSessionId = "slack-session-context-window";
     const alice = {
       platform: "slack",
@@ -548,7 +530,7 @@ describe("plugin background tasks", () => {
     });
 
     await builtApp.stores.conversations.recordActivity({
-      conversationId: slackConversationId,
+      threadId: slackThreadId,
       destination: { platform: "slack", teamId, channelId },
       source: "slack",
       visibility: "public",
@@ -556,9 +538,9 @@ describe("plugin background tasks", () => {
 
     vi.useFakeTimers({ now: completionMs });
     const { recordTurnStart } = await import("../../fixtures/turn-start");
-    await recordTurnStart(builtApp, slackConversationId, slackSessionId);
+    await recordTurnStart(builtApp, slackThreadId, slackSessionId);
     await upsertTurnRecord(builtApp, {
-      conversationId: slackConversationId,
+      threadId: slackThreadId,
       destination: { platform: "slack", teamId, channelId },
       piMessages: testPiMessages([
         { role: "user", content: "Summarize the thread context." },
@@ -572,11 +554,11 @@ describe("plugin background tasks", () => {
       surface: "slack",
     });
     expect(
-      await getTurnRecord(builtApp, slackConversationId, slackSessionId),
+      await getTurnRecord(builtApp, slackThreadId, slackSessionId),
     ).toMatchObject({ updatedAtMs: completionMs });
 
     vi.setSystemTime(completionMs + 10_000);
-    await seedVisibleMessages(builtApp, slackConversationId, [
+    await seedVisibleMessages(builtApp, slackThreadId, [
       {
         id: "m-before-completion",
         role: "user",
@@ -597,7 +579,7 @@ describe("plugin background tasks", () => {
 
     await scheduleSessionCompletedPluginTasks(
       builtApp,
-      { conversationId: slackConversationId, sessionId: slackSessionId },
+      { threadId: slackThreadId, sessionId: slackSessionId },
       (message) => queue.send(message),
     );
     await processPluginTask(queue.queuedMessages()[0]!, {
@@ -626,9 +608,9 @@ describe("plugin background tasks", () => {
 
   it("loads actor-less legacy completed session records without run authority", async () => {
     const runId = randomUUID();
-    const runConversationId = `${threadId}-actorless-${runId}`;
+    const runThreadId = `${threadId}-actorless-${runId}`;
     const runSessionId = `${sessionId}:actorless:${runId}`;
-    const runSource = createLocalSource(runConversationId);
+    const runSource = createLocalSource(runThreadId);
     const loadedRuns: PluginRunContext[] = [];
     const queue = new PluginTaskQueueTestAdapter();
     const { processPluginTask, scheduleSessionCompletedPluginTasks } =
@@ -655,10 +637,10 @@ describe("plugin background tasks", () => {
     });
 
     const { recordTurnStart } = await import("../../fixtures/turn-start");
-    await recordTurnStart(builtApp, runConversationId, runSessionId);
+    await recordTurnStart(builtApp, runThreadId, runSessionId);
     await upsertTurnRecord(builtApp, {
-      conversationId: runConversationId,
-      destination: { ...destination, conversationId: runConversationId },
+      threadId: runThreadId,
+      destination: { ...destination, threadId: runThreadId },
       piMessages: testPiMessages([
         { role: "user", content: "Run a legacy system task." },
         { role: "assistant", content: "Done." },
@@ -672,7 +654,7 @@ describe("plugin background tasks", () => {
 
     await scheduleSessionCompletedPluginTasks(
       builtApp,
-      { conversationId: runConversationId, sessionId: runSessionId },
+      { threadId: runThreadId, sessionId: runSessionId },
       (message) => queue.send(message),
     );
     await processPluginTask(queue.queuedMessages()[0]!, {
@@ -683,7 +665,7 @@ describe("plugin background tasks", () => {
     expect(loadedRuns[0]).not.toHaveProperty("actor");
     expect(loadedRuns[0]).toMatchObject({
       actors: [],
-      threadId: runConversationId,
+      threadId: runThreadId,
       runId: runSessionId,
       transcript: [
         {
@@ -705,7 +687,7 @@ describe("plugin background tasks", () => {
   it("adds no context transcript entries for private Slack Conversations", async () => {
     const teamId = "T123";
     const channelId = "D123";
-    const slackConversationId = "slack:D123:1700000000.000000";
+    const slackThreadId = "slack:D123:1700000000.000000";
     const slackSessionId = "slack-session-private";
     const runActor = { platform: "system", name: "scheduler" } as const;
     const source = { kind: "scheduled_automation" } as const;
@@ -738,13 +720,13 @@ describe("plugin background tasks", () => {
     });
 
     await builtApp.stores.conversations.recordActivity({
-      conversationId: slackConversationId,
+      threadId: slackThreadId,
       destination: { platform: "slack", teamId, channelId },
       source: "scheduler",
       visibility: "private",
     });
 
-    await persistThreadStateById(builtApp, slackConversationId, {
+    await persistThreadStateById(builtApp, slackThreadId, {
       conversation: coerceThreadState({
         conversation: {
           messages: [
@@ -761,9 +743,9 @@ describe("plugin background tasks", () => {
     });
 
     const { recordTurnStart } = await import("../../fixtures/turn-start");
-    await recordTurnStart(builtApp, slackConversationId, slackSessionId);
+    await recordTurnStart(builtApp, slackThreadId, slackSessionId);
     await upsertTurnRecord(builtApp, {
-      conversationId: slackConversationId,
+      threadId: slackThreadId,
       destination: { platform: "slack", teamId, channelId },
       piMessages: testPiMessages([
         { role: "user", content: "Handle this direct message." },
@@ -779,7 +761,7 @@ describe("plugin background tasks", () => {
 
     await scheduleSessionCompletedPluginTasks(
       builtApp,
-      { conversationId: slackConversationId, sessionId: slackSessionId },
+      { threadId: slackThreadId, sessionId: slackSessionId },
       (message) => queue.send(message),
     );
     await processPluginTask(queue.queuedMessages()[0]!, {
@@ -825,13 +807,13 @@ describe("plugin background tasks", () => {
       ],
     });
     await recordCompletedSession(builtApp, {
-      conversationId: "local:test:failure",
+      threadId: "local:test:failure",
       sessionId: "turn-1",
     });
 
     await scheduleSessionCompletedPluginTasks(
       builtApp,
-      { conversationId: "local:test:failure", sessionId: "turn-1" },
+      { threadId: "local:test:failure", sessionId: "turn-1" },
       (message) => queue.send(message),
     );
     const [message] = queue.queuedMessages();
@@ -875,14 +857,14 @@ describe("plugin background tasks", () => {
     });
 
     await recordCompletedSession(app, {
-      conversationId: "local:test:send-failure",
+      threadId: "local:test:send-failure",
       sessionId: "turn-1",
     });
 
     await expect(
       scheduleSessionCompletedPluginTasks(
         app,
-        { conversationId: "local:test:send-failure", sessionId: "turn-1" },
+        { threadId: "local:test:send-failure", sessionId: "turn-1" },
         async (message) => {
           attempted.push(message);
           if (message.plugin === "task-send-failure-demo") {
@@ -921,13 +903,13 @@ describe("plugin background tasks", () => {
       ],
     });
     await recordCompletedSession(builtApp, {
-      conversationId: "local:test:missing",
+      threadId: "local:test:missing",
       sessionId: "turn-1",
     });
 
     await scheduleSessionCompletedPluginTasks(
       builtApp,
-      { conversationId: "local:test:missing", sessionId: "turn-1" },
+      { threadId: "local:test:missing", sessionId: "turn-1" },
       (message) => queue.send(message),
     );
     const [message] = queue.queuedMessages();

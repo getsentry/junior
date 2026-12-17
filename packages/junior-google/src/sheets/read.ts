@@ -6,7 +6,6 @@ import {
 } from "../drive/files";
 import type { GoogleToolContext } from "../google-api";
 
-/** Output fields of `readGoogleFile` for a Sheet. */
 export const sheetOutputFields = {
   ranges: z
     .array(
@@ -54,7 +53,6 @@ const valuesSchema = z.object({
     .default([]),
 });
 
-/** Quote a tab name for an A1 range. */
 function tabRange(title: string): string {
   return `'${title.replace(/'/g, "''")}'`;
 }
@@ -64,12 +62,6 @@ function csvCell(value: unknown): string {
   return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
-/**
- * Read the cells of one Google Sheet as CSV, one entry per range.
- *
- * A Drive CSV export has only the first tab, so this uses the Sheets API. It
- * accepts the same `drive.readonly` scope as the Drive tools.
- */
 export async function readSheetContent(
   ctx: GoogleToolContext,
   ref: FileReference,
@@ -80,7 +72,6 @@ export async function readSheetContent(
     path: `/v4/spreadsheets/${ref.fileId}`,
     query: { fields: "sheets.properties(sheetType,title)" },
   });
-  // Chart tabs have no cells.
   const tabs = spreadsheetSchema
     .parse(spreadsheet.body)
     .sheets.map((sheet) => sheet.properties)

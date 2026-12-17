@@ -23,32 +23,23 @@ import {
   type MessageCardRef,
 } from "./cards";
 
-/** What card selection reads. */
 type CardSources = {
   events: Pick<ThreadEventStore, "loadByIdempotencyKey" | "query">;
   executor: EngineContext["executor"];
   state: StateAdapter;
 };
 
-/** Card selections, newest first. A newer selection or removal wins. */
 interface CardSelection {
   cards: Map<string, MessageCardRef>;
   deleted: Set<string>;
 }
 
-/**
- * Add the cards that tool results selected since the last visible assistant
- * Message or Turn start, scanning back from `beforeSeq`. Returns the input
- * message ids of the Turn start that ended the scan.
- */
 async function selectTurnCards(
   events: CardSources["events"],
   threadId: string,
   selection: CardSelection,
   beforeSeq?: number,
 ): Promise<string[]> {
-  // Tools are committed before Delivery. A visible assistant Message consumes
-  // the cards; a new Turn must not inherit cards from an earlier silent Turn.
   /* oxlint-disable no-await-in-loop -- Each page starts before the oldest event of the page before. */
   while (true) {
     const page = await events.query(threadId, {
@@ -89,10 +80,6 @@ async function selectTurnCards(
   /* oxlint-enable no-await-in-loop */
 }
 
-/**
- * Add the cards of child agents whose replies or results started this Turn.
- * A child cannot reply to people, so its parent's reply delivers its cards.
- */
 async function selectChildResultCards(
   { events, executor, state }: CardSources,
   threadId: string,
@@ -100,9 +87,8 @@ async function selectChildResultCards(
   selection: CardSelection,
 ): Promise<void> {
   if (inputMessageIds.length === 0) return;
-  // A core Turn's inputs keep their senders in their inbox rows.
   const [work, coreSenders] = await Promise.all([
-    getThreadWorkState({ state, conversationId: threadId }),
+    getThreadWorkState({ state, threadId }),
     compat__inputMessageSenders({ executor }, inputMessageIds),
   ]);
   const messages = listChildMessages(inputMessageIds, {
@@ -110,39 +96,31 @@ async function selectChildResultCards(
     ...coreSenders,
   });
   messages.reverse();
-  // The child records its terminal Turn event before it reports the result.
   const terminals = await mapBounded(messages, ({ sender }) =>
     events.loadByIdempotencyKey(
-      sender.conversationId,
+      sender.threadId,
       `turn:${sender.turnId}:terminal`,
     ),
   );
   for (const [index, message] of messages.entries()) {
     const terminal = terminals[index];
-    // A child's result can reach the parent before the child records the end
-    // of its Turn. Then its cards are the newest ones.
     // oxlint-disable-next-line no-await-in-loop -- Newer child results select cards first.
     await selectTurnCards(
       events,
-      message.sender.conversationId,
+      message.sender.threadId,
       selection,
       terminal?.seq,
     );
   }
 }
 
-// The person who started the root Conversation of this one, when Junior
-// knows their User. In a Space that is the root's child, not the root: a
-// thread moved into a Space keeps the person who started it, and only the
-// root's own work reads as the Space's creator. System work, such as an
-// Automation run, has none.
 async function readThreadOwner(
   app: Pick<AppContext, "sql" | "state" | "stores">,
   threadId: string,
 ): Promise<User | undefined> {
   const db = app.sql.db();
   const spaceRoots = db
-    .select({ conversationId: juniorThreads.conversationId })
+    .select({ threadId: juniorThreads.threadId })
     .from(juniorThreads)
     .where(isSpaceRoot(juniorThreads));
   const [row] = await db
@@ -150,11 +128,8 @@ async function readThreadOwner(
     .from(juniorThreads)
     .where(
       and(
-        sql<boolean>`${juniorThreads.conversationId} in ${threadAncestorsOrSelf(sql`${threadId}`)}`,
-        or(
-          topLevelThread(),
-          inArray(juniorThreads.parentConversationId, spaceRoots),
-        ),
+        sql<boolean>`${juniorThreads.threadId} in ${threadAncestorsOrSelf(sql`${threadId}`)}`,
+        or(topLevelThread(), inArray(juniorThreads.parentThreadId, spaceRoots)),
       ),
     )
     .orderBy(isSpaceRoot(juniorThreads))
@@ -164,12 +139,6 @@ async function readThreadOwner(
     : undefined;
 }
 
-/**
- * Select the references of the cards that a reply delivers: those of its
- * Turn's tool results since the last visible reply, and of the child results
- * that started the Turn, oldest first. A reply already in the history reads
- * only the events before its own, at `beforeSeq`.
- */
 export async function selectMessageCardRefs(
   sources: CardSources,
   threadId: string,
@@ -186,12 +155,6 @@ export async function selectMessageCardRefs(
   return [...selection.cards.values()].reverse();
 }
 
-/**
- * Select undelivered cards and read each object once, with the access of
- * the person who started the Conversation. The delivered Message keeps
- * that copy. A card whose object cannot be read that way shows only the
- * stored title, the label, and the link.
- */
 export async function loadPendingMessageCards(
   app: Pick<
     AppContext,

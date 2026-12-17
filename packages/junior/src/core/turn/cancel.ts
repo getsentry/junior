@@ -1,14 +1,9 @@
-// A stop's end of a Conversation's open Turns, whatever their state.
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { EngineContext } from "@/core/engine-context";
 import { runOrder } from "@/core/turn/run-order";
 import { endTurns, LEASE_ENDED, type Turn } from "@/core/turn/state";
 import { juniorTurns } from "@/db/schema/turns";
 
-/**
- * Finds every queued, running and waiting Turn of a Conversation, in run
- * order, for a stop to cancel.
- */
 export async function findStoppableTurns(
   { executor }: Pick<EngineContext, "executor">,
   threadId: string,
@@ -19,19 +14,13 @@ export async function findStoppableTurns(
     .from(juniorTurns)
     .where(
       and(
-        eq(juniorTurns.conversationId, threadId),
+        eq(juniorTurns.threadId, threadId),
         inArray(juniorTurns.state, ["queued", "running", "waiting"]),
       ),
     )
     .orderBy(...runOrder);
 }
 
-/**
- * Cancels the Turns that `findStoppableTurns` found, with no lease. Call
- * both under the Conversation lock, as `stopTurns` does. Moving each
- * `lease_epoch` keeps a running step from committing. `handedBack` names the
- * inputs that the stop returns to wait.
- */
 export async function cancelTurns(
   { executor }: Pick<EngineContext, "executor">,
   turnIds: readonly string[],
@@ -55,10 +44,6 @@ export async function cancelTurns(
   );
 }
 
-/**
- * Whether a stop cancelled the Turn: `cancelTurns` ends it with no reason,
- * unlike every other cancel, such as a supersede.
- */
 export async function isStopCancelled(
   { executor }: Pick<EngineContext, "executor">,
   turnId: string,

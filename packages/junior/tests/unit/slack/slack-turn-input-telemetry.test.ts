@@ -81,7 +81,7 @@ describe("Slack turn input timing", () => {
       });
 
       await runtime[handler](slackThread, message, {
-        conversationId: slackThread.id,
+        threadId: slackThread.id,
         destination: createTestDestination(slackThread),
         telemetry: {
           count: 2,

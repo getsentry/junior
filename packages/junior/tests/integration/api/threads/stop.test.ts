@@ -47,20 +47,18 @@ import { useAppContext } from "../../../fixtures/app-context";
 
 const testApp = useAppContext();
 
-/** List the event types of the child agent input in a parent mailbox. */
 async function parentMailboxEventTypes(
-  conversationId: string,
+  threadId: string,
   state: ThreadFixture["state"],
 ): Promise<string[]> {
   const messages =
-    (await getThreadWorkState({ conversationId, state }))?.messages ?? [];
+    (await getThreadWorkState({ threadId, state }))?.messages ?? [];
   return messages.flatMap((message) => {
     const metadata = message.input.metadata;
     return isEventMailboxMetadata(metadata) ? [metadata.event.eventType] : [];
   });
 }
 
-/** Start a web Turn that already took its input and still holds its lease. */
 async function startParentTurn(fixture: ThreadFixture, idempotencyKey: string) {
   const { actor, conversationStore, queue, state } = fixture;
   const created = await createAndEnqueueThread(
@@ -69,13 +67,13 @@ async function startParentTurn(fixture: ThreadFixture, idempotencyKey: string) {
     { conversationStore, queue, state },
   );
   const lease = await startThreadWork(testApp(), {
-    conversationId: created.threadId,
+    threadId: created.threadId,
     conversationStore,
     state,
   });
   if (lease.status !== "acquired") throw new Error("Expected work lease");
   await ackMessages(testApp(), {
-    conversationId: created.threadId,
+    threadId: created.threadId,
     conversationStore,
     inboundMessageIds: [created.messageId],
     leaseToken: lease.leaseToken,
@@ -84,10 +82,6 @@ async function startParentTurn(fixture: ThreadFixture, idempotencyKey: string) {
   return { created, leaseToken: lease.leaseToken };
 }
 
-/**
- * Run each Turn in a long tool call that sees a stop only when it returns,
- * like a run whose tool call spawns a child agent while the stop comes.
- */
 function lateStopRunner() {
   const started = deferred();
   const toolCallDone = deferred();
@@ -122,7 +116,7 @@ describe("conversation stop API", () => {
     const child = await startRunningChildAgent(testApp(), {
       conversationStore,
       idempotencyKey: "stop-child",
-      parentConversationId: created.threadId,
+      parentThreadId: created.threadId,
       queue,
       state,
     });
@@ -130,18 +124,17 @@ describe("conversation stop API", () => {
       testApp(),
       {
         actor,
-        conversationId: created.threadId,
+        threadId: created.threadId,
         idempotencyKey: "stop-queued",
         message: "Queued while running.",
       },
       { conversationStore, queue, state },
     );
-    // Input queued before web Actors used the User id stores the legacy id.
     const legacyQueued = await appendAndEnqueueWebMessage(
       testApp(),
       {
         actor: { ...actor, userId: legacyWebActorUserId(actor.email) },
-        conversationId: created.threadId,
+        threadId: created.threadId,
         idempotencyKey: "stop-queued-legacy",
         message: "Queued before the deploy.",
       },
@@ -154,7 +147,7 @@ describe("conversation stop API", () => {
       testApp(),
       {
         actor: otherActor,
-        conversationId: created.threadId,
+        threadId: created.threadId,
         idempotencyKey: "stop-queued-other",
         message: "Bob's queued note.",
       },
@@ -208,33 +201,31 @@ describe("conversation stop API", () => {
       fixture,
       "stop-idle-root",
     );
-    // The parent Turn already read the result of this child.
     const done = await spawnChildAgent(testApp(), {
       conversationStore,
       idempotencyKey: "stop-idle-done-child",
-      parentConversationId: created.threadId,
+      parentThreadId: created.threadId,
       queue,
       state,
     });
-    // Its Turn took its task and replied.
-    await work.process(queue.takeMessageFor(done.childConversationId));
+    await work.process(queue.takeMessageFor(done.childThreadId));
     await createPublishChildTurn(testApp(), { queue, state })({
       actor: spawnInput.actor,
-      conversationId: done.childConversationId,
+      threadId: done.childThreadId,
       update: { status: "done", text: "Child fact: 42." },
       turnId: "turn_done-child",
     });
     await ackMessages(testApp(), {
-      conversationId: created.threadId,
+      threadId: created.threadId,
       conversationStore,
       inboundMessageIds: [
-        getAgentReplyMessageId(done.childConversationId, "turn_done-child"),
+        getAgentReplyMessageId(done.childThreadId, "turn_done-child"),
       ],
       leaseToken,
       state,
     });
     await completeThreadWork(testApp(), {
-      conversationId: created.threadId,
+      threadId: created.threadId,
       conversationStore,
       leaseToken,
       state,
@@ -242,7 +233,7 @@ describe("conversation stop API", () => {
     const child = await startRunningChildAgent(testApp(), {
       conversationStore,
       idempotencyKey: "stop-idle-child",
-      parentConversationId: created.threadId,
+      parentThreadId: created.threadId,
       queue,
       state,
     });
@@ -261,10 +252,8 @@ describe("conversation stop API", () => {
     await expect(
       getThreadStoppedAtMs(testApp(), created.threadId),
     ).resolves.toBeDefined();
-    // The finished child's session ends too, so no watch or queued input
-    // starts it again.
     await expect(
-      getThreadStoppedAtMs(testApp(), done.childConversationId),
+      getThreadStoppedAtMs(testApp(), done.childThreadId),
     ).resolves.toBeDefined();
   });
 
@@ -275,11 +264,11 @@ describe("conversation stop API", () => {
     const child = await startRunningChildAgent(testApp(), {
       conversationStore,
       idempotencyKey: "acp-stop-child",
-      parentConversationId: created.threadId,
+      parentThreadId: created.threadId,
       queue,
       state,
     });
-    const conversations = createAcpThreads(testApp(), {
+    const threads = createAcpThreads(testApp(), {
       sql: testApp().sql,
       conversationStore,
       eventStore: testApp().stores.events,
@@ -288,8 +277,8 @@ describe("conversation stop API", () => {
     });
 
     await expect(
-      conversations.cancel({
-        conversationId: created.threadId,
+      threads.cancel({
+        threadId: created.threadId,
         user: await signedInViewer(testApp(), actor.email),
       }),
     ).resolves.toBe("cancelled");
@@ -311,27 +300,24 @@ describe("conversation stop API", () => {
     const child = await spawnChildAgent(testApp(), {
       conversationStore,
       idempotencyKey: "stop-child-directly",
-      parentConversationId: created.threadId,
+      parentThreadId: created.threadId,
       queue,
       state,
     });
     const helper = await spawnChildAgent(testApp(), {
       conversationStore,
       idempotencyKey: "stop-child-helper",
-      parentConversationId: child.childConversationId,
+      parentThreadId: child.childThreadId,
       queue,
       state,
     });
-    const processing = work.process(
-      queue.takeMessageFor(child.childConversationId),
-    );
+    const processing = work.process(queue.takeMessageFor(child.childThreadId));
     await runner.started();
 
-    // Access to a child agent Conversation comes from its root.
     const response = await stopRequest(
       testApp(),
       fixture,
-      child.childConversationId,
+      child.childThreadId,
       actor.email,
     );
     expect(response.status).toBe(200);
@@ -346,36 +332,32 @@ describe("conversation stop API", () => {
     const [stopped] =
       (
         await getThreadWorkState({
-          conversationId: created.threadId,
+          threadId: created.threadId,
           state,
         })
       )?.messages ?? [];
     expect(stopped?.input.text).toMatch(/^<agent-result [^>]*status="stopped"/);
-    // The stop ends the sessions of the child and the agents below it, but
-    // not of its parent.
     await expect(
-      getThreadStoppedAtMs(testApp(), child.childConversationId),
+      getThreadStoppedAtMs(testApp(), child.childThreadId),
     ).resolves.toBeDefined();
     const childStoppedAtMs = await getThreadStoppedAtMs(
       testApp(),
-      child.childConversationId,
+      child.childThreadId,
     );
     expect(childStoppedAtMs).toBeDefined();
     await expect(
-      getThreadStoppedAtMs(testApp(), helper.childConversationId),
+      getThreadStoppedAtMs(testApp(), helper.childThreadId),
     ).resolves.toBe(childStoppedAtMs);
     await expect(
       getThreadStoppedAtMs(testApp(), created.threadId),
     ).resolves.toBeUndefined();
 
-    // A late stop message for the root was sent before the child's stop. The
-    // child keeps its later stop, also after input ends the root's stop.
     const rootStopAtMs = childStoppedAtMs! - 1_000;
     await stopThread(testApp(), {
-      conversationId: created.threadId,
+      threadId: created.threadId,
       conversationStore,
       message: {
-        conversationId: created.threadId,
+        threadId: created.threadId,
         createdAtMs: rootStopAtMs,
         inboundMessageId: "late-root-stop",
         source: "web",
@@ -387,13 +369,10 @@ describe("conversation stop API", () => {
       getThreadStoppedAtMs(testApp(), created.threadId),
     ).resolves.toBe(rootStopAtMs);
     await resumeThreadTree(testApp(), created.threadId, rootStopAtMs + 1);
-    for (const conversationId of [
-      child.childConversationId,
-      helper.childConversationId,
-    ]) {
-      await expect(
-        getThreadStoppedAtMs(testApp(), conversationId),
-      ).resolves.toBe(childStoppedAtMs);
+    for (const threadId of [child.childThreadId, helper.childThreadId]) {
+      await expect(getThreadStoppedAtMs(testApp(), threadId)).resolves.toBe(
+        childStoppedAtMs,
+      );
     }
   });
 
@@ -412,7 +391,7 @@ describe("conversation stop API", () => {
       "stop-result-root",
     );
     await completeThreadWork(testApp(), {
-      conversationId: created.threadId,
+      threadId: created.threadId,
       conversationStore,
       leaseToken,
       state,
@@ -420,13 +399,13 @@ describe("conversation stop API", () => {
     const child = await spawnChildAgent(testApp(), {
       conversationStore,
       idempotencyKey: "stop-result-child",
-      parentConversationId: created.threadId,
+      parentThreadId: created.threadId,
       queue,
       state,
     });
     await createPublishChildTurn(testApp(), { queue, state })({
       actor: spawnInput.actor,
-      conversationId: child.childConversationId,
+      threadId: child.childThreadId,
       update: { status: "blocked", text: "Child needs a token." },
       turnId: "turn_blocked-child",
     });
@@ -441,8 +420,6 @@ describe("conversation stop API", () => {
       actor.email,
     );
     expect(response.status).toBe(200);
-    // The stop also stops the child, so the parent gets no result from it,
-    // and nothing is left to run.
     await expect(
       parentMailboxEventTypes(created.threadId, state),
     ).resolves.toEqual([]);
@@ -465,14 +442,14 @@ describe("conversation stop API", () => {
     const child = await startRunningChildAgent(testApp(), {
       conversationStore,
       idempotencyKey: "late-cascade-child",
-      parentConversationId: created.threadId,
+      parentThreadId: created.threadId,
       queue,
       state,
     });
     const grandchild = await spawnChildAgent(testApp(), {
       conversationStore,
       idempotencyKey: "late-cascade-grandchild",
-      parentConversationId: child.child.childConversationId,
+      parentThreadId: child.child.childThreadId,
       queue,
       state,
     });
@@ -485,25 +462,21 @@ describe("conversation stop API", () => {
     expect(response.status).toBe(200);
     const stoppedAtMs = clock();
     await expect(
-      getThreadStoppedAtMs(testApp(), grandchild.childConversationId),
+      getThreadStoppedAtMs(testApp(), grandchild.childThreadId),
     ).resolves.toBe(stoppedAtMs);
 
-    // The child's run sees the stop later and stops its own child agents.
-    // That does not move the stop of a Conversation that is already stopped.
     clock.mockReturnValue(clock() + 1_000);
-    await stopChildAgentsOf(testApp(), child.child.childConversationId, state);
+    await stopChildAgentsOf(testApp(), child.child.childThreadId, state);
     await expect(
-      getThreadStoppedAtMs(testApp(), grandchild.childConversationId),
+      getThreadStoppedAtMs(testApp(), grandchild.childThreadId),
     ).resolves.toBe(stoppedAtMs);
 
-    // After a person's input to the root ends the stop of the tree, a late
-    // cascade does not stop the grandchild again.
     clock.mockReturnValue(clock() + 1_000);
     await resumeThreadTree(testApp(), created.threadId, clock());
     clock.mockReturnValue(clock() + 1_000);
-    await stopChildAgentsOf(testApp(), child.child.childConversationId, state);
+    await stopChildAgentsOf(testApp(), child.child.childThreadId, state);
     await expect(
-      getThreadStoppedAtMs(testApp(), grandchild.childConversationId),
+      getThreadStoppedAtMs(testApp(), grandchild.childThreadId),
     ).resolves.toBeUndefined();
   });
 
@@ -516,36 +489,32 @@ describe("conversation stop API", () => {
     };
     const { conversationStore, queue, state } = fixture;
     const { created } = await startParentTurn(fixture, "missed-spawn-root");
-    const { childConversationId } = await spawnChildAgent(testApp(), {
+    const { childThreadId } = await spawnChildAgent(testApp(), {
       conversationStore,
       idempotencyKey: "missed-spawn-child",
-      parentConversationId: created.threadId,
+      parentThreadId: created.threadId,
       queue,
       state,
     });
-    const processing = work.process(queue.takeMessageFor(childConversationId));
+    const processing = work.process(queue.takeMessageFor(childThreadId));
     await lateStop.started.promise;
     const stoppedAtMs = Date.now();
-    // The tool call's spawn raced the stop of the child: the stop read the
-    // tree before the spawn committed, so it reached only the child.
     const missed = await startChildAgent(testApp(), {
       actor: spawnInput.actor,
       conversationStore,
       idempotencyKey: "missed-spawn-grandchild",
       nowMs: stoppedAtMs + 1_000,
-      parentConversationId: childConversationId,
+      parentThreadId: childThreadId,
       queue,
       state,
     });
     queue.takeMessageFor(missed);
-    await stopThreadTree(testApp(), [childConversationId], {
+    await stopThreadTree(testApp(), [childThreadId], {
       queue,
       state,
       stoppedAtMs,
     });
     lateStop.toolCallDone.resolve();
-    // When the child's run sees the stop, its cascade still stops that child
-    // agent, with the child's stop.
     await expect(processing).resolves.toMatchObject({ status: "completed" });
     await expect(getThreadStoppedAtMs(testApp(), missed)).resolves.toBe(
       stoppedAtMs,
@@ -572,14 +541,12 @@ describe("conversation stop API", () => {
     const processing = work.process(queue.takeMessageFor(created.threadId));
     await lateStop.started.promise;
     const stoppedAtMs = Date.now();
-    // The tool call's spawn raced the stop: the stop read the tree before
-    // the spawn committed, so it reached only the root.
     const missed = await startChildAgent(testApp(), {
       actor: spawnInput.actor,
       conversationStore,
       idempotencyKey: "late-root-spawn-child",
       nowMs: stoppedAtMs + 1_000,
-      parentConversationId: created.threadId,
+      parentThreadId: created.threadId,
       queue,
       state,
     });
@@ -595,7 +562,6 @@ describe("conversation stop API", () => {
     await expect(getThreadStoppedAtMs(testApp(), missed)).resolves.toBe(
       stoppedAtMs,
     );
-    // A person's input to the root ends the stop of that child agent too.
     await resumeThreadTree(testApp(), created.threadId, stoppedAtMs + 2_000);
     await expect(
       getThreadStoppedAtMs(testApp(), missed),

@@ -28,9 +28,6 @@ import { useAppContext } from "../fixtures/app-context";
 const testApp = useAppContext();
 
 describe("Conversation mailbox Turn after a stopped Turn", () => {
-  // JUNIOR-9M: conversation work stopped after repeated failed attempts and
-  // left the yielded Turn cursor open. The next Turn could start, but its
-  // resume failed with "multiple active mailbox Turns".
   it("supersedes the open Turn cursor when new input starts a Turn", async () => {
     const { actor, conversationStore, queue, state } =
       await createThreadFixture(testApp());
@@ -39,13 +36,13 @@ describe("Conversation mailbox Turn after a stopped Turn", () => {
       { actor, idempotencyKey: "stale-turn-1", message: "First request." },
       { conversationStore, queue, state },
     );
-    const { threadId: conversationId } = first;
-    const destination = { platform: "local" as const, conversationId };
+    const { threadId } = first;
+    const destination = { platform: "local" as const, threadId };
     const staleTurnId = threadTurnIdForMessage(first.messageId);
     await saveTurnCheckpoint(testApp(), {
       maxSlicesPerTurn: testApp().config.bot.maxSlicesPerTurn,
       mode: "paused",
-      conversationId,
+      threadId,
       turnId: staleTurnId,
       sliceId: 1,
       reason: "yield",
@@ -57,7 +54,7 @@ describe("Conversation mailbox Turn after a stopped Turn", () => {
         },
       ],
       destination,
-      source: createWebSource(conversationId),
+      source: createWebSource(threadId),
       actor,
       surface: "api",
     });
@@ -66,7 +63,7 @@ describe("Conversation mailbox Turn after a stopped Turn", () => {
       testApp(),
       {
         actor,
-        conversationId,
+        threadId,
         idempotencyKey: "stale-turn-2",
         message: "Second request.",
       },
@@ -79,18 +76,18 @@ describe("Conversation mailbox Turn after a stopped Turn", () => {
     });
     const context = {
       attempt: {
-        ...emptyThreadTurnAttempt({ conversationId, destination }),
+        ...emptyThreadTurnAttempt({ threadId, destination }),
         messages: [
           buildWebInboundMessage({
             actor,
-            conversationId,
+            threadId,
             destination,
             message: "Second request.",
             messageId: second.messageId,
           }),
         ],
       },
-      conversationId,
+      threadId,
       destination,
       shouldYield: () => false,
       checkIn: async () => true,
@@ -102,30 +99,27 @@ describe("Conversation mailbox Turn after a stopped Turn", () => {
     );
 
     await expect(
-      getTurnRecord(testApp(), conversationId, staleTurnId),
+      getTurnRecord(testApp(), threadId, staleTurnId),
     ).resolves.toMatchObject({ state: "abandoned" });
     await expect(
       resolveMailboxTurnWork(testApp(), {
         ...context,
-        attempt: emptyThreadTurnAttempt({ conversationId, destination }),
+        attempt: emptyThreadTurnAttempt({ threadId, destination }),
       }),
     ).resolves.toBeUndefined();
   });
 
-  // JUNIOR-9M root cause: the last failed attempt marked the Turn failed in
-  // the Conversation but left its Turn record running, so the next wake with
-  // no new input ran the failed Turn again.
   it("fails the Turn record when the last attempt fails", async () => {
     const { conversationStore, queue, state } =
       await createThreadFixture(testApp());
-    const conversationId = "slack:C9M";
+    const threadId = "slack:C9M";
     const destination = {
       platform: "slack" as const,
       teamId: "T123",
       channelId: "C9M",
     };
     await conversationStore.recordActivity({
-      conversationId,
+      threadId,
       destination,
       nowMs: 1,
       source: "slack",
@@ -141,7 +135,7 @@ describe("Conversation mailbox Turn after a stopped Turn", () => {
       },
       receivedAtMs: 2,
       subscription: {
-        conversationId,
+        threadId,
         id: "resource-subscription-last-attempt",
       },
       text: "Code change checks failed",
@@ -154,7 +148,6 @@ describe("Conversation mailbox Turn after a stopped Turn", () => {
     });
     const turnId = threadTurnIdForMessage(message.inboundMessageId);
     const agentRuns: AgentRun[] = [];
-    // The Turn saves a step, then Slack rejects the reply.
     const worker = createThreadTurnWorker(
       testApp(),
       createModelAgentRunnerForRun(testApp(), (run) => {
@@ -170,12 +163,12 @@ describe("Conversation mailbox Turn after a stopped Turn", () => {
     );
     const wake = (messages: ThreadWorkerContext["attempt"]["messages"]) => ({
       attempt: {
-        ...emptyThreadTurnAttempt({ conversationId, destination }),
+        ...emptyThreadTurnAttempt({ threadId, destination }),
         isFinalAttempt: true,
         messages,
       },
       checkIn: async () => true,
-      conversationId,
+      threadId,
       destination,
       shouldYield: () => false,
     });
@@ -188,7 +181,7 @@ describe("Conversation mailbox Turn after a stopped Turn", () => {
 
     expect(agentRuns).toHaveLength(1);
     await expect(
-      getTurnRecord(testApp(), conversationId, turnId),
+      getTurnRecord(testApp(), threadId, turnId),
     ).resolves.toMatchObject({
       state: "failed",
     });
@@ -206,15 +199,15 @@ describe("Conversation mailbox Turn after a stopped Turn", () => {
         { actor, idempotencyKey, message: "Start a dashboard turn." },
         { conversationStore, queue, state },
       );
-      const { threadId: conversationId } = accepted;
-      const destination = { platform: "local" as const, conversationId };
+      const { threadId } = accepted;
+      const destination = { platform: "local" as const, threadId };
       const context = {
         attempt: {
-          ...emptyThreadTurnAttempt({ conversationId, destination }),
+          ...emptyThreadTurnAttempt({ threadId, destination }),
           messages: [
             buildWebInboundMessage({
               actor,
-              conversationId,
+              threadId,
               destination,
               message: "Start a dashboard turn.",
               messageId: accepted.messageId,
@@ -222,7 +215,7 @@ describe("Conversation mailbox Turn after a stopped Turn", () => {
           ],
         },
         checkIn: async () => true,
-        conversationId,
+        threadId,
         destination,
         shouldYield: () => false,
       };
@@ -230,23 +223,22 @@ describe("Conversation mailbox Turn after a stopped Turn", () => {
       if (!resolved) throw new Error("Expected Conversation mailbox work");
       return {
         context,
-        conversationId,
+        threadId,
         resolved,
         turnId: threadTurnIdForMessage(accepted.messageId),
       };
     };
 
-    const turnFailures = async (conversationId: string) =>
-      (await testApp().stores.events.loadHistory(conversationId)).flatMap(
-        (event) =>
-          event.data.type === "turn_failed" ? [event.data.turnId] : [],
+    const turnFailures = async (threadId: string) =>
+      (await testApp().stores.events.loadHistory(threadId)).flatMap((event) =>
+        event.data.type === "turn_failed" ? [event.data.turnId] : [],
       );
 
     const invalid = await startTurn("invalid-watch-1");
     const watch = await createWatch(
       testApp(),
       {
-        conversationId: invalid.conversationId,
+        threadId: invalid.threadId,
         events: ["pull_request.checks.failed"],
         expiresAtMs: Date.now() + 60_000,
         identifier: "getsentry/junior#1",
@@ -267,7 +259,7 @@ describe("Conversation mailbox Turn after a stopped Turn", () => {
     const readsWatches = createThreadTurnWorker(testApp(), {
       run: async (run) => {
         await listWatches(testApp(), {
-          conversationId: run.conversationId,
+          threadId: run.threadId,
         });
         throw new Error("Expected the Watch read to fail");
       },
@@ -275,11 +267,10 @@ describe("Conversation mailbox Turn after a stopped Turn", () => {
     await expect(
       readsWatches(invalid.context, invalid.resolved),
     ).resolves.toEqual({ status: "completed" });
-    await expect(turnFailures(invalid.conversationId)).resolves.toEqual([
+    await expect(turnFailures(invalid.threadId)).resolves.toEqual([
       invalid.turnId,
     ]);
 
-    // A transient failure still goes back to the queue for another attempt.
     const transient = await startTurn("transient-failure-1");
     const failsOnce = createThreadTurnWorker(testApp(), {
       run: async () => {
@@ -289,6 +280,6 @@ describe("Conversation mailbox Turn after a stopped Turn", () => {
     await expect(
       failsOnce(transient.context, transient.resolved),
     ).rejects.toThrow("Model provider is unavailable");
-    await expect(turnFailures(transient.conversationId)).resolves.toEqual([]);
+    await expect(turnFailures(transient.threadId)).resolves.toEqual([]);
   });
 });
