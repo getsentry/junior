@@ -3,7 +3,7 @@ import { toOptionalTrimmed } from "@/chat/optional-string";
 import type { Env } from "@/config/fields";
 
 export const turnEngineFields = {
-  turnEngine: z.enum(["main", "core"]).default("main"),
+  turnEngine: z.enum(["main", "core"]).default("core"),
 };
 
 export const turnEngineEnvNames: Record<string, string> = {

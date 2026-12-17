@@ -458,17 +458,17 @@ describe("chat config", () => {
     ).toThrow("JUNIOR_CONVERSATION_WORK_ENABLED must be true or false");
   });
 
-  it("runs Turns on main unless the Turn engine is core", () => {
-    const coreEnv = { ...BASE_ENV, JUNIOR_TURN_ENGINE: "core" };
-    expect(loadConfig({ env: BASE_ENV }).turnEngine).toBe("main");
-    expect(loadConfig({ env: coreEnv }).turnEngine).toBe("core");
+  it("runs Turns on core unless the Turn engine is main", () => {
+    const mainEnv = { ...BASE_ENV, JUNIOR_TURN_ENGINE: "main" };
+    expect(loadConfig({ env: BASE_ENV }).turnEngine).toBe("core");
+    expect(loadConfig({ env: mainEnv }).turnEngine).toBe("main");
     expect(
-      loadConfig({ env: coreEnv, options: { turnEngine: "main" } }).turnEngine,
-    ).toBe("main");
-    expect(
-      loadConfig({ env: coreEnv, options: { turnEngine: undefined } })
-        .turnEngine,
+      loadConfig({ env: mainEnv, options: { turnEngine: "core" } }).turnEngine,
     ).toBe("core");
+    expect(
+      loadConfig({ env: mainEnv, options: { turnEngine: undefined } })
+        .turnEngine,
+    ).toBe("main");
   });
 
   it("rejects an unknown Turn engine", () => {
