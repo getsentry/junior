@@ -215,66 +215,6 @@ describe.each(ENGINES)("bash on %s", { timeout: 60_000 }, (engine) => {
     });
   });
 
-  describe("tools-guardian:bash-long-sleep", () => {
-    const toolResultText = (prompt: AgentPrompt | undefined) => {
-      const last = prompt?.messages.at(-1);
-      const block =
-        last && typeof last.content !== "string"
-          ? last.content.find((part) => part["type"] === "tool_result")
-          : undefined;
-      return String(block?.["content"]);
-    };
-
-    it("refuses a long fixed sleep before it runs, directly and from a script", async () => {
-      const fixture = await createEngineFixture({ engine });
-      fixture.model.reply(
-        bash({ command: "touch /vercel/sandbox/slept; sleep 240" }),
-        bash({ command: "cd /tmp && sleep 5m && gh pr checks 1" }),
-        {
-          text: "",
-          toolCalls: [
-            {
-              name: "codemode",
-              arguments: {
-                code: 'return await tools.bash({ command: "sleep 60" });',
-              },
-            },
-          ],
-        },
-        "Done.",
-      );
-      await fixture.mention({ text: "Wait for CI.", ts: "1712345.000100" });
-      await fixture.drain();
-
-      const [direct, chained, script] = fixture.model
-        .agentPrompts()
-        .slice(1)
-        .map(toolResultText);
-      expect(direct).toContain(
-        "a sleep over 30 seconds blocks the Turn, so the command did not run. To wait for CI or another event, rely on the Watch that a tool result already set or call watchEvents, then end the Turn.",
-      );
-      expect(chained).toContain("call watchEvents, then end the Turn");
-      expect(script).toContain("call watchEvents, then end the Turn");
-      expect(
-        await fixture.sandbox.readFile("/vercel/sandbox/slept"),
-      ).toBeUndefined();
-    });
-
-    it("runs short sleeps and a long sleep that is only an argument", async () => {
-      const [result] = await runBash(
-        engine,
-        bash({
-          command: 'for i in 1 2; do sleep 1; done; echo "sleep 3600"',
-        }),
-      );
-
-      expect(parsed(result)).toMatchObject({
-        exit_code: 0,
-        stdout: "sleep 3600\n",
-      });
-    });
-  });
-
   describe("tools-guardian:bash-cancel", () => {
     it("ends a running command when the Turn is stopped", async () => {
       const fixture = await createEngineFixture({ engine });

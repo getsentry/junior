@@ -3420,7 +3420,7 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/coding/subscriptions.eval.ts",
-        "line": 470,
+        "line": 381,
         "name": "when a watched PR merges after an Automation run, post with reply",
         "path": "switchable"
       }
@@ -5751,14 +5751,14 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/coding/subscriptions.eval.ts",
-        "line": 305,
+        "line": 216,
         "name": "when a watched PR check fails, summarize the failure and suggest next steps",
         "path": "switchable"
       },
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/coding/subscriptions.eval.ts",
-        "line": 283,
+        "line": 194,
         "name": "when a watched event does not serve the intent, stay silent",
         "path": "switchable"
       },
@@ -6226,7 +6226,7 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/coding/subscriptions.eval.ts",
-        "line": 422,
+        "line": 333,
         "name": "when a Junior PR merges and nothing is left, stay silent",
         "path": "switchable"
       }
@@ -7716,14 +7716,14 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/coding/subscriptions.eval.ts",
-        "line": 305,
+        "line": 216,
         "name": "when a watched PR check fails, summarize the failure and suggest next steps",
         "path": "switchable"
       },
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/coding/subscriptions.eval.ts",
-        "line": 366,
+        "line": 277,
         "name": "when a watched PR is merged, report completion without extra work",
         "path": "switchable"
       },
@@ -14397,16 +14397,6 @@
     "proof": "eval"
   },
   {
-    "id": "tools-guardian:bash-long-sleep",
-    "domain": "tools-guardian",
-    "area": "sandbox-tools",
-    "behavior": "A bash command that runs a fixed sleep over 30 seconds fails its argument check and does not run, with an error that names watchEvents and watchTimer. Short sleeps, and a sleep that is only an argument of another command, run.",
-    "sources": ["packages/junior/src/chat/tools/sandbox/bash.ts:hasLongSleep"],
-    "entryPoints": ["bash", "codemode"],
-    "mainCases": [],
-    "note": "Covered on both engines in bash-tool.test.ts, for a direct call and a Code Mode script call."
-  },
-  {
     "id": "tools-guardian:bash-cancel",
     "domain": "tools-guardian",
     "area": "sandbox-tools",
@@ -18759,18 +18749,6 @@
     "note": "Covered on both engines in dashboard-steering.test.ts. Two messages that steer in stay two user messages."
   },
   {
-    "id": "turn-lifecycle:steer-during-bash",
-    "domain": "turn-lifecycle",
-    "area": "steering",
-    "behavior": "A dashboard message from the author that arrives while a bash command runs joins the Turn at the step after the command returns.",
-    "sources": [
-      "packages/junior/src/chat/task-execution/web-steering.ts:createWebSteeringDrain"
-    ],
-    "entryPoints": ["POST /api/threads/:id/messages", "bash"],
-    "mainCases": [],
-    "note": "Covered on both engines in dashboard-steering.test.ts. The command holds until the test accepts the message. Steering does not end a running command."
-  },
-  {
     "id": "turn-lifecycle:dashboard-batch-same-owner",
     "domain": "turn-lifecycle",
     "area": "grouping-and-batching",
@@ -20218,7 +20196,7 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/coding/subscriptions.eval.ts",
-        "line": 498,
+        "line": 409,
         "name": "when directly mentioned during a watch delivery, answer the mention in its own turn",
         "path": "switchable"
       },

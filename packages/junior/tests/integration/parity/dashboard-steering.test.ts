@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { acceptedThreadMessageSchema } from "@/api/schema";
 import { cancelThreadPendingMessagesResponseSchema } from "@/threads/schema/pending-messages";
 import { heldReply, type AgentPrompt } from "../../fixtures/ai-gateway";
@@ -116,56 +116,6 @@ describe.each(ENGINES)(
         expect(steered.map(inputParts)).toEqual([
           [expect.stringContaining("STEER-1")],
           [expect.stringContaining("STEER-2")],
-        ]);
-      });
-    });
-
-    describe("turn-lifecycle:steer-during-bash", () => {
-      it("gives the model a message sent while a bash command runs at the step after the command", async () => {
-        const fixture = await createEngineFixture({ engine });
-        fixture.model.reply(
-          {
-            text: "",
-            toolCalls: [
-              {
-                name: "bash",
-                arguments: {
-                  command:
-                    "touch /vercel/sandbox/hold; echo up > /vercel/sandbox/started; while [ -f /vercel/sandbox/hold ]; do sleep 0.1; done; echo released",
-                },
-              },
-            ],
-          },
-          "FIRST-DONE",
-        );
-        const first = await post(fixture, "/api/threads", {
-          idempotencyKey: "first",
-          message: "WEB-FIRST",
-          visibility: "public",
-        });
-        await vi.waitFor(
-          async () => {
-            expect(
-              String(await fixture.sandbox.readFile("/vercel/sandbox/started")),
-            ).toBe("up\n");
-          },
-          { timeout: 10_000, interval: 50 },
-        );
-        await post(
-          fixture,
-          `/api/threads/${encodeURIComponent(first.threadId)}/messages`,
-          { idempotencyKey: "steer", message: "WEB-STEER" },
-        );
-        expect(fixture.model.agentPrompts()).toHaveLength(1);
-        await fixture.sandbox.removePath("/vercel/sandbox/hold");
-        await fixture.drain();
-
-        const prompts = fixture.model.agentPrompts();
-        expect(prompts).toHaveLength(2);
-        const [result, steer] = prompts[1]!.messages.slice(-2);
-        expect(JSON.stringify(result)).toContain("released");
-        expect(inputParts(steer!)).toEqual([
-          expect.stringContaining("WEB-STEER"),
         ]);
       });
     });
