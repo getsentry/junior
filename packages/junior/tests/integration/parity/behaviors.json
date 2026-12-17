@@ -3800,7 +3800,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/threads/event-list.test.ts",
-        "line": 196,
+        "line": 198,
         "name": "opens the default detail at the third-latest Turn",
         "path": "engine-neutral"
       },
@@ -15174,7 +15174,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/threads/event-list.test.ts",
-        "line": 436,
+        "line": 438,
         "name": "reports privacy-safe Guardian decisions",
         "path": "engine-neutral",
         "note": "reader only: appends the event row directly"
