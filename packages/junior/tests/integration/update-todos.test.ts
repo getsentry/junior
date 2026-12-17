@@ -18,11 +18,12 @@ import {
 import { createThreadWorkHarness } from "../fixtures/thread-work";
 import { signedInViewer } from "../fixtures/user";
 import { useAppContext } from "../fixtures/app-context";
-import { useMainTurnEngine } from "../fixtures/main-turn-engine";
+import { useAcceptingQueue } from "../fixtures/accepting-queue";
 
-useMainTurnEngine();
-
-const testApp = useAppContext();
+const queueUrl = useAcceptingQueue();
+const testApp = useAppContext(() => ({
+  options: { queue: { apiUrl: queueUrl() } },
+}));
 
 async function createHarness() {
   const { threadStore, fixture } = await prepareParentThread(testApp());
