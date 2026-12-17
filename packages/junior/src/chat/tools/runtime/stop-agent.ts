@@ -46,7 +46,7 @@ export function createStopAgentTool(
     | "attachmentStorage"
     | "catalog"
     | "config"
-    | "conversationTitles"
+    | "threadTitles"
     | "gatewayProviderCopies"
     | "plugins"
     | "queue"

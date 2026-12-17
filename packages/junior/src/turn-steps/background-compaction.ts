@@ -22,7 +22,7 @@ export type TurnBackgroundCompactionDeps = {
 };
 
 type TurnRequestPrefix = BackgroundRequestPrefix & {
-  conversationPrivacy: ThreadPrivacy;
+  threadPrivacy: ThreadPrivacy;
   modelId: string;
 };
 
@@ -34,7 +34,7 @@ function requestPrefix(
   request: Pick<ModelCallRequest, "baseSystemPrompt" | "model" | "tools">,
 ): TurnRequestPrefix {
   return {
-    conversationPrivacy: request.model.recordContent ? "public" : "private",
+    threadPrivacy: request.model.recordContent ? "public" : "private",
     modelId: request.model.id,
     systemPrompt: request.baseSystemPrompt,
     thinkingLevel:
@@ -47,11 +47,11 @@ async function requestWithPrefix(
   { app, bot, queue }: TurnBackgroundCompactionDeps,
   threadId: string,
   history: PiMessage[],
-  { conversationPrivacy, modelId, ...prefix }: TurnRequestPrefix,
+  { threadPrivacy, modelId, ...prefix }: TurnRequestPrefix,
 ): Promise<void> {
   await requestBackgroundCompaction(app, {
     threadId,
-    conversationPrivacy,
+    threadPrivacy,
     modelId,
     contextWindowTokens: bot.contextWindowTokens,
     queue,
@@ -141,7 +141,7 @@ export async function requestAfterTurnEnded(
   }
   await requestBackgroundCompaction(deps.app, {
     threadId,
-    conversationPrivacy: undefined,
+    threadPrivacy: undefined,
     modelId: reply.model,
     contextWindowTokens: deps.bot.contextWindowTokens,
     queue: deps.queue,

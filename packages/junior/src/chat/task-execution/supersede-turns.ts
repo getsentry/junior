@@ -94,7 +94,7 @@ export async function supersedeTurnForInput(
     | "attachmentStorage"
     | "catalog"
     | "config"
-    | "conversationTitles"
+    | "threadTitles"
     | "gatewayProviderCopies"
     | "plugins"
     | "queue"

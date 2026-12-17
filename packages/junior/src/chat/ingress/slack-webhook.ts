@@ -187,7 +187,7 @@ async function routeParsedMessage(
     | "attachmentStorage"
     | "catalog"
     | "config"
-    | "conversationTitles"
+    | "threadTitles"
     | "paths"
     | "plugins"
     | "queue"

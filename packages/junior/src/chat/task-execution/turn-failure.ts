@@ -38,7 +38,7 @@ export async function failThreadTurn(
     | "attachmentStorage"
     | "catalog"
     | "config"
-    | "conversationTitles"
+    | "threadTitles"
     | "plugins"
     | "sql"
     | "state"

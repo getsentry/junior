@@ -228,7 +228,7 @@ describe("Pi tool adapter", () => {
           cost: { owner: "none" },
           modelId: "test-fast-model",
         },
-        conversationPrivacy: "public",
+        threadPrivacy: "public",
       },
     );
 
@@ -247,7 +247,7 @@ describe("Pi tool adapter", () => {
       expect.objectContaining({
         experimental_context: sandbox,
         signal: abortController.signal,
-        conversationPrivacy: "public",
+        threadPrivacy: "public",
         toolCallId: "tool-demo",
       }),
     );
@@ -277,7 +277,7 @@ describe("Pi tool adapter", () => {
           cost: { owner: "none" },
           modelId: "test-fast-model",
         },
-        conversationPrivacy: "public",
+        threadPrivacy: "public",
       },
     );
 
@@ -317,7 +317,7 @@ describe("Pi tool adapter", () => {
           cost: { owner: "none" },
           modelId: "test-fast-model",
         },
-        conversationPrivacy: "public",
+        threadPrivacy: "public",
       },
     );
 
@@ -387,7 +387,7 @@ describe("Pi tool adapter", () => {
           cost: { owner: "none" },
           modelId: "test-fast-model",
         },
-        conversationPrivacy: "private",
+        threadPrivacy: "private",
         actionReview: actionReview({ review }, "Create the report."),
       },
     );
@@ -444,7 +444,7 @@ describe("Pi tool adapter", () => {
         cost: { owner: "none" },
         modelId: "test-fast-model",
       },
-      conversationPrivacy: "private",
+      threadPrivacy: "private",
       actionReview: actionReview({ review }, "Delete preview-42."),
     });
     const piCallMcpTool = tools.find(
@@ -479,7 +479,7 @@ describe("Pi tool adapter", () => {
     expect(execute).toHaveBeenCalledWith(
       { workspace: "preview-42" },
       {
-        conversationPrivacy: "private",
+        threadPrivacy: "private",
         toolCallId: "tool-mcp",
       },
     );
@@ -525,7 +525,7 @@ describe("Pi tool adapter", () => {
           modelId: "test-fast-model",
         },
         agentHooks: pluginHooks,
-        conversationPrivacy: "private",
+        threadPrivacy: "private",
         actionReview: actionReview({ review }, "Create the monthly report."),
       },
     );
@@ -580,7 +580,7 @@ describe("Pi tool adapter", () => {
           cost: { owner: "none" },
           modelId: "test-fast-model",
         },
-        conversationPrivacy: "private",
+        threadPrivacy: "private",
         onToolResult,
         actionReview: reviewState,
       },
@@ -682,7 +682,7 @@ describe("Pi tool adapter", () => {
           cost: { owner: "none" },
           modelId: "test-fast-model",
         },
-        conversationPrivacy: "private",
+        threadPrivacy: "private",
         actionReview: reviewState,
       },
     );
@@ -716,7 +716,7 @@ describe("Pi tool adapter", () => {
           cost: { owner: "none" },
           modelId: "test-fast-model",
         },
-        conversationPrivacy: "private",
+        threadPrivacy: "private",
         onToolResult,
       },
     );
@@ -755,7 +755,7 @@ describe("Pi tool adapter", () => {
           cost: { owner: "none" },
           modelId: "test-fast-model",
         },
-        conversationPrivacy: "public",
+        threadPrivacy: "public",
       },
     );
 

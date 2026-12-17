@@ -122,7 +122,7 @@ import {
   setGitHooksPathEnv,
 } from "./git-config.js";
 import { mentionGitHubLogins } from "./login-mentions.js";
-import { loadGitHubConversationTitleContext } from "./conversation-title-context.js";
+import { loadGitHubThreadTitleContext } from "./conversation-title-context.js";
 import { prepareWorkspace } from "./workspace-prepare.js";
 import { githubCloneCommandRedirect } from "./clone-command.js";
 import { gitHooksPathOverrideRedirect } from "./hooks-path-command.js";
@@ -358,7 +358,7 @@ export function githubPlugin(
     hooks: {
       guardian: { context: githubGuardianContext },
       async threadTitleContext(ctx) {
-        return await loadGitHubConversationTitleContext({
+        return await loadGitHubThreadTitleContext({
           config: ctx.config,
           log: ctx.log,
           text: ctx.text,

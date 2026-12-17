@@ -88,7 +88,7 @@ export async function processThreadQueueMessage(
     AppContext,
     | "catalog"
     | "config"
-    | "conversationTitles"
+    | "threadTitles"
     | "plugins"
     | "queue"
     | "sql"
@@ -139,7 +139,7 @@ export async function consumeThreadQueueMessage(
     AppContext,
     | "catalog"
     | "config"
-    | "conversationTitles"
+    | "threadTitles"
     | "plugins"
     | "queue"
     | "sql"
@@ -183,7 +183,7 @@ function threadWorkCallback(
     AppContext,
     | "catalog"
     | "config"
-    | "conversationTitles"
+    | "threadTitles"
     | "plugins"
     | "queue"
     | "sql"
@@ -224,7 +224,7 @@ export function createVercelThreadWorkCallback(
     AppContext,
     | "catalog"
     | "config"
-    | "conversationTitles"
+    | "threadTitles"
     | "plugins"
     | "queue"
     | "sql"

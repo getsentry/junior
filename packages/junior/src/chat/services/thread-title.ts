@@ -23,7 +23,7 @@ async function ensureThreadTitle(
     | "attachmentStorage"
     | "catalog"
     | "config"
-    | "conversationTitles"
+    | "threadTitles"
     | "plugins"
     | "sql"
     | "state"
@@ -37,7 +37,7 @@ async function ensureThreadTitle(
     nowMs?: number;
   },
 ): Promise<string | undefined> {
-  const titles = app.conversationTitles;
+  const titles = app.threadTitles;
   const pending = titles.get(args.threadId);
   if (pending) {
     return pending;
@@ -233,7 +233,7 @@ export function scheduleThreadTitle(
     | "attachmentStorage"
     | "catalog"
     | "config"
-    | "conversationTitles"
+    | "threadTitles"
     | "plugins"
     | "sql"
     | "state"
@@ -257,20 +257,20 @@ export function scheduleThreadTitle(
 }
 
 export async function settleThreadTitleWork(
-  app: Pick<AppContext, "conversationTitles">,
+  app: Pick<AppContext, "threadTitles">,
   threadId: string,
 ): Promise<void> {
-  await app.conversationTitles.get(threadId);
+  await app.threadTitles.get(threadId);
 }
 
 export async function resolveThreadTitle(
-  app: Pick<AppContext, "conversationTitles" | "stores">,
+  app: Pick<AppContext, "threadTitles" | "stores">,
   args: {
     threadId: string;
     threadStore?: Pick<ThreadStore, "get">;
   },
 ): Promise<string | undefined> {
-  const pending = app.conversationTitles.get(args.threadId);
+  const pending = app.threadTitles.get(args.threadId);
   if (pending) {
     const generated = await pending;
     if (generated?.trim()) {

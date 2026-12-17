@@ -91,7 +91,7 @@ interface BaseToolRuntimeContext {
    * Location directly.
    */
   locationId?: string;
-  conversationPrivacy?: ThreadPrivacy | undefined;
+  threadPrivacy?: ThreadPrivacy | undefined;
   spaceId?: string | undefined;
 
   destination: Destination;

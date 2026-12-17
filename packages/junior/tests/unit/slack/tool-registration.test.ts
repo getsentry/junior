@@ -83,7 +83,7 @@ function ctx(
     app,
     turnTools: rootTurnTools,
     threadId: `slack:${channelId}:1700000000.100000`,
-    conversationPrivacy:
+    threadPrivacy:
       sourceVisibility ?? (channelId.startsWith("C") ? "public" : "private"),
     slackActionToken: actionToken,
     destination: {
@@ -302,7 +302,7 @@ describe("Slack tool registration", () => {
     const tools = createTools(
       [],
       {},
-      { ...ctx(testApp()), conversationPrivacy: "public" },
+      { ...ctx(testApp()), threadPrivacy: "public" },
       { toolState: createToolState() },
     );
 
