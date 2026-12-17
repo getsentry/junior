@@ -471,7 +471,7 @@ describe("ACP stdio bridge", () => {
         },
       );
 
-      expect(loaded).toEqual({});
+      expect(loaded).toMatchObject({ configOptions: [{ id: "model" }] });
       expect(elicitations).toHaveLength(prompts);
       expect(
         logs.filter((line) =>
@@ -540,7 +540,7 @@ describe("ACP stdio bridge", () => {
     expect(new Set(sessions).size).toBe(2);
     expect(elicitations).toHaveLength(1);
     expect(first.signIns).toHaveLength(0);
-    expect(restarted).toEqual({});
+    expect(restarted).toMatchObject({ configOptions: [{ id: "model" }] });
     expect(
       second.logs.filter((line) => line.includes("stream unavailable")),
     ).toHaveLength(1);
@@ -581,7 +581,7 @@ describe("ACP stdio bridge", () => {
       return await loadSession(context, sessionId);
     });
 
-    expect(loaded).toEqual({});
+    expect(loaded).toMatchObject({ configOptions: [{ id: "model" }] });
     expect(stopped.signIns).toHaveLength(1);
     expect(next.signIns).toHaveLength(0);
   });

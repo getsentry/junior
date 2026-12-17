@@ -247,7 +247,7 @@ describe("remote ACP HTTP", () => {
     expect(error).toMatchObject({ code: -32000 });
   });
 
-  it("rejects unsupported MCP and prompt content at the protocol boundary", async () => {
+  it("accepts client MCP servers, names the model, and rejects unsupported prompt content", async () => {
     const { app, context: appContext } = await createAcpTestApp({
       botName: "Marky",
       queue: { apiUrl: queueUrl() },
@@ -258,20 +258,17 @@ describe("remote ACP HTTP", () => {
       email: harness.actor.email,
       run: async (context) => {
         await initializeAndAuthenticate(context);
-        let mcpError: unknown;
-        try {
-          await context.request(acp.methods.agent.session.new, {
-            cwd: "/client/workspace",
-            mcpServers: [
-              { command: "example", args: [], env: [], name: "example" },
-            ],
-          });
-        } catch (error) {
-          mcpError = error;
-        }
+        const mcpServers: acp.McpServer[] = [
+          { command: "example", args: [], env: [], name: "example" },
+        ];
         const session = await context.request(acp.methods.agent.session.new, {
           cwd: "/client/workspace",
-          mcpServers: [],
+          mcpServers,
+        });
+        const loaded = await context.request(acp.methods.agent.session.load, {
+          sessionId: session.sessionId,
+          cwd: "/client/workspace",
+          mcpServers,
         });
         const promptErrors: unknown[] = [];
         for (const prompt of [
@@ -301,12 +298,23 @@ describe("remote ACP HTTP", () => {
             promptErrors.push(error);
           }
         }
-        return { mcpError, promptErrors };
+        return { loaded, promptErrors, session };
       },
       state: harness.state,
     });
 
-    expect(errors.mcpError).toMatchObject({ code: -32602 });
+    const configOptions = [
+      {
+        category: "model",
+        currentValue: "junior",
+        id: "model",
+        name: "Model",
+        options: [{ name: "Marky", value: "junior" }],
+        type: "select",
+      },
+    ];
+    expect(errors.session.configOptions).toEqual(configOptions);
+    expect(errors.loaded).toEqual({ configOptions });
     expect(errors.promptErrors).toHaveLength(4);
     expect(errors.promptErrors).toEqual([
       expect.objectContaining({ code: -32602 }),

@@ -84,13 +84,20 @@ function parseParams<T>(schema: z.ZodType<T>, params: unknown): T {
   });
 }
 
-function rejectUnsupportedMcpServers(mcpServers: readonly unknown[]): void {
-  if (mcpServers.length > 0) {
-    throw acp.RequestError.invalidParams(
-      { field: "mcpServers" },
-      "Client MCP servers are not supported",
-    );
-  }
+function sessionConfigOptions(agentName: string | undefined) {
+  if (!agentName) return {};
+  return {
+    configOptions: [
+      {
+        category: "model",
+        currentValue: "junior",
+        id: "model",
+        name: "Model",
+        options: [{ name: agentName, value: "junior" }],
+        type: "select",
+      },
+    ] satisfies acp.SessionConfigOption[],
+  };
 }
 
 function resourceLinkText(
@@ -259,11 +266,7 @@ async function createSession(args: {
   requestKey: string;
   user: User;
 }): Promise<string> {
-  const params = parseParams<SessionParams>(
-    newSessionParamsSchema,
-    args.call.params,
-  );
-  rejectUnsupportedMcpServers(params.mcpServers);
+  parseParams<SessionParams>(newSessionParamsSchema, args.call.params);
   const sessionId = `${ACP_THREAD_PREFIX}${stableHex(
     `${args.connection.nonce}:${args.requestKey}`,
   )}`;
@@ -314,6 +317,7 @@ async function acceptPrompt(args: {
 }
 
 async function createRequestReceipt(args: {
+  agentName: string | undefined;
   call: AcpCall & { id: acp.JsonRpcId };
   connection: AcpConnection;
   conversations: AcpThreads;
@@ -326,7 +330,10 @@ async function createRequestReceipt(args: {
       outputs: [
         {
           kind: "message",
-          message: resultMessage(args.call.id, { sessionId }),
+          message: resultMessage(args.call.id, {
+            sessionId,
+            ...sessionConfigOptions(args.agentName),
+          }),
         },
       ],
     };
@@ -337,7 +344,6 @@ async function createRequestReceipt(args: {
       loadSessionParamsSchema,
       args.call.params,
     );
-    rejectUnsupportedMcpServers(params.mcpServers);
     if (
       !(await args.conversations.hasAccess({
         threadId: params.sessionId,
@@ -350,7 +356,13 @@ async function createRequestReceipt(args: {
       sessionId: params.sessionId,
       outputs: [
         { kind: "replay" },
-        { kind: "message", message: resultMessage(args.call.id, {}) },
+        {
+          kind: "message",
+          message: resultMessage(
+            args.call.id,
+            sessionConfigOptions(args.agentName),
+          ),
+        },
       ],
     };
   }
@@ -536,6 +548,7 @@ async function handleConnectedPost(args: {
           throw acp.RequestError.authRequired();
         }
         return await createRequestReceipt({
+          agentName: args.options.browserAuth?.agentName,
           call: identifiedCall,
           connection: args.connection,
           conversations: args.options.conversations,
