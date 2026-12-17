@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.354.2
+
+### Bug Fixes 🐛
+
+#### Acp
+
+- Ignore extra top-level fields in JSON-RPC messages by @markatsentry with @sentry-junior and @claude in [#5887](https://github.com/getsentry/junior/pull/5887)
+- Log the sign-in code when a client shows the sign-in by @markatsentry with @sentry-junior and @claude in [#5877](https://github.com/getsentry/junior/pull/5877)
+
+#### Other
+
+- (github) Credit the Work owner as commit co-author in Event and child agent Turns by @BYK with @sentry-junior in [#5885](https://github.com/getsentry/junior/pull/5885)
+
 ## 0.354.1
 
 ### Bug Fixes 🐛
