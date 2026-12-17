@@ -19,6 +19,8 @@ import { isLead } from "@/threads/kind-behavior";
 import { settleProcessingReaction } from "./processing-reaction";
 
 const slackMessage = z.object({ meta: z.object({ slackTs: z.string() }) });
+const STATUS_REFRESH_MS = 45 * 60 * 1000;
+const STATUS_REFRESH_LIMIT = 100;
 
 export async function leadSession(
   app: Pick<AppContext, "stores">,
@@ -142,4 +144,32 @@ export async function syncLeadSignals(
     });
   }
   return true;
+}
+
+export async function refreshLeadStatuses(
+  app: Pick<AppContext, "config" | "slackAdapter" | "state"> & {
+    sql: JuniorSqlDatabase;
+  },
+): Promise<void> {
+  const leads = await app.sql
+    .db()
+    .selectDistinct({ id: requests.leadId })
+    .from(requests)
+    .innerJoin(juniorThreads, eq(juniorThreads.threadId, requests.leadId))
+    .where(
+      and(
+        eq(requests.status, "open"),
+        eq(juniorThreads.kind, "lead"),
+        sql`${juniorThreads.location}->>'provider' = 'slack'`,
+      ),
+    )
+    .limit(STATUS_REFRESH_LIMIT);
+  /* oxlint-disable no-await-in-loop -- Slack rate limits status calls. */
+  for (const { id } of leads) {
+    const key = `lead:status:${id}`;
+    if (!(await app.state.setIfNotExists(key, true, STATUS_REFRESH_MS)))
+      continue;
+    await syncLeadSignals(app, { conversationId: id, stopped: [] });
+  }
+  /* oxlint-enable no-await-in-loop */
 }

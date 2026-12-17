@@ -6,6 +6,7 @@ import {
   primaryKey,
   text,
 } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 import { juniorThreadEvents } from "./thread-events";
 import { juniorThreads } from "./threads";
 
@@ -32,6 +33,9 @@ export const juniorLeadRequests = pgTable(
       table.status,
       table.messageSeq,
     ),
+    index("junior_lead_requests_open_idx")
+      .on(table.leadId)
+      .where(sql`${table.status} = 'open'`),
   ],
 );
 

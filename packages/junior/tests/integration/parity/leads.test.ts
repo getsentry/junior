@@ -417,11 +417,21 @@ describe.each(ENGINES)("Leads on %s", { timeout: 120_000 }, (engine) => {
       await fixture.drain();
       expect(fixture.slackReactionsShown(ts)).toEqual(["eyes"]);
       expect(fixture.slackPosts(ts)).toHaveLength(1);
-      expect(
-        slackApiOutbox.calls("agents.sessions.setStatus").at(-1)?.params[
-          "status"
-        ],
-      ).toBe("suspended");
+      const statuses = () =>
+        slackApiOutbox
+          .calls("agents.sessions.setStatus")
+          .map((call) => call.params["status"]);
+      expect(statuses().at(-1)).toBe("suspended");
+      const sent = statuses().length;
+      await fixture.heartbeat();
+      await fixture.drain();
+      await fixture.heartbeat();
+      await fixture.drain();
+      expect(statuses().slice(sent)).toEqual(["suspended"]);
+      await fixture.advanceTime(45 * 60);
+      await fixture.heartbeat();
+      await fixture.drain();
+      expect(statuses().slice(sent)).toEqual(["suspended", "suspended"]);
       await fixture.pressSlackButton({
         threadTs: ts,
         actionId: "junior_review_item:choice:0",
