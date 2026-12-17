@@ -119,7 +119,6 @@ describe("Work owner of an Event Turn on core", { timeout: 60_000 }, () => {
     owners.length = 0;
     serveDemoMcp();
     const fixture = await createEngineFixture({
-      engine: "core",
       plugins: [changePlugin],
     });
     await seedLinkedPerson(testApp(), {

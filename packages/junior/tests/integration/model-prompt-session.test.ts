@@ -1,0 +1,70 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createEngineFixture } from "../fixtures/engine";
+
+const THREAD_TS = "1712345.000100";
+const LATER_TS = "1712345.000200";
+const OTHER_THREAD_TS = "1712345.000300";
+
+describe("Model session", { timeout: 30_000 }, () => {
+  describe("model-prompt:session-affinity", () => {
+    it("sends every model request of a Conversation in its own session", async () => {
+      const fixture = await createEngineFixture();
+      fixture.model.reply(
+        { text: "", toolCalls: [{ name: "systemTime", arguments: {} }] },
+        "The deploy is fine.",
+        "The logs are fine.",
+        "The other deploy is fine.",
+      );
+
+      await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
+      await fixture.drain();
+      await fixture.mention({
+        text: "and the logs",
+        ts: LATER_TS,
+        threadTs: THREAD_TS,
+      });
+      await fixture.drain();
+      await fixture.mention({
+        text: "check the other one",
+        ts: OTHER_THREAD_TS,
+      });
+      await fixture.drain();
+
+      const thread = fixture.threadId(THREAD_TS);
+      expect(fixture.model.agentSessions()).toEqual([
+        thread,
+        thread,
+        thread,
+        fixture.threadId(OTHER_THREAD_TS),
+      ]);
+    });
+  });
+
+  describe("model-prompt:model-and-reasoning-default", () => {
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    it.each([
+      [undefined, "high"],
+      ["medium", "medium"],
+    ])(
+      "asks the default model at AI_REASONING_LEVEL=%s for effort %s",
+      async (level, effort) => {
+        if (level) vi.stubEnv("AI_REASONING_LEVEL", level);
+        const fixture = await createEngineFixture();
+        fixture.model.reply(
+          { text: "", toolCalls: [{ name: "systemTime", arguments: {} }] },
+          "The deploy is fine.",
+        );
+
+        await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
+        await fixture.drain();
+
+        expect(
+          fixture.model.agentPrompts().map((prompt) => prompt.effort),
+        ).toEqual([effort, effort]);
+      },
+    );
+  });
+});
