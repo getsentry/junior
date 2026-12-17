@@ -4,6 +4,7 @@ import {
   desc,
   eq,
   gt,
+  gte,
   inArray,
   isNull,
   ne,
@@ -32,7 +33,11 @@ import {
   type ListedAnnotation,
 } from "@sentry/junior-plugin-api";
 import type { JuniorDatabase } from "@/db/db";
-import { juniorThreadAnnotations, juniorThreads } from "@/db/schema";
+import {
+  juniorThreadAnnotations,
+  juniorThreads,
+  juniorTurns,
+} from "@/db/schema";
 import type { StoredAnnotationJson } from "@/db/schema/thread-annotations";
 import {
   threadDetailTouch,
@@ -498,6 +503,25 @@ export function createPluginAnnotations(args: {
       return rows.flatMap((row) => annotationFromRow(row) ?? []);
     },
   };
+}
+
+export async function listObjectsCreatedInTurn(
+  db: JuniorDatabase,
+  turn: { turnId: string; since: Date },
+): Promise<Array<{ title: string | null; url: string | null }>> {
+  return await db
+    .select({ title: table.title, url: table.url })
+    .from(table)
+    .innerJoin(juniorTurns, eq(juniorTurns.threadId, table.threadId))
+    .where(
+      and(
+        eq(juniorTurns.id, turn.turnId),
+        eq(table.kind, "object"),
+        eq(table.action, "created"),
+        gte(table.createdAt, turn.since),
+      ),
+    )
+    .orderBy(asc(table.createdAt));
 }
 
 export async function listThreadAnnotations(

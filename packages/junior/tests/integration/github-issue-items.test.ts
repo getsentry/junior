@@ -31,7 +31,6 @@ import {
   slackSpawnInput,
   slackParentThreadId,
 } from "../fixtures/child-agents";
-import { createThreadWorkQueueTestAdapter } from "../fixtures/thread-work";
 import { seedThread } from "../fixtures/thread-retention";
 import { seedLinkedPerson } from "../fixtures/slack-user";
 import { signedInViewer } from "../fixtures/user";
@@ -509,7 +508,6 @@ describe("the Inbox item of an issue that Junior created", () => {
       await actOnInboxItem(configured, {
         action: "dismiss",
         delivery: {
-          queue: createThreadWorkQueueTestAdapter(),
           show: async () => {},
         },
         firstCloseOnly: true,

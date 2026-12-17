@@ -1,24 +1,16 @@
 import type { AppContext } from "@/app/context-types";
-import type { StateAdapter } from "chat";
 import type { ThreadStore } from "@/threads/store";
 import type { AgentRun, SpawnAgent, SpawnAgentInput } from "@/chat/agent/types";
 import { actorFromRun } from "@/chat/agent/types";
 import { readThreadLineage } from "@/threads/lineage";
-import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import { spawnChildAgent, type ChildTurnInbox } from "./create";
 import { AgentDepthLimitError } from "./errors";
 
 type SpawnOptions = {
   threadStore?: ThreadStore;
   maxAgentDepth: number;
-  state?: StateAdapter;
-} & (
-  | {
-      queue: ThreadWorkQueue | (() => ThreadWorkQueue);
-      turnInbox?: undefined;
-    }
-  | { queue?: undefined; turnInbox: ChildTurnInbox }
-);
+  turnInbox: ChildTurnInbox;
+};
 
 async function assertCanStartChildAgent(
   app: Pick<AppContext, "sql">,
@@ -77,15 +69,7 @@ export function bindSpawnAgent(
           : undefined),
         ...(input.title ? { title: input.title } : undefined),
       },
-      options.turnInbox
-        ? options
-        : {
-            ...options,
-            queue:
-              typeof options.queue === "function"
-                ? options.queue()
-                : options.queue,
-          },
+      options,
     );
   };
 }

@@ -41,7 +41,7 @@ export const submitFeedbackToolDefinition = zodToolDefinition({
 });
 
 export function createSubmitFeedbackTool(
-  context: Pick<ToolRuntimeContext, "app" | "threadId" | "conversationPrivacy">,
+  context: Pick<ToolRuntimeContext, "app" | "threadId" | "threadPrivacy">,
 ) {
   return zodTool({
     ...submitFeedbackToolDefinition,
@@ -52,8 +52,8 @@ export function createSubmitFeedbackTool(
         source: "junior_agent",
         tags: {
           "gen_ai.conversation.id": context.threadId,
-          ...(context.conversationPrivacy
-            ? { "app.conversation.privacy": context.conversationPrivacy }
+          ...(context.threadPrivacy
+            ? { "app.conversation.privacy": context.threadPrivacy }
             : undefined),
         },
         url: getDashboardThreadLink(context.app, context.threadId),

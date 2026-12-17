@@ -1,24 +1,15 @@
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import {
-  createLocalSource,
-  createSlackSource,
-} from "@sentry/junior-plugin-api";
+import { createSlackSource } from "@sentry/junior-plugin-api";
 import type { OAuthClientProvider } from "@modelcontextprotocol/sdk/client/auth.js";
 import { getMcpAuthSession, putMcpAuthSession } from "@/chat/mcp/auth-store";
 import { StateBackedMcpOAuthClientProvider } from "@/chat/mcp/oauth-provider";
 import { createMcpAuthOrchestration } from "@/chat/services/mcp-auth-orchestration";
 import { AuthorizationFlowDisabledError } from "@/chat/services/auth-pause";
 import type { PluginDefinition } from "@/chat/plugins/types";
-import type { ThreadPendingAuthState } from "@/chat/state/thread";
-import {
-  getTurnRecord,
-  upsertTurnRecord,
-} from "@/chat/task-execution/turn-cursor";
 import { useAppContext } from "../../fixtures/app-context";
 import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
 import { useDatabase } from "../../fixtures/sql";
-import { queueSlackApiError } from "../../msw/handlers/slack-api";
 
 useDatabase();
 
@@ -49,18 +40,6 @@ async function redirect(
   }
   await provider.redirectToAuthorization(new URL(AUTHORIZATION_URL));
   return provider;
-}
-
-async function seedAuthPausedTurn(turnId: string): Promise<void> {
-  await upsertTurnRecord(testApp(), {
-    threadId: THREAD_ID,
-    turnId,
-    sliceId: 1,
-    source: createLocalSource(THREAD_ID),
-    state: "paused",
-    resumeReason: "auth",
-    piMessages: [],
-  });
 }
 
 function botAuthPlugin(name = "bot-mcp"): PluginDefinition {
@@ -175,70 +154,6 @@ describe("createMcpAuthOrchestration", () => {
     expect(abortAgent).not.toHaveBeenCalled();
   });
 
-  it("sends a fresh link when the pending auth belongs to a previous session", async () => {
-    await seedAuthPausedTurn("run_old");
-    const abortAgent = vi.fn();
-    const linksWhenRecorded: string[][] = [];
-    const recordPendingAuth = vi.fn(() => {
-      linksWhenRecorded.push(slackApiOutbox.authorizationLinks("U123"));
-    });
-
-    const orchestration = createMcpAuthOrchestration(testApp(), {
-      abortAgent,
-      threadId: THREAD_ID,
-      sessionId: "run_new",
-      actorId: "U123",
-      channelId: "C123",
-      threadTs: "1700000000.000000",
-      userMessage: "use MCP",
-      pendingAuth: {
-        authSessionId: "github-auth-session",
-        kind: "mcp",
-        provider: PROVIDER,
-        actorId: "U123",
-        sessionId: "run_old",
-        linkSentAtMs: Date.now(),
-      },
-      getConfiguration: () => ({}),
-      recordPendingAuth,
-    });
-
-    const provider = await redirect(
-      await orchestration.authProviderFactory(plugin()),
-    );
-
-    await expect(orchestration.onAuthorizationRequired(PROVIDER)).resolves.toBe(
-      true,
-    );
-    expect(orchestration.getPendingPause()).toMatchObject({
-      requestText: "use MCP",
-    });
-
-    expect(slackApiOutbox.authorizationLinks("U123")).toEqual([
-      AUTHORIZATION_URL,
-    ]);
-    expect(
-      await getMcpAuthSession(testApp(), provider.authSessionId),
-    ).toMatchObject({ configuration: {}, toolChannelId: "C123" });
-    expect(recordPendingAuth).toHaveBeenCalledTimes(1);
-    expect(recordPendingAuth).toHaveBeenCalledWith(
-      expect.objectContaining({
-        authSessionId: provider.authSessionId,
-        kind: "mcp",
-        provider: PROVIDER,
-        actorId: "U123",
-        sessionId: "run_new",
-      }),
-    );
-    expect(linksWhenRecorded).toEqual([[]]);
-    expect(await getTurnRecord(testApp(), THREAD_ID, "run_old")).toMatchObject({
-      state: "abandoned",
-      errorMessage:
-        "Abandoned by a newer auth-blocked request in the same conversation.",
-    });
-    expect(abortAgent).toHaveBeenCalledTimes(1);
-  });
-
   it("updates the surviving attempt when reusing a pending link", async () => {
     const abortAgent = vi.fn();
     const recordPendingAuth = vi.fn();
@@ -294,57 +209,5 @@ describe("createMcpAuthOrchestration", () => {
     expect(slackApiOutbox.calls()).toEqual([]);
     expect(recordPendingAuth).toHaveBeenCalledWith(pendingAuth);
     expect(abortAgent).toHaveBeenCalledTimes(1);
-  });
-
-  it("restores the prior pending attempt when private link delivery fails", async () => {
-    await seedAuthPausedTurn("run_old");
-    queueSlackApiError("chat.postEphemeral", { error: "channel_not_found" });
-    queueSlackApiError("conversations.open", { error: "user_not_found" });
-    const abortAgent = vi.fn();
-    const recordPendingAuth = vi.fn();
-    const previousPendingAuth: ThreadPendingAuthState = {
-      authSessionId: "auth_old",
-      kind: "mcp",
-      provider: PROVIDER,
-      actorId: "U123",
-      sessionId: "run_old",
-      linkSentAtMs: 1,
-    };
-
-    const orchestration = createMcpAuthOrchestration(testApp(), {
-      abortAgent,
-      threadId: THREAD_ID,
-      sessionId: "run_new",
-      actorId: "U123",
-      channelId: "C123",
-      threadTs: "1700000000.000000",
-      userMessage: "use MCP",
-      pendingAuth: previousPendingAuth,
-      getConfiguration: () => ({}),
-      recordPendingAuth,
-    });
-
-    const provider = await redirect(
-      await orchestration.authProviderFactory(plugin()),
-    );
-
-    await expect(
-      orchestration.onAuthorizationRequired(PROVIDER),
-    ).rejects.toThrow(
-      `Unable to deliver MCP authorization link for plugin "${PROVIDER}"`,
-    );
-
-    expect(recordPendingAuth).toHaveBeenNthCalledWith(
-      1,
-      expect.objectContaining({ authSessionId: provider.authSessionId }),
-    );
-    expect(recordPendingAuth).toHaveBeenNthCalledWith(2, previousPendingAuth);
-    expect(
-      await getMcpAuthSession(testApp(), provider.authSessionId),
-    ).toBeUndefined();
-    expect(await getTurnRecord(testApp(), THREAD_ID, "run_old")).toMatchObject({
-      state: "paused",
-    });
-    expect(abortAgent).not.toHaveBeenCalled();
   });
 });

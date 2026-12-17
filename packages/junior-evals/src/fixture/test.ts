@@ -5,7 +5,6 @@ import type { AppContext } from "@/app/context";
 import { createTestAppContext } from "@junior-tests/fixtures/app-context";
 import { runEvalWork } from "../eval-work";
 import { createFixtureAgent, type FixtureAgent } from "./agent";
-import { evalTurnEngine } from "./engine";
 import type { RunAgent } from "./call";
 
 export type { AppContext } from "@/app/context";
@@ -22,7 +21,7 @@ interface TestAgent {
   run: RunAgent;
   redeploy: (options?: JuniorAppOptions) => Promise<void>;
   createOtherSpace: (name: string) => Promise<{ id: string }>;
-  readConversationSpace: (
+  readThreadSpace: (
     threadId: string,
   ) => Promise<{ id: string; name: string } | null>;
 }
@@ -52,11 +51,7 @@ export const test = baseTest.extend<AgentFixtures>({
         ? ((await import(agentOptionsModule)) as { default: JuniorAppOptions })
             .default
         : {};
-      created = await createFixtureAgent(
-        { ...defaults, ...options },
-        { task },
-        evalTurnEngine(),
-      );
+      created = await createFixtureAgent({ ...defaults, ...options }, { task });
       const agent = created;
       return {
         run: (input, callOptions) =>
@@ -65,8 +60,8 @@ export const test = baseTest.extend<AgentFixtures>({
           runEvalWork(() => agent.redeploy({ ...defaults, ...next })),
         createOtherSpace: (name) =>
           runEvalWork(() => agent.createOtherSpace(name)),
-        readConversationSpace: (threadId) =>
-          runEvalWork(() => agent.readConversationSpace(threadId)),
+        readThreadSpace: (threadId) =>
+          runEvalWork(() => agent.readThreadSpace(threadId)),
       };
     });
     await created?.close();

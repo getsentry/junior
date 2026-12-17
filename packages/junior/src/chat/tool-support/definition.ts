@@ -40,7 +40,7 @@ export type ActionDescription = Pick<
 export interface ToolExecuteOptions {
   experimental_context?: unknown;
   signal?: AbortSignal;
-  conversationPrivacy?: ThreadPrivacy;
+  threadPrivacy?: ThreadPrivacy;
   toolCallId?: string;
 }
 

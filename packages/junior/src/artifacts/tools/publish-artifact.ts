@@ -1,14 +1,13 @@
 import { ownedObjectAnnotationSchema } from "@sentry/junior-plugin-api";
 import * as z from "zod";
-import { normalizeSandboxPath } from "@/chat/sandbox/file-uploads";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool } from "@/chat/tool-support/zod-tool";
+import { openArtifactCheckout } from "../checkout";
 import { publishArtifactCheckout, type ArtifactPublishArgs } from "../publish";
 import {
   ARTIFACTS_TOOL_SOURCE,
   artifactUrl,
   requireArtifact,
-  requireArtifactCheckout,
 } from "../tool-support";
 
 const outputSchema = juniorToolOutputSchema.extend({
@@ -32,7 +31,7 @@ export function createPublishArtifactTool(args: ArtifactPublishArgs) {
     },
     approvalMode: "review",
     description:
-      "Commit the changes in an artifact's checkout, merge in the latest default branch and commits pushed by others, run the repository's publish checks, push the artifact's branch, build it, and serve that build at the artifact's URL. A failed step stops the publish and returns its output. Returns the URL and the commit it serves.",
+      "Commit the changes in the artifact's directory in the sandbox's checkout of the artifacts repository, merge in the latest default branch and commits pushed by others, run the repository's publish checks, push the artifact's branch, build it, and serve that build at the artifact's URL. A failed step stops the publish and returns its output. Returns the URL and the commit it serves.",
     guardian: ({ slug }) => ({
       target: { ref: `artifact ${slug}`, audience: "internal" },
     }),
@@ -40,12 +39,6 @@ export function createPublishArtifactTool(args: ArtifactPublishArgs) {
     inputSchema: z
       .object({
         slug: z.string().min(1).describe("Slug of the artifact to publish."),
-        path: z
-          .string()
-          .min(1)
-          .describe(
-            "Sandbox path of a checkout of the artifacts repository, on the artifact's branch when it has uncommitted changes.",
-          ),
         message: z
           .string()
           .min(1)
@@ -55,10 +48,9 @@ export function createPublishArtifactTool(args: ArtifactPublishArgs) {
       })
       .strict(),
     outputSchema,
-    async execute({ message, slug, path: checkoutPath }) {
+    async execute({ message, slug }) {
       await requireArtifact(args.app.sql, slug);
-      const cwd = normalizeSandboxPath(checkoutPath);
-      await requireArtifactCheckout(args, cwd);
+      const cwd = await openArtifactCheckout(args);
       const result = await publishArtifactCheckout(args, {
         cwd,
         message,

@@ -1,5 +1,5 @@
 import { inArray } from "drizzle-orm";
-import type { InboundMessageSenders } from "@/chat/task-execution/message-sender";
+import type { InboundMessageSenders } from "@/turn-steps/message-sender";
 import type { EngineContext } from "@/core/engine-context";
 import { AGENT_UPDATE_EVENT_TYPE } from "@/chat/child-agents/result-event-type";
 import { juniorTurnInbox } from "@/db/schema";

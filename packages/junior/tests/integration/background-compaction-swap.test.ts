@@ -3,22 +3,11 @@ import { describe, expect, it, vi } from "vitest";
 import { commitMessages, loadThreadProjection } from "@/threads/projection";
 import type { PiMessage } from "@/core/model/pi-messages";
 import { buildTurnContextPrompt } from "@/chat/prompt";
-import { compat__writeCompactionPlan } from "@/chat/services/compat__compaction-pending";
-import {
-  renderCompactionSummary,
-  type ActiveContextCompactionArgs,
-} from "@/chat/services/context-compaction";
+import { renderCompactionSummary } from "@/chat/services/context-compaction";
 import {
   compactWithPreparedSummary,
   writeCompactionPlan,
 } from "@/chat/services/context-compaction-swap";
-import { compactOnIdle } from "@/chat/cache-warming/idle-compaction";
-import { getAgentBackgroundCompactionMarkTokens } from "@/chat/services/context-budget";
-import {
-  completeThreadWork,
-  requestThreadWork,
-  startThreadWork,
-} from "@/chat/task-execution/store";
 import { useAppContext } from "../fixtures/app-context";
 
 const testApp = useAppContext();
@@ -26,11 +15,6 @@ const testApp = useAppContext();
 const MODEL_ID = "openai/gpt-5.4";
 const OVERSIZED_TEXT = "x".repeat(1_600_000);
 const NEAR_LIMIT_TEXT = "x".repeat(1_480_000);
-const LONG_LOG = Array.from(
-  { length: 400 },
-  (_, index) => `step ${index} checksum ${(index * 7_919).toString(16)}`,
-).join("\n");
-
 function user(text: string, timestamp: number): PiMessage {
   return {
     role: "user",
@@ -150,98 +134,6 @@ const nearLimitTurn = [
 ];
 
 describe("background compaction swap", () => {
-  it("swaps a ready summary at Turn start and trims old tool results", async () => {
-    const threadId = "local:web:swap-turn-start";
-    await prepareSummary(threadId, firstTurn);
-    const afterMark = [
-      user(
-        "<current-instruction>Read the deploy log.</current-instruction>",
-        5,
-      ),
-      toolCall("call-2", 6),
-      toolResult("call-2", LONG_LOG, 7),
-      toolResult("call-3", `failed: ${"e".repeat(3_000)}`, 7, true),
-      assistant("Read it.", 8),
-      user(
-        "<current-instruction>And the rollback log?</current-instruction>",
-        9,
-      ),
-      toolCall("call-4", 10),
-      toolResult("call-4", LONG_LOG, 11),
-      user("<runtime-turn-context>\nNew context.\n</runtime-turn-context>", 11),
-      assistant("Read that too.", 12),
-    ];
-    const committed = await commitMessages(testApp(), {
-      threadId,
-      messages: [...firstTurn, ...afterMark],
-    });
-    const prompt = user(
-      "<current-instruction>What was the checksum?</current-instruction>",
-      13,
-    );
-    const summarize = vi.fn(async () => ({ summary: "Unused." }));
-
-    const args: ActiveContextCompactionArgs = {
-      app: testApp(),
-      contextWindowTokens: testApp().config.bot.contextWindowTokens,
-      threadId,
-      mode: "blocking",
-      modelId: MODEL_ID,
-      pendingMessages: [
-        { message: prompt, provenance: { authority: "instruction" } },
-      ],
-      piMessages: [...firstTurn, ...afterMark],
-    };
-    const result = await compactWithPreparedSummary(
-      args,
-      summarize,
-      compat__writeCompactionPlan(args),
-    );
-
-    expect(summarize).not.toHaveBeenCalled();
-    expect(result.compacted).toBe(true);
-    const messages = result.piMessages!;
-    const texts = messages.map(textOf);
-    expect(texts[0]).toBe(
-      "<current-instruction>Find build 7421.</current-instruction>",
-    );
-    expect(texts[1]).toContain("deploy checksum of build 7421");
-    expect(texts.join("\n")).not.toContain(OVERSIZED_TEXT.slice(0, 100));
-    expect(messages.slice(2, -1).map((message) => message.role)).toEqual(
-      afterMark.map((message) => message.role),
-    );
-    expect(messages.at(-1)).toEqual(prompt);
-
-    const oldResultSeq = committed.messageSeqs[firstTurn.length + 2]!;
-    expect(texts[4]).toContain(
-      `[Tool result cleared to save context: bash, ${LONG_LOG.length.toLocaleString("en-US")} chars. Full result: readThreadEvent({ seq: ${oldResultSeq} })`,
-    );
-    expect(texts[4]).toContain(LONG_LOG.slice(0, 500));
-    expect(texts[4]).toContain(LONG_LOG.slice(-500));
-    expect(texts[5]).toBe(`failed: ${"e".repeat(3_000)}`);
-    expect(texts[9]).toBe(LONG_LOG);
-    expect(
-      messages
-        .filter((message) => message.role === "toolResult")
-        .map((message) => (message as { toolCallId: string }).toolCallId),
-    ).toEqual(["call-2", "call-3", "call-4"]);
-
-    const projection = await loadThreadProjection(testApp(), {
-      threadId,
-    });
-    expect(projection.messages).toEqual(messages);
-    expect(projection.seqs[4]).toBe(oldResultSeq);
-
-    const reply = assistant("The checksum is in the deploy log.", 14);
-    await commitMessages(testApp(), {
-      threadId,
-      messages: [...messages, reply],
-    });
-    expect(
-      (await loadThreadProjection(testApp(), { threadId })).messages,
-    ).toEqual([...messages, reply]);
-  });
-
   it("drops capability section copies from the summarized Turn context", async () => {
     const threadId = "local:web:swap-script-tools";
     const sessionContext = buildTurnContextPrompt({
@@ -829,54 +721,6 @@ describe("background compaction swap", () => {
 
     expect(result.compacted).toBe(false);
     expect(summarize).not.toHaveBeenCalled();
-    expect(await events.loadCurrentHistoryVersion(threadId)).toBe(
-      committed.historyVersion + 1,
-    );
-  });
-});
-
-describe("compaction on idle", () => {
-  it("swaps the summary in only while no Run holds or waits for the Conversation", async () => {
-    const threadId = "local:web:swap-idle";
-    const committed = await prepareSummary(threadId, firstTurn);
-    const idle = {
-      app: testApp(),
-      threadId,
-      modelId: MODEL_ID,
-      prefixTokens: getAgentBackgroundCompactionMarkTokens(
-        MODEL_ID,
-        testApp().config.bot.contextWindowTokens,
-      ),
-      requestOverheadTokens: 0,
-      choose: () => ({
-        choice: "compact" as const,
-        costs: { compact: 0, stop: 0, warm: 0 },
-      }),
-    };
-    await requestThreadWork(testApp(), {
-      state: testApp().state,
-      threadId,
-      destination: { platform: "local", threadId },
-    });
-    expect((await compactOnIdle(idle))?.outcome).toBe("busy");
-    const lease = await startThreadWork(testApp(), {
-      state: testApp().state,
-      threadId,
-    });
-    if (lease.status !== "acquired") throw new Error("Expected work lease");
-
-    expect((await compactOnIdle(idle))?.outcome).toBe("busy");
-    const events = testApp().stores.events;
-    expect(await events.loadCurrentHistoryVersion(threadId)).toBe(
-      committed.historyVersion,
-    );
-
-    await completeThreadWork(testApp(), {
-      state: testApp().state,
-      threadId,
-      leaseToken: lease.leaseToken,
-    });
-    expect((await compactOnIdle(idle))?.outcome).toBe("applied");
     expect(await events.loadCurrentHistoryVersion(threadId)).toBe(
       committed.historyVersion + 1,
     );

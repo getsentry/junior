@@ -1,5 +1,4 @@
-import { index, pgTable, text, uniqueIndex } from "drizzle-orm/pg-core";
-import { jsonb } from "./jsonb";
+import { index, jsonb, pgTable, text, uniqueIndex } from "drizzle-orm/pg-core";
 import type { JuniorDestinationKind } from "./destination-kind";
 import { timestamptz } from "./timestamps";
 

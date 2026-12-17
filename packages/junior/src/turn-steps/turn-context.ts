@@ -208,7 +208,7 @@ async function loadTurnContext(
   const includeSessionContext = !hasRuntimeTurnContext(ctx.history);
   const [
     pluginPromptContributions,
-    conversationNotes,
+    threadNotes,
     userCustomization,
     askerTimezone,
     configuration,
@@ -241,7 +241,7 @@ async function loadTurnContext(
   const text = buildTurnContextPrompt({
     askerTimezone,
     configuration,
-    conversationNotes,
+    threadNotes,
     includeSessionContext,
     pluginPromptContributions,
     userCustomization,

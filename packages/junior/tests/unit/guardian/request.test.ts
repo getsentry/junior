@@ -79,7 +79,7 @@ describe("guardianMessages", () => {
     const child: ToolActionProposal = {
       ...base,
       context: { ...base.context, source: { kind: "parent_message" } },
-      rootConversation: {
+      rootThread: {
         messages: [
           { author: "user", text: "Fix the export timeout." },
           { author: "other person", text: "don't merge it yet" },

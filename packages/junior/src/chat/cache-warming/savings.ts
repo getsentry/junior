@@ -1,5 +1,4 @@
 import type { AppContext } from "@/app/context-types";
-import type { TurnEngine } from "@/chat/configuration/compat__turn-engine";
 import { logWarn } from "@/chat/logging";
 import { metrics } from "@/chat/sentry";
 import { usdToMicroUsd } from "@/db/micro-usd";
@@ -134,7 +133,6 @@ export async function recordIdlePeriodSavings(
   period: {
     warmed: boolean;
     outcome: IdlePeriodOutcome;
-    engine?: TurnEngine | undefined;
   },
 ): Promise<void> {
   metrics.distribution(
@@ -144,7 +142,6 @@ export async function recordIdlePeriodSavings(
       attributes: {
         "app.cache_warming.idle_outcome": period.outcome,
         "gen_ai.request.model": modelId,
-        ...(period.engine ? { "app.turn.engine": period.engine } : undefined),
       },
     },
   );

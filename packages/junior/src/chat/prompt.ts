@@ -673,7 +673,7 @@ function buildThreadNotesSection(notes: string[] | undefined): string | null {
     ...notes.map((note) => `- ${note}`),
   ];
   return renderTagBlock(
-    REQUEST_CONTEXT_SECTION_TAG.conversationNotes,
+    REQUEST_CONTEXT_SECTION_TAG.threadNotes,
     escapeTagTextAndQuotes(lines.join("\n")),
   );
 }
@@ -709,7 +709,7 @@ export function buildPluginSystemPromptContributions(
 type TurnContextPromptInput = {
   askerTimezone?: string | undefined;
   includeSessionContext?: boolean;
-  conversationNotes?: string[];
+  threadNotes?: string[];
   pluginPromptContributions?: PluginPromptContributionContext[];
   userCustomization?: string;
   turnInput?: TurnInputSender;
@@ -763,7 +763,7 @@ export function buildTurnContextPrompt(
   const pluginPromptContributions = renderPluginContextSection(
     params.pluginPromptContributions,
   );
-  const threadNotes = buildThreadNotesSection(params.conversationNotes);
+  const threadNotes = buildThreadNotesSection(params.threadNotes);
   const userCustomization = buildUserCustomizationSection(
     params.userCustomization,
   );

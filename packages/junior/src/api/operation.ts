@@ -7,7 +7,6 @@ import type { AppContext } from "@/app/context-types";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
-import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import type { WaitUntilFn } from "@/handlers/types";
 import {
   emptyResponse,
@@ -22,7 +21,6 @@ import { requireViewer, type Viewer } from "./viewer";
 export interface OperationServices {
   app: AppContext;
   attachmentStorage: AttachmentStorage;
-  queue: ThreadWorkQueue;
   waitUntil: WaitUntilFn;
 }
 

@@ -44,8 +44,12 @@ import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
 import { chatPostMessageOk } from "../../fixtures/slack/factories/api";
 import { queueSlackApiResponse } from "../../msw/handlers/slack-api";
 import { useAppContext } from "../../fixtures/app-context";
+import { useAcceptingQueue } from "../../fixtures/accepting-queue";
 
-const testApp = useAppContext();
+const queueUrl = useAcceptingQueue();
+const testApp = useAppContext(() => ({
+  options: { queue: { apiUrl: queueUrl() } },
+}));
 
 async function detail(app: Hono<JuniorApiEnv>, threadId: string) {
   const response = await request(

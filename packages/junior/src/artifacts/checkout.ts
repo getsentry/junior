@@ -4,9 +4,12 @@ import type {
   SandboxCommandResult,
 } from "@/chat/sandbox/workspace";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
+import { SANDBOX_WORKSPACE_ROOT } from "@/chat/sandbox/paths";
 import {
+  ARTIFACT_CHECKOUT_PATH,
   artifactBranch,
   GIT_TIMEOUT_MS,
+  repositoryKey,
   type ArtifactToolArgs,
 } from "./tool-support";
 
@@ -72,6 +75,44 @@ function gitStep(
     cwd,
     timeoutMs,
   });
+}
+
+export async function openArtifactCheckout(
+  args: Pick<ArtifactToolArgs, "repository" | "runActorCommand" | "workspace">,
+): Promise<string> {
+  const cwd = ARTIFACT_CHECKOUT_PATH;
+  const present = await args.workspace.runCommand({
+    args: ["-e", cwd],
+    cmd: "test",
+    timeoutMs: GIT_TIMEOUT_MS,
+  });
+  if (present.exitCode !== 0) {
+    const clone = await runArtifactStep(args.runActorCommand, "clone", {
+      args: ["clone", "--quiet", "--depth=1", "--", args.repository, cwd],
+      cmd: "git",
+      cwd: SANDBOX_WORKSPACE_ROOT,
+      timeoutMs: GIT_TIMEOUT_MS,
+    });
+    if (clone.exitCode !== 0) {
+      throw new Error(
+        `Cloning the artifacts repository failed: ${logTail(clone)}`,
+      );
+    }
+  }
+  const origin = await args.workspace.runCommand({
+    args: ["-C", cwd, "config", "--get", "remote.origin.url"],
+    cmd: "git",
+    timeoutMs: GIT_TIMEOUT_MS,
+  });
+  const originKey =
+    origin.exitCode === 0 ? repositoryKey(origin.stdout) : undefined;
+  if (!originKey || originKey !== repositoryKey(args.repository)) {
+    throw new ToolInputError(
+      `The origin of ${cwd} is ${originKey ?? "not set"}, not ${args.repository}. Move ${cwd} away, and call this tool again.`,
+      { reason: "artifact_checkout_wrong_repository" },
+    );
+  }
+  return cwd;
 }
 
 function artifactDraftRef(slug: string): string {

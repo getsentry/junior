@@ -50,7 +50,7 @@ async function threadReport(
 
 describe("message reactions", () => {
   it("stores a reaction on the person's web message without Slack", async () => {
-    const fixture = await createEngineFixture({ engine: "core" });
+    const fixture = await createEngineFixture();
     fixture.model.reply(REACT_TWICE, NO_REPLY);
 
     const threadId = await fixture.webMessage({ text: "ship it" });
@@ -67,7 +67,7 @@ describe("message reactions", () => {
   });
 
   it("stores a Slack reaction on the Message that Slack shows it on", async () => {
-    const fixture = await createEngineFixture({ engine: "core" });
+    const fixture = await createEngineFixture();
     fixture.model.reply(REACT_TWICE, NO_REPLY);
 
     await fixture.mention({ text: "ship it", ts: THREAD_TS });
@@ -84,7 +84,7 @@ describe("message reactions", () => {
   });
 
   it("stores no reaction that Slack refuses to show", async () => {
-    const fixture = await createEngineFixture({ engine: "core" });
+    const fixture = await createEngineFixture();
     const reaction = heldReply(REACT_ONCE);
     fixture.model.reply(reaction, NO_REPLY);
     await fixture.mention({ text: "ship it", ts: THREAD_TS });

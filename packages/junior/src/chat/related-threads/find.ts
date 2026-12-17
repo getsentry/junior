@@ -27,7 +27,7 @@ async function isFirstRequest(
       kind: thread.kind,
       hasParent: !isTopLevel(thread),
       personInput: isPersonInput(ctx.source.kind),
-    }).relatedConversations
+    }).relatedThreads
   ) {
     return false;
   }

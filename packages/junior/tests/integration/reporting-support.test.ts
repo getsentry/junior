@@ -54,27 +54,6 @@ describe("reporting support", () => {
     });
   });
 
-  it("mirrors local turn sessions into the SQL conversation store", async () => {
-    const { recordTurnSummary } =
-      await import("@/chat/task-execution/turn-cursor");
-    const threadId = "local:reporting-support:run";
-
-    await recordTurnSummary(app, {
-      threadId,
-      destination: { platform: "local", threadId },
-      turnId: "reporting-support-local-turn",
-      sliceId: 1,
-      state: "completed",
-      surface: "internal",
-      ttlMs: 60_000,
-    });
-
-    await expect(app.stores.threads.get({ threadId })).resolves.toMatchObject({
-      threadId,
-      source: "local",
-    });
-  });
-
   it.each([
     {
       name: "a G-prefixed private conversation",

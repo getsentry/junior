@@ -7,6 +7,7 @@ import {
   threadsInfoOk,
   threadsJoinOk,
   threadsRepliesPage,
+  usersInfoOk,
 } from "../fixtures/slack/factories/api";
 import {
   getCapturedSlackApiCalls,
@@ -138,7 +139,7 @@ describe("slackThreadRead", () => {
         source: "slack",
       });
     }
-    await store.bindProviderConversation({
+    await store.bindProviderThread({
       threadId: "automation-run:1",
       provider: "slack",
       providerDestinationId: "C0AHB7N2JCR",
@@ -444,11 +445,14 @@ describe("slackThreadRead", () => {
           {
             ts: "1700000000.100000",
             thread_ts: "1700000000.100000",
-            user: "U1",
-            text: "linked from the web",
+            user: "U0ADA",
+            text: "linked from the web by <@U0ADA>",
           },
         ],
       }),
+    });
+    queueSlackApiResponse("users.info", {
+      body: usersInfoOk({ userId: "U0ADA", realName: "Ada Lovelace" }),
     });
 
     const tool = createSlackThreadReadTool(testApp(), undefined);
@@ -457,6 +461,11 @@ describe("slackThreadRead", () => {
     });
 
     expect(result).toMatchObject({ channel_id: "C0PUBLIC", count: 1 });
+    expect(result.messages[0]).toMatchObject({
+      user: "U0ADA",
+      user_name: "Ada Lovelace",
+      text: "linked from the web by <@U0ADA|Ada Lovelace>",
+    });
     expect(getCapturedSlackApiCalls("conversations.replies")).toHaveLength(1);
   });
 

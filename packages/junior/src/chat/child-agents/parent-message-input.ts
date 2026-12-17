@@ -1,7 +1,7 @@
 import { actorSchema } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import { credentialContextSchema } from "@/chat/credentials/context";
-import type { InboundMessage } from "@/chat/task-execution/store";
+import type { InboundMessage } from "@/turn-steps/inbound-message";
 
 const parentMessageSchema = z
   .object({

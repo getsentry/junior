@@ -202,7 +202,7 @@ export function InboxNav(props: {
     >
       <PaneDestinations phone={props.phone} />
       <SpacesNav
-        conversationSpaceId={props.selectedSpaceId}
+        threadSpaceId={props.selectedSpaceId}
         phone={props.phone}
         signedIn={data.signedIn}
       />

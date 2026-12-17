@@ -242,23 +242,22 @@ function Shell() {
   useNewThreadShortcut();
   useDensityRoot();
   const threadId = threadIdFromPath(location.pathname);
-  const conversationsQuery = useThreadsData();
+  const threadsQuery = useThreadsData();
   const pageSpaceId = spaceIdFromPath(location.pathname);
   const pageSpace = useSpaceData(pageSpaceId);
   const openThreadId = threadId ?? pageSpace.data?.rootThreadId;
-  const conversationDetail = useThreadData(openThreadId, {
+  const threadDetail = useThreadData(openThreadId, {
     unreadPageAtOpen: readThreadStartPosition() === "unread",
   });
   useVersionsPoll(openThreadId, Boolean(data));
-  const mobileConversation = useMemo(() => {
+  const mobileThread = useMemo(() => {
     if (!threadId) return undefined;
-    return buildThreads(conversationsQuery.data?.threads ?? []).find(
+    return buildThreads(threadsQuery.data?.threads ?? []).find(
       (item) => item.id === threadId,
     );
-  }, [threadId, conversationsQuery.data?.threads]);
-  const mobileConversationTitle = threadId
-    ? (threadDetailTitle(conversationDetail.data) ??
-      threadDisplayTitle(mobileConversation))
+  }, [threadId, threadsQuery.data?.threads]);
+  const mobileThreadTitle = threadId
+    ? (threadDetailTitle(threadDetail.data) ?? threadDisplayTitle(mobileThread))
     : undefined;
   const inboxCount = useInboxData().todoCount;
   useInboxTabCount(inboxCount);
@@ -400,7 +399,7 @@ function Shell() {
                 mobileTitle={
                   areaBack
                     ? area?.label
-                    : (inboxHeader.title ?? mobileConversationTitle)
+                    : (inboxHeader.title ?? mobileThreadTitle)
                 }
                 mobileNavigationOpen={mobileNavigationOpen}
                 navItems={primaryNavItems}
@@ -583,7 +582,7 @@ function Shell() {
                   ) : loading ? (
                     <ThreadWorkspaceLoading detail={false} />
                   ) : data ? (
-                    <ThreadWorkspace detail={conversationDetail} />
+                    <ThreadWorkspace detail={threadDetail} />
                   ) : (
                     <LoadingView
                       label={query.error?.message ?? "Dashboard unavailable"}
@@ -596,7 +595,7 @@ function Shell() {
               <Route
                 element={
                   loading || loggedIn ? (
-                    <SpacePage detail={conversationDetail} />
+                    <SpacePage detail={threadDetail} />
                   ) : (
                     <Navigate replace to="/" />
                   )
@@ -620,7 +619,7 @@ function Shell() {
                   loading ? (
                     <ThreadWorkspaceLoading detail={false} />
                   ) : data ? (
-                    <ThreadWorkspace detail={conversationDetail} />
+                    <ThreadWorkspace detail={threadDetail} />
                   ) : (
                     <LoadingView
                       label={query.error?.message ?? "Dashboard unavailable"}
@@ -634,7 +633,7 @@ function Shell() {
                   loading ? (
                     <ThreadWorkspaceLoading detail />
                   ) : data ? (
-                    <ThreadWorkspace detail={conversationDetail} />
+                    <ThreadWorkspace detail={threadDetail} />
                   ) : (
                     <LoadingView
                       label={query.error?.message ?? "Dashboard unavailable"}

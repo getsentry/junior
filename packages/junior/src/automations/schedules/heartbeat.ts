@@ -16,7 +16,6 @@ import {
 } from "@/automations/skill";
 import { effectiveTaskOutcomes } from "@/chat/task-outcomes";
 import { logInfo } from "@/chat/logging";
-import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import { notifyAutomationBlocked } from "@/automations/blocked-notice";
 import { settleEventAutomationRuns } from "@/automations/events/runs";
 import { automationReplyAttribution } from "@/automations/reply-attribution";
@@ -290,7 +289,6 @@ export async function runScheduledAutomationHeartbeat(
     | "stores"
   >,
   args: {
-    threadWorkQueue: ThreadWorkQueue;
     nowMs: number;
   },
 ): Promise<number> {
@@ -402,7 +400,6 @@ export async function runScheduledAutomationHeartbeat(
     try {
       dispatch = await dispatchScheduledAutomation(app, {
         automationId: task.id,
-        threadWorkQueue: args.threadWorkQueue,
         nowMs: args.nowMs,
         options: {
           idempotencyKey: run.id,

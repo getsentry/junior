@@ -13,9 +13,7 @@ import {
   requestContextSummary,
 } from "@/chat/agent/context-summary";
 import {
-  readAgentHistory,
   withAgentRequest,
-  writeAgentHistory,
   type AgentRequestStreamFn,
 } from "@/chat/pi/agent-history";
 
@@ -56,20 +54,6 @@ function assistant(
 }
 
 type Call = { context: Context; options: SimpleStreamOptions };
-
-const LOOP_CONFIG_KEYS = new Set([
-  "afterToolCall",
-  "beforeToolCall",
-  "convertToLlm",
-  "getApiKey",
-  "getFollowUpMessages",
-  "getSteeringMessages",
-  "model",
-  "prepareNextTurn",
-  "signal",
-  "toolExecution",
-  "transformContext",
-]);
 
 function replies(messages: AssistantMessage[]): {
   calls: Call[];
@@ -117,41 +101,6 @@ function createAgent(streamFn: AgentRequestStreamFn): Agent {
 }
 
 describe("context summary", () => {
-  it("builds the request that the Pi agent loop sends", async () => {
-    const { calls, streamFn } = replies([
-      assistant([{ type: "text", text: "Done." }]),
-    ]);
-    const agent = createAgent(streamFn);
-    agent.state.messages = writeAgentHistory(agent.state.messages, [
-      {
-        role: "system",
-        content: "",
-        sections: { skills: "<skills>a</skills>" },
-        timestamp: 0,
-      },
-    ]);
-    await agent.prompt("Fix the failing check.");
-
-    const request = await buildAgentModelRequest(
-      agent,
-      readAgentHistory(agent.state.messages).slice(0, -1),
-    );
-
-    expect(request.model).toBe(model);
-    expect(request.context).toEqual(calls[0]!.context);
-    expect(request.context.messages.map(({ role }) => role)).toEqual(["user"]);
-    const requestOptions = (options: SimpleStreamOptions) =>
-      Object.fromEntries(
-        Object.entries(options).filter(
-          ([key, value]) => value !== undefined && !LOOP_CONFIG_KEYS.has(key),
-        ),
-      );
-    expect(requestOptions(request.options)).toEqual(
-      requestOptions(calls[0]!.options),
-    );
-    expect(request.options.reasoning).toBe("low");
-  });
-
   it("appends one instruction to the request and returns the summary", async () => {
     const { calls, streamFn } = replies([
       assistant(

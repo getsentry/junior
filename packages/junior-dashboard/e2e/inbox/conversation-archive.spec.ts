@@ -128,13 +128,13 @@ test.describe("new UI", () => {
       );
     });
     await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
-    const conversationLink = page.getByRole("link", {
+    const threadLink = page.getByRole("link", {
       name: /Dashboard QA edge cases/,
     });
     const archiveButton = page.getByRole("button", {
       name: "Archive Dashboard QA edge cases",
     });
-    await conversationLink.hover();
+    await threadLink.hover();
 
     const currentUrl = page.url();
     const archiveRequestPromise = page.waitForRequest(
@@ -142,7 +142,7 @@ test.describe("new UI", () => {
         request.method() === "POST" && request.url().endsWith(ARCHIVE_PATH),
     );
     await archiveButton.click();
-    await expect(conversationLink).toHaveCount(0);
+    await expect(threadLink).toHaveCount(0);
     const archiveRequest = await archiveRequestPromise;
     expect(archiveRequest.postDataJSON()).toMatchObject({ archived: true });
     expect(page.url()).toBe(currentUrl);
@@ -162,7 +162,7 @@ test.describe("new UI", () => {
         name: "Undo archive for Dashboard QA edge cases",
       })
       .click();
-    await expect(conversationLink).toBeVisible();
+    await expect(threadLink).toBeVisible();
     await expect(
       page.getByRole("button", {
         name: "Undo archive for Dashboard QA edge cases",
@@ -171,7 +171,7 @@ test.describe("new UI", () => {
     const restoreRequest = await restoreRequestPromise;
     expect(restoreRequest.postDataJSON()).toMatchObject({ archived: false });
     await expect(undoNotice).toHaveCount(0);
-    await expect(conversationLink).toBeVisible();
+    await expect(threadLink).toBeVisible();
     expect(page.url()).toBe(currentUrl);
   });
 
@@ -201,10 +201,10 @@ test.describe("new UI", () => {
     await expect(page).toHaveURL(
       `${dashboard.baseURL}/inbox?view=conversations`,
     );
-    const conversationLink = page.getByRole("link", {
+    const threadLink = page.getByRole("link", {
       name: /Dashboard QA edge cases/,
     });
-    await expect(conversationLink).toHaveCount(0);
+    await expect(threadLink).toHaveCount(0);
     releaseArchive();
 
     const archiveError = page.getByRole("alert").filter({
@@ -212,7 +212,7 @@ test.describe("new UI", () => {
     });
     await expect(archiveError).toContainText("Dashboard QA edge cases");
     await page.getByRole("button", { name: "Show sidebar" }).click();
-    await expect(conversationLink).toBeVisible();
+    await expect(threadLink).toBeVisible();
   });
 
   test("on a phone, an archive toast keeps its Undo in reach", async ({
@@ -306,10 +306,10 @@ test.describe("new UI", () => {
       });
       await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
 
-      const conversationLink = page.getByRole("link", {
+      const threadLink = page.getByRole("link", {
         name: /Dashboard QA edge cases/,
       });
-      await conversationLink.hover();
+      await threadLink.hover();
       await page.clock.pauseAt(NOW_MS + test.info().timeout);
       await page
         .getByRole("button", { name: "Archive Dashboard QA edge cases" })
@@ -449,15 +449,15 @@ test.describe("new UI", () => {
     });
     await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
 
-    const conversationLink = page.getByRole("link", {
+    const threadLink = page.getByRole("link", {
       name: /Dashboard QA edge cases/,
     });
-    await conversationLink.hover();
+    await threadLink.hover();
     await page
       .getByRole("button", { name: "Archive Dashboard QA edge cases" })
       .click();
 
-    await expect(conversationLink).toBeVisible();
+    await expect(threadLink).toBeVisible();
     const archiveError = page.getByRole("alert").filter({
       hasText: "Could not archive",
     });
@@ -465,7 +465,7 @@ test.describe("new UI", () => {
     await expect(archiveError).toContainText("Dashboard QA edge cases");
 
     await page.mouse.move(0, 0);
-    await conversationLink.hover();
+    await threadLink.hover();
     await page
       .getByRole("button", { name: "Archive Dashboard QA edge cases" })
       .click();

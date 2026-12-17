@@ -18,7 +18,7 @@ import {
 
 export function registerCreateThreadTool(
   server: McpServer,
-  { app, attachmentStorage, queue, user }: McpToolContext,
+  { app, attachmentStorage, user }: McpToolContext,
 ): void {
   server.registerTool(
     "createThread",
@@ -61,7 +61,7 @@ export function registerCreateThreadTool(
             ...(title ? { title } : undefined),
             visibility,
           },
-          { attachmentStorage, queue },
+          { attachmentStorage },
         );
       } catch (error) {
         return apiToolError(error);

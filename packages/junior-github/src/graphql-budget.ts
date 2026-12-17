@@ -27,7 +27,7 @@ function resetText(resetAtMs: number, nowMs: number): string {
   return `${time} UTC (in ${minutes} min)`;
 }
 
-function conversationKey(threadId: string, hourStartMs: number): string {
+function threadKey(threadId: string, hourStartMs: number): string {
   return `graphql-budget:${threadId}:${hourStartMs}`;
 }
 
@@ -92,7 +92,7 @@ export async function assertGitHubSandboxGraphqlBudgetLeft(
   }
   const hourStartMs = nowMs - (nowMs % HOUR_MS);
   const spent =
-    (await ctx.cache.get<number>(conversationKey(threadId, hourStartMs))) ?? 0;
+    (await ctx.cache.get<number>(threadKey(threadId, hourStartMs))) ?? 0;
   if (spent < GITHUB_SANDBOX_GRAPHQL_CONVERSATION_BUDGET) {
     await takeInFlightSlot(ctx, threadId, nowMs);
     return;
@@ -155,7 +155,7 @@ export async function recordGitHubGraphqlSpend(
   }
   const hourStartMs = nowMs - (nowMs % HOUR_MS);
   await ctx.cache.update<number>(
-    conversationKey(sandboxThreadId, hourStartMs),
+    threadKey(sandboxThreadId, hourStartMs),
     (spent = 0) => ({
       ttlMs: hourStartMs + HOUR_MS - nowMs,
       value: spent + cost,

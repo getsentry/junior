@@ -19,7 +19,6 @@ import {
   type ProcessingReaction,
   startProcessingReactionForMessage,
 } from "@/chat/providers/slack/processing-reaction";
-import { SLACK_THREAD_OPTOUT_ACK } from "@/chat/providers/slack/runtime";
 import type { QueueConsumer } from "@/queue/contract";
 import {
   getMessageTs,
@@ -45,11 +44,11 @@ import { withLock } from "@/chat/state/locks";
 import {
   inboundMessageSchema,
   type InboundMessage,
-} from "@/chat/task-execution/state";
+} from "@/turn-steps/inbound-message";
 import {
   parseSlackMetadata,
   type SlackMessageMetadata,
-} from "@/chat/task-execution/slack-metadata";
+} from "@/chat/slack/message/metadata";
 import type { EngineContext } from "@/core/engine-context";
 import { signedTopic } from "@/core/queue";
 import { findWaitingInputs, hasInput } from "@/core/turn/inbox";
@@ -63,6 +62,9 @@ import {
   type HostEngineContext,
 } from "@/turn-steps/engine-context";
 import { appendCoreInboundMessages } from "@/turn-steps/ingress";
+
+const SLACK_THREAD_OPTOUT_ACK =
+  "Understood. I'll stay out of this thread unless someone @mentions me again.";
 
 type PassiveRouteApp = Pick<
   AppContext,
@@ -213,7 +215,7 @@ async function routeHeldMessages(
       // oxlint-disable-next-line no-await-in-loop -- Decide batches in arrival order.
       const decision = await decideBatch(app, policy, {
         batch,
-        conversationContext: buildThreadContext(thread, {
+        threadContext: buildThreadContext(thread, {
           assistantName: app.config.bot.name,
           excludeMessageIds: batch.map((entry) => entry.message.id),
         }).text,
@@ -309,7 +311,7 @@ async function decideBatch(
   policy: ReturnType<typeof createSubscribedReplyPolicy>,
   args: {
     batch: HeldMessage[];
-    conversationContext: string | undefined;
+    threadContext: string | undefined;
     threadId: string;
   },
 ): Promise<SubscribedReplyDecision> {
@@ -323,7 +325,7 @@ async function decideBatch(
   const decision = await policy({
     rawText: text.rawText,
     text: text.userText,
-    conversationContext: args.conversationContext,
+    threadContext: args.threadContext,
     hasAttachments: batch.some((entry) => entry.message.attachments.length > 0),
     context: {
       threadId,

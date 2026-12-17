@@ -114,7 +114,7 @@ import {
   startGitHubAnnotationNames,
 } from "./annotation-names.js";
 import { githubImageSource } from "./images.js";
-import { listGitHubConversationWork } from "./pull-request-outcomes/conversation-work.js";
+import { listGitHubThreadWork } from "./pull-request-outcomes/conversation-work.js";
 import {
   additionalActorCoauthorTrailers,
   gitHooksPath,
@@ -122,7 +122,7 @@ import {
   setGitHooksPathEnv,
 } from "./git-config.js";
 import { mentionGitHubLogins } from "./login-mentions.js";
-import { loadGitHubConversationTitleContext } from "./conversation-title-context.js";
+import { loadGitHubThreadTitleContext } from "./conversation-title-context.js";
 import { prepareWorkspace } from "./workspace-prepare.js";
 import { githubCloneCommandRedirect } from "./clone-command.js";
 import { gitHooksPathOverrideRedirect } from "./hooks-path-command.js";
@@ -358,7 +358,7 @@ export function githubPlugin(
     hooks: {
       guardian: { context: githubGuardianContext },
       async threadTitleContext(ctx) {
-        return await loadGitHubConversationTitleContext({
+        return await loadGitHubThreadTitleContext({
           config: ctx.config,
           log: ctx.log,
           text: ctx.text,
@@ -513,7 +513,7 @@ export function githubPlugin(
         });
       },
       async unfinishedWork(ctx) {
-        return await listGitHubConversationWork(ctx.codeChanges, ctx.threadIds);
+        return await listGitHubThreadWork(ctx.codeChanges, ctx.threadIds);
       },
       routes(ctx) {
         const installationEnv = {

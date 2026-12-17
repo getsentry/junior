@@ -53,11 +53,6 @@ import { readSlackEnv, slackEnvNames, slackSchema } from "@/config/slack";
 import { deriveSql, readSqlEnv, sqlEnvNames, sqlSchema } from "@/config/sql";
 import { readStateEnv, stateEnvNames, stateSchema } from "@/config/state";
 import { deriveTrust, trustSchema } from "@/config/trust";
-import {
-  readTurnEngineEnv,
-  turnEngineEnvNames,
-  turnEngineFields,
-} from "@/config/turn-engine";
 import { readWebPushEnv, webPushSchema } from "@/config/web-push";
 import { artifactsSchema, readArtifactsEnv } from "@/config/artifacts";
 
@@ -80,7 +75,6 @@ const configObjectSchema = z.strictObject({
   functionMaxDurationSeconds: functionMaxDurationSecondsSchema,
   limits: limitsSchema.optional(),
   ...killSwitchFields,
-  ...turnEngineFields,
   encryption: encryptionSchema,
   secrets: secretsSchema,
   signIn: signInSchema,
@@ -105,7 +99,7 @@ function derive({
     ...config,
     bot: deriveBot(bot, limits, functionMaxDurationSeconds),
     deployment: deriveDeployment(deployment),
-    conversationWorkSoftYieldAfterMs: resolveThreadWorkSoftYieldAfterMs(
+    threadWorkSoftYieldAfterMs: resolveThreadWorkSoftYieldAfterMs(
       functionMaxDurationSeconds,
     ),
     sql: deriveSql(sql),
@@ -133,7 +127,6 @@ const ENV_NAMES: Record<string, string> = {
   ...attachmentStorageEnvNames,
   ...queueEnvNames,
   ...killSwitchEnvNames,
-  ...turnEngineEnvNames,
   ...encryptionEnvNames,
   ...sqlEnvNames,
   ...slackEnvNames,
@@ -153,7 +146,6 @@ function readEnv(env: Env): ConfigInput {
     pluginEnv: readPluginEnv(env),
     queue: readQueueEnv(env),
     ...readKillSwitchesEnv(env),
-    ...readTurnEngineEnv(env),
     encryption: readEncryption(env),
     secrets: readSecretsEnv(env),
     signIn: readSignInEnv(env),

@@ -39,7 +39,7 @@ const app = createDashboardApp({
       return Response.redirect("https://accounts.google.com", 302);
     },
   },
-  mockConversations: true,
+  mockThreads: true,
 });
 
 const baseURL = `http://127.0.0.1:${port}`;

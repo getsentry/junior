@@ -208,7 +208,7 @@ async function hydrate(
   const rows = itemRows.map((row) => row.item);
   const ids = rows.map((row) => row.id);
   const readLinkUsers = async () => {
-    const [assigneeRows, conversationRows] =
+    const [assigneeRows, threadRows] =
       reads?.links ?? (await readItemLinks(db, ids));
     const userIds = [
       ...assigneeRows.map((row) => row.userId),
@@ -225,9 +225,9 @@ async function hydrate(
       userIds.filter((id) => !known.has(id)),
     );
     const users = new Map([...known, ...missed]);
-    return { assigneeRows, conversationRows, users };
+    return { assigneeRows, threadRows, users };
   };
-  const [{ assigneeRows, conversationRows, users }, heads] = await Promise.all([
+  const [{ assigneeRows, threadRows, users }, heads] = await Promise.all([
     readLinkUsers(),
     readInboxItemHeads(
       db,
@@ -255,7 +255,7 @@ async function hydrate(
         .flatMap((assignee) => users.get(assignee.userId) ?? [])
         .sort((a, b) => a.email.localeCompare(b.email)),
       body: content.body ?? "",
-      threadIds: conversationRows
+      threadIds: threadRows
         .filter((link) => link.itemId === row.id)
         .map((link) => link.threadId)
         .sort(),

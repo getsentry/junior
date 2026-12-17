@@ -19,7 +19,6 @@ import {
 } from "@/chat/attachments/store";
 import { loadConfig } from "@/config";
 import { juniorAttachments } from "@/db/schema";
-import { createThreadWorkQueueTestAdapter } from "../fixtures/thread-work";
 import { useAppContext } from "../fixtures/app-context";
 
 const testApp = useAppContext();
@@ -220,7 +219,6 @@ describe("S3 attachment storage", () => {
       "/",
       createJuniorApi({
         app: { ...testApp(), attachmentStorage: storage },
-        threadWorkQueue: createThreadWorkQueueTestAdapter(),
         waitUntil: () => undefined,
       }),
     );

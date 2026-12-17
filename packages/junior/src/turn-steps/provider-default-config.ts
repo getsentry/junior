@@ -15,8 +15,8 @@ import {
 } from "@/chat/services/provider-default-config";
 import { resolveSlackReplyTarget, sendSlackReply } from "@/chat/slack/reply";
 import { parseSlackMessageTs } from "@/chat/slack/timestamp";
-import type { InboundMessage } from "@/chat/task-execution/state";
-import { parseSlackMetadata } from "@/chat/task-execution/slack-metadata";
+import type { InboundMessage } from "@/turn-steps/inbound-message";
+import { parseSlackMetadata } from "@/chat/slack/message/metadata";
 import type { TurnDestination } from "@/db/schema/turn-inbox";
 import { compat__isExplicitSlackMention } from "./compat__input-message";
 import {

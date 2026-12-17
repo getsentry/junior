@@ -290,7 +290,7 @@ export function createSignInHelpers(
   return {
     linkState,
     completeSignIn,
-    conversationStatus: threadStatus,
+    threadStatus,
     authorizationEvents,
     authorizationRequests,
     toolResults,

@@ -22,8 +22,6 @@ import {
   agentDispatchTestDestination,
   createAgentDispatchTestRecord,
 } from "../fixtures/agent-dispatch";
-import { patchConfig } from "../fixtures/config";
-import { createThreadWorkQueueTestAdapter } from "../fixtures/thread-work";
 import { createAssistantMessage } from "../fixtures/model-stream";
 import { useAppContext } from "../fixtures/app-context";
 import { installTestSkills } from "../fixtures/skill-dirs";
@@ -67,7 +65,7 @@ async function startDispatch(
   ],
   source?: Parameters<typeof createAgentDispatchTestRecord>[3],
 ): Promise<string> {
-  const app = patchConfig(testApp(), { turnEngine: "core" });
+  const app = testApp();
   await setModelReplies(answers);
   const dispatch = await createAgentDispatchTestRecord(
     app,
@@ -78,9 +76,7 @@ async function startDispatch(
     undefined,
     outcomes,
   );
-  await enqueueAgentDispatch(harness.withAppQueue(app), dispatch, {
-    queue: createThreadWorkQueueTestAdapter(),
-  });
+  await enqueueAgentDispatch(harness.withAppQueue(app), dispatch, {});
   return getDispatchThreadId(dispatch);
 }
 
@@ -169,15 +165,13 @@ describe("an Automation run's dispatch Turn on core", () => {
 
   it("does not post its final text", async () => {
     const run = await harness();
-    const app = patchConfig(testApp(), { turnEngine: "core" });
+    const app = testApp();
     await setModelReplies([
       createAssistantMessage({ type: "text", text: "Digest posted." }),
     ]);
     const dispatch = await createAgentDispatchTestRecord(app, randomUUID());
 
-    await enqueueAgentDispatch(run.withAppQueue(app), dispatch, {
-      queue: createThreadWorkQueueTestAdapter(),
-    });
+    await enqueueAgentDispatch(run.withAppQueue(app), dispatch, {});
     await run.runUntilIdle();
 
     expect(run.sends()).toEqual([]);
@@ -564,7 +558,7 @@ describe("an Automation run's dispatch outcome on core", () => {
       tools: hostTurnTools(skills.app),
     });
     onTestFinished(() => run.close());
-    const app = patchConfig(skills.app, { turnEngine: "core" });
+    const app = skills.app;
     await setModelReplies([
       call("loadSkill", { skill_name: "weather-lookup" }),
       call("reply", { text: "Sunny in Vienna." }),
@@ -582,9 +576,7 @@ describe("an Automation run's dispatch outcome on core", () => {
       plugin: "scheduler",
     });
 
-    await enqueueAgentDispatch(run.withAppQueue(app), record, {
-      queue: createThreadWorkQueueTestAdapter(),
-    });
+    await enqueueAgentDispatch(run.withAppQueue(app), record, {});
     await run.runUntilIdle();
 
     const threadId = getDispatchThreadId(record);
