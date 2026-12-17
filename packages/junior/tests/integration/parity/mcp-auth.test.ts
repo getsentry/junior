@@ -364,33 +364,44 @@ describe.each(ENGINES)("MCP sign-in on %s", { timeout: 60_000 }, (engine) => {
 
   describe("tools-guardian:mcp-auth-stop-ignores-late-authorization", () => {
     describe("turn-lifecycle:stop-ends-sign-in-wait", () => {
-      it("saves a sign-in that comes after a stop, and runs nothing", async () => {
-        const { fixture, links } = await budgetFixture(engine);
-        fixture.model.reply(searchBudget, searchBudget, DONE);
-        await fixture.mention({ text: ASK, ts: THREAD_TS });
-        await fixture.drain();
-        await fixture.stopButton({
-          eventTs: "1712345.000150",
-          threadTs: THREAD_TS,
-        });
-        await fixture.drain();
+      it.each(["the stop button", "the `stop` keyword"])(
+        "saves a sign-in that comes after a stop with %s, and runs nothing",
+        async (stopWith) => {
+          const { fixture, links } = await budgetFixture(engine);
+          fixture.model.reply(searchBudget, searchBudget, DONE);
+          await fixture.mention({ text: ASK, ts: THREAD_TS });
+          await fixture.drain();
+          if (stopWith === "the stop button") {
+            await fixture.stopButton({
+              eventTs: "1712345.000150",
+              threadTs: THREAD_TS,
+            });
+          } else {
+            await fixture.mention({
+              text: "stop",
+              ts: "1712345.000150",
+              threadTs: THREAD_TS,
+            });
+          }
+          await fixture.drain();
 
-        const approval = await fetch(links()[0]!, { redirect: "manual" });
-        const page = await fixture.request(approval.headers.get("location")!);
-        await fixture.drain();
+          const approval = await fetch(links()[0]!, { redirect: "manual" });
+          const page = await fixture.request(approval.headers.get("location")!);
+          await fixture.drain();
 
-        expect(await page.text()).toContain("no longer waits");
-        expect(fixture.model.agentPrompts()).toHaveLength(1);
-        expect(fixture.slackPosts(THREAD_TS)).not.toContain(DONE);
-        await fixture.mention({
-          text: "And the Q4 budget?",
-          ts: "1712345.000200",
-          threadTs: THREAD_TS,
-        });
-        await fixture.drain();
-        expect(links()).toHaveLength(1);
-        expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(DONE);
-      });
+          expect(await page.text()).toContain("no longer waits");
+          expect(fixture.model.agentPrompts()).toHaveLength(1);
+          expect(fixture.slackPosts(THREAD_TS)).not.toContain(DONE);
+          await fixture.mention({
+            text: "And the Q4 budget?",
+            ts: "1712345.000200",
+            threadTs: THREAD_TS,
+          });
+          await fixture.drain();
+          expect(links()).toHaveLength(1);
+          expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(DONE);
+        },
+      );
     });
   });
 
@@ -766,6 +777,30 @@ describe.each(ENGINES)("MCP sign-in on %s", { timeout: 60_000 }, (engine) => {
       expect(links()).toHaveLength(2);
       await approveLatest();
       expect(links()).toHaveLength(2);
+      expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(DONE);
+    });
+
+    it("expires the callback of a sign-in that a newer link replaced", async () => {
+      const { fixture, links, approveLatest } = await budgetFixture(engine);
+      mockGuardianModel(["allow"]);
+      fixture.model.reply(searchBudget, searchBudget, callBudget, DONE);
+      await fixture.mention({ text: ASK, ts: THREAD_TS });
+      await fixture.drain();
+      await fixture.mention({
+        text: "Try the budget again.",
+        ts: "1712345.000200",
+        threadTs: THREAD_TS,
+      });
+      await fixture.drain();
+      expect(links()).toHaveLength(2);
+
+      const approval = await fetch(links()[0]!, { redirect: "manual" });
+      const page = await fixture.request(approval.headers.get("location")!);
+      await fixture.drain();
+
+      expect(page.status).toBe(400);
+      expect(fixture.slackPosts(THREAD_TS)).not.toContain(DONE);
+      await approveLatest();
       expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(DONE);
     });
 
