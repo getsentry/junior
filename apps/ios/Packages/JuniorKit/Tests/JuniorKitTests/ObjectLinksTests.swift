@@ -5,9 +5,11 @@ import Testing
 
 @Suite struct ObjectLinksTests {
   private func work(
-    _ key: String, _ url: String, title: String? = nil, status: String? = nil, type: String = "code_change"
+    _ key: String, _ url: String, title: String? = nil, status: LinkedWorkStatus? = nil,
+    type: LinkedWork.ObjectType = .codeChange
   ) -> LinkedWork {
-    LinkedWork(plugin: "github", key: key, objectType: type, label: key, title: title, status: status, url: url)
+    LinkedWork(
+      plugin: "github", key: LinkedWorkKey(key), objectType: type, label: key, title: title, status: status, url: url)
   }
 
   private var known: KnownObjects {
@@ -55,7 +57,7 @@ import Testing
   @Test func shortensLongTitlesAndDropsALabelThatRepeatsTheTitle() {
     let long = work("getsentry/junior#1", "https://x.dev/1", title: String(repeating: "a", count: 100))
     #expect(long.linkText == String(repeating: "a", count: 79) + "… (#1)")
-    let repeated = work("Deploy web", "https://x.dev/2", title: "Deploy web to production", type: "deployment")
+    let repeated = work("Deploy web", "https://x.dev/2", title: "Deploy web to production", type: .deployment)
     #expect(repeated.linkText == "Deploy web to production")
   }
 }

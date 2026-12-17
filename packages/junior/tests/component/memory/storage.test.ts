@@ -22,7 +22,7 @@ import {
 } from "@sentry/junior-plugin-api";
 import { Command, CommanderError } from "commander";
 import * as z from "zod";
-import { eq, isNotNull } from "drizzle-orm";
+import { eq, isNotNull, sql } from "drizzle-orm";
 import { describe, expect, it, vi } from "vitest";
 import { CONTENT_VERSION_HEADER } from "@/api/schema";
 import * as memorySqlSchema from "@/db/schema/memory";
@@ -58,6 +58,7 @@ import type {
 } from "@/chat/memory/store";
 import { createMemoryFixture, type MemoryFixture } from "./fixture";
 import { useConfig } from "../../fixtures/config";
+import { deferred } from "../../fixtures/thread-work";
 import { useAppContext } from "../../fixtures/app-context";
 import { useDatabase } from "../../fixtures/sql";
 
@@ -2838,6 +2839,7 @@ describe("memory plugin storage", () => {
       await reembedMemories({
         batchSize: 10,
         db: memoryDb(fixture),
+        deadlineMs: TEST_NOW_MS + 10_000,
         embedder: createTestEmbedder(),
       });
       await expect(
@@ -3187,6 +3189,30 @@ INSERT INTO junior_memory_memories (
       expect(newEmbedder.calls.at(-1)).toEqual([legacyMemory]);
       await createMemoryRegistration().hooks!.heartbeat!(heartbeatContext);
       expect(newEmbedder.calls).toHaveLength(4);
+
+      const locked = deferred();
+      const release = deferred();
+      const lockHeld = memoryDb(fixture).transaction(async (tx) => {
+        await tx.execute(
+          sql`LOCK TABLE junior_memory_embeddings IN ACCESS EXCLUSIVE MODE`,
+        );
+        locked.resolve();
+        await release.promise;
+      });
+      try {
+        await locked.promise;
+        await expect(
+          reembedMemories({
+            batchSize: 10,
+            db: memoryDb(fixture),
+            deadlineMs: Date.now() + 200,
+            embedder: newEmbedder,
+          }),
+        ).rejects.toMatchObject({ cause: { code: "57014" } });
+      } finally {
+        release.resolve();
+        await lockHeld;
+      }
     } finally {
       await fixture.close();
     }

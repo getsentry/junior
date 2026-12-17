@@ -10,7 +10,7 @@ struct MessageRow: View {
   @Environment(AppModel.self) private var app
   @Environment(\.sendReplyRating) private var sendReplyRating
   @Environment(\.knownObjects) private var knownObjects
-  let threadId: String
+  let threadId: ThreadID
   let message: MCPMessage
   /// Parsed body, when the caller keeps a cache; parsed here otherwise.
   var blocks: [MarkdownBlock]? = nil
@@ -66,7 +66,8 @@ struct MessageRow: View {
   /// The dashboard opens a transcript at the message of `?message=<id>`.
   private var messageLink: String? {
     guard let threadURL, var components = URLComponents(string: threadURL) else { return nil }
-    components.queryItems = (components.queryItems ?? []) + [URLQueryItem(name: "message", value: message.messageId)]
+    components.queryItems =
+      (components.queryItems ?? []) + [URLQueryItem(name: "message", value: message.messageId.rawValue)]
     return components.string
   }
 

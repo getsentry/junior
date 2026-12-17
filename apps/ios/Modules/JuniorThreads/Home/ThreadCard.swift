@@ -87,7 +87,7 @@ struct ThreadCard: View {
   private var route: Route { .thread(row.threadId) }
 
   private var tile: some View {
-    Icon(row.surface == "scheduler" ? "clock" : "message-square", size: 15)
+    Icon(row.surface == .scheduler ? "clock" : "message-square", size: 15)
       .foregroundStyle(Tokens.textMuted)
       .frame(width: 32, height: 32)
       .background(Tokens.surfacePanel, in: RoundedRectangle(cornerRadius: 6))
@@ -135,7 +135,7 @@ struct ThreadCard: View {
         }
         if let location {
           TagChip(label: location, outbound: row.locationUrl != nil) {
-            if row.surface == "slack" {
+            if row.surface == .slack {
               PathIcon.slack(size: 12).foregroundStyle(Tokens.textMuted)
             } else {
               Icon("clock", size: 12).foregroundStyle(Tokens.textMuted)

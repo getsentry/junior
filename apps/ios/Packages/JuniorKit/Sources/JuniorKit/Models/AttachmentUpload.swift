@@ -4,9 +4,9 @@ import Foundation
 public struct AttachmentFile: Sendable, Equatable {
   public var data: Data
   public var filename: String
-  public var contentType: String
+  public var contentType: ContentType
 
-  public init(data: Data, filename: String, contentType: String) {
+  public init(data: Data, filename: String, contentType: ContentType) {
     self.data = data
     self.filename = filename
     self.contentType = contentType
@@ -22,6 +22,6 @@ struct AttachmentUpload: Decodable, Sendable {
     var url: URL
   }
 
-  var uploadId: String
+  var uploadId: UploadID
   var target: Target
 }

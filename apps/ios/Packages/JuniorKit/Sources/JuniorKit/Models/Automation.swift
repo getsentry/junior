@@ -3,25 +3,38 @@ import Foundation
 /// One Automation (`mcpAutomationSchema`, or a REST list row or summary).
 /// Changes happen on the web.
 public struct Automation: Decodable, Sendable, Hashable, Identifiable {
-  public var id: String
-  /// `scheduled` or `event`.
-  public var kind: String
+  public struct Kind: OpenEnum {
+    public let rawValue: String
+    public init(rawValue: String) { self.rawValue = rawValue }
+    public static let scheduled = Self(rawValue: "scheduled")
+    public static let event = Self(rawValue: "event")
+  }
+
+  public struct Status: OpenEnum {
+    public let rawValue: String
+    public init(rawValue: String) { self.rawValue = rawValue }
+    public static let active = Self(rawValue: "active")
+    public static let blocked = Self(rawValue: "blocked")
+    public static let paused = Self(rawValue: "paused")
+    public static let completed = Self(rawValue: "completed")
+  }
+
+  public var id: AutomationID
+  public var kind: Kind
   public var title: String
   public var task: AutomationTask
-  /// `active`, `blocked`, `paused`, or `completed`.
-  public var status: String
+  public var status: Status
   public var statusReason: String?
   /// The schedule, or the events and filters that start a run.
   public var trigger: String
-  public var nextRunAt: Timestamp?
+  public var nextRunAt: NextRunAt?
   /// Slack channel that gets the results.
   public var destination: String
-  public var createdBy: String
+  public var createdBy: CreatorLabel
   public var ownedByYou: Bool
-  public var lastRunAt: Timestamp?
-  /// `blocked`, `completed`, or `failed`.
-  public var lastRunStatus: String?
-  public var lastThreadId: String?
+  public var lastRunAt: LastRunAt?
+  public var lastRunStatus: AutomationRun.Status?
+  public var lastThreadId: ThreadID?
   public var url: String?
 
   private enum CodingKeys: String, CodingKey {
@@ -43,11 +56,11 @@ public struct Automation: Decodable, Sendable, Hashable, Identifiable {
   /// view.
   public init(from decoder: Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
-    id = try container.decode(String.self, forKey: .id)
-    kind = try container.decode(String.self, forKey: .kind)
+    id = try container.decode(AutomationID.self, forKey: .id)
+    kind = try container.decode(Kind.self, forKey: .kind)
     title = try container.decode(String.self, forKey: .title)
     task = try container.decode(AutomationTask.self, forKey: .task)
-    status = try container.decode(String.self, forKey: .status)
+    status = try container.decode(Status.self, forKey: .status)
     statusReason = try container.decodeIfPresent(String.self, forKey: .statusReason)
     if let text = try? container.decode(String.self, forKey: .trigger) {
       trigger = text
@@ -61,21 +74,21 @@ public struct Automation: Decodable, Sendable, Hashable, Identifiable {
       let timezone = try container.decode(String.self, forKey: .timezone)
       trigger = "\(schedule) (\(timezone))"
     }
-    nextRunAt = try container.decodeIfPresent(Timestamp.self, forKey: .nextRunAt)
+    nextRunAt = try container.decodeIfPresent(NextRunAt.self, forKey: .nextRunAt)
     if let label = try? container.decode(String.self, forKey: .destination) {
       destination = label
     } else {
       destination = try container.decode(Destination.self, forKey: .destination).label
     }
-    createdBy = try container.decode(String.self, forKey: .createdBy)
+    createdBy = try container.decode(CreatorLabel.self, forKey: .createdBy)
     ownedByYou =
       try container.decodeIfPresent(Bool.self, forKey: .ownedByYou)
       ?? container.decode(Bool.self, forKey: .ownedByViewer)
-    lastRunAt = try container.decodeIfPresent(Timestamp.self, forKey: .lastRunAt)
-    lastRunStatus = try container.decodeIfPresent(String.self, forKey: .lastRunStatus)
-    lastThreadId = try container.decodeIfPresent(String.self, forKey: .lastThreadId)
+    lastRunAt = try container.decodeIfPresent(LastRunAt.self, forKey: .lastRunAt)
+    lastRunStatus = try container.decodeIfPresent(AutomationRun.Status.self, forKey: .lastRunStatus)
+    lastThreadId = try container.decodeIfPresent(ThreadID.self, forKey: .lastThreadId)
     url =
       try container.decodeIfPresent(String.self, forKey: .url)
-      ?? dashboardLink(decoder, "/automations/\(formEncode(id))")
+      ?? dashboardLink(decoder, "/automations/\(formEncode(id.rawValue))")
   }
 }
