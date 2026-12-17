@@ -107,7 +107,7 @@ async function viewerMessagesApp() {
     "/",
     createJuniorApi({
       app: { ...testApp(), attachmentStorage: createMemoryAttachmentStorage() },
-      conversationWorkQueue: createThreadWorkQueueTestAdapter(),
+      threadWorkQueue: createThreadWorkQueueTestAdapter(),
       waitUntil: () => undefined,
     }),
   );
@@ -195,7 +195,7 @@ async function actOnItem(id: string, action: "dismiss") {
     "/",
     createJuniorApi({
       app: testApp(),
-      conversationWorkQueue: createThreadWorkQueueTestAdapter(),
+      threadWorkQueue: createThreadWorkQueueTestAdapter(),
     }),
   );
   const response = await app.request(
@@ -247,7 +247,7 @@ async function completeDashboardTurn(
 ): Promise<string[]> {
   const source = createWebSource(threadId, "private");
   const destination = { platform: "local" as const, threadId };
-  await app.stores.conversations.recordActivity({
+  await app.stores.threads.recordActivity({
     threadId,
     destination,
     nowMs: Date.now(),

@@ -29,10 +29,7 @@ function apiFor(email?: string): Hono<JuniorApiEnv> {
     if (email) context.set("viewer", await signedInViewer(testApp(), email));
     await next();
   });
-  app.route(
-    "/",
-    createJuniorApi({ app: testApp(), conversationWorkQueue: queue }),
-  );
+  app.route("/", createJuniorApi({ app: testApp(), threadWorkQueue: queue }));
   return app;
 }
 
@@ -142,7 +139,7 @@ describe("Lead API", () => {
     const leadId = await readLeadId(api, spaceId);
     expect((await postMessage(api, leadId, "lead-api-lists")).status).toBe(200);
     const nowMs = Date.now();
-    await testApp().stores.conversations.recordExecution({
+    await testApp().stores.threads.recordExecution({
       actorIdentityId: await resolveActorIdentityId(
         testApp(),
         testApp().sql,

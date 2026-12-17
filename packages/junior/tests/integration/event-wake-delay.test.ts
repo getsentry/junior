@@ -46,7 +46,7 @@ describe("event wake delay", () => {
   });
 
   it("waits for a burst of events before running one Turn", async () => {
-    const { actor, conversationStore, queue, state } =
+    const { actor, threadStore, queue, state } =
       await createThreadFixture(testApp());
     const threadId = createThreadId({
       actorEmail: actor.email,
@@ -55,10 +55,10 @@ describe("event wake delay", () => {
     await recordWebThreadActivity(testApp(), {
       actor,
       threadId,
-      conversationStore,
+      threadStore,
       nowMs: 1,
     });
-    await conversationStore.recordActivity({
+    await threadStore.recordActivity({
       activityAtMs: 1,
       threadId,
       nowMs: 1,
@@ -159,7 +159,7 @@ describe("event wake delay", () => {
     );
     const processNext = () =>
       processThreadQueueMessage(testApp(), queue.takeMessage(), {
-        conversationStore,
+        threadStore,
         queue,
         run,
       });
@@ -173,7 +173,7 @@ describe("event wake delay", () => {
         idempotencyKey: "human-message",
         message: "Please check now",
       },
-      { conversationStore, queue, state },
+      { threadStore, queue, state },
     );
     await expect(processNext()).resolves.toEqual({
       status: "pending_requeued",

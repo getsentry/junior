@@ -81,10 +81,10 @@ describe("inbox item prompt inputs", () => {
     await recordWebThreadActivity(testApp(), {
       actor: fixture.actor,
       threadId: WEB_THREAD_ID,
-      conversationStore: fixture.conversationStore,
+      threadStore: fixture.threadStore,
       nowMs: 1,
     });
-    await testApp().stores.conversations.recordActivity({
+    await testApp().stores.threads.recordActivity({
       threadId: CLI_THREAD_ID,
       destination: { platform: "local", threadId: CLI_THREAD_ID },
       nowMs: 1,
@@ -206,7 +206,7 @@ describe("inbox item prompt inputs", () => {
         message: "Also, what is on my calendar today?",
       },
       {
-        conversationStore: fixture.conversationStore,
+        threadStore: fixture.threadStore,
         queue: fixture.queue,
         state: fixture.state,
       },
@@ -291,7 +291,7 @@ describe("inbox item prompt inputs on the core Turn engine", () => {
     await recordWebThreadActivity(testApp(), {
       actor: fixture.actor,
       threadId: WEB_THREAD_ID,
-      conversationStore: fixture.conversationStore,
+      threadStore: fixture.threadStore,
       nowMs: 1,
     });
     const alice = (await resolveViewerUserFromSql(

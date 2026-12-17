@@ -25,7 +25,7 @@ async function thread(
   threadId: string,
   visibility: InboxItemVisibility,
 ): Promise<void> {
-  await testApp().stores.conversations.recordActivity({
+  await testApp().stores.threads.recordActivity({
     threadId,
     destination: {
       platform: "slack",
@@ -40,7 +40,7 @@ async function thread(
 
 async function childTask(parentThreadId: string): Promise<string> {
   const childThreadId = `${parentThreadId}:task`;
-  await testApp().stores.conversations.createChild({
+  await testApp().stores.threads.createChild({
     childThreadId,
     kind: "task",
     parentThreadId,

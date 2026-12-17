@@ -28,7 +28,7 @@ async function seedThread(
   threadId: string,
   visibility?: "public",
 ): Promise<void> {
-  await testApp().stores.conversations.recordActivity({
+  await testApp().stores.threads.recordActivity({
     destination: { platform: "local" as const, threadId },
     threadId,
     nowMs: 1_000,

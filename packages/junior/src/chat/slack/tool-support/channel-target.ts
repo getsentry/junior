@@ -44,7 +44,7 @@ export async function resolveSlackChannelRef(
     return { channelId };
   }
 
-  const known = await app.stores.conversations.findSlackDestinationByName({
+  const known = await app.stores.threads.findSlackDestinationByName({
     teamId: input.teamId,
     channelName: trimmed,
   });

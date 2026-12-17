@@ -14,7 +14,7 @@ export async function readSegmentState(
 ): Promise<{ workState: WorkState; archived: boolean }> {
   const [work, conversation, rootArchived] = await Promise.all([
     listThreadWork(app, [threadId]),
-    app.stores.conversations.get({ threadId }),
+    app.stores.threads.get({ threadId }),
     rootThreadIsArchived(app.sql, threadId),
   ]);
   const archived = rootArchived || conversation?.archivedAtMs !== undefined;

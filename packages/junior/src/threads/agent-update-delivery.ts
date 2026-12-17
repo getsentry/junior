@@ -52,7 +52,7 @@ export async function deliverAgentUpdate(
     watches: readonly MatchedWatch[];
   },
 ): Promise<void> {
-  const thread = await app.stores.conversations.get({
+  const thread = await app.stores.threads.get({
     threadId: args.threadId,
   });
   const agentResult = renderAgentResult({

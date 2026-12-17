@@ -64,7 +64,7 @@ import type { HostEngineContext } from "@/turn-steps/engine-context";
 interface OAuthCallbackOptions {
   botName: string;
   catalog: AppContext["catalog"];
-  conversationWorkQueue?: ThreadWorkQueue;
+  threadWorkQueue?: ThreadWorkQueue;
   engineCtx?: HostEngineContext;
 }
 
@@ -191,7 +191,7 @@ async function wakeAuthorizedPluginTurn(
         sessionId: turnId,
       }),
     },
-    options.conversationWorkQueue,
+    options.threadWorkQueue,
   );
 }
 
@@ -557,8 +557,8 @@ export async function GET(
           turnId: stored.resumeSessionId!,
           expectedVersion: turn.version,
         },
-        options.conversationWorkQueue
-          ? { queue: options.conversationWorkQueue }
+        options.threadWorkQueue
+          ? { queue: options.threadWorkQueue }
           : undefined,
       );
     });

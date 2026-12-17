@@ -170,7 +170,7 @@ async function turnUpdate(
   turn: TurnRecord,
 ): Promise<Omit<AgentUpdateContent, "actor" | "stillWorks">> {
   if (turn.failureReason === WORKER_LOST_FAILURE_REASON) {
-    const thread = await app.stores.conversations.get({
+    const thread = await app.stores.threads.get({
       threadId: turn.threadId,
     });
     if (!thread) {

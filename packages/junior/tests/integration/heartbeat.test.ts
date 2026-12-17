@@ -41,18 +41,15 @@ function createTestHeartbeatContext(
   context: AppContext,
   args: Omit<
     Parameters<typeof createHeartbeatContext>[0],
-    | "conversationWorkQueue"
-    | "dispatchForIdentity"
-    | "events"
-    | "sendPluginTask"
+    "threadWorkQueue" | "dispatchForIdentity" | "events" | "sendPluginTask"
   >,
 ) {
   return createHeartbeatContext({
     ...args,
-    conversationWorkQueue: threadWorkQueue,
+    threadWorkQueue,
     sendPluginTask: createVercelPluginTaskSender(args.app),
     dispatchForIdentity: createIdentityDispatcher(context, {
-      conversationWorkQueue: () => threadWorkQueue,
+      threadWorkQueue: () => threadWorkQueue,
     }),
     events: {
       async publish() {
@@ -68,17 +65,17 @@ function testHeartbeat(
   waitUntil: Parameters<typeof heartbeat>[1],
   options: Partial<Parameters<typeof heartbeat>[2]> = {},
 ) {
-  const queue = options.conversationWorkQueue ?? threadWorkQueue;
+  const queue = options.threadWorkQueue ?? threadWorkQueue;
   return heartbeat(request, waitUntil, {
     app: context,
     ...options,
-    conversationWorkQueue: queue,
+    threadWorkQueue: queue,
     sendPluginTask:
       options.sendPluginTask ?? createVercelPluginTaskSender(context),
     dispatchForIdentity:
       options.dispatchForIdentity ??
       createIdentityDispatcher(context, {
-        conversationWorkQueue: () => queue,
+        threadWorkQueue: () => queue,
       }),
     events:
       options.events ??
@@ -234,7 +231,7 @@ describe("plugin heartbeat", () => {
         headers: { authorization: "Bearer heartbeat-secret" },
       }),
       waitUntil.fn,
-      { conversationWorkQueue: queue },
+      { threadWorkQueue: queue },
     );
 
     expect(response.status).toBe(202);
@@ -299,7 +296,7 @@ describe("plugin heartbeat", () => {
         headers: { authorization: "Bearer heartbeat-secret" },
       }),
       waitUntil.fn,
-      { conversationWorkQueue: queue },
+      { threadWorkQueue: queue },
     );
 
     expect(response.status).toBe(202);
@@ -353,7 +350,7 @@ describe("plugin heartbeat", () => {
         headers: { authorization: "Bearer heartbeat-secret" },
       }),
       waitUntil.fn,
-      { conversationWorkQueue: queue },
+      { threadWorkQueue: queue },
     );
 
     expect(response.status).toBe(202);
@@ -399,7 +396,7 @@ describe("plugin heartbeat", () => {
         headers: { authorization: "Bearer heartbeat-secret" },
       }),
       waitUntil.fn,
-      { conversationWorkQueue: queue },
+      { threadWorkQueue: queue },
     );
 
     expect(response.status).toBe(202);
@@ -454,7 +451,7 @@ describe("plugin heartbeat", () => {
       source: { kind: "plugin_dispatch" },
     });
     await expect(
-      appContext.stores.conversations.get({
+      appContext.stores.threads.get({
         threadId: getDispatchThreadId({ id: result.id }),
       }),
     ).resolves.toMatchObject({ kind: "thread", title: "Nightly sync" });

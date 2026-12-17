@@ -27,7 +27,7 @@ async function webFiles() {
   const fixture = await createThreadFixture(testApp());
   const threadId = "local:web:send-files";
   const destination = { platform: "local" as const, threadId };
-  await fixture.conversationStore.recordActivity({
+  await fixture.threadStore.recordActivity({
     threadId,
     actor: { email: fixture.actor.email, fullName: fixture.actor.fullName },
     destination,
@@ -96,7 +96,7 @@ describe("web file delivery", () => {
       "/",
       createJuniorApi({
         app: { ...testApp(), attachmentStorage: storage },
-        conversationWorkQueue: fixture.queue,
+        threadWorkQueue: fixture.queue,
         waitUntil: () => undefined,
       }),
     );

@@ -41,7 +41,7 @@ function apiWithViewer(
     "/",
     createJuniorApi({
       app: { ...testApp(), attachmentStorage: storage },
-      conversationWorkQueue: createThreadWorkQueueTestAdapter(),
+      threadWorkQueue: createThreadWorkQueueTestAdapter(),
       waitUntil: () => undefined,
     }),
   );
@@ -53,7 +53,7 @@ async function recordPendingSlackFile(
   visibility: "private" | "public" = "public",
 ) {
   const threadId = `slack:C-${visibility}:pending-${slackFileId}`;
-  await testApp().stores.conversations.recordActivity({
+  await testApp().stores.threads.recordActivity({
     threadId,
     destination: {
       channelId: "CPENDING",
@@ -84,7 +84,7 @@ async function recordPendingSlackFile(
 describe("conversation attachment API", () => {
   it("returns attachment bytes for public conversations", async () => {
     const threadId = "slack:C-public:attachment";
-    await testApp().stores.conversations.recordActivity({
+    await testApp().stores.threads.recordActivity({
       threadId,
       destination: {
         channelId: "CPUBLIC",
@@ -122,7 +122,7 @@ describe("conversation attachment API", () => {
 
   it("serves one byte range so media players can play and seek", async () => {
     const threadId = "slack:C-public:video-attachment";
-    await testApp().stores.conversations.recordActivity({
+    await testApp().stores.threads.recordActivity({
       threadId,
       destination: {
         channelId: "CPUBLIC",
@@ -208,7 +208,7 @@ describe("conversation attachment API", () => {
 
   it("returns attachment bytes only to private-conversation participants", async () => {
     const threadId = "slack:C-private:attachment";
-    await testApp().stores.conversations.recordActivity({
+    await testApp().stores.threads.recordActivity({
       actor: {
         email: "participant@example.com",
         platform: "slack",
@@ -553,7 +553,7 @@ describe("conversation attachment API", () => {
 
   it("hides purge-marked attachments", async () => {
     const threadId = "slack:C-public:purged-attachment";
-    await testApp().stores.conversations.recordActivity({
+    await testApp().stores.threads.recordActivity({
       threadId,
       destination: {
         channelId: "CPUBLIC",

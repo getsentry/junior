@@ -54,7 +54,7 @@ async function slackConversation(
   visibility: "public" | "private",
   teamId = "T123",
 ): Promise<void> {
-  await app.stores.conversations.recordActivity({
+  await app.stores.threads.recordActivity({
     threadId,
     destination: { platform: "slack", teamId, channelId },
     nowMs: Date.parse("2026-10-01T12:00:00.000Z"),
@@ -143,7 +143,7 @@ function api(app: AppContext, fixture: ThreadFixture, viewer: User) {
     "/",
     createJuniorApi({
       app: app,
-      conversationWorkQueue: fixture.queue,
+      threadWorkQueue: fixture.queue,
     }),
   );
   return (path: string) =>

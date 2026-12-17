@@ -13,7 +13,7 @@ const testApp = useAppContext();
 it("shows a reply that a plugin tool posted once, and keeps it out of the tool result", async () => {
   const fixture = await createThreadFixture(testApp());
   const threadId = "local:web:tool-replies";
-  await fixture.conversationStore.recordActivity({
+  await fixture.threadStore.recordActivity({
     threadId,
     actor: { email: fixture.actor.email, fullName: fixture.actor.fullName },
     destination: { platform: "local", threadId },

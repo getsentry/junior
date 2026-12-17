@@ -49,7 +49,7 @@ async function timerThread() {
   await recordWebThreadActivity(testApp(), {
     actor: fixture.actor,
     threadId,
-    conversationStore: fixture.conversationStore,
+    threadStore: fixture.threadStore,
     nowMs: Date.now(),
   });
   const toolContext = { ...context(testApp()), threadId };
@@ -63,8 +63,7 @@ async function timerThread() {
 
 it("gives a timer Turn's Guardian the creator's lines and the intent", async () => {
   const clock = vi.spyOn(Date, "now").mockReturnValue(1_800_000_000_000);
-  const { actor, conversationStore, queue } =
-    await createThreadFixture(testApp());
+  const { actor, threadStore, queue } = await createThreadFixture(testApp());
   const threadId = createThreadId({
     actorEmail: actor.email,
     idempotencyKey: "timer-creator",
@@ -72,7 +71,7 @@ it("gives a timer Turn's Guardian the creator's lines and the intent", async () 
   await recordWebThreadActivity(testApp(), {
     actor,
     threadId,
-    conversationStore,
+    threadStore,
     nowMs: clock(),
   });
   const request = "watch the export deploy and tell me when it lands";
@@ -435,14 +434,14 @@ it("keeps a root stopped when the stop drops queued input", async () => {
 it("saves a stopped child's timers until a person writes to its root", async () => {
   const clock = vi.spyOn(Date, "now").mockReturnValue(1_800_000_000_000);
   const fixture = await timerThread();
-  const { agentRuns, conversationStore, drain, queue, state } = fixture;
+  const { agentRuns, threadStore, drain, queue, state } = fixture;
   const { threadId } = await fixture.start({
     idempotencyKey: "root-with-child",
     message: "Start a child.",
   });
   await drain();
   const child = await spawnChildAgent(testApp(), {
-    conversationStore,
+    threadStore,
     idempotencyKey: "child-with-timers",
     parentThreadId: threadId,
     queue,
@@ -551,7 +550,7 @@ it("saves a stopped child's timers until a person writes to its root", async () 
       parentToolCallId: "parent-message",
       parentTurnId: "parent-message",
     },
-    { conversationStore, queue, state },
+    { threadStore, queue, state },
   );
   await drain();
   await expect(

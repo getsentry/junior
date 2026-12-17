@@ -426,7 +426,7 @@ describe("people profile API", () => {
       await recordWebThreadActivity(testApp(), {
         actor: webActor,
         threadId: webThreadId,
-        conversationStore: store,
+        threadStore: store,
         nowMs: Date.parse("2026-06-15T11:00:00.000Z"),
       });
 

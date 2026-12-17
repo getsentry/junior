@@ -48,7 +48,7 @@ const testApp = useAppContext();
 describe("conversation detail annotations", () => {
   it("only returns annotations to viewers with private-content access", async () => {
     const threadId = "slack:C-private:annotated-detail";
-    await testApp().stores.conversations.recordActivity({
+    await testApp().stores.threads.recordActivity({
       actor: {
         email: "Participant@Example.com",
         platform: "slack",
@@ -132,7 +132,7 @@ describe("conversation detail annotations", () => {
     });
     await linkGitHubMember(appContext);
     const threadId = "local:test:live-annotations";
-    await appContext.stores.conversations.recordActivity({
+    await appContext.stores.threads.recordActivity({
       destination: { platform: "local" as const, threadId },
       threadId,
       nowMs: 1,
@@ -253,7 +253,7 @@ describe("conversation detail annotations", () => {
       plugins: defineJuniorPlugins([sentryPlugin()]),
     });
     const threadId = "local:test:sentry-annotations";
-    await appContext.stores.conversations.recordActivity({
+    await appContext.stores.threads.recordActivity({
       destination: { platform: "local" as const, threadId },
       threadId,
       nowMs: 1,
@@ -435,7 +435,7 @@ async function annotatedPullRequestPage(
 ) {
   await linkGitHubMember(appContext);
   const threadId = `local:test:provider-change-${number}`;
-  await appContext.stores.conversations.recordActivity({
+  await appContext.stores.threads.recordActivity({
     destination: { platform: "local" as const, threadId },
     threadId,
     nowMs: 1,

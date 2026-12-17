@@ -102,7 +102,7 @@ async function createHarness(
       return;
     }
     await processThreadQueueMessage(testApp(), message, {
-      conversationStore: threadStore,
+      threadStore,
       queue,
       run: route,
     });
@@ -135,7 +135,7 @@ async function createHarness(
           parentToolCallId: args.idempotencyKey,
           parentTurnId: args.idempotencyKey,
         },
-        { conversationStore: threadStore, queue, state },
+        { threadStore, queue, state },
       ),
     queue,
     state,
@@ -151,7 +151,7 @@ async function createHarness(
           parentToolCallId: overrides.idempotencyKey,
           parentTurnId: overrides.idempotencyKey,
         },
-        { conversationStore: threadStore, queue, state },
+        { threadStore, queue, state },
       ),
   };
 }

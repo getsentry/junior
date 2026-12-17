@@ -94,7 +94,7 @@ async function createHelper(
       ...overrides,
     },
     {
-      conversationStore: harness.conversationStore,
+      threadStore: harness.threadStore,
       queue: harness.queue,
       state: harness.state,
     },

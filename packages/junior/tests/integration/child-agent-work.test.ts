@@ -72,8 +72,7 @@ describe("child agent task work", () => {
   });
 
   it("reads the root Location and visibility, sends only the final text to the parent, and keeps one prompt on every path", async () => {
-    const { conversationStore, fixture } =
-      await prepareSlackParentThread(testApp());
+    const { threadStore, fixture } = await prepareSlackParentThread(testApp());
     let observedVisibility: ReturnType<typeof getCurrentThreadPrivacy>;
     const modelContexts: Context[] = [];
     const laterReply = (text: string) => ({
@@ -119,7 +118,7 @@ describe("child agent task work", () => {
           parentToolCallId: "execute-1",
           parentTurnId: "parent-turn",
         },
-        { conversationStore, queue, state },
+        { threadStore, queue, state },
         2_000,
       );
       const taskMessageId = getParentMessageId(
@@ -127,7 +126,7 @@ describe("child agent task work", () => {
         "execute-1",
       );
       const turnId = buildDeterministicTurnId(taskMessageId);
-      const child = await conversationStore.get({
+      const child = await threadStore.get({
         threadId: childThreadId,
       });
       expect(child).toMatchObject({
@@ -369,7 +368,7 @@ describe("child agent task work", () => {
           parentToolCallId: "helper-1",
           parentTurnId: turnId,
         },
-        { conversationStore, queue, state },
+        { threadStore, queue, state },
       );
       await enqueueStarterUpdate(testApp(), {
         actor: slackSpawnInput.actor,
@@ -602,8 +601,7 @@ describe("child agent task work", () => {
       undelivered = [],
     }) => {
       mockGuardianAllows();
-      const { conversationStore, fixture } =
-        await prepareParentThread(testApp());
+      const { threadStore, fixture } = await prepareParentThread(testApp());
       const modelStream = vi.fn(createModelStream(outputs));
       const { process, queue, state } = await createThreadWorkHarness(
         testApp(),
@@ -619,7 +617,7 @@ describe("child agent task work", () => {
             parentTurnId: "parent-turn",
             ...(kind ? { kind } : undefined),
           },
-          { conversationStore, queue, state },
+          { threadStore, queue, state },
         );
         const turnId = parentTaskTurnId(parentThreadId, "failed-result-1");
         if (replied) {
@@ -753,8 +751,7 @@ describe("child agent task work", () => {
       const { context: appContext } = await createTestApp({
         plugins: upkeepPlugins(markDone),
       });
-      const { conversationStore, fixture } =
-        await prepareParentThread(appContext);
+      const { threadStore, fixture } = await prepareParentThread(appContext);
       const agentRunner = createModelAgentRunner(
         appContext,
         createModelStream([
@@ -783,7 +780,7 @@ describe("child agent task work", () => {
             parentTurnId: "parent-turn",
             ...(fork ? { fork } : undefined),
           },
-          { conversationStore, queue, state },
+          { threadStore, queue, state },
         );
         const turnId = parentTaskTurnId(parentThreadId, "resume-1");
         if (earlierAnswer) {

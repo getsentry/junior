@@ -30,7 +30,7 @@ function api(fixture: ThreadFixture, viewer: User) {
     "/",
     createJuniorApi({
       app: testApp(),
-      conversationWorkQueue: fixture.queue,
+      threadWorkQueue: fixture.queue,
     }),
   );
   return {
@@ -63,7 +63,7 @@ describe("inbox items of a Conversation", () => {
     const ana = await user(testApp(), "ana@example.com");
     const cal = await user(testApp(), "cal@example.com");
     const ben = await user(testApp(), "ben@example.com");
-    await testApp().stores.conversations.recordActivity({
+    await testApp().stores.threads.recordActivity({
       actor: { email: "ben@example.com" },
       threadId: "local:web:shared",
       destination: { platform: "local", threadId: "local:web:shared" },
@@ -232,7 +232,7 @@ describe("inbox items of a Conversation", () => {
     const fixture = await createThreadFixture(testApp());
     const ana = await user(testApp(), "ana@example.com");
     const ben = await user(testApp(), "ben@example.com");
-    await testApp().stores.conversations.recordActivity({
+    await testApp().stores.threads.recordActivity({
       actor: { email: "ben@example.com" },
       threadId: "local:web:private",
       destination: { platform: "local", threadId: "local:web:private" },

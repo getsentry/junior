@@ -39,7 +39,7 @@ export async function forkThreadAtReply(
   const { threadId } = input;
   const executor = app.sql;
   const events = app.stores.events;
-  const store = app.stores.conversations;
+  const store = app.stores.threads;
   return withThreadEventLock(executor, input.sourceThreadId, () =>
     withThreadEventLock(executor, threadId, async () => {
       if (await store.get({ threadId })) return { threadId };
@@ -99,7 +99,7 @@ export async function forkThreadAtReply(
       await recordWebThreadActivity(app, {
         actor: webActorFromUser(input.viewer),
         threadId,
-        conversationStore: store,
+        threadStore: store,
         nowMs,
         rootVisibility: input.visibility,
         rootKind: input.kind,

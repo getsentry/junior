@@ -29,7 +29,7 @@ export async function hydrateTurnVisionContext(
   if (!bot.visionModelId) return;
   if (!(await readsFirstTurnInputs({ executor }, turn, inputs))) return;
   const { threadId } = turn;
-  const location = (await app.stores.conversations.get({ threadId }))?.location;
+  const location = (await app.stores.threads.get({ threadId }))?.location;
   if (location?.provider !== "slack" || !location.threadTs) return;
 
   const thread = coerceThreadState(undefined);

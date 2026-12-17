@@ -39,7 +39,7 @@ export async function recordSlackActivity(
   const destination = source && createSlackDestination(source);
   if (!destination) throw new Error("Slack input has no Slack Destination");
   const { slackChannel } = newest;
-  await app.stores.conversations.recordActivity({
+  await app.stores.threads.recordActivity({
     ...(newest.actor.platform === "slack"
       ? { actor: toStoredSlackActor(newest.actor) }
       : undefined),

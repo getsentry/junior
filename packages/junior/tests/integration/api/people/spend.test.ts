@@ -222,7 +222,7 @@ describe("personal spend API", () => {
       await recordWebThreadActivity(testApp(), {
         actor: webAlice,
         threadId: webThreadId,
-        conversationStore: store,
+        threadStore: store,
         nowMs: Date.parse("2026-06-14T09:00:00.000Z"),
       });
       await recordTurnCost(store, {

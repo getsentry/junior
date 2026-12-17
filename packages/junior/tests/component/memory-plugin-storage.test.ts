@@ -74,7 +74,7 @@ async function recordPrivateThread(args: {
   nowMs: number;
   userId: string;
 }) {
-  const threads = testApp().stores.conversations;
+  const threads = testApp().stores.threads;
   await threads.recordActivity({
     actor: {
       email: args.email,
@@ -415,7 +415,7 @@ describe("memory host wiring", () => {
     await recordWebThreadActivity(testApp(), {
       actor: webActor,
       threadId: webThreadId,
-      conversationStore: testApp().stores.conversations,
+      threadStore: testApp().stores.threads,
       nowMs: Date.parse("2026-08-21T12:00:00.000Z"),
       rootVisibility: "private",
     });

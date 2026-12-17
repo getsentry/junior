@@ -39,12 +39,12 @@ describe("conversation tree roll-up", () => {
   it("orders needs_input over failed over working over idle, then stopped or done", async () => {
     const fixture = await createStatusFixture(testApp());
     const rootId = await recordSlackRoot(
-      fixture.conversationStore,
+      fixture.threadStore,
       "1700000000.000400",
     );
     const childIds = ["agent:roll-up-a", "agent:roll-up-b"];
     for (const childThreadId of childIds) {
-      await fixture.conversationStore.createChild({
+      await fixture.threadStore.createChild({
         childThreadId,
         kind: "task",
         parentThreadId: rootId,
@@ -83,15 +83,15 @@ describe("conversation tree roll-up", () => {
   it("rolls a grandchild up to its root and parent, not to a sibling", async () => {
     const fixture = await createStatusFixture(testApp());
     const rootId = await recordSlackRoot(
-      fixture.conversationStore,
+      fixture.threadStore,
       "1700000000.000450",
     );
     const otherRootId = await recordSlackRoot(
-      fixture.conversationStore,
+      fixture.threadStore,
       "1700000000.000460",
     );
     const args = {
-      conversationStore: fixture.conversationStore,
+      threadStore: fixture.threadStore,
       destination: SLACK_DESTINATION,
       queue: fixture.queue,
       state: fixture.state,
@@ -133,11 +133,11 @@ describe("conversation tree roll-up", () => {
   it("gives each Thread in the feed its own roll-up", async () => {
     const fixture = await createStatusFixture(testApp());
     const rootId = await recordSlackRoot(
-      fixture.conversationStore,
+      fixture.threadStore,
       "1700000000.000470",
     );
     for (const childThreadId of ["agent:feed-ask", "agent:feed-done"]) {
-      await fixture.conversationStore.createChild({
+      await fixture.threadStore.createChild({
         childThreadId,
         kind: "thread",
         parentThreadId: rootId,
@@ -163,11 +163,11 @@ describe("conversation tree roll-up", () => {
   it("watches while a pending Timer alone waits, until it ends", async () => {
     const fixture = await createStatusFixture(testApp());
     const threadId = await recordSlackRoot(
-      fixture.conversationStore,
+      fixture.threadStore,
       "1700000000.000500",
     );
     const childThreadId = "agent:tree-timer-child";
-    await fixture.conversationStore.createChild({
+    await fixture.threadStore.createChild({
       childThreadId,
       kind: "task",
       parentThreadId: threadId,
@@ -205,17 +205,17 @@ describe("conversation tree roll-up", () => {
   it("skips archived children and their descendants", async () => {
     const fixture = await createStatusFixture(testApp());
     const threadId = await recordSlackRoot(
-      fixture.conversationStore,
+      fixture.threadStore,
       "1700000000.000550",
     );
     const childThreadId = "agent:tree-archived-child";
     const grandchildThreadId = "agent:tree-archived-grandchild";
-    await fixture.conversationStore.createChild({
+    await fixture.threadStore.createChild({
       childThreadId,
       kind: "thread",
       parentThreadId: threadId,
     });
-    await fixture.conversationStore.createChild({
+    await fixture.threadStore.createChild({
       childThreadId: grandchildThreadId,
       kind: "task",
       parentThreadId: childThreadId,
@@ -253,13 +253,13 @@ describe("conversation tree roll-up", () => {
   it("reads the roll-up of a feed page and a detail in one statement", async () => {
     const fixture = await createStatusFixture(testApp());
     const threadId = await recordSlackRoot(
-      fixture.conversationStore,
+      fixture.threadStore,
       "1700000000.000600",
     );
-    await recordSlackRoot(fixture.conversationStore, "1700000000.000700");
+    await recordSlackRoot(fixture.threadStore, "1700000000.000700");
     const addChildren = async (childIds: string[]) => {
       for (const childThreadId of childIds) {
-        await fixture.conversationStore.createChild({
+        await fixture.threadStore.createChild({
           childThreadId,
           kind: "task",
           parentThreadId: threadId,

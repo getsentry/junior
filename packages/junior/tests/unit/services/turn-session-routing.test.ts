@@ -87,7 +87,7 @@ describe("resolveTurnSessionRouting", () => {
     await expect(
       resolveTurnSessionRouting(testApp(), {
         threadId: "slack:C123:1712345.0001",
-        conversationStore: store,
+        threadStore: store,
       }),
     ).resolves.toEqual({
       destination: DESTINATION,
@@ -103,7 +103,7 @@ describe("resolveTurnSessionRouting", () => {
     await expect(
       resolveTurnSessionRouting(testApp(), {
         threadId: "slack:C123:1712345.0001",
-        conversationStore: store,
+        threadStore: store,
       }),
     ).rejects.toThrow(
       "Thread slack:C123:1712345.0001 is missing durable routing metadata",
@@ -128,7 +128,7 @@ describe("resolveTurnResumeRouting", () => {
     await expect(
       resolveTurnResumeRouting(testApp(), {
         threadId: "agent-dispatch:other",
-        conversationStore: threadStore(),
+        threadStore: threadStore(),
         dispatchId: dispatch.id,
       }),
     ).rejects.toThrow(
@@ -167,7 +167,7 @@ describe("resolveConversationRouting", () => {
     await expect(
       resolveThreadRouting(testApp(), {
         threadId: "agent:child",
-        conversationStore: store,
+        threadStore: store,
       }),
     ).resolves.toEqual({
       destination: DESTINATION,
@@ -194,7 +194,7 @@ describe("resolveConversationRouting", () => {
     await expect(
       resolveThreadRouting(testApp(), {
         threadId: "slack:C123:1712345.0001",
-        conversationStore: store,
+        threadStore: store,
       }),
     ).resolves.toEqual({
       destination: DESTINATION,
@@ -220,7 +220,7 @@ describe("resolveConversationRouting", () => {
     await expect(
       resolveThreadRouting(testApp(), {
         threadId: "opaque-root",
-        conversationStore: store,
+        threadStore: store,
       }),
     ).resolves.toEqual({
       destination: DESTINATION,
@@ -254,7 +254,7 @@ describe("resolveConversationRouting", () => {
     await expect(
       resolveThreadRouting(testApp(), {
         threadId: "local:web:abc",
-        conversationStore: store,
+        threadStore: store,
       }),
     ).resolves.toEqual({
       destination: {
@@ -290,7 +290,7 @@ describe("resolveConversationRouting", () => {
     await expect(
       resolveThreadRouting(testApp(), {
         threadId: "local:web:dashboard",
-        conversationStore: store,
+        threadStore: store,
       }),
     ).resolves.toEqual({
       destination: {
@@ -324,7 +324,7 @@ describe("resolveConversationRouting", () => {
     await expect(
       resolveThreadRouting(testApp(), {
         threadId: "agent:child",
-        conversationStore: store,
+        threadStore: store,
       }),
     ).resolves.toBeUndefined();
   });

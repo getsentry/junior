@@ -365,7 +365,7 @@ export function createEndStoppedChildWork(
     await recordChildAgentEnded(app, threadId, "error", {
       includeWaiting: true,
     });
-    const thread = await app.stores.conversations.get({
+    const thread = await app.stores.threads.get({
       threadId,
     });
     const sender = await readChildThreadSender(app, threadId);

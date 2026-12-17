@@ -77,7 +77,7 @@ function signAtRealTime(): void {
 }
 
 async function recordPublicThread(threadId: string) {
-  await testApp().stores.conversations.recordActivity({
+  await testApp().stores.threads.recordActivity({
     threadId,
     destination: { channelId: "CS3", platform: "slack", teamId: "TS3" },
     nowMs: 1,
@@ -220,7 +220,7 @@ describe("S3 attachment storage", () => {
       "/",
       createJuniorApi({
         app: { ...testApp(), attachmentStorage: storage },
-        conversationWorkQueue: createThreadWorkQueueTestAdapter(),
+        threadWorkQueue: createThreadWorkQueueTestAdapter(),
         waitUntil: () => undefined,
       }),
     );

@@ -78,19 +78,19 @@ export async function resolveThreadIdForSlackThread(
   args: {
     canonicalSlackThreadId: string;
     claimAtMs?: number;
-    conversationStore?: ThreadStore | undefined;
+    threadStore?: ThreadStore | undefined;
     installation: SlackInstallationContext;
   },
 ): Promise<string> {
   // ast-grep-ignore: no-slack-thread-from-conversation-id -- inbound Thread.id
   const providerSlackThread = parseSlackThreadId(args.canonicalSlackThreadId);
-  const threadStore = args.conversationStore ?? app.stores.conversations;
+  const threadStore = args.threadStore ?? app.stores.threads;
   if (!providerSlackThread) {
     return args.canonicalSlackThreadId;
   }
   const ownerId = await findSlackThreadOwnerId(app, {
     channelId: providerSlackThread.channelId,
-    conversationStore: threadStore,
+    threadStore,
     teamId: args.installation.teamId ?? "",
     threadTs: providerSlackThread.threadTs,
   });
@@ -148,7 +148,7 @@ export async function persistSlackMessage(
     facts?: SlackInteractionInputFacts | undefined;
     installation: SlackInstallationContext;
     message: Message;
-    conversationStore?: ThreadStore | undefined;
+    threadStore?: ThreadStore | undefined;
     queue: ThreadWorkQueue;
     receivedAtMs: number;
     route: SlackMessageRoute;
@@ -167,7 +167,7 @@ export async function persistSlackMessage(
       ...(args.route === "mention"
         ? { claimAtMs: args.receivedAtMs }
         : undefined),
-      conversationStore: args.conversationStore,
+      threadStore: args.threadStore,
       installation: args.installation,
     }));
   const { inbound, slackThread: thread } = await buildSlackInput(app, {
@@ -199,7 +199,7 @@ export async function persistSlackMessage(
   }
   const appended = await appendAndEnqueueInboundMessage(app, {
     message: inbound,
-    conversationStore: args.conversationStore,
+    threadStore: args.threadStore,
     queue: args.queue,
     slackBotUserId: args.adapter.botUserId,
     ...(coreSubscribed ? { slackReceipt: true } : undefined),

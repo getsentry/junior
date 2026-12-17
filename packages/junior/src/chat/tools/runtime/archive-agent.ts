@@ -66,7 +66,7 @@ export function createArchiveAgentTool(
     ...archiveAgentToolDefinition,
     execute: async (input) => {
       const childThreadId = input.thread_id;
-      const child = await app.stores.conversations.get({
+      const child = await app.stores.threads.get({
         threadId: childThreadId,
       });
       if (!child || child.parentThreadId !== threadId) {

@@ -44,7 +44,7 @@ function api(fixture: ThreadFixture, viewer: User) {
     "/",
     createJuniorApi({
       app: testApp(),
-      conversationWorkQueue: fixture.queue,
+      threadWorkQueue: fixture.queue,
     }),
   );
   return async (path: string) =>
@@ -86,7 +86,7 @@ describe("inbox item with no assignees", () => {
   it("is up for grabs like an item for Everyone, so To do and its count match", async () => {
     const fixture = await createThreadFixture(testApp());
     const nowMs = Date.parse("2026-10-01T12:00:00.000Z");
-    await testApp().stores.conversations.recordActivity({
+    await testApp().stores.threads.recordActivity({
       threadId: THREAD_ID,
       destination: { platform: "slack", teamId: "T123", channelId: "CPUB" },
       nowMs,
@@ -137,7 +137,7 @@ describe("inbox item in a private Conversation", () => {
   it("is only for the people who can see its private Conversation", async () => {
     const fixture = await createThreadFixture(testApp());
     const privateId = "slack:CPRIV:1.000001";
-    await testApp().stores.conversations.recordActivity({
+    await testApp().stores.threads.recordActivity({
       threadId: privateId,
       destination: { platform: "slack", teamId: "T123", channelId: "CPRIV" },
       nowMs: Date.parse("2026-10-01T12:00:00.000Z"),
@@ -393,7 +393,7 @@ describe("inbox item for Everyone", () => {
         }),
       }),
     ]);
-    await testApp().stores.conversations.recordActivity({
+    await testApp().stores.threads.recordActivity({
       threadId: CLI_THREAD_ID,
       destination: { platform: "local", threadId: CLI_THREAD_ID },
       nowMs: Date.parse("2026-10-01T12:00:00.000Z"),

@@ -33,7 +33,7 @@ export async function setThreadDeliveryForViewer(
     viewer,
   );
   const thread = access.get(threadId)?.isParticipant
-    ? await app.stores.conversations.get({ threadId })
+    ? await app.stores.threads.get({ threadId })
     : undefined;
   if (!thread) throwApiError(404, "Thread not found.");
   if (!canPauseThreadDelivery(thread)) {

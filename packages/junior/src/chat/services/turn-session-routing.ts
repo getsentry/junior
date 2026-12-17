@@ -75,10 +75,10 @@ export async function resolveThreadRouting(
   app: Pick<AppContext, "stores">,
   args: {
     threadId: string;
-    conversationStore?: ThreadStore | undefined;
+    threadStore?: ThreadStore | undefined;
   },
 ): Promise<TurnSessionRouting | undefined> {
-  const threadStore = args.conversationStore ?? app.stores.conversations;
+  const threadStore = args.threadStore ?? app.stores.threads;
   const chain = await loadThreadChain(args.threadId, threadStore);
 
   let destination: Destination | undefined;
@@ -118,7 +118,7 @@ export async function resolveTurnSessionRouting(
   app: Pick<AppContext, "stores">,
   args: {
     threadId: string;
-    conversationStore?: ThreadStore | undefined;
+    threadStore?: ThreadStore | undefined;
   },
 ): Promise<RequiredTurnSessionRouting> {
   const routing = await resolveThreadRouting(app, args);
@@ -144,7 +144,7 @@ export async function resolveTurnResumeRouting(
   app: Pick<AppContext, "state" | "stores">,
   args: {
     threadId: string;
-    conversationStore?: ThreadStore | undefined;
+    threadStore?: ThreadStore | undefined;
     dispatchId?: string | undefined;
   },
 ): Promise<TurnResumeRouting> {

@@ -1509,7 +1509,7 @@ ORDER BY metric
       });
       await upsertTurnRecord(testApp(), {
         source: createWebSource(THREAD_ID),
-        conversationStore: store,
+        threadStore: store,
         threadId: THREAD_ID,
         destination: inboundMessage("hung-target").destination,
         lastProgressAtMs: 1_000,
@@ -1548,13 +1548,13 @@ ORDER BY metric
       const message = inboundMessage("slice");
       await appendInboundMessage(testApp(), {
         message,
-        conversationStore: store,
+        threadStore: store,
         nowMs: 1_000,
         state,
       });
       const lease = await startThreadWork(testApp(), {
         threadId: THREAD_ID,
-        conversationStore: store,
+        threadStore: store,
         nowMs: 2_000,
         state,
       });
@@ -1563,7 +1563,7 @@ ORDER BY metric
       }
       await requestAnotherSlice(testApp(), {
         threadId: THREAD_ID,
-        conversationStore: store,
+        threadStore: store,
         destination: message.destination,
         leaseToken: lease.leaseToken,
         nowMs: 3_000,
@@ -1590,13 +1590,13 @@ ORDER BY metric
       await migrateSchema(fixture.sql);
       await appendInboundMessage(testApp(), {
         message: inboundMessage("drain-sql"),
-        conversationStore: store,
+        threadStore: store,
         nowMs: 1_000,
         state,
       });
       const lease = await startThreadWork(testApp(), {
         threadId: THREAD_ID,
-        conversationStore: store,
+        threadStore: store,
         nowMs: 2_000,
         state,
       });
@@ -1607,7 +1607,7 @@ ORDER BY metric
 
       await drainThreadMailbox(testApp(), {
         threadId: THREAD_ID,
-        conversationStore: store,
+        threadStore: store,
         handle: async () => {},
         leaseToken: lease.leaseToken,
         nowMs: 3_000,

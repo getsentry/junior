@@ -139,7 +139,7 @@ export async function exportRecordedThread(
   app: AppContext,
   threadId: string,
 ): Promise<RecordedThread> {
-  const conversation = await app.stores.conversations.get({
+  const conversation = await app.stores.threads.get({
     threadId,
   });
   if (!conversation) {

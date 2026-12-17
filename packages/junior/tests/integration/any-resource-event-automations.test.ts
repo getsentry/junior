@@ -39,7 +39,7 @@ describe("event automations with no identifier", () => {
     fixture = createConfiguredJuniorSqlFixture(testApp());
     await migrateSchema(fixture.sql);
     queue = createThreadWorkQueueTestAdapter();
-    await testApp().stores.conversations.recordActivity({
+    await testApp().stores.threads.recordActivity({
       threadId: "test:event-annotations",
       destination: {
         platform: "local",

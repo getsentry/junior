@@ -15,7 +15,7 @@ export async function runMcpOauthCallbackRoute(
     state: string;
     code: string;
     agentRunner?: AgentRunner;
-    conversationWorkQueue?: ThreadWorkQueue;
+    threadWorkQueue?: ThreadWorkQueue;
     expectBackgroundWork?: boolean;
     relayed?: boolean;
   },
@@ -33,9 +33,9 @@ export async function runMcpOauthCallbackRoute(
     testWaitUntil,
     {
       botName: app.config.bot.name,
-      conversationWorkQueue: work.queue,
-      ...(args.conversationWorkQueue
-        ? { conversationWorkQueue: args.conversationWorkQueue }
+      threadWorkQueue: work.queue,
+      ...(args.threadWorkQueue
+        ? { threadWorkQueue: args.threadWorkQueue }
         : undefined),
     },
   );
@@ -48,7 +48,7 @@ export async function runMcpOauthCallbackRoute(
   for (const callback of callbacks) {
     await callback();
   }
-  if (!args.conversationWorkQueue) await work.drain();
+  if (!args.threadWorkQueue) await work.drain();
   return response;
 }
 
@@ -57,7 +57,7 @@ export async function approveMcpAuthorizationLink(
   args: {
     link: string;
     provider: string;
-    conversationWorkQueue: ThreadWorkQueue;
+    threadWorkQueue: ThreadWorkQueue;
   },
 ): Promise<void> {
   const approval = await fetch(args.link, { redirect: "manual" });
@@ -70,7 +70,7 @@ export async function approveMcpAuthorizationLink(
     provider: args.provider,
     state: callback.get("state") ?? "",
     code: callback.get("code") ?? "",
-    conversationWorkQueue: args.conversationWorkQueue,
+    threadWorkQueue: args.threadWorkQueue,
   });
   if (response.status !== 200) {
     throw new Error(`The MCP OAuth callback returned ${response.status}`);

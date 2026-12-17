@@ -82,7 +82,7 @@ async function approve(harness: ThreadWorkSlackHarness, link: string) {
   await approveMcpAuthorizationLink(testApp(), {
     link,
     provider: EVAL_MCP_AUTH_PROVIDER,
-    conversationWorkQueue: harness.wakes,
+    threadWorkQueue: harness.wakes,
   });
 }
 
@@ -196,7 +196,7 @@ describe("Slack MCP authorization", () => {
       provider: EVAL_MCP_AUTH_PROVIDER,
       state,
       code: callback.get("code")!,
-      conversationWorkQueue: harness.wakes,
+      threadWorkQueue: harness.wakes,
     });
 
     expect(response.status).toBe(400);

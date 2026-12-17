@@ -121,7 +121,7 @@ describe("slackThreadRead", () => {
   });
 
   it("returns Conversation ids for the thread", async () => {
-    const store = testApp().stores.conversations;
+    const store = testApp().stores.threads;
     const nowMs = Date.parse("2026-07-01T12:00:00.000Z");
     for (const threadId of [
       "automation-run:1",
@@ -478,7 +478,7 @@ describe("slackThreadRead", () => {
   });
 
   it("does not trust stale persisted public visibility when live Slack proof fails", async () => {
-    await testApp().stores.conversations.recordActivity({
+    await testApp().stores.threads.recordActivity({
       threadId: "slack:C0STALE:1700000000.100000",
       channelName: "was-public",
       destination: {

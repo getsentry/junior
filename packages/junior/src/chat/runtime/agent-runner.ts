@@ -29,7 +29,7 @@ export function createAgentRunner(
     backgroundCompactionQueue?: BackgroundCompactionQueue;
     bindMessageAgent?: AgentEnvironment["bindMessageAgent"];
     bindSpawnAgent?: AgentEnvironment["bindSpawnAgent"];
-    conversationWorkQueue?: ThreadWorkQueue;
+    threadWorkQueue?: ThreadWorkQueue;
     streamFn?: AgentRequestStreamFn;
     tracePropagation?: SandboxEgressTracePropagationConfig | undefined;
   },
@@ -40,7 +40,7 @@ export function createAgentRunner(
     backgroundCompactionQueue,
     bindMessageAgent,
     bindSpawnAgent,
-    conversationWorkQueue,
+    threadWorkQueue,
     streamFn,
     tracePropagation,
   } = options;
@@ -55,8 +55,7 @@ export function createAgentRunner(
           backgroundCompactionQueue:
             run.environment?.backgroundCompactionQueue ??
             backgroundCompactionQueue,
-          conversationWorkQueue:
-            run.environment?.conversationWorkQueue ?? conversationWorkQueue,
+          threadWorkQueue: run.environment?.threadWorkQueue ?? threadWorkQueue,
           sandboxTracePropagation:
             run.environment?.sandboxTracePropagation ?? tracePropagation,
           ...(bindSpawnAgent ? { bindSpawnAgent } : undefined),

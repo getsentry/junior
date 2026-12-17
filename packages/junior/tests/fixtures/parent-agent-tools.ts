@@ -26,7 +26,7 @@ export async function spawn(
 ) {
   const { childThreadId } = await bindSpawnAgent(app, parentRun(turnId), {
     maxAgentDepth: app.config.bot.maxAgentDepth,
-    conversationStore: harness.conversationStore,
+    threadStore: harness.threadStore,
     queue: harness.queue,
     state,
   })!({ task: "Check the deploy.", ...input }, { toolCallId });

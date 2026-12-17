@@ -42,7 +42,7 @@ async function topLevelThread(args: {
   const teamId = args.teamId ?? "T123";
   const threadTs = args.threadTs ?? "1712345.0001";
   const threadId = `slack:${args.channelId}:${threadTs}`;
-  await testApp().stores.conversations.recordActivity({
+  await testApp().stores.threads.recordActivity({
     threadId,
     destination: { channelId: args.channelId, platform: "slack", teamId },
     nowMs: 1_000,
@@ -85,7 +85,7 @@ async function spawnChild(
 ) {
   return await startChildAgent(testApp(), {
     actor: parentActor,
-    conversationStore: harness.conversationStore,
+    threadStore: harness.threadStore,
     idempotencyKey,
     parentThreadId: slackParentThreadId,
     queue: harness.queue,
@@ -523,7 +523,7 @@ describe("messageAgent", () => {
         privateMember,
         privateNeighbor,
       ]) {
-        await testApp().stores.conversations.recordActivity({
+        await testApp().stores.threads.recordActivity({
           threadId,
           nowMs: 1_000,
           source: "slack",

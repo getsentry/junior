@@ -24,7 +24,7 @@ async function recordOpenThread(
     title: string;
   },
 ): Promise<void> {
-  await app.stores.conversations.recordActivity({
+  await app.stores.threads.recordActivity({
     threadId: input.threadId,
     channelName: input.channelId.toLowerCase(),
     destination: {
@@ -56,7 +56,7 @@ describe("related conversations", () => {
       summary: "BYK is reviewing bundle baselines and snapshot flakes.",
       title: "New Inbox",
     });
-    await testApp().stores.conversations.createChild({
+    await testApp().stores.threads.createChild({
       childThreadId: LINKS_THREAD_ID,
       kind: "thread",
       parentThreadId: INBOX_THREAD_ID,

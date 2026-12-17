@@ -97,7 +97,7 @@ export function buildDispatchRoutingContext(
 }
 
 interface EnqueueAgentDispatchOptions {
-  conversationStore?: ThreadStore;
+  threadStore?: ThreadStore;
   nowMs?: number;
   queue: ThreadWorkQueue;
   state?: StateAdapter;
@@ -158,7 +158,7 @@ export async function enqueueAgentDispatch(
   if (!claimedDispatch) {
     return;
   }
-  const threadStore = options.conversationStore ?? app.stores.conversations;
+  const threadStore = options.threadStore ?? app.stores.threads;
   const threadId = getDispatchThreadId(claimedDispatch);
   const destination = claimedDispatch.destination;
   await threadStore.recordActivity({
@@ -198,7 +198,7 @@ export async function enqueueAgentDispatch(
       nowMs,
       await resolveActorIdentityId(app, app.sql, claimedDispatch.actor),
     ),
-    conversationStore: options.conversationStore,
+    threadStore: options.threadStore,
     nowMs,
     queue: options.queue,
     state: options.state ?? app.state,

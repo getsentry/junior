@@ -744,7 +744,7 @@ describe("remote ACP recovery", () => {
     );
     const threads = createAcpThreads(testApp(), {
       sql: testApp().sql,
-      conversationStore: harness.conversationStore,
+      threadStore: harness.threadStore,
       eventStore: testApp().stores.events,
       queue: harness.queue,
       state: harness.state,

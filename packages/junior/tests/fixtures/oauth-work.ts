@@ -15,7 +15,7 @@ export function createOAuthWork(app: AppContext, agentRunner: AgentRunner) {
     app: app,
     agentRunner,
     queue,
-    conversationStore: app.stores.conversations,
+    threadStore: app.stores.threads,
     getSlackAdapter: () => adapter,
     sendPluginTask: createVercelPluginTaskSender(app),
   });

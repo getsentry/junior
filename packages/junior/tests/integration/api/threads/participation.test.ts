@@ -53,7 +53,7 @@ async function person(name: string, teamId = "T1") {
     "/",
     createJuniorApi({
       app: testApp(),
-      conversationWorkQueue: createThreadWorkQueueTestAdapter(),
+      threadWorkQueue: createThreadWorkQueueTestAdapter(),
     }),
   );
   const api = (path: string, init?: RequestInit) =>
@@ -195,7 +195,7 @@ async function sharedThread(
   starter?: string,
   visibility: "private" | "public" = "public",
 ) {
-  await testApp().stores.conversations.recordActivity({
+  await testApp().stores.threads.recordActivity({
     ...(starter
       ? {
           actor: {
@@ -480,7 +480,7 @@ describe("private conversation membership", () => {
     await as(ana).invite(ben);
     expect((await as(ana).leave()).status).toBe(200);
 
-    await testApp().stores.conversations.recordActivity({
+    await testApp().stores.threads.recordActivity({
       threadId,
     });
     expect(await as(ana).reads()).toBe(false);

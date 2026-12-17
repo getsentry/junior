@@ -39,8 +39,8 @@ describe("automated-turn limit", () => {
     const clock = vi.spyOn(Date, "now").mockReturnValue(1_800_000_000_000);
     const harness = await createHarness(testApp());
     try {
-      const { conversationStore, queue, runs, state } = harness;
-      const work = { conversationStore, queue, state };
+      const { threadStore, queue, runs, state } = harness;
+      const work = { threadStore, queue, state };
       harness.onRun((run) => finishRun(testApp(), run));
       const viewer = await signedInViewer(testApp(), webTestActor.email);
       const actor = { ...webTestActor, userId: viewer.id };
@@ -154,7 +154,7 @@ describe("automated-turn limit", () => {
 
   it("renders the notice in the Slack thread unless the thread is detached", async () => {
     const threadId = "slack:C123:1700000000.100";
-    await testApp().stores.conversations.recordActivity({
+    await testApp().stores.threads.recordActivity({
       threadId,
       destination: {
         channelId: "C123",

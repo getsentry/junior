@@ -130,7 +130,7 @@ type InputFacts = {
 };
 
 export type CoreIngressDeps = {
-  conversationStore: ThreadStore;
+  threadStore: ThreadStore;
   slackBotUserId?: string | undefined;
   slackReceipt?: true;
 };
@@ -154,7 +154,7 @@ async function slackFacts(
     throw new Error("Slack input requires a Slack Destination and an author");
   }
   assertThreadTakesDestination(
-    await app.stores.conversations.get({
+    await app.stores.threads.get({
       threadId: message.threadId,
     }),
     destination,
@@ -311,7 +311,7 @@ async function webVisibility(
 
 async function webFacts(
   message: InboundMessage,
-  { conversationStore }: IngressContext,
+  { threadStore }: IngressContext,
 ): Promise<InputFacts> {
   const metadata = legacyWebMailboxMetadataSchema.parse(message.input.metadata);
   const storedAttachments = readMessageAttachments(message.input.attachments);
@@ -336,7 +336,7 @@ async function webFacts(
     destinationKey: null,
     source: createWebSource(
       message.threadId,
-      await webVisibility(conversationStore, message.threadId),
+      await webVisibility(threadStore, message.threadId),
     ),
     ...(storedAttachments.length ? { storedAttachments } : undefined),
     ...(message.input.artifactComments
@@ -349,7 +349,7 @@ async function webFacts(
 async function eventFacts(
   app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
   message: InboundMessage,
-  { conversationStore }: Pick<IngressContext, "conversationStore">,
+  { threadStore }: Pick<IngressContext, "threadStore">,
 ): Promise<InputFacts> {
   const { metadata } = message.input;
   if (!isEventMailboxMetadata(metadata)) {
@@ -368,7 +368,7 @@ async function eventFacts(
   const saved = readEventTaskFacts(message);
   const task = saved?.facts;
   const [{ destination, answerDestinations }, childActor] = await Promise.all([
-    eventDestinations(conversationStore, message.threadId),
+    eventDestinations(threadStore, message.threadId),
     childInputActor(app, message),
   ]);
   return {
@@ -401,12 +401,12 @@ async function eventFacts(
 async function dispatchFacts(
   app: Pick<AppContext, "state">,
   message: InboundMessage,
-  { conversationStore }: IngressContext,
+  { threadStore }: IngressContext,
 ): Promise<InputFacts> {
   const dispatchId = getDispatchIdForThread(message.threadId);
   const [dispatch, conversation] = await Promise.all([
     dispatchId ? getDispatchRecord(app, dispatchId) : undefined,
-    conversationStore.get({ threadId: message.threadId }),
+    threadStore.get({ threadId: message.threadId }),
   ]);
   if (!dispatch) {
     throw new Error(`No dispatch for ${message.threadId}`);
@@ -794,7 +794,7 @@ async function agentInputFacts(
     { destination, answerDestinations },
     { compat__eventMessage, compat__heldEventMessageMeta },
   ] = await Promise.all([
-    eventDestinations(app.stores.conversations, message.threadId),
+    eventDestinations(app.stores.threads, message.threadId),
     import("./compat__event-message"),
   ]);
   return {

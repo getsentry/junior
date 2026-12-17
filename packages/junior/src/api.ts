@@ -65,7 +65,7 @@ export { jsonResponse, REVALIDATED_READ_PATHS, revalidateContent };
 
 export interface JuniorApiOptions {
   app: AppContext;
-  conversationWorkQueue?: ThreadWorkQueue | undefined;
+  threadWorkQueue?: ThreadWorkQueue | undefined;
   waitUntil?: WaitUntilFn | undefined;
 }
 
@@ -96,7 +96,7 @@ export function createJuniorApi(options: JuniorApiOptions): Hono<JuniorApiEnv> {
   for (const path of REVALIDATED_READ_PATHS) app.use(path, revalidateContent);
 
   const queue =
-    options.conversationWorkQueue ?? createVercelThreadWorkQueue(options.app);
+    options.threadWorkQueue ?? createVercelThreadWorkQueue(options.app);
   const waitUntil: WaitUntilFn =
     options.waitUntil ??
     ((task) => vercelWaitUntil(typeof task === "function" ? task() : task));

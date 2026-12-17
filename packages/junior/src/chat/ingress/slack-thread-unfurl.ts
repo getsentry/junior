@@ -124,7 +124,7 @@ async function readPublicThread(
   app: Pick<AppContext, "sql" | "stores">,
   threadId: string,
 ): Promise<Thread | undefined> {
-  const thread = await app.stores.conversations.get({
+  const thread = await app.stores.threads.get({
     threadId,
   });
   if (!thread || thread.parentThreadId) return undefined;
@@ -295,7 +295,7 @@ async function continueHere(
     tellClicker(app, click, click.slackUserId, text);
   /* oxlint-disable no-await-in-loop -- Try again only after the attempt before. */
   for (let attempt = 0; attempt < 3; attempt += 1) {
-    const thread = await app.stores.conversations.get({
+    const thread = await app.stores.threads.get({
       threadId: click.threadId,
     });
     const access = thread

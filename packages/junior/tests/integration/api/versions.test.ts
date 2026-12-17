@@ -59,7 +59,7 @@ async function childAgentTurn(threadId: string, atMs: number) {
       createdAtMs: atMs,
     },
   ]);
-  await testApp().stores.conversations.recordExecution({
+  await testApp().stores.threads.recordExecution({
     threadId,
     createdAtMs: atMs,
     execution: {
@@ -236,7 +236,7 @@ describe("versions API", () => {
       .from(juniorThreads)
       .where(eq(juniorThreads.threadId, OWN));
     const actorIdentityId = root!.actorIdentityId ?? undefined;
-    await testApp().stores.conversations.recordExecution({
+    await testApp().stores.threads.recordExecution({
       actorIdentityId,
       threadId: OWN,
       createdAtMs: nowMs,
@@ -253,7 +253,7 @@ describe("versions API", () => {
       "threads",
     ]);
 
-    await testApp().stores.conversations.recordExecution({
+    await testApp().stores.threads.recordExecution({
       actorIdentityId,
       threadId: `${OWN}:child`,
       createdAtMs: nowMs,
@@ -271,7 +271,7 @@ describe("versions API", () => {
     ]);
     expect(feedMoved(withTurn, withTaskCost)).toEqual(["threads"]);
 
-    await testApp().stores.conversations.recordExecution({
+    await testApp().stores.threads.recordExecution({
       actorIdentityId,
       threadId: `${OWN}:child`,
       createdAtMs: nowMs,
@@ -317,7 +317,7 @@ describe("versions API", () => {
     expect(feedMoved(withRootTool, nextMinute)).toEqual(["activity", "status"]);
 
     const rootTurn = async (status: "idle" | "running", atMs: number) => {
-      await testApp().stores.conversations.recordExecution({
+      await testApp().stores.threads.recordExecution({
         threadId: OWN,
         createdAtMs: atMs,
         execution: { runId: "turn-2", status, updatedAtMs: atMs },
@@ -353,7 +353,7 @@ describe("versions API", () => {
           createdAtMs: atMs,
         },
       ]);
-      await testApp().stores.conversations.recordExecution({
+      await testApp().stores.threads.recordExecution({
         threadId,
         createdAtMs: atMs,
         execution: { runId: "thread-turn", status, updatedAtMs: atMs },
@@ -385,7 +385,7 @@ describe("versions API", () => {
     expect(feedMoved(threadRestarted, await read())).toEqual(["threads"]);
 
     const taskTurn = async (status: "idle" | "running", atMs: number) => {
-      await testApp().stores.conversations.recordExecution({
+      await testApp().stores.threads.recordExecution({
         threadId: `${OWN}:child`,
         createdAtMs: atMs,
         execution: { runId: "task-turn-2", status, updatedAtMs: atMs },

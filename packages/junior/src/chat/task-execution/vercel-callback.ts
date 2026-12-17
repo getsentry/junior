@@ -30,7 +30,7 @@ export const THREAD_WORK_VISIBILITY_TIMEOUT_BUFFER_SECONDS = 30;
 export interface ProcessThreadQueueMessageOptions {
   beforeWorkStops?: BeforeWorkStops | undefined;
   checkInIntervalMs?: number;
-  conversationStore?: ThreadStore;
+  threadStore?: ThreadStore;
   getSlackAdapter?: () => SlackAdapter;
   nowMs?: (() => number) | undefined;
   queue?: ThreadWorkQueue;
@@ -110,7 +110,7 @@ export async function processThreadQueueMessage(
           const result = await processThreadWork(app, parsed, {
             beforeWorkStops: options.beforeWorkStops,
             checkInIntervalMs: options.checkInIntervalMs,
-            conversationStore: options.conversationStore,
+            threadStore: options.threadStore,
             getSlackAdapter: options.getSlackAdapter,
             nowMs: options.nowMs,
             queue: options.queue ?? createVercelThreadWorkQueue(app),

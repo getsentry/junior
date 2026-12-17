@@ -341,7 +341,7 @@ async function recordThreadActivityMetadata(
   args: {
     actor?: Actor | undefined;
     actorIdentityId?: string | undefined;
-    conversationStore?: ThreadStore | undefined;
+    threadStore?: ThreadStore | undefined;
     destination?: Destination | undefined;
     destinationVisibility?: ThreadPrivacy | undefined;
     nowMs: number;
@@ -354,7 +354,7 @@ async function recordThreadActivityMetadata(
     };
   },
 ): Promise<void> {
-  const threadStore = args.conversationStore ?? app.stores.conversations;
+  const threadStore = args.threadStore ?? app.stores.threads;
   const thread = await threadStore.get({
     threadId: args.summary.threadId,
   });
@@ -520,7 +520,7 @@ async function materializeStoredTurnRecord(
     ? projectThreadEvents(await eventStore.loadCurrentHistory(threadId))
     : pinnedProjection;
 
-  const threadStore = app.stores.conversations;
+  const threadStore = app.stores.threads;
   const thread = await threadStore.get({ threadId });
   const executionMetrics = await executionMetricsForTurn(
     threadStore,
@@ -624,7 +624,7 @@ async function setStoredRecord(
   app: Pick<AppContext, "sql" | "state" | "stores">,
   args: {
     actor?: Actor | undefined;
-    conversationStore?: ThreadStore | undefined;
+    threadStore?: ThreadStore | undefined;
     destination?: Destination | undefined;
     destinationVisibility?: ThreadPrivacy | undefined;
     piMessages: PiMessage[];
@@ -650,7 +650,7 @@ async function setStoredRecord(
   await recordThreadActivityMetadata(app, {
     actor: args.actor,
     actorIdentityId: storedRecord.actorIdentityId,
-    conversationStore: args.conversationStore,
+    threadStore: args.threadStore,
     destination: args.destination,
     destinationVisibility: args.destinationVisibility,
     nowMs: Date.now(),
@@ -795,7 +795,7 @@ export async function upsertTurnRecord(
     destinationVisibility?: ThreadPrivacy | undefined;
     source: Source;
     lastProgressAtMs?: number;
-    conversationStore?: ThreadStore;
+    threadStore?: ThreadStore;
     turnId: string;
     sliceId: number;
     state: TurnStatus;
@@ -837,7 +837,7 @@ async function upsertTurnRecordLocked(
   ) {
     throw new TurnAlreadyFinishedError(args.turnId, existingRecord.state);
   }
-  const threadStore = args.conversationStore ?? app.stores.conversations;
+  const threadStore = args.threadStore ?? app.stores.threads;
   const thread = await threadStore.get({
     threadId: args.threadId,
   });
@@ -920,7 +920,7 @@ async function upsertTurnRecordLocked(
   return await setStoredRecord(app, {
     actor: turnActor,
     fence,
-    conversationStore: args.conversationStore,
+    threadStore: args.threadStore,
     destination: args.destination,
     destinationVisibility: args.destinationVisibility,
     source: args.source,
@@ -989,7 +989,7 @@ type TurnSummaryWrite = {
   destinationVisibility?: ThreadPrivacy | undefined;
   source?: Source | undefined;
   lastProgressAtMs?: number;
-  conversationStore?: ThreadStore;
+  threadStore?: ThreadStore;
   actor?: Actor | undefined;
   resumeReason?: TurnPauseReason;
   turnId: string;
@@ -1019,7 +1019,7 @@ async function recordTurnSummaryOwned(
   fence: () => Promise<void>,
 ): Promise<void> {
   const stored = await getStoredTurnRecord(app, args.threadId, args.turnId);
-  const threadStore = args.conversationStore ?? app.stores.conversations;
+  const threadStore = args.threadStore ?? app.stores.threads;
   const thread = await threadStore.get({
     threadId: args.threadId,
   });
@@ -1080,7 +1080,7 @@ async function recordTurnSummaryOwned(
   await recordThreadActivityMetadata(app, {
     actor: args.actor,
     actorIdentityId,
-    conversationStore: threadStore,
+    threadStore,
     destination: args.destination,
     destinationVisibility: args.destinationVisibility,
     nowMs,

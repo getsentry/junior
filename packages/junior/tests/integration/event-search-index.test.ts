@@ -87,7 +87,7 @@ async function watermark(app: AppContext, threadId: string) {
 }
 
 async function recordThread(app: AppContext) {
-  await app.stores.conversations.recordActivity({
+  await app.stores.threads.recordActivity({
     threadId: THREAD_ID,
     destination: { platform: "slack", teamId: "T123", channelId: "C123" },
     nowMs: Date.now(),
@@ -147,7 +147,7 @@ describe("event search index", () => {
           parentTurnId: "index-failed-task",
         },
         {
-          conversationStore: harness.conversationStore,
+          threadStore: harness.threadStore,
           queue: harness.queue,
           state: harness.state,
         },
