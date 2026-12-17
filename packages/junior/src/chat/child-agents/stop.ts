@@ -244,7 +244,7 @@ export async function reportPersonStopToParent(
   if (!(await readAgentConfig(app, threadId))) {
     return;
   }
-  const thread = await app.stores.conversations.get({
+  const thread = await app.stores.threads.get({
     threadId,
   });
   if (!thread) {

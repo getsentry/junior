@@ -135,7 +135,7 @@ describe("child agents", () => {
   ) {
     return await startChildAgent(testApp(), {
       actor: slackSpawnInput.actor,
-      conversationStore: harness.conversationStore,
+      threadStore: harness.threadStore,
       idempotencyKey,
       parentThreadId: slackParentThreadId,
       queue: harness.queue,

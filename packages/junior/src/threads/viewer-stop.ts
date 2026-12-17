@@ -30,7 +30,7 @@ export async function stopThreadTurnForViewer(
   threadId: string,
   services: { queue: ThreadWorkQueue },
 ): Promise<StopThreadTurnResponse> {
-  const threadStore = app.stores.conversations;
+  const threadStore = app.stores.threads;
   const thread = await threadStore.get({ threadId });
   if (!thread) {
     throwApiError(404, "Thread not found.");
@@ -48,7 +48,7 @@ export async function stopThreadTurnForViewer(
   try {
     const result = await stopThread(app, {
       threadId,
-      conversationStore: threadStore,
+      threadStore,
       queue: services.queue,
     });
     if (result.status !== "requested") {

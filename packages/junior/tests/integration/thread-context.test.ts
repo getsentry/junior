@@ -72,7 +72,7 @@ async function startTurn(
 
 describe("Turn thread context", () => {
   it("shows only untagged thread Messages saved since the previous Turn", async () => {
-    await testApp().stores.conversations.recordActivity({
+    await testApp().stores.threads.recordActivity({
       threadId: THREAD_ID,
       destination: { platform: "slack", teamId: "T123", channelId: "C123" },
       nowMs: Date.now(),

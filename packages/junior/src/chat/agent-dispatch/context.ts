@@ -79,7 +79,7 @@ async function dispatch(
     "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
   >,
   args: {
-    conversationWorkQueue: ThreadWorkQueue;
+    threadWorkQueue: ThreadWorkQueue;
     nowMs: number;
     options: BoundDispatchOptions;
     plugin: string;
@@ -93,7 +93,7 @@ async function dispatch(
   });
   if (!isTerminalDispatchStatus(result.record.status)) {
     await enqueueAgentDispatch(app, result.record, {
-      queue: args.conversationWorkQueue,
+      queue: args.threadWorkQueue,
       nowMs: args.nowMs,
     });
   }
@@ -105,7 +105,7 @@ async function dispatch(
 
 export function createHeartbeatContext(args: {
   app: AppContext;
-  conversationWorkQueue: ThreadWorkQueue;
+  threadWorkQueue: ThreadWorkQueue;
   dispatchForIdentity: IdentityDispatcher;
   events: EventPublisher;
   nowMs: number;
@@ -163,7 +163,7 @@ export function createHeartbeatContext(args: {
         );
         assertDispatchBudget();
         const result = await dispatch(args.app, {
-          conversationWorkQueue: args.conversationWorkQueue,
+          threadWorkQueue: args.threadWorkQueue,
           nowMs: args.nowMs,
           options: dispatchOptions,
           plugin: pluginName,
@@ -199,7 +199,7 @@ export async function dispatchEventAutomation(
   >,
   args: {
     automationId: string;
-    conversationWorkQueue: ThreadWorkQueue;
+    threadWorkQueue: ThreadWorkQueue;
     nowMs: number;
     options: Omit<SlackDispatchOptions, "credentialSubject"> & {
       credentialSubject?: {
@@ -236,7 +236,7 @@ export async function dispatchEventAutomation(
     },
   };
   return await dispatch(app, {
-    conversationWorkQueue: args.conversationWorkQueue,
+    threadWorkQueue: args.threadWorkQueue,
     nowMs: args.nowMs,
     options,
     plugin,
@@ -250,7 +250,7 @@ export async function dispatchScheduledAutomation(
   >,
   args: {
     automationId: string;
-    conversationWorkQueue: ThreadWorkQueue;
+    threadWorkQueue: ThreadWorkQueue;
     nowMs: number;
     options: Omit<SlackDispatchOptions, "credentialSubject"> & {
       credentialSubject?: {
@@ -287,7 +287,7 @@ export async function dispatchScheduledAutomation(
     },
   };
   return await dispatch(app, {
-    conversationWorkQueue: args.conversationWorkQueue,
+    threadWorkQueue: args.threadWorkQueue,
     nowMs: args.nowMs,
     options,
     plugin,

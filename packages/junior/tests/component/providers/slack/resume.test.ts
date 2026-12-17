@@ -199,7 +199,7 @@ describe("Slack resume result handling", () => {
     expect(posts.map((call) => call.params["text"])).toEqual(["Done."]);
     expect(JSON.stringify(posts[0]?.params["blocks"])).toContain(threadId);
     await expect(
-      testApp().stores.conversations.getConversationIdByProviderConversation({
+      testApp().stores.threads.getConversationIdByProviderConversation({
         provider: "slack",
         providerDestinationId: "C123",
         providerTenantId: "T123",

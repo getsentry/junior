@@ -89,7 +89,7 @@ function harness() {
           visibility,
         },
         {
-          conversationStore: testApp().stores.conversations,
+          threadStore: testApp().stores.threads,
           queue,
           state,
         },
@@ -202,7 +202,7 @@ describe("Slack webhook: dashboard conversation links", () => {
       ),
     });
     expect(
-      (await testApp().stores.conversations.get({ threadId }))?.location,
+      (await testApp().stores.threads.get({ threadId }))?.location,
     ).toMatchObject({ channelId: "C123", threadTs: SHARED_TS });
     expect(slackApiOutbox.calls("chat.unfurl")).toHaveLength(2);
     expect(continueHereValue(url)).toBeUndefined();
@@ -277,7 +277,7 @@ describe("Slack webhook: dashboard conversation links", () => {
     ]);
     expect(slackApiOutbox.messages()).toHaveLength(0);
     expect(
-      (await testApp().stores.conversations.get({ threadId }))?.location,
+      (await testApp().stores.threads.get({ threadId }))?.location,
     ).toBeUndefined();
 
     await completeThreadWork(testApp(), {
@@ -294,7 +294,7 @@ describe("Slack webhook: dashboard conversation links", () => {
       ),
     });
     expect(
-      (await testApp().stores.conversations.get({ threadId }))?.location,
+      (await testApp().stores.threads.get({ threadId }))?.location,
     ).toMatchObject({ channelId: "C123", threadTs: SHARED_TS });
     expect(continueHereValue(url)).toBeUndefined();
     expect(
@@ -336,7 +336,7 @@ describe("Slack webhook: dashboard conversation links", () => {
     });
     expect(
       (
-        await testApp().stores.conversations.get({
+        await testApp().stores.threads.get({
           threadId: first.threadId,
         })
       )?.location,
@@ -374,7 +374,7 @@ describe("Slack webhook: dashboard conversation links", () => {
     const locations = await Promise.all(
       [first, second].map(
         async ({ threadId }) =>
-          (await testApp().stores.conversations.get({ threadId }))?.location,
+          (await testApp().stores.threads.get({ threadId }))?.location,
       ),
     );
     expect(locations.filter(Boolean)).toHaveLength(1);
@@ -398,7 +398,7 @@ describe("Slack webhook: dashboard conversation links", () => {
     expect(slackApiOutbox.calls("chat.postEphemeral")).toHaveLength(0);
     expect(slackApiOutbox.messages()).toHaveLength(1);
     expect(
-      (await testApp().stores.conversations.get({ threadId }))?.location,
+      (await testApp().stores.threads.get({ threadId }))?.location,
     ).toMatchObject({ channelId: "C123", threadTs: SHARED_TS });
   });
 
@@ -424,7 +424,7 @@ describe("Slack webhook: dashboard conversation links", () => {
     );
     expect(slackApiOutbox.messages()).toHaveLength(0);
     expect(
-      (await testApp().stores.conversations.get({ threadId }))?.location,
+      (await testApp().stores.threads.get({ threadId }))?.location,
     ).toBeUndefined();
   });
 });

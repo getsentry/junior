@@ -9,7 +9,7 @@ public struct ComposerImage: Identifiable {
   /// Most files on one message, as `MAX_INPUT_ATTACHMENTS` on the server.
   static let limit = 10
 
-  public let id = UUID()
+  public let id = ComposerImageID(UUID())
   let preview: UIImage
   let data: Data
 
@@ -149,3 +149,6 @@ public struct ComposerImageStrip: View {
     .scrollIndicators(.hidden)
   }
 }
+
+public enum ComposerImageIDTag {}
+public typealias ComposerImageID = Tagged<ComposerImageIDTag, UUID>

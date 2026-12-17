@@ -87,7 +87,7 @@ async function signInAndWake(
   });
   if (!request) throw new Error("Expected a sign-in wake request");
   await wakePausedTurn(testApp(), request, {
-    conversationStore: harness.conversationStore,
+    threadStore: harness.threadStore,
     queue: harness.queue,
     state: harness.state,
   });
@@ -189,7 +189,7 @@ describe("Thread input", () => {
       expect(personRun?.source.kind).toBe("web");
       expect(personRun?.location).toEqual(parentRun?.location);
 
-      const thread = await harness.conversationStore.get({
+      const thread = await harness.threadStore.get({
         threadId,
       });
       expect(thread).toMatchObject({
@@ -254,7 +254,7 @@ describe("Thread input", () => {
           visibility: "private",
         },
         {
-          conversationStore: harness.conversationStore,
+          threadStore: harness.threadStore,
           queue: harness.queue,
           state: harness.state,
         },

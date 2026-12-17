@@ -590,7 +590,7 @@ it("reads each delivered card once with the access of the person who started the
     });
     await linkGitHubMember(appContext);
     const threadId = "slack:CALICE:1712345.0038";
-    await appContext.stores.conversations.recordActivity({
+    await appContext.stores.threads.recordActivity({
       actor: { platform: "slack", slackUserId: "UALICE", teamId: "T123" },
       threadId,
       destination: { channelId: "CALICE", platform: "slack", teamId: "T123" },

@@ -45,7 +45,6 @@ describe("searchInboxItems MCP tool", () => {
           id: mine.id,
           canAct: true,
           threadIds: [THREAD_ID],
-          needsViewer: true,
           question: "Ship it?",
           status: "open",
           title: "Approve the release",

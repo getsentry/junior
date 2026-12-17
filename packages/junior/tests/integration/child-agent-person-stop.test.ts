@@ -53,7 +53,7 @@ describe("a person's stop of a child agent", () => {
         vi.setSystemTime(1_800_000_001_000);
         await stopThread(testApp(), {
           threadId,
-          conversationStore: harness.conversationStore,
+          threadStore: harness.threadStore,
           queue: harness.queue,
           state: harness.state,
         });
@@ -116,7 +116,7 @@ describe("a person's stop of a child agent", () => {
             vi.setSystemTime(nowMs);
             await stopThread(testApp(), {
               threadId: taskId,
-              conversationStore: harness.conversationStore,
+              threadStore: harness.threadStore,
               queue: harness.queue,
               state: harness.state,
             });
@@ -178,7 +178,7 @@ describe("a person's stop of a child agent", () => {
         vi.setSystemTime(1_800_000_002_000);
         await stopThread(testApp(), {
           threadId,
-          conversationStore: harness.conversationStore,
+          threadStore: harness.threadStore,
           queue: harness.queue,
           state: harness.state,
         });
@@ -218,7 +218,7 @@ describe("a person's stop of a child agent", () => {
       vi.setSystemTime(1_800_000_001_000);
       await stopThread(testApp(), {
         threadId: taskId,
-        conversationStore: harness.conversationStore,
+        threadStore: harness.threadStore,
         queue: harness.queue,
         state: harness.state,
       });
@@ -264,7 +264,7 @@ describe("a person's stop of a child agent", () => {
       const stop = (state: StateAdapter) =>
         stopThread(testApp(), {
           threadId: taskId,
-          conversationStore: harness.conversationStore,
+          threadStore: harness.threadStore,
           queue: harness.queue,
           state,
         });
@@ -318,7 +318,7 @@ describe("a person's stop of a child agent", () => {
       const stop = (state: StateAdapter) =>
         stopThread(testApp(), {
           threadId: taskId,
-          conversationStore: harness.conversationStore,
+          threadStore: harness.threadStore,
           message: {
             threadId: taskId,
             createdAtMs: 1_800_000_001_000,
@@ -333,7 +333,7 @@ describe("a person's stop of a child agent", () => {
       );
       await startThreadWork(testApp(), {
         threadId: taskId,
-        conversationStore: harness.conversationStore,
+        threadStore: harness.threadStore,
         state: harness.state,
       });
       await stop(harness.state);

@@ -53,7 +53,7 @@ export async function startChildAgent(
     actor: Actor;
     agentConfig?: AgentConfig;
     agentName?: string;
-    conversationStore: ThreadStore;
+    threadStore: ThreadStore;
     credentialContext?: CredentialContext;
     idempotencyKey: string;
     kind?: "task" | "thread";
@@ -83,7 +83,7 @@ export async function startChildAgent(
       ...(args.title ? { title: args.title } : undefined),
     },
     {
-      conversationStore: args.conversationStore,
+      threadStore: args.threadStore,
       queue: args.queue,
       state: args.state,
     },

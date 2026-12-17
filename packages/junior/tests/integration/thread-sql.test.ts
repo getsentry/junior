@@ -839,7 +839,7 @@ CREATE TABLE junior_conversations (
         turnId: "dispatch:scheduler-run",
         sliceId: 1,
         state: "completed",
-        conversationStore: store,
+        threadStore: store,
         surface: "scheduler",
       });
       await recordTurnSummary(testApp(), {
@@ -848,7 +848,7 @@ CREATE TABLE junior_conversations (
         turnId: "dispatch:scheduler-run",
         sliceId: 2,
         state: "running",
-        conversationStore: store,
+        threadStore: store,
         surface: "scheduler",
       });
       await recordTurnSummary(testApp(), {
@@ -863,7 +863,7 @@ CREATE TABLE junior_conversations (
         turnId: "dispatch:scheduler-run",
         sliceId: 2,
         state: "completed",
-        conversationStore: store,
+        threadStore: store,
         surface: "scheduler",
       });
       const beforeNextTurn = await store.get({
@@ -901,7 +901,7 @@ CREATE TABLE junior_conversations (
         turnId: "dispatch:scheduler-run-2",
         sliceId: 1,
         state: "completed",
-        conversationStore: store,
+        threadStore: store,
         surface: "scheduler",
       });
 

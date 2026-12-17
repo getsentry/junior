@@ -620,7 +620,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/lead-thread.test.ts",
-        "line": 439,
+        "line": 437,
         "name": "starts a Lead Turn for each result of its child, as for any parent",
         "path": "main-only"
       }
@@ -663,7 +663,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/lead.test.ts",
-        "line": 81,
+        "line": 78,
         "name": "returns one Lead for each Space, and takes messages only from members",
         "path": "engine-neutral"
       }
@@ -1457,7 +1457,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-spawn.test.ts",
-        "line": 222,
+        "line": 221,
         "name": "delivers the cards of the child Turn that replied with the parent's reply and shows them on the root",
         "path": "main-only"
       }
@@ -1619,6 +1619,28 @@
       }
     ],
     "note": "Core records each ended Turn's agent update, with an outbox row for the child's parent and one for each Watch (src/turn-steps/agent-update.ts:recordAgentUpdate), so the note that core sends no agent update is stale. The parity test checks that the result is an agent-result input and the person's instruction stays the latest one."
+  },
+  {
+    "id": "agent-teams:result-names-people",
+    "domain": "agent-teams",
+    "area": "results",
+    "behavior": "Each <@U…> mention in a child's message or result reaches the parent with the name that a stored Identity has, as <@U…|Name>, replacing any label the child wrote. Mentions that no Identity knows stay as written, and no Slack lookup runs.",
+    "sources": [
+      "src/chat/child-agents/result.ts:buildStarterUpdate",
+      "src/chat/child-agents/message.ts:bindMessageAgent",
+      "src/api/mentions.ts:labelMentions"
+    ],
+    "entryPoints": ["child Turn end", "messageAgent to parent"],
+    "mainCases": [
+      {
+        "kind": "integration-test",
+        "file": "packages/junior/tests/integration/parity/child-agent-results.test.ts",
+        "line": 285,
+        "name": "labels each mention in a child's message and result with the name that a stored Identity has",
+        "path": "switchable"
+      }
+    ],
+    "note": "Parity case: parity/child-agent-results.test.ts:285, with shared asserts on both engines."
   },
   {
     "id": "agent-teams:result-nested-propagation",
@@ -1919,7 +1941,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-spawn.test.ts",
-        "line": 440,
+        "line": 439,
         "name": "names a sibling that replies at the same moment in only one reply",
         "path": "main-only"
       }
@@ -1972,7 +1994,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-worker-crash.test.ts",
-        "line": 310,
+        "line": 305,
         "name": "resumes a killed child from its last save",
         "path": "main-only"
       }
@@ -2137,7 +2159,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-spawn.test.ts",
-        "line": 95,
+        "line": 94,
         "name": "keeps each name to one child and stores the child below its parent",
         "path": "main-only"
       },
@@ -2184,7 +2206,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-worker-crash.test.ts",
-        "line": 266,
+        "line": 264,
         "name": "ends a Task's marker of its Thread when every try of the Thread is killed",
         "path": "main-only"
       },
@@ -2235,7 +2257,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-spawn.test.ts",
-        "line": 147,
+        "line": 146,
         "name": "refuses a spawn past maxAgentDepth or from a chain with no root",
         "path": "main-only"
       },
@@ -2296,7 +2318,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-spawn.test.ts",
-        "line": 95,
+        "line": 94,
         "name": "keeps each name to one child and stores the child below its parent",
         "path": "main-only"
       }
@@ -2381,7 +2403,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-spawn.test.ts",
-        "line": 95,
+        "line": 94,
         "name": "keeps each name to one child and stores the child below its parent",
         "path": "main-only"
       },
@@ -2502,7 +2524,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-spawn.test.ts",
-        "line": 471,
+        "line": 470,
         "name": "keeps a child's visibility when its root's channel goes private",
         "path": "main-only"
       },
@@ -3036,7 +3058,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/lead-thread.test.ts",
-        "line": 547,
+        "line": 545,
         "name": "steers its children and other public roots, as any root",
         "path": "main-only"
       }
@@ -5558,7 +5580,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/lead-thread.test.ts",
-        "line": 439,
+        "line": 437,
         "name": "starts a Lead Turn for each result of its child, as for any parent",
         "path": "main-only"
       }
@@ -5836,7 +5858,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/heartbeat.test.ts",
-        "line": 149,
+        "line": 146,
         "name": "rejects unauthenticated heartbeat requests",
         "path": "engine-neutral"
       }
@@ -6154,7 +6176,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/heartbeat.test.ts",
-        "line": 550,
+        "line": 547,
         "name": "rejects plugin credential subjects that include runtime bindings",
         "path": "engine-neutral"
       }
@@ -7523,14 +7545,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/heartbeat-timers.test.ts",
-        "line": 138,
+        "line": 137,
         "name": "delivers timers once through heartbeat and keeps existing Watch controls",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/heartbeat-timers.test.ts",
-        "line": 222,
+        "line": 221,
         "name": "recovers an abandoned claim and a failed queue send without duplicating input",
         "path": "main-only"
       },
@@ -8031,7 +8053,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/lead.test.ts",
-        "line": 81,
+        "line": 78,
         "name": "returns one Lead for each Space, and takes messages only from members",
         "path": "engine-neutral"
       },
@@ -12673,7 +12695,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/threads/status.test.ts",
-        "line": 218,
+        "line": 217,
         "name": "needs input while a question waits, until a person dismisses it",
         "path": "main-only"
       },
@@ -13308,28 +13330,28 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/memory/storage.test.ts",
-        "line": 4470,
+        "line": 4496,
         "name": "skips memories that the replayed history already holds",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/memory/storage.test.ts",
-        "line": 4584,
+        "line": 4610,
         "name": "admits only candidates whose rerank score clears the threshold",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/memory/storage.test.ts",
-        "line": 4740,
+        "line": 4766,
         "name": "continues without recalled context when reranking fails",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/memory/storage.test.ts",
-        "line": 4787,
+        "line": 4813,
         "name": "skips recall when no person wrote text for the Turn",
         "path": "main-only"
       },
@@ -13360,14 +13382,14 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/memory/storage.test.ts",
-        "line": 3572,
+        "line": 3598,
         "name": "returns an existing same-kind memory for exact duplicate content",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/memory/storage.test.ts",
-        "line": 4976,
+        "line": 5002,
         "name": "returns the original memory for idempotent create retries",
         "path": "main-only"
       },
@@ -13395,7 +13417,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/memory/storage.test.ts",
-        "line": 732,
+        "line": 733,
         "name": "disables memory write tools outside a public main Conversation",
         "path": "main-only"
       },
@@ -13510,14 +13532,14 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/memory/storage.test.ts",
-        "line": 3795,
+        "line": 3821,
         "name": "hides expired memories from reads and archives them in the heartbeat",
         "path": "engine-neutral"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/memory/storage.test.ts",
-        "line": 3069,
+        "line": 3071,
         "name": "moves memory vectors to a new embedding model in the heartbeat",
         "path": "engine-neutral"
       }
@@ -13539,35 +13561,35 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/memory/storage.test.ts",
-        "line": 978,
+        "line": 979,
         "name": "extracts and stores accepted memories from completed sessions",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/memory/storage.test.ts",
-        "line": 1113,
+        "line": 1114,
         "name": "does not extract Memory from Event Turns",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/memory/storage.test.ts",
-        "line": 1790,
+        "line": 1791,
         "name": "skips passive extraction in a private Slack Conversation",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/memory/storage.test.ts",
-        "line": 1499,
+        "line": 1500,
         "name": "skips passive extraction for successful memory mutation tool turns",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/memory/storage.test.ts",
-        "line": 2073,
+        "line": 2074,
         "name": "drops a cached passive preference when the completed run has multiple actors",
         "path": "main-only"
       },
@@ -13785,7 +13807,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/lead-thread.test.ts",
-        "line": 374,
+        "line": 372,
         "name": "drops a Slack Conversation's own Location when it moves into a Space",
         "path": "main-only"
       }
@@ -16556,7 +16578,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-user-approval.test.ts",
-        "line": 159,
+        "line": 158,
         "name": "keeps the opening request first and a later revocation in place when older context is cut",
         "path": "main-only"
       },
@@ -19381,7 +19403,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/heartbeat-timers.test.ts",
-        "line": 601,
+        "line": 600,
         "name": "leaves a running attempt's timer to its Turn when a stop holds the rest",
         "path": "main-only"
       },
@@ -19729,7 +19751,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/thread-turn-work.test.ts",
-        "line": 750,
+        "line": 749,
         "name": "keeps dashboard input in Junior without abandoning a Slack auth pause",
         "path": "main-only"
       }
@@ -20569,7 +20591,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/task-execution/checkpoint.test.ts",
-        "line": 1225,
+        "line": 1223,
         "name": "fails timeout sessions instead of scheduling beyond the execution limit",
         "path": "main-only"
       },
@@ -20854,7 +20876,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/api/threads/status.test.ts",
-        "line": 158,
+        "line": 157,
         "name": "is stopped after a stop, until new work ends it",
         "path": "main-only"
       }
@@ -21197,14 +21219,14 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/heartbeat-timers.test.ts",
-        "line": 282,
+        "line": 281,
         "name": "saves timers of a stopped root to its transcript until a person writes",
         "path": "main-only"
       },
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/heartbeat-timers.test.ts",
-        "line": 572,
+        "line": 571,
         "name": "holds a timer that arrives while a stop of its root runs",
         "path": "main-only"
       },
@@ -21994,7 +22016,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/child-agent-worker-crash.test.ts",
-        "line": 310,
+        "line": 305,
         "name": "resumes a killed child from its last save",
         "path": "main-only"
       }

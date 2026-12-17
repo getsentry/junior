@@ -226,7 +226,7 @@ async function sendOne(
   const record = inboxItemChangeRecord(args.item, args.change);
   if ("user" in args.change) {
     const [conversation, authorIdentityId] = await Promise.all([
-      app.stores.conversations.get({ threadId: args.threadId }),
+      app.stores.threads.get({ threadId: args.threadId }),
       args.authorIdentityId(),
     ]);
     if (conversation && acceptsWebMessages(conversation)) {

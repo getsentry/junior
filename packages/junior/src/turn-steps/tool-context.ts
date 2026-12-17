@@ -118,7 +118,7 @@ export async function buildTurnToolContext(
   const { actor, authorIsBot } = requester.payload;
   const context: ToolRuntimeContext = {
     app: deps.app,
-    conversationWorkQueue: NO_WORK_QUEUE,
+    threadWorkQueue: NO_WORK_QUEUE,
     threadId: turn.threadId,
     watchCreator: watchCreatorFor({
       actor,

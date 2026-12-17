@@ -174,7 +174,7 @@ export interface JuniorAppOptions extends BotModelConfig {
   };
   configDefaults?: Record<string, unknown>;
   conversationWork?: (context: AppContext) => ThreadWorkCallbackOptions;
-  conversationWorkQueue?: (
+  threadWorkQueue?: (
     consume: (
       message: ThreadQueueMessage,
       delivery: { messageId: string },
@@ -409,7 +409,7 @@ async function mountApp({
     });
   }
   const dispatchForIdentity = createIdentityDispatcher(context, {
-    conversationWorkQueue: () => threadWorkQueue,
+    threadWorkQueue: () => threadWorkQueue,
   });
   const signInConfig: SignInAuthConfig | undefined =
     dashboard && !dashboard.disabled
@@ -449,7 +449,7 @@ async function mountApp({
   const providedThreadWork = options?.conversationWork?.(context);
   const threadWorkQueue: ThreadWorkQueue =
     providedThreadWork?.queue ??
-    options?.conversationWorkQueue?.((message, delivery) =>
+    options?.threadWorkQueue?.((message, delivery) =>
       consumeThreadQueueMessage(context, message, {
         ...getThreadWorkOptions(),
         messageId: delivery.messageId,
@@ -503,7 +503,7 @@ async function mountApp({
           queue: threadWorkQueue,
         }),
       }),
-    conversationWorkQueue: threadWorkQueue,
+    threadWorkQueue,
     tracePropagation,
   });
   const runtimeServiceOverrides = {
@@ -546,7 +546,7 @@ async function mountApp({
             }
           : undefined),
         conversations: createAcpThreads(context, {
-          conversationStore: work.conversationStore,
+          threadStore: work.threadStore,
           coreTurns: engineCtx,
           sql: context.sql,
           eventStore: context.stores.events,
@@ -700,7 +700,7 @@ async function mountApp({
       app: context,
       auth: signInAuth,
       authenticatedRoutes,
-      conversationWorkQueue: threadWorkQueue,
+      threadWorkQueue,
       dashboard:
         dashboard && signInConfig
           ? { ...dashboard, baseURL: signInConfig.baseURL }
@@ -730,7 +730,7 @@ async function mountApp({
       waitUntil,
       {
         botName: context.config.bot.name,
-        conversationWorkQueue: threadWorkQueue,
+        threadWorkQueue,
         engineCtx,
       },
     );
@@ -749,7 +749,7 @@ async function mountApp({
       {
         botName: context.config.bot.name,
         catalog: context.catalog,
-        conversationWorkQueue: threadWorkQueue,
+        threadWorkQueue,
         engineCtx,
       },
     );
@@ -823,7 +823,7 @@ async function mountApp({
     context,
     engineCtx,
     attachmentStorage,
-    conversationWorkQueue: threadWorkQueue,
+    threadWorkQueue,
     sendPluginTask,
     sandboxTracePropagation: tracePropagation,
     delivery: createDeploymentDelivery(context, {
@@ -834,7 +834,7 @@ async function mountApp({
   app.get("/api/internal/heartbeat", (c) => {
     return heartbeatGET(c.req.raw, waitUntil, {
       app: context,
-      conversationWorkQueue: threadWorkQueue,
+      threadWorkQueue,
       dispatchForIdentity,
       events,
       sendPluginTask,

@@ -10,7 +10,7 @@ import SwiftUI
 public final class AppModel {
   /// The app's OAuth client ID. Junior knows this client (`JUNIOR_IOS_CLIENT`
   /// in `packages/junior/src/api/oauth/client-metadata.ts`).
-  static let oauthClientID = "https://junior.sentry.dev/clients/ios"
+  static let oauthClientID: OAuthClientID = "https://junior.sentry.dev/clients/ios"
 
   public private(set) var server: JuniorServer
   private(set) var client: JuniorClient
@@ -34,7 +34,7 @@ public final class AppModel {
   /// The server's version, such as `0.314.0`, and when the app last read it:
   /// from `initialize` at launch, then from each tool call's response, so a
   /// new release shows without a relaunch.
-  public var serverVersion: String?
+  public var serverVersion: ServerVersion?
   public var serverVersionCheckedAt: Date?
   /// Nil until the shell loads, or when its read fails.
   public private(set) var currentUser: CurrentUser?
@@ -51,12 +51,12 @@ public final class AppModel {
   public var changelogBadge = false
 
   /// Bumps when lists should reload: on the refresh tick and after a write.
-  public private(set) var threadsVersion = 0
-  public private(set) var inboxItemsVersion = 0
+  public private(set) var threadsVersion: ThreadsVersion = 0
+  public private(set) var inboxItemsVersion: InboxItemsVersion = 0
   /// The latest title that a rename from a list saved. `savedTitleVersion`
   /// bumps with each one, so the open Thread shows it at once.
   public private(set) var savedTitle: SavedTitle?
-  public private(set) var savedTitleVersion = 0
+  public private(set) var savedTitleVersion: SavedTitleVersion = 0
 
   /// A pinned "now" for deterministic screenshots (`JUNIOR_FIXED_NOW`).
   /// Debug builds change it from the debug menu.
@@ -137,9 +137,9 @@ public final class AppModel {
   /// `uploadIds`. `threadId` is nil for the first message of a new
   /// Thread.
   public func upload(
-    _ files: [AttachmentFile], threadId: String?, idempotencyKey: String
-  ) async throws -> [String] {
-    var ids: [String] = []
+    _ files: [AttachmentFile], threadId: ThreadID?, idempotencyKey: IdempotencyKey
+  ) async throws -> [UploadID] {
+    var ids: [UploadID] = []
     do {
       for file in files {
         ids.append(try await client.upload(file, threadId: threadId, idempotencyKey: idempotencyKey))
@@ -288,3 +288,13 @@ public final class AppModel {
     inboxItemsVersion += 1
   }
 }
+
+/// Each screen reloads on its own counter, so it does not watch another one.
+public enum ThreadsVersionTag {}
+public typealias ThreadsVersion = Tagged<ThreadsVersionTag, Int>
+
+public enum InboxItemsVersionTag {}
+public typealias InboxItemsVersion = Tagged<InboxItemsVersionTag, Int>
+
+public enum SavedTitleVersionTag {}
+public typealias SavedTitleVersion = Tagged<SavedTitleVersionTag, Int>

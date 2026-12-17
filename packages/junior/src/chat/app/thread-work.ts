@@ -36,7 +36,7 @@ type SlackRuntime = ReturnType<typeof createSlackRuntime>;
 interface ThreadWorkOptions {
   agentRunner: AgentRunner;
   app: AppContext;
-  conversationStore: ThreadStore;
+  threadStore: ThreadStore;
   getSlackAdapter: () => SlackAdapter;
   queue: ThreadWorkQueue;
   sendPluginTask: SendPluginTask;
@@ -53,7 +53,7 @@ export function createThreadWork(
   runtime: SlackRuntime;
 } {
   const pausedTurns = createPausedTurns(options.app, {
-    conversationStore: options.conversationStore,
+    threadStore: options.threadStore,
     queue: options.queue,
   });
   const baseRuntime = createSlackRuntime({
@@ -158,7 +158,7 @@ export function createThreadWork(
       context.threadId,
       context.attempt.messages,
     );
-    const thread = await options.conversationStore.get({
+    const thread = await options.threadStore.get({
       threadId: context.threadId,
     });
     const topLevel = !thread || isTopLevel(thread);
@@ -172,7 +172,7 @@ export function createThreadWork(
   };
   return {
     beforeWorkStops: (threadId) => failStoppedDispatch(options.app, threadId),
-    conversationStore: options.conversationStore,
+    threadStore: options.threadStore,
     getSlackAdapter: options.getSlackAdapter,
     queue: options.queue,
     run,

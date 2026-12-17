@@ -200,7 +200,7 @@ export function createThreadTurnWorker(
       | Awaited<ReturnType<typeof mailboxTurnInputs>>["switchPendingWorkspaces"]
       | undefined;
 
-    const storedThread = await app.stores.conversations.get({
+    const storedThread = await app.stores.threads.get({
       threadId: context.threadId,
     });
     const kind = storedThread?.kind ?? "thread";

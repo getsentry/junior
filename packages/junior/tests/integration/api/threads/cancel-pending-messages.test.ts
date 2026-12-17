@@ -30,10 +30,10 @@ const testApp = useAppContext();
 
 describe("conversation cancel pending messages API", () => {
   it("clears a queued Slack receipt when a participant cancels it", async () => {
-    const { actor, conversationStore } = await createThreadFixture(testApp());
+    const { actor, threadStore } = await createThreadFixture(testApp());
     const harness = await createThreadWorkSlackHarness(testApp());
     const threadId = THREAD_ID;
-    await conversationStore.recordActivity({
+    await threadStore.recordActivity({
       actor: { email: actor.email },
       threadId,
       destination: SLACK_DESTINATION,
@@ -57,7 +57,7 @@ describe("conversation cancel pending messages API", () => {
   });
 
   it("cancels accepted web mailbox rows for participants", async () => {
-    const { actor, conversationStore, queue, state } =
+    const { actor, threadStore, queue, state } =
       await createThreadFixture(testApp());
     const created = await createAndEnqueueThread(
       testApp(),
@@ -66,7 +66,7 @@ describe("conversation cancel pending messages API", () => {
         idempotencyKey: "cancel-root",
         message: "first",
       },
-      { conversationStore, queue, state },
+      { threadStore, queue, state },
     );
     const continued = await appendAndEnqueueWebMessage(
       testApp(),
@@ -76,7 +76,7 @@ describe("conversation cancel pending messages API", () => {
         idempotencyKey: "cancel-second",
         message: "second",
       },
-      { conversationStore, queue, state },
+      { threadStore, queue, state },
     );
 
     const lease = await startThreadWork(testApp(), {
@@ -146,7 +146,7 @@ describe("conversation cancel pending messages API", () => {
   });
 
   it("keeps messages received after the requested snapshot", async () => {
-    const { actor, conversationStore, queue, state } =
+    const { actor, threadStore, queue, state } =
       await createThreadFixture(testApp());
     const created = await createAndEnqueueThread(
       testApp(),
@@ -155,7 +155,7 @@ describe("conversation cancel pending messages API", () => {
         idempotencyKey: "cancel-snapshot-root",
         message: "first",
       },
-      { conversationStore, nowMs: 1_000, queue, state },
+      { threadStore, nowMs: 1_000, queue, state },
     );
     const later = await appendAndEnqueueWebMessage(
       testApp(),
@@ -165,7 +165,7 @@ describe("conversation cancel pending messages API", () => {
         idempotencyKey: "cancel-snapshot-later",
         message: "later",
       },
-      { conversationStore, nowMs: 3_000, queue, state },
+      { threadStore, nowMs: 3_000, queue, state },
     );
 
     const app = new Hono<{ Variables: JuniorApiVariables }>();
@@ -205,7 +205,7 @@ describe("conversation cancel pending messages API", () => {
   });
 
   it("rejects cancel from non-participants", async () => {
-    const { actor, conversationStore, queue, state } =
+    const { actor, threadStore, queue, state } =
       await createThreadFixture(testApp());
     const created = await createAndEnqueueThread(
       testApp(),
@@ -215,7 +215,7 @@ describe("conversation cancel pending messages API", () => {
         message: "secret",
         visibility: "private",
       },
-      { conversationStore, queue, state },
+      { threadStore, queue, state },
     );
 
     const app = new Hono<{ Variables: JuniorApiVariables }>();
@@ -246,7 +246,7 @@ describe("conversation cancel pending messages API", () => {
   });
 
   it("keeps internal mailbox work when cancelling human-facing rows", async () => {
-    const { actor, conversationStore, queue, state } =
+    const { actor, threadStore, queue, state } =
       await createThreadFixture(testApp());
     const created = await createAndEnqueueThread(
       testApp(),
@@ -255,7 +255,7 @@ describe("conversation cancel pending messages API", () => {
         idempotencyKey: "cancel-keep-internal-root",
         message: "human",
       },
-      { conversationStore, queue, state },
+      { threadStore, queue, state },
     );
 
     const existing = await getThread({

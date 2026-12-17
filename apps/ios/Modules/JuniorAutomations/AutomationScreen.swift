@@ -10,9 +10,9 @@ public struct AutomationScreen: View {
   @Environment(AppModel.self) private var app
   @Environment(WindowModel.self) private var window
   @Environment(\.backInHeader) private var backInHeader
-  public let automationId: String
+  public let automationId: AutomationID
 
-  public init(automationId: String) {
+  public init(automationId: AutomationID) {
     self.automationId = automationId
   }
   @State private var detail: (automation: Automation, runs: [AutomationRun])?
@@ -48,7 +48,7 @@ public struct AutomationScreen: View {
 
   private func load() async {
     do {
-      let id: [String: JSONValue] = ["id": .string(automationId)]
+      let id: [String: JSONValue] = ["id": .string(automationId.rawValue)]
       let automation = try await app.call(.getAutomation, id, as: Automation.self)
       let runs = try await app.call(.listAutomationExecutions, id, as: AutomationRunList.self).executions
       detail = (automation, Array(runs.prefix(Self.recentRunLimit)))
@@ -71,8 +71,9 @@ public struct AutomationScreen: View {
           .accessibilityAddTraits(.isHeader)
         HStack(spacing: 8) {
           Dot(color: statusColor(automation.status))
-          Text(automation.status.capitalized).type(.xs, .medium).foregroundStyle(statusColor(automation.status))
-          if let next = automation.nextRunAt?.date, automation.status == "active" {
+          Text(automation.status.rawValue.capitalized).type(.xs, .medium)
+            .foregroundStyle(statusColor(automation.status))
+          if let next = automation.nextRunAt?.date, automation.status == .active {
             Text("· Next \(app.clock.relative(next))").type(.xs).foregroundStyle(Tokens.textMuted)
           }
         }
@@ -82,15 +83,15 @@ public struct AutomationScreen: View {
         }
       }
       VStack(alignment: .leading, spacing: 10) {
-        fact("calendar-clock", automation.kind == "scheduled" ? "Schedule" : "Trigger", automation.trigger)
+        fact("calendar-clock", automation.kind == .scheduled ? "Schedule" : "Trigger", automation.trigger)
         fact("hash", "Posts to", automation.destination)
-        fact("user", "Created by", automation.ownedByYou ? "You" : automation.createdBy)
+        fact("user", "Created by", automation.ownedByYou ? "You" : automation.createdBy.rawValue)
       }
       .padding(16)
       .frame(maxWidth: .infinity, alignment: .leading)
       .panelCard(radius: 10)
       VStack(alignment: .leading, spacing: 8) {
-        Text(automation.task.kind == "skill" ? "Skill" : "Instruction")
+        Text(automation.task.kind == .skill ? "Skill" : "Instruction")
           .type(.xs, .semibold).foregroundStyle(Tokens.text).accessibilityAddTraits(.isHeader)
         MarkdownView(blocks: parseMarkdown(automation.task.text), step: .sm, color: Tokens.text)
       }
@@ -132,10 +133,10 @@ public struct AutomationScreen: View {
     .accessibilityElement(children: .combine)
   }
 
-  private func statusColor(_ status: String) -> Color {
+  private func statusColor(_ status: Automation.Status) -> Color {
     switch status {
-    case "active": .palette(.emerald, 400)
-    case "blocked": .palette(.amber, 400)
+    case .active: .palette(.emerald, 400)
+    case .blocked: .palette(.amber, 400)
     default: Tokens.textMuted
     }
   }

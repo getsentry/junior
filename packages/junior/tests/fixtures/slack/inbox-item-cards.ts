@@ -52,7 +52,7 @@ export async function slackThread(
   visibility: "public" | "private",
 ): Promise<void> {
   const [, channelId, threadTs] = threadId.split(":");
-  await app.stores.conversations.recordActivity({
+  await app.stores.threads.recordActivity({
     actor: {
       email: "ana@example.com",
       platform: "slack",
@@ -261,7 +261,7 @@ export function inboxItemCardHarness(
           ...appContext,
           attachmentStorage: createMemoryAttachmentStorage(),
         },
-        conversationWorkQueue: queue,
+        threadWorkQueue: queue,
         waitUntil: () => undefined,
       }),
     );

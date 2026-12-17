@@ -22,7 +22,7 @@ async function spawn(
 ) {
   return await startChildAgent(testApp(), {
     actor,
-    conversationStore: harness.conversationStore,
+    threadStore: harness.threadStore,
     idempotencyKey,
     parentThreadId,
     queue: harness.queue,

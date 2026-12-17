@@ -29,12 +29,12 @@ const testApp = useAppContext();
 
 describe("Conversation mailbox Turn after a stopped Turn", () => {
   it("supersedes the open Turn cursor when new input starts a Turn", async () => {
-    const { actor, conversationStore, queue, state } =
+    const { actor, threadStore, queue, state } =
       await createThreadFixture(testApp());
     const first = await createAndEnqueueThread(
       testApp(),
       { actor, idempotencyKey: "stale-turn-1", message: "First request." },
-      { conversationStore, queue, state },
+      { threadStore, queue, state },
     );
     const { threadId } = first;
     const destination = { platform: "local" as const, threadId };
@@ -67,7 +67,7 @@ describe("Conversation mailbox Turn after a stopped Turn", () => {
         idempotencyKey: "stale-turn-2",
         message: "Second request.",
       },
-      { conversationStore, queue, state },
+      { threadStore, queue, state },
     );
     const worker = createThreadTurnWorker(testApp(), {
       run: async () => {
@@ -110,15 +110,14 @@ describe("Conversation mailbox Turn after a stopped Turn", () => {
   });
 
   it("fails the Turn record when the last attempt fails", async () => {
-    const { conversationStore, queue, state } =
-      await createThreadFixture(testApp());
+    const { threadStore, queue, state } = await createThreadFixture(testApp());
     const threadId = "slack:C9M";
     const destination = {
       platform: "slack" as const,
       teamId: "T123",
       channelId: "C9M",
     };
-    await conversationStore.recordActivity({
+    await threadStore.recordActivity({
       threadId,
       destination,
       nowMs: 1,
@@ -141,7 +140,7 @@ describe("Conversation mailbox Turn after a stopped Turn", () => {
       text: "Code change checks failed",
     });
     await appendAndEnqueueInboundMessage(testApp(), {
-      conversationStore,
+      threadStore,
       message,
       queue,
       state,
@@ -191,13 +190,13 @@ describe("Conversation mailbox Turn after a stopped Turn", () => {
   }, 10_000);
 
   it("fails a Turn on its first attempt when a stored record fails its schema", async () => {
-    const { actor, conversationStore, queue, state } =
+    const { actor, threadStore, queue, state } =
       await createThreadFixture(testApp());
     const startTurn = async (idempotencyKey: string) => {
       const accepted = await createAndEnqueueThread(
         testApp(),
         { actor, idempotencyKey, message: "Start a dashboard turn." },
-        { conversationStore, queue, state },
+        { threadStore, queue, state },
       );
       const { threadId } = accepted;
       const destination = { platform: "local" as const, threadId };

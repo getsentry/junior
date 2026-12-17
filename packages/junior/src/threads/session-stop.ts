@@ -107,14 +107,14 @@ export async function holdPendingInput(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
   threadId: string,
   options: {
-    conversationStore?: ThreadStore | undefined;
+    threadStore?: ThreadStore | undefined;
     nowMs?: number | undefined;
     state?: StateAdapter | undefined;
   } = {},
 ): Promise<void> {
   const pending = await takePendingEventMessages(app, {
     threadId,
-    conversationStore: options.conversationStore,
+    threadStore: options.threadStore,
     nowMs: options.nowMs,
     state: options.state ?? app.state,
   });
@@ -141,7 +141,7 @@ export async function stopThreadTree(
   >,
   threadIds: readonly string[],
   options: {
-    conversationStore?: ThreadStore | undefined;
+    threadStore?: ThreadStore | undefined;
     nowMs?: number;
     onStopSaved?: () => void;
     queue?: ThreadWorkQueue | undefined;
@@ -271,7 +271,7 @@ export async function stopThreadTree(
       await cancelSignInWait(app, threadId, options.state);
       const main = await stopThreadWork(app, {
         threadId,
-        conversationStore: options.conversationStore,
+        threadStore: options.threadStore,
         nowMs: options.nowMs,
         onStopSaved: () => {
           mainSaved = true;

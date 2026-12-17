@@ -66,7 +66,7 @@ export async function handleSlackStop(
     adapter: SlackAdapter;
     canonicalSlackThreadId: string;
     threadId: string;
-    conversationStore?: ThreadStore | undefined;
+    threadStore?: ThreadStore | undefined;
     queue: ThreadWorkQueue;
     request?: StopRequest | undefined;
     slackThread?: { channelId: string; threadTs: string } | undefined;
@@ -86,7 +86,7 @@ export async function handleSlackStop(
   try {
     stopped = await stopThread(app, {
       threadId: args.threadId,
-      conversationStore: args.conversationStore,
+      threadStore: args.threadStore,
       message: args.request,
       queue: args.queue,
       state: args.state,

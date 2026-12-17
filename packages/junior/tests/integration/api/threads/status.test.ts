@@ -96,10 +96,9 @@ describe("conversation status", () => {
           queue: fixture.queue,
         },
       );
-    vi.spyOn(
-      fixture.conversationStore,
-      "failLostExecution",
-    ).mockRejectedValueOnce(new Error("database unavailable"));
+    vi.spyOn(fixture.threadStore, "failLostExecution").mockRejectedValueOnce(
+      new Error("database unavailable"),
+    );
     await recover();
     await expect(fixture.status(threadId)).resolves.toBe("working");
     await recover();
@@ -133,7 +132,7 @@ describe("conversation status", () => {
   it("is failed when a paused Turn cannot resume", async () => {
     const fixture = await createStatusFixture(testApp());
     const threadId = await recordSlackRoot(
-      fixture.conversationStore,
+      fixture.threadStore,
       "1700000000.000200",
     );
     await recordTurnStart(testApp(), threadId, "stored-paused");
@@ -170,7 +169,7 @@ describe("conversation status", () => {
   it("is done after a result, idle after a blocked one, unchanged after a cancelled one, and needs input on a sign-in", async () => {
     const fixture = await createStatusFixture(testApp());
     const threadId = await recordSlackRoot(
-      fixture.conversationStore,
+      fixture.threadStore,
       "1700000000.000160",
     );
     await expect(fixture.status(threadId)).resolves.toBe("idle");
@@ -218,7 +217,7 @@ describe("conversation status", () => {
   it("needs input while a question waits, until a person dismisses it", async () => {
     const fixture = await createStatusFixture(testApp());
     const threadId = await recordSlackRoot(
-      fixture.conversationStore,
+      fixture.threadStore,
       "1700000000.000170",
     );
     await recordTurnStart(testApp(), threadId, "stored-asked");
@@ -259,7 +258,7 @@ describe("conversation status", () => {
   it("keeps working when an older Turn ends after a newer one starts", async () => {
     const fixture = await createStatusFixture(testApp());
     const threadId = await recordSlackRoot(
-      fixture.conversationStore,
+      fixture.threadStore,
       "1700000000.000190",
     );
     await recordTurnStart(testApp(), threadId, "stored-older");
@@ -271,7 +270,7 @@ describe("conversation status", () => {
   it("is settled by the heartbeat when it reads working after its Turns ended", async () => {
     const fixture = await createStatusFixture(testApp());
     const root = async (ts: string) =>
-      await recordSlackRoot(fixture.conversationStore, ts);
+      await recordSlackRoot(fixture.threadStore, ts);
     const completed = await root("1700000000.000200");
     const failed = await root("1700000000.000210");
     const running = await root("1700000000.000220");

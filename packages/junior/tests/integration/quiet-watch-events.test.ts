@@ -407,7 +407,7 @@ describe("Quiet Events from GitHub", () => {
       events: ["pull_request.merged"],
       intent: "Tell the person when the pull request merges.",
     });
-    await appContext.stores.conversations.recordActivity({
+    await appContext.stores.threads.recordActivity({
       threadId: THREAD_ID,
       destination: {
         channelId: "C123",

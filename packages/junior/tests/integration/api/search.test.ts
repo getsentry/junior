@@ -95,7 +95,7 @@ async function inboxItem(args: {
   const visibility = args.visibility ?? "private";
   const channelId = visibility === "public" ? "CASKPUB" : "CASKPRIV";
   const threadId = `slack:${channelId}:1.000001`;
-  await testApp().stores.conversations.recordActivity({
+  await testApp().stores.threads.recordActivity({
     threadId,
     destination: { platform: "slack", teamId: TEAM_ID, channelId },
     nowMs: args.nowMs,
@@ -187,6 +187,7 @@ async function memory(
   await reembedMemories({
     batchSize: 10,
     db,
+    deadlineMs: nowMs + 10_000,
     embedder: createPluginEmbedder(testApp().config, "memory"),
   });
   if (Object.keys(changes).length > 0) {
@@ -219,7 +220,7 @@ async function rootThread(args: {
   participantId?: string;
   visibility: "private" | "public";
 }) {
-  await testApp().stores.conversations.recordActivity({
+  await testApp().stores.threads.recordActivity({
     threadId: args.threadId,
     destination: { platform: "local", threadId: args.threadId },
     nowMs: Date.now(),
@@ -438,7 +439,7 @@ describe("search API", () => {
       participantId: viewer.id,
       visibility: "private",
     });
-    await testApp().stores.conversations.createChild({
+    await testApp().stores.threads.createChild({
       childThreadId: "local:search:mine-task",
       kind: "task",
       parentThreadId: "local:search:mine",
@@ -447,7 +448,7 @@ describe("search API", () => {
       threadId: "local:search:redacted",
       visibility: "private",
     });
-    await testApp().stores.conversations.createChild({
+    await testApp().stores.threads.createChild({
       childThreadId: "local:search:redacted-task",
       kind: "task",
       parentThreadId: "local:search:redacted",

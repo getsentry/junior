@@ -129,7 +129,7 @@ describe("Lead", () => {
 
     await updateSpace(testApp(), space.id, { name: "Billing cutover" });
     expect(
-      await testApp().stores.conversations.get({
+      await testApp().stores.threads.get({
         threadId: first.threadId,
       }),
     ).toMatchObject({ title: "Billing cutover" });
@@ -172,7 +172,7 @@ describe("Lead", () => {
     });
 
     expect(
-      await testApp().stores.conversations.get({
+      await testApp().stores.threads.get({
         threadId: started,
       }),
     ).toMatchObject({
@@ -236,9 +236,7 @@ describe("Lead", () => {
       { queue: harness.queue, state: harness.state },
     );
 
-    expect(
-      await testApp().stores.conversations.get({ threadId }),
-    ).toMatchObject({
+    expect(await testApp().stores.threads.get({ threadId })).toMatchObject({
       actor: expect.objectContaining({ email: bo.email }),
       parentThreadId: lead.threadId,
       spaceId: space.id,
@@ -307,7 +305,7 @@ describe("Lead", () => {
       },
     });
     expect(
-      await testApp().stores.conversations.get({ threadId: child }),
+      await testApp().stores.threads.get({ threadId: child }),
     ).toMatchObject({ spaceId: first.space.id });
 
     await expect(
@@ -339,9 +337,9 @@ describe("Lead", () => {
       (await treeRows([second.lead.threadId]))[second.lead.threadId]!
         .destinationId,
     );
-    expect(
-      await testApp().stores.conversations.get({ threadId }),
-    ).not.toHaveProperty("spaceId");
+    expect(await testApp().stores.threads.get({ threadId })).not.toHaveProperty(
+      "spaceId",
+    );
 
     const { threadId: secret } = await createAndEnqueueThread(
       testApp(),
@@ -375,10 +373,10 @@ describe("Lead", () => {
     const ana = await signedInViewer(testApp(), "lead-slack@example.com");
     const { lead, space } = await spaceLead(ana);
     const slack = await recordSlackRoot(
-      testApp().stores.conversations,
+      testApp().stores.threads,
       "1700000000.000710",
     );
-    const slackDestination = (await testApp().stores.conversations.get({
+    const slackDestination = (await testApp().stores.threads.get({
       threadId: slack,
     }))!.destination!;
 
@@ -395,16 +393,16 @@ describe("Lead", () => {
       location: null,
       parentThreadId: lead.threadId,
     });
-    await testApp().stores.conversations.recordActivity({
+    await testApp().stores.threads.recordActivity({
       threadId: slack,
       destination: slackDestination,
       nowMs: Date.now(),
       source: "slack",
     });
-    const moved = await testApp().stores.conversations.get({
+    const moved = await testApp().stores.threads.get({
       threadId: slack,
     });
-    await testApp().stores.conversations.recordExecution({
+    await testApp().stores.threads.recordExecution({
       threadId: slack,
       createdAtMs: moved!.createdAtMs,
       destination: slackDestination,
@@ -423,7 +421,7 @@ describe("Lead", () => {
     ).resolves.toBe(undefined);
     const own = (await treeRows([slack]))[slack]!.destinationId;
     expect(own).not.toBe(rows[lead.threadId]!.destinationId);
-    await testApp().stores.conversations.recordActivity({
+    await testApp().stores.threads.recordActivity({
       threadId: slack,
       destination: slackDestination,
       nowMs: Date.now(),
@@ -513,7 +511,7 @@ describe("Lead", () => {
       "call-private",
     );
     expect(
-      await testApp().stores.conversations.get({
+      await testApp().stores.threads.get({
         threadId: started,
       }),
     ).toMatchObject({ spaceId: space.id, visibility: "private" });

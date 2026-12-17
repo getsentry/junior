@@ -49,7 +49,7 @@ describe("joinThread and leaveThread MCP tools", () => {
     });
     const queue = createThreadWorkQueueTestAdapter();
     const call = await connectMcpTools(MCP_TEST_VIEWER, "", {
-      conversationWorkQueue: () => queue,
+      threadWorkQueue: () => queue,
     });
     const send = () =>
       call("sendMessage", {

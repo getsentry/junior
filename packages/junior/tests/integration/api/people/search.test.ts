@@ -88,7 +88,7 @@ describe("people search API", () => {
   it("in a Slack conversation, finds only people of its workspace", async () => {
     await slackPerson({ fullName: "Burak Kaya", userId: "UBURAK" });
     await slackPerson({ fullName: "Burak Kaya", teamId: "T2", userId: "UB2" });
-    await testApp().stores.conversations.recordActivity({
+    await testApp().stores.threads.recordActivity({
       threadId: "slack:C2:1.0",
       destination: { channelId: "C2", platform: "slack", teamId: "T2" },
       nowMs: 1_000,
@@ -281,7 +281,7 @@ describe("user search API", () => {
       fullName: "Cam Lee",
       userId: "UCAM",
     });
-    await testApp().stores.conversations.recordActivity({
+    await testApp().stores.threads.recordActivity({
       threadId: "slack:C2:1.0",
       destination: { channelId: "C2", platform: "slack", teamId: "T2" },
       nowMs: 1_000,
@@ -289,7 +289,7 @@ describe("user search API", () => {
       title: "Second workspace",
       visibility: "public",
     });
-    await testApp().stores.conversations.recordActivity({
+    await testApp().stores.threads.recordActivity({
       threadId: "slack:C3:1.0",
       destination: { channelId: "C3", platform: "slack", teamId: "T1" },
       nowMs: 1_000,

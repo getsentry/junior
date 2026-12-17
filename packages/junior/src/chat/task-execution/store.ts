@@ -73,7 +73,7 @@ import {
 } from "@/chat/task-execution/state";
 
 interface MetadataOptions {
-  conversationStore?: ThreadStore | undefined;
+  threadStore?: ThreadStore | undefined;
   state: StateAdapter;
 }
 
@@ -90,7 +90,7 @@ function metadataStore(
   app: Pick<AppContext, "stores">,
   options: MetadataOptions,
 ): ThreadStore {
-  return options.conversationStore ?? app.stores.conversations;
+  return options.threadStore ?? app.stores.threads;
 }
 
 function duplicateInboundNudgeIdempotencyKey(
@@ -119,7 +119,7 @@ async function recordExecutionMetadata(
   app: Pick<AppContext, "stores">,
   args: {
     threadId: string;
-    conversationStore?: ThreadStore | undefined;
+    threadStore?: ThreadStore | undefined;
     state: StateAdapter;
   },
 ): Promise<void> {
@@ -177,7 +177,7 @@ export async function recordThreadRetry(
   args: {
     beforeWorkStops?: workState.BeforeWorkStops | undefined;
     threadId: string;
-    conversationStore?: ThreadStore | undefined;
+    threadStore?: ThreadStore | undefined;
     leaseToken: string;
     nowMs?: number;
     state: StateAdapter;
@@ -192,7 +192,7 @@ export async function ensureThreadWake(
   app: Pick<AppContext, "config" | "stores">,
   args: {
     threadId: string;
-    conversationStore?: ThreadStore | undefined;
+    threadStore?: ThreadStore | undefined;
     delayMs?: number | undefined;
     idempotencyKey: string;
     ignoreEnqueueMarker?: true | undefined;
@@ -237,7 +237,7 @@ export async function ensureThreadWake(
   );
   await markThreadWorkEnqueued(app, {
     threadId: args.threadId,
-    conversationStore: args.conversationStore,
+    threadStore: args.threadStore,
     nowMs,
     state: args.state,
   });
@@ -248,7 +248,7 @@ export async function appendInboundMessage(
   app: Pick<AppContext, "config" | "sql" | "stores">,
   args: {
     message: InboundMessage;
-    conversationStore?: ThreadStore;
+    threadStore?: ThreadStore;
     nowMs?: number;
     state: StateAdapter;
   },
@@ -258,7 +258,7 @@ export async function appendInboundMessage(
   });
   await recordExecutionMetadata(app, {
     threadId: args.message.threadId,
-    conversationStore: args.conversationStore,
+    threadStore: args.threadStore,
     state: args.state,
   });
   return result;
@@ -268,7 +268,7 @@ export async function claimInboundMessage(
   app: Pick<AppContext, "config" | "stores">,
   args: {
     message: workState.InboundMessageClaim;
-    conversationStore?: ThreadStore | undefined;
+    threadStore?: ThreadStore | undefined;
     nowMs?: number;
     state: StateAdapter;
   },
@@ -278,7 +278,7 @@ export async function claimInboundMessage(
     try {
       await recordExecutionMetadata(app, {
         threadId: args.message.threadId,
-        conversationStore: args.conversationStore,
+        threadStore: args.threadStore,
         state: args.state,
       });
     } catch (error) {
@@ -297,7 +297,7 @@ async function enqueueAfterAppend(
   args: {
     appendResult: AppendExclusiveInboundMessageResult;
     message: InboundMessage;
-    conversationStore?: ThreadStore | undefined;
+    threadStore?: ThreadStore | undefined;
     nowMs?: number;
     queue: ThreadWorkQueue;
     queueDelayMs?: number;
@@ -320,7 +320,7 @@ async function enqueueAfterAppend(
     if (hasRecentEnqueueMarker(thread, nowMs)) {
       await recordExecutionMetadata(app, {
         threadId: args.message.threadId,
-        conversationStore: args.conversationStore,
+        threadStore: args.threadStore,
         state: args.state,
       });
       return appendResult;
@@ -331,7 +331,7 @@ async function enqueueAfterAppend(
     if (!duplicateStillPending) {
       await recordExecutionMetadata(app, {
         threadId: args.message.threadId,
-        conversationStore: args.conversationStore,
+        threadStore: args.threadStore,
         state: args.state,
       });
       return appendResult;
@@ -340,7 +340,7 @@ async function enqueueAfterAppend(
   }
   const wake = await ensureThreadWake(app, {
     threadId: args.message.threadId,
-    conversationStore: args.conversationStore,
+    threadStore: args.threadStore,
     delayMs: args.queueDelayMs,
     idempotencyKey,
     ignoreEnqueueMarker: args.message.source === "event" ? undefined : true,
@@ -352,7 +352,7 @@ async function enqueueAfterAppend(
   if (wake.status !== "enqueued") {
     await recordExecutionMetadata(app, {
       threadId: args.message.threadId,
-      conversationStore: args.conversationStore,
+      threadStore: args.threadStore,
       state: args.state,
     });
   }
@@ -407,7 +407,7 @@ export async function appendAndEnqueueInboundMessage(
   >,
   args: {
     message: InboundMessage;
-    conversationStore?: ThreadStore | undefined;
+    threadStore?: ThreadStore | undefined;
     nowMs?: number;
     queue: ThreadWorkQueue;
     queueDelayMs?: number;
@@ -422,7 +422,7 @@ export async function appendAndEnqueueInboundMessage(
 ): Promise<AppendAndEnqueueInboundMessageResult> {
   if ((await inputEngine(app, args)) === "core") {
     return await appendCoreInboundMessage(app, args.message, {
-      conversationStore: metadataStore(app, args),
+      threadStore: metadataStore(app, args),
       slackBotUserId: args.slackBotUserId,
       ...(args.slackReceipt ? { slackReceipt: true } : undefined),
     });
@@ -451,7 +451,7 @@ export async function appendAndEnqueueExclusiveInboundMessage(
   >,
   args: {
     message: InboundMessage;
-    conversationStore?: ThreadStore;
+    threadStore?: ThreadStore;
     nowMs?: number;
     queue: ThreadWorkQueue;
     replaceExistingWake?: true;
@@ -460,7 +460,7 @@ export async function appendAndEnqueueExclusiveInboundMessage(
 ): Promise<AppendAndEnqueueExclusiveInboundMessageResult> {
   if ((await inputEngine(app, args)) === "core") {
     return await appendExclusiveCoreInboundMessage(app, args.message, {
-      conversationStore: metadataStore(app, args),
+      threadStore: metadataStore(app, args),
     });
   }
   const nowMs = args.nowMs ?? now();
@@ -479,7 +479,7 @@ export async function stopThreadWork(
   app: Pick<AppContext, "config" | "stores">,
   args: {
     threadId: string;
-    conversationStore?: ThreadStore | undefined;
+    threadStore?: ThreadStore | undefined;
     nowMs?: number;
     onStopSaved?: () => void;
     sentAtOrBeforeMs?: number | undefined;
@@ -498,7 +498,7 @@ export async function completeThreadStop(
   app: Pick<AppContext, "config" | "stores">,
   args: {
     threadId: string;
-    conversationStore?: ThreadStore | undefined;
+    threadStore?: ThreadStore | undefined;
     leaseToken: string;
     nowMs?: number;
     runId: string;
@@ -516,7 +516,7 @@ export async function clearConsumedThreadWake(
   app: Pick<AppContext, "config" | "stores">,
   args: {
     threadId: string;
-    conversationStore?: ThreadStore | undefined;
+    threadStore?: ThreadStore | undefined;
     nowMs?: number;
     state: StateAdapter;
   },
@@ -533,7 +533,7 @@ export async function requestThreadWork(
   args: {
     threadId: string;
     destination: InboundMessage["destination"];
-    conversationStore?: ThreadStore;
+    threadStore?: ThreadStore;
     nowMs?: number;
     state: StateAdapter;
   },
@@ -541,7 +541,7 @@ export async function requestThreadWork(
   const result = await workState.requestThreadWork(args);
   await recordExecutionMetadata(app, {
     threadId: args.threadId,
-    conversationStore: args.conversationStore,
+    threadStore: args.threadStore,
     state: args.state,
   });
   return result;
@@ -550,14 +550,14 @@ export async function requestThreadWork(
 export async function recordThreadActivity(
   app: Pick<AppContext, "config" | "stores">,
   args: Parameters<ThreadStore["recordActivity"]>[0] & {
-    conversationStore?: ThreadStore;
+    threadStore?: ThreadStore;
     state: StateAdapter;
   },
 ) {
   await workState.recordThreadActivity(args);
   await recordExecutionMetadata(app, {
     threadId: args.threadId,
-    conversationStore: args.conversationStore,
+    threadStore: args.threadStore,
     state: args.state,
   });
 }
@@ -566,7 +566,7 @@ async function markThreadWorkEnqueued(
   app: Pick<AppContext, "config" | "stores">,
   args: {
     threadId: string;
-    conversationStore?: ThreadStore | undefined;
+    threadStore?: ThreadStore | undefined;
     nowMs?: number;
     state: StateAdapter;
   },
@@ -579,7 +579,7 @@ export async function startThreadWork(
   app: Pick<AppContext, "config" | "queue" | "sql" | "state" | "stores">,
   args: {
     threadId: string;
-    conversationStore?: ThreadStore | undefined;
+    threadStore?: ThreadStore | undefined;
     nowMs?: number;
     state: StateAdapter;
   },
@@ -604,7 +604,7 @@ export async function checkInThreadWork(args: {
 export async function drainThreadMailbox(
   app: Pick<AppContext, "config" | "stores">,
   args: Parameters<typeof workState.drainThreadMailbox>[0] & {
-    conversationStore?: ThreadStore | undefined;
+    threadStore?: ThreadStore | undefined;
     state: StateAdapter;
   },
 ) {
@@ -631,7 +631,7 @@ export async function ackMessages(
     threadId: string;
     inboundMessageIds: string[];
     leaseToken: string;
-    conversationStore?: ThreadStore | undefined;
+    threadStore?: ThreadStore | undefined;
     nowMs?: number;
     state: StateAdapter;
   },
@@ -647,7 +647,7 @@ export async function cancelHumanFacingPendingMessages(
     threadId: string;
     inboundMessageIds?: readonly string[];
     receivedBeforeMs?: number;
-    conversationStore?: ThreadStore;
+    threadStore?: ThreadStore;
     nowMs?: number;
     state: StateAdapter;
   },
@@ -664,7 +664,7 @@ export async function dropPendingMessages(
   args: {
     threadId: string;
     inboundMessageIds: readonly string[];
-    conversationStore?: ThreadStore;
+    threadStore?: ThreadStore;
     nowMs?: number;
     state: StateAdapter;
   },
@@ -680,7 +680,7 @@ export async function takePendingEventMessages(
   app: Pick<AppContext, "config" | "stores">,
   args: {
     threadId: string;
-    conversationStore?: ThreadStore;
+    threadStore?: ThreadStore;
     nowMs?: number;
     state: StateAdapter;
   },
@@ -708,7 +708,7 @@ export async function requestAnotherSlice(
     threadId: string;
     destination: InboundMessage["destination"];
     leaseToken: string;
-    conversationStore?: ThreadStore | undefined;
+    threadStore?: ThreadStore | undefined;
     nowMs?: number;
     state: StateAdapter;
   },
@@ -723,7 +723,7 @@ export async function beginThreadResume(
   args: {
     threadId: string;
     leaseToken: string;
-    conversationStore?: ThreadStore | undefined;
+    threadStore?: ThreadStore | undefined;
     nowMs?: number;
     state: StateAdapter;
   },
@@ -740,7 +740,7 @@ export async function releaseThreadWork(
   args: {
     threadId: string;
     leaseToken: string;
-    conversationStore?: ThreadStore | undefined;
+    threadStore?: ThreadStore | undefined;
     nowMs?: number;
     state: StateAdapter;
   },
@@ -756,7 +756,7 @@ export async function completeThreadWork(
     threadId: string;
     leaseToken: string;
     madeProgress?: boolean;
-    conversationStore?: ThreadStore | undefined;
+    threadStore?: ThreadStore | undefined;
     getSlackAdapter?: (() => SlackAdapter) | undefined;
     nowMs?: number;
     resumeIfStopped?: boolean;
@@ -809,7 +809,7 @@ export async function recordAttemptFailure(
     threadId: string;
     inboundMessageIds: string[];
     leaseToken: string;
-    conversationStore?: ThreadStore | undefined;
+    threadStore?: ThreadStore | undefined;
     nowMs?: number;
     state: StateAdapter;
   },
@@ -826,7 +826,7 @@ export async function deadLetterAttempt(
   args: {
     threadId: string;
     leaseToken: string;
-    conversationStore?: ThreadStore | undefined;
+    threadStore?: ThreadStore | undefined;
     nowMs?: number;
     state: StateAdapter;
   },
@@ -841,7 +841,7 @@ export async function clearExpiredThreadLease(
   args: {
     beforeWorkStops?: workState.BeforeWorkStops | undefined;
     threadId: string;
-    conversationStore?: ThreadStore;
+    threadStore?: ThreadStore;
     nowMs?: number;
     state: StateAdapter;
   },
@@ -855,7 +855,7 @@ export async function pruneActiveThread(
   app: Pick<AppContext, "plugins" | "stores">,
   args: {
     threadId: string;
-    conversationStore?: ThreadStore | undefined;
+    threadStore?: ThreadStore | undefined;
     state: StateAdapter;
   },
 ): Promise<void> {

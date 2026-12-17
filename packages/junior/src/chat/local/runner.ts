@@ -183,7 +183,7 @@ async function runLocalAgentTurnInContext(
   const source = createLocalSource(destination.threadId);
   const lifecycle = createTurnLifecycle(deps.app);
 
-  await deps.app.stores.conversations.recordActivity({
+  await deps.app.stores.threads.recordActivity({
     threadId: input.threadId,
     destination,
     nowMs: Date.now(),

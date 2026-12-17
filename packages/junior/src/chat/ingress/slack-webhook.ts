@@ -100,7 +100,7 @@ export interface SlackWebhookServices {
   getUserTokenStore?: () => UserTokenStore;
   getSlackAdapter: () => SlackAdapter;
   queue: ThreadWorkQueue;
-  conversationStore?: ThreadStore;
+  threadStore?: ThreadStore;
   autoJoinNewChannels?: boolean;
   runtime: Pick<
     SlackTurnRuntime<unknown>,
@@ -207,7 +207,7 @@ async function routeParsedMessage(
     event: SlackInboundEvent;
     installation: SlackInstallationContext;
     message: Message;
-    conversationStore?: ThreadStore | undefined;
+    threadStore?: ThreadStore | undefined;
     queue: ThreadWorkQueue;
     receivedAtMs: number;
     runAfterUnlock: (task: () => Promise<void>) => void;
@@ -279,7 +279,7 @@ async function routeParsedMessage(
     ...(route === "mention" && !stopDecision
       ? { claimAtMs: args.receivedAtMs }
       : undefined),
-    conversationStore: args.conversationStore,
+    threadStore: args.threadStore,
     installation: args.installation,
   });
 
@@ -297,7 +297,7 @@ async function routeParsedMessage(
       adapter: args.adapter,
       canonicalSlackThreadId,
       threadId,
-      conversationStore: args.conversationStore,
+      threadStore: args.threadStore,
       queue: args.queue,
       request: inbound,
       // ast-grep-ignore: no-slack-thread-from-conversation-id -- reads the Slack-native Thread.id of an inbound message
@@ -330,7 +330,7 @@ async function routeParsedMessage(
       installation: args.installation,
       message,
       threadId,
-      conversationStore: args.conversationStore,
+      threadStore: args.threadStore,
       queue: args.queue,
       receivedAtMs: args.receivedAtMs,
       route,
@@ -494,7 +494,7 @@ async function handleSlackEvent(args: {
                 args.services.app,
                 {
                   canonicalSlackThreadId,
-                  conversationStore: args.services.conversationStore,
+                  threadStore: args.services.threadStore,
                   installation,
                 },
               );
@@ -502,7 +502,7 @@ async function handleSlackEvent(args: {
                 adapter,
                 canonicalSlackThreadId,
                 threadId,
-                conversationStore: args.services.conversationStore,
+                threadStore: args.services.threadStore,
                 queue: args.services.queue,
                 request: event.event_ts
                   ? slackStopButtonRequest({
@@ -573,7 +573,7 @@ async function handleSlackEvent(args: {
                 event,
                 installation,
                 message,
-                conversationStore: args.services.conversationStore,
+                threadStore: args.services.threadStore,
                 queue: args.services.queue,
                 receivedAtMs,
                 runAfterUnlock: (task) => {
@@ -623,7 +623,7 @@ async function persistSlackMentionWithLock(
           facts: args.facts,
           installation: args.installation,
           message,
-          conversationStore: args.services.conversationStore,
+          threadStore: args.services.threadStore,
           queue: args.services.queue,
           receivedAtMs: Date.now(),
           route: "mention",

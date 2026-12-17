@@ -216,7 +216,7 @@ describe("cache warming gap segments", () => {
       ]),
     });
     const app: QueuedApp = { ...created.context, queue: queue() };
-    const store = app.stores.conversations;
+    const store = app.stores.threads;
     await store.recordActivity({
       threadId: workThreadId,
       destination: { platform: "local", threadId: workThreadId },
@@ -277,7 +277,7 @@ describe("cache warming gap segments", () => {
     });
     const app: QueuedApp = { ...created, queue: queue() };
     const { state } = app;
-    await app.stores.conversations.recordActivity({
+    await app.stores.threads.recordActivity({
       threadId: openWorkThreadId,
       destination: {
         platform: "local",

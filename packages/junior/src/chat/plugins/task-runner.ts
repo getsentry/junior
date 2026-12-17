@@ -319,10 +319,10 @@ async function loadPluginRun(
   if (!record) {
     throw new Error("Completed plugin task session record is not completed");
   }
-  const threadStore = app.stores.conversations;
+  const threadStore = app.stores.threads;
   const routing = await resolveThreadRouting(app, {
     threadId: params.threadId,
-    conversationStore: threadStore,
+    threadStore,
   });
   if (!routing) {
     throw new Error(

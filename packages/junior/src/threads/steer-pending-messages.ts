@@ -15,7 +15,7 @@ export async function steerThreadPendingMessagesForViewer(
   threadId: string,
   body: SteerThreadPendingMessagesBody,
 ): Promise<SteerThreadPendingMessagesResponse> {
-  const thread = await app.stores.conversations.get({
+  const thread = await app.stores.threads.get({
     threadId,
   });
   if (!thread) {

@@ -71,7 +71,7 @@ async function prepare() {
       pluginName: "github",
     },
   ]);
-  await app.stores.conversations.recordActivity({
+  await app.stores.threads.recordActivity({
     actor: {
       platform: "slack",
       slackUserId: person.userId,
@@ -260,7 +260,7 @@ describe("pull request attribution", () => {
         },
       );
       const threadId = getDispatchThreadId(dispatch);
-      await appContext.stores.conversations.recordActivity({
+      await appContext.stores.threads.recordActivity({
         threadId,
         destination,
         nowMs: 1_000,
@@ -330,7 +330,7 @@ describe("pull request attribution", () => {
         { kind: "plugin_dispatch" },
       );
       const threadId = getDispatchThreadId(dispatch);
-      await appContext.stores.conversations.recordActivity({
+      await appContext.stores.threads.recordActivity({
         threadId,
         destination,
         nowMs: 1_000,

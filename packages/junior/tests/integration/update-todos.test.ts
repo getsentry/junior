@@ -22,7 +22,7 @@ import { useAppContext } from "../fixtures/app-context";
 const testApp = useAppContext();
 
 async function createHarness() {
-  const { conversationStore, fixture } = await prepareParentThread(testApp());
+  const { threadStore, fixture } = await prepareParentThread(testApp());
   const work = await createThreadWorkHarness(testApp(), neverRunAgentRunner());
   const spawn = async (agentName: string) =>
     (
@@ -36,7 +36,7 @@ async function createHarness() {
           parentToolCallId: `todos-${agentName}`,
           parentTurnId: "parent-turn",
         },
-        { conversationStore, queue: work.queue, state: work.state },
+        { threadStore, queue: work.queue, state: work.state },
       )
     ).childThreadId;
   const childThreadId = await spawn("Echo");

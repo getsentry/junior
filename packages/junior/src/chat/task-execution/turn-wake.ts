@@ -36,7 +36,7 @@ export interface PausedTurnRequest {
 }
 
 interface TurnWakeOptions {
-  conversationStore?: ThreadStore | undefined;
+  threadStore?: ThreadStore | undefined;
   nowMs?: number;
   queue?: ThreadWorkQueue | undefined;
   state?: StateAdapter | undefined;
@@ -54,7 +54,7 @@ export async function getPausedTurnRequest(
   app: Pick<AppContext, "sql" | "state" | "stores">,
   args: {
     threadId: string;
-    conversationStore?: ThreadStore | undefined;
+    threadStore?: ThreadStore | undefined;
     turnId: string;
   },
 ): Promise<PausedTurnRequest | undefined> {
@@ -80,7 +80,7 @@ export async function getPausedTurnRequest(
   try {
     routing = await resolveTurnResumeRouting(app, {
       threadId: args.threadId,
-      conversationStore: args.conversationStore,
+      threadStore: args.threadStore,
       dispatchId: turn.dispatchId,
     });
   } catch (error) {
@@ -139,9 +139,9 @@ export async function wakePausedTurn(
   options: TurnWakeOptions = {},
 ): Promise<void> {
   const nowMs = options.nowMs ?? Date.now();
-  const thread = await (
-    options.conversationStore ?? app.stores.conversations
-  ).get({ threadId: request.threadId });
+  const thread = await (options.threadStore ?? app.stores.threads).get({
+    threadId: request.threadId,
+  });
   await requestThreadWork(app, {
     threadId: request.threadId,
     destination:
@@ -173,7 +173,7 @@ export function createPausedTurns(
     get: (args) =>
       getPausedTurnRequest(app, {
         ...args,
-        conversationStore: options.conversationStore,
+        threadStore: options.threadStore,
       }),
     wake: (request) => wakePausedTurn(app, request, options),
   };

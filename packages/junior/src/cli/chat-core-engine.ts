@@ -184,7 +184,7 @@ export async function runCoreEnginePrompt(
     port,
   });
   try {
-    await app.stores.conversations.recordActivity({
+    await app.stores.threads.recordActivity({
       threadId: args.threadId,
       destination: localDestinationSchema.parse({
         platform: "local",

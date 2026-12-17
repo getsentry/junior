@@ -6,7 +6,7 @@ import {
   identityAvatarUrl,
   userAvatarUrlsFromJoinedPhotos,
 } from "@/chat/identities/avatar";
-import { slackMentionedUserIds } from "@/chat/slack/mrkdwn";
+import { labelSlackMentions, slackMentionedUserIds } from "@/chat/slack/mrkdwn";
 import { lookupSlackUserNames } from "@/chat/slack/user";
 import type { JuniorSqlDatabase } from "@/db/db";
 import { juniorIdentities, juniorUsers } from "@/db/schema";
@@ -58,6 +58,21 @@ export async function resolveMentions(
       return person ? [person] : [];
     });
   });
+}
+
+export async function labelMentions(
+  app: Pick<AppContext, "config" | "slackUsers" | "sql" | "state">,
+  text: string,
+): Promise<string> {
+  const [people = []] = await resolveMentions(app, app.sql, [
+    { texts: [text] },
+  ]);
+  const names = new Map<string, string>();
+  for (const person of people) {
+    const name = person.fullName ?? person.slackUserName;
+    if (person.slackUserId && name) names.set(person.slackUserId, name);
+  }
+  return labelSlackMentions(text, names);
 }
 
 const userPhotos = alias(juniorIdentities, "mention_user_photos");

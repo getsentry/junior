@@ -110,7 +110,7 @@ describe("agent dispatch conversation work", () => {
     });
     await Promise.all(titleWork);
 
-    const untitled = await testApp().stores.conversations.get({
+    const untitled = await testApp().stores.threads.get({
       threadId: getDispatchThreadId(dispatch),
     });
     expect(untitled?.title).toBeUndefined();
@@ -143,7 +143,7 @@ describe("agent dispatch conversation work", () => {
   }, 15_000);
 
   it("runs enqueued dispatch work through production routing with exact authority", async () => {
-    const store = testApp().stores.conversations;
+    const store = testApp().stores.threads;
     await store.recordActivity({
       threadId: "slack:C123:1700000000.000300",
       destination,
@@ -373,7 +373,7 @@ describe("agent dispatch conversation work", () => {
     expect(runThreadState).not.toEqual({});
     expect(runThreadState).not.toHaveProperty("app_sandbox_id");
     await expect(
-      testApp().stores.conversations.getConversationIdByProviderConversation({
+      testApp().stores.threads.getConversationIdByProviderConversation({
         provider: "slack",
         providerThreadId: "1700000000.000200",
         providerDestinationId: destination.channelId,
@@ -391,7 +391,7 @@ describe("agent dispatch conversation work", () => {
       childThreadId: `${threadId}:watch-follow-up-child`,
       parentThreadId: threadId,
     };
-    await testApp().stores.conversations.createChild({
+    await testApp().stores.threads.createChild({
       childThreadId: child.childThreadId,
       kind: "task",
       nowMs: Date.now() - 120_000,
@@ -452,7 +452,7 @@ describe("agent dispatch conversation work", () => {
       providerTenantId: destination.teamId,
     };
     const personThreadId = "slack:C456:1700000000.000400";
-    await testApp().stores.conversations.claimProviderConversation({
+    await testApp().stores.threads.claimProviderConversation({
       ...personThread,
       atMs: Date.now(),
       threadId: personThreadId,
@@ -538,7 +538,7 @@ describe("agent dispatch conversation work", () => {
       expect.objectContaining({ role: "assistant", text: "Work complete" }),
     );
     await expect(
-      testApp().stores.conversations.getConversationIdByProviderConversation(
+      testApp().stores.threads.getConversationIdByProviderConversation(
         personThread,
       ),
     ).resolves.toBe(personThreadId);

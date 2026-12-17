@@ -453,7 +453,7 @@ export async function createThreadWorkHarness(
   await state.connect();
   const queue = createThreadWorkQueueTestAdapter();
   const adapter = createSlackAdapterFixture();
-  const threadStore = app.stores.conversations;
+  const threadStore = app.stores.threads;
   let killNextRun: ((run: AgentRun) => Promise<void>) | undefined;
   const work = createThreadWork({
     app: app,
@@ -466,7 +466,7 @@ export async function createThreadWorkHarness(
         return await new Promise<never>(() => {});
       },
     },
-    conversationStore: threadStore,
+    threadStore,
     getSlackAdapter: () => adapter,
     queue,
     sendPluginTask: createVercelPluginTaskSender(app),
@@ -478,7 +478,7 @@ export async function createThreadWorkHarness(
   ) =>
     await processThreadQueueMessage(app, message, {
       beforeWorkStops: work.beforeWorkStops,
-      conversationStore: threadStore,
+      threadStore,
       queue,
       run: work.run,
       ...processOptions,
@@ -566,9 +566,9 @@ export async function runTestHeartbeat(
   await runHeartbeat({
     app: app,
     sendPluginTask,
-    conversationWorkQueue: queue,
+    threadWorkQueue: queue,
     dispatchForIdentity: createIdentityDispatcher(app, {
-      conversationWorkQueue: () => queue,
+      threadWorkQueue: () => queue,
     }),
     events: createEventAppPublisher(app, {
       conversationWork: () => ({ queue }),

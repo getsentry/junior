@@ -8,7 +8,7 @@ import SwiftUI
 struct EventsRow: View {
   @Environment(WindowModel.self) private var window
   let threadURL: String?
-  let seq: Int
+  let seq: MessageSeq
   let count: Int
 
   var body: some View {
@@ -31,7 +31,7 @@ struct EventsRow: View {
   /// The dashboard opens a transcript at the row of `?event=<seq>`.
   private var link: String? {
     guard let threadURL, var components = URLComponents(string: threadURL) else { return nil }
-    components.queryItems = (components.queryItems ?? []) + [URLQueryItem(name: "event", value: String(seq))]
+    components.queryItems = (components.queryItems ?? []) + [URLQueryItem(name: "event", value: String(seq.rawValue))]
     return components.string
   }
 }
