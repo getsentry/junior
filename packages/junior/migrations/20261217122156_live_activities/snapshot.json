@@ -2,8 +2,8 @@
   "type": "diff",
   "version": "10",
   "dialect": "postgres",
-  "id": "2a67a239-0471-445b-880d-829de47ddcbc",
-  "prevIds": ["7ce14844-2be6-43ba-afa4-fc9fb86dcfa3"],
+  "id": "a629b492-aaa2-4d26-8a3d-b40533c3dcfa",
+  "prevIds": ["de0e3c75-8e5e-4671-a801-fd2cd9051be6"],
   "footprints": [
     {
       "statementType": "create_table",
@@ -181,6 +181,22 @@
         "schema": "public",
         "table": "junior_live_activities",
         "name": "token",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_live_activities",
+        "name": "bundle_id",
         "type": "text",
         "typeSchema": null,
         "notNull": true,

@@ -14,6 +14,7 @@ export const juniorLiveActivities = pgTable(
       .notNull()
       .references(() => juniorThreads.threadId, { onDelete: "cascade" }),
     token: text("token").notNull(),
+    bundleId: text("bundle_id").notNull(),
     environment: text("environment", {
       enum: ["development", "production"],
     }).notNull(),
