@@ -400,7 +400,7 @@ describe("ACP stdio bridge", () => {
     "forwards sign-in to a client that supports URL elicitation and, when that client leaves, sends it again to another client only if it was not answered (answered: $answered)",
     async ({ answered, prompts }) => {
       const { app, appContext, fixture } = await createBridgeTarget();
-      const { bridge, signIns } = startBridge({
+      const { bridge, logs, signIns } = startBridge({
         appContext,
         email: fixture.actor.email,
         fetch: cuttableFetch(app).fetch,
@@ -473,6 +473,11 @@ describe("ACP stdio bridge", () => {
 
       expect(loaded).toEqual({});
       expect(elicitations).toHaveLength(prompts);
+      expect(
+        logs.filter((line) =>
+          /^Sign in at \S+ with verification code [0-9A-F]{4}-/.test(line),
+        ),
+      ).toHaveLength(prompts);
       expect(signIns).toHaveLength(0);
     },
   );
