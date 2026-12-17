@@ -4,14 +4,13 @@ import SwiftUI
 
 /// App-wide state, shared by every window: the server and its sign-in, the
 /// Inbox count, and the refresh tick that tells screens to reload. The app
-/// uses Junior's REST API, or its MCP server on a Junior without the REST
-/// API.
+/// uses Junior's REST API.
 @MainActor
 @Observable
 public final class AppModel {
   /// The app's OAuth client ID. Junior knows this client (`JUNIOR_IOS_CLIENT`
   /// in `packages/junior/src/api/oauth/client-metadata.ts`).
-  static let oauthClientID = "https://junior.sentry.dev/clients/ios"
+  static let oauthClientID: OAuthClientID = "https://junior.sentry.dev/clients/ios"
 
   public private(set) var server: JuniorServer
   private(set) var client: JuniorClient
@@ -35,13 +34,11 @@ public final class AppModel {
   /// The server's version, such as `0.314.0`, and when the app last read it:
   /// from `initialize` at launch, then from each tool call's response, so a
   /// new release shows without a relaunch.
-  public var serverVersion: String?
+  public var serverVersion: ServerVersion?
   public var serverVersionCheckedAt: Date?
-  /// Nil until the shell loads, or when the server has no `getCurrentUser`.
+  /// Nil until the shell loads, or when its read fails.
   public private(set) var currentUser: CurrentUser?
   public var inboxCount = 0
-  /// More items wait on the viewer than the one page that `inboxCount` read.
-  public var inboxCountCapped = false
   public var shellError: JuniorAPIError?
 
   /// The app is in front; refreshes stop otherwise.
@@ -54,12 +51,12 @@ public final class AppModel {
   public var changelogBadge = false
 
   /// Bumps when lists should reload: on the refresh tick and after a write.
-  public private(set) var threadsVersion = 0
-  public private(set) var inboxItemsVersion = 0
+  public private(set) var threadsVersion: ThreadsVersion = 0
+  public private(set) var inboxItemsVersion: InboxItemsVersion = 0
   /// The latest title that a rename from a list saved. `savedTitleVersion`
   /// bumps with each one, so the open Thread shows it at once.
   public private(set) var savedTitle: SavedTitle?
-  public private(set) var savedTitleVersion = 0
+  public private(set) var savedTitleVersion: SavedTitleVersion = 0
 
   /// A pinned "now" for deterministic screenshots (`JUNIOR_FIXED_NOW`).
   /// Debug builds change it from the debug menu.
@@ -86,7 +83,7 @@ public final class AppModel {
       if let token = launch.accessToken {
         store.save(
           OAuthCredentials(
-            server: server, clientID: Self.oauthClientID, tokenEndpoint: server.page("/api/mcp/oauth/token")!,
+            server: server, clientID: Self.oauthClientID, tokenEndpoint: server.page("/api/oauth/token")!,
             accessToken: token, refreshToken: nil, expiresAt: .distantFuture, scope: nil))
       }
     #endif
@@ -107,12 +104,12 @@ public final class AppModel {
     DisplayClock(now: fixedNow ?? Date())
   }
 
-  /// Call one tool. A call that finds the sign-in gone shows Sign in.
+  /// Call one route. A call that finds the sign-in gone shows Sign in.
   public func call<Result: Decodable & Sendable>(
-    _ tool: Tool, _ arguments: [String: JSONValue] = [:], as type: Result.Type = Result.self
+    _ route: RESTRoute, _ arguments: [String: JSONValue] = [:], as type: Result.Type = Result.self
   ) async throws -> Result {
     do {
-      let result = try await client.call(tool, arguments, as: type)
+      let result = try await client.call(route, arguments, as: type)
       await noteServerVersion()
       return result
     } catch JuniorAPIError.signedOut {
@@ -121,7 +118,7 @@ public final class AppModel {
     }
   }
 
-  /// The profile photo at a path from a tool result, or nil when it does not
+  /// The profile photo at a path from a response, or nil when it does not
   /// load, such as in the demo.
   public func photo(_ path: String) async -> UIImage? {
     if let photo = photos[path] { return photo }
@@ -140,9 +137,9 @@ public final class AppModel {
   /// `uploadIds`. `threadId` is nil for the first message of a new
   /// Thread.
   public func upload(
-    _ files: [AttachmentFile], threadId: String?, idempotencyKey: String
-  ) async throws -> [String] {
-    var ids: [String] = []
+    _ files: [AttachmentFile], threadId: ThreadID?, idempotencyKey: IdempotencyKey
+  ) async throws -> [UploadID] {
+    var ids: [UploadID] = []
     do {
       for file in files {
         ids.append(try await client.upload(file, threadId: threadId, idempotencyKey: idempotencyKey))
@@ -187,7 +184,7 @@ public final class AppModel {
     await connect(
       server,
       OAuthCredentials(
-        server: server, clientID: Self.oauthClientID, tokenEndpoint: server.page("/api/mcp/oauth/token")!,
+        server: server, clientID: Self.oauthClientID, tokenEndpoint: server.page("/api/oauth/token")!,
         accessToken: "demo", refreshToken: nil, expiresAt: .distantFuture, scope: nil))
   }
 
@@ -219,7 +216,6 @@ public final class AppModel {
     photos = [:]
     signedIn = false
     inboxCount = 0
-    inboxCountCapped = false
     serverVersion = nil
     serverVersionCheckedAt = nil
     currentUser = nil
@@ -227,10 +223,6 @@ public final class AppModel {
 
   public func refreshShell() async {
     guard signedIn else { return }
-    if await client.endMCPSignInOnRESTServer() {
-      signedIn = false
-      return
-    }
     do {
       serverVersion = try await client.serverInfo().version
       serverVersionCheckedAt = clock.now
@@ -253,33 +245,11 @@ public final class AppModel {
   }
 
   /// Open Inbox items that wait on the viewer, as the dashboard badge counts.
-  /// The REST API counts them. On MCP, `for: viewer` hides snoozed rows and
-  /// `waiting` lists these items first, so the count follows the cursor only
-  /// while a page ends inside them. It stops after `badgePages` pages and
-  /// shows "+".
   func refreshInboxCount() async {
-    if await client.api == .rest {
-      struct Count: Decodable, Sendable { var needsViewer: Int }
-      guard let count = try? await call(.countInboxItems, as: Count.self) else { return }
-      inboxCount = count.needsViewer
-      inboxCountCapped = false
-      return
-    }
-    var count = 0
-    var cursor: String?
-    for _ in 0..<Self.badgePages {
-      var arguments: [String: JSONValue] = ["limit": 100, "sort": "waiting", "for": "viewer"]
-      if let cursor { arguments["cursor"] = .string(cursor) }
-      guard let list = try? await call(.searchInboxItems, arguments, as: InboxItemList.self) else { return }
-      count += list.items.filter(\.needsViewer).count
-      cursor = list.items.last?.needsViewer == true ? list.nextCursor : nil
-      if cursor == nil { break }
-    }
-    inboxCount = count
-    inboxCountCapped = cursor != nil
+    struct Count: Decodable, Sendable { var needsViewer: Int }
+    guard let count = try? await call(.countInboxItems, as: Count.self) else { return }
+    inboxCount = count.needsViewer
   }
-
-  private static let badgePages = 5
 
   /// Reload lists every 15s (60s after 5 minutes without input) while the
   /// app is in front. The public API has no change feed to poll.
@@ -318,3 +288,13 @@ public final class AppModel {
     inboxItemsVersion += 1
   }
 }
+
+/// Each screen reloads on its own counter, so it does not watch another one.
+public enum ThreadsVersionTag {}
+public typealias ThreadsVersion = Tagged<ThreadsVersionTag, Int>
+
+public enum InboxItemsVersionTag {}
+public typealias InboxItemsVersion = Tagged<InboxItemsVersionTag, Int>
+
+public enum SavedTitleVersionTag {}
+public typealias SavedTitleVersion = Tagged<SavedTitleVersionTag, Int>

@@ -22,7 +22,7 @@ export type TurnBackgroundCompactionDeps = {
 };
 
 type TurnRequestPrefix = BackgroundRequestPrefix & {
-  conversationPrivacy: ThreadPrivacy;
+  threadPrivacy: ThreadPrivacy;
   modelId: string;
 };
 
@@ -34,7 +34,7 @@ function requestPrefix(
   request: Pick<ModelCallRequest, "baseSystemPrompt" | "model" | "tools">,
 ): TurnRequestPrefix {
   return {
-    conversationPrivacy: request.model.recordContent ? "public" : "private",
+    threadPrivacy: request.model.recordContent ? "public" : "private",
     modelId: request.model.id,
     systemPrompt: request.baseSystemPrompt,
     thinkingLevel:
@@ -47,11 +47,11 @@ async function requestWithPrefix(
   { app, bot, queue }: TurnBackgroundCompactionDeps,
   threadId: string,
   history: PiMessage[],
-  { conversationPrivacy, modelId, ...prefix }: TurnRequestPrefix,
+  { threadPrivacy, modelId, ...prefix }: TurnRequestPrefix,
 ): Promise<void> {
   await requestBackgroundCompaction(app, {
-    conversationId: threadId,
-    conversationPrivacy,
+    threadId,
+    threadPrivacy,
     modelId,
     contextWindowTokens: bot.contextWindowTokens,
     queue,
@@ -62,7 +62,7 @@ async function requestWithPrefix(
 
 export async function requestBeforeModelCall(
   deps: TurnBackgroundCompactionDeps,
-  turn: { conversationId: string; turnId: string },
+  turn: { threadId: string; turnId: string },
   request: ModelCallRequest,
   { compacted }: { compacted: boolean },
 ): Promise<void> {
@@ -89,7 +89,7 @@ export async function requestBeforeModelCall(
   }
   await requestWithPrefix(
     deps,
-    turn.conversationId,
+    turn.threadId,
     request.history.map((entry) => entry.message),
     prefix,
   );
@@ -98,7 +98,7 @@ export async function requestBeforeModelCall(
 export async function requestAfterTurnEnded(
   deps: TurnBackgroundCompactionDeps,
   { executor }: Pick<EngineContext, "executor">,
-  { conversationId, outcome, turnId }: TurnEndReport,
+  { threadId, outcome, turnId }: TurnEndReport,
 ): Promise<void> {
   if (!deps.queue || outcome === "cancelled") {
     return;
@@ -106,8 +106,8 @@ export async function requestAfterTurnEnded(
   const messages = (
     await loadAgentHistory(
       { executor },
-      conversationId,
-      await findRefusedReplySeqs({ executor }, conversationId),
+      threadId,
+      await findRefusedReplySeqs({ executor }, threadId),
     )
   ).entries
     .filter((entry) => entry.turnId === turnId)
@@ -136,12 +136,12 @@ export async function requestAfterTurnEnded(
   }
   const saved = await deps.app.state.get<TurnRequestPrefix>(prefixKey(turnId));
   if (saved) {
-    await requestWithPrefix(deps, conversationId, [reply], saved);
+    await requestWithPrefix(deps, threadId, [reply], saved);
     return;
   }
   await requestBackgroundCompaction(deps.app, {
-    conversationId,
-    conversationPrivacy: undefined,
+    threadId,
+    threadPrivacy: undefined,
     modelId: reply.model,
     contextWindowTokens: deps.bot.contextWindowTokens,
     queue: deps.queue,

@@ -322,7 +322,7 @@ function runtimeDescription(
   const lines = [
     `- actor: ${escapeTagText(actorLabel(runtime.actor))}`,
     `- source: ${escapeTagText(sourceLabel(runtime.source))}`,
-    `- has_conversation: ${runtime.conversationId ? "true" : "false"}`,
+    `- has_conversation: ${runtime.threadId ? "true" : "false"}`,
     `- expires_at: ${
       request.expiresAtMs === undefined
         ? "never"

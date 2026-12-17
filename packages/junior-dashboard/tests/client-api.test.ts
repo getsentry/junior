@@ -24,7 +24,10 @@ import {
   readThreadData,
   readThreadEvents,
 } from "../src/client/threads/queries";
-import { threadSideReadQueryKey } from "../src/client/threads/threadSideReads";
+import {
+  refreshSideReadsOnChange,
+  threadSideReadQueryKey,
+} from "../src/client/threads/threadSideReads";
 import {
   INBOX_ITEMS_QUERY_KEY,
   inboxItemListQueryKey,
@@ -74,7 +77,7 @@ describe("dashboard client API", () => {
       app: appContext,
       agentName: "Junior",
       allowedDomains: ["example.com"],
-      mockConversations: true,
+      mockThreads: true,
       auth: auth({ user: { email: "dev@example.com", emailVerified: true } }),
     });
     const html = await (
@@ -221,7 +224,7 @@ describe("dashboard client API", () => {
       app: appContext,
       agentName: "Junior",
       allowedDomains: ["example.com"],
-      mockConversations: true,
+      mockThreads: true,
       auth: {
         ...sessionAuth,
         getSession: (request) =>
@@ -243,6 +246,7 @@ describe("dashboard client API", () => {
     const sideReads = [
       threadSideReadQueryKey(ARCHIVED_THREAD_ID, "agents"),
       threadSideReadQueryKey(ARCHIVED_THREAD_ID, "questions"),
+      threadSideReadQueryKey(ARCHIVED_THREAD_ID, "memories"),
       inboxItemListQueryKey({ threadId: ARCHIVED_THREAD_ID }),
       inbox,
       [...INBOX_ITEMS_QUERY_KEY, "detail", "item-1"],
@@ -283,6 +287,7 @@ describe("dashboard client API", () => {
         false,
         false,
         false,
+        false,
       ]);
       expect(reads).toEqual([
         [`${detailPath}?mailbox=true`, 200],
@@ -300,6 +305,7 @@ describe("dashboard client API", () => {
       expect(sideReadsInvalidated()).toEqual([
         true,
         true,
+        false,
         true,
         true,
         false,
@@ -321,6 +327,57 @@ describe("dashboard client API", () => {
     } finally {
       client.clear();
       resetMockThreadViewerState();
+    }
+  });
+
+  it("refreshes a Thread's memories only for Turn, recall, and capture events", () => {
+    const client = new QueryClient();
+    const memories = threadSideReadQueryKey("slack:C1:123", "memories");
+    const event = (
+      seq: number,
+      data: ThreadReportEvent["data"],
+    ): ThreadReportEvent => ({ seq, createdAt: "2026-01-01T00:00:00Z", data });
+    const reply = (seq: number) =>
+      event(seq, { type: "reply_posted", plugin: "slack", text: "hi" });
+    const started = (seq: number) =>
+      event(seq, { type: "turn_lifecycle", turnId: "t", state: "started" });
+    const recall = (seq: number) =>
+      event(seq, {
+        type: "turn_context",
+        turnId: "t",
+        pluginName: "memory",
+        kind: "recall",
+        version: 1,
+        content: {},
+      });
+    const capture = (seq: number) =>
+      event(seq, {
+        type: "structured_event",
+        namespace: "memory",
+        name: "memories_captured",
+        version: 3,
+        presentation: { icon: "brain", title: "1 memory captured" },
+      });
+    const refreshed = (
+      previous: ThreadReportEvent[],
+      next: ThreadReportEvent[],
+    ) => {
+      client.setQueryData(memories, {});
+      refreshSideReadsOnChange(
+        client,
+        "slack:C1:123",
+        { detailEtag: "before", events: previous },
+        { detailEtag: "after", events: next },
+      );
+      return client.getQueryState(memories)?.isInvalidated;
+    };
+    try {
+      expect(refreshed([reply(1)], [reply(1), started(2)])).toBe(true);
+      expect(refreshed([started(2)], [started(2), recall(3)])).toBe(true);
+      expect(refreshed([recall(3)], [recall(3), capture(4)])).toBe(true);
+      expect(refreshed([capture(4)], [capture(4), reply(5)])).toBe(false);
+    } finally {
+      client.clear();
     }
   });
 

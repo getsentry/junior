@@ -1,4 +1,3 @@
-import type { JuniorAppOptions } from "@/app";
 import type { AppContext } from "@/app/context";
 import { TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { watchCoreQueueDelays } from "@junior-tests/fixtures/core-queue-delays";
@@ -6,12 +5,8 @@ import { startCoreTurnQueue } from "@junior-tests/fixtures/core-turn-queue";
 import { freeLocalPort } from "@junior-tests/fixtures/local-port";
 import { mswServer } from "@junior-tests/msw/server";
 
-export async function coreQueueApiUrl(
-  engine: NonNullable<JuniorAppOptions["turnEngine"]>,
-): Promise<string | undefined> {
-  return engine === "core"
-    ? `http://127.0.0.1:${await freeLocalPort()}`
-    : undefined;
+export async function coreQueueApiUrl(): Promise<string> {
+  return `http://127.0.0.1:${await freeLocalPort()}`;
 }
 
 export async function startEvalCoreQueue(
@@ -31,8 +26,8 @@ export async function startEvalCoreQueue(
   if (!turnQueue) return undefined;
   const delays = watchCoreQueueDelays(turnQueue);
   const wakeUrl = new URL(`/api/v3/topic/${TURN_WAKE_TOPIC}`, turnQueue.url);
-  const wokenConversationIds: string[] = [];
-  let yieldHook: ((conversationId: string) => Promise<void>) | undefined;
+  const wokenThreadIds: string[] = [];
+  let yieldHook: ((threadId: string) => Promise<void>) | undefined;
   const noteWake = ({ request }: { request: Request }) => {
     if (request.method !== "POST" || request.url !== wakeUrl.href) return;
     const key = request.headers.get("vqs-idempotency-key") ?? "";
@@ -40,9 +35,9 @@ export async function startEvalCoreQueue(
     const woken = request
       .clone()
       .json()
-      .then(async (body: { conversationId: string }) => {
-        wokenConversationIds.push(body.conversationId);
-        if (yielded) await yieldHook?.(body.conversationId);
+      .then(async (body: { threadId: string }) => {
+        wokenThreadIds.push(body.threadId);
+        if (yielded) await yieldHook?.(body.threadId);
       });
     args.track(woken, request);
     if (yielded) {
@@ -74,7 +69,7 @@ export async function startEvalCoreQueue(
     setYieldHook: (hook: typeof yieldHook) => {
       yieldHook = hook;
     },
-    wokenConversationIds: () => wokenConversationIds,
+    wokenThreadIds: () => wokenThreadIds,
     close: async () => {
       delays.stop();
       mswServer.events.removeListener("request:start", noteWake);

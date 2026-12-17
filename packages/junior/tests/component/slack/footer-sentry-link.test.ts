@@ -20,7 +20,7 @@ describe("Slack footer Sentry links", () => {
     sentry.initClient({ dsn: "https://public@o123.ingest.us.sentry.io/4501" });
 
     const footer = buildSlackReplyFooter(configured, {
-      conversationId: "slack:C123:1700000000.000100",
+      threadId: "slack:C123:1700000000.000100",
     });
 
     expect(buildSlackReplyBlocks("Hello world", footer)).toEqual([
@@ -48,7 +48,7 @@ describe("Slack footer Sentry links", () => {
 
     expect(
       buildSlackReplyFooter(testApp(), {
-        conversationId: "conversation-1",
+        threadId: "conversation-1",
       }),
     ).toEqual({
       items: [
@@ -66,7 +66,7 @@ describe("Slack footer Sentry links", () => {
 
     expect(
       buildSlackReplyFooter(configured, {
-        conversationId: "conversation-1",
+        threadId: "conversation-1",
       }),
     ).toEqual({
       items: [
@@ -84,7 +84,7 @@ describe("Slack footer Sentry links", () => {
 
     expect(
       buildSlackReplyFooter(testApp(), {
-        conversationId: "conversation-1",
+        threadId: "conversation-1",
       }),
     ).toEqual({
       items: [

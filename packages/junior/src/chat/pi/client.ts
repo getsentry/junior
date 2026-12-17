@@ -226,13 +226,12 @@ function logContextFromMetadata(
   metadata: Record<string, unknown> | undefined,
 ): LogContext {
   const threadId =
-    typeof metadata?.["conversationId"] === "string" &&
-    metadata["conversationId"]
-      ? metadata["conversationId"]
+    typeof metadata?.["threadId"] === "string" && metadata["threadId"]
+      ? metadata["threadId"]
       : undefined;
   const messageThreadId =
-    typeof metadata?.["threadId"] === "string"
-      ? metadata["threadId"]
+    typeof metadata?.["slackThreadId"] === "string"
+      ? metadata["slackThreadId"]
       : undefined;
   const destinationName =
     typeof metadata?.["channelId"] === "string"
@@ -243,10 +242,8 @@ function logContextFromMetadata(
 
   return {
     modelId,
-    ...(threadId ? { conversationId: threadId } : undefined),
-    ...(messageThreadId
-      ? { messageConversationId: messageThreadId }
-      : undefined),
+    ...(threadId ? { threadId } : undefined),
+    ...(messageThreadId ? { messageThreadId } : undefined),
     ...(destinationName ? { destinationName } : undefined),
     ...(runId ? { runId } : undefined),
   };
@@ -289,6 +286,14 @@ function bestEffortObjectCompletionCost(
     });
     return undefined;
   }
+}
+
+function abortedByTimeout(signal: AbortSignal | undefined): boolean {
+  return (
+    signal?.aborted === true &&
+    signal.reason instanceof DOMException &&
+    signal.reason.name === "TimeoutError"
+  );
 }
 
 export async function completeObject<TSchema extends ZodTypeAny>(params: {
@@ -364,7 +369,10 @@ export async function completeObject<TSchema extends ZodTypeAny>(params: {
         modelId: params.modelId,
       });
     }
-    throw createProviderError(error, { modelId: params.modelId });
+    throw createProviderError(error, {
+      modelId: params.modelId,
+      ...(abortedByTimeout(params.signal) ? { kind: "timeout" } : undefined),
+    });
   }
 }
 

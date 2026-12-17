@@ -28,32 +28,32 @@ function apiFor(email: string) {
 
 describe("conversation steer pending messages API", () => {
   it("lets only the author's participant session steer a queued web message", async () => {
-    const { actor, conversationStore, queue, state } =
+    const { actor, threadStore, queue, state } =
       await createThreadFixture(testApp());
     const created = await createAndEnqueueThread(
       testApp(),
       { actor, idempotencyKey: "steer-api-root", message: "first" },
-      { conversationStore, queue, state },
+      { threadStore, queue, state },
     );
     const queued = await appendAndEnqueueWebMessage(
       testApp(),
       {
         actor,
-        conversationId: created.threadId,
+        threadId: created.threadId,
         idempotencyKey: "steer-api-second",
         message: "second",
       },
-      { conversationStore, queue, state },
+      { threadStore, queue, state },
     );
     const legacyQueued = await appendAndEnqueueWebMessage(
       testApp(),
       {
         actor: { ...actor, userId: legacyWebActorUserId(actor.email) },
-        conversationId: created.threadId,
+        threadId: created.threadId,
         idempotencyKey: "steer-api-legacy",
         message: "legacy",
       },
-      { conversationStore, queue, state },
+      { threadStore, queue, state },
     );
     const path = `http://localhost/api/threads/${encodeURIComponent(created.threadId)}/queued-messages`;
     const steer = (email: string) =>

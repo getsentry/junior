@@ -1,6 +1,7 @@
 import { getCurrentThreadPrivacy } from "@/chat/thread-privacy";
 import { isPushServiceHost } from "@/chat/notifications/push-endpoint";
 import { redactSandboxEgressProxyPath } from "@/chat/sandbox/egress/proxy-path";
+import { redactPayloadSecrets } from "@/chat/secret-redaction";
 import { promoteHttpRouteName } from "@/chat/sentry-route-name";
 import { consumePrivateTraceResultMarker } from "@/chat/tool-support/private-trace-result";
 import type * as Sentry from "@/chat/sentry";
@@ -188,19 +189,22 @@ function hasPayloadAttributes(attributes: AttributeMap): boolean {
   return Object.keys(attributes).some((key) => PAYLOAD_ATTRIBUTE_KEYS.has(key));
 }
 
-function shouldScrubPayloads(attributes: AttributeMap): boolean {
-  if (!hasPayloadAttributes(attributes)) {
-    return false;
+function redactPublicPayloadAttributes(attributes: AttributeMap): void {
+  for (const key of PAYLOAD_ATTRIBUTE_KEYS) {
+    const value = attributes[key];
+    if (typeof value === "string") {
+      attributes[key] = redactPayloadSecrets(value);
+    }
   }
-  return getCurrentThreadPrivacy() !== "public";
 }
 
 function scrubPayloadAttributes(attributes: AttributeMap | undefined): void {
-  if (!attributes) {
+  if (!attributes || !hasPayloadAttributes(attributes)) {
     return;
   }
 
-  if (!shouldScrubPayloads(attributes)) {
+  if (getCurrentThreadPrivacy() === "public") {
+    redactPublicPayloadAttributes(attributes);
     return;
   }
 

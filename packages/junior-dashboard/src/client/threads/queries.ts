@@ -79,7 +79,7 @@ export type ThreadSnapshot = ThreadDetailReport & {
   mailbox?: ThreadPendingMessagesReport;
   mailboxReadAtMs?: number;
   detailEtag?: string;
-  conversationVersion?: string;
+  threadVersion?: string;
   prefetchedAtMs?: number;
 };
 
@@ -681,8 +681,7 @@ export async function readThreadData(
     previous && { data: previous, version: previous.detailEtag },
     async (response, detailEtag) => {
       const tokens = {
-        conversationVersion:
-          response.headers.get(THREAD_VERSION_HEADER) ?? undefined,
+        threadVersion: response.headers.get(THREAD_VERSION_HEADER) ?? undefined,
         detailEtag,
       };
       if (!options?.mailbox) {

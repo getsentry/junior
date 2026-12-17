@@ -3,7 +3,7 @@ import JuniorState
 import Observation
 import SwiftUI
 
-/// The home list (`searchThreads`): up to 50 Threads, newest
+/// The home list (`listThreads`): up to 50 Threads, newest
 /// activity first, and the search query.
 @MainActor
 @Observable
@@ -40,7 +40,7 @@ final class HomeModel {
     let trimmed = String(query.trimmingCharacters(in: .whitespaces).prefix(200))
     do {
       let list = try await app.call(
-        .searchThreads, trimmed.isEmpty ? [:] : ["q": .string(trimmed)], as: ThreadList.self)
+        .listThreads, trimmed.isEmpty ? [:] : ["q": .string(trimmed)], as: ThreadList.self)
       guard ticket > appliedLoad else { return }
       appliedLoad = ticket
       rows = list.threads
@@ -58,7 +58,7 @@ final class HomeModel {
   /// the list meanwhile.
   func setArchived(_ row: MCPThread, archived: Bool, app: AppModel) async throws {
     let before = rows.first { $0.threadId == row.threadId }?.archivedAt
-    update(row.threadId) { $0.archivedAt = archived ? Timestamp(raw: Date.now.ISO8601Format()) : nil }
+    update(row.threadId) { $0.archivedAt = archived ? ArchivedAt(Timestamp(raw: Date.now.ISO8601Format())) : nil }
     do {
       // `lastSeenAt` is the exact text from the server; archive compares it to
       // the millisecond and fails when the Thread has newer activity.
@@ -73,21 +73,21 @@ final class HomeModel {
   }
 
   func setPinned(_ row: MCPThread, pinned: Bool, app: AppModel) async throws {
-    struct Pinned: Decodable, Sendable { var pinnedAt: Timestamp? }
+    struct Pinned: Decodable, Sendable { var pinnedAt: PinnedAt? }
     let result = try await app.call(
-      .pinThread, ["threadId": .string(row.threadId), "pinned": .bool(pinned)], as: Pinned.self)
+      .pinThread, ["threadId": .string(row.threadId.rawValue), "pinned": .bool(pinned)], as: Pinned.self)
     update(row.threadId) { $0.pinnedAt = result.pinnedAt }
   }
 
   func rename(_ row: MCPThread, title: String, app: AppModel) async throws {
     struct Renamed: Decodable, Sendable { var title: String }
     let result = try await app.call(
-      .updateThread, ["threadId": .string(row.threadId), "title": .string(title)], as: Renamed.self)
+      .updateThread, ["threadId": .string(row.threadId.rawValue), "title": .string(title)], as: Renamed.self)
     update(row.threadId) { $0.title = result.title }
     app.didRename(SavedTitle(threadId: row.threadId, title: result.title))
   }
 
-  private func update(_ id: String, _ change: (inout MCPThread) -> Void) {
+  private func update(_ id: ThreadID, _ change: (inout MCPThread) -> Void) {
     if let index = rows.firstIndex(where: { $0.threadId == id }) { change(&rows[index]) }
   }
 }

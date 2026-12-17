@@ -10,7 +10,7 @@ import {
   mcpMessages,
   mcpMessageSchema,
   withMcpReactions,
-  mcpToolMessage,
+  mcpToolMessages,
   mcpToolMessageSchema,
 } from "@/api/mcp/thread";
 import { isThreadParticipant } from "@/api/mcp/tool-context";
@@ -55,8 +55,7 @@ export const listThreadMessagesOperation = defineOperation({
       : undefined;
     if (!record) throwApiError(404, "Thread not found.");
     const beforeSeq = before
-      ? decodeThreadCursor(app, { conversationId: threadId, cursor: before })
-          ?.seq
+      ? decodeThreadCursor(app, { threadId, cursor: before })?.seq
       : undefined;
     if (before && beforeSeq === undefined) {
       throwApiError(
@@ -70,7 +69,7 @@ export const listThreadMessagesOperation = defineOperation({
     const page = await readThreadEventPage(app, {
       beforeSeq,
       canExposePayload: true,
-      conversationId: threadId,
+      threadId,
       limit: EVENT_SCAN_LIMIT,
     });
     const scanned = mcpMessages(
@@ -90,7 +89,7 @@ export const listThreadMessagesOperation = defineOperation({
         ? undefined
         : {
             nextCursor: encodeThreadCursor(app, {
-              conversationId: threadId,
+              threadId,
               seq: olderSeq,
             }),
           }),
@@ -106,7 +105,7 @@ export const listThreadMessagesOperation = defineOperation({
       }),
       toOutput: ({ messages, ...page }) => ({
         ...page,
-        messages: messages.map(mcpToolMessage),
+        messages: mcpToolMessages(messages),
       }),
     },
   },

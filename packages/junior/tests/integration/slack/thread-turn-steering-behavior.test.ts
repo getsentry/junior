@@ -126,7 +126,7 @@ function ingress(
   const queue = createThreadWorkQueueTestAdapter();
   const services = {
     app: testApp(),
-    conversationStore: threadStore,
+    threadStore,
     getSlackAdapter: () => adapter,
     queue,
     runtime: createSlackRuntime({
@@ -201,9 +201,9 @@ async function startThreadWork(harness: ReturnType<typeof ingress>) {
   await state.subscribe(THREAD_ID);
   expect(queue.queuedMessages()).toHaveLength(1);
   return await startRunningChildAgent(testApp(), {
-    conversationStore: testApp().stores.conversations,
+    threadStore: testApp().stores.threads,
     idempotencyKey: "slack-stop-child",
-    parentConversationId: THREAD_ID,
+    parentThreadId: THREAD_ID,
     queue,
     state,
   });
@@ -214,12 +214,12 @@ async function expectThreadWorkStopped(
   state: ReturnType<typeof ingress>["state"],
 ) {
   const work = await getThreadWorkState({
-    conversationId: THREAD_ID,
+    threadId: THREAD_ID,
     state,
   });
   await expect(
     hasThreadStop({
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       runId: work?.execution.runId ?? "",
       state,
     }),
@@ -341,7 +341,7 @@ describe("Slack ingress: thread messages", () => {
     await expect(harness.send(stop)).resolves.toMatchObject({ status: 200 });
 
     const work = await getThreadWorkState({
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       state: harness.state,
     });
     const [first, newer] = work?.execution.pendingMessages ?? [];
@@ -356,7 +356,7 @@ describe("Slack ingress: thread messages", () => {
 
   it("lets Slack retry a `stop` keyword whose claim fails to save", async () => {
     const record = failNextThreadRecord(testApp().state);
-    const metadata = failNextExecutionWrite(testApp().stores.conversations);
+    const metadata = failNextExecutionWrite(testApp().stores.threads);
     const harness = ingress(record.state, metadata.store);
     const child = await startThreadWork(harness);
     const stop = {

@@ -22,11 +22,11 @@ export async function listOwnedWatches(
   threadId: string,
 ): Promise<OwnedWatch[]> {
   const [own, childAgents] = await Promise.all([
-    listWatches(app, { conversationId: threadId }),
+    listWatches(app, { threadId }),
     listDescendantAgents(app, threadId),
   ]);
   const childWatches = await mapBounded(childAgents, async (childAgent) =>
-    (await listWatches(app, { conversationId: childAgent.conversationId })).map(
+    (await listWatches(app, { threadId: childAgent.threadId })).map(
       (watch) => ({ childAgent, watch }),
     ),
   );
@@ -38,17 +38,17 @@ export async function listOwnedWatches(
 export async function findOwnedWatch(
   app: Pick<AppContext, "sql" | "state" | "stores">,
   input: {
-    conversationId: string;
+    threadId: string;
     id: string;
   },
 ): Promise<Watch | undefined> {
   const watch = await getWatch(app, { id: input.id });
-  if (!watch || watch.conversationId === input.conversationId) {
+  if (!watch || watch.threadId === input.threadId) {
     return watch;
   }
-  const childAgents = await listDescendantAgents(app, input.conversationId);
+  const childAgents = await listDescendantAgents(app, input.threadId);
   return childAgents.some(
-    (childAgent) => childAgent.conversationId === watch.conversationId,
+    (childAgent) => childAgent.threadId === watch.threadId,
   )
     ? watch
     : undefined;
@@ -57,22 +57,22 @@ export async function findOwnedWatch(
 export async function stopOwnedWatch(
   app: Pick<AppContext, "config" | "state" | "stores">,
   input: {
-    conversationId: string;
+    threadId: string;
     watch: Watch;
   },
 ): Promise<Watch | undefined> {
   const { watch } = input;
   const stopped = await cancelWatch(app, {
-    conversationId: watch.conversationId,
+    threadId: watch.threadId,
     id: watch.id,
   });
   if (
     watch.status === "active" &&
     stopped?.status === "cancelled" &&
-    stopped.conversationId !== input.conversationId
+    stopped.threadId !== input.threadId
   ) {
     await addThreadNote(app, {
-      conversationId: stopped.conversationId,
+      threadId: stopped.threadId,
       createdAtMs: stopped.updatedAtMs,
       key: `watch_stopped:${stopped.id}`,
       text: `A parent agent stopped your watch ${stopped.id}. It will not wake you again. Label: ${stopped.label}`,

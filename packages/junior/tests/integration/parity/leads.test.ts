@@ -56,7 +56,7 @@ async function leadWithWorker(
     ...SPARE_STEPS,
   );
   const lead = await fixture.createLead({ name: "Deploys" });
-  await fixture.webMessage({ text: MEMBER_TEXT, conversationId: lead.leadId });
+  await fixture.webMessage({ text: MEMBER_TEXT, threadId: lead.leadId });
   return { fixture, ...lead };
 }
 

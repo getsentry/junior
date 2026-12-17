@@ -69,12 +69,12 @@ async function migrateGithubSchema(
 
 async function recordPrivateThread(args: {
   channelId: string;
-  conversationId: string;
+  threadId: string;
   email: string;
   nowMs: number;
   userId: string;
 }) {
-  const threads = testApp().stores.conversations;
+  const threads = testApp().stores.threads;
   await threads.recordActivity({
     actor: {
       email: args.email,
@@ -82,7 +82,7 @@ async function recordPrivateThread(args: {
       slackUserId: args.userId,
       teamId: "T123",
     },
-    conversationId: args.conversationId,
+    threadId: args.threadId,
     destination: {
       channelId: args.channelId,
       platform: "slack",
@@ -94,7 +94,7 @@ async function recordPrivateThread(args: {
   });
   const [user, conversation] = await Promise.all([
     resolveViewerUser(testApp(), args.email),
-    threads.get({ conversationId: args.conversationId }),
+    threads.get({ threadId: args.threadId }),
   ]);
   if (!user || !conversation?.location) {
     throw new Error("Test Thread did not resolve its User and Location");
@@ -104,7 +104,7 @@ async function recordPrivateThread(args: {
 
 function memoryToolsFor(args: {
   channelId: string;
-  conversationId: string;
+  threadId: string;
   locationId: string;
   userId: string;
 }) {
@@ -117,7 +117,7 @@ function memoryToolsFor(args: {
     app: testApp(),
     turnTools: rootTurnTools,
     actor,
-    conversationId: args.conversationId,
+    threadId: args.threadId,
     destination: {
       channelId: args.channelId,
       platform: "slack",
@@ -348,13 +348,13 @@ describe("memory host wiring", () => {
     const viewerThreadId = "slack:D123:1718800001.000000";
     const viewer = await recordPrivateThread({
       channelId: "D123",
-      conversationId: viewerThreadId,
+      threadId: viewerThreadId,
       email: "memory-viewer@example.com",
       nowMs: Date.parse("2026-08-21T12:00:00.000Z"),
       userId: "U123",
     });
     const publicMemory = await createMemoryStore(db, {
-      conversationId: "slack:C123:1718800000.000000",
+      threadId: "slack:C123:1718800000.000000",
       actor: { platform: "slack", teamId: "T123", userId: "U123" },
       source: createSlackSource({
         teamId: "T123",
@@ -362,7 +362,7 @@ describe("memory host wiring", () => {
         messageTs: "1718800000.000000",
         visibility: "public",
       }),
-    }).createConversationMemory({
+    }).createThreadMemory({
       content: "Public runbooks live in Notion.",
       idempotencyKey: "component-public-memory",
       kind: "knowledge",
@@ -395,7 +395,7 @@ describe("memory host wiring", () => {
     await expect(
       memoryToolsFor({
         channelId: "D999",
-        conversationId: "slack:D999:1718800099.000000",
+        threadId: "slack:D999:1718800099.000000",
         locationId: "other-location",
         userId: "U123",
       })["memory_listMemories"]!.execute!({}, {}),
@@ -414,8 +414,8 @@ describe("memory host wiring", () => {
     });
     await recordWebThreadActivity(testApp(), {
       actor: webActor,
-      conversationId: webThreadId,
-      conversationStore: testApp().stores.conversations,
+      threadId: webThreadId,
+      threadStore: testApp().stores.threads,
       nowMs: Date.parse("2026-08-21T12:00:00.000Z"),
       rootVisibility: "private",
     });
@@ -432,8 +432,8 @@ describe("memory host wiring", () => {
       app: testApp(),
       turnTools: rootTurnTools,
       actor: webActor,
-      conversationId: webThreadId,
-      destination: { platform: "local", conversationId: webThreadId },
+      threadId: webThreadId,
+      destination: { platform: "local", threadId: webThreadId },
       egress: {
         async fetch() {
           return new Response("ok");
@@ -470,13 +470,13 @@ describe("memory host wiring", () => {
     });
     const userContext = await recordPrivateThread({
       channelId: "C123",
-      conversationId: threadId,
+      threadId,
       email: "tool-viewer@example.com",
       nowMs: Date.parse("2026-08-21T12:00:00.000Z"),
       userId: actor.userId,
     });
     const store = createMemoryStore(sql.db() as MemoryDb, {
-      conversationId: threadId,
+      threadId,
       locationId: userContext.locationId,
       actor,
       source,
@@ -487,14 +487,14 @@ describe("memory host wiring", () => {
       idempotencyKey: "component-memory-personal",
       kind: "preference",
     });
-    await store.createConversationMemory({
+    await store.createThreadMemory({
       content: "This thread tracks host-wired memory context.",
       idempotencyKey: "component-memory-conversation",
       kind: "knowledge",
     });
 
     const turnContext = {
-      conversationId: threadId,
+      threadId,
       locationId: userContext.locationId,
       destination: {
         platform: "slack" as const,

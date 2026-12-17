@@ -125,7 +125,7 @@ export async function createRunSandbox(
     actor: args.currentActor,
     actors: args.currentActors,
     toolRun: {
-      conversationId: args.run.conversationId,
+      threadId: args.run.threadId,
       models: args.app.config.bot,
       turnId: args.run.turnId,
       sandbox: () => ({
@@ -152,12 +152,12 @@ export async function createRunSandbox(
     traceContext: args.spanContext,
     tracePropagation: args.run.environment?.sandboxTracePropagation,
     egressSignals: args.run.environment?.sandboxEgressSignals,
-    conversationId: args.run.conversationId,
+    threadId: args.run.threadId,
     credentialEgress: args.run.credentialContext,
     credentialAuditSource: credentialAuditSource(args.run.source),
     files: attachmentStorage
       ? createFileSync({
-          conversationId: args.run.conversationId,
+          threadId: args.run.threadId,
           db: args.app.sql,
           storage: attachmentStorage,
         })
@@ -190,7 +190,7 @@ export function createPromptHookContext(args: {
   const actor = args.actor;
   return {
     app: args.app,
-    conversationId: args.run.conversationId,
+    threadId: args.run.threadId,
     ...(args.run.location ? { locationId: args.run.location.id } : undefined),
     ...resolveToolRuntimeRoute({ actor, run: args.run }),
     ...(actor
@@ -214,14 +214,14 @@ interface ToolWiringArgs {
   availableSkills: SkillMetadata[];
   configurationValues: Record<string, unknown>;
   connectedMcpProviders: Set<string>;
-  conversationPrivacy?: ThreadPrivacy | undefined;
+  threadPrivacy?: ThreadPrivacy | undefined;
   spaceId?: string | undefined;
   durability: AgentDurability;
   forkPromptLocation?: SlackLocation | undefined;
   authorization?: OAuthAuthorization | undefined;
   generatedFiles: FileUpload[];
   invokedSkillNames: readonly string[];
-  conversationSkillNames: readonly string[];
+  threadSkillNames: readonly string[];
   onEvent?: ((event: AgentEvent) => void | Promise<void>) | undefined;
   onFatalToolError(error: Error): void;
   preAgentPromptMessages: () => PiMessage[];
@@ -391,7 +391,7 @@ export async function wireAgentTools(
 
   const mcpAuth = createMcpAuthOrchestration(args.app, {
     abortAgent: args.abortAgent,
-    conversationId: args.run.conversationId,
+    threadId: args.run.threadId,
     sessionId: args.run.turnId,
     actorId: credentialUserId,
     channelId: slackChannelId,
@@ -412,7 +412,7 @@ export async function wireAgentTools(
   });
   const pluginAuth = createPluginAuthOrchestration(args.app, {
     abortAgent: args.abortAgent,
-    conversationId: args.run.conversationId,
+    threadId: args.run.threadId,
     sessionId: args.run.turnId,
     actorId: credentialUserId,
     actor: args.currentActor,
@@ -447,12 +447,12 @@ export async function wireAgentTools(
       beforeToolCall: async (input) =>
         await pluginHooks.beforeMcpTool({
           ...input,
-          conversationId: args.run.conversationId,
+          threadId: args.run.threadId,
         }),
       onToolSuccess: async (input) => {
         return await pluginHooks.afterMcpTool({
           ...input,
-          conversationId: args.run.conversationId,
+          threadId: args.run.threadId,
         });
       },
     },
@@ -462,15 +462,15 @@ export async function wireAgentTools(
 
   const commonToolRuntimeContext = {
     app: args.app,
-    conversationId: args.run.conversationId,
+    threadId: args.run.threadId,
     watchCreator: watchCreatorFor({
       actor: args.currentActor,
       provenance: args.run.instruction.provenance,
       watch: args.run.instruction.watch,
     }),
     turnId: args.run.turnId,
-    ...(args.run.parentConversationId
-      ? { parentConversationId: args.run.parentConversationId }
+    ...(args.run.parentThreadId
+      ? { parentThreadId: args.run.parentThreadId }
       : undefined),
     ...(args.run.location
       ? {
@@ -478,7 +478,7 @@ export async function wireAgentTools(
           locationId: args.run.location.id,
         }
       : undefined),
-    conversationPrivacy: args.conversationPrivacy,
+    threadPrivacy: args.threadPrivacy,
     spaceId: args.spaceId,
     forkPromptLocation: args.forkPromptLocation,
     userText: args.userInput,
@@ -521,7 +521,7 @@ export async function wireAgentTools(
     ...commonToolRuntimeContext,
     ...toolRoute,
     attachmentStorage: args.run.environment?.attachmentStorage,
-    conversationWorkQueue: args.run.environment?.conversationWorkQueue,
+    threadWorkQueue: args.run.environment?.threadWorkQueue,
     workspaces: {
       activeWorkspaceId: () => agentSandbox.sandboxRef()?.workspaceId,
       switch: agentSandbox.switchWorkspace,
@@ -532,9 +532,9 @@ export async function wireAgentTools(
     context: {
       app: args.app,
       actor: args.currentActor,
-      conversationId: args.run.conversationId,
-      conversationIds: async () =>
-        await readAncestorAndDescendantIds(db, args.run.conversationId),
+      threadId: args.run.threadId,
+      threadIds: async () =>
+        await readAncestorAndDescendantIds(db, args.run.threadId),
       plugins: { registrations: app.plugins, catalog: app.catalog },
       credentialContext: args.run.credentialContext,
       lead: args.behavior.promptMode === "lead",
@@ -545,7 +545,7 @@ export async function wireAgentTools(
       (args.currentActor && args.currentActor.platform !== "system") ||
       watch
         ? {
-            rootConversation: async () =>
+            rootThread: async () =>
               await readRootThread(args.app, {
                 actor: args.run.instruction.provenance
                   ? args.run.instruction.provenance.actor
@@ -554,7 +554,7 @@ export async function wireAgentTools(
                     : watch?.creator.brief
                       ? undefined
                       : watch?.creator.actor,
-                conversationId: args.run.conversationId,
+                threadId: args.run.threadId,
               }),
           }
         : undefined),
@@ -566,7 +566,7 @@ export async function wireAgentTools(
     },
     onDecision: ({ toolCallId, toolName, decision }) =>
       recordGuardianActionReviewed(args.app, {
-        conversationId: args.run.conversationId,
+        threadId: args.run.threadId,
         turnId: args.run.turnId,
         toolCallId,
         toolName,
@@ -580,7 +580,7 @@ export async function wireAgentTools(
   });
   const skills = loadableSkills(args.availableSkills, [
     ...args.invokedSkillNames,
-    ...args.conversationSkillNames,
+    ...args.threadSkillNames,
   ]);
   const tools = createTools(
     skills,
@@ -598,7 +598,7 @@ export async function wireAgentTools(
         );
         await recordLoadedSkill(
           args.app,
-          args.run.conversationId,
+          args.run.threadId,
           resolvedSkill ?? loadedSkill,
         );
       },
@@ -683,7 +683,7 @@ export async function wireAgentTools(
     spanContext: args.spanContext,
     searchToolsRerank: {
       cost: {
-        conversationId: args.run.conversationId,
+        threadId: args.run.threadId,
         turnId: args.run.turnId,
       },
       modelId: args.app.config.bot.fastModelId,
@@ -693,7 +693,7 @@ export async function wireAgentTools(
     pluginAuthOrchestration: pluginAuth,
     onToolCall,
     agentHooks: pluginHooks,
-    conversationPrivacy: args.conversationPrivacy,
+    threadPrivacy: args.threadPrivacy,
     onToolResult,
     actionReview,
     codeMode: {
@@ -728,7 +728,7 @@ export async function wireAgentTools(
           ...getMcpProviderErrorAttributes(closeError),
           "exception.message": getMcpAwareTelemetryMessage(
             closeError,
-            args.conversationPrivacy,
+            args.threadPrivacy,
           ),
         });
       }

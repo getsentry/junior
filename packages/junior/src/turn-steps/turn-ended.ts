@@ -47,7 +47,7 @@ export function createDeploymentDelivery(
             : {
                 cards: await loadPendingMessageCards(
                   app,
-                  reply.conversationId,
+                  reply.threadId,
                   replyEventSeq,
                 ),
                 replyAttribution: await turnReplyAttribution(app, turnId),
@@ -99,7 +99,7 @@ export function turnEndedConsumer(
           await deliverThread(
             app,
             engineCtx,
-            message.conversationId,
+            message.threadId,
             delivery,
             bot.name,
             threadWorkQueue,

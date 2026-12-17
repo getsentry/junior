@@ -72,7 +72,7 @@ export function createSwitchWorkspaceTool(
     | "state"
   >,
   context: {
-    conversationId: string;
+    threadId: string;
     workspaces: NonNullable<ToolRuntimeContext["workspaces"]>;
   },
 ) {
@@ -86,15 +86,15 @@ export function createSwitchWorkspaceTool(
           `Workspace not found: ${name}. Use listWorkspaces to find its name.`,
         );
 
-      const threadId = context.conversationId.trim();
+      const threadId = context.threadId.trim();
       if (threadId) {
         await cancelOtherPendingSwitches(app, {
-          conversationId: threadId,
+          threadId,
           workspaceId: workspace.id,
         });
       }
       const subscription = threadId
-        ? await watchPendingSwitch(app, { conversationId: threadId, workspace })
+        ? await watchPendingSwitch(app, { threadId, workspace })
         : undefined;
 
       let keepWatch = false;
@@ -129,7 +129,7 @@ export function createSwitchWorkspaceTool(
       } finally {
         if (!keepWatch && subscription && threadId) {
           await stopPendingSwitch(app, {
-            conversationId: threadId,
+            threadId,
             id: subscription.id,
           });
         }

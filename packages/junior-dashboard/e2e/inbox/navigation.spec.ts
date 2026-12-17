@@ -119,6 +119,37 @@ test.describe("new UI", () => {
     );
   });
 
+  test("an area pane's header keeps the way back and the count at the pane's minimum width", async ({
+    page,
+    dashboard,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`${dashboard.baseURL}/automations`);
+    const resize = page.getByRole("separator", { name: "Resize sidebar" });
+    await resize.focus();
+    for (let step = 0; step < 5; step++) await page.keyboard.press("ArrowLeft");
+    await expect(resize).toHaveAttribute("aria-valuenow", "208");
+    await page
+      .getByRole("button", { name: /^Open profile menu for Dashboard User\./ })
+      .click();
+    await page.getByRole("menuitem", { name: "Memories" }).click();
+    await expect(page).toHaveURL(`${dashboard.baseURL}/memories`);
+
+    const pane = page.getByRole("navigation", {
+      exact: true,
+      name: "Memories",
+    });
+    const back = pane.getByRole("link", { exact: true, name: "Automations" });
+    const count = pane.getByRole("link", { name: /^Inbox, \d+ waiting$/ });
+    await expect(back).toHaveAttribute("href", "/automations");
+    await expect(pane.getByRole("heading", { name: "Memories" })).toBeVisible();
+    await expect(count).toBeVisible();
+    await back.focus();
+    await page.keyboard.press("Tab");
+    await expect(count).toBeFocused();
+    await screenshot(page, "memories-narrow-pane", { view: "desktop" });
+  });
+
   test("the pane's spend meter shows both totals on one line", async ({
     page,
     dashboard,
@@ -412,7 +443,7 @@ test.describe("new UI", () => {
     const title = page.getByRole("heading", {
       name: "Checkout latency triage",
     });
-    const backToConversations = page.getByRole("link", {
+    const backToThreads = page.getByRole("link", {
       name: "Back to Threads",
     });
     const backToInbox = page.getByRole("link", { name: "Back to Inbox" });
@@ -421,11 +452,11 @@ test.describe("new UI", () => {
     await expect(title).toBeVisible();
     await expect(conversations).toHaveAttribute("aria-current", "true");
     await expect(inbox).not.toHaveAttribute("aria-current");
-    await expect(backToConversations).toHaveAttribute(
+    await expect(backToThreads).toHaveAttribute(
       "href",
       "/inbox?view=conversations",
     );
-    await backToConversations.click();
+    await backToThreads.click();
     await expect(page).toHaveURL(
       `${dashboard.baseURL}/inbox?view=conversations`,
     );
@@ -442,7 +473,7 @@ test.describe("new UI", () => {
     await expect(title).toBeVisible();
     await expect(conversations).toHaveAttribute("aria-current", "true");
     await expect(inbox).not.toHaveAttribute("aria-current");
-    await expect(backToConversations).toHaveAttribute(
+    await expect(backToThreads).toHaveAttribute(
       "href",
       "/inbox?view=conversations",
     );

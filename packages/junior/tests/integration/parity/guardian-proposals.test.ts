@@ -113,7 +113,7 @@ async function answeredInInbox(fixture: Fixture, email: string) {
     .sql.db()
     .select()
     .from(juniorInboxItems)
-    .where(eq(juniorInboxItems.ownerId, fixture.conversationId(THREAD_TS)));
+    .where(eq(juniorInboxItems.ownerId, fixture.threadId(THREAD_TS)));
   await fixture.dashboardRequest(
     email,
     `/api/inbox-items/${item!.id}/actions`,
@@ -135,7 +135,7 @@ async function deployFinished(fixture: Fixture) {
   await fixture.mention({ text: "Watch the deploy.", ts: THREAD_TS });
   await fixture.drain();
   await fixture.watch({
-    conversationId: fixture.conversationId(THREAD_TS),
+    threadId: fixture.threadId(THREAD_TS),
     events: ["deploy.finished"],
     expiresAtMs: Date.now() + 3_600_000,
     identifier: DEPLOY,
@@ -234,7 +234,7 @@ describe.each(ENGINES)(
 
         await fixture.webMessage({
           text: "The deploy looks stuck.",
-          conversationId: leadId,
+          threadId: leadId,
         });
         await fixture.drain();
         await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
@@ -362,19 +362,19 @@ describe.each(ENGINES)(
             visibility: "public",
           }),
         });
-        const { threadId: conversationId } = z
+        const { threadId } = z
           .object({ threadId: z.string() })
           .parse(await accepted.json());
         await fixture.drain();
-        await fixture.webJoin(conversationId, OTHER_WEB_VIEWER_EMAIL);
+        await fixture.webJoin(threadId, OTHER_WEB_VIEWER_EMAIL);
         await fixture.webMessage({
           text: "BOB-APPROVES: write them all.",
-          conversationId,
+          threadId,
           viewerEmail: OTHER_WEB_VIEWER_EMAIL,
         });
         await fixture.drain();
 
-        await fixture.webMessage({ text: "ALICE-GO: now.", conversationId });
+        await fixture.webMessage({ text: "ALICE-GO: now.", threadId });
         await fixture.drain();
 
         expect(ledger.written).toEqual(["notes"]);

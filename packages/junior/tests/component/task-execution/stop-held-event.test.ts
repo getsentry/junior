@@ -27,7 +27,7 @@ describe("a stop of an attempt that took an Event", () => {
   it("runs its Turn on the Event and saves no held message", async () => {
     const clock = vi.spyOn(Date, "now").mockReturnValue(1_800_000_000_000);
     const { actor } = await createThreadFixture(testApp());
-    const threadStore = testApp().stores.conversations;
+    const threadStore = testApp().stores.threads;
     const agentRuns: AgentRun[] = [];
     const { process, queue, run, state } = await createThreadWorkHarness(
       testApp(),
@@ -55,8 +55,8 @@ describe("a stop of an attempt that took an Event", () => {
     });
     await recordWebThreadActivity(testApp(), {
       actor,
-      conversationId: threadId,
-      conversationStore: threadStore,
+      threadId,
+      threadStore,
       nowMs: clock(),
     });
     await enqueueAutomatedInput(testApp(), {
@@ -69,7 +69,7 @@ describe("a stop of an attempt that took an Event", () => {
           occurredAtMs: clock(),
           trustedSummary: "The deploy check failed.",
         },
-        subscription: { conversationId: threadId, id: "watch-1" },
+        subscription: { threadId, id: "watch-1" },
         text: "The deploy check failed.",
       }),
       queue,
@@ -79,12 +79,12 @@ describe("a stop of an attempt that took an Event", () => {
 
     let stops = 0;
     await processThreadWork(testApp(), queue.takeMessage(), {
-      conversationStore: threadStore,
+      threadStore,
       queue,
       state,
       run: async (context) => {
         if (stops++ === 0) {
-          await stopThread(testApp(), { conversationId: threadId, queue });
+          await stopThread(testApp(), { threadId, queue });
         }
         return await run(context);
       },
@@ -101,7 +101,7 @@ describe("a stop of an attempt that took an Event", () => {
       (
         await getThreadWorkState({
           state: testApp().state,
-          conversationId: threadId,
+          threadId,
         })
       )?.execution.pendingMessages,
     ).toEqual([]);

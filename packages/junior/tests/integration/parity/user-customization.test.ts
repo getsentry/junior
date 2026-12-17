@@ -35,7 +35,7 @@ describe.each(ENGINES)(
         await fixture.webJoin(threadId, OTHER_VIEWER);
         await fixture.webMessage({
           text: "second",
-          conversationId: threadId,
+          threadId,
           viewerEmail: OTHER_VIEWER,
         });
         await fixture.drain();

@@ -12,11 +12,7 @@ async function recordInputSaved(
   { executor }: Pick<EngineContext, "executor">,
   input: Input,
 ): Promise<void> {
-  await compat__recordCoreProgress(
-    executor.db(),
-    input.conversationId,
-    Date.now(),
-  );
+  await compat__recordCoreProgress(executor.db(), input.threadId, Date.now());
 }
 
 export async function compat__writeInput(

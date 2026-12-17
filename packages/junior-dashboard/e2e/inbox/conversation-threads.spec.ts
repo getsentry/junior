@@ -12,11 +12,67 @@ test.describe("new UI", () => {
   const TASK_ID = "junior:internal:dashboard-qa:advisor-plan";
   const ARCHIVED_THREAD_ID = "junior:internal:dashboard-qa:archived-thread";
 
-  function conversationsList(page: Page) {
+  const LONG_TASK_TITLE =
+    "Check that the composer, its queued messages, and Send all fit on a 320px phone";
+
+  async function routeWorkingAgents(page: Page) {
+    const at = (msAgo: number) => new Date(NOW_MS - msAgo).toISOString();
+    const child = {
+      archivedAt: null,
+      cumulativeDurationMs: 0,
+      kind: "task",
+      status: "working",
+      treeState: "working",
+      updatedAt: at(0),
+      watching: false,
+    };
+    await page.route(
+      `**/api/threads/${encodeURIComponent(THREAD_ID)}/agents`,
+      (route) =>
+        route.fulfill({
+          json: {
+            agents: [
+              {
+                ...child,
+                name: "reviewer",
+                threadId: "junior:internal:dashboard-qa:advisor-review",
+                title: LONG_TASK_TITLE,
+                workingSince: at(43_000),
+              },
+              {
+                ...child,
+                kind: "thread",
+                threadId: NESTED_THREAD_ID,
+                title: "Recheck pin order in Safari",
+                workingSince: at(916_000),
+              },
+              {
+                ...child,
+                lastResult: "done",
+                status: "idle",
+                threadId: TASK_ID,
+                title: "Review the dashboard plan",
+              },
+              {
+                ...child,
+                lastResult: "done",
+                status: "done",
+                threadId: ARCHIVED_THREAD_ID,
+                title: "Compare sidebar badges",
+                treeState: "done",
+              },
+            ],
+            threadId: THREAD_ID,
+          },
+        }),
+    );
+  }
+
+  function threadsList(page: Page) {
     return page.getByRole("region", { exact: true, name: "Threads" });
   }
 
-  async function openConversations(page: Page) {
+  async function openThreads(page: Page) {
     await page
       .getByRole("navigation", { name: "Primary" })
       .getByRole("link", { exact: true, name: "Threads" })
@@ -29,7 +85,7 @@ test.describe("new UI", () => {
   }) => {
     await page.setViewportSize({ height: 900, width: 1600 });
     await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
-    const list = conversationsList(page);
+    const list = threadsList(page);
     await expect(
       list.getByRole("link", { name: /Compare sidebar badges/ }),
     ).toHaveCount(0);
@@ -149,7 +205,7 @@ test.describe("new UI", () => {
       await holdArchives(page);
     const threadUrl = `${dashboard.baseURL}/conversations/${encodeURIComponent(THREAD_ID)}`;
     await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
-    const list = conversationsList(page);
+    const list = threadsList(page);
     const threadRow = list.getByRole("link", {
       name: /Check pinned row order/,
     });
@@ -226,7 +282,7 @@ test.describe("new UI", () => {
     await page.getByRole("menuitem", { name: "Restore", exact: true }).click();
     await expect(openMenus).toHaveCount(0);
     await page.getByRole("link", { name: "Back to Threads" }).click();
-    await openConversations(page);
+    await openThreads(page);
     await expect(threadRow).toBeVisible();
     await expect(nestedRow).toBeVisible();
     await expect
@@ -248,7 +304,7 @@ test.describe("new UI", () => {
   }) => {
     const archive = await holdArchives(page);
     await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
-    const list = conversationsList(page);
+    const list = threadsList(page);
     const threadRow = list.getByRole("link", {
       name: /Check pinned row order/,
     });
@@ -294,7 +350,7 @@ test.describe("new UI", () => {
     const archive = await holdArchives(page);
     await page.setViewportSize({ height: 900, width: 1440 });
     await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
-    const list = conversationsList(page);
+    const list = threadsList(page);
     const threadRow = list.getByRole("link", {
       name: /Check pinned row order/,
     });
@@ -339,24 +395,48 @@ test.describe("new UI", () => {
     );
     const transcript = page.getByLabel("Thread transcript");
 
-    const threadCard = transcript.getByRole("link", {
-      name: /Check pinned row order/,
+    await expect(
+      transcript
+        .getByRole("region", { name: "Thread: Check pinned row order" })
+        .getByText("done", { exact: true }),
+    ).toBeVisible();
+    const threadStart = transcript.getByRole("button", {
+      name: "Started Check pinned row order",
     });
-    await expect(threadCard).toHaveAttribute(
+    const openThread = transcript.getByRole("link", {
+      name: "Open Thread Check pinned row order",
+    });
+    await expect(threadStart).toHaveAttribute("aria-expanded", "false");
+    await expect(threadStart.getByRole("img", { name: anyStatus })).toHaveCount(
+      0,
+    );
+    await expect(openThread).toBeHidden();
+    await threadStart.click();
+    await expect(
+      transcript.getByText(
+        "Check pinned row order with the person who reported it.",
+        { exact: true },
+      ),
+    ).toBeVisible();
+    await expect(openThread).toHaveAttribute(
       "href",
       `/conversations/${encodeURIComponent(THREAD_ID)}`,
     );
-    await expect(threadCard.getByRole("img", { name: anyStatus })).toHaveCount(
-      0,
-    );
-    const archivedCard = transcript.getByRole("link", {
-      name: /Compare sidebar badges/,
+    await threadStart.click();
+    await expect(openThread).toBeHidden();
+    const archivedStart = transcript.getByRole("button", {
+      name: "Started Compare sidebar badges",
     });
-    await expect(archivedCard).toHaveAttribute(
+    await expect(archivedStart).toHaveAttribute("aria-expanded", "true");
+    await expect(archivedStart.getByRole("img")).toHaveCount(0);
+    await expect(
+      transcript.getByRole("link", {
+        name: "Open Thread Compare sidebar badges",
+      }),
+    ).toHaveAttribute(
       "href",
       `/conversations/${encodeURIComponent(ARCHIVED_THREAD_ID)}`,
     );
-    await expect(archivedCard.getByRole("img")).toHaveCount(0);
 
     await screenshot(page, "conversation-task-line");
     const chip = transcript.getByRole("button", {
@@ -428,14 +508,15 @@ test.describe("new UI", () => {
     await fromPeer.scrollIntoViewIfNeeded();
     await screenshot(page, "conversation-top-level-agent-messages");
 
-    await archivedCard.scrollIntoViewIfNeeded();
+    await archivedStart.scrollIntoViewIfNeeded();
     await screenshot(page, "conversation-thread-cards", { view: "desktop" });
     await page.setViewportSize({ height: 844, width: 390 });
-    await archivedCard.scrollIntoViewIfNeeded();
+    await archivedStart.scrollIntoViewIfNeeded();
     await screenshot(page, "conversation-thread-cards", { view: "mobile" });
     await page.setViewportSize({ height: 900, width: 1440 });
     const outlineRead = waitForOutlineRead(page, THREAD_ID);
-    await threadCard.click();
+    await threadStart.click();
+    await openThread.click();
     await expect(page).toHaveURL(
       `${dashboard.baseURL}/conversations/${encodeURIComponent(THREAD_ID)}`,
     );
@@ -515,6 +596,74 @@ test.describe("new UI", () => {
     await expect(page).toHaveURL(
       `${dashboard.baseURL}/conversations/${encodeURIComponent(THREAD_ID)}`,
     );
+  });
+
+  test("lists the working child agents above the composer", async ({
+    page,
+    dashboard,
+  }) => {
+    await page.clock.setFixedTime(NOW_MS);
+    await routeWorkingAgents(page);
+    await page.setViewportSize({ height: 900, width: 1440 });
+    await page.goto(
+      `${dashboard.baseURL}/conversations/${encodeURIComponent(THREAD_ID)}`,
+    );
+    const pill = page.getByRole("button", { name: "3 agents working" });
+    await expect(pill).toBeVisible();
+    await pill.click();
+    const menu = page.getByRole("menu", { name: "Working agents" });
+    const items = menu.getByRole("menuitem");
+    await expect(items).toHaveCount(3);
+    await expect(items.nth(0)).toHaveText(`reviewer${LONG_TASK_TITLE}43s`);
+    await expect(items.nth(1)).toHaveText("Recheck pin order in Safari15m 16s");
+    await expect(items.nth(2)).toHaveText("Review the dashboard plan");
+    await screenshot(page, "conversation-working-agents");
+
+    await page.keyboard.press("Escape");
+    await expect(menu).toBeHidden();
+    await expect(pill).toBeFocused();
+
+    await page.keyboard.press("Enter");
+    await expect(items.nth(0)).toBeFocused();
+    await page.keyboard.press("Enter");
+    const drawer = page.getByRole("dialog", { name: LONG_TASK_TITLE });
+    await expect(drawer).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(drawer).toBeHidden();
+
+    await pill.click();
+    await items.nth(1).click();
+    await expect(page).toHaveURL(
+      `${dashboard.baseURL}/conversations/${encodeURIComponent(NESTED_THREAD_ID)}`,
+    );
+  });
+
+  test("keeps the working agents and Send on a phone, and Settings hide them", async ({
+    page,
+    dashboard,
+  }) => {
+    await routeWorkingAgents(page);
+    await page.setViewportSize({ height: 640, width: 320 });
+    await page.goto(
+      `${dashboard.baseURL}/conversations/${encodeURIComponent(THREAD_ID)}`,
+    );
+    const pill = page.getByRole("button", { name: "3 agents working" });
+    await expect(pill).toBeInViewport();
+    await expect(
+      page.getByRole("button", { name: "Send", exact: true }),
+    ).toBeInViewport();
+    await screenshot(page, "conversation-working-agents-phone");
+
+    await page.goto(`${dashboard.baseURL}/settings`);
+    const setting = page.getByRole("checkbox", { name: "Working agents" });
+    await expect(setting).toBeChecked();
+    await setting.click();
+    await expect(setting).not.toBeChecked();
+    await page.goto(
+      `${dashboard.baseURL}/conversations/${encodeURIComponent(THREAD_ID)}`,
+    );
+    await expect(page.getByLabel("Continue this thread")).toBeVisible();
+    await expect(pill).toHaveCount(0);
   });
 
   test("shows the breadcrumb and status of a Task, and no composer", async ({

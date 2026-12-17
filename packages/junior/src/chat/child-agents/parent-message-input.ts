@@ -6,10 +6,11 @@ import type { InboundMessage } from "@/chat/task-execution/store";
 const parentMessageSchema = z
   .object({
     actor: actorSchema,
+    actorIdentityId: z.string().min(1).optional(),
     credentialContext: credentialContextSchema.optional(),
     fork: z.literal(true).optional(),
     kind: z.literal("parent_message"),
-    parentConversationId: z.string().min(1),
+    parentThreadId: z.string().min(1),
     parentToolCallId: z.string().min(1),
   })
   .strict();

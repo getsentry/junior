@@ -30,7 +30,7 @@ function api(fixture: ThreadFixture, viewer: User) {
     "/",
     createJuniorApi({
       app: testApp(),
-      conversationWorkQueue: fixture.queue,
+      threadWorkQueue: fixture.queue,
     }),
   );
   return {
@@ -52,7 +52,7 @@ function api(fixture: ThreadFixture, viewer: User) {
 async function pendingMessages(threadId: string) {
   const thread = await getThread({
     state: testApp().state,
-    conversationId: threadId,
+    threadId,
   });
   return thread?.execution.pendingMessages ?? [];
 }
@@ -63,10 +63,10 @@ describe("inbox items of a Conversation", () => {
     const ana = await user(testApp(), "ana@example.com");
     const cal = await user(testApp(), "cal@example.com");
     const ben = await user(testApp(), "ben@example.com");
-    await testApp().stores.conversations.recordActivity({
+    await testApp().stores.threads.recordActivity({
       actor: { email: "ben@example.com" },
-      conversationId: "local:web:shared",
-      destination: { platform: "local", conversationId: "local:web:shared" },
+      threadId: "local:web:shared",
+      destination: { platform: "local", threadId: "local:web:shared" },
       nowMs: Date.parse("2026-10-01T12:00:00.000Z"),
       source: "web",
       visibility: "public",
@@ -83,7 +83,7 @@ describe("inbox items of a Conversation", () => {
     const tool = createAskUserQuestionTool(
       {
         app: testApp(),
-        conversationId: "local:web:shared",
+        threadId: "local:web:shared",
         resolveActorIdentity: async () => undefined,
         source: { kind: "event" } as any,
       },
@@ -232,10 +232,10 @@ describe("inbox items of a Conversation", () => {
     const fixture = await createThreadFixture(testApp());
     const ana = await user(testApp(), "ana@example.com");
     const ben = await user(testApp(), "ben@example.com");
-    await testApp().stores.conversations.recordActivity({
+    await testApp().stores.threads.recordActivity({
       actor: { email: "ben@example.com" },
-      conversationId: "local:web:private",
-      destination: { platform: "local", conversationId: "local:web:private" },
+      threadId: "local:web:private",
+      destination: { platform: "local", threadId: "local:web:private" },
       nowMs: Date.parse("2026-10-01T12:00:00.000Z"),
       source: "web",
       visibility: "private",
@@ -243,7 +243,7 @@ describe("inbox items of a Conversation", () => {
     const tool = createAskUserQuestionTool(
       {
         app: testApp(),
-        conversationId: "local:web:private",
+        threadId: "local:web:private",
         resolveActorIdentity: async () => undefined,
         source: { kind: "event" } as any,
       },

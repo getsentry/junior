@@ -83,7 +83,7 @@ delete process.env["JUNIOR_BASE_URL"];
 delete process.env["VERCEL_PROJECT_PRODUCTION_URL"];
 delete process.env["VERCEL_URL"];
 const { app, context } = await createApp({
-  conversationWork: harness.conversationWork,
+  threadWork: harness.threadWork,
   dashboard: { authRequired: false },
 });
 let drainActive = false;

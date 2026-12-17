@@ -144,14 +144,14 @@ function route(
 async function seedJuniorPullRequest(fixture: GitHubFixture): Promise<void> {
   const at = new Date("2026-07-01T12:00:00.000Z");
   await recordJuniorPullRequest(fixture, {
-    conversationIds: [CONVERSATION_ID],
+    threadIds: [CONVERSATION_ID],
     number: 946,
     pullRequestId: "1001",
     repositoryId: "2001",
     updatedAt: at,
   });
   await fixture.db().insert(juniorGitHubPullRequestRequesters).values({
-    conversationId: CONVERSATION_ID,
+    threadId: CONVERSATION_ID,
     createdAt: at,
     identityId: "identity-requester",
     number: 946,
@@ -189,7 +189,7 @@ describe("review request when a draft is ready", () => {
         codeChanges: fixture.codeIndex.codeChanges,
         threadId: CONVERSATION_ID,
         db: fixture.db(),
-        destination: { platform: "local", conversationId: CONVERSATION_ID },
+        destination: { platform: "local", threadId: CONVERSATION_ID },
         egress: {
           async fetch({ operation }: { operation: string }) {
             operations.push(operation);
@@ -303,10 +303,6 @@ describe("review request when a draft is ready", () => {
             },
           },
         }),
-      ),
-      http.get(
-        "https://api.github.com/repos/getsentry/junior/rules/branches/main",
-        () => HttpResponse.json([]),
       ),
       http.post(
         "https://api.github.com/repos/getsentry/junior/pulls/946/requested_reviewers",

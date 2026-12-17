@@ -249,7 +249,6 @@
   "tests/integration/parity/child-agent-threads.test.ts": 24143,
   "tests/integration/parity/child-agent-tools.test.ts": 26073,
   "tests/integration/parity/child-agent-turn-rules.test.ts": 7571,
-  "tests/integration/parity/cli-prompt.test.ts": 1263,
   "tests/integration/parity/codemode-calls.test.ts": 16156,
   "tests/integration/parity/codemode.test.ts": 16455,
   "tests/integration/parity/compaction-run-end.test.ts": 6336,

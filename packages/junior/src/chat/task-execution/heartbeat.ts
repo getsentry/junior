@@ -41,7 +41,7 @@ export async function recoverThreadWork(
     queue: ThreadWorkQueue;
   },
 ): Promise<ThreadWorkRecoveryResult> {
-  if (!app.config.conversationWorkEnabled) {
+  if (!app.config.threadWorkEnabled) {
     logWarn("conversation.work.recovery.disabled");
     return { expiredLeaseCount: 0, pendingCount: 0 };
   }
@@ -58,100 +58,96 @@ export async function recoverThreadWork(
 
   for (const threadId of ids) {
     // oxlint-disable-next-line no-await-in-loop -- Recovery writes shared work indexes, so one Thread at a time keeps lock waits short.
-    await withLogContext(
-      { conversationId: threadId, turnEngine: "main" },
-      async () => {
-        let work: ThreadWorkState | undefined;
-        try {
-          work = await getThreadWorkState({
-            conversationId: threadId,
+    await withLogContext({ threadId, turnEngine: "main" }, async () => {
+      let work: ThreadWorkState | undefined;
+      try {
+        work = await getThreadWorkState({
+          threadId,
+          state: app.state,
+        });
+      } catch (error) {
+        logException(error, "conversation.work.recovery.failed");
+        if (!isInvalidThreadRecordError(error)) {
+          return;
+        }
+      }
+      try {
+        if (!work || !hasRunnableThreadWork(work)) {
+          await pruneActiveThread(app, {
+            threadId,
             state: app.state,
           });
-        } catch (error) {
-          logException(error, "conversation.work.recovery.failed");
-          if (!isInvalidThreadRecordError(error)) {
-            return;
-          }
+          return;
         }
-        try {
-          if (!work || !hasRunnableThreadWork(work)) {
-            await pruneActiveThread(app, {
-              conversationId: threadId,
-              state: app.state,
-            });
+
+        if (
+          work.execution.lease &&
+          work.execution.lease.expiresAtMs <= args.nowMs
+        ) {
+          const recovery = await clearExpiredThreadLease(app, {
+            beforeWorkStops: args.beforeWorkStops,
+            threadId,
+            nowMs: args.nowMs,
+            state: app.state,
+          });
+          if (recovery === "not_expired") {
             return;
           }
-
-          if (
-            work.execution.lease &&
-            work.execution.lease.expiresAtMs <= args.nowMs
-          ) {
-            const recovery = await clearExpiredThreadLease(app, {
-              beforeWorkStops: args.beforeWorkStops,
-              conversationId: threadId,
-              nowMs: args.nowMs,
-              state: app.state,
-            });
-            if (recovery === "not_expired") {
-              return;
-            }
-            if (recovery === "stopped") {
-              logException(
-                new Error("Thread work stopped after repeated failed attempts"),
-                "conversation.work.retry.exhausted",
-                {
-                  "app.run.id": work.execution.runId ?? "unknown",
-                  "app.worker.last_progress_at_ms":
-                    work.execution.lastProgressAtMs ?? work.createdAtMs,
-                  "app.worker.retry_count":
-                    (work.execution.retryCount ?? 0) + 1,
-                },
-              );
-              return;
-            }
-            const wake = await ensureThreadWake(app, {
-              conversationId: threadId,
-              idempotencyKey: heartbeatIdempotencyKey(
-                "lease",
-                threadId,
-                args.nowMs,
-              ),
-              nowMs: args.nowMs,
-              queue: args.queue,
-              replaceExistingWake: true,
-              state: app.state,
-            });
-            if (wake.status === "enqueued") {
-              result.expiredLeaseCount += 1;
-              logWarn("conversation.work.lease_expired.requeued");
-            }
+          if (recovery === "stopped") {
+            logException(
+              new Error("Thread work stopped after repeated failed attempts"),
+              "conversation.work.retry.exhausted",
+              {
+                "app.run.id": work.execution.runId ?? "unknown",
+                "app.worker.last_progress_at_ms":
+                  work.execution.lastProgressAtMs ?? work.createdAtMs,
+                "app.worker.retry_count": (work.execution.retryCount ?? 0) + 1,
+              },
+            );
             return;
           }
-
-          if (work.execution.lease) {
-            return;
-          }
-
           const wake = await ensureThreadWake(app, {
-            conversationId: threadId,
+            threadId,
             idempotencyKey: heartbeatIdempotencyKey(
-              "pending",
+              "lease",
               threadId,
               args.nowMs,
             ),
             nowMs: args.nowMs,
             queue: args.queue,
+            replaceExistingWake: true,
             state: app.state,
           });
           if (wake.status === "enqueued") {
-            result.pendingCount += 1;
-            logWarn("conversation.work.pending.requeued");
+            result.expiredLeaseCount += 1;
+            logWarn("conversation.work.lease_expired.requeued");
           }
-        } catch (error) {
-          logException(error, "conversation.work.recovery.failed");
+          return;
         }
-      },
-    );
+
+        if (work.execution.lease) {
+          return;
+        }
+
+        const wake = await ensureThreadWake(app, {
+          threadId,
+          idempotencyKey: heartbeatIdempotencyKey(
+            "pending",
+            threadId,
+            args.nowMs,
+          ),
+          nowMs: args.nowMs,
+          queue: args.queue,
+          state: app.state,
+        });
+        if (wake.status === "enqueued") {
+          result.pendingCount += 1;
+          logWarn("conversation.work.pending.requeued");
+        }
+      } catch (error) {
+        logException(error, "conversation.work.recovery.failed");
+      }
+    });
   }
 
   return result;

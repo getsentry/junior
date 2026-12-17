@@ -19,12 +19,12 @@ const testApp = useAppContext();
 
 async function prepare(slackThread: TestSlackThread, message: Message) {
   const prepareTurnState = createPrepareTurnState(testApp(), {
-    hydrateConversationVisionContext: async () => {},
+    hydrateThreadVisionContext: async () => {},
     resolveBackfillMessageActors: async () => {},
     bot: readChatConfig().bot,
   });
   return await prepareTurnState({
-    context: { conversationId: slackThread.id, slackThreadId: slackThread.id },
+    context: { threadId: slackThread.id, slackThreadId: slackThread.id },
     destination: createTestDestination(slackThread),
     explicitMention: true,
     message,
@@ -57,7 +57,7 @@ describe("turn state preparation", () => {
     );
     await persistThreadMessages(testApp(), {
       conversation: thread,
-      conversationId: threadId,
+      threadId,
     });
     const slackThread = await createTestSlackThread(testApp(), {
       id: threadId,
@@ -93,7 +93,7 @@ describe("turn state preparation", () => {
     );
 
     expect(prepared.userMessageAlreadyReplied).toBe(false);
-    expect(prepared.conversationContext).toBeUndefined();
+    expect(prepared.threadContext).toBeUndefined();
   });
 
   it("gives the first turn the earlier thread messages without the current message", async () => {
@@ -125,13 +125,11 @@ describe("turn state preparation", () => {
 
     const prepared = await prepare(slackThread, current);
 
-    expect(prepared.conversationContext).toContain(
+    expect(prepared.threadContext).toContain(
       "Original production issue summary.",
     );
-    expect(prepared.conversationContext).toContain(
-      "Automated deployment context.",
-    );
-    expect(prepared.conversationContext).not.toContain(
+    expect(prepared.threadContext).toContain("Automated deployment context.");
+    expect(prepared.threadContext).not.toContain(
       "Can you include the regression window?",
     );
   });
@@ -165,6 +163,6 @@ describe("turn state preparation", () => {
 
     const prepared = await prepare(slackThread, current);
 
-    expect(prepared.conversationContext).toBeUndefined();
+    expect(prepared.threadContext).toBeUndefined();
   });
 });

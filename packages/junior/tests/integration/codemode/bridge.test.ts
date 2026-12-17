@@ -35,7 +35,7 @@ const ROOT_TURN_TOOLS = turnBehavior({
 const THREAD_ID = "local:test:codemode-bridge";
 const DESTINATION = {
   platform: "local",
-  conversationId: THREAD_ID,
+  threadId: THREAD_ID,
 } as const;
 const SOURCE = createLocalSource(THREAD_ID);
 const CODEMODE_CALL_ID = "call-codemode";
@@ -78,7 +78,7 @@ function pipelineFor(
   const actionReview = createToolActionReview({
     context: {
       actor: { platform: "local", userId: "local-user" },
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       ...guardianAppDeps(testApp(), THREAD_ID),
       source: SOURCE,
       userIntent: () => "Look up the customers and post a summary to #team.",
@@ -90,7 +90,7 @@ function pipelineFor(
   return createToolPipeline(testApp(), {
     actionReview,
     catalogTools: {},
-    conversationPrivacy: "private",
+    threadPrivacy: "private",
     onToolCall: options.onToolCall,
     sandbox: new SkillSandbox([], []),
     spanContext: {},
@@ -102,7 +102,7 @@ function turnCount() {
     maxSlicesPerTurn: testApp().config.bot.maxSlicesPerTurn,
     historySeqs: [],
     checkpoint: { resumed: false, sliceId: 1 },
-    conversationId: THREAD_ID,
+    threadId: THREAD_ID,
     destination: DESTINATION,
     durability: {},
     recordActiveMcpProviders: async () => undefined,
@@ -153,7 +153,7 @@ describe("Code Mode bridge", () => {
       {},
       {
         app: testApp(),
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         destination: DESTINATION,
         egress: {
           async fetch() {
@@ -328,7 +328,7 @@ describe("Code Mode bridge", () => {
         {},
         {
           app: testApp(),
-          conversationId: THREAD_ID,
+          threadId: THREAD_ID,
           destination: DESTINATION,
           egress: {
             async fetch() {

@@ -59,8 +59,8 @@ async function childAgentTurn(threadId: string, atMs: number) {
       createdAtMs: atMs,
     },
   ]);
-  await testApp().stores.conversations.recordExecution({
-    conversationId: threadId,
+  await testApp().stores.threads.recordExecution({
+    threadId,
     createdAtMs: atMs,
     execution: {
       runId: `${threadId}:run`,
@@ -113,10 +113,9 @@ describe("versions API", () => {
     const { app, viewer } = await authenticatedApi();
     await recordRoot(testApp(), OWN, "private", SLACK_ACTOR);
     await recordRoot(testApp(), OTHER, "private");
-    const read = async (conversationId = OWN) => {
-      const { threadDetails: conversationDetails, ...tokens } =
-        await readVersions(app, [conversationId]);
-      return { ...tokens, conversation: conversationDetails[conversationId] };
+    const read = async (threadId = OWN) => {
+      const { threadDetails, ...tokens } = await readVersions(app, [threadId]);
+      return { ...tokens, conversation: threadDetails[threadId] };
     };
     const detailVersion = async () =>
       (await app.request(`http://localhost/api/threads/${OWN}`)).headers.get(
@@ -139,8 +138,8 @@ describe("versions API", () => {
     expect(await read()).toEqual(first);
 
     await createChild(testApp(), {
-      childConversationId: `${OWN}:child`,
-      parentConversationId: OWN,
+      childThreadId: `${OWN}:child`,
+      parentThreadId: OWN,
     });
     const withChild = await read();
     expect(changed(first, withChild)).toEqual(["conversation", "threads"]);
@@ -159,7 +158,7 @@ describe("versions API", () => {
     await appendInboundMessage(testApp(), {
       state: testApp().state,
       message: {
-        conversationId: OWN,
+        threadId: OWN,
         createdAtMs: 10,
         delivery: "defer",
         inboundMessageId: `${OWN}:input`,
@@ -195,7 +194,7 @@ describe("versions API", () => {
       assignedToEveryone: false,
       assigneeUserIds: [viewer.id],
       body: "Approve the change.",
-      conversationIds: [OWN],
+      threadIds: [OWN],
       kind: "action",
       nowMs: Date.parse("2026-10-01T12:00:00.000Z"),
       request: {
@@ -236,9 +235,9 @@ describe("versions API", () => {
       .from(juniorThreads)
       .where(eq(juniorThreads.threadId, OWN));
     const actorIdentityId = root!.actorIdentityId ?? undefined;
-    await testApp().stores.conversations.recordExecution({
+    await testApp().stores.threads.recordExecution({
       actorIdentityId,
-      conversationId: OWN,
+      threadId: OWN,
       createdAtMs: nowMs,
       execution: { runId: "turn-1", status: "idle", updatedAtMs: nowMs },
       lastActivityAtMs: nowMs,
@@ -253,9 +252,9 @@ describe("versions API", () => {
       "threads",
     ]);
 
-    await testApp().stores.conversations.recordExecution({
+    await testApp().stores.threads.recordExecution({
       actorIdentityId,
-      conversationId: `${OWN}:child`,
+      threadId: `${OWN}:child`,
       createdAtMs: nowMs,
       execution: { runId: "task-turn", status: "idle", updatedAtMs: nowMs },
       lastActivityAtMs: nowMs,
@@ -271,9 +270,9 @@ describe("versions API", () => {
     ]);
     expect(feedMoved(withTurn, withTaskCost)).toEqual(["threads"]);
 
-    await testApp().stores.conversations.recordExecution({
+    await testApp().stores.threads.recordExecution({
       actorIdentityId,
-      conversationId: `${OWN}:child`,
+      threadId: `${OWN}:child`,
       createdAtMs: nowMs,
       execution: { runId: "task-turn", status: "idle", updatedAtMs: nowMs + 1 },
       lastActivityAtMs: nowMs,
@@ -317,8 +316,8 @@ describe("versions API", () => {
     expect(feedMoved(withRootTool, nextMinute)).toEqual(["activity", "status"]);
 
     const rootTurn = async (status: "idle" | "running", atMs: number) => {
-      await testApp().stores.conversations.recordExecution({
-        conversationId: OWN,
+      await testApp().stores.threads.recordExecution({
+        threadId: OWN,
         createdAtMs: atMs,
         execution: { runId: "turn-2", status, updatedAtMs: atMs },
         lastActivityAtMs: atMs,
@@ -337,9 +336,9 @@ describe("versions API", () => {
 
     const threadId = `${OWN}:thread`;
     await createChild(testApp(), {
-      childConversationId: threadId,
+      childThreadId: threadId,
       kind: "thread",
-      parentConversationId: OWN,
+      parentThreadId: OWN,
     });
     const withThread = await read();
     const threadTurn = async (status: "idle" | "running", atMs: number) => {
@@ -353,8 +352,8 @@ describe("versions API", () => {
           createdAtMs: atMs,
         },
       ]);
-      await testApp().stores.conversations.recordExecution({
-        conversationId: threadId,
+      await testApp().stores.threads.recordExecution({
+        threadId,
         createdAtMs: atMs,
         execution: { runId: "thread-turn", status, updatedAtMs: atMs },
         lastActivityAtMs: atMs,
@@ -378,15 +377,15 @@ describe("versions API", () => {
       await setThreadArchive(testApp(), {
         applyToChildren: false,
         archived: true,
-        conversationId: threadId,
+        threadId,
         lastSeenAt: new Date(nowMs + 250_000).toISOString(),
       }),
     ).toMatchObject({ status: "archived" });
     expect(feedMoved(threadRestarted, await read())).toEqual(["threads"]);
 
     const taskTurn = async (status: "idle" | "running", atMs: number) => {
-      await testApp().stores.conversations.recordExecution({
-        conversationId: `${OWN}:child`,
+      await testApp().stores.threads.recordExecution({
+        threadId: `${OWN}:child`,
         createdAtMs: atMs,
         execution: { runId: "task-turn-2", status, updatedAtMs: atMs },
         lastActivityAtMs: atMs,
@@ -403,7 +402,7 @@ describe("versions API", () => {
       assignedToEveryone: false,
       assigneeUserIds: [],
       body: "Anyone may approve.",
-      conversationIds: [`${OWN}:child`],
+      threadIds: [`${OWN}:child`],
       subject: { id: "versions:everyone", kind: "question" },
       kind: "action",
       nowMs: nowMs + 300_000,
@@ -496,8 +495,8 @@ describe("versions API", () => {
     }
     const taskId = `${OWN}:child`;
     await createChild(testApp(), {
-      childConversationId: taskId,
-      parentConversationId: OWN,
+      childThreadId: taskId,
+      parentThreadId: OWN,
     });
     const before = await readVersions(app, []);
     await setThreadStatus(db, [taskId], { status: "needs_input" });

@@ -67,7 +67,7 @@ function dashboard(context: AppContext) {
       agentName: "Junior",
       allowedDomains: [],
       authRequired: false,
-      mockConversations: true,
+      mockThreads: true,
     }),
     liveOrigin,
   );

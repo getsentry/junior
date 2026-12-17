@@ -47,7 +47,7 @@ type PreviewApp = Pick<
 
 type VisiblePreview = {
   checkoutPath: string | null;
-  conversationId: string;
+  threadId: string;
   draftBuildTree: string | null;
   sandboxId: string;
   slug: string;
@@ -80,7 +80,7 @@ export async function readVisibleArtifactPreview(
     .db()
     .select({
       checkoutPath: juniorArtifactPreviews.checkoutPath,
-      conversationId: juniorArtifactPreviews.conversationId,
+      threadId: juniorArtifactPreviews.threadId,
       draftBuildTree: juniorArtifactPreviews.draftBuildTree,
       sandboxId: juniorArtifactPreviews.sandboxId,
       slug: juniorArtifactPreviews.slug,
@@ -90,7 +90,7 @@ export async function readVisibleArtifactPreview(
     .from(juniorArtifactPreviews)
     .innerJoin(
       juniorThreads,
-      eq(juniorThreads.threadId, juniorArtifactPreviews.conversationId),
+      eq(juniorThreads.threadId, juniorArtifactPreviews.threadId),
     )
     .where(
       and(
@@ -197,7 +197,7 @@ export async function serveArtifactPreview(args: {
   const notRunning = () =>
     notRunningPage({
       botName: app.config.bot.name,
-      conversationUrl: getDashboardThreadLink(app, preview.conversationId),
+      conversationUrl: getDashboardThreadLink(app, preview.threadId),
       dashboardOrigin: args.dashboardOrigin,
     });
   if (!(await previewSandboxRuns(app, preview))) return notRunning();

@@ -42,7 +42,7 @@ function changedInstructionsText(
 
 async function readChangedInstructions(
   app: Pick<AppContext, "stores">,
-  turn: { conversationId: string; turnId: string },
+  turn: { threadId: string; turnId: string },
   sandbox: AgentsSandbox | undefined,
   history: Message[],
   removal: boolean,
@@ -60,7 +60,7 @@ async function readChangedInstructions(
   const text = changedInstructionsText(history, instructions, removal);
   if (text) {
     await recordAgentsInstructionsUpdated(app, {
-      conversationId: turn.conversationId,
+      threadId: turn.threadId,
       instructions,
       turnId: turn.turnId,
     }).catch((error: unknown) =>
@@ -72,7 +72,7 @@ async function readChangedInstructions(
 
 export async function agentsInstructionsAfterReply(
   app: Pick<AppContext, "stores">,
-  turn: { conversationId: string; turnId: string },
+  turn: { threadId: string; turnId: string },
   sandbox: AgentsSandbox,
   messages: Message[],
 ): Promise<UserMessage[]> {

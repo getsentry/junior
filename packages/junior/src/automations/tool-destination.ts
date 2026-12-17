@@ -109,7 +109,7 @@ export async function resolveToolDestination(
     teamId,
     channelId,
   };
-  await app.stores.conversations.recordDestinationVisibility({
+  await app.stores.threads.recordDestinationVisibility({
     destination,
     ...(name ? { channelName: name } : undefined),
     visibility: "public",

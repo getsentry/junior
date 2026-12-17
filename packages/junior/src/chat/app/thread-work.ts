@@ -36,7 +36,7 @@ type SlackRuntime = ReturnType<typeof createSlackRuntime>;
 interface ThreadWorkOptions {
   agentRunner: AgentRunner;
   app: AppContext;
-  conversationStore: ThreadStore;
+  threadStore: ThreadStore;
   getSlackAdapter: () => SlackAdapter;
   queue: ThreadWorkQueue;
   sendPluginTask: SendPluginTask;
@@ -53,7 +53,7 @@ export function createThreadWork(
   runtime: SlackRuntime;
 } {
   const pausedTurns = createPausedTurns(options.app, {
-    conversationStore: options.conversationStore,
+    threadStore: options.threadStore,
     queue: options.queue,
   });
   const baseRuntime = createSlackRuntime({
@@ -119,7 +119,7 @@ export function createThreadWork(
       if (stopSignal?.aborted) {
         await stopChildAgentsOf(
           options.app,
-          context.conversationId,
+          context.threadId,
           options.app.state,
         );
       }
@@ -155,25 +155,24 @@ export function createThreadWork(
   ): Promise<ThreadWorkerResult> => {
     await resumeForPersonInput(
       options.app,
-      context.conversationId,
+      context.threadId,
       context.attempt.messages,
     );
-    const thread = await options.conversationStore.get({
-      conversationId: context.conversationId,
+    const thread = await options.threadStore.get({
+      threadId: context.threadId,
     });
     const topLevel = !thread || isTopLevel(thread);
     return await withLogContext(
       {
-        rootConversationId:
-          thread?.rootConversationId ??
-          (topLevel ? context.conversationId : undefined),
+        rootThreadId:
+          thread?.rootThreadId ?? (topLevel ? context.threadId : undefined),
       },
       () => runWithStopCascade(context),
     );
   };
   return {
     beforeWorkStops: (threadId) => failStoppedDispatch(options.app, threadId),
-    conversationStore: options.conversationStore,
+    threadStore: options.threadStore,
     getSlackAdapter: options.getSlackAdapter,
     queue: options.queue,
     run,

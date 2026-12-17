@@ -14,7 +14,7 @@ import {
 } from "@/chat/task-execution/checkpoint";
 
 function captureThreadTurnFailure(args: {
-  conversationId: string;
+  threadId: string;
   error: unknown;
   failureCode: ThreadTurnFailureCode;
   runId?: string | undefined;
@@ -24,7 +24,7 @@ function captureThreadTurnFailure(args: {
     args.error,
     `conversation.turn.${args.failureCode}`,
     {
-      conversationId: args.conversationId,
+      threadId: args.threadId,
       ...(args.runId ? { runId: args.runId } : undefined),
       turnId: args.turnId,
     },
@@ -38,7 +38,7 @@ export async function failThreadTurn(
     | "attachmentStorage"
     | "catalog"
     | "config"
-    | "conversationTitles"
+    | "threadTitles"
     | "plugins"
     | "sql"
     | "state"
@@ -47,7 +47,7 @@ export async function failThreadTurn(
   >,
   args: {
     conversation: ThreadState;
-    conversationId: string;
+    threadId: string;
     failure: unknown;
     failureCode: ThreadTurnFailureCode;
     lifecycle: ThreadTurnLifecycle;
@@ -62,7 +62,7 @@ export async function failThreadTurn(
 ): Promise<void> {
   const {
     conversation,
-    conversationId,
+    threadId,
     failure,
     failureCode,
     runId,
@@ -73,17 +73,17 @@ export async function failThreadTurn(
     args.modelFailureCaptureAttempted && failureCode === "agent_run_failed"
       ? args.modelFailureEventId
       : captureThreadTurnFailure({
-          conversationId,
+          threadId,
           error: failure,
           failureCode,
           runId,
           turnId,
         });
   try {
-    const latest = await getTurnRecord(app, conversationId, turnId);
+    const latest = await getTurnRecord(app, threadId, turnId);
     if (latest) {
       await failTurnRecord(app, {
-        conversationId,
+        threadId,
         errorMessage:
           failure instanceof Error ? failure.message : String(failure),
         expectedVersion: latest.version,
@@ -92,7 +92,7 @@ export async function failThreadTurn(
     }
   } catch (turnRecordError) {
     captureThreadTurnFailure({
-      conversationId,
+      threadId,
       error: turnRecordError,
       failureCode: "persistence_failed",
       runId,
@@ -105,15 +105,15 @@ export async function failThreadTurn(
       nowMs: Date.now(),
       sessionId: turnId,
       userMessageId,
-      markConversationMessage: markThreadMessage,
+      markThreadMessage,
     });
-    await persistThreadStateById(app, conversationId, {
+    await persistThreadStateById(app, threadId, {
       conversation,
       sandboxRef: args.sandboxRef ?? null,
     });
   } catch (persistenceError) {
     captureThreadTurnFailure({
-      conversationId,
+      threadId,
       error: persistenceError,
       failureCode: "persistence_failed",
       runId,
@@ -121,7 +121,7 @@ export async function failThreadTurn(
     });
   }
   await args.lifecycle.fail({
-    conversationId,
+    threadId,
     createdAtMs: Date.now(),
     ...(failureEventId ? { eventId: failureEventId } : undefined),
     failureCode,

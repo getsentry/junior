@@ -26,14 +26,14 @@ export async function supersedeOpenMailboxTurns(
   >,
   args: {
     conversation: ThreadState;
-    conversationId: string;
+    threadId: string;
     isStopped?: () => boolean;
     keepTurnId?: string;
   },
 ): Promise<boolean> {
   return await supersedeTurns(app, {
     ...args,
-    turns: (await listActiveMailboxTurns(app, args.conversationId)).filter(
+    turns: (await listActiveMailboxTurns(app, args.threadId)).filter(
       (record) => record.turnId !== args.keepTurnId,
     ),
   });
@@ -46,7 +46,7 @@ export async function supersedeTurns(
   >,
   args: {
     conversation: ThreadState;
-    conversationId: string;
+    threadId: string;
     isStopped?: () => boolean;
     turns: readonly TurnRecord[];
   },
@@ -59,13 +59,13 @@ export async function supersedeTurns(
     }
     // oxlint-disable-next-line no-await-in-loop -- Check for a stop before each Turn ends.
     await abandonTurnRecord(app, {
-      conversationId: args.conversationId,
+      threadId: args.threadId,
       turnId: stale.turnId,
       errorMessage: "Turn superseded by new input",
     });
     // oxlint-disable-next-line no-await-in-loop -- Check for a stop before each Turn ends.
     await createTurnLifecycle(app).complete({
-      conversationId: args.conversationId,
+      threadId: args.threadId,
       createdAtMs: Date.now(),
       outcome: "cancelled",
       turnId: stale.turnId,
@@ -82,7 +82,7 @@ export async function supersedeTurns(
   if (authParked && pendingAuthorizationActorId) {
     await deleteWebAuthorization(app, {
       actorId: pendingAuthorizationActorId,
-      conversationId: args.conversationId,
+      threadId: args.threadId,
     });
   }
   return true;
@@ -94,7 +94,7 @@ export async function supersedeTurnForInput(
     | "attachmentStorage"
     | "catalog"
     | "config"
-    | "conversationTitles"
+    | "threadTitles"
     | "gatewayProviderCopies"
     | "plugins"
     | "queue"
@@ -104,35 +104,35 @@ export async function supersedeTurnForInput(
     | "stores"
   >,
   args: {
-    conversationId: string;
+    threadId: string;
     message: InboundMessage;
   },
 ): Promise<void> {
   const thread = coerceThreadState(
-    await getPersistedThreadState(app, args.conversationId),
+    await getPersistedThreadState(app, args.threadId),
   );
   const turnId = thread.processing.activeTurnId;
   if (
     !turnId ||
     !(await getPausedTurnRequest(app, {
-      conversationId: args.conversationId,
+      threadId: args.threadId,
       turnId,
     }))
   ) {
     return;
   }
-  const turn = await getTurnRecord(app, args.conversationId, turnId);
+  const turn = await getTurnRecord(app, args.threadId, turnId);
   if (!turn?.actor || canJoinTurn(turn, args.message)) return;
   await hydrateThreadMessages(app, {
     conversation: thread,
-    conversationId: args.conversationId,
+    threadId: args.threadId,
   });
   await supersedeTurns(app, {
     conversation: thread,
-    conversationId: args.conversationId,
+    threadId: args.threadId,
     turns: [turn],
   });
-  await persistThreadStateById(app, args.conversationId, {
+  await persistThreadStateById(app, args.threadId, {
     conversation: thread,
   });
 }

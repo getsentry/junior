@@ -57,7 +57,7 @@ export const webTestActor = {
 export type ThreadFixture = {
   actor: typeof webTestActor;
   app: AppContext;
-  conversationStore: ThreadStore;
+  threadStore: ThreadStore;
   queue: ThreadWorkQueueTestAdapter;
   state: StateAdapter;
 };
@@ -65,7 +65,7 @@ export type ThreadFixture = {
 export async function createThreadFixture(
   app: AppContext,
 ): Promise<ThreadFixture> {
-  const threadStore = app.stores.conversations;
+  const threadStore = app.stores.threads;
   const queue = createThreadWorkQueueTestAdapter();
   const state = app.state;
   await state.connect();
@@ -74,19 +74,19 @@ export async function createThreadFixture(
   return {
     actor: { ...webTestActor, userId: viewer.id },
     app,
-    conversationStore: threadStore,
+    threadStore,
     queue,
     state,
   };
 }
 
 export function emptyThreadTurnAttempt(args: {
-  conversationId: string;
+  threadId: string;
   destination: Destination;
 }): ThreadWorkerContext["attempt"] {
   return {
     ack: async () => undefined,
-    conversationId: args.conversationId,
+    threadId: args.threadId,
     destination: args.destination,
     drain: async () => [],
     isFinalAttempt: false,
@@ -98,8 +98,8 @@ export type ThreadWebHarness = {
   actor: typeof webTestActor;
   agentRuns: AgentRun[];
   agentRunner: AgentRunner;
-  conversationWork: (app: AppContext) => ThreadWorkCallbackOptions;
-  conversationStore: ThreadStore;
+  threadWork: (app: AppContext) => ThreadWorkCallbackOptions;
+  threadStore: ThreadStore;
   queue: ThreadWorkQueueTestAdapter;
   readonly context: AppContext;
   readonly state: StateAdapter;
@@ -108,9 +108,9 @@ export type ThreadWebHarness = {
   start: (args: {
     idempotencyKey: string;
     message: string;
-  }) => Promise<{ conversationId: string; messageId: string }>;
+  }) => Promise<{ threadId: string; messageId: string }>;
   continue: (args: {
-    conversationId: string;
+    threadId: string;
     idempotencyKey: string;
     message: string;
   }) => Promise<{ messageId: string }>;
@@ -126,7 +126,7 @@ export async function createThreadWebHarness(
     "Conversation request complete.",
   ),
 ): Promise<ThreadWebHarness> {
-  const threadStore = appContext.stores.conversations;
+  const threadStore = appContext.stores.threads;
   const queue = createThreadWorkQueueTestAdapter();
   let app: AppContext = appContext;
   await app.state.connect();
@@ -142,7 +142,7 @@ export async function createThreadWebHarness(
     createThreadWork({
       app,
       agentRunner,
-      conversationStore: threadStore,
+      threadStore,
       /*
        * TODO(dcramer): Remove this Slack adapter when Thread work no longer
        * requires one for web input.
@@ -169,12 +169,12 @@ export async function createThreadWebHarness(
     actor,
     agentRuns,
     agentRunner,
-    conversationWork: (next) => {
+    threadWork: (next) => {
       app = next;
       work = createWork();
-      return { conversationStore: threadStore, queue, run: work.run };
+      return { threadStore, queue, run: work.run };
     },
-    conversationStore: threadStore,
+    threadStore,
     queue,
     get context() {
       return app;
@@ -183,7 +183,7 @@ export async function createThreadWebHarness(
       return app.state;
     },
     workOptions: () => ({
-      conversationStore: threadStore,
+      threadStore,
       queue,
       run: work.run,
     }),
@@ -198,30 +198,30 @@ export async function createThreadWebHarness(
           idempotencyKey,
           message,
         },
-        { conversationStore: threadStore, queue, state: app.state },
+        { threadStore, queue, state: app.state },
       );
       return {
-        conversationId: accepted.threadId,
+        threadId: accepted.threadId,
         messageId: accepted.messageId,
       };
     },
-    continue: async ({ conversationId, idempotencyKey, message }) => {
+    continue: async ({ threadId, idempotencyKey, message }) => {
       const accepted = await appendAndEnqueueWebMessage(
         app,
         {
           actor,
-          conversationId,
+          threadId,
           idempotencyKey,
           message,
         },
-        { conversationStore: threadStore, queue, state: app.state },
+        { threadStore, queue, state: app.state },
       );
       return { messageId: accepted.messageId };
     },
     drain: async () => {
       for (let i = 0; i < 12 && queue.hasQueuedMessages(); i += 1) {
         await processThreadQueueMessage(app, queue.takeMessage(), {
-          conversationStore: threadStore,
+          threadStore,
           queue,
           run: work.run,
         });

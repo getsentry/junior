@@ -1,6 +1,6 @@
 {
   "name": "@sentry/junior-notion",
-  "version": "0.350.0",
+  "version": "0.353.0",
   "private": false,
   "publishConfig": {
     "access": "public"

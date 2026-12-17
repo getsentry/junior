@@ -27,7 +27,7 @@ export async function stopThread(
     | "attachmentStorage"
     | "catalog"
     | "config"
-    | "conversationTitles"
+    | "threadTitles"
     | "gatewayProviderCopies"
     | "plugins"
     | "queue"
@@ -38,8 +38,8 @@ export async function stopThread(
     | "stores"
   >,
   args: {
-    conversationId: string;
-    conversationStore?: ThreadStore | undefined;
+    threadId: string;
+    threadStore?: ThreadStore | undefined;
     message?: StopRequest | undefined;
     queue: ThreadWorkQueue;
     sentAtMs?: number | undefined;
@@ -50,7 +50,7 @@ export async function stopThread(
     args.message &&
     (
       await claimInboundMessage(app, {
-        conversationStore: args.conversationStore,
+        threadStore: args.threadStore,
         message: args.message,
         state: args.state ?? app.state,
       })
@@ -63,14 +63,14 @@ export async function stopThread(
     const nowMs = Date.now();
     const sentAtMs = args.message?.createdAtMs ?? args.sentAtMs;
     const stoppedAtMs = sentAtMs ?? nowMs;
-    await reportPersonStopToParent(app, args.conversationId, {
+    await reportPersonStopToParent(app, args.threadId, {
       queue: args.queue,
       state: args.state ?? app.state,
       stoppedAtMs,
     });
     const result = await stopThreadAndChildAgents(app, {
-      conversationId: args.conversationId,
-      conversationStore: args.conversationStore,
+      threadId: args.threadId,
+      threadStore: args.threadStore,
       nowMs,
       onStopSaved: () => {
         stopSaved = true;
@@ -82,9 +82,9 @@ export async function stopThread(
     });
     if (result.status === "requested") {
       await ensureThreadWake(app, {
-        conversationId: args.conversationId,
-        conversationStore: args.conversationStore,
-        idempotencyKey: `conversation-stop:${args.conversationId}:${result.runId}`,
+        threadId: args.threadId,
+        threadStore: args.threadStore,
+        idempotencyKey: `conversation-stop:${args.threadId}:${result.runId}`,
         nowMs,
         queue: args.queue,
         replaceExistingWake: true,
@@ -109,7 +109,7 @@ export async function stopThreadAndChildAgents(
     | "attachmentStorage"
     | "catalog"
     | "config"
-    | "conversationTitles"
+    | "threadTitles"
     | "gatewayProviderCopies"
     | "plugins"
     | "queue"
@@ -120,24 +120,24 @@ export async function stopThreadAndChildAgents(
     | "stores"
   >,
   args: Omit<Parameters<typeof stopThreadTree>[2], "nowMs"> & {
-    conversationId: string;
+    threadId: string;
     nowMs: number;
   },
 ): Promise<StopThreadWorkResult> {
-  const { conversationId, ...options } = args;
-  await stopChildAgentsBelow(app, conversationId, {
+  const { threadId, ...options } = args;
+  await stopChildAgentsBelow(app, threadId, {
     nowMs: options.nowMs,
     queue: options.queue,
     sentAtOrBeforeMs: options.sentAtOrBeforeMs,
     stoppedAtMs: options.stoppedAtMs,
     state: options.state,
   });
-  await cancelWaitingParentMessages(app, conversationId, {
+  await cancelWaitingParentMessages(app, threadId, {
     nowMs: options.stoppedAtMs,
     state: options.state,
   });
-  const [result] = await stopThreadTree(app, [conversationId], options);
+  const [result] = await stopThreadTree(app, [threadId], options);
   if (!result) throw new Error("Stop returned no result");
-  await dropOwnUnreadLoopReplies(app, conversationId, options.state);
+  await dropOwnUnreadLoopReplies(app, threadId, options.state);
   return result;
 }

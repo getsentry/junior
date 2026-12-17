@@ -34,7 +34,7 @@ export interface McpAuthSessionState {
   authSessionId: string;
   provider: string;
   userId: string;
-  conversationId: string;
+  threadId: string;
   destination?: Destination;
   source?: Source;
   sessionId: string;
@@ -102,7 +102,7 @@ const mcpAuthSessionSchema = z.object({
   authSessionId: z.string(),
   provider: z.string(),
   userId: z.string(),
-  conversationId: z.string(),
+  threadId: z.string(),
   destination: destinationSchema.optional(),
   source: sourceSchema.optional(),
   sessionId: z.string(),
@@ -114,7 +114,7 @@ const mcpAuthSessionSchema = z.object({
   authorizationUrl: optionalStoredString,
   codeVerifier: optionalStoredString,
   coreTurn: z
-    .object({ conversationId: z.string().min(1), turnId: z.string().min(1) })
+    .object({ threadId: z.string().min(1), turnId: z.string().min(1) })
     .optional()
     .catch(undefined),
   createdAtMs: z.number(),
@@ -259,7 +259,7 @@ export async function patchMcpAuthSession(
     authSessionId: current.authSessionId,
     provider: current.provider,
     userId: current.userId,
-    conversationId: current.conversationId,
+    threadId: current.threadId,
     ...(current.destination ? { destination: current.destination } : undefined),
     sessionId: current.sessionId,
     userMessage: current.userMessage,

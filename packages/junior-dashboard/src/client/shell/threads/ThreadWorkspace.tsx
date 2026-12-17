@@ -76,15 +76,15 @@ export function ThreadWorkspace(props: { detail: ThreadData }) {
   const home = !selectedId;
   const { conversations, feed, pendingArchiveUpdates } = useInboxThreads();
   const returnPath = useInboxReturnPath();
-  const createConversation = useCreateThread();
+  const createThread = useCreateThread();
   const offerPushNotifications = usePushNotificationsTip();
   const [pendingCreate, setPendingCreate] = useState<PendingNewThread>();
   if (!home && pendingCreate) setPendingCreate(undefined);
   const queryClient = useQueryClient();
   const createComposer = useRef<ThreadComposerHandle>(null);
-  const newConversationShortcut = useNewThreadShortcutText();
+  const newThreadShortcut = useNewThreadShortcutText();
   const openCreate = () => {
-    createConversation.reset();
+    createThread.reset();
     if (!composing) void navigate(COMPOSER_PATH, { state: FOCUS_REPLY_STATE });
     else createComposer.current?.focus();
   };
@@ -106,7 +106,7 @@ export function ThreadWorkspace(props: { detail: ThreadData }) {
 
   const showComposer = useShowComposer();
   const typeRequested = composing && Boolean(readReplyFocus(location.state));
-  const resetCreate = createConversation.reset;
+  const resetCreate = createThread.reset;
   useEffect(() => {
     if (!home || !composing) return;
     const first = showComposer();
@@ -137,9 +137,7 @@ export function ThreadWorkspace(props: { detail: ThreadData }) {
     <NewThreadView
       composerRef={createComposer}
       error={
-        createConversation.error
-          ? "Message failed to send. Try again."
-          : undefined
+        createThread.error ? "Message failed to send. Try again." : undefined
       }
       onSubmit={async (message, idempotencyKey, visibility, files) => {
         const visit = homeVisit.current;
@@ -153,7 +151,7 @@ export function ThreadWorkspace(props: { detail: ThreadData }) {
         });
         let accepted;
         try {
-          accepted = await createConversation.mutateAsync({
+          accepted = await createThread.mutateAsync({
             idempotencyKey,
             message,
             files,
@@ -253,12 +251,12 @@ export function ThreadWorkspace(props: { detail: ThreadData }) {
           newAction={{
             label: "New thread",
             onClick: openCreate,
-            shortcut: newConversationShortcut,
+            shortcut: newThreadShortcut,
           }}
           scrollList="destinations"
         >
           <InboxNav
-            selectedConversationId={selectedId}
+            selectedThreadId={selectedId}
             selectedSpaceId={props.detail.data?.space?.id}
           />
         </ListPane>

@@ -52,7 +52,7 @@ const allowAll = () =>
   createToolActionReview({
     context: {
       actor: { platform: "local", userId: "local-user" },
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       ...guardianAppDeps(testApp(), THREAD_ID),
       source: createLocalSource(THREAD_ID),
       userIntent: () => "Read the docs page.",
@@ -92,7 +92,7 @@ function agentTools(
         cost: { owner: "none" },
         modelId: "test-fast-model",
       },
-      conversationPrivacy: "private",
+      threadPrivacy: "private",
       actionReview: allowAll(),
       codeMode: {
         maxToolCallsPerTurn: testApp().config.bot.maxToolCallsPerTurn,

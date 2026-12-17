@@ -47,9 +47,9 @@ describe("conversation delivery API", () => {
   it("lets a participant detach a Slack thread conversation and attach it again", async () => {
     const threadId = "slack:C123:1700000000.000100";
     const webThreadId = "local:test:delivery";
-    const store = testApp().stores.conversations;
+    const store = testApp().stores.threads;
     await store.recordActivity({
-      conversationId: threadId,
+      threadId,
       destination: { platform: "slack", teamId: "T123", channelId: "C123" },
       nowMs: 1_000,
       sessionSource: {
@@ -63,8 +63,8 @@ describe("conversation delivery API", () => {
       visibility: "public",
     });
     await store.recordActivity({
-      conversationId: webThreadId,
-      destination: { platform: "local", conversationId: webThreadId },
+      threadId: webThreadId,
+      destination: { platform: "local", threadId: webThreadId },
       nowMs: 1_000,
       source: "internal",
       visibility: "public",

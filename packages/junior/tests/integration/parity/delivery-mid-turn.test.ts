@@ -27,7 +27,7 @@ describe.each(ENGINES)(
         first.release();
         await second.requested;
 
-        const events = await fixture.events(fixture.conversationId(THREAD_TS));
+        const events = await fixture.events(fixture.threadId(THREAD_TS));
         expect(
           events.filter((event) => event.type === "turn_started"),
         ).toHaveLength(1);
@@ -61,7 +61,7 @@ describe.each(ENGINES)(
           );
         await first.requested;
         await fixture.webMessage({
-          conversationId: threadId,
+          threadId,
           text: "and the canary?",
         });
         first.release();
@@ -106,7 +106,7 @@ describe.each(ENGINES)(
           expect.stringMatching(/^I ran into an internal error/),
           "SECOND-ANSWER",
         ]);
-        const events = await fixture.events(fixture.conversationId(THREAD_TS));
+        const events = await fixture.events(fixture.threadId(THREAD_TS));
         expect(
           events.flatMap((event) =>
             event.type === "turn_started"

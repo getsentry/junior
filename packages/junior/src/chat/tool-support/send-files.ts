@@ -63,7 +63,7 @@ function fileOperationInput(files: SandboxFileUpload[]) {
 }
 
 export type FileAttachments = {
-  conversationId: string;
+  threadId: string;
   db: JuniorSqlDatabase;
   storage: AttachmentStorage;
 };
@@ -99,7 +99,7 @@ export async function sendFiles(
     materializeFile(file),
   );
   const operationKey = createOperationKey("sendFiles", {
-    conversation_id: attachments?.conversationId,
+    conversation_id: attachments?.threadId,
     delivery: delivery?.key,
     files: fileOperationInput(materializedFiles),
   });
@@ -108,7 +108,7 @@ export async function sendFiles(
   if (!cached) {
     const stored = attachments
       ? await storeAttachments({
-          conversationId: attachments.conversationId,
+          threadId: attachments.threadId,
           db: attachments.db,
           files: materializedFiles,
           storage: attachments.storage,
@@ -133,7 +133,7 @@ export async function sendFiles(
   if (attachments && cached.delivered.length > 0) {
     await recordAttachmentsDelivered(app, {
       attachments: cached.delivered,
-      conversationId: attachments.conversationId,
+      threadId: attachments.threadId,
       ...(cached.toolCallId ? { toolCallId: cached.toolCallId } : undefined),
     });
   }

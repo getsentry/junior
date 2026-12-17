@@ -42,15 +42,15 @@ interface SnoozedRead {
 
 function itemSubject(item: InboxItemPayload): InboxSnoozeSubjectBody {
   return item.rootThreadId
-    ? { conversationId: item.rootThreadId, inboxItemId: item.id }
+    ? { threadId: item.rootThreadId, inboxItemId: item.id }
     : { inboxItemId: item.id };
 }
 
 function rowSubject(bundle: InboxBundle): InboxSnoozeSubjectBody {
   if (!bundle.threadId) return { inboxItemId: bundle.newest.id };
   return bundle.key === bundle.threadId
-    ? { conversationId: bundle.threadId }
-    : { conversationId: bundle.threadId, inboxItemId: bundle.key };
+    ? { threadId: bundle.threadId }
+    : { threadId: bundle.threadId, inboxItemId: bundle.key };
 }
 
 export function useInboxSnoozes(read: SnoozedRead) {

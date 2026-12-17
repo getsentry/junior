@@ -119,7 +119,7 @@ describe("background compaction events", () => {
     ]);
 
     const projection = await openThreadProjection(testApp(), {
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
     });
     expect(projection.messages).toEqual([
       {
@@ -163,7 +163,7 @@ describe("background compaction events", () => {
       seq: afterConflict[1]!.seq + 1,
     });
     const projection = await openThreadProjection(testApp(), {
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
     });
     expect(projection.messages).toMatchObject([
       { role: "user", content: [{ type: "text", text: "Fresh summary." }] },
@@ -275,8 +275,8 @@ async function completeTurn(
     contextWindowTokens: testApp().config.bot.contextWindowTokens,
     history: readAgentHistory(agent.state.messages),
     prefix: () => agentRequestPrefix(agent),
-    conversationId: THREAD_ID,
-    conversationPrivacy: "private",
+    threadId: THREAD_ID,
+    threadPrivacy: "private",
     modelId: MODEL_ID,
     queue: { send: async (message) => void sent.push(message) },
   });
@@ -329,7 +329,7 @@ describe("background compaction job", () => {
     const sent = await completeTurn(agent);
     expect(sent).toEqual([
       {
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         historyVersion: 0,
         markSeq: stored.at(-1)!.seq,
       },
@@ -520,7 +520,7 @@ describe("background compaction job", () => {
       ),
     );
     expect(job).toEqual({
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       historyVersion: 1,
       markSeq: replacement!.seq,
     });

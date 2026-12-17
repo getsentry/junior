@@ -12,6 +12,7 @@ import {
   requireDetail,
 } from "../fixtures/dashboard-reporting";
 import { useAppContext } from "../fixtures/app-context";
+import { expectStoredEventWatermark } from "../fixtures/event-watermark";
 
 const testApp = useAppContext();
 
@@ -90,6 +91,7 @@ describe("dashboard model usage reporting", () => {
         ],
       },
     });
+    await expectStoredEventWatermark(testApp(), threadId);
 
     expect((await requireDetail(testApp(), threadId)).modelUsage).toEqual([
       {
@@ -117,6 +119,7 @@ describe("dashboard model usage reporting", () => {
         createdAtMs: 1_001,
       },
     ]);
+    await expectStoredEventWatermark(testApp(), threadId);
     expect((await requireDetail(testApp(), threadId)).modelUsage).toEqual([
       {
         modelId: "openai/gpt-5",
@@ -187,7 +190,7 @@ describe("dashboard model usage reporting", () => {
       .values({
         threadId: childThreadId,
         parentThreadId: rootThreadId,
-        rootThreadId: rootThreadId,
+        rootThreadId,
         createdAt: childAt,
         lastActivityAt: childAt,
         updatedAt: childAt,
@@ -261,6 +264,7 @@ describe("dashboard model usage reporting", () => {
     await purgeThread(testApp(), childThreadId, {
       nowMs: 50,
     });
+    await expectStoredEventWatermark(testApp(), childThreadId);
     // @ts-expect-error non-overlapping boundary cast; rule forbids as-unknown-as chains
     const laterChildMessage = {
       role: "assistant",
@@ -281,6 +285,7 @@ describe("dashboard model usage reporting", () => {
         createdAtMs: 60 + index,
       })),
     );
+    await expectStoredEventWatermark(testApp(), childThreadId);
     expect((await requireDetail(testApp(), rootThreadId)).modelUsage).toEqual([
       {
         modelId: "openai/gpt-5",
@@ -307,7 +312,7 @@ describe("dashboard model usage reporting", () => {
       await testApp().sql.db().insert(juniorThreads).values({
         threadId: childThreadId,
         parentThreadId: rootThreadId,
-        rootThreadId: rootThreadId,
+        rootThreadId,
         createdAt: childAt,
         lastActivityAt: childAt,
         updatedAt: childAt,
@@ -398,18 +403,18 @@ describe("dashboard model usage reporting", () => {
         .values({
           threadId: laterChildThreadId,
           parentThreadId: rootThreadId,
-          rootThreadId: rootThreadId,
+          rootThreadId,
           createdAt: new Date(500),
           lastActivityAt: new Date(500),
           updatedAt: new Date(500),
           executionStatus: "idle",
         });
-      for (const [conversationId, timestamp, totalTokens] of [
+      for (const [threadId, timestamp, totalTokens] of [
         [childThreadId, 300, 5],
         [rootThreadId, 400, 4],
         [laterChildThreadId, 500, 3],
       ] as const) {
-        await testApp().stores.events.append(conversationId, [
+        await testApp().stores.events.append(threadId, [
           {
             data: historyItemFromPiMessage(assistant(timestamp, totalTokens), {
               authority: "context",

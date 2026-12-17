@@ -218,25 +218,25 @@ test.describe("new UI", () => {
           : route.fallback(),
     );
     await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
-    const conversationRow = page.locator(
+    const threadRow = page.locator(
       `li[data-inbox-row="conversation:${threadId}"]`,
     );
-    await conversationRow.hover();
-    await conversationRow.getByRole("button", { name: /^Pin / }).click();
+    await threadRow.hover();
+    await threadRow.getByRole("button", { name: /^Pin / }).click();
     const toast = page
       .locator('[data-slot="toast"]')
       .filter({ hasText: "Could not pin" });
     await expect(toast).toBeVisible();
-    await conversationRow.hover();
+    await threadRow.hover();
     await expect(
-      conversationRow.getByRole("button", { name: /^Pin / }),
+      threadRow.getByRole("button", { name: /^Pin / }),
     ).toBeVisible();
 
     fails = false;
     await toast.getByRole("button", { name: "Retry" }).click();
-    await conversationRow.hover();
+    await threadRow.hover();
     await expect(
-      conversationRow.getByRole("button", { name: /^Unpin / }),
+      threadRow.getByRole("button", { name: /^Unpin / }),
     ).toBeVisible();
   });
 

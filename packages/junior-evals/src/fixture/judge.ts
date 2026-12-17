@@ -68,11 +68,11 @@ function formatRubric(criteria: Rubric): string {
 function formatJudgePrompt(
   transcript: string,
   criteria: string,
-  earlierConversation?: string,
+  earlierThread?: string,
 ): string {
-  const earlier = earlierConversation
+  const earlier = earlierThread
     ? `<earlier_conversation>
-${earlierConversation}
+${earlierThread}
 </earlier_conversation>
 
 Score only the assistant messages in <transcript>. The earlier conversation is context.

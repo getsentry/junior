@@ -88,7 +88,7 @@ describe("Lead", () => {
   test("when a person asks their Lead to move work into its Space, it moves the Conversation", async ({
     agent,
   }) => {
-    const { readConversationSpace, run } = await agent();
+    const { readThreadSpace, run } = await agent();
     const work = await run(webMessage(CRON_WORK));
 
     const conversation = await run(
@@ -98,7 +98,7 @@ describe("Lead", () => {
       ),
     );
 
-    expect(await readConversationSpace(work.conversationId)).toMatchObject({
+    expect(await readThreadSpace(work.threadId)).toMatchObject({
       name: "Eval work",
     });
     expect(toolCallsOf("startAgent", conversation)).toEqual([]);

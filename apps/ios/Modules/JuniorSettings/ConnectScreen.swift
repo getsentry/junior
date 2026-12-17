@@ -4,7 +4,7 @@ import JuniorKit
 import JuniorState
 import SwiftUI
 
-/// Shown while the app has no sign-in. Sign-in runs Junior's MCP OAuth flow:
+/// Shown while the app has no sign-in. Sign-in runs Junior's OAuth flow:
 /// Google sign-in and a consent page in the browser sheet.
 public struct ConnectScreen: View {
   @Environment(AppModel.self) private var app

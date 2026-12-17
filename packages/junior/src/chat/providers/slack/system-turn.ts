@@ -19,7 +19,7 @@ export function createSlackSystemTurnDelivery(
     state?: StateAdapter | undefined;
   },
 ): DeliverMessage {
-  return async ({ conversationId, location, text, cards }) => {
+  return async ({ threadId, location, text, cards }) => {
     if (location.provider !== "slack") {
       throw new Error(
         `Slack system Turn cannot deliver to ${String(location.provider)} Location`,
@@ -35,7 +35,7 @@ export function createSlackSystemTurnDelivery(
           await sendSlackReply(app, {
             ...resolveSlackReplyTarget({ destination: location, location }),
             cards,
-            conversationId,
+            threadId,
             formatting: {
               configuration: await getLocationConfigurationService(app, {
                 platform: "slack",
@@ -54,17 +54,17 @@ export function createSlackSystemTurnDelivery(
       throw error;
     }
     const providerMessageId = messageIds.at(-1);
-    const providerConversationId = location.threadTs ?? messageIds[0];
+    const providerThreadId = location.threadTs ?? messageIds[0];
     return {
       ...(providerMessageId ? { providerMessageId } : undefined),
-      ...(providerConversationId
+      ...(providerThreadId
         ? {
-            providerConversationBindings: [
+            providerThreadBindings: [
               {
                 provider: "slack",
                 providerDestinationId: location.channelId,
                 providerTenantId: location.teamId,
-                providerConversationId: providerConversationId,
+                providerThreadId,
               },
             ],
           }

@@ -9,7 +9,7 @@ describe("createThread MCP tool", () => {
   it("starts a Conversation, queues its Turn, and dedupes a retry", async () => {
     const queue = createThreadWorkQueueTestAdapter();
     const call = await connectMcpTools(MCP_TEST_VIEWER, "", {
-      conversationWorkQueue: () => queue,
+      threadWorkQueue: () => queue,
     });
 
     const created = await call("createThread", {

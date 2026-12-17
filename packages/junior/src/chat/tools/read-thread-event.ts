@@ -85,7 +85,7 @@ export function createReadThreadEventTool(context: ToolRuntimeContext) {
   return zodTool({
     ...readThreadEventToolDefinition,
     execute: async (input) => {
-      const threadId = input.thread_id?.trim() || context.conversationId;
+      const threadId = input.thread_id?.trim() || context.threadId;
       const offset = input.offset ?? 0;
       const limit = input.limit ?? undefined;
 

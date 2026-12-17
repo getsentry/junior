@@ -1,14 +1,14 @@
 import Foundation
 
-/// Junior's MCP server in process, over mock data, for people who have no
-/// Junior to sign in to, such as App Review. The tools follow the real ones
+/// Junior's REST API in process, over mock data, for people who have no
+/// Junior to sign in to, such as App Review. The routes follow the real ones
 /// closely enough that every screen works; a new message gets a canned
 /// reply. `scripts/export-demo-data.mjs` writes the data from the mock
 /// server, so the demo and the UI tests show the same Threads.
 public actor DemoServer {
   private var threads: [DemoThread]
   private var inboxItems: [JSONObject]
-  /// `getAutomation` results: `{ automation, runs }`.
+  /// `{ automation, runs }` for each Automation.
   private var automations: [JSONObject]
   /// Idempotency keys of sent messages, so a retry sends nothing.
   private var sent: [String: (threadId: String, messageId: String)] = [:]
@@ -32,65 +32,64 @@ public actor DemoServer {
     { request in try await self.respond(to: request) }
   }
 
-  /// Answer one JSON-RPC request to `/api/mcp`.
+  /// Answer one request to a REST route. A refusal gets status 400 and its
+  /// message, as Junior sends it.
   func respond(to request: URLRequest) throws -> (Data, URLResponse) {
-    let body = try JSONDecoder().decode(JSONValue.self, from: request.httpBody ?? Data())
-    let params = body["params"]?.object ?? [:]
-    var envelope: JSONObject = ["jsonrpc": "2.0", "id": body["id"] ?? .null]
-    switch body["method"]?.string {
-    case "initialize":
-      envelope["result"] = .object([
-        "protocolVersion": params["protocolVersion"] ?? "2025-06-18", "capabilities": .object([:]),
-        "serverInfo": .object(["name": "junior"]),
-      ])
-    case "tools/call":
-      envelope["result"] = toolResult(params["name"]?.string ?? "", params["arguments"]?.object ?? [:])
-    default:
-      envelope["error"] = .object(["code": -32601, "message": "Method not found"])
+    deliverReplies()
+    let url = request.url ?? JuniorServer.demo.apiURL
+    var status = 200
+    let body: JSONValue
+    do {
+      body = try answer(request, url: url)
+    } catch let error as DemoToolError {
+      status = 400
+      body = .object(["error": .string(error.message)])
     }
-    let data = try JSONEncoder().encode(JSONValue.object(envelope))
+    let data = try JSONEncoder().encode(body)
     let response = HTTPURLResponse(
-      url: request.url ?? JuniorServer.demo.mcpURL, statusCode: 200, httpVersion: nil,
-      headerFields: ["Content-Type": "application/json"])!
+      url: url, statusCode: status, httpVersion: nil, headerFields: ["Content-Type": "application/json"])!
     return (data, response)
   }
 
-  private func toolResult(_ name: String, _ arguments: JSONObject) -> JSONValue {
-    deliverReplies()
-    do {
-      let value = try call(name, arguments)
-      return .object(["content": .array([text(value.jsonText)]), "structuredContent": value])
-    } catch let error as DemoToolError {
-      return .object(["content": .array([text(error.message)]), "isError": true])
-    } catch {
-      return .object(["content": .array([text("\(name) failed.")]), "isError": true])
+  /// The route of a request, with its path, query, and body arguments.
+  private func answer(_ request: URLRequest, url: URL) throws -> JSONValue {
+    let method = request.httpMethod ?? "GET"
+    let path = url.path()
+    var arguments: JSONObject = [:]
+    if method == "GET" {
+      for item in URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? [] {
+        if let value = item.value { arguments[item.name] = .string(value) }
+      }
+    } else if let body = request.httpBody, !body.isEmpty {
+      arguments = try JSONDecoder().decode(JSONValue.self, from: body).object ?? [:]
     }
+    // A route with fewer path arguments wins, so `/count` is not an id.
+    for route in RESTRoute.allCases.sorted(by: { $0.parameterCount < $1.parameterCount }) {
+      guard let parameters = route.match(method: method, path: path) else { continue }
+      return try call(route, arguments.merging(parameters) { _, fromPath in fromPath })
+    }
+    throw DemoToolError("\(method) \(path) not found.")
   }
 
-  private func text(_ value: String) -> JSONValue { .object(["type": "text", "text": .string(value)]) }
-
-  private func call(_ name: String, _ arguments: JSONObject) throws -> JSONValue {
-    switch name {
-    case "searchThreads": return searchThreads(arguments)
-    case "getThread": return try getThread(arguments)
-    case "listThreadMessages": return try listMessages(arguments)
-    case "createThread": return try createThread(arguments)
-    case "sendMessage": return try sendMessage(arguments)
-    case "createAttachmentUpload": throw DemoToolError("The demo cannot send images.")
-    case "archiveThreads": return try archive(arguments)
-    case "pinThread": return try pin(arguments)
-    case "updateThread": return try update(arguments)
-    case "setThreadAutoArchive":
-      _ = try threadIndex(arguments)
-      return .object(["autoArchive": .bool(arguments.flag("autoArchive") ?? true)])
-    case "joinThread": return try setJoined(arguments, true)
-    case "leaveThread": return try setJoined(arguments, false)
-    case "markThreadRead":
+  private func call(_ route: RESTRoute, _ arguments: JSONObject) throws -> JSONValue {
+    switch route {
+    case .getCurrentUser: return .object(["email": "demo@example.com"])
+    case .listThreads: return searchThreads(arguments)
+    case .getThread: return try getThread(arguments)
+    case .listThreadMessages: return try listMessages(arguments)
+    case .createThread: return try createThread(arguments)
+    case .sendThreadMessage: return try sendMessage(arguments)
+    case .createAttachmentUpload: throw DemoToolError("The demo cannot send images.")
+    case .archiveThreads: return try archive(arguments)
+    case .pinThread: return try pin(arguments)
+    case .updateThread: return try update(arguments)
+    case .leaveThread: return try leave(arguments)
+    case .markThreadRead:
       let index = try threadIndex(arguments)
       let lastReadSeq = arguments.integer("lastReadSeq") ?? threads[index].lastSeq
       return .object(["lastReadSeq": .number(Double(lastReadSeq))])
-    case "stopThread": return try stop(arguments)
-    case "cancelQueuedMessages":
+    case .stopThread: return try stop(arguments)
+    case .cancelQueuedMessages:
       let index = try threadIndex(arguments)
       let ids = threads[index].pending.compactMap { $0["messageId"] }
       threads[index].pending = []
@@ -98,19 +97,18 @@ public actor DemoServer {
         "cancelledCount": .number(Double(ids.count)), "cancelledInboundMessageIds": .array(ids),
         "threadId": .string(threads[index].id),
       ])
-    case "searchInboxItems": return searchInboxItems(arguments)
-    case "getInboxItem":
+    case .searchInboxItems: return searchInboxItems(arguments)
+    case .countInboxItems:
+      let waiting = inboxItems.filter { $0["status"]?.string == "open" && $0["needsViewer"]?.bool == true }
+      return .object(["needsViewer": .number(Double(waiting.count))])
+    case .getInboxItem:
       guard let item = inboxItems.first(where: { $0["id"]?.string == arguments.text("id") }) else {
         throw DemoToolError("Inbox item not found.")
       }
-      return .object(["item": .object(item)])
-    case "searchAutomations": return searchAutomations(arguments)
-    case "getAutomation":
-      guard let entry = automations.first(where: { $0["automation"]?["id"]?.string == arguments.text("id") }) else {
-        throw DemoToolError("Automation not found.")
-      }
-      return .object(entry)
-    default: throw DemoToolError("Unknown tool \(name).")
+      return .object(item)
+    case .searchAutomations: return searchAutomations(arguments)
+    case .getAutomation: return try automation(arguments)["automation"] ?? .null
+    case .listAutomationExecutions: return try automationRuns(arguments)
     }
   }
 
@@ -320,11 +318,11 @@ public actor DemoServer {
     return .object(["title": .string(title)])
   }
 
-  /// Join puts the Thread in the viewer's feed, and Leave removes it.
-  private func setJoined(_ arguments: JSONObject, _ joined: Bool) throws -> JSONValue {
+  /// Leave removes the Thread from the viewer's feed.
+  private func leave(_ arguments: JSONObject) throws -> JSONValue {
     let index = try threadIndex(arguments)
-    threads[index].listed = joined
-    if !joined { threads[index].summary["pinnedAt"] = nil }
+    threads[index].listed = false
+    threads[index].summary["pinnedAt"] = nil
     return .object(["archivedAt": threads[index].summary["archivedAt"] ?? .null])
   }
 
@@ -391,6 +389,18 @@ public actor DemoServer {
     var result: JSONObject = ["items": .array(items[offset..<end].map { JSONValue.object($0) })]
     if end < items.count { result["nextCursor"] = .string(String(end)) }
     return .object(result)
+  }
+
+  private func automation(_ arguments: JSONObject) throws -> JSONObject {
+    guard let entry = automations.first(where: { $0["automation"]?["id"]?.string == arguments.text("id") }) else {
+      throw DemoToolError("Automation not found.")
+    }
+    return entry
+  }
+
+  /// The runs of one Automation, newest first.
+  private func automationRuns(_ arguments: JSONObject) throws -> JSONValue {
+    .object(["executions": try automation(arguments)["runs"] ?? .array([])])
   }
 
   /// `attention`: blocked, unable to run, or a problem in the last run.
@@ -470,9 +480,24 @@ extension [String: JSONValue] {
     return value?.isEmpty == false ? value : nil
   }
 
-  func flag(_ key: String) -> Bool? { self[key]?.bool }
+  /// A boolean argument. A query sends it as `true` or `false`.
+  func flag(_ key: String) -> Bool? {
+    switch self[key] {
+    case .bool(let value)?: return value
+    case .string("true")?: return true
+    case .string("false")?: return false
+    default: return nil
+    }
+  }
 
-  func integer(_ key: String) -> Int? { self[key]?.number.map { Int($0) } }
+  /// An integer argument. A query sends it as text.
+  func integer(_ key: String) -> Int? {
+    switch self[key] {
+    case .number(let value)?: return Int(value)
+    case .string(let value)?: return Int(value)
+    default: return nil
+    }
+  }
 
   /// A key with a value other than null.
   func has(_ key: String) -> Bool {

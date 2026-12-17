@@ -48,7 +48,7 @@ export const DEFAULT_EVENT_SEARCH_LIMIT = 25;
 export interface ThreadEventTextSearch {
   afterSeq?: number;
   beforeSeq?: number;
-  conversationId: string;
+  threadId: string;
   currentTurnId?: string;
   embedder?: PluginEmbedder;
   limit: number;
@@ -129,10 +129,10 @@ async function searchBounds(
   const turn =
     search.currentTurnId === undefined
       ? undefined
-      : await notTurnInput(db, search.conversationId, search.currentTurnId);
+      : await notTurnInput(db, search.threadId, search.currentTurnId);
   return {
     bounds: and(
-      eq(events.threadId, search.conversationId),
+      eq(events.threadId, search.threadId),
       inArray(events.type, [...types]),
       search.afterSeq === undefined
         ? undefined
@@ -288,7 +288,7 @@ async function keywordRanks(
     .from(events)
     .where(
       and(
-        eq(events.threadId, search.conversationId),
+        eq(events.threadId, search.threadId),
         seqIn(unstored.map((row) => row.seq)),
       ),
     )
@@ -407,7 +407,7 @@ export async function searchThreadEventText(
     timed(keywordRanks(db, search, bounds)),
     timed(meaningRanks(db, search, bounds)),
   ]);
-  const toolCalls = await toolCallSeqs(db, search.conversationId, [
+  const toolCalls = await toolCallSeqs(db, search.threadId, [
     ...new Set([...keyword.seqs, ...meaning.seqs]),
   ]);
   const seqs = fuseEventRanks([keyword.seqs, meaning.seqs], toolCalls).slice(
@@ -415,7 +415,7 @@ export async function searchThreadEventText(
     search.limit,
   );
   setSpanAttributes({
-    "app.event_search.conversation.id": search.conversationId,
+    "app.event_search.conversation.id": search.threadId,
     "app.event_search.keyword.candidate.count": keyword.candidates,
     "app.event_search.keyword.computed.count": keyword.computed,
     "app.event_search.keyword_ms": keyword.ms,
@@ -438,10 +438,7 @@ export async function searchThreadEventText(
     })
     .from(events)
     .where(
-      and(
-        eq(events.threadId, search.conversationId),
-        inArray(events.seq, seqs),
-      ),
+      and(eq(events.threadId, search.threadId), inArray(events.seq, seqs)),
     );
   const bySeq = new Map(rows.map((row) => [row.row.seq, row]));
   const results = seqs.flatMap((seq) => {

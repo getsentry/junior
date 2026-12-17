@@ -23,14 +23,6 @@ import {
   uploadIds,
 } from "./mock-mcp-inputs.mjs";
 
-export const MCP_SCOPES = [
-  "conversations:read",
-  "conversations:manage",
-  "conversations:write",
-  "inbox_items:read",
-  "automations:read",
-];
-
 const RECENT_EVENT_LIMIT = 100;
 const AFTER_EVENT_SCAN_LIMIT = 200;
 const AFTER_MESSAGE_LIMIT = 20;

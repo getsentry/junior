@@ -168,7 +168,7 @@ export function listFiltersOf(
   view: InboxView,
   signedIn: boolean,
 ): {
-  conversationState: ThreadStateFilter;
+  threadState: ThreadStateFilter;
   pinnedOnly: boolean;
   type: InboxTypeFilter;
 } {
@@ -180,7 +180,7 @@ export function listFiltersOf(
     pinnedOnlyOf(search);
   const others = filters && !pinnedOnly;
   return {
-    conversationState:
+    threadState:
       others && view === "conversations" ? threadStateOf(search) : "all",
     pinnedOnly,
     type: others && signedIn && view === "inbox" ? inboxTypeOf(search) : "all",
@@ -229,7 +229,7 @@ export function ThreadStateFilters(props: {
 }
 
 export function ListFilters(props: {
-  conversationState: ThreadStateFilter;
+  threadState: ThreadStateFilter;
   counts: Partial<Record<InboxTypeFilter, number>>;
   pinnedOnly: boolean;
   search: string;
@@ -251,7 +251,7 @@ export function ListFilters(props: {
     <ThreadStateFilters
       pinned={props.signedIn ? props.pinnedOnly : undefined}
       search={props.search}
-      state={props.conversationState}
+      state={props.threadState}
     />
   ) : null;
 }

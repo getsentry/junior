@@ -68,7 +68,7 @@ describe("Slack behavior: message_changed webhook ingress", () => {
 
     expect(queue.queuedMessages()).toHaveLength(1);
     const work = await getThreadWorkState({
-      conversationId: "slack:D12345:1700000100.000100",
+      threadId: "slack:D12345:1700000100.000100",
       state,
     });
     expect(work?.messages.map((message) => message.input.text)).toEqual([

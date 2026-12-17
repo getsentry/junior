@@ -36,7 +36,7 @@ export function resolveThreadWorkTopic(
 ): string {
   return (
     topic?.trim() ||
-    app.config.queue.conversationWorkTopic ||
+    app.config.queue.threadWorkTopic ||
     DEFAULT_THREAD_WORK_QUEUE_TOPIC
   );
 }
@@ -56,7 +56,7 @@ export function createVercelThreadWorkQueue(
       return await withSpan(
         "conversation.work.publish",
         "queue.publish",
-        { conversationId: message.conversationId },
+        { threadId: message.threadId },
         async (setSpanAttributes) => {
           const result = await client.send(topic, payload, {
             idempotencyKey: sendOptions?.idempotencyKey,

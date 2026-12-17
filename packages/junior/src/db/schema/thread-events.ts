@@ -8,12 +8,20 @@ import {
   text,
   uniqueIndex,
   uuid,
+  type AnyPgColumn,
 } from "drizzle-orm/pg-core";
-import { sql } from "drizzle-orm";
+import { sql, type SQL } from "drizzle-orm";
 import { juniorThreads } from "./threads";
 import { juniorIdentities } from "./identities";
 import { juniorTurns } from "./turns";
 import { timestamptz } from "./timestamps";
+
+export function outlineMessagePredicate(table: {
+  payload: AnyPgColumn;
+  type: AnyPgColumn;
+}): SQL {
+  return sql`${table.type} = 'message' and ${table.payload}->>'role' = 'user' and ${table.payload}->'meta'->>'eventType' is null and coalesce(${table.payload}->'meta'->>'explicitMention', 'true') <> 'false'`;
+}
 
 export const juniorThreadEvents = pgTable(
   "junior_thread_events",
@@ -99,6 +107,9 @@ export const juniorThreadEvents = pgTable(
     index("junior_thread_events_message_role_seq_idx")
       .on(table.threadId, sql`(${table.payload}->>'role')`, table.seq)
       .where(sql`${table.type} = 'message'`),
+    index("junior_thread_events_outline_idx")
+      .on(table.threadId, table.seq)
+      .where(outlineMessagePredicate(table)),
     index("junior_thread_events_message_search_idx")
       .using("gin", sql`to_tsvector('english', ${table.payload}->>'text')`)
       .where(sql`${table.type} = 'message'`),

@@ -11,8 +11,14 @@ let package = Package(
     .library(name: "JuniorKit", targets: ["JuniorKit"]),
     .library(name: "ChangelogFormat", targets: ["ChangelogFormat"]),
   ],
+  dependencies: [
+    .package(url: "https://github.com/pointfreeco/swift-tagged", exact: "0.10.0")
+  ],
   targets: [
-    .target(name: "JuniorKit", dependencies: ["ChangelogFormat"], resources: [.copy("Demo/demo-data.json")]),
+    .target(
+      name: "JuniorKit",
+      dependencies: ["ChangelogFormat", .product(name: "Tagged", package: "swift-tagged")],
+      resources: [.copy("Demo/demo-data.json")]),
     // The bundled changelog's format and parser. Foundation only, so
     // junior-changelog also builds on Linux.
     .target(name: "ChangelogFormat"),

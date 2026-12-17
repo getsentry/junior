@@ -105,7 +105,7 @@ describe("local agent runner", () => {
 
     await runLocalAgentTurn(
       {
-        conversationId: threadId!,
+        threadId: threadId!,
         message: "hello",
       },
       {
@@ -127,7 +127,7 @@ describe("local agent runner", () => {
         },
         destination: {
           platform: "local",
-          conversationId: threadId,
+          threadId,
         },
         surface: "internal",
       }),
@@ -145,8 +145,8 @@ describe("local agent runner", () => {
       },
     ]);
     await expect(
-      testApp().stores.conversations.get({
-        conversationId: threadId!,
+      testApp().stores.threads.get({
+        threadId: threadId!,
       }),
     ).resolves.toMatchObject({ visibility: "private" });
 
@@ -154,7 +154,7 @@ describe("local agent runner", () => {
     const thread = coerceThreadState(state);
     await hydrateThreadMessages(testApp(), {
       conversation: thread,
-      conversationId: threadId!,
+      threadId: threadId!,
     });
     expect(thread.messages.map((message) => message.role)).toEqual([
       "user",
@@ -274,7 +274,7 @@ describe("local agent runner", () => {
 
       await runLocalAgentTurn(
         {
-          conversationId: threadId!,
+          threadId: threadId!,
           message: "connect eval-auth",
         },
         {
@@ -354,7 +354,7 @@ describe("local agent runner", () => {
     const deliverReply = vi.fn<LocalAgentTurnDeps["deliverReply"]>();
 
     await runLocalAgentTurn(
-      { conversationId: threadId!, message: "react only" },
+      { threadId: threadId!, message: "react only" },
       {
         app: testApp(),
         agentRunner: createModelAgentRunnerForRun(testApp(), () =>
@@ -371,7 +371,7 @@ describe("local agent runner", () => {
     const thread = coerceThreadState(state);
     await hydrateThreadMessages(testApp(), {
       conversation: thread,
-      conversationId: threadId!,
+      threadId: threadId!,
     });
     expect(thread.messages.map((message) => message.text)).toEqual([
       "react only",
@@ -395,7 +395,7 @@ describe("local agent runner", () => {
     const delivered: LocalAgentReply[] = [];
 
     await runLocalAgentTurn(
-      { conversationId: threadId!, message: "please try" },
+      { threadId: threadId!, message: "please try" },
       {
         app: testApp(),
         agentRunner: createModelAgentRunnerForRun(testApp(), () =>
@@ -420,14 +420,14 @@ describe("local agent runner", () => {
     expect(JSON.stringify(lifecycle)).not.toContain("provider.invalid");
 
     await createTurnLifecycle(testApp()).start({
-      conversationId: threadId!,
+      threadId: threadId!,
       createdAtMs: Date.now(),
       inputMessageIds: ["next-message"],
       surface: "internal",
       turnId: "next-turn",
     });
     const notes = await loadTurnThreadNotes(testApp(), {
-      conversationId: threadId!,
+      threadId: threadId!,
       turnId: "next-turn",
     });
     expect(notes).toEqual([
@@ -447,7 +447,7 @@ describe("local agent runner", () => {
 
     await expect(
       runLocalAgentTurn(
-        { conversationId: threadId!, message: "please try" },
+        { threadId: threadId!, message: "please try" },
         {
           app: testApp(),
           authorization: {
@@ -491,7 +491,7 @@ describe("local agent runner", () => {
 
     await runLocalAgentTurn(
       {
-        conversationId: threadId!,
+        threadId: threadId!,
         message: "check the current time",
       },
       {
@@ -558,7 +558,7 @@ describe("local agent runner", () => {
 
     await runLocalAgentTurn(
       {
-        conversationId: threadId!,
+        threadId: threadId!,
         message: "capture this local turn",
       },
       {
@@ -575,7 +575,7 @@ describe("local agent runner", () => {
         threadId,
         destination: {
           platform: "local",
-          conversationId: threadId,
+          threadId,
         },
         runId: expect.stringMatching(/^local-turn-[0-9a-f-]{36}$/),
         transcript: [
@@ -611,7 +611,7 @@ describe("local agent runner", () => {
         source: {
           kind: "local",
           visibility: "private",
-          conversationId: threadId,
+          threadId,
         },
       }),
     ]);
@@ -634,7 +634,7 @@ describe("local agent runner", () => {
 
     await runLocalAgentTurn(
       {
-        conversationId: threadId!,
+        threadId: threadId!,
         message: "first question",
       },
       {
@@ -645,7 +645,7 @@ describe("local agent runner", () => {
     );
     await runLocalAgentTurn(
       {
-        conversationId: threadId!,
+        threadId: threadId!,
         message: "second question",
       },
       {
@@ -666,7 +666,7 @@ describe("local agent runner", () => {
     const thread = coerceThreadState(state);
     await hydrateThreadMessages(testApp(), {
       conversation: thread,
-      conversationId: threadId!,
+      threadId: threadId!,
     });
     expect(thread.messages.map((message) => message.text)).toEqual([
       "first question",
@@ -680,7 +680,7 @@ describe("local agent runner", () => {
     await expect(
       runLocalAgentTurn(
         {
-          conversationId: "slack:C123:123.456",
+          threadId: "slack:C123:123.456",
           message: "hello",
         },
         {
@@ -705,7 +705,7 @@ describe("local agent runner", () => {
 
     await runLocalAgentTurn(
       {
-        conversationId: threadId!,
+        threadId: threadId!,
         message: "hello",
       },
       {
@@ -717,7 +717,7 @@ describe("local agent runner", () => {
 
     const generatedMessages = (
       await loadThreadProjection(testApp(), {
-        conversationId: threadId!,
+        threadId: threadId!,
       })
     ).messages;
     expect(generatedMessages).toEqual(
@@ -748,7 +748,7 @@ describe("local agent runner", () => {
     );
     await runLocalAgentTurn(
       {
-        conversationId: threadId!,
+        threadId: threadId!,
         message: "follow up",
       },
       {
@@ -793,7 +793,7 @@ describe("local agent runner", () => {
     await expect(
       runLocalAgentTurn(
         {
-          conversationId: threadId!,
+          threadId: threadId!,
           message: "hello",
         },
         {
@@ -807,7 +807,7 @@ describe("local agent runner", () => {
         },
       ),
     ).resolves.toEqual({
-      conversationId: threadId,
+      threadId,
       outcome: "success",
     });
 
@@ -828,7 +828,7 @@ describe("local agent runner", () => {
       userPiMessage("projected follow-up", 3),
     ];
     await commitMessages(testApp(), {
-      conversationId: threadId!,
+      threadId: threadId!,
       messages: projectedMessages,
     });
 
@@ -839,7 +839,7 @@ describe("local agent runner", () => {
     });
     await runLocalAgentTurn(
       {
-        conversationId: threadId!,
+        threadId: threadId!,
         message: "follow up",
       },
       {
@@ -876,7 +876,7 @@ describe("local agent runner", () => {
     await expect(
       runLocalAgentTurn(
         {
-          conversationId: threadId!,
+          threadId: threadId!,
           message: "hello",
         },
         {
@@ -891,7 +891,7 @@ describe("local agent runner", () => {
 
     const projection = (
       await loadThreadProjection(testApp(), {
-        conversationId: threadId!,
+        threadId: threadId!,
       })
     ).messages;
     expect(projection).toEqual(
@@ -915,7 +915,7 @@ describe("local agent runner", () => {
     const visible = coerceThreadState(state);
     await hydrateThreadMessages(testApp(), {
       conversation: visible,
-      conversationId: threadId!,
+      threadId: threadId!,
     });
     expect(visible.messages).toEqual([
       expect.objectContaining({ role: "user", text: "hello" }),
@@ -928,7 +928,7 @@ describe("local agent runner", () => {
     expect(JSON.stringify(lifecycle)).not.toContain(rawDeliveryError);
 
     await createTurnLifecycle(testApp()).start({
-      conversationId: threadId!,
+      threadId: threadId!,
       createdAtMs: Date.now(),
       inputMessageIds: ["next-message"],
       surface: "internal",
@@ -936,7 +936,7 @@ describe("local agent runner", () => {
     });
     expect(
       await loadTurnThreadNotes(testApp(), {
-        conversationId: threadId!,
+        threadId: threadId!,
         turnId: "next-turn",
       }),
     ).toEqual([

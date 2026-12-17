@@ -51,7 +51,7 @@ pnpm add @sentry/junior @sentry/junior-github @sentry/junior-sentry
 Create one plugin set for local development and production builds:
 
 ```ts title="plugins.ts"
-import { defineJuniorPlugins } from "@sentry/junior";
+import { defineJuniorPlugins } from "@sentry/junior/plugins";
 import { githubPlugin } from "@sentry/junior-github";
 import { sentryPlugin } from "@sentry/junior-sentry";
 

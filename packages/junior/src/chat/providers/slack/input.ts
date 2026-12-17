@@ -61,7 +61,7 @@ export function collectAttachments(
 export async function saveSteeringMessages(
   app: Pick<AppContext, "sql" | "state" | "stores">,
   args: {
-    conversationId: string;
+    threadId: string;
     messages: Array<{
       message: PiMessage;
       provenance: ThreadMessageProvenance;
@@ -73,13 +73,13 @@ export async function saveSteeringMessages(
   }
   const state = app.state;
   await state.connect();
-  const lock = await acquireActiveLock(state, args.conversationId);
+  const lock = await acquireActiveLock(state, args.threadId);
   if (!lock) {
     return false;
   }
   try {
     const projection = await loadThreadProjection(app, {
-      conversationId: args.conversationId,
+      threadId: args.threadId,
     });
     const missing = withoutSavedSteeringMessages(
       projection.messages,
@@ -90,7 +90,7 @@ export async function saveSteeringMessages(
       return true;
     }
     await commitMessages(app, {
-      conversationId: args.conversationId,
+      threadId: args.threadId,
       messages: [
         ...projection.messages,
         ...missing.map((entry) => entry.message),

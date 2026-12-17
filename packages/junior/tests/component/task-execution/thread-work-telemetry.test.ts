@@ -237,7 +237,7 @@ describe("conversation work telemetry", () => {
   });
 
   it("puts a dashboard turn in the trace of the request that sent it", async () => {
-    const { actor, conversationStore, queue, state } =
+    const { actor, threadStore, queue, state } =
       await createThreadFixture(testApp());
     const accepted = await Sentry.startNewTrace(() =>
       Sentry.startSpan({ name: "POST /api/threads", op: "http.server" }, () =>
@@ -248,7 +248,7 @@ describe("conversation work telemetry", () => {
             idempotencyKey: "telemetry-1",
             message: "Start a dashboard turn.",
           },
-          { conversationStore, queue, state },
+          { threadStore, queue, state },
         ),
       ),
     );
@@ -289,7 +289,7 @@ describe("conversation work telemetry", () => {
     const threadId = "slack:C123:1712345.0001";
     const turnId = "turn_1712345_0001";
     const checkpoint = {
-      conversationId: threadId,
+      threadId,
       turnId,
       sliceId: 1,
       destination: SLACK_DESTINATION,

@@ -38,7 +38,7 @@ describe("Automated-Turn limit on core", { timeout: 60_000 }, () => {
     for (let i = 0; i < 3; i++) queueSlackRateLimit("chat.postMessage");
 
     await fixture.timerFires({
-      conversationId: fixture.conversationId(THREAD_TS),
+      threadId: fixture.threadId(THREAD_TS),
       intent: "Check the deploy.",
     });
     await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
@@ -54,7 +54,7 @@ describe("Automated-Turn limit on core", { timeout: 60_000 }, () => {
     const reply = heldReply("Still running.");
     fixture.model.reply(reply);
     await fixture.timerFires({
-      conversationId: fixture.conversationId(THREAD_TS),
+      threadId: fixture.threadId(THREAD_TS),
       intent: "Check the deploy.",
     });
     await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
@@ -62,12 +62,12 @@ describe("Automated-Turn limit on core", { timeout: 60_000 }, () => {
     await reply.requested;
 
     await fixture.timerFires({
-      conversationId: fixture.conversationId(THREAD_TS),
+      threadId: fixture.threadId(THREAD_TS),
       intent: "Check it again.",
     });
     await vi.waitFor(async () => {
       expect(
-        await fixture.turnInputs(fixture.conversationId(THREAD_TS)),
+        await fixture.turnInputs(fixture.threadId(THREAD_TS)),
       ).toHaveLength(3);
     });
     await testApp()
@@ -76,9 +76,7 @@ describe("Automated-Turn limit on core", { timeout: 60_000 }, () => {
       .set({
         createdAt: sql`${juniorTurnInbox.createdAt} - ${DEFAULT_EVENT_WAIT_MS / 1000 + 1}::integer * interval '1 second'`,
       })
-      .where(
-        eq(juniorTurnInbox.conversationId, fixture.conversationId(THREAD_TS)),
-      );
+      .where(eq(juniorTurnInbox.threadId, fixture.threadId(THREAD_TS)));
     reply.release();
     await running;
 
@@ -90,16 +88,13 @@ describe("Automated-Turn limit on core", { timeout: 60_000 }, () => {
         .from(juniorTurnInbox)
         .where(
           and(
-            eq(
-              juniorTurnInbox.conversationId,
-              fixture.conversationId(THREAD_TS),
-            ),
+            eq(juniorTurnInbox.threadId, fixture.threadId(THREAD_TS)),
             isNotNull(juniorTurnInbox.droppedAt),
           ),
         ),
     ).resolves.toHaveLength(1);
     expect(
-      noteTexts(await fixture.events(fixture.conversationId(THREAD_TS))),
+      noteTexts(await fixture.events(fixture.threadId(THREAD_TS))),
     ).toEqual([
       expect.stringMatching(/^Automatic updates were paused.*Check it again\./),
     ]);

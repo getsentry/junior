@@ -90,12 +90,12 @@ export async function createStatusFixture(
     "/",
     createJuniorApi({
       app: appContext,
-      conversationWorkQueue: work.queue,
+      threadWorkQueue: work.queue,
     }),
   );
-  const threadStore = appContext.stores.conversations;
+  const threadStore = appContext.stores.threads;
   const services = {
-    conversationStore: threadStore,
+    threadStore,
     queue: work.queue,
     state: work.state,
   };
@@ -108,7 +108,7 @@ export async function createStatusFixture(
   };
   return {
     ...work,
-    conversationStore: threadStore,
+    threadStore,
     drain: async () => {
       for (let i = 0; i < 12 && work.queue.hasQueuedMessages(); i += 1) {
         await work.process(work.queue.takeMessage());
@@ -128,7 +128,7 @@ export async function createStatusFixture(
         appContext,
         {
           actor,
-          conversationId: threadId,
+          threadId,
           idempotencyKey,
           message: "Try again.",
         },
@@ -167,7 +167,7 @@ export async function recordSlackRoot(
   const threadId = `slack:CSTATUS:${threadTs}`;
   await threadStore.recordActivity({
     actor: { platform: "slack", ...SLACK_VIEWER },
-    conversationId: threadId,
+    threadId,
     destination: SLACK_DESTINATION,
     nowMs: Date.now(),
     sessionSource: createSlackSource({
@@ -211,7 +211,7 @@ export async function addItem(
   const tool = createAskUserQuestionTool(
     {
       app: app,
-      conversationId: threadId,
+      threadId,
       resolveActorIdentity: actorAs(app, webTestActor.email),
       source: { kind: "scheduled_automation" },
     },
@@ -226,7 +226,7 @@ export async function addItem(
 
 export async function watchDeployment(app: AppContext, threadId: string) {
   return await createWatch(app, {
-    conversationId: threadId,
+    threadId,
     events: ["deployment.succeeded"],
     expiresAtMs: Date.now() + 3_600_000,
     identifier: "prj_junior:production",

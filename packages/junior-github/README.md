@@ -7,7 +7,7 @@ pnpm add @sentry/junior @sentry/junior-github
 ```
 
 ```ts
-import { defineJuniorPlugins } from "@sentry/junior";
+import { defineJuniorPlugins } from "@sentry/junior/plugins";
 import { githubPlugin } from "@sentry/junior-github";
 
 export const plugins = defineJuniorPlugins([

@@ -1,6 +1,6 @@
 # JuniorUITests
 
-Screenshots of the app against the mock MCP server. Start the mock server
+Screenshots of the app against the mock server. Start the mock server
 first, as `../README.md` shows.
 
 ```bash

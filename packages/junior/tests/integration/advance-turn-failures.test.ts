@@ -111,7 +111,7 @@ describe("advanceTurn when a step fails", () => {
     expect(engine.sentWakes()).toBe(MAX_ATTEMPTS - 1);
     expect(reports.at(-1)).toEqual({
       kind: "attempts_exhausted",
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       turnId,
       attempts: MAX_ATTEMPTS,
     });

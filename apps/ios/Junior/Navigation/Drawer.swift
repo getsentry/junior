@@ -54,7 +54,7 @@ struct Drawer: View {
           ) {
             window.go(.threads)
           }
-          NavRow(label: "Inbox", count: app.inboxCount, countCapped: app.inboxCountCapped, active: window.place == .inbox) {
+          NavRow(label: "Inbox", count: app.inboxCount, active: window.place == .inbox) {
             window.go(.inbox)
           }
           NavRow(label: "Automations", active: window.place == .automations) {

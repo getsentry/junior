@@ -50,13 +50,13 @@ function historySegment(userActor: boolean, endedTurns: number): string {
 }
 
 interface ThreadRow {
-  conversationId: string;
+  threadId: string;
   kind: ThreadKind | null;
-  parentConversationId: string | null;
+  parentThreadId: string | null;
 }
 
 interface EventRow {
-  conversationId: string;
+  threadId: string;
   type:
     | "assistant_message"
     | "tool_result"
@@ -98,9 +98,9 @@ const inWindow = (windowStartMs: number) =>
   );
 
 const threadColumns = {
-  conversationId: juniorThreads.threadId,
+  threadId: juniorThreads.threadId,
   kind: juniorThreads.kind,
-  parentConversationId: juniorThreads.parentThreadId,
+  parentThreadId: juniorThreads.parentThreadId,
 };
 
 async function loadThreads(
@@ -149,7 +149,7 @@ async function loadEvents(
   return await app.sql
     .db()
     .select({
-      conversationId: events.threadId,
+      threadId: events.threadId,
       type: sql<
         EventRow["type"]
       >`CASE WHEN ${isStructuredEvent} THEN 'warmup' ELSE ${events.type} END`,
@@ -198,7 +198,7 @@ async function loadEvents(
 }
 
 interface ChildAgentRow {
-  conversationId: string;
+  threadId: string;
   createdAt: Date;
   terminalAt: Date | null;
 }
@@ -211,7 +211,7 @@ async function loadChildAgents(
   const rows = await app.sql
     .db()
     .select({
-      conversationId: events.threadId,
+      threadId: events.threadId,
       createdAt: events.createdAt,
       markerId: sql<string | null>`${events.payload}->>'subagentInvocationId'`,
       type: events.type,
@@ -226,7 +226,7 @@ async function loadChildAgents(
   const endedAt = new Map(
     rows.flatMap((row) =>
       row.type === "subagent_ended" && row.markerId
-        ? [[`${row.conversationId}\0${row.markerId}`, row.createdAt] as const]
+        ? [[`${row.threadId}\0${row.markerId}`, row.createdAt] as const]
         : [],
     ),
   );
@@ -234,10 +234,9 @@ async function loadChildAgents(
     row.type === "subagent_started"
       ? [
           {
-            conversationId: row.conversationId,
+            threadId: row.threadId,
             createdAt: row.createdAt,
-            terminalAt:
-              endedAt.get(`${row.conversationId}\0${row.markerId}`) ?? null,
+            terminalAt: endedAt.get(`${row.threadId}\0${row.markerId}`) ?? null,
           },
         ]
       : [],
@@ -380,14 +379,14 @@ function replayThread(
   return { periods, toolWaits };
 }
 
-function byThread<Row extends { conversationId: string }>(
+function byThread<Row extends { threadId: string }>(
   rows: readonly Row[],
 ): Map<string, Row[]> {
   const grouped = new Map<string, Row[]>();
   for (const row of rows) {
-    const list = grouped.get(row.conversationId) ?? [];
+    const list = grouped.get(row.threadId) ?? [];
     list.push(row);
-    grouped.set(row.conversationId, list);
+    grouped.set(row.threadId, list);
   }
   return grouped;
 }
@@ -421,7 +420,7 @@ async function replayThreads(
     let rows: EventRow[];
     let children: ChildAgentRow[];
     try {
-      const ids = batch.map((row) => row.conversationId);
+      const ids = batch.map((row) => row.threadId);
       // oxlint-disable-next-line no-await-in-loop -- Load one batch at a time to bound memory.
       [rows, children] = await Promise.all([
         loadEvents(app, ids),
@@ -437,13 +436,13 @@ async function replayThreads(
     for (const thread of batch) {
       const replayed = replayThread(
         {
-          kind: threadKindOf(thread.kind, thread.parentConversationId),
+          kind: threadKindOf(thread.kind, thread.parentThreadId),
           hasParent: !isTopLevel({
-            parentConversationId: thread.parentConversationId ?? undefined,
+            parentThreadId: thread.parentThreadId ?? undefined,
           }),
         },
-        events.get(thread.conversationId) ?? [],
-        childrenByParent.get(thread.conversationId) ?? [],
+        events.get(thread.threadId) ?? [],
+        childrenByParent.get(thread.threadId) ?? [],
         nowMs,
       );
       const inScanWindow = (period: { sinceMs: number }) =>

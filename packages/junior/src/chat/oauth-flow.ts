@@ -38,13 +38,13 @@ export type OAuthStatePayload = {
   destination?: Destination;
   source?: Source;
   threadTs?: string | undefined;
-  resumeConversationId?: string | undefined;
+  resumeThreadId?: string | undefined;
   resumeSessionId?: string | undefined;
   scope?: string | undefined;
   coreTurn?: CoreTurnLink | undefined;
 };
 
-export type CoreTurnLink = { conversationId: string; turnId: string };
+export type CoreTurnLink = { threadId: string; turnId: string };
 
 type OAuthFlowInput = {
   actorId: string;
@@ -54,7 +54,7 @@ type OAuthFlowInput = {
   source?: Source | undefined;
   threadTs?: string | undefined;
   activeSkillName?: string;
-  resumeConversationId?: string | undefined;
+  resumeThreadId?: string | undefined;
   resumeSessionId?: string | undefined;
   scope?: string;
   authorization?: OAuthAuthorization | undefined;
@@ -73,11 +73,11 @@ const oauthStatePayloadSchema = z.object({
   destination: destinationSchema.optional(),
   source: sourceSchema.optional(),
   threadTs: optionalStateStringSchema,
-  resumeConversationId: optionalStateStringSchema,
+  resumeThreadId: optionalStateStringSchema,
   resumeSessionId: optionalStateStringSchema,
   scope: optionalStateStringSchema,
   coreTurn: z
-    .object({ conversationId: z.string().min(1), turnId: z.string().min(1) })
+    .object({ threadId: z.string().min(1), turnId: z.string().min(1) })
     .optional()
     .catch(undefined),
 });
@@ -249,8 +249,8 @@ export async function startOAuthFlow(
       ...(input.destination ? { destination: input.destination } : undefined),
       ...(input.source ? { source: input.source } : undefined),
       ...(input.threadTs ? { threadTs: input.threadTs } : undefined),
-      ...(input.resumeConversationId
-        ? { resumeConversationId: input.resumeConversationId }
+      ...(input.resumeThreadId
+        ? { resumeThreadId: input.resumeThreadId }
         : undefined),
       ...(input.resumeSessionId
         ? { resumeSessionId: input.resumeSessionId }

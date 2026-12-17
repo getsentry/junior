@@ -61,7 +61,7 @@ export const HISTORY_BASE_TYPE = "history_base";
 export const historyBaseDataSchema = z
   .object({
     type: z.literal(HISTORY_BASE_TYPE),
-    sourceConversationId: z.string().min(1),
+    sourceThreadId: z.string().min(1),
     historyVersion: z.number().int().nonnegative(),
     throughSeq: z.number().int().nonnegative(),
     toolResults: z

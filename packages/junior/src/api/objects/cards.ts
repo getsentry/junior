@@ -16,6 +16,12 @@ const threadStates = {
   working: "working",
 } satisfies Record<ThreadSummaryReport["status"], string>;
 
+export function threadCardStatus(
+  summary: Pick<ThreadSummaryReport, "archivedAt" | "status">,
+): string {
+  return summary.archivedAt ? "archived" : threadStates[summary.status];
+}
+
 function personName(person: ActorIdentity): string | undefined {
   return person.fullName ?? person.slackUserName ?? person.email;
 }
@@ -40,7 +46,7 @@ export function threadObjectCard(args: {
     label: summary.displayTitle.slice(0, MAX_LABEL_CHARS),
     title: summary.displayTitle.slice(0, 512),
     url: args.url,
-    status: summary.archivedAt ? "archived" : threadStates[summary.status],
+    status: threadCardStatus(summary),
     ...(args.description
       ? { description: args.description.slice(0, 4000) }
       : undefined),

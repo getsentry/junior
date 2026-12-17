@@ -65,7 +65,7 @@ export async function sendSlackReply(
       configuration?: Record<string, unknown> | undefined;
       teamId: string;
     };
-    conversationId: string;
+    threadId: string;
     replyAttribution?: ReplyAttribution | undefined;
     text: string;
     threadTs?: string | undefined;
@@ -85,7 +85,7 @@ export async function sendSlackReply(
       cards: [],
     }));
   const slackCards = (args.cards ?? []).flatMap((card): SlackCard[] => {
-    const rendered = renderSlackCard(app, card, args.conversationId);
+    const rendered = renderSlackCard(app, card, args.threadId);
     if (rendered.entity && fitsSlackMetadataLimit([rendered.entity])) {
       return [rendered];
     }
@@ -111,7 +111,7 @@ export async function sendSlackReply(
     else posts.push({ text: "", cards: group });
   }
   const footer = buildSlackReplyFooter(app, {
-    conversationId: args.conversationId,
+    threadId: args.threadId,
     replyAttribution: args.replyAttribution,
   });
   const messageTs: string[] = [];

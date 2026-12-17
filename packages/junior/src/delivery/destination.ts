@@ -3,14 +3,14 @@ import * as z from "zod";
 export const threadDestinationSchema = z
   .object({
     platform: z.literal("conversation"),
-    conversationId: z.string().min(1),
+    threadId: z.string().min(1),
   })
   .strict();
 
 export function threadDestination(
   threadId: string,
 ): z.output<typeof threadDestinationSchema> {
-  return { platform: "conversation", conversationId: threadId };
+  return { platform: "conversation", threadId };
 }
 
 export function threadDestinationKey(threadId: string): string {

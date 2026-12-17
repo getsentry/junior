@@ -40,7 +40,7 @@ describe("Guardian call facts", () => {
   async function isOwn(threadIds: string[], plugin = "github", number = 691) {
     const ctx = guardianContext(testApp(), {
       plugin,
-      conversationIds: async () => threadIds,
+      threadIds: async () => threadIds,
     });
     const changes = await ctx.codeChanges.list({
       threadIds: await ctx.threadIds(),

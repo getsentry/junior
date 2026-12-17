@@ -20,7 +20,7 @@ export type FailureReport =
   | { kind: "step_error"; error: unknown; turnId: string; elapsedMs: number }
   | {
       kind: "attempts_exhausted";
-      conversationId: string;
+      threadId: string;
       turnId: string;
       attempts: number;
     }

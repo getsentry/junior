@@ -41,7 +41,7 @@ export async function requireThreadQuestions(
       )
       .where(
         and(
-          eq(juniorQuestions.conversationId, threadId),
+          eq(juniorQuestions.threadId, threadId),
           inArray(juniorQuestions.id, [...questionIds]),
         ),
       )

@@ -15,14 +15,14 @@ export interface RelatedParticipants {
 
 export async function listRelatedParticipants(
   db: JuniorDatabase,
-  args: { requesterUserId: string | undefined; rootConversationIds: string[] },
+  args: { requesterUserId: string | undefined; rootThreadIds: string[] },
 ): Promise<Map<string, RelatedParticipants>> {
   const byRoot = new Map<string, RelatedParticipants>();
-  if (args.rootConversationIds.length === 0) return byRoot;
+  if (args.rootThreadIds.length === 0) return byRoot;
   const rows = await db
     .select({
       identityName: juniorIdentities.displayName,
-      rootConversationId: juniorThreadParticipants.rootThreadId,
+      rootThreadId: juniorThreadParticipants.rootThreadId,
       userId: juniorThreadParticipants.userId,
       userName: juniorUsers.displayName,
     })
@@ -35,29 +35,26 @@ export async function listRelatedParticipants(
         isNotNull(juniorIdentities.displayName),
       ),
     )
-    .where(
-      inArray(juniorThreadParticipants.rootThreadId, args.rootConversationIds),
-    )
+    .where(inArray(juniorThreadParticipants.rootThreadId, args.rootThreadIds))
     .orderBy(desc(juniorThreadParticipants.lastMessageAt));
   const grouped = new Map<string, Map<string, string | undefined>>();
   for (const row of rows) {
     const users =
-      grouped.get(row.rootConversationId) ??
-      new Map<string, string | undefined>();
-    grouped.set(row.rootConversationId, users);
+      grouped.get(row.rootThreadId) ?? new Map<string, string | undefined>();
+    grouped.set(row.rootThreadId, users);
     users.set(
       row.userId,
       users.get(row.userId) ??
         (row.userName?.trim() || row.identityName?.trim() || undefined),
     );
   }
-  for (const [rootConversationId, users] of grouped) {
+  for (const [rootThreadId, users] of grouped) {
     const you = users.has(args.requesterUserId ?? "");
     const named = [...users].flatMap(([userId, name]) =>
       userId !== args.requesterUserId && name ? [name] : [],
     );
     const names = [...(you ? ["you"] : []), ...named].slice(0, MAX_NAMES);
-    byRoot.set(rootConversationId, {
+    byRoot.set(rootThreadId, {
       names,
       others: users.size - names.length,
     });

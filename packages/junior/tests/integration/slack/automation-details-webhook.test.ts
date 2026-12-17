@@ -152,14 +152,14 @@ describe("Slack Work Object details", () => {
     await saveReminder();
     const threadId = "slack:D123:annotation";
     const key = `repo/修正#1:"quoted"/${"segment/".repeat(25)}`;
-    await testApp().stores.conversations.recordActivity({
-      conversationId: threadId,
+    await testApp().stores.threads.recordActivity({
+      threadId,
       actor: { platform: "slack", teamId: "T123", slackUserId: "U123" },
       destination: { platform: "slack", teamId: "T123", channelId: "D123" },
       visibility: "private",
     });
     await createPluginAnnotations({
-      conversationId: threadId,
+      threadId,
       plugin: "objects",
       db: testApp().sql.db(),
     }).upsert({
@@ -209,7 +209,7 @@ describe("Slack Work Object details", () => {
     expect(denied).toMatchObject({ error: { status: "not_found" } });
     expect(denied).not.toHaveProperty("metadata");
     await createPluginAnnotations({
-      conversationId: threadId,
+      threadId,
       plugin: "objects",
       db: testApp().sql.db(),
     }).upsert({
@@ -286,8 +286,8 @@ describe("Slack Work Object details", () => {
     };
     const details = async (slackUserId: string) => {
       const threadId = `slack:D${slackUserId}:pull-request`;
-      await created.context.stores.conversations.recordActivity({
-        conversationId: threadId,
+      await created.context.stores.threads.recordActivity({
+        threadId,
         actor: { platform: "slack", teamId: "T123", slackUserId },
         destination: {
           platform: "slack",
@@ -297,7 +297,7 @@ describe("Slack Work Object details", () => {
         visibility: "private",
       });
       await createPluginAnnotations({
-        conversationId: threadId,
+        threadId,
         plugin: "github",
         db: created.context.sql.db(),
       }).upsert(annotation);
@@ -342,8 +342,8 @@ describe("Slack Work Object details", () => {
   it("reads an Automation's annotation live, so a later change shows without a write", async () => {
     const task = await saveReminder();
     const threadId = "slack:C123:automation";
-    await testApp().stores.conversations.recordActivity({
-      conversationId: threadId,
+    await testApp().stores.threads.recordActivity({
+      threadId,
       actor: { platform: "slack", teamId: "T123", slackUserId: "U123" },
       destination: { platform: "slack", teamId: "T123", channelId: "C123" },
       visibility: "public",
@@ -442,8 +442,8 @@ describe("Slack Work Object details", () => {
       task: { kind: "instruction", instruction: "Updated instruction." },
       outcomes: [{ action: "send_message", destination: task.destination }],
     });
-    await testApp().stores.conversations.recordActivity({
-      conversationId: "agent-dispatch:reminder-run",
+    await testApp().stores.threads.recordActivity({
+      threadId: "agent-dispatch:reminder-run",
       actor: { platform: "slack", teamId: "T123", slackUserId: "U123" },
       destination: task.destination,
       visibility: "private",
@@ -451,7 +451,7 @@ describe("Slack Work Object details", () => {
     });
     const executedAtMs = Date.now();
     await recordAutomationExecution(testApp(), task.id, {
-      conversationId: "agent-dispatch:reminder-run",
+      threadId: "agent-dispatch:reminder-run",
       executionId: "reminder-run",
       nowMs: executedAtMs,
       status: "completed",
@@ -517,8 +517,8 @@ describe("Slack Work Object details", () => {
 
   it("loads public event Automations for another user in the same workspace", async () => {
     await saveReminder();
-    await testApp().stores.conversations.recordActivity({
-      conversationId: "slack:C123:public",
+    await testApp().stores.threads.recordActivity({
+      threadId: "slack:C123:public",
       actor: {
         platform: "slack",
         teamId: "T123",

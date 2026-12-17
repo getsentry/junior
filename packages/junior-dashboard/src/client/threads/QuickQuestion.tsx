@@ -253,7 +253,7 @@ function useAskQuickQuestion() {
       idempotencyKey: string;
       messageId: string;
       quote: string;
-      sourceConversationId: string;
+      sourceThreadId: string;
       text: string;
       threadKey: string;
     }) => {
@@ -262,7 +262,7 @@ function useAskQuickQuestion() {
         (
           await post(
             startQuickQuestionResponseSchema,
-            `/api/threads/${encodeURIComponent(args.sourceConversationId)}/quick-questions`,
+            `/api/threads/${encodeURIComponent(args.sourceThreadId)}/quick-questions`,
             {
               idempotencyKey: args.threadKey,
               messageId: args.messageId,
@@ -333,7 +333,7 @@ export function useQuickQuestionThread(threadId: string) {
           idempotencyKey,
           messageId: thread.messageId,
           quote: thread.quote,
-          sourceConversationId: threadId,
+          sourceThreadId: threadId,
           text,
           threadKey: thread.id,
         });
@@ -414,7 +414,7 @@ export function QuickQuestionPanel(props: {
     unsaved.length > 0 ||
     (threadTurnIsActive(fork) && messages.at(-1)?.role === "user");
   const busy = props.pending || thinking;
-  const quickQuestionConversation = useMemo(
+  const quickQuestionThread = useMemo(
     () => ({ threadId: props.threadId }),
     [props.threadId],
   );
@@ -534,7 +534,7 @@ export function QuickQuestionPanel(props: {
         <div className="grid gap-1.5 px-3 pt-2 pb-2" ref={footerRef}>
           <ThreadComposer
             compact
-            conversation={quickQuestionConversation}
+            conversation={quickQuestionThread}
             disabled={busy}
             draftId={`quick-question:${props.threadId}`}
             key={thread.id}

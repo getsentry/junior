@@ -28,7 +28,7 @@ export function createSlackThreadSearchChannelPort(
     },
     async describeMatch(match, options) {
       // ast-grep-ignore: no-slack-thread-from-conversation-id -- read-only label or link; it does not post
-      const reference = parseSlackThreadId(match.rootConversationId);
+      const reference = parseSlackThreadId(match.rootThreadId);
       if (!reference || reference.channelId !== match.providerDestinationId) {
         return {};
       }

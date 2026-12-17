@@ -9,7 +9,7 @@ type PromptTurn =
 
 export async function compat__promptTurn(
   coreTurns: Pick<EngineContext, "executor"> | undefined,
-  args: { conversationId: string; messageId: string; mainTurnId: string },
+  args: { threadId: string; messageId: string; mainTurnId: string },
 ): Promise<PromptTurn> {
   const main = { kind: "turn", turnId: args.mainTurnId } as const;
   if (!coreTurns) {
@@ -27,7 +27,7 @@ export async function compat__promptTurn(
     .leftJoin(juniorTurns, eq(juniorTurns.id, juniorTurnInbox.turnId))
     .where(
       and(
-        eq(juniorTurnInbox.conversationId, args.conversationId),
+        eq(juniorTurnInbox.threadId, args.threadId),
         eq(juniorTurnInbox.idempotencyKey, args.messageId),
       ),
     );

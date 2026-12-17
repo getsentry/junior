@@ -53,7 +53,7 @@ function movedFeedInputs(previous: string, next: string) {
 
 export function onScreenThreadIds(
   client: QueryClient,
-  openConversationId: string | undefined,
+  openThreadId: string | undefined,
 ) {
   const ids: string[] = [];
   for (const query of client.getQueryCache().findAll({
@@ -71,7 +71,7 @@ export function onScreenThreadIds(
     ) {
       continue;
     }
-    if (threadId === openConversationId) ids.unshift(threadId);
+    if (threadId === openThreadId) ids.unshift(threadId);
     else ids.push(threadId);
   }
   return ids.slice(0, VERSIONS_THREAD_LIMIT).sort();
@@ -137,7 +137,7 @@ function refreshChangedReads(
     ) {
       continue;
     }
-    const token = detail.data.conversationVersion;
+    const token = detail.data.threadVersion;
     if (token !== undefined && token !== next.threadDetails[threadId]) {
       void client.invalidateQueries({ exact: true, queryKey: detailKey });
       cardsMoved = true;

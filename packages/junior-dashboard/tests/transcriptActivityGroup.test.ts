@@ -37,6 +37,7 @@ function subagent(id: string): RenderedTranscriptEntry {
   return {
     key: `subagent:${id}`,
     kind: "subagent",
+    replyCard: false,
     part: {
       childThreadId: `child:${id}`,
       id,

@@ -235,12 +235,12 @@ test.describe("new UI", () => {
       const composer = page.getByLabel("Start a thread");
       await expect(composer).toBeFocused();
 
-      const conversationsUrl = `${dashboard.baseURL}/inbox?view=conversations`;
+      const threadsUrl = `${dashboard.baseURL}/inbox?view=conversations`;
       await page.getByRole("link", { name: "Back to Threads" }).click();
-      await expect(page).toHaveURL(conversationsUrl);
+      await expect(page).toHaveURL(threadsUrl);
       await page.goBack();
       await page.goForward();
-      await expect(page).toHaveURL(conversationsUrl);
+      await expect(page).toHaveURL(threadsUrl);
       await page.goBack();
       await expect(composer).toBeVisible();
       await expect(composer).not.toBeFocused();
