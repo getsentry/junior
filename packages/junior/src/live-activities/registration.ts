@@ -8,9 +8,10 @@ import type { JuniorDatabase } from "@/db/db";
 import { juniorThreads } from "@/db/schema";
 import { mapBounded } from "@/fan-out";
 import { readApnsConfig, withApnsSender } from "@/chat/notifications/apns";
+import { deletePushTokensById } from "@/chat/notifications/store";
 import { logInfo } from "@/chat/logging";
 import { threadStatusColumn } from "@/threads/sql/stored-status";
-import { deleteLiveActivities, listLiveActivities } from "./store";
+import { listLiveActivities } from "./store";
 
 export const LIVE_ACTIVITIES_REGISTRATION_NAME = "live-activities";
 
@@ -61,7 +62,7 @@ async function updateLiveActivities(
       }),
     ),
   );
-  await deleteLiveActivities(
+  await deletePushTokensById(
     db,
     activities
       .filter((_, index) => event === "end" || outcomes[index] === "gone")
