@@ -52,7 +52,7 @@ export async function openPreview(
   const upstreamUrl = await args.createPreview(DEV_SERVER_PORT);
   const preview = {
     checkoutPath: cwd,
-    conversationId: args.conversationId,
+    threadId: args.threadId,
     draftBuildManifest: null,
     draftBuildStartedAt: null,
     draftBuildTree: null,

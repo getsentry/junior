@@ -15,9 +15,9 @@ export const juniorAttachments = pgTable(
   {
     id: text("id").primaryKey(),
     kind: text("kind").notNull().default("file"),
-    conversationId: text("conversation_id")
+    threadId: text("conversation_id")
       .notNull()
-      .references(() => juniorThreads.conversationId, {
+      .references(() => juniorThreads.threadId, {
         onDelete: "cascade",
       }),
     storageProvider: text("storage_provider"),
@@ -34,9 +34,9 @@ export const juniorAttachments = pgTable(
     deleteRequestedAt: timestamptz("delete_requested_at"),
   },
   (table) => [
-    index("junior_attachments_conversation_idx").on(table.conversationId),
+    index("junior_attachments_conversation_idx").on(table.threadId),
     index("junior_attachments_provider_idx").on(
-      table.conversationId,
+      table.threadId,
       table.provider,
       table.providerId,
     ),
@@ -46,7 +46,7 @@ export const juniorAttachments = pgTable(
       table.createdAt,
     ),
     uniqueIndex("junior_attachments_conversation_url_idx")
-      .on(table.conversationId, table.url)
+      .on(table.threadId, table.url)
       .where(sql`${table.url} IS NOT NULL`),
   ],
 );
@@ -54,7 +54,7 @@ export const juniorAttachments = pgTable(
 export const juniorMessageAttachments = pgTable(
   "junior_message_attachments",
   {
-    conversationId: text("conversation_id").notNull(),
+    threadId: text("conversation_id").notNull(),
     seq: integer("seq").notNull(),
     attachmentId: text("attachment_id").notNull(),
     position: integer("position"),
@@ -62,7 +62,7 @@ export const juniorMessageAttachments = pgTable(
   (table) => [
     primaryKey({
       name: "junior_message_attachments_pk",
-      columns: [table.conversationId, table.seq, table.attachmentId],
+      columns: [table.threadId, table.seq, table.attachmentId],
     }),
   ],
 );
@@ -71,7 +71,7 @@ export const juniorAttachmentUploads = pgTable(
   "junior_attachment_uploads",
   {
     id: text("id").primaryKey(),
-    conversationId: text("conversation_id").notNull(),
+    threadId: text("conversation_id").notNull(),
     userId: text("user_id").notNull(),
     idempotencyKey: text("idempotency_key").notNull(),
     storageProvider: text("storage_provider").notNull(),

@@ -60,7 +60,7 @@ export async function turnEngines(
     .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorThreadEvents.conversationId, threadId),
+        eq(juniorThreadEvents.threadId, threadId),
         eq(juniorThreadEvents.type, "turn_started"),
       ),
     )
@@ -70,7 +70,7 @@ export async function turnEngines(
       await db
         .select({ id: juniorTurns.id })
         .from(juniorTurns)
-        .where(eq(juniorTurns.conversationId, threadId))
+        .where(eq(juniorTurns.threadId, threadId))
     ).map(({ id }) => id),
   );
   return started.map(({ payload }) =>

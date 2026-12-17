@@ -35,7 +35,7 @@ describe("conversation stats API", () => {
     try {
       await migrateSchema(fixture.sql);
       await store.recordActivity({
-        conversationId: "slack:C1:recent",
+        threadId: "slack:C1:recent",
         channelName: "proj-alpha",
         destination: {
           platform: "slack",
@@ -60,7 +60,7 @@ describe("conversation stats API", () => {
           slackUserId: "U1",
           teamId: "T1",
         }),
-        conversationId: "slack:C1:recent",
+        threadId: "slack:C1:recent",
         createdAtMs: Date.parse("2026-06-15T11:50:00.000Z"),
         execution: {
           runId: "turn-recent",
@@ -89,7 +89,7 @@ describe("conversation stats API", () => {
           slackUserId: "U2",
           teamId: "T1",
         }),
-        conversationId: "slack:D1:failed",
+        threadId: "slack:D1:failed",
         createdAtMs: Date.parse("2026-06-14T23:55:00.000Z"),
         destination: {
           platform: "slack",
@@ -118,16 +118,16 @@ describe("conversation stats API", () => {
         visibility: "private",
       });
       await store.recordActivity({
-        conversationId: "local:test:scheduler-daily",
+        threadId: "local:test:scheduler-daily",
         destination: {
           platform: "local" as const,
-          conversationId: "local:test:scheduler-daily",
+          threadId: "local:test:scheduler-daily",
         },
         source: "scheduler",
         nowMs: Date.parse("2026-06-15T10:00:00.000Z"),
       });
       await store.recordExecution({
-        conversationId: "local:test:scheduler-daily",
+        threadId: "local:test:scheduler-daily",
         createdAtMs: Date.parse("2026-06-15T10:00:00.000Z"),
         execution: {
           runId: "turn-scheduler",
@@ -140,7 +140,7 @@ describe("conversation stats API", () => {
         updatedAtMs: Date.parse("2026-06-15T10:00:00.000Z"),
       });
       await store.recordActivity({
-        conversationId: "slack:C2:old",
+        threadId: "slack:C2:old",
         destination: {
           platform: "slack",
           teamId: "T1",
@@ -158,17 +158,17 @@ describe("conversation stats API", () => {
       });
       const childAt = new Date("2026-06-15T11:55:00.000Z");
       await fixture.sql.db().insert(juniorThreads).values({
-        conversationId: "advisor:child",
-        parentConversationId: "slack:C1:recent",
-        rootConversationId: "slack:C1:recent",
+        threadId: "advisor:child",
+        parentThreadId: "slack:C1:recent",
+        rootThreadId: "slack:C1:recent",
         createdAt: childAt,
         lastActivityAt: childAt,
         updatedAt: childAt,
         executionStatus: "idle",
       });
       await fixture.sql.db().insert(juniorThreads).values({
-        conversationId: "slack:C1:stopped",
-        rootConversationId: "slack:C1:stopped",
+        threadId: "slack:C1:stopped",
+        rootThreadId: "slack:C1:stopped",
         createdAt: childAt,
         lastActivityAt: childAt,
         updatedAt: childAt,
@@ -176,7 +176,7 @@ describe("conversation stats API", () => {
         stoppedAt: childAt,
       });
       await store.recordExecution({
-        conversationId: "advisor:child",
+        threadId: "advisor:child",
         createdAtMs: childAt.getTime(),
         execution: {
           runId: "turn-child",
@@ -245,8 +245,8 @@ describe("conversation stats API", () => {
         const turnId = `turn-${name}`;
         const atMs = Date.parse(at);
         await store.recordActivity({
-          conversationId: threadId,
-          destination: { platform: "local", conversationId: threadId },
+          threadId,
+          destination: { platform: "local", threadId },
           actor: {
             fullName: "Boundary Actor",
             platform: "slack",
@@ -257,7 +257,7 @@ describe("conversation stats API", () => {
           nowMs: atMs,
         });
         await store.recordExecution({
-          conversationId: threadId,
+          threadId,
           createdAtMs: atMs,
           lastActivityAtMs: atMs,
           updatedAtMs: atMs,
@@ -296,7 +296,7 @@ describe("conversation stats API", () => {
         const threadId = `slack:C2:person-${index}`;
         await store.recordActivity({
           actor,
-          conversationId: threadId,
+          threadId,
           destination: { platform: "slack", teamId: "T1", channelId: "C2" },
           nowMs: atMs,
           source: "slack",
@@ -304,7 +304,7 @@ describe("conversation stats API", () => {
         await recordTurn(testApp(), fixture, {
           actor,
           atMs,
-          conversationId: threadId,
+          threadId,
           costUsd,
           durationMs: 100,
           runId: `turn-person-${index}`,
@@ -317,35 +317,35 @@ describe("conversation stats API", () => {
         .insert(juniorThreads)
         .values([
           {
-            conversationId: "automation:run",
+            threadId: "automation:run",
             kind: "automation",
-            rootConversationId: "automation:run",
+            rootThreadId: "automation:run",
             createdAt: overheadAt,
             lastActivityAt: overheadAt,
             updatedAt: overheadAt,
             executionStatus: "idle",
           },
           {
-            conversationId: "automation:run:task",
+            threadId: "automation:run:task",
             kind: "task",
-            parentConversationId: "automation:run",
-            rootConversationId: "automation:run",
+            parentThreadId: "automation:run",
+            rootThreadId: "automation:run",
             createdAt: overheadAt,
             lastActivityAt: overheadAt,
             updatedAt: overheadAt,
             executionStatus: "idle",
           },
         ]);
-      for (const [conversationId, costUsd] of [
+      for (const [threadId, costUsd] of [
         ["automation:run", 0.004],
         ["automation:run:task", 0.001],
         ["slack:C2:person-0", 0.002],
       ] as const) {
         await store.recordExecution({
-          conversationId,
+          threadId,
           createdAtMs: overheadAt.getTime(),
           execution: {
-            runId: `turn-overhead-${conversationId}`,
+            runId: `turn-overhead-${threadId}`,
             status: "idle",
             updatedAtMs: overheadAt.getTime(),
           },
@@ -658,7 +658,7 @@ describe("conversation stats API", () => {
         .values(
           Array.from({ length: 5_001 }, (_, index) =>
             buildJuniorSqlThread({
-              conversationId: `internal:stats-cap:${index}`,
+              threadId: `internal:stats-cap:${index}`,
               source: "internal",
               destination: null,
               actor: null,
@@ -702,7 +702,7 @@ describe("conversation stats API", () => {
         .insert(juniorThreads)
         .values(
           buildJuniorSqlThread({
-            conversationId: `internal:stats-cache:${index}`,
+            threadId: `internal:stats-cache:${index}`,
             source: "internal",
             destination: null,
             actor: null,

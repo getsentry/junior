@@ -69,7 +69,7 @@ export function createEngineContext(
     executor: app.sql,
     queue: engineQueue(
       app.queue,
-      compat__wakeTopic(app.config.queue.conversationWorkTopic),
+      compat__wakeTopic(app.config.queue.threadWorkTopic),
     ),
     state: app.state,
     log: engineLogger,

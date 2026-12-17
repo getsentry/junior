@@ -273,7 +273,7 @@ it("rejects new handoff writes through the replacement boundary", async () => {
 it("keeps actor-owned MCP connections, authorizations, and loaded skills once across history replacement", async () => {
   const threadId = "local:test:host-fact-before-model";
   const authorization = {
-    conversationId: threadId,
+    threadId,
     kind: "mcp" as const,
     provider: "linear",
     actorId: "UALICE",
@@ -282,7 +282,7 @@ it("keeps actor-owned MCP connections, authorizations, and loaded skills once ac
   const legacyAuthorization = { ...authorization, authorizationId: "auth-0" };
   const recordHostFacts = async () => {
     await recordMcpProviderConnected(testApp(), {
-      conversationId: threadId,
+      threadId,
       provider: "linear",
       credentialSubjectId: "UALICE",
     });
@@ -293,7 +293,7 @@ it("keeps actor-owned MCP connections, authorizations, and loaded skills once ac
     await recordAuthorizationCompleted(testApp(), authorization);
     await recordAuthorizationCompleted(testApp(), legacyAuthorization);
     await recordSkillLoaded(testApp(), {
-      conversationId: threadId,
+      threadId,
       skillName: "release",
     });
   };
@@ -322,7 +322,7 @@ it("keeps actor-owned MCP connections, authorizations, and loaded skills once ac
 
   await expect(
     openThreadProjection(testApp(), {
-      conversationId: threadId,
+      threadId,
     }),
   ).resolves.toMatchObject({
     messages: [],
@@ -333,13 +333,13 @@ it("keeps actor-owned MCP connections, authorizations, and loaded skills once ac
   ).resolves.toHaveLength(6);
   await expect(
     loadConnectedMcpProviders(testApp(), {
-      conversationId: threadId,
+      threadId,
       credentialSubjectId: "UALICE",
     }),
   ).resolves.toEqual(["linear"]);
   await expect(
     loadConnectedMcpProviders(testApp(), {
-      conversationId: threadId,
+      threadId,
       credentialSubjectId: "UBOB",
     }),
   ).resolves.toEqual([]);
@@ -358,11 +358,11 @@ async function seedThread(
     .insert(juniorThreads)
     .values(
       buildJuniorSqlThread({
-        conversationId: threadId,
+        threadId,
         ...(parentThreadId
           ? {
-              parentConversationId: parentThreadId,
-              rootConversationId: parentThreadId,
+              parentThreadId,
+              rootThreadId: parentThreadId,
             }
           : undefined),
       }),
@@ -415,13 +415,13 @@ it("writes main's tool start each time, and a core Turn's once per call", async 
   const call = { id: "call-1", name: "systemTime" };
   const mainStart = () =>
     recordToolExecutionStarted(testApp(), {
-      conversationId: threadId,
+      threadId,
       idempotencyKey: undefined,
       toolCallId: call.id,
       toolName: call.name,
     });
   const coreStart = (turnId: string) =>
-    recordToolStart(testApp(), { conversationId: threadId, turnId }, call);
+    recordToolStart(testApp(), { threadId, turnId }, call);
   await mainStart();
   await mainStart();
   await coreStart("turn-a");
@@ -499,7 +499,7 @@ describe("SQL conversation storage", () => {
         .db()
         .insert(juniorThreadEvents)
         .values({
-          conversationId: THREAD_ID,
+          threadId: THREAD_ID,
           seq: 0,
           historyVersion: 0,
           schemaVersion: 1,
@@ -613,7 +613,7 @@ describe("SQL conversation storage", () => {
       .db()
       .update(juniorThreads)
       .set({ transcriptPurgedAt: new Date(2_500) })
-      .where(eq(juniorThreads.conversationId, THREAD_ID));
+      .where(eq(juniorThreads.threadId, THREAD_ID));
 
     const readThreadTimestamps = async () => {
       const [row] = await fixture.sql
@@ -624,7 +624,7 @@ describe("SQL conversation storage", () => {
           updatedAt: juniorThreads.updatedAt,
         })
         .from(juniorThreads)
-        .where(eq(juniorThreads.conversationId, THREAD_ID));
+        .where(eq(juniorThreads.threadId, THREAD_ID));
       return row;
     };
     const archived = await readThreadTimestamps();
@@ -721,7 +721,7 @@ describe("SQL conversation storage", () => {
       watchQueue: createThreadWorkQueueTestAdapter,
     });
     await lifecycle.start({
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       createdAtMs: 1_000,
       inputMessageIds: ["message-1"],
       surface: "internal",
@@ -730,13 +730,13 @@ describe("SQL conversation storage", () => {
 
     await Promise.all([
       lifecycle.complete({
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         createdAtMs: 2_000,
         outcome: "success",
         turnId: "turn-conflict",
       }),
       lifecycle.fail({
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         createdAtMs: 2_000,
         failureCode: "delivery_failed",
         turnId: "turn-conflict",
@@ -879,8 +879,8 @@ describe("SQL conversation storage", () => {
     ]);
     await fixture.sql.execute(
       `
-INSERT INTO junior_conversation_events (
-  conversation_id, seq, history_version, schema_version, type, payload, created_at
+INSERT INTO junior_thread_events (
+  thread_id, seq, history_version, schema_version, type, payload, created_at
 ) VALUES ($1, 2, 0, 1, 'message', '{}'::jsonb, $2)
 `,
       [THREAD_ID, new Date(3_000).toISOString()],
@@ -905,8 +905,8 @@ INSERT INTO junior_conversation_events (
 
     await fixture.sql.execute(
       `
-INSERT INTO junior_conversation_events (
-  conversation_id, seq, history_version, schema_version, type, payload, created_at
+INSERT INTO junior_thread_events (
+  thread_id, seq, history_version, schema_version, type, payload, created_at
 ) VALUES
   ($1, 0, 0, 1, 'message', '{}'::jsonb, $2),
   ($1, 1, 0, 1, 'messages_summarized', '{}'::jsonb, $2),
@@ -962,7 +962,7 @@ INSERT INTO junior_conversation_events (
     const thread = coerceThreadState({});
     await hydrateThreadMessages(testApp(), {
       conversation: thread,
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
     });
 
     const cursor = thread.messages[99]!.seq;
@@ -987,13 +987,13 @@ INSERT INTO junior_conversation_events (
     expect(thread.historyFromSeq).toBe(thread.messages[0]?.seq);
 
     await persistThreadMessageWindow(testApp(), {
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       historyFromSeq: thread.historyFromSeq!,
     });
     const reloaded = coerceThreadState({});
     await hydrateThreadMessages(testApp(), {
       conversation: reloaded,
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
     });
     expect(reloaded.messages.map((message) => message.id)).toEqual(kept);
     expect(reloaded.historyFromSeq).toBe(thread.historyFromSeq);
@@ -1008,7 +1008,7 @@ INSERT INTO junior_conversation_events (
       type: "subagent_started" as const,
       subagentInvocationId: "future-subagent-call",
       subagentKind: "task",
-      childConversationId: "subagent:future-child",
+      childThreadId: "subagent:future-child",
     };
 
     await store.append(THREAD_ID, [{ data, createdAtMs: 1_000 }]);
@@ -1074,8 +1074,8 @@ INSERT INTO junior_conversation_events (
 
       await fixture.sql.execute(
         `
-INSERT INTO junior_conversation_events (
-  conversation_id, seq, history_version, schema_version, type, payload, created_at
+INSERT INTO junior_thread_events (
+  thread_id, seq, history_version, schema_version, type, payload, created_at
 ) VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7)
 `,
         [
@@ -1113,8 +1113,8 @@ INSERT INTO junior_conversation_events (
 
     await fixture.sql.execute(
       `
-INSERT INTO junior_conversation_events (
-  conversation_id, seq, history_version, schema_version, type, payload, created_at
+INSERT INTO junior_thread_events (
+  thread_id, seq, history_version, schema_version, type, payload, created_at
 ) VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7)
 `,
       [
@@ -1139,8 +1139,8 @@ INSERT INTO junior_conversation_events (
 
     await fixture.sql.execute(
       `
-INSERT INTO junior_conversation_events (
-  conversation_id, seq, history_version, schema_version, type, payload, created_at
+INSERT INTO junior_thread_events (
+  thread_id, seq, history_version, schema_version, type, payload, created_at
 ) VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7)
 `,
       [
@@ -1251,7 +1251,7 @@ INSERT INTO junior_conversation_events (
         .db()
         .select({ lastActivityAt: juniorThreads.lastActivityAt })
         .from(juniorThreads)
-        .where(eq(juniorThreads.conversationId, THREAD_ID));
+        .where(eq(juniorThreads.threadId, THREAD_ID));
       return rows[0]!.lastActivityAt.getTime();
     }
 
@@ -1260,7 +1260,7 @@ INSERT INTO junior_conversation_events (
       .db()
       .update(juniorThreads)
       .set({ lastActivityAt: new Date(1_000) })
-      .where(eq(juniorThreads.conversationId, THREAD_ID));
+      .where(eq(juniorThreads.threadId, THREAD_ID));
     const events = createSqlThreadEventStore(fixture.sql, testApp().state);
 
     await events.append(THREAD_ID, [
@@ -1350,11 +1350,11 @@ INSERT INTO junior_conversation_events (
     const rows = await fixture.sql
       .db()
       .select({
-        conversationId: juniorThreads.conversationId,
+        threadId: juniorThreads.threadId,
         transcriptPurgedAt: juniorThreads.transcriptPurgedAt,
       })
       .from(juniorThreads)
-      .where(eq(juniorThreads.conversationId, THREAD_ID));
+      .where(eq(juniorThreads.threadId, THREAD_ID));
     expect(rows).toHaveLength(1);
     expect(rows[0]?.transcriptPurgedAt).toBeInstanceOf(Date);
 
@@ -1381,7 +1381,7 @@ INSERT INTO junior_conversation_events (
         transcriptPurgedAt: juniorThreads.transcriptPurgedAt,
       })
       .from(juniorThreads)
-      .where(eq(juniorThreads.conversationId, THREAD_ID));
+      .where(eq(juniorThreads.threadId, THREAD_ID));
     expect(reopened[0]?.transcriptPurgedAt).toBe(null);
   });
 });

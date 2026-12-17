@@ -67,7 +67,7 @@ describe("Turn sweep", () => {
     const [turn] = await db()
       .select()
       .from(juniorTurns)
-      .where(eq(juniorTurns.conversationId, harness.conversationId));
+      .where(eq(juniorTurns.threadId, harness.threadId));
     return turn!;
   }
 
@@ -87,11 +87,11 @@ describe("Turn sweep", () => {
     await db()
       .update(juniorTurnOutbox)
       .set({ createdAt: ago, updatedAt: ago })
-      .where(eq(juniorTurnOutbox.conversationId, harness.conversationId));
+      .where(eq(juniorTurnOutbox.threadId, harness.threadId));
     await db()
       .update(juniorTurns)
       .set({ endedAt: ago })
-      .where(eq(juniorTurns.conversationId, harness.conversationId));
+      .where(eq(juniorTurns.threadId, harness.threadId));
   }
 
   const sweep = (turnIds: string[]) => sweepTurnsOf(harness, turnIds);
@@ -173,7 +173,7 @@ describe("Turn sweep", () => {
     await db()
       .update(juniorTurnInbox)
       .set({ createdAt: sql`now() - make_interval(mins => 10)` })
-      .where(eq(juniorTurnInbox.conversationId, harness.conversationId));
+      .where(eq(juniorTurnInbox.threadId, harness.threadId));
     await expect(sweep([])).resolves.toEqual({
       wakes: 0,
       ends: [],
@@ -226,14 +226,14 @@ describe("Turn sweep", () => {
 
   it("keeps one wake for an input that main's Run holds, however often the sweep finds it", async () => {
     const app = harness.withAppQueue(testApp());
-    const { conversationId } = harness;
+    const { threadId } = harness;
     await requestThreadWork(app, {
-      conversationId,
+      threadId,
       destination: harness.destination,
       state: app.state,
     });
     const run = await startThreadWork(app, {
-      conversationId,
+      threadId,
       state: app.state,
     });
     if (run.status !== "acquired") throw new Error("Expected main's lease");
@@ -242,7 +242,7 @@ describe("Turn sweep", () => {
     await db()
       .update(juniorTurnInbox)
       .set({ createdAt: sql`now() - make_interval(mins => 10)` })
-      .where(eq(juniorTurnInbox.conversationId, conversationId));
+      .where(eq(juniorTurnInbox.threadId, threadId));
 
     const pendingWakes: number[] = [];
     for (let round = 0; round < 6; round += 1) {
@@ -255,16 +255,16 @@ describe("Turn sweep", () => {
         .set({
           createdAt: sql`${juniorTurnInbox.createdAt} - interval '5 minutes'`,
         })
-        .where(eq(juniorTurnInbox.conversationId, conversationId));
+        .where(eq(juniorTurnInbox.threadId, threadId));
     }
     expect(Math.max(...pendingWakes)).toBe(1);
 
     await completeThreadWork(app, {
-      conversationId,
+      threadId,
       leaseToken: run.leaseToken,
       state: app.state,
     });
-    await compat__wakeCoreAfterMainRun(app, conversationId, Date.now());
+    await compat__wakeCoreAfterMainRun(app, threadId, Date.now());
     await harness.runUntilIdle();
     expect(harness.sends()).toEqual([
       { text: "Three.", destination: harness.destination },
@@ -287,7 +287,7 @@ describe("Turn sweep", () => {
     await db()
       .update(juniorTurnInbox)
       .set({ createdAt: sql`now() - make_interval(mins => 10)` })
-      .where(eq(juniorTurnInbox.conversationId, harness.conversationId));
+      .where(eq(juniorTurnInbox.threadId, harness.threadId));
     await expect(sweep([])).resolves.toEqual({
       wakes: 1,
       ends: [],
@@ -365,7 +365,7 @@ describe("Turn sweep", () => {
   it("sends nothing for a queued Turn that waits behind a running one", async () => {
     const runningId = await claimWithoutMessage();
     const { turnId: waitingId } = await createTurn(harness.engineCtx, {
-      conversationId: harness.conversationId,
+      threadId: harness.threadId,
       priority: TURN_PRIORITY.normal,
     });
     await age(waitingId, 10);
@@ -550,7 +550,7 @@ describe("Turn sweep", () => {
       .set({ updatedAt: sql`now()` })
       .where(
         and(
-          eq(juniorTurnOutbox.conversationId, harness.conversationId),
+          eq(juniorTurnOutbox.threadId, harness.threadId),
           eq(juniorTurnOutbox.turnId, firstId),
         ),
       );
@@ -588,7 +588,7 @@ describe("Turn sweep", () => {
       .set({ nextAttemptAt: sql`now()` })
       .where(
         and(
-          eq(juniorTurnOutbox.conversationId, harness.conversationId),
+          eq(juniorTurnOutbox.threadId, harness.threadId),
           eq(
             juniorTurnOutbox.destinationKey,
             exactDestinationKey(harness.destination),

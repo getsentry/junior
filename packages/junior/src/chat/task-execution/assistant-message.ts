@@ -14,7 +14,7 @@ import type { ThreadState } from "@/chat/state/thread";
 
 export type DeliveryResult = {
   providerMessageId?: string;
-  providerConversationBindings?: ProviderThreadReference[];
+  providerThreadBindings?: ProviderThreadReference[];
 };
 
 /*
@@ -24,7 +24,7 @@ export type DeliveryResult = {
  */
 export type DeliverMessage = (input: {
   cards?: MessageCard[];
-  conversationId: string;
+  threadId: string;
   location: Location;
   text: string;
 }) => Promise<DeliveryResult>;
@@ -36,7 +36,7 @@ export async function commitAssistantMessage(
     cards?: MessageCard[];
     agentMessage?: AssistantMessage;
     conversation: ThreadState;
-    conversationId: string;
+    threadId: string;
     deliveryResult?: DeliveryResult;
     sessionId: string;
     source?: "slack" | "web";
@@ -69,10 +69,9 @@ export async function commitAssistantMessage(
           ? { agentMessage: args.agentMessage }
           : undefined),
         conversation: args.conversation,
-        conversationMessageId: threadMessageId,
-        conversationId: args.conversationId,
-        providerConversationBindings:
-          args.deliveryResult?.providerConversationBindings,
+        threadMessageId,
+        threadId: args.threadId,
+        providerThreadBindings: args.deliveryResult?.providerThreadBindings,
       }),
     );
   } catch (error) {

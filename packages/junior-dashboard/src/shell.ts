@@ -209,11 +209,11 @@ export function renderDashboard(
   agentName: string,
   {
     bootstrap,
-    conversationDetail,
+    threadDetail,
     sentry,
   }: {
     bootstrap?: DashboardBootstrap | undefined;
-    conversationDetail?: Promise<ThreadOpenDetail | undefined>;
+    threadDetail?: Promise<ThreadOpenDetail | undefined>;
     sentry?: BrowserSentryConfig | undefined;
   } = {},
 ): Response {
@@ -246,7 +246,7 @@ export function renderDashboard(
   <link rel="icon" href="/favicon.ico" type="image/png" />
   <link rel="apple-touch-icon" href="${DASHBOARD_INSTALL_ICON_PATH}" />
   ${renderSentryHead(sentry)}
-  <script>${threadOpenScript(basePath, Boolean(conversationDetail))}</script>
+  <script>${threadOpenScript(basePath, Boolean(threadDetail))}</script>
   <script>${inboxOpenScript(basePath)}</script>
   ${stylesheetLink()}
   ${clientPreloads}
@@ -318,10 +318,10 @@ export function renderDashboard(
 </body>
 </html>`;
   return new Response(
-    conversationDetail
+    threadDetail
       ? streamDocument(
           shell,
-          conversationDetail.then(
+          threadDetail.then(
             (detail) =>
               `\n  <script>${threadOpenDetailScript(detail)}</script>${end}`,
           ),

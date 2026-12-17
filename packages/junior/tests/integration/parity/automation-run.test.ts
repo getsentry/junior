@@ -57,7 +57,7 @@ const withObjectCards = z.object({
 });
 
 async function runReplyMessages(fixture: Fixture, automationId: string) {
-  const threads = await fixture.automationRunConversations(automationId);
+  const threads = await fixture.automationRunThreads(automationId);
   const events = (
     await Promise.all(threads.map((id) => fixture.events(id)))
   ).flat();
@@ -154,8 +154,8 @@ describe.each(ENGINES)(
               "Added the numbers.",
             );
             const automationId = await runToEnd(fixture);
-            const [runConversationId] =
-              await fixture.automationRunConversations(automationId);
+            const [runThreadId] =
+              await fixture.automationRunThreads(automationId);
 
             fixture.pinSlackTs("digest", TEST_MESSAGE_TS);
             await fixture.mention({
@@ -168,7 +168,7 @@ describe.each(ENGINES)(
             expect(fixture.slackPosts("digest")).toEqual([
               expect.stringMatching(/^Added the numbers\./),
             ]);
-            const texts = (await fixture.events(runConversationId!)).flatMap(
+            const texts = (await fixture.events(runThreadId!)).flatMap(
               (event) =>
                 event.type === "message" ? [String(event.payload["text"])] : [],
             );
@@ -200,8 +200,7 @@ describe.each(ENGINES)(
           { alsoTo: [TEST_DM_CHANNEL_ID] },
         );
         await fixture.drain();
-        const [runConversationId] =
-          await fixture.automationRunConversations(automationId);
+        const [runThreadId] = await fixture.automationRunThreads(automationId);
 
         fixture.pinSlackTs("digest", TEST_MESSAGE_TS);
         await fixture.directMessage({
@@ -218,9 +217,8 @@ describe.each(ENGINES)(
         expect(fixture.slackPosts("digest")).toEqual([
           "Yes, the digest is done.",
         ]);
-        const runTexts = (await fixture.events(runConversationId!)).flatMap(
-          (event) =>
-            event.type === "message" ? [String(event.payload["text"])] : [],
+        const runTexts = (await fixture.events(runThreadId!)).flatMap((event) =>
+          event.type === "message" ? [String(event.payload["text"])] : [],
         );
         expect(runTexts).not.toContainEqual(
           expect.stringContaining("is it done?"),
@@ -564,8 +562,7 @@ describe.each(ENGINES)(
 
         const automationId = await runToEnd(fixture);
 
-        const [conversationId] =
-          await fixture.automationRunConversations(automationId);
+        const [threadId] = await fixture.automationRunThreads(automationId);
         expect(await fixture.automationRuns(automationId)).toEqual([
           expect.objectContaining({ status: "completed" }),
         ]);
@@ -576,7 +573,7 @@ describe.each(ENGINES)(
           item: {
             status: "open",
             assignees: ["testuser@example.com"],
-            thread_ids: [conversationId],
+            thread_ids: [threadId],
           },
         });
       });

@@ -42,12 +42,12 @@ async function makeHeavy(fixture: StatusFixture, threadId: string) {
     .sql.db()
     .update(juniorThreads)
     .set({ title: text(200, "t") })
-    .where(eq(juniorThreads.conversationId, threadId));
+    .where(eq(juniorThreads.threadId, threadId));
   for (let index = 0; index < 3; index += 1) {
-    await fixture.conversationStore.createChild({
-      childConversationId: `agent:${threadId}:thread-${index}`,
+    await fixture.threadStore.createChild({
+      childThreadId: `agent:${threadId}:thread-${index}`,
       kind: "thread",
-      parentConversationId: threadId,
+      parentThreadId: threadId,
       title: text(200, "h"),
     });
   }
@@ -63,13 +63,13 @@ async function makeHeavy(fixture: StatusFixture, threadId: string) {
     },
   ]);
   await storeThreadMetadataFixture(testApp().sql.db(), {
-    conversationId: threadId,
+    threadId,
     summary: text(600, "s"),
     throughSeq: await lastSeq(testApp(), threadId),
   });
   await addItem(testApp(), threadId, ACTION_ITEM);
   const annotations = createPluginAnnotations({
-    conversationId: threadId,
+    threadId,
     db: testApp().sql.db(),
     plugin: "github",
   });
@@ -94,7 +94,7 @@ describe("conversation list API response budget", () => {
     const waitingIds: string[] = [];
     for (let index = 0; index < 3; index += 1) {
       const threadId = await recordSlackRoot(
-        fixture.conversationStore,
+        fixture.threadStore,
         `1700000000.1000${index}`,
       );
       await makeHeavy(fixture, threadId);
@@ -106,24 +106,24 @@ describe("conversation list API response budget", () => {
     });
     await setThreadStatus(db, waitingIds.slice(1), { status: "failed" });
     const staleId = await recordSlackRoot(
-      fixture.conversationStore,
+      fixture.threadStore,
       "1700000000.09999",
     );
     await setThreadStatus(db, [staleId], { status: "needs_input" });
     await db
       .update(juniorThreads)
       .set({ lastActivityAt: new Date(Date.now() - 8 * 24 * 60 * 60 * 1000) })
-      .where(eq(juniorThreads.conversationId, staleId));
+      .where(eq(juniorThreads.threadId, staleId));
     for (let index = 0; index < 50; index += 1) {
       await recordSlackRoot(
-        fixture.conversationStore,
+        fixture.threadStore,
         `1700000000.2${String(index).padStart(4, "0")}`,
       );
     }
     const pinnedIds: string[] = [];
     for (let index = 0; index < 5; index += 1) {
       const threadId = await recordSlackRoot(
-        fixture.conversationStore,
+        fixture.threadStore,
         `1700000000.3000${index}`,
       );
       await makeHeavy(fixture, threadId);
@@ -169,17 +169,17 @@ describe("conversation list API response budget", () => {
     const waitingIds: string[] = [];
     for (let index = 0; index <= THREAD_FEED_WAITING_LIMIT; index += 1) {
       const threadId = await recordSlackRoot(
-        fixture.conversationStore,
+        fixture.threadStore,
         `1700000000.1${String(index).padStart(4, "0")}`,
       );
       waitingIds.push(threadId);
     }
     const threadRootId = waitingIds.at(-1)!;
     const waitingThreadId = `agent:${threadRootId}:thread`;
-    await fixture.conversationStore.createChild({
-      childConversationId: waitingThreadId,
+    await fixture.threadStore.createChild({
+      childThreadId: waitingThreadId,
       kind: "thread",
-      parentConversationId: threadRootId,
+      parentThreadId: threadRootId,
     });
     await setThreadStatus(
       testApp().sql.db(),
@@ -187,31 +187,31 @@ describe("conversation list API response budget", () => {
       { status: "needs_input" },
     );
     const askedId = await recordSlackRoot(
-      fixture.conversationStore,
+      fixture.threadStore,
       "1700000000.09999",
     );
     await addItem(testApp(), askedId, ACTION_ITEM);
     for (let index = 0; index < 50; index += 1) {
       await recordSlackRoot(
-        fixture.conversationStore,
+        fixture.threadStore,
         `1700000000.2${String(index).padStart(4, "0")}`,
       );
     }
     const rootId = await recordSlackRoot(
-      fixture.conversationStore,
+      fixture.threadStore,
       "1700000000.30000",
     );
     for (let index = 0; index < THREAD_FEED_THREAD_LIMIT; index += 1) {
-      await fixture.conversationStore.createChild({
-        childConversationId: `agent:${rootId}:thread-${index}`,
+      await fixture.threadStore.createChild({
+        childThreadId: `agent:${rootId}:thread-${index}`,
         kind: "thread",
-        parentConversationId: rootId,
+        parentThreadId: rootId,
       });
     }
-    await fixture.conversationStore.createChild({
-      childConversationId: `agent:${rootId}:nested`,
+    await fixture.threadStore.createChild({
+      childThreadId: `agent:${rootId}:nested`,
       kind: "thread",
-      parentConversationId: `agent:${rootId}:thread-0`,
+      parentThreadId: `agent:${rootId}:thread-0`,
     });
 
     const response = await fixture.request("/api/threads");

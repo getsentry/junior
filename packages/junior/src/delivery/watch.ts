@@ -20,7 +20,7 @@ export async function deliverToWatch(
   { executor, state }: Pick<HostEngineContext, "executor" | "state">,
   row: {
     rowId: string;
-    conversationId: string;
+    threadId: string;
     eventSeq: number;
     turnId: string;
     watchId: string;
@@ -36,7 +36,7 @@ export async function deliverToWatch(
     .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorThreadEvents.conversationId, row.conversationId),
+        eq(juniorThreadEvents.threadId, row.threadId),
         eq(juniorThreadEvents.seq, row.eventSeq),
       ),
     );
@@ -54,8 +54,8 @@ export async function deliverToWatch(
     } else {
       try {
         await deliverAgentUpdate(app, {
-          conversationId: row.conversationId,
-          eventKey: updateEventKey(row.conversationId, {
+          threadId: row.threadId,
+          eventKey: updateEventKey(row.threadId, {
             type: "turn",
             turnId: row.turnId,
           }),
@@ -74,7 +74,7 @@ export async function deliverToWatch(
         settled = { state: "sent" };
       } catch (error) {
         logException(error, "conversation.watch.publish.failed", {
-          "app.conversation.id": row.conversationId,
+          "app.conversation.id": row.threadId,
           "app.event.event_type": AGENT_UPDATE_EVENT_TYPE,
         });
         settled = {
@@ -105,7 +105,7 @@ export async function deliverToWatch(
 async function turnSiblings(
   app: Pick<AppContext, "state">,
   { executor, state }: Pick<HostEngineContext, "executor" | "state">,
-  row: { rowId: string; conversationId: string; eventSeq: number },
+  row: { rowId: string; threadId: string; eventSeq: number },
   watch: Watch,
 ): Promise<Watch[]> {
   if (!isQuietEvent(watch, AGENT_UPDATE_EVENT_TYPE)) return [];
@@ -115,7 +115,7 @@ async function turnSiblings(
     .from(juniorTurnOutbox)
     .where(
       and(
-        eq(juniorTurnOutbox.conversationId, row.conversationId),
+        eq(juniorTurnOutbox.threadId, row.threadId),
         eq(juniorTurnOutbox.eventSeq, row.eventSeq),
         ne(juniorTurnOutbox.id, row.rowId),
       ),
@@ -130,7 +130,7 @@ async function turnSiblings(
   return siblings.filter(
     (sibling): sibling is Watch =>
       sibling !== undefined &&
-      sibling.conversationId === watch.conversationId &&
+      sibling.threadId === watch.threadId &&
       !isQuietEvent(sibling, AGENT_UPDATE_EVENT_TYPE),
   );
 }

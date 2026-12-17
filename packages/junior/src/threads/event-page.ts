@@ -35,7 +35,7 @@ async function readThreadEventRows(
   args: {
     afterSeq?: number | SQL | undefined;
     beforeSeq?: number | undefined;
-    conversationId: string;
+    threadId: string;
     direction: "backward" | "forward";
     limit: number;
     subagentMarkerIds?: string[];
@@ -55,12 +55,12 @@ async function readThreadEventRows(
           '[]'::jsonb
         )
         else ${juniorThreadEvents.payload}
-      end`,
+      end`.mapWith(juniorThreadEvents.payload),
     })
     .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorThreadEvents.conversationId, args.conversationId),
+        eq(juniorThreadEvents.threadId, args.threadId),
         args.beforeSeq === undefined
           ? undefined
           : lt(juniorThreadEvents.seq, args.beforeSeq),
@@ -105,10 +105,7 @@ function readLatestTurnsPageStart(
     .select({ seq: started.seq })
     .from(started)
     .where(
-      and(
-        eq(started.conversationId, threadId),
-        eq(started.type, "turn_started"),
-      ),
+      and(eq(started.threadId, threadId), eq(started.type, "turn_started")),
     )
     .orderBy(desc(started.seq))
     .offset(turns - 1)
@@ -119,7 +116,7 @@ function readLatestTurnsPageStart(
     .from(ended)
     .where(
       and(
-        eq(ended.conversationId, threadId),
+        eq(ended.threadId, threadId),
         inArray(ended.type, ["turn_completed", "turn_failed"]),
         lt(ended.seq, sql`(${turnStart})`),
       ),
@@ -134,7 +131,7 @@ async function readThreadIds(
     ...new Set(
       events.flatMap((event) =>
         event.data.type === "subagent_started"
-          ? [event.data.childConversationId]
+          ? [event.data.childThreadId]
           : [],
       ),
     ),
@@ -142,15 +139,15 @@ async function readThreadIds(
   if (ids.length === 0) return new Set();
   const rows = await executor
     .db()
-    .select({ conversationId: juniorThreads.conversationId })
+    .select({ threadId: juniorThreads.threadId })
     .from(juniorThreads)
     .where(
       and(
-        inArray(juniorThreads.conversationId, ids),
+        inArray(juniorThreads.threadId, ids),
         eq(juniorThreads.kind, "thread"),
       ),
     );
-  return new Set(rows.map((row) => row.conversationId));
+  return new Set(rows.map((row) => row.threadId));
 }
 
 async function readFirstEvent(
@@ -161,7 +158,7 @@ async function readFirstEvent(
     .db()
     .select(threadEventColumns)
     .from(juniorThreadEvents)
-    .where(eq(juniorThreadEvents.conversationId, threadId))
+    .where(eq(juniorThreadEvents.threadId, threadId))
     .orderBy(asc(juniorThreadEvents.seq))
     .limit(1);
   return row ? eventFromRow(row) : undefined;
@@ -187,7 +184,7 @@ async function projectThreadEvents(
   >,
   args: {
     canExposePayload: boolean;
-    conversationId: string;
+    threadId: string;
     events: ThreadEvent[];
     firstEvent?: ThreadEvent;
   },
@@ -209,7 +206,7 @@ async function projectThreadEvents(
       firstSeq === undefined
         ? []
         : readThreadEventRows(app.sql, {
-            conversationId: args.conversationId,
+            threadId: args.threadId,
             beforeSeq: firstSeq,
             direction: "backward",
             limit: 1,
@@ -218,7 +215,7 @@ async function projectThreadEvents(
       firstSeq === undefined
         ? []
         : readThreadEventRows(app.sql, {
-            conversationId: args.conversationId,
+            threadId: args.threadId,
             beforeSeq: firstSeq,
             direction: "backward",
             limit: 1,
@@ -227,7 +224,7 @@ async function projectThreadEvents(
       endedMarkerIds.length === 0
         ? []
         : readThreadEventRows(app.sql, {
-            conversationId: args.conversationId,
+            threadId: args.threadId,
             direction: "forward",
             limit: endedMarkerIds.length,
             subagentMarkerIds: endedMarkerIds,
@@ -236,14 +233,14 @@ async function projectThreadEvents(
       toolResultIds.length === 0
         ? []
         : readThreadEventRows(app.sql, {
-            conversationId: args.conversationId,
+            threadId: args.threadId,
             direction: "forward",
             limit: toolResultIds.length,
             toolCallIds: toolResultIds,
             types: ["tool_execution_started"],
           }),
       args.canExposePayload
-        ? hydrateMessageAttachments(app.sql, args.conversationId, events)
+        ? hydrateMessageAttachments(app.sql, args.threadId, events)
         : undefined,
     ]);
 
@@ -251,7 +248,7 @@ async function projectThreadEvents(
   const [threadIds, agentMessagePeers] = await Promise.all([
     readThreadIds(app.sql, [...events, ...subagentStartEvents]),
     args.canExposePayload
-      ? readAgentMessagePeers(app, args.conversationId, events)
+      ? readAgentMessagePeers(app, args.threadId, events)
       : undefined,
   ]);
   const projected = projectEventPage({
@@ -282,19 +279,18 @@ async function scanThreadEventPage(
     afterSeq?: number | SQL;
     beforeSeq?: number | undefined;
     canExposePayload: boolean;
-    conversationId: string;
+    threadId: string;
     direction: "backward" | "forward";
     limit: number;
   },
 ): Promise<ThreadReportEvent[]> {
   const scanSize = Math.max(args.limit + 1, MIN_SCAN_SIZE);
-  const firstEventRead = readFirstEvent(app.sql, args.conversationId);
+  const firstEventRead = readFirstEvent(app.sql, args.threadId);
   const windowed = args.direction === "backward" && args.afterSeq === undefined;
   const events: ThreadEvent[] = [];
   let { afterSeq, beforeSeq } = args;
   if (windowed && beforeSeq === undefined) {
-    beforeSeq =
-      (await readThreadLastEventSeq(app.sql, args.conversationId)) + 1;
+    beforeSeq = (await readThreadLastEventSeq(app.sql, args.threadId)) + 1;
   }
   let windowSize = scanSize;
   let firstEvent: ThreadEvent | undefined;
@@ -307,7 +303,7 @@ async function scanThreadEventPage(
       readThreadEventRows(app.sql, {
         afterSeq: windowStart === undefined ? afterSeq : windowStart - 1,
         beforeSeq,
-        conversationId: args.conversationId,
+        threadId: args.threadId,
         direction: args.direction,
         limit: scanSize,
       }),
@@ -344,7 +340,7 @@ async function scanThreadEventPage(
 
   return projectThreadEvents(app, {
     canExposePayload: args.canExposePayload,
-    conversationId: args.conversationId,
+    threadId: args.threadId,
     events,
     ...(firstEvent ? { firstEvent } : undefined),
   });
@@ -358,7 +354,7 @@ export async function readThreadEventPage(
   args: {
     beforeSeq?: number | undefined;
     canExposePayload: boolean;
-    conversationId: string;
+    threadId: string;
     latestTurns?: number | undefined;
     limit: number;
   },
@@ -370,7 +366,7 @@ export async function readThreadEventPage(
   const pageStart =
     latestTurns === undefined
       ? undefined
-      : readLatestTurnsPageStart(app.sql, args.conversationId, latestTurns);
+      : readLatestTurnsPageStart(app.sql, args.threadId, latestTurns);
   const [projected, startRows] = await Promise.all([
     scanThreadEventPage(app, {
       ...pageArgs,
@@ -397,7 +393,7 @@ export async function readThreadEventPageAround(
   >,
   args: {
     canExposePayload: boolean;
-    conversationId: string;
+    threadId: string;
     limit: number;
     seq: number;
   },
@@ -439,7 +435,7 @@ export async function readThreadEventPageAfter(
   args: {
     afterSeq: number;
     canExposePayload: boolean;
-    conversationId: string;
+    threadId: string;
     limit: number;
   },
 ): Promise<{
@@ -467,7 +463,7 @@ export async function readThreadLastEventSeq(
     .db()
     .select({ seq: max(juniorThreadEvents.seq) })
     .from(juniorThreadEvents)
-    .where(eq(juniorThreadEvents.conversationId, threadId));
+    .where(eq(juniorThreadEvents.threadId, threadId));
   return row?.seq ?? -1;
 }
 
@@ -482,7 +478,7 @@ export async function readThreadMessageEventSeq(
     .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorThreadEvents.conversationId, threadId),
+        eq(juniorThreadEvents.threadId, threadId),
         eq(juniorThreadEvents.type, "message"),
         sql`${juniorThreadEvents.payload}->>'messageId' = ${messageId}`,
       ),

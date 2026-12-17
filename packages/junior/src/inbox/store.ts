@@ -99,19 +99,19 @@ export function ownerThreadId(
 }
 
 function ownerThreadIds(
-  owners: readonly { ownerConversationId: string | null }[],
+  owners: readonly { ownerThreadId: string | null }[],
 ): string[] {
   return [
     ...new Set(
       owners.flatMap((owner) =>
-        owner.ownerConversationId ? [owner.ownerConversationId] : [],
+        owner.ownerThreadId ? [owner.ownerThreadId] : [],
       ),
     ),
   ];
 }
 
 function ownerColumns() {
-  return { ownerConversationId: inboxItemOwnerThreadId() };
+  return { ownerThreadId: inboxItemOwnerThreadId() };
 }
 
 export interface InboxItem {
@@ -125,9 +125,9 @@ export interface InboxItem {
   closeReason?: string;
   closedAt?: Date;
   closedBy?: InboxItemAssignee;
-  conversationIds: string[];
+  threadIds: string[];
   createdAt: Date;
-  ownerRootConversationId?: string | null;
+  ownerRootThreadId?: string | null;
   id: string;
   kind: InboxItemKind;
   owner: InboxItemOwner;
@@ -147,7 +147,7 @@ export interface InboxItemContent {
   assignedToEveryone: boolean;
   assigneeUserIds: string[];
   body: string;
-  conversationIds: string[];
+  threadIds: string[];
   kind: InboxItemKind;
   request?: InboxItemRequest | InboxItemNoticeRequest;
   subject: InboxItemSubject;
@@ -183,7 +183,7 @@ function itemRowFields() {
 }
 
 function ownerRun(): SQL {
-  return inboxItemOwnedByThread(juniorAutomationRuns.conversationId);
+  return inboxItemOwnedByThread(juniorAutomationRuns.threadId);
 }
 
 function selectItemRows(db: JuniorDatabase) {
@@ -208,7 +208,7 @@ async function hydrate(
   const rows = itemRows.map((row) => row.item);
   const ids = rows.map((row) => row.id);
   const readLinkUsers = async () => {
-    const [assigneeRows, conversationRows] =
+    const [assigneeRows, threadRows] =
       reads?.links ?? (await readItemLinks(db, ids));
     const userIds = [
       ...assigneeRows.map((row) => row.userId),
@@ -225,9 +225,9 @@ async function hydrate(
       userIds.filter((id) => !known.has(id)),
     );
     const users = new Map([...known, ...missed]);
-    return { assigneeRows, conversationRows, users };
+    return { assigneeRows, threadRows, users };
   };
-  const [{ assigneeRows, conversationRows, users }, heads] = await Promise.all([
+  const [{ assigneeRows, threadRows, users }, heads] = await Promise.all([
     readLinkUsers(),
     readInboxItemHeads(
       db,
@@ -255,9 +255,9 @@ async function hydrate(
         .flatMap((assignee) => users.get(assignee.userId) ?? [])
         .sort((a, b) => a.email.localeCompare(b.email)),
       body: content.body ?? "",
-      conversationIds: conversationRows
+      threadIds: threadRows
         .filter((link) => link.itemId === row.id)
-        .map((link) => link.conversationId)
+        .map((link) => link.threadId)
         .sort(),
       createdAt: row.createdAt,
       id: row.id,
@@ -317,7 +317,7 @@ function questionColumns(content: InboxItemContent) {
 async function replaceLinks(
   db: JuniorDatabase,
   itemId: string,
-  content: Pick<InboxItemContent, "assigneeUserIds" | "conversationIds">,
+  content: Pick<InboxItemContent, "assigneeUserIds" | "threadIds">,
 ): Promise<void> {
   await db
     .delete(juniorInboxItemAssignees)
@@ -331,13 +331,11 @@ async function replaceLinks(
       .insert(juniorInboxItemAssignees)
       .values(userIds.map((userId) => ({ itemId, userId })));
   }
-  const threadIds = [...new Set(content.conversationIds)];
+  const threadIds = [...new Set(content.threadIds)];
   if (threadIds.length > 0) {
     await db
       .insert(juniorInboxItemThreads)
-      .values(
-        threadIds.map((threadId) => ({ itemId, conversationId: threadId })),
-      );
+      .values(threadIds.map((threadId) => ({ itemId, threadId })));
   }
 }
 
@@ -467,7 +465,7 @@ export async function insertInboxItem(
         .insert(juniorQuestions)
         .values({
           ...questionColumns(input),
-          conversationId: input.owner.id,
+          threadId: input.owner.id,
           createdAt: now,
           id: input.subject.id,
           turnId: input.addedByTurnId ?? null,
@@ -571,7 +569,7 @@ export async function updateInboxItemContent(
 export async function dismissOpenInboxItems(
   db: JuniorDatabase,
   input: { nowMs: number; reason: string } & (
-    | { ownerConversationIds: readonly string[] }
+    | { ownerThreadIds: readonly string[] }
     | { automationId: string }
     | { ids: readonly string[] }
   ),
@@ -594,7 +592,7 @@ export async function dismissOpenInboxItems(
           : "automationId" in input
             ? inboxItemAddedByAutomation(input.automationId)
             : and(
-                inboxItemOwnedByThreads(input.ownerConversationIds),
+                inboxItemOwnedByThreads(input.ownerThreadIds),
                 not(inboxItemAddedByAnyAutomation()),
               ),
       ),
@@ -665,7 +663,7 @@ function subjectNameMatches(query: string): SQL[] {
         items.subjectId,
         subqueries
           .select({
-            id: sql<string>`${todos.conversationId} || ':' || ${todos.id}`,
+            id: sql<string>`${todos.threadId} || ':' || ${todos.id}`,
           })
           .from(todos)
           .where(prefixMatch(todoSearchDocument(todos), typed)),
@@ -731,8 +729,8 @@ function searchConditions(
   if (filters.automationId) {
     conditions.push(inboxItemAddedByAutomation(filters.automationId));
   }
-  if (filters.conversationId) {
-    conditions.push(inboxItemLinkedTo(filters.conversationId));
+  if (filters.threadId) {
+    conditions.push(inboxItemLinkedTo(filters.threadId));
   }
   if (filters.assignee) {
     conditions.push(
@@ -775,7 +773,7 @@ export async function searchInboxItems(
     db
       .select({
         ...itemRowFields(),
-        ownerRootConversationId: inboxItemOwner.rootConversationId,
+        ownerRootThreadId: inboxItemOwner.rootThreadId,
       })
       .from(juniorInboxItems)
       .leftJoin(juniorAutomationRuns, ownerRun())
@@ -804,10 +802,10 @@ export async function searchInboxItems(
     )
     .limit(filters.limit);
   const roots = new Map(
-    rows.map((row) => [row.item.id, row.ownerRootConversationId]),
+    rows.map((row) => [row.item.id, row.ownerRootThreadId]),
   );
   return (await hydrate(db, rows)).map((item) => ({
     ...item,
-    ownerRootConversationId: roots.get(item.id) ?? null,
+    ownerRootThreadId: roots.get(item.id) ?? null,
   }));
 }

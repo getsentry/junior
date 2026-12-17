@@ -1,27 +1,27 @@
 import JuniorKit
 import SwiftUI
 
-/// Public / Private picker for a new Conversation.
+/// Public / Private picker for a new Thread.
 struct VisibilityMenu: View {
-  @Binding var visibility: ConversationVisibility
+  @Binding var visibility: ThreadVisibility
 
   var body: some View {
     Menu {
       Picker("Visibility", selection: $visibility) {
         Label {
           Text("Public")
-          Text("Other conversations can read it")
+          Text("Other threads can read it")
         } icon: {
           Image(systemName: "globe")
         }
-        .tag(ConversationVisibility.public)
+        .tag(ThreadVisibility.public)
         Label {
           Text("Private")
-          Text("Other conversations can't see it")
+          Text("Other threads can't see it")
         } icon: {
           Image(systemName: "lock")
         }
-        .tag(ConversationVisibility.private)
+        .tag(ThreadVisibility.private)
       }
     } label: {
       HStack(spacing: 6) {

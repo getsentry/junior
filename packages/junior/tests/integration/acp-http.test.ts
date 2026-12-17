@@ -23,7 +23,7 @@ describe("remote ACP HTTP", () => {
     const harness = await createThreadWebHarness(testApp());
     const { app } = await createAcpTestApp({
       botName: "Marky",
-      conversationWork: harness.conversationWork,
+      threadWork: harness.threadWork,
     });
 
     const response = await app.fetch(initializeRequest());
@@ -38,7 +38,7 @@ describe("remote ACP HTTP", () => {
     const harness = await createThreadWebHarness(testApp());
     const { app } = await createAcpTestApp({
       botName: "Marky",
-      conversationWork: harness.conversationWork,
+      threadWork: harness.threadWork,
       dashboard: { disabled: true },
     });
 
@@ -54,7 +54,7 @@ describe("remote ACP HTTP", () => {
     const harness = await createThreadWebHarness(testApp());
     const { app, context: appContext } = await createAcpTestApp({
       botName: "Marky",
-      conversationWork: harness.conversationWork,
+      threadWork: harness.threadWork,
     });
 
     const anonymous = await app.fetch(initializeRequest());
@@ -104,7 +104,7 @@ describe("remote ACP HTTP", () => {
     const harness = await createThreadWebHarness(testApp());
     const { app } = await createAcpTestApp({
       botName: "Marky",
-      conversationWork: harness.conversationWork,
+      threadWork: harness.threadWork,
     });
     const nullId = await app.fetch(initializeRequest(null));
     const malformed = await app.request(ACP_URL, {
@@ -167,7 +167,7 @@ describe("remote ACP HTTP", () => {
     const harness = await createThreadWebHarness(testApp());
     const { app, context: appContext } = await createAcpTestApp({
       botName: "Marky",
-      conversationWork: harness.conversationWork,
+      threadWork: harness.threadWork,
     });
 
     const error = await withAcpClient(appContext, {
@@ -208,7 +208,7 @@ describe("remote ACP HTTP", () => {
     );
     const { app, context: appContext } = await createAcpTestApp({
       botName: "Marky",
-      conversationWork: harness.conversationWork,
+      threadWork: harness.threadWork,
     });
     const expectedFirstPromptText =
       "First\nACP prompt.\nResource link:\nName: client file\nURI: file:///client/workspace/file.ts\nTitle: Workspace file\nDescription: Relevant TypeScript source\nMIME type: text/typescript\nSize: 123 bytes";
@@ -271,9 +271,9 @@ describe("remote ACP HTTP", () => {
 
     const sessionId = await firstSession;
     await expect(
-      harness.conversationStore.get({ conversationId: sessionId }),
+      harness.threadStore.get({ threadId: sessionId }),
     ).resolves.toMatchObject({
-      conversationId: sessionId,
+      threadId: sessionId,
       source: "web",
       visibility: "private",
     });
@@ -436,7 +436,7 @@ describe("remote ACP HTTP", () => {
     );
     const { app, context: appContext } = await createAcpTestApp({
       botName: "Marky",
-      conversationWork: harness.conversationWork,
+      threadWork: harness.threadWork,
     });
 
     await withRawAcpConnection(appContext, {
@@ -530,7 +530,7 @@ describe("remote ACP HTTP", () => {
     );
     const { app, context: appContext } = await createAcpTestApp({
       botName: "Marky",
-      conversationWork: harness.conversationWork,
+      threadWork: harness.threadWork,
     });
     const promptAccepted = deferred();
     const sessionStreamOpened = deferred<Response>();
@@ -662,7 +662,7 @@ describe("remote ACP HTTP", () => {
     );
     const { app, context: appContext } = await createAcpTestApp({
       botName: "Marky",
-      conversationWork: harness.conversationWork,
+      threadWork: harness.threadWork,
     });
     const sessionCreated = deferred<string>();
     let cancelActiveTurn: (() => Promise<void>) | undefined;
@@ -767,7 +767,7 @@ describe("remote ACP HTTP", () => {
     );
     const { app, context: appContext } = await createAcpTestApp({
       botName: "Marky",
-      conversationWork: harness.conversationWork,
+      threadWork: harness.threadWork,
     });
     let sessionId: string | undefined;
     const failed = withAcpClient(appContext, {
@@ -824,7 +824,7 @@ describe("remote ACP HTTP", () => {
     const harness = await createThreadWebHarness(testApp());
     const { app, context: appContext } = await createAcpTestApp({
       botName: "Marky",
-      conversationWork: harness.conversationWork,
+      threadWork: harness.threadWork,
     });
     const errors = await withAcpClient(appContext, {
       app,

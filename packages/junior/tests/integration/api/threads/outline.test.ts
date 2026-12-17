@@ -46,9 +46,9 @@ async function readOutline(
 describe("conversation outline API", () => {
   it("lists the person messages of the whole Conversation with their replies", async () => {
     const threadId = "local:test:outline";
-    await testApp().stores.conversations.recordActivity({
-      destination: { platform: "local" as const, conversationId: threadId },
-      conversationId: threadId,
+    await testApp().stores.threads.recordActivity({
+      destination: { platform: "local" as const, threadId },
+      threadId,
       nowMs: 1,
       source: "internal",
       title: "Outline",
@@ -98,14 +98,14 @@ describe("conversation outline API", () => {
 
   it("lists no items for a viewer who cannot see the transcript", async () => {
     const threadId = "slack:C-private:outline";
-    await testApp().stores.conversations.recordActivity({
+    await testApp().stores.threads.recordActivity({
       actor: {
         email: "Participant@Example.com",
         platform: "slack",
         slackUserId: "U-participant",
         teamId: "TPRIVATE",
       },
-      conversationId: threadId,
+      threadId,
       destination: {
         channelId: "CPRIVATE",
         platform: "slack",

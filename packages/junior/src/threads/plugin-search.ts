@@ -20,9 +20,9 @@ const MAX_LIMIT = 25;
 
 function toMatch(match: ThreadSearchResult): PluginThreadMatch {
   return {
-    threadId: match.conversationId,
-    ...(match.rootConversationId !== match.conversationId
-      ? { rootThreadId: match.rootConversationId }
+    threadId: match.threadId,
+    ...(match.rootThreadId !== match.threadId
+      ? { rootThreadId: match.rootThreadId }
       : undefined),
     status: match.status,
     ...(match.summary ? { summary: match.summary } : undefined),
@@ -48,7 +48,7 @@ export function createPluginThreads(
           ...related,
           query: input.query,
           ...(input.repository ? { repository: input.repository } : undefined),
-          requesterConversationId: threadId,
+          requesterThreadId: threadId,
         });
         return conversations;
       } catch (error) {
@@ -79,17 +79,17 @@ export function createPluginThreads(
       };
       const find = async (filters: Partial<ThreadSearch>) =>
         await searchThreads(app, app.sql.db(), {
-          requesterConversationId: threadId,
+          requesterThreadId: threadId,
           search: { ...search, ...filters },
         });
       const [working, newest] = await Promise.all([
         find({ statuses: ["working"] }),
         find({}),
       ]);
-      const seen = new Set(working.map((match) => match.conversationId));
+      const seen = new Set(working.map((match) => match.threadId));
       const matches = [
         ...working,
-        ...newest.filter((match) => !seen.has(match.conversationId)),
+        ...newest.filter((match) => !seen.has(match.threadId)),
       ].slice(0, limit);
       return matches.map(toMatch);
     },

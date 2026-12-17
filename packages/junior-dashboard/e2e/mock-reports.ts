@@ -53,7 +53,7 @@ export async function findMockThreadDetail(
   const query = threadDetailQuerySchema.parse(
     Object.fromEntries(url.searchParams),
   );
-  const report = (await mockReports()).conversationDetail(
+  const report = (await mockReports()).threadDetail(
     threadId ?? pathSegment(url),
     query,
   );

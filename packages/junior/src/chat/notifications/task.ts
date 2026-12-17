@@ -61,7 +61,7 @@ async function starterUserId(
       juniorIdentities,
       eq(juniorIdentities.id, juniorThreads.actorIdentityId),
     )
-    .where(eq(juniorThreads.conversationId, run.threadId))
+    .where(eq(juniorThreads.threadId, run.threadId))
     .limit(1);
   if (root?.userId) return root.userId;
   if (run.actorUserId) return run.actorUserId;
@@ -76,7 +76,7 @@ async function readThreadTitle(
   const rows = await db
     .select({ title: juniorThreads.title })
     .from(juniorThreads)
-    .where(eq(juniorThreads.conversationId, threadId))
+    .where(eq(juniorThreads.threadId, threadId))
     .limit(1);
   return rows[0]?.title?.trim() || undefined;
 }
@@ -126,7 +126,7 @@ async function notifyReply(
 
   if (await hasReadLatestReply(db, run.threadId, userId)) {
     await closeReadReplyNotice(db, {
-      conversationId: run.threadId,
+      threadId: run.threadId,
       nowMs: Date.now(),
       userId,
     });
@@ -135,7 +135,7 @@ async function notifyReply(
 
   if (await isThreadWaitingOnUser(db, run.threadId, userId)) {
     await closeWaitingReplyNotice(db, {
-      conversationId: run.threadId,
+      threadId: run.threadId,
       nowMs: Date.now(),
       userId,
     });
@@ -147,7 +147,7 @@ async function notifyReply(
   const body = notificationPreview(reply.text) || "New reply";
   const itemId = await upsertReplyNotice(app, db, {
     body,
-    conversationId: run.threadId,
+    threadId: run.threadId,
     nowMs: Date.now(),
     starterUserId: userId,
     turnId: run.runId,

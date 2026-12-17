@@ -12,20 +12,20 @@ export async function verifiedTimerWatchSubject(
   fromParent: boolean,
 ): Promise<CredentialSubject | undefined> {
   if (subject?.binding.type !== "timer-watch") return undefined;
-  const watchThreadId = subject.binding.conversationId;
+  const watchThreadId = subject.binding.threadId;
   if (
     watchThreadId !== threadId &&
     !(
       fromParent &&
       (await readThreadLineage(app, threadId)).some(
-        (entry) => entry.conversationId === watchThreadId,
+        (entry) => entry.threadId === watchThreadId,
       )
     )
   ) {
     return undefined;
   }
   return verifyTimerWatchCredentialSubject(app, {
-    conversationId: watchThreadId,
+    threadId: watchThreadId,
     subject,
     watchId: subject.binding.watchId,
   })

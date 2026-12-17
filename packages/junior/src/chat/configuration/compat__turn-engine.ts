@@ -37,8 +37,8 @@ export async function compat__engineFor(
     .innerJoin(
       engineRoot,
       eq(
-        engineRoot.conversationId,
-        sql`coalesce(${juniorThreads.rootConversationId}, ${juniorThreads.conversationId})`,
+        engineRoot.threadId,
+        sql`coalesce(${juniorThreads.rootThreadId}, ${juniorThreads.threadId})`,
       ),
     )
     .leftJoin(
@@ -55,7 +55,7 @@ export async function compat__engineFor(
         eq(juniorLocationConfigurations.key, compat__TURN_ENGINE_KEY),
       ),
     )
-    .where(eq(juniorThreads.conversationId, threadId))
+    .where(eq(juniorThreads.threadId, threadId))
     .limit(1);
   const channel =
     row?.destinationId || options.destination?.platform !== "slack"

@@ -24,7 +24,7 @@ const testApp = useAppContext();
 
 describe("conversation pending messages API", () => {
   it("returns accepted web mailbox rows before history commit", async () => {
-    const { actor, conversationStore, queue, state } =
+    const { actor, threadStore, queue, state } =
       await createThreadFixture(testApp());
     const accepted = await createAndEnqueueThread(
       testApp(),
@@ -33,7 +33,7 @@ describe("conversation pending messages API", () => {
         idempotencyKey: "pending-web-1",
         message: "dashboard follow-up",
       },
-      { conversationStore, queue, state },
+      { threadStore, queue, state },
     );
     const [author] = await testApp()
       .sql.db()
@@ -104,14 +104,14 @@ describe("conversation pending messages API", () => {
       }),
     });
     const threadId = "slack:C123:1712345.0001";
-    await testApp().stores.conversations.recordActivity({
+    await testApp().stores.threads.recordActivity({
       actor: {
         email: "owner@example.com",
         platform: "slack",
         slackUserId: "UOWNER",
         teamId: "T123",
       },
-      conversationId: threadId,
+      threadId,
       destination: {
         channelId: "C123",
         platform: "slack",
@@ -125,7 +125,7 @@ describe("conversation pending messages API", () => {
 
     await appendInboundMessage(testApp(), {
       message: {
-        conversationId: threadId,
+        threadId,
         createdAtMs: 3_000,
         delivery: "interrupt",
         destination: {
@@ -211,7 +211,7 @@ describe("conversation pending messages API", () => {
   });
 
   it("redacts mailbox content for non-participants on private conversations", async () => {
-    const { actor, conversationStore, queue, state } =
+    const { actor, threadStore, queue, state } =
       await createThreadFixture(testApp());
     const accepted = await createAndEnqueueThread(
       testApp(),
@@ -221,7 +221,7 @@ describe("conversation pending messages API", () => {
         message: "secret follow-up",
         visibility: "private",
       },
-      { conversationStore, queue, state },
+      { threadStore, queue, state },
     );
 
     const app = new Hono<{ Variables: JuniorApiVariables }>();
@@ -271,7 +271,7 @@ describe("conversation pending messages API", () => {
   });
 
   it("keeps append-only web continues visible in the mailbox snapshot", async () => {
-    const { actor, conversationStore, queue, state } =
+    const { actor, threadStore, queue, state } =
       await createThreadFixture(testApp());
     const created = await createAndEnqueueThread(
       testApp(),
@@ -280,17 +280,17 @@ describe("conversation pending messages API", () => {
         idempotencyKey: "pending-continue-root",
         message: "first",
       },
-      { conversationStore, queue, state },
+      { threadStore, queue, state },
     );
     const continued = await appendAndEnqueueWebMessage(
       testApp(),
       {
         actor,
-        conversationId: created.threadId,
+        threadId: created.threadId,
         idempotencyKey: "pending-continue-2",
         message: "second",
       },
-      { conversationStore, queue, state },
+      { threadStore, queue, state },
     );
 
     const app = await signedInJuniorApi(testApp(), "reader@example.com");

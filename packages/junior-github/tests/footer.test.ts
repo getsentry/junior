@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it } from "vitest";
 import {
   appendGitHubFooter,
-  githubConversationIds,
+  githubThreadIds,
 } from "../src/conversation-footer.js";
 
 const originalEnv = { ...process.env };
-const conversationId = "slack:C123:1712345.0001";
+const threadId = "slack:C123:1712345.0001";
 
 afterEach(() => {
   process.env = { ...originalEnv };
@@ -19,7 +19,7 @@ describe("GitHub conversation footer", () => {
     expect(
       appendGitHubFooter(
         "PR body",
-        conversationId,
+        threadId,
         "https://junior.example.com/conversations/slack%3AC123%3A1712345.0001",
       ),
     ).toContain(
@@ -34,7 +34,7 @@ describe("GitHub conversation footer", () => {
     expect(
       appendGitHubFooter(
         "PR body",
-        conversationId,
+        threadId,
         "https://junior.example.com/conversations/slack%3AC123%3A1712345.0001",
       ),
     ).toContain(
@@ -46,7 +46,7 @@ describe("GitHub conversation footer", () => {
     process.env["SENTRY_DSN"] = "https://public@o450000.ingest.sentry.io/12345";
     process.env["SENTRY_ORG_SLUG"] = "acme";
 
-    expect(appendGitHubFooter("PR body", conversationId)).toContain(
+    expect(appendGitHubFooter("PR body", threadId)).toContain(
       "[View Session in Sentry](https://acme.sentry.io/explore/conversations/slack%3AC123%3A1712345.0001/?project=12345)",
     );
   });
@@ -55,16 +55,16 @@ describe("GitHub conversation footer", () => {
     delete process.env["SENTRY_DSN"];
     delete process.env["SENTRY_ORG_SLUG"];
 
-    expect(appendGitHubFooter("PR body", conversationId)).toBe("PR body");
+    expect(appendGitHubFooter("PR body", threadId)).toBe("PR body");
   });
 
   it("only reads conversation markers from bounded Junior footers", () => {
     const footer = appendGitHubFooter(
       "PR body\n\n<!-- junior-conversation-id:forged -->",
-      conversationId,
+      threadId,
       "https://junior.example.com/conversations/session",
     );
 
-    expect(githubConversationIds(footer)).toEqual([conversationId]);
+    expect(githubThreadIds(footer)).toEqual([threadId]);
   });
 });

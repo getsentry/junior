@@ -68,10 +68,10 @@ function ctx(
     return {
       app,
       turnTools: rootTurnTools,
-      conversationId: "local:test:tool-registration",
+      threadId: "local:test:tool-registration",
       destination: {
         platform: "local" as const,
-        conversationId: "local:test:tool-registration",
+        threadId: "local:test:tool-registration",
       },
       egress: noopEgress,
       source: createLocalSource("local:test:tool-registration"),
@@ -82,8 +82,8 @@ function ctx(
   return {
     app,
     turnTools: rootTurnTools,
-    conversationId: `slack:${channelId}:1700000000.100000`,
-    conversationPrivacy:
+    threadId: `slack:${channelId}:1700000000.100000`,
+    threadPrivacy:
       sourceVisibility ?? (channelId.startsWith("C") ? "public" : "private"),
     slackActionToken: actionToken,
     destination: {
@@ -247,7 +247,7 @@ describe("Slack tool registration", () => {
         {
           ...ctx(testApp(), "C12345"),
           attachmentStorage: createMemoryAttachmentStorage(),
-          parentConversationId: "slack:C12345:1700000000.100000",
+          parentThreadId: "slack:C12345:1700000000.100000",
           turnTools: turnBehavior({ kind, hasParent: true, personInput }).tools,
           listedTools: LISTED_TURN_TOOLS,
         },
@@ -262,22 +262,19 @@ describe("Slack tool registration", () => {
         expect(child).toHaveProperty(read);
       }
       expect(slackWrites(root)).toEqual(
-        [
-          ...NAMED_TARGET_SLACK_WRITES,
-          "addReaction",
-          "slackCanvasCreate",
-        ].sort(),
+        [...NAMED_TARGET_SLACK_WRITES, "slackCanvasCreate"].sort(),
       );
       expect(slackWrites(child)).toEqual(slackWrites(root));
       expect(child["sendFiles"]?.description).toBe(
         root["sendFiles"]?.description,
       );
       expect(root["slackCanvasCreate"]?.disabledReason).toBeUndefined();
-      for (const post of ["addReaction", "slackCanvasCreate"]) {
-        expect(child[post]?.disabledReason).toBe(
-          "This Turn answers in its Thread and posts nothing to Slack.",
-        );
-      }
+      expect(child["slackCanvasCreate"]?.disabledReason).toBe(
+        "This Turn answers in its Thread and posts nothing to Slack.",
+      );
+      expect(child["addReaction"]?.disabledReason).toBe(
+        root["addReaction"]?.disabledReason,
+      );
     },
   );
 
@@ -305,7 +302,7 @@ describe("Slack tool registration", () => {
     const tools = createTools(
       [],
       {},
-      { ...ctx(testApp()), conversationPrivacy: "public" },
+      { ...ctx(testApp()), threadPrivacy: "public" },
       { toolState: createToolState() },
     );
 
@@ -448,7 +445,6 @@ describe("Slack tool registration", () => {
     expect(tools).not.toHaveProperty("slackCanvasRead");
     expect(tools).not.toHaveProperty("sendFiles");
     expect(tools).not.toHaveProperty("slackChannelListMessages");
-    expect(tools).not.toHaveProperty("addReaction");
   });
 
   it("loads the tool that asks a person in every root Turn", () => {
@@ -463,7 +459,7 @@ describe("Slack tool registration", () => {
       {},
       {
         ...ctx(testApp(), "C12345"),
-        parentConversationId: "slack:C12345:1700000000.000",
+        parentThreadId: "slack:C12345:1700000000.000",
         turnTools: turnBehavior({
           kind: "task",
           hasParent: true,
@@ -477,17 +473,17 @@ describe("Slack tool registration", () => {
     );
   });
 
-  it("does not register Slack tools for local destinations", () => {
+  it("registers only slackThreadRead for local destinations", () => {
     const tools = createTools(
       [],
       {},
       {
         app: testApp(),
         turnTools: rootTurnTools,
-        conversationId: "local:test:run-test",
+        threadId: "local:test:run-test",
         destination: {
           platform: "local",
-          conversationId: "local:test:run-test",
+          threadId: "local:test:run-test",
         },
         egress: noopEgress,
         source: createLocalSource("local:test:run-test"),
@@ -498,7 +494,7 @@ describe("Slack tool registration", () => {
 
     expect(
       Object.keys(tools).filter((name) => name.startsWith("slack")),
-    ).toEqual([]);
+    ).toEqual(["slackThreadRead"]);
     expect(tools["createAutomation"]?.disabledReason).toBeDefined();
     expect(tools["runAutomationNow"]?.disabledReason).toBeDefined();
     expect(tools).not.toHaveProperty("attachFile");
@@ -540,11 +536,11 @@ describe("agent tool binding", () => {
       environment,
       messageAgent,
       run: {
-        conversationId: "local:agent-tools",
+        threadId: "local:agent-tools",
         turnId: "turn-agent-tools",
         instruction: { text: "hello" },
         source: createLocalSource("local:agent-tools"),
-        destination: { platform: "local", conversationId: "local:agent-tools" },
+        destination: { platform: "local", threadId: "local:agent-tools" },
         environment,
       } satisfies AgentRun,
       spawnAgent,

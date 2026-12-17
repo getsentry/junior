@@ -77,7 +77,7 @@ describe("definePluginTool", () => {
     const parsed = tool.prepareArguments?.({ count: "3" });
     expect(parsed).toEqual({ count: 3 });
 
-    const ctx = { conversationId: "local:test" } as never;
+    const ctx = { threadId: "local:test" } as never;
     await tool.execute?.(parsed as { count: number }, {}, ctx);
     expect(execute).toHaveBeenCalledWith({ count: 3 }, {}, ctx);
   });

@@ -16,7 +16,7 @@ import type {
 } from "@sentry/junior-plugin-api";
 import { expect } from "vitest";
 import { githubPlugin } from "../src/index";
-import { conversationChangesThrough } from "./conversation-changes";
+import { threadChangesThrough } from "./conversation-changes";
 import { shownAsk, type GitHubFixture } from "./github-db";
 
 export function subjectKey(subject: { id: string; kind: string }): string {
@@ -151,7 +151,7 @@ export function createPluginHarness(
   const recorded = {
     annotations: [] as Array<{
       annotation: ThreadAnnotationInput;
-      conversationId: string;
+      threadId: string;
     }>,
     batches: [] as ThreadChangeBatch[],
     changedObjects: [] as ObjectSubject[],
@@ -159,7 +159,7 @@ export function createPluginHarness(
     heartbeatLogs: [] as Array<[level: string, message: string]>,
     startedTasks: [] as PluginTaskStartInput[],
     notices: [] as Array<{
-      conversationId: string;
+      threadId: string;
       notice: PluginReviewNotice & { ask?: string | undefined };
     }>,
     published: [] as EventInput[],
@@ -218,7 +218,7 @@ export function createPluginHarness(
     },
   };
   const inboxItems: HeartbeatHookContext["inboxItems"] = {
-    forThread(conversationId) {
+    forThread(threadId) {
       return {
         async history(subject) {
           return (items.get(subjectKey(subject)) ?? []).map(
@@ -254,7 +254,7 @@ export function createPluginHarness(
             ]);
           }
           recorded.notices.push({
-            conversationId,
+            threadId,
             notice: { ...notice, ask: await shownAsk(fixture, notice.subject) },
           });
         },
@@ -296,7 +296,7 @@ export function createPluginHarness(
       cache,
       codeChanges,
       httpCache: passThroughHttpCache,
-      threadChanges: conversationChangesThrough({
+      threadChanges: threadChangesThrough({
         batches: recorded.batches,
         inboxItems,
       }),
@@ -331,10 +331,10 @@ export function createPluginHarness(
       async objectChanged(subject) {
         recorded.changedObjects.push(subject);
       },
-      forThread(conversationId) {
+      forThread(threadId) {
         return {
           async upsert(annotation) {
-            recorded.annotations.push({ annotation, conversationId });
+            recorded.annotations.push({ annotation, threadId });
           },
           async remove() {},
           async list() {
@@ -348,7 +348,7 @@ export function createPluginHarness(
       annotations,
       cache,
       codeChanges,
-      threadChanges: conversationChangesThrough({
+      threadChanges: threadChangesThrough({
         batches: recorded.batches,
         inboxItems,
       }),

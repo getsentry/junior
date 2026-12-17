@@ -183,7 +183,7 @@ describe.each(ENGINES)("sandbox tools on %s", { timeout: 60_000 }, (engine) => {
       await turn("Read the notes.", LATER_TS);
 
       expect(
-        await fixture.turnInputs(fixture.conversationId(THREAD_TS)),
+        await fixture.turnInputs(fixture.threadId(THREAD_TS)),
       ).toHaveLength(engine === "main" ? 1 : 2);
       expect(fixture.sandbox.created()).toBe(1);
       expect(toolResults(fixture.model.agentPrompts()).at(-1)).toMatchObject({

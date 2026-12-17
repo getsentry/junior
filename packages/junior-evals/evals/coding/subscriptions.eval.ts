@@ -327,9 +327,7 @@ describe("Watches", () => {
     const delivery = await conversation.continue(releaseBlockerMerged());
 
     expect(delivery.replies).not.toHaveLength(0);
-    expect(await readAskedRequests(app, conversation.conversationId)).toEqual(
-      [],
-    );
+    expect(await readAskedRequests(app, conversation.threadId)).toEqual([]);
   });
 
   test("when a Junior PR merges and nothing is left, stay silent", async ({
@@ -371,6 +369,7 @@ describe("Watches", () => {
       rubric({
         pass: [
           "After the merge, the agent starts step 2: the rename of the cache TTL constant.",
+          "The agent replies in the thread with the result of step 2.",
         ],
         fail: [
           "Do not ask the person whether to start step 2.",

@@ -7,7 +7,7 @@ import type { TurnFailureCode } from "@/db/schema/turns";
 type TurnEndOutcome = "completed" | "failed" | "cancelled";
 
 export type TurnEndReport = {
-  conversationId: string;
+  threadId: string;
   turnId: string;
   startedAtMs: number | undefined;
   endedAtMs: number;
@@ -33,7 +33,7 @@ export async function reportTurnsEnded(
     executor
       .db()
       .select({
-        conversationId: juniorTurns.conversationId,
+        threadId: juniorTurns.threadId,
         turnId: juniorTurns.id,
         state: juniorTurns.state,
         startedAt: juniorTurns.startedAt,
@@ -57,7 +57,7 @@ export async function reportTurnsEnded(
     }
     // oxlint-disable-next-line no-await-in-loop -- One commit ends few Turns.
     await reportTurnEnded({
-      conversationId: turn.conversationId,
+      threadId: turn.threadId,
       turnId: turn.turnId,
       startedAtMs: turn.startedAt?.getTime(),
       endedAtMs: turn.endedAt.getTime(),

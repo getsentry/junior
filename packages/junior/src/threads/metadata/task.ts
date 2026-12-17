@@ -66,8 +66,7 @@ async function turnSkipReason(
    * cursor stores Source.
    */
   const source =
-    record.source ??
-    (await resolveThreadRouting(app, { conversationId: threadId }))?.source;
+    record.source ?? (await resolveThreadRouting(app, { threadId }))?.source;
   if (!source) {
     throw new Error(`Completed Turn ${record.turnId} is missing Source`);
   }
@@ -102,7 +101,7 @@ async function readNewerTurnNeedingMetadata(
     .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorThreadEvents.conversationId, threadId),
+        eq(juniorThreadEvents.threadId, threadId),
         eq(juniorThreadEvents.type, "turn_completed"),
         gt(juniorThreadEvents.seq, afterSeq),
       ),
@@ -131,7 +130,7 @@ async function readTurnCompletedSeq(
     .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorThreadEvents.conversationId, threadId),
+        eq(juniorThreadEvents.threadId, threadId),
         eq(juniorThreadEvents.type, "turn_completed"),
         sql`${juniorThreadEvents.payload}->>'turnId' = ${turnId}`,
       ),
@@ -155,36 +154,32 @@ async function storeMetadataThroughTurn(
     "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
   >,
   args: {
-    conversationId: string;
+    threadId: string;
     models: MetadataModels;
     terminalSeq: number;
     turnId: string;
   },
 ): Promise<number> {
-  const { conversationId, terminalSeq, turnId } = args;
+  const { threadId, terminalSeq, turnId } = args;
   const db = app.sql.db();
   const embed = createThreadEmbedder(app, {
-    cost: { conversationId, turnId },
+    cost: { threadId, turnId },
     modelId: args.models.embeddingModelId,
     operation: "conversation_embedding",
   });
-  const previous = await readThreadMetadata(db, conversationId);
+  const previous = await readThreadMetadata(db, threadId);
   if (
     previous?.throughSeq !== undefined &&
     previous.throughSeq >= terminalSeq
   ) {
     await storeThreadEmbedding(db, embed, {
-      conversationId,
+      threadId,
       metadata: previous,
     });
-    logSkip(conversationId, "turn_already_covered");
+    logSkip(threadId, "turn_already_covered");
     return previous.throughSeq;
   }
-  const input = await threadMetadataInputFromSql(
-    app,
-    conversationId,
-    terminalSeq,
-  );
+  const input = await threadMetadataInputFromSql(app, threadId, terminalSeq);
   const modelId = args.models.fastModelId;
   const generated = await generateThreadMetadata({
     completeObject: (request) =>
@@ -192,22 +187,22 @@ async function storeMetadataThroughTurn(
         ...request,
         modelId,
         operation: "conversation_metadata",
-        cost: { conversationId, turnId },
+        cost: { threadId, turnId },
       }),
     input,
     previous: previous?.summary ? { summary: previous.summary } : undefined,
   });
   const stored = await writeThreadMetadata(db, {
-    conversationId,
+    threadId,
     throughSeq: terminalSeq,
     ...generated,
   });
   if (!stored) {
-    logSkip(conversationId, "turn_already_covered");
+    logSkip(threadId, "turn_already_covered");
     return terminalSeq;
   }
   await storeThreadEmbedding(db, embed, {
-    conversationId,
+    threadId,
     metadata: {
       ...generated,
       throughSeq: terminalSeq,
@@ -223,33 +218,33 @@ export async function updateThreadMetadata(
     "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
   >,
   args: {
-    conversationId: string;
+    threadId: string;
     models: MetadataModels;
     turnId: string;
   },
 ): Promise<void> {
-  const { conversationId, turnId } = args;
-  const record = await readCompletedTurn(app, conversationId, turnId);
+  const { threadId, turnId } = args;
+  const record = await readCompletedTurn(app, threadId, turnId);
   if (!record) {
     throw new Error(`Turn ${turnId} is not completed for its metadata`);
   }
-  const skipReason = await turnSkipReason(app, conversationId, record);
+  const skipReason = await turnSkipReason(app, threadId, record);
   if (skipReason) {
-    logSkip(conversationId, skipReason);
+    logSkip(threadId, skipReason);
     return;
   }
   const executor = app.sql;
   const thread = await createSqlStore(executor, app.state).get({
-    conversationId,
+    threadId,
   });
   if (thread && !hasThreadMetadata(thread.kind)) {
-    logSkip(conversationId, "task_conversation");
+    logSkip(threadId, "task_conversation");
     return;
   }
   if (thread?.transcriptPurgedAtMs !== undefined) {
-    const root = await resolveRootVisibility(executor, conversationId);
+    const root = await resolveRootVisibility(executor, threadId);
     if (root.visibility !== "public") {
-      logSkip(conversationId, "purged_private");
+      logSkip(threadId, "purged_private");
       return;
     }
   }
@@ -258,30 +253,30 @@ export async function updateThreadMetadata(
   await state.connect();
   const locked = await withLock(
     state,
-    `conversation_metadata:${conversationId}`,
+    `conversation_metadata:${threadId}`,
     async () => {
       const db = app.sql.db();
       let turn = {
-        terminalSeq: await readTurnCompletedSeq(db, conversationId, turnId),
+        terminalSeq: await readTurnCompletedSeq(db, threadId, turnId),
         turnId,
       };
       /* oxlint-disable no-await-in-loop -- Each pass needs the metadata that the pass before stored. MAX_PASSES caps the loop. */
       for (let pass = 1; ; pass++) {
         const throughSeq = await storeMetadataThroughTurn(app, {
-          conversationId,
+          threadId,
           models: args.models,
           ...turn,
         });
         const latest = await readNewerTurnNeedingMetadata(
           app,
           db,
-          conversationId,
+          threadId,
           throughSeq,
         );
         if (!latest) return;
         if (pass >= MAX_PASSES) {
           throw new Error(
-            `Thread metadata catch-up stopped after ${MAX_PASSES} passes with Turn ${latest.turnId} uncovered in Thread ${conversationId}`,
+            `Thread metadata catch-up stopped after ${MAX_PASSES} passes with Turn ${latest.turnId} uncovered in Thread ${threadId}`,
           );
         }
         turn = latest;
@@ -291,6 +286,6 @@ export async function updateThreadMetadata(
     { keepAlive: true, ttlMs: LOCK_TTL_MS, waitMs: LOCK_WAIT_MS },
   );
   if (!locked.acquired) {
-    logSkip(conversationId, "update_in_progress");
+    logSkip(threadId, "update_in_progress");
   }
 }

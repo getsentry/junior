@@ -22,13 +22,13 @@ import {
 } from "../fixtures/turn-sign-in";
 import type { AppContext } from "@/app/context";
 
-const threadMessageSchema = z.looseObject({ conversationId: z.string() });
+const threadMessageSchema = z.looseObject({ threadId: z.string() });
 
 let app: AppContext;
 const testApp = () => app;
 
 let harness: TurnHarness;
-const { conversationStatus, sendFromWeb, webPrompt } = createSignInHelpers(
+const { threadStatus, sendFromWeb, webPrompt } = createSignInHelpers(
   testApp,
   () => harness,
 );
@@ -42,7 +42,7 @@ async function waitOnSignIn(): Promise<string> {
     state: "waiting",
   });
   await expect(webPrompt()).resolves.toBeDefined();
-  await expect(conversationStatus()).resolves.toBe("needs_input");
+  await expect(threadStatus()).resolves.toBe("needs_input");
   return turnId;
 }
 
@@ -71,7 +71,7 @@ function sweepContext() {
     createCallback: (consumer) => harness.queue.createCallback(consumer),
     send: async (topic, payload, options) => {
       const parsed = threadMessageSchema.safeParse(payload);
-      if (parsed.data?.conversationId !== harness.conversationId) {
+      if (parsed.data?.threadId !== harness.threadId) {
         return {};
       }
       return harness.queue.send(topic, payload, options);
@@ -98,14 +98,14 @@ async function recover(turnId: string): Promise<void> {
 async function expectTurnEndedHandled(turnId: string): Promise<void> {
   await expect(
     readThreadRunMetrics(harness.engineCtx.executor, {
-      conversationId: harness.conversationId,
+      threadId: harness.threadId,
       runId: turnId,
     }),
   ).resolves.toEqual(
     expect.objectContaining({ durationMs: expect.any(Number) }),
   );
   const ends = await testApp().stores.events.loadEventsOfType(
-    harness.conversationId,
+    harness.threadId,
     "turn_completed",
   );
   expect(ends.map(({ data }) => data)).toEqual([
@@ -129,7 +129,7 @@ describe("a Turn-ended message whose send fails", () => {
 
     const stopped = await stopTurns(
       harness.engineCtx,
-      harness.conversationId,
+      harness.threadId,
       MOVE_EVERY_INPUT,
     );
     expect(stopped.turnIds).toEqual([turnId]);
@@ -160,7 +160,7 @@ describe("a Turn-ended message whose send fails", () => {
     await recover(turnId);
 
     await expectTurnEndedHandled(turnId);
-    await expect(conversationStatus()).resolves.toBe("idle");
+    await expect(threadStatus()).resolves.toBe("idle");
   });
 
   it("still runs the Turn-ended work of a wait that its wake expires", async () => {
@@ -172,7 +172,7 @@ describe("a Turn-ended message whose send fails", () => {
       .where(eq(juniorTurns.id, turnId));
     failNextTurnEnded(turnId);
 
-    await publishWake(harness.engineCtx, harness.conversationId);
+    await publishWake(harness.engineCtx, harness.threadId);
     await harness.runUntilIdle();
 
     await expect(harness.turn(turnId)).resolves.toMatchObject({
@@ -180,6 +180,6 @@ describe("a Turn-ended message whose send fails", () => {
       endReason: "wait_expired",
     });
     await expectTurnEndedHandled(turnId);
-    await expect(conversationStatus()).resolves.toBe("idle");
+    await expect(threadStatus()).resolves.toBe("idle");
   });
 });

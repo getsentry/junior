@@ -61,7 +61,7 @@ export function feedLinksSql(db: JuniorDatabase): SQL<string[] | null> {
   const recentUses = db
     .select({ attachmentId: m.attachmentId, position: m.position, seq: m.seq })
     .from(m)
-    .where(eq(m.conversationId, juniorThreads.conversationId))
+    .where(eq(m.threadId, juniorThreads.threadId))
     .orderBy(desc(m.seq), asc(m.position))
     .limit(RECENT_USE_LIMIT)
     .as("recent_uses");

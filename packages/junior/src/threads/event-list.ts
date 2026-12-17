@@ -57,7 +57,7 @@ export async function readThreadEvents(
   const transcriptPurgedAtMs = record.conversation.transcriptPurgedAtMs;
   const pageArgs = {
     canExposePayload,
-    conversationId: threadId,
+    threadId,
     limit: options.limit ?? THREAD_EVENT_PAGE_LIMIT,
   };
   const page: Awaited<ReturnType<typeof readThreadEventPageAround>> =
@@ -78,7 +78,7 @@ export async function readThreadEvents(
               beforeSeq: position.seq,
             });
   return await threadEventPageReport(app, executor, {
-    conversationId: threadId,
+    threadId,
     eventHistory: threadEventHistory({
       canExposePayload,
       ...(transcriptPurgedAtMs === undefined
@@ -113,7 +113,7 @@ async function boundaryPosition(
         ? (["around", boundary.around] as const)
         : (["before", boundary.before] as const);
   const cursor = decodeThreadCursor(app, {
-    conversationId: threadId,
+    threadId,
     cursor: value,
   });
   if (!cursor) throwApiError(400, "Invalid conversation cursor.");
@@ -130,7 +130,7 @@ async function readTurnStartedSeq(
     .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorThreadEvents.conversationId, threadId),
+        eq(juniorThreadEvents.threadId, threadId),
         eq(juniorThreadEvents.type, "turn_started"),
         sql`${juniorThreadEvents.payload}->>'turnId' = ${turnId}`,
       ),
@@ -149,7 +149,7 @@ async function readMessageSeq(
     .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorThreadEvents.conversationId, threadId),
+        eq(juniorThreadEvents.threadId, threadId),
         eq(juniorThreadEvents.type, "message"),
         sql`${juniorThreadEvents.payload}->>'messageId' = ${messageId}`,
       ),
@@ -162,7 +162,7 @@ export async function threadEventPageReport(
   app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "state">,
   executor: JuniorSqlDatabase,
   args: {
-    conversationId: string;
+    threadId: string;
     eventHistory: ThreadEventPage["eventHistory"];
     page: {
       events: ThreadReportEvent[];
@@ -171,12 +171,11 @@ export async function threadEventPageReport(
     };
   },
 ): Promise<ThreadEventPage> {
-  const { conversationId, page } = args;
-  const cursorAt = (seq: number) =>
-    encodeThreadCursor(app, { conversationId, seq });
+  const { threadId, page } = args;
+  const cursorAt = (seq: number) => encodeThreadCursor(app, { threadId, seq });
   return {
     events: (
-      await attachThreadMentions(app, executor, conversationId, {
+      await attachThreadMentions(app, executor, threadId, {
         events: page.events.map((event) => formatThreadEventText(app, event)),
       })
     ).events,

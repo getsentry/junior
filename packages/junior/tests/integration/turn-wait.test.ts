@@ -68,7 +68,7 @@ describe("a waiting Turn", () => {
     expect(harness.sends()).toEqual([]);
 
     await clearWait(harness.engineCtx, {
-      conversationId: harness.conversationId,
+      threadId: harness.threadId,
       reason: REASON,
     });
     await harness.runUntilIdle();
@@ -111,7 +111,7 @@ describe("a waiting Turn", () => {
     await harness.runUntilIdle();
 
     await clearWait(harness.engineCtx, {
-      conversationId: harness.conversationId,
+      threadId: harness.threadId,
       reason: REASON,
     });
     await harness.runUntilIdle();
@@ -177,7 +177,7 @@ describe("a waiting Turn", () => {
       state: "waiting",
     });
     const db = testApp().sql.db();
-    const thread = eq(juniorThreads.conversationId, harness.conversationId);
+    const thread = eq(juniorThreads.threadId, harness.threadId);
     await db.update(juniorThreads).set({ status: "working" }).where(thread);
     await harness.send({
       text: "Hello?",
@@ -186,7 +186,7 @@ describe("a waiting Turn", () => {
 
     const { cancelledInboundMessageIds } = await compat__cancelPendingMessages(
       patchConfig(testApp(), { turnEngine: "core" }),
-      { conversationId: harness.conversationId },
+      { threadId: harness.threadId },
     );
 
     expect(cancelledInboundMessageIds).toHaveLength(1);
@@ -228,7 +228,7 @@ describe("a waiting Turn", () => {
       waitTool(REASON, {
         onCall: () =>
           clearWait(harness.engineCtx, {
-            conversationId: harness.conversationId,
+            threadId: harness.threadId,
             reason: REASON,
           }),
       }),
@@ -264,7 +264,7 @@ describe("a waiting Turn", () => {
       replay: "safe",
       execute: async () => {
         await clearWait(harness.engineCtx, {
-          conversationId: harness.conversationId,
+          threadId: harness.threadId,
           reason: REASON,
         });
         return { content: [{ type: "text", text: "Two PRs." }] };
@@ -327,7 +327,7 @@ describe("a waiting Turn", () => {
     });
 
     await clearWait(harness.engineCtx, {
-      conversationId: harness.conversationId,
+      threadId: harness.threadId,
       reason: REASON,
     });
     await harness.runUntilIdle();
@@ -349,7 +349,7 @@ describe("a waiting Turn", () => {
           calls += 1;
           if (calls !== 2) return;
           await clearWait(harness.engineCtx, {
-            conversationId: harness.conversationId,
+            threadId: harness.threadId,
             reason: REASON,
           });
         },
@@ -389,7 +389,7 @@ describe("a waiting Turn", () => {
 
     const stopped = await stopTurns(
       harness.engineCtx,
-      harness.conversationId,
+      harness.threadId,
       MOVE_EVERY_INPUT,
     );
     await harness.runUntilIdle();
@@ -459,7 +459,7 @@ describe("a waiting Turn", () => {
       replay: "never",
       execute: async () => {
         await clearWait(harness.engineCtx, {
-          conversationId: harness.conversationId,
+          threadId: harness.threadId,
           reason: samWait,
         });
         samInput = await harness.append({ text: "Signed in.", ...sam });
@@ -483,7 +483,7 @@ describe("a waiting Turn", () => {
     const { turnId } = await waitForSignIn();
 
     await clearWait(harness.engineCtx, {
-      conversationId: harness.conversationId,
+      threadId: harness.threadId,
       reason: REASON,
     });
     await harness.runUntilIdle();

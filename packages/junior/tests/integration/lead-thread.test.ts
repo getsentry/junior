@@ -53,8 +53,8 @@ async function spaceLead(
 function personRun(threadId: string, person: User, turnId: string): AgentRun {
   return {
     actor: webActorFromUser(person),
-    conversationId: threadId,
-    destination: { platform: "local", conversationId: threadId },
+    threadId,
+    destination: { platform: "local", threadId },
     instruction: { text: "Check the deploy." },
     source: createWebSource(threadId, "public"),
     turnId,
@@ -63,7 +63,7 @@ function personRun(threadId: string, person: User, turnId: string): AgentRun {
 
 async function startAgent(
   args: {
-    conversationId: string;
+    threadId: string;
     maxAgentDepth?: number;
     person: User;
     queue: ThreadWorkQueue;
@@ -75,35 +75,35 @@ async function startAgent(
 ) {
   const spawn = bindSpawnAgent(
     testApp(),
-    personRun(args.conversationId, args.person, args.turnId ?? "lead-turn"),
+    personRun(args.threadId, args.person, args.turnId ?? "lead-turn"),
     {
       maxAgentDepth: args.maxAgentDepth ?? testApp().config.bot.maxAgentDepth,
       queue: args.queue,
       state: args.state,
     },
   )!;
-  const { childConversationId } = await spawn(
+  const { childThreadId } = await spawn(
     { kind: "thread", task: input.task ?? "Check the deploy.", ...input },
     { toolCallId },
   );
-  return childConversationId;
+  return childThreadId;
 }
 
 async function treeRows(threadIds: string[]) {
   const rows = await testApp()
     .sql.db()
     .select({
-      conversationId: juniorThreads.conversationId,
-      parentConversationId: juniorThreads.parentConversationId,
-      rootConversationId: juniorThreads.rootConversationId,
+      threadId: juniorThreads.threadId,
+      parentThreadId: juniorThreads.parentThreadId,
+      rootThreadId: juniorThreads.rootThreadId,
       spaceId: juniorThreads.spaceId,
       visibility: juniorThreads.visibility,
       destinationId: juniorThreads.destinationId,
       location: juniorThreads.location,
     })
     .from(juniorThreads)
-    .where(inArray(juniorThreads.conversationId, threadIds));
-  return Object.fromEntries(rows.map((row) => [row.conversationId, row]));
+    .where(inArray(juniorThreads.threadId, threadIds));
+  return Object.fromEntries(rows.map((row) => [row.threadId, row]));
 }
 
 describe("Lead", () => {
@@ -123,14 +123,14 @@ describe("Lead", () => {
       title: "Billing migration",
       visibility: "public",
     });
-    expect((await spaceLead(ana, "Other")).lead.conversationId).not.toBe(
-      first.conversationId,
+    expect((await spaceLead(ana, "Other")).lead.threadId).not.toBe(
+      first.threadId,
     );
 
     await updateSpace(testApp(), space.id, { name: "Billing cutover" });
     expect(
-      await testApp().stores.conversations.get({
-        conversationId: first.conversationId,
+      await testApp().stores.threads.get({
+        threadId: first.threadId,
       }),
     ).toMatchObject({ title: "Billing cutover" });
     expect((await readSpace(testApp(), ana.id, space.id))?.name).toBe(
@@ -160,7 +160,7 @@ describe("Lead", () => {
     const ana = await signedInViewer(testApp(), "lead-start@example.com");
     const { lead, space } = await spaceLead(ana);
     const leadTurn = {
-      conversationId: lead.conversationId,
+      threadId: lead.threadId,
       person: ana,
       queue: harness.queue,
       state: harness.state,
@@ -172,19 +172,19 @@ describe("Lead", () => {
     });
 
     expect(
-      await testApp().stores.conversations.get({
-        conversationId: started,
+      await testApp().stores.threads.get({
+        threadId: started,
       }),
     ).toMatchObject({
       kind: "thread",
-      parentConversationId: lead.conversationId,
+      parentThreadId: lead.threadId,
       spaceId: space.id,
       title: "Image cleanup",
-      rootConversationId: lead.conversationId,
+      rootThreadId: lead.threadId,
       visibility: "public",
     });
     expect((await treeRows([started]))[started]).toMatchObject({
-      rootConversationId: lead.conversationId,
+      rootThreadId: lead.threadId,
       spaceId: null,
     });
     await harness.process(harness.queue.takeMessageFor(started));
@@ -200,22 +200,19 @@ describe("Lead", () => {
       "Parent already has 8 active child agents",
     );
     const grandchild = await startAgent(
-      { ...leadTurn, conversationId: started },
+      { ...leadTurn, threadId: started },
       "call-grandchild",
     );
     const greatGrandchild = await startAgent(
-      { ...leadTurn, conversationId: grandchild },
+      { ...leadTurn, threadId: grandchild },
       "call-great-grandchild",
     );
     expect((await treeRows([greatGrandchild]))[greatGrandchild]).toMatchObject({
-      parentConversationId: grandchild,
-      rootConversationId: lead.conversationId,
+      parentThreadId: grandchild,
+      rootThreadId: lead.threadId,
     });
     await expect(
-      startAgent(
-        { ...leadTurn, conversationId: greatGrandchild },
-        "call-too-deep",
-      ),
+      startAgent({ ...leadTurn, threadId: greatGrandchild }, "call-too-deep"),
     ).rejects.toThrow("only 2 level(s) of child agents can start their own");
   });
 
@@ -228,38 +225,34 @@ describe("Lead", () => {
     const bo = await signedInViewer(testApp(), "lead-direct-bo@example.com");
     const { lead, space } = await spaceLead(ana);
 
-    const { threadId: conversationId } = await createAndEnqueueThread(
+    const { threadId } = await createAndEnqueueThread(
       testApp(),
       {
         actor: webActorFromUser(bo),
         idempotencyKey: "lead-direct-bo",
-        spaceRootConversationId: lead.conversationId,
+        spaceRootThreadId: lead.threadId,
         message: "Check the deploy.",
       },
       { queue: harness.queue, state: harness.state },
     );
 
-    expect(
-      await testApp().stores.conversations.get({ conversationId }),
-    ).toMatchObject({
+    expect(await testApp().stores.threads.get({ threadId })).toMatchObject({
       actor: expect.objectContaining({ email: bo.email }),
-      parentConversationId: lead.conversationId,
+      parentThreadId: lead.threadId,
       spaceId: space.id,
-      rootConversationId: lead.conversationId,
+      rootThreadId: lead.threadId,
     });
     const feed = await readThreadFeed(testApp(), {
       spaceId: space.id,
       viewer: ana,
     });
-    expect(feed.threads.map((thread) => thread.threadId)).toEqual([
-      conversationId,
-    ]);
+    expect(feed.threads.map((thread) => thread.threadId)).toEqual([threadId]);
 
     expect(
       (await readThreadFeed(testApp(), { viewer: ana })).threads.map(
         (thread) => thread.threadId,
       ),
-    ).not.toContain(conversationId);
+    ).not.toContain(threadId);
   });
 
   it("moves a Conversation and its child agents into, between, and out of Spaces", async () => {
@@ -270,7 +263,7 @@ describe("Lead", () => {
     const ana = await signedInViewer(testApp(), "lead-move@example.com");
     const first = await spaceLead(ana, "Deploys");
     const second = await spaceLead(ana, "Billing");
-    const { threadId: conversationId } = await createAndEnqueueThread(
+    const { threadId } = await createAndEnqueueThread(
       testApp(),
       {
         actor: webActorFromUser(ana),
@@ -281,7 +274,7 @@ describe("Lead", () => {
     );
     const child = await startAgent(
       {
-        conversationId,
+        threadId,
         person: ana,
         queue: harness.queue,
         state: harness.state,
@@ -289,70 +282,64 @@ describe("Lead", () => {
       "call-move-child",
     );
     const target = (space: typeof first) => ({
-      rootConversationId: space.lead.conversationId,
+      rootThreadId: space.lead.threadId,
       spaceId: space.space.id,
     });
 
     await expect(
-      setThreadSpace(testApp(), conversationId, target(first), null),
+      setThreadSpace(testApp(), threadId, target(first), null),
     ).resolves.toBeUndefined();
-    const firstLeadDestination = (await treeRows([first.lead.conversationId]))[
-      first.lead.conversationId
+    const firstLeadDestination = (await treeRows([first.lead.threadId]))[
+      first.lead.threadId
     ]!.destinationId;
-    expect(await treeRows([conversationId, child])).toMatchObject({
-      [conversationId]: {
+    expect(await treeRows([threadId, child])).toMatchObject({
+      [threadId]: {
         destinationId: firstLeadDestination,
-        parentConversationId: first.lead.conversationId,
-        rootConversationId: first.lead.conversationId,
+        parentThreadId: first.lead.threadId,
+        rootThreadId: first.lead.threadId,
       },
       [child]: {
         destinationId: firstLeadDestination,
-        parentConversationId: conversationId,
-        rootConversationId: first.lead.conversationId,
+        parentThreadId: threadId,
+        rootThreadId: first.lead.threadId,
       },
     });
     expect(
-      await testApp().stores.conversations.get({ conversationId: child }),
+      await testApp().stores.threads.get({ threadId: child }),
     ).toMatchObject({ spaceId: first.space.id });
 
     await expect(
-      setThreadSpace(testApp(), conversationId, target(second), null),
+      setThreadSpace(testApp(), threadId, target(second), null),
     ).resolves.toBe("moved");
-    await setThreadSpace(
-      testApp(),
-      conversationId,
-      target(second),
-      first.space.id,
-    );
-    expect(await treeRows([conversationId, child])).toMatchObject({
-      [conversationId]: {
-        parentConversationId: second.lead.conversationId,
-        rootConversationId: second.lead.conversationId,
+    await setThreadSpace(testApp(), threadId, target(second), first.space.id);
+    expect(await treeRows([threadId, child])).toMatchObject({
+      [threadId]: {
+        parentThreadId: second.lead.threadId,
+        rootThreadId: second.lead.threadId,
       },
-      [child]: { rootConversationId: second.lead.conversationId },
+      [child]: { rootThreadId: second.lead.threadId },
     });
 
-    await setThreadSpace(testApp(), conversationId, null, second.space.id);
-    const left = await treeRows([conversationId, child]);
+    await setThreadSpace(testApp(), threadId, null, second.space.id);
+    const left = await treeRows([threadId, child]);
     expect(left).toMatchObject({
-      [conversationId]: {
-        parentConversationId: null,
-        rootConversationId: conversationId,
+      [threadId]: {
+        parentThreadId: null,
+        rootThreadId: threadId,
       },
       [child]: {
-        destinationId: left[conversationId]!.destinationId,
-        parentConversationId: conversationId,
-        rootConversationId: conversationId,
+        destinationId: left[threadId]!.destinationId,
+        parentThreadId: threadId,
+        rootThreadId: threadId,
       },
     });
-    expect(left[conversationId]!.destinationId).not.toBe(
-      (await treeRows([second.lead.conversationId]))[
-        second.lead.conversationId
-      ]!.destinationId,
+    expect(left[threadId]!.destinationId).not.toBe(
+      (await treeRows([second.lead.threadId]))[second.lead.threadId]!
+        .destinationId,
     );
-    expect(
-      await testApp().stores.conversations.get({ conversationId }),
-    ).not.toHaveProperty("spaceId");
+    expect(await testApp().stores.threads.get({ threadId })).not.toHaveProperty(
+      "spaceId",
+    );
 
     const { threadId: secret } = await createAndEnqueueThread(
       testApp(),
@@ -368,14 +355,14 @@ describe("Lead", () => {
       setThreadSpace(testApp(), secret, target(first), null),
     ).resolves.toBe("private");
     expect((await treeRows([secret]))[secret]).toMatchObject({
-      parentConversationId: null,
-      rootConversationId: secret,
+      parentThreadId: null,
+      rootThreadId: secret,
     });
 
     await expect(
       setThreadSpace(
         testApp(),
-        first.lead.conversationId,
+        first.lead.threadId,
         target(second),
         first.space.id,
       ),
@@ -386,37 +373,37 @@ describe("Lead", () => {
     const ana = await signedInViewer(testApp(), "lead-slack@example.com");
     const { lead, space } = await spaceLead(ana);
     const slack = await recordSlackRoot(
-      testApp().stores.conversations,
+      testApp().stores.threads,
       "1700000000.000710",
     );
-    const slackDestination = (await testApp().stores.conversations.get({
-      conversationId: slack,
+    const slackDestination = (await testApp().stores.threads.get({
+      threadId: slack,
     }))!.destination!;
 
     await setThreadSpace(
       testApp(),
       slack,
-      { rootConversationId: lead.conversationId, spaceId: space.id },
+      { rootThreadId: lead.threadId, spaceId: space.id },
       null,
     );
 
-    const rows = await treeRows([slack, lead.conversationId]);
+    const rows = await treeRows([slack, lead.threadId]);
     expect(rows[slack]).toMatchObject({
-      destinationId: rows[lead.conversationId]!.destinationId,
+      destinationId: rows[lead.threadId]!.destinationId,
       location: null,
-      parentConversationId: lead.conversationId,
+      parentThreadId: lead.threadId,
     });
-    await testApp().stores.conversations.recordActivity({
-      conversationId: slack,
+    await testApp().stores.threads.recordActivity({
+      threadId: slack,
       destination: slackDestination,
       nowMs: Date.now(),
       source: "slack",
     });
-    const moved = await testApp().stores.conversations.get({
-      conversationId: slack,
+    const moved = await testApp().stores.threads.get({
+      threadId: slack,
     });
-    await testApp().stores.conversations.recordExecution({
-      conversationId: slack,
+    await testApp().stores.threads.recordExecution({
+      threadId: slack,
       createdAtMs: moved!.createdAtMs,
       destination: slackDestination,
       execution: { status: "idle", updatedAtMs: Date.now() },
@@ -425,7 +412,7 @@ describe("Lead", () => {
       updatedAtMs: Date.now(),
     });
     expect((await treeRows([slack]))[slack]).toMatchObject({
-      destinationId: rows[lead.conversationId]!.destinationId,
+      destinationId: rows[lead.threadId]!.destinationId,
       location: null,
     });
 
@@ -433,9 +420,9 @@ describe("Lead", () => {
       setThreadSpace(testApp(), slack, null, space.id),
     ).resolves.toBe(undefined);
     const own = (await treeRows([slack]))[slack]!.destinationId;
-    expect(own).not.toBe(rows[lead.conversationId]!.destinationId);
-    await testApp().stores.conversations.recordActivity({
-      conversationId: slack,
+    expect(own).not.toBe(rows[lead.threadId]!.destinationId);
+    await testApp().stores.threads.recordActivity({
+      threadId: slack,
       destination: slackDestination,
       nowMs: Date.now(),
       source: "slack",
@@ -443,7 +430,7 @@ describe("Lead", () => {
     expect((await treeRows([slack]))[slack]).toMatchObject({
       destinationId: own,
       location: null,
-      parentConversationId: null,
+      parentThreadId: null,
     });
   });
 
@@ -456,7 +443,7 @@ describe("Lead", () => {
     const { lead } = await spaceLead(ana);
     const child = await startAgent(
       {
-        conversationId: lead.conversationId,
+        threadId: lead.threadId,
         person: ana,
         queue: harness.queue,
         state: harness.state,
@@ -471,20 +458,20 @@ describe("Lead", () => {
     const leadMailbox = async () =>
       (
         await getThreadWorkState({
-          conversationId: lead.conversationId,
+          threadId: lead.threadId,
           state: harness.state,
         })
       )?.messages.map((message) => message.input.text) ?? [];
 
     await lifecycle.start({
-      conversationId: child,
+      threadId: child,
       createdAtMs: Date.now(),
       inputMessageIds: ["person-message-1"],
       surface: "internal",
       turnId: "child-turn-1",
     });
     await lifecycle.complete({
-      conversationId: child,
+      threadId: child,
       createdAtMs: Date.now(),
       outcome: "success",
       turnId: "child-turn-1",
@@ -494,7 +481,7 @@ describe("Lead", () => {
     ]);
 
     await lifecycle.fail({
-      conversationId: child,
+      threadId: child,
       createdAtMs: Date.now(),
       failureCode: "agent_run_failed",
       turnId: "child-turn-2",
@@ -516,7 +503,7 @@ describe("Lead", () => {
     expect(lead.visibility).toBe("private");
     const started = await startAgent(
       {
-        conversationId: lead.conversationId,
+        threadId: lead.threadId,
         person: ana,
         queue: harness.queue,
         state: harness.state,
@@ -524,8 +511,8 @@ describe("Lead", () => {
       "call-private",
     );
     expect(
-      await testApp().stores.conversations.get({
-        conversationId: started,
+      await testApp().stores.threads.get({
+        threadId: started,
       }),
     ).toMatchObject({ spaceId: space.id, visibility: "private" });
 
@@ -539,7 +526,7 @@ describe("Lead", () => {
       { queue: harness.queue, state: harness.state },
     );
     await expect(
-      canReadThread(testApp().sql.db(), lead.conversationId, started),
+      canReadThread(testApp().sql.db(), lead.threadId, started),
     ).resolves.toBe(true);
     await expect(
       canReadThread(testApp().sql.db(), outside, started),
@@ -572,16 +559,12 @@ describe("Lead", () => {
             actor: webActorFromUser(person),
             idempotencyKey: key,
             message: "Check the deploy.",
-            ...(leadId ? { spaceRootConversationId: leadId } : undefined),
+            ...(leadId ? { spaceRootThreadId: leadId } : undefined),
           },
           { queue, state },
         )
       ).threadId;
-    const boInSpace = await start(
-      bo,
-      "lead-steer-bo-space",
-      lead.conversationId,
-    );
+    const boInSpace = await start(bo, "lead-steer-bo-space", lead.threadId);
     const anaOutside = await start(ana, "lead-steer-ana");
     const boOutside = await start(bo, "lead-steer-bo");
 
@@ -589,7 +572,7 @@ describe("Lead", () => {
       await createMessageAgentTool(
         bindMessageAgent(
           testApp(),
-          personRun(lead.conversationId, ana, "lead-steer-turn"),
+          personRun(lead.threadId, ana, "lead-steer-turn"),
           { queue, state },
         )!,
       ).execute!({ text: "Please hurry.", to }, { toolCallId });

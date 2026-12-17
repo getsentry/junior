@@ -45,7 +45,7 @@ function createRuntime(
 
 function opts(thread: TestSlackThread, threadId = thread.id) {
   return {
-    conversationId: threadId,
+    threadId,
     destination: createTestDestination(thread),
   };
 }
@@ -97,9 +97,7 @@ describe("Slack behavior: subscribed messages", () => {
 
     expect(classifierCalls).toHaveLength(1);
     expect(thread.posts).toHaveLength(0);
-    const events = await testApp().stores.events.loadHistory(
-      turn.conversationId,
-    );
+    const events = await testApp().stores.events.loadHistory(turn.threadId);
     expect(events.map((event) => event.data)).toContainEqual(
       expect.objectContaining({ name: "passive_reply_routed" }),
     );
@@ -297,7 +295,7 @@ describe("Slack behavior: subscribed messages", () => {
     }
     const expiresAtMs = Date.now() + 60_000;
     await createWatch(testApp(), {
-      conversationId: threadId,
+      threadId,
       events: ["pull_request.checks.failed"],
       expiresAtMs,
       intent: "Watch CI for this thread.",
@@ -307,7 +305,7 @@ describe("Slack behavior: subscribed messages", () => {
       resourceType: "pull_request",
     });
     await createWatch(testApp(), {
-      conversationId: threadId,
+      threadId,
       events: ["issue.closed"],
       expiresAtMs,
       intent: "Watch the issue for this thread.",
@@ -332,9 +330,7 @@ describe("Slack behavior: subscribed messages", () => {
     expect(classifierCalled).toBe(false);
     expect(replyCalls).toHaveLength(1);
     expect(thread.subscribed).toBe(false);
-    expect(await listWatches(testApp(), { conversationId: threadId })).toEqual(
-      [],
-    );
+    expect(await listWatches(testApp(), { threadId })).toEqual([]);
     expect(toPostedText(thread.posts[1])).toContain(
       "I'll stay out of this thread unless someone @mentions me again.",
     );
@@ -658,7 +654,7 @@ describe("Slack behavior: subscribed messages", () => {
       const conversation = coerceThreadState((await thread.state) ?? {});
       await hydrateThreadMessages(testApp(), {
         conversation,
-        conversationId: thread.id,
+        threadId: thread.id,
       });
       expect(conversation.messages).toEqual(
         expect.arrayContaining([

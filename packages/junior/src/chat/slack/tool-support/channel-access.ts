@@ -54,7 +54,7 @@ export async function checkSlackChannelReadAccess(
     return { allowed: true, isMember: true };
   }
 
-  const visibility = await app.stores.conversations.getDestinationVisibility({
+  const visibility = await app.stores.threads.getDestinationVisibility({
     provider: "slack",
     providerTenantId: args.teamId,
     providerDestinationId: args.targetChannelId,

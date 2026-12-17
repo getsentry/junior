@@ -225,7 +225,7 @@ async function tempConnectionStore(): Promise<AcpConnectionStore> {
 async function createBridgeTarget() {
   const fixture = await createThreadFixture(testApp());
   const { app, context: appContext } = await createAcpTestApp({
-    conversationWorkQueue: () => fixture.queue,
+    threadWorkQueue: () => fixture.queue,
   });
   await appContext.state.connect();
   return { app, appContext, fixture };

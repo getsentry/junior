@@ -183,9 +183,9 @@ describe.each(ENGINES)(
         expect(titles[titled]).toBe("Deploy check");
         expect(titles[untitled]).toEqual(expect.any(String));
         expect(titles[untitled]).not.toBe("");
-        await expect(
-          fixture.conversationMetadata(titled),
-        ).resolves.toMatchObject({ title: "Deploy check" });
+        await expect(fixture.threadMetadata(titled)).resolves.toMatchObject({
+          title: "Deploy check",
+        });
       });
     });
 
@@ -261,9 +261,9 @@ describe.each(ENGINES)(
               .sql.db()
               .select({ id: juniorThreads.actorIdentityId })
               .from(juniorThreads)
-              .where(eq(juniorThreads.conversationId, threadId))
+              .where(eq(juniorThreads.threadId, threadId))
           )[0]!.id;
-        const personId = await actorOf(fixture.conversationId(THREAD_TS));
+        const personId = await actorOf(fixture.threadId(THREAD_TS));
         expect(personId).not.toBeNull();
         expect(await actorOf(childId)).toBe(personId);
         const person = { email: "testuser@example.com", slackUserId: "U0TEST" };
@@ -290,7 +290,7 @@ describe.each(ENGINES)(
           .from(juniorThreadEvents)
           .where(
             and(
-              eq(juniorThreadEvents.conversationId, childId),
+              eq(juniorThreadEvents.threadId, childId),
               eq(juniorThreadEvents.type, "message"),
             ),
           )
@@ -408,7 +408,7 @@ describe.each(ENGINES)(
 
         await fixture.webMessage({
           text: "AFTER-STOP",
-          conversationId: rootId,
+          threadId: rootId,
         });
         await fixture.drain();
 
@@ -475,8 +475,8 @@ describe.each(ENGINES)(
         );
         await failFirstCommit(
           testApp().sql,
-          "junior_conversations",
-          "new.parent_conversation_id is not null",
+          "junior_threads",
+          "new.parent_thread_id is not null",
         );
 
         await run();
@@ -491,13 +491,10 @@ describe.each(ENGINES)(
         expect(
           await testApp()
             .sql.db()
-            .select({ id: juniorThreads.conversationId })
+            .select({ id: juniorThreads.threadId })
             .from(juniorThreads)
             .where(
-              eq(
-                juniorThreads.parentConversationId,
-                fixture.conversationId(THREAD_TS),
-              ),
+              eq(juniorThreads.parentThreadId, fixture.threadId(THREAD_TS)),
             ),
         ).toEqual([{ id: childId }]);
         const task = prompts.filter((prompt) =>

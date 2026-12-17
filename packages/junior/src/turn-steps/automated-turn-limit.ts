@@ -20,26 +20,26 @@ export function endsAutomatedTurnLimit(input: Pick<WaitingInput, "source">) {
 export async function countTowardAutomatedTurnLimit(
   app: Pick<AppContext, "config" | "sql" | "state">,
   ctx: Pick<EngineContext, "executor">,
-  turn: { conversationId: string; turnId: string },
+  turn: { threadId: string; turnId: string },
 ): Promise<void> {
   const ended = await findTurn(ctx, turn.turnId);
   if (!ended || !endedWithModelRun(ended)) {
     return;
   }
   const update = await recordFinishedTurnForAutomatedLimit(app, {
-    conversationId: turn.conversationId,
+    threadId: turn.threadId,
     source: await findTurnRequesterSource(ctx, turn),
   });
   if (!update?.reached) {
     return;
   }
-  const { inputs } = await findWaitingInputs(ctx, turn.conversationId);
+  const { inputs } = await findWaitingInputs(ctx, turn.threadId);
   if (inputs.some(endsAutomatedTurnLimit)) {
     return;
   }
   await setAutomatedTurnLimit(
     app,
-    turn.conversationId,
+    turn.threadId,
     sql`(${ctx.executor
       .db()
       .select({ endedAt: juniorTurns.endedAt })

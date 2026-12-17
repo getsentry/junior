@@ -78,19 +78,19 @@ export async function resolveThreadIdForSlackThread(
   args: {
     canonicalSlackThreadId: string;
     claimAtMs?: number;
-    conversationStore?: ThreadStore | undefined;
+    threadStore?: ThreadStore | undefined;
     installation: SlackInstallationContext;
   },
 ): Promise<string> {
   // ast-grep-ignore: no-slack-thread-from-conversation-id -- inbound Thread.id
   const providerSlackThread = parseSlackThreadId(args.canonicalSlackThreadId);
-  const threadStore = args.conversationStore ?? app.stores.conversations;
+  const threadStore = args.threadStore ?? app.stores.threads;
   if (!providerSlackThread) {
     return args.canonicalSlackThreadId;
   }
   const ownerId = await findSlackThreadOwnerId(app, {
     channelId: providerSlackThread.channelId,
-    conversationStore: threadStore,
+    threadStore,
     teamId: args.installation.teamId ?? "",
     threadTs: providerSlackThread.threadTs,
   });
@@ -100,11 +100,11 @@ export async function resolveThreadIdForSlackThread(
   if (args.claimAtMs === undefined || !args.installation.teamId) {
     return args.canonicalSlackThreadId;
   }
-  return await threadStore.claimProviderConversation({
+  return await threadStore.claimProviderThreadOwner({
     atMs: args.claimAtMs,
-    conversationId: args.canonicalSlackThreadId,
+    threadId: args.canonicalSlackThreadId,
     provider: "slack",
-    providerConversationId: providerSlackThread.threadTs,
+    providerThreadId: providerSlackThread.threadTs,
     providerDestinationId: providerSlackThread.channelId,
     providerTenantId: args.installation.teamId,
   });
@@ -114,7 +114,7 @@ export async function buildSlackInput(
   app: Pick<AppContext, "config">,
   args: {
     adapter: SlackAdapter;
-    conversationId: string;
+    threadId: string;
     facts?: SlackInteractionInputFacts | undefined;
     installation: SlackInstallationContext;
     message: Message;
@@ -126,7 +126,7 @@ export async function buildSlackInput(
   const slackThread = await buildSlackThread(args);
   return {
     inbound: buildSlackInboundMessage(app, {
-      conversationId: args.conversationId,
+      threadId: args.threadId,
       installation: args.installation,
       reviewItemChange: args.facts?.reviewItemChange,
       message: args.message,
@@ -148,12 +148,12 @@ export async function persistSlackMessage(
     facts?: SlackInteractionInputFacts | undefined;
     installation: SlackInstallationContext;
     message: Message;
-    conversationStore?: ThreadStore | undefined;
+    threadStore?: ThreadStore | undefined;
     queue: ThreadWorkQueue;
     receivedAtMs: number;
     route: SlackMessageRoute;
     state: StateAdapter;
-    conversationId?: string;
+    threadId?: string;
   },
 ): Promise<void> {
   const canonicalSlackThreadId = normalizeIncomingSlackThreadId(
@@ -161,18 +161,18 @@ export async function persistSlackMessage(
     args.message,
   );
   const threadId =
-    args.conversationId ??
+    args.threadId ??
     (await resolveThreadIdForSlackThread(app, {
       canonicalSlackThreadId,
       ...(args.route === "mention"
         ? { claimAtMs: args.receivedAtMs }
         : undefined),
-      conversationStore: args.conversationStore,
+      threadStore: args.threadStore,
       installation: args.installation,
     }));
   const { inbound, slackThread: thread } = await buildSlackInput(app, {
     ...args,
-    conversationId: threadId,
+    threadId,
   });
   const turnEngine = await compat__engineFor(app, threadId, {
     destination: inbound.destination,
@@ -184,7 +184,7 @@ export async function persistSlackMessage(
   }
   const isSaved = () =>
     isInboundMessageSaved(app, {
-      conversationId: threadId,
+      threadId,
       inboundMessageId: inbound.inboundMessageId,
       messageId: args.message.id,
       state: args.state,
@@ -199,7 +199,7 @@ export async function persistSlackMessage(
   }
   const appended = await appendAndEnqueueInboundMessage(app, {
     message: inbound,
-    conversationStore: args.conversationStore,
+    threadStore: args.threadStore,
     queue: args.queue,
     slackBotUserId: args.adapter.botUserId,
     ...(coreSubscribed ? { slackReceipt: true } : undefined),

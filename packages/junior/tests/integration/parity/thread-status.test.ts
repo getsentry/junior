@@ -58,7 +58,7 @@ async function webThread(engine: Engine, ...steps: AgentStep[]) {
   fixture.model.reply(...(steps.length ? steps : ["FIRST-DONE"]));
   const threadId = await startWebThread(fixture);
   await fixture.drain();
-  return { conversationId: threadId, fixture };
+  return { threadId, fixture };
 }
 
 async function readerStatus(threadId: string) {
@@ -70,7 +70,7 @@ async function readerStatus(threadId: string) {
       status: juniorThreads.status,
     })
     .from(juniorThreads)
-    .where(eq(juniorThreads.conversationId, threadId));
+    .where(eq(juniorThreads.threadId, threadId));
   return row;
 }
 
@@ -84,10 +84,8 @@ async function startWebThread(fixture: Fixture) {
       visibility: "private",
     }),
   });
-  const { threadId: conversationId } = acceptedThreadMessageSchema.parse(
-    await response.json(),
-  );
-  return conversationId;
+  const { threadId } = acceptedThreadMessageSchema.parse(await response.json());
+  return threadId;
 }
 
 async function sendSecondMessage(fixture: Fixture, threadId: string) {
@@ -120,15 +118,9 @@ describe.each(ENGINES)(
   (engine) => {
     describe("product-features:inbox-ask-marks-conversation-waiting", () => {
       it("needs input after a Turn that asked a question ends", async () => {
-        const { conversationId, fixture } = await webThread(
-          engine,
-          ASK,
-          NO_REPLY,
-        );
+        const { threadId, fixture } = await webThread(engine, ASK, NO_REPLY);
 
-        expect((await detail(fixture, conversationId)).status).toBe(
-          "needs_input",
-        );
+        expect((await detail(fixture, threadId)).status).toBe("needs_input");
       });
     });
 
@@ -143,7 +135,7 @@ describe.each(ENGINES)(
         const threadId = await startWebThread(fixture);
         await step.requested;
         await fixture.watch({
-          conversationId: threadId,
+          threadId,
           events: ["deploy.finished"],
           expiresAtMs: Date.now() + 3_600_000,
           identifier: "deploy-1",
@@ -162,7 +154,7 @@ describe.each(ENGINES)(
     describe("turn-lifecycle:status-watch-read-after-reply-posts", () => {
       it("is done when the person cancels its Watch while its reply posts", async () => {
         const fixture = await createEngineFixture({ engine });
-        const threadId = fixture.conversationId(THREAD_TS);
+        const threadId = fixture.threadId(THREAD_TS);
         const step = heldReply({
           text: "",
           toolCalls: [{ name: "systemTime", arguments: {} }],
@@ -174,7 +166,7 @@ describe.each(ENGINES)(
         const watched = step.requested.then(async () => {
           watchId = (
             await fixture.watch({
-              conversationId: threadId,
+              threadId,
               events: ["deploy.finished"],
               expiresAtMs: Date.now() + 3_600_000,
               identifier: "deploy-1",
@@ -266,17 +258,17 @@ describe.each(ENGINES)(
 
     describe("turn-lifecycle:status-last-progress-moves", () => {
       it("moves lastProgressAt when a later Turn runs", async () => {
-        const { conversationId, fixture } = await webThread(engine);
+        const { threadId, fixture } = await webThread(engine);
         const first = Date.parse(
-          (await detail(fixture, conversationId)).lastProgressAt,
+          (await detail(fixture, threadId)).lastProgressAt,
         );
         await new Promise((resolve) => setTimeout(resolve, 20));
         const sentAt = Date.now();
         fixture.model.reply("SECOND-DONE");
-        await sendSecondMessage(fixture, conversationId);
+        await sendSecondMessage(fixture, threadId);
 
         const last = Date.parse(
-          (await detail(fixture, conversationId)).lastProgressAt,
+          (await detail(fixture, threadId)).lastProgressAt,
         );
         expect(last).toBeGreaterThan(first);
         expect(last).toBeGreaterThanOrEqual(sentAt);
@@ -285,14 +277,14 @@ describe.each(ENGINES)(
 
     describe("turn-lifecycle:status-failed-execution-reset", () => {
       it("archives as done after a later Turn ends main's failed execution", async () => {
-        const { conversationId, fixture } = await webThread(engine);
+        const { threadId, fixture } = await webThread(engine);
         await testApp()
           .sql.db()
           .update(juniorThreads)
           .set({ executionStatus: "failed" })
-          .where(eq(juniorThreads.conversationId, conversationId));
+          .where(eq(juniorThreads.threadId, threadId));
         fixture.model.reply("SECOND-DONE");
-        await sendSecondMessage(fixture, conversationId);
+        await sendSecondMessage(fixture, threadId);
 
         vi.useFakeTimers({
           toFake: ["Date"],
@@ -310,9 +302,7 @@ describe.each(ENGINES)(
         expect(
           archiveThreadsResponseSchema.parse(await archived.json()),
         ).toEqual({
-          threads: [
-            { threadId: conversationId, archivedAt: expect.any(String) },
-          ],
+          threads: [{ threadId, archivedAt: expect.any(String) }],
         });
       });
     });
@@ -326,7 +316,7 @@ describe.each(ENGINES)(
         fixture.model.reply("Deploy is done.");
         await fixture.mention({ text: "is the deploy done?", ts: THREAD_TS });
         await fixture.drain();
-        const threadId = fixture.conversationId(THREAD_TS);
+        const threadId = fixture.threadId(THREAD_TS);
         fixture.model.decide({ route: "stay_quiet" });
         let held: Awaited<ReturnType<typeof readerStatus>>;
         await fixture.together(async () => {
@@ -359,7 +349,7 @@ describe.each(ENGINES)(
         fixture.model.reply("Deploy is done.");
         await fixture.mention({ text: "is the deploy done?", ts: THREAD_TS });
         await fixture.drain();
-        const threadId = fixture.conversationId(THREAD_TS);
+        const threadId = fixture.threadId(THREAD_TS);
         const first = fixture.model.decideHeld({ route: "stay_quiet" });
         const second = fixture.model.decideHeld({ route: "stay_quiet" });
         await fixture.threadMessage({

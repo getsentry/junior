@@ -119,9 +119,12 @@ import { receiveLocalOAuthCredential } from "@/chat/local/credential-sync";
 import type { StateAdapter } from "chat";
 import { createAcpThreads } from "@/api/acp/threads";
 import { createAcpHttpHandler } from "@/api/acp/route";
-import { handleMcpConsentPage } from "@/api/mcp/oauth/consent-page";
-import { MCP_CONSENT_PATH } from "@/api/mcp/oauth/metadata";
 import { createMcpHttpHandler, MCP_ROUTE_PATHS } from "@/api/mcp/route";
+import {
+  mountOAuthRoutes,
+  OAUTH_ROUTE_PATHS,
+  oauthConsentRoutes,
+} from "@/api/oauth/route";
 import {
   ACP_AUTHORIZATION_PATH,
   handleAcpAuthorizationPage,
@@ -170,8 +173,8 @@ export interface JuniorAppOptions extends BotModelConfig {
     autoJoinNewChannels?: boolean;
   };
   configDefaults?: Record<string, unknown>;
-  conversationWork?: (context: AppContext) => ThreadWorkCallbackOptions;
-  conversationWorkQueue?: (
+  threadWork?: (context: AppContext) => ThreadWorkCallbackOptions;
+  threadWorkQueue?: (
     consume: (
       message: ThreadQueueMessage,
       delivery: { messageId: string },
@@ -387,7 +390,7 @@ async function mountApp({
 }: AppMount): Promise<JuniorApp> {
   const { config } = context;
   const events = createEventAppPublisher(context, {
-    conversationWork: () => ({
+    threadWork: () => ({
       ...getThreadWorkOptions(),
       queue: threadWorkQueue,
     }),
@@ -406,7 +409,7 @@ async function mountApp({
     });
   }
   const dispatchForIdentity = createIdentityDispatcher(context, {
-    conversationWorkQueue: () => threadWorkQueue,
+    threadWorkQueue: () => threadWorkQueue,
   });
   const signInConfig: SignInAuthConfig | undefined =
     dashboard && !dashboard.disabled
@@ -443,10 +446,10 @@ async function mountApp({
 
   const waitUntil = options?.waitUntil ?? (await defaultWaitUntil());
   const tracePropagation = { domains: sandboxEgressTracePropagationDomains };
-  const providedThreadWork = options?.conversationWork?.(context);
+  const providedThreadWork = options?.threadWork?.(context);
   const threadWorkQueue: ThreadWorkQueue =
     providedThreadWork?.queue ??
-    options?.conversationWorkQueue?.((message, delivery) =>
+    options?.threadWorkQueue?.((message, delivery) =>
       consumeThreadQueueMessage(context, message, {
         ...getThreadWorkOptions(),
         messageId: delivery.messageId,
@@ -475,7 +478,7 @@ async function mountApp({
     attachmentStorage,
     backgroundCompactionQueue,
     bindMessageAgent: (request) =>
-      compat__messageOnTargetEngine(context, request.conversationId, {
+      compat__messageOnTargetEngine(context, request.threadId, {
         core: bindMessageAgent(context, request, {
           agentInbox: async (message, childActor) =>
             await appendCoreAgentInput(context, message, {
@@ -490,7 +493,7 @@ async function mountApp({
         }),
       }),
     bindSpawnAgent: (request) =>
-      compat__spawnOnTargetEngine(context, request.conversationId, {
+      compat__spawnOnTargetEngine(context, request.threadId, {
         core: bindSpawnAgent(context, request, {
           maxAgentDepth: config.bot.maxAgentDepth,
           turnInbox: compat__coreChildInbox(context),
@@ -500,7 +503,7 @@ async function mountApp({
           queue: threadWorkQueue,
         }),
       }),
-    conversationWorkQueue: threadWorkQueue,
+    threadWorkQueue,
     tracePropagation,
   });
   const runtimeServiceOverrides = {
@@ -543,7 +546,7 @@ async function mountApp({
             }
           : undefined),
         conversations: createAcpThreads(context, {
-          conversationStore: work.conversationStore,
+          threadStore: work.threadStore,
           coreTurns: engineCtx,
           sql: context.sql,
           eventStore: context.stores.events,
@@ -560,18 +563,11 @@ async function mountApp({
     return acpRuntime;
   };
   const mcpEnabled = dashboardRequiresSignIn(context, dashboard);
-  const mcpConsentRoute: AuthenticatedRoute = {
-    handler: (request, user) =>
-      handleMcpConsentPage({
-        agentName: config.bot.name,
-        baseURL: context.config.deployment.baseUrl,
-        request,
-        state: context.state,
-        user,
-      }),
-    method: ["GET", "POST"],
-    path: MCP_CONSENT_PATH,
-  };
+  const consentRoutes = oauthConsentRoutes({
+    agentName: config.bot.name,
+    baseURL: context.config.deployment.baseUrl,
+    state: context.state,
+  });
   const artifactsBaseUrl = config.deployment.baseUrl;
   const artifactsDomain =
     dashboard && !dashboard.disabled && artifactsBaseUrl
@@ -600,7 +596,7 @@ async function mountApp({
             method: ["GET", "POST"],
             path: ACP_AUTHORIZATION_PATH,
           },
-          ...(mcpEnabled ? [mcpConsentRoute] : []),
+          ...(mcpEnabled ? consentRoutes : []),
           ...(artifactsDomain && signInConfig
             ? [
                 createArtifactOpenRoute(
@@ -614,7 +610,9 @@ async function mountApp({
       : [];
   validateDashboardRouteOwnership({
     authenticatedRoutes,
-    coreRoutePaths: mcpEnabled ? MCP_ROUTE_PATHS : [],
+    coreRoutePaths: mcpEnabled
+      ? [...MCP_ROUTE_PATHS, ...OAUTH_ROUTE_PATHS]
+      : [],
     dashboard,
     routes: pluginRoutes,
   });
@@ -689,6 +687,10 @@ async function mountApp({
       });
       return handleMcpRequest(c.req.raw);
     });
+    mountOAuthRoutes(app, {
+      baseURL: context.config.deployment.baseUrl,
+      state: context.state,
+    });
   }
   mountRoutes(app, pluginRoutes);
   mountRoutes(
@@ -698,7 +700,7 @@ async function mountApp({
       app: context,
       auth: signInAuth,
       authenticatedRoutes,
-      conversationWorkQueue: threadWorkQueue,
+      threadWorkQueue,
       dashboard:
         dashboard && signInConfig
           ? { ...dashboard, baseURL: signInConfig.baseURL }
@@ -728,7 +730,7 @@ async function mountApp({
       waitUntil,
       {
         botName: context.config.bot.name,
-        conversationWorkQueue: threadWorkQueue,
+        threadWorkQueue,
         engineCtx,
       },
     );
@@ -747,7 +749,7 @@ async function mountApp({
       {
         botName: context.config.bot.name,
         catalog: context.catalog,
-        conversationWorkQueue: threadWorkQueue,
+        threadWorkQueue,
         engineCtx,
       },
     );
@@ -821,7 +823,7 @@ async function mountApp({
     context,
     engineCtx,
     attachmentStorage,
-    conversationWorkQueue: threadWorkQueue,
+    threadWorkQueue,
     sendPluginTask,
     sandboxTracePropagation: tracePropagation,
     delivery: createDeploymentDelivery(context, {
@@ -832,13 +834,13 @@ async function mountApp({
   app.get("/api/internal/heartbeat", (c) => {
     return heartbeatGET(c.req.raw, waitUntil, {
       app: context,
-      conversationWorkQueue: threadWorkQueue,
+      threadWorkQueue,
       dispatchForIdentity,
       events,
       sendPluginTask,
       showInboxItem: createInboxItemShow(context, () => context.slackAdapter()),
       sweepTurns: async () => {
-        if (context.config.conversationWorkEnabled) {
+        if (context.config.threadWorkEnabled) {
           await sweepTurns(engineCtx);
         } else {
           logWarn("conversation.work.recovery.disabled");

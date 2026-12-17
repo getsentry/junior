@@ -1,6 +1,9 @@
 import { eq } from "drizzle-orm";
+import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
+import { createJuniorApi } from "@/api";
 import type { McpMessage } from "@/api/mcp/thread";
+import type { JuniorApiEnv } from "@/api/route";
 import { createPluginAnnotations } from "@/chat/plugins/annotations";
 import { setThreadStatus } from "@/threads/sql/stored-status";
 import { juniorThreads } from "@/db/schema";
@@ -16,15 +19,26 @@ import {
   seedMcpThread,
 } from "../../../../fixtures/mcp-tools";
 import { useAppContext } from "../../../../fixtures/app-context";
+import { signedInViewer } from "../../../../fixtures/user";
 
 const testApp = useAppContext();
+
+function restApi() {
+  const api = new Hono<JuniorApiEnv>();
+  api.use("*", async (context, next) => {
+    context.set("viewer", await signedInViewer(testApp(), MCP_TEST_VIEWER));
+    await next();
+  });
+  api.route("/", createJuniorApi({ app: testApp(), waitUntil: () => {} }));
+  return api;
+}
 
 const THREAD_ID = "slack:C123:1700000000.000300";
 
 describe("getThread MCP tool", () => {
   it("returns the metadata, the summary, and only the last assistant reply", async () => {
     await seedMcpThread(testApp(), {
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       email: MCP_TEST_VIEWER,
       title: "Viewer incident",
     });
@@ -35,7 +49,7 @@ describe("getThread MCP tool", () => {
       { role: "assistant", text: "The rollback is done." },
     ]);
     await storeThreadMetadataFixture(testApp().sql.db(), {
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       summary: "Relay was rolled back.",
     });
     const call = await connectMcpTools();
@@ -60,14 +74,14 @@ describe("getThread MCP tool", () => {
     });
   });
 
-  it("returns the linked work that has a link and the cards that name it", async () => {
+  it("leaves cards and the linked work that has a link to the REST API", async () => {
     await seedMcpThread(testApp(), {
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       email: MCP_TEST_VIEWER,
       title: "Viewer incident",
     });
     const annotations = createPluginAnnotations({
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       db: testApp().sql.db(),
       plugin: "github",
     });
@@ -99,8 +113,20 @@ describe("getThread MCP tool", () => {
     const result = await call("getThread", {
       threadId: THREAD_ID,
     });
+    const rest = await (
+      await restApi().request(
+        `http://localhost/api/threads/${encodeURIComponent(THREAD_ID)}/state`,
+      )
+    ).json();
 
     expect(result.structuredContent).toMatchObject({
+      lastReply: { text: "I opened the rollback." },
+    });
+    expect(
+      (result.structuredContent as { lastReply: object }).lastReply,
+    ).not.toHaveProperty("cards");
+    expect(result.structuredContent).not.toHaveProperty("linkedWork");
+    expect(rest).toMatchObject({
       lastReply: {
         text: "I opened the rollback.",
         cards: [{ plugin: "github", key: "getsentry/junior#35" }],
@@ -125,9 +151,9 @@ describe("getThread MCP tool", () => {
     });
   });
 
-  it("reports a running Turn apart from the status, with its latest reasoning", async () => {
+  it("reports a running Turn apart from the status, and leaves reasoning to the REST API", async () => {
     await seedMcpThread(testApp(), {
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       email: MCP_TEST_VIEWER,
       title: "Viewer incident",
     });
@@ -138,53 +164,49 @@ describe("getThread MCP tool", () => {
     await appendMcpReasoning(testApp(), THREAD_ID, "Find the deploy.");
     await appendMcpReasoning(testApp(), THREAD_ID, "Revert it.");
     const call = await connectMcpTools();
-    const idle = await call("getThread", {
-      threadId: THREAD_ID,
-      includeReasoning: true,
-    });
+    const state = `http://localhost/api/threads/${encodeURIComponent(THREAD_ID)}/state?includeReasoning=true`;
+    const readRest = async () =>
+      (await (await restApi().request(state)).json()) as Record<
+        string,
+        unknown
+      >;
+    const idle = await readRest();
     await testApp()
       .sql.db()
       .update(juniorThreads)
       .set({ executionStatus: "running" })
-      .where(eq(juniorThreads.conversationId, THREAD_ID));
-    const running = await call("getThread", {
-      threadId: THREAD_ID,
-      includeReasoning: true,
-    });
-    const withoutReasoning = await call("getThread", {
-      threadId: THREAD_ID,
-    });
+      .where(eq(juniorThreads.threadId, THREAD_ID));
+    const running = await readRest();
+    const overMcp = await call("getThread", { threadId: THREAD_ID });
     await appendMcpMessages(testApp(), THREAD_ID, [
       { messageId: "message-progress", role: "assistant", text: "Reverting." },
     ]);
-    const afterMessage = await call("getThread", {
-      threadId: THREAD_ID,
-      includeReasoning: true,
-    });
+    const afterMessage = await readRest();
 
-    expect(idle.structuredContent).toMatchObject({
-      thread: { turnActive: false },
-    });
-    expect(idle.structuredContent).not.toHaveProperty("reasoning");
-    expect(running.structuredContent).toMatchObject({
+    expect(idle).toMatchObject({ thread: { turnActive: false } });
+    expect(idle).not.toHaveProperty("reasoning");
+    expect(running).toMatchObject({
       thread: { turnActive: true },
       reasoning: "Revert it.",
     });
-    expect(withoutReasoning.structuredContent).not.toHaveProperty("reasoning");
-    expect(afterMessage.structuredContent).not.toHaveProperty("reasoning");
+    expect(overMcp.structuredContent).toMatchObject({
+      thread: { turnActive: true },
+    });
+    expect(overMcp.structuredContent).not.toHaveProperty("reasoning");
+    expect(afterMessage).not.toHaveProperty("reasoning");
   });
 
   it("returns the tree roll-up apart from the status", async () => {
     await seedMcpThread(testApp(), {
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       email: MCP_TEST_VIEWER,
       title: "Viewer incident",
     });
     const childThreadId = "agent:mcp-asking-child";
-    await testApp().stores.conversations.createChild({
-      childConversationId: childThreadId,
+    await testApp().stores.threads.createChild({
+      childThreadId,
       kind: "task",
-      parentConversationId: THREAD_ID,
+      parentThreadId: THREAD_ID,
     });
     await setThreadStatus(testApp().sql.db(), [THREAD_ID], {
       status: "done",
@@ -207,9 +229,9 @@ describe("getThread MCP tool", () => {
     });
   });
 
-  it("marks Event messages in live updates and in history", async () => {
+  it("leaves Event counts to the REST API", async () => {
     await seedMcpThread(testApp(), {
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       email: MCP_TEST_VIEWER,
       title: "Viewer incident",
     });
@@ -275,15 +297,29 @@ describe("getThread MCP tool", () => {
       threadId: THREAD_ID,
       limit: 5,
     });
+    const rest = (await (
+      await restApi().request(
+        `http://localhost/api/threads/${encodeURIComponent(THREAD_ID)}/state?after=${encodeURIComponent(cursor)}`,
+      )
+    ).json()) as { messages: { text: string; events?: number }[] };
     const { messages } = newer.structuredContent as { messages: McpMessage[] };
-    expect(messages.map(({ text, events }) => [text, events])).toEqual([
+    expect(messages.map(({ text }) => text)).toEqual([
+      "Check output: the relay is down.",
+      "Two checks completed.",
+      "I found the bad deploy.",
+      "Roll it back.",
+      "The rollback is done.",
+    ]);
+    for (const message of messages)
+      expect(message).not.toHaveProperty("events");
+    expect(history.structuredContent).toMatchObject({ messages });
+    expect(rest.messages.map(({ text, events }) => [text, events])).toEqual([
       ["Check output: the relay is down.", 1],
       ["Two checks completed.", 2],
       ["I found the bad deploy.", undefined],
       ["Roll it back.", undefined],
       ["The rollback is done.", undefined],
     ]);
-    expect(history.structuredContent).toMatchObject({ messages });
     expect(newer.structuredContent).not.toHaveProperty("lastReply");
     expect(caughtUp.structuredContent).toMatchObject({
       cursor: next,
@@ -294,7 +330,7 @@ describe("getThread MCP tool", () => {
 
   it("reports another person's Conversation as not found", async () => {
     await seedMcpThread(testApp(), {
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       email: MCP_TEST_OTHER_VIEWER,
       title: "Other incident",
     });

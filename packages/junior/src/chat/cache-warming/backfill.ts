@@ -4,7 +4,7 @@ import { and, desc, eq, gte, inArray, isNull, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { storedMessageJson } from "@/threads/sql/message-json";
 import { isTopLevel, turnBehavior } from "@/threads/kind-behavior";
-import { threadKindFromRow } from "@/threads/sql/thread-row";
+import { threadKindOf } from "@/threads/sql/thread-row";
 import type { ThreadKind } from "@/threads/store";
 import { JUNIOR_NATIVE_EVENT_NAMESPACE } from "@/threads/structured-events";
 import { logInfo, withSpan } from "@/chat/logging";
@@ -50,13 +50,13 @@ function historySegment(userActor: boolean, endedTurns: number): string {
 }
 
 interface ThreadRow {
-  conversationId: string;
+  threadId: string;
   kind: ThreadKind | null;
-  parentConversationId: string | null;
+  parentThreadId: string | null;
 }
 
 interface EventRow {
-  conversationId: string;
+  threadId: string;
   type:
     | "assistant_message"
     | "tool_result"
@@ -98,9 +98,9 @@ const inWindow = (windowStartMs: number) =>
   );
 
 const threadColumns = {
-  conversationId: juniorThreads.conversationId,
+  threadId: juniorThreads.threadId,
   kind: juniorThreads.kind,
-  parentConversationId: juniorThreads.parentConversationId,
+  parentThreadId: juniorThreads.parentThreadId,
 };
 
 async function loadThreads(
@@ -112,7 +112,7 @@ async function loadThreads(
     .select(threadColumns)
     .from(juniorThreads)
     .where(inWindow(windowStartMs))
-    .orderBy(desc(juniorThreads.lastActivityAt), juniorThreads.conversationId);
+    .orderBy(desc(juniorThreads.lastActivityAt), juniorThreads.threadId);
 }
 
 const isWarmupEvent = and(
@@ -132,7 +132,7 @@ async function loadEvents(
   const input = alias(events, inputName);
   const hasPersonInput = sql`EXISTS (
     SELECT 1 FROM ${events} AS ${sql.identifier(inputName)}
-    WHERE ${input.conversationId} = ${events.conversationId}
+    WHERE ${input.threadId} = ${events.threadId}
       AND ${input.type} = 'message'
       AND (${events.payload}->'inputMessageIds') @> jsonb_build_array(${input.payload}->>'messageId')
       AND (${input.payload}->'meta'->>'source') IN ('slack', 'web')
@@ -149,7 +149,7 @@ async function loadEvents(
   return await app.sql
     .db()
     .select({
-      conversationId: events.conversationId,
+      threadId: events.threadId,
       type: sql<
         EventRow["type"]
       >`CASE WHEN ${isStructuredEvent} THEN 'warmup' ELSE ${events.type} END`,
@@ -170,13 +170,10 @@ async function loadEvents(
       >`CASE WHEN ${isStructuredEvent} THEN (EXTRACT(EPOCH FROM ${events.createdAt}) * 1000)::bigint END`,
     })
     .from(events)
-    .innerJoin(
-      juniorThreads,
-      eq(juniorThreads.conversationId, events.conversationId),
-    )
+    .innerJoin(juniorThreads, eq(juniorThreads.threadId, events.threadId))
     .where(
       and(
-        inArray(events.conversationId, threadIds),
+        inArray(events.threadId, threadIds),
         or(
           eq(events.type, "assistant_message"),
           and(
@@ -197,11 +194,11 @@ async function loadEvents(
         gte(events.createdAt, juniorThreads.createdAt),
       ),
     )
-    .orderBy(events.conversationId, events.seq);
+    .orderBy(events.threadId, events.seq);
 }
 
 interface ChildAgentRow {
-  conversationId: string;
+  threadId: string;
   createdAt: Date;
   terminalAt: Date | null;
 }
@@ -214,7 +211,7 @@ async function loadChildAgents(
   const rows = await app.sql
     .db()
     .select({
-      conversationId: events.conversationId,
+      threadId: events.threadId,
       createdAt: events.createdAt,
       markerId: sql<string | null>`${events.payload}->>'subagentInvocationId'`,
       type: events.type,
@@ -222,14 +219,14 @@ async function loadChildAgents(
     .from(events)
     .where(
       and(
-        inArray(events.conversationId, threadIds),
+        inArray(events.threadId, threadIds),
         inArray(events.type, ["subagent_started", "subagent_ended"]),
       ),
     );
   const endedAt = new Map(
     rows.flatMap((row) =>
       row.type === "subagent_ended" && row.markerId
-        ? [[`${row.conversationId}\0${row.markerId}`, row.createdAt] as const]
+        ? [[`${row.threadId}\0${row.markerId}`, row.createdAt] as const]
         : [],
     ),
   );
@@ -237,10 +234,9 @@ async function loadChildAgents(
     row.type === "subagent_started"
       ? [
           {
-            conversationId: row.conversationId,
+            threadId: row.threadId,
             createdAt: row.createdAt,
-            terminalAt:
-              endedAt.get(`${row.conversationId}\0${row.markerId}`) ?? null,
+            terminalAt: endedAt.get(`${row.threadId}\0${row.markerId}`) ?? null,
           },
         ]
       : [],
@@ -383,14 +379,14 @@ function replayThread(
   return { periods, toolWaits };
 }
 
-function byThread<Row extends { conversationId: string }>(
+function byThread<Row extends { threadId: string }>(
   rows: readonly Row[],
 ): Map<string, Row[]> {
   const grouped = new Map<string, Row[]>();
   for (const row of rows) {
-    const list = grouped.get(row.conversationId) ?? [];
+    const list = grouped.get(row.threadId) ?? [];
     list.push(row);
-    grouped.set(row.conversationId, list);
+    grouped.set(row.threadId, list);
   }
   return grouped;
 }
@@ -424,7 +420,7 @@ async function replayThreads(
     let rows: EventRow[];
     let children: ChildAgentRow[];
     try {
-      const ids = batch.map((row) => row.conversationId);
+      const ids = batch.map((row) => row.threadId);
       // oxlint-disable-next-line no-await-in-loop -- Load one batch at a time to bound memory.
       [rows, children] = await Promise.all([
         loadEvents(app, ids),
@@ -440,13 +436,13 @@ async function replayThreads(
     for (const thread of batch) {
       const replayed = replayThread(
         {
-          kind: threadKindFromRow(thread),
+          kind: threadKindOf(thread.kind, thread.parentThreadId),
           hasParent: !isTopLevel({
-            parentConversationId: thread.parentConversationId ?? undefined,
+            parentThreadId: thread.parentThreadId ?? undefined,
           }),
         },
-        events.get(thread.conversationId) ?? [],
-        childrenByParent.get(thread.conversationId) ?? [],
+        events.get(thread.threadId) ?? [],
+        childrenByParent.get(thread.threadId) ?? [],
         nowMs,
       );
       const inScanWindow = (period: { sinceMs: number }) =>

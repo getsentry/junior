@@ -19,14 +19,14 @@ export async function noticeAutomatedTurnLimit(
   const [held] = await ctx.executor
     .db()
     .select({
-      conversationId: juniorTurns.conversationId,
+      threadId: juniorTurns.threadId,
       endedAt: juniorTurns.endedAt,
     })
     .from(juniorTurns)
     .innerJoin(
       juniorThreads,
       and(
-        eq(juniorThreads.conversationId, juniorTurns.conversationId),
+        eq(juniorThreads.threadId, juniorTurns.threadId),
         eq(juniorThreads.automatedTurnLimitAt, juniorTurns.endedAt),
       ),
     )
@@ -37,14 +37,14 @@ export async function noticeAutomatedTurnLimit(
   }
   await settledTurnReplies(ctx, turnId);
   const notice = await appendAutomatedTurnLimitNotice(app, {
-    conversationId: held.conversationId,
+    threadId: held.threadId,
     nowMs: held.endedAt.getTime(),
     turnId,
   });
   const source = await findTurnRequesterSource(ctx, { turnId });
   await inSourceSlackWorkspace(app, source, () =>
     postAutomatedTurnLimitNotice(app, {
-      conversationId: held.conversationId,
+      threadId: held.threadId,
       notice,
       source,
     }),

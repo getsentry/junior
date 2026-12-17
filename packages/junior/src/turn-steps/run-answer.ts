@@ -63,7 +63,7 @@ export async function findRunAnswerTurn(
 
 export async function recordRunAnswerRows(
   engineCtx: Pick<EngineContext, "executor">,
-  message: { conversationId: string; turnId: string },
+  message: { threadId: string; turnId: string },
 ): Promise<void> {
   const { executor } = engineCtx;
   const run = await findRunAnswerTurn(engineCtx, message.turnId);
@@ -97,7 +97,7 @@ export async function recordRunAnswerRows(
   const destinations =
     (await answerDestinations(engineCtx, turn.turnId)) ??
     (source.kind === "event"
-      ? await locationDestinations(engineCtx, turn.conversationId)
+      ? await locationDestinations(engineCtx, turn.threadId)
       : []);
   await addOutboxRows(
     engineCtx,
@@ -113,7 +113,7 @@ export async function recordRunAnswerRows(
 export async function recordRunBlock(
   app: Pick<AppContext, "config" | "plugins" | "sql">,
   engineCtx: Pick<EngineContext, "executor">,
-  message: { conversationId: string; turnId: string },
+  message: { threadId: string; turnId: string },
 ): Promise<void> {
   const run = await findRunAnswerTurn(engineCtx, message.turnId);
   if (
@@ -126,7 +126,7 @@ export async function recordRunBlock(
     await loadTurnAgentHistory(engineCtx, run.turn.turnId),
   );
   if (answer && "blocked" in answer) {
-    await blockRunAutomation(app, run.turn.conversationId, answer.blocked);
+    await blockRunAutomation(app, run.turn.threadId, answer.blocked);
   }
 }
 
@@ -146,7 +146,7 @@ async function locationDestinations(
     .db()
     .select({ location: juniorThreads.location })
     .from(juniorThreads)
-    .where(eq(juniorThreads.conversationId, threadId));
+    .where(eq(juniorThreads.threadId, threadId));
   const location = conversation?.location;
   if (location?.provider !== "slack") {
     return [];

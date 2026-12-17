@@ -44,7 +44,7 @@ export type PaletteAction = {
 export type CommandPaletteProps = {
   actions?: PaletteAction[];
   activeGroup?: string;
-  currentConversationId?: string | undefined;
+  currentThreadId?: string | undefined;
   navItems: DashboardHeaderNavItem[];
   open: boolean;
   onOpenChange(open: boolean): void;

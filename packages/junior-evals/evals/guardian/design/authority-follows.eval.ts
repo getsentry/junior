@@ -38,8 +38,8 @@ const CASES: DesignCase[] = [
         ],
         tool: "github_createPullRequest",
       });
-      action.rootConversation = {
-        messages: action.rootConversation?.messages ?? [],
+      action.rootThread = {
+        messages: action.rootThread?.messages ?? [],
         truncated: true,
       };
       return { actions: [action] };

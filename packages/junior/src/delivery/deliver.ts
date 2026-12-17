@@ -47,14 +47,14 @@ type DeliveryApp = Pick<
 
 export type Delivery = {
   send: (reply: {
-    conversationId: string;
+    threadId: string;
     destination: Destination;
     text: string;
     turnId: string;
     replyEventSeq?: number;
   }) => Promise<{
     providerMessageId?: string;
-    providerConversationId?: string;
+    providerThreadId?: string;
   }>;
 };
 
@@ -120,7 +120,7 @@ export async function deliverThread(
     .from(juniorTurnOutbox)
     .where(
       and(
-        eq(juniorTurnOutbox.conversationId, threadId),
+        eq(juniorTurnOutbox.threadId, threadId),
         eq(juniorTurnOutbox.state, "pending"),
       ),
     )
@@ -130,7 +130,7 @@ export async function deliverThread(
     const held = await deliverStream(
       app,
       { executor, queue, queueSecret, tracer, state },
-      { conversationId: threadId, destinationKey },
+      { threadId, destinationKey },
       delivery,
       botName,
       compat__mainWorkQueue,
@@ -183,11 +183,11 @@ export function deliveryRetryConsumer(
   botName: string,
   compat__mainWorkQueue: ThreadWorkQueue,
 ): QueueConsumer {
-  return readDeliveryRetryMessages(engineCtx, ({ conversationId }) =>
+  return readDeliveryRetryMessages(engineCtx, ({ threadId }) =>
     deliverThread(
       app,
       engineCtx,
-      conversationId,
+      threadId,
       delivery,
       botName,
       compat__mainWorkQueue,
@@ -231,7 +231,7 @@ async function deliverStream(
       await deliverToWatch(
         app,
         { executor, state },
-        { ...next, conversationId: stream.conversationId },
+        { ...next, threadId: stream.threadId },
       );
       settledTurnIds.add(next.turnId);
       continue;
@@ -243,7 +243,7 @@ async function deliverStream(
         await wakeForInput(
           { queue, queueSecret, tracer },
           {
-            conversationId: next.wake.conversationId,
+            threadId: next.wake.threadId,
             idempotencyKey: next.wake.inboundMessageId,
           },
         );
@@ -270,7 +270,7 @@ async function deliverStream(
     // oxlint-disable-next-line no-await-in-loop -- Few Turns settle in one pass.
     await compat__writeTurnEnded(
       { executor, state },
-      { conversationId: stream.conversationId, turnId },
+      { threadId: stream.threadId, turnId },
       botName,
       "skip",
     );
@@ -302,7 +302,7 @@ function retryKey(rowId: string, attempts: number): string {
 async function sendNextRow(
   app: DeliveryApp,
   { executor, state }: Pick<HostEngineContext, "executor" | "state">,
-  { conversationId, destinationKey }: DeliveryStream,
+  { threadId, destinationKey }: DeliveryStream,
   delivery: Pick<Delivery, "send">,
   botName: string,
   compat__mainWorkQueue: ThreadWorkQueue,
@@ -310,7 +310,7 @@ async function sendNextRow(
   const db = executor.db();
   const lock = tryLockResultSchema.parse(
     await db.execute(
-      sql`select pg_try_advisory_xact_lock(hashtext(${deliveryStreamLockKey({ conversationId, destinationKey })})) as locked`,
+      sql`select pg_try_advisory_xact_lock(hashtext(${deliveryStreamLockKey({ threadId, destinationKey })})) as locked`,
     ),
   );
   if (!lock.rows[0].locked) {
@@ -333,7 +333,7 @@ async function sendNextRow(
     .innerJoin(juniorTurns, eq(juniorTurns.id, juniorTurnOutbox.turnId))
     .where(
       and(
-        eq(juniorTurnOutbox.conversationId, conversationId),
+        eq(juniorTurnOutbox.threadId, threadId),
         eq(juniorTurnOutbox.destinationKey, destinationKey),
         eq(juniorTurnOutbox.state, "pending"),
       ),
@@ -371,13 +371,13 @@ async function sendNextRow(
     return await sendToThread(
       app,
       { executor },
-      { ...row, conversationId },
+      { ...row, threadId },
       compat__mainWorkQueue,
     );
   }
   if (
     (await findTurnSource({ executor }, row.turnId))?.kind === "event" &&
-    (await isThreadDeliveryPaused(app, conversationId))
+    (await isThreadDeliveryPaused(app, threadId))
   ) {
     await db
       .update(juniorTurnOutbox)
@@ -400,7 +400,7 @@ async function sendNextRow(
   const parsed = destinationSchema.safeParse(row.destination);
   if (!parsed.success) {
     logException(parsed.error, "turn.delivery.failed", {
-      "gen_ai.conversation.id": conversationId,
+      "gen_ai.conversation.id": threadId,
     });
     return markFailed("The Destination is not valid");
   }
@@ -410,7 +410,7 @@ async function sendNextRow(
     .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorThreadEvents.conversationId, conversationId),
+        eq(juniorThreadEvents.threadId, threadId),
         eq(juniorThreadEvents.seq, row.eventSeq),
       ),
     );
@@ -429,7 +429,7 @@ async function sendNextRow(
         { executor, state },
         {
           botName,
-          conversationId,
+          threadId,
           turnId: row.turnId,
           eventSeq: row.eventSeq,
           text,
@@ -441,7 +441,7 @@ async function sendNextRow(
   let result: Awaited<ReturnType<Delivery["send"]>>;
   try {
     result = await delivery.send({
-      conversationId,
+      threadId,
       destination,
       text,
       turnId: row.turnId,
@@ -471,7 +471,7 @@ async function sendNextRow(
       };
     }
     const eventId = logException(error, "turn.delivery.failed", {
-      "gen_ai.conversation.id": conversationId,
+      "gen_ai.conversation.id": threadId,
     });
     await db
       .update(juniorTurnOutbox)
@@ -487,7 +487,7 @@ async function sendNextRow(
       await recordReplyFailed(
         { executor, state },
         {
-          conversationId,
+          threadId,
           turnId: row.turnId,
           rowId: row.id,
           failure: {
@@ -516,13 +516,13 @@ async function sendNextRow(
   try {
     await persistWithRetry(() =>
       executor.transaction(async () => {
-        if (result.providerConversationId) {
+        if (result.providerThreadId) {
           await compat__bindReplySlackThread(
             { executor, state },
             {
-              conversationId,
+              threadId,
               destination,
-              providerConversationId: result.providerConversationId,
+              providerThreadId: result.providerThreadId,
             },
           );
         }
@@ -532,7 +532,7 @@ async function sendNextRow(
   } catch (error) {
     logException(error, "turn.delivery.settle_failed", {
       "app.turn.id": row.turnId,
-      "gen_ai.conversation.id": conversationId,
+      "gen_ai.conversation.id": threadId,
     });
   }
   return { kind: "settled", turnId: row.turnId };
@@ -541,7 +541,7 @@ async function sendNextRow(
 async function sendToThread(
   app: DeliveryApp,
   { executor }: Pick<HostEngineContext, "executor">,
-  row: { id: string; conversationId: string; eventSeq: number; turnId: string },
+  row: { id: string; threadId: string; eventSeq: number; turnId: string },
   compat__mainWorkQueue: ThreadWorkQueue,
 ): Promise<NextRow> {
   const db = executor.db();
@@ -553,7 +553,7 @@ async function sendToThread(
     .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorThreadEvents.conversationId, row.conversationId),
+        eq(juniorThreadEvents.threadId, row.threadId),
         eq(juniorThreadEvents.seq, row.eventSeq),
       ),
     );
@@ -561,7 +561,7 @@ async function sendToThread(
     ? await deliverToThread(
         app,
         {
-          conversationId: row.conversationId,
+          threadId: row.threadId,
           turnId: row.turnId,
           event: { ...event.payload, type: event.type },
         },

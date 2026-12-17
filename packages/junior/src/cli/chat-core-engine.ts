@@ -5,6 +5,9 @@ import { eq } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
 import { createSqlThreadEventStore } from "@/threads/sql/history";
 import { startLocalVercelQueueServer } from "@/chat/queue/local-server";
+import { startLocalOAuthCallbackServer } from "@/chat/local/oauth-callback-server";
+import { createLocalOAuthState } from "@/chat/local/oauth-relay";
+import type { OAuthAuthorizationRequest } from "@/chat/oauth-authorization";
 import { SYSTEM_IDENTITY_ID } from "@/chat/identities/actor";
 import { projectThreadEvents } from "@/chat/pi/thread-events";
 import type { EngineContext } from "@/core/engine-context";
@@ -64,7 +67,7 @@ type EndedTurn = { state: TurnState; endReason: string | null };
 
 async function waitForInputTurnEnd(
   { executor }: Pick<EngineContext, "executor">,
-  input: { conversationId: string; idempotencyKey: string },
+  input: { threadId: string; idempotencyKey: string },
   endHandled: () => boolean,
 ): Promise<EndedTurn> {
   const deadline = Date.now() + TURN_WAIT_TIMEOUT_MS;
@@ -106,9 +109,10 @@ async function lastAssistantText(
 export async function runCoreEnginePrompt(
   app: AppContext,
   args: {
-    conversationId: string;
+    threadId: string;
     message: string;
     sandboxEgressSignals: SandboxEgressSignalTransport;
+    deliverSignInLink: (request: OAuthAuthorizationRequest) => Promise<void>;
   },
 ): Promise<CoreEngineResult> {
   const { config } = app;
@@ -120,6 +124,9 @@ export async function runCoreEnginePrompt(
       "--engine core runs a local queue server. Set JUNIOR_QUEUE_API_URL to a free local URL with a port, such as http://127.0.0.1:4100.",
     );
   }
+  const signInCallback = await startLocalOAuthCallbackServer(app, {
+    engineCtx,
+  });
   const turnWakeCallback = engineCtx.queue.createCallback(
     await turnWakeConsumer(engineCtx, {
       app,
@@ -133,6 +140,13 @@ export async function runCoreEnginePrompt(
           app,
           compat__mainWorkQueue: createVercelThreadWorkQueue(app),
           sandboxEgressSignals: args.sandboxEgressSignals,
+          localSignIn: {
+            createState: () => createLocalOAuthState(app, signInCallback.port),
+            deliver: async (request) => {
+              signInCallback.beginAuthorization(request.authorizationUrl);
+              await args.deliverSignInLink(request);
+            },
+          },
         },
         config.bot,
       ),
@@ -184,11 +198,11 @@ export async function runCoreEnginePrompt(
     port,
   });
   try {
-    await app.stores.conversations.recordActivity({
-      conversationId: args.conversationId,
+    await app.stores.threads.recordActivity({
+      threadId: args.threadId,
       destination: localDestinationSchema.parse({
         platform: "local",
-        conversationId: args.conversationId,
+        threadId: args.threadId,
       }),
       nowMs: Date.now(),
       source: "local",
@@ -201,10 +215,10 @@ export async function runCoreEnginePrompt(
     const source = {
       kind: "local",
       visibility: "private",
-      conversationId: args.conversationId,
+      threadId: args.threadId,
     } as const;
     const input = {
-      conversationId: args.conversationId,
+      threadId: args.threadId,
       idempotencyKey: `local-cli:${randomUUID()}`,
     };
     await appendInput(engineCtx, {
@@ -227,9 +241,9 @@ export async function runCoreEnginePrompt(
     }
     return {
       outcome: "completed",
-      reply: await lastAssistantText(engineCtx, args.conversationId),
+      reply: await lastAssistantText(engineCtx, args.threadId),
     };
   } finally {
-    await server.close();
+    await Promise.all([server.close(), signInCallback.close()]);
   }
 }

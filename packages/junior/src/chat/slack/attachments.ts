@@ -18,19 +18,19 @@ import type { AppContext } from "@/app/context-types";
 
 export async function recordSlackAttachment(args: {
   attachmentId: string;
-  conversationId: string;
+  threadId: string;
   db: JuniorSqlDatabase;
   visionSummary: string;
 }): Promise<void> {
   const db = args.db.db();
   await db
-    .with(threadDetailTouch(db, [args.conversationId]))
+    .with(threadDetailTouch(db, [args.threadId]))
     .update(juniorAttachments)
     .set({ visionSummary: args.visionSummary })
     .where(
       and(
         eq(juniorAttachments.id, args.attachmentId),
-        eq(juniorAttachments.conversationId, args.conversationId),
+        eq(juniorAttachments.threadId, args.threadId),
         isNull(juniorAttachments.deleteRequestedAt),
       ),
     );
@@ -38,7 +38,7 @@ export async function recordSlackAttachment(args: {
 
 export async function readAttachmentVisionSummary(args: {
   attachmentId: string;
-  conversationId: string;
+  threadId: string;
   db: JuniorSqlDatabase;
 }): Promise<string | null | undefined> {
   const [row] = await args.db
@@ -48,7 +48,7 @@ export async function readAttachmentVisionSummary(args: {
     .where(
       and(
         eq(juniorAttachments.id, args.attachmentId),
-        eq(juniorAttachments.conversationId, args.conversationId),
+        eq(juniorAttachments.threadId, args.threadId),
         isNull(juniorAttachments.deleteRequestedAt),
       ),
     );
@@ -56,7 +56,7 @@ export async function readAttachmentVisionSummary(args: {
 }
 
 export async function matchSlackAttachments(args: {
-  conversationId: string;
+  threadId: string;
   db: JuniorSqlDatabase;
   providerIds: string[];
 }): Promise<Array<MessageAttachment & { providerId: string | null }>> {
@@ -75,7 +75,7 @@ export async function matchSlackAttachments(args: {
     .from(juniorAttachments)
     .where(
       and(
-        eq(juniorAttachments.conversationId, args.conversationId),
+        eq(juniorAttachments.threadId, args.threadId),
         eq(juniorAttachments.provider, "slack"),
         inArray(juniorAttachments.providerId, args.providerIds),
         isNull(juniorAttachments.deleteRequestedAt),
@@ -107,7 +107,7 @@ export function slackAttachmentsVersionQuery(
     .from(juniorAttachments)
     .where(
       and(
-        eq(juniorAttachments.conversationId, threadId),
+        eq(juniorAttachments.threadId, threadId),
         eq(juniorAttachments.provider, "slack"),
         isNull(juniorAttachments.deleteRequestedAt),
       ),

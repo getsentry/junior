@@ -32,7 +32,7 @@ const THREAD_ID = "local:conversation-1";
 const LOCAL_SOURCE = {
   kind: "local",
   visibility: "private",
-  conversationId: THREAD_ID,
+  threadId: THREAD_ID,
 } as const;
 
 describe.skipIf(!hasJuniorPostgresTestDatabase())("core input fields", () => {
@@ -63,7 +63,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input fields", () => {
     await fixture.sql
       .db()
       .insert(juniorThreads)
-      .values(buildJuniorSqlThread({ conversationId: THREAD_ID }));
+      .values(buildJuniorSqlThread({ threadId: THREAD_ID }));
     vi.spyOn(testApp().queue, "send").mockResolvedValue({});
   });
 
@@ -74,7 +74,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input fields", () => {
 
   function append(payload: Record<string, unknown>) {
     return appendInput(engineCtx, {
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       actorIdentityId: "identity:actor",
       payload,
       idempotencyKey: "event-1",
@@ -99,7 +99,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input fields", () => {
     const merge = (fields: Record<string, unknown>) =>
       mergeUnclaimedInputPayload(
         engineCtx,
-        { conversationId: THREAD_ID, idempotencyKey: "event-1" },
+        { threadId: THREAD_ID, idempotencyKey: "event-1" },
         fields,
         sql`true`,
       );

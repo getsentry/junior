@@ -291,7 +291,7 @@ jobs:
       - uses: ./.github/actions/setup-node-pnpm
       - name: Build the dashboard
         run: pnpm --filter "@sentry/junior-dashboard..." run build
-      - name: Bundle the mock MCP server
+      - name: Bundle the mock server
         run: node apps/ios/scripts/bundle-mock-server.mjs "$RUNNER_TEMP/mock-server/mock-server.mjs"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:

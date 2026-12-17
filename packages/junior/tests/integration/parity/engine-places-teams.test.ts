@@ -69,7 +69,7 @@ describe.each(ENGINES)(
         ).toBeDefined();
         const rootEngines = await turnEngines(
           testApp(),
-          fixture.conversationId(THREAD_TS),
+          fixture.threadId(THREAD_TS),
         );
         expect(new Set(rootEngines)).toEqual(new Set([other]));
         expect(await turnEngines(testApp(), childOf(fixture, 1))).toEqual([
@@ -103,7 +103,7 @@ describe.each(ENGINES)(
           promptWith(prompts, "CROSS-NOTE\n</agent-message>"),
         ).toBeDefined();
         expect(
-          await turnEngines(testApp(), fixture.conversationId(THREAD_TS)),
+          await turnEngines(testApp(), fixture.threadId(THREAD_TS)),
         ).toEqual([engine]);
         expect(await turnEngines(testApp(), target)).toEqual([other, other]);
       });
@@ -136,7 +136,7 @@ describe.each(ENGINES)(
 
         const prompts = fixture.model.agentPrompts();
         expect(promptWith(prompts, "UP-NOTE\n</agent-message>")).toBeDefined();
-        const root = fixture.conversationId(THREAD_TS);
+        const root = fixture.threadId(THREAD_TS);
         expect((await turnEngines(testApp(), root)).slice(1)).not.toContain(
           engine,
         );
@@ -183,12 +183,12 @@ describe.each(ENGINES)(
             uploadIds: [],
           }),
         });
-        const { threadId: conversationId } = (await started.json()) as {
+        const { threadId } = (await started.json()) as {
           threadId: string;
         };
         await settle(fixture);
 
-        expect(new Set(await turnEngines(testApp(), conversationId))).toEqual(
+        expect(new Set(await turnEngines(testApp(), threadId))).toEqual(
           new Set([other]),
         );
         expect(await turnEngines(testApp(), childOf(fixture, 1))).toEqual([

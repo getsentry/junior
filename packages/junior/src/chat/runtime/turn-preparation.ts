@@ -47,14 +47,14 @@ export interface PreparedTurnState {
   configuration?: Record<string, unknown>;
   locationConfiguration?: LocationConfigurationService;
   conversation: ThreadState;
-  conversationContext?: string | undefined;
+  threadContext?: string | undefined;
   sandboxRef?: SandboxRef | undefined;
   userMessageAlreadyReplied?: boolean;
   userMessageId?: string;
 }
 
 export interface PrepareTurnStateDeps {
-  hydrateConversationVisionContext: (
+  hydrateThreadVisionContext: (
     thread: ThreadState,
     context: TurnContext & { threadTs?: string | undefined },
   ) => Promise<void>;
@@ -160,7 +160,7 @@ export function createPrepareTurnState(
     | "attachmentStorage"
     | "catalog"
     | "config"
-    | "conversationTitles"
+    | "threadTitles"
     | "plugins"
     | "sql"
     | "state"
@@ -172,14 +172,14 @@ export function createPrepareTurnState(
   return async function prepareTurnState(
     args: PrepareTurnStateInput,
   ): Promise<PreparedTurnState> {
-    const { conversationId } = args.context;
-    const existingState = await getPersistedThreadState(app, conversationId);
+    const { threadId } = args.context;
+    const existingState = await getPersistedThreadState(app, threadId);
     const sandboxRef = getPersistedSandboxState(existingState);
     const thread = coerceThreadState(existingState);
     if (isVisionEnabled(deps.bot)) {
-      thread.vision = await loadThreadVisionCache(app, conversationId);
+      thread.vision = await loadThreadVisionCache(app, threadId);
     }
-    await hydrateThreadMessages(app, { conversation: thread, conversationId });
+    await hydrateThreadMessages(app, { conversation: thread, threadId });
     const locationConfiguration =
       args.locationConfiguration ??
       getLocationConfigurationService(app, args.destination);
@@ -229,28 +229,28 @@ export function createPrepareTurnState(
       hasPendingImageHydration(thread);
 
     if (isVisionEnabled(deps.bot) && shouldHydrateVisionContext) {
-      await deps.hydrateConversationVisionContext(thread, {
-        conversationId,
+      await deps.hydrateThreadVisionContext(thread, {
+        threadId,
         slackThreadId: args.context.slackThreadId,
         channelId: args.context.channelId,
         actorId: args.context.actorId,
         runId: args.context.runId,
         threadTs: getSlackThreadTs(args.message),
       });
-      await persistThreadVisionCache(app, conversationId, thread.vision);
+      await persistThreadVisionCache(app, threadId, thread.vision);
     }
 
-    await persistThreadMessages(app, { conversation: thread, conversationId });
-    await hydrateThreadMessages(app, { conversation: thread, conversationId });
+    await persistThreadMessages(app, { conversation: thread, threadId });
+    await hydrateThreadMessages(app, { conversation: thread, threadId });
 
     if (
       (await trimThreadMessages(thread, deps.bot, () =>
-        loadThreadContextTrimFloor(app, conversationId),
+        loadThreadContextTrimFloor(app, threadId),
       )) &&
       thread.historyFromSeq !== undefined
     ) {
       await persistThreadMessageWindow(app, {
-        conversationId,
+        threadId,
         historyFromSeq: thread.historyFromSeq,
       });
     }
@@ -273,7 +273,7 @@ export function createPrepareTurnState(
       locationConfiguration,
       conversation: thread,
       sandboxRef,
-      conversationContext: threadContext,
+      threadContext,
       userMessageAlreadyReplied,
       userMessageId,
     };

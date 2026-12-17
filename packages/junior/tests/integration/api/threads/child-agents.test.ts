@@ -50,13 +50,13 @@ describe("conversation child agents API", () => {
     threadStore: ThreadStore,
     args: Omit<
       Parameters<typeof startChildAgent>[1],
-      "actor" | "conversationStore" | "queue"
+      "actor" | "threadStore" | "queue"
     >,
   ) {
     vi.useFakeTimers({ now: args.nowMs, toFake: ["Date"] });
     return startChildAgent(testApp(), {
       actor: slackSpawnInput.actor,
-      conversationStore: threadStore,
+      threadStore,
       queue: createThreadWorkQueueTestAdapter(),
       ...args,
     });
@@ -79,35 +79,35 @@ describe("conversation child agents API", () => {
   }
 
   it("returns child agent state from each child's Conversation", async () => {
-    const { conversationStore } = await prepareSlackParentThread(testApp());
-    const reviewer = await spawn(conversationStore, {
+    const { threadStore } = await prepareSlackParentThread(testApp());
+    const reviewer = await spawn(threadStore, {
       agentName: "reviewer",
       idempotencyKey: "child-agents-reviewer",
       nowMs: 1_000,
-      parentConversationId: slackParentThreadId,
+      parentThreadId: slackParentThreadId,
       task: "Review the plan.",
       title: "Plan review",
     });
-    const stopped = await spawn(conversationStore, {
+    const stopped = await spawn(threadStore, {
       idempotencyKey: "child-agents-stopped",
       nowMs: 2_000,
-      parentConversationId: slackParentThreadId,
+      parentThreadId: slackParentThreadId,
       task: "Read the private repo.",
       title: "Private repo read",
     });
 
-    const thread = await spawn(conversationStore, {
+    const thread = await spawn(threadStore, {
       idempotencyKey: "child-agents-thread",
       kind: "thread",
       nowMs: 500,
-      parentConversationId: slackParentThreadId,
+      parentThreadId: slackParentThreadId,
       task: "Pair on the rollout with the team.",
     });
     await testApp()
       .sql.db()
       .update(juniorThreads)
       .set({ archivedAt: new Date(4_000) })
-      .where(eq(juniorThreads.conversationId, thread));
+      .where(eq(juniorThreads.threadId, thread));
     await testApp()
       .sql.db()
       .update(juniorThreads)
@@ -117,7 +117,7 @@ describe("conversation child agents API", () => {
         status: "stopped",
         stoppedAt: new Date(3_000),
       })
-      .where(eq(juniorThreads.conversationId, stopped));
+      .where(eq(juniorThreads.threadId, stopped));
 
     await testApp()
       .sql.db()
@@ -126,11 +126,11 @@ describe("conversation child agents API", () => {
         durationMs: 42_000,
         usage: { cost: { total: 0.02 }, inputTokens: 900, outputTokens: 100 },
       })
-      .where(eq(juniorThreads.conversationId, reviewer));
-    const helper = await spawn(conversationStore, {
+      .where(eq(juniorThreads.threadId, reviewer));
+    const helper = await spawn(threadStore, {
       idempotencyKey: "child-agents-reviewer-helper",
       nowMs: 1_500,
-      parentConversationId: reviewer,
+      parentThreadId: reviewer,
       task: "Check one claim.",
     });
     await testApp()
@@ -140,7 +140,19 @@ describe("conversation child agents API", () => {
         durationMs: 8_000,
         usage: { cost: { total: 0.01 }, inputTokens: 300, outputTokens: 50 },
       })
-      .where(eq(juniorThreads.conversationId, helper));
+      .where(eq(juniorThreads.threadId, helper));
+
+    await testApp().stores.events.append(reviewer, [
+      {
+        data: {
+          type: "turn_started",
+          turnId: "child-agents-reviewer-turn",
+          inputMessageIds: ["child-agents-reviewer"],
+          surface: "internal",
+        },
+        createdAtMs: 1_200,
+      },
+    ]);
 
     const response = await expectSqlBudget(
       await childAgentsRequest(slackParentThreadId),
@@ -189,6 +201,7 @@ describe("conversation child agents API", () => {
           treeState: "working",
           updatedAt: new Date(1_000).toISOString(),
           watching: false,
+          workingSince: new Date(1_200).toISOString(),
         },
         {
           threadId: thread,
@@ -216,20 +229,20 @@ describe("conversation child agents API", () => {
   });
 
   it("returns the agent tree of a nested child Conversation", async () => {
-    const { conversationStore } = await prepareSlackParentThread(testApp());
-    const reviewer = await spawn(conversationStore, {
+    const { threadStore } = await prepareSlackParentThread(testApp());
+    const reviewer = await spawn(threadStore, {
       agentName: "reviewer",
       idempotencyKey: "agent-tree-reviewer",
       nowMs: 1_000,
-      parentConversationId: slackParentThreadId,
+      parentThreadId: slackParentThreadId,
       title: "Plan review",
     });
     await addParentContext(reviewer);
-    const helper = await spawn(conversationStore, {
+    const helper = await spawn(threadStore, {
       agentConfig: { agentType: "explore", fork: true },
       idempotencyKey: "agent-tree-helper",
       nowMs: 2_000,
-      parentConversationId: reviewer,
+      parentThreadId: reviewer,
       task: "Check one claim.",
       title: "Claim check",
     });
@@ -278,17 +291,17 @@ describe("conversation child agents API", () => {
   });
 
   it("redacts child agent content from viewers without private access", async () => {
-    const { conversationStore } = await prepareParentThread(testApp());
+    const { threadStore } = await prepareParentThread(testApp());
     await addParentContext(parentThreadId);
     vi.useFakeTimers({ now: 1_000, toFake: ["Date"] });
     const child = await startChildAgent(testApp(), {
       actor: spawnInput.actor,
       agentConfig: { agentType: "reviewer", fork: true },
       agentName: "private-reviewer",
-      conversationStore,
+      threadStore,
       idempotencyKey: "child-agents-private",
       nowMs: 1_000,
-      parentConversationId: parentThreadId,
+      parentThreadId,
       queue: createThreadWorkQueueTestAdapter(),
       title: "Private plan review",
     });

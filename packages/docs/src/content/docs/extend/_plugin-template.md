@@ -25,7 +25,7 @@ pnpm add @sentry/junior @sentry/junior-example
 Plugins that ship only a `plugin.yaml` manifest are registered as bare package-name strings:
 
 ```ts title="plugins.ts"
-import { defineJuniorPlugins } from "@sentry/junior";
+import { defineJuniorPlugins } from "@sentry/junior/plugins";
 
 export const plugins = defineJuniorPlugins(["@sentry/junior-example"]);
 ```
@@ -33,7 +33,7 @@ export const plugins = defineJuniorPlugins(["@sentry/junior-example"]);
 Some plugins need runtime hooks. These hooks can register tools, process sessions, or run Git actions. Such plugins use a JavaScript factory that returns a `defineJuniorPlugin(...)` registration. Register them with an explicit factory call:
 
 ```ts title="plugins.ts"
-import { defineJuniorPlugins } from "@sentry/junior";
+import { defineJuniorPlugins } from "@sentry/junior/plugins";
 import { examplePlugin } from "@sentry/junior-example";
 
 export const plugins = defineJuniorPlugins([examplePlugin()]);

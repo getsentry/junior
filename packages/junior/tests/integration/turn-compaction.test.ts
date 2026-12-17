@@ -154,7 +154,7 @@ async function compactionEvents() {
     .db()
     .select()
     .from(juniorThreadEvents)
-    .where(eq(juniorThreadEvents.conversationId, THREAD_ID))
+    .where(eq(juniorThreadEvents.threadId, THREAD_ID))
     .orderBy(desc(juniorThreadEvents.seq))
     .then((rows) => rows.filter((row) => row.type === "compaction"));
 }
@@ -433,14 +433,14 @@ describe("core Turn compaction", () => {
       .sql.db()
       .select({ seq: juniorThreadEvents.seq })
       .from(juniorThreadEvents)
-      .where(eq(juniorThreadEvents.conversationId, SOURCE_ID))
+      .where(eq(juniorThreadEvents.threadId, SOURCE_ID))
       .orderBy(desc(juniorThreadEvents.seq))
       .limit(1);
     await appendHistoryBase(
       engine.fixture.sql,
       THREAD_ID,
       {
-        sourceConversationId: SOURCE_ID,
+        sourceThreadId: SOURCE_ID,
         historyVersion: 0,
         throughSeq: last!.seq,
       },
@@ -543,7 +543,7 @@ describe("core Turn background summary request", () => {
       .db()
       .select()
       .from(juniorThreadEvents)
-      .where(eq(juniorThreadEvents.conversationId, THREAD_ID))
+      .where(eq(juniorThreadEvents.threadId, THREAD_ID))
       .orderBy(asc(juniorThreadEvents.seq));
     return events.filter(
       (event) =>
@@ -813,7 +813,7 @@ describe("core Turn background summary request", () => {
       client: {
         complete: async (request, signal) => {
           await appendInput(engine.engineCtx, {
-            conversationId: THREAD_ID,
+            threadId: THREAD_ID,
             actorIdentityId: OTHER,
             groupKey: turnGroupKey(OTHER, source),
             payload: { text: "Something else." },

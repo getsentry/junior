@@ -1,6 +1,6 @@
 import { isCollapsibleActivityEntry } from "./TranscriptActivityGroup";
 import { inboxItemIdFromToolCall } from "../inbox/inboxItemFormat";
-import { isMemoryCaptureEvent } from "./threadMemory";
+import { isMemoryCaptureEvent } from "./memoryEvents";
 import type { RenderedTranscriptEntry } from "./transcriptRenderModel";
 import { entryMatchesSearch } from "./transcriptSearch";
 import type { TranscriptUnreadRange } from "./transcriptReadPosition";

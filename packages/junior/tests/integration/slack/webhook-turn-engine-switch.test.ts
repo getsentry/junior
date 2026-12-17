@@ -67,12 +67,12 @@ async function coreRows(threadId: string) {
       .sql.db()
       .select({ id: juniorTurns.id, state: juniorTurns.state })
       .from(juniorTurns)
-      .where(eq(juniorTurns.conversationId, threadId)),
+      .where(eq(juniorTurns.threadId, threadId)),
     app()
       .sql.db()
       .select()
       .from(juniorTurnInbox)
-      .where(eq(juniorTurnInbox.conversationId, threadId)),
+      .where(eq(juniorTurnInbox.threadId, threadId)),
   ]);
   return { turns, inputs };
 }
@@ -131,9 +131,9 @@ describe("Slack webhook Turn engine switch", () => {
     const { queue, state } = await sendSlack(mention);
 
     expect(queue.queuedMessages()).toEqual([
-      expect.objectContaining({ conversationId: threadId }),
+      expect.objectContaining({ threadId }),
     ]);
-    const work = await getThreadWorkState({ conversationId: threadId, state });
+    const work = await getThreadWorkState({ threadId, state });
     expect(work?.execution.pendingMessages).toEqual([
       expect.objectContaining({
         input: expect.objectContaining({
@@ -157,7 +157,7 @@ describe("Slack webhook Turn engine switch", () => {
 
     expect(queue.queuedMessages()).toEqual([]);
     await expect(
-      getThreadWorkState({ conversationId: threadId, state }),
+      getThreadWorkState({ threadId, state }),
     ).resolves.toBeUndefined();
     await expect(coreRows(threadId)).resolves.toMatchObject({
       turns: [],
@@ -281,7 +281,7 @@ describe("Slack webhook Turn engine switch", () => {
 
     const { state } = await sendSlack(allowedBotMention);
 
-    const work = await getThreadWorkState({ conversationId: threadId, state });
+    const work = await getThreadWorkState({ threadId, state });
     expect(work?.execution.pendingMessages).toEqual([
       expect.objectContaining({
         input: expect.objectContaining({
@@ -317,7 +317,7 @@ describe("Slack webhook Turn engine switch", () => {
         .from(juniorThreadEvents)
         .where(
           and(
-            eq(juniorThreadEvents.conversationId, threadId),
+            eq(juniorThreadEvents.threadId, threadId),
             eq(juniorThreadEvents.type, "message"),
           ),
         ),
@@ -325,7 +325,7 @@ describe("Slack webhook Turn engine switch", () => {
     await expect(
       readRootThread(app(), {
         actor: createSlackActor("T123", "UBOT", null),
-        conversationId: threadId,
+        threadId,
       }),
     ).resolves.toMatchObject({
       messages: [{ author: "agent", text: expect.any(String) }],

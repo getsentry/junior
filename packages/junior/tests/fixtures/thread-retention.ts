@@ -35,10 +35,10 @@ export async function seedDestination(
 export async function seedThread(
   executor: JuniorSqlDatabase,
   args: {
-    conversationId: string;
+    threadId: string;
     destinationId?: string;
     lastActivityAtMs: number;
-    parentConversationId?: string;
+    parentThreadId?: string;
     title?: string | null;
     channelName?: string | null;
     withContent?: boolean;
@@ -46,7 +46,7 @@ export async function seedThread(
 ): Promise<void> {
   const at = new Date(args.lastActivityAtMs);
   const [destination] =
-    args.destinationId && !args.parentConversationId
+    args.destinationId && !args.parentThreadId
       ? await executor
           .db()
           .select({ visibility: juniorDestinations.visibility })
@@ -57,11 +57,11 @@ export async function seedThread(
     .db()
     .insert(juniorThreads)
     .values({
-      conversationId: args.conversationId,
+      threadId: args.threadId,
       schemaVersion: 1,
       destinationId: args.destinationId ?? null,
-      parentConversationId: args.parentConversationId ?? null,
-      kind: args.parentConversationId ? "task" : "thread",
+      parentThreadId: args.parentThreadId ?? null,
+      kind: args.parentThreadId ? "task" : "thread",
       title: args.title === undefined ? "A title" : args.title,
       channelName: args.channelName === undefined ? "eng" : args.channelName,
       actor: { platform: "slack", slackUserId: "U1", teamId: "T1" },
@@ -80,7 +80,7 @@ export async function seedThread(
       .db()
       .insert(juniorThreadEvents)
       .values({
-        conversationId: args.conversationId,
+        threadId: args.threadId,
         seq: 0,
         historyVersion: 0,
         schemaVersion: 1,

@@ -141,9 +141,7 @@ function usageFromRow(row: ModelUsageSums): AgentTurnUsage | undefined {
 async function sumModelUsage(
   executor: JuniorSqlDatabase,
   ranges: readonly SeqRange[],
-): Promise<
-  Array<ModelUsageSums & { conversationId: string; modelId: string }>
-> {
+): Promise<Array<ModelUsageSums & { threadId: string; modelId: string }>> {
   const modelText = sql`(${model} #>> '{}')`;
   const modelId = sql<string>`case
     when position('/' in coalesce(${modelText}, '')) > 0
@@ -157,7 +155,7 @@ async function sumModelUsage(
   return await executor
     .db()
     .select({
-      conversationId: juniorThreadEvents.conversationId,
+      threadId: juniorThreadEvents.threadId,
       modelId,
       inputTokens: summed(inputTokens),
       outputTokens: summed(outputTokens),
@@ -192,7 +190,7 @@ async function sumModelUsage(
         sql`coalesce(${modelText}, '') <> ''`,
       ),
     )
-    .groupBy(juniorThreadEvents.conversationId, modelId);
+    .groupBy(juniorThreadEvents.threadId, modelId);
 }
 
 const modelUsageCacheSchema = z.object({
@@ -247,15 +245,13 @@ export async function readThreadModelUsageFromSql(
 ): Promise<Array<{ modelId: string; usage: AgentTurnUsage }>> {
   const watermarks = (
     await readSubtreeEventWatermarks(executor.db(), subtree)
-  ).flatMap(({ conversationId, seq, originMs }) =>
-    seq === null || originMs === null
-      ? []
-      : [{ conversationId, seq, originMs }],
+  ).flatMap(({ threadId, seq, originMs }) =>
+    seq === null || originMs === null ? [] : [{ threadId, seq, originMs }],
   );
   const state = app.state;
   const cachedValues = await getStateValues(
     state,
-    watermarks.map(({ conversationId }) => modelUsageCacheKey(conversationId)),
+    watermarks.map(({ threadId }) => modelUsageCacheKey(threadId)),
   );
   const entries = watermarks.map((watermark, index) => {
     const cached = modelUsageCacheSchema.safeParse(cachedValues[index]).data;
@@ -271,7 +267,7 @@ export async function readThreadModelUsageFromSql(
     watermark.seq > (base?.seq ?? -1)
       ? [
           {
-            conversationId: watermark.conversationId,
+            threadId: watermark.threadId,
             fromSeq: base?.seq ?? -1,
             toSeq: watermark.seq,
           },
@@ -283,20 +279,20 @@ export async function readThreadModelUsageFromSql(
   const models: ModelUsageCache["models"] = {};
   const writes: Array<{ key: string; value: ModelUsageCache }> = [];
   for (const { base, watermark } of entries) {
-    const { conversationId, seq, originMs } = watermark;
+    const { threadId, seq, originMs } = watermark;
     if (base && base.seq === seq) {
       mergeModels(models, base.models);
       continue;
     }
     const entryModels = { ...base?.models };
-    for (const { conversationId: deltaId, modelId, ...sums } of deltas) {
-      if (deltaId === conversationId) {
+    for (const { threadId: deltaId, modelId, ...sums } of deltas) {
+      if (deltaId === threadId) {
         entryModels[modelId] = mergeSums(entryModels[modelId], sums);
       }
     }
     mergeModels(models, entryModels);
     writes.push({
-      key: modelUsageCacheKey(conversationId),
+      key: modelUsageCacheKey(threadId),
       value: { seq, originMs, models: entryModels },
     });
   }

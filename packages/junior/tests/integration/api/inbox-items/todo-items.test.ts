@@ -57,7 +57,7 @@ describe("To-dos for a person in the Inbox", () => {
   function agentTodos(threadId: string) {
     const tool = createUpdateTodosTool(
       appContext,
-      { conversationId: threadId },
+      { threadId },
       createSlackInboxItemToolServices(appContext, () => fixture.queue)
         .findMentionedUserId,
     );
@@ -223,7 +223,7 @@ describe("To-dos for a person in the Inbox", () => {
     const merged = async () =>
       await publisher().publish(otherPullRequestMerged());
     const resolveOnMerge = (subject: {
-      conversationId: string;
+      threadId: string;
       inboxItemId?: string;
     }) =>
       asAna.snoozeOn(subject, [
@@ -244,7 +244,7 @@ describe("To-dos for a person in the Inbox", () => {
     });
     const [item] = await asAna.items();
     const snoozed = await resolveOnMerge({
-      conversationId: ROOT,
+      threadId: ROOT,
       inboxItemId: item!.id,
     });
     expect(snoozed.status).toBe(201);
@@ -270,7 +270,7 @@ describe("To-dos for a person in the Inbox", () => {
       "Review acme entry",
     );
     expect(await asAna.items()).toHaveLength(2);
-    expect((await resolveOnMerge({ conversationId: ROOT })).status).toBe(201);
+    expect((await resolveOnMerge({ threadId: ROOT })).status).toBe(201);
     expect(await asAna.items()).toEqual([]);
     await merged();
     expect(await todoState(stacked!.id)).toEqual(
@@ -328,7 +328,7 @@ describe("To-dos for a person in the Inbox", () => {
     expect(
       await setTodoStatusByUser(appContext, appContext.sql, {
         assignedOnly: true,
-        conversationId: ROOT,
+        threadId: ROOT,
         id: Number(todo!.id.replace("TODO-", "")),
         nowMs: NOW_MS,
         status: "done",
@@ -364,7 +364,7 @@ describe("To-dos for a person in the Inbox", () => {
     expect(
       (
         await asAna.snooze(
-          { conversationId: ROOT, inboxItemId: item!.id },
+          { threadId: ROOT, inboxItemId: item!.id },
           NOW_MS + HOUR_MS,
         )
       ).status,
@@ -373,14 +373,14 @@ describe("To-dos for a person in the Inbox", () => {
     expect(await asAna.count()).toEqual(
       expect.objectContaining({ needsViewer: 0, snoozed: 1 }),
     );
-    expect((await asAna.unsnooze({ conversationId: ROOT })).status).toBe(204);
+    expect((await asAna.unsnooze({ threadId: ROOT })).status).toBe(204);
     expect(await asAna.items()).toHaveLength(1);
 
     await threadThread();
     await updateTodosFor(THREAD, "Approve the copy");
     expect(await asAna.items()).toHaveLength(2);
     expect(
-      (await asAna.snooze({ conversationId: ROOT }, NOW_MS + HOUR_MS)).status,
+      (await asAna.snooze({ threadId: ROOT }, NOW_MS + HOUR_MS)).status,
     ).toBe(201);
     expect(await asAna.items()).toEqual([]);
     expect(await asAna.count()).toEqual(
@@ -397,7 +397,7 @@ describe("To-dos for a person in the Inbox", () => {
       .insert(juniorThreadParticipants)
       .values({
         lastMessageAt: new Date(NOW_MS),
-        rootConversationId: PRIVATE_ROOT,
+        rootThreadId: PRIVATE_ROOT,
         userId: ana.id,
       });
     await agentTodos(PRIVATE_ROOT)({
@@ -413,8 +413,8 @@ describe("To-dos for a person in the Inbox", () => {
     await appContext.sql
       .db()
       .update(juniorThreads)
-      .set({ rootConversationId: null })
-      .where(eq(juniorThreads.conversationId, PRIVATE_ROOT));
+      .set({ rootThreadId: null })
+      .where(eq(juniorThreads.threadId, PRIVATE_ROOT));
     expect(await inbox(ana).items()).toEqual([
       expect.objectContaining({ title: "Rotate the key" }),
     ]);
@@ -447,14 +447,14 @@ describe("To-dos for a person in the Inbox", () => {
     });
     const [root] = await appContext.sql
       .db()
-      .select({ id: juniorThreads.conversationId })
+      .select({ id: juniorThreads.threadId })
       .from(juniorThreads)
       .where(eq(juniorThreads.spaceId, space.id));
-    await appContext.stores.conversations.createChild({
-      childConversationId: SPACE_THREAD,
+    await appContext.stores.threads.createChild({
+      childThreadId: SPACE_THREAD,
       kind: "thread",
       nowMs: NOW_MS,
-      parentConversationId: root!.id,
+      parentThreadId: root!.id,
       title: "Check payroll",
     });
     await inviteToThread(appContext, ana, SPACE_THREAD, {
@@ -488,7 +488,7 @@ describe("To-dos for a person in the Inbox", () => {
 
   function publisher() {
     return createEventAppPublisher(appContext, {
-      conversationWork: () => ({ queue: fixture.queue }),
+      threadWork: () => ({ queue: fixture.queue }),
     });
   }
 
@@ -523,11 +523,11 @@ describe("To-dos for a person in the Inbox", () => {
   }
 
   async function threadThread() {
-    await appContext.stores.conversations.createChild({
-      childConversationId: THREAD,
+    await appContext.stores.threads.createChild({
+      childThreadId: THREAD,
       kind: "thread",
       nowMs: NOW_MS,
-      parentConversationId: ROOT,
+      parentThreadId: ROOT,
       title: "Check the copy",
     });
   }

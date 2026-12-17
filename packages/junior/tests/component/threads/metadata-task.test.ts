@@ -69,7 +69,7 @@ function piMessages(instruction: string, turnId: string): PiMessage[] {
 }
 
 async function recordCompletedTurn(args: {
-  conversationId: string;
+  threadId: string;
   cursorTtlMs?: number;
   instruction: string;
   previousPiMessages?: PiMessage[];
@@ -80,7 +80,7 @@ async function recordCompletedTurn(args: {
   const turnPiMessages = piMessages(args.instruction, args.turnId);
   const allPiMessages = [...previousPiMessages, ...turnPiMessages];
   const messageId = `${args.turnId}:message`;
-  await testApp().stores.events.append(args.conversationId, [
+  await testApp().stores.events.append(args.threadId, [
     {
       data: {
         type: "message",
@@ -107,8 +107,8 @@ async function recordCompletedTurn(args: {
   const { upsertTurnRecord } =
     await import("@/chat/task-execution/turn-cursor");
   await upsertTurnRecord(testApp(), {
-    conversationId: args.conversationId,
-    destination: { platform: "local", conversationId: args.conversationId },
+    threadId: args.threadId,
+    destination: { platform: "local", threadId: args.threadId },
     actor: {
       fullName: "Local CLI",
       platform: "local",
@@ -118,13 +118,13 @@ async function recordCompletedTurn(args: {
     piMessages: allPiMessages,
     turnId: args.turnId,
     sliceId: 1,
-    source: args.source ?? createLocalSource(args.conversationId),
+    source: args.source ?? createLocalSource(args.threadId),
     state: "completed",
     surface: "internal",
     ttlMs: args.cursorTtlMs,
   });
 
-  const appended = await testApp().stores.events.append(args.conversationId, [
+  const appended = await testApp().stores.events.append(args.threadId, [
     {
       data: {
         type: "message",
@@ -168,9 +168,9 @@ describe("Conversation metadata task", () => {
   it("updates once per Turn with cost and an embedding, but skips Tasks and purged private transcripts", async () => {
     const idSuffix = randomUUID();
     const threadId = `local:metadata:${idSuffix}`;
-    await testApp().stores.conversations.recordActivity({
-      conversationId: threadId,
-      destination: { platform: "local", conversationId: threadId },
+    await testApp().stores.threads.recordActivity({
+      threadId,
+      destination: { platform: "local", threadId },
       nowMs: 1,
       source: "local",
       title: "Metadata task",
@@ -178,7 +178,7 @@ describe("Conversation metadata task", () => {
     });
     const task = (turnId: string, id = threadId) => ({
       ...THREAD_METADATA_TASK,
-      params: { conversationId: id, sessionId: turnId },
+      params: { threadId: id, sessionId: turnId },
     });
     const readMetadata = async (id = threadId) => {
       const [row] = await testApp()
@@ -188,21 +188,21 @@ describe("Conversation metadata task", () => {
           summary: juniorThreads.summary,
         })
         .from(juniorThreads)
-        .where(eq(juniorThreads.conversationId, id));
+        .where(eq(juniorThreads.threadId, id));
       return row;
     };
     const readEmbeddings = () =>
       testApp()
         .sql.db()
         .select({
-          conversationId: juniorThreadEmbeddings.conversationId,
+          threadId: juniorThreadEmbeddings.threadId,
           model: juniorThreadEmbeddings.model,
           throughSeq: juniorThreadEmbeddings.throughSeq,
         })
         .from(juniorThreadEmbeddings);
 
     const firstTurn = await recordCompletedTurn({
-      conversationId: threadId,
+      threadId,
       instruction: "Summarize this work.",
       turnId: "turn-1",
     });
@@ -227,7 +227,7 @@ describe("Conversation metadata task", () => {
     expect(embeddings).toEqual([["Metadata task\nMetadata summary 1."]]);
     await expect(readEmbeddings()).resolves.toEqual([
       {
-        conversationId: threadId,
+        threadId,
         model: testApp().config.bot.embeddingModelId,
         throughSeq: firstTurn.throughSeq,
       },
@@ -253,7 +253,7 @@ describe("Conversation metadata task", () => {
     expect(embeddings).toHaveLength(1);
 
     const secondTurn = await recordCompletedTurn({
-      conversationId: threadId,
+      threadId,
       instruction: "Continue the work.",
       previousPiMessages: firstTurn.piMessages,
       turnId: "turn-2",
@@ -279,13 +279,13 @@ describe("Conversation metadata task", () => {
     expect(requests[1]?.prompt).not.toMatch(/"(index|createdAtMs|turnId)"/);
 
     const thirdTurn = await recordCompletedTurn({
-      conversationId: threadId,
+      threadId,
       instruction: "Take a third step.",
       previousPiMessages: secondTurn.piMessages,
       turnId: "turn-3",
     });
     const fourthTurn = await recordCompletedTurn({
-      conversationId: threadId,
+      threadId,
       instruction: "Take a fourth step.",
       previousPiMessages: thirdTurn.piMessages,
       turnId: "turn-4",
@@ -299,11 +299,11 @@ describe("Conversation metadata task", () => {
     });
 
     const purgedThreadId = `local:metadata-purged:${idSuffix}`;
-    await testApp().stores.conversations.recordActivity({
-      conversationId: purgedThreadId,
+    await testApp().stores.threads.recordActivity({
+      threadId: purgedThreadId,
       destination: {
         platform: "local",
-        conversationId: purgedThreadId,
+        threadId: purgedThreadId,
       },
       nowMs: 20,
       source: "local",
@@ -311,7 +311,7 @@ describe("Conversation metadata task", () => {
       visibility: "private",
     });
     await recordCompletedTurn({
-      conversationId: purgedThreadId,
+      threadId: purgedThreadId,
       instruction: "Do not summarize after private transcript purge.",
       turnId: "purged-turn",
     });
@@ -319,29 +319,29 @@ describe("Conversation metadata task", () => {
       .sql.db()
       .update(juniorThreads)
       .set({ transcriptPurgedAt: new Date(30) })
-      .where(eq(juniorThreads.conversationId, purgedThreadId));
+      .where(eq(juniorThreads.threadId, purgedThreadId));
     await processPluginTask(task("purged-turn", purgedThreadId), {
       app: testApp(),
     });
     expect(await metadataRequests()).toHaveLength(3);
     await expect(
       writeThreadMetadata(testApp().sql.db(), {
-        conversationId: purgedThreadId,
+        threadId: purgedThreadId,
         summary: "Late summary.",
         throughSeq: 1,
       }),
     ).rejects.toThrow("purged non-public Thread");
 
     const childThreadId = `local:metadata-child:${idSuffix}`;
-    await testApp().stores.conversations.createChild({
+    await testApp().stores.threads.createChild({
       kind: "task",
-      childConversationId: childThreadId,
-      parentConversationId: threadId,
+      childThreadId,
+      parentThreadId: threadId,
       nowMs: 10,
       source: "local",
     });
     await recordCompletedTurn({
-      conversationId: childThreadId,
+      threadId: childThreadId,
       instruction: "Do not summarize this Task.",
       turnId: "child-turn",
     });
@@ -354,15 +354,15 @@ describe("Conversation metadata task", () => {
     });
 
     const threadThreadId = `agent:metadata-thread:${idSuffix}`;
-    await testApp().stores.conversations.createChild({
+    await testApp().stores.threads.createChild({
       kind: "thread",
-      childConversationId: threadThreadId,
-      parentConversationId: threadId,
+      childThreadId: threadThreadId,
+      parentThreadId: threadId,
       nowMs: 11,
       source: "internal",
     });
     await recordCompletedTurn({
-      conversationId: threadThreadId,
+      threadId: threadThreadId,
       instruction: "Open external links in new tabs.",
       source: { kind: "parent_message" },
       turnId: "thread-turn",
@@ -378,21 +378,21 @@ describe("Conversation metadata task", () => {
 
   it("skips a newer main Turn whose cursor expired when it catches up", async () => {
     const threadId = `local:metadata:${randomUUID()}`;
-    await testApp().stores.conversations.recordActivity({
-      conversationId: threadId,
-      destination: { platform: "local", conversationId: threadId },
+    await testApp().stores.threads.recordActivity({
+      threadId,
+      destination: { platform: "local", threadId },
       nowMs: 1,
       source: "local",
       title: "Expired cursor",
       visibility: "private",
     });
     const first = await recordCompletedTurn({
-      conversationId: threadId,
+      threadId,
       instruction: "Summarize this work.",
       turnId: "turn_first",
     });
     await recordCompletedTurn({
-      conversationId: threadId,
+      threadId,
       cursorTtlMs: 1,
       instruction: "Continue the work.",
       turnId: "turn_expired",
@@ -404,7 +404,7 @@ describe("Conversation metadata task", () => {
     await processPluginTask(
       {
         ...THREAD_METADATA_TASK,
-        params: { conversationId: threadId, sessionId: "turn_first" },
+        params: { threadId, sessionId: "turn_first" },
       },
       { app: testApp() },
     );
@@ -413,7 +413,7 @@ describe("Conversation metadata task", () => {
       .sql.db()
       .select({ metadataThroughSeq: juniorThreads.metadataThroughSeq })
       .from(juniorThreads)
-      .where(eq(juniorThreads.conversationId, threadId));
+      .where(eq(juniorThreads.threadId, threadId));
     expect(row?.metadataThroughSeq).toBe(first.throughSeq);
   });
 
@@ -422,9 +422,9 @@ describe("Conversation metadata task", () => {
     const { processPluginTask } = await import("@/chat/plugins/task-runner");
     const summarize = async (texts: string[]) => {
       const threadId = `local:metadata-budget:${randomUUID()}`;
-      await testApp().stores.conversations.recordActivity({
-        conversationId: threadId,
-        destination: { platform: "local", conversationId: threadId },
+      await testApp().stores.threads.recordActivity({
+        threadId,
+        destination: { platform: "local", threadId },
         nowMs: 1,
         source: "local",
         title: "Budget",
@@ -445,14 +445,14 @@ describe("Conversation metadata task", () => {
         );
       }
       await recordCompletedTurn({
-        conversationId: threadId,
+        threadId,
         instruction: "Summarize this work.",
         turnId: "turn-1",
       });
       await processPluginTask(
         {
           ...THREAD_METADATA_TASK,
-          params: { conversationId: threadId, sessionId: "turn-1" },
+          params: { threadId, sessionId: "turn-1" },
         },
         { app: testApp() },
       );

@@ -1,41 +1,22 @@
 import type { AppContext } from "@/app/context-types";
 import { Hono } from "hono";
 import type { User } from "@sentry/junior-plugin-api";
-import { imageResponse } from "@/api/images/response";
-import { avatarParamsSchema } from "@/people/schema/person";
-import { AVATAR_WIDTH } from "@/chat/identities/avatar";
-import { readImage } from "@/chat/images/read";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import { isAllowedDomain, parseEmail } from "@/chat/identities/trust";
-import { handleMcpAuthorize } from "./oauth/authorization";
-import { authenticateMcpAccessToken } from "./oauth/grants";
+import { authenticateMcpAccessToken } from "@/api/oauth/grants";
 import {
-  MCP_AUTHORIZATION_SERVER_METADATA_PATH,
-  MCP_AUTHORIZE_PATH,
-  MCP_AVATAR_PATH,
-  MCP_PATH,
-  MCP_TOKEN_PATH,
-  MCP_RESOURCE_METADATA_PATH,
-  authorizationServerMetadata,
   protectedResourceMetadata,
-  resolveMcpUrls,
-  type McpUrls,
-} from "./oauth/metadata";
-import { MCP_ALL_SCOPES, type McpScope } from "./oauth/scopes";
+  resolveOAuthUrls,
+  type OAuthUrls,
+} from "@/api/oauth/metadata";
+import { MCP_PATH, MCP_RESOURCE_METADATA_PATH } from "./paths";
+import { MCP_ALL_SCOPES, type McpScope } from "@/api/oauth/scopes";
 import { handleMcpServerRequest } from "./server";
-import type { McpState } from "./oauth/state";
-import { handleMcpToken, mcpTokenBodyLimit } from "./oauth/token";
+import type { OAuthState } from "@/api/oauth/state";
 
-export const MCP_ROUTE_PATHS = [
-  MCP_PATH,
-  MCP_RESOURCE_METADATA_PATH,
-  MCP_AUTHORIZATION_SERVER_METADATA_PATH,
-  MCP_AUTHORIZE_PATH,
-  MCP_TOKEN_PATH,
-  MCP_AVATAR_PATH,
-];
+export const MCP_ROUTE_PATHS = [MCP_PATH, MCP_RESOURCE_METADATA_PATH];
 
 type McpHttpHandlerOptions = {
   allowedDomains: readonly string[];
@@ -43,10 +24,10 @@ type McpHttpHandlerOptions = {
   attachmentStorage: AttachmentStorage;
   baseURL?: string | undefined;
   queue: ThreadWorkQueue;
-  state: McpState;
+  state: OAuthState;
 };
 
-function unauthorized(urls: McpUrls, sentToken: boolean): Response {
+function unauthorized(urls: OAuthUrls, sentToken: boolean): Response {
   const error = sentToken ? 'error="invalid_token", ' : "";
   return new Response(null, {
     status: 401,
@@ -68,23 +49,11 @@ export function createMcpHttpHandler(
   options: McpHttpHandlerOptions,
 ): (request: Request) => Response | Promise<Response> {
   const app = new Hono();
-  const urls = (request: Request) => resolveMcpUrls(request, options.baseURL);
+  const urls = (request: Request) =>
+    resolveOAuthUrls(request, "mcp", options.baseURL);
 
   app.get(MCP_RESOURCE_METADATA_PATH, (c) =>
     Response.json(protectedResourceMetadata(urls(c.req.raw))),
-  );
-  app.get(MCP_AUTHORIZATION_SERVER_METADATA_PATH, (c) =>
-    Response.json(authorizationServerMetadata(urls(c.req.raw))),
-  );
-  app.get(MCP_AUTHORIZE_PATH, (c) =>
-    handleMcpAuthorize({
-      request: c.req.raw,
-      state: options.state,
-      urls: urls(c.req.raw),
-    }),
-  );
-  app.post(MCP_TOKEN_PATH, mcpTokenBodyLimit, (c) =>
-    handleMcpToken({ request: c.req.raw, state: options.state }),
   );
   async function authenticate(
     request: Request,
@@ -125,22 +94,6 @@ export function createMcpHttpHandler(
       scopes: viewer.scopes,
       user: viewer.user,
     });
-  });
-  app.get(MCP_AVATAR_PATH, async (c) => {
-    const viewer = await authenticate(c.req.raw);
-    if (viewer instanceof Response) return viewer;
-    // oxlint-disable-next-line junior/no-response-schema-parse -- Request input: the path params.
-    const params = avatarParamsSchema.safeParse(c.req.param());
-    const served = params.success
-      ? await readImage(
-          options.app,
-          viewer.user,
-          { ref: params.data.identityId, source: "avatar" },
-          AVATAR_WIDTH,
-        )
-      : undefined;
-    if (!served) return new Response(null, { status: 404 });
-    return imageResponse(served, c.req.query("v") !== undefined);
   });
 
   return app.fetch;

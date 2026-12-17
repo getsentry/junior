@@ -32,7 +32,7 @@ pnpm add @sentry/junior @sentry/junior-notion
 Add the plugin to the plugin set exported from `plugins.ts`:
 
 ```ts title="plugins.ts"
-import { defineJuniorPlugins } from "@sentry/junior";
+import { defineJuniorPlugins } from "@sentry/junior/plugins";
 import { notionPlugin } from "@sentry/junior-notion";
 
 export const plugins = defineJuniorPlugins([notionPlugin()]);

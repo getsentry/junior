@@ -264,6 +264,14 @@ export function transcriptMessagesFromEvents(
       continue;
     }
 
+    if (data.type === "reaction_added") {
+      const message = messagesById.get(data.messageId);
+      if (message && !message.reactions?.includes(data.emoji)) {
+        message.reactions = [...(message.reactions ?? []), data.emoji];
+      }
+      continue;
+    }
+
     if (data.type === "assistant_message") {
       if (data.parts.length === 0) continue;
       messages.push(

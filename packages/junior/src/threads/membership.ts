@@ -25,13 +25,13 @@ function memberParticipantRow(
   member: ThreadMember,
   condition?: SQL,
   onRoot: SQL = eq(
-    juniorThreadParticipants.rootConversationId,
-    juniorThreads.conversationId,
+    juniorThreadParticipants.rootThreadId,
+    juniorThreads.threadId,
   ),
 ) {
   const rows = subqueries
     .select({
-      rootConversationId: juniorThreadParticipants.rootConversationId,
+      rootThreadId: juniorThreadParticipants.rootThreadId,
     })
     .from(juniorThreadParticipants);
   return "userId" in member
@@ -58,27 +58,27 @@ function memberParticipantRow(
 
 export function threadVisibleTo(
   thread: {
-    conversationId: AnyPgColumn;
-    rootConversationId: AnyPgColumn;
+    threadId: AnyPgColumn;
+    rootThreadId: AnyPgColumn;
     visibility: AnyPgColumn;
   },
   viewerUserId: string | undefined,
 ): SQL {
   if (!viewerUserId) return isPublicThread(thread);
   const roots = subqueries
-    .select({ id: juniorThreadParticipants.rootConversationId })
+    .select({ id: juniorThreadParticipants.rootThreadId })
     .from(juniorThreadParticipants)
     .where(eq(juniorThreadParticipants.userId, viewerUserId));
   return or(
     isPublicThread(thread),
-    sql`coalesce(${thread.rootConversationId}, ${thread.conversationId}) = any(array(${roots}))`,
+    sql`coalesce(${thread.rootThreadId}, ${thread.threadId}) = any(array(${roots}))`,
   )!;
 }
 
 export function threadIsMemberRoot(member: ThreadMember): SQL {
   const participating = subqueries
     .select({
-      conversationId: juniorThreadParticipants.rootConversationId,
+      threadId: juniorThreadParticipants.rootThreadId,
     })
     .from(juniorThreadParticipants);
   const memberRoots =
@@ -90,7 +90,7 @@ export function threadIsMemberRoot(member: ThreadMember): SQL {
             eq(juniorUsers.id, juniorThreadParticipants.userId),
           )
           .where(eq(juniorUsers.primaryEmailNormalized, member.email));
-  return inArray(juniorThreads.conversationId, memberRoots);
+  return inArray(juniorThreads.threadId, memberRoots);
 }
 
 export function threadRootIsNotLeft(member: ThreadMember): SQL {
@@ -100,8 +100,8 @@ export function threadRootIsNotLeft(member: ThreadMember): SQL {
         member,
         isNotNull(juniorThreadParticipants.leftAt),
         eq(
-          juniorThreadParticipants.rootConversationId,
-          sql`coalesce(${juniorThreads.rootConversationId}, ${juniorThreads.conversationId})`,
+          juniorThreadParticipants.rootThreadId,
+          sql`coalesce(${juniorThreads.rootThreadId}, ${juniorThreads.threadId})`,
         ),
       ),
     ),
@@ -119,14 +119,12 @@ export async function readMemberParticipants(
   member: ThreadMember | undefined,
 ): Promise<Map<string, ThreadViewerMarks>> {
   if (!member || threadIds.length === 0) return new Map();
-  const listed = inArray(juniorThreadParticipants.rootConversationId, [
-    ...threadIds,
-  ]);
+  const listed = inArray(juniorThreadParticipants.rootThreadId, [...threadIds]);
   const query = db
     .select({
       pinnedAt: juniorThreadParticipants.pinnedAt,
       pinPosition: juniorThreadParticipants.pinPosition,
-      rootConversationId: juniorThreadParticipants.rootConversationId,
+      rootThreadId: juniorThreadParticipants.rootThreadId,
     })
     .from(juniorThreadParticipants);
   const rows =
@@ -144,7 +142,7 @@ export async function readMemberParticipants(
           );
   return new Map(
     rows.map((row) => [
-      row.rootConversationId,
+      row.rootThreadId,
       viewerMarksFromParticipant(row) ?? {},
     ]),
   );
@@ -182,14 +180,14 @@ export async function threadIdsWithParticipantUser(
   }
   const rows = await db
     .select({
-      rootConversationId: juniorThreadParticipants.rootConversationId,
+      rootThreadId: juniorThreadParticipants.rootThreadId,
     })
     .from(juniorThreadParticipants)
     .where(
       and(
         eq(juniorThreadParticipants.userId, userId),
-        inArray(juniorThreadParticipants.rootConversationId, [...threadIds]),
+        inArray(juniorThreadParticipants.rootThreadId, [...threadIds]),
       ),
     );
-  return new Set(rows.map((row) => row.rootConversationId));
+  return new Set(rows.map((row) => row.rootThreadId));
 }

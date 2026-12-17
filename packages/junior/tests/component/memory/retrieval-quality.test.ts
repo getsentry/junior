@@ -45,7 +45,7 @@ function runtimeContext() {
       teamId,
       userId: "UQUALITY",
     },
-    conversationId: `slack:${channelId}:${threadTs}`,
+    threadId: `slack:${channelId}:${threadTs}`,
     source: createSlackSource({
       channelId,
       messageTs: threadTs,
@@ -90,7 +90,7 @@ describe("memory retrieval quality", () => {
         ["lexical", runbookContent],
         ["semantic", semanticContent],
       ] as const) {
-        const result = await store.createConversationMemory({
+        const result = await store.createThreadMemory({
           content,
           idempotencyKey: `retrieval-quality:${key}`,
           kind: "knowledge",

@@ -1,6 +1,6 @@
 import type { StoredSlackActor } from "@/chat/actor";
 import type { ThreadReportStatus } from "./schema/status";
-import { threadKindFromRow } from "@/threads/sql/thread-row";
+import { threadKindOf } from "@/threads/sql/thread-row";
 import type { juniorThreads } from "@/db/schema";
 import type { ThreadAccess } from "./access";
 import { threadSummaryFromStoredThread } from "./summary";
@@ -9,7 +9,7 @@ import type { ThreadSummaryReport, ThreadSurface } from "./schema/thread";
 export type ReportingThreadRow = {
   archivedAt: Date | null;
   channelName: string | null;
-  conversationId: string;
+  threadId: string;
   createdAt: Date;
   destinationId: string | null;
   durationMs: number;
@@ -20,7 +20,7 @@ export type ReportingThreadRow = {
   handle: string | null;
   kind: (typeof juniorThreads.$inferSelect)["kind"];
   lastActivityAt: Date;
-  parentConversationId: string | null;
+  parentThreadId: string | null;
   providerSubjectId: string | null;
   source: (typeof juniorThreads.$inferSelect)["source"];
   status: ThreadReportStatus;
@@ -84,9 +84,9 @@ export function summaryFromRow(
 ): ThreadSummaryReport {
   const actor = actorFromRow(row);
   const thread = {
-    conversationId: row.conversationId,
+    threadId: row.threadId,
     createdAtMs: row.createdAt.getTime(),
-    kind: threadKindFromRow(row),
+    kind: threadKindOf(row.kind, row.parentThreadId),
     lastActivityAtMs: row.lastActivityAt.getTime(),
     updatedAtMs: row.updatedAt.getTime(),
     execution: {
@@ -97,8 +97,8 @@ export function summaryFromRow(
     },
     ...(actor ? { actor } : undefined),
     ...(row.channelName ? { channelName: row.channelName } : undefined),
-    ...(row.parentConversationId
-      ? { parentConversationId: row.parentConversationId }
+    ...(row.parentThreadId
+      ? { parentThreadId: row.parentThreadId }
       : undefined),
     ...(row.archivedAt
       ? { archivedAtMs: row.archivedAt.getTime() }

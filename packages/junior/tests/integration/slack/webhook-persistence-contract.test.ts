@@ -326,7 +326,7 @@ describe("Slack webhook persistence contract", () => {
     ]);
     const root = await readRootThread(configured, {
       actor: createSlackActor("T123", "U123", null),
-      conversationId: slackThreadId,
+      threadId: slackThreadId,
     });
     expect(root?.messages.map((message) => message.author)).toEqual([
       "user",
@@ -341,12 +341,12 @@ describe("Slack webhook persistence contract", () => {
     const state = configured.state;
     await state.connect();
     const slackAdapter = createSlackAdapterFixture();
-    const threadStore = configured.stores.conversations;
+    const threadStore = configured.stores.threads;
     const threadId = "agent-dispatch:bound-passive-history";
     const threadTs = "1712345.000820";
     const slackThreadId = `slack:C123:${threadTs}`;
     await threadStore.recordActivity({
-      conversationId: threadId,
+      threadId,
       destination: {
         platform: "slack",
         teamId: "T123",
@@ -354,12 +354,12 @@ describe("Slack webhook persistence contract", () => {
       },
       nowMs: 1_000,
     });
-    await threadStore.bindProviderConversation({
-      conversationId: threadId,
+    await threadStore.bindProviderThread({
+      threadId,
       provider: "slack",
       providerDestinationId: "C123",
       providerTenantId: "T123",
-      providerConversationId: threadTs,
+      providerThreadId: threadTs,
     });
     await state.subscribe(slackThreadId);
 
@@ -448,11 +448,11 @@ describe("Slack webhook persistence contract", () => {
     const state = testApp().state;
     await state.connect();
     const slackAdapter = createSlackAdapterFixture();
-    const threadStore = testApp().stores.conversations;
+    const threadStore = testApp().stores.threads;
     const threadId = "agent-dispatch:bound-provider-conversation";
     const threadTs = "1712345.000900";
     await threadStore.recordActivity({
-      conversationId: threadId,
+      threadId,
       destination: {
         platform: "slack",
         teamId: "T123",
@@ -460,12 +460,12 @@ describe("Slack webhook persistence contract", () => {
       },
       nowMs: 1_000,
     });
-    await threadStore.bindProviderConversation({
-      conversationId: threadId,
+    await threadStore.bindProviderThread({
+      threadId,
       provider: "slack",
       providerDestinationId: "C123",
       providerTenantId: "T123",
-      providerConversationId: threadTs,
+      providerThreadId: threadTs,
     });
 
     const canonicalSlackThreadId = `slack:C123:${threadTs}`;
@@ -491,9 +491,9 @@ describe("Slack webhook persistence contract", () => {
 
     expect(response.status).toBe(200);
     expect(queue.sentRecords()).toEqual([
-      expect.objectContaining({ conversationId: threadId }),
+      expect.objectContaining({ threadId }),
     ]);
-    const work = await getThreadWorkState({ conversationId: threadId, state });
+    const work = await getThreadWorkState({ threadId, state });
     expect(work?.execution.pendingMessages).toEqual([
       expect.objectContaining({
         input: expect.objectContaining({

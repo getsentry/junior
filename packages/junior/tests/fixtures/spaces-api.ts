@@ -22,10 +22,7 @@ export function apiFor(
     if (email) context.set("viewer", await signedInViewer(appContext, email));
     await next();
   });
-  app.route(
-    "/",
-    createJuniorApi({ app: appContext, conversationWorkQueue: queue }),
-  );
+  app.route("/", createJuniorApi({ app: appContext, threadWorkQueue: queue }));
   return app;
 }
 
@@ -95,10 +92,10 @@ export async function startThread(
   parentThreadId: string,
   id: string,
 ) {
-  await app.stores.conversations.createChild({
-    childConversationId: id,
+  await app.stores.threads.createChild({
+    childThreadId: id,
     kind: "thread",
-    parentConversationId: parentThreadId,
+    parentThreadId,
   });
   return id;
 }

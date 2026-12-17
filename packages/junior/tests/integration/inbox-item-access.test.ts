@@ -25,8 +25,8 @@ async function thread(
   threadId: string,
   visibility: InboxItemVisibility,
 ): Promise<void> {
-  await testApp().stores.conversations.recordActivity({
-    conversationId: threadId,
+  await testApp().stores.threads.recordActivity({
+    threadId,
     destination: {
       platform: "slack",
       teamId: "T123",
@@ -40,10 +40,10 @@ async function thread(
 
 async function childTask(parentThreadId: string): Promise<string> {
   const childThreadId = `${parentThreadId}:task`;
-  await testApp().stores.conversations.createChild({
-    childConversationId: childThreadId,
+  await testApp().stores.threads.createChild({
+    childThreadId,
     kind: "task",
-    parentConversationId: parentThreadId,
+    parentThreadId,
     nowMs: Date.parse("2026-10-01T12:00:00.000Z"),
   });
   return childThreadId;
@@ -62,17 +62,17 @@ async function userId(email: string): Promise<string> {
 async function addItem(input: {
   assigneeUserIds: string[];
   automationId?: string;
-  conversationId: string;
+  threadId: string;
   key: string;
   kind?: "action" | "notice";
   visibility: InboxItemVisibility;
 }): Promise<string> {
-  let ownerId = input.conversationId;
+  let ownerId = input.threadId;
   if (input.automationId) {
     ownerId = `slack:CRUN${input.key.replaceAll("-", "").toUpperCase()}:1.000001`;
     await thread(ownerId, input.visibility);
     await recordAutomationExecution(testApp(), input.automationId, {
-      conversationId: ownerId,
+      threadId: ownerId,
       executionId: `run-${input.key}`,
     });
   }
@@ -82,7 +82,7 @@ async function addItem(input: {
     assignedToEveryone: false,
     assigneeUserIds: input.assigneeUserIds,
     body: "Body",
-    conversationIds: [input.conversationId],
+    threadIds: [input.threadId],
     kind: input.kind ?? "notice",
     nowMs: Date.parse("2026-10-01T12:00:00.000Z"),
     ...(input.kind === "action"
@@ -147,45 +147,45 @@ describe("inbox item access", () => {
       publicItem: await addItem({
         assigneeUserIds: [ana],
         automationId: "auto-1",
-        conversationId: PUBLIC_THREAD,
+        threadId: PUBLIC_THREAD,
         key: "public",
         visibility: "public",
       }),
       privateItem: await addItem({
         assigneeUserIds: [ana],
-        conversationId: PRIVATE_THREAD,
+        threadId: PRIVATE_THREAD,
         key: "private",
         visibility: "private",
       }),
       publicQuestion: await addItem({
         assigneeUserIds: [ana],
-        conversationId: PUBLIC_THREAD,
+        threadId: PUBLIC_THREAD,
         key: "public-question",
         kind: "action",
         visibility: "public",
       }),
       convertedItem: await addItem({
         assigneeUserIds: [ana],
-        conversationId: CONVERTED_THREAD,
+        threadId: CONVERTED_THREAD,
         key: "converted",
         visibility: "private",
       }),
       privateAutomationItem: await addItem({
         assigneeUserIds: [carl],
         automationId: "auto-1",
-        conversationId: PRIVATE_THREAD,
+        threadId: PRIVATE_THREAD,
         key: "private-automation",
         visibility: "private",
       }),
       publicChildItem: await addItem({
         assigneeUserIds: [ana],
-        conversationId: publicChild,
+        threadId: publicChild,
         key: "public-child",
         visibility: "public",
       }),
       convertedChildItem: await addItem({
         assigneeUserIds: [ana],
-        conversationId: convertedChild,
+        threadId: convertedChild,
         key: "converted-child",
         visibility: "private",
       }),
@@ -215,22 +215,22 @@ describe("inbox item access", () => {
       ["other assigned User", { userId: carl }, ["privateAutomationItem"]],
       [
         "public linked Conversation",
-        { conversationId: PUBLIC_THREAD },
+        { threadId: PUBLIC_THREAD },
         ["publicItem", "publicQuestion"],
       ],
       [
         "person who views a public Conversation",
-        { publicConversationId: PUBLIC_THREAD },
+        { publicThreadId: PUBLIC_THREAD },
         ["publicQuestion"],
       ],
       [
         "private linked Conversation",
-        { conversationId: PRIVATE_THREAD },
+        { threadId: PRIVATE_THREAD },
         ["privateAutomationItem", "privateItem"],
       ],
       [
         "agent in another Conversation of the tenant",
-        { conversationId: OTHER_THREAD, tenants: [T123] },
+        { threadId: OTHER_THREAD, tenants: [T123] },
         ["publicChildItem", "publicItem", "publicQuestion"],
       ],
       [

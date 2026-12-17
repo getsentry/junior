@@ -88,7 +88,7 @@ async function selectChildResultCards(
 ): Promise<void> {
   if (inputMessageIds.length === 0) return;
   const [work, coreSenders] = await Promise.all([
-    getThreadWorkState({ state, conversationId: threadId }),
+    getThreadWorkState({ state, threadId }),
     compat__inputMessageSenders({ executor }, inputMessageIds),
   ]);
   const messages = listChildMessages(inputMessageIds, {
@@ -98,7 +98,7 @@ async function selectChildResultCards(
   messages.reverse();
   const terminals = await mapBounded(messages, ({ sender }) =>
     events.loadByIdempotencyKey(
-      sender.conversationId,
+      sender.threadId,
       `turn:${sender.turnId}:terminal`,
     ),
   );
@@ -107,7 +107,7 @@ async function selectChildResultCards(
     // oxlint-disable-next-line no-await-in-loop -- Newer child results select cards first.
     await selectTurnCards(
       events,
-      message.sender.conversationId,
+      message.sender.threadId,
       selection,
       terminal?.seq,
     );
@@ -120,7 +120,7 @@ async function readThreadOwner(
 ): Promise<User | undefined> {
   const db = app.sql.db();
   const spaceRoots = db
-    .select({ conversationId: juniorThreads.conversationId })
+    .select({ threadId: juniorThreads.threadId })
     .from(juniorThreads)
     .where(isSpaceRoot(juniorThreads));
   const [row] = await db
@@ -128,11 +128,8 @@ async function readThreadOwner(
     .from(juniorThreads)
     .where(
       and(
-        sql<boolean>`${juniorThreads.conversationId} in ${threadAncestorsOrSelf(sql`${threadId}`)}`,
-        or(
-          topLevelThread(),
-          inArray(juniorThreads.parentConversationId, spaceRoots),
-        ),
+        sql<boolean>`${juniorThreads.threadId} in ${threadAncestorsOrSelf(sql`${threadId}`)}`,
+        or(topLevelThread(), inArray(juniorThreads.parentThreadId, spaceRoots)),
       ),
     )
     .orderBy(isSpaceRoot(juniorThreads))

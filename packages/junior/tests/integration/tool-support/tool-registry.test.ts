@@ -40,7 +40,7 @@ function fullContext(
   platform: (typeof PLATFORMS)[number],
 ): ToolContext {
   const base = {
-    conversationPrivacy: "public" as const,
+    threadPrivacy: "public" as const,
     egress: { fetch: unavailable },
     turnTools: LISTED_TURN_TOOLS,
     runActorCommand: unavailable,
@@ -78,8 +78,8 @@ function fullContext(
     return {
       app: app,
       ...base,
-      conversationId: "local:registry",
-      destination: { platform, conversationId: "local:registry" },
+      threadId: "local:registry",
+      destination: { platform, threadId: "local:registry" },
       source: createLocalSource("local:registry"),
     };
   }
@@ -88,7 +88,7 @@ function fullContext(
     app: app,
     ...base,
     actor: { platform, teamId: "T0", userId: "U0" },
-    conversationId: "slack:T0:C0:1.0",
+    threadId: "slack:T0:C0:1.0",
     destination: { platform, ...address, threadTs: "1.0" },
     slackActionToken: readSlackActionToken({
       raw: { action_token: "action-1" },
@@ -116,7 +116,7 @@ function turnRun(
   const spawnAgent = vi.fn(unavailable);
   const messageAgent = vi.fn(unavailable);
   const run: AgentRun = {
-    conversationId: threadId,
+    threadId,
     turnId: `turn-${personInput}`,
     instruction: { text: "hello" },
     source: personInput ? createWebSource(threadId) : otherSource,

@@ -47,7 +47,7 @@ import {
 } from "./reporting";
 
 export { authenticatePersonalToken } from "./personal-tokens/store";
-export { authenticateApiBearerToken } from "./api/mcp/oauth/api-token";
+export { authenticateApiBearerToken } from "./api/oauth/api-token";
 export { isAllowedDomain, parseEmail } from "./chat/identities/trust";
 export {
   DEFAULT_USER_SETTINGS,
@@ -65,7 +65,7 @@ export { jsonResponse, REVALIDATED_READ_PATHS, revalidateContent };
 
 export interface JuniorApiOptions {
   app: AppContext;
-  conversationWorkQueue?: ThreadWorkQueue | undefined;
+  threadWorkQueue?: ThreadWorkQueue | undefined;
   waitUntil?: WaitUntilFn | undefined;
 }
 
@@ -96,7 +96,7 @@ export function createJuniorApi(options: JuniorApiOptions): Hono<JuniorApiEnv> {
   for (const path of REVALIDATED_READ_PATHS) app.use(path, revalidateContent);
 
   const queue =
-    options.conversationWorkQueue ?? createVercelThreadWorkQueue(options.app);
+    options.threadWorkQueue ?? createVercelThreadWorkQueue(options.app);
   const waitUntil: WaitUntilFn =
     options.waitUntil ??
     ((task) => vercelWaitUntil(typeof task === "function" ? task() : task));

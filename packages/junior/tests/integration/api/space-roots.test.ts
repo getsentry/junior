@@ -130,7 +130,7 @@ describe("Space roots API", () => {
       .sql.db()
       .update(juniorThreads)
       .set({ kind: null })
-      .where(eq(juniorThreads.conversationId, legacy));
+      .where(eq(juniorThreads.threadId, legacy));
     expect(await spaceOf(await makeSpace(ana, legacy))).toMatchObject({
       name: "legacy-root",
     });
@@ -159,7 +159,7 @@ describe("Space roots API", () => {
     const thread = await startThread(testApp(), root, "local:space-root-tool");
     const toolContext = (from: string): ToolRuntimeContext => ({
       ...context(testApp()),
-      conversationId: from,
+      threadId: from,
       resolveActorIdentity: async () => ({
         identity: { id: `identity:${user.id}` } as Identity,
         user,

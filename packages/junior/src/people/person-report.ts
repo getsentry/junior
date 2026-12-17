@@ -44,8 +44,8 @@ export const turnMetricColumns = {
 export const turnRoot = alias(juniorThreads, "person_turn_root");
 
 export const threadRootId = sql<string>`coalesce(
-  ${juniorThreads.rootConversationId},
-  ${juniorThreads.conversationId}
+  ${juniorThreads.rootThreadId},
+  ${juniorThreads.threadId}
 )`;
 
 export function personRoots(db: JuniorDatabase, email?: string) {
@@ -59,9 +59,7 @@ export function personRoots(db: JuniorDatabase, email?: string) {
       identityId: sql<string>`${metrics.actorIdentityId}`.as(
         "turn_identity_id",
       ),
-      conversationId: sql<string>`${metrics.conversationId}`.as(
-        "turn_conversation_id",
-      ),
+      threadId: sql<string>`${metrics.threadId}`.as("turn_conversation_id"),
       firstAt: sql<Date>`min(${metrics.occurredAt})`.as("turn_first_at"),
       lastAt: sql<Date>`max(${metrics.occurredAt})`.as("turn_last_at"),
       durationMs: metricSum("duration_ms").as("turn_duration_ms"),
@@ -74,12 +72,12 @@ export function personRoots(db: JuniorDatabase, email?: string) {
         inArray(metrics.metric, ["duration_ms", "total_tokens"]),
       ),
     )
-    .groupBy(metrics.actorIdentityId, metrics.conversationId)
+    .groupBy(metrics.actorIdentityId, metrics.threadId)
     .as("person_conversation_turns");
   return db
     .select({
       userId: sql<string>`${juniorIdentities.userId}`.as("root_user_id"),
-      rootConversationId: threadRootId.as("person_root_id"),
+      rootThreadId: threadRootId.as("person_root_id"),
       firstAt: sql<Date>`min(${threads.firstAt})`.as("root_first_at"),
       lastAt: sql<Date>`max(${threads.lastAt})`.as("root_last_at"),
       durationMs: sql`sum(${threads.durationMs})`.as("root_duration_ms"),
@@ -97,10 +95,7 @@ export function personRoots(db: JuniorDatabase, email?: string) {
     })
     .from(threads)
     .innerJoin(juniorIdentities, eq(juniorIdentities.id, threads.identityId))
-    .innerJoin(
-      juniorThreads,
-      eq(juniorThreads.conversationId, threads.conversationId),
-    )
+    .innerJoin(juniorThreads, eq(juniorThreads.threadId, threads.threadId))
     .groupBy(juniorIdentities.userId, threadRootId)
     .as("person_roots");
 }
@@ -108,7 +103,7 @@ export function personRoots(db: JuniorDatabase, email?: string) {
 export type PersonRoots = ReturnType<typeof personRoots>;
 
 export function personRootJoin(roots: PersonRoots) {
-  return eq(turnRoot.conversationId, roots.rootConversationId);
+  return eq(turnRoot.threadId, roots.rootThreadId);
 }
 
 export function rootAggregateColumns(roots: PersonRoots) {
@@ -245,9 +240,7 @@ export function verifiedActorWhere(email?: string) {
 export async function recentActorRows(db: JuniorDatabase, email: string) {
   const lastTurns = db
     .select({
-      conversationId: sql<string>`${metrics.conversationId}`.as(
-        "turn_conversation_id",
-      ),
+      threadId: sql<string>`${metrics.threadId}`.as("turn_conversation_id"),
       lastTurnAt: sql`max(${metrics.occurredAt})`.as("last_turn_at"),
     })
     .from(metrics)
@@ -257,12 +250,12 @@ export async function recentActorRows(db: JuniorDatabase, email: string) {
     )
     .innerJoin(juniorUsers, eq(juniorUsers.id, juniorIdentities.userId))
     .where(and(verifiedActorWhere(email), eq(metrics.metric, "duration_ms")))
-    .groupBy(metrics.conversationId)
+    .groupBy(metrics.threadId)
     .as("person_last_turns");
   return db
     .select({
       channelName: juniorThreads.channelName,
-      conversationId: juniorThreads.conversationId,
+      threadId: juniorThreads.threadId,
       createdAt: juniorThreads.createdAt,
       destinationId: juniorDestinations.id,
       durationMs: juniorThreads.durationMs,
@@ -271,7 +264,7 @@ export async function recentActorRows(db: JuniorDatabase, email: string) {
       executionUpdatedAt: juniorThreads.executionUpdatedAt,
       fullName: juniorUsers.displayName,
       kind: juniorThreads.kind,
-      parentConversationId: juniorThreads.parentConversationId,
+      parentThreadId: juniorThreads.parentThreadId,
       archivedAt: juniorThreads.archivedAt,
       handle: sql<
         string | null
@@ -287,10 +280,7 @@ export async function recentActorRows(db: JuniorDatabase, email: string) {
       usage: juniorThreads.usage,
     })
     .from(lastTurns)
-    .innerJoin(
-      juniorThreads,
-      eq(juniorThreads.conversationId, lastTurns.conversationId),
-    )
+    .innerJoin(juniorThreads, eq(juniorThreads.threadId, lastTurns.threadId))
     .leftJoin(
       juniorIdentities,
       eq(juniorIdentities.id, juniorThreads.actorIdentityId),
@@ -301,6 +291,6 @@ export async function recentActorRows(db: JuniorDatabase, email: string) {
       eq(juniorDestinations.id, juniorThreads.destinationId),
     )
     .where(notSpaceRoot())
-    .orderBy(desc(lastTurns.lastTurnAt), asc(juniorThreads.conversationId))
+    .orderBy(desc(lastTurns.lastTurnAt), asc(juniorThreads.threadId))
     .limit(RECENT_LIMIT);
 }

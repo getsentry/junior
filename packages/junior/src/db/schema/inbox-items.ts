@@ -105,22 +105,20 @@ export const juniorInboxItemAssignees = pgTable(
 );
 
 export const juniorInboxItemThreads = pgTable(
-  "junior_inbox_item_conversations",
+  "junior_inbox_item_threads",
   {
     itemId: text("item_id")
       .notNull()
       .references(() => juniorInboxItems.id, { onDelete: "cascade" }),
-    conversationId: text("conversation_id")
+    threadId: text("thread_id")
       .notNull()
-      .references(() => juniorThreads.conversationId, {
+      .references(() => juniorThreads.threadId, {
         onDelete: "cascade",
       }),
   },
   (table) => [
-    primaryKey({ columns: [table.itemId, table.conversationId] }),
-    index("junior_inbox_item_conversations_conversation_idx").on(
-      table.conversationId,
-    ),
+    primaryKey({ columns: [table.itemId, table.threadId] }),
+    index("junior_inbox_item_threads_thread_idx").on(table.threadId),
   ],
 );
 
@@ -130,16 +128,16 @@ export const juniorInboxItemSlackCards = pgTable(
     itemId: text("item_id")
       .notNull()
       .references(() => juniorInboxItems.id, { onDelete: "cascade" }),
-    conversationId: text("conversation_id")
+    threadId: text("conversation_id")
       .notNull()
-      .references(() => juniorThreads.conversationId, {
+      .references(() => juniorThreads.threadId, {
         onDelete: "cascade",
       }),
     teamId: text("team_id").notNull(),
     channelId: text("channel_id").notNull(),
     messageTs: text("message_ts").notNull(),
   },
-  (table) => [primaryKey({ columns: [table.itemId, table.conversationId] })],
+  (table) => [primaryKey({ columns: [table.itemId, table.threadId] })],
 );
 
 export const juniorInboxItemDeliveries = pgTable(

@@ -464,8 +464,8 @@ export async function executeCredentialedEgressRequest(
       })
         ? { bodyText: grantSelectionBodyText(body) }
         : undefined),
-      ...(credentialContext.conversationId
-        ? { conversationId: credentialContext.conversationId }
+      ...(credentialContext.threadId
+        ? { threadId: credentialContext.threadId }
         : undefined),
       ...(isGitReceivePack(request.method, upstreamUrl)
         ? { gitPush: readGitPush(body) }
@@ -643,8 +643,8 @@ export async function executeCredentialedEgressRequest(
     let pluginPermissionDenied: { message: string } | undefined;
     try {
       const effects = await onPluginEgressResponse(app, {
-        ...(credentialContext.conversationId
-          ? { conversationId: credentialContext.conversationId }
+        ...(credentialContext.threadId
+          ? { threadId: credentialContext.threadId }
           : undefined),
         provider,
         grant: lease.grant,

@@ -36,7 +36,7 @@ async function pluginEvents(
 ) {
   let events: ToolRegistrationHookContext["events"] | undefined;
   const { context } = await createTestApp({
-    conversationWork: () => ({
+    threadWork: () => ({
       queue,
       run: async () => ({ status: "completed" }),
     }),
@@ -67,7 +67,7 @@ async function pluginEvents(
   getPluginTools({
     app: context,
     turnTools: rootTurnTools,
-    conversationId: THREAD_ID,
+    threadId: THREAD_ID,
     destination: SLACK_DESTINATION,
     egress: { fetch: async () => new Response("ok") },
     source: createSlackSource({

@@ -18,7 +18,7 @@ type ExecuteSlackTurn = (
   message: Message,
   options: {
     ack?: () => Promise<void>;
-    conversationId: string;
+    threadId: string;
     destination: DispatchRecord["destination"];
     execution: DispatchTurnContext;
     onTurnDeliveryAccepted?: (messageId?: string) => void;
@@ -78,7 +78,7 @@ export function createSlackDispatchTurnRunner(
     const routing = buildDispatchRoutingContext(dispatch);
     await options.executeSlackTurn(slackThread, message, {
       ack: hooks.ack,
-      conversationId: threadId,
+      threadId,
       destination: dispatch.destination,
       execution: {
         disabledFeatures: ["interactive-auth"],

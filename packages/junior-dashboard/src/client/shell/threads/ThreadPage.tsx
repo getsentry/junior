@@ -174,11 +174,9 @@ export function ThreadPage(props: {
   const [askReveal, setAskReveal] = useState<
     TranscriptAskReveal & { turnId?: string | undefined }
   >();
-  const [revealConversationId, setRevealConversationId] = useState(
-    props.threadId,
-  );
-  if (revealConversationId !== props.threadId) {
-    setRevealConversationId(props.threadId);
+  const [revealThreadId, setRevealThreadId] = useState(props.threadId);
+  if (revealThreadId !== props.threadId) {
+    setRevealThreadId(props.threadId);
     setMemoryJumpSeq(undefined);
     setRevealSeq(undefined);
     setAskReveal(undefined);
@@ -340,9 +338,9 @@ export function ThreadPage(props: {
     threadFromDetail(detail.data) ?? feedConversation,
     props.pendingArchiveUpdate,
   );
-  const conversationDetail = detail.data;
+  const threadDetail = detail.data;
   const menuState = spaceRootMenuState(
-    { conversation, detail: conversationDetail },
+    { conversation, detail: threadDetail },
     spaceRoot ? rootSpace : undefined,
   );
   const archived = Boolean(menuState.conversation?.archivedAt);
@@ -354,7 +352,7 @@ export function ThreadPage(props: {
   const indicatorState = conversation
     ? statusIndicatorState(conversation)
     : undefined;
-  const links = threadLinks(conversationDetail);
+  const links = threadLinks(threadDetail);
   const title =
     (spaceRoot ? rootSpace?.name : undefined) ??
     threadDetailTitle(detail.data) ??
@@ -533,7 +531,7 @@ export function ThreadPage(props: {
     <ArtifactCommentsContext value={artifactComments}>
       <ArtifactPreviewPanel
         card={preview}
-        conversationId={threadId}
+        threadId={threadId}
         editing={editing}
         onClose={() => setPreview(undefined)}
         lastEventSeq={props.detail.data?.events.at(-1)?.seq}
@@ -548,7 +546,7 @@ export function ThreadPage(props: {
           <ThreadDetailsPanel
             conversation={conversation}
             threadId={threadId}
-            detail={conversationDetail}
+            detail={threadDetail}
             highlightReview={reviewOpen}
             links={links}
             memoryList={memoryList}
@@ -617,7 +615,7 @@ export function ThreadPage(props: {
         <ChatLayout
           header={
             <ThreadHeader
-              agentTree={conversationDetail?.agentTree}
+              agentTree={threadDetail?.agentTree}
               archived={archived}
               detailsClosedByReader={closedByReader}
               detailsOpen={showDetails}
@@ -684,7 +682,7 @@ export function ThreadPage(props: {
                 threadId,
                 detail: menuState.detail,
                 eventLogOpen: view === "raw",
-                getMarkdown: conversationDetail
+                getMarkdown: threadDetail
                   ? async () =>
                       buildThreadMarkdown(
                         await detail.loadCompleteTranscript(),
@@ -728,7 +726,7 @@ export function ThreadPage(props: {
           overlay={
             view === "rich" && !transcriptPending && outlineEvents ? (
               <ThreadOutline
-                conversation={conversationDetail}
+                conversation={threadDetail}
                 threadId={threadId}
                 events={outlineEvents}
                 onSelect={selectOutlineItem}
@@ -828,6 +826,7 @@ export function ThreadPage(props: {
                 live={live}
                 onEngage={engageComposer}
                 onFocusRequestDone={setReplyFocusDoneKey}
+                onOpenTask={subagent.open}
                 onPinRequest={requestPin}
                 ref={replyRef}
                 view={view}

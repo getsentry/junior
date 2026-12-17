@@ -137,15 +137,15 @@ function createSanitizer(
 
 export async function exportRecordedThread(
   app: AppContext,
-  conversationId: string,
+  threadId: string,
 ): Promise<RecordedThread> {
-  const conversation = await app.stores.conversations.get({
-    conversationId,
+  const conversation = await app.stores.threads.get({
+    threadId,
   });
   if (!conversation) {
-    throw new Error(`Conversation ${conversationId} was not found`);
+    throw new Error(`Conversation ${threadId} was not found`);
   }
-  const rows = await readThreadEventRows(app.sql.db(), conversationId);
+  const rows = await readThreadEventRows(app.sql.db(), threadId);
   return {
     version: 1,
     surface: conversation.destination?.platform === "slack" ? "slack" : "web",
@@ -177,7 +177,7 @@ export function sanitizeRecordedEvents(
 
 export async function insertRecordedEvents(
   app: AppContext,
-  conversationId: string,
+  threadId: string,
   recording: RecordedThread,
 ): Promise<void> {
   if (recording.events.length === 0) return;
@@ -186,7 +186,7 @@ export async function insertRecordedEvents(
     .insert(juniorThreadEvents)
     .values(
       recording.events.map((row) => ({
-        conversationId,
+        threadId,
         createdAt: new Date(row.createdAtMs),
         historyVersion: row.historyVersion,
         idempotencyKey: row.idempotencyKey,

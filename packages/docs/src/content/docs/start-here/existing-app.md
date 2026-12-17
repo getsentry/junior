@@ -49,7 +49,7 @@ Create a runtime-safe plugin set and point `juniorNitro()` at it so app files
 and declared plugin packages are copied into the deployment bundle:
 
 ```ts title="plugins.ts"
-import { defineJuniorPlugins } from "@sentry/junior";
+import { defineJuniorPlugins } from "@sentry/junior/plugins";
 import { sentryPlugin } from "@sentry/junior-sentry";
 
 export const plugins = defineJuniorPlugins([sentryPlugin()]);
@@ -78,7 +78,9 @@ that bundles your server. To give `createApp()` a different build, pass
 prompt from the plugins and the files in `app/`.
 
 `juniorNitro()` also sets up Sentry. It uploads source maps to Sentry when the
-build has `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, and `SENTRY_PROJECT`. Do not add
+build has `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, and `SENTRY_PROJECT`. To set the
+org, the project, or other upload options in code, pass them in
+`juniorNitro({ sentry: { org: "my-org", project: "my-project" } })`. Do not add
 `@sentry/node` or `sentryNitro()` to your app. Junior pins the Sentry SDK
 version, and a different version cannot use the Sentry client that
 `initSentry()` creates.

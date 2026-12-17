@@ -30,7 +30,7 @@ type ArchiveResult =
 
 export async function setThreadArchive(
   app: Pick<AppContext, "sql">,
-  args: { applyToChildren: boolean; conversationId: string } & (
+  args: { applyToChildren: boolean; threadId: string } & (
     | { archived: true; lastSeenAt?: string }
     | { archived: false; userId: string }
   ),
@@ -42,16 +42,16 @@ export async function setThreadArchive(
       .select({
         archivedAt: juniorThreads.archivedAt,
         lastActivityAt: juniorThreads.lastActivityAt,
-        rootConversationId: juniorThreads.rootConversationId,
+        rootThreadId: juniorThreads.rootThreadId,
       })
       .from(juniorThreads)
-      .where(eq(juniorThreads.conversationId, args.conversationId))
+      .where(eq(juniorThreads.threadId, args.threadId))
       .limit(1)
       .for("update");
     if (!target) return { status: "missing" as const };
-    const rootThreadId = target.rootConversationId ?? args.conversationId;
+    const rootThreadId = target.rootThreadId ?? args.threadId;
     const tree = await readThreadTrees(db, [rootThreadId]);
-    const descendants = threadDescendants(tree, args.conversationId);
+    const descendants = threadDescendants(tree, args.threadId);
     if (args.archived) {
       if (
         !target.archivedAt &&
@@ -71,8 +71,8 @@ export async function setThreadArchive(
       await setArchivedAt(
         db,
         [
-          ...(target.archivedAt ? [] : [args.conversationId]),
-          ...unarchived.map((node) => node.conversationId),
+          ...(target.archivedAt ? [] : [args.threadId]),
+          ...unarchived.map((node) => node.threadId),
         ],
         archivedAt,
       );
@@ -81,42 +81,42 @@ export async function setThreadArchive(
         status: "archived" as const,
       };
     }
-    const archivedAncestor = threadAncestors(tree, args.conversationId)
+    const archivedAncestor = threadAncestors(tree, args.threadId)
       .filter((node) => node.archivedAt)
       .at(-1);
     if (archivedAncestor) {
       return {
-        archivedAncestorId: archivedAncestor.conversationId,
+        archivedAncestorId: archivedAncestor.threadId,
         status: "archived_ancestor" as const,
       };
     }
-    const archivedAt = tree.get(args.conversationId)?.archivedAt?.getTime();
+    const archivedAt = tree.get(args.threadId)?.archivedAt?.getTime();
     await setArchivedAt(
       db,
       [
-        args.conversationId,
+        args.threadId,
         ...(args.applyToChildren && archivedAt !== undefined
           ? descendants
               .filter((node) => node.archivedAt?.getTime() === archivedAt)
-              .map((node) => node.conversationId)
+              .map((node) => node.threadId)
           : []),
       ],
       null,
     );
-    if (args.conversationId === rootThreadId) {
+    if (args.threadId === rootThreadId) {
       // oxlint-disable-next-line junior/touch-conversation-detail -- the detail ETag reads the auto-archive choice on each request.
       await db
         .insert(juniorThreadParticipants)
         .values({
           autoArchive: false,
           lastMessageAt: target.lastActivityAt,
-          rootConversationId: rootThreadId,
+          rootThreadId,
           userId: args.userId,
         })
         .onConflictDoUpdate({
           target: [
             juniorThreadParticipants.userId,
-            juniorThreadParticipants.rootConversationId,
+            juniorThreadParticipants.rootThreadId,
           ],
           set: { autoArchive: false, leftAt: null },
         });
@@ -131,7 +131,7 @@ export async function stopArchivedWork(
     | "attachmentStorage"
     | "catalog"
     | "config"
-    | "conversationTitles"
+    | "threadTitles"
     | "gatewayProviderCopies"
     | "plugins"
     | "queue"
@@ -146,36 +146,34 @@ export async function stopArchivedWork(
 ): Promise<void> {
   const db = app.sql.db();
   const [target] = await db
-    .select({ rootConversationId: juniorThreads.rootConversationId })
+    .select({ rootThreadId: juniorThreads.rootThreadId })
     .from(juniorThreads)
-    .where(eq(juniorThreads.conversationId, threadId))
+    .where(eq(juniorThreads.threadId, threadId))
     .limit(1);
   if (!target) return;
-  const tree = await readThreadTrees(db, [
-    target.rootConversationId ?? threadId,
-  ]);
+  const tree = await readThreadTrees(db, [target.rootThreadId ?? threadId]);
   const archivedIds = [
     tree.get(threadId),
     ...threadDescendants(tree, threadId),
-  ].flatMap((node) => (node?.archivedAt ? [node.conversationId] : []));
+  ].flatMap((node) => (node?.archivedAt ? [node.threadId] : []));
   if (archivedIds.length === 0) return;
   const stops = await db
-    .select({ conversationId: juniorThreads.conversationId })
+    .select({ threadId: juniorThreads.threadId })
     .from(juniorThreads)
     .where(
       and(
-        inArray(juniorThreads.conversationId, archivedIds),
+        inArray(juniorThreads.threadId, archivedIds),
         or(
-          eq(juniorThreads.conversationId, threadId),
+          eq(juniorThreads.threadId, threadId),
           isNull(juniorThreads.agentConfig),
         ),
       ),
     );
-  await mapBounded(stops, ({ conversationId }) =>
+  await mapBounded(stops, ({ threadId }) =>
     stopThread(app, {
-      conversationId,
+      threadId,
       queue,
-      sentAtMs: tree.get(conversationId)?.archivedAt?.getTime(),
+      sentAtMs: tree.get(threadId)?.archivedAt?.getTime(),
     }),
   );
 }
@@ -185,7 +183,7 @@ type ArchiveApp = Pick<
   | "attachmentStorage"
   | "catalog"
   | "config"
-  | "conversationTitles"
+  | "threadTitles"
   | "gatewayProviderCopies"
   | "plugins"
   | "queue"
@@ -215,13 +213,13 @@ async function archiveThread(
       ? {
           applyToChildren,
           archived: true,
-          conversationId: threadId,
+          threadId,
           lastSeenAt: body.lastSeenAt,
         }
       : {
           applyToChildren,
           archived: false,
-          conversationId: threadId,
+          threadId,
           userId: viewer.id,
         },
   );
@@ -263,12 +261,12 @@ export async function archiveThreads(
     return await archiveViewerDoneThreads(app, viewer);
   }
   const threads: ArchiveThreadsResponse["threads"] = [];
-  for (const { threadId: conversationId, lastSeenAt } of body.threads ?? []) {
+  for (const { threadId, lastSeenAt } of body.threads ?? []) {
     // oxlint-disable-next-line no-await-in-loop -- Threads change in order, so a failure leaves the ones before it changed.
     const { archivedAt } = await archiveThread(
       app,
       viewer,
-      conversationId,
+      threadId,
       {
         applyToChildren: body.applyToChildren ?? false,
         archived: body.archived,
@@ -276,7 +274,7 @@ export async function archiveThreads(
       },
       services,
     );
-    threads.push({ threadId: conversationId, archivedAt });
+    threads.push({ threadId, archivedAt });
   }
   return { threads };
 }

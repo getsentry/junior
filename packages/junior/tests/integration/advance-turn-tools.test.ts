@@ -41,7 +41,7 @@ async function detailVersion() {
     .db()
     .select({ detailVersion: juniorThreads.detailVersion })
     .from(juniorThreads)
-    .where(eq(juniorThreads.conversationId, harness.conversationId));
+    .where(eq(juniorThreads.threadId, harness.threadId));
   return row!.detailVersion;
 }
 
@@ -204,11 +204,7 @@ describe("advanceTurn with tools", () => {
     const send: ToolDefinition = {
       ...sendTool([]),
       execute: async (_args, { signal }) => {
-        await stopTurns(
-          harness.engineCtx,
-          harness.conversationId,
-          MOVE_EVERY_INPUT,
-        );
+        await stopTurns(harness.engineCtx, harness.threadId, MOVE_EVERY_INPUT);
         await new Promise((_resolve, reject) => {
           signal.addEventListener("abort", () => reject(signal.reason), {
             once: true,

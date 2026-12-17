@@ -75,10 +75,8 @@ async function startInSpace(fixture: Fixture, message: string) {
       uploadIds: [],
     }),
   });
-  const { threadId: conversationId } = acceptedThreadMessageSchema.parse(
-    await started.json(),
-  );
-  return { conversationId, spaceId: space.id };
+  const { threadId } = acceptedThreadMessageSchema.parse(await started.json());
+  return { threadId, spaceId: space.id };
 }
 
 const setConfiguration = (value: string | null) => ({
@@ -115,7 +113,7 @@ describe.each(ENGINES)(
 
         expect(fixture.slackPosts(THREAD_TS)).toEqual(["MOVED-DONE"]);
         expect(
-          await turnEngines(testApp(), fixture.conversationId(THREAD_TS)),
+          await turnEngines(testApp(), fixture.threadId(THREAD_TS)),
         ).toEqual([other]);
         expect(
           await turnEngines(
@@ -158,7 +156,7 @@ describe.each(ENGINES)(
           "LAST",
         ]);
         expect(
-          await turnEngines(testApp(), fixture.conversationId(THREAD_TS)),
+          await turnEngines(testApp(), fixture.threadId(THREAD_TS)),
         ).toEqual([engine, other, engine, other]);
       });
     });
@@ -189,7 +187,7 @@ describe.each(ENGINES)(
         );
         expect(fixture.slackPosts(THREAD_TS)).toEqual(["REFUSED", "FELL-BACK"]);
         expect(
-          await turnEngines(testApp(), fixture.conversationId(THREAD_TS)),
+          await turnEngines(testApp(), fixture.threadId(THREAD_TS)),
         ).toEqual([engine, engine]);
         expect(
           records.filter(
@@ -228,7 +226,7 @@ describe.each(ENGINES)(
 
         expect(fixture.slackPosts(THREAD_TS)).toEqual(["OLD-DONE", "NEW-DONE"]);
         expect(
-          await turnEngines(testApp(), fixture.conversationId(THREAD_TS)),
+          await turnEngines(testApp(), fixture.threadId(THREAD_TS)),
         ).toEqual([engine, other]);
       });
 
@@ -240,7 +238,7 @@ describe.each(ENGINES)(
           plugins: [budgetPlugin],
         });
         fixture.model.reply(searchBudget, "IT-IS-42");
-        const { conversationId, spaceId } = await startInSpace(
+        const { threadId, spaceId } = await startInSpace(
           fixture,
           "/eval-auth Look up the budget.",
         );
@@ -249,7 +247,7 @@ describe.each(ENGINES)(
           threadPendingMessagesReportSchema.parse(
             await (
               await fixture.webRequest(
-                `/api/threads/${encodeURIComponent(conversationId)}/queued-messages`,
+                `/api/threads/${encodeURIComponent(threadId)}/queued-messages`,
                 { method: "GET" },
               )
             ).json(),
@@ -259,15 +257,12 @@ describe.each(ENGINES)(
         await setSpaceEngine(testApp(), spaceId, other);
         await fixture.webMessage({
           text: "Never mind. What is 17 + 25?",
-          conversationId,
+          threadId,
         });
         await fixture.drain();
 
-        expect(await turnEngines(testApp(), conversationId)).toEqual([
-          engine,
-          other,
-        ]);
-        const ended = (await fixture.events(conversationId))
+        expect(await turnEngines(testApp(), threadId)).toEqual([engine, other]);
+        const ended = (await fixture.events(threadId))
           .filter((event) => event.type === "turn_completed")
           .map((event) => event.payload["outcome"]);
         expect(ended).toEqual(["cancelled", "success"]);
@@ -293,7 +288,7 @@ describe.each(ENGINES)(
         await fixture.heartbeat();
         await fixture.drain();
 
-        const runs = await fixture.automationRunConversations(automationId);
+        const runs = await fixture.automationRunThreads(automationId);
         expect(runs).toHaveLength(1);
         expect(await turnEngines(testApp(), runs[0]!)).toEqual([other]);
       });
@@ -303,13 +298,13 @@ describe.each(ENGINES)(
       it("runs a Watch Event on the engine that its Conversation's channel now sets", async () => {
         const fixture = await createEngineFixture({ engine, flippable: true });
         fixture.model.reply("Watching.", "CHECKED");
-        const threadId = fixture.conversationId(THREAD_TS);
+        const threadId = fixture.threadId(THREAD_TS);
         await fixture.mention({ text: "Watch the deploy.", ts: THREAD_TS });
         await fixture.drain();
 
         await setChannelEngine(testApp(), TEST_CHANNEL_ID, other);
         await fixture.timerFires({
-          conversationId: threadId,
+          threadId,
           intent: "Check the deploy.",
         });
         await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);

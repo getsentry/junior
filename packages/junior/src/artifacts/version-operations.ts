@@ -95,7 +95,7 @@ export const listArtifactVersionsOperation = defineOperation({
       listArtifactVersions(app.sql, slug),
       readArtifactDraftSavedAt(app.sql, slug),
       readArtifactPublish(app.sql, slug),
-      canPublishIn(app, viewer, preview.conversationId),
+      canPublishIn(app, viewer, preview.threadId),
     ]);
     return {
       canPublish,
@@ -163,7 +163,7 @@ export const publishArtifactDraftOperation = defineOperation({
   ): Promise<z.output<typeof artifactDraftPublishSchema>> => {
     const { preview } = await requireVisibleArtifact(app, viewer.id, slug);
     if (!artifactToolConfig(app)) throwApiError(404, "Artifact not found.");
-    if (!(await canPublishIn(app, viewer, preview.conversationId))) {
+    if (!(await canPublishIn(app, viewer, preview.threadId))) {
       throwApiError(
         403,
         "Only participants can publish. Join the conversation first.",
@@ -173,7 +173,7 @@ export const publishArtifactDraftOperation = defineOperation({
       throwApiError(409, "There are no unpublished changes.");
     }
     const request = await requestArtifactPublish(app.sql, {
-      conversationId: preview.conversationId,
+      threadId: preview.threadId,
       requestedByUserId: viewer.id,
       slug,
     });

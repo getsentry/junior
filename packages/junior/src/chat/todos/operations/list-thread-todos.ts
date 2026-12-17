@@ -9,7 +9,7 @@ export const listThreadTodosOperation = defineOperation({
   input: threadIdOnly,
   output: threadTodosReportSchema,
   annotations: readAnnotations,
-  run: (viewer, { threadId: conversationId }, services) =>
-    requireThreadTodos(services.app, conversationId, { viewer }),
+  run: (viewer, { threadId }, services) =>
+    requireThreadTodos(services.app, threadId, { viewer }),
   api: { method: "GET", path: "/api/threads/:threadId/todos" },
 });

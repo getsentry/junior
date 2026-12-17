@@ -1,6 +1,6 @@
 {
   "columns": [
-    "conversation_id",
+    "thread_id",
     "plugin",
     "kind",
     "key",

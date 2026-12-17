@@ -421,14 +421,14 @@ describe("chat config", () => {
 
   it("enables conversation work by default", () => {
     const config = loadConfig({ env: BASE_ENV });
-    expect(config.conversationWorkEnabled).toBe(true);
+    expect(config.threadWorkEnabled).toBe(true);
   });
 
   it("disables conversation work when configured", () => {
     const config = loadConfig({
       env: { ...BASE_ENV, JUNIOR_CONVERSATION_WORK_ENABLED: "false" },
     });
-    expect(config.conversationWorkEnabled).toBe(false);
+    expect(config.threadWorkEnabled).toBe(false);
   });
 
   it("enables cache warming and compaction on idle unless their kill switches are off", () => {
@@ -458,17 +458,17 @@ describe("chat config", () => {
     ).toThrow("JUNIOR_CONVERSATION_WORK_ENABLED must be true or false");
   });
 
-  it("runs Turns on main unless the Turn engine is core", () => {
-    const coreEnv = { ...BASE_ENV, JUNIOR_TURN_ENGINE: "core" };
-    expect(loadConfig({ env: BASE_ENV }).turnEngine).toBe("main");
-    expect(loadConfig({ env: coreEnv }).turnEngine).toBe("core");
+  it("runs Turns on core unless the Turn engine is main", () => {
+    const mainEnv = { ...BASE_ENV, JUNIOR_TURN_ENGINE: "main" };
+    expect(loadConfig({ env: BASE_ENV }).turnEngine).toBe("core");
+    expect(loadConfig({ env: mainEnv }).turnEngine).toBe("main");
     expect(
-      loadConfig({ env: coreEnv, options: { turnEngine: "main" } }).turnEngine,
-    ).toBe("main");
-    expect(
-      loadConfig({ env: coreEnv, options: { turnEngine: undefined } })
-        .turnEngine,
+      loadConfig({ env: mainEnv, options: { turnEngine: "core" } }).turnEngine,
     ).toBe("core");
+    expect(
+      loadConfig({ env: mainEnv, options: { turnEngine: undefined } })
+        .turnEngine,
+    ).toBe("main");
   });
 
   it("rejects an unknown Turn engine", () => {
@@ -940,12 +940,12 @@ describe("misc config", () => {
     expect(
       loadConfig({
         env: { ...BASE_ENV, JUNIOR_CONVERSATION_WORK_QUEUE_TOPIC: " work " },
-      }).queue.conversationWorkTopic,
+      }).queue.threadWorkTopic,
     ).toBe("work");
     expect(
       loadConfig({
         env: { ...BASE_ENV, JUNIOR_CONVERSATION_WORK_QUEUE_TOPIC: " " },
-      }).queue.conversationWorkTopic,
+      }).queue.threadWorkTopic,
     ).toBeUndefined();
   });
 });

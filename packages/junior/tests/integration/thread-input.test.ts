@@ -47,7 +47,7 @@ const testApp = useAppContext();
 async function sendParentMessage(harness: Harness, toolCallId: string) {
   const parentRun: AgentRun = {
     actor: slackSpawnInput.actor,
-    conversationId: slackParentThreadId,
+    threadId: slackParentThreadId,
     destination: slackDestination,
     instruction: { text: "Coordinate the work." },
     source: createSlackSource({
@@ -79,7 +79,7 @@ async function signInAndWake(
   const request = await recordTurnAuthorization(testApp(), {
     actorId: "U123",
     authorizationId: "authorization-1",
-    conversationId: threadId,
+    threadId,
     destination: slackDestination,
     kind: "plugin",
     provider: "github",
@@ -87,7 +87,7 @@ async function signInAndWake(
   });
   if (!request) throw new Error("Expected a sign-in wake request");
   await wakePausedTurn(testApp(), request, {
-    conversationStore: harness.conversationStore,
+    threadStore: harness.threadStore,
     queue: harness.queue,
     state: harness.state,
   });
@@ -95,17 +95,17 @@ async function signInAndWake(
 
 async function yieldThreadWork(harness: Harness, threadId: string) {
   await requestThreadWork(testApp(), {
-    conversationId: threadId,
+    threadId,
     destination: undefined,
     state: harness.state,
   });
   const lease = await startThreadWork(testApp(), {
-    conversationId: threadId,
+    threadId,
     state: harness.state,
   });
   if (lease.status !== "acquired") throw new Error("Expected a work lease");
   const args = {
-    conversationId: threadId,
+    threadId,
     destination: undefined,
     leaseToken: lease.leaseToken,
     state: harness.state,
@@ -117,13 +117,13 @@ async function yieldThreadWork(harness: Harness, threadId: string) {
 async function leaveExpiredLease(harness: Harness, threadId: string) {
   const startedAtMs = Date.now() - THREAD_WORK_LEASE_TTL_MS - 1_000;
   await requestThreadWork(testApp(), {
-    conversationId: threadId,
+    threadId,
     destination: undefined,
     nowMs: startedAtMs,
     state: harness.state,
   });
   const lease = await startThreadWork(testApp(), {
-    conversationId: threadId,
+    threadId,
     nowMs: startedAtMs,
     state: harness.state,
   });
@@ -189,15 +189,15 @@ describe("Thread input", () => {
       expect(personRun?.source.kind).toBe("web");
       expect(personRun?.location).toEqual(parentRun?.location);
 
-      const thread = await harness.conversationStore.get({
-        conversationId: threadId,
+      const thread = await harness.threadStore.get({
+        threadId,
       });
       expect(thread).toMatchObject({
         destination: slackDestination,
         kind: "thread",
       });
       const parentWork = await getThreadWorkState({
-        conversationId: slackParentThreadId,
+        threadId: slackParentThreadId,
         state: harness.state,
       });
       expect(
@@ -229,7 +229,7 @@ describe("Thread input", () => {
         .sql.db()
         .update(juniorThreads)
         .set({ visibility: "public" })
-        .where(eq(juniorThreads.conversationId, slackParentThreadId));
+        .where(eq(juniorThreads.threadId, slackParentThreadId));
       await harness.process(threadId);
 
       expect(harness.runs.at(-1)).toMatchObject({
@@ -254,17 +254,17 @@ describe("Thread input", () => {
           visibility: "private",
         },
         {
-          conversationStore: harness.conversationStore,
+          threadStore: harness.threadStore,
           queue: harness.queue,
           state: harness.state,
         },
       );
       const rootDestination = {
         platform: "local",
-        conversationId: root.threadId,
+        threadId: root.threadId,
       } as const;
       const threadId = await startThread(testApp(), harness, "thread-spawn", {
-        parentConversationId: root.threadId,
+        parentThreadId: root.threadId,
       });
       harness.onRun((run) => finishRun(testApp(), run));
       await harness.drain(threadId);
@@ -274,10 +274,10 @@ describe("Thread input", () => {
 
       expect(harness.runs.at(-1)).toMatchObject({
         actor: webTestActor,
-        conversationId: threadId,
+        threadId,
         destination: rootDestination,
         source: {
-          conversationId: threadId,
+          threadId,
           kind: "web",
           visibility: "private",
         },
@@ -304,7 +304,7 @@ describe("Thread input", () => {
       });
       await expect(
         getThreadWorkState({
-          conversationId: threadId,
+          threadId,
           state: harness.state,
         }),
       ).resolves.not.toHaveProperty("destination");

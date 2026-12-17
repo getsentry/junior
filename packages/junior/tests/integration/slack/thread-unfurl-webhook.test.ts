@@ -75,30 +75,29 @@ function harness() {
   return {
     queue,
     state,
-    async startConversation(
+    async startThread(
       visibility: "private" | "public",
       idempotencyKey = `root-${visibility}`,
     ) {
       await state.connect();
-      const { threadId: conversationId, messageId } =
-        await createAndEnqueueThread(
-          testApp(),
-          {
-            actor: webTestActor,
-            idempotencyKey,
-            message: "Draft the rollout plan.",
-            visibility,
-          },
-          {
-            conversationStore: testApp().stores.conversations,
-            queue,
-            state,
-          },
-        );
+      const { threadId, messageId } = await createAndEnqueueThread(
+        testApp(),
+        {
+          actor: webTestActor,
+          idempotencyKey,
+          message: "Draft the rollout plan.",
+          visibility,
+        },
+        {
+          threadStore: testApp().stores.threads,
+          queue,
+          state,
+        },
+      );
       return {
-        conversationId,
+        threadId,
         messageId,
-        url: `${DASHBOARD}/conversations/${encodeURIComponent(conversationId)}`,
+        url: `${DASHBOARD}/conversations/${encodeURIComponent(threadId)}`,
       };
     },
     shareLink: (...urls: string[]) =>
@@ -180,7 +179,7 @@ describe("Slack webhook: dashboard conversation links", () => {
 
   it("moves a public dashboard conversation into the thread of the shared link", async () => {
     const slack = harness();
-    const { conversationId, url } = await slack.startConversation("public");
+    const { threadId, url } = await slack.startThread("public");
     await linkSlackUser(testApp(), webTestActor.email, "U123");
 
     await slack.shareLink(url);
@@ -203,7 +202,7 @@ describe("Slack webhook: dashboard conversation links", () => {
       ),
     });
     expect(
-      (await testApp().stores.conversations.get({ conversationId }))?.location,
+      (await testApp().stores.threads.get({ threadId }))?.location,
     ).toMatchObject({ channelId: "C123", threadTs: SHARED_TS });
     expect(slackApiOutbox.calls("chat.unfurl")).toHaveLength(2);
     expect(continueHereValue(url)).toBeUndefined();
@@ -221,8 +220,8 @@ describe("Slack webhook: dashboard conversation links", () => {
       slack.queue
         .queuedMessages()
         .slice(before)
-        .map((message) => message.conversationId),
-    ).toEqual([conversationId]);
+        .map((message) => message.threadId),
+    ).toEqual([threadId]);
 
     await slack.click("U123", value!);
     expect(
@@ -235,19 +234,18 @@ describe("Slack webhook: dashboard conversation links", () => {
 
   it("moves a conversation here when the Run that holds it ends", async () => {
     const slack = harness();
-    const { conversationId, messageId, url } =
-      await slack.startConversation("public");
+    const { threadId, messageId, url } = await slack.startThread("public");
     await linkSlackUser(testApp(), webTestActor.email, "U123");
     await slack.shareLink(url);
     const value = continueHereValue(url)!;
     const lease = await startThreadWork(testApp(), {
       state: testApp().state,
-      conversationId,
+      threadId,
     });
     if (lease.status !== "acquired") throw new Error("Expected work lease");
     await ackMessages(testApp(), {
       state: testApp().state,
-      conversationId,
+      threadId,
       inboundMessageIds: [messageId],
       leaseToken: lease.leaseToken,
     });
@@ -278,12 +276,12 @@ describe("Slack webhook: dashboard conversation links", () => {
     ]);
     expect(slackApiOutbox.messages()).toHaveLength(0);
     expect(
-      (await testApp().stores.conversations.get({ conversationId }))?.location,
+      (await testApp().stores.threads.get({ threadId }))?.location,
     ).toBeUndefined();
 
     await completeThreadWork(testApp(), {
       state: testApp().state,
-      conversationId,
+      threadId,
       leaseToken: lease.leaseToken,
     });
     expect(slackApiOutbox.messages()).toHaveLength(1);
@@ -295,7 +293,7 @@ describe("Slack webhook: dashboard conversation links", () => {
       ),
     });
     expect(
-      (await testApp().stores.conversations.get({ conversationId }))?.location,
+      (await testApp().stores.threads.get({ threadId }))?.location,
     ).toMatchObject({ channelId: "C123", threadTs: SHARED_TS });
     expect(continueHereValue(url)).toBeUndefined();
     expect(
@@ -308,14 +306,14 @@ describe("Slack webhook: dashboard conversation links", () => {
       slack.queue
         .queuedMessages()
         .slice(before)
-        .map((message) => message.conversationId),
-    ).toEqual([conversationId]);
+        .map((message) => message.threadId),
+    ).toEqual([threadId]);
   });
 
   it("tells the clicker when the thread was taken while the move waited", async () => {
     const slack = harness();
-    const first = await slack.startConversation("public", "first");
-    const second = await slack.startConversation("public", "second");
+    const first = await slack.startThread("public", "first");
+    const second = await slack.startThread("public", "second");
     await linkSlackUser(testApp(), webTestActor.email, "U123");
     await slack.shareLink(first.url, second.url);
     const values = [
@@ -324,7 +322,7 @@ describe("Slack webhook: dashboard conversation links", () => {
     ];
     const lease = await startThreadWork(testApp(), {
       state: testApp().state,
-      conversationId: first.conversationId,
+      threadId: first.threadId,
     });
     if (lease.status !== "acquired") throw new Error("Expected work lease");
 
@@ -332,13 +330,13 @@ describe("Slack webhook: dashboard conversation links", () => {
     await slack.click("U123", values[1]!);
     await completeThreadWork(testApp(), {
       state: testApp().state,
-      conversationId: first.conversationId,
+      threadId: first.threadId,
       leaseToken: lease.leaseToken,
     });
     expect(
       (
-        await testApp().stores.conversations.get({
-          conversationId: first.conversationId,
+        await testApp().stores.threads.get({
+          threadId: first.threadId,
         })
       )?.location,
     ).toBeUndefined();
@@ -350,8 +348,8 @@ describe("Slack webhook: dashboard conversation links", () => {
 
   it("moves only one of two conversations that race for the same thread", async () => {
     const slack = harness();
-    const first = await slack.startConversation("public", "first");
-    const second = await slack.startConversation("public", "second");
+    const first = await slack.startThread("public", "first");
+    const second = await slack.startThread("public", "second");
     await linkSlackUser(testApp(), webTestActor.email, "U123");
     await slack.shareLink(first.url, second.url);
     const values = [
@@ -374,9 +372,8 @@ describe("Slack webhook: dashboard conversation links", () => {
     await Promise.all(values.map((value) => slack.click("U123", value!)));
     const locations = await Promise.all(
       [first, second].map(
-        async ({ conversationId }) =>
-          (await testApp().stores.conversations.get({ conversationId }))
-            ?.location,
+        async ({ threadId }) =>
+          (await testApp().stores.threads.get({ threadId }))?.location,
       ),
     );
     expect(locations.filter(Boolean)).toHaveLength(1);
@@ -392,7 +389,7 @@ describe("Slack webhook: dashboard conversation links", () => {
 
   it("lets someone outside a public conversation move it", async () => {
     const slack = harness();
-    const { conversationId, url } = await slack.startConversation("public");
+    const { threadId, url } = await slack.startThread("public");
     await linkSlackUser(testApp(), "ben@example.com", "U456");
     await slack.shareLink(url);
 
@@ -400,13 +397,13 @@ describe("Slack webhook: dashboard conversation links", () => {
     expect(slackApiOutbox.calls("chat.postEphemeral")).toHaveLength(0);
     expect(slackApiOutbox.messages()).toHaveLength(1);
     expect(
-      (await testApp().stores.conversations.get({ conversationId }))?.location,
+      (await testApp().stores.threads.get({ threadId }))?.location,
     ).toMatchObject({ channelId: "C123", threadTs: SHARED_TS });
   });
 
   it("shows nothing for a private conversation and refuses a forged click", async () => {
     const slack = harness();
-    const { conversationId, url } = await slack.startConversation("private");
+    const { threadId, url } = await slack.startThread("private");
     await linkSlackUser(testApp(), webTestActor.email, "U123");
 
     await slack.shareLink(url);
@@ -415,7 +412,7 @@ describe("Slack webhook: dashboard conversation links", () => {
     await slack.click(
       "U123",
       JSON.stringify({
-        conversationId,
+        threadId,
         messageTs: SHARED_TS,
         threadTs: SHARED_TS,
         url,
@@ -426,7 +423,7 @@ describe("Slack webhook: dashboard conversation links", () => {
     );
     expect(slackApiOutbox.messages()).toHaveLength(0);
     expect(
-      (await testApp().stores.conversations.get({ conversationId }))?.location,
+      (await testApp().stores.threads.get({ threadId }))?.location,
     ).toBeUndefined();
   });
 });

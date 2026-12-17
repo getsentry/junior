@@ -32,14 +32,14 @@ export async function insertLegacyEvent(
       >`max(${juniorThreadEvents.historyVersion})`,
     })
     .from(juniorThreadEvents)
-    .where(eq(juniorThreadEvents.conversationId, threadId));
+    .where(eq(juniorThreadEvents.threadId, threadId));
   const historyVersion = cursor?.historyVersion ?? 0;
   const encoded = encodeEventPayload(args.data);
   await app.sql
     .db()
     .insert(juniorThreadEvents)
     .values({
-      conversationId: threadId,
+      threadId,
       seq: (cursor?.seq ?? -1) + 1,
       historyVersion: args.replacesHistory
         ? historyVersion + 1
@@ -61,8 +61,8 @@ export async function recordRoot(
     teamId: string;
   },
 ): Promise<void> {
-  await app.stores.conversations.recordActivity({
-    conversationId: threadId,
+  await app.stores.threads.recordActivity({
+    threadId,
     destination: {
       platform: "slack",
       teamId: "TREPORTING",
@@ -198,7 +198,7 @@ export async function appendVisibleHistory(
         type: "subagent_started",
         subagentInvocationId: `${threadId}:subagent-call`,
         subagentKind: "review",
-        childConversationId: `${threadId}:child`,
+        childThreadId: `${threadId}:child`,
       },
       createdAtMs: 17,
     },
@@ -267,41 +267,41 @@ export async function appendVisibleHistory(
 export async function createChild(
   app: AppContext,
   args: {
-    childConversationId: string;
+    childThreadId: string;
     kind?: "task" | "thread";
-    parentConversationId: string;
+    parentThreadId: string;
   },
 ): Promise<void> {
   const at = new Date(3);
   const [parent] = await app.sql
     .db()
     .select({
-      rootConversationId: juniorThreads.rootConversationId,
+      rootThreadId: juniorThreads.rootThreadId,
       visibility: juniorThreads.visibility,
     })
     .from(juniorThreads)
-    .where(eq(juniorThreads.conversationId, args.parentConversationId));
-  if (!parent?.rootConversationId) throw new Error("Missing conversation root");
+    .where(eq(juniorThreads.threadId, args.parentThreadId));
+  if (!parent?.rootThreadId) throw new Error("Missing conversation root");
   await app.sql
     .db()
     .insert(juniorThreads)
     .values({
-      conversationId: args.childConversationId,
+      threadId: args.childThreadId,
       kind: args.kind ?? "task",
-      parentConversationId: args.parentConversationId,
-      rootConversationId: parent.rootConversationId,
+      parentThreadId: args.parentThreadId,
+      rootThreadId: parent.rootThreadId,
       visibility: parent.visibility,
       createdAt: at,
       lastActivityAt: at,
       updatedAt: at,
       executionStatus: "idle",
     });
-  await app.stores.events.append(args.parentConversationId, [
+  await app.stores.events.append(args.parentThreadId, [
     {
       data: {
         type: "subagent_started",
-        childConversationId: args.childConversationId,
-        subagentInvocationId: `${args.childConversationId}:call`,
+        childThreadId: args.childThreadId,
+        subagentInvocationId: `${args.childThreadId}:call`,
         subagentKind: "advisor",
       },
       createdAtMs: 2,
@@ -309,13 +309,13 @@ export async function createChild(
     {
       data: {
         type: "subagent_ended",
-        subagentInvocationId: `${args.childConversationId}:call`,
+        subagentInvocationId: `${args.childThreadId}:call`,
         outcome: "success",
       },
       createdAtMs: 3,
     },
   ]);
-  await appendVisibleHistory(app, args.childConversationId, "Child answer");
+  await appendVisibleHistory(app, args.childThreadId, "Child answer");
 }
 
 export async function requireDetail(app: AppContext, threadId: string) {

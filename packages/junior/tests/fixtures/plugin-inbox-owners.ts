@@ -55,7 +55,7 @@ export function ownedPluginInboxItems(
     ...items,
     async upsert(notice) {
       await buildTestInboxItemHeads(app);
-      await ownTestPluginSubject(app, notice.subject.id, args.conversationId);
+      await ownTestPluginSubject(app, notice.subject.id, args.threadId);
       await items.upsert(notice);
     },
   };

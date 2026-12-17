@@ -37,7 +37,7 @@ export interface Space {
   archivedAt: Date | null;
   memberCount: number;
   viewerIsMember: boolean;
-  rootConversationId: string;
+  rootThreadId: string;
 }
 
 export interface SpaceListFilter {
@@ -54,7 +54,7 @@ function memberCountSql() {
     .from(participants)
     .where(
       and(
-        eq(participants.rootConversationId, spaceRoot.conversationId),
+        eq(participants.rootThreadId, spaceRoot.threadId),
         isNull(participants.leftAt),
       ),
     );
@@ -66,7 +66,7 @@ function viewerMembership(viewerUserId: string, options?: { joined: true }) {
     .from(participants)
     .where(
       and(
-        eq(participants.rootConversationId, spaceRoot.conversationId),
+        eq(participants.rootThreadId, spaceRoot.threadId),
         eq(participants.userId, viewerUserId),
         options?.joined ? isNull(participants.leftAt) : undefined,
       ),
@@ -92,7 +92,7 @@ async function selectSpaces(
       viewerIsMember: sql<boolean>`${exists(
         viewerMembership(viewerUserId, { joined: true }),
       )}`.mapWith(Boolean),
-      rootConversationId: spaceRoot.conversationId,
+      rootThreadId: spaceRoot.threadId,
     })
     .from(juniorSpaces)
     .innerJoin(spaceRoot, eq(spaceRoot.spaceId, juniorSpaces.id))
@@ -152,13 +152,13 @@ export async function createSpace(
   const id = await app.sql.transaction(async () => {
     await recordWebThreadActivity(app, {
       actor: webActorFromUser(args.creator),
-      conversationId: threadId,
+      threadId,
       nowMs: Date.now(),
       rootTitle: args.name,
       rootVisibility: args.visibility,
     });
     return await makeSpaceRoot(app, {
-      conversationId: threadId,
+      threadId,
       creatorUserId: args.creator.id,
       instructions: args.instructions,
       kind: args.kind,
@@ -182,7 +182,7 @@ export async function updateSpace(
     if (changes.name !== undefined) {
       const [root] = await executor
         .db()
-        .select({ id: juniorThreads.conversationId })
+        .select({ id: juniorThreads.threadId })
         .from(juniorThreads)
         .where(eq(juniorThreads.spaceId, spaceId))
         .limit(1);

@@ -199,7 +199,7 @@ export async function createEngineFixture({
     limits,
     sandbox: { provider: sandbox },
     plugins: plugins && defineJuniorPlugins(plugins),
-    conversationWorkQueue: (consume) =>
+    threadWorkQueue: (consume) =>
       (appWorkQueue = workQueue.connect((message, delivery) =>
         runAsWorker(undefined, () => consume(message, delivery)),
       )),
@@ -355,6 +355,7 @@ export async function createEngineFixture({
           startedAtMs,
           workQueue.latestStartAtMs(),
           coreDelays?.dueAtMs() ?? 0,
+          model.lastPromptAtMs(),
         ) + IDLE_TIMEOUT_MS;
       const remainingMs = deadline - Date.now();
       if (remainingMs <= 0) {
@@ -413,7 +414,7 @@ export async function createEngineFixture({
 
   const dashboardRequest = createDashboardRequest({
     app: deployed.context,
-    conversationWorkQueue: appWorkQueue,
+    threadWorkQueue: appWorkQueue,
     waitUntil: (task) =>
       track(typeof task === "function" ? task() : task, "waitUntil"),
   });
@@ -566,7 +567,7 @@ export async function createEngineFixture({
       }),
     webMessage: async (args: {
       text: string;
-      conversationId?: string;
+      threadId?: string;
       viewerEmail?: string;
       artifactComments?: ArtifactComments;
       files?: Array<{
@@ -586,7 +587,7 @@ export async function createEngineFixture({
               {
                 bytes: bytes.byteLength,
                 contentType: file.contentType,
-                threadId: args.conversationId,
+                threadId: args.threadId,
                 filename: file.filename,
                 idempotencyKey,
               },
@@ -609,9 +610,9 @@ export async function createEngineFixture({
           ? { artifactComments: args.artifactComments }
           : undefined),
       };
-      const response = args.conversationId
+      const response = args.threadId
         ? await postJson(
-            `/api/threads/${encodeURIComponent(args.conversationId)}/messages`,
+            `/api/threads/${encodeURIComponent(args.threadId)}/messages`,
             body,
             args.viewerEmail,
           )
@@ -685,9 +686,9 @@ export async function createEngineFixture({
         throw new Error(`Plugin route returned ${response.status}`);
       }
     },
-    timerFires: async (args: { conversationId: string; intent: string }) => {
+    timerFires: async (args: { threadId: string; intent: string }) => {
       await createTimerWatch(deployed.context, {
-        conversationId: args.conversationId,
+        threadId: args.threadId,
         creator: {
           actor: {
             platform: "slack",
@@ -776,7 +777,7 @@ export async function createEngineFixture({
     },
     slackTs,
     pinSlackTs: slackTsLabels.pin,
-    conversationId: (
+    threadId: (
       threadTs: string,
       channel: "channel" | "dm" = "channel",
     ): string => {

@@ -105,7 +105,7 @@ describe("people list API", () => {
       } as const;
       await store.recordActivity({
         actor: aliceActor,
-        conversationId: "slack:C1:duplicate-day",
+        threadId: "slack:C1:duplicate-day",
         destination: {
           channelId: "C1",
           platform: "slack",
@@ -116,7 +116,7 @@ describe("people list API", () => {
       });
       await store.recordActivity({
         actor: bobActor,
-        conversationId: "slack:C2:shared-day",
+        threadId: "slack:C2:shared-day",
         destination: {
           channelId: "C2",
           platform: "slack",
@@ -134,7 +134,7 @@ describe("people list API", () => {
       } as const;
       await store.recordActivity({
         actor: danaActor,
-        conversationId: "slack:C3:dormant",
+        threadId: "slack:C3:dormant",
         destination: {
           channelId: "C3",
           platform: "slack",
@@ -143,7 +143,7 @@ describe("people list API", () => {
         nowMs: Date.parse("2026-01-05T09:00:00.000Z"),
         source: "slack",
       });
-      for (const [conversationId, actor, at] of [
+      for (const [threadId, actor, at] of [
         ["slack:C1:duplicate-day", aliceActor, "2026-06-12T12:00:00.000Z"],
         ["slack:C2:shared-day", bobActor, "2026-06-12T12:30:00.000Z"],
         ["slack:C3:dormant", danaActor, "2026-01-05T09:00:00.000Z"],
@@ -152,8 +152,8 @@ describe("people list API", () => {
         await recordTurn(testApp(), fixture, {
           actor,
           atMs: Date.parse(at),
-          conversationId,
-          runId: `turn-${conversationId}-${at}`,
+          threadId,
+          runId: `turn-${threadId}-${at}`,
         });
       }
 
@@ -266,7 +266,7 @@ describe("people list API", () => {
       const threadId = "slack:C1:shared";
       await store.recordActivity({
         actor: ana,
-        conversationId: threadId,
+        threadId,
         destination: { channelId: "C1", platform: "slack", teamId: "T1" },
         nowMs: Date.parse("2026-06-14T10:00:00.000Z"),
         source: "slack",
@@ -277,7 +277,7 @@ describe("people list API", () => {
       ] as const) {
         await store.recordExecution({
           actorIdentityId: await turnActorIdentityId(testApp(), fixture, actor),
-          conversationId: threadId,
+          threadId,
           createdAtMs: atMs,
           execution: { runId: turnId, status: "idle", updatedAtMs: atMs },
           lastActivityAtMs: atMs,
@@ -303,7 +303,7 @@ describe("people list API", () => {
       ] as const) {
         await store.recordExecution({
           actorIdentityId: await turnActorIdentityId(testApp(), fixture, ana),
-          conversationId: "slack:C1:ana-own",
+          threadId: "slack:C1:ana-own",
           createdAtMs: Date.parse(at),
           destination: { channelId: "C1", platform: "slack", teamId: "T1" },
           execution: { runId: turnId, status, updatedAtMs: Date.parse(at) },

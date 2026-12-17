@@ -9,12 +9,12 @@ export async function getSpaceRoot(
 ): Promise<Thread> {
   const [row] = await app.sql
     .db()
-    .select({ id: juniorThreads.conversationId })
+    .select({ id: juniorThreads.threadId })
     .from(juniorThreads)
     .where(eq(juniorThreads.spaceId, spaceId))
     .limit(1);
   const root = row
-    ? await app.stores.conversations.get({ conversationId: row.id })
+    ? await app.stores.threads.get({ threadId: row.id })
     : undefined;
   if (!root) throw new Error("The Space has no root Thread");
   return root;

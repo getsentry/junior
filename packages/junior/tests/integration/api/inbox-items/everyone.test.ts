@@ -44,7 +44,7 @@ function api(fixture: ThreadFixture, viewer: User) {
     "/",
     createJuniorApi({
       app: testApp(),
-      conversationWorkQueue: fixture.queue,
+      threadWorkQueue: fixture.queue,
     }),
   );
   return async (path: string) =>
@@ -61,7 +61,7 @@ async function addAsk(input: {
     assignedToEveryone: false,
     assigneeUserIds: input.assigneeUserIds,
     body: "It waits on a person.",
-    conversationIds: [THREAD_ID],
+    threadIds: [THREAD_ID],
     subject: { id: input.key, kind: "question" },
     kind: "action",
     nowMs: input.nowMs,
@@ -86,8 +86,8 @@ describe("inbox item with no assignees", () => {
   it("is up for grabs like an item for Everyone, so To do and its count match", async () => {
     const fixture = await createThreadFixture(testApp());
     const nowMs = Date.parse("2026-10-01T12:00:00.000Z");
-    await testApp().stores.conversations.recordActivity({
-      conversationId: THREAD_ID,
+    await testApp().stores.threads.recordActivity({
+      threadId: THREAD_ID,
       destination: { platform: "slack", teamId: "T123", channelId: "CPUB" },
       nowMs,
       source: "slack",
@@ -137,8 +137,8 @@ describe("inbox item in a private Conversation", () => {
   it("is only for the people who can see its private Conversation", async () => {
     const fixture = await createThreadFixture(testApp());
     const privateId = "slack:CPRIV:1.000001";
-    await testApp().stores.conversations.recordActivity({
-      conversationId: privateId,
+    await testApp().stores.threads.recordActivity({
+      threadId: privateId,
       destination: { platform: "slack", teamId: "T123", channelId: "CPRIV" },
       nowMs: Date.parse("2026-10-01T12:00:00.000Z"),
       source: "slack",
@@ -151,13 +151,13 @@ describe("inbox item in a private Conversation", () => {
       .insert(juniorThreadParticipants)
       .values({
         lastMessageAt: new Date("2026-10-01T12:00:00.000Z"),
-        rootConversationId: privateId,
+        rootThreadId: privateId,
         userId: ana.id,
       });
     const add = createAskUserQuestionTool(
       {
         app: testApp(),
-        conversationId: privateId,
+        threadId: privateId,
         resolveActorIdentity: async () => ({
           identity: { id: `identity:${ana.id}` } as any,
           user: ana,
@@ -212,14 +212,14 @@ describe("inbox item in a private Space", () => {
       visibility: "private",
     });
     const lead = await getSpaceRoot(testApp(), space.id);
-    const privateId = lead.conversationId;
+    const privateId = lead.threadId;
     await testApp()
       .sql.db()
       .insert(juniorThreadParticipants)
       .values(
         [cy, ben].map((member) => ({
           lastMessageAt: new Date(nowMs),
-          rootConversationId: privateId,
+          rootThreadId: privateId,
           userId: member.id,
         })),
       );
@@ -229,7 +229,7 @@ describe("inbox item in a private Space", () => {
       assignedToEveryone: false,
       assigneeUserIds: [],
       body: "It waits on a person.",
-      conversationIds: [privateId],
+      threadIds: [privateId],
       subject: { id: "space-ask", kind: "question" },
       kind: "notice",
       nowMs,
@@ -393,9 +393,9 @@ describe("inbox item for Everyone", () => {
         }),
       }),
     ]);
-    await testApp().stores.conversations.recordActivity({
-      conversationId: CLI_THREAD_ID,
-      destination: { platform: "local", conversationId: CLI_THREAD_ID },
+    await testApp().stores.threads.recordActivity({
+      threadId: CLI_THREAD_ID,
+      destination: { platform: "local", threadId: CLI_THREAD_ID },
       nowMs: Date.parse("2026-10-01T12:00:00.000Z"),
       source: "local",
       visibility: "public",
@@ -403,7 +403,7 @@ describe("inbox item for Everyone", () => {
     const item = await getInboxItem(testApp().sql.db(), id);
     await sendInboxItemMessages(testApp(), {
       change: { kind: "taken", user: cal },
-      item: { ...item!, conversationIds: [CLI_THREAD_ID] },
+      item: { ...item!, threadIds: [CLI_THREAD_ID] },
       nowMs: Date.now(),
       queue: fixture.queue,
     });
@@ -439,7 +439,7 @@ describe("inbox item for Everyone", () => {
       }),
     ]);
     await createTurnLifecycle(testApp()).start({
-      conversationId: "slack:CPUB:1.000001",
+      threadId: "slack:CPUB:1.000001",
       createdAtMs: Date.now(),
       inputMessageIds: ["after-dismiss-message"],
       surface: "internal",
@@ -447,7 +447,7 @@ describe("inbox item for Everyone", () => {
     });
     expect(
       await loadTurnThreadNotes(testApp(), {
-        conversationId: "slack:CPUB:1.000001",
+        threadId: "slack:CPUB:1.000001",
         turnId: "after-dismiss",
       }),
     ).toEqual([

@@ -39,7 +39,7 @@ function context(): ToolRuntimeContext {
   return {
     app: testApp(),
     turnTools: rootTurnTools,
-    conversationId: CURRENT_THREAD_ID,
+    threadId: CURRENT_THREAD_ID,
     destination: { platform: "slack", teamId: "T123", channelId: "C123" },
     location: {
       id: "location:T123:C123",
@@ -67,7 +67,7 @@ async function runScript(source: string) {
   const actionReview = createToolActionReview({
     context: {
       actor: { platform: "slack", teamId: "T123", userId: "U123" },
-      conversationId: CURRENT_THREAD_ID,
+      threadId: CURRENT_THREAD_ID,
       ...guardianAppDeps(testApp(), CURRENT_THREAD_ID),
       source: SOURCE,
       userIntent: () => "What was the checksum in the earlier deploy log?",
@@ -80,7 +80,7 @@ async function runScript(source: string) {
     maxSlicesPerTurn: testApp().config.bot.maxSlicesPerTurn,
     historySeqs: [],
     checkpoint: { resumed: false, sliceId: 1 },
-    conversationId: CURRENT_THREAD_ID,
+    threadId: CURRENT_THREAD_ID,
     destination: context().destination,
     durability: {},
     recordActiveMcpProviders: async () => undefined,
@@ -99,7 +99,7 @@ async function runScript(source: string) {
     pipeline: createToolPipeline(testApp(), {
       actionReview,
       catalogTools: {},
-      conversationPrivacy: "public",
+      threadPrivacy: "public",
       sandbox: new SkillSandbox([], []),
       spanContext: {},
     }),
@@ -112,11 +112,11 @@ async function runScript(source: string) {
 
 async function recordSlackThread(args: {
   channelId: string;
-  conversationId: string;
+  threadId: string;
   visibility: "private" | "public";
 }) {
-  await testApp().stores.conversations.recordActivity({
-    conversationId: args.conversationId,
+  await testApp().stores.threads.recordActivity({
+    threadId: args.threadId,
     destination: {
       platform: "slack",
       teamId: "T123",
@@ -132,7 +132,7 @@ describe("readThreadEvent", () => {
   it("reads a large tool result from a replaced history version", async () => {
     await recordSlackThread({
       channelId: "C123",
-      conversationId: CURRENT_THREAD_ID,
+      threadId: CURRENT_THREAD_ID,
       visibility: "public",
     });
     const log = Array.from(
@@ -244,7 +244,7 @@ describe("readThreadEvent", () => {
   it("reads back a tool result that a prepared-summary swap cleared", async () => {
     await recordSlackThread({
       channelId: "C123",
-      conversationId: CURRENT_THREAD_ID,
+      threadId: CURRENT_THREAD_ID,
       visibility: "public",
     });
     const log = Array.from(
@@ -272,7 +272,7 @@ describe("readThreadEvent", () => {
       }) as PiMessage;
     const earlier = [ask("Start the deploy.", 1)];
     const marked = await commitMessages(testApp(), {
-      conversationId: CURRENT_THREAD_ID,
+      threadId: CURRENT_THREAD_ID,
       messages: earlier,
     });
     await testApp().stores.events.append(CURRENT_THREAD_ID, [
@@ -303,7 +303,7 @@ describe("readThreadEvent", () => {
       ask("What was the last checksum?", 6),
     ];
     await commitMessages(testApp(), {
-      conversationId: CURRENT_THREAD_ID,
+      threadId: CURRENT_THREAD_ID,
       messages,
     });
 
@@ -311,7 +311,7 @@ describe("readThreadEvent", () => {
       {
         app: testApp(),
         contextWindowTokens: testApp().config.bot.contextWindowTokens,
-        conversationId: CURRENT_THREAD_ID,
+        threadId: CURRENT_THREAD_ID,
         mode: "blocking",
         modelId: "openai/gpt-5.4",
         piMessages: messages,
@@ -334,13 +334,13 @@ describe("readThreadEvent", () => {
   it("refuses events of a private conversation outside the current tree", async () => {
     await recordSlackThread({
       channelId: "C123",
-      conversationId: CURRENT_THREAD_ID,
+      threadId: CURRENT_THREAD_ID,
       visibility: "public",
     });
     const privateThreadId = "slack:D999:1700000000.300000";
     await recordSlackThread({
       channelId: "D999",
-      conversationId: privateThreadId,
+      threadId: privateThreadId,
       visibility: "private",
     });
     const [message] = await testApp().stores.events.append(privateThreadId, [

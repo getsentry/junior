@@ -1,7 +1,8 @@
 import type { AppContext } from "@/app/context-types";
-import { and, desc, eq, isNotNull, ne, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, ne, sql } from "drizzle-orm";
 import { mapBounded } from "@/fan-out";
 import { threadSubtree, threadSubtreeColumns } from "@/threads/sql/subtree";
+import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import * as z from "zod";
 import { buildDeterministicTurnId } from "@/chat/state/turn-id";
 import { threadLastTurnOutcomeSql } from "@/threads/sql/status";
@@ -13,7 +14,11 @@ import {
 import { TURN_OUTCOME_STATUSES } from "@/threads/turn-update";
 import { hasOpenWorkSql } from "@/core/turn/inbox";
 import { listPendingThreadSenders } from "@/delivery/thread-pending";
-import { juniorAgentBindings, juniorThreads } from "@/db/schema";
+import {
+  juniorAgentBindings,
+  juniorThreadEvents,
+  juniorThreads,
+} from "@/db/schema";
 import { listActiveMailboxTurnIds } from "@/chat/task-execution/mailbox-turn";
 import {
   getThreadWorkStates,
@@ -40,8 +45,9 @@ export async function listChildAgents(
     .select({
       agentName: juniorAgentBindings.name,
       archivedAt: juniorThreads.archivedAt,
-      conversationId: juniorThreads.conversationId,
-      coreWork: hasOpenWorkSql(juniorThreads.conversationId),
+      threadId: juniorThreads.threadId,
+      coreWork: hasOpenWorkSql(juniorThreads.threadId),
+      workingSince: turnStartedAtSql(juniorThreads.threadId),
       executionUpdatedAt: juniorThreads.executionUpdatedAt,
       kind: juniorThreads.kind,
       lastTurnOutcome: threadLastTurnOutcomeSql(juniorThreads),
@@ -53,11 +59,11 @@ export async function listChildAgents(
     .from(juniorThreads)
     .leftJoin(
       juniorAgentBindings,
-      eq(juniorAgentBindings.childConversationId, juniorThreads.conversationId),
+      eq(juniorAgentBindings.childThreadId, juniorThreads.threadId),
     )
     .where(
       and(
-        eq(juniorThreads.parentConversationId, parentThreadId),
+        eq(juniorThreads.parentThreadId, parentThreadId),
         isNotNull(juniorThreads.agentConfig),
       ),
     )
@@ -67,7 +73,7 @@ export async function listChildAgents(
       ),
     )
     .limit(CHILD_AGENT_LIST_LIMIT);
-  const ids = rows.map((row) => row.conversationId);
+  const ids = rows.map((row) => row.threadId);
   const [workStates, mailboxTurnIds] = await Promise.all([
     getThreadWorkStates(app, ids),
     listActiveMailboxTurnIds(app, ids),
@@ -76,9 +82,7 @@ export async function listChildAgents(
     workStates.get(threadId)?.execution.pendingMessages ?? [];
   const dropFacts = await readChildInputDropFacts(
     app,
-    rows.flatMap((row) =>
-      row.stoppedAt ? [] : pendingInput(row.conversationId),
-    ),
+    rows.flatMap((row) => (row.stoppedAt ? [] : pendingInput(row.threadId))),
   );
   const children = rows.map((row): ChildAgent => {
     const kind = childThreadKindSchema.parse(row.kind);
@@ -86,8 +90,8 @@ export async function listChildAgents(
       !row.stoppedAt &&
       (row.coreWork ||
         runsOnThreadLoop(
-          pendingInput(row.conversationId),
-          mailboxTurnIds.get(row.conversationId) ?? [],
+          pendingInput(row.threadId),
+          mailboxTurnIds.get(row.threadId) ?? [],
           dropFacts,
         ));
     const outcome = row.lastTurnOutcome;
@@ -102,16 +106,30 @@ export async function listChildAgents(
       ...(row.archivedAt
         ? { archivedAtMs: row.archivedAt.getTime() }
         : undefined),
-      childConversationId: row.conversationId,
+      childThreadId: row.threadId,
       kind,
       ...(lastResult ? { lastResult } : undefined),
       running,
       status: row.status,
       ...(row.title ? { title: row.title } : undefined),
       updatedAtMs: (row.executionUpdatedAt ?? row.updatedAt).getTime(),
+      ...(row.status === "working" && row.workingSince
+        ? { workingSinceMs: row.workingSince.getTime() }
+        : undefined),
     };
   });
   return children.sort((left, right) => right.updatedAtMs - left.updatedAtMs);
+}
+
+function turnStartedAtSql(threadId: AnyPgColumn) {
+  const events = juniorThreadEvents;
+  return sql<Date | null>`(select case when ${events.type} = 'turn_started' then ${events.createdAt} end
+    from ${events}
+    where ${and(
+      eq(events.threadId, threadId),
+      inArray(events.type, ["turn_started", "turn_completed", "turn_failed"]),
+    )}
+    order by ${events.seq} desc limit 1)`.mapWith(events.createdAt);
 }
 
 export async function listOpenChildAgents(
@@ -120,7 +138,7 @@ export async function listOpenChildAgents(
 ): Promise<string[]> {
   return (await listChildAgents(app, parentThreadId))
     .filter((child) => child.running)
-    .map((child) => child.childConversationId);
+    .map((child) => child.childThreadId);
 }
 
 function runsOnThreadLoop(
@@ -142,7 +160,7 @@ async function listAnsweredLoopChildren(
   if (children.length === 0 || parentMessages.length === 0) {
     return [];
   }
-  const ids = children.map((child) => child.childConversationId);
+  const ids = children.map((child) => child.childThreadId);
   const [mailboxTurnIds, workStates] = await Promise.all([
     listActiveMailboxTurnIds(app, ids),
     getThreadWorkStates(app, ids),
@@ -155,8 +173,7 @@ async function listAnsweredLoopChildren(
       ),
     ]);
     return parentMessages.some(
-      ({ sender }) =>
-        sender.conversationId === id && turnIds.has(sender.turnId),
+      ({ sender }) => sender.threadId === id && turnIds.has(sender.turnId),
     );
   });
 }
@@ -168,12 +185,12 @@ export async function listUnreportedSiblingAgents(
   parentMessages: readonly ChildMessage[],
 ): Promise<ChildAgent[]> {
   const running = (await listChildAgents(app, parentThreadId)).filter(
-    (child) => child.childConversationId !== childThreadId && child.running,
+    (child) => child.childThreadId !== childThreadId && child.running,
   );
   const answered = new Set(
     await listAnsweredLoopChildren(app, running, parentMessages),
   );
-  return running.filter((child) => !answered.has(child.childConversationId));
+  return running.filter((child) => !answered.has(child.childThreadId));
 }
 
 export async function listUnreportedCoreSiblingAgents(
@@ -186,22 +203,22 @@ export async function listUnreportedCoreSiblingAgents(
     listPendingThreadSenders(app, parentThreadId),
   ]);
   const unreported = await mapBounded(children, async (child) => {
-    if (child.childConversationId === childThreadId) {
+    if (child.childThreadId === childThreadId) {
       return false;
     }
     if (child.running) {
       return true;
     }
     return (
-      pending.has(child.childConversationId) &&
-      (await getThreadStoppedAtMs(app, child.childConversationId)) === undefined
+      pending.has(child.childThreadId) &&
+      (await getThreadStoppedAtMs(app, child.childThreadId)) === undefined
     );
   });
   return children.filter((_, index) => unreported[index]);
 }
 
 export type DescendantAgent = {
-  conversationId: string;
+  threadId: string;
   name?: string;
 };
 
@@ -212,28 +229,28 @@ export async function listDescendantAgents(
   const rows = await app.sql
     .db()
     .select({
-      conversationId: juniorThreads.conversationId,
+      threadId: juniorThreads.threadId,
       name: juniorAgentBindings.name,
     })
     .from(juniorThreads)
     .innerJoin(
       threadSubtree([threadId]),
-      eq(threadSubtreeColumns.conversationId, juniorThreads.conversationId),
+      eq(threadSubtreeColumns.threadId, juniorThreads.threadId),
     )
     .leftJoin(
       juniorAgentBindings,
-      eq(juniorAgentBindings.childConversationId, juniorThreads.conversationId),
+      eq(juniorAgentBindings.childThreadId, juniorThreads.threadId),
     )
-    .where(ne(juniorThreads.conversationId, threadId))
-    .orderBy(juniorThreads.conversationId);
+    .where(ne(juniorThreads.threadId, threadId))
+    .orderBy(juniorThreads.threadId);
   return rows.map((row) => ({
-    conversationId: row.conversationId,
+    threadId: row.threadId,
     ...(row.name ? { name: row.name } : undefined),
   }));
 }
 
 export type ParentAgent = {
-  conversationId: string;
+  threadId: string;
   status: StoredThreadStatus;
   updatedAtMs: number;
 };
@@ -241,8 +258,8 @@ export type ParentAgent = {
 export async function listAgentRelatives(
   app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
   input: {
-    conversationId: string;
-    parentConversationId?: string | undefined;
+    threadId: string;
+    parentThreadId?: string | undefined;
   },
 ): Promise<{
   children: ChildAgent[];
@@ -250,24 +267,18 @@ export async function listAgentRelatives(
   self?: ChildAgent;
   siblings: ChildAgent[];
 }> {
-  const { conversationId, parentConversationId } = input;
+  const { threadId, parentThreadId } = input;
   const [children, family, parent] = await Promise.all([
-    listChildAgents(app, conversationId),
-    parentConversationId ? listChildAgents(app, parentConversationId) : [],
-    parentConversationId
-      ? readParentAgent(app, parentConversationId)
-      : undefined,
+    listChildAgents(app, threadId),
+    parentThreadId ? listChildAgents(app, parentThreadId) : [],
+    parentThreadId ? readParentAgent(app, parentThreadId) : undefined,
   ]);
-  const self = family.find(
-    (agent) => agent.childConversationId === conversationId,
-  );
+  const self = family.find((agent) => agent.childThreadId === threadId);
   return {
     children,
     ...(parent ? { parent } : undefined),
     ...(self ? { self } : undefined),
-    siblings: family.filter(
-      (agent) => agent.childConversationId !== conversationId,
-    ),
+    siblings: family.filter((agent) => agent.childThreadId !== threadId),
   };
 }
 
@@ -283,10 +294,10 @@ async function readParentAgent(
       updatedAt: juniorThreads.updatedAt,
     })
     .from(juniorThreads)
-    .where(eq(juniorThreads.conversationId, threadId));
+    .where(eq(juniorThreads.threadId, threadId));
   return (
     row && {
-      conversationId: threadId,
+      threadId,
       status: row.status,
       updatedAtMs: (row.executionUpdatedAt ?? row.updatedAt).getTime(),
     }

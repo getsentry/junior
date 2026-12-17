@@ -90,7 +90,7 @@ function claimedParentEdge(
   parentMessage: ParentMessage,
 ): string | undefined {
   return hasParentMessageAuthor(message, parentMessage)
-    ? parentEdgeKey(message.conversationId, parentMessage.parentConversationId)
+    ? parentEdgeKey(message.threadId, parentMessage.parentThreadId)
     : undefined;
 }
 
@@ -102,7 +102,7 @@ function skippableReplySender(message: InboundMessage): string | undefined {
   if (childAgentInput(message)?.kind !== "reply" || isStopResult(message)) {
     return undefined;
   }
-  return readInboundMessageSender(message)?.conversationId;
+  return readInboundMessageSender(message)?.threadId;
 }
 
 export async function readChildInputDropFacts(
@@ -116,8 +116,8 @@ export async function readChildInputDropFacts(
     const parentMessage = readParentMessage(message);
     if (parentMessage) {
       if (claimedParentEdge(message, parentMessage)) {
-        childIds.add(message.conversationId);
-        parentIds.add(parentMessage.parentConversationId);
+        childIds.add(message.threadId);
+        parentIds.add(parentMessage.parentThreadId);
       }
       continue;
     }
@@ -131,42 +131,39 @@ export async function readChildInputDropFacts(
     childIds.size > 0
       ? db
           .select({
-            conversationId: juniorThreads.conversationId,
-            parentConversationId: parent.conversationId,
+            threadId: juniorThreads.threadId,
+            parentThreadId: parent.threadId,
             stoppedAt: juniorThreads.stoppedAt,
           })
           .from(juniorThreads)
-          .innerJoin(
-            parent,
-            eq(parent.conversationId, juniorThreads.parentConversationId),
-          )
+          .innerJoin(parent, eq(parent.threadId, juniorThreads.parentThreadId))
           .where(
             and(
-              inArray(juniorThreads.conversationId, [...childIds]),
-              inArray(parent.conversationId, [...parentIds]),
+              inArray(juniorThreads.threadId, [...childIds]),
+              inArray(parent.threadId, [...parentIds]),
             ),
           )
       : [],
     senderIds.size > 0
       ? db
           .select({
-            conversationId: juniorThreads.conversationId,
+            threadId: juniorThreads.threadId,
             stoppedAt: juniorThreads.stoppedAt,
           })
           .from(juniorThreads)
-          .where(inArray(juniorThreads.conversationId, [...senderIds]))
+          .where(inArray(juniorThreads.threadId, [...senderIds]))
       : [],
   ]);
   return {
     childStops: new Map(
       children.map((row) => [
-        parentEdgeKey(row.conversationId, row.parentConversationId),
+        parentEdgeKey(row.threadId, row.parentThreadId),
         row.stoppedAt,
       ]),
     ),
     senderStops: new Map(
       senders.flatMap((row) =>
-        row.stoppedAt ? [[row.conversationId, row.stoppedAt]] : [],
+        row.stoppedAt ? [[row.threadId, row.stoppedAt]] : [],
       ),
     ),
   };
@@ -205,26 +202,23 @@ export async function readChildThreadSender(
     .db()
     .select({
       agentName: juniorAgentBindings.name,
-      parentConversationId: parent.conversationId,
-      grandparentConversationId: parent.parentConversationId,
+      parentThreadId: parent.threadId,
+      grandparentThreadId: parent.parentThreadId,
       title: juniorThreads.title,
     })
     .from(juniorThreads)
-    .innerJoin(
-      parent,
-      eq(parent.conversationId, juniorThreads.parentConversationId),
-    )
+    .innerJoin(parent, eq(parent.threadId, juniorThreads.parentThreadId))
     .leftJoin(
       juniorAgentBindings,
-      eq(juniorAgentBindings.childConversationId, juniorThreads.conversationId),
+      eq(juniorAgentBindings.childThreadId, juniorThreads.threadId),
     )
-    .where(eq(juniorThreads.conversationId, childThreadId));
+    .where(eq(juniorThreads.threadId, childThreadId));
   return row
     ? {
         ...(row.agentName ? { agentName: row.agentName } : undefined),
-        childConversationId: childThreadId,
-        parentConversationId: row.parentConversationId,
-        ...(row.grandparentConversationId ? undefined : { parentIsRoot: true }),
+        childThreadId,
+        parentThreadId: row.parentThreadId,
+        ...(row.grandparentThreadId ? undefined : { parentIsRoot: true }),
         ...(row.title ? { title: row.title } : undefined),
       }
     : undefined;
@@ -236,7 +230,5 @@ export async function getChildAgentInputSender(
   input: ChildAgentInput,
 ): Promise<ChildAgentSender | undefined> {
   const sender = await readChildThreadSender(app, input.senderId);
-  return sender?.parentConversationId === message.conversationId
-    ? sender
-    : undefined;
+  return sender?.parentThreadId === message.threadId ? sender : undefined;
 }

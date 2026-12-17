@@ -87,12 +87,12 @@ export function inboxItemsNeedingUserVersionQuery(
 }
 
 const waitingRootId =
-  sql<string>`coalesce(${juniorThreads.rootConversationId}, ${juniorInboxItemThreads.conversationId})`.as(
+  sql<string>`coalesce(${juniorThreads.rootThreadId}, ${juniorInboxItemThreads.threadId})`.as(
     "waiting_root_id",
   );
 
 function waitingTodoRootId() {
-  return sql<string>`coalesce(${juniorThreads.rootConversationId}, ${juniorInboxItems.ownerId})`.as(
+  return sql<string>`coalesce(${juniorThreads.rootThreadId}, ${juniorInboxItems.ownerId})`.as(
     "waiting_root_id",
   );
 }
@@ -100,10 +100,10 @@ function waitingTodoRootId() {
 const itemHead = eq(juniorInboxItemHeads.itemId, juniorInboxItems.id);
 const linkedItem = eq(juniorInboxItems.id, juniorInboxItemThreads.itemId);
 const linkedThread = eq(
-  juniorThreads.conversationId,
-  juniorInboxItemThreads.conversationId,
+  juniorThreads.threadId,
+  juniorInboxItemThreads.threadId,
 );
-const todoOwner = inboxItemOwnedByThread(juniorThreads.conversationId);
+const todoOwner = inboxItemOwnedByThread(juniorThreads.threadId);
 
 function waitingItemsQuery(db: JuniorDatabase, userId: string) {
   const columns = {
@@ -114,7 +114,7 @@ function waitingItemsQuery(db: JuniorDatabase, userId: string) {
     ...inboxItemHeadColumns,
   };
   return db
-    .select({ conversationId: waitingRootId, ...columns })
+    .select({ threadId: waitingRootId, ...columns })
     .from(juniorInboxItemThreads)
     .innerJoin(juniorInboxItems, linkedItem)
     .leftJoin(juniorQuestions, itemQuestion)
@@ -123,7 +123,7 @@ function waitingItemsQuery(db: JuniorDatabase, userId: string) {
     .where(inboxItemNeedsUserNow(userId))
     .union(
       db
-        .select({ conversationId: waitingTodoRootId(), ...columns })
+        .select({ threadId: waitingTodoRootId(), ...columns })
         .from(juniorInboxItems)
         .leftJoin(juniorQuestions, itemQuestion)
         .leftJoin(juniorInboxItemHeads, itemHead)
@@ -139,14 +139,14 @@ function waitingItemsQuery(db: JuniorDatabase, userId: string) {
 
 function waitingRootIdsQuery(db: JuniorDatabase, userId: string) {
   return db
-    .select({ conversationId: waitingRootId })
+    .select({ threadId: waitingRootId })
     .from(juniorInboxItemThreads)
     .innerJoin(juniorInboxItems, linkedItem)
     .leftJoin(juniorThreads, linkedThread)
     .where(inboxItemNeedsUserNow(userId))
     .union(
       db
-        .select({ conversationId: waitingTodoRootId() })
+        .select({ threadId: waitingTodoRootId() })
         .from(juniorInboxItems)
         .leftJoin(juniorThreads, todoOwner)
         .where(
@@ -165,9 +165,9 @@ export async function isThreadWaitingOnUser(
 ): Promise<boolean> {
   const items = waitingRootIdsQuery(db, userId).as("waiting_items");
   const rows = await db
-    .select({ conversationId: items.conversationId })
+    .select({ threadId: items.threadId })
     .from(items)
-    .where(eq(items.conversationId, threadId))
+    .where(eq(items.threadId, threadId))
     .limit(1);
   return rows.length > 0;
 }
@@ -188,13 +188,13 @@ export async function listWaitingThreads(
       title: inboxItemHeadline({ ...inboxItemHead(row), title: row.title }),
       ...(plugin ? { plugin } : undefined),
     };
-    const current = waiting.get(row.conversationId);
+    const current = waiting.get(row.threadId);
     if (current) {
       current.items.push(item);
       current.waitingSince = row.createdAt.toISOString();
     } else
-      waiting.set(row.conversationId, {
-        threadId: row.conversationId,
+      waiting.set(row.threadId, {
+        threadId: row.threadId,
         items: [item],
         waitingSince: row.createdAt.toISOString(),
       });

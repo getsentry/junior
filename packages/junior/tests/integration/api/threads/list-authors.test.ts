@@ -32,7 +32,7 @@ describe("conversation list authors", () => {
           slackUserId: "U-OWNER",
           teamId: "T1",
         },
-        conversationId: "slack:C1:dashboard-author",
+        threadId: "slack:C1:dashboard-author",
         destination: {
           platform: "slack" as const,
           teamId: "T1",
@@ -100,9 +100,7 @@ describe("conversation list authors", () => {
           actorIdentityId: juniorThreadEvents.actorIdentityId,
         })
         .from(juniorThreadEvents)
-        .where(
-          eq(juniorThreadEvents.conversationId, "slack:C1:dashboard-author"),
-        )
+        .where(eq(juniorThreadEvents.threadId, "slack:C1:dashboard-author"))
         .limit(1);
       expect(event?.actorIdentityId).toBe("identity-dashboard-participant");
 
@@ -116,7 +114,7 @@ describe("conversation list authors", () => {
             .from(juniorThreadParticipants)
             .where(
               eq(
-                juniorThreadParticipants.rootConversationId,
+                juniorThreadParticipants.rootThreadId,
                 "slack:C1:dashboard-author",
               ),
             )
@@ -183,7 +181,7 @@ describe("conversation list authors", () => {
       ]);
       expect(await readParticipantUserIds()).not.toContain(participantUserId);
       expect(
-        (await store.get({ conversationId: "slack:C1:dashboard-author" }))
+        (await store.get({ threadId: "slack:C1:dashboard-author" }))
           ?.archivedAtMs,
       ).toBe(5_700);
     } finally {

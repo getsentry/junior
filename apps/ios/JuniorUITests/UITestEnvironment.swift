@@ -4,7 +4,7 @@ import Foundation
 /// as `TEST_RUNNER_<name>`, and the JuniorUITests scheme lists them
 /// (`project.yml`).
 enum UITestEnvironment: String, CaseIterable {
-  /// The mock MCP server (`scripts/mock-server.mjs`).
+  /// The mock server (`scripts/mock-server.mjs`).
   case server = "JUNIOR_IOS_SERVER"
   /// The folder that `ScreenshotUITests` saves shots to.
   case shotsDir = "JUNIOR_IOS_SHOTS_DIR"

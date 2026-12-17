@@ -27,9 +27,9 @@ export const juniorQuestions = pgTable(
   "junior_questions",
   {
     id: text("id").primaryKey(),
-    conversationId: text("conversation_id")
+    threadId: text("conversation_id")
       .notNull()
-      .references(() => juniorThreads.conversationId, {
+      .references(() => juniorThreads.threadId, {
         onDelete: "cascade",
       }),
     turnId: text("turn_id"),
@@ -49,7 +49,7 @@ export const juniorQuestions = pgTable(
     updatedAt: timestamptz("updated_at").notNull(),
   },
   (table) => [
-    index("junior_questions_conversation_idx").on(table.conversationId),
+    index("junior_questions_conversation_idx").on(table.threadId),
     index("junior_questions_search_idx").using(
       "gin",
       questionSearchDocument(table),

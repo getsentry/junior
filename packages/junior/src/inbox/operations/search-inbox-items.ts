@@ -21,13 +21,13 @@ const ARCHIVED_LIMIT = 50;
 
 type ListFilters = Pick<
   InboxItemFilters,
-  "conversationId" | "forUserId" | "ownerKind" | "query" | "snoozedForUserId"
+  "threadId" | "forUserId" | "ownerKind" | "query" | "snoozedForUserId"
 > & { sort?: "waiting"; status?: string };
 
 const cursorSchema = z
   .object({
     closedAtMs: z.number().int().optional(),
-    conversationId: z.string().min(1).optional(),
+    threadId: z.string().min(1).optional(),
     createdAtMs: z.number().int(),
     forUserId: z.string().min(1).optional(),
     id: z.string().min(1),
@@ -68,7 +68,7 @@ function decodeCursor(
 ): InboxItemPosition & { closedAt?: Date; needsUser?: boolean } {
   const parsed = decodePageCursor(cursorSchema, cursor, INVALID_CURSOR);
   if (
-    parsed.conversationId !== filters.conversationId ||
+    parsed.threadId !== filters.threadId ||
     parsed.forUserId !== filters.forUserId ||
     parsed.ownerKind !== filters.ownerKind ||
     parsed.query !== filters.query ||
@@ -102,7 +102,7 @@ export const searchInboxItemsOperation = defineOperation({
   run: async (viewer: User, input, { app }) => {
     const { threadId } = input;
     const filters: ListFilters = {
-      ...(threadId ? { conversationId: threadId } : undefined),
+      ...(threadId ? { threadId } : undefined),
       ...(input.for === "viewer" ? { forUserId: viewer.id } : undefined),
       ...(input.owner ? { ownerKind: input.owner } : undefined),
       ...(input.q ? { query: input.q } : undefined),
@@ -117,12 +117,8 @@ export const searchInboxItemsOperation = defineOperation({
       ? decodeCursor(input.cursor, filters)
       : undefined;
     const db = app.sql.db();
-    const reader = filters.conversationId
-      ? await inboxItemReaderForUserInThread(
-          app,
-          viewer,
-          filters.conversationId,
-        )
+    const reader = filters.threadId
+      ? await inboxItemReaderForUserInThread(app, viewer, filters.threadId)
       : inboxItemReaderForUser(viewer);
     if (filters.status) {
       const closed = await searchInboxItems(db, reader, {
@@ -147,7 +143,7 @@ export const searchInboxItemsOperation = defineOperation({
       searchInboxItems(db, reader, {
         ...filters,
         ...(input.for === "viewer" &&
-        !filters.conversationId &&
+        !filters.threadId &&
         !filters.query &&
         !filters.snoozedForUserId
           ? { awakeForUserId: viewer.id }
@@ -208,8 +204,8 @@ export const searchInboxItemsOperation = defineOperation({
             .describe("Set when more items follow. Pass it as `cursor`."),
         })
         .strict(),
-      toOutput: ({ items, nextCursor }, { app }, viewer) => ({
-        items: items.map((item) => mcpInboxItem(app, item, viewer)),
+      toOutput: ({ items, nextCursor }, { app }) => ({
+        items: items.map((item) => mcpInboxItem(app, item)),
         ...(nextCursor ? { nextCursor } : undefined),
       }),
     },

@@ -106,7 +106,7 @@ describe.each(ENGINES)("Reply pushes on %s", { timeout: 60_000 }, (engine) => {
       });
       await fixture.drain();
 
-      const title = (await fixture.conversationMetadata(threadId))?.title;
+      const title = (await fixture.threadMetadata(threadId))?.title;
       expect(title).toBeTruthy();
       expect(pushes).toEqual([
         expect.objectContaining({
@@ -126,7 +126,7 @@ describe.each(ENGINES)("Reply pushes on %s", { timeout: 60_000 }, (engine) => {
       await fixture.drain();
       await fixture.webMessage({
         text: "still there?",
-        conversationId: threadId,
+        threadId,
       });
       await fixture.drain();
 

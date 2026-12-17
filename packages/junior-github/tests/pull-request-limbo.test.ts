@@ -47,10 +47,14 @@ describe("limbo review ask", () => {
       github.checks = [
         { conclusion: "SUCCESS", name: "test", status: "COMPLETED" },
       ];
+      const before = requests.length;
       await webhook.handler(checkSuiteCompleted());
       expect(
         requests.filter((request) => request.startsWith("request")),
       ).toEqual(["request Requester"]);
+      expect(
+        requests.slice(before).filter((request) => request === "pull"),
+      ).toEqual(["pull"]);
       expect(calls).toMatchObject([
         { kind: "upsert", notice: { ask: "Review requested" } },
       ]);

@@ -97,7 +97,7 @@ export function buildDispatchRoutingContext(
 }
 
 interface EnqueueAgentDispatchOptions {
-  conversationStore?: ThreadStore;
+  threadStore?: ThreadStore;
   nowMs?: number;
   queue: ThreadWorkQueue;
   state?: StateAdapter;
@@ -127,7 +127,7 @@ export function buildAgentDispatchInboundMessage(
   authorIdentityId?: string,
 ): InboundMessage {
   return {
-    conversationId: getDispatchThreadId(dispatch),
+    threadId: getDispatchThreadId(dispatch),
     createdAtMs: dispatch.createdAtMs,
     delivery: "defer",
     destination: dispatch.destination,
@@ -158,12 +158,12 @@ export async function enqueueAgentDispatch(
   if (!claimedDispatch) {
     return;
   }
-  const threadStore = options.conversationStore ?? app.stores.conversations;
+  const threadStore = options.threadStore ?? app.stores.threads;
   const threadId = getDispatchThreadId(claimedDispatch);
   const destination = claimedDispatch.destination;
   await threadStore.recordActivity({
     activityAtMs: claimedDispatch.createdAtMs,
-    conversationId: threadId,
+    threadId,
     destination,
     kind: isAutomationRun(claimedDispatch) ? "automation" : "thread",
     nowMs,
@@ -178,18 +178,18 @@ export async function enqueueAgentDispatch(
     source.automationRunId
   ) {
     await linkAutomationRunThread(app, {
-      conversationId: threadId,
+      threadId,
       runId: source.automationRunId,
     });
   }
   if (destination.platform === "slack" && destination.threadTs) {
-    await threadStore.claimProviderConversation({
+    await threadStore.claimProviderThreadOwner({
       atMs: nowMs,
-      conversationId: threadId,
+      threadId,
       provider: "slack",
       providerDestinationId: destination.channelId,
       providerTenantId: destination.teamId,
-      providerConversationId: destination.threadTs,
+      providerThreadId: destination.threadTs,
     });
   }
   await appendAndEnqueueInboundMessage(app, {
@@ -198,7 +198,7 @@ export async function enqueueAgentDispatch(
       nowMs,
       await resolveActorIdentityId(app, app.sql, claimedDispatch.actor),
     ),
-    conversationStore: options.conversationStore,
+    threadStore: options.threadStore,
     nowMs,
     queue: options.queue,
     state: options.state ?? app.state,
@@ -247,7 +247,7 @@ export async function resolveAgentDispatchId(
     return undefined;
   }
 
-  const summaries = await listTurnSummaries(app, context.conversationId);
+  const summaries = await listTurnSummaries(app, context.threadId);
   const activeDispatchIds = new Set(
     summaries
       .filter(
@@ -260,7 +260,7 @@ export async function resolveAgentDispatchId(
   );
   if (activeDispatchIds.size > 1) {
     throw new Error(
-      `Thread ${context.conversationId} has multiple active dispatches`,
+      `Thread ${context.threadId} has multiple active dispatches`,
     );
   }
   const activeDispatchId = activeDispatchIds.values().next().value;
@@ -274,7 +274,7 @@ export async function resolveAgentDispatchId(
   );
   if (durableDispatchIds.size > 1) {
     throw new Error(
-      `Thread ${context.conversationId} has multiple dispatch sessions`,
+      `Thread ${context.threadId} has multiple dispatch sessions`,
     );
   }
   const durableDispatchId = durableDispatchIds.values().next().value;
@@ -397,7 +397,7 @@ async function persistBlockedDispatchTurn(
   const session = await getTurnRecord(app, threadId, sessionId);
   await recordTurnSummary(app, {
     actor: dispatch.actor,
-    conversationId: threadId,
+    threadId,
     destination: dispatch.destination,
     dispatchId: dispatch.id,
     dispatchOutcome: "blocked",
@@ -431,9 +431,9 @@ export function createAgentDispatchThreadWorker(
       throw new Error(`Dispatch record is missing for ${dispatchId}`);
     }
     const expectedThreadId = getDispatchThreadId(dispatch);
-    if (context.conversationId !== expectedThreadId) {
+    if (context.threadId !== expectedThreadId) {
       throw new Error(
-        `Dispatch ${dispatch.id} belongs to ${expectedThreadId}, not ${context.conversationId}`,
+        `Dispatch ${dispatch.id} belongs to ${expectedThreadId}, not ${context.threadId}`,
       );
     }
     if (
@@ -456,7 +456,7 @@ export function createAgentDispatchThreadWorker(
         await context.attempt.ack();
       } catch {
         throw new TurnInputCommitLostError(
-          `Thread work lease lost before dispatch inbox ack for ${context.conversationId}`,
+          `Thread work lease lost before dispatch inbox ack for ${context.threadId}`,
         );
       }
       acknowledged = true;

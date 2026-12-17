@@ -19,7 +19,7 @@ export const juniorTurnOutbox = pgTable(
   "junior_turn_outbox",
   {
     id: uuid("id").primaryKey(),
-    conversationId: text("conversation_id").notNull(),
+    threadId: text("conversation_id").notNull(),
     turnId: uuid("turn_id")
       .notNull()
       .references(() => juniorTurns.id),
@@ -40,11 +40,8 @@ export const juniorTurnOutbox = pgTable(
   (table) => [
     foreignKey({
       name: "junior_turn_outbox_event_fk",
-      columns: [table.conversationId, table.eventSeq],
-      foreignColumns: [
-        juniorThreadEvents.conversationId,
-        juniorThreadEvents.seq,
-      ],
+      columns: [table.threadId, table.eventSeq],
+      foreignColumns: [juniorThreadEvents.threadId, juniorThreadEvents.seq],
     }).onDelete("cascade"),
     check(
       "junior_turn_outbox_state_check",
@@ -60,7 +57,7 @@ export const juniorTurnOutbox = pgTable(
       sql`jsonb_typeof(${table.destination}) = 'object'`,
     ),
     uniqueIndex("junior_turn_outbox_destination_idx").on(
-      table.conversationId,
+      table.threadId,
       table.eventSeq,
       table.destinationKey,
     ),

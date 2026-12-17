@@ -68,6 +68,7 @@ function subagentEntry(
   return {
     key: `subagent:child-${seq}`,
     kind: "subagent",
+    replyCard: false,
     part: {
       childThreadId: `child-${seq}`,
       id: `child-${seq}:${seq}`,

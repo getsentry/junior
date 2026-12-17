@@ -2,16 +2,16 @@ import { and, eq, inArray, SQL } from "drizzle-orm";
 import type { ThreadKind } from "@/threads/store";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorThreads } from "@/db/schema";
-import { threadKindFromRow } from "./thread-row";
+import { threadKindOf } from "./thread-row";
 import { nextDetailVersion } from "./detail-version";
 import { threadSubtree, threadSubtreeColumns } from "./subtree";
 
 export type ThreadTreeNode = {
   archivedAt: Date | null;
-  conversationId: string;
+  threadId: string;
   kind: ThreadKind;
-  parentConversationId?: string;
-  rootConversationId?: string;
+  parentThreadId?: string;
+  rootThreadId?: string;
 };
 
 export async function readThreadTrees(
@@ -22,29 +22,27 @@ export async function readThreadTrees(
   const rows = await db
     .select({
       archivedAt: juniorThreads.archivedAt,
-      conversationId: juniorThreads.conversationId,
+      threadId: juniorThreads.threadId,
       kind: juniorThreads.kind,
-      parentConversationId: juniorThreads.parentConversationId,
-      rootConversationId: juniorThreads.rootConversationId,
+      parentThreadId: juniorThreads.parentThreadId,
+      rootThreadId: juniorThreads.rootThreadId,
     })
     .from(juniorThreads)
     .innerJoin(
       threadSubtree(threadIds),
-      eq(threadSubtreeColumns.conversationId, juniorThreads.conversationId),
+      eq(threadSubtreeColumns.threadId, juniorThreads.threadId),
     );
   return new Map(
     rows.map((row) => [
-      row.conversationId,
+      row.threadId,
       {
         archivedAt: row.archivedAt,
-        conversationId: row.conversationId,
-        kind: threadKindFromRow(row),
-        ...(row.parentConversationId
-          ? { parentConversationId: row.parentConversationId }
+        threadId: row.threadId,
+        kind: threadKindOf(row.kind, row.parentThreadId),
+        ...(row.parentThreadId
+          ? { parentThreadId: row.parentThreadId }
           : undefined),
-        ...(row.rootConversationId
-          ? { rootConversationId: row.rootConversationId }
-          : undefined),
+        ...(row.rootThreadId ? { rootThreadId: row.rootThreadId } : undefined),
       },
     ]),
   );
@@ -56,13 +54,13 @@ export function threadAncestors(
 ): ThreadTreeNode[] {
   const ancestors: ThreadTreeNode[] = [];
   const seen = new Set([threadId]);
-  let parentId = tree.get(threadId)?.parentConversationId;
+  let parentId = tree.get(threadId)?.parentThreadId;
   while (parentId && !seen.has(parentId)) {
     const parent = tree.get(parentId);
     if (!parent) break;
     ancestors.push(parent);
     seen.add(parentId);
-    parentId = parent.parentConversationId;
+    parentId = parent.parentThreadId;
   }
   return ancestors;
 }
@@ -73,20 +71,20 @@ export function threadDescendants(
 ): ThreadTreeNode[] {
   const childrenByParent = new Map<string, ThreadTreeNode[]>();
   for (const node of tree.values()) {
-    if (!node.parentConversationId) continue;
-    const siblings = childrenByParent.get(node.parentConversationId) ?? [];
+    if (!node.parentThreadId) continue;
+    const siblings = childrenByParent.get(node.parentThreadId) ?? [];
     siblings.push(node);
-    childrenByParent.set(node.parentConversationId, siblings);
+    childrenByParent.set(node.parentThreadId, siblings);
   }
   const descendants: ThreadTreeNode[] = [];
   const seen = new Set([threadId]);
   const pending = [threadId];
   for (let id = pending.pop(); id !== undefined; id = pending.pop()) {
     for (const child of childrenByParent.get(id) ?? []) {
-      if (seen.has(child.conversationId)) continue;
-      seen.add(child.conversationId);
+      if (seen.has(child.threadId)) continue;
+      seen.add(child.threadId);
       descendants.push(child);
-      pending.push(child.conversationId);
+      pending.push(child.threadId);
     }
   }
   return descendants;
@@ -97,17 +95,17 @@ export async function readAncestorAndDescendantIds(
   threadId: string,
 ): Promise<string[]> {
   const [row] = await db
-    .select({ rootConversationId: juniorThreads.rootConversationId })
+    .select({ rootThreadId: juniorThreads.rootThreadId })
     .from(juniorThreads)
-    .where(eq(juniorThreads.conversationId, threadId))
+    .where(eq(juniorThreads.threadId, threadId))
     .limit(1);
-  if (!row?.rootConversationId) return [threadId];
-  const tree = await readThreadTrees(db, [row.rootConversationId]);
+  if (!row?.rootThreadId) return [threadId];
+  const tree = await readThreadTrees(db, [row.rootThreadId]);
   const relatives = [
     ...threadAncestors(tree, threadId),
     ...threadDescendants(tree, threadId),
   ];
-  return [threadId, ...relatives.map((node) => node.conversationId)];
+  return [threadId, ...relatives.map((node) => node.threadId)];
 }
 
 export async function setArchivedAt(
@@ -124,12 +122,12 @@ export async function setArchivedAt(
       and(
         threads instanceof SQL
           ? threads
-          : inArray(juniorThreads.conversationId, [...threads]),
+          : inArray(juniorThreads.threadId, [...threads]),
         guard,
       ),
     )
-    .returning({ conversationId: juniorThreads.conversationId });
-  return updated.map((row) => row.conversationId);
+    .returning({ threadId: juniorThreads.threadId });
+  return updated.map((row) => row.threadId);
 }
 
 export async function restoreArchivedPath(
@@ -139,25 +137,25 @@ export async function restoreArchivedPath(
   const [row] = await db
     .select({
       archivedAt: juniorThreads.archivedAt,
-      parentConversationId: juniorThreads.parentConversationId,
-      rootConversationId: juniorThreads.rootConversationId,
+      parentThreadId: juniorThreads.parentThreadId,
+      rootThreadId: juniorThreads.rootThreadId,
     })
     .from(juniorThreads)
-    .where(eq(juniorThreads.conversationId, threadId))
+    .where(eq(juniorThreads.threadId, threadId))
     .limit(1);
   if (!row) return;
-  if (!row.parentConversationId || !row.rootConversationId) {
+  if (!row.parentThreadId || !row.rootThreadId) {
     if (row.archivedAt) await setArchivedAt(db, [threadId], null);
     return;
   }
-  const tree = await readThreadTrees(db, [row.rootConversationId]);
+  const tree = await readThreadTrees(db, [row.rootThreadId]);
   const node = tree.get(threadId);
   if (!node) return;
   await setArchivedAt(
     db,
     [node, ...threadAncestors(tree, threadId)]
       .filter((entry) => entry.archivedAt)
-      .map((entry) => entry.conversationId),
+      .map((entry) => entry.threadId),
     null,
   );
 }

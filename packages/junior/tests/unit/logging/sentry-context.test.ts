@@ -18,7 +18,7 @@ function capturedEvent() {
 
 describe("Sentry context", () => {
   it("extends the active log context with sanitized values", async () => {
-    await withLogContext({ conversationId: "conversation" }, async () => {
+    await withLogContext({ threadId: "conversation" }, async () => {
       setTags({
         destinationName: "Bearer abcdefghijklmnopqrstuvwxyz",
         runId: "run",
@@ -36,9 +36,9 @@ describe("Sentry context", () => {
 
   it("uses native user identity and a small tag allowlist", () => {
     setTags({
-      conversationId: "thread_123",
+      threadId: "thread_123",
       platform: "slack",
-      messageConversationId: "thread_123",
+      messageThreadId: "thread_123",
       userId: "U123",
       userName: "alice",
       userEmail: "Alice@Example.COM",
@@ -110,7 +110,7 @@ describe("Sentry context", () => {
 
     const eventId = await withLogContext(
       {
-        conversationId: "thread_123",
+        threadId: "thread_123",
         platform: "slack",
         userId: "U123",
         userName: "alice",

@@ -22,8 +22,8 @@ export interface OutcomeBucket {
 const changes = juniorCodeChanges;
 const linked = alias(juniorThreads, "linked");
 const tree = alias(juniorThreads, "outcome_tree");
-const unnestedThreadId = sql<string>`unnest(${changes.conversationIds})`;
-const linkedRoot = sql<string>`coalesce(${linked.rootConversationId}, ${linked.conversationId})`;
+const unnestedThreadId = sql<string>`unnest(${changes.threadIds})`;
+const linkedRoot = sql<string>`coalesce(${linked.rootThreadId}, ${linked.threadId})`;
 
 export interface WindowRoot {
   lastActivityAt: Date;
@@ -75,30 +75,30 @@ export async function readWindowRoots(
 ): Promise<WindowRoot[]> {
   const roots = juniorThreads;
   const unreferencedRootCost = sql`CASE
-    WHEN ${roots.rootConversationId} IS DISTINCT FROM ${roots.conversationId}
+    WHEN ${roots.rootThreadId} IS DISTINCT FROM ${roots.threadId}
       THEN COALESCE(${threadUsageCostExpr(roots.usage)}, 0)
     ELSE 0
   END`;
   return await db
     .select({
       lastActivityAt: roots.lastActivityAt,
-      rootId: roots.conversationId,
-      treeConversations: sql<number>`count(${tree.conversationId})::integer`,
+      rootId: roots.threadId,
+      treeConversations: sql<number>`count(${tree.threadId})::integer`,
       treeCostUsd: sql<number>`(
         coalesce(sum(${threadUsageCostExpr(tree.usage)}), 0)
           + ${unreferencedRootCost}
       )::double precision`,
     })
     .from(roots)
-    .leftJoin(tree, eq(tree.rootConversationId, roots.conversationId))
+    .leftJoin(tree, eq(tree.rootThreadId, roots.threadId))
     .where(
       and(
-        isNull(roots.parentConversationId),
+        isNull(roots.parentThreadId),
         gte(roots.lastActivityAt, options.start),
         lte(roots.lastActivityAt, options.end),
       ),
     )
-    .groupBy(roots.conversationId);
+    .groupBy(roots.threadId);
 }
 
 function treeCostUsd(db: JuniorDatabase, rootId: SQLWrapper) {
@@ -107,9 +107,7 @@ function treeCostUsd(db: JuniorDatabase, rootId: SQLWrapper) {
       costUsd: sql`coalesce(sum(${threadUsageCostExpr(tree.usage)}), 0)`,
     })
     .from(tree)
-    .where(
-      or(eq(tree.rootConversationId, rootId), eq(tree.conversationId, rootId)),
-    );
+    .where(or(eq(tree.rootThreadId, rootId), eq(tree.threadId, rootId)));
   return sql<number>`(${cost})::double precision`;
 }
 
@@ -135,7 +133,7 @@ export async function readWindowMerges(
       rootId: linkedRoot.as("root_id"),
     })
     .from(mergedIds)
-    .innerJoin(linked, eq(linked.conversationId, mergedIds.listedId))
+    .innerJoin(linked, eq(linked.threadId, mergedIds.listedId))
     .as("merged_roots");
   const counted = db
     .select({

@@ -101,7 +101,7 @@ describe.each(ENGINES)("Intake on %s", { timeout: 30_000 }, (engine) => {
       await fixture.drain();
 
       expect(
-        personMessages(await fixture.events(fixture.conversationId(THREAD_TS))),
+        personMessages(await fixture.events(fixture.threadId(THREAD_TS))),
       ).toHaveLength(1);
       expect(fixture.model.agentRequests()).toBe(1);
       expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY]);
@@ -116,7 +116,7 @@ describe.each(ENGINES)("Intake on %s", { timeout: 30_000 }, (engine) => {
       await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
       await fixture.drain();
 
-      const events = await fixture.events(fixture.conversationId(THREAD_TS));
+      const events = await fixture.events(fixture.threadId(THREAD_TS));
       expect(personMessages(events)).toHaveLength(1);
       expect(completedTurns(events)).toHaveLength(1);
       expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY]);
@@ -134,12 +134,10 @@ describe.each(ENGINES)("Intake on %s", { timeout: 30_000 }, (engine) => {
       });
       await fixture.drain();
 
-      const events = await fixture.events(fixture.conversationId(THREAD_TS));
+      const events = await fixture.events(fixture.threadId(THREAD_TS));
       expect(personMessages(events)).toHaveLength(1);
       expect(completedTurns(events)).toHaveLength(1);
-      expect(await fixture.events(fixture.conversationId(mentionTs))).toEqual(
-        [],
-      );
+      expect(await fixture.events(fixture.threadId(mentionTs))).toEqual([]);
       expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY]);
     });
   });
@@ -158,12 +156,10 @@ describe.each(ENGINES)("Intake on %s", { timeout: 30_000 }, (engine) => {
       });
       await fixture.drain();
 
-      const events = await fixture.events(fixture.conversationId(THREAD_TS));
+      const events = await fixture.events(fixture.threadId(THREAD_TS));
       expect(personMessages(events)).toHaveLength(2);
       expect(completedTurns(events)).toHaveLength(2);
-      expect(await fixture.events(fixture.conversationId(LATER_TS))).toEqual(
-        [],
-      );
+      expect(await fixture.events(fixture.threadId(LATER_TS))).toEqual([]);
       expect(fixture.slackPosts(THREAD_TS)).toEqual([
         REPLY,
         "The canary is healthy.",
@@ -195,9 +191,7 @@ describe.each(ENGINES)("Intake on %s", { timeout: 30_000 }, (engine) => {
       await fixture.directMessage({ text: "check the deploy", ts: THREAD_TS });
       await fixture.drain();
 
-      const events = await fixture.events(
-        fixture.conversationId(THREAD_TS, "dm"),
-      );
+      const events = await fixture.events(fixture.threadId(THREAD_TS, "dm"));
       expect(personMessages(events)).toHaveLength(1);
       expect(completedTurns(events)).toHaveLength(1);
       expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY]);
@@ -224,9 +218,7 @@ describe.each(ENGINES)("Intake on %s", { timeout: 30_000 }, (engine) => {
       expect(fixture.model.agentRequests()).toBe(0);
       expect(fixture.slackPosts(THREAD_TS)).toEqual([]);
       expect(fixture.slackReactions(THREAD_TS)).toEqual([]);
-      expect(await fixture.events(fixture.conversationId(THREAD_TS))).toEqual(
-        [],
-      );
+      expect(await fixture.events(fixture.threadId(THREAD_TS))).toEqual([]);
     });
   });
 
@@ -315,11 +307,11 @@ describe.each(ENGINES)("Intake on %s", { timeout: 30_000 }, (engine) => {
       await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
       await fixture.drain();
 
-      const threadId = fixture.conversationId(THREAD_TS);
+      const threadId = fixture.threadId(THREAD_TS);
       await fixture.webJoin(threadId);
       await fixture.webMessage({
         text: "and the canary?",
-        conversationId: threadId,
+        threadId,
       });
       await fixture.drain();
 
@@ -411,9 +403,7 @@ describe.each(ENGINES)("Intake on %s", { timeout: 30_000 }, (engine) => {
       await fixture.drain();
 
       expect(fixture.model.agentRequests()).toBe(0);
-      expect(await fixture.events(fixture.conversationId(outsiderTs))).toEqual(
-        [],
-      );
+      expect(await fixture.events(fixture.threadId(outsiderTs))).toEqual([]);
       expect(fixture.slackPosts(outsiderTs)).toEqual([]);
       expect(fixture.slackReactions(outsiderTs)).toEqual([]);
 
@@ -510,7 +500,7 @@ describe.each(ENGINES)("Intake on %s", { timeout: 30_000 }, (engine) => {
       await fixture.drain();
 
       expect(
-        turnOutcomes(await fixture.events(fixture.conversationId(THREAD_TS))),
+        turnOutcomes(await fixture.events(fixture.threadId(THREAD_TS))),
       ).toEqual(["cancelled"]);
       expect(fixture.slackPosts(THREAD_TS)).not.toContain("Done.");
       expect(statusClears(fixture).length).toBeGreaterThan(0);
@@ -548,7 +538,7 @@ describe.each(ENGINES)("Intake on %s", { timeout: 30_000 }, (engine) => {
   describe("intake:timer-watch-fires", () => {
     const timerFires = async (fixture: Fixture) => {
       await fixture.timerFires({
-        conversationId: fixture.conversationId(THREAD_TS),
+        threadId: fixture.threadId(THREAD_TS),
         intent: "Check the deploy.",
       });
       await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);

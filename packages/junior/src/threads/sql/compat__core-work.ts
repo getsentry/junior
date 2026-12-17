@@ -12,7 +12,7 @@ export async function compat__coreWorkOpen(
     .from(juniorTurns)
     .where(
       and(
-        eq(juniorTurns.conversationId, threadId),
+        eq(juniorTurns.threadId, threadId),
         inArray(juniorTurns.state, ["queued", "running", "waiting"]),
       ),
     )
@@ -38,5 +38,5 @@ export async function compat__recordCoreProgress(
       executionUpdatedAt: sql`greatest(coalesce(${thread.executionUpdatedAt}, ${thread.updatedAt}), ${new Date(atMs)})`,
       executionStatus: sql`case when ${thread.executionStatus} = 'failed' then 'idle' else ${thread.executionStatus} end`,
     })
-    .where(eq(thread.conversationId, threadId));
+    .where(eq(thread.threadId, threadId));
 }

@@ -32,7 +32,7 @@ export function createSlackSendFilesTool(
   const delivery: FileDelivery = {
     key: `${channelId}:${threadTs ?? ""}`,
     async send(files) {
-      if (context.answersInConversation) {
+      if (context.answersInThread) {
         if (!attachments) {
           throw new ToolInputError(
             "This Turn answers only in the conversation, and the conversation cannot store files. No change to the call can fix this in this Turn.",
@@ -67,12 +67,13 @@ export function createSlackSendFilesTool(
     },
     description:
       "Send one or more sandbox files into the active Slack conversation.",
+    executionMode: "sequential",
     inputSchema: sendFilesInputSchema,
     outputSchema: sendFilesResultSchema,
     execute: (input, options) =>
       sendFiles(app, input, options, state, materializeFile, {
         ...(attachments
-          ? { attachments: { ...attachments, conversationId: threadId } }
+          ? { attachments: { ...attachments, threadId } }
           : undefined),
         delivery,
       }),

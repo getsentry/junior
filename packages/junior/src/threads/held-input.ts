@@ -18,7 +18,7 @@ export async function withHeldInput(
   app: Pick<AppContext, "stores">,
   args: {
     conversation: ThreadState;
-    conversationId: string;
+    threadId: string;
     turnId: string;
   },
   instruction: Pick<AgentInstruction, "inputs" | "text">,

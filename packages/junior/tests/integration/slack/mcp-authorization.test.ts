@@ -82,7 +82,7 @@ async function approve(harness: ThreadWorkSlackHarness, link: string) {
   await approveMcpAuthorizationLink(testApp(), {
     link,
     provider: EVAL_MCP_AUTH_PROVIDER,
-    conversationWorkQueue: harness.wakes,
+    threadWorkQueue: harness.wakes,
   });
 }
 
@@ -129,7 +129,7 @@ describe("Slack MCP authorization", () => {
       .from(juniorThreadEvents)
       .where(
         and(
-          eq(juniorThreadEvents.conversationId, `slack:C123:${threadTs}`),
+          eq(juniorThreadEvents.threadId, `slack:C123:${threadTs}`),
           inArray(juniorThreadEvents.type, [
             "authorization_requested",
             "authorization_completed",
@@ -196,7 +196,7 @@ describe("Slack MCP authorization", () => {
       provider: EVAL_MCP_AUTH_PROVIDER,
       state,
       code: callback.get("code")!,
-      conversationWorkQueue: harness.wakes,
+      threadWorkQueue: harness.wakes,
     });
 
     expect(response.status).toBe(400);
@@ -251,7 +251,7 @@ describe("Slack MCP authorization", () => {
       name: "a dashboard stop",
       stop: async (harness: ThreadWorkSlackHarness, threadTs: string) =>
         await stopThread(testApp(), {
-          conversationId: `slack:C123:${threadTs}`,
+          threadId: `slack:C123:${threadTs}`,
           queue: harness.wakes,
           state: harness.state,
         }),

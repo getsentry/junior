@@ -64,7 +64,7 @@ describe("conversation status", () => {
     for (let retry = 1; retry <= THREAD_WORK_MAX_RETRIES; retry += 1) {
       const acquiredAtMs = Date.now() + retry * 100_000;
       await startThreadWork(testApp(), {
-        conversationId: threadId,
+        threadId,
         nowMs: acquiredAtMs,
         state: fixture.state,
       });
@@ -96,10 +96,9 @@ describe("conversation status", () => {
           queue: fixture.queue,
         },
       );
-    vi.spyOn(
-      fixture.conversationStore,
-      "failLostExecution",
-    ).mockRejectedValueOnce(new Error("database unavailable"));
+    vi.spyOn(fixture.threadStore, "failLostExecution").mockRejectedValueOnce(
+      new Error("database unavailable"),
+    );
     await recover();
     await expect(fixture.status(threadId)).resolves.toBe("working");
     await recover();
@@ -110,20 +109,20 @@ describe("conversation status", () => {
     const fixture = await createStatusFixture(testApp());
     const threadId = await fixture.start("stored-check-in");
     const work = await startThreadWork(testApp(), {
-      conversationId: threadId,
+      threadId,
       state: fixture.state,
     });
     if (work.status !== "acquired") throw new Error("Expected the lease");
     await recordTurnStart(testApp(), threadId, "stored-check-in");
     await recordTurnSummary(testApp(), {
-      conversationId: threadId,
+      threadId,
       sliceId: 1,
       state: "completed",
       turnId: "stored-check-in",
     });
     await recordTurnCompletion(testApp(), threadId, "stored-check-in");
     await checkInThreadWork({
-      conversationId: threadId,
+      threadId,
       leaseToken: work.leaseToken,
       state: fixture.state,
     });
@@ -133,13 +132,13 @@ describe("conversation status", () => {
   it("is failed when a paused Turn cannot resume", async () => {
     const fixture = await createStatusFixture(testApp());
     const threadId = await recordSlackRoot(
-      fixture.conversationStore,
+      fixture.threadStore,
       "1700000000.000200",
     );
     await recordTurnStart(testApp(), threadId, "stored-paused");
     await upsertTurnRecord(testApp(), {
       source: createWebSource(threadId),
-      conversationId: threadId,
+      threadId,
       turnId: "stored-paused",
       sliceId: 1,
       state: "paused",
@@ -170,7 +169,7 @@ describe("conversation status", () => {
   it("is done after a result, idle after a blocked one, unchanged after a cancelled one, and needs input on a sign-in", async () => {
     const fixture = await createStatusFixture(testApp());
     const threadId = await recordSlackRoot(
-      fixture.conversationStore,
+      fixture.threadStore,
       "1700000000.000160",
     );
     await expect(fixture.status(threadId)).resolves.toBe("idle");
@@ -180,7 +179,7 @@ describe("conversation status", () => {
 
     await recordTurnStart(testApp(), threadId, "stored-blocked");
     await createTurnLifecycle(testApp()).complete({
-      conversationId: threadId,
+      threadId,
       createdAtMs: Date.now(),
       outcome: "blocked",
       turnId: "stored-blocked",
@@ -189,7 +188,7 @@ describe("conversation status", () => {
 
     await recordTurnStart(testApp(), threadId, "stored-cancelled");
     await createTurnLifecycle(testApp()).complete({
-      conversationId: threadId,
+      threadId,
       createdAtMs: Date.now(),
       outcome: "cancelled",
       turnId: "stored-cancelled",
@@ -199,7 +198,7 @@ describe("conversation status", () => {
     await recordAuthorizationRequested(testApp(), {
       actorId: SLACK_VIEWER.slackUserId,
       authorizationId: "stored-sign-in",
-      conversationId: threadId,
+      threadId,
       delivery: "private_link_sent",
       kind: "mcp",
       provider: "notion",
@@ -208,7 +207,7 @@ describe("conversation status", () => {
     await recordAuthorizationCompleted(testApp(), {
       actorId: SLACK_VIEWER.slackUserId,
       authorizationId: "stored-sign-in",
-      conversationId: threadId,
+      threadId,
       kind: "mcp",
       provider: "notion",
     });
@@ -218,14 +217,14 @@ describe("conversation status", () => {
   it("needs input while a question waits, until a person dismisses it", async () => {
     const fixture = await createStatusFixture(testApp());
     const threadId = await recordSlackRoot(
-      fixture.conversationStore,
+      fixture.threadStore,
       "1700000000.000170",
     );
     await recordTurnStart(testApp(), threadId, "stored-asked");
     const question = await addItem(testApp(), threadId, ACTION_ITEM);
     await createTurnLifecycle(testApp()).complete({
       awaitingAnswer: true,
-      conversationId: threadId,
+      threadId,
       createdAtMs: Date.now(),
       outcome: "no_reply",
       turnId: "stored-asked",
@@ -259,7 +258,7 @@ describe("conversation status", () => {
   it("keeps working when an older Turn ends after a newer one starts", async () => {
     const fixture = await createStatusFixture(testApp());
     const threadId = await recordSlackRoot(
-      fixture.conversationStore,
+      fixture.threadStore,
       "1700000000.000190",
     );
     await recordTurnStart(testApp(), threadId, "stored-older");
@@ -271,7 +270,7 @@ describe("conversation status", () => {
   it("is settled by the heartbeat when it reads working after its Turns ended", async () => {
     const fixture = await createStatusFixture(testApp());
     const root = async (ts: string) =>
-      await recordSlackRoot(fixture.conversationStore, ts);
+      await recordSlackRoot(fixture.threadStore, ts);
     const completed = await root("1700000000.000200");
     const failed = await root("1700000000.000210");
     const running = await root("1700000000.000220");
@@ -297,7 +296,7 @@ describe("conversation status", () => {
       .insert(juniorTurnInbox)
       .values({
         id: randomUUID(),
-        conversationId: waiting,
+        threadId: waiting,
         actorIdentityId: "identity:status-waiting",
         groupKey: "group:status-waiting",
         source: {
@@ -316,9 +315,7 @@ describe("conversation status", () => {
       .sql.db()
       .update(juniorThreads)
       .set({ status: "working" })
-      .where(
-        inArray(juniorThreads.conversationId, [completed, failed, waiting]),
-      );
+      .where(inArray(juniorThreads.threadId, [completed, failed, waiting]));
 
     await runTestHeartbeat(testApp(), fixture.queue, Date.now());
     await expect(fixture.status(completed)).resolves.toBe("idle");

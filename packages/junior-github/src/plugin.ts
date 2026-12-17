@@ -25,7 +25,6 @@ import {
   githubCommitChecksTask,
 } from "./webhooks/commit-checks-task.js";
 import { createGitHubWebhookRoute } from "./webhooks/handler.js";
-import { botLoginFromEmail } from "./webhooks/ownership.js";
 import { runGitHubConflictChecks } from "./merge-conflict-checks/heartbeat.js";
 import { resumeGitHubConflictFixes } from "./merge-conflict-checks/resume.js";
 import { reconcileGitHubPullRequests } from "./pull-request-outcomes/reconcile.js";
@@ -47,7 +46,7 @@ import {
   loadPullRequestCommitPages,
   loadPullRequestCards,
   loadPullRequestHeadFacts,
-  searchOpenPullRequestMergeability,
+  loadPullRequestMergeabilities,
   loadRepositoryRole,
   markPullRequestFeedbackReviewing,
 } from "./webhooks/installation-requests.js";
@@ -115,7 +114,7 @@ import {
   startGitHubAnnotationNames,
 } from "./annotation-names.js";
 import { githubImageSource } from "./images.js";
-import { listGitHubConversationWork } from "./pull-request-outcomes/conversation-work.js";
+import { listGitHubThreadWork } from "./pull-request-outcomes/conversation-work.js";
 import {
   additionalActorCoauthorTrailers,
   gitHooksPath,
@@ -123,10 +122,11 @@ import {
   setGitHooksPathEnv,
 } from "./git-config.js";
 import { mentionGitHubLogins } from "./login-mentions.js";
-import { loadGitHubConversationTitleContext } from "./conversation-title-context.js";
+import { loadGitHubThreadTitleContext } from "./conversation-title-context.js";
 import { prepareWorkspace } from "./workspace-prepare.js";
 import { githubCloneCommandRedirect } from "./clone-command.js";
 import { gitHooksPathOverrideRedirect } from "./hooks-path-command.js";
+import { GITHUB_WAIT_REDIRECT, gitHubWaitReason } from "./wait-command.js";
 import {
   githubGrantForEgress,
   githubPermissionDeniedMessage,
@@ -358,7 +358,7 @@ export function githubPlugin(
     hooks: {
       guardian: { context: githubGuardianContext },
       async threadTitleContext(ctx) {
-        return await loadGitHubConversationTitleContext({
+        return await loadGitHubThreadTitleContext({
           config: ctx.config,
           log: ctx.log,
           text: ctx.text,
@@ -393,13 +393,11 @@ export function githubPlugin(
       threadSidebar(ctx) {
         return {
           annotationsByThreadId: Object.fromEntries(
-            ctx.threadIds.flatMap((conversationId) => {
+            ctx.threadIds.flatMap((threadId) => {
               const annotations = githubSidebarAnnotations(
-                ctx.annotationsByThreadId[conversationId] ?? [],
+                ctx.annotationsByThreadId[threadId] ?? [],
               );
-              return annotations.length > 0
-                ? [[conversationId, annotations]]
-                : [];
+              return annotations.length > 0 ? [[threadId, annotations]] : [];
             }),
           ),
         };
@@ -419,7 +417,7 @@ export function githubPlugin(
         const db = gitHubDbSchema.parse(ctx.db);
         const pullRequestId = ctx.subject.id;
         const opened = await wasGitHubPullRequestOpenedIn(db, {
-          conversationId: ctx.threadId,
+          threadId: ctx.threadId,
           pullRequestId,
         });
         const [change] = opened
@@ -427,7 +425,7 @@ export function githubPlugin(
           : [];
         if (!change) {
           ctx.log.warn("GitHub merge conflict Resume found no pull request", {
-            conversationId: ctx.threadId,
+            threadId: ctx.threadId,
             pullRequestId,
           });
           return;
@@ -475,16 +473,8 @@ export function githubPlugin(
           log: ctx.log,
           now: new Date(ctx.nowMs),
           inboxItems: ctx.inboxItems,
-          search: async (input) => {
-            const login = botLoginFromEmail(requireEnv(botEmailEnv));
-            if (!login) {
-              throw new Error(`${botEmailEnv} is not a GitHub bot address`);
-            }
-            return await searchOpenPullRequestMergeability(installationEnv, {
-              ...input,
-              author: `app/${login.replace(/\[bot\]$/, "")}`,
-            });
-          },
+          loadPullRequests: async (refs) =>
+            await loadPullRequestMergeabilities(installationEnv, refs),
           state: ctx.state,
         });
         await reconcileGitHubPullRequests({
@@ -523,7 +513,7 @@ export function githubPlugin(
         });
       },
       async unfinishedWork(ctx) {
-        return await listGitHubConversationWork(ctx.codeChanges, ctx.threadIds);
+        return await listGitHubThreadWork(ctx.codeChanges, ctx.threadIds);
       },
       routes(ctx) {
         const installationEnv = {
@@ -611,6 +601,14 @@ export function githubPlugin(
         }
         const command = ctx.tool.input["command"];
         if (typeof command !== "string") {
+          return;
+        }
+        const waitReason =
+          ctx.tool.input["allow_wait"] === true
+            ? undefined
+            : gitHubWaitReason(command);
+        if (waitReason) {
+          ctx.decision.redirect(GITHUB_WAIT_REDIRECT, { reason: waitReason });
           return;
         }
         const cloneRedirect = await githubCloneCommandRedirect(command, ctx);

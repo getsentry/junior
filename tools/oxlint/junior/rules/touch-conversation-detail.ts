@@ -12,10 +12,10 @@ const detailTables = new Set([
 ]);
 const detailTableNames = [
   "junior_attachments",
-  "junior_conversation_annotations",
-  "junior_conversation_events",
-  "junior_conversation_participants",
-  "junior_conversations",
+  "junior_thread_annotations",
+  "junior_thread_events",
+  "junior_thread_participants",
+  "junior_threads",
   "junior_inbox_items",
 ];
 const writeMethods = new Set(["delete", "insert", "update"]);

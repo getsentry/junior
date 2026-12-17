@@ -111,7 +111,7 @@ export function markTurnFailed(args: {
   nowMs: number;
   sessionId?: string;
   userMessageId?: string | undefined;
-  markConversationMessage: (
+  markThreadMessage: (
     thread: ThreadState,
     messageId: string | undefined,
     patch: { replied?: boolean; skippedReason?: string },
@@ -119,7 +119,7 @@ export function markTurnFailed(args: {
 }): void {
   clearActiveTurn(args.conversation, args.sessionId);
   args.conversation.processing.lastCompletedAtMs = args.nowMs;
-  args.markConversationMessage(args.conversation, args.userMessageId, {
+  args.markThreadMessage(args.conversation, args.userMessageId, {
     replied: false,
     skippedReason: "reply failed",
   });

@@ -188,8 +188,8 @@ describe.each(ENGINES)(
         expect(await fixture.automationRuns(notes!)).toHaveLength(1);
         expect(await fixture.automationRuns(other!)).toEqual([]);
         const threads = [
-          ...(await fixture.automationRunConversations(summary!)),
-          ...(await fixture.automationRunConversations(notes!)),
+          ...(await fixture.automationRunThreads(summary!)),
+          ...(await fixture.automationRunThreads(notes!)),
         ];
         expect(new Set(threads).size).toBe(2);
       });

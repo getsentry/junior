@@ -9,13 +9,13 @@ const SLOT_KEEPING_ENDS = new Set(["wait_expired", "superseded"]);
 
 export async function compat__staleMcpSignInProvider(
   { app, executor }: TurnContextDeps,
-  turn: Pick<ClaimedTurn, "conversationId" | "turnId">,
+  turn: Pick<ClaimedTurn, "threadId" | "turnId">,
   inputs: readonly unknown[],
 ): Promise<string | undefined> {
   const store = createSqlThreadEventStore(executor, app.state);
   const [requested, completed] = await Promise.all([
-    store.loadEventsOfType(turn.conversationId, "authorization_requested"),
-    store.loadEventsOfType(turn.conversationId, "authorization_completed"),
+    store.loadEventsOfType(turn.threadId, "authorization_requested"),
+    store.loadEventsOfType(turn.threadId, "authorization_completed"),
   ]);
   const newest = requested.at(-1);
   if (

@@ -29,7 +29,7 @@ describe("remote ACP HTTP streams", () => {
     const fixture = await createThreadFixture(testApp());
     const { app } = await createAcpTestApp({
       botName: "Marky",
-      conversationWorkQueue: () => fixture.queue,
+      threadWorkQueue: () => fixture.queue,
     });
     const initialized = await app.fetch(initializeRequest());
     const connectionId = initialized.headers.get("Acp-Connection-Id");
@@ -94,7 +94,7 @@ describe("remote ACP HTTP streams", () => {
     const fixture = await createThreadFixture(testApp());
     const { app, context } = await createAcpTestApp({
       botName: "Marky",
-      conversationWorkQueue: () => fixture.queue,
+      threadWorkQueue: () => fixture.queue,
     });
     const extendLock = context.state.extendLock.bind(context.state);
     vi.spyOn(context.state, "extendLock").mockImplementation(

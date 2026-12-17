@@ -36,15 +36,13 @@ async function threadTurns(engine: Engine) {
   await fixture.drain();
   const [thread] = await testApp()
     .sql.db()
-    .select({ id: juniorThreads.conversationId })
+    .select({ id: juniorThreads.threadId })
     .from(juniorThreads)
-    .where(
-      eq(juniorThreads.parentConversationId, fixture.conversationId(THREAD_TS)),
-    );
-  await fixture.webJoin(fixture.conversationId(THREAD_TS));
+    .where(eq(juniorThreads.parentThreadId, fixture.threadId(THREAD_TS)));
+  await fixture.webJoin(fixture.threadId(THREAD_TS));
   await fixture.webMessage({
     text: "rerun it please",
-    conversationId: thread!.id,
+    threadId: thread!.id,
   });
   await fixture.drain();
   const prompts = fixture.model.agentPrompts();

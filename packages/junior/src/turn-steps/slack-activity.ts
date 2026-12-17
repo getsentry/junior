@@ -11,7 +11,7 @@ import { inputSource } from "./input-source";
 
 export async function recordSlackActivity(
   { executor, app }: TurnContextDeps,
-  turn: Pick<ClaimedTurn, "turnId" | "conversationId">,
+  turn: Pick<ClaimedTurn, "turnId" | "threadId">,
 ): Promise<void> {
   const rows = await executor
     .db()
@@ -39,13 +39,13 @@ export async function recordSlackActivity(
   const destination = source && createSlackDestination(source);
   if (!destination) throw new Error("Slack input has no Slack Destination");
   const { slackChannel } = newest;
-  await app.stores.conversations.recordActivity({
+  await app.stores.threads.recordActivity({
     ...(newest.actor.platform === "slack"
       ? { actor: toStoredSlackActor(newest.actor) }
       : undefined),
     activityAtMs: newest.sentAt.getTime(),
     channelName: slackChannel.name,
-    conversationId: turn.conversationId,
+    threadId: turn.threadId,
     destination,
     sessionSource: source,
     source: "slack",

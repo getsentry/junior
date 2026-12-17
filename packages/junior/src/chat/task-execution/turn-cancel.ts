@@ -26,7 +26,7 @@ export async function completeCancelledThreadTurn(
     | "attachmentStorage"
     | "catalog"
     | "config"
-    | "conversationTitles"
+    | "threadTitles"
     | "gatewayProviderCopies"
     | "plugins"
     | "queue"
@@ -38,7 +38,7 @@ export async function completeCancelledThreadTurn(
   args: {
     acknowledge(): Promise<void>;
     conversation: ThreadState;
-    conversationId: string;
+    threadId: string;
     sandboxRef?: SandboxRef | undefined;
     state?: StateAdapter | undefined;
     turnId: string;
@@ -51,7 +51,7 @@ export async function completeCancelledThreadTurn(
       ? args.conversation.processing.pendingAuth
       : undefined;
   await abandonTurnRecord(app, {
-    conversationId: args.conversationId,
+    threadId: args.threadId,
     turnId: args.turnId,
     errorMessage: "Turn cancelled",
   });
@@ -68,19 +68,19 @@ export async function completeCancelledThreadTurn(
   if (pendingAuthorization) {
     await deleteWebAuthorization(stateApp, {
       actorId: pendingAuthorization.actorId,
-      conversationId: args.conversationId,
+      threadId: args.threadId,
     });
   }
   await persistThreadMessages(app, {
     conversation: args.conversation,
-    conversationId: args.conversationId,
+    threadId: args.threadId,
   });
-  await persistThreadRuntimeState(stateApp, args.conversationId, {
+  await persistThreadRuntimeState(stateApp, args.threadId, {
     conversation: args.conversation,
     sandboxRef: args.sandboxRef,
   });
   await createTurnLifecycle(app).complete({
-    conversationId: args.conversationId,
+    threadId: args.threadId,
     createdAtMs: Date.now(),
     outcome: "cancelled",
     turnId: args.turnId,
@@ -94,7 +94,7 @@ export async function cancelSignInWait(
     | "attachmentStorage"
     | "catalog"
     | "config"
-    | "conversationTitles"
+    | "threadTitles"
     | "gatewayProviderCopies"
     | "plugins"
     | "queue"
@@ -113,7 +113,7 @@ export async function cancelSignInWait(
     ).processing.pendingAuth?.sessionId;
   if (turnId) {
     await cancelSignInPausedTurn(app, {
-      conversationId: threadId,
+      threadId,
       state,
       turnId,
     });
@@ -126,7 +126,7 @@ export async function cancelSignInPausedTurn(
     | "attachmentStorage"
     | "catalog"
     | "config"
-    | "conversationTitles"
+    | "threadTitles"
     | "gatewayProviderCopies"
     | "plugins"
     | "queue"
@@ -136,13 +136,13 @@ export async function cancelSignInPausedTurn(
     | "stores"
   >,
   args: {
-    conversationId: string;
+    threadId: string;
     state?: StateAdapter | undefined;
     turnId: string;
   },
 ): Promise<void> {
   const claimed = await abandonTurnRecord(app, {
-    conversationId: args.conversationId,
+    threadId: args.threadId,
     errorMessage: "Turn cancelled",
     onlyIfAuthPaused: true,
     turnId: args.turnId,
@@ -151,17 +151,17 @@ export async function cancelSignInPausedTurn(
   const thread = coerceThreadState(
     await getPersistedThreadState(
       { state: args.state ?? app.state },
-      args.conversationId,
+      args.threadId,
     ),
   );
   await hydrateThreadMessages(app, {
     conversation: thread,
-    conversationId: args.conversationId,
+    threadId: args.threadId,
   });
   await completeCancelledThreadTurn(app, {
     acknowledge: async () => {},
     conversation: thread,
-    conversationId: args.conversationId,
+    threadId: args.threadId,
     state: args.state,
     turnId: args.turnId,
     userMessageId: getTurnUserMessage(thread, args.turnId)?.id,

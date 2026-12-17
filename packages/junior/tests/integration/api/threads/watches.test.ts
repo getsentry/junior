@@ -76,24 +76,22 @@ describe("conversation watches API", () => {
     const createdApp = await createTestApp({
       plugins: defineJuniorPlugins([githubPlugin()]),
     });
-    const { conversationStore } = await prepareSlackParentThread(
-      createdApp.context,
-    );
+    const { threadStore } = await prepareSlackParentThread(createdApp.context);
     const reviewer = {
-      childConversationId: await startChildAgent(createdApp.context, {
+      childThreadId: await startChildAgent(createdApp.context, {
         actor: slackSpawnInput.actor,
         agentName: "reviewer",
-        conversationStore,
+        threadStore,
         idempotencyKey: "watches-reviewer",
         nowMs: NOW_MS,
-        parentConversationId: slackParentThreadId,
+        parentThreadId: slackParentThreadId,
         queue: createThreadWorkQueueTestAdapter(),
       }),
     };
     await createWatch(
       createdApp.context,
       {
-        conversationId: slackParentThreadId,
+        threadId: slackParentThreadId,
         events: ["pull_request.checks.failed"],
         expiresAtMs: NOW_MS + 3_600_000,
         identifier: "getsentry/junior#1",
@@ -108,7 +106,7 @@ describe("conversation watches API", () => {
     await createWatch(
       createdApp.context,
       {
-        conversationId: reviewer.childConversationId,
+        threadId: reviewer.childThreadId,
         events: ["pull_request.review_comment.created"],
         expiresAtMs: NOW_MS + 7_200_000,
         identifier: "getsentry/junior#2",
@@ -143,7 +141,7 @@ describe("conversation watches API", () => {
         },
         {
           childAgent: {
-            threadId: reviewer.childConversationId,
+            threadId: reviewer.childThreadId,
             name: "reviewer",
           },
           intent: "Reply to review comments.",
@@ -158,7 +156,7 @@ describe("conversation watches API", () => {
     await createWatch(
       testApp(),
       {
-        conversationId: parentThreadId,
+        threadId: parentThreadId,
         events: ["message.posted"],
         expiresAtMs: NOW_MS + 3_600_000,
         identifier: "C123",
@@ -190,9 +188,9 @@ describe("conversation watches API", () => {
     const threadId = "local:test:watches-cancel";
     const otherThreadId = "local:test:watches-other";
     for (const id of [threadId, otherThreadId]) {
-      await testApp().stores.conversations.recordActivity({
-        conversationId: id,
-        destination: { platform: "local", conversationId: id },
+      await testApp().stores.threads.recordActivity({
+        threadId: id,
+        destination: { platform: "local", threadId: id },
         nowMs: NOW_MS,
         source: "internal",
         visibility: "private",
@@ -205,19 +203,19 @@ describe("conversation watches API", () => {
       .insert(juniorThreadParticipants)
       .values({
         lastMessageAt: new Date(NOW_MS),
-        rootConversationId: threadId,
+        rootThreadId: threadId,
         userId: owner.viewer.id,
       });
     const timer = await createTimerWatch(testApp(), {
       afterMs: 60_000,
-      conversationId: threadId,
+      threadId,
       intent: "Remind me to check the deploy.",
       toolCallId: "tool-call-timer",
     });
     const event = await createWatch(
       testApp(),
       {
-        conversationId: threadId,
+        threadId,
         events: ["message.posted"],
         expiresAtMs: NOW_MS + 3_600_000,
         identifier: "C123",
@@ -231,7 +229,7 @@ describe("conversation watches API", () => {
     const other = await createWatch(
       testApp(),
       {
-        conversationId: otherThreadId,
+        threadId: otherThreadId,
         events: ["message.posted"],
         expiresAtMs: NOW_MS + 3_600_000,
         identifier: "C456",
@@ -280,7 +278,7 @@ describe("conversation watches API", () => {
     const watch = await createWatch(
       testApp(),
       {
-        conversationId: slackParentThreadId,
+        threadId: slackParentThreadId,
         events: ["pull_request.merged"],
         expiresAtMs: NOW_MS + 3_600_000,
         identifier: "getsentry/junior#3",

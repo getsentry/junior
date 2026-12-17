@@ -47,7 +47,7 @@ function agentTreeRootLabel(db: JuniorDatabase, rootThreadId: SQL) {
       label: sql<string>`row(${agentTreeRoot.title}, ${agentTreeRoot.channelName})::text`,
     })
     .from(agentTreeRoot)
-    .where(eq(agentTreeRoot.conversationId, rootThreadId));
+    .where(eq(agentTreeRoot.threadId, rootThreadId));
 }
 
 const SUBTREE = "detail_subtree";
@@ -58,12 +58,11 @@ function subtreeDetailVersions(
 ) {
   return db
     .select({
-      conversationId:
-        sql<string>`${threadSubtreeColumns.scopeConversationId}`.as(
-          "conversation_id",
-        ),
+      threadId: sql<string>`${threadSubtreeColumns.scopeThreadId}`.as(
+        "conversation_id",
+      ),
       conversations: sql<number>`count(*)::int`.as("conversations"),
-      memberIds: sql<string[]>`array_agg(${juniorThreads.conversationId})`.as(
+      memberIds: sql<string[]>`array_agg(${juniorThreads.threadId})`.as(
         "member_ids",
       ),
       version:
@@ -74,9 +73,9 @@ function subtreeDetailVersions(
     .from(juniorThreads)
     .innerJoin(
       threadSubtree(threadIds),
-      eq(threadSubtreeColumns.conversationId, juniorThreads.conversationId),
+      eq(threadSubtreeColumns.threadId, juniorThreads.threadId),
     )
-    .groupBy(threadSubtreeColumns.scopeConversationId)
+    .groupBy(threadSubtreeColumns.scopeThreadId)
     .as(SUBTREE);
 }
 
@@ -95,10 +94,10 @@ function viewerStateVersion(
 ) {
   const root = db
     .select({
-      id: sql<string>`coalesce(${versionThread.rootConversationId}, ${versionThread.conversationId})`,
+      id: sql<string>`coalesce(${versionThread.rootThreadId}, ${versionThread.threadId})`,
     })
     .from(versionThread)
-    .where(eq(versionThread.conversationId, threadId));
+    .where(eq(versionThread.threadId, threadId));
   const participant = db
     .select({
       state: sql<string>`row(${versionParticipant.pinnedAt}, ${versionParticipant.pinPosition}, ${versionParticipant.autoArchive}, ${versionParticipant.leftAt})::text`,
@@ -107,7 +106,7 @@ function viewerStateVersion(
     .where(
       and(
         eq(versionParticipant.userId, viewerId),
-        eq(versionParticipant.rootConversationId, sql`(${root})`),
+        eq(versionParticipant.rootThreadId, sql`(${root})`),
       ),
     );
   const autoArchiveDefault = db
@@ -116,12 +115,12 @@ function viewerStateVersion(
     .where(eq(versionUser.id, viewerId));
   const forks = db
     .select({
-      ids: sql<string>`string_agg(${versionFork.conversationId}, ',' order by ${versionFork.conversationId})`,
+      ids: sql<string>`string_agg(${versionFork.threadId}, ',' order by ${versionFork.threadId})`,
     })
     .from(versionFork)
     .where(
       and(
-        eq(versionFork.forkedFromConversationId, threadId),
+        eq(versionFork.forkedFromThreadId, threadId),
         listedKind(versionFork),
       ),
     );
@@ -145,11 +144,11 @@ function rootSpaceVersion(db: JuniorDatabase, threadId: SQLWrapper) {
     .innerJoin(
       versionSpaceRoot,
       eq(
-        versionSpaceRoot.conversationId,
-        sql`coalesce(${versionSpaceThread.rootConversationId}, ${versionSpaceThread.conversationId})`,
+        versionSpaceRoot.threadId,
+        sql`coalesce(${versionSpaceThread.rootThreadId}, ${versionSpaceThread.threadId})`,
       ),
     )
-    .where(eq(versionSpaceThread.conversationId, threadId));
+    .where(eq(versionSpaceThread.threadId, threadId));
   return sql<string>`coalesce((${space}), '')`;
 }
 
@@ -165,7 +164,7 @@ export function threadVersionsQuery(
     : sql`null`;
   return db
     .select({
-      conversationId: subtree.conversationId,
+      threadId: subtree.threadId,
       memberIds: subtree.memberIds,
       version:
         sql<string>`concat_ws(':', ${subtree.conversations}, ${subtree.version}, ${rootSpaceVersion(db, rowThreadId)}, ${viewerState})`.as(
@@ -180,17 +179,17 @@ async function readDetailStateRow(
   threadId: string,
   viewer?: User,
 ) {
-  const rootThreadId = sql<string>`coalesce(${juniorThreads.rootConversationId}, ${juniorThreads.conversationId})`;
+  const rootThreadId = sql<string>`coalesce(${juniorThreads.rootThreadId}, ${juniorThreads.threadId})`;
   const forkIds = db
-    .select({ conversationId: fork.conversationId })
+    .select({ threadId: fork.threadId })
     .from(fork)
-    .where(and(eq(fork.forkedFromConversationId, threadId), listedKind(fork)))
+    .where(and(eq(fork.forkedFromThreadId, threadId), listedKind(fork)))
     .orderBy(asc(fork.createdAt))
     .limit(50);
   const viewerParticipant = viewer
     ? and(
         eq(juniorThreadParticipants.userId, viewer.id),
-        eq(juniorThreadParticipants.rootConversationId, rootThreadId),
+        eq(juniorThreadParticipants.rootThreadId, rootThreadId),
       )
     : sql`false`;
   const token = threadVersionsQuery(db, [threadId], viewer?.id).as(
@@ -201,19 +200,19 @@ async function readDetailStateRow(
       ...threadRecordColumns(),
       agentTreeRootLabel: sql<
         string | null
-      >`case when ${juniorThreads.parentConversationId} is null then null else (${agentTreeRootLabel(db, rootThreadId)}) end`,
+      >`case when ${juniorThreads.parentThreadId} is null then null else (${agentTreeRootLabel(db, rootThreadId)}) end`,
       attachmentsVersion: sql<string>`(${slackAttachmentsVersionQuery(db, threadId)})`,
       autoArchive: juniorThreadParticipants.autoArchive,
       autoArchiveDefault: detailViewer.autoArchiveDefault,
       forkIds: sql<string[]>`array${forkIds}`,
-      forkSourceId: forkSource.conversationId,
+      forkSourceId: forkSource.threadId,
       forkSourceTitle: forkSource.title,
       lastReadSeq: viewer
         ? sql<number | null>`(${threadReadPositionQuery(db, viewer, threadId)})`
         : sql<null>`null`,
       pinnedAt: juniorThreadParticipants.pinnedAt,
       pinPosition: juniorThreadParticipants.pinPosition,
-      rootConversationId: rootThreadId,
+      rootThreadId,
       spaceId: spaceRoot.spaceId,
       spaceName: spaceRoot.title,
       leftAt: juniorThreadParticipants.leftAt,
@@ -226,16 +225,16 @@ async function readDetailStateRow(
     .leftJoin(juniorUsers, threadRecordJoins.user)
     .leftJoin(
       forkSource,
-      eq(forkSource.conversationId, juniorThreads.forkedFromConversationId),
+      eq(forkSource.threadId, juniorThreads.forkedFromThreadId),
     )
-    .leftJoin(spaceRoot, eq(spaceRoot.conversationId, rootThreadId))
+    .leftJoin(spaceRoot, eq(spaceRoot.threadId, rootThreadId))
     .leftJoin(juniorThreadParticipants, viewerParticipant)
     .leftJoin(
       detailViewer,
       viewer ? eq(detailViewer.id, viewer.id) : sql`false`,
     )
     .leftJoin(token, sql`true`)
-    .where(eq(juniorThreads.conversationId, threadId));
+    .where(eq(juniorThreads.threadId, threadId));
   return row;
 }
 
@@ -273,12 +272,16 @@ async function readDetailState(
           ...(stored?.forkSourceId
             ? {
                 forkedFrom: {
-                  conversationId: stored.forkSourceId,
+                  threadId: stored.forkSourceId,
                   title: stored.forkSourceTitle,
                 },
               }
             : undefined),
-          forkable: stored ? isForkable(stored.conversation) : false,
+          forkable: stored
+            ? isForkable({
+                parentThreadId: stored.conversation.parentThreadId,
+              })
+            : false,
         },
         readAccess,
       ),
@@ -316,7 +319,7 @@ async function readDetailState(
       ...(viewerMarks ? { viewerMarks } : undefined),
     },
     subtree: row?.subtreeMemberIds
-      ? { conversationId: threadId, memberIds: row.subtreeMemberIds }
+      ? { threadId, memberIds: row.subtreeMemberIds }
       : undefined,
     version: row?.version ?? undefined,
   };
