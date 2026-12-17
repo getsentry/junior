@@ -61,7 +61,7 @@ export interface ToolActionReviewContext {
   source: Source;
   userIntent?: () => string;
   evidence?: () => ToolActionEvidence;
-  rootConversation?: () => Promise<RootThread>;
+  rootThread?: () => Promise<RootThread>;
   watch?: TurnWatch | undefined;
   workspaceRepos?: () => Promise<Array<{ provider: string; repo: string }>>;
 }
@@ -269,7 +269,7 @@ function buildProposal(
     },
     ...(context.evidence ? { evidence: context.evidence() } : undefined),
     input,
-    ...(rootThread ? { rootConversation: rootThread } : undefined),
+    ...(rootThread ? { rootThread } : undefined),
     ...(script ? { script: boundedScript(script) } : undefined),
     tool: proposalTool(
       toolName,
@@ -466,7 +466,7 @@ async function prepareToolActionReview(
     input,
     resolved,
     context,
-    await context.rootConversation?.(),
+    await context.rootThread?.(),
     action.script,
     described,
   );

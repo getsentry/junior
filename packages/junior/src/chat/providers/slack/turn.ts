@@ -268,7 +268,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
       stopSignal?: AbortSignal;
       drainSteeringMessages?: (
         accept: (messages: QueuedTurnMessage[]) => Promise<void>,
-        context?: { conversationContext?: string | undefined },
+        context?: { threadContext?: string | undefined },
       ) => Promise<QueuedTurnMessage[]>;
       shouldYield?: () => boolean;
       checkIn?: () => Promise<boolean>;
@@ -1032,7 +1032,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
                     });
                     await accept(acceptedMessages);
                   },
-                  { conversationContext: preparedState.conversationContext },
+                  { threadContext: preparedState.threadContext },
                 );
                 return (
                   acceptedMessages ?? (await resolveSteeringMessages(drained))

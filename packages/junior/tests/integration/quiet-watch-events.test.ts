@@ -189,7 +189,7 @@ async function nextTurnContext(
   });
   return (
     buildTurnContextPrompt({
-      conversationNotes: await loadTurnThreadNotes(app, {
+      threadNotes: await loadTurnThreadNotes(app, {
         threadId: THREAD_ID,
         turnId,
       }),

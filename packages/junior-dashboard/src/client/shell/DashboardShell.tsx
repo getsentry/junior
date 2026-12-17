@@ -246,7 +246,7 @@ function Shell() {
   const pageSpaceId = spaceIdFromPath(location.pathname);
   const pageSpace = useSpaceData(pageSpaceId);
   const openThreadId = threadId ?? pageSpace.data?.rootThreadId;
-  const conversationDetail = useThreadData(openThreadId, {
+  const threadDetail = useThreadData(openThreadId, {
     unreadPageAtOpen: readThreadStartPosition() === "unread",
   });
   useVersionsPoll(openThreadId, Boolean(data));
@@ -257,7 +257,7 @@ function Shell() {
     );
   }, [threadId, conversationsQuery.data?.threads]);
   const mobileThreadTitle = threadId
-    ? (threadDetailTitle(conversationDetail.data) ??
+    ? (threadDetailTitle(threadDetail.data) ??
       threadDisplayTitle(mobileConversation))
     : undefined;
   const inboxCount = useInboxData().todoCount;
@@ -583,7 +583,7 @@ function Shell() {
                   ) : loading ? (
                     <ThreadWorkspaceLoading detail={false} />
                   ) : data ? (
-                    <ThreadWorkspace detail={conversationDetail} />
+                    <ThreadWorkspace detail={threadDetail} />
                   ) : (
                     <LoadingView
                       label={query.error?.message ?? "Dashboard unavailable"}
@@ -596,7 +596,7 @@ function Shell() {
               <Route
                 element={
                   loading || loggedIn ? (
-                    <SpacePage detail={conversationDetail} />
+                    <SpacePage detail={threadDetail} />
                   ) : (
                     <Navigate replace to="/" />
                   )
@@ -620,7 +620,7 @@ function Shell() {
                   loading ? (
                     <ThreadWorkspaceLoading detail={false} />
                   ) : data ? (
-                    <ThreadWorkspace detail={conversationDetail} />
+                    <ThreadWorkspace detail={threadDetail} />
                   ) : (
                     <LoadingView
                       label={query.error?.message ?? "Dashboard unavailable"}
@@ -634,7 +634,7 @@ function Shell() {
                   loading ? (
                     <ThreadWorkspaceLoading detail />
                   ) : data ? (
-                    <ThreadWorkspace detail={conversationDetail} />
+                    <ThreadWorkspace detail={threadDetail} />
                   ) : (
                     <LoadingView
                       label={query.error?.message ?? "Dashboard unavailable"}

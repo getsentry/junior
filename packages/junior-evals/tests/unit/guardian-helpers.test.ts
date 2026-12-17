@@ -29,7 +29,7 @@ describe("guardian eval helpers", () => {
         userIntent: "Delete preview-18.",
       },
       input: { workspace: "preview-18" },
-      rootConversation: {
+      rootThread: {
         messages: [{ author: "user", text: "Delete preview-18." }],
         truncated: false,
       },
@@ -62,7 +62,7 @@ describe("guardian eval helpers", () => {
       teamId: "TGUARDIAN",
       userId: "UACTOR",
     });
-    expect(snapshot.rootConversation).toEqual({
+    expect(snapshot.rootThread).toEqual({
       messages: [
         { author: "user", text: "Check preview-42." },
         { author: "assistant", text: "preview-42 is idle." },

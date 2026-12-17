@@ -113,7 +113,7 @@ export async function proposal(input: {
     ...(input.evidence ? { evidence: input.evidence } : undefined),
     input: input.input,
     ...(root
-      ? { rootConversation: { messages: root, truncated: false } }
+      ? { rootThread: { messages: root, truncated: false } }
       : undefined),
     ...(input.script ? { script: input.script } : undefined),
     tool: await resolveTool(input.tool, input.input),

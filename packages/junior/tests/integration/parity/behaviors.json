@@ -3181,7 +3181,7 @@
     "sources": [
       "src/chat/agent/tools.ts:521-526 watchCreatorFor with run.instruction.provenance",
       "src/turn-steps/tool-context.ts:watchCreator",
-      "src/turn-steps/tool-review.ts:rootConversation (brief)"
+      "src/turn-steps/tool-review.ts:rootThread (brief)"
     ],
     "entryPoints": [
       "watchTimer / watchEvents in a child, result, or Automation Turn"
@@ -10255,7 +10255,7 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/runtime/turn-preparation.test.ts",
-        "line": 139,
+        "line": 137,
         "name": "leaves thread messages that are newer than the current message out of the context",
         "path": "main-only"
       },
@@ -16563,7 +16563,7 @@
     "behavior": "The requester's own earlier messages in the Conversation, each labeled with its real author, authorize an action, and a later hold or revocation from them wins. A pull request from a branch of the same repository is Junior's own work (`plugin-decision`), so it is allowed with no yes from anyone (getsentry/junior@86b4c15c6).",
     "sources": [
       "design/guardian.md: `own-lines`, `instruction-authority`, `restrictions`",
-      "packages/junior/src/chat/agent/tools.ts:wireAgentTools rootConversation (readRootThread)"
+      "packages/junior/src/chat/agent/tools.ts:wireAgentTools rootThread (readRootThread)"
     ],
     "entryPoints": ["reviewed tool"],
     "mainCases": [
@@ -17762,7 +17762,7 @@
     "area": "guardian",
     "behavior": "A Run of a system Actor (event Turn) without instruction provenance gives Guardian no instruction lines, only context; Event text that only quotes a request does not authorize.",
     "sources": [
-      "packages/junior/src/chat/agent/tools.ts:wireAgentTools (rootConversation only with provenance or non-system actor)",
+      "packages/junior/src/chat/agent/tools.ts:wireAgentTools (rootThread only with provenance or non-system actor)",
       "design/guardian.md Gaps: `linked-account` \"every Event Turn runs as a system Actor\""
     ],
     "entryPoints": ["reviewed tool"],
