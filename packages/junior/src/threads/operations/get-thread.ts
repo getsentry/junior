@@ -148,12 +148,6 @@ const mcpToolThreadStateSchema = z.object({
     .describe(
       "True when more messages already follow `cursor`. Call again now, also when `turnActive` is false.",
     ),
-  reasoning: z
-    .string()
-    .optional()
-    .describe(
-      "The latest reasoning of the running Turn. Set only with `includeReasoning` while `turnActive` is true and the Turn has reasoning after its newest message.",
-    ),
   linkedWork: mcpLinkedWorkSchema.optional(),
   pendingMessages: mcpToolPendingMessagesSchema,
   authorization: mcpAuthorizationSchema.optional(),
@@ -172,7 +166,6 @@ function mcpToolThreadState(
       ? { messages: state.messages.map(mcpToolMessage) }
       : undefined),
     ...(state.hasMore ? { hasMore: state.hasMore } : undefined),
-    ...(state.reasoning ? { reasoning: state.reasoning } : undefined),
     ...(state.linkedWork ? { linkedWork: state.linkedWork } : undefined),
     pendingMessages: state.pendingMessages.map(mcpToolPendingMessage),
     ...(state.authorization
@@ -260,15 +253,8 @@ export const getThreadOperation = defineOperation({
       schema: z.object({
         threadId: mcpThreadIdSchema,
         after: afterSchema,
-        includeReasoning: z
-          .boolean()
-          .default(false)
-          .describe(includeReasoningDescription),
       }),
-      toInput: ({ includeReasoning, ...input }) => ({
-        ...input,
-        includeReasoning: String(includeReasoning),
-      }),
+      toInput: (input) => input,
     },
     output: { schema: mcpToolThreadStateSchema, toOutput: mcpToolThreadState },
   },
