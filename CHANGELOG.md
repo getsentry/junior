@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.354.0
 
 ### Breaking Changes 🛠
 
