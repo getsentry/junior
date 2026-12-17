@@ -81,12 +81,16 @@ extension AppModel {
   /// it is in front, and the next token tries again.
   private func sendPushTokens(of activity: Activity<ThreadActivityAttributes>) {
     let threadId = activity.attributes.threadId
+    guard let bundleId = Bundle.main.bundleIdentifier else { return }
     Task { [weak self] in
       for await token in activity.pushTokenUpdates {
         let hex = token.map { String(format: "%02x", $0) }.joined()
         _ = try? await self?.call(
           .startLiveActivity,
-          ["threadId": .string(threadId), "token": .string(hex), "environment": .string(AppModel.apnsEnvironment)],
+          [
+            "threadId": .string(threadId), "token": .string(hex), "bundleId": .string(bundleId),
+            "environment": .string(AppModel.apnsEnvironment),
+          ],
           as: StartedLiveActivity.self)
       }
     }
