@@ -2,13 +2,7 @@ import { parseShellScript } from "@sentry/junior-plugin-api";
 
 const LONG_SLEEP_SECONDS = 30;
 const DURATION_RE = /^(\d+(?:\.\d+)?|\.\d+)([smhd]?)$/;
-const UNIT_SECONDS: Record<string, number> = {
-  "": 1,
-  s: 1,
-  m: 60,
-  h: 3600,
-  d: 86_400,
-};
+const LONG_UNITS = new Set(["m", "h", "d"]);
 const REQUEST_PROGRAMS = new Set(["curl", "wget"]);
 const LOCAL_HOSTS = new Set(["0.0.0.0", "[::1]", "localhost"]);
 
@@ -21,20 +15,20 @@ export function bashWaitReason(command: string): BashWaitReason | undefined {
   if (script.loop && script.commands.some(requestsRemoteHost)) {
     return "bash_poll_loop";
   }
-  return sleeps.some((words) => sleepSeconds(words) >= LONG_SLEEP_SECONDS)
-    ? "bash_sleep"
-    : undefined;
+  return sleeps.some(blocksTurn) ? "bash_sleep" : undefined;
 }
 
-function sleepSeconds([, ...args]: string[]): number {
+function blocksTurn([, ...args]: string[]): boolean {
   let seconds = 0;
   for (const arg of args) {
-    if (arg === "infinity") return Number.POSITIVE_INFINITY;
+    if (arg === "infinity") return true;
     const match = DURATION_RE.exec(arg);
-    if (!match) return 0;
-    seconds += Number(match[1]) * UNIT_SECONDS[match[2]!]!;
+    if (!match) return false;
+    const [, amount, unit] = match;
+    if (Number(amount) > 0 && LONG_UNITS.has(unit!)) return true;
+    seconds += Number(amount);
   }
-  return seconds;
+  return seconds > LONG_SLEEP_SECONDS;
 }
 
 function requestsRemoteHost([program, ...args]: string[]): boolean {

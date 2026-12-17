@@ -14151,28 +14151,28 @@
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/plugins/after-tool-execute.test.ts",
-        "line": 96,
+        "line": 94,
         "name": "checks the finished call against the active Workspace and nudges the agent",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/plugins/after-tool-execute.test.ts",
-        "line": 165,
+        "line": 153,
         "name": "rejects the result on denial and ignores a check that fails",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/plugins/after-tool-execute.test.ts",
-        "line": 226,
+        "line": 214,
         "name": "keeps the finished result when the run aborts during a check",
         "path": "main-only"
       },
       {
         "kind": "component-test",
         "file": "packages/junior/tests/component/plugins/after-tool-execute.test.ts",
-        "line": 255,
+        "line": 243,
         "name": "keeps a JSON result intact for a Code Mode script and puts the nudge in the codemode result",
         "path": "main-only"
       }
@@ -14466,17 +14466,17 @@
     "note": "The parity test in tests/integration/parity/bash-tool.test.ts checks on both engines that a command that runs past timeout_ms returns a timed_out result with exit code 124, not an error. The host default timeout is not checked."
   },
   {
-    "id": "tools-guardian:bash-wait-nudge",
+    "id": "tools-guardian:bash-long-sleep",
     "domain": "tools-guardian",
     "area": "sandbox-tools",
-    "behavior": "A bash command that waits, such as a sleep of 30 s or more or a loop that sleeps and polls a remote host, still runs, and its result gets a note that tells the agent to end the Turn and use watchEvents or watchTimer.",
+    "behavior": "A bash command that waits, such as a sleep over 30 seconds, a sleep with a minute, hour, or day unit, or a loop that sleeps and polls a remote host, is refused before Guardian review and does not run, with an error that names watchEvents and watchTimer. Short sleeps, and a sleep that is only an argument of another command, run.",
     "sources": [
       "packages/junior/src/chat/bash-waits/registration.ts",
       "packages/junior/src/chat/bash-waits/wait-command.ts:bashWaitReason"
     ],
-    "entryPoints": ["bash"],
+    "entryPoints": ["bash", "codemode"],
     "mainCases": [],
-    "note": "The parity test in tests/integration/parity/bash-tool.test.ts checks on both engines that a command with a long sleep runs and gets the note, and a short sleep gets none."
+    "note": "Covered on both engines in bash-tool.test.ts, for direct calls and a Code Mode script call. The GitHub plugin's gh waits are covered in junior-github's github-plugin.test.ts."
   },
   {
     "id": "tools-guardian:before-tool-execute-deny-redirect",

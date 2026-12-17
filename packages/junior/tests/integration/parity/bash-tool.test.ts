@@ -6,6 +6,7 @@ import {
   ENGINES,
   type Engine,
 } from "../../fixtures/engine";
+import { mockGuardianAllows } from "../../fixtures/guardian-model";
 
 const bashResultSchema = z.strictObject({
   cwd: z.string(),
@@ -107,19 +108,70 @@ describe.each(ENGINES)("bash on %s", { timeout: 60_000 }, (engine) => {
     });
   });
 
-  describe("tools-guardian:bash-wait-nudge", () => {
-    it("runs a command that waits and adds a note that points to watches", async () => {
-      const [waited, quick] = await runBash(
+  describe("tools-guardian:bash-long-sleep", () => {
+    const toolResultText = (prompt: AgentPrompt | undefined) => {
+      const last = prompt?.messages.at(-1);
+      const block =
+        last && typeof last.content !== "string"
+          ? last.content.find((part) => part["type"] === "tool_result")
+          : undefined;
+      return String(block?.["content"]);
+    };
+
+    it("refuses a command that waits before Guardian review and before it runs, directly and from a script", async () => {
+      const fixture = await createEngineFixture({ engine });
+      const reviews = mockGuardianAllows();
+      fixture.model.reply(
+        bash({ command: "touch /vercel/sandbox/slept; sleep 240" }),
+        bash({ command: "cd /tmp && sleep 5m && gh pr checks 1" }),
+        bash({
+          command:
+            "until curl -sf https://api.example.com/status; do sleep 5; done",
+        }),
+        {
+          text: "",
+          toolCalls: [
+            {
+              name: "codemode",
+              arguments: {
+                code: 'return await tools.bash({ command: "sleep 60" });',
+              },
+            },
+          ],
+        },
+        "Done.",
+      );
+      await fixture.mention({ text: "Wait for CI.", ts: "1712345.000100" });
+      await fixture.drain();
+
+      const [direct, chained, polled, script] = fixture.model
+        .agentPrompts()
+        .slice(1)
+        .map(toolResultText);
+      expect(direct).toContain(
+        "This command waits in bash, so it did not run: a sleep over 30 seconds or a loop that polls a remote host blocks the Turn. To wait for CI or another event, rely on the Watch that a tool result already set or call watchEvents, then end the Turn.",
+      );
+      expect(chained).toContain("call watchEvents, then end the Turn");
+      expect(polled).toContain("call watchEvents, then end the Turn");
+      expect(script).toContain("call watchEvents, then end the Turn");
+      expect(reviews).toEqual([]);
+      expect(
+        await fixture.sandbox.readFile("/vercel/sandbox/slept"),
+      ).toBeUndefined();
+    });
+
+    it("runs short sleeps and a long sleep that is only an argument", async () => {
+      const [result] = await runBash(
         engine,
-        bash({ command: "true || sleep 60" }),
-        bash({ command: "sleep 1" }),
+        bash({
+          command: 'for i in 1 2; do sleep 1; done; echo "sleep 3600"',
+        }),
       );
 
-      expect(waited).toContain('"exit_code":0');
-      expect(waited).toContain(
-        '<plugin-note plugin="bash-waits">This command waits in bash.',
-      );
-      expect(quick).not.toContain("<plugin-note");
+      expect(parsed(result)).toMatchObject({
+        exit_code: 0,
+        stdout: "sleep 3600\n",
+      });
     });
   });
 

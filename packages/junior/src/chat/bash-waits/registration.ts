@@ -3,23 +3,23 @@ import { bashWaitReason } from "./wait-command";
 
 export const BASH_WAITS_REGISTRATION_NAME = "bash-waits";
 
-const NUDGE =
-  "This command waits in bash. To wait for something outside the sandbox, such as a CI run, a deploy, or a reply, do not sleep or poll in bash: it holds the Turn open and repeats requests. End the Turn instead, after you call `watchEvents` for an event that starts a later Turn, or `watchTimer` when no event fits.";
+const REDIRECT =
+  "This command waits in bash, so it did not run: a sleep over 30 seconds or a loop that polls a remote host blocks the Turn. To wait for CI or another event, rely on the Watch that a tool result already set or call watchEvents, then end the Turn. For a delay, call watchTimer and end the Turn. For a process that you started, use `wait <pid>` or a loop with short sleeps.";
 
 export function bashWaitsRegistration(): PluginRegistration {
   return {
     manifest: {
       name: BASH_WAITS_REGISTRATION_NAME,
       displayName: "Bash waits",
-      description: "Points a bash command that waits to watches",
+      description: "Refuses a bash command that waits and points to watches",
     },
     hooks: {
-      afterToolExecute(ctx) {
+      beforeToolExecute(ctx) {
         if (ctx.tool.name !== "bash") return;
         const command = ctx.tool.input["command"];
         if (typeof command !== "string") return;
         const reason = bashWaitReason(command);
-        if (reason) ctx.decision.nudge(NUDGE, { reason });
+        if (reason) ctx.decision.redirect(REDIRECT, { reason });
       },
     },
   };

@@ -3,9 +3,10 @@ import { bashWaitReason } from "@/chat/bash-waits/wait-command";
 
 describe("bashWaitReason", () => {
   it.each([
-    ["sleep 30", "bash_sleep"],
+    ["sleep 31", "bash_sleep"],
     ["sleep 1m && gh run view 1", "bash_sleep"],
-    ["sleep 20 10", "bash_sleep"],
+    ["sleep 0.5m", "bash_sleep"],
+    ["sleep 20 11", "bash_sleep"],
     ["sleep infinity", "bash_sleep"],
     [
       "until curl -sf https://api.example.com/status; do sleep 5; done",
@@ -16,6 +17,8 @@ describe("bashWaitReason", () => {
       "bash_poll_loop",
     ],
     ["sleep 5", undefined],
+    ["sleep 30", undefined],
+    ["sleep 0m", undefined],
     ["docker compose up -d && sleep 10", undefined],
     ['sleep "$DELAY"', undefined],
     ["until curl -sf http://localhost:3000; do sleep 1; done", undefined],

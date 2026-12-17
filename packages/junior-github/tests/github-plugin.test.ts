@@ -21,7 +21,7 @@ import {
   vi,
 } from "vitest";
 import { githubPlugin } from "../src/index";
-import { GITHUB_WAIT_NUDGE } from "../src/wait-command";
+import { GITHUB_WAIT_REDIRECT } from "../src/wait-command";
 import {
   gitHooksPath,
   REPOSITORY_HOOK_NAMES,
@@ -4875,22 +4875,23 @@ via **Pat Requester**.
     ["for f in a b; do gh pr view $f; done", undefined],
     ["echo 'gh run watch 1'", undefined],
   ])(
-    "nudges a bash command that waits on GitHub: %s",
+    "refuses a bash command that waits on GitHub: %s",
     async (command, reason) => {
-      const nudges: unknown[] = [];
+      process.env["GITHUB_APP_BOT_NAME"] = "sentry-junior[bot]";
+      process.env["GITHUB_APP_BOT_EMAIL"] = "bot@example.com";
+      const before = beforeToolContext({
+        fullName: "David Cramer",
+        userId: "U039RR91S",
+        userName: "dcramer",
+      });
+      before.ctx.tool.input.command = command;
 
-      await githubPlugin().hooks?.afterToolExecute?.({
-        decision: {
-          deny() {},
-          nudge(message: string, options?: { reason?: string }) {
-            nudges.push({ message, ...options });
-          },
-        },
-        tool: { input: { command }, name: "bash" },
-      } as never);
+      await githubPlugin().hooks?.beforeToolExecute?.(before.ctx as never);
 
-      expect(nudges).toEqual(
-        reason ? [{ message: GITHUB_WAIT_NUDGE, reason }] : [],
+      expect(before.blocked).toEqual(
+        reason
+          ? { kind: "redirect", message: GITHUB_WAIT_REDIRECT, reason }
+          : undefined,
       );
     },
   );
