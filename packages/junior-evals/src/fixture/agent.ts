@@ -110,7 +110,6 @@ export interface FixtureAgent {
 export async function createFixtureAgent(
   options: JuniorAppOptions,
   context: FixtureTestContext,
-  engine: NonNullable<JuniorAppOptions["turnEngine"]>,
 ): Promise<FixtureAgent> {
   const queue = createInProcessWorkQueue();
   const background = new Set<Promise<unknown>>();
@@ -126,12 +125,12 @@ export async function createFixtureAgent(
   const gateway = installGatewayObserver();
   const blob = await installBlobMock();
   installWebReplay();
-  const queueApiUrl = await coreQueueApiUrl(engine);
+  const queueApiUrl = await coreQueueApiUrl();
   const firstPluginTaskSend = createPluginTaskDedupe();
   const deploy = async (appOptions: JuniorAppOptions) => {
     const deployed = await createApp({
       ...appOptions,
-      turnEngine: engine,
+      turnEngine: "core",
       limits: { ...appOptions.limits, eventWaitMs: 0 },
       queue: { ...appOptions.queue, apiUrl: queueApiUrl },
       threadWorkQueue: (consume) => queue.connect(consume),
@@ -155,7 +154,7 @@ export async function createFixtureAgent(
   };
   let { app, api, appContext } = await deploy(options);
   const coreQueue = await startEvalCoreQueue(appContext, {
-    run: appContext.config.turnEngine === "core",
+    run: true,
     fetch: async (request) => await app.request(request),
     track,
   });
