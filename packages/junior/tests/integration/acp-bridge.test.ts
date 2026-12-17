@@ -5,6 +5,8 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import * as acp from "@agentclientprotocol/sdk";
+import { eq } from "drizzle-orm";
+import { juniorTurnInbox } from "@/db/schema";
 import type { AppContext } from "@/app/context";
 import type { StateAdapter } from "chat";
 import type { Hono } from "hono";
@@ -27,11 +29,12 @@ import {
   createAcpTestApp,
 } from "../fixtures/acp-http";
 import { useAppContext } from "../fixtures/app-context";
-import { useMainTurnEngine } from "../fixtures/main-turn-engine";
+import { useAcceptingQueue } from "../fixtures/accepting-queue";
 
-useMainTurnEngine();
-
-const testApp = useAppContext();
+const queueUrl = useAcceptingQueue();
+const testApp = useAppContext(() => ({
+  options: { queue: { apiUrl: queueUrl() } },
+}));
 
 type StreamKind = "connection" | "session";
 
@@ -228,7 +231,7 @@ async function tempConnectionStore(): Promise<AcpConnectionStore> {
 async function createBridgeTarget() {
   const fixture = await createThreadFixture(testApp());
   const { app, context: appContext } = await createAcpTestApp({
-    threadWorkQueue: () => fixture.queue,
+    queue: { apiUrl: queueUrl() },
   });
   await appContext.state.connect();
   return { app, appContext, fixture };
@@ -238,7 +241,6 @@ async function queuePrompt(
   context: acp.ClientContext,
   sessionId: string,
   text: string,
-  queue: { hasQueuedMessages: () => boolean },
 ): Promise<{ settled: Promise<unknown> }> {
   const prompt = context
     .request(acp.methods.agent.session.prompt, {
@@ -246,8 +248,14 @@ async function queuePrompt(
       prompt: [{ type: "text", text }],
     })
     .catch((error: unknown) => error);
-  await vi.waitFor(() => {
-    expect(queue.hasQueuedMessages()).toBe(true);
+  await vi.waitFor(async () => {
+    await expect(
+      testApp()
+        .sql.db()
+        .select({ id: juniorTurnInbox.id })
+        .from(juniorTurnInbox)
+        .where(eq(juniorTurnInbox.threadId, sessionId)),
+    ).resolves.toHaveLength(1);
   });
   return { settled: prompt };
 }
@@ -614,7 +622,6 @@ describe("ACP stdio bridge", () => {
         context,
         sessionId,
         "Prompt during a stream cut.",
-        fixture.queue,
       );
       const cursorKey = `junior:acp:v1:connection:${connectionId}:stream:session:${createHash("sha256").update(sessionId).digest("hex").slice(0, 32)}:cursor`;
       await vi.waitFor(async () => {

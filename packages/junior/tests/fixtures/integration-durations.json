@@ -136,7 +136,6 @@
   "tests/integration/api/threads/status.test.ts": 3354,
   "tests/integration/api/threads/steer-pending-messages.test.ts": 326,
   "tests/integration/api/threads/stop-core.test.ts": 3387,
-  "tests/integration/api/threads/stop.test.ts": 4478,
   "tests/integration/api/threads/todos.test.ts": 254,
   "tests/integration/api/threads/tree-state.test.ts": 2671,
   "tests/integration/api/threads/watches.test.ts": 846,

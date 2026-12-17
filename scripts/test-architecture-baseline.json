@@ -15,7 +15,7 @@
     "packages/junior/tests/fixtures/mcp-oauth-callback-harness.ts": 2,
     "packages/junior/tests/fixtures/model-stream.ts": 1,
     "packages/junior/tests/integration/acp-http-recovery.test.ts": 19,
-    "packages/junior/tests/integration/acp-http.test.ts": 23,
+    "packages/junior/tests/integration/acp-http.test.ts": 7,
     "packages/junior/tests/integration/agent-continue-slack.test.ts": 4,
     "packages/junior/tests/integration/agent-dispatch-recovery.test.ts": 6,
     "packages/junior/tests/integration/agent-dispatch-work.test.ts": 12,
