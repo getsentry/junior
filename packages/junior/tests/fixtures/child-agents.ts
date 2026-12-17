@@ -32,13 +32,13 @@ import { deferred, type ThreadWorkQueueTestAdapter } from "./thread-work";
 import { createConfiguredJuniorSqlFixture } from "./sql";
 export const parentThreadId = "local:test:parent-agent";
 export const destination = {
-  conversationId: parentThreadId,
+  threadId: parentThreadId,
   platform: "local",
 } as const;
 export const spawnInput = {
   actor: { name: "parent-agent", platform: "system" } as const,
   input: "Summarize the durable task.",
-  parentConversationId: parentThreadId,
+  parentThreadId,
   reasoningLevel: "medium" as const,
 };
 export const slackParentThreadId = "slack:C123:1712345.0001";
@@ -60,7 +60,7 @@ export const slackSpawnInput = {
     teamId: "T123",
     userId: "U123",
   } as const,
-  parentConversationId: slackParentThreadId,
+  parentThreadId: slackParentThreadId,
 };
 
 export async function prepareParentThread(app: AppContext) {
@@ -68,7 +68,7 @@ export async function prepareParentThread(app: AppContext) {
   await migrateSchema(fixture.sql);
   const threadStore = createSqlStore(fixture.sql, app.state);
   await threadStore.recordActivity({
-    conversationId: parentThreadId,
+    threadId: parentThreadId,
     destination,
     nowMs: 1_000,
     source: "local",
@@ -81,7 +81,7 @@ export async function prepareSlackParentThread(app: AppContext) {
   await migrateSchema(fixture.sql);
   const threadStore = createSqlStore(fixture.sql, app.state);
   await threadStore.recordActivity({
-    conversationId: slackParentThreadId,
+    threadId: slackParentThreadId,
     destination: slackDestination,
     nowMs: 1_000,
     sessionSource: slackSource,
@@ -135,34 +135,34 @@ export async function expectNoMessageRewrites(
 type ChildAgentArgs = {
   conversationStore: ThreadStore;
   idempotencyKey: string;
-  parentConversationId: string;
+  parentThreadId: string;
   queue: ThreadWorkQueueTestAdapter;
   state: StateAdapter;
 };
 
 export type SpawnedChild = {
-  childConversationId: string;
-  parentConversationId: string;
+  childThreadId: string;
+  parentThreadId: string;
 };
 
 export async function spawnChildAgent(
   app: AppContext,
   args: ChildAgentArgs,
 ): Promise<SpawnedChild> {
-  const { childConversationId } = await spawnChild(
+  const { childThreadId } = await spawnChild(
     app,
     {
       ...spawnInput,
       idempotencyKey: args.idempotencyKey,
-      parentConversationId: args.parentConversationId,
+      parentThreadId: args.parentThreadId,
       parentToolCallId: args.idempotencyKey,
       parentTurnId: args.idempotencyKey,
     },
     args,
   );
   return {
-    childConversationId,
-    parentConversationId: args.parentConversationId,
+    childThreadId,
+    parentThreadId: args.parentThreadId,
   };
 }
 
@@ -171,15 +171,15 @@ export async function startRunningChildAgent(
   args: ChildAgentArgs,
 ): Promise<{ child: SpawnedChild; runId: string }> {
   const child = await spawnChildAgent(app, args);
-  args.queue.takeMessageFor(child.childConversationId);
+  args.queue.takeMessageFor(child.childThreadId);
   const lease = await startThreadWork(app, {
-    conversationId: child.childConversationId,
+    threadId: child.childThreadId,
     conversationStore: args.conversationStore,
     state: args.state,
   });
   const runId = (
     await getThreadWorkState({
-      conversationId: child.childConversationId,
+      threadId: child.childThreadId,
       state: args.state,
     })
   )?.execution.runId;
@@ -194,18 +194,16 @@ export async function expectChildAgentStopped(
   running: { child: SpawnedChild; runId: string },
   state: StateAdapter,
 ): Promise<void> {
-  const { childConversationId, parentConversationId } = running.child;
+  const { childThreadId, parentThreadId } = running.child;
   await expect(
     hasThreadStop({
-      conversationId: childConversationId,
+      threadId: childThreadId,
       runId: running.runId,
       state,
     }),
   ).resolves.toBe(true);
-  await expect(
-    listChildAgents(app, parentConversationId),
-  ).resolves.toContainEqual(
-    expect.objectContaining({ childConversationId, status: "stopped" }),
+  await expect(listChildAgents(app, parentThreadId)).resolves.toContainEqual(
+    expect.objectContaining({ childThreadId, status: "stopped" }),
   );
 }
 
@@ -289,7 +287,7 @@ export async function prepareSummarizedHistory(
     },
   ] as PiMessage[];
   const marked = await commitMessages(app, {
-    conversationId: threadId,
+    threadId,
     messages: summarized,
   });
   await app.stores.events.append(threadId, [
@@ -306,7 +304,7 @@ export async function prepareSummarizedHistory(
     },
   ]);
   await commitMessages(app, {
-    conversationId: threadId,
+    threadId,
     messages: [
       ...summarized,
       {
@@ -323,7 +321,7 @@ export async function prepareForkParentHistory(
 ): Promise<string> {
   const toolCallId = "spawn-fork";
   await commitMessages(app, {
-    conversationId: parentThreadId,
+    threadId: parentThreadId,
     messages: [
       {
         role: "user",
@@ -410,13 +408,13 @@ export function createPublishChildTurn(
 ) {
   return async (input: {
     actor: Actor;
-    conversationId: string;
+    threadId: string;
     turnId: string;
     update: AgentUpdate;
   }): Promise<void> =>
     await publishAgentUpdate(
       app,
-      input.conversationId,
+      input.threadId,
       {
         type: input.update.status === "failed" ? "turn_failed" : "turn",
         turnId: input.turnId,

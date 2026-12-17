@@ -138,7 +138,7 @@ async function watchedChild(
     resultsIn(fixture.model.agentPrompts(), PERSON_TEXT)[0]!,
   ).thread_id;
   await fixture.watch({
-    conversationId: fixture.conversationId(WATCHER_TS),
+    threadId: fixture.threadId(WATCHER_TS),
     events: [AGENT_UPDATE_EVENT_TYPE],
     expiresAtMs: Date.now() + 3_600_000,
     identifier: childId,
@@ -177,7 +177,7 @@ async function deployFinishes(
   settle: () => Promise<readonly AgentPrompt[]>,
 ) {
   await fixture.watch({
-    conversationId: childId,
+    threadId: childId,
     events: ["deploy.finished"],
     expiresAtMs: Date.now() + 3_600_000,
     identifier: DEPLOY,
@@ -227,7 +227,7 @@ describe.each(ENGINES)(
         const { fixture, childId, messageChild, settle } =
           await watchedChild(engine);
         await fixture.watch({
-          conversationId: fixture.conversationId(WATCHER_TS),
+          threadId: fixture.threadId(WATCHER_TS),
           events: [AGENT_UPDATE_EVENT_TYPE, "agent.retired"],
           quietEvents: [AGENT_UPDATE_EVENT_TYPE],
           expiresAtMs: Date.now() + 3_600_000,
@@ -327,16 +327,16 @@ describe.each(ENGINES)(
           ],
         });
 
-        await fixture.webJoin(fixture.conversationId(THREAD_TS));
+        await fixture.webJoin(fixture.threadId(THREAD_TS));
         await fixture.webMessage({
           text: "PERSON-IN-THREAD",
-          conversationId: childId,
+          threadId: childId,
         });
         await settle();
         const prompts = await settle();
 
         const watcherInputs = (
-          await fixture.events(fixture.conversationId(WATCHER_TS))
+          await fixture.events(fixture.threadId(WATCHER_TS))
         ).flatMap((event) =>
           event.type === "message" && event.payload["role"] === "user"
             ? [String(event.payload["text"])]
@@ -376,10 +376,10 @@ describe.each(ENGINES)(
           },
         });
 
-        await fixture.webJoin(fixture.conversationId(THREAD_TS));
+        await fixture.webJoin(fixture.threadId(THREAD_TS));
         await fixture.webMessage({
           text: "PERSON-IN-THREAD",
-          conversationId: childId,
+          threadId: childId,
         });
         const prompts = await settle();
 

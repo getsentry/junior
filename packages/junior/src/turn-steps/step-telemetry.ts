@@ -78,15 +78,14 @@ export async function recordWakeOutcome(
 }
 
 export function inThreadLogContext<
-  M extends { conversationId: string },
+  M extends { threadId: string },
   A extends unknown[],
 >(
   handler: (message: M, ...args: A) => Promise<void>,
 ): (message: M, ...args: A) => Promise<void> {
   return (message, ...args) =>
-    withLogContext(
-      { conversationId: message.conversationId, turnEngine: "core" },
-      () => handler(message, ...args),
+    withLogContext({ threadId: message.threadId, turnEngine: "core" }, () =>
+      handler(message, ...args),
     );
 }
 
@@ -113,7 +112,7 @@ function slackThreadLogContext(source: Source | undefined): LogContext {
   return {
     destinationName: source.channelId,
     ...(threadTs
-      ? { messageConversationId: `slack:${source.channelId}:${threadTs}` }
+      ? { messageThreadId: `slack:${source.channelId}:${threadTs}` }
       : undefined),
   };
 }
@@ -125,15 +124,14 @@ export async function findRootThreadId(
   const [row] = await executor
     .db()
     .select({
-      rootConversationId: juniorThreads.rootThreadId,
-      parentConversationId: juniorThreads.parentThreadId,
+      rootThreadId: juniorThreads.rootThreadId,
+      parentThreadId: juniorThreads.parentThreadId,
     })
     .from(juniorThreads)
     .where(eq(juniorThreads.threadId, threadId));
   return (
-    row?.rootConversationId ??
-    (!row ||
-    isTopLevel({ parentConversationId: row.parentConversationId ?? undefined })
+    row?.rootThreadId ??
+    (!row || isTopLevel({ parentThreadId: row.parentThreadId ?? undefined })
       ? threadId
       : undefined)
   );
@@ -169,10 +167,8 @@ export function stepTelemetry(
     withStepContext: async (turn, run) => {
       const [found, root, visibility, eventTypes] = await Promise.all([
         findTurnRequester(deps, turn).catch(() => undefined),
-        findRootThreadId(deps.executor, turn.conversationId).catch(
-          () => undefined,
-        ),
-        resolveRootVisibility(deps.executor, turn.conversationId).then(
+        findRootThreadId(deps.executor, turn.threadId).catch(() => undefined),
+        resolveRootVisibility(deps.executor, turn.threadId).then(
           (resolved) => resolved.visibility,
           () => "private" as const,
         ),
@@ -187,8 +183,8 @@ export function stepTelemetry(
           `invoke_agent ${bot.name}`,
           "gen_ai.invoke_agent",
           {
-            conversationId: turn.conversationId,
-            rootConversationId: root,
+            threadId: turn.threadId,
+            rootThreadId: root,
             turnId: turn.turnId,
             turnEngine: "core",
             ...requesterLogContext(found),
@@ -207,7 +203,7 @@ export function stepTelemetry(
             "gen_ai.agent.reasoning.level": bot.reasoningLevel,
             "gen_ai.output.type": "text",
             "app.conversation.privacy": privacy,
-            "app.ai.session.conversation_id": turn.conversationId,
+            "app.ai.session.conversation_id": turn.threadId,
             "app.ai.turn.session_id": turn.turnId,
           },
         ),
@@ -282,7 +278,7 @@ export function reportStepFailure(
         new Error(message),
         "conversation.turn.agent_run_failed",
         {
-          conversationId: report.conversationId,
+          threadId: report.threadId,
           runId: report.turnId,
           turnId: report.turnId,
         },

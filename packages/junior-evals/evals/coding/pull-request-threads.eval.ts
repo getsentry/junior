@@ -29,7 +29,7 @@ async function startPullRequestThread(
     "No child Thread: this run does not test its PR events",
   ).toEqual(expect.any(String));
   await insertWatch(app, {
-    conversation: { conversationId: spawned!.thread_id! },
+    conversation: { threadId: spawned!.thread_id! },
     events,
     identifier: pullRequest,
     intent:

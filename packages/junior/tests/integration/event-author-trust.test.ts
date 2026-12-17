@@ -123,7 +123,7 @@ describe("Event author trust", () => {
     getPluginTools({
       app: appContext,
       actor: { platform: "slack", teamId: "T123", userId: "U123" },
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       destination: SLACK_DESTINATION,
       egress: { fetch: async () => new Response("ok") },
       source: createSlackSource({
@@ -209,7 +209,7 @@ describe("Event author trust", () => {
 
     const work = await getThreadWorkState({
       state: appContext.state,
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
     });
     const messages = work?.messages ?? [];
     expect(
@@ -338,7 +338,7 @@ describe("Event author Message", () => {
     });
     await recordWebThreadActivity(testApp(), {
       actor,
-      conversationId: threadId,
+      threadId,
       conversationStore,
       nowMs: 1,
     });
@@ -389,7 +389,7 @@ describe("Event author Message", () => {
     expect(row?.actorIdentityId).toBe(identityId);
     await expect(
       rootThreadIdsForParticipant(testApp().sql, {
-        rootConversationIds: [threadId],
+        rootThreadIds: [threadId],
         userId: authorUserId,
       }),
     ).resolves.toEqual(new Set());

@@ -67,12 +67,12 @@ describe("context compaction projection reset", () => {
     ];
 
     const firstCommit = await commitMessages(testApp(), {
-      conversationId: threadId,
+      threadId,
       messages: priorMessages,
     });
     await expect(
       commitMessages(testApp(), {
-        conversationId: threadId,
+        threadId,
         messages: [...priorMessages, user("What did it find?", 3)],
       }),
     ).resolves.toMatchObject({ committedSeq: 2 });
@@ -82,8 +82,7 @@ describe("context compaction projection reset", () => {
       usage: { input: 5 },
     });
     expect(
-      (await loadThreadProjection(testApp(), { conversationId: threadId }))
-        .messages,
+      (await loadThreadProjection(testApp(), { threadId })).messages,
     ).toHaveLength(3);
   });
 
@@ -137,18 +136,17 @@ describe("context compaction projection reset", () => {
       6,
     );
     await commitMessages(testApp(), {
-      conversationId: threadId,
+      threadId,
       messages: [...history, context, prompt],
       newMessageProvenance: { authority: "instruction", actor: alice },
     });
-    const askProvenance = (
-      await loadThreadProjection(testApp(), { conversationId: threadId })
-    ).provenance[4];
+    const askProvenance = (await loadThreadProjection(testApp(), { threadId }))
+      .provenance[4];
 
     const args: ActiveContextCompactionArgs = {
       app: testApp(),
       contextWindowTokens: testApp().config.bot.contextWindowTokens,
-      conversationId: threadId,
+      threadId,
       modelId: "openai/gpt-5.4",
       pendingMessages: [
         { message: prompt, provenance: { authority: "instruction" } },
@@ -181,7 +179,7 @@ describe("context compaction projection reset", () => {
     });
     expect(result.piMessages!.at(-1)).toEqual(prompt);
     const projection = await loadThreadProjection(testApp(), {
-      conversationId: threadId,
+      threadId,
     });
     expect(projection.messages).toEqual(result.piMessages);
     expect(projection.provenance[1]).toEqual(askProvenance);
@@ -199,7 +197,7 @@ describe("context compaction projection reset", () => {
     const threadId = "conversation-active-pending-hard-limit";
     const original = [user("Keep this committed history.", 1)];
     await commitMessages(testApp(), {
-      conversationId: threadId,
+      threadId,
       messages: original,
     });
 
@@ -208,7 +206,7 @@ describe("context compaction projection reset", () => {
         {
           app: testApp(),
           contextWindowTokens: testApp().config.bot.contextWindowTokens,
-          conversationId: threadId,
+          threadId,
           mode: "active",
           modelId: "openai/gpt-5.4",
           pendingMessages: [
@@ -247,8 +245,7 @@ describe("context compaction projection reset", () => {
       ),
     ).rejects.toBeInstanceOf(ContextInputLimitExceededError);
     expect(
-      (await loadThreadProjection(testApp(), { conversationId: threadId }))
-        .messages,
+      (await loadThreadProjection(testApp(), { threadId })).messages,
     ).toEqual(original);
   });
 
@@ -273,7 +270,7 @@ describe("context compaction projection reset", () => {
         workspaces: [],
       });
     const sessionContext = buildTurnContextPrompt({
-      runtime: { conversationId: threadId },
+      runtime: { threadId },
     })!.replace(
       "\n\n</runtime-turn-context>",
       "\n\n<disabled-tools>\n- `firstTurnTool`: First Turn only.\n</disabled-tools>\n\n<script-tools>\ntools.a\n</script-tools>\n\n</runtime-turn-context>",
@@ -349,7 +346,7 @@ describe("context compaction projection reset", () => {
       const args: ActiveContextCompactionArgs = {
         app: testApp(),
         contextWindowTokens: testApp().config.bot.contextWindowTokens,
-        conversationId: threadId,
+        threadId,
         mode: "active",
         modelId: "openai/gpt-5.4",
         pendingMessages: [
@@ -423,7 +420,7 @@ describe("context compaction projection reset", () => {
     const threadId = "conversation-active-hard-limit";
     const original = [user("Keep this committed history.", 1)];
     await commitMessages(testApp(), {
-      conversationId: threadId,
+      threadId,
       messages: original,
     });
 
@@ -432,7 +429,7 @@ describe("context compaction projection reset", () => {
         {
           app: testApp(),
           contextWindowTokens: testApp().config.bot.contextWindowTokens,
-          conversationId: threadId,
+          threadId,
           mode: "active",
           modelId: "openai/gpt-5.4",
           piMessages: [
@@ -454,8 +451,7 @@ describe("context compaction projection reset", () => {
       ),
     ).rejects.toBeInstanceOf(ContextInputLimitExceededError);
     expect(
-      (await loadThreadProjection(testApp(), { conversationId: threadId }))
-        .messages,
+      (await loadThreadProjection(testApp(), { threadId })).messages,
     ).toEqual(original);
   });
 });

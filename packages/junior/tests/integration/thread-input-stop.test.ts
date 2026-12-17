@@ -86,7 +86,7 @@ describe("Thread input stop", () => {
         );
         await hydrateThreadMessages(testApp(), {
           conversation: thread,
-          conversationId: threadId,
+          threadId,
         });
         expect(thread.processing.pendingAuth).toBeUndefined();
         expect(
@@ -97,14 +97,14 @@ describe("Thread input stop", () => {
         await expect(
           getWebAuthorization(testApp(), {
             actorId: webTestActor.userId,
-            conversationId: threadId,
+            threadId,
           }),
         ).resolves.toBeUndefined();
 
         await wakePausedTurn(
           testApp(),
           {
-            conversationId: threadId,
+            threadId,
             destination: slackDestination,
             expectedVersion: paused!.version,
             turnId: personTurnId,
@@ -132,7 +132,7 @@ describe("Thread input stop", () => {
         "thread-step-stop",
       );
       harness.onRun(async (run) => {
-        await storeThreadStop(testApp(), run.conversationId);
+        await storeThreadStop(testApp(), run.threadId);
         await run.durability?.checkStop?.();
         run.signal?.throwIfAborted();
         throw new Error("The stored stop did not abort the run");
@@ -143,7 +143,7 @@ describe("Thread input stop", () => {
         status: "completed",
       });
       expect(harness.runs.at(-1)).toMatchObject({
-        conversationId: threadId,
+        threadId,
         source: { kind: "web" },
       });
       await expect(loadTurnEvents(testApp(), threadId)).resolves.toContainEqual(
@@ -173,7 +173,7 @@ describe("Thread input stop", () => {
         sliceId: 2,
       });
       await cancelSignInPausedTurn(testApp(), {
-        conversationId: threadId,
+        threadId,
         turnId,
       });
 

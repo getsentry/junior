@@ -75,12 +75,12 @@ describe("session source", () => {
       normalizeSessionSource({
         kind: "local",
         visibility: "private",
-        conversationId: "local:abc123:demo",
+        threadId: "local:abc123:demo",
       }),
     ).toEqual({
       kind: "local",
       visibility: "private",
-      conversationId: "local:abc123:demo",
+      threadId: "local:abc123:demo",
     });
   });
 });

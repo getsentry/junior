@@ -19,7 +19,7 @@ async function runTask(
     await processPluginTask(message, { app });
   } catch (error) {
     logException(error, "conversation.plugin.session_completion_task.failed", {
-      conversationId: threadId,
+      threadId,
       pluginName: message.plugin,
       taskName: message.name,
       turnId,
@@ -31,16 +31,16 @@ export async function runTurnEndTasks(args: {
   app: AppContext;
   behavior: Pick<TurnBehavior, "conversationMetadata" | "sessionTasks">;
   completed: boolean;
-  conversationId: string;
+  threadId: string;
   send?: SendPluginTask;
   turnId: string;
 }): Promise<void> {
-  const { behavior, conversationId, turnId } = args;
-  const params = { conversationId, sessionId: turnId };
+  const { behavior, threadId, turnId } = args;
+  const params = { threadId, sessionId: turnId };
   const send =
     args.send ??
     (async (message: PluginTaskQueueMessage) => {
-      await runTask(args.app, message, conversationId, turnId);
+      await runTask(args.app, message, threadId, turnId);
     });
   if (args.completed && behavior.sessionTasks) {
     try {
@@ -50,7 +50,7 @@ export async function runTurnEndTasks(args: {
         error,
         "conversation.plugin.session_completion_task.failed",
         {
-          conversationId,
+          threadId,
           turnId,
         },
       );

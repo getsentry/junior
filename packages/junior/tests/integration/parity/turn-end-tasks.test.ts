@@ -31,7 +31,7 @@ describe.each(ENGINES)(
         await fixture.mention({ text: "is the deploy done?", ts: THREAD_TS });
         await fixture.drain();
 
-        const threadId = fixture.conversationId(THREAD_TS);
+        const threadId = fixture.threadId(THREAD_TS);
         expect(runs).toHaveLength(1);
         expect(runs[0]).toMatchObject({
           threadId,
@@ -89,7 +89,7 @@ describe.each(ENGINES)(
         await fixture.mention({ text: "is the deploy done?", ts: THREAD_TS });
         await fixture.drain();
 
-        const threadId = fixture.conversationId(THREAD_TS);
+        const threadId = fixture.threadId(THREAD_TS);
         expect([...ran].sort()).toEqual(["checks", "records"]);
         const metadata = await fixture.conversationMetadata(threadId);
         expect(metadata?.summary).toBeTruthy();
@@ -102,7 +102,7 @@ describe.each(ENGINES)(
         fixture.model.reply("The deploy finished.", "The canary is green.");
         await fixture.mention({ text: "is the deploy done?", ts: THREAD_TS });
         await fixture.drain();
-        const threadId = fixture.conversationId(THREAD_TS);
+        const threadId = fixture.threadId(THREAD_TS);
         const first = await fixture.conversationMetadata(threadId);
 
         await fixture.threadMessage({

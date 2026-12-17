@@ -19,7 +19,7 @@ describe("conversation Location URL", () => {
     try {
       await migrateSchema(fixture.sql);
       await store.recordActivity({
-        conversationId: threadId,
+        threadId,
         destination: {
           platform: "slack",
           teamId: "T123",
@@ -81,7 +81,7 @@ describe("conversation Location URL", () => {
       });
 
       await store.recordActivity({
-        conversationId: "slack:D123:1700000000.000200",
+        threadId: "slack:D123:1700000000.000200",
         destination: {
           platform: "slack",
           teamId: "T123",
@@ -115,7 +115,7 @@ describe("conversation Location URL", () => {
       );
       await testApp().state.set("slack-team-domain:T456", "shared", 60_000);
       await store.recordActivity({
-        conversationId: "slack:C456:1700000000.000300",
+        threadId: "slack:C456:1700000000.000300",
         destination: {
           platform: "slack",
           teamId: "T456",

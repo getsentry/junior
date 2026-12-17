@@ -84,7 +84,7 @@ describe("active-turn context compaction", () => {
       {
         app: testApp(),
         contextWindowTokens: testApp().config.bot.contextWindowTokens,
-        conversationId: "conversation-provider-usage",
+        threadId: "conversation-provider-usage",
         mode: "active",
         modelId: "openai/gpt-5.4",
         piMessages: [
@@ -113,7 +113,7 @@ describe("active-turn context compaction", () => {
       {
         app: testApp(),
         contextWindowTokens: testApp().config.bot.contextWindowTokens,
-        conversationId: "conversation-tool-details",
+        threadId: "conversation-tool-details",
         mode: "active",
         modelId: "openai/gpt-5.4",
         piMessages: [
@@ -148,15 +148,15 @@ describe("active-turn context compaction", () => {
       await import("@/threads/projection");
     const threadId = "conversation-active-capacity";
     await commitMessages(testApp(), {
-      conversationId: threadId,
+      threadId,
       messages: [user("Make the requested edit.", 1)],
     });
     const { changeTodos } = await import("@/chat/todos/store");
-    const self = { conversationId: threadId };
+    const self = { threadId };
     const {
       todos: [edit, test],
     } = await changeTodos(testApp(), testApp().sql, {
-      conversationId: threadId,
+      threadId,
       nowMs: 1,
       change: {
         add: [
@@ -219,7 +219,7 @@ describe("active-turn context compaction", () => {
     const args: ActiveContextCompactionArgs = {
       app: testApp(),
       contextWindowTokens: testApp().config.bot.contextWindowTokens,
-      conversationId: threadId,
+      threadId,
       mode: "active",
       modelId: "openai/gpt-5.4",
       pendingMessages: [
@@ -279,16 +279,15 @@ describe("active-turn context compaction", () => {
     );
     await expect(
       commitMessages(testApp(), {
-        conversationId: threadId,
+        threadId,
         messages: result.piMessages!,
       }),
     ).resolves.toBeDefined();
-    const durable = (
-      await loadThreadProjection(testApp(), { conversationId: threadId })
-    ).messages;
+    const durable = (await loadThreadProjection(testApp(), { threadId }))
+      .messages;
     expect(durable).toEqual(result.piMessages);
     const projection = await loadThreadProjection(testApp(), {
-      conversationId: threadId,
+      threadId,
     });
     expect(projection.provenance[0]).toEqual({ authority: "context" });
     expect(projection.provenance[1]).toMatchObject({

@@ -22,18 +22,18 @@ export async function clearWait(
     tracer,
   }: Pick<EngineContext, "executor" | "queue" | "queueSecret" | "tracer">,
   {
-    conversationId,
+    threadId,
     turnId,
     reason,
-  }: { conversationId: string; turnId?: string; reason: string },
+  }: { threadId: string; turnId?: string; reason: string },
 ): Promise<void> {
   const resumed = await executor.transaction(() =>
-    withThreadEventLock(executor, conversationId, () =>
-      clearWaitReason({ executor }, { conversationId, turnId }, reason),
+    withThreadEventLock(executor, threadId, () =>
+      clearWaitReason({ executor }, { threadId, turnId }, reason),
     ),
   );
   if (resumed) {
-    await publishWake({ queue, queueSecret, tracer }, conversationId);
+    await publishWake({ queue, queueSecret, tracer }, threadId);
   }
 }
 
@@ -48,13 +48,13 @@ export async function announceWait(
     EngineContext,
     "executor" | "queue" | "queueSecret" | "tracer" | "reportTurnEnded"
   >,
-  turn: { conversationId: string; turnId: string; stepSeq: number },
+  turn: { threadId: string; turnId: string; stepSeq: number },
   { untilMs, cancelled }: { untilMs: number | undefined; cancelled: string[] },
 ): Promise<void> {
   if (cancelled.length > 0) {
     await publishEndedTurns(
       { executor, queue, queueSecret, tracer, reportTurnEnded },
-      turn.conversationId,
+      turn.threadId,
     );
   }
   if (untilMs === undefined) {
@@ -62,7 +62,7 @@ export async function announceWait(
   }
   const delayMs = untilMs - Date.now();
   if (delayMs <= MAX_WAKE_DELAY_MS) {
-    await publishWake({ queue, queueSecret, tracer }, turn.conversationId, {
+    await publishWake({ queue, queueSecret, tracer }, turn.threadId, {
       delayMs: Math.max(0, delayMs),
       idempotencyKey: `${WAIT_WAKE_KEY_PREFIX}${turn.turnId}:${turn.stepSeq}`,
     });
@@ -109,9 +109,9 @@ export async function findExpiredWaits(
 ): Promise<string[]> {
   const rows = await executor
     .db()
-    .selectDistinct({ conversationId: juniorTurns.conversationId })
+    .selectDistinct({ threadId: juniorTurns.threadId })
     .from(juniorTurns)
     .where(waitExpired())
     .limit(limit);
-  return rows.map((row) => row.conversationId);
+  return rows.map((row) => row.threadId);
 }

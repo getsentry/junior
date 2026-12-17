@@ -153,10 +153,10 @@ function listedChildAgent(
   relation: AgentRelation,
   agent: ChildAgent,
 ): ListedAgent {
-  const url = getDashboardThreadLink(app, agent.childConversationId);
+  const url = getDashboardThreadLink(app, agent.childThreadId);
   return {
     relation,
-    thread_id: agent.childConversationId,
+    thread_id: agent.childThreadId,
     ...(agent.agentName ? { name: agent.agentName } : undefined),
     kind: agent.kind,
     status: agent.status,
@@ -171,8 +171,8 @@ function listedChildAgent(
     ...(relation === "sibling"
       ? {
           subscribable: agentWatch({
-            conversationId: agent.childConversationId,
-            title: agent.title ?? agent.agentName ?? agent.childConversationId,
+            threadId: agent.childThreadId,
+            title: agent.title ?? agent.agentName ?? agent.childThreadId,
           }),
         }
       : undefined),
@@ -183,13 +183,13 @@ function listedMatch(
   app: Pick<AppContext, "config">,
   match: ThreadSearchResult,
 ): ListedAgent {
-  const url = getDashboardThreadLink(app, match.conversationId);
+  const url = getDashboardThreadLink(app, match.threadId);
   return {
     relation: "other",
-    thread_id: match.conversationId,
+    thread_id: match.threadId,
     ...(match.kind ? { kind: match.kind } : undefined),
-    ...(match.rootConversationId !== match.conversationId
-      ? { root_thread_id: match.rootConversationId }
+    ...(match.rootThreadId !== match.threadId
+      ? { root_thread_id: match.rootThreadId }
       : undefined),
     status: match.status,
     ...(match.title ? { title: match.title } : undefined),
@@ -197,8 +197,8 @@ function listedMatch(
     ...(match.archived ? { archived: true as const } : undefined),
     updated_at: new Date(match.updatedAtMs).toISOString(),
     subscribable: agentWatch({
-      conversationId: match.conversationId,
-      title: match.title ?? match.conversationId,
+      threadId: match.threadId,
+      title: match.title ?? match.threadId,
     }),
   };
 }
@@ -400,15 +400,13 @@ export function createListAgentsTool(
         : undefined;
       const matches = await searchThreads(app, db, {
         ...(context.embedder ? { embedder: context.embedder } : undefined),
-        requesterConversationId: context.conversationId,
+        requesterThreadId: context.threadId,
         search: {
           ...(afterMs !== undefined ? { afterMs } : undefined),
           ...(annotation ? { annotation } : undefined),
           ...(beforeMs !== undefined ? { beforeMs } : undefined),
           ...(channelId ? { channelId } : undefined),
-          ...(input.thread_ids
-            ? { conversationIds: input.thread_ids }
-            : undefined),
+          ...(input.thread_ids ? { threadIds: input.thread_ids } : undefined),
           includeArchived: input.include_archived ?? false,
           limit: input.limit ?? DEFAULT_LIMIT,
           ...(input.participating && personUserId
@@ -421,8 +419,7 @@ export function createListAgentsTool(
       });
       const members = new Map(team.map((agent) => [agent.thread_id, agent]));
       const agents = await mapBounded(matches, async (match) => {
-        const listed =
-          members.get(match.conversationId) ?? listedMatch(app, match);
+        const listed = members.get(match.threadId) ?? listedMatch(app, match);
         const channelFields = channels
           ? await channels.describeMatch(match, { includeUrl: !listed.url })
           : undefined;
@@ -434,8 +431,8 @@ export function createListAgentsTool(
 }
 
 type TeamContext = {
-  conversationId: string;
-  parentConversationId?: string | undefined;
+  threadId: string;
+  parentThreadId?: string | undefined;
 };
 
 async function listTeamWithRuns(
@@ -451,11 +448,11 @@ async function listTeamWithRuns(
 }> {
   const [members, run] = await Promise.all([
     listTeam(app, context),
-    readThreadAutomationRun(app, context.conversationId),
+    readThreadAutomationRun(app, context.threadId),
   ]);
   if (!run) return { members };
   const runs = await searchThreads(app, db, {
-    requesterConversationId: context.conversationId,
+    requesterThreadId: context.threadId,
     search: {
       automationId: run.automationId,
       includeArchived: true,
@@ -489,19 +486,18 @@ async function listTeam(
   );
   const details = parent
     ? await loadParentAgentFields(app, {
-        conversationId: context.conversationId,
-        parentConversationId: parent.conversationId,
+        threadId: context.threadId,
+        parentThreadId: parent.threadId,
       })
     : {};
-  const parentUrl =
-    parent && getDashboardThreadLink(app, parent.conversationId);
+  const parentUrl = parent && getDashboardThreadLink(app, parent.threadId);
   return [
     ...(self ? [listedChildAgent(app, "self", self)] : []),
     ...(parent
       ? [
           {
             relation: "parent" as const,
-            thread_id: parent.conversationId,
+            thread_id: parent.threadId,
             status: parent.status,
             ...(parentUrl ? { url: parentUrl } : undefined),
             updated_at: new Date(parent.updatedAtMs).toISOString(),

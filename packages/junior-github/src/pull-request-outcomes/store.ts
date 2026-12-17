@@ -32,7 +32,7 @@ export type GitHubPullRequestOutcomeInput = z.output<
 >;
 
 export interface GitHubPullRequestConversationsInput {
-  conversationIds: string[];
+  threadIds: string[];
   pullRequestId: string;
 }
 

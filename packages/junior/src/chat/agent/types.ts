@@ -79,7 +79,7 @@ export type SpawnAgentInput = {
 };
 
 export type SpawnAgentResult = {
-  childConversationId: string;
+  childThreadId: string;
 };
 
 export type SpawnAgent = (
@@ -93,7 +93,7 @@ export type MessageAgentInput = {
 };
 
 export type MessageAgentResult = {
-  conversationId: string;
+  threadId: string;
   delivery: "noted" | "queued" | "started";
 };
 
@@ -216,8 +216,8 @@ export interface AgentHistory {
 }
 
 export type AgentRun = {
-  conversationId: string;
-  parentConversationId?: string;
+  threadId: string;
+  parentThreadId?: string;
   turnId: string;
   runId?: string;
 
@@ -290,7 +290,7 @@ export function actorFromRun(
 export function assertRunConsistency(
   run: Pick<
     AgentRun,
-    | "conversationId"
+    | "threadId"
     | "source"
     | "location"
     | "destination"
@@ -319,15 +319,12 @@ export function assertRunConsistency(
           "Run source and destination platforms do not match",
         );
       }
-      if (source.conversationId !== destination.conversationId) {
+      if (source.threadId !== destination.threadId) {
         throw new TypeError(
           "Source and destination conversation IDs do not match",
         );
       }
-      if (
-        run.surface !== "internal" &&
-        destination.conversationId !== run.conversationId
-      ) {
+      if (run.surface !== "internal" && destination.threadId !== run.threadId) {
         throw new TypeError(
           "Source, destination, and run conversation IDs do not match",
         );
@@ -335,10 +332,7 @@ export function assertRunConsistency(
       break;
     }
     case "web": {
-      if (
-        run.surface !== "internal" &&
-        source.conversationId !== run.conversationId
-      ) {
+      if (run.surface !== "internal" && source.threadId !== run.threadId) {
         throw new TypeError("Web source and run conversation IDs do not match");
       }
       switch (destination.platform) {
@@ -346,14 +340,14 @@ export function assertRunConsistency(
           if (thread?.kind === "thread" && thread.hasParent) {
             break;
           }
-          if (source.conversationId !== destination.conversationId) {
+          if (source.threadId !== destination.threadId) {
             throw new TypeError(
               "Source and destination conversation IDs do not match",
             );
           }
           if (
             run.surface !== "internal" &&
-            destination.conversationId !== run.conversationId
+            destination.threadId !== run.threadId
           ) {
             throw new TypeError(
               "Source, destination, and run conversation IDs do not match",

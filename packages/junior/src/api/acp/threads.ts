@@ -55,13 +55,13 @@ type TurnPage = {
 
 export type AcpThreads = {
   cancel(args: {
-    conversationId: string;
+    threadId: string;
     user: User;
   }): Promise<"cancelled" | "not_found">;
-  create(args: { conversationId: string; user: User }): Promise<void>;
-  hasAccess(args: { conversationId: string; user: User }): Promise<boolean>;
+  create(args: { threadId: string; user: User }): Promise<void>;
+  hasAccess(args: { threadId: string; user: User }): Promise<boolean>;
   prompt(args: {
-    conversationId: string;
+    threadId: string;
     idempotencyKey: string;
     text: string;
     user: User;
@@ -69,7 +69,7 @@ export type AcpThreads = {
   readMessages(threadId: string): Promise<ThreadMessage[]>;
   readTurn(args: {
     afterCursor: number;
-    conversationId: string;
+    threadId: string;
     messageId: string;
     turnId: string;
   }): Promise<TurnPage>;
@@ -101,7 +101,7 @@ async function hasThreadAccess(
 }
 
 async function turnTerminalIsReady(args: {
-  conversationId: string;
+  threadId: string;
   eventStore: ThreadEventStore;
   messageId: string;
   state: StateAdapter;
@@ -109,7 +109,7 @@ async function turnTerminalIsReady(args: {
   turnId: string;
 }): Promise<boolean> {
   const thread = await getThread({
-    conversationId: args.conversationId,
+    threadId: args.threadId,
     state: args.state,
   });
   if (
@@ -123,7 +123,7 @@ async function turnTerminalIsReady(args: {
     return true;
   }
 
-  const later = await args.eventStore.query(args.conversationId, {
+  const later = await args.eventStore.query(args.threadId, {
     afterSeq: args.terminalSeq,
     limit: 1,
     types: ["turn_started"],
@@ -161,12 +161,12 @@ export function createAcpThreads(
   options: ThreadOptions,
 ): AcpThreads {
   return {
-    async cancel({ conversationId, user }) {
-      if (!(await hasThreadAccess(options.sql.db(), conversationId, user))) {
+    async cancel({ threadId, user }) {
+      if (!(await hasThreadAccess(options.sql.db(), threadId, user))) {
         return "not_found";
       }
       const stopped = await stopThread(app, {
-        conversationId,
+        threadId,
         conversationStore: options.conversationStore,
         queue: options.queue,
         state: options.state,
@@ -181,37 +181,37 @@ export function createAcpThreads(
       return "cancelled";
     },
 
-    async create({ conversationId, user }) {
+    async create({ threadId, user }) {
       await recordWebThreadActivity(app, {
         actor: webActorFromUser(user),
-        conversationId,
+        threadId,
         conversationStore: options.conversationStore,
         nowMs: Date.now(),
         rootVisibility: "private",
       });
     },
 
-    async hasAccess({ conversationId, user }) {
-      return await hasThreadAccess(options.sql.db(), conversationId, user);
+    async hasAccess({ threadId, user }) {
+      return await hasThreadAccess(options.sql.db(), threadId, user);
     },
 
-    async prompt({ conversationId, idempotencyKey, text, user }) {
-      const access = await readAccess(options.sql.db(), conversationId, user);
+    async prompt({ threadId, idempotencyKey, text, user }) {
+      const access = await readAccess(options.sql.db(), threadId, user);
       if (!canAddThreadMessages(access)) {
         return { status: "not_found" };
       }
       const currentCursor = await latestEventCursor(
         options.eventStore,
-        conversationId,
+        threadId,
       );
-      if (await getAuthPausedThreadTurnId(app, conversationId)) {
+      if (await getAuthPausedThreadTurnId(app, threadId)) {
         return { status: "active" };
       }
       const result = await appendAndEnqueueWebMessage(
         app,
         {
           actor: webActorFromUser(user),
-          conversationId,
+          threadId,
           idempotencyKey,
           message: text,
         },
@@ -245,14 +245,9 @@ export function createAcpThreads(
         .map(({ id, role, text }) => ({ id, role, text }));
     },
 
-    async readTurn({
-      afterCursor,
-      conversationId,
-      messageId,
-      turnId: mainTurnId,
-    }) {
+    async readTurn({ afterCursor, threadId, messageId, turnId: mainTurnId }) {
       const promptTurn = await compat__promptTurn(options.coreTurns, {
-        conversationId,
+        threadId,
         messageId,
         mainTurnId,
       });
@@ -267,7 +262,7 @@ export function createAcpThreads(
         return { cursor: afterCursor, messages: [] };
       }
       const { turnId } = promptTurn;
-      const page = await options.eventStore.query(conversationId, {
+      const page = await options.eventStore.query(threadId, {
         afterSeq: afterCursor,
         limit: EVENT_PAGE_SIZE,
         types: ["message", "turn_completed", "turn_failed"],
@@ -291,14 +286,14 @@ export function createAcpThreads(
 
       let terminal: TurnTerminal | undefined;
       const terminalEvent = await options.eventStore.loadByIdempotencyKey(
-        conversationId,
+        threadId,
         `turn:${turnId}:terminal`,
       );
       if (
         terminalEvent &&
         terminalEvent.seq <= cursor &&
         (await turnTerminalIsReady({
-          conversationId,
+          threadId,
           eventStore: options.eventStore,
           messageId,
           state: options.state,

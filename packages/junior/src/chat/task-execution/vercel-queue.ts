@@ -56,7 +56,7 @@ export function createVercelThreadWorkQueue(
       return await withSpan(
         "conversation.work.publish",
         "queue.publish",
-        { conversationId: message.conversationId },
+        { threadId: message.threadId },
         async (setSpanAttributes) => {
           const result = await client.send(topic, payload, {
             idempotencyKey: sendOptions?.idempotencyKey,

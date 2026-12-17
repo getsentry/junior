@@ -135,12 +135,12 @@ function signedStorage() {
       },
     },
     store: async (file: {
-      conversationId?: string;
+      threadId?: string;
       filename: string;
       mimeType: string;
     }) =>
       await storeAttachment({
-        conversationId: file.conversationId ?? THREAD_ID,
+        threadId: file.threadId ?? THREAD_ID,
         db: testApp().sql,
         file: {
           data: Buffer.from("audio bytes"),
@@ -151,7 +151,7 @@ function signedStorage() {
       }),
     storeLargeSlackFile: async () =>
       await storeAttachment({
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         db: testApp().sql,
         file: {
           bytes: 30 * MIB,
@@ -167,7 +167,7 @@ function signedStorage() {
 
 async function recordThread(threadId: string): Promise<void> {
   await testApp().stores.conversations.recordActivity({
-    conversationId: threadId,
+    threadId,
     destination: { channelId: "CAUDIO", platform: "slack", teamId: "TAUDIO" },
     nowMs: 1,
     source: "slack",
@@ -182,9 +182,9 @@ function createTool(
   readAttachmentSource?: ReadAttachmentSource,
 ) {
   return createTranscribeAudioTool(testApp(), {
-    conversationId: THREAD_ID,
+    threadId: THREAD_ID,
     db: testApp().sql,
-    modelCost: { conversationId: THREAD_ID },
+    modelCost: { threadId: THREAD_ID },
     modelId: "elevenlabs/scribe-v2",
     ...(readAttachmentSource ? { readAttachmentSource } : undefined),
     storage,
@@ -371,7 +371,7 @@ describe("transcribeAudio tool", () => {
 
   it("refuses attachments that it cannot transcribe before it signs a URL", async () => {
     await testApp().stores.conversations.recordActivity({
-      conversationId: OTHER_THREAD_ID,
+      threadId: OTHER_THREAD_ID,
       destination: { channelId: "DOTHER", platform: "slack", teamId: "TAUDIO" },
       nowMs: 1,
       source: "slack",
@@ -379,7 +379,7 @@ describe("transcribeAudio tool", () => {
     });
     const files = signedStorage();
     const elsewhere = await files.store({
-      conversationId: OTHER_THREAD_ID,
+      threadId: OTHER_THREAD_ID,
       filename: "elsewhere.m4a",
       mimeType: "audio/mp4",
     });

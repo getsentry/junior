@@ -104,10 +104,7 @@ export async function recordCodeChange(
 
   const values = {
     closedAt: change.closedAt ?? null,
-    conversationIds: withAddedValues(
-      juniorCodeChanges.conversationIds,
-      change.threadIds,
-    ),
+    threadIds: withAddedValues(juniorCodeChanges.threadIds, change.threadIds),
     mergedAt: change.mergedAt ?? null,
     number: change.number,
     openedAt: change.openedAt,
@@ -120,7 +117,7 @@ export async function recordCodeChange(
     .insert(juniorCodeChanges)
     .values({
       ...values,
-      conversationIds: change.threadIds,
+      threadIds: change.threadIds,
       id: randomUUID(),
       provider,
       providerId: change.providerId,
@@ -169,10 +166,7 @@ export async function associateCodeChangeThreads(
   await db
     .update(juniorCodeChanges)
     .set({
-      conversationIds: withAddedValues(
-        juniorCodeChanges.conversationIds,
-        input.threadIds,
-      ),
+      threadIds: withAddedValues(juniorCodeChanges.threadIds, input.threadIds),
     })
     .where(
       and(
@@ -215,7 +209,7 @@ export async function listCodeChanges(
   const rows = await db
     .select({
       closedAt: changes.closedAt,
-      conversationIds: changes.conversationIds,
+      threadIds: changes.threadIds,
       mergedAt: changes.mergedAt,
       number: changes.number,
       providerId: changes.providerId,
@@ -230,7 +224,7 @@ export async function listCodeChanges(
       and(
         eq(changes.provider, provider),
         filter.threadIds
-          ? arrayOverlaps(changes.conversationIds, filter.threadIds)
+          ? arrayOverlaps(changes.threadIds, filter.threadIds)
           : undefined,
         filter.providerIds
           ? inArray(changes.providerId, filter.providerIds)
@@ -250,7 +244,7 @@ export async function listCodeChanges(
     .orderBy(changes.updatedAt, changes.id);
   return rows.map((row) => ({
     closedAt: row.closedAt ?? undefined,
-    threadIds: row.conversationIds,
+    threadIds: row.threadIds,
     mergedAt: row.mergedAt ?? undefined,
     number: row.number,
     providerId: row.providerId,

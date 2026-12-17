@@ -72,7 +72,7 @@ async function scenario(engine: Engine) {
     mine: await todoItems(fixture),
     theirs: await todoItems(fixture, OTHER_WEB_VIEWER_EMAIL),
   };
-  await fixture.webMessage({ text: "update them", conversationId: threadId });
+  await fixture.webMessage({ text: "update them", threadId });
   await fixture.drain();
   return {
     afterAdd,
@@ -162,7 +162,7 @@ describe.each(ENGINES)("To-dos tool on %s", { timeout: 60_000 }, (engine) => {
         OTHER_WEB_VIEWER_EMAIL,
       );
       for (const text of ["what changed", "anything else"]) {
-        await fixture.webMessage({ text, conversationId: threadId });
+        await fixture.webMessage({ text, threadId });
         await fixture.drain();
       }
 
@@ -196,7 +196,7 @@ describe.each(ENGINES)("To-dos tool on %s", { timeout: 60_000 }, (engine) => {
       const threadId = await fixture.webMessage({ text: "track this" });
       await fixture.drain();
       for (const text of ["one", "two", "three", "four"]) {
-        await fixture.webMessage({ text, conversationId: threadId });
+        await fixture.webMessage({ text, threadId });
         await fixture.drain();
       }
 

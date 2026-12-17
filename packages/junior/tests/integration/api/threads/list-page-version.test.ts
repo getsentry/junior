@@ -16,7 +16,7 @@ describe("conversation list API page versions", () => {
       await migrateSchema(fixture.sql);
       const threadId = "slack:C123:versioned";
       await createSqlStore(fixture.sql, testApp().state).recordActivity({
-        conversationId: threadId,
+        threadId,
         nowMs: Date.now(),
         destination: { platform: "slack", teamId: "T123", channelId: "C123" },
         visibility: "public",
@@ -46,7 +46,7 @@ describe("conversation list API page versions", () => {
       expect(threadFeedSchema.parse(await archived.json()).threads).toEqual([]);
 
       await storeThreadMetadataFixture(fixture.sql.db(), {
-        conversationId: threadId,
+        threadId,
         summary: "The plan changed.",
       });
       const changed = await read("", version);

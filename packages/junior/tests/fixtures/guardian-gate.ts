@@ -50,11 +50,11 @@ export function proposalGuardian(
 export const LOCAL_SOURCE = {
   kind: "local",
   visibility: "private",
-  conversationId: "local:approval-test",
+  threadId: "local:approval-test",
 } as const;
 export const LOCAL_DESTINATION = {
   platform: "local",
-  conversationId: "local:approval-test",
+  threadId: "local:approval-test",
 } as const;
 
 export function reviewContext(
@@ -68,7 +68,7 @@ export function reviewContext(
         platform: "system",
         name: "scheduler",
       },
-      conversationId: "local:approval-test",
+      threadId: "local:approval-test",
       ...guardianAppDeps(app, "local:approval-test"),
       credentialContext: {
         actor: {
@@ -136,10 +136,10 @@ export function definition(
 export function guardianAppDeps(
   app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
   threadId: string,
-): Pick<ToolActionReviewContext, "app" | "conversationIds" | "plugins"> {
+): Pick<ToolActionReviewContext, "app" | "threadIds" | "plugins"> {
   return {
     app,
-    conversationIds: async () =>
+    threadIds: async () =>
       await readAncestorAndDescendantIds(app.sql.db(), threadId),
     plugins: { registrations: app.plugins, catalog: app.catalog },
   };

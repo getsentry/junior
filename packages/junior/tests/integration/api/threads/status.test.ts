@@ -64,7 +64,7 @@ describe("conversation status", () => {
     for (let retry = 1; retry <= THREAD_WORK_MAX_RETRIES; retry += 1) {
       const acquiredAtMs = Date.now() + retry * 100_000;
       await startThreadWork(testApp(), {
-        conversationId: threadId,
+        threadId,
         nowMs: acquiredAtMs,
         state: fixture.state,
       });
@@ -110,20 +110,20 @@ describe("conversation status", () => {
     const fixture = await createStatusFixture(testApp());
     const threadId = await fixture.start("stored-check-in");
     const work = await startThreadWork(testApp(), {
-      conversationId: threadId,
+      threadId,
       state: fixture.state,
     });
     if (work.status !== "acquired") throw new Error("Expected the lease");
     await recordTurnStart(testApp(), threadId, "stored-check-in");
     await recordTurnSummary(testApp(), {
-      conversationId: threadId,
+      threadId,
       sliceId: 1,
       state: "completed",
       turnId: "stored-check-in",
     });
     await recordTurnCompletion(testApp(), threadId, "stored-check-in");
     await checkInThreadWork({
-      conversationId: threadId,
+      threadId,
       leaseToken: work.leaseToken,
       state: fixture.state,
     });
@@ -139,7 +139,7 @@ describe("conversation status", () => {
     await recordTurnStart(testApp(), threadId, "stored-paused");
     await upsertTurnRecord(testApp(), {
       source: createWebSource(threadId),
-      conversationId: threadId,
+      threadId,
       turnId: "stored-paused",
       sliceId: 1,
       state: "paused",
@@ -180,7 +180,7 @@ describe("conversation status", () => {
 
     await recordTurnStart(testApp(), threadId, "stored-blocked");
     await createTurnLifecycle(testApp()).complete({
-      conversationId: threadId,
+      threadId,
       createdAtMs: Date.now(),
       outcome: "blocked",
       turnId: "stored-blocked",
@@ -189,7 +189,7 @@ describe("conversation status", () => {
 
     await recordTurnStart(testApp(), threadId, "stored-cancelled");
     await createTurnLifecycle(testApp()).complete({
-      conversationId: threadId,
+      threadId,
       createdAtMs: Date.now(),
       outcome: "cancelled",
       turnId: "stored-cancelled",
@@ -199,7 +199,7 @@ describe("conversation status", () => {
     await recordAuthorizationRequested(testApp(), {
       actorId: SLACK_VIEWER.slackUserId,
       authorizationId: "stored-sign-in",
-      conversationId: threadId,
+      threadId,
       delivery: "private_link_sent",
       kind: "mcp",
       provider: "notion",
@@ -208,7 +208,7 @@ describe("conversation status", () => {
     await recordAuthorizationCompleted(testApp(), {
       actorId: SLACK_VIEWER.slackUserId,
       authorizationId: "stored-sign-in",
-      conversationId: threadId,
+      threadId,
       kind: "mcp",
       provider: "notion",
     });
@@ -225,7 +225,7 @@ describe("conversation status", () => {
     const question = await addItem(testApp(), threadId, ACTION_ITEM);
     await createTurnLifecycle(testApp()).complete({
       awaitingAnswer: true,
-      conversationId: threadId,
+      threadId,
       createdAtMs: Date.now(),
       outcome: "no_reply",
       turnId: "stored-asked",
@@ -297,7 +297,7 @@ describe("conversation status", () => {
       .insert(juniorTurnInbox)
       .values({
         id: randomUUID(),
-        conversationId: waiting,
+        threadId: waiting,
         actorIdentityId: "identity:status-waiting",
         groupKey: "group:status-waiting",
         source: {

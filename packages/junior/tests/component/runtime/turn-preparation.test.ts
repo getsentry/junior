@@ -24,7 +24,7 @@ async function prepare(slackThread: TestSlackThread, message: Message) {
     bot: readChatConfig().bot,
   });
   return await prepareTurnState({
-    context: { conversationId: slackThread.id, slackThreadId: slackThread.id },
+    context: { threadId: slackThread.id, slackThreadId: slackThread.id },
     destination: createTestDestination(slackThread),
     explicitMention: true,
     message,
@@ -57,7 +57,7 @@ describe("turn state preparation", () => {
     );
     await persistThreadMessages(testApp(), {
       conversation: thread,
-      conversationId: threadId,
+      threadId,
     });
     const slackThread = await createTestSlackThread(testApp(), {
       id: threadId,

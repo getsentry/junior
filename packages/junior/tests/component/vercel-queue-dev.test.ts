@@ -239,7 +239,7 @@ describe("plugin task Vercel queue integration", () => {
     const message = {
       name: "extractMemories",
       params: {
-        conversationId: "local:test:plugin-send",
+        threadId: "local:test:plugin-send",
         sessionId: "turn-1",
       },
       plugin: "memory",
@@ -297,7 +297,7 @@ describe("conversation work Vercel queue integration", () => {
 
     await configured.queue.send("junior_test_conversation_work", {
       schemaVersion: 2,
-      conversationId: "slack:C123:1712345.0001",
+      threadId: "slack:C123:1712345.0001",
       signature: "signature",
       signatureVersion: "v2",
       signedAtMs: 1_000,

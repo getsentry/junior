@@ -291,19 +291,19 @@ export function verifyEventAutomationCredentialSubject(
 export function bindTimerWatchCredentialSubject(
   app: Pick<AppContext, "config">,
   input: {
-    conversationId: string;
+    threadId: string;
     userId: string;
     watchId: string;
   },
 ): CredentialSubject | undefined {
   const secret = app.config.secrets.juniorSecret;
   const userId = parseActorUserId(input.userId);
-  const { conversationId, watchId } = input;
+  const { threadId, watchId } = input;
   if (
     !secret ||
     !userId ||
-    !conversationId ||
-    conversationId !== conversationId.trim() ||
+    !threadId ||
+    threadId !== threadId.trim() ||
     !watchId ||
     watchId !== watchId.trim()
   ) {
@@ -316,11 +316,11 @@ export function bindTimerWatchCredentialSubject(
     allowedWhen: "timer-watch",
     binding: {
       type: "timer-watch",
-      conversationId,
+      threadId,
       watchId,
       signature: signPayload(
         secret,
-        buildPayload(["timer-watch", conversationId, watchId, userId]),
+        buildPayload(["timer-watch", threadId, watchId, userId]),
       ),
     },
   };
@@ -329,7 +329,7 @@ export function bindTimerWatchCredentialSubject(
 export function verifyTimerWatchCredentialSubject(
   app: Pick<AppContext, "config">,
   input: {
-    conversationId: string;
+    threadId: string;
     subject: CredentialSubject;
     watchId: string;
   },
@@ -343,7 +343,7 @@ export function verifyTimerWatchCredentialSubject(
     !isActorUserId(subject.userId) ||
     subject.allowedWhen !== "timer-watch" ||
     binding.type !== "timer-watch" ||
-    binding.conversationId !== input.conversationId ||
+    binding.threadId !== input.threadId ||
     binding.watchId !== input.watchId
   ) {
     return false;
@@ -353,7 +353,7 @@ export function verifyTimerWatchCredentialSubject(
     secret,
     buildPayload([
       "timer-watch",
-      binding.conversationId,
+      binding.threadId,
       binding.watchId,
       subject.userId,
     ]),

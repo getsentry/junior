@@ -230,7 +230,7 @@ async function askToRerun(fixture: Fixture) {
 }
 
 const reviewedEvents = async (fixture: Fixture) =>
-  (await fixture.events(fixture.conversationId(THREAD_TS))).filter(
+  (await fixture.events(fixture.threadId(THREAD_TS))).filter(
     (event) => event.type === "guardian_action_reviewed",
   );
 

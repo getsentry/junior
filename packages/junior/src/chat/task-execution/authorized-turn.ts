@@ -23,15 +23,15 @@ function authorizationKey(
 export async function recordTurnAuthorization(
   app: Pick<AppContext, "sql" | "state" | "stores">,
   args: z.infer<typeof authorizationSchema> & {
-    conversationId: string;
+    threadId: string;
     destination: Destination;
     turnId: string;
   },
 ) {
-  const turn = await getTurnRecord(app, args.conversationId, args.turnId);
+  const turn = await getTurnRecord(app, args.threadId, args.turnId);
   if (!turn || turn.state !== "paused" || turn.resumeReason !== "auth") return;
   await app.stores.events.append(
-    args.conversationId,
+    args.threadId,
     [
       {
         idempotencyKey: authorizationKey(turn),
@@ -49,7 +49,7 @@ export async function recordTurnAuthorization(
     { activity: "preserve" },
   );
   return {
-    conversationId: args.conversationId,
+    threadId: args.threadId,
     destination: args.destination,
     turnId: turn.turnId,
     expectedVersion: turn.version,
@@ -61,7 +61,7 @@ export async function getTurnAuthorization(
   turn: TurnRecord,
 ) {
   const event = await app.stores.events.loadByIdempotencyKey(
-    turn.conversationId,
+    turn.threadId,
     authorizationKey(turn),
   );
   if (event?.data.type !== "structured_event") return undefined;

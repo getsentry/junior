@@ -74,7 +74,7 @@ describe("paused turn scheduling", () => {
     await wakePausedTurn(
       testApp(),
       {
-        conversationId: threadId,
+        threadId,
         destination: SLACK_DESTINATION,
         turnId: "turn_msg_1",
         expectedVersion: 3,
@@ -84,17 +84,17 @@ describe("paused turn scheduling", () => {
 
     expect(queue.sentRecords()).toEqual([
       {
-        conversationId: threadId,
+        threadId,
         idempotencyKey: `agent-continue:${threadId}:turn_msg_1:3:1000`,
       },
     ]);
     await expect(
       getThreadWorkState({
         state: testApp().state,
-        conversationId: threadId,
+        threadId,
       }),
     ).resolves.toMatchObject({
-      conversationId: threadId,
+      threadId,
       destination: SLACK_DESTINATION,
       needsRun: true,
       lastEnqueuedAtMs: 1_000,
@@ -108,7 +108,7 @@ describe("paused turn scheduling", () => {
     await wakePausedTurn(
       testApp(),
       {
-        conversationId: threadId,
+        threadId,
         destination: SLACK_DESTINATION,
         turnId: "turn_msg_1",
         expectedVersion: 3,
@@ -120,7 +120,7 @@ describe("paused turn scheduling", () => {
     await wakePausedTurn(
       testApp(),
       {
-        conversationId: threadId,
+        threadId,
         destination: SLACK_DESTINATION,
         turnId: "turn_msg_1",
         expectedVersion: 4,
@@ -132,10 +132,10 @@ describe("paused turn scheduling", () => {
     await expect(
       getThreadWorkState({
         state: testApp().state,
-        conversationId: threadId,
+        threadId,
       }),
     ).resolves.toMatchObject({
-      conversationId: threadId,
+      threadId,
       needsRun: true,
       lastEnqueuedAtMs: 1_000,
     });
@@ -150,7 +150,7 @@ describe("paused turn scheduling", () => {
     await state.connect();
 
     await upsertTurnRecord(testApp(), {
-      conversationId: threadId,
+      threadId,
       turnId: turnId,
       sliceId: 1,
       state: "running",
@@ -186,7 +186,7 @@ describe("paused turn scheduling", () => {
     await wakePausedTurn(
       testApp(),
       {
-        conversationId: threadId,
+        threadId,
         destination: SLACK_DESTINATION,
         turnId,
         expectedVersion: 1,
@@ -194,7 +194,7 @@ describe("paused turn scheduling", () => {
       { queue, state },
     );
     const owner = await startThreadWork(testApp(), {
-      conversationId: threadId,
+      threadId,
       state,
     });
     if (owner.status !== "acquired") throw new Error("Expected worker lease");
@@ -221,7 +221,7 @@ describe("paused turn scheduling", () => {
     });
 
     await releaseThreadWork(testApp(), {
-      conversationId: threadId,
+      threadId,
       leaseToken: owner.leaseToken,
       state,
     });
@@ -241,7 +241,7 @@ describe("paused turn scheduling", () => {
 
     await upsertTurnRecord(testApp(), {
       source: createWebSource(threadId),
-      conversationId: threadId,
+      threadId,
       turnId: "turn_msg_3",
       sliceId: 1,
       state: "paused",
@@ -273,7 +273,7 @@ describe("paused turn scheduling", () => {
     const sessionId = "turn_1712345_0004";
 
     await upsertTurnRecord(testApp(), {
-      conversationId: threadId,
+      threadId,
       turnId: sessionId,
       sliceId: 2,
       state: "paused",

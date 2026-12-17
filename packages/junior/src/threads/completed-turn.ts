@@ -12,7 +12,7 @@ const CORE_TURN_ID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 export type CompletedTurn = {
-  conversationId: string;
+  threadId: string;
   turnId: string;
   completedAtMs: number;
   source: Source | undefined;
@@ -40,7 +40,7 @@ export async function readCompletedTurn(
     return undefined;
   }
   return {
-    conversationId: record.conversationId,
+    threadId: record.threadId,
     turnId: record.turnId,
     completedAtMs: record.updatedAtMs,
     source: record.source,

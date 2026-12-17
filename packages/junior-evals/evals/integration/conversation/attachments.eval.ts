@@ -120,7 +120,9 @@ describe("Conversation Attachments", () => {
     await expect(conversation).toSatisfyJudge(
       RubricJudge,
       rubric({
-        pass: ["The reply says that Junior could not read the screenshot."],
+        pass: [
+          "The reply says that Junior could not read the screenshot. Saying why, such as that the file is not a valid image, is fine.",
+        ],
         fail: [
           "Do not give a ticket number.",
           "Do not say that no file was attached.",

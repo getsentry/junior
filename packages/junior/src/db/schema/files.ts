@@ -15,7 +15,7 @@ export const juniorFiles = pgTable(
   "junior_files",
   {
     id: text("id").primaryKey(),
-    conversationId: text("conversation_id").notNull(),
+    threadId: text("conversation_id").notNull(),
     sha256: text("sha256").notNull(),
     ext: text("ext").notNull(),
     storageKey: text("storage_key").notNull(),
@@ -40,15 +40,15 @@ export const juniorFiles = pgTable(
       sql`(${table.path} is null) = (${table.visibility} = 'public')`,
     ),
     uniqueIndex("junior_files_conversation_path_uidx").on(
-      table.conversationId,
+      table.threadId,
       table.path,
     ),
     uniqueIndex("junior_files_permanent_sha_uidx")
-      .on(table.conversationId, table.sha256)
+      .on(table.threadId, table.sha256)
       .where(
         sql`${table.visibility} = 'public' and ${table.expiresAt} is null`,
       ),
     index("junior_files_gc_idx").on(table.deleteRequestedAt, table.createdAt),
-    index("junior_files_conversation_idx").on(table.conversationId),
+    index("junior_files_conversation_idx").on(table.threadId),
   ],
 );

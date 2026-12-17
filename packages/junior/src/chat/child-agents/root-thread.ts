@@ -123,7 +123,7 @@ async function readOpeningMessage(
 ): Promise<{ data: MessageData; seq?: number } | undefined> {
   const store = app.stores.events;
   const event = (
-    await store.query(root.conversationId, {
+    await store.query(root.threadId, {
       afterSeq: -1,
       limit: 1,
       types: ["message"],
@@ -140,16 +140,16 @@ export async function readRootThread(
   app: Pick<AppContext, "sql" | "state" | "stores">,
   args: {
     actor: Actor | undefined;
-    conversationId: string;
+    threadId: string;
   },
 ): Promise<RootThread> {
   const root = await app.stores.conversations.get({
-    conversationId: args.conversationId,
+    threadId: args.threadId,
   });
   if (!root) {
     return { messages: [], truncated: false };
   }
-  const page = await app.stores.events.query(root.conversationId, {
+  const page = await app.stores.events.query(root.threadId, {
     limit: MAX_ROOT_MESSAGE_EVENTS,
     types: ["message", "message_updated"],
   });
@@ -255,7 +255,7 @@ export async function readRootThread(
     pinnedRead?.seq === undefined || firstSeq === undefined
       ? page.hasOlder
       : (
-          await app.stores.events.query(root.conversationId, {
+          await app.stores.events.query(root.threadId, {
             afterSeq: pinnedRead.seq,
             beforeSeq: firstSeq,
             limit: 1,

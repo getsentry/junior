@@ -208,7 +208,7 @@ export function getPluginRoutes(options: {
       inboxItems: {
         forThread: (threadId) =>
           createPluginInboxItems(options.app, {
-            conversationId: threadId,
+            threadId,
             plugin: pluginName,
             show: options.showInboxItem ?? (async () => {}),
           }),

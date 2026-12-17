@@ -79,7 +79,7 @@ let harness: TurnHarness;
 async function startHarness(tools: ToolDefinition[] = []) {
   harness = await createTurnHarness(testApp(), { tools });
   onTestFinished(() => harness.close());
-  return harness.conversationId;
+  return harness.threadId;
 }
 
 async function endIdleTurn(threadId: string) {
@@ -89,10 +89,10 @@ async function endIdleTurn(threadId: string) {
   }
   onTestFinished(() => app.state.delete(GAPS_KEY));
   const { messages } = await loadThreadProjection(app, {
-    conversationId: threadId,
+    threadId,
   });
   const committed = await commitMessages(app, {
-    conversationId: threadId,
+    threadId,
     messages: [...messages, ...history],
   });
   await app.stores.events.append(threadId, [
@@ -187,8 +187,7 @@ async function waitForLockWaiter(lockName: string, settled: () => boolean) {
 
 const historyText = async (threadId: string) =>
   JSON.stringify(
-    (await loadThreadProjection(testApp(), { conversationId: threadId }))
-      .messages,
+    (await loadThreadProjection(testApp(), { threadId })).messages,
   );
 
 describe.skipIf(!hasJuniorPostgresTestDatabase())(
@@ -236,11 +235,11 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())(
           execute: async () => {
             const [open] = await findOpenTurns(
               harness.engineCtx,
-              harness.conversationId,
+              harness.threadId,
             );
             state = open?.state;
-            await endIdleTurn(harness.conversationId);
-            warmed = await runWarmup(harness.conversationId);
+            await endIdleTurn(harness.threadId);
+            warmed = await runWarmup(harness.threadId);
             return { content: [{ type: "text", text: "Build 7421 is ok." }] };
           },
         },

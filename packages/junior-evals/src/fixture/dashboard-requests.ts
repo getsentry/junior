@@ -33,7 +33,7 @@ export function createViewerApi(
 async function uploadWebFiles(
   api: Hono<JuniorApiEnv>,
   message: {
-    conversationId?: string;
+    threadId?: string;
     files: FileInput[];
     idempotencyKey: string;
     viewerEmail: string;
@@ -48,9 +48,7 @@ async function uploadWebFiles(
       jsonRequest(message.viewerEmail, {
         bytes: file.content.byteLength,
         contentType: file.mimeType,
-        ...(message.conversationId
-          ? { conversationId: message.conversationId }
-          : undefined),
+        ...(message.threadId ? { threadId: message.threadId } : undefined),
         filename: file.name,
         idempotencyKey: message.idempotencyKey,
       }),
@@ -105,16 +103,16 @@ async function expectAccepted(response: Response) {
 export async function postWebMessage(
   api: Hono<JuniorApiEnv>,
   message: {
-    conversationId?: string | undefined;
+    threadId?: string | undefined;
     idempotencyKey: string;
     input: WebMessageInput;
     viewerEmail: string;
   },
 ): Promise<void> {
-  const { conversationId, idempotencyKey, input, viewerEmail } = message;
+  const { threadId, idempotencyKey, input, viewerEmail } = message;
   const uploadIds = input.files?.length
     ? await uploadWebFiles(api, {
-        ...(conversationId ? { conversationId } : undefined),
+        ...(threadId ? { threadId } : undefined),
         files: input.files,
         idempotencyKey,
         viewerEmail,
@@ -122,8 +120,8 @@ export async function postWebMessage(
     : undefined;
   await expectAccepted(
     await api.request(
-      conversationId
-        ? `/api/threads/${encodeURIComponent(conversationId)}/messages`
+      threadId
+        ? `/api/threads/${encodeURIComponent(threadId)}/messages`
         : "/api/threads",
       jsonRequest(viewerEmail, {
         idempotencyKey,
@@ -155,10 +153,10 @@ export async function createSpace(
 export async function readThreadSpace(
   api: Hono<JuniorApiEnv>,
   viewerEmail: string,
-  conversationId: string,
+  threadId: string,
 ): Promise<{ id: string; name: string } | null> {
   const response = await api.request(
-    `/api/threads/${encodeURIComponent(conversationId)}`,
+    `/api/threads/${encodeURIComponent(threadId)}`,
     { headers: { [VIEWER_HEADER]: viewerEmail } },
   );
   if (response.status !== 200) {

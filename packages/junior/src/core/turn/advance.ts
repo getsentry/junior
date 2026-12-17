@@ -108,7 +108,7 @@ export type WakeOutcome =
   | "yielded"
   | "lease_lost";
 
-export type Wake = { conversationId: string };
+export type Wake = { threadId: string };
 
 export type StepWake = { startSeq: number };
 
@@ -127,7 +127,7 @@ export async function advanceThread(
     | "recordTurnEnd"
     | "log"
   >,
-  { conversationId }: Wake,
+  { threadId }: Wake,
   options: AdvanceTurnOptions,
 ): Promise<WakeOutcome> {
   const deadlineAtMs =
@@ -135,10 +135,10 @@ export async function advanceThread(
     Math.min(ctx.leaseMs - STEP_DEADLINE_BUFFER_MS, options.timeLimitMs);
   const bounds: WakeBounds = {
     deadlineAtMs,
-    startSeq: (await readEventCursor(ctx.executor, conversationId)).nextSeq,
+    startSeq: (await readEventCursor(ctx.executor, threadId)).nextSeq,
   };
-  await publishEndedTurns(ctx, conversationId);
-  await expireWaits(ctx, conversationId);
+  await publishEndedTurns(ctx, threadId);
+  await expireWaits(ctx, threadId);
   let failed = false;
   let last: WakeOutcome = "idle";
   const passed = (pass: Pass): Pass => {
@@ -152,18 +152,18 @@ export async function advanceThread(
     }
     return pass;
   };
-  let next = passed(await runNextStep(ctx, conversationId, bounds, options));
+  let next = passed(await runNextStep(ctx, threadId, bounds, options));
   while (
     typeof next !== "string" &&
     deadlineAtMs - Date.now() >= MIN_STEP_BUDGET_MS
   ) {
     next = passed(
       // oxlint-disable-next-line no-await-in-loop -- Each step runs on the history that the step before it committed.
-      await runNextStep(ctx, conversationId, bounds, options),
+      await runNextStep(ctx, threadId, bounds, options),
     );
   }
   if (typeof next !== "string") {
-    await publishWake(ctx, conversationId, {
+    await publishWake(ctx, threadId, {
       idempotencyKey:
         "ended" in next
           ? `yield:${next.ended}:ended`
@@ -361,13 +361,13 @@ async function runClaimedStep(
   }
   const [history, facts] = await Promise.all([
     historyOmissions(claim).then((omit) =>
-      loadAgentHistory({ executor }, claim.conversationId, omit),
+      loadAgentHistory({ executor }, claim.threadId, omit),
     ),
     loadTurnStepFacts({ executor }, claim.turnId),
   ]);
   tracer.setActiveSpanAttributes({
     "app.turn.step_seq": claim.stepSeq,
-    "gen_ai.conversation.id": claim.conversationId,
+    "gen_ai.conversation.id": claim.threadId,
   });
   let assembledPrompt: PromptMessage[] = [];
   const step = await endTurnOnTurnFailedError(
@@ -626,7 +626,7 @@ async function retryStep(
   const { executor, queue, queueSecret, tracer } = ctx;
   const released = await releaseTurn({ executor }, claim, options);
   if (released === "queued") {
-    await publishWake({ queue, queueSecret, tracer }, claim.conversationId, {
+    await publishWake({ queue, queueSecret, tracer }, claim.threadId, {
       delayMs: options.delayMs,
     });
     return "queued";
@@ -689,7 +689,7 @@ function captureAttemptsExhausted(
     failure,
     captureFailure?.({
       kind: "attempts_exhausted",
-      conversationId: claim.conversationId,
+      threadId: claim.threadId,
       turnId: claim.turnId,
       attempts,
     }),

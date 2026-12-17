@@ -9,13 +9,8 @@ export const cancelThreadWatchOperation = defineOperation({
   input: z.object({ ...threadIdInput, watchId: z.string().min(1) }).strict(),
   output: z.object({}).strict(),
   annotations: { ...writeAnnotations, destructiveHint: true },
-  run: async (viewer, { threadId: conversationId, watchId }, services) => {
-    await cancelThreadWatchForViewer(
-      services.app,
-      viewer,
-      conversationId,
-      watchId,
-    );
+  run: async (viewer, { threadId, watchId }, services) => {
+    await cancelThreadWatchForViewer(services.app, viewer, threadId, watchId);
     return {};
   },
   api: {

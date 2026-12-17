@@ -23,21 +23,20 @@ interface TurnVisionContextDeps extends Pick<EngineContext, "executor"> {
 
 export async function hydrateTurnVisionContext(
   { executor, app, bot, vision }: TurnVisionContextDeps,
-  turn: Pick<ClaimedTurn, "turnId" | "conversationId">,
+  turn: Pick<ClaimedTurn, "turnId" | "threadId">,
   inputs: readonly unknown[],
 ): Promise<void> {
   if (!bot.visionModelId) return;
   if (!(await readsFirstTurnInputs({ executor }, turn, inputs))) return;
-  const { conversationId } = turn;
-  const location = (await app.stores.conversations.get({ conversationId }))
-    ?.location;
+  const { threadId } = turn;
+  const location = (await app.stores.conversations.get({ threadId }))?.location;
   if (location?.provider !== "slack" || !location.threadTs) return;
 
   const thread = coerceThreadState(undefined);
-  thread.vision = await loadThreadVisionCache(app, conversationId);
+  thread.vision = await loadThreadVisionCache(app, threadId);
   await hydrateThreadMessages(app, {
     conversation: thread,
-    conversationId,
+    threadId,
   });
   if (
     thread.vision.backfillCompletedAtMs &&
@@ -46,11 +45,11 @@ export async function hydrateTurnVisionContext(
     return;
   }
   await vision.hydrateConversationVisionContext(thread, {
-    conversationId,
+    threadId,
     channelId: location.channelId,
     runId: turn.turnId,
     threadTs: location.threadTs,
   });
-  await persistThreadVisionCache(app, conversationId, thread.vision);
-  await compat__saveVisionMessages(app, conversationId, thread);
+  await persistThreadVisionCache(app, threadId, thread.vision);
+  await compat__saveVisionMessages(app, threadId, thread);
 }

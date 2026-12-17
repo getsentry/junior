@@ -88,7 +88,7 @@ function slackReactionTool() {
     undefined,
     slackReactionRenderer(testApp(), {
       channelId: "C123",
-      conversationId: "slack:C123:1700000000.321",
+      threadId: "slack:C123:1700000000.321",
       messageTs: requireSlackMessageTs("1700000000.321"),
     }),
   );
@@ -608,7 +608,7 @@ describe("slack channel tools", () => {
 
   it("lists history when channel_id is a known destination name", async () => {
     await testApp().stores.conversations.recordActivity({
-      conversationId: "slack:C0KNOWN:1700000000.100",
+      threadId: "slack:C0KNOWN:1700000000.100",
       channelName: "proj-foo",
       destination: {
         platform: "slack",
