@@ -1,7 +1,8 @@
 import Foundation
 
-/// How Junior feels about the Inbox items that wait on you, from calm to
-/// frantic as they pile up. The widgets pick Junior's look and line from it.
+/// How Junior feels about the Inbox items that wait on you: strong at zero,
+/// then anxious and worn out as they pile up. The widgets pick Junior's look
+/// and line from it.
 public enum InboxMood: Sendable, Equatable, CaseIterable {
   case clear, steady, antsy, frantic
 
@@ -17,10 +18,10 @@ public enum InboxMood: Sendable, Equatable, CaseIterable {
   /// The line under the count.
   public var line: String {
     switch self {
-    case .clear: "All clear. Junior is chilling."
+    case .clear: "Inbox zero. Junior feels unstoppable."
     case .steady: "Junior is keeping an eye on these."
-    case .antsy: "Junior is getting antsy."
-    case .frantic: "Junior is spiraling."
+    case .antsy: "Junior is getting anxious."
+    case .frantic: "Junior is running on fumes."
     }
   }
 
