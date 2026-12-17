@@ -126,6 +126,7 @@ import { loadGitHubConversationTitleContext } from "./conversation-title-context
 import { prepareWorkspace } from "./workspace-prepare.js";
 import { githubCloneCommandRedirect } from "./clone-command.js";
 import { gitHooksPathOverrideRedirect } from "./hooks-path-command.js";
+import { GITHUB_WAIT_REDIRECT, gitHubWaitReason } from "./wait-command.js";
 import {
   githubGrantForEgress,
   githubPermissionDeniedMessage,
@@ -600,6 +601,14 @@ export function githubPlugin(
         }
         const command = ctx.tool.input["command"];
         if (typeof command !== "string") {
+          return;
+        }
+        const waitReason =
+          ctx.tool.input["allow_wait"] === true
+            ? undefined
+            : gitHubWaitReason(command);
+        if (waitReason) {
+          ctx.decision.redirect(GITHUB_WAIT_REDIRECT, { reason: waitReason });
           return;
         }
         const cloneRedirect = await githubCloneCommandRedirect(command, ctx);
