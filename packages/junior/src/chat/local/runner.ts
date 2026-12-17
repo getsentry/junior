@@ -279,7 +279,7 @@ async function runLocalAgentTurnInContext(
           ? commitAcceptedReply(deps.app, {
               agentMessage: message,
               conversation: thread,
-              conversationMessageId: recordedMessageId,
+              threadMessageId: recordedMessageId,
               threadId: input.threadId,
             })
           : persistThreadMessages(deps.app, {
@@ -448,7 +448,7 @@ async function runLocalAgentTurnInContext(
         nowMs: Date.now(),
         sessionId: turnId,
         userMessageId,
-        markConversationMessage: markThreadMessage,
+        markThreadMessage,
       });
       await persistThreadStateById(deps.app, input.threadId, {
         conversation: thread,

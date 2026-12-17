@@ -221,7 +221,7 @@ function forkRunBuiltTool(
 }
 
 function postsNothingReason(post: SlackPostTarget): string | undefined {
-  return post.answersInConversation
+  return post.answersInThread
     ? "This Turn answers in its Thread and posts nothing to Slack."
     : undefined;
 }
@@ -764,7 +764,7 @@ const RUN_BUILT_TOOL_BUILDERS = {
     const renderer =
       post?.messageChannelId &&
       post.messageTs &&
-      !post.answersInConversation &&
+      !post.answersInThread &&
       resolveChannelCapabilities(post.locationChannelId).canAddReactions
         ? slackReactionRenderer(run.context.app, {
             channelId: post.messageChannelId,

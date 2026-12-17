@@ -17,12 +17,12 @@ export async function requireThreadWatches(
   });
   if (!thread) throwApiError(404, "Thread not found.");
 
-  const [accessByConversation, owned] = await Promise.all([
+  const [accessByThread, owned] = await Promise.all([
     readThreadAccessFromSql(app.sql.db(), [threadId], options.viewer),
     listOwnedWatches(app, threadId),
   ]);
   const canExposePayload =
-    accessByConversation.get(threadId)?.canViewPrivateContent ?? false;
+    accessByThread.get(threadId)?.canViewPrivateContent ?? false;
 
   const catalog = buildEventCatalog(app);
   const watches = owned.map(({ childAgent, watch }) => {

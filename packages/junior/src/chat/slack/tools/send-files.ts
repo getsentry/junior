@@ -32,7 +32,7 @@ export function createSlackSendFilesTool(
   const delivery: FileDelivery = {
     key: `${channelId}:${threadTs ?? ""}`,
     async send(files) {
-      if (context.answersInConversation) {
+      if (context.answersInThread) {
         if (!attachments) {
           throw new ToolInputError(
             "This Turn answers only in the conversation, and the conversation cannot store files. No change to the call can fix this in this Turn.",

@@ -162,7 +162,7 @@ export function InboxList(props: { error?: string; phone?: boolean }) {
   const [held, setHeld] = useState<RowPlaces>();
   const latestStreamRows =
     view === "conversations"
-      ? data.conversationRows.filter(
+      ? data.threadRows.filter(
           (row) =>
             (!pinnedOnly || row.conversation?.pinnedAt) &&
             inThreadState(

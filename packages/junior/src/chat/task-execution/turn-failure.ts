@@ -105,7 +105,7 @@ export async function failThreadTurn(
       nowMs: Date.now(),
       sessionId: turnId,
       userMessageId,
-      markConversationMessage: markThreadMessage,
+      markThreadMessage,
     });
     await persistThreadStateById(app, threadId, {
       conversation,

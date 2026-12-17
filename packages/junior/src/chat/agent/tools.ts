@@ -221,7 +221,7 @@ interface ToolWiringArgs {
   authorization?: OAuthAuthorization | undefined;
   generatedFiles: FileUpload[];
   invokedSkillNames: readonly string[];
-  conversationSkillNames: readonly string[];
+  threadSkillNames: readonly string[];
   onEvent?: ((event: AgentEvent) => void | Promise<void>) | undefined;
   onFatalToolError(error: Error): void;
   preAgentPromptMessages: () => PiMessage[];
@@ -580,7 +580,7 @@ export async function wireAgentTools(
   });
   const skills = loadableSkills(args.availableSkills, [
     ...args.invokedSkillNames,
-    ...args.conversationSkillNames,
+    ...args.threadSkillNames,
   ]);
   const tools = createTools(
     skills,

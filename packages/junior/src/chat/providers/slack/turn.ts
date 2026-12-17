@@ -594,7 +594,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
                 conversation: preparedState.conversation,
                 nowMs: Date.now(),
                 sessionId: activeTurnId,
-                markConversationMessage: markThreadMessage,
+                markThreadMessage,
               });
               activeTurnId = undefined;
             }
@@ -882,7 +882,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
               commitAcceptedReply(deps.app, {
                 ...(agentMessage ? { agentMessage } : undefined),
                 conversation: preparedState.conversation,
-                conversationMessageId: recordedMessageId,
+                threadMessageId: recordedMessageId,
                 threadId,
                 ...(options.execution?.dispatch &&
                 messageDestinations.length > 0
@@ -1492,7 +1492,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
               nowMs: Date.now(),
               sessionId: turnId,
               userMessageId: preparedState.userMessageId,
-              markConversationMessage: (thread, messageId, patch) => {
+              markThreadMessage: (thread, messageId, patch) => {
                 markThreadMessage(thread, messageId, patch);
               },
             });
