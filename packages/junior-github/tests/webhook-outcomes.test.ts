@@ -21,7 +21,7 @@ import type { GitHubDb } from "../src/db/database";
 import { githubPlugin } from "../src/index";
 import { createGitHubWebhookRoute } from "../src/webhooks/handler";
 import { recordJuniorPullRequest } from "./code-index";
-import { conversationChangesThrough } from "./conversation-changes";
+import { threadChangesThrough } from "./conversation-changes";
 import { memoryState, passThroughHttpCache } from "./plugin-harness";
 import {
   buildCheckSuiteUrl,
@@ -317,7 +317,7 @@ function webhookRoute(
     botEmail,
     classifyPullRequestCommits,
     codeChanges: fixture.codeIndex.codeChanges,
-    threadChanges: conversationChangesThrough({}),
+    threadChanges: threadChangesThrough({}),
     db: fixture.db(),
     installationId: () => "456",
     installationIdEnv: "GITHUB_INSTALLATION_ID",
@@ -3381,7 +3381,7 @@ describe("GitHub-owned pull request outcomes", () => {
         cache: objectCache,
         botEmail: () => "264270552+sentry-junior[bot]@users.noreply.github.com",
         codeChanges: fixture.codeIndex.codeChanges,
-        threadChanges: conversationChangesThrough({
+        threadChanges: threadChangesThrough({
           inboxItems,
         }),
         db,
@@ -3451,7 +3451,7 @@ describe("GitHub-owned pull request outcomes", () => {
           },
         },
         codeChanges: fixture.codeIndex.codeChanges,
-        threadChanges: conversationChangesThrough({
+        threadChanges: threadChangesThrough({
           inboxItems,
         }),
         db,

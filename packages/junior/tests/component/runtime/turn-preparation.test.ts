@@ -19,7 +19,7 @@ const testApp = useAppContext();
 
 async function prepare(slackThread: TestSlackThread, message: Message) {
   const prepareTurnState = createPrepareTurnState(testApp(), {
-    hydrateConversationVisionContext: async () => {},
+    hydrateThreadVisionContext: async () => {},
     resolveBackfillMessageActors: async () => {},
     bot: readChatConfig().bot,
   });

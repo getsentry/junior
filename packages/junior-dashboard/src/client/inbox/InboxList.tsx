@@ -93,7 +93,7 @@ export function InboxList(props: { error?: string; phone?: boolean }) {
   useDocumentTitle(INBOX_VIEW_LABELS[view]);
   const { nowMs, readSnoozed, snoozes, sweeper, titleOf } = data;
   const conversationOf = (id: string | undefined) =>
-    id === undefined ? undefined : data.conversationById.get(id);
+    id === undefined ? undefined : data.threadById.get(id);
   useEffect(readSnoozed, [readSnoozed]);
   const inboxShown = view === "inbox" && ready;
   useEffect(() => {

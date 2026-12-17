@@ -389,14 +389,14 @@ export function applyPendingArchiveUpdate(
   conversation: Thread | undefined,
   update: PendingArchiveThreadUpdate | undefined,
 ): Thread | undefined {
-  const updatedConversation =
+  const updatedThread =
     conversation ??
     (update?.conversation ? buildThreads([update.conversation])[0] : undefined);
-  if (!updatedConversation || !update) return updatedConversation;
+  if (!updatedThread || !update) return updatedThread;
   const archivedAt = update.archived
-    ? (updatedConversation.archivedAt ?? updatedConversation.lastSeenAt)
+    ? (updatedThread.archivedAt ?? updatedThread.lastSeenAt)
     : null;
-  return { ...updatedConversation, archivedAt };
+  return { ...updatedThread, archivedAt };
 }
 
 export function withoutThreads<T extends { threads?: T[] | undefined }>(

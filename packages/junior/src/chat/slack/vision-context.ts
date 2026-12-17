@@ -84,7 +84,7 @@ export interface VisionContextDeps {
 }
 
 export interface VisionContextService {
-  hydrateConversationVisionContext: (
+  hydrateThreadVisionContext: (
     thread: ThreadState,
     context: {
       threadId?: string;
@@ -910,7 +910,7 @@ export function createVisionContextService(
   return {
     resolveUserAttachments: async (attachments, context) =>
       await resolveUserAttachmentsWithDeps(app, attachments, context, deps),
-    hydrateConversationVisionContext: async (thread, context) =>
+    hydrateThreadVisionContext: async (thread, context) =>
       await hydrateThreadVisionContextWithDeps(app, thread, context, deps),
   };
 }

@@ -39,24 +39,21 @@ export async function readThreadAgentTree(
     : await readThreadRecordFromSql(app.sql.db(), ids[0]!);
   const root = rootRecord?.conversation;
 
-  const [
-    access,
-    automationTitleByConversation,
-    firstHumanMessageTextByConversation,
-  ] = await Promise.all([
-    readAccess(ids),
-    readAutomationTitlesByThreadId(app, root ? [root] : []),
-    readFirstHumanMessageTexts(app.sql.db(), root ? [root] : []),
-  ]);
+  const [access, automationTitleByThread, firstHumanMessageTextByThread] =
+    await Promise.all([
+      readAccess(ids),
+      readAutomationTitlesByThreadId(app, root ? [root] : []),
+      readFirstHumanMessageTexts(app.sql.db(), root ? [root] : []),
+    ]);
   return await mapBounded(ids, async (id) => {
     const itemAccess = access.get(id);
     if (rootRecord && root?.threadId === id) {
       const summary = threadSummaryFromStoredThread({
         access: itemAccess,
-        automationTitle: automationTitleByConversation.get(id),
+        automationTitle: automationTitleByThread.get(id),
         conversation: root,
         durationMs: 0,
-        firstHumanMessageText: firstHumanMessageTextByConversation.get(id),
+        firstHumanMessageText: firstHumanMessageTextByThread.get(id),
         status: rootRecord.status,
       });
       return {

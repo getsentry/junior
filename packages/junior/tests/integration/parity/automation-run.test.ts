@@ -57,7 +57,7 @@ const withObjectCards = z.object({
 });
 
 async function runReplyMessages(fixture: Fixture, automationId: string) {
-  const threads = await fixture.automationRunConversations(automationId);
+  const threads = await fixture.automationRunThreads(automationId);
   const events = (
     await Promise.all(threads.map((id) => fixture.events(id)))
   ).flat();
@@ -155,7 +155,7 @@ describe.each(ENGINES)(
             );
             const automationId = await runToEnd(fixture);
             const [runThreadId] =
-              await fixture.automationRunConversations(automationId);
+              await fixture.automationRunThreads(automationId);
 
             fixture.pinSlackTs("digest", TEST_MESSAGE_TS);
             await fixture.mention({
@@ -200,8 +200,7 @@ describe.each(ENGINES)(
           { alsoTo: [TEST_DM_CHANNEL_ID] },
         );
         await fixture.drain();
-        const [runThreadId] =
-          await fixture.automationRunConversations(automationId);
+        const [runThreadId] = await fixture.automationRunThreads(automationId);
 
         fixture.pinSlackTs("digest", TEST_MESSAGE_TS);
         await fixture.directMessage({
@@ -563,8 +562,7 @@ describe.each(ENGINES)(
 
         const automationId = await runToEnd(fixture);
 
-        const [threadId] =
-          await fixture.automationRunConversations(automationId);
+        const [threadId] = await fixture.automationRunThreads(automationId);
         expect(await fixture.automationRuns(automationId)).toEqual([
           expect.objectContaining({ status: "completed" }),
         ]);

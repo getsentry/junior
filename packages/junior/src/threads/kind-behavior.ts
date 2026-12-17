@@ -17,7 +17,7 @@ export type TurnBehavior = {
   gated: boolean;
   sessionTasks: boolean;
   threadMetadata: boolean;
-  relatedConversations: boolean;
+  relatedThreads: boolean;
   slackFacts: boolean;
   tools: {
     agents: AgentTools;
@@ -40,7 +40,7 @@ const ROOT: TurnBehavior = {
   gated: false,
   sessionTasks: true,
   threadMetadata: true,
-  relatedConversations: true,
+  relatedThreads: true,
   slackFacts: true,
   tools: {
     agents: "children",
@@ -57,13 +57,13 @@ const ROOT: TurnBehavior = {
 
 const ROOT_RUNTIME_TURN: TurnBehavior = {
   ...ROOT,
-  relatedConversations: false,
+  relatedThreads: false,
   tools: { ...ROOT.tools, settings: false },
 };
 
 const QUICK_QUESTION: TurnBehavior = {
   ...ROOT,
-  relatedConversations: false,
+  relatedThreads: false,
 };
 
 const PERSON_IN_THREAD: TurnBehavior = {
@@ -71,7 +71,7 @@ const PERSON_IN_THREAD: TurnBehavior = {
   promptMode: "thread",
   sender: "person",
   sessionTasks: false,
-  relatedConversations: false,
+  relatedThreads: false,
   slackFacts: false,
   tools: {
     ...ROOT.tools,
@@ -88,7 +88,7 @@ const CHILD_AGENT_TURN: TurnBehavior = {
   gated: false,
   sessionTasks: false,
   threadMetadata: false,
-  relatedConversations: false,
+  relatedThreads: false,
   slackFacts: false,
   tools: {
     agents: "children_and_parent",
@@ -119,7 +119,7 @@ const AUTOMATION_RUN: TurnBehavior = {
   gated: true,
   sessionTasks: true,
   threadMetadata: false,
-  relatedConversations: false,
+  relatedThreads: false,
   slackFacts: true,
   tools: {
     ...ROOT.tools,
@@ -133,7 +133,7 @@ const PERSON_IN_AUTOMATION: TurnBehavior = {
   ...ROOT,
   promptMode: "automation",
   sender: "person",
-  relatedConversations: false,
+  relatedThreads: false,
 };
 
 const LEAD: TurnBehavior = {

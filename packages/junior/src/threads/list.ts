@@ -559,8 +559,8 @@ export async function readThreadFeedFromSql(
     teamDomainByTeamId,
     { work: threadWork, lastUserMessageAt: lastUserMessageAtByConversation },
     activityPreviewByConversation,
-    automationTitleByConversation,
-    firstHumanMessageTextByConversation,
+    automationTitleByThread,
+    firstHumanMessageTextByThread,
     treeStateByConversation,
     threadRecords,
     spaceRefs,
@@ -667,7 +667,7 @@ export async function readThreadFeedFromSql(
       const summary = threadSummaryFromStoredThread({
         ...(filter ? participantsByRoot.get(thread.threadId) : undefined),
         status: row.status,
-        automationTitle: automationTitleByConversation.get(thread.threadId),
+        automationTitle: automationTitleByThread.get(thread.threadId),
         conversation: thread,
         access,
         space:
@@ -677,7 +677,7 @@ export async function readThreadFeedFromSql(
         auxiliaryCosts: auxiliaryCosts?.total,
         ...(childAgentTotals ? { childAgentTotals } : undefined),
         durationMs: metrics?.durationMs ?? row.conversation.durationMs,
-        firstHumanMessageText: firstHumanMessageTextByConversation.get(
+        firstHumanMessageText: firstHumanMessageTextByThread.get(
           thread.threadId,
         ),
         teamDomainByTeamId,
