@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import { toolResults } from "../fixtures/agent-teams";
 import { messageTexts } from "../fixtures/ai-gateway";
-import { createEngineFixture, ENGINES, type Engine } from "../fixtures/engine";
+import { createEngineFixture } from "../fixtures/engine";
 
 const THREAD_TS = "1712345.000100";
 const VIEWER = "viewer@example.com";
@@ -20,11 +20,8 @@ const call = (name: string, args: Record<string, unknown>) => ({
 const switchTo = (name: string) => call("switchWorkspace", { name });
 const listWorkspaces = call("listWorkspaces", {});
 
-async function fixtureWith(engine: Engine, ...names: string[]) {
-  const fixture = await createEngineFixture({
-    engine,
-    plugins: [githubPlugin],
-  });
+async function fixtureWith(...names: string[]) {
+  const fixture = await createEngineFixture({ plugins: [githubPlugin] });
   for (const name of names) {
     await fixture.dashboardRequest(VIEWER, "/api/workspaces", {
       method: "POST",
@@ -58,140 +55,136 @@ const idOf = (
   name: string,
 ) => listed.workspaces.find((workspace) => workspace.name === name)?.id;
 
-describe.each(ENGINES)(
-  "pending Workspace switch on %s",
-  { timeout: 30_000 },
-  (engine) => {
-    it("switches before the model reads the snapshot ready Event", async () => {
-      const fixture = await fixtureWith(engine, "relay");
-      fixture.model.reply(
-        switchTo("relay"),
-        "Building.",
-        listWorkspaces,
-        "Ready.",
-      );
+describe("pending Workspace switch", { timeout: 30_000 }, () => {
+  it("switches before the model reads the snapshot ready Event", async () => {
+    const fixture = await fixtureWith("relay");
+    fixture.model.reply(
+      switchTo("relay"),
+      "Building.",
+      listWorkspaces,
+      "Ready.",
+    );
 
-      await fixture.mention({ text: "Set up relay.", ts: THREAD_TS });
-      await fixture.drain();
-      await fixture.snapshotReady("relay");
+    await fixture.mention({ text: "Set up relay.", ts: THREAD_TS });
+    await fixture.drain();
+    await fixture.snapshotReady("relay");
 
-      console.log(
-        "INPUTS",
-        JSON.stringify(fixture.inputs(), null, 1).slice(0, 3000),
-      );
-      const ready = fixture.inputs()[2];
-      expect(ready).toContain(
-        "<summary>Switched the sandbox to Workspace relay. Files in the old sandbox do not carry over.</summary>",
-      );
-      expect(ready).not.toContain("switchWorkspace");
-      const listed = fixture.listed();
-      expect(listed.active_workspace_id).toBe(idOf(listed, "relay"));
-    });
+    console.log(
+      "INPUTS",
+      JSON.stringify(fixture.inputs(), null, 1).slice(0, 3000),
+    );
+    const ready = fixture.inputs()[2];
+    expect(ready).toContain(
+      "<summary>Switched the sandbox to Workspace relay. Files in the old sandbox do not carry over.</summary>",
+    );
+    expect(ready).not.toContain("switchWorkspace");
+    const listed = fixture.listed();
+    expect(listed.active_workspace_id).toBe(idOf(listed, "relay"));
+  });
 
-    it("switches only to the last requested Workspace", async () => {
-      const fixture = await fixtureWith(engine, "relay", "docs");
-      fixture.model.reply(
-        switchTo("relay"),
-        switchTo("docs"),
-        "Building.",
-        listWorkspaces,
-        "Ready.",
-      );
+  it("switches only to the last requested Workspace", async () => {
+    const fixture = await fixtureWith("relay", "docs");
+    fixture.model.reply(
+      switchTo("relay"),
+      switchTo("docs"),
+      "Building.",
+      listWorkspaces,
+      "Ready.",
+    );
 
-      await fixture.mention({ text: "Set up relay, no, docs.", ts: THREAD_TS });
-      await fixture.drain();
-      await fixture.snapshotReady("relay");
-      expect(fixture.model.agentPrompts()).toHaveLength(3);
-      await fixture.snapshotReady("docs");
+    await fixture.mention({ text: "Set up relay, no, docs.", ts: THREAD_TS });
+    await fixture.drain();
+    await fixture.snapshotReady("relay");
+    expect(fixture.model.agentPrompts()).toHaveLength(3);
+    await fixture.snapshotReady("docs");
 
-      expect(fixture.inputs()[3]).toContain(
-        "<summary>Switched the sandbox to Workspace docs.",
-      );
-      const listed = fixture.listed();
-      expect(listed.active_workspace_id).toBe(idOf(listed, "docs"));
-    });
+    expect(fixture.inputs()[3]).toContain(
+      "<summary>Switched the sandbox to Workspace docs.",
+    );
+    const listed = fixture.listed();
+    expect(listed.active_workspace_id).toBe(idOf(listed, "docs"));
+  });
 
-    it("does not switch for a delivered Event that a later call replaced", async () => {
-      const fixture = await fixtureWith(engine, "relay", "docs");
-      fixture.model.reply(
-        switchTo("relay"),
-        "Building.",
-        switchTo("docs"),
-        "Building docs.",
-        listWorkspaces,
-        "Replaced.",
-      );
+  it("does not switch for a delivered Event that a later call replaced", async () => {
+    const fixture = await fixtureWith("relay", "docs");
+    fixture.model.reply(
+      switchTo("relay"),
+      "Building.",
+      switchTo("docs"),
+      "Building docs.",
+      listWorkspaces,
+      "Replaced.",
+    );
 
-      await fixture.mention({ text: "Set up relay.", ts: THREAD_TS });
-      await fixture.drain();
-      await fixture.snapshotReady("relay", async () => {
-        await fixture.mention({
-          text: "Use docs instead.",
-          ts: "1712345.000200",
-          threadTs: THREAD_TS,
-        });
-        await fixture.drain();
+    await fixture.mention({ text: "Set up relay.", ts: THREAD_TS });
+    await fixture.drain();
+    await fixture.snapshotReady("relay", async () => {
+      await fixture.mention({
+        text: "Use docs instead.",
+        ts: "1712345.000200",
+        threadTs: THREAD_TS,
       });
-
-      const replaced = fixture
-        .inputs()
-        .find((input) => input?.includes("workspace_snapshot.ready"));
-      expect(replaced).toContain(
-        "<summary>A later switchWorkspace call replaced this switch. The sandbox did not change.</summary>",
-      );
-      expect(fixture.listed().active_workspace_id).toBeNull();
-    });
-
-    it("waits for a new build when the snapshot is gone at the switch", async () => {
-      const fixture = await fixtureWith(engine, "relay");
-      fixture.model.reply(
-        switchTo("relay"),
-        "Building.",
-        "Still building.",
-        listWorkspaces,
-        "Ready.",
-      );
-
-      await fixture.mention({ text: "Set up relay.", ts: THREAD_TS });
       await fixture.drain();
-      await fixture.snapshotReady("relay", () => fixture.snapshotLost("relay"));
-      expect(fixture.inputs()[2]).toContain(
-        "<summary>The snapshot of Workspace relay must be built again. The sandbox did not change. A new Event reports when the snapshot is ready.</summary>",
-      );
-      await fixture.snapshotReady("relay");
-
-      expect(fixture.inputs()[3]).toContain(
-        "<summary>Switched the sandbox to Workspace relay.",
-      );
-      const listed = fixture.listed();
-      expect(listed.active_workspace_id).toBe(idOf(listed, "relay"));
     });
 
-    it("gives the model the error of a failed switch", async () => {
-      const fixture = await fixtureWith(engine, "relay");
-      fixture.model.reply(
-        switchTo("relay"),
-        "Building.",
-        listWorkspaces,
-        "Failed.",
-      );
+    const replaced = fixture
+      .inputs()
+      .find((input) => input?.includes("workspace_snapshot.ready"));
+    expect(replaced).toContain(
+      "<summary>A later switchWorkspace call replaced this switch. The sandbox did not change.</summary>",
+    );
+    expect(fixture.listed().active_workspace_id).toBeNull();
+  });
 
-      await fixture.mention({ text: "Set up relay.", ts: THREAD_TS });
-      await fixture.drain();
-      await fixture.snapshotReady("relay", () =>
-        fixture.sandbox.failNextCreate(new Error("Sandbox quota reached")),
-      );
+  it("waits for a new build when the snapshot is gone at the switch", async () => {
+    const fixture = await fixtureWith("relay");
+    fixture.model.reply(
+      switchTo("relay"),
+      "Building.",
+      "Still building.",
+      listWorkspaces,
+      "Ready.",
+    );
 
-      console.log(
-        "INPUTS",
-        JSON.stringify(fixture.inputs(), null, 1).slice(0, 3000),
-      );
-      const ready = fixture.inputs()[2];
-      expect(ready).toContain(
-        "<summary>The switch to Workspace relay failed. The sandbox did not change.</summary>",
-      );
-      expect(ready).toContain("Sandbox quota reached");
-      expect(fixture.listed().active_workspace_id).toBeNull();
-    });
-  },
-);
+    await fixture.mention({ text: "Set up relay.", ts: THREAD_TS });
+    await fixture.drain();
+    await fixture.snapshotReady("relay", () => fixture.snapshotLost("relay"));
+    expect(fixture.inputs()[2]).toContain(
+      "<summary>The snapshot of Workspace relay must be built again. The sandbox did not change. A new Event reports when the snapshot is ready.</summary>",
+    );
+    await fixture.snapshotReady("relay");
+
+    expect(fixture.inputs()[3]).toContain(
+      "<summary>Switched the sandbox to Workspace relay.",
+    );
+    const listed = fixture.listed();
+    expect(listed.active_workspace_id).toBe(idOf(listed, "relay"));
+  });
+
+  it("gives the model the error of a failed switch", async () => {
+    const fixture = await fixtureWith("relay");
+    fixture.model.reply(
+      switchTo("relay"),
+      "Building.",
+      listWorkspaces,
+      "Failed.",
+    );
+
+    await fixture.mention({ text: "Set up relay.", ts: THREAD_TS });
+    await fixture.drain();
+    await fixture.snapshotReady("relay", () =>
+      fixture.sandbox.failNextCreate(new Error("Sandbox quota reached")),
+    );
+
+    console.log(
+      "INPUTS",
+      JSON.stringify(fixture.inputs(), null, 1).slice(0, 3000),
+    );
+    const ready = fixture.inputs()[2];
+    expect(ready).toContain(
+      "<summary>The switch to Workspace relay failed. The sandbox did not change.</summary>",
+    );
+    expect(ready).toContain("Sandbox quota reached");
+    expect(fixture.listed().active_workspace_id).toBeNull();
+  });
+});

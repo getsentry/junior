@@ -14,6 +14,7 @@ import {
   type TurnBackgroundCompactionDeps,
 } from "./background-compaction";
 import { recordAgentUpdate } from "./agent-update";
+import { recordCreatedObjectNote } from "./created-object-note";
 import { recordFailureNotice } from "./failure-notice";
 import { recordRunAnswerRows } from "./run-answer";
 import { countTowardAutomatedTurnLimit } from "./automated-turn-limit";
@@ -44,6 +45,7 @@ export function turnEndRecorder(
   return async ({ executor }, turn) => {
     const ctx = { executor, state: app.state };
     await recordRunAnswerRows(ctx, turn);
+    await recordCreatedObjectNote(ctx, turn);
     await recordFailureNotice(app, ctx, turn);
     await recordAgentUpdate(app, ctx, turn);
     await countTowardAutomatedTurnLimit(app, { executor }, turn);
