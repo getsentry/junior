@@ -57,7 +57,7 @@ async function updateLiveActivities(
         deviceToken: activity.token,
         environment: activity.environment,
         pushType: "liveactivity",
-        topic: `${config.topic}.push-type.liveactivity`,
+        topic: `${activity.bundleId}.push-type.liveactivity`,
       }),
     ),
   );

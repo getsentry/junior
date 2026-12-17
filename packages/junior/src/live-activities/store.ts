@@ -5,6 +5,7 @@ import { juniorLiveActivities } from "@/db/schema";
 import type { ApnsEnvironment } from "@/chat/notifications/store";
 
 export interface LiveActivityInput {
+  bundleId: string;
   environment: ApnsEnvironment;
   token: string;
 }
@@ -24,6 +25,7 @@ export async function saveLiveActivity(
       userId: args.userId,
       threadId: args.threadId,
       token: args.token,
+      bundleId: args.bundleId,
       environment: args.environment,
       createdAt: new Date(args.nowMs),
     })
@@ -32,6 +34,7 @@ export async function saveLiveActivity(
       set: {
         userId: args.userId,
         threadId: args.threadId,
+        bundleId: args.bundleId,
         environment: args.environment,
       },
     });
@@ -43,6 +46,7 @@ export async function listLiveActivities(
 ): Promise<StoredLiveActivity[]> {
   return await db
     .select({
+      bundleId: juniorLiveActivities.bundleId,
       environment: juniorLiveActivities.environment,
       id: juniorLiveActivities.id,
       token: juniorLiveActivities.token,

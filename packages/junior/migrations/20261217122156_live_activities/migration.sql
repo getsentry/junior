@@ -3,6 +3,7 @@ CREATE TABLE "junior_live_activities" (
 	"user_id" text NOT NULL,
 	"thread_id" text NOT NULL,
 	"token" text NOT NULL,
+	"bundle_id" text NOT NULL,
 	"environment" text NOT NULL,
 	"created_at" timestamp with time zone NOT NULL
 );
