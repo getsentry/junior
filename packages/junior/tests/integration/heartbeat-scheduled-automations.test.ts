@@ -63,7 +63,7 @@ function testHeartbeat(
     events:
       options.events ??
       createEventAppPublisher(context, {
-        conversationWork: () => ({ queue }),
+        threadWork: () => ({ queue }),
       }),
   });
 }

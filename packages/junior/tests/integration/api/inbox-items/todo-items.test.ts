@@ -488,7 +488,7 @@ describe("To-dos for a person in the Inbox", () => {
 
   function publisher() {
     return createEventAppPublisher(appContext, {
-      conversationWork: () => ({ queue: fixture.queue }),
+      threadWork: () => ({ queue: fixture.queue }),
     });
   }
 

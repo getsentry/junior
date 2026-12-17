@@ -464,10 +464,10 @@ describe.each(ENGINES)(
         const [thread, task] = rootResults(prompts, 1).map(
           (result) => JSON.parse(result).thread_id,
         );
-        await expect(fixture.conversationMetadata(thread)).resolves.toEqual(
+        await expect(fixture.threadMetadata(thread)).resolves.toEqual(
           expect.objectContaining({ summary: expect.any(String) }),
         );
-        expect((await fixture.conversationMetadata(task))?.summary).toBeFalsy();
+        expect((await fixture.threadMetadata(task))?.summary).toBeFalsy();
       });
     });
   },

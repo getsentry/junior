@@ -16,7 +16,7 @@ export type TurnBehavior = {
   waitsForSignIn: boolean;
   gated: boolean;
   sessionTasks: boolean;
-  conversationMetadata: boolean;
+  threadMetadata: boolean;
   relatedConversations: boolean;
   slackFacts: boolean;
   tools: {
@@ -39,7 +39,7 @@ const ROOT: TurnBehavior = {
   waitsForSignIn: true,
   gated: false,
   sessionTasks: true,
-  conversationMetadata: true,
+  threadMetadata: true,
   relatedConversations: true,
   slackFacts: true,
   tools: {
@@ -87,7 +87,7 @@ const CHILD_AGENT_TURN: TurnBehavior = {
   waitsForSignIn: false,
   gated: false,
   sessionTasks: false,
-  conversationMetadata: false,
+  threadMetadata: false,
   relatedConversations: false,
   slackFacts: false,
   tools: {
@@ -107,7 +107,7 @@ const AGENT_IN_THREAD: TurnBehavior = {
   ...CHILD_AGENT_TURN,
   promptMode: "thread",
   sender: "agent",
-  conversationMetadata: true,
+  threadMetadata: true,
 };
 
 const AUTOMATION_RUN: TurnBehavior = {
@@ -118,7 +118,7 @@ const AUTOMATION_RUN: TurnBehavior = {
   waitsForSignIn: true,
   gated: true,
   sessionTasks: true,
-  conversationMetadata: false,
+  threadMetadata: false,
   relatedConversations: false,
   slackFacts: true,
   tools: {
@@ -140,7 +140,7 @@ const LEAD: TurnBehavior = {
   ...ROOT,
   promptMode: "lead",
   sessionTasks: false,
-  conversationMetadata: false,
+  threadMetadata: false,
   tools: { ...ROOT.tools, joinLeave: false },
 };
 

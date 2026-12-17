@@ -242,7 +242,7 @@ async function storeKnowledge(
   const result =
     input.kind === "preference"
       ? await store.createMemory(input)
-      : await store.createConversationMemory(input);
+      : await store.createThreadMemory(input);
   return result.memory;
 }
 
@@ -343,7 +343,7 @@ describe("automatic memory retirement", () => {
         fixture.db(),
         slackRuntime("1718800001.000000"),
         { embedder, now: () => TEST_NOW_MS },
-      ).createConversationMemory({
+      ).createThreadMemory({
         content:
           "Junior skips OpenTelemetry setup with skipOpenTelemetrySetup.",
         idempotencyKey:

@@ -105,7 +105,7 @@ function derive({
     ...config,
     bot: deriveBot(bot, limits, functionMaxDurationSeconds),
     deployment: deriveDeployment(deployment),
-    conversationWorkSoftYieldAfterMs: resolveThreadWorkSoftYieldAfterMs(
+    threadWorkSoftYieldAfterMs: resolveThreadWorkSoftYieldAfterMs(
       functionMaxDurationSeconds,
     ),
     sql: deriveSql(sql),

@@ -36,7 +36,7 @@ async function pluginEvents(
 ) {
   let events: ToolRegistrationHookContext["events"] | undefined;
   const { context } = await createTestApp({
-    conversationWork: () => ({
+    threadWork: () => ({
       queue,
       run: async () => ({ status: "completed" }),
     }),

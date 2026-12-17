@@ -21,7 +21,7 @@ const rootTurn = {
   waitsForSignIn: true,
   gated: false,
   sessionTasks: true,
-  conversationMetadata: true,
+  threadMetadata: true,
   relatedConversations: true,
   slackFacts: true,
   tools: {
@@ -59,7 +59,7 @@ const agentInThreadTurn = {
   waitsForSignIn: false,
   gated: false,
   sessionTasks: false,
-  conversationMetadata: true,
+  threadMetadata: true,
   relatedConversations: false,
   slackFacts: false,
   tools: {
@@ -79,7 +79,7 @@ const { sender: _sender, ...childAgentTurn } = agentInThreadTurn;
 const agentInTaskTurn = {
   ...childAgentTurn,
   promptMode: "child_agent",
-  conversationMetadata: false,
+  threadMetadata: false,
 };
 
 const automationTurn = {
@@ -90,7 +90,7 @@ const automationTurn = {
   waitsForSignIn: true,
   gated: true,
   sessionTasks: true,
-  conversationMetadata: false,
+  threadMetadata: false,
   relatedConversations: false,
   slackFacts: true,
   tools: {

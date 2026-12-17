@@ -2969,7 +2969,7 @@
     "area": "spawn",
     "behavior": "A Thread gets a Conversation summary after its parent's task; a Task gets none.",
     "sources": [
-      "src/threads/kind-behavior.ts:CHILD_AGENT_TURN conversationMetadata false, AGENT_IN_THREAD true"
+      "src/threads/kind-behavior.ts:CHILD_AGENT_TURN threadMetadata false, AGENT_IN_THREAD true"
     ],
     "entryPoints": ["child Turn"],
     "mainCases": [

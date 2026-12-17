@@ -173,7 +173,7 @@ export interface JuniorAppOptions extends BotModelConfig {
     autoJoinNewChannels?: boolean;
   };
   configDefaults?: Record<string, unknown>;
-  conversationWork?: (context: AppContext) => ThreadWorkCallbackOptions;
+  threadWork?: (context: AppContext) => ThreadWorkCallbackOptions;
   threadWorkQueue?: (
     consume: (
       message: ThreadQueueMessage,
@@ -390,7 +390,7 @@ async function mountApp({
 }: AppMount): Promise<JuniorApp> {
   const { config } = context;
   const events = createEventAppPublisher(context, {
-    conversationWork: () => ({
+    threadWork: () => ({
       ...getThreadWorkOptions(),
       queue: threadWorkQueue,
     }),
@@ -446,7 +446,7 @@ async function mountApp({
 
   const waitUntil = options?.waitUntil ?? (await defaultWaitUntil());
   const tracePropagation = { domains: sandboxEgressTracePropagationDomains };
-  const providedThreadWork = options?.conversationWork?.(context);
+  const providedThreadWork = options?.threadWork?.(context);
   const threadWorkQueue: ThreadWorkQueue =
     providedThreadWork?.queue ??
     options?.threadWorkQueue?.((message, delivery) =>
@@ -840,7 +840,7 @@ async function mountApp({
       sendPluginTask,
       showInboxItem: createInboxItemShow(context, () => context.slackAdapter()),
       sweepTurns: async () => {
-        if (context.config.conversationWorkEnabled) {
+        if (context.config.threadWorkEnabled) {
           await sweepTurns(engineCtx);
         } else {
           logWarn("conversation.work.recovery.disabled");
