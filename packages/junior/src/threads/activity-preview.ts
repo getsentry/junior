@@ -70,7 +70,7 @@ export async function readThreadActivityPreviews(
   const user = latestMessage(db, "user");
   const rows = await db
     .select({
-      conversationId: juniorThreads.threadId,
+      threadId: juniorThreads.threadId,
       assistantAt: assistant.createdAt,
       assistantText: assistant.text,
       userAt: user.createdAt,
@@ -97,7 +97,7 @@ export async function readThreadActivityPreviews(
               text: activityPreviewText(row.userText),
             }
           : undefined;
-    if (preview) previews.set(row.conversationId, preview);
+    if (preview) previews.set(row.threadId, preview);
   }
   return previews;
 }

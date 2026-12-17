@@ -63,7 +63,7 @@ function slackContext(channelId: string): SlackToolContext {
 const LOCAL_CONTEXT = {
   destination: {
     platform: "local",
-    conversationId: "local:test:tool-idempotency",
+    threadId: "local:test:tool-idempotency",
   },
   workspace: noopSandbox,
 } as const;

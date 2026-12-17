@@ -43,8 +43,8 @@ function workOwners(
 ): Map<string, string> {
   const owners = new Map(threadIds.map((id) => [id, id]));
   for (const child of tree.values()) {
-    if (child.rootConversationId && !owners.has(child.conversationId)) {
-      owners.set(child.conversationId, child.rootConversationId);
+    if (child.rootThreadId && !owners.has(child.threadId)) {
+      owners.set(child.threadId, child.rootThreadId);
     }
   }
   return owners;

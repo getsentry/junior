@@ -5,7 +5,7 @@ export const THREAD_QUEUE_SCHEMA_VERSION = 2;
 export const threadQueueMessageSchema = z
   .object({
     schemaVersion: z.literal(THREAD_QUEUE_SCHEMA_VERSION),
-    conversationId: z.string().trim().min(1),
+    threadId: z.string().trim().min(1),
   })
   .strict();
 
@@ -18,18 +18,18 @@ export type ThreadQueueMessageRejectReason =
   | "signature_mismatch";
 
 export class ThreadQueueMessageRejectedError extends Error {
-  conversationId?: string | undefined;
+  threadId?: string | undefined;
   reason: ThreadQueueMessageRejectReason;
 
   constructor(
     reason: ThreadQueueMessageRejectReason,
     message: string,
-    options: { conversationId?: string } = {},
+    options: { threadId?: string } = {},
   ) {
     super(message);
     this.name = "ConversationQueueMessageRejectedError";
     this.reason = reason;
-    this.conversationId = options.conversationId;
+    this.threadId = options.threadId;
   }
 }
 

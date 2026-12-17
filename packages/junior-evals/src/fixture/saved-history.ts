@@ -26,9 +26,9 @@ function textOf(content: unknown): string {
 
 export async function savedAgentHistory(
   app: AppContext,
-  conversationId: string,
+  threadId: string,
 ): Promise<SavedHistoryItem[]> {
-  const events = await app.stores.events.loadHistory(conversationId);
+  const events = await app.stores.events.loadHistory(threadId);
   return events.flatMap((event): SavedHistoryItem[] => {
     const { data, seq } = event;
     if (data.type === "user_message") {

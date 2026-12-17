@@ -11,14 +11,11 @@ export async function compat__withMainSavedKeys<R>(
     recordSaved: (keys: readonly string[]) => Promise<void>,
   ) => Promise<R>,
 ): Promise<R> {
-  return await withSavedInboundMessageIds(
-    { conversationId: threadId, state: app.state },
-    save,
-  );
+  return await withSavedInboundMessageIds({ threadId, state: app.state }, save);
 }
 
 export async function compat__writeUnlessMainSaved<
-  I extends { conversationId: string; idempotencyKey: string },
+  I extends { threadId: string; idempotencyKey: string },
   R extends string,
 >(
   app: Pick<AppContext, "state">,
@@ -29,13 +26,13 @@ export async function compat__writeUnlessMainSaved<
 ): Promise<R | "duplicate"> {
   return await compat__withMainSavedKeys(
     app,
-    input.conversationId,
+    input.threadId,
     async (mainSaved, recordSaved) => {
       if (mainSaved.has(input.idempotencyKey)) return "duplicate";
       const written = await engine.executor.transaction(async () => {
         const result = await write(input);
         if (result === "written" && showsWorking) {
-          await setThreadStatus(engine.executor.db(), [input.conversationId], {
+          await setThreadStatus(engine.executor.db(), [input.threadId], {
             status: "working",
           });
         }

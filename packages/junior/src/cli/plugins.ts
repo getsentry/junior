@@ -203,21 +203,17 @@ function validateConfiguredPluginCommands(plugins: PluginRegistration[]): void {
           `Plugin CLI command "${definition.name}" from plugin "${pluginName}" must define a configure function`,
         );
       }
-      let exitCode = 0;
       validateConfiguredPluginCommand({
         command: createPluginCommanderCommand({
           command: definition,
           io: validationIo,
           plugin,
           pluginSet: undefined,
-          setExitCode: (nextExitCode) => {
-            exitCode = nextExitCode;
-          },
+          setExitCode: () => undefined,
         }),
         definition,
         plugin,
       });
-      void exitCode;
     }
   }
 }

@@ -32,7 +32,7 @@ type CardRow = typeof juniorInboxItemSlackCards.$inferSelect;
 
 interface CardSlackThread {
   channelId: string;
-  conversationId: string;
+  threadId: string;
   teamId: string;
   threadTs: string;
 }
@@ -77,7 +77,7 @@ async function resolveCardSlackThread(
   app: Pick<AppContext, "stores">,
   threadId: string,
 ): Promise<CardSlackThread | undefined> {
-  const routing = await resolveThreadRouting(app, { conversationId: threadId });
+  const routing = await resolveThreadRouting(app, { threadId });
   const destination = routing?.destination;
   if (destination?.platform !== "slack") return undefined;
   const thread = resolveSlackReplyTarget({
@@ -87,7 +87,7 @@ async function resolveCardSlackThread(
   if (!thread.threadTs) return undefined;
   return {
     channelId: thread.channelId,
-    conversationId: threadId,
+    threadId,
     teamId: destination.teamId,
     threadTs: thread.threadTs,
   };
@@ -110,7 +110,7 @@ async function postCard(
     try {
       await app.sql.db().insert(juniorInboxItemSlackCards).values({
         channelId: slackThread.channelId,
-        conversationId: slackThread.conversationId,
+        threadId: slackThread.threadId,
         itemId: item.id,
         messageTs: posted.ts,
         teamId: slackThread.teamId,
@@ -168,18 +168,15 @@ export async function syncInboxItemSlackCards(
           ]);
           if (!item) return;
           const threadIds = [
-            ...new Set([
-              ...item.conversationIds,
-              ...rows.map((row) => row.conversationId),
-            ]),
+            ...new Set([...item.threadIds, ...rows.map((row) => row.threadId)]),
           ];
           const resolved = await mapBounded(threadIds, (threadId) =>
             resolveCardSlackThread(app, threadId),
           );
           const slackThreadOf = (threadId: string) =>
             resolved[threadIds.indexOf(threadId)];
-          const linked = item.conversationIds.map(slackThreadOf);
-          const carded = rows.map((row) => slackThreadOf(row.conversationId));
+          const linked = item.threadIds.map(slackThreadOf);
+          const carded = rows.map((row) => slackThreadOf(row.threadId));
           const linkedSlackThreads = new Map<string, CardSlackThread>();
           for (const slackThread of linked) {
             if (
@@ -202,7 +199,7 @@ export async function syncInboxItemSlackCards(
               : [];
           const missing = (
             await mapBounded(uncarded, async (slackThread) =>
-              (await isThreadDeliveryPaused(app, slackThread.conversationId))
+              (await isThreadDeliveryPaused(app, slackThread.threadId))
                 ? []
                 : [slackThread],
             )

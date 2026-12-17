@@ -167,7 +167,7 @@ async function act(
     recordOnly ||= pluginAnswer;
     item = await actOnInboxItem(app, {
       action: args.action,
-      ...(recordOnly ? undefined : { exceptConversationId: threadId }),
+      ...(recordOnly ? undefined : { exceptThreadId: threadId }),
       firstCloseOnly: !pluginAnswer,
       delivery,
       id: current.id,
@@ -192,7 +192,7 @@ async function act(
     }
     return;
   }
-  if (recordOnly || !item.conversationIds.includes(threadId)) return;
+  if (recordOnly || !item.threadIds.includes(threadId)) return;
   const change = reviewItemChange(args.action, actor.user);
   try {
     await services.persistMessage(

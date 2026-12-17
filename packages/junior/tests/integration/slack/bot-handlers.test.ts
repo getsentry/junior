@@ -127,7 +127,7 @@ describe("bot handlers (integration)", () => {
     const activeSessionId = "turn_msg-duplicate";
     await recordTurnStart(testApp(), threadId, activeSessionId);
     await upsertTurnRecord(testApp(), {
-      conversationId: threadId,
+      threadId,
       destination,
       turnId: activeSessionId,
       sliceId: 1,
@@ -160,12 +160,12 @@ describe("bot handlers (integration)", () => {
         text: "please keep working",
         isMention: true,
       }),
-      { conversationId: slackThread.id, destination },
+      { threadId: slackThread.id, destination },
     );
 
     expect(queue.sentRecords()).toEqual([
       expect.objectContaining({
-        conversationId: threadId,
+        threadId,
         idempotencyKey: expect.stringContaining(
           `agent-continue:${threadId}:${activeSessionId}:1:`,
         ),
@@ -179,7 +179,7 @@ describe("bot handlers (integration)", () => {
     const activeSessionId = "turn_msg-original";
     await recordTurnStart(testApp(), threadId, activeSessionId);
     await upsertTurnRecord(testApp(), {
-      conversationId: threadId,
+      threadId,
       destination,
       turnId: activeSessionId,
       sliceId: 1,
@@ -209,7 +209,7 @@ describe("bot handlers (integration)", () => {
       isMention: true,
     });
     await slackRuntime.handleNewMention(slackThread, followUp, {
-      conversationId: slackThread.id,
+      threadId: slackThread.id,
       destination,
     });
 

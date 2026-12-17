@@ -12,6 +12,62 @@ test.describe("new UI", () => {
   const TASK_ID = "junior:internal:dashboard-qa:advisor-plan";
   const ARCHIVED_THREAD_ID = "junior:internal:dashboard-qa:archived-thread";
 
+  const LONG_TASK_TITLE =
+    "Check that the composer, its queued messages, and Send all fit on a 320px phone";
+
+  async function routeWorkingAgents(page: Page) {
+    const at = (msAgo: number) => new Date(NOW_MS - msAgo).toISOString();
+    const child = {
+      archivedAt: null,
+      cumulativeDurationMs: 0,
+      kind: "task",
+      status: "working",
+      treeState: "working",
+      updatedAt: at(0),
+      watching: false,
+    };
+    await page.route(
+      `**/api/threads/${encodeURIComponent(THREAD_ID)}/agents`,
+      (route) =>
+        route.fulfill({
+          json: {
+            agents: [
+              {
+                ...child,
+                name: "reviewer",
+                threadId: "junior:internal:dashboard-qa:advisor-review",
+                title: LONG_TASK_TITLE,
+                workingSince: at(43_000),
+              },
+              {
+                ...child,
+                kind: "thread",
+                threadId: NESTED_THREAD_ID,
+                title: "Recheck pin order in Safari",
+                workingSince: at(916_000),
+              },
+              {
+                ...child,
+                lastResult: "done",
+                status: "idle",
+                threadId: TASK_ID,
+                title: "Review the dashboard plan",
+              },
+              {
+                ...child,
+                lastResult: "done",
+                status: "done",
+                threadId: ARCHIVED_THREAD_ID,
+                title: "Compare sidebar badges",
+                treeState: "done",
+              },
+            ],
+            threadId: THREAD_ID,
+          },
+        }),
+    );
+  }
+
   function conversationsList(page: Page) {
     return page.getByRole("region", { exact: true, name: "Threads" });
   }
@@ -540,6 +596,74 @@ test.describe("new UI", () => {
     await expect(page).toHaveURL(
       `${dashboard.baseURL}/conversations/${encodeURIComponent(THREAD_ID)}`,
     );
+  });
+
+  test("lists the working child agents above the composer", async ({
+    page,
+    dashboard,
+  }) => {
+    await page.clock.setFixedTime(NOW_MS);
+    await routeWorkingAgents(page);
+    await page.setViewportSize({ height: 900, width: 1440 });
+    await page.goto(
+      `${dashboard.baseURL}/conversations/${encodeURIComponent(THREAD_ID)}`,
+    );
+    const pill = page.getByRole("button", { name: "3 agents working" });
+    await expect(pill).toBeVisible();
+    await pill.click();
+    const menu = page.getByRole("menu", { name: "Working agents" });
+    const items = menu.getByRole("menuitem");
+    await expect(items).toHaveCount(3);
+    await expect(items.nth(0)).toHaveText(`reviewer${LONG_TASK_TITLE}43s`);
+    await expect(items.nth(1)).toHaveText("Recheck pin order in Safari15m 16s");
+    await expect(items.nth(2)).toHaveText("Review the dashboard plan");
+    await screenshot(page, "conversation-working-agents");
+
+    await page.keyboard.press("Escape");
+    await expect(menu).toBeHidden();
+    await expect(pill).toBeFocused();
+
+    await page.keyboard.press("Enter");
+    await expect(items.nth(0)).toBeFocused();
+    await page.keyboard.press("Enter");
+    const drawer = page.getByRole("dialog", { name: LONG_TASK_TITLE });
+    await expect(drawer).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(drawer).toBeHidden();
+
+    await pill.click();
+    await items.nth(1).click();
+    await expect(page).toHaveURL(
+      `${dashboard.baseURL}/conversations/${encodeURIComponent(NESTED_THREAD_ID)}`,
+    );
+  });
+
+  test("keeps the working agents and Send on a phone, and Settings hide them", async ({
+    page,
+    dashboard,
+  }) => {
+    await routeWorkingAgents(page);
+    await page.setViewportSize({ height: 640, width: 320 });
+    await page.goto(
+      `${dashboard.baseURL}/conversations/${encodeURIComponent(THREAD_ID)}`,
+    );
+    const pill = page.getByRole("button", { name: "3 agents working" });
+    await expect(pill).toBeInViewport();
+    await expect(
+      page.getByRole("button", { name: "Send", exact: true }),
+    ).toBeInViewport();
+    await screenshot(page, "conversation-working-agents-phone");
+
+    await page.goto(`${dashboard.baseURL}/settings`);
+    const setting = page.getByRole("checkbox", { name: "Working agents" });
+    await expect(setting).toBeChecked();
+    await setting.click();
+    await expect(setting).not.toBeChecked();
+    await page.goto(
+      `${dashboard.baseURL}/conversations/${encodeURIComponent(THREAD_ID)}`,
+    );
+    await expect(page.getByLabel("Continue this thread")).toBeVisible();
+    await expect(pill).toHaveCount(0);
   });
 
   test("shows the breadcrumb and status of a Task, and no composer", async ({

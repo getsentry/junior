@@ -74,7 +74,7 @@ export function createAgentRunner(
         if (!storage) throw new Error("Attachment storage is unavailable.");
         return await loadInputAttachments(app, {
           attachments,
-          conversationId: run.conversationId,
+          threadId: run.threadId,
           storage,
         });
       };

@@ -586,8 +586,8 @@ export const requesterUsers = {
 };
 
 export type InboxItemCall =
-  | { conversationId: string; kind: "upsert"; notice: unknown }
-  | { conversationId: string; input: unknown; kind: "close" };
+  | { threadId: string; kind: "upsert"; notice: unknown }
+  | { threadId: string; input: unknown; kind: "close" };
 
 export function route(
   fixture: GitHubFixture,
@@ -604,7 +604,7 @@ export function route(
   let open: PluginReviewNotice | undefined =
     last?.kind === "upsert" ? (last.notice as PluginReviewNotice) : undefined;
   const inboxItems: PluginThreadInboxItems = {
-    forThread(conversationId) {
+    forThread(threadId) {
       return {
         async history() {
           return [];
@@ -626,7 +626,7 @@ export function route(
           }
           open = shown;
           calls.push({
-            conversationId,
+            threadId,
             kind: "upsert",
             notice: { ...notice, ask: await shownAsk(fixture, notice.subject) },
           });
@@ -643,7 +643,7 @@ export function route(
           }
           if (!open) return false;
           open = undefined;
-          calls.push({ conversationId, input, kind: "close" });
+          calls.push({ threadId, input, kind: "close" });
           return true;
         },
       };
@@ -741,18 +741,18 @@ export function route(
 
 export async function seedJuniorPullRequest(
   fixture: GitHubFixture,
-  conversationId: string | null,
+  threadId: string | null,
 ): Promise<void> {
   const at = new Date("2026-07-01T12:00:00.000Z");
   await recordJuniorPullRequest(fixture, {
-    conversationIds: ["slack:C123:1712345.0001"],
+    threadIds: ["slack:C123:1712345.0001"],
     number: 946,
     pullRequestId: "1001",
     repositoryId: "2001",
     updatedAt: at,
   });
   await fixture.db().insert(juniorGitHubPullRequestRequesters).values({
-    conversationId,
+    threadId,
     createdAt: at,
     identityId: "identity-requester",
     number: 946,

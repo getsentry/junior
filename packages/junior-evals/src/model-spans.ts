@@ -104,13 +104,9 @@ if (!Sentry.getClient()) {
   });
   if (!client) throw new Error("model-spans: Sentry.init made no client");
   client.on("spanStart", (span) => {
-    const conversationId =
-      Sentry.getIsolationScope().getScopeData().conversationId;
-    if (
-      conversationId &&
-      opOf(Sentry.spanToJSON(span))?.startsWith("gen_ai.")
-    ) {
-      span.setAttribute(CONVERSATION_ATTRIBUTE, conversationId);
+    const threadId = Sentry.getIsolationScope().getScopeData().conversationId;
+    if (threadId && opOf(Sentry.spanToJSON(span))?.startsWith("gen_ai.")) {
+      span.setAttribute(CONVERSATION_ATTRIBUTE, threadId);
     }
   });
   client.on("spanEnd", (span) => {
@@ -133,30 +129,30 @@ if (!Sentry.getClient()) {
 let testThreadId: string | undefined;
 
 aroundEach(async (runTest) => {
-  const conversationId = randomUUID();
-  testThreadId = conversationId;
-  callsByThread.set(conversationId, []);
+  const threadId = randomUUID();
+  testThreadId = threadId;
+  callsByThread.set(threadId, []);
   try {
     await Sentry.withIsolationScope(async (scope) => {
-      scope.setConversationId(conversationId);
+      scope.setConversationId(threadId);
       await runTest();
     });
   } finally {
-    callsByThread.delete(conversationId);
+    callsByThread.delete(threadId);
   }
 });
 
 afterEach(async ({ task }) => {
   if (dsn) await Sentry.flush(10_000);
-  const conversationId = testThreadId;
-  const calls = conversationId ? callsByThread.get(conversationId) : [];
+  const threadId = testThreadId;
+  const calls = threadId ? callsByThread.get(threadId) : [];
   const run = task.meta.harness?.run;
-  if (!conversationId || !run || !calls?.length) return;
+  if (!threadId || !run || !calls?.length) return;
   const usage = usageOf(calls);
   run.usage = {
     ...run.usage,
     ...usage,
     metadata: { ...run.usage.metadata, ...usage.metadata },
   };
-  if (dsn) run.artifacts = { ...run.artifacts, conversationId };
+  if (dsn) run.artifacts = { ...run.artifacts, threadId };
 });

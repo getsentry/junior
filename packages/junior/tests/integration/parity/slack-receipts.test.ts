@@ -228,7 +228,7 @@ describe.each(ENGINES)(
         await fixture.drain();
 
         expect(
-          turnOutcomes(await fixture.events(fixture.conversationId(THREAD_TS))),
+          turnOutcomes(await fixture.events(fixture.threadId(THREAD_TS))),
         ).toEqual(["success"]);
         expect(fixture.slackReactionsShown(THREAD_TS)).toEqual(PROCESSING);
         expect(fixture.slackReactionsShown(LATER_TS)).toEqual(COMPLETED);
@@ -253,7 +253,7 @@ describe.each(ENGINES)(
 
         expect(fixture.slackPosts(THREAD_TS)).toEqual(["Done.", "Also done."]);
         expect(
-          turnOutcomes(await fixture.events(fixture.conversationId(THREAD_TS))),
+          turnOutcomes(await fixture.events(fixture.threadId(THREAD_TS))),
         ).toEqual(["success"]);
         const second = messageTexts(fixture.model.agentPrompts()[1]!);
         expect(second.slice(second.indexOf("Done."))).toEqual([
@@ -293,7 +293,7 @@ describe.each(ENGINES)(
         await fixture.drain();
 
         expect(
-          turnOutcomes(await fixture.events(fixture.conversationId(THREAD_TS))),
+          turnOutcomes(await fixture.events(fixture.threadId(THREAD_TS))),
         ).toEqual(["cancelled"]);
         expect(fixture.model.agentRequests()).toBe(1);
         expect(fixture.slackReactionsShown(THREAD_TS)).toEqual([]);

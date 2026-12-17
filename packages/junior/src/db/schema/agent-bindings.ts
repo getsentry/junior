@@ -4,20 +4,18 @@ import { juniorThreads } from "./threads";
 export const juniorAgentBindings = pgTable(
   "junior_agent_bindings",
   {
-    parentConversationId: text("parent_conversation_id")
+    parentThreadId: text("parent_conversation_id")
       .notNull()
       .references(() => juniorThreads.threadId),
     name: text("name").notNull(),
-    childConversationId: text("child_conversation_id")
+    childThreadId: text("child_conversation_id")
       .notNull()
       .references(() => juniorThreads.threadId),
   },
   (table) => [
     primaryKey({
-      columns: [table.parentConversationId, table.name],
+      columns: [table.parentThreadId, table.name],
     }),
-    uniqueIndex("junior_agent_bindings_child_idx").on(
-      table.childConversationId,
-    ),
+    uniqueIndex("junior_agent_bindings_child_idx").on(table.childThreadId),
   ],
 );

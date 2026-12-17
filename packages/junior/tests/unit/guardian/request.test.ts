@@ -20,7 +20,7 @@ function proposal(userIntent: string): ToolActionProposal {
   return {
     context: {
       actor: { platform: "system", name: "event" },
-      conversationId: "local:guardian-test",
+      threadId: "local:guardian-test",
       source: {
         kind: "event",
         eventKey: "agent-message:conv-lead:1",

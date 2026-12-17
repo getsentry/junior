@@ -2,11 +2,11 @@ import { sql } from "drizzle-orm";
 import {
   foreignKey,
   index,
-  jsonb,
   pgTable,
   primaryKey,
   text,
 } from "drizzle-orm/pg-core";
+import { jsonb } from "./jsonb";
 import type {
   AnnotationAction,
   ThreadAnnotationInput,

@@ -21,7 +21,7 @@ export interface CallOptions {
 }
 
 export interface Thread extends HarnessRun {
-  conversationId: string;
+  threadId: string;
   replies: Reply[];
   toolCalls: ToolCall[];
   reactions: string[];
@@ -39,7 +39,7 @@ export interface Thread extends HarnessRun {
   turns: Turn[];
   continue(input: Input | Input[], options?: CallOptions): Promise<Thread>;
   quickQuestion(reply: Reply | HistoryReply, quote: string): Promise<Thread>;
-  child(conversationId: string): Promise<Thread>;
+  child(threadId: string): Promise<Thread>;
 }
 
 export type RunAgent = (

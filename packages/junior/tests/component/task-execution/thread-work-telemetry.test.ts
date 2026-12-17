@@ -289,7 +289,7 @@ describe("conversation work telemetry", () => {
     const threadId = "slack:C123:1712345.0001";
     const turnId = "turn_1712345_0001";
     const checkpoint = {
-      conversationId: threadId,
+      threadId,
       turnId,
       sliceId: 1,
       destination: SLACK_DESTINATION,

@@ -7,7 +7,7 @@ export async function compat__pendingInboundMessages(
   app: Pick<AppContext, "config" | "sql" | "state">,
   threadId: string,
 ): Promise<InboundMessage[]> {
-  const work = await getThread({ state: app.state, conversationId: threadId });
+  const work = await getThread({ state: app.state, threadId });
   const pending = [
     ...(work?.execution.pendingMessages ?? []),
     ...compat__personInputMessages(

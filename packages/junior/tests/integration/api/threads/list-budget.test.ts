@@ -45,9 +45,9 @@ async function makeHeavy(fixture: StatusFixture, threadId: string) {
     .where(eq(juniorThreads.threadId, threadId));
   for (let index = 0; index < 3; index += 1) {
     await fixture.conversationStore.createChild({
-      childConversationId: `agent:${threadId}:thread-${index}`,
+      childThreadId: `agent:${threadId}:thread-${index}`,
       kind: "thread",
-      parentConversationId: threadId,
+      parentThreadId: threadId,
       title: text(200, "h"),
     });
   }
@@ -63,13 +63,13 @@ async function makeHeavy(fixture: StatusFixture, threadId: string) {
     },
   ]);
   await storeThreadMetadataFixture(testApp().sql.db(), {
-    conversationId: threadId,
+    threadId,
     summary: text(600, "s"),
     throughSeq: await lastSeq(testApp(), threadId),
   });
   await addItem(testApp(), threadId, ACTION_ITEM);
   const annotations = createPluginAnnotations({
-    conversationId: threadId,
+    threadId,
     db: testApp().sql.db(),
     plugin: "github",
   });
@@ -177,9 +177,9 @@ describe("conversation list API response budget", () => {
     const threadRootId = waitingIds.at(-1)!;
     const waitingThreadId = `agent:${threadRootId}:thread`;
     await fixture.conversationStore.createChild({
-      childConversationId: waitingThreadId,
+      childThreadId: waitingThreadId,
       kind: "thread",
-      parentConversationId: threadRootId,
+      parentThreadId: threadRootId,
     });
     await setThreadStatus(
       testApp().sql.db(),
@@ -203,15 +203,15 @@ describe("conversation list API response budget", () => {
     );
     for (let index = 0; index < THREAD_FEED_THREAD_LIMIT; index += 1) {
       await fixture.conversationStore.createChild({
-        childConversationId: `agent:${rootId}:thread-${index}`,
+        childThreadId: `agent:${rootId}:thread-${index}`,
         kind: "thread",
-        parentConversationId: rootId,
+        parentThreadId: rootId,
       });
     }
     await fixture.conversationStore.createChild({
-      childConversationId: `agent:${rootId}:nested`,
+      childThreadId: `agent:${rootId}:nested`,
       kind: "thread",
-      parentConversationId: `agent:${rootId}:thread-0`,
+      parentThreadId: `agent:${rootId}:thread-0`,
     });
 
     const response = await fixture.request("/api/threads");

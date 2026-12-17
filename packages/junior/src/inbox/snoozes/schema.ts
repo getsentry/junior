@@ -1,15 +1,15 @@
 import * as z from "zod";
 
 const rowFields = {
-  conversationId: z.string().min(1).optional(),
+  threadId: z.string().min(1).optional(),
   inboxItemId: z.string().min(1).optional(),
 };
 
-function namesRow(row: { conversationId?: string; inboxItemId?: string }) {
-  return row.conversationId !== undefined || row.inboxItemId !== undefined;
+function namesRow(row: { threadId?: string; inboxItemId?: string }) {
+  return row.threadId !== undefined || row.inboxItemId !== undefined;
 }
 
-const rowMessage = { message: "Set conversationId, inboxItemId, or both." };
+const rowMessage = { message: "Set threadId, inboxItemId, or both." };
 
 export const inboxSnoozeSubjectSchema = z
   .object(rowFields)

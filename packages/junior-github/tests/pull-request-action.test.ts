@@ -67,7 +67,7 @@ describe("next action item", () => {
       github.mergeableStates = ["clean"];
       await webhook.handler(reviewSubmitted("approved"));
       const notice = {
-        conversationId: "slack:C123:1712345.0001",
+        threadId: "slack:C123:1712345.0001",
         kind: "upsert",
         notice: {
           askedIdentityIds: ["identity-requester"],
@@ -93,7 +93,7 @@ describe("next action item", () => {
       github.mergeableStates = ["unknown", "blocked"];
       await webhook.handler(checkSuiteCompleted());
       expect(calls.at(-1)).toEqual({
-        conversationId: "slack:C123:1712345.0001",
+        threadId: "slack:C123:1712345.0001",
         input: {
           subject: SUBJECT,
           reason: "The pull request is no longer ready to merge.",
@@ -124,7 +124,7 @@ describe("next action item", () => {
       github.autoMerge = true;
       await webhook.handler(pullRequestAction("auto_merge_enabled"));
       expect(calls.at(-1)).toEqual({
-        conversationId: "slack:C123:1712345.0001",
+        threadId: "slack:C123:1712345.0001",
         input: {
           subject: SUBJECT,
           reason: "Auto-merge is on.",
@@ -154,7 +154,7 @@ describe("next action item", () => {
         "GitHub pull request action failed: Error",
       ]);
       expect(calls.at(-1)).toEqual({
-        conversationId: "slack:C123:1712345.0001",
+        threadId: "slack:C123:1712345.0001",
         input: {
           subject: SUBJECT,
           reason: "The pull request merged.",
@@ -237,7 +237,7 @@ describe("next action item", () => {
       });
       await webhook.handler(reviewSubmitted("changes_requested"));
       expect(calls.at(-1)).toEqual({
-        conversationId: "slack:C123:1712345.0001",
+        threadId: "slack:C123:1712345.0001",
         input: {
           subject: SUBJECT,
           reason: "The pull request is no longer ready to merge.",
@@ -329,7 +329,7 @@ describe("next action item", () => {
       github.mergeableStates = [null];
       await webhook.handler(pullRequestAction("review_requested"));
       const review = {
-        conversationId: "slack:C123:1712345.0001",
+        threadId: "slack:C123:1712345.0001",
         kind: "upsert",
         notice: {
           askedIdentityIds: ["identity-requester"],
@@ -346,7 +346,7 @@ describe("next action item", () => {
       github.mergeableStates = ["blocked"];
       await webhook.handler(pullRequestAction("review_request_removed"));
       expect(calls.at(-1)).toEqual({
-        conversationId: "slack:C123:1712345.0001",
+        threadId: "slack:C123:1712345.0001",
         input: {
           subject: SUBJECT,
           reason: "The review request ended.",
@@ -403,7 +403,7 @@ describe("next action item", () => {
         bob: "identity-bob",
       });
       const upsert = (asked: string[], assignees: string[]) => ({
-        conversationId: "slack:C123:1712345.0001",
+        threadId: "slack:C123:1712345.0001",
         kind: "upsert",
         notice: expect.objectContaining({
           askedIdentityIds: asked,
@@ -436,7 +436,7 @@ describe("next action item", () => {
       github.requestedReviewers = [];
       await webhook.handler(reviewSubmitted("approved", { login: "bob" }));
       expect(calls.at(-1)).toEqual({
-        conversationId: "slack:C123:1712345.0001",
+        threadId: "slack:C123:1712345.0001",
         input: {
           reason: "The review request ended.",
           status: "done",
@@ -489,7 +489,7 @@ describe("next action item", () => {
       );
       expect(asked.sort()).toEqual(["identity-alice", "identity-bob"]);
       expect(calls.at(-1)).toEqual({
-        conversationId: "slack:C123:1712345.0001",
+        threadId: "slack:C123:1712345.0001",
         kind: "upsert",
         notice: expect.objectContaining({
           assigneeIdentityIds: ["identity-alice", "identity-bob"],
@@ -645,7 +645,7 @@ describe("next action item", () => {
       await h.runStartedTasks();
       expect(h.notices).toEqual([
         {
-          conversationId: "slack:C123:1712345.0001",
+          threadId: "slack:C123:1712345.0001",
           notice: expect.objectContaining({
             subject: SUBJECT,
             ask: "Review requested",
@@ -715,7 +715,7 @@ describe("next action item", () => {
       expect(requests).toEqual(["pull", "permission Requester"]);
       expect(h.notices).toEqual([
         {
-          conversationId: "slack:C123:1712345.0001",
+          threadId: "slack:C123:1712345.0001",
           notice: expect.objectContaining({ subject: SUBJECT }),
         },
       ]);
@@ -806,7 +806,7 @@ describe("next action item", () => {
       await h.runStartedTasks();
       expect(h.notices).toEqual([
         {
-          conversationId: "slack:C123:1712345.0001",
+          threadId: "slack:C123:1712345.0001",
           notice: expect.objectContaining({
             subject: SUBJECT,
             ask: "Review requested",

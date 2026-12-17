@@ -79,7 +79,7 @@ describe("Slack Turn Steering", () => {
     expect(conversation.replies.map((reply) => reply.text).join("\n")).toMatch(
       /Dana/,
     );
-    const history = await savedAgentHistory(app, conversation.conversationId);
+    const history = await savedAgentHistory(app, conversation.threadId);
     const agentsAt = history.findIndex(
       (item) =>
         item.type === "user_message" && item.text.startsWith(AGENTS_MD_BLOCK),

@@ -35,7 +35,7 @@ export interface SubscribedDecisionInput {
   hasAttachments?: boolean;
   isExplicitMention?: boolean;
   context: {
-    conversationId: string;
+    threadId: string;
     slackThreadId?: string | undefined;
     actorId?: string | undefined;
     channelId?: string | undefined;
@@ -512,8 +512,8 @@ export async function decideSubscribedSlackThreadReply(
       questions: buildSubscribedReplyRouterQuestions(args.botUserName),
       metadata: {
         modelId: args.modelId,
-        conversationId: args.input.context.conversationId,
-        threadId: args.input.context.slackThreadId ?? "",
+        threadId: args.input.context.threadId,
+        slackThreadId: args.input.context.slackThreadId ?? "",
         channelId: args.input.context.channelId ?? "",
         actorId: args.input.context.actorId ?? "",
         runId: args.input.context.runId ?? "",

@@ -53,17 +53,17 @@ describe.each(ENGINES)(
         await fixture.drain();
         await fixture.webMessage({
           text: "LATER-TURN",
-          conversationId: sourceId,
+          threadId: sourceId,
         });
         await fixture.drain();
 
         const forkId = await fork(fixture, sourceId, "CODENAME-MAPLE");
-        await fixture.webMessage({ text: "CHANGE-IT", conversationId: forkId });
+        await fixture.webMessage({ text: "CHANGE-IT", threadId: forkId });
         await fixture.drain();
         const nestedId = await fork(fixture, forkId, "CODENAME-BIRCH");
         await fixture.webMessage({
           text: "WHAT-NOW",
-          conversationId: nestedId,
+          threadId: nestedId,
         });
         await fixture.drain();
 
@@ -98,11 +98,11 @@ describe.each(ENGINES)(
         fixture.model.reply("CODENAME-MAPLE");
         await fixture.mention({ text: "SET-MAPLE", ts: "100" });
         await fixture.drain();
-        const sourceId = fixture.conversationId("100");
+        const sourceId = fixture.threadId("100");
         const [source] = fixture.model.agentPrompts();
 
         const forkId = await fork(fixture, sourceId, "CODENAME-MAPLE");
-        await fixture.webMessage({ text: "CHANGE-IT", conversationId: forkId });
+        await fixture.webMessage({ text: "CHANGE-IT", threadId: forkId });
         await fixture.drain();
 
         const prompts = fixture.model.agentPrompts();

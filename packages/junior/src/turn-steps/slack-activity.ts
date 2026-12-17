@@ -11,7 +11,7 @@ import { inputSource } from "./input-source";
 
 export async function recordSlackActivity(
   { executor, app }: TurnContextDeps,
-  turn: Pick<ClaimedTurn, "turnId" | "conversationId">,
+  turn: Pick<ClaimedTurn, "turnId" | "threadId">,
 ): Promise<void> {
   const rows = await executor
     .db()
@@ -45,7 +45,7 @@ export async function recordSlackActivity(
       : undefined),
     activityAtMs: newest.sentAt.getTime(),
     channelName: slackChannel.name,
-    conversationId: turn.conversationId,
+    threadId: turn.threadId,
     destination,
     sessionSource: source,
     source: "slack",

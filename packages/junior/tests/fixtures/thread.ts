@@ -81,12 +81,12 @@ export async function createThreadFixture(
 }
 
 export function emptyThreadTurnAttempt(args: {
-  conversationId: string;
+  threadId: string;
   destination: Destination;
 }): ThreadWorkerContext["attempt"] {
   return {
     ack: async () => undefined,
-    conversationId: args.conversationId,
+    threadId: args.threadId,
     destination: args.destination,
     drain: async () => [],
     isFinalAttempt: false,
@@ -108,9 +108,9 @@ export type ThreadWebHarness = {
   start: (args: {
     idempotencyKey: string;
     message: string;
-  }) => Promise<{ conversationId: string; messageId: string }>;
+  }) => Promise<{ threadId: string; messageId: string }>;
   continue: (args: {
-    conversationId: string;
+    threadId: string;
     idempotencyKey: string;
     message: string;
   }) => Promise<{ messageId: string }>;
@@ -201,16 +201,16 @@ export async function createThreadWebHarness(
         { conversationStore: threadStore, queue, state: app.state },
       );
       return {
-        conversationId: accepted.threadId,
+        threadId: accepted.threadId,
         messageId: accepted.messageId,
       };
     },
-    continue: async ({ conversationId, idempotencyKey, message }) => {
+    continue: async ({ threadId, idempotencyKey, message }) => {
       const accepted = await appendAndEnqueueWebMessage(
         app,
         {
           actor,
-          conversationId,
+          threadId,
           idempotencyKey,
           message,
         },

@@ -5,9 +5,9 @@ import { threadKindOf } from "./sql/thread-row";
 import type { ThreadKind } from "./store";
 
 export interface ThreadLineageEntry {
-  conversationId: string;
+  threadId: string;
   kind: ThreadKind;
-  parentConversationId?: string;
+  parentThreadId?: string;
 }
 
 export async function readThreadLineage(
@@ -30,9 +30,9 @@ export async function readThreadLineage(
   const rows = await app.sql
     .db()
     .select({
-      conversationId: juniorThreads.threadId,
+      threadId: juniorThreads.threadId,
       kind: juniorThreads.kind,
-      parentConversationId: juniorThreads.parentThreadId,
+      parentThreadId: juniorThreads.parentThreadId,
     })
     .from(juniorThreads)
     .innerJoin(
@@ -41,10 +41,10 @@ export async function readThreadLineage(
     )
     .orderBy(desc(sql`thread_lineage.depth`));
   return rows.map((row) => ({
-    conversationId: row.conversationId,
-    kind: threadKindOf(row.kind, row.parentConversationId),
-    ...(row.parentConversationId
-      ? { parentConversationId: row.parentConversationId }
+    threadId: row.threadId,
+    kind: threadKindOf(row.kind, row.parentThreadId),
+    ...(row.parentThreadId
+      ? { parentThreadId: row.parentThreadId }
       : undefined),
   }));
 }

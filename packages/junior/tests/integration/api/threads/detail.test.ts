@@ -31,15 +31,15 @@ describe("conversation detail API", () => {
     await seedDashboardScale(testApp());
     const threadId = "local:test:refreshed-detail";
     await testApp().stores.conversations.recordActivity({
-      destination: { platform: "local" as const, conversationId: threadId },
-      conversationId: threadId,
+      destination: { platform: "local" as const, threadId },
+      threadId,
       nowMs: 1,
       source: "internal",
       title: "Refreshed conversation",
       visibility: "public",
     });
     await storeThreadMetadataFixture(testApp().sql.db(), {
-      conversationId: threadId,
+      threadId,
       summary: "The public summary is visible without transcript access.",
     });
 
@@ -160,8 +160,8 @@ describe("conversation detail API", () => {
   it("returns only newer events to a poll until stored events project differently", async () => {
     const threadId = "local:test:appended-detail";
     await testApp().stores.conversations.recordActivity({
-      destination: { platform: "local" as const, conversationId: threadId },
-      conversationId: threadId,
+      destination: { platform: "local" as const, threadId },
+      threadId,
       nowMs: 1,
       source: "internal",
       title: "Appended conversation",
@@ -205,7 +205,7 @@ describe("conversation detail API", () => {
     expect(idle.appendCursor).toBe(poll.appendCursor);
 
     await storeAttachment({
-      conversationId: threadId,
+      threadId,
       db: testApp().sql,
       file: {
         data: Buffer.from("notes"),
@@ -231,8 +231,8 @@ describe("conversation detail API", () => {
     const threadId = "local:test:revalidated-detail";
     const childThreadId = "local:test:revalidated-detail:child";
     await testApp().stores.conversations.recordActivity({
-      destination: { platform: "local" as const, conversationId: threadId },
-      conversationId: threadId,
+      destination: { platform: "local" as const, threadId },
+      threadId,
       nowMs: 1,
       source: "internal",
       title: "Revalidated conversation",
@@ -267,8 +267,8 @@ describe("conversation detail API", () => {
     });
 
     await createChild(testApp(), {
-      childConversationId: childThreadId,
-      parentConversationId: threadId,
+      childThreadId,
+      parentThreadId: threadId,
     });
     const withChild = await poll(firstEtag);
     const childEtag = withChild.headers.get(THREAD_DETAIL_VERSION_HEADER)!;
@@ -293,7 +293,7 @@ describe("conversation detail API", () => {
     expect(childChanged.status).toBe(200);
 
     await createPluginAnnotations({
-      conversationId: threadId,
+      threadId,
       db: testApp().sql.db(),
       plugin: "github",
     }).upsert({
@@ -305,8 +305,8 @@ describe("conversation detail API", () => {
 
     const grandchildThreadId = `${childThreadId}:grandchild`;
     await createChild(testApp(), {
-      childConversationId: grandchildThreadId,
-      parentConversationId: childThreadId,
+      childThreadId: grandchildThreadId,
+      parentThreadId: childThreadId,
     });
     await testApp().stores.events.append(grandchildThreadId, [
       {
@@ -342,8 +342,8 @@ describe("conversation detail API", () => {
   it("titles an untitled conversation from its first human message", async () => {
     const threadId = "local:test:untitled-detail";
     await testApp().stores.conversations.recordActivity({
-      destination: { platform: "local" as const, conversationId: threadId },
-      conversationId: threadId,
+      destination: { platform: "local" as const, threadId },
+      threadId,
       nowMs: 1,
       source: "web",
       visibility: "public",
@@ -378,7 +378,7 @@ describe("conversation detail API", () => {
     });
 
     await testApp().stores.conversations.recordActivity({
-      conversationId: threadId,
+      threadId,
       nowMs: 4,
       title: "Review failing PR tests",
     });
@@ -397,7 +397,7 @@ describe("conversation detail API", () => {
         slackUserId: "UOWNER1",
         teamId: "T123",
       },
-      conversationId: threadId,
+      threadId,
       destination: { channelId: "C123", platform: "slack", teamId: "T123" },
       nowMs: 1,
       source: "slack",
@@ -449,7 +449,7 @@ describe("conversation detail API", () => {
       60_000,
     );
     await storeThreadMetadataFixture(testApp().sql.db(), {
-      conversationId: threadId,
+      threadId,
       summary: "<@UOWNER1> merged the fix.",
       throughSeq: 1,
     });
@@ -503,7 +503,7 @@ describe("conversation detail API", () => {
         slackUserId: "UOWNER1",
         teamId: "T123",
       },
-      conversationId: threadId,
+      threadId,
       destination: { channelId: "C123", platform: "slack", teamId: "T123" },
       nowMs: 1,
       source: "slack",
@@ -600,7 +600,7 @@ describe("conversation detail API", () => {
       );
       const threadId = getDispatchThreadId(dispatch);
       await threadStore.recordActivity({
-        conversationId: threadId,
+        threadId,
         actor: {
           email: "viewer@example.com",
           platform: "slack",
@@ -670,7 +670,7 @@ describe("conversation detail API", () => {
         }),
       ).resolves.toMatchObject({ displayTitle: "Automation run" });
       await recordAutomationExecution(testApp(), "sched_source_task", {
-        conversationId: threadId,
+        threadId,
         executionId: "run_source_task",
         nowMs: nowMs + 1,
         status: "completed",

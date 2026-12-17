@@ -16,10 +16,8 @@ type StoredChange = CodeChange & { updatedAt: Date };
 export function memoryCodeIndex() {
   const changes = new Map<string, StoredChange>();
   const recorded: CodeChangeInput[] = [];
-  const link = (stored: StoredChange, conversationIds: string[]) => {
-    stored.threadIds = [
-      ...new Set([...stored.threadIds, ...conversationIds]),
-    ].sort();
+  const link = (stored: StoredChange, threadIds: string[]) => {
+    stored.threadIds = [...new Set([...stored.threadIds, ...threadIds])].sort();
   };
   const store = (input: CodeChangeInput) => {
     const change = codeChangeInputSchema.parse(input);
@@ -61,13 +59,13 @@ export function memoryCodeIndex() {
     },
     async list(input) {
       const filter = codeChangeFilterSchema.parse(input);
-      const conversationIds = new Set(filter.threadIds);
+      const threadIds = new Set(filter.threadIds);
       const providerIds = new Set(filter.providerIds);
       return [...changes.values()]
         .filter(
           (change) =>
             (!filter.threadIds ||
-              change.threadIds.some((id) => conversationIds.has(id))) &&
+              change.threadIds.some((id) => threadIds.has(id))) &&
             (!filter.providerIds || providerIds.has(change.providerId)) &&
             (!filter.repository ||
               (change.repository.name.toLowerCase() ===
@@ -113,7 +111,7 @@ export type MemoryCodeIndex = ReturnType<typeof memoryCodeIndex>;
 export async function recordJuniorPullRequest(
   fixture: GitHubFixture,
   input: Partial<typeof juniorGitHubPullRequests.$inferInsert> & {
-    conversationIds?: string[];
+    threadIds?: string[];
     finishedAt?: Date;
     number: number;
     openedAt?: Date;
@@ -124,7 +122,7 @@ export async function recordJuniorPullRequest(
   },
 ): Promise<void> {
   const {
-    conversationIds = [],
+    threadIds = [],
     finishedAt,
     number,
     openedAt = input.updatedAt,
@@ -140,7 +138,7 @@ export async function recordJuniorPullRequest(
     .values({ ...row, pullRequestId });
   fixture.codeIndex.seed({
     closedAt: state === "open" ? undefined : finishedAt,
-    threadIds: conversationIds,
+    threadIds,
     mergedAt: state === "merged" ? finishedAt : undefined,
     number,
     openedAt,

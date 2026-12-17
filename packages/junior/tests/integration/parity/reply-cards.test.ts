@@ -122,7 +122,7 @@ describe.each(ENGINES)("Reply cards on %s", { timeout: 60_000 }, (engine) => {
       expect(fixture.slackPosts(THREAD_TS)).toEqual([CARD_POST]);
       expect(lastPostEntities()).toEqual([ticketEntity]);
       expect(
-        replyCardRefs(await fixture.events(fixture.conversationId(THREAD_TS))),
+        replyCardRefs(await fixture.events(fixture.threadId(THREAD_TS))),
       ).toEqual([[ticketRef]]);
     });
 
@@ -149,7 +149,7 @@ describe.each(ENGINES)("Reply cards on %s", { timeout: 60_000 }, (engine) => {
       ]);
       expect(lastPostEntities()).toBeUndefined();
       expect(
-        replyCardRefs(await fixture.events(fixture.conversationId(THREAD_TS))),
+        replyCardRefs(await fixture.events(fixture.threadId(THREAD_TS))),
       ).toEqual([[ticketRef], undefined]);
     });
   });
@@ -181,7 +181,7 @@ describe.each(ENGINES)("Reply cards on %s", { timeout: 60_000 }, (engine) => {
       expect(fixture.slackPosts(THREAD_TS)).toEqual(["Started.", CARD_POST]);
       expect(lastPostEntities()).toEqual([ticketEntity]);
       expect(
-        replyCardRefs(await fixture.events(fixture.conversationId(THREAD_TS))),
+        replyCardRefs(await fixture.events(fixture.threadId(THREAD_TS))),
       ).toEqual([undefined, [ticketRef]]);
     });
   });
@@ -229,7 +229,7 @@ describe.each(ENGINES)("Reply cards on %s", { timeout: 60_000 }, (engine) => {
         expect.objectContaining({ url: threadUrl }),
       ]);
       expect(
-        replyCardRefs(await fixture.events(fixture.conversationId(THREAD_TS))),
+        replyCardRefs(await fixture.events(fixture.threadId(THREAD_TS))),
       ).toEqual([
         [{ kind: "object", plugin: "junior", key: thread.thread_id }],
       ]);
@@ -255,7 +255,7 @@ describe.each(ENGINES)("Reply cards on %s", { timeout: 60_000 }, (engine) => {
       expect(fixture.slackPosts(THREAD_TS)).toEqual([CARD_POST]);
       expect(lastPostEntities()).toEqual([ticketEntity]);
       expect(
-        replyCardRefs(await fixture.events(fixture.conversationId(THREAD_TS))),
+        replyCardRefs(await fixture.events(fixture.threadId(THREAD_TS))),
       ).toEqual([[ticketRef]]);
     });
 

@@ -191,19 +191,19 @@ export async function endedGitHubPullRequestItemChanges(args: {
   state: EndedState;
   target: GitHubPullRequestTarget & { pullRequestId: string };
 }): Promise<
-  { conversationId: string; inboxItems: ThreadInboxItemChange[] } | undefined
+  { threadId: string; inboxItems: ThreadInboxItemChange[] } | undefined
 > {
   const { target } = args;
-  const conversationId = (
+  const threadId = (
     await listGitHubPullRequestOpeners(args.db, {
       numbers: [target.number],
       repositoryFullName: target.repositoryFullName,
     })
-  ).get(target.number)?.conversationId;
-  if (!conversationId) return undefined;
+  ).get(target.number)?.threadId;
+  if (!threadId) return undefined;
   const reason = ENDED_REASONS[args.state];
   return {
-    conversationId,
+    threadId,
     inboxItems: [
       GITHUB_INBOX_SUBJECTS.pullRequest,
       GITHUB_INBOX_SUBJECTS.mergeConflict,
@@ -212,7 +212,7 @@ export async function endedGitHubPullRequestItemChanges(args: {
         subject: pullRequestSubject(kind, target.pullRequestId),
         ...reason,
       },
-      threadId: conversationId,
+      threadId,
     })),
   };
 }
@@ -380,15 +380,15 @@ async function syncOne(
       repositoryFullName: target.repositoryFullName,
     })
   ).get(target.number);
-  if (!opener?.conversationId) return;
-  const items = args.inboxItems.forThread(opener.conversationId);
+  if (!opener?.threadId) return;
+  const items = args.inboxItems.forThread(opener.threadId);
   const requesterLogin = await args.loadGitHubLogin?.(opener.identityId);
   const pullRequestId = (await findGitHubPullRequest(args.codeChanges, target))
     ?.providerId;
   if (!pullRequestId) return;
   if (!opener.pullRequestId) {
     await recordGitHubPullRequestOpenerId(args.db, {
-      conversationId: opener.conversationId,
+      threadId: opener.threadId,
       number: target.number,
       pullRequestId,
       repositoryFullName: target.repositoryFullName,
@@ -595,7 +595,7 @@ export async function startPullRequestActionSyncs(args: {
     args.targets,
     async (target) => {
       const opener = openers.get(target.number);
-      if (!opener?.conversationId) return;
+      if (!opener?.threadId) return;
       if (
         target.commentBy !== undefined &&
         !sameLogin(

@@ -23,34 +23,34 @@ import { PARENT_AGENT_TARGET } from "./types";
 async function requireTopLevelAgentAccess(
   app: Pick<AppContext, "sql" | "stores">,
   args: {
-    senderConversationId: string;
+    senderThreadId: string;
     to: string;
   },
 ): Promise<void> {
   const notReachable = new AgentMessageTargetError(
     `"${args.to}" is not "${PARENT_AGENT_TARGET}", a child agent of this conversation, or a top-level agent that you can message`,
   );
-  if (args.to === args.senderConversationId) {
+  if (args.to === args.senderThreadId) {
     throw new AgentMessageTargetError(`"${args.to}" is this conversation`);
   }
   const threadStore = app.stores.conversations;
   const [senderConversation, target] = await Promise.all([
-    threadStore.get({ conversationId: args.senderConversationId }),
-    threadStore.get({ conversationId: args.to }),
+    threadStore.get({ threadId: args.senderThreadId }),
+    threadStore.get({ threadId: args.to }),
   ]);
-  if (senderConversation?.parentConversationId) {
+  if (senderConversation?.parentThreadId) {
     throw new AgentMessageTargetError(
       `"${args.to}" is not "${PARENT_AGENT_TARGET}" or a child agent of this conversation`,
     );
   }
-  if (!target || target.parentConversationId) {
+  if (!target || target.parentThreadId) {
     throw notReachable;
   }
   const access = await readThreadAccessFromSql(app.sql.db(), [
-    args.senderConversationId,
+    args.senderThreadId,
     args.to,
   ]);
-  const sender = access.get(args.senderConversationId);
+  const sender = access.get(args.senderThreadId);
   const receiver = access.get(args.to);
   if (
     !sender ||
@@ -67,13 +67,13 @@ async function requireTopLevelAgentAccess(
 }
 
 function renderTopLevelMessageInput(args: {
-  senderConversationId: string;
+  senderThreadId: string;
   text: string;
 }): string {
   return renderDataTag(
     "agent-message",
     {
-      thread_id: args.senderConversationId,
+      thread_id: args.senderThreadId,
       source: "top_level_agent",
     },
     TOP_LEVEL_AGENT_WRITER,
@@ -86,7 +86,7 @@ type TopLevelAgentMessage = {
   messageKey: string;
   nowMs?: number;
   senderActor: Actor;
-  senderConversationId: string;
+  senderThreadId: string;
   text: string;
   to: string;
 };
@@ -108,30 +108,30 @@ export async function topLevelAgentMessageInput(
     readSenderIdentityId(app, args.senderActor),
   ]);
   const nowMs = args.nowMs ?? Date.now();
-  const inboundMessageId = `agent-message:${args.senderConversationId}:${args.messageKey}`;
-  const summary = `Top-level agent ${args.senderConversationId} sent a message.`;
+  const inboundMessageId = `agent-message:${args.senderThreadId}:${args.messageKey}`;
+  const summary = `Top-level agent ${args.senderThreadId} sent a message.`;
   const metadata: EventMailboxMetadata = {
     kind: "event",
     event: {
       eventKey: inboundMessageId,
       eventType: TOP_LEVEL_AGENT_MESSAGE_EVENT_TYPE,
-      identifier: args.senderConversationId,
+      identifier: args.senderThreadId,
       namespace: CORE_EVENT_NAMESPACE,
       trustedSummary: summary,
       ...(senderIdentityId ? { senderIdentityId } : undefined),
     },
   };
   return {
-    conversationId: args.to,
+    threadId: args.to,
     createdAtMs: nowMs,
     delivery: "defer",
     inboundMessageId,
     input: {
-      authorId: `agent-message:${args.senderConversationId}`,
+      authorId: `agent-message:${args.senderThreadId}`,
       authorIdentityId: SYSTEM_IDENTITY_ID,
       metadata,
       text: renderTopLevelMessageInput({
-        senderConversationId: args.senderConversationId,
+        senderThreadId: args.senderThreadId,
         text: args.text,
       }),
     },

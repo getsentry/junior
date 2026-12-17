@@ -32,7 +32,7 @@ describe.each(ENGINES)("tool starts on %s", { timeout: 60_000 }, (engine) => {
       await fixture.mention({ text: "What time is it?", ts: THREAD_TS });
       await fixture.drain();
 
-      const events = await fixture.events(fixture.conversationId(THREAD_TS));
+      const events = await fixture.events(fixture.threadId(THREAD_TS));
       expect(toolEvents(events)).toEqual([
         "tool_execution_started:systemTime",
         "tool_result:systemTime",
@@ -56,7 +56,7 @@ describe.each(ENGINES)("tool starts on %s", { timeout: 60_000 }, (engine) => {
       await fixture.drain();
 
       const events = toolEvents(
-        await fixture.events(fixture.conversationId(THREAD_TS)),
+        await fixture.events(fixture.threadId(THREAD_TS)),
       );
       expect(events.slice(0, 2).sort()).toEqual([
         "tool_execution_started:noReply",
@@ -80,7 +80,7 @@ describe.each(ENGINES)("tool starts on %s", { timeout: 60_000 }, (engine) => {
       await fixture.drain();
 
       expect(fixture.slackPosts(THREAD_TS)).toEqual(["Checked."]);
-      const events = await fixture.events(fixture.conversationId(THREAD_TS));
+      const events = await fixture.events(fixture.threadId(THREAD_TS));
       expect(toolEvents(events)).toEqual(["tool_result:systemTime"]);
     });
   });
@@ -101,7 +101,7 @@ describe.each(ENGINES)("tool starts on %s", { timeout: 60_000 }, (engine) => {
       await fixture.mention({ text: "What time is it?", ts: THREAD_TS });
       await fixture.drain();
 
-      const events = await fixture.events(fixture.conversationId(THREAD_TS));
+      const events = await fixture.events(fixture.threadId(THREAD_TS));
       expect(toolEvents(events)).toEqual([
         "tool_execution_started:listSpaces",
         "tool_result:listSpaces",

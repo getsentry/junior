@@ -75,11 +75,11 @@ describe("Event automation delivery", () => {
       expect(followUp.turns.map((turn) => turn.status)).toEqual(["succeeded"]);
       expect(followUp.replies).toEqual([
         expect.objectContaining({
-          conversationId: delivery.replies[0]!.conversationId,
+          threadId: delivery.replies[0]!.threadId,
           text: expect.stringContaining("691"),
         }),
       ]);
-      expect(delivery.replies[0]!.conversationId).toMatch(/^agent-dispatch:/);
+      expect(delivery.replies[0]!.threadId).toMatch(/^agent-dispatch:/);
       expect(toolCallsOf("reply", followUp)).toEqual([]);
     },
   );

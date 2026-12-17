@@ -102,9 +102,9 @@ export async function resolveThreadIdForSlackThread(
   }
   return await threadStore.claimProviderConversation({
     atMs: args.claimAtMs,
-    conversationId: args.canonicalSlackThreadId,
+    threadId: args.canonicalSlackThreadId,
     provider: "slack",
-    providerConversationId: providerSlackThread.threadTs,
+    providerThreadId: providerSlackThread.threadTs,
     providerDestinationId: providerSlackThread.channelId,
     providerTenantId: args.installation.teamId,
   });
@@ -114,7 +114,7 @@ export async function buildSlackInput(
   app: Pick<AppContext, "config">,
   args: {
     adapter: SlackAdapter;
-    conversationId: string;
+    threadId: string;
     facts?: SlackInteractionInputFacts | undefined;
     installation: SlackInstallationContext;
     message: Message;
@@ -126,7 +126,7 @@ export async function buildSlackInput(
   const slackThread = await buildSlackThread(args);
   return {
     inbound: buildSlackInboundMessage(app, {
-      conversationId: args.conversationId,
+      threadId: args.threadId,
       installation: args.installation,
       reviewItemChange: args.facts?.reviewItemChange,
       message: args.message,
@@ -153,7 +153,7 @@ export async function persistSlackMessage(
     receivedAtMs: number;
     route: SlackMessageRoute;
     state: StateAdapter;
-    conversationId?: string;
+    threadId?: string;
   },
 ): Promise<void> {
   const canonicalSlackThreadId = normalizeIncomingSlackThreadId(
@@ -161,7 +161,7 @@ export async function persistSlackMessage(
     args.message,
   );
   const threadId =
-    args.conversationId ??
+    args.threadId ??
     (await resolveThreadIdForSlackThread(app, {
       canonicalSlackThreadId,
       ...(args.route === "mention"
@@ -172,7 +172,7 @@ export async function persistSlackMessage(
     }));
   const { inbound, slackThread: thread } = await buildSlackInput(app, {
     ...args,
-    conversationId: threadId,
+    threadId,
   });
   const turnEngine = await compat__engineFor(app, threadId, {
     destination: inbound.destination,
@@ -184,7 +184,7 @@ export async function persistSlackMessage(
   }
   const isSaved = () =>
     isInboundMessageSaved(app, {
-      conversationId: threadId,
+      threadId,
       inboundMessageId: inbound.inboundMessageId,
       messageId: args.message.id,
       state: args.state,

@@ -145,8 +145,8 @@ async function agentJoinsOrLeaves(actor: Person, joined: boolean) {
   const context = {
     app: testApp(),
     turnTools: rootTurnTools,
-    conversationId: THREAD_ID,
-    destination: { platform: "local", conversationId: THREAD_ID },
+    threadId: THREAD_ID,
+    destination: { platform: "local", threadId: THREAD_ID },
     egress: { fetch: async () => new Response("ok") },
     resolveActorIdentity: async () => ({ identity, user: actor.viewer }),
     source: createLocalSource(THREAD_ID),
@@ -205,7 +205,7 @@ async function sharedThread(
           },
         }
       : undefined),
-    conversationId: THREAD_ID,
+    threadId: THREAD_ID,
     destination: { channelId: "C1", platform: "slack", teamId: "T1" },
     nowMs,
     source: "internal",
@@ -411,10 +411,10 @@ async function privateDashboardThread() {
     method: "POST",
   });
   expect(response.status).toBe(200);
-  const { threadId: conversationId } = (await response.json()) as {
+  const { threadId } = (await response.json()) as {
     threadId: string;
   };
-  const path = `/${encodeURIComponent(conversationId)}`;
+  const path = `/${encodeURIComponent(threadId)}`;
   const as = (someone: Person) => ({
     invite: (invitee: Person) =>
       someone.api(`${path}/participants`, {
@@ -435,7 +435,7 @@ async function privateDashboardThread() {
       return detail.eventHistory.status !== "redacted";
     },
   });
-  return { ana, as, conversationId };
+  return { ana, as, threadId };
 }
 
 describe("private conversation membership", () => {
@@ -475,13 +475,13 @@ describe("private conversation membership", () => {
   });
 
   it("the person who started it stays out after they leave", async () => {
-    const { ana, as, conversationId } = await privateDashboardThread();
+    const { ana, as, threadId } = await privateDashboardThread();
     const ben = await person("ben");
     await as(ana).invite(ben);
     expect((await as(ana).leave()).status).toBe(200);
 
     await testApp().stores.conversations.recordActivity({
-      conversationId,
+      threadId,
     });
     expect(await as(ana).reads()).toBe(false);
     expect(await as(ben).reads()).toBe(true);
@@ -502,10 +502,10 @@ describe("private conversation membership", () => {
   });
 
   it("a mention in a private Message adds nobody: only Invite shares it", async () => {
-    const { ana, as, conversationId } = await privateDashboardThread();
+    const { ana, as, threadId } = await privateDashboardThread();
     const ben = await person("ben");
     const response = await ana.api(
-      `/${encodeURIComponent(conversationId)}/messages`,
+      `/${encodeURIComponent(threadId)}/messages`,
       {
         body: JSON.stringify({
           idempotencyKey: "private-mention",

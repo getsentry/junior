@@ -578,7 +578,7 @@ async function streamPrompt(args: {
     if (!(await connectionIsLive(args.state, args.connectionId))) return false;
     const page = await args.conversations.readTurn({
       afterCursor: cursor,
-      conversationId: args.sessionId,
+      threadId: args.sessionId,
       messageId: args.output.messageId,
       turnId: args.output.turnId,
     });
@@ -689,7 +689,7 @@ function createSseBody(args: {
   const correlation: AcpErrorContext = {
     connectionId: args.route.connectionId,
   };
-  if (args.route.sessionId) correlation.conversationId = args.route.sessionId;
+  if (args.route.sessionId) correlation.threadId = args.route.sessionId;
   if (args.userId) correlation.userId = args.userId;
   const cleanup = async (): Promise<void> => {
     if (cleaned) return;

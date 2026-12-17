@@ -28,7 +28,7 @@ export async function slackConversation(
   threadId: string,
 ): Promise<void> {
   await appContext.stores.conversations.recordActivity({
-    conversationId: threadId,
+    threadId,
     destination: { platform: "slack", teamId: "T123", channelId: "CPUB" },
     nowMs: Date.parse("2026-10-01T12:00:00.000Z"),
     source: "slack",
@@ -58,7 +58,7 @@ export async function addItem(
     assignedToEveryone: everyone,
     assigneeUserIds,
     body: input.body,
-    conversationIds: [owner, ...(input.thread_ids ?? [])],
+    threadIds: [owner, ...(input.thread_ids ?? [])],
     kind: input.kind,
     nowMs: Date.now(),
     owner: { id: owner, kind: "conversation" },
@@ -104,7 +104,7 @@ export async function pendingMessages(
 ) {
   const thread = await getThread({
     state: appContext.state,
-    conversationId: threadId,
+    threadId,
   });
   return thread?.execution.pendingMessages ?? [];
 }

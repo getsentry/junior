@@ -21,7 +21,7 @@ import type { UserSearchResult } from "./schema/user-search";
 const USER_SEARCH_TERMS = 4;
 
 export interface UserSearchTarget {
-  rootConversationId: string;
+  rootThreadId: string;
 }
 
 export function userSearchTerms(query: string): string[] {
@@ -127,7 +127,7 @@ function memberSql(
       .from(participants)
       .where(
         and(
-          eq(participants.rootThreadId, target.rootConversationId),
+          eq(participants.rootThreadId, target.rootThreadId),
           eq(participants.userId, userId),
         ),
       ),
