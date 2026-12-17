@@ -23,6 +23,9 @@ import { createThreadWorkQueueTestAdapter } from "../fixtures/thread-work";
 import { ask } from "../fixtures/questions";
 import { useAppContext } from "../fixtures/app-context";
 import { automationDestinationId } from "@/automations/destination-id";
+import { useMainTurnEngine } from "../fixtures/main-turn-engine";
+
+useMainTurnEngine();
 
 const testApp = useAppContext();
 

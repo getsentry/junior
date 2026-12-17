@@ -26,6 +26,9 @@ import {
   IDLE,
 } from "../../../fixtures/thread-status";
 import { useAppContext } from "../../../fixtures/app-context";
+import { useMainTurnEngine } from "../../../fixtures/main-turn-engine";
+
+useMainTurnEngine();
 
 const testApp = useAppContext();
 

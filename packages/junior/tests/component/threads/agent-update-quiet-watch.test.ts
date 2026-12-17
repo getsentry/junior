@@ -9,6 +9,7 @@ import { juniorThreads } from "@/db/schema";
 import { deliverToWatch } from "@/delivery/watch";
 import { createThreadWorkQueueTestAdapter } from "../../fixtures/thread-work";
 import { useAppContext } from "../../fixtures/app-context";
+import { patchConfig } from "../../fixtures/config";
 import { buildJuniorSqlThread, useDatabase } from "../../fixtures/sql";
 
 useDatabase();
@@ -90,7 +91,7 @@ describe("an agent update to a Watch that marks it quiet", () => {
   describe("on main", () => {
     function publish() {
       return publishAgentUpdate(
-        testApp(),
+        patchConfig(testApp(), { turnEngine: "main" }),
         TARGET_ID,
         { type: "turn", turnId: "turn-1" },
         {

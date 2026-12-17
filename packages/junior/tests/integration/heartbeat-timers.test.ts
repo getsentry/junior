@@ -33,6 +33,9 @@ import { runTestHeartbeat } from "../fixtures/thread-work";
 import { context, execute } from "../fixtures/event-automations";
 import { spawnInput, spawnChildAgent } from "../fixtures/child-agents";
 import { useAppContext } from "../fixtures/app-context";
+import { useMainTurnEngine } from "../fixtures/main-turn-engine";
+
+useMainTurnEngine();
 
 const testApp = useAppContext();
 

@@ -29,6 +29,9 @@ import type { StateAdapter } from "chat";
 import { readProxyProperty } from "../../fixtures/proxy-property";
 import { createPausedTurns } from "@/chat/task-execution/turn-wake";
 import { useAppContext } from "../../fixtures/app-context";
+import { useMainTurnEngine } from "../../fixtures/main-turn-engine";
+
+useMainTurnEngine();
 
 const testApp = useAppContext();
 

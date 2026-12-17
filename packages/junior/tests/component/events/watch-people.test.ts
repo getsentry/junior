@@ -17,6 +17,9 @@ import {
 import { seedLinkedPerson } from "../../fixtures/slack-user";
 import { useDatabase } from "../../fixtures/sql";
 import { createTestApp } from "../../fixtures/test-app";
+import { useMainTurnEngine } from "../../fixtures/main-turn-engine";
+
+useMainTurnEngine();
 
 useDatabase();
 

@@ -44,6 +44,9 @@ import { finishRun } from "../../../fixtures/thread-input";
 import { signedInViewer } from "../../../fixtures/user";
 import { stopRequest } from "../../../fixtures/thread-stop";
 import { useAppContext } from "../../../fixtures/app-context";
+import { useMainTurnEngine } from "../../../fixtures/main-turn-engine";
+
+useMainTurnEngine();
 
 const testApp = useAppContext();
 

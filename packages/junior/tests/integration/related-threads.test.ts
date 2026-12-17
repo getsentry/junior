@@ -9,6 +9,9 @@ import { webTestActor } from "../fixtures/thread";
 import { storeThreadMetadataFixture } from "../fixtures/thread-metadata";
 import { mockRetrievalModels } from "../fixtures/retrieval-models";
 import { useAppContext } from "../fixtures/app-context";
+import { useMainTurnEngine } from "../fixtures/main-turn-engine";
+
+useMainTurnEngine();
 
 const testApp = useAppContext({ plugins: [githubPlugin()] });
 

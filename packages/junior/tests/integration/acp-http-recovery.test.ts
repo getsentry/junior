@@ -26,6 +26,9 @@ import { createModelStream } from "../fixtures/model-stream";
 import { signedInViewer } from "../fixtures/user";
 import { resetTestEnv } from "../fixtures/stub-env";
 import { useAppContext } from "../fixtures/app-context";
+import { useMainTurnEngine } from "../fixtures/main-turn-engine";
+
+useMainTurnEngine();
 
 const testApp = useAppContext();
 
@@ -389,6 +392,7 @@ describe("remote ACP recovery", () => {
         JUNIOR_BASE_URL: "http://junior.test",
         JUNIOR_SECRET: "junior-test-secret",
         JUNIOR_STATE_ADAPTER: "memory",
+        JUNIOR_TURN_ENGINE: "main",
         SLACK_BOT_TOKEN: "xoxb-test-token",
       });
       const harness = await createThreadWebHarness(

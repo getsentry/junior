@@ -15,6 +15,9 @@ import {
 import { deferred, streamReplies } from "../fixtures/thread-work";
 import { createModelStream } from "../fixtures/model-stream";
 import { useAppContext } from "../fixtures/app-context";
+import { useMainTurnEngine } from "../fixtures/main-turn-engine";
+
+useMainTurnEngine();
 
 const testApp = useAppContext();
 

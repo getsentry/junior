@@ -42,6 +42,9 @@ import { patchConfig } from "../fixtures/config";
 import { createPluginTaskQueueTestAdapter } from "../fixtures/plugin-task-queue";
 import { createThreadWorkQueueTestAdapter } from "../fixtures/thread-work";
 import { createTestApp } from "../fixtures/test-app";
+import { useMainTurnEngine } from "../fixtures/main-turn-engine";
+
+useMainTurnEngine();
 
 let app: Awaited<ReturnType<typeof createApp>>["app"];
 let appContext: AppContext;

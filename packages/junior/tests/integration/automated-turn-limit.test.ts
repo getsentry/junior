@@ -27,6 +27,9 @@ import { context, execute } from "../fixtures/event-automations";
 import { signedInViewer } from "../fixtures/user";
 import { getCapturedSlackApiCalls } from "../msw/handlers/slack-api";
 import { useAppContext } from "../fixtures/app-context";
+import { useMainTurnEngine } from "../fixtures/main-turn-engine";
+
+useMainTurnEngine();
 
 const testApp = useAppContext();
 

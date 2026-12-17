@@ -31,6 +31,9 @@ import {
   revokeEvalMcpGrant,
 } from "../../msw/handlers/eval-mcp-auth";
 import { mswServer } from "../../msw/server";
+import { useMainTurnEngine } from "../../fixtures/main-turn-engine";
+
+useMainTurnEngine();
 
 const EVAL_AUTH_PLUGIN_ROOT = path.resolve(
   import.meta.dirname,

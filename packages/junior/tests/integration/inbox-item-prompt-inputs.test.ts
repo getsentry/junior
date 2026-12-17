@@ -31,6 +31,9 @@ import { patchConfig } from "../fixtures/config";
 import { actorAs, ask } from "../fixtures/questions";
 import { createThreadFixture, type ThreadFixture } from "../fixtures/thread";
 import { useAppContext } from "../fixtures/app-context";
+import { useMainTurnEngine } from "../fixtures/main-turn-engine";
+
+useMainTurnEngine();
 
 const testApp = useAppContext();
 

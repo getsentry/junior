@@ -25,6 +25,9 @@ import {
 import { mswServer } from "../../msw/server";
 import { useAppContext } from "../../fixtures/app-context";
 import { createTestApp } from "../../fixtures/test-app";
+import { useMainTurnEngine } from "../../fixtures/main-turn-engine";
+
+useMainTurnEngine();
 
 const testApp = useAppContext();
 

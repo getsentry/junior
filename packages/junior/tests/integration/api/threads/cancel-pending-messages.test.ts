@@ -25,6 +25,9 @@ import {
 import { slackApiOutbox } from "../../../fixtures/slack-api-outbox";
 import { cancelThreadPendingMessagesForViewer } from "@/threads/cancel-pending-messages";
 import { useAppContext } from "../../../fixtures/app-context";
+import { useMainTurnEngine } from "../../../fixtures/main-turn-engine";
+
+useMainTurnEngine();
 
 const testApp = useAppContext();
 

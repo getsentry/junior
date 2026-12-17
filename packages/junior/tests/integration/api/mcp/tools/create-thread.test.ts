@@ -4,6 +4,9 @@ import {
   connectMcpTools,
   MCP_TEST_VIEWER,
 } from "../../../../fixtures/mcp-http";
+import { useMainTurnEngine } from "../../../../fixtures/main-turn-engine";
+
+useMainTurnEngine();
 
 describe("createThread MCP tool", () => {
   it("starts a Conversation, queues its Turn, and dedupes a retry", async () => {

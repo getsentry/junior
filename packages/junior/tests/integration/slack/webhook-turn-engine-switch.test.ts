@@ -37,6 +37,9 @@ import { patchConfig } from "../../fixtures/config";
 import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
 import { useAppContext } from "../../fixtures/app-context";
 import { joinSlackThreads } from "@/turn-steps/slack-activity";
+import { useMainTurnEngine } from "../../fixtures/main-turn-engine";
+
+useMainTurnEngine();
 
 const testApp = useAppContext();
 let configured: AppContext | undefined;

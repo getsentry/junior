@@ -55,6 +55,9 @@ import {
 } from "../fixtures/thread-input";
 import { useAppContext } from "../fixtures/app-context";
 import { expectStoredEventWatermark } from "../fixtures/event-watermark";
+import { useMainTurnEngine } from "../fixtures/main-turn-engine";
+
+useMainTurnEngine();
 
 const testApp = useAppContext();
 

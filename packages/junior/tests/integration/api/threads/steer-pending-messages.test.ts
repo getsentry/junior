@@ -13,6 +13,9 @@ import { legacyWebActorUserId } from "@/threads/legacy-web-actor-id";
 import { createThreadFixture } from "../../../fixtures/thread";
 import { signedInViewer } from "../../../fixtures/user";
 import { useAppContext } from "../../../fixtures/app-context";
+import { useMainTurnEngine } from "../../../fixtures/main-turn-engine";
+
+useMainTurnEngine();
 
 const testApp = useAppContext();
 

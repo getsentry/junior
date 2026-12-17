@@ -52,6 +52,9 @@ import {
 } from "../fixtures/sql";
 import { patchConfig } from "../fixtures/config";
 import { useAppContext } from "../fixtures/app-context";
+import { useMainTurnEngine } from "../fixtures/main-turn-engine";
+
+useMainTurnEngine();
 
 const testApp = useAppContext();
 

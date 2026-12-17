@@ -38,6 +38,9 @@ import {
 } from "../../../fixtures/snoozes";
 import { seedDashboardScale } from "../../../fixtures/dashboard-scale";
 import { useAppContext } from "../../../fixtures/app-context";
+import { useMainTurnEngine } from "../../../fixtures/main-turn-engine";
+
+useMainTurnEngine();
 
 const testApp = useAppContext();
 

@@ -32,6 +32,9 @@ import {
   resetSlackApiMockState,
 } from "../../msw/handlers/slack-api";
 import { useAppContext } from "../../fixtures/app-context";
+import { useMainTurnEngine } from "../../fixtures/main-turn-engine";
+
+useMainTurnEngine();
 
 const testApp = useAppContext();
 
