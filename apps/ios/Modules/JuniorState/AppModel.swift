@@ -1,6 +1,7 @@
 import JuniorKit
 import Observation
 import SwiftUI
+import WidgetKit
 
 /// App-wide state, shared by every window: the server and its sign-in, the
 /// Inbox count, and the refresh tick that tells screens to reload. The app
@@ -42,6 +43,8 @@ public final class AppModel {
   /// Nil until the shell loads, or when its read fails.
   public private(set) var currentUser: CurrentUser?
   public var inboxCount = 0
+  /// The count that the widgets last reloaded for.
+  @ObservationIgnored private var widgetInboxCount: Int?
   public var shellError: JuniorAPIError?
 
   /// The app is in front; refreshes stop otherwise.
@@ -219,6 +222,8 @@ public final class AppModel {
     photos = [:]
     signedIn = false
     inboxCount = 0
+    widgetInboxCount = nil
+    WidgetCenter.shared.reloadAllTimelines()
     serverVersion = nil
     serverVersionCheckedAt = nil
     currentUser = nil
@@ -248,10 +253,15 @@ public final class AppModel {
   }
 
   /// Open Inbox items that wait on the viewer, as the dashboard badge counts.
+  /// The widgets reload when it changes, or when the app first reads it.
   func refreshInboxCount() async {
     struct Count: Decodable, Sendable { var needsViewer: Int }
     guard let count = try? await call(.countInboxItems, as: Count.self) else { return }
     inboxCount = count.needsViewer
+    if widgetInboxCount != inboxCount {
+      widgetInboxCount = inboxCount
+      WidgetCenter.shared.reloadAllTimelines()
+    }
   }
 
   /// Reload lists every 15s (60s after 5 minutes without input) while the
