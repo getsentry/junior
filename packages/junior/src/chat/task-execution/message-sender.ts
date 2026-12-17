@@ -2,7 +2,7 @@ import * as z from "zod";
 
 export const inboundMessageSenderSchema = z
   .object({
-    conversationId: z.string().min(1),
+    threadId: z.string().min(1),
     turnId: z.string().min(1),
   })
   .strict();

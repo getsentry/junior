@@ -100,7 +100,7 @@ describe("core tool Guardian facts", () => {
     [
       "unpublishImage",
       createUnpublishImageTool({
-        conversationId: "local:test",
+        threadId: "local:test",
         db: {} as never,
       }).guardian?.({ ref: "abc.png" }),
       { ref: "public image abc.png", audience: "world" },

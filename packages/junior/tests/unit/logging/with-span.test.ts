@@ -20,7 +20,7 @@ describe("withSpan", () => {
       "chat.reply",
       "chat.reply",
       {
-        conversationId: "thread_123",
+        threadId: "thread_123",
         runId: "run_123",
       },
       async () => {

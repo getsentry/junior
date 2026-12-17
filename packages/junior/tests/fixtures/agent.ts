@@ -14,7 +14,7 @@ type ModelInput = Pick<Context, "systemPrompt"> & { messages: Message[] };
 
 type AgentFixture = {
   agentHistory(): Promise<PiMessage[]>;
-  conversationId(): string;
+  threadId(): string;
   historyEvents(): Promise<ThreadEvent[]>;
   run(prompt: string): Promise<void>;
   snapshot(): ModelInput;
@@ -30,7 +30,7 @@ type AgentFixtureOptions = {
   previousTurns?: PreviousTurn[];
   responses?: string[];
   modelStream?: AgentRequestStreamFn;
-  conversationId?: string;
+  threadId?: string;
 };
 
 export async function createAgent(
@@ -52,16 +52,15 @@ export async function createAgent(
       ),
   );
   const thread = await createThreadWebHarness(app, model);
-  let threadId = options.conversationId;
+  let threadId = options.threadId;
   let turn = 0;
 
   const agent: AgentFixture = {
     async agentHistory() {
       if (!threadId) throw new Error("No conversation to inspect");
-      return (await loadThreadProjection(app, { conversationId: threadId }))
-        .messages;
+      return (await loadThreadProjection(app, { threadId })).messages;
     },
-    conversationId() {
+    threadId() {
       if (!threadId) throw new Error("No conversation to inspect");
       return threadId;
     },
@@ -77,7 +76,7 @@ export async function createAgent(
        */
       if (threadId) {
         await thread.continue({
-          conversationId: threadId,
+          threadId,
           idempotencyKey: `turn-${turn}`,
           message: prompt,
         });
@@ -86,7 +85,7 @@ export async function createAgent(
           idempotencyKey: `turn-${turn}`,
           message: prompt,
         });
-        threadId = started.conversationId;
+        threadId = started.threadId;
       }
       await thread.drain();
     },

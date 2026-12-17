@@ -128,7 +128,7 @@ export async function createStatusFixture(
         appContext,
         {
           actor,
-          conversationId: threadId,
+          threadId,
           idempotencyKey,
           message: "Try again.",
         },
@@ -167,7 +167,7 @@ export async function recordSlackRoot(
   const threadId = `slack:CSTATUS:${threadTs}`;
   await threadStore.recordActivity({
     actor: { platform: "slack", ...SLACK_VIEWER },
-    conversationId: threadId,
+    threadId,
     destination: SLACK_DESTINATION,
     nowMs: Date.now(),
     sessionSource: createSlackSource({
@@ -211,7 +211,7 @@ export async function addItem(
   const tool = createAskUserQuestionTool(
     {
       app: app,
-      conversationId: threadId,
+      threadId,
       resolveActorIdentity: actorAs(app, webTestActor.email),
       source: { kind: "scheduled_automation" },
     },
@@ -226,7 +226,7 @@ export async function addItem(
 
 export async function watchDeployment(app: AppContext, threadId: string) {
   return await createWatch(app, {
-    conversationId: threadId,
+    threadId,
     events: ["deployment.succeeded"],
     expiresAtMs: Date.now() + 3_600_000,
     identifier: "prj_junior:production",

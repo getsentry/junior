@@ -126,7 +126,7 @@ describe.each(ENGINES)("Reply pushes on %s", { timeout: 60_000 }, (engine) => {
       await fixture.drain();
       await fixture.webMessage({
         text: "still there?",
-        conversationId: threadId,
+        threadId,
       });
       await fixture.drain();
 

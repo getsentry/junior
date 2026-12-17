@@ -22,7 +22,7 @@ pnpm add @sentry/junior @sentry/junior-linear
 ```
 
 ```ts title="plugins.ts"
-import { defineJuniorPlugins } from "@sentry/junior";
+import { defineJuniorPlugins } from "@sentry/junior/plugins";
 import { linearPlugin } from "@sentry/junior-linear";
 
 export const plugins = defineJuniorPlugins([linearPlugin()]);

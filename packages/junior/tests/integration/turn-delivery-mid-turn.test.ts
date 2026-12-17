@@ -32,7 +32,7 @@ function readOutbox(
     .db()
     .select()
     .from(juniorTurnOutbox)
-    .where(eq(juniorTurnOutbox.conversationId, threadId))
+    .where(eq(juniorTurnOutbox.threadId, threadId))
     .orderBy(juniorTurnOutbox.eventSeq);
 }
 
@@ -128,7 +128,7 @@ describe("Turn delivery with a test step", () => {
       .insert(juniorTurnOutbox)
       .values({
         id: watchRowId,
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         turnId,
         eventSeq: replyRow!.eventSeq,
         destination: watchDestination("watch-1"),

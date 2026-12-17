@@ -305,7 +305,7 @@ describe.each(ENGINES)(
         ).thread_id as string;
         await fixture.webMessage({
           text: "IN-THREAD",
-          conversationId: threadId,
+          threadId,
         });
         await fixture.drain();
 
@@ -323,7 +323,7 @@ describe.each(ENGINES)(
           text: "Can we ship?",
         });
         await fixture.drain();
-        return { fixture, conversationId: threadId };
+        return { fixture, threadId };
       }
 
       async function answered(threadId: string) {
@@ -349,28 +349,28 @@ describe.each(ENGINES)(
         )[0]?.seq ?? 0;
 
       it("closes the question that a dashboard reply answers and reads to the end", async () => {
-        const { fixture, conversationId } = await askedOnWeb();
+        const { fixture, threadId } = await askedOnWeb();
 
         fixture.model.decide({ item_0: "answers" });
-        const before = await lastSeq(conversationId);
-        await fixture.webMessage({ text: "Ship it.", conversationId });
-        const { status, lastReadSeq } = await answered(conversationId);
+        const before = await lastSeq(threadId);
+        await fixture.webMessage({ text: "Ship it.", threadId });
+        const { status, lastReadSeq } = await answered(threadId);
         expect(status).toBe("done");
         expect(lastReadSeq).toBeGreaterThan(before);
         await fixture.drain();
       });
 
       it("also closes it when the wake after the save fails", async () => {
-        const { fixture, conversationId } = await askedOnWeb();
+        const { fixture, threadId } = await askedOnWeb();
 
         fixture.model.decide({ item_0: "answers" });
         fixture.failNextWake();
         await expect(
-          fixture.webMessage({ text: "Ship it.", conversationId }),
+          fixture.webMessage({ text: "Ship it.", threadId }),
         ).rejects.toThrow(/500/);
-        expect(await answered(conversationId)).toEqual({
+        expect(await answered(threadId)).toEqual({
           status: "done",
-          lastReadSeq: await lastSeq(conversationId),
+          lastReadSeq: await lastSeq(threadId),
         });
       });
     });

@@ -30,21 +30,19 @@ describe("Event Turn delivery to a Location", () => {
       channelId: "C123",
     };
     await conversationStore.recordActivity({
-      conversationId: rootThreadId,
+      threadId: rootThreadId,
       destination,
       nowMs: 1,
       source: "slack",
     });
     const threadId = getSpawnedChildThreadId(rootThreadId, "researcher");
     await conversationStore.createChild({
-      childConversationId: threadId,
+      childThreadId: threadId,
       kind: "task",
       nowMs: 1,
-      parentConversationId: rootThreadId,
+      parentThreadId: rootThreadId,
     });
-    await expect(
-      conversationStore.get({ conversationId: threadId }),
-    ).resolves.toEqual(
+    await expect(conversationStore.get({ threadId })).resolves.toEqual(
       expect.objectContaining({
         location: expect.objectContaining({ channelId: "C123" }),
       }),
@@ -63,7 +61,7 @@ describe("Event Turn delivery to a Location", () => {
           },
           receivedAtMs: 2,
           subscription: {
-            conversationId: threadId,
+            threadId,
             id: "child-subscription-1",
           },
           text: "Code change review requested",

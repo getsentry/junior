@@ -258,7 +258,7 @@ export function ThreadWorkspace(props: { detail: ThreadData }) {
           scrollList="destinations"
         >
           <InboxNav
-            selectedConversationId={selectedId}
+            selectedThreadId={selectedId}
             selectedSpaceId={props.detail.data?.space?.id}
           />
         </ListPane>

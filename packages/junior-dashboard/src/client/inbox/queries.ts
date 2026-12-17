@@ -199,7 +199,7 @@ const inboxItemActionVariablesSchema = z.object({
   body: inboxItemActionSchema,
   id: z.string(),
   question: z.object({ threadId: z.string(), id: z.string() }).optional(),
-  turnConversationIds: z.array(z.string()).optional(),
+  turnThreadIds: z.array(z.string()).optional(),
 });
 
 type InboxItemAction = z.output<typeof inboxItemActionVariablesSchema>;
@@ -219,7 +219,7 @@ export function inboxItemActionArgs(
       ? { question: { threadId, id: item.subject.id } }
       : undefined),
     ...(body.action === "submit" && item.addedByTurnId
-      ? { turnConversationIds: item.threadIds }
+      ? { turnThreadIds: item.threadIds }
       : undefined),
   };
 }

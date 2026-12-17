@@ -29,7 +29,7 @@ describe("Automation last run", () => {
           slackUserId: "U123",
           teamId: "T123",
         },
-        conversationId: "slack:C123:last-run",
+        threadId: "slack:C123:last-run",
         destination,
         title: "Seed",
         visibility: "public",

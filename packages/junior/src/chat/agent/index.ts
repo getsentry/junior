@@ -235,10 +235,10 @@ export async function executeAgentRun(
     throw new TypeError("Assistant reply generation requires a destination");
   }
   const thread = await app.stores.conversations.get({
-    conversationId: run.conversationId,
+    threadId: run.threadId,
   });
-  if (!thread && run.parentConversationId) {
-    throw new Error(`Child Thread ${run.conversationId} has no Thread row`);
+  if (!thread && run.parentThreadId) {
+    throw new Error(`Child Thread ${run.threadId} has no Thread row`);
   }
   const visibility = thread?.visibility;
   const threadPrivacy = resolveThreadPrivacy({
@@ -246,26 +246,26 @@ export async function executeAgentRun(
   });
   const actor = actorFromRun(run);
   const runLogContext: LogContext = {
-    conversationId: run.conversationId,
+    threadId: run.threadId,
     platform:
       run.source.kind === "slack" ||
       run.source.kind === "web" ||
       run.source.kind === "local"
         ? run.source.kind
         : undefined,
-    messageConversationId:
+    messageThreadId:
       run.source.kind === "slack"
-        ? run.conversationId
+        ? run.threadId
         : run.source.kind === "web" || run.source.kind === "local"
-          ? run.source.conversationId
-          : run.conversationId,
+          ? run.source.threadId
+          : run.threadId,
     destinationName:
       run.location?.channelId ??
       (run.source.kind === "slack"
         ? run.source.channelId
         : run.source.kind === "web" || run.source.kind === "local"
-          ? run.source.conversationId
-          : run.conversationId),
+          ? run.source.threadId
+          : run.threadId),
     ...actorLogContext(actor, run.credentialContext),
     runId: run.runId,
     assistantUserName: app.config.bot.name,
@@ -285,7 +285,7 @@ export async function executeAgentRun(
             kind: run.dispatch?.declaresResult
               ? "automation"
               : (thread?.kind ?? "thread"),
-            hasParent: Boolean(thread?.parentConversationId),
+            hasParent: Boolean(thread?.parentThreadId),
           },
           threadPrivacy,
           runLogContext,
@@ -327,7 +327,7 @@ async function executeAgentRunInPrivacyContext(
 ): Promise<AgentRunOutcome> {
   const bot = app.config.bot;
   const modelStream = streamFn ?? tracedModelStreamFor(app);
-  const threadId = run.conversationId;
+  const threadId = run.threadId;
   const turnId = run.turnId;
   const personInput = isPersonInput(run.source.kind);
   const behavior = turnBehavior({ ...storedThread, personInput });
@@ -446,7 +446,7 @@ async function executeAgentRunInPrivacyContext(
     }
     if (credentialUserId) {
       await recordMcpProviderConnected(app, {
-        conversationId: threadId,
+        threadId,
         provider,
         credentialSubjectId: credentialUserId,
       });
@@ -505,7 +505,7 @@ async function executeAgentRunInPrivacyContext(
     const skillSandbox = new SkillSandbox(availableSkills);
 
     const [checkpoint, turnStart] = await Promise.all([
-      loadTurnCheckpoint(app, { conversationId: threadId, turnId }),
+      loadTurnCheckpoint(app, { threadId, turnId }),
       loadTurnStart(app, threadId, turnId),
     ]);
     const resumedFromSessionRecord = checkpoint.resumed;
@@ -557,7 +557,7 @@ async function executeAgentRunInPrivacyContext(
       recordActiveMcpProviders,
       actor,
       runSource,
-      conversationId: threadId,
+      threadId,
       turnId,
       checkpoint,
       startedAtMs: replyStartedAtMs,
@@ -574,7 +574,7 @@ async function executeAgentRunInPrivacyContext(
     }) => {
       try {
         await recordToolExecutionStarted(app, {
-          conversationId: threadId,
+          threadId,
           idempotencyKey: undefined,
           toolCallId: event.toolCallId,
           toolName: event.toolName,
@@ -588,7 +588,7 @@ async function executeAgentRunInPrivacyContext(
     const [configurationValues, space] = await Promise.all([
       resolveThreadConfiguration(app, {
         configuration: policy.configuration,
-        conversationId: threadId,
+        threadId,
         locationConfiguration: policy.locationConfiguration,
       }),
       readThreadSpace(app, threadId),
@@ -600,7 +600,7 @@ async function executeAgentRunInPrivacyContext(
     connectedMcpProviders = new Set(
       credentialUserId
         ? await loadConnectedMcpProviders(app, {
-            conversationId: threadId,
+            threadId,
             credentialSubjectId: credentialUserId,
           })
         : [],
@@ -610,7 +610,7 @@ async function executeAgentRunInPrivacyContext(
 
     const invokedSkills = await loadInvokedSkills(app, {
       availableSkills,
-      conversationId: threadId,
+      threadId,
       invokedSkillNames,
       resumed: resumedFromSessionRecord,
       skillSandbox,
@@ -761,7 +761,7 @@ async function executeAgentRunInPrivacyContext(
     ) => {
       try {
         await recordAgentsInstructionsUpdated(app, {
-          conversationId: threadId,
+          threadId,
           instructions,
           turnId,
         });
@@ -852,7 +852,7 @@ async function executeAgentRunInPrivacyContext(
       const compaction = await compactWithPreparedSummary(
         {
           app,
-          conversationId: threadId,
+          threadId,
           modelId: activeModelId,
           contextWindowTokens: bot.contextWindowTokens,
           onCompactionStart: () =>
@@ -921,7 +921,7 @@ async function executeAgentRunInPrivacyContext(
       await requestBackgroundCompaction(app, {
         history: readAgentHistory(agent!.state.messages),
         prefix: () => agentRequestPrefix(agent!),
-        conversationId: threadId,
+        threadId,
         conversationPrivacy: threadPrivacy,
         modelId: activeModelId,
         contextWindowTokens: bot.contextWindowTokens,

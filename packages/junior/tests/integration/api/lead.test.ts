@@ -126,7 +126,7 @@ describe("Lead API", () => {
         queue,
         state,
       }).prompt({
-        conversationId: leadId,
+        threadId: leadId,
         idempotencyKey: "lead-api-cy-acp",
         text: "Check the deploy.",
         user: await signedInViewer(testApp(), "lead-api-cy@example.com"),
@@ -148,7 +148,7 @@ describe("Lead API", () => {
         testApp().sql,
         webActorFromUser(viewer),
       ),
-      conversationId: leadId,
+      threadId: leadId,
       createdAtMs: nowMs,
       execution: { runId: `${leadId}:turn`, status: "idle" },
       lastActivityAtMs: nowMs,

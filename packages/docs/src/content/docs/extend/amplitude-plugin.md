@@ -27,7 +27,7 @@ pnpm add @sentry/junior @sentry/junior-amplitude
 Add the package name to the plugin set exported from `plugins.ts`:
 
 ```ts title="plugins.ts"
-import { defineJuniorPlugins } from "@sentry/junior";
+import { defineJuniorPlugins } from "@sentry/junior/plugins";
 
 export const plugins = defineJuniorPlugins(["@sentry/junior-amplitude"]);
 ```

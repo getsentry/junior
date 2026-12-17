@@ -11,8 +11,8 @@ export async function assertCanReadThreadEvents(
     `Thread events are not accessible: ${threadId}. Check thread_id, or search Threads to find one that you can read.`,
   );
   const [readable, target] = await Promise.all([
-    canReadThread(context.app.sql.db(), context.conversationId, threadId),
-    context.app.stores.conversations.get({ conversationId: threadId }),
+    canReadThread(context.app.sql.db(), context.threadId, threadId),
+    context.app.stores.conversations.get({ threadId }),
   ]);
   if (!readable || !target) {
     throw notAccessible;

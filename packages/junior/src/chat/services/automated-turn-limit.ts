@@ -107,20 +107,20 @@ export function isAutomatedTurnSource(source: Source | undefined): boolean {
 export async function getAutomatedTurnLimitState(
   app: Pick<AppContext, "state">,
   args: {
-    conversationId: string;
+    threadId: string;
     state?: StateAdapter;
   },
 ): Promise<{ automatedTurns: number }> {
   const state = args.state ?? app.state;
   await state.connect();
-  const stored = parseState(await state.get(threadKey(args.conversationId)));
+  const stored = parseState(await state.get(threadKey(args.threadId)));
   return { automatedTurns: stored?.turnEndedAtMs.length ?? 0 };
 }
 
 export async function countAutomatedTurn(
   app: Pick<AppContext, "state">,
   args: {
-    conversationId: string;
+    threadId: string;
     limit: AutomatedTurnLimit;
     nowMs?: number;
     state?: StateAdapter | undefined;
@@ -133,7 +133,7 @@ export async function countAutomatedTurn(
   const state = args.state ?? app.state;
   await state.connect();
   const nowMs = args.nowMs ?? Date.now();
-  const key = threadKey(args.conversationId);
+  const key = threadKey(args.threadId);
   return await withThreadLock(state, key, async () => {
     const earlier = parseState(await state.get(key))?.turnEndedAtMs ?? [];
     const turnEndedAtMs = [
@@ -152,14 +152,14 @@ export async function countAutomatedTurn(
 export async function resetAutomatedTurnLimit(
   app: Pick<AppContext, "state">,
   args: {
-    conversationId: string;
+    threadId: string;
     nowMs?: number;
     state?: StateAdapter | undefined;
   },
 ): Promise<void> {
   const state = args.state ?? app.state;
   await state.connect();
-  const key = threadKey(args.conversationId);
+  const key = threadKey(args.threadId);
   await withThreadLock(state, key, async () => {
     await state.delete(key);
   });
@@ -168,7 +168,7 @@ export async function resetAutomatedTurnLimit(
 export async function recordFinishedTurnForAutomatedLimit(
   app: Pick<AppContext, "config" | "state">,
   args: {
-    conversationId: string;
+    threadId: string;
     nowMs?: number;
     source?: Source;
     state?: StateAdapter;
@@ -177,7 +177,7 @@ export async function recordFinishedTurnForAutomatedLimit(
   const nowMs = args.nowMs ?? Date.now();
   if (isAutomatedTurnSource(args.source)) {
     return await countAutomatedTurn(app, {
-      conversationId: args.conversationId,
+      threadId: args.threadId,
       limit: app.config.bot.automatedTurnLimit,
       nowMs,
       state: args.state,
@@ -185,7 +185,7 @@ export async function recordFinishedTurnForAutomatedLimit(
   }
 
   await resetAutomatedTurnLimit(app, {
-    conversationId: args.conversationId,
+    threadId: args.threadId,
     nowMs,
     state: args.state,
   });

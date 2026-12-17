@@ -141,7 +141,7 @@ describe.each(ENGINES)(
 
         await fixture.webMessage({
           text: "PERSON-IN-THREAD",
-          conversationId: threadId,
+          threadId,
         });
         await settle(fixture);
 
@@ -170,7 +170,7 @@ describe.each(ENGINES)(
 
         await fixture.webMessage({
           text: "PERSON-ASKS",
-          conversationId: threadId,
+          threadId,
         });
         await settle(fixture);
 
@@ -205,7 +205,7 @@ describe.each(ENGINES)(
         await expect(
           fixture.webMessage({
             text: "PERSON-IN-TASK",
-            conversationId: childOf(fixture),
+            threadId: childOf(fixture),
           }),
         ).rejects.toThrow("Thread does not accept web messages.");
         await settle(fixture);

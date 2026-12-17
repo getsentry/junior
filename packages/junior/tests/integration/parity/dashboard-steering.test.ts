@@ -74,7 +74,7 @@ describe.each(ENGINES)(
       await step.requested;
       return {
         fixture,
-        conversationId: first.threadId,
+        threadId: first.threadId,
         messagesPath: `/api/threads/${encodeURIComponent(first.threadId)}/messages`,
         release: step.release,
       };
@@ -82,7 +82,7 @@ describe.each(ENGINES)(
 
     describe("turn-lifecycle:dashboard-author-steers", () => {
       it("joins the author's running Turn as its own message", async () => {
-        const { fixture, conversationId, messagesPath, release } =
+        const { fixture, threadId, messagesPath, release } =
           await runningPublicThread();
         await post(fixture, messagesPath, {
           idempotencyKey: "steer",
@@ -92,7 +92,7 @@ describe.each(ENGINES)(
         await fixture.drain();
 
         expect(fixture.model.agentPrompts()).toHaveLength(2);
-        expect(await transcript(fixture, conversationId)).toEqual([
+        expect(await transcript(fixture, threadId)).toEqual([
           "user: WEB-FIRST",
           "turn_started",
           "user: WEB-STEER",
@@ -172,9 +172,9 @@ describe.each(ENGINES)(
 
     describe("turn-lifecycle:cancel-queued", () => {
       it("drops a message that waits for its own Turn, and runs no Turn for it", async () => {
-        const { fixture, conversationId, messagesPath, release } =
+        const { fixture, threadId, messagesPath, release } =
           await runningPublicThread();
-        await joinAs(fixture, conversationId, BOB);
+        await joinAs(fixture, threadId, BOB);
         const bob = await post(
           fixture,
           messagesPath,
@@ -184,7 +184,7 @@ describe.each(ENGINES)(
         const cancelled = cancelThreadPendingMessagesResponseSchema.parse(
           await (
             await fixture.webRequest(
-              `/api/threads/${encodeURIComponent(conversationId)}/queued-messages`,
+              `/api/threads/${encodeURIComponent(threadId)}/queued-messages`,
               {
                 method: "DELETE",
                 headers: { "content-type": "application/json" },
@@ -199,7 +199,7 @@ describe.each(ENGINES)(
 
         expect(cancelled.cancelledInboundMessageIds).toEqual([bob.messageId]);
         expect(fixture.model.agentPrompts()).toHaveLength(2);
-        expect(await transcript(fixture, conversationId)).toEqual([
+        expect(await transcript(fixture, threadId)).toEqual([
           "user: WEB-FIRST",
           "turn_started",
           "assistant: FIRST-DONE",
@@ -210,9 +210,9 @@ describe.each(ENGINES)(
 
     describe("turn-lifecycle:dashboard-other-participant-waits", () => {
       it("runs another participant's message in its own Turn after", async () => {
-        const { fixture, conversationId, messagesPath, release } =
+        const { fixture, threadId, messagesPath, release } =
           await runningPublicThread();
-        await joinAs(fixture, conversationId, BOB);
+        await joinAs(fixture, threadId, BOB);
         await post(
           fixture,
           messagesPath,
@@ -226,7 +226,7 @@ describe.each(ENGINES)(
         expect(prompts).toHaveLength(3);
         expect(JSON.stringify(prompts.slice(0, 2))).not.toContain("WEB-BOB");
         expect(JSON.stringify(prompts[2])).toContain("FIRST-DONE");
-        expect(await transcript(fixture, conversationId)).toEqual([
+        expect(await transcript(fixture, threadId)).toEqual([
           "user: WEB-FIRST",
           "turn_started",
           "assistant: FIRST-DONE",
@@ -241,9 +241,9 @@ describe.each(ENGINES)(
 
     describe("turn-lifecycle:dashboard-batch-same-owner", () => {
       it("answers one participant's waiting messages in one Turn", async () => {
-        const { fixture, conversationId, messagesPath, release } =
+        const { fixture, threadId, messagesPath, release } =
           await runningPublicThread();
-        await joinAs(fixture, conversationId, BOB);
+        await joinAs(fixture, threadId, BOB);
         for (const [key, message] of [
           ["bob-1", "WEB-BOB-1"],
           ["bob-2", "WEB-BOB-2"],
@@ -264,7 +264,7 @@ describe.each(ENGINES)(
           expect.stringContaining("WEB-BOB-1"),
           expect.stringContaining("WEB-BOB-2"),
         ]);
-        const events = await transcript(fixture, conversationId);
+        const events = await transcript(fixture, threadId);
         expect(events.filter((event) => event === "turn_started")).toHaveLength(
           2,
         );

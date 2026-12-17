@@ -47,8 +47,8 @@ export async function answerProviderDefaultConfig(
     return "none";
   }
   const request = Message.fromJSON(saved.message);
-  const { conversationId } = message;
-  if (await compat__isMessageHandled(app, conversationId, request.id)) {
+  const { threadId } = message;
+  if (await compat__isMessageHandled(app, threadId, request.id)) {
     return "duplicate";
   }
   const answer = await maybeApplyProviderDefaultConfigRequest({
@@ -60,11 +60,11 @@ export async function answerProviderDefaultConfig(
   if (isUserActor(facts.actor)) bindMessageActorIdentity(request, facts.actor);
   await sendSlackReply(app, {
     ...resolveSlackReplyTarget({ destination, source: facts.source }),
-    conversationId,
+    threadId,
     text: answer.text,
   });
   await compat__saveProviderDefaultAnswer(app, {
-    conversationId,
+    threadId,
     request,
     explicitMention: compat__isExplicitSlackMention(saved.route, request),
     requestText: facts.text,

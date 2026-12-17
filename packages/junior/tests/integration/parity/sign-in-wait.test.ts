@@ -96,7 +96,7 @@ describe.each(ENGINES)("Sign-in waits on %s", { timeout: 60_000 }, (engine) => {
   describe("turn-lifecycle:sign-in-wait-never-expires", () => {
     type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
     const status = async (fixture: Fixture) => {
-      const id = encodeURIComponent(fixture.conversationId(THREAD_TS));
+      const id = encodeURIComponent(fixture.threadId(THREAD_TS));
       const response = await fixture.dashboardRequest(
         SLACK_PERSON_EMAIL,
         `/api/threads/${id}`,

@@ -153,7 +153,7 @@ const memoryRowSchema = z
     archiveReason: optionalStringSchema,
     content: memoryContentSchema,
     contentHash: optionalStringSchema,
-    conversationId: optionalNonEmptyStringSchema,
+    threadId: optionalNonEmptyStringSchema,
     createdAtMs: z.coerce.number(),
     expiresAtMs: optionalNumberSchema,
     id: z.string().min(1),
@@ -207,7 +207,7 @@ const memoryRecordSchema = z
     archivedAtMs: numberSchema.optional(),
     archiveReason: nonEmptyStringSchema.optional(),
     content: memoryContentSchema,
-    conversationId: nonEmptyStringSchema.optional(),
+    threadId: nonEmptyStringSchema.optional(),
     createdAtMs: numberSchema,
     expiresAtMs: numberSchema.optional(),
     id: nonEmptyStringSchema,
@@ -375,9 +375,7 @@ export function parseMemoryRow(row: unknown): MemoryRecord {
     kind: parsed.kind,
     subjectType: parsed.subjectType,
     content: parsed.content,
-    ...(parsed.conversationId
-      ? { conversationId: parsed.conversationId }
-      : undefined),
+    ...(parsed.threadId ? { threadId: parsed.threadId } : undefined),
     observedAtMs: parsed.observedAtMs,
     createdAtMs: parsed.createdAtMs,
     ...(parsed.expiresAtMs !== undefined
@@ -735,7 +733,7 @@ async function rememberDuplicateIdempotency(args: {
     .values({
       content: args.content,
       contentHash: hashEmbeddedContent(args.content),
-      conversationId: args.runtimeContext.conversationId,
+      threadId: args.runtimeContext.threadId,
       createdAtMs: args.nowMs,
       expiresAtMs: args.duplicate.expiresAtMs,
       id: idempotencyAliasId({
@@ -770,7 +768,7 @@ async function recordMemorySignal(args: {
   await args.db
     .insert(juniorMemorySignals)
     .values({
-      conversationId: args.runtimeContext.conversationId,
+      threadId: args.runtimeContext.threadId,
       idempotencyKey: args.idempotencyKey,
       memoryId: args.memoryId,
       observedAtMs: args.nowMs,
@@ -1006,7 +1004,7 @@ async function searchVisibleTextMemories(args: {
         archiveReason: candidates.archiveReason,
         archivedAtMs: candidates.archivedAtMs,
         content: candidates.content,
-        conversationId: candidates.conversationId,
+        threadId: candidates.threadId,
         createdAtMs: candidates.createdAtMs,
         expiresAtMs: candidates.expiresAtMs,
         id: candidates.id,
@@ -1461,7 +1459,7 @@ export function createMemoryStore(
         .values({
           content,
           contentHash: hashEmbeddedContent(content),
-          conversationId: runtimeContext.conversationId,
+          threadId: runtimeContext.threadId,
           createdAtMs: nowMs,
           expiresAtMs: input.expiresAtMs,
           id,
@@ -1492,7 +1490,7 @@ export function createMemoryStore(
       if (replacesChangedFact) {
         const archived = await retireMemoryRows(tx, {
           auditKey: input.idempotencyKey ?? insertedMemory.id,
-          conversationId: runtimeContext.conversationId,
+          threadId: runtimeContext.threadId,
           filters: [
             eq(juniorMemoryMemories.kind, input.kind),
             eq(juniorMemoryMemories.subjectType, "conversation"),

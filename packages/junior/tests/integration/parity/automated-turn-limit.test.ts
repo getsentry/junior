@@ -25,7 +25,7 @@ async function reachLimit(engine: Engine) {
   });
   const timerFires = async (intent: string) => {
     await fixture.timerFires({
-      conversationId: fixture.conversationId(THREAD_TS),
+      threadId: fixture.threadId(THREAD_TS),
       intent,
     });
     await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
@@ -58,7 +58,7 @@ describe.each(ENGINES)(
           NOTICE,
         ]);
         expect(
-          limitNotices(await fixture.events(fixture.conversationId(THREAD_TS))),
+          limitNotices(await fixture.events(fixture.threadId(THREAD_TS))),
         ).toHaveLength(1);
       });
 
@@ -76,7 +76,7 @@ describe.each(ENGINES)(
         );
         for (const intent of ["Check the deploy.", "Check it again."]) {
           await fixture.timerFires({
-            conversationId: fixture.conversationId(THREAD_TS),
+            threadId: fixture.threadId(THREAD_TS),
             intent,
           });
           await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);

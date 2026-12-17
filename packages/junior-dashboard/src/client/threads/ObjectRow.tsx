@@ -15,12 +15,14 @@ import {
   isArtifactPreviewCard,
   OpenArtifactPreviewContext,
 } from "./ArtifactPreviewPanel";
+import { FeedThreads } from "./feedThreads";
+import { liveThreadCard } from "./liveThreadCard";
 import { ObjectCard, webPageMeta } from "./ObjectCard";
 import { ObjectImage } from "./ObjectImage";
 import { useObjectPreviews } from "./objectPreviews";
 
 export function ObjectRow(props: { card: OwnedObjectAnnotation }) {
-  const { card } = props;
+  const card = liveThreadCard(props.card, use(FeedThreads));
   const previews = useObjectPreviews(card);
   const openPreview = use(OpenArtifactPreviewContext);
   if (

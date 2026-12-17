@@ -19,12 +19,12 @@ export const listSpacesOperation = defineOperation({
     const spaces = await listSpaces(app, viewer.id, query);
     const trees = await readThreadRollUps(
       app.sql.db(),
-      spaces.map((space) => space.rootConversationId),
+      spaces.map((space) => space.rootThreadId),
     );
     return {
       spaces: spaces.map((space) => ({
         ...spaceReport(space),
-        treeState: trees.get(space.rootConversationId),
+        treeState: trees.get(space.rootThreadId),
       })),
     };
   },

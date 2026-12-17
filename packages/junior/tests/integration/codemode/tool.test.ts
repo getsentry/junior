@@ -28,7 +28,7 @@ const ROOT_TURN_TOOLS = turnBehavior({
 const THREAD_ID = "local:test:codemode-tool";
 const DESTINATION = {
   platform: "local",
-  conversationId: THREAD_ID,
+  threadId: THREAD_ID,
 } as const;
 const SOURCE = createLocalSource(THREAD_ID);
 const CODEMODE_CALL_ID = "call-codemode";
@@ -59,7 +59,7 @@ describe("codemode tool", () => {
       {},
       {
         app: testApp(),
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         destination: DESTINATION,
         egress: {
           async fetch() {
@@ -76,7 +76,7 @@ describe("codemode tool", () => {
       maxSlicesPerTurn: testApp().config.bot.maxSlicesPerTurn,
       historySeqs: [],
       checkpoint: { resumed: false, sliceId: 1 },
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       destination: DESTINATION,
       durability: {},
       recordActiveMcpProviders: async () => undefined,
@@ -103,7 +103,7 @@ describe("codemode tool", () => {
         actionReview: createToolActionReview({
           context: {
             actor: { platform: "local", userId: "local-user" },
-            conversationId: THREAD_ID,
+            threadId: THREAD_ID,
             ...guardianAppDeps(testApp(), THREAD_ID),
             source: SOURCE,
             userIntent: () => "What time is it, and what am I watching?",

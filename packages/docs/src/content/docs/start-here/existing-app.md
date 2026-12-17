@@ -49,7 +49,7 @@ Create a runtime-safe plugin set and point `juniorNitro()` at it so app files
 and declared plugin packages are copied into the deployment bundle:
 
 ```ts title="plugins.ts"
-import { defineJuniorPlugins } from "@sentry/junior";
+import { defineJuniorPlugins } from "@sentry/junior/plugins";
 import { sentryPlugin } from "@sentry/junior-sentry";
 
 export const plugins = defineJuniorPlugins([sentryPlugin()]);

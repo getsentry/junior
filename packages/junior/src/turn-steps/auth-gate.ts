@@ -169,7 +169,7 @@ export function createAuthGate(
           return failed(result, target.message);
         }
         const waiter = await signInWaiter(turnRequester, () =>
-          waitsForSignIn(deps, turn.conversationId),
+          waitsForSignIn(deps, turn.threadId),
         );
         if (
           !waiter &&
@@ -257,11 +257,11 @@ async function postAuthPauseNotice(
     getSlackAdapter: () => deps.app.slackAdapter(),
   });
   try {
-    await send({ conversationId: turn.conversationId, destination, text });
+    await send({ threadId: turn.threadId, destination, text });
   } catch (error) {
     logException(error, "slack.auth_pause.notice_post.failed", {
       "app.slack.reply_stage": "thread_reply_auth_pause_notice",
-      "gen_ai.conversation.id": turn.conversationId,
+      "gen_ai.conversation.id": turn.threadId,
     });
   }
 }
@@ -274,13 +274,13 @@ async function waitsForSignIn(
     .db()
     .select({
       kind: juniorThreads.kind,
-      parentConversationId: juniorThreads.parentThreadId,
+      parentThreadId: juniorThreads.parentThreadId,
     })
     .from(juniorThreads)
     .where(eq(juniorThreads.threadId, threadId));
   return turnBehavior({
     kind: conversation?.kind ?? "thread",
-    hasParent: Boolean(conversation?.parentConversationId),
+    hasParent: Boolean(conversation?.parentThreadId),
     personInput: true,
   }).waitsForSignIn;
 }
@@ -315,12 +315,12 @@ async function sendLink(
         destination.platform === "slack" ? destination.channelId : undefined,
       threadTs: source.kind === "slack" ? source.threadTs : undefined,
       ...(scope ? { scope } : undefined),
-      coreTurn: { conversationId: turn.conversationId, turnId: turn.turnId },
+      coreTurn: { threadId: turn.threadId, turnId: turn.turnId },
       authorization:
         actor.platform === "web"
           ? createWebAuthorization(deps.app, {
               actorId: userId,
-              conversationId: turn.conversationId,
+              threadId: turn.threadId,
               turnId: turn.turnId,
             })
           : undefined,
@@ -333,7 +333,7 @@ async function sendLink(
     }
   }
   await recordAuthorizationRequested(deps.app, {
-    conversationId: turn.conversationId,
+    threadId: turn.threadId,
     kind: "plugin",
     provider,
     actorId: userId,
@@ -356,8 +356,8 @@ async function reusableLinkExpiry(
 ): Promise<number | undefined> {
   const store = createSqlThreadEventStore(executor, app.state);
   const [events, completions] = await Promise.all([
-    store.loadEventsOfType(turn.conversationId, "authorization_requested"),
-    store.loadEventsOfType(turn.conversationId, "authorization_completed"),
+    store.loadEventsOfType(turn.threadId, "authorization_requested"),
+    store.loadEventsOfType(turn.threadId, "authorization_completed"),
   ]);
   const sent = events
     .flatMap(({ data, createdAtMs }) =>

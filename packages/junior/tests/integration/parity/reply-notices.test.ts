@@ -30,7 +30,7 @@ describe.each(ENGINES)("Reply notices on %s", { timeout: 60_000 }, (engine) => {
         text: "check the deploy",
       });
       await fixture.drain();
-      await fixture.webMessage({ text: "and now?", conversationId: threadId });
+      await fixture.webMessage({ text: "and now?", threadId });
       await fixture.drain();
 
       expect(await inbox(fixture)).toEqual([
@@ -49,11 +49,11 @@ describe.each(ENGINES)("Reply notices on %s", { timeout: 60_000 }, (engine) => {
       fixture.model.reply("Deploy is green.", "The canary is green.");
       await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
       await fixture.drain();
-      const threadId = fixture.conversationId(THREAD_TS);
+      const threadId = fixture.threadId(THREAD_TS);
       await fixture.webJoin(threadId);
       await fixture.webMessage({
         text: "and the canary?",
-        conversationId: threadId,
+        threadId,
       });
       await fixture.drain();
 

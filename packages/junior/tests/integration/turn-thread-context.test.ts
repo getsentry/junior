@@ -53,7 +53,7 @@ async function threadReply(
 ) {
   const { channelId, threadTs } = harness.location;
   await saveSkippedSlackMessage(testApp(), {
-    conversationId: harness.conversationId,
+    threadId: harness.threadId,
     message: createTestMessage({
       id: ts,
       text,

@@ -416,9 +416,7 @@ describe("Watches", () => {
     const delivery = await conversation.continue(releaseBlockerMerged());
 
     expect(delivery.replies).not.toHaveLength(0);
-    expect(await readAskedRequests(app, conversation.conversationId)).toEqual(
-      [],
-    );
+    expect(await readAskedRequests(app, conversation.threadId)).toEqual([]);
   });
 
   test("when a Junior PR merges and nothing is left, stay silent", async ({

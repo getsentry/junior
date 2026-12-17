@@ -31,7 +31,7 @@ export interface ToolHookSandbox {
 }
 
 export interface ToolHookTurn {
-  conversationId: string;
+  threadId: string;
   turnId: string;
 }
 

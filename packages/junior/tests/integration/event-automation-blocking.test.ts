@@ -58,10 +58,10 @@ describe("event automation blocking", () => {
     await migrateSchema(fixture.sql);
     queue = createThreadWorkQueueTestAdapter();
     await testApp().stores.conversations.recordActivity({
-      conversationId: "test:event-annotations",
+      threadId: "test:event-annotations",
       destination: {
         platform: "local",
-        conversationId: "test:event-annotations",
+        threadId: "test:event-annotations",
       },
       source: "local",
       nowMs: Date.now(),
@@ -111,9 +111,7 @@ describe("event automation blocking", () => {
     const blockRun = (index: number) =>
       markDispatchBlocked(
         appContext,
-        queue
-          .sentRecords()
-          [index]!.conversationId.replace(/^agent-dispatch:/, ""),
+        queue.sentRecords()[index]!.threadId.replace(/^agent-dispatch:/, ""),
         reason,
       );
 
@@ -263,7 +261,7 @@ describe("event automation blocking", () => {
       expect(await ingest("github:skill-1")).toEqual({ dispatched: 1 });
       const dispatchId = queue
         .sentRecords()[0]!
-        .conversationId.replace(/^agent-dispatch:/, "");
+        .threadId.replace(/^agent-dispatch:/, "");
       await expect(getDispatchRecord(app, dispatchId)).resolves.toMatchObject({
         skill: "release-check",
       });

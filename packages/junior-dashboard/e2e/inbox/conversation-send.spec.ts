@@ -22,7 +22,7 @@ test.describe("new UI", () => {
     page,
     dashboard,
   }) => {
-    const createdConversationId = "local:web:created";
+    const createdThreadId = "local:web:created";
     const createRequests: Array<{
       idempotencyKey: string;
       message: string;
@@ -73,7 +73,7 @@ test.describe("new UI", () => {
       }
       await route.fulfill({
         json: {
-          threadId: createdConversationId,
+          threadId: createdThreadId,
           messageId: "created-message",
           status: "accepted",
         },
@@ -257,7 +257,7 @@ test.describe("new UI", () => {
       releaseCreatedDetail = resolve;
     });
     await page.route(
-      `**/api/threads/${encodeURIComponent(createdConversationId)}*`,
+      `**/api/threads/${encodeURIComponent(createdThreadId)}*`,
       async (route) => {
         createdDetailReads += 1;
         await createdDetailHeld;
@@ -268,7 +268,7 @@ test.describe("new UI", () => {
         await route.fulfill({
           json: withRequestedMailbox(route, {
             ...detail,
-            threadId: createdConversationId,
+            threadId: createdThreadId,
             events: [],
             isParticipant: true,
             previousCursor: undefined,
@@ -287,7 +287,7 @@ test.describe("new UI", () => {
     });
     releaseCreatedDetail?.();
     await expect(page).toHaveURL(
-      `${dashboard.baseURL}/conversations/${encodeURIComponent(createdConversationId)}`,
+      `${dashboard.baseURL}/conversations/${encodeURIComponent(createdThreadId)}`,
     );
     await expect(
       page.getByLabel("Thread transcript").getByText("Check the deploy"),
@@ -310,9 +310,9 @@ test.describe("new UI", () => {
       "pasted.png",
     ]);
 
-    const slackConversationId = "slack:CQA123:1770000000.000100";
+    const slackThreadId = "slack:CQA123:1770000000.000100";
     await page.route(
-      `**/api/threads/${encodeURIComponent(slackConversationId)}*`,
+      `**/api/threads/${encodeURIComponent(slackThreadId)}*`,
       async (route) => {
         if (holdDetailRefresh) await detailRefreshHeld;
         await route.fulfill({
@@ -324,7 +324,7 @@ test.describe("new UI", () => {
       },
     );
     await page.goto(
-      `${dashboard.baseURL}/conversations/${encodeURIComponent(slackConversationId)}`,
+      `${dashboard.baseURL}/conversations/${encodeURIComponent(slackThreadId)}`,
     );
     await expect(
       page.getByText(
@@ -788,7 +788,7 @@ test.describe("new UI", () => {
     dashboard,
   }) => {
     await page.setViewportSize({ height: 900, width: 1600 });
-    const createdConversationId = "local:web:details-closed";
+    const createdThreadId = "local:web:details-closed";
     let releaseCreate: (() => void) | undefined;
     const createHeld = new Promise<void>((resolve) => {
       releaseCreate = resolve;
@@ -801,14 +801,14 @@ test.describe("new UI", () => {
       await createHeld;
       await route.fulfill({
         json: {
-          threadId: createdConversationId,
+          threadId: createdThreadId,
           messageId: "created-message",
           status: "accepted",
         },
       });
     });
     await page.route(
-      `**/api/threads/${encodeURIComponent(createdConversationId)}*`,
+      `**/api/threads/${encodeURIComponent(createdThreadId)}*`,
       async (route) => {
         const detail = await mockThreadDetail(
           route,
@@ -817,7 +817,7 @@ test.describe("new UI", () => {
         await route.fulfill({
           json: withRequestedMailbox(route, {
             ...detail,
-            threadId: createdConversationId,
+            threadId: createdThreadId,
             events: [],
             isParticipant: true,
             previousCursor: undefined,
@@ -845,10 +845,10 @@ test.describe("new UI", () => {
     await expect(transcript.getByText("Check the deploy")).toBeVisible();
     await expect(page).toHaveURL(`${dashboard.baseURL}/conversations/new`);
     await expect(details).toBeHidden();
-    const outlineRead = waitForOutlineRead(page, createdConversationId);
+    const outlineRead = waitForOutlineRead(page, createdThreadId);
     releaseCreate?.();
     await expect(page).toHaveURL(
-      `${dashboard.baseURL}/conversations/${encodeURIComponent(createdConversationId)}`,
+      `${dashboard.baseURL}/conversations/${encodeURIComponent(createdThreadId)}`,
     );
     await expect(transcript.getByText("Check the deploy")).toBeVisible();
     await expect(details).toBeHidden();

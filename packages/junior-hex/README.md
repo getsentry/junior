@@ -7,7 +7,7 @@ pnpm add @sentry/junior @sentry/junior-hex
 ```
 
 ```ts
-import { defineJuniorPlugins } from "@sentry/junior";
+import { defineJuniorPlugins } from "@sentry/junior/plugins";
 import { hexPlugin } from "@sentry/junior-hex";
 
 export const plugins = defineJuniorPlugins([hexPlugin()]);

@@ -61,7 +61,7 @@ export async function presentSlackAnnotationDetails(
     await missing();
     return;
   }
-  const { conversationId, keyDigest } = ref;
+  const { threadId, keyDigest } = ref;
   const db = app.sql.db();
   const identity = await readActorIdentity(app, {
     platform: "slack",
@@ -82,21 +82,17 @@ export async function presentSlackAnnotationDetails(
       juniorDestinations,
       eq(juniorDestinations.id, juniorThreads.destinationId),
     )
-    .where(eq(juniorThreads.threadId, conversationId));
+    .where(eq(juniorThreads.threadId, threadId));
   if (location?.provider !== "slack" || location.teamId !== teamId) {
     await missing();
     return;
   }
-  const access = await readThreadAccessFromSql(
-    db,
-    [conversationId],
-    identity.user,
-  );
-  if (!access.get(conversationId)?.canViewPrivateContent) {
+  const access = await readThreadAccessFromSql(db, [threadId], identity.user);
+  if (!access.get(threadId)?.canViewPrivateContent) {
     await missing();
     return;
   }
-  const saved = (await listThreadAnnotations(db, conversationId)).find(
+  const saved = (await listThreadAnnotations(db, threadId)).find(
     (item) => annotationKeyDigest(item.plugin, item.key) === keyDigest,
   );
   if (!saved) {
@@ -106,12 +102,8 @@ export async function presentSlackAnnotationDetails(
   const [annotation] = await readLiveAnnotations(app, identity.user, [saved]);
   const entity =
     annotation &&
-    renderSlackObjectCard(
-      app,
-      annotationCard(annotation),
-      conversationId,
-      "details",
-    ).entity;
+    renderSlackObjectCard(app, annotationCard(annotation), threadId, "details")
+      .entity;
   if (!entity) {
     await missing();
     return;

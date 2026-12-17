@@ -20,7 +20,7 @@ const UPLOAD_GC_BATCH_LIMIT = 200;
 const SIGNATURE_BYTES = 16;
 
 export interface AttachmentUploadScope {
-  conversationId: string;
+  threadId: string;
   idempotencyKey: string;
   userId: string;
 }
@@ -50,7 +50,7 @@ export async function createAttachmentUpload(args: {
 }): Promise<{ id: string; target?: AttachmentUploadTarget }> {
   const nowMs = args.nowMs ?? Date.now();
   const id = randomUUID();
-  const storageKey = `conversations/${args.scope.conversationId}/uploads/${id}`;
+  const storageKey = `conversations/${args.scope.threadId}/uploads/${id}`;
   await args.db
     .db()
     .insert(juniorAttachmentUploads)
@@ -87,7 +87,7 @@ async function readUploadRows(args: {
     .where(
       and(
         inArray(juniorAttachmentUploads.id, [...args.uploadIds]),
-        eq(juniorAttachmentUploads.conversationId, args.scope.conversationId),
+        eq(juniorAttachmentUploads.threadId, args.scope.threadId),
         eq(juniorAttachmentUploads.idempotencyKey, args.scope.idempotencyKey),
         eq(juniorAttachmentUploads.userId, args.scope.userId),
         eq(juniorAttachmentUploads.storageProvider, args.storageProvider),
@@ -127,7 +127,7 @@ export async function writeAttachmentUpload(args: {
   if (
     await readLiveAttachment({
       attachmentId: row.id,
-      conversationId: row.conversationId,
+      threadId: row.threadId,
       db: args.db,
     })
   ) {
@@ -210,7 +210,7 @@ export async function verifyAttachmentUploads(args: {
       }
       const recorded = await readLiveAttachment({
         attachmentId: row.id,
-        conversationId: row.conversationId,
+        threadId: row.threadId,
         db: args.db,
       });
       if (recorded) {
@@ -247,7 +247,7 @@ export async function verifyAttachmentUploads(args: {
 }
 
 export async function recordAttachmentUploads(args: {
-  conversationId: string;
+  threadId: string;
   db: JuniorSqlDatabase;
   nowMs?: number;
   storage: AttachmentStorage;
@@ -259,7 +259,7 @@ export async function recordAttachmentUploads(args: {
       recordUploadedAttachment({
         attachment: {
           ...upload.attachment,
-          conversationId: args.conversationId,
+          threadId: args.threadId,
           sha256: upload.sha256,
           storageKey: upload.storageKey,
         },

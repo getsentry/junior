@@ -39,9 +39,9 @@ function startedChild(prompt: AgentPrompt): string {
 async function markerOutcomes(
   fixture: Awaited<ReturnType<typeof createEngineFixture>>,
 ): Promise<Record<string, unknown[][]>> {
-  const markers = (
-    await fixture.events(fixture.conversationId(THREAD_TS))
-  ).filter(({ type }) => type.startsWith("subagent_"));
+  const markers = (await fixture.events(fixture.threadId(THREAD_TS))).filter(
+    ({ type }) => type.startsWith("subagent_"),
+  );
   const outcomes: Record<string, unknown[][]> = {};
   for (const { type, payload } of markers) {
     if (type !== "subagent_started") {
@@ -367,7 +367,7 @@ describe.each(ENGINES)(
           "SLOW-DONE",
           ...SPARE_STEPS,
         );
-        const root = fixture.conversationId(THREAD_TS);
+        const root = fixture.threadId(THREAD_TS);
         void vi
           .waitFor(
             async () => {

@@ -56,8 +56,8 @@ async function budgetThread(engine: Engine) {
     engine,
     plugins: [budgetPlugin],
   });
-  const threadId = fixture.conversationId(THREAD_TS);
-  return { fixture, conversationId: threadId };
+  const threadId = fixture.threadId(THREAD_TS);
+  return { fixture, threadId };
 }
 
 const fireTimers = async (
@@ -110,7 +110,7 @@ describe.each(ENGINES)(
       });
 
       it("has no grant to read the provider with in a timer that no person set", async () => {
-        const { fixture, conversationId } = await budgetThread(engine);
+        const { fixture, threadId } = await budgetThread(engine);
         mockGuardianModel(["allow", "allow"]);
         fixture.model.reply(
           searchBudget,
@@ -128,7 +128,7 @@ describe.each(ENGINES)(
         await fixture.drain();
 
         await fixture.timerFires({
-          conversationId,
+          threadId,
           intent: "Read the budget.",
         });
         await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
@@ -142,7 +142,7 @@ describe.each(ENGINES)(
       });
 
       it("uses no grant for a batch where one timer has none", async () => {
-        const { fixture, conversationId } = await budgetThread(engine);
+        const { fixture, threadId } = await budgetThread(engine);
         mockGuardianModel(["allow", "allow", "allow"]);
         fixture.model.reply(
           searchBudget,
@@ -165,7 +165,7 @@ describe.each(ENGINES)(
 
         await fixture.advanceTime(2);
         await fixture.timerFires({
-          conversationId,
+          threadId,
           intent: "Check the deploy.",
         });
         await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);

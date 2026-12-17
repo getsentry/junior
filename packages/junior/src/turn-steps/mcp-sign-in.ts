@@ -34,7 +34,7 @@ export type McpSignIn = {
 
 export async function openMcpSignIn(
   deps: TurnContextDeps,
-  turn: Pick<ClaimedTurn, "turnId" | "conversationId">,
+  turn: Pick<ClaimedTurn, "turnId" | "threadId">,
   turnRequester: TurnRequester,
   {
     waitsForSignIn,
@@ -61,7 +61,7 @@ export async function openMcpSignIn(
         actor.platform === "web"
           ? createWebAuthorization(deps.app, {
               actorId: userId,
-              conversationId: turn.conversationId,
+              threadId: turn.threadId,
               turnId: turn.turnId,
             })
           : undefined,
@@ -133,10 +133,10 @@ const mcpCallArgsSchema = z.object({
 });
 
 function coreMcpTurn(
-  turn: Pick<ClaimedTurn, "turnId" | "conversationId">,
+  turn: Pick<ClaimedTurn, "turnId" | "threadId">,
 ): CoreMcpTurn {
   return {
-    conversationId: turn.conversationId,
+    threadId: turn.threadId,
     turnId: turn.turnId,
     pendingAuth: async () => undefined,
   };
@@ -144,7 +144,7 @@ function coreMcpTurn(
 
 export async function providersAwaitingSignIn(
   { executor }: TurnContextDeps,
-  turn: Pick<ClaimedTurn, "turnId" | "conversationId">,
+  turn: Pick<ClaimedTurn, "turnId" | "threadId">,
 ): Promise<Set<string>> {
   const turns = await executor
     .db()
@@ -152,7 +152,7 @@ export async function providersAwaitingSignIn(
     .from(juniorTurns)
     .where(
       and(
-        eq(juniorTurns.conversationId, turn.conversationId),
+        eq(juniorTurns.threadId, turn.threadId),
         ne(juniorTurns.id, turn.turnId),
         eq(juniorTurns.state, "waiting"),
       ),

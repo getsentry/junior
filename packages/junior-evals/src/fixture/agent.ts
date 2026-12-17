@@ -87,7 +87,7 @@ export interface FixtureTestContext {
   };
 }
 
-type AutomationThread = { conversationId: string; surface: "automation" };
+type AutomationThread = { threadId: string; surface: "automation" };
 
 type ThreadRecord = (LoadedThread | AutomationThread) & {
   idempotencyKey: string;
@@ -103,7 +103,7 @@ export interface FixtureAgent {
   run: RunAgent;
   createOtherSpace(name: string): Promise<{ id: string }>;
   readConversationSpace(
-    conversationId: string,
+    threadId: string,
   ): Promise<{ id: string; name: string } | null>;
 }
 
@@ -159,8 +159,8 @@ export async function createFixtureAgent(
     fetch: async (request) => await app.request(request),
     track,
   });
-  const workConversationIds = () =>
-    coreQueue?.wokenConversationIds() ?? queue.sentConversationIds();
+  const workThreadIds = () =>
+    coreQueue?.wokenThreadIds() ?? queue.sentThreadIds();
 
   let closed = false;
   const close = async (): Promise<void> => {
@@ -194,7 +194,7 @@ export async function createFixtureAgent(
   };
 
   const replyMessages = new WeakMap<HistoryReply, string>();
-  const knownConversationIds = new Set<string>();
+  const knownThreadIds = new Set<string>();
   const calls: ReportCall[] = [];
   const currentUsage = (): FixtureUsage => ({
     gatewayRequests: gateway.requestCounts(),
@@ -288,7 +288,7 @@ export async function createFixtureAgent(
           ? undefined
           : await readAuthorizationPrompt(
               api,
-              record.conversationId,
+              record.threadId,
               record.viewerEmail,
             );
       if (prompt) {
@@ -343,8 +343,7 @@ export async function createFixtureAgent(
     record.started = true;
     if (input.kind === "web_message") {
       await postWebMessage(api, {
-        conversationId:
-          started || input.lead ? record.conversationId : undefined,
+        threadId: started || input.lead ? record.threadId : undefined,
         idempotencyKey: started
           ? fixtureId("web-message", 32)
           : record.idempotencyKey,
@@ -414,7 +413,7 @@ export async function createFixtureAgent(
   ): Promise<ThreadRecord> => {
     if (first.kind === "web_message" && first.lead) {
       return newRecord({
-        conversationId: await createLeadThread(
+        threadId: await createLeadThread(
           api,
           WEB_VIEWER_EMAIL,
           first.spaceInstructions,
@@ -426,7 +425,7 @@ export async function createFixtureAgent(
     if (first.kind === "web_message" || first.kind === "inbox_item_action") {
       const idempotencyKey = fixtureId("web-conversation", 32);
       return newRecord({
-        conversationId: createThreadId({
+        threadId: createThreadId({
           actorEmail: WEB_VIEWER_EMAIL,
           idempotencyKey,
         }),
@@ -461,7 +460,7 @@ export async function createFixtureAgent(
       {
         channelId,
         channelType,
-        conversationId: `slack:${channelId}:${threadTs}`,
+        threadId: `slack:${channelId}:${threadTs}`,
         surface: "slack",
         threadTs,
       },
@@ -475,7 +474,7 @@ export async function createFixtureAgent(
     },
     viewerEmail = WEB_VIEWER_EMAIL,
   ): ThreadRecord => {
-    knownConversationIds.add(loaded.conversationId);
+    knownThreadIds.add(loaded.threadId);
     return {
       ...loaded,
       idempotencyKey: loaded.idempotencyKey ?? randomUUID(),
@@ -525,21 +524,14 @@ export async function createFixtureAgent(
         }
       };
       gateway.setProgressHook(failCallOnError(report));
-      const reportPause = async (conversationId: string) => {
-        if (
-          typeof target === "function" ||
-          conversationId !== target.conversationId
-        ) {
+      const reportPause = async (threadId: string) => {
+        if (typeof target === "function" || threadId !== target.threadId) {
           return;
         }
         const { turns } = readCallEvents({
           afterSeq: BEFORE_FIRST_EVENT,
-          conversationId,
-          detail: await readThreadDetail(
-            api,
-            conversationId,
-            target.viewerEmail,
-          ),
+          threadId,
+          detail: await readThreadDetail(api, threadId, target.viewerEmail),
         });
         if (turns.some((turn) => turn.status === "started")) {
           await report({ type: "paused" });
@@ -581,12 +573,12 @@ export async function createFixtureAgent(
     const record = typeof target === "function" ? target() : target;
     const detail = await readThreadDetail(
       api,
-      record.conversationId,
+      record.threadId,
       record.viewerEmail,
     );
     const events = readCallEvents({
       afterSeq: record.lastSeq,
-      conversationId: record.conversationId,
+      threadId: record.threadId,
       detail,
     });
     const earlier = [...record.visibleMessages];
@@ -605,7 +597,7 @@ export async function createFixtureAgent(
                       post.channel === record.channelId &&
                       post.threadTs === record.threadTs,
                   ),
-            conversationId: record.conversationId,
+            threadId: record.threadId,
           });
     record.visibleMessages.push(...visibleMessages);
     const thread = record.surface === "slack" ? record : undefined;
@@ -615,12 +607,12 @@ export async function createFixtureAgent(
     );
     const authorizationPrompt = await readAuthorizationPrompt(
       api,
-      record.conversationId,
+      record.threadId,
       record.viewerEmail,
     );
     const usage = currentUsage();
     const callRun = toHarnessRun({
-      conversationId: record.conversationId,
+      threadId: record.threadId,
       earlier,
       usage,
       messages: visibleMessages,
@@ -628,7 +620,7 @@ export async function createFixtureAgent(
       toolCalls: events.toolCalls,
     });
     calls.push({
-      conversationId: record.conversationId,
+      threadId: record.threadId,
       events: callRun.session.events,
       turns: events.turns,
     });
@@ -654,11 +646,7 @@ export async function createFixtureAgent(
       status: detail.status,
       toolCalls: events.toolCalls,
       turns: events.turns,
-      watchIds: await readWatchIds(
-        api,
-        record.conversationId,
-        record.viewerEmail,
-      ),
+      watchIds: await readWatchIds(api, record.threadId, record.viewerEmail),
     });
     const [firstPost] = record.surface === "automation" ? callPosts : [];
     if (firstPost) {
@@ -725,7 +713,7 @@ export async function createFixtureAgent(
       throw new Error("quickQuestion() needs a reply from this test");
     }
     const response = await api.request(
-      `/api/threads/${encodeURIComponent(record.conversationId)}/quick-questions`,
+      `/api/threads/${encodeURIComponent(record.threadId)}/quick-questions`,
       jsonRequest(record.viewerEmail, {
         idempotencyKey: fixtureId("fork", 32),
         messageId,
@@ -744,22 +732,22 @@ export async function createFixtureAgent(
   };
 
   const openWebConversation = async (
-    conversationId: string,
+    threadId: string,
     viewerEmail: string,
   ): Promise<Thread> => {
-    const record = newRecord({ conversationId, surface: "web" }, viewerEmail);
+    const record = newRecord({ threadId, surface: "web" }, viewerEmail);
     record.started = true;
-    const detail = await readThreadDetail(api, conversationId, viewerEmail);
+    const detail = await readThreadDetail(api, threadId, viewerEmail);
     const copied = readCallEvents({
       afterSeq: BEFORE_FIRST_EVENT,
-      conversationId,
+      threadId,
       detail,
     });
     record.lastSeq = copied.lastSeq;
     record.visibleMessages = copied.visibleMessages;
     return conversationResult(record, {
       ...toHarnessRun({
-        conversationId,
+        threadId,
         earlier: record.visibleMessages,
         usage: currentUsage(),
         messages: [],
@@ -779,46 +767,41 @@ export async function createFixtureAgent(
       status: detail.status,
       toolCalls: [],
       turns: [],
-      watchIds: await readWatchIds(api, conversationId, viewerEmail),
+      watchIds: await readWatchIds(api, threadId, viewerEmail),
     });
   };
 
   const conversationResult = (
     record: ThreadRecord,
-    result: Omit<
-      Thread,
-      "child" | "continue" | "conversationId" | "quickQuestion"
-    >,
+    result: Omit<Thread, "child" | "continue" | "threadId" | "quickQuestion">,
   ): Thread => ({
-    conversationId: record.conversationId,
+    threadId: record.threadId,
     ...result,
     continue: (input, options = {}) =>
       runEvalWork(() => converse(record, input, options)),
     quickQuestion: (reply, quote) =>
       runEvalWork(() => quickQuestion(record, reply, quote)),
-    child: (conversationId) =>
-      runEvalWork(() =>
-        openWebConversation(conversationId, record.viewerEmail),
-      ),
+    child: (threadId) =>
+      runEvalWork(() => openWebConversation(threadId, record.viewerEmail)),
   });
 
   const runAutomation = async (
     input: AutomationInput,
     options: CallOptions,
   ): Promise<Thread> => {
-    const sentIndex = workConversationIds().length;
+    const sentIndex = workThreadIds().length;
     return await call(
       () => {
         const startedIds = [
-          ...new Set(workConversationIds().slice(sentIndex)),
-        ].filter((id) => !knownConversationIds.has(id));
+          ...new Set(workThreadIds().slice(sentIndex)),
+        ].filter((id) => !knownThreadIds.has(id));
         if (startedIds.length !== 1) {
           throw new Error(
             `${input.kind} started ${startedIds.length} Conversations; expected 1`,
           );
         }
         const record = newRecord(
-          { conversationId: startedIds[0]!, surface: "automation" },
+          { threadId: startedIds[0]!, surface: "automation" },
           slackAuthorEmail(DEFAULT_SLACK_AUTHOR),
         );
         record.started = true;
@@ -868,7 +851,7 @@ export async function createFixtureAgent(
     close,
     redeploy,
     createOtherSpace,
-    readConversationSpace: (conversationId) =>
-      readThreadSpace(api, WEB_VIEWER_EMAIL, conversationId),
+    readConversationSpace: (threadId) =>
+      readThreadSpace(api, WEB_VIEWER_EMAIL, threadId),
   };
 }

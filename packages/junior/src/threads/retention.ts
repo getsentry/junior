@@ -47,10 +47,10 @@ export async function runRetentionPurge(
   let threads = 0;
   /* oxlint-disable no-await-in-loop -- Purge one tree at a time to bound database load. */
   for (const root of roots) {
-    await withLogContext({ conversationId: root.conversationId }, async () => {
+    await withLogContext({ threadId: root.threadId }, async () => {
       try {
         const result = await purgeThreadTree(app, {
-          rootConversationId: root.conversationId,
+          rootThreadId: root.threadId,
           nowMs: args.nowMs,
           retention: {
             publicWindowMs: CONTENT_RETENTION_MS.public,
@@ -114,7 +114,7 @@ export async function purgeThread(
   opts: { nowMs?: number } = {},
 ): Promise<void> {
   await purgeThreadTree(app, {
-    rootConversationId: threadId,
+    rootThreadId: threadId,
     scrubMetadataFromRootVisibility: true,
     nowMs: opts.nowMs ?? Date.now(),
   });

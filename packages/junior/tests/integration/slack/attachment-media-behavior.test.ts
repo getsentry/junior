@@ -66,7 +66,7 @@ function chunkedDownload(count: number): ReadableStream<Uint8Array> {
 async function recordSlackThread(threadTs: string): Promise<string> {
   const threadId = `slack:C0BEHAVIOR:${threadTs}`;
   await testApp().stores.conversations.recordActivity({
-    conversationId: threadId,
+    threadId,
     destination: { channelId: "C0BEHAVIOR", platform: "slack", teamId: "T0" },
     nowMs: 1,
     source: "slack",
@@ -162,7 +162,7 @@ describe("Slack behavior: mixed attachment media", () => {
     });
 
     await slackRuntime.handleNewMention(slackThread, message, {
-      conversationId: slackThread.id,
+      threadId: slackThread.id,
       destination: createTestDestination(slackThread),
     });
 
@@ -237,7 +237,7 @@ describe("Slack behavior: mixed attachment media", () => {
     });
 
     await slackRuntime.handleNewMention(slackThread, message, {
-      conversationId: slackThread.id,
+      threadId: slackThread.id,
       destination: createTestDestination(slackThread),
     });
 
@@ -270,7 +270,7 @@ describe("Slack behavior: mixed attachment media", () => {
     });
 
     const [first] = await resolveUserAttachments([video], {
-      conversationId: threadId,
+      threadId,
     });
 
     expect(fetchData).not.toHaveBeenCalled();
@@ -292,7 +292,7 @@ describe("Slack behavior: mixed attachment media", () => {
     );
 
     const [again] = await resolveUserAttachments([video], {
-      conversationId: threadId,
+      threadId,
     });
 
     expect(getCapturedSlackFileDownloadCalls()).toHaveLength(1);
@@ -316,10 +316,10 @@ describe("Slack behavior: mixed attachment media", () => {
     } as Message["attachments"][number];
 
     const [first] = await resolveUserAttachments([recording], {
-      conversationId: threadId,
+      threadId,
     });
     const [again] = await resolveUserAttachments([recording], {
-      conversationId: threadId,
+      threadId,
     });
 
     expect(fetchData).not.toHaveBeenCalled();
@@ -337,7 +337,7 @@ describe("Slack behavior: mixed attachment media", () => {
         storageKey: juniorAttachments.storageKey,
       })
       .from(juniorAttachments)
-      .where(eq(juniorAttachments.conversationId, threadId));
+      .where(eq(juniorAttachments.threadId, threadId));
     expect(rows).toEqual([
       {
         bytes: MAX_EAGER_SLACK_FILE_BYTES + 1,
@@ -364,7 +364,7 @@ describe("Slack behavior: mixed attachment media", () => {
         url: `https://files.slack.com/files-pri/T0TEST-F0HUGE${index}/capture-${index}.pcap`,
         fetchData,
       })),
-      { conversationId: threadId },
+      { threadId },
     );
 
     expect(fetchData).not.toHaveBeenCalled();

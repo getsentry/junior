@@ -26,7 +26,7 @@ describe("searchConversationMessages", () => {
     const threads = testApp().stores.conversations;
     const events = testApp().stores.events;
     await threads.recordActivity({
-      conversationId: "slack:CARCHIVE:1700000000.100000",
+      threadId: "slack:CARCHIVE:1700000000.100000",
       channelName: "archive",
       destination: {
         platform: "slack",

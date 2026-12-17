@@ -338,7 +338,7 @@ export function createSlackThreadWorker(
           installation: { teamId: destination.teamId },
           state,
           task: async () => {
-            await options.runNextPausedTurn(context.conversationId, {
+            await options.runNextPausedTurn(context.threadId, {
               drainSteeringMessages: (turn) => async () => {
                 await context.attempt.drain(async (pendingRecords) => {
                   yieldForSlackInterrupt ||= pendingRecords.some(
@@ -383,7 +383,7 @@ export function createSlackThreadWorker(
       return { status: "lost_lease" };
     }
     await supersedeTurnForInput(app, {
-      conversationId: context.conversationId,
+      threadId: context.threadId,
       message: latestRecord,
     });
 
@@ -433,7 +433,7 @@ export function createSlackThreadWorker(
             initialMessagesAcked = true;
           } catch {
             throw new TurnInputCommitLostError(
-              `Thread work lease lost before Slack inbox ack for ${context.conversationId}`,
+              `Thread work lease lost before Slack inbox ack for ${context.threadId}`,
             );
           }
         };
@@ -463,7 +463,7 @@ export function createSlackThreadWorker(
         try {
           if (route === "mention") {
             await options.runtime.handleNewMention(slackThread, latestMessage, {
-              conversationId: context.conversationId,
+              threadId: context.threadId,
               destination,
               messageContext,
               drainSteeringMessages,
@@ -479,7 +479,7 @@ export function createSlackThreadWorker(
               slackThread,
               latestMessage,
               {
-                conversationId: context.conversationId,
+                threadId: context.threadId,
                 destination,
                 messageContext,
                 drainSteeringMessages,
@@ -520,14 +520,14 @@ export function createSlackThreadWorker(
 }
 
 export function slackInboundMessageId(args: {
-  conversationId: string;
+  threadId: string;
   installation?: SlackInstallationContext | undefined;
   slackId: string;
 }): string {
   return [
     "slack",
     args.installation?.teamId ?? args.installation?.enterpriseId ?? "unknown",
-    args.conversationId,
+    args.threadId,
     args.slackId,
   ].join(":");
 }
@@ -535,7 +535,7 @@ export function slackInboundMessageId(args: {
 export function buildSlackInboundMessage(
   app: Pick<AppContext, "config">,
   args: {
-    conversationId: string;
+    threadId: string;
     installation?: SlackInstallationContext;
     message: Message;
     receivedAtMs: number;
@@ -555,14 +555,14 @@ export function buildSlackInboundMessage(
   }
   const hasInterruptOverride = hasSteeringOverride(args.message.text);
   const inboundMessageId = slackInboundMessageId({
-    conversationId: args.conversationId,
+    threadId: args.threadId,
     installation: args.installation,
     slackId: args.message.id,
   });
   const token = readSlackActionToken(args.message);
   const thread = serializedSlackThreadSchema.parse(args.slackThread.toJSON());
   return {
-    conversationId: args.conversationId,
+    threadId: args.threadId,
     destination,
     inboundMessageId,
     delivery:
@@ -596,7 +596,7 @@ export function buildSlackInboundMessage(
           ? {
               sealedActionToken: sealSlackActionToken(
                 app,
-                { conversationId: args.conversationId, inboundMessageId },
+                { threadId: args.threadId, inboundMessageId },
                 token,
               ),
             }

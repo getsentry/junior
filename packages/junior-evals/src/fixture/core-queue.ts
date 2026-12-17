@@ -31,8 +31,8 @@ export async function startEvalCoreQueue(
   if (!turnQueue) return undefined;
   const delays = watchCoreQueueDelays(turnQueue);
   const wakeUrl = new URL(`/api/v3/topic/${TURN_WAKE_TOPIC}`, turnQueue.url);
-  const wokenConversationIds: string[] = [];
-  let yieldHook: ((conversationId: string) => Promise<void>) | undefined;
+  const wokenThreadIds: string[] = [];
+  let yieldHook: ((threadId: string) => Promise<void>) | undefined;
   const noteWake = ({ request }: { request: Request }) => {
     if (request.method !== "POST" || request.url !== wakeUrl.href) return;
     const key = request.headers.get("vqs-idempotency-key") ?? "";
@@ -40,9 +40,9 @@ export async function startEvalCoreQueue(
     const woken = request
       .clone()
       .json()
-      .then(async (body: { conversationId: string }) => {
-        wokenConversationIds.push(body.conversationId);
-        if (yielded) await yieldHook?.(body.conversationId);
+      .then(async (body: { threadId: string }) => {
+        wokenThreadIds.push(body.threadId);
+        if (yielded) await yieldHook?.(body.threadId);
       });
     args.track(woken, request);
     if (yielded) {
@@ -74,7 +74,7 @@ export async function startEvalCoreQueue(
     setYieldHook: (hook: typeof yieldHook) => {
       yieldHook = hook;
     },
-    wokenConversationIds: () => wokenConversationIds,
+    wokenThreadIds: () => wokenThreadIds,
     close: async () => {
       delays.stop();
       mswServer.events.removeListener("request:start", noteWake);

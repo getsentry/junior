@@ -24,7 +24,7 @@ const outputSchema = juniorToolOutputSchema.extend({
 export function createPublishImageTool(
   app: Pick<AppContext, "config">,
   args: {
-    conversationId: string;
+    threadId: string;
     db: JuniorSqlDatabase;
     storage: Pick<AttachmentStorage, "put">;
     workspace: SandboxWorkspace;
@@ -79,7 +79,7 @@ export function createPublishImageTool(
 
       const image = await publishImage({
         body,
-        conversationId: args.conversationId,
+        threadId: args.threadId,
         db: args.db,
         ...(expires_in_minutes === undefined
           ? undefined

@@ -218,7 +218,7 @@ class SqlThreadEventStore implements ThreadEventStore {
           this.app,
           this.executor,
           {
-            conversationId: threadId,
+            threadId,
             data: event.data,
             nowMs: event.createdAtMs,
           },
@@ -295,7 +295,7 @@ class SqlThreadEventStore implements ThreadEventStore {
       const unarchives = eventUnarchivesThread(data);
       const isParticipant = await recordThreadParticipant(this.executor, {
         actorIdentityId: row.actorIdentityId,
-        conversationId: threadId,
+        threadId,
         atMs: row.createdAt.getTime(),
         message: true,
         rejoin: eventAddressesJunior(data) || (rootArchived && unarchives),
@@ -646,7 +646,7 @@ class SqlThreadEventStore implements ThreadEventStore {
       newestFirst && overflow
         ? true
         : await this.hasMatchingEvent({
-            conversationId: threadId,
+            threadId,
             beforeSeq: firstSeq,
             typeFilter,
           });
@@ -654,7 +654,7 @@ class SqlThreadEventStore implements ThreadEventStore {
       !newestFirst && overflow
         ? true
         : await this.hasMatchingEvent({
-            conversationId: threadId,
+            threadId,
             afterSeq: lastSeq,
             typeFilter,
           });
@@ -665,7 +665,7 @@ class SqlThreadEventStore implements ThreadEventStore {
   private async hasMatchingEvent(args: {
     afterSeq?: number;
     beforeSeq?: number;
-    conversationId: string;
+    threadId: string;
     typeFilter: ReturnType<typeof inArray> | undefined;
   }): Promise<boolean> {
     if (
@@ -681,7 +681,7 @@ class SqlThreadEventStore implements ThreadEventStore {
       .from(juniorThreadEvents)
       .where(
         and(
-          eq(juniorThreadEvents.threadId, args.conversationId),
+          eq(juniorThreadEvents.threadId, args.threadId),
           args.afterSeq === undefined
             ? undefined
             : gt(juniorThreadEvents.seq, args.afterSeq),
