@@ -1,30 +1,6 @@
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import type { JuniorDatabase } from "@/db/db";
-import { juniorThreads, juniorTurnInbox, juniorTurns } from "@/db/schema";
-import { coreInputWaitsWhere } from "./status";
-
-export async function compat__coreWorkOpen(
-  db: JuniorDatabase,
-  threadId: string,
-): Promise<boolean> {
-  const [openTurn] = await db
-    .select({ id: juniorTurns.id })
-    .from(juniorTurns)
-    .where(
-      and(
-        eq(juniorTurns.threadId, threadId),
-        inArray(juniorTurns.state, ["queued", "running", "waiting"]),
-      ),
-    )
-    .limit(1);
-  if (openTurn) return true;
-  const [waiting] = await db
-    .select({ id: juniorTurnInbox.id })
-    .from(juniorTurnInbox)
-    .where(coreInputWaitsWhere(threadId))
-    .limit(1);
-  return waiting !== undefined;
-}
+import { juniorThreads } from "@/db/schema";
 
 export async function compat__recordCoreProgress(
   db: JuniorDatabase,
