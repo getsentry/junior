@@ -10,10 +10,9 @@ import { topLevelThread } from "@/threads/sql/listed";
 import { isSpaceRoot } from "@/spaces/tree-space";
 import { threadAncestorsOrSelf } from "@/threads/sql/subtree";
 import type { ThreadEventStore } from "@/threads/history";
-import { listChildMessages } from "@/chat/child-agents/child-message";
 import { mapBounded } from "@/fan-out";
 import type { EngineContext } from "@/core/engine-context";
-import { compat__inputMessageSenders } from "@/turn-steps/compat__message-senders";
+import { turnAgentUpdateSenders } from "@/turn-steps/message-sender";
 import {
   readMessageCardRefs,
   removedCardSchema,
@@ -38,7 +37,7 @@ async function selectTurnCards(
   threadId: string,
   selection: CardSelection,
   beforeSeq?: number,
-): Promise<string[]> {
+): Promise<string | undefined> {
   /* oxlint-disable no-await-in-loop -- Each page starts before the oldest event of the page before. */
   while (true) {
     const page = await events.query(threadId, {
@@ -48,8 +47,9 @@ async function selectTurnCards(
     });
     for (const event of [...page.events].reverse()) {
       const data = event.data;
-      if (data.type === "turn_started") return data.inputMessageIds;
-      if (data.type === "message" && data.role === "assistant") return [];
+      if (data.type === "turn_started") return data.turnId;
+      if (data.type === "message" && data.role === "assistant")
+        return undefined;
       if (
         data.type !== "tool_result" ||
         data["isError"] ||
@@ -73,7 +73,7 @@ async function selectTurnCards(
         }
       }
     }
-    if (!page.hasOlder || page.events.length === 0) return [];
+    if (!page.hasOlder || page.events.length === 0) return undefined;
     beforeSeq = page.events[0]!.seq;
   }
   /* oxlint-enable no-await-in-loop */
@@ -81,30 +81,22 @@ async function selectTurnCards(
 
 async function selectChildResultCards(
   { events, executor }: CardSources,
-  inputMessageIds: readonly string[],
+  turnId: string | undefined,
   selection: CardSelection,
 ): Promise<void> {
-  if (inputMessageIds.length === 0) return;
-  const messages = listChildMessages(
-    inputMessageIds,
-    await compat__inputMessageSenders({ executor }, inputMessageIds),
-  );
-  messages.reverse();
-  const terminals = await mapBounded(messages, ({ sender }) =>
+  if (!turnId) return;
+  const senders = await turnAgentUpdateSenders({ executor }, turnId);
+  senders.reverse();
+  const terminals = await mapBounded(senders, (sender) =>
     events.loadByIdempotencyKey(
       sender.threadId,
       `turn:${sender.turnId}:terminal`,
     ),
   );
-  for (const [index, message] of messages.entries()) {
+  for (const [index, sender] of senders.entries()) {
     const terminal = terminals[index];
     // oxlint-disable-next-line no-await-in-loop -- Newer child results select cards first.
-    await selectTurnCards(
-      events,
-      message.sender.threadId,
-      selection,
-      terminal?.seq,
-    );
+    await selectTurnCards(events, sender.threadId, selection, terminal?.seq);
   }
 }
 
@@ -139,13 +131,13 @@ export async function selectMessageCardRefs(
   beforeSeq?: number,
 ): Promise<MessageCardRef[]> {
   const selection: CardSelection = { cards: new Map(), deleted: new Set() };
-  const inputMessageIds = await selectTurnCards(
+  const turnId = await selectTurnCards(
     sources.events,
     threadId,
     selection,
     beforeSeq,
   );
-  await selectChildResultCards(sources, inputMessageIds, selection);
+  await selectChildResultCards(sources, turnId, selection);
   return [...selection.cards.values()].reverse();
 }
 
