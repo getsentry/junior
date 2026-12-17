@@ -359,6 +359,11 @@ jobs:
         env:
           JUNIOR_IOS_MOCK_SERVER: ${{ runner.temp }}/mock-server/mock-server.mjs
         run: apps/ios/scripts/start-mock-server.sh "$RUNNER_TEMP/mock-server.log"
+      # The image's newest iPhone Duo runtime, iOS 27.2, cannot set the hinge
+      # angle. Xcode downloads the runtime that matches it, iOS 27.3.
+      - name: Download the iOS simulator runtime
+        if: matrix.hinge
+        run: xcodebuild -downloadPlatform iOS
       # Build, then boot. On these runners, work that runs while a new
       # simulator boots takes several times longer.
       - name: Build for the simulator
