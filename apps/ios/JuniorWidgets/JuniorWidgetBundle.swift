@@ -11,6 +11,7 @@ struct JuniorWidgetBundle: WidgetBundle {
 
   var body: some Widget {
     InboxWidget()
+    AutomationsWidget()
     ThreadLiveActivity()
   }
 }

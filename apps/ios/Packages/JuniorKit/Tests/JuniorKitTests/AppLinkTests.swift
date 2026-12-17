@@ -9,6 +9,8 @@ import Testing
     #expect(link.absoluteString == "io.sentry.junior://open/inbox?item=item%201")
     #expect(AppLink.dashboardPath(link) == "/inbox?item=item%201")
     #expect(AppLink.dashboardPath(AppLink.inbox()) == "/inbox")
+    #expect(AppLink.dashboardPath(AppLink.automations()) == "/automations")
+    #expect(AppLink.dashboardPath(AppLink.automations("daily digest")) == "/automations/daily%20digest")
     #expect(AppLink.dashboardPath(try #require(URL(string: "io.sentry.junior://open"))) == "/")
   }
 

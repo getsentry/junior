@@ -35,7 +35,7 @@ struct InboxEntry: TimelineEntry, Sendable {
       ]))
 }
 
-/// Reads the Inbox with the app's sign-in, as the share extension does.
+/// Reads the Inbox with the app's sign-in (`widgetClient`).
 /// The app also asks WidgetKit to reload when its Inbox count changes.
 struct InboxTimeline: AppIntentTimelineProvider {
   func placeholder(in context: Context) -> InboxEntry { .sample }
@@ -56,9 +56,7 @@ struct InboxTimeline: AppIntentTimelineProvider {
   }
 
   private static func read() async -> InboxEntry {
-    let store = KeychainCredentialStore()
-    guard let server = store.load()?.server else { return InboxEntry(date: .now, content: .signedOut) }
-    let client = JuniorClient(server: server, store: store, transport: server.isDemo ? DemoServer().transport : nil)
+    guard let client = widgetClient() else { return InboxEntry(date: .now, content: .signedOut) }
     do {
       let count = try await client.call(.countInboxItems, as: Count.self)
       let list = try await client.call(
