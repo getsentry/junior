@@ -30,6 +30,12 @@ struct MessageRow: View {
             TagChip(label: name, maxWidth: 220) { Icon("file-text", size: 12).foregroundStyle(Tokens.textMuted) }
           }
         }
+        if let reactions = message.reactions, !reactions.isEmpty {
+          FlowRow(items: reactions) { emoji in
+            TagChip(label: ":\(emoji):") { EmptyView() }
+              .accessibilityLabel("\(app.agentName) reacted with \(emoji)")
+          }
+        }
         ForEach(knownObjects.cards(message.cards)) { work in ObjectRow(work) }
         if !message.text.isEmpty || messageLink != nil || ratingSender != nil {
           actions

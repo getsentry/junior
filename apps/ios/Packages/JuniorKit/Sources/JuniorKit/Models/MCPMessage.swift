@@ -19,6 +19,9 @@ public struct MCPMessage: Decodable, Sendable, Hashable, Identifiable {
   public var authorAvatarUrl: String?
   public var text: String
   public var attachments: [Attachment]?
+  /// Emoji alias names that the agent reacted to the message with, such as
+  /// `thumbsup`.
+  public var reactions: [String]?
   /// Objects that the message shows as cards, each one an entry of the
   /// Thread's `linkedWork`.
   public var cards: [MessageCardRef]?
