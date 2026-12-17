@@ -6,27 +6,20 @@ import { runPluginHooksAtOnce } from "@/chat/plugins/hook-runner";
 import type { PluginPromptContributionContext } from "@/chat/plugins/prompt";
 import { renderPluginContextSection } from "@/chat/prompt";
 
-/**
- * Append the `compactionContext` contributions of plugins to the text of a
- * compaction summary, so their state survives the History replacement. A
- * hook that fails fails the compaction: a summary without that state would
- * lose it.
- */
 export async function appendPluginCompactionContext(
   app: Pick<
     AppContext,
     "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
   >,
   summaryText: string,
-  conversationId: string,
+  threadId: string,
 ): Promise<string> {
   const outcomes = await runPluginHooksAtOnce(
     getRegistrations(app),
     (plugin) => {
       const hook = plugin.hooks?.compactionContext;
       return (
-        hook &&
-        (() => hook({ ...basePluginContext(app, plugin), conversationId }))
+        hook && (() => hook({ ...basePluginContext(app, plugin), threadId }))
       );
     },
   );

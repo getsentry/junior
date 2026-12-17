@@ -32,18 +32,28 @@ async function runOrThrow(
   throw new Error(`${label} failed: ${detail}`);
 }
 
-async function tryRun(
+const GH_APT_KEYRING = "/etc/apt/keyrings/githubcli-archive-keyring.gpg";
+const ADD_GH_APT_REPOSITORY = [
+  "set -eu",
+  "mkdir -p -m 755 /etc/apt/keyrings",
+  `curl ${CURL_DOWNLOAD_ARGS.join(" ")} https://cli.github.com/packages/githubcli-archive-keyring.gpg --output ${GH_APT_KEYRING}`,
+  `chmod go+r ${GH_APT_KEYRING}`,
+  "arch=$(dpkg --print-architecture)",
+  `echo "deb [arch=$arch signed-by=${GH_APT_KEYRING}] https://cli.github.com/packages stable main" > /etc/apt/sources.list.d/github-cli.list`,
+].join("\n");
+
+async function aptGet(
   sandbox: SandboxSession,
-  params: {
-    cmd: string;
-    args?: string[];
-    signal?: AbortSignal | undefined;
-    sudo?: boolean;
-    timeoutMs?: number | undefined;
-  },
-): Promise<boolean> {
-  const result = await runNonInteractiveCommand(sandbox, params);
-  return result.exitCode === 0;
+  args: string[],
+  label: string,
+  signal?: AbortSignal,
+  timeoutMs?: number,
+): Promise<void> {
+  await runOrThrow(
+    sandbox,
+    { cmd: "apt-get", args, signal, sudo: true, timeoutMs },
+    label,
+  );
 }
 
 async function installGh(
@@ -51,80 +61,35 @@ async function installGh(
   signal?: AbortSignal,
   timeoutMs?: number,
 ): Promise<void> {
-  const installed = await tryRun(sandbox, {
-    cmd: "dnf",
-    args: ["install", "-y", "gh"],
-    signal,
-    sudo: true,
-    timeoutMs,
-  });
-  if (installed) {
-    return;
-  }
-
-  const repoAdded = await tryRun(sandbox, {
-    cmd: "dnf",
-    args: [
-      "config-manager",
-      "addrepo",
-      "--from-repofile=https://cli.github.com/packages/rpm/gh-cli.repo",
-    ],
-    signal,
-    sudo: true,
-    timeoutMs,
-  });
-  if (!repoAdded) {
-    await runOrThrow(
-      sandbox,
-      {
-        cmd: "dnf",
-        args: ["install", "-y", "dnf-command(config-manager)"],
-        signal,
-        sudo: true,
-        timeoutMs,
-      },
-      "dnf install dnf-command(config-manager)",
-    );
-    await runOrThrow(
-      sandbox,
-      {
-        cmd: "dnf",
-        args: [
-          "config-manager",
-          "--add-repo",
-          "https://cli.github.com/packages/rpm/gh-cli.repo",
-        ],
-        signal,
-        sudo: true,
-        timeoutMs,
-      },
-      "dnf config-manager --add-repo gh-cli.repo",
-    );
-  }
-
   await runOrThrow(
     sandbox,
     {
-      cmd: "dnf",
-      args: ["install", "-y", "gh", "--repo", "gh-cli"],
+      cmd: "sh",
+      args: ["-c", ADD_GH_APT_REPOSITORY],
       signal,
       sudo: true,
       timeoutMs,
     },
-    "dnf install gh --repo gh-cli",
+    "add the GitHub CLI apt repository",
+  );
+  await aptGet(sandbox, ["update"], "apt-get update", signal, timeoutMs);
+  await aptGet(
+    sandbox,
+    ["install", "-y", "gh"],
+    "apt-get install gh",
+    signal,
+    timeoutMs,
   );
 }
 
 function filePath(url: string, sha256: string): string {
-  let basename = "package.rpm";
+  let basename = "package.deb";
   try {
     const candidate = new URL(url).pathname.split("/").filter(Boolean).at(-1);
     if (candidate) {
       basename = candidate;
     }
-  } catch {
-    // Manifest parsing validates URL shape; retain a safe fallback for callers.
-  }
+  } catch {}
 
   const sanitized = basename.replace(/[^a-zA-Z0-9._-]/g, "_");
   return `/tmp/junior-runtime-${sha256.slice(0, 12)}-${sanitized}`;
@@ -136,12 +101,12 @@ async function installUrl(
   signal?: AbortSignal,
   timeoutMs?: number,
 ): Promise<void> {
-  const rpmPath = filePath(dependency.url, dependency.sha256);
+  const debPath = filePath(dependency.url, dependency.sha256);
   await runOrThrow(
     sandbox,
     {
       cmd: "curl",
-      args: [...CURL_DOWNLOAD_ARGS, dependency.url, "--output", rpmPath],
+      args: [...CURL_DOWNLOAD_ARGS, dependency.url, "--output", debPath],
       signal,
       timeoutMs,
     },
@@ -150,7 +115,7 @@ async function installUrl(
 
   const checksum = await runNonInteractiveCommand(sandbox, {
     cmd: "sha256sum",
-    args: [rpmPath],
+    args: [debPath],
     signal,
     timeoutMs,
   });
@@ -170,20 +135,15 @@ async function installUrl(
     );
   }
 
-  await runOrThrow(
+  await aptGet(
     sandbox,
-    {
-      cmd: "dnf",
-      args: ["install", "-y", rpmPath],
-      signal,
-      sudo: true,
-      timeoutMs,
-    },
-    `dnf install ${dependency.url}`,
+    ["install", "-y", debPath],
+    `apt-get install ${dependency.url}`,
+    signal,
+    timeoutMs,
   );
 }
 
-/** Install declared system and npm dependencies into a snapshot sandbox. */
 export async function dependencies(
   sandbox: SandboxSession,
   values: PluginRuntimeDependency[],
@@ -213,6 +173,7 @@ export async function dependencies(
         "app.sandbox.snapshot.install.system_count": system.length,
       },
       async () => {
+        await aptGet(sandbox, ["update"], "apt-get update", signal, timeoutMs);
         for (const dependency of system) {
           signal?.throwIfAborted();
           if ("url" in dependency) {
@@ -223,16 +184,12 @@ export async function dependencies(
             await installGh(sandbox, signal, timeoutMs);
           } else {
             // oxlint-disable-next-line no-await-in-loop -- Install system dependencies one at a time, in order.
-            await runOrThrow(
+            await aptGet(
               sandbox,
-              {
-                cmd: "dnf",
-                args: ["install", "-y", dependency.package],
-                signal,
-                sudo: true,
-                timeoutMs,
-              },
-              `dnf install ${dependency.package}`,
+              ["install", "-y", dependency.package],
+              `apt-get install ${dependency.package}`,
+              signal,
+              timeoutMs,
             );
           }
         }
@@ -269,7 +226,6 @@ export async function dependencies(
   }
 }
 
-/** Run declared postinstall commands after dependency binaries are available. */
 export async function postinstall(
   sandbox: SandboxSession,
   commands: PluginRuntimePostinstallCommand[],

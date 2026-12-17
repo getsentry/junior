@@ -1,40 +1,20 @@
-/**
- * Merge conflict checks that wait for the heartbeat, one per repository.
- *
- * A check is only a debounce, so it lives in plugin state, not in the
- * database. When a check is lost, the next push or pull request event
- * checks again. A push to the default branch adds a check, and a check
- * that already waits keeps its time. The heartbeat reads GitHub later, so a
- * burst of pushes gives one check, and GitHub has time to calculate
- * mergeability.
- */
 import type { PluginCodeChanges, PluginState } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 
-/** A key that waits longer than this was lost and expires. */
 const CHECK_TTL_MS = 30 * 60_000;
 
-/**
- * The heartbeat's own record of a running or repeated check. Only the
- * heartbeat writes it, so it needs no lock.
- */
 const repeatSchema = z.object({
-  /** Checks since the last push that ended with an unknown answer. */
   attempts: z.number().int().positive(),
   dueAtMs: z.number(),
 });
 
 type StoredRepeat = z.output<typeof repeatSchema>;
 
-/** One claimed check. */
 export interface GitHubConflictCheck {
   attempts: number;
   repositoryFullName: string;
 }
 
-// Two keys keep every write safe without a lock. Only the push webhook adds
-// the push key, and `setIfNotExists` keeps the earliest due time. Only the
-// heartbeat writes the repeat key.
 function pushKey(repositoryFullName: string): string {
   return `merge-conflict-check:push:${repositoryFullName}`;
 }
@@ -43,7 +23,6 @@ function repeatKey(repositoryFullName: string): string {
   return `merge-conflict-check:repeat:${repositoryFullName}`;
 }
 
-/** Return the repositories that have open Junior pull requests. */
 export async function listGitHubRepositoriesWithOpenPullRequests(
   codeChanges: Pick<PluginCodeChanges, "list">,
   repositoryFullName?: string,
@@ -57,18 +36,12 @@ export async function listGitHubRepositoriesWithOpenPullRequests(
   return [...new Set(changes.map((change) => change.repository.name))].sort();
 }
 
-/**
- * Add a check at `dueAtMs` for a repository with open Junior pull requests.
- * A check that already waits keeps its earlier time, so pushes that keep
- * coming do not delay it. Return whether a check waits.
- */
 export async function scheduleGitHubConflictCheck(args: {
   codeChanges: Pick<PluginCodeChanges, "list">;
   dueAtMs: number;
   repositoryFullName: string;
   state: PluginState;
 }): Promise<boolean> {
-  // The heartbeat claims the stored name. The webhook can use another case.
   const [stored] = await listGitHubRepositoriesWithOpenPullRequests(
     args.codeChanges,
     args.repositoryFullName,
@@ -78,12 +51,6 @@ export async function scheduleGitHubConflictCheck(args: {
   return true;
 }
 
-/**
- * Claim the due check of a repository. The claim removes the push key
- * before the check reads GitHub, so the read includes every push that the
- * key held, and a later push adds a new key. A repeat at `claimedUntilMs`
- * runs the check again when it stops without an end.
- */
 export async function claimGitHubConflictCheck(args: {
   claimedUntilMs: number;
   nowMs: number;
@@ -113,7 +80,6 @@ export async function claimGitHubConflictCheck(args: {
   return { attempts, repositoryFullName: args.repositoryFullName };
 }
 
-/** End a claimed check, or repeat it at `retryAtMs`. */
 export async function settleGitHubConflictCheck(
   state: PluginState,
   check: GitHubConflictCheck,

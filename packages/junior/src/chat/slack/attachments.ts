@@ -12,35 +12,33 @@ import {
 import { and, eq, inArray, isNull, sql, type SQLWrapper } from "drizzle-orm";
 import type { JuniorDatabase, JuniorSqlDatabase } from "@/db/db";
 import { juniorAttachments } from "@/db/schema";
-import { conversationDetailTouch } from "@/conversations/sql/detail-version";
+import { threadDetailTouch } from "@/threads/sql/detail-version";
 import { fileFields } from "@/chat/attachments/store";
 import type { AppContext } from "@/app/context-types";
 
-/** Save the vision summary for a stored Slack attachment. */
 export async function recordSlackAttachment(args: {
   attachmentId: string;
-  conversationId: string;
+  threadId: string;
   db: JuniorSqlDatabase;
   visionSummary: string;
 }): Promise<void> {
   const db = args.db.db();
   await db
-    .with(conversationDetailTouch(db, [args.conversationId]))
+    .with(threadDetailTouch(db, [args.threadId]))
     .update(juniorAttachments)
     .set({ visionSummary: args.visionSummary })
     .where(
       and(
         eq(juniorAttachments.id, args.attachmentId),
-        eq(juniorAttachments.conversationId, args.conversationId),
+        eq(juniorAttachments.threadId, args.threadId),
         isNull(juniorAttachments.deleteRequestedAt),
       ),
     );
 }
 
-/** Read a saved vision summary for one live attachment. */
 export async function readAttachmentVisionSummary(args: {
   attachmentId: string;
-  conversationId: string;
+  threadId: string;
   db: JuniorSqlDatabase;
 }): Promise<string | null | undefined> {
   const [row] = await args.db
@@ -50,16 +48,15 @@ export async function readAttachmentVisionSummary(args: {
     .where(
       and(
         eq(juniorAttachments.id, args.attachmentId),
-        eq(juniorAttachments.conversationId, args.conversationId),
+        eq(juniorAttachments.threadId, args.threadId),
         isNull(juniorAttachments.deleteRequestedAt),
       ),
     );
   return row?.visionSummary;
 }
 
-/** Match live conversation attachments to Slack file ids. */
 export async function matchSlackAttachments(args: {
-  conversationId: string;
+  threadId: string;
   db: JuniorSqlDatabase;
   providerIds: string[];
 }): Promise<Array<MessageAttachment & { providerId: string | null }>> {
@@ -78,7 +75,7 @@ export async function matchSlackAttachments(args: {
     .from(juniorAttachments)
     .where(
       and(
-        eq(juniorAttachments.conversationId, args.conversationId),
+        eq(juniorAttachments.threadId, args.threadId),
         eq(juniorAttachments.provider, "slack"),
         inArray(juniorAttachments.providerId, args.providerIds),
         isNull(juniorAttachments.deleteRequestedAt),
@@ -99,15 +96,9 @@ export async function matchSlackAttachments(args: {
   });
 }
 
-/**
- * Fingerprint the live Slack attachments that `matchSlackAttachments` can
- * return for a Conversation. It changes when one is recorded, stored, or
- * deleted, so a reader can tell that stored messages may now show other
- * files, or a file that is no longer pending.
- */
 export function slackAttachmentsVersionQuery(
   db: JuniorDatabase,
-  conversationId: string | SQLWrapper,
+  threadId: string | SQLWrapper,
 ) {
   return db
     .select({
@@ -116,19 +107,16 @@ export function slackAttachmentsVersionQuery(
     .from(juniorAttachments)
     .where(
       and(
-        eq(juniorAttachments.conversationId, conversationId),
+        eq(juniorAttachments.threadId, threadId),
         eq(juniorAttachments.provider, "slack"),
         isNull(juniorAttachments.deleteRequestedAt),
       ),
     );
 }
 
-/** Read the Slack file identity retained by the Chat SDK. */
 export function getSlackFileId(attachment: Attachment): string | undefined {
   const metadataId = attachment.fetchMetadata?.["fileId"];
   if (metadataId) return metadataId;
-  // Slack file ids are upper case. Matching case-insensitively would take
-  // the `files` segment of `/files-pri/T…-F…/name` as the id.
   const match = (
     attachment.url ??
     attachment.fetchMetadata?.["url"] ??
@@ -137,12 +125,6 @@ export function getSlackFileId(attachment: Attachment): string | undefined {
   return match?.[1];
 }
 
-/**
- * Look up a Slack file that Junior recorded without storing it yet.
- *
- * Uses the installation token that the caller binds: the Slack turn, or the
- * dashboard route for the conversation's Slack team.
- */
 export function slackAttachmentSourceReader(
   app: Pick<AppContext, "config">,
 ): ReadAttachmentSource {
@@ -161,7 +143,6 @@ export function slackAttachmentSourceReader(
         try {
           return await streamPrivateSlackFile(app, file.url);
         } catch (error) {
-          // Slack answers 403 or 404 for a file that was deleted or unshared.
           if (
             error instanceof SlackActionError &&
             (error.code === "not_found" || error.statusCode === 403)

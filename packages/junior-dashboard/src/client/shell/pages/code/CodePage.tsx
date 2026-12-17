@@ -40,11 +40,6 @@ import type { CodeOverviewReport } from "@sentry/junior/api/schema";
 import { PageFrame } from "../../../components/layout/PageFrame";
 import { CodeScopeTabs } from "./CodeScopeTabs";
 
-/**
- * Code: on Mine, the viewer's open pull requests and their numbers; on All,
- * every repository and the numbers of all code changes. Signed out, Code
- * shows All.
- */
 export function CodePage() {
   const location = useLocation();
   const [params] = useSearchParams();
@@ -63,7 +58,6 @@ export function CodePage() {
       title="Code"
     >
       {scope === "mine" ? (
-        // The open changes read their live cards in one request.
         <MessageObjectsProvider>
           <CodeMine range={range} rangeSelector={rangeSelector} />
         </MessageObjectsProvider>
@@ -74,10 +68,6 @@ export function CodePage() {
   );
 }
 
-/**
- * The viewer's open pull requests: Waiting on you, Waiting on others, and
- * Drafts, each with the Inbox asks that name it. Their numbers follow.
- */
 function CodeMine(props: { range: TimeRangeDays; rangeSelector: ReactNode }) {
   const data = useInboxData();
   const pullRequests = usePullRequestSections(
@@ -93,7 +83,6 @@ function CodeMine(props: { range: TimeRangeDays; rangeSelector: ReactNode }) {
       else next.add(key);
       return next;
     });
-  // Each change's group depends on its asks, so both load first.
   if (data.itemsError)
     return (
       <InlineError className="py-3">Could not load your asks.</InlineError>
@@ -174,11 +163,6 @@ function CodeMine(props: { range: TimeRangeDays; rangeSelector: ReactNode }) {
   );
 }
 
-/**
- * One Inbox ask about a pull request, which opens its row in the Inbox,
- * where the viewer acts on it. Under its change it names only the ask; on
- * its own it names the pull request too.
- */
 function AskRow(props: { item: InboxBundle; nested?: boolean }) {
   const item = props.item.newest;
   const subject = props.nested ? undefined : item.subject?.object?.title;
@@ -193,14 +177,11 @@ function AskRow(props: { item: InboxBundle; nested?: boolean }) {
         to={inboxViewPath("inbox", { itemId: item.id })}
       >
         {props.item.needsYou ? (
-          // Its section already says that it waits on the viewer.
           <span
             aria-hidden="true"
             className="size-1.5 shrink-0 rounded-full bg-dashboard-accent"
           />
         ) : null}
-        {/* A phone puts the ask under its pull request, as a change row
-            puts its numbers. */}
         <span className="flex min-w-0 flex-1 flex-col sm:flex-row sm:items-center sm:gap-2.5">
           <span
             className={cn(
@@ -227,10 +208,6 @@ function AskRow(props: { item: InboxBundle; nested?: boolean }) {
   );
 }
 
-/**
- * Every repository, then the numbers and activity of all code changes, and
- * the newest changes.
- */
 function CodeAll(props: { range: TimeRangeDays; rangeSelector: ReactNode }) {
   const query = useCodeOverviewData();
   if (query.error)
@@ -259,7 +236,6 @@ function CodeAll(props: { range: TimeRangeDays; rangeSelector: ReactNode }) {
   );
 }
 
-/** The 30-day summary cards, then the activity chart with its range. */
 function CodeNumbers(props: {
   range: TimeRangeDays;
   rangeSelector: ReactNode;

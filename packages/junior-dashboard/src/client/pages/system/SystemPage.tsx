@@ -3,7 +3,7 @@ import { TriangleAlert } from "lucide-react";
 import { Navigate, useLocation } from "react-router";
 
 import { getDashboardAgentName } from "../../agentName";
-import { useConversationStatsData, useSystemPluginsData } from "../../api";
+import { useThreadStatsData, useSystemPluginsData } from "../../api";
 import { LoadingView } from "../../components/LoadingView";
 import type { TimeRangeDays } from "../../components/controls/TimeRangeSelector";
 
@@ -31,10 +31,6 @@ import {
   type SystemPlugin,
 } from "./SystemPlugins";
 
-/**
- * Own System overview, plugin inventory, and plugin detail route selection,
- * redirecting paths that do not identify a page.
- */
 export function SystemPage() {
   const [range, setRange] = useState<TimeRangeDays>(systemOverviewDefaultRange);
   const pathname = normalizeSystemPath(useLocation().pathname);
@@ -57,7 +53,6 @@ export function SystemPage() {
   );
 }
 
-// Only the Plugins pages wait on the plugin inventory and its reports.
 function PluginsRoute(props: {
   onRangeChange(value: TimeRangeDays): void;
   pathname: string;
@@ -122,7 +117,7 @@ function OverviewSystemPage(props: {
   onRangeChange(value: TimeRangeDays): void;
   range: TimeRangeDays;
 }) {
-  const stats = useConversationStatsData();
+  const stats = useThreadStatsData();
   return (
     <>
       <PageHeader

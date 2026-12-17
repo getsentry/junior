@@ -2,15 +2,15 @@ import { lazy, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Navigate, Route, useLocation } from "react-router";
 
 import {
-  useConversationsData,
+  useThreadsData,
   useDashboardCoreData,
   usePersonalSpendData,
   usePluginUserPagesData,
 } from "../api";
 import { ConnectionBanner } from "../components/ConnectionBanner";
 import { LoadingView } from "../components/LoadingView";
-import { VersionDriftBanner } from "../components/VersionDriftBanner";
 import { PageContentSkeleton } from "../components/PageContentSkeleton";
+import { UpdateAvailableToast } from "../components/UpdateAvailableToast";
 import { FeedbackDialog } from "./components/FeedbackDialog";
 import { ProfileMenu, SpendSummary } from "./components/ProfileMenu";
 import {
@@ -37,11 +37,11 @@ import {
 } from "../components/layout/PaneNav";
 import {
   ComfortableDensityContext,
-  useConversationDensity,
+  useThreadDensity,
   useDensityRoot,
-} from "../conversations/conversationDensity";
+} from "../threads/threadDensity";
 import { areaForPath } from "../areas";
-import { useSidebarFits } from "../conversations/conversationSidebarLayout";
+import { useSidebarFits } from "../threads/threadSidebarLayout";
 import {
   AREA_PAGE_PARAM,
   AreaSidebar,
@@ -53,22 +53,19 @@ import {
   paneRowForPath,
 } from "../components/layout/paneRows";
 import { useNewAutomationAction } from "../pages/automations/newAutomation";
+import { useNewThreadShortcut } from "../threads/newThreadShortcut";
 import { InboxDataProvider, useInboxData } from "../inbox/inboxData";
 import { InboxNav } from "../inbox/InboxNav";
 import { VisualViewportShell } from "../components/layout/VisualViewportShell";
-import {
-  buildConversations,
-  conversationDetailTitle,
-  conversationDisplayTitle,
-} from "../format";
+import { buildThreads, threadDetailTitle, threadDisplayTitle } from "../format";
 import { useSpaceData } from "../spaces/queries";
 import { isSpacePath, spaceIdFromPath } from "../spaces/spaceRoutes";
-import { useDashboardServerVersion } from "../dashboard-version";
-import { ConversationWorkspace } from "./conversations/ConversationWorkspace";
-import { ConversationWorkspaceLoading } from "./conversations/ConversationWorkspaceLoading";
-import { useConversationData } from "../conversations/queries";
-import { useConversationSidebarOpen } from "../conversations/conversationSidebarLayout";
-import { readConversationStartPosition } from "../conversations/transcriptReadPosition";
+import { useDashboardServerBuild } from "../dashboard-version";
+import { ThreadWorkspace } from "./threads/ThreadWorkspace";
+import { ThreadWorkspaceLoading } from "./threads/ThreadWorkspaceLoading";
+import { useThreadData } from "../threads/queries";
+import { useThreadSidebarOpen } from "../threads/threadSidebarLayout";
+import { readThreadStartPosition } from "../threads/transcriptReadPosition";
 import { codeRepositoryTabs } from "../pages/code/codeRepositoryRoutes";
 import { SettingsPageLayout } from "./pages/settings/SettingsPageLayout";
 import {
@@ -86,7 +83,7 @@ import {
   hasAutomationDetailsFrame,
   AutomationsRouteLoading,
 } from "./pages/automations/AutomationsPageLayout";
-import { conversationIdFromPath, inboxMobileHeader } from "./inboxMobileHeader";
+import { threadIdFromPath, inboxMobileHeader } from "./inboxMobileHeader";
 import { buildPrimaryNavItems, buildProfileNavItems } from "./primaryNav";
 import { TracedRoutes } from "../TracedRoutes";
 import { InboxRedirect, isOldInboxLink } from "../inbox/InboxRedirect";
@@ -105,8 +102,6 @@ import { useVersionsPoll } from "../versions";
 import { getDashboardAgentName } from "../agentName";
 import { canSendFeedback } from "../sentry";
 
-// Pages outside the conversation workspace load on first visit, so the
-// workspace's first paint skips their code and the chart library.
 const RepositoryPage = lazy(() =>
   import("./pages/code/RepositoryPage").then((module) => ({
     default: module.RepositoryPage,
@@ -193,8 +188,6 @@ const dashboardNoise = {
     "url(\"data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitchTiles'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.7'/%3E%3C/svg%3E\")",
 };
 
-// The Settings sections used to be pages. Their old links open the section.
-// They keep their query, such as the token name that `?name=` prefills.
 function LegacySettingsRedirect(props: { anchor: string }) {
   const { search } = useLocation();
   return <Navigate replace to={`/settings${search}#${props.anchor}`} />;
@@ -206,10 +199,7 @@ const legacySettingsPaths = [
   ["/settings/mcp", "mcp"],
 ] as const;
 
-/** Render the dashboard SPA shell and route-level loading states. */
 function InboxRoutes() {
-  // The Inbox list keeps its place while a Conversation replaces it, and
-  // the phone header's Back returns to it.
   return (
     <InboxListProvider>
       <ShellInboxData>
@@ -219,10 +209,6 @@ function InboxRoutes() {
   );
 }
 
-/**
- * One Inbox read feeds the pane on every page, the phone navigation, and
- * the Inbox lists.
- */
 function ShellInboxData(props: { children: ReactNode }) {
   const signedIn = Boolean(useDashboardCoreData().data?.me.user.email);
   return (
@@ -239,14 +225,12 @@ function Shell() {
   const query = useDashboardCoreData();
   const userPagesQuery = usePluginUserPagesData();
   const data = query.data;
-  const serverVersion = useDashboardServerVersion(data?.config.version);
+  const serverBuild = useDashboardServerBuild();
   const userPages = userPagesQuery.data ?? [];
   const loading = !data && !query.error;
-  // With auth off, the server still resolves the local viewer for every API
-  // read, so that viewer counts as signed in.
   const loggedIn = Boolean(data?.me.user.email);
   const personalSpendQuery = usePersonalSpendData(loggedIn);
-  const [paneOpen, setPaneOpen] = useConversationSidebarOpen();
+  const [paneOpen, setPaneOpen] = useThreadSidebarOpen();
   const primaryUserPages = loggedIn
     ? userPages.filter((page) => page.navigation === "primary")
     : [];
@@ -255,35 +239,26 @@ function Shell() {
     location.pathname === "/conversations" ||
     location.pathname.startsWith("/conversations/");
   const newAutomation = useNewAutomationAction();
+  useNewThreadShortcut();
   useDensityRoot();
-  const conversationId = conversationIdFromPath(location.pathname);
-  const conversationsQuery = useConversationsData();
-  // A Space's page shows its Lead, which the Space read names. That read
-  // starts here, not after the lazy page loads.
+  const threadId = threadIdFromPath(location.pathname);
+  const threadsQuery = useThreadsData();
   const pageSpaceId = spaceIdFromPath(location.pathname);
   const pageSpace = useSpaceData(pageSpaceId);
-  const openConversationId =
-    conversationId ?? pageSpace.data?.rootConversationId;
-  // The shell owns the open Conversation's data, and the page reads it. On a
-  // direct load, this fetch runs beside the dashboard core reads, before the
-  // page mounts. One fetch for each visit also brings the unread page.
-  const conversationDetail = useConversationData(openConversationId, {
-    unreadPageAtOpen: readConversationStartPosition() === "unread",
+  const openThreadId = threadId ?? pageSpace.data?.rootThreadId;
+  const threadDetail = useThreadData(openThreadId, {
+    unreadPageAtOpen: readThreadStartPosition() === "unread",
   });
-  useVersionsPoll(openConversationId, Boolean(data));
-  const mobileConversation = useMemo(() => {
-    if (!conversationId) return undefined;
-    return buildConversations(
-      conversationsQuery.data?.conversations ?? [],
-    ).find((item) => item.id === conversationId);
-  }, [conversationId, conversationsQuery.data?.conversations]);
-  // Create mode is a landing page (normal app chrome), not a thread destination.
-  // Only open conversations use the mobile back chevron + title row.
-  const mobileConversationTitle = conversationId
-    ? (conversationDetailTitle(conversationDetail.data) ??
-      conversationDisplayTitle(mobileConversation))
+  useVersionsPoll(openThreadId, Boolean(data));
+  const mobileThread = useMemo(() => {
+    if (!threadId) return undefined;
+    return buildThreads(threadsQuery.data?.threads ?? []).find(
+      (item) => item.id === threadId,
+    );
+  }, [threadId, threadsQuery.data?.threads]);
+  const mobileThreadTitle = threadId
+    ? (threadDetailTitle(threadDetail.data) ?? threadDisplayTitle(mobileThread))
     : undefined;
-  // To do's own count, so the header and the tab match its cards.
   const inboxCount = useInboxData().todoCount;
   useInboxTabCount(inboxCount);
   const primaryNavItems = buildPrimaryNavItems({
@@ -303,10 +278,6 @@ function Shell() {
         userPages.filter((page) => page.navigation === "profile"),
       )
     : [];
-  // Away from the destinations, the pane lists the area's pages. Phones
-  // show that list first at the area's root, then each page with a way
-  // back to it.
-  // An area of sections on one page, such as Settings, opens that page.
   const sidebarFits = useSidebarFits();
   const area = areaForPath(
     location.pathname,
@@ -327,8 +298,6 @@ function Shell() {
   }, [location.pathname]);
 
   async function signOut() {
-    // Better Auth rejects a request body without a JSON content type. On
-    // Vercel, a bodiless POST still arrives with an empty body.
     const response = await fetch(
       `${data?.config.authPath ?? "/api/auth"}/sign-out`,
       {
@@ -346,6 +315,7 @@ function Shell() {
 
   return (
     <DashboardChromeProvider>
+      <UpdateAvailableToast serverBuild={serverBuild} />
       <PaneNavProvider
         navItems={primaryNavItems}
         onOpenChange={setPaneOpen}
@@ -370,13 +340,11 @@ function Shell() {
       >
         <ShellCommandPalette
           pathname={location.pathname}
-          currentConversationId={conversationId}
+          currentThreadId={threadId}
           navItems={[...primaryNavItems, ...profileNavItems]}
           onOpenChange={setCommandPaletteOpen}
           open={commandPaletteOpen}
         />
-        {/* The Inbox mounts its own pane. An area lists its pages; every
-            other page lists the destinations. */}
         {workspace ? null : (
           <div
             className={cn(
@@ -413,8 +381,6 @@ function Shell() {
           }
         >
           <InboxDashboardChrome
-            // Conversation pages, the Automations list, and Code put these
-            // in their own header.
             desktopControls={
               workspace ||
               location.pathname === "/automations" ||
@@ -423,12 +389,7 @@ function Shell() {
                 <PaneCollapsedControls />
               )
             }
-            banner={
-              <>
-                <VersionDriftBanner serverVersion={serverVersion} />
-                <ConnectionBanner />
-              </>
-            }
+            banner={<ConnectionBanner />}
             header={
               <DashboardHeader
                 mobileBackTo={areaBack ? area?.root : inboxHeader.backTo}
@@ -438,7 +399,7 @@ function Shell() {
                 mobileTitle={
                   areaBack
                     ? area?.label
-                    : (inboxHeader.title ?? mobileConversationTitle)
+                    : (inboxHeader.title ?? mobileThreadTitle)
                 }
                 mobileNavigationOpen={mobileNavigationOpen}
                 navItems={primaryNavItems}
@@ -578,7 +539,7 @@ function Shell() {
                 element={
                   loading ? (
                     <SystemRouteLoading
-                      description="Public destinations and their conversation activity."
+                      description="Public destinations and their thread activity."
                       label="Loading locations"
                       title="Locations"
                       variant="stats"
@@ -619,9 +580,9 @@ function Shell() {
                   isOldInboxLink(location.search) ? (
                     <InboxRedirect />
                   ) : loading ? (
-                    <ConversationWorkspaceLoading detail={false} />
+                    <ThreadWorkspaceLoading detail={false} />
                   ) : data ? (
-                    <ConversationWorkspace detail={conversationDetail} />
+                    <ThreadWorkspace detail={threadDetail} />
                   ) : (
                     <LoadingView
                       label={query.error?.message ?? "Dashboard unavailable"}
@@ -634,7 +595,7 @@ function Shell() {
               <Route
                 element={
                   loading || loggedIn ? (
-                    <SpacePage detail={conversationDetail} />
+                    <SpacePage detail={threadDetail} />
                   ) : (
                     <Navigate replace to="/" />
                   )
@@ -656,9 +617,9 @@ function Shell() {
               <Route
                 element={
                   loading ? (
-                    <ConversationWorkspaceLoading detail={false} />
+                    <ThreadWorkspaceLoading detail={false} />
                   ) : data ? (
-                    <ConversationWorkspace detail={conversationDetail} />
+                    <ThreadWorkspace detail={threadDetail} />
                   ) : (
                     <LoadingView
                       label={query.error?.message ?? "Dashboard unavailable"}
@@ -670,16 +631,16 @@ function Shell() {
               <Route
                 element={
                   loading ? (
-                    <ConversationWorkspaceLoading detail />
+                    <ThreadWorkspaceLoading detail />
                   ) : data ? (
-                    <ConversationWorkspace detail={conversationDetail} />
+                    <ThreadWorkspace detail={threadDetail} />
                   ) : (
                     <LoadingView
                       label={query.error?.message ?? "Dashboard unavailable"}
                     />
                   )
                 }
-                path="/conversations/:conversationId"
+                path="/conversations/:threadId"
               />
               <Route
                 element={<Navigate replace to={NAV_PAGES.inbox.to} />}
@@ -871,10 +832,6 @@ function Shell() {
   );
 }
 
-/**
- * The command palette, with Zen mode among its actions where it exists, and
- * Send feedback where the profile menu offers it.
- */
 function ShellCommandPalette({
   pathname,
   ...props
@@ -885,7 +842,6 @@ function ShellCommandPalette({
   const eventLogShown = useEventLogShown();
   const reader = useDashboardCoreData().data?.me.user;
   const [feedbackOpen, setFeedbackOpen] = useState(false);
-  // The profile menu's own rule: a signed-in viewer and a DSN to send to.
   const feedback = Boolean(reader?.email) && canSendFeedback();
   return (
     <>
@@ -926,9 +882,8 @@ function ShellCommandPalette({
   );
 }
 
-/** Render the dashboard UI with its providers. */
 export function DashboardShell() {
-  const [density] = useConversationDensity();
+  const [density] = useThreadDensity();
   return (
     <ComfortableDensityContext value={density === "comfortable"}>
       <InboxSweepProvider>

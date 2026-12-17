@@ -1,16 +1,17 @@
 import { describe, expect, it } from "vitest";
+import { saveUserCustomizationOperation } from "@/api/user-customization/operations";
 import { deleteAutomationOperation } from "@/automations/operations/delete-automation";
+import { createSpaceOperation } from "@/spaces/operations/create-space";
+import { removeSpaceOperation } from "@/spaces/operations/remove-space";
+import { updateThreadOperation } from "@/threads/operations/update-thread";
 import { createAgentOperationTool } from "@/chat/tools/operation";
 import { memoryArchiveTool } from "@/chat/memory/tools/archive";
 import { memoryRestoreTool } from "@/chat/memory/tools/restore";
 import { slackListCreateToolDefinition } from "@/chat/slack/tools/list/create";
-import { moveConversationToSpaceToolDefinition } from "@/chat/tools/move-conversation-to-space";
-import { setConversationSpaceRootToolDefinition } from "@/chat/tools/set-conversation-space-root";
 import { runOperatorSqlToolDefinition } from "@/chat/tools/operator-sql";
 import { setConfigurationToolDefinition } from "@/chat/tools/set-configuration";
 import { submitFeedbackToolDefinition } from "@/chat/tools/submit-feedback";
 import { createUnpublishImageTool } from "@/chat/tools/unpublish-image";
-import { updateUserCustomizationToolDefinition } from "@/chat/tools/user-customization";
 import { createWorkspaceToolDefinition } from "@/workspaces/tools/create";
 import { deleteWorkspaceToolDefinition } from "@/workspaces/tools/delete";
 import { updateWorkspaceToolDefinition } from "@/workspaces/tools/update";
@@ -20,14 +21,25 @@ const WORKSPACE_ID = "6f1c1d4e-0d2b-4c7a-9a59-2f3e1f0b6c11";
 describe("core tool Guardian facts", () => {
   it.each([
     [
-      "moveConversationToSpace",
-      moveConversationToSpaceToolDefinition.guardian?.({ space: "s1" }),
-      { ref: "Space of this Conversation", audience: "internal" },
+      "updateThread",
+      createAgentOperationTool(updateThreadOperation, {} as never).guardian?.({
+        space: "s1",
+      }),
+      { ref: "this Thread", audience: "internal" },
     ],
     [
-      "setConversationSpaceRoot",
-      setConversationSpaceRootToolDefinition.guardian?.({ space_root: true }),
-      { ref: "Space of this Conversation", audience: "internal" },
+      "createSpace",
+      createAgentOperationTool(createSpaceOperation, {} as never).guardian?.(
+        {},
+      ),
+      { ref: "Space of this Thread", audience: "internal" },
+    ],
+    [
+      "removeSpace",
+      createAgentOperationTool(removeSpaceOperation, {} as never).guardian?.(
+        {},
+      ),
+      { ref: "Space of this Thread", audience: "internal" },
     ],
     [
       "setConfiguration",
@@ -38,10 +50,11 @@ describe("core tool Guardian facts", () => {
       { ref: "configuration key github.repo", audience: "internal" },
     ],
     [
-      "updateUserCustomization",
-      updateUserCustomizationToolDefinition.guardian?.({
-        customization: "Keep replies short.",
-      }),
+      "saveUserCustomization",
+      createAgentOperationTool(
+        saveUserCustomizationOperation,
+        {} as never,
+      ).guardian?.({ customization: "Keep replies short." }),
       { ref: "the requester's customization", audience: "internal" },
     ],
     [
@@ -87,7 +100,7 @@ describe("core tool Guardian facts", () => {
     [
       "unpublishImage",
       createUnpublishImageTool({
-        conversationId: "local:test",
+        threadId: "local:test",
         db: {} as never,
       }).guardian?.({ ref: "abc.png" }),
       { ref: "public image abc.png", audience: "world" },

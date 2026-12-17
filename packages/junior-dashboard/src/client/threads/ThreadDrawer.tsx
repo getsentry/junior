@@ -1,0 +1,246 @@
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { CircleAlert, ExternalLink } from "lucide-react";
+import { Link } from "react-router";
+
+import { ChildAgentTags } from "./ChildAgentTags";
+import { useThreadData } from "./queries";
+import { threadPath } from "./threadRoutes";
+import { threadDetailTitle } from "../format";
+import { buildThreadMarkdown } from "../markdownExport";
+import { Drawer } from "../components/Drawer";
+import { useParentSheet } from "../components/bottomSheetContext";
+import { EmptyTelemetry } from "../components/EmptyTelemetry";
+import { Alert, AlertDescription, AlertTitle } from "../components/ui/alert";
+import { StatusChip } from "../components/StatusChip";
+import { subagentStatusTone } from "./ThreadChildAgents";
+import { CopyButton } from "../components/CopyButton";
+import {
+  TranscriptSearchToggle,
+  TranscriptViewToggle,
+} from "./ThreadHeaderActions";
+import { Transcript } from "./TranscriptView";
+import { TranscriptLoading } from "./TranscriptLoading";
+import { TranscriptSearchBar } from "./TranscriptSearchBar";
+import { useTranscriptSearchMatch } from "./transcriptSearch";
+import type { TranscriptViewMode } from "./transcriptRenderModel";
+import { formatMessageTimestamp, formatRelativeTime } from "../time";
+
+export interface ThreadDrawerTarget {
+  agentName?: string;
+  threadId: string;
+  label?: string | undefined;
+  startedAt?: string;
+  status?: string;
+}
+
+export function ThreadDrawer(props: ThreadDrawerProps) {
+  if (!props.target) return null;
+  return <ThreadDrawerContent {...props} target={props.target} />;
+}
+
+type ThreadDrawerProps = {
+  details?: ReactNode;
+  icon: ReactNode;
+  onClose: () => void;
+  openKey?: string;
+  target: ThreadDrawerTarget | undefined;
+};
+
+function ThreadDrawerContent(
+  props: ThreadDrawerProps & { target: ThreadDrawerTarget },
+) {
+  const query = useThreadData(props.target.threadId);
+  const [view, setView] = useState<TranscriptViewMode>("rich");
+  const [search, setSearch] = useState("");
+  const searchMatch = useTranscriptSearchMatch(search);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const threadId = props.target.threadId;
+  const [shownId, setShownId] = useState(threadId);
+  if (shownId !== threadId) {
+    setShownId(threadId);
+    setView("rich");
+    setSearch("");
+    setSearchOpen(false);
+    searchMatch.reset();
+  }
+
+  const detail = query.data;
+  const label =
+    props.target.label ??
+    threadDetailTitle(detail) ??
+    (detail?.kind === "thread" ? "Thread" : "Task");
+  const status = statusLabel(props.target.status, detail?.status);
+  const agentName =
+    props.target.agentName && props.target.agentName !== label
+      ? props.target.agentName
+      : undefined;
+  const startedAtIso = props.target.startedAt ?? detail?.startedAt;
+  const startedAt = startedAtIso ? Date.parse(startedAtIso) : undefined;
+  const searchOpenVisible =
+    view === "rich" && (searchOpen || search.length > 0);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!searchOpenVisible) return;
+    searchInputRef.current?.focus();
+  }, [searchOpenVisible]);
+
+  const closeSearch = () => {
+    setSearchOpen(false);
+    if (search.length > 0) setSearch("");
+  };
+
+  const titleId = useId();
+  const parentSheet = useParentSheet();
+
+  return (
+    <Drawer
+      actions={
+        <>
+          {view === "rich" ? (
+            <TranscriptSearchToggle
+              inputRef={searchInputRef}
+              onClick={() => {
+                if (searchOpenVisible) {
+                  closeSearch();
+                  return;
+                }
+                setSearchOpen(true);
+              }}
+              open={searchOpenVisible}
+            />
+          ) : null}
+          <TranscriptViewToggle onChange={setView} value={view} />
+          <CopyButton
+            label="Copy as Markdown"
+            copyingLabel="Preparing Markdown"
+            key={props.target.threadId}
+            getText={
+              detail
+                ? async () =>
+                    buildThreadMarkdown(await query.loadCompleteTranscript())
+                : undefined
+            }
+          />
+        </>
+      }
+      closeLabel="Close transcript"
+      flush={view === "raw"}
+      header={
+        <>
+          <div className="flex min-w-0 items-center gap-2">
+            {props.icon}
+            <h2
+              className="m-0 min-w-0 break-words font-display text-lg font-medium leading-tight tracking-tight text-dashboard-text"
+              id={titleId}
+            >
+              {label}
+            </h2>
+          </div>
+          {searchOpenVisible ? (
+            <TranscriptSearchBar
+              className="inset-x-4 md:left-auto md:right-5 md:w-80"
+              inputRef={searchInputRef}
+              match={searchMatch}
+              onChange={setSearch}
+              onClose={closeSearch}
+              value={search}
+            />
+          ) : null}
+        </>
+      }
+      onClose={props.onClose}
+      openKey={props.openKey ?? threadId}
+      subheader={
+        <>
+          <div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs leading-5 text-dashboard-text-muted">
+            {agentName ? (
+              <span className="font-medium text-dashboard-text">
+                {agentName}
+              </span>
+            ) : null}
+            {status ? (
+              <StatusChip size="compact" tone={subagentStatusTone(status)}>
+                {status}
+              </StatusChip>
+            ) : null}
+            <ChildAgentTags node={detail?.agentTree?.at(-1)} />
+            {startedAtIso && startedAt !== undefined ? (
+              <time
+                className="tabular-nums"
+                dateTime={startedAtIso}
+                title={formatMessageTimestamp(startedAt, true)}
+              >
+                Started {formatRelativeTime(startedAt)}
+              </time>
+            ) : null}
+            <Link
+              className="inline-flex w-fit items-center gap-1 font-medium text-dashboard-accent-text no-underline hover:underline"
+              onClick={() => {
+                parentSheet?.closeAll();
+                props.onClose();
+              }}
+              to={threadPath(props.target.threadId)}
+            >
+              Open thread
+              <ExternalLink aria-hidden="true" size={12} strokeWidth={2} />
+            </Link>
+          </div>
+          {props.details}
+        </>
+      }
+      titleId={titleId}
+      width="wide"
+    >
+      {query.isPending ? (
+        <TranscriptLoading />
+      ) : query.error && !detail ? (
+        <Alert
+          className="gap-1 px-4 py-3 has-[>svg]:gap-x-3"
+          variant="destructive"
+        >
+          <CircleAlert aria-hidden="true" />
+          <AlertTitle className="font-display text-base font-semibold leading-tight">
+            Thread failed to load.
+          </AlertTitle>
+          <AlertDescription className="leading-relaxed">
+            Could not load this thread. Use Open thread to view it on its own
+            page.
+          </AlertDescription>
+        </Alert>
+      ) : detail ? (
+        <Transcript
+          key={threadId}
+          hasPreviousPage={query.hasPreviousPage}
+          historyError={query.historyError}
+          historyVersion={query.historyVersion}
+          loadingPreviousPage={query.isLoadingPreviousPage}
+          onLoadPreviousPage={query.loadPreviousPage}
+          search={search}
+          searchMatch={searchMatch.index}
+          onSearchMatches={searchMatch.setMatches}
+          transcript={detail}
+          view={view}
+        />
+      ) : (
+        <EmptyTelemetry>Thread unavailable.</EmptyTelemetry>
+      )}
+    </Drawer>
+  );
+}
+
+function statusLabel(
+  status: string | undefined,
+  detailStatus: string | undefined,
+): string | undefined {
+  if (
+    status &&
+    status !== "running" &&
+    status !== "working" &&
+    status !== "completed" &&
+    status !== "done"
+  ) {
+    return status;
+  }
+  return detailStatus ?? status;
+}

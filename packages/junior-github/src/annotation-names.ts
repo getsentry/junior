@@ -1,9 +1,3 @@
-/**
- * Give old GitHub Annotations their object's id and current repository name,
- * so search finds them after a rename. A heartbeat runs one bounded slice
- * after the cursor in plugin state: first objects with an id, then objects
- * without one. A new repository name moves the whole repository's rows.
- */
 import pLimit from "p-limit";
 import type {
   PluginStartedTaskDefinition,
@@ -22,15 +16,8 @@ import type {
 
 export const GITHUB_ANNOTATION_NAMES_TASK = "nameAnnotationObjects";
 
-/** Objects that one slice reads. */
 const BATCH = 50;
 
-/**
- * The job's progress in plugin state: the pass, the key after which the
- * next slice reads in it, and the number of slices that ran, which names
- * the next slice. The `named` pass reads the objects that have their id,
- * then the `unnamed` pass reads the others.
- */
 const PROGRESS_KEY = "annotation-names:progress";
 const progressSchema = z.object({
   after: z.string().optional(),
@@ -44,15 +31,12 @@ async function readProgress(state: PluginState): Promise<Progress> {
   return progressSchema.parse((await state.get(PROGRESS_KEY)) ?? { slices: 0 });
 }
 
-/** GitHub reads at once. */
 const READ_CONCURRENCY = 4;
 
 const payloadSchema = z.object({}).strict();
 
 const OBJECT_KEY = /^([^/#\s]+)\/([^/#\s]+)#(\d+)$/;
 
-// The issue or pull request of a GitHub link, such as
-// `https://github.com/getsentry/junior/issues/12`.
 function linkRef(url: string): GitHubObjectRef | undefined {
   const parsed = URL.parse(url);
   if (parsed?.protocol !== "https:" || parsed.hostname !== "github.com") {
@@ -78,7 +62,6 @@ function linkRef(url: string): GitHubObjectRef | undefined {
   };
 }
 
-// The object of an Annotation, from its link, else from its key.
 function objectRef(annotation: ListedAnnotation): GitHubObjectRef | undefined {
   const link = annotation.url ? linkRef(annotation.url) : undefined;
   if (link) return link;
@@ -92,16 +75,11 @@ function objectRef(annotation: ListedAnnotation): GitHubObjectRef | undefined {
   };
 }
 
-// The full name of the repository in an object's link.
 function repositoryOf(url: string): string | undefined {
   const link = linkRef(url);
   return link && `${link.owner}/${link.name}`;
 }
 
-/**
- * Start the next slice until one slice finds no more objects. The key
- * names the slice, so each slice starts once.
- */
 export async function startGitHubAnnotationNames(args: {
   state: PluginState;
   tasks: PluginTaskStarter;
@@ -115,13 +93,6 @@ export async function startGitHubAnnotationNames(args: {
   });
 }
 
-/**
- * Read at most one batch of objects, in the current pass and then in the
- * next one. GitHub does not find an object that is gone or that the App
- * cannot read, so its Annotations stay as they are, and the cursor moves
- * past them. A failed read fails the slice, so a later delivery reads it
- * again. The last delivery leaves that object as it is.
- */
 export function githubAnnotationNamesTask(
   loadNames: () => Promise<GitHubObjectNameReader>,
 ): PluginStartedTaskDefinition<typeof payloadSchema> {
@@ -134,9 +105,6 @@ export function githubAnnotationNamesTask(
       let budget = BATCH;
       let reader: GitHubObjectNameReader | undefined;
       const renames = new Map<string, Promise<string | undefined>>();
-      // A repository that GitHub renamed answers by its old name too, and
-      // an issue that moved to another repository answers by its old link.
-      // So only the repository's own read tells a rename.
       const renamedTo = async (
         names: GitHubObjectNameReader,
         stored: string,
@@ -153,8 +121,6 @@ export function githubAnnotationNamesTask(
           ? current
           : undefined;
       };
-      // A failed read fails the slice only after the moves it found, since
-      // the objects that named them are no longer listed on a retry.
       let failure: unknown;
       while (!progress.done && budget > 0 && failure === undefined) {
         const named = progress.pass === "named";
@@ -165,7 +131,6 @@ export function githubAnnotationNamesTask(
           limit,
           named,
         });
-        // An empty batch ends its pass, so the loop ends.
         budget -= batch.length;
         const moves = new Map<string, [from: string, to: string]>();
         const objects = batch.flatMap((annotation) => {
@@ -193,8 +158,6 @@ export function githubAnnotationNamesTask(
               return;
             }
             if (!name) return;
-            // A named object is no longer listed on a retry, so its move is
-            // kept before the write that names it can fail.
             if (renamed) moves.set(stored.toLowerCase(), [stored, renamed]);
             if (named) return;
             try {
@@ -213,11 +176,6 @@ export function githubAnnotationNamesTask(
             }
           });
         }
-        // A move changes keys of the batch and of later rows, so it runs
-        // after the batch. In the unnamed pass, the pass then starts over,
-        // so a moved object is still named. Each move names at least one
-        // object, so this ends. A moved object with its id needs nothing
-        // more.
         const renames = orderRepositoryRenames(moves.values());
         for (const [from, to] of renames.ordered) {
           // oxlint-disable-next-line no-await-in-loop -- Few repositories move, and each move is one write.

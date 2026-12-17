@@ -33,6 +33,19 @@ const testApp = useAppContext({
 
 const abortSignalTimeout = AbortSignal.timeout.bind(AbortSignal);
 
+function createdBuilder() {
+  const session = {
+    sessionId: "builder-session",
+    createdAt: new Date(),
+    runCommand: async () => ({
+      exitCode: 0,
+      stdout: async () => "",
+      stderr: async () => "",
+    }),
+  };
+  return { name: "builder", persistent: true, currentSession: () => session };
+}
+
 describe("Workspace snapshot completion", () => {
   beforeEach(() => {
     sandboxCreateMock.mockReset();
@@ -67,7 +80,6 @@ describe("Workspace snapshot completion", () => {
 
     const builder = {
       delete: vi.fn(),
-      // A slow command load must not use the command status poll time.
       getCommand: vi.fn(async () => {
         await new Promise((resolve) => setTimeout(resolve, 50));
         return {
@@ -163,8 +175,6 @@ describe("Workspace snapshot completion", () => {
       },
     );
 
-    // Each snapshot job does one step: the first prepares the repositories,
-    // and the next starts the setup script.
     for (let job = 0; job < 2; job++) {
       await expect(
         resolveWorkspaceSnapshot(testApp(), {
@@ -177,7 +187,6 @@ describe("Workspace snapshot completion", () => {
           prepareRepositories: async () => {
             steps.push("repositories prepared");
           },
-          // The snapshot job removes the credential route.
           removeCredentialRoute: true,
         }),
       ).rejects.toSatisfy(isWorkspaceSnapshotNotReadyError);
@@ -284,7 +293,7 @@ describe("Workspace snapshot completion", () => {
       { insertIfMissing: true },
     );
     sandboxGetMock.mockRejectedValue(new Error("Vercel cleanup failed"));
-    sandboxCreateMock.mockResolvedValue({});
+    sandboxCreateMock.mockResolvedValue(createdBuilder());
     await expect(
       resolveWorkspaceSnapshot(testApp(), {
         workspace,
@@ -507,6 +516,7 @@ describe("Workspace snapshot completion", () => {
         1_000,
     );
     const requestStartedAtMs = Date.now() - requestBudgetMs + 10_000;
+    sandboxCreateMock.mockResolvedValue(createdBuilder());
 
     await expect(
       runWithTurnRequestDeadline(

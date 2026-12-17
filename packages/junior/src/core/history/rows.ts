@@ -1,7 +1,3 @@
-// How agent history items and History replacements are stored in event rows.
-// Schema version 2 keeps each message as a JSON string, so Postgres JSON
-// cannot change its keys or string contents. Version 1 rows, from before,
-// store the fields as they are.
 import {
   AGENT_HISTORY_ITEM_TYPES,
   type AgentHistoryItem,
@@ -13,11 +9,10 @@ import {
   isHistoryReplacementType,
 } from "./items";
 import * as z from "zod";
-import type { juniorConversationEvents } from "@/db/schema/conversation-events";
+import type { juniorThreadEvents } from "@/db/schema/thread-events";
 
-type EventRow = typeof juniorConversationEvents.$inferSelect;
+type EventRow = typeof juniorThreadEvents.$inferSelect;
 
-/** The event type of core's data: an agent history item or a replacement. */
 export type AgentHistoryType = (
   | AgentHistoryItem
   | HistoryReplacementData
@@ -30,19 +25,16 @@ const agentHistoryTypes: ReadonlySet<string> = new Set([
   ...HISTORY_REPLACEMENT_TYPES,
 ]);
 
-/** True when an event type is core's. Every other type is the host's. */
 export function isAgentHistoryType(type: string): type is AgentHistoryType {
   return agentHistoryTypes.has(type);
 }
 
-/** True when event data is core's. Every other event data is the host's. */
 export function isAgentHistoryData<T extends { type: string }>(
   data: T,
 ): data is Extract<T, { type: AgentHistoryType }> {
   return isAgentHistoryType(data.type);
 }
 
-/** Encode core's event data as a version 2 row payload. */
 export function encodeAgentHistoryPayload(
   data: AgentHistoryItem | HistoryReplacementData,
 ): { schemaVersion: 2; payload: Record<string, unknown> } {
@@ -68,7 +60,6 @@ export function encodeAgentHistoryPayload(
     payload: {
       message: JSON.stringify(message),
       provenance,
-      // SQL reports read these fields. Replay reads only the message string.
       model: message["model"],
       provider: message["provider"],
       usage: message["usage"],
@@ -81,7 +72,6 @@ export function encodeAgentHistoryPayload(
   };
 }
 
-/** Decode a version 2 payload of core's type into its fields, without `type`. */
 export function decodeAgentHistoryPayload(
   type: AgentHistoryType,
   payload: unknown,
@@ -107,7 +97,6 @@ export function decodeAgentHistoryPayload(
   return message;
 }
 
-/** Decode one stored row of core's type. Throws on any other row. */
 export function agentHistoryFromRow(
   row: Pick<EventRow, "type" | "schemaVersion" | "payload">,
 ): AgentHistoryItem | HistoryReplacementData {

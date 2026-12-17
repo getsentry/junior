@@ -17,9 +17,6 @@ import {
 import { displayPlainText } from "../src/client/display-text/plainText";
 import type { DashboardCoreData } from "../src/client/types";
 
-// Links can ask the API for cards, so display text needs a query client.
-// A link to a Conversation routes in the app, so it needs a router too.
-// A viewer email seeds the signed-in person that mentions compare against.
 function markup(children: ReactNode, viewerEmail?: string) {
   const client = new QueryClient();
   if (viewerEmail) {
@@ -39,7 +36,6 @@ function renderedLinks(text: string) {
   return {
     html,
     links: [...html.matchAll(/<a [^>]*href="([^"]*)"[^>]*>(.*?)<\/a>/g)].map(
-      // Drop the outbound icon so labels compare as text.
       ([, href, label]) => ({
         href,
         label: label?.replace(/<svg.*<\/svg>/, ""),
@@ -97,7 +93,6 @@ describe("display text links", () => {
       "Use `[syntax](https://example.com)` and ``https://bare.example``, keep \\[literal](https://literal.example), but link [real](https://real.example) plus https://bare-real.example.",
     );
 
-    // GFM still links the bare URL inside escaped link syntax, as GitHub does.
     expect(links).toEqual([
       {
         href: "https://literal.example",
@@ -150,13 +145,11 @@ describe("display text tokens", () => {
       expect(html).toContain("@Junior");
       expect(html).toContain("😄");
       expect(html).toContain("👋🏼");
-      // Workspace emoji are not in the dataset, so they stay as text.
       expect(html).toContain(":custom_parrot:");
       expect(html).toContain("the PR");
       expect(html).not.toContain("U0BOT&gt;");
     }
     expect(block).toContain('href="https://example.com/pr"');
-    // Inline text can sit in a button or a card link, so it has no links.
     expect(inline).not.toContain("<a ");
     expect(inline).not.toMatch(/<(p|div|ul|li|h\d)[\s>]/);
   });
@@ -238,7 +231,7 @@ describe("display text object links", () => {
     },
     {
       ...saved,
-      displayType: "Conversation",
+      displayType: "Thread",
       key: "slack:C1",
       label: "Investigate checkout latency",
       objectType: "conversation" as const,
@@ -298,7 +291,6 @@ describe("display text object links", () => {
     return annotations.find((annotation) => annotation.url === url)!;
   }
 
-  // A person link opens their People page in the dashboard.
   function render(text: string, viewerEmail?: string) {
     return markup(
       <KnownObjectsProvider annotations={annotations}>
@@ -308,7 +300,6 @@ describe("display text object links", () => {
     );
   }
 
-  // The label drops the state icon, so labels compare as text.
   function anchors(html: string) {
     return [...html.matchAll(/<a [^>]*href="([^"]*)"[^>]*>(.*?)<\/a>/g)].map(
       ([anchor, href, label]) => ({
@@ -366,7 +357,6 @@ describe("display text object links", () => {
             label: `${PAGE_TITLE.slice(0, 255)}…`,
             title: PAGE_TITLE,
           },
-          // Some sources cut the label short with no "…".
           {
             ...byUrl(DOC),
             label: PAGE_TITLE.slice(0, 256),
@@ -389,14 +379,12 @@ describe("display text object links", () => {
       `Next, ${PERSON} picks up ${CONVERSATION}. Track it in ${DOC}, hold: ${MESSAGE}, and read ${PAGE}`,
     );
     const [person, ...rest] = anchors(html);
-    // The person is a round photo, then `@Name`, both in one plain link.
     expect(person).toMatchObject({ href: "/people/dev%40example.com" });
     expect(person!.label).toMatch(
       new RegExp(
         `^<img alt="" class="[^"]*rounded-full[^"]*"[^>]* src="${PHOTO}"/>@Morgan Lee$`,
       ),
     );
-    // Each label is only the title text: no icon and no status.
     expect(rest.map(({ href, label }) => ({ href, label }))).toEqual([
       { href: CONVERSATION, label: "Investigate checkout latency" },
       { href: DOC, label: "Release checklist" },
@@ -406,7 +394,6 @@ describe("display text object links", () => {
     for (const link of [person!, ...rest]) {
       expect(link.anchor).not.toMatch(/border|bg-/);
     }
-    // No status, no outbound icon and no person icon.
     expect(html).not.toContain(" · ");
     expect(html).not.toContain("<svg");
     expect(html).not.toContain("data-self-mention");
@@ -443,7 +430,6 @@ describe("display text object links", () => {
 
   it("shows only the name for a person with no photo", () => {
     const html = render(`Ask ${NO_PHOTO_PERSON} first.`);
-    // The mark is the initial, hidden from screen readers.
     expect(anchors(html).map(({ label }) => label)).toEqual([
       expect.stringMatching(
         /^<span aria-hidden="true".*>A<\/span><\/span>@Ada Park$/,
@@ -460,7 +446,6 @@ describe("display text object links", () => {
     }
   });
 
-  // The faint reference under the row title.
   function rowReference(html: string) {
     return html.match(
       /<span class="flex min-w-0 items-baseline gap-1.5 text-xs [^"]*"><span class="min-w-0 truncate">([^<]*)<\/span>/,
@@ -468,15 +453,9 @@ describe("display text object links", () => {
   }
 
   it("shows a row for a URL of any type alone on its line", () => {
-    // A row names no plugin. Its label, a fact, or its type follows the
-    // title. A web page without a site name names its host.
     for (const [url, name, meta] of [
       [PERSON, "Person: Morgan Lee", "dev@example.com"],
-      [
-        CONVERSATION,
-        "Conversation: Investigate checkout latency",
-        "Conversation",
-      ],
+      [CONVERSATION, "Thread: Investigate checkout latency", "Thread"],
       [DOC, "Google Doc: Release checklist", "Google Doc"],
       [
         MESSAGE,
@@ -509,7 +488,6 @@ describe("display text object links", () => {
       </KnownObjectsProvider>,
     );
     expect(rowReference(html)).toBe("Example Blog · Morgan Lee");
-    // The header names them, so the facts do not repeat them.
     expect(html.split("Morgan Lee").length - 1).toBe(1);
   });
 

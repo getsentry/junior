@@ -1,6 +1,5 @@
 type ContributionLevel = 0 | 1 | 2 | 3 | 4;
 
-/** Bucket a daily count into a GitHub-style contribution level. */
 export function contributionLevel(
   count: number,
   max: number,
@@ -13,7 +12,6 @@ export function contributionLevel(
   return 1;
 }
 
-/** Fill one contribution cell with the GitHub green for its level. */
 export function contributionLevelClass(level: ContributionLevel): string {
   return {
     0: "bg-dashboard-surface-hover",

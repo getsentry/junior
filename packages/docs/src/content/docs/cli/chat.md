@@ -1,8 +1,8 @@
 ---
 title: "junior chat"
-description: "Run a local Junior conversation without Slack."
+description: "Run a local Junior Thread without Slack."
 type: reference
-summary: Test Junior agent behavior from a local terminal conversation.
+summary: Test Junior agent behavior from a local terminal Thread.
 prerequisites:
   - /start-here/quickstart/
 related:
@@ -16,7 +16,7 @@ Use `junior chat` to test Junior without sending a Slack message. Run the comman
 
 ## Usage
 
-Start an interactive local conversation:
+Start an interactive local Thread:
 
 ```bash
 pnpm exec junior chat
@@ -34,13 +34,13 @@ pnpm exec junior chat -p "Summarize this repository"
 | -------------- | -------------------------------------------------- |
 | `-p <message>` | Sends one message, prints the response, and exits. |
 
-Each `junior chat` command creates a new local conversation. Interactive mode keeps context only while the process runs. The `-p` option sends one separate message and exits.
+Each `junior chat` command creates a new local Thread. Interactive mode keeps context only while the process runs. The `-p` option sends one separate message and exits.
 
 ## State and environment
 
 `junior chat` does not require Slack request signing, Slack tokens, or a Slack channel. It still needs the model and tool environment required by the behavior you are testing, such as Vercel OIDC (`vercel env pull`) or `AI_GATEWAY_API_KEY`, plus any plugin provider credentials.
 
-If `JUNIOR_STATE_ADAPTER` and `REDIS_URL` are not set, the command keeps state in memory. This lets a new project start without Redis. Set `REDIS_URL` to save local run state or to match the deployed app. The CLI still starts a new conversation for each command.
+If `JUNIOR_STATE_ADAPTER` and `REDIS_URL` are not set, the command keeps state in memory. This lets a new project start without Redis. Set `REDIS_URL` to save local run state or to match the deployed app. The CLI still starts a new Thread for each command.
 
 The local actor is the `local-cli` user. When a provider needs user OAuth, the command prints the authorization link, waits for the browser callback, and then continues the same request. Keep the command running while you authorize. The public development URL and local dev server must be reachable for this relay; see [Local Agent Validation](/contribute/local-agent-validation/) for the setup and troubleshooting steps.
 

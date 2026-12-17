@@ -1,26 +1,14 @@
-/**
- * OAuth callbacks exchange and store credentials. Public signed callbacks
- * relay to the owning CLI, which controls local continuation. Slack callbacks
- * save readiness and wake the conversation worker. They do not run the agent
- * or change its history.
- */
 import { createUserTokenStore } from "@/chat/capabilities/factory";
 import { authorizationId } from "@/chat/oauth-authorization";
 import { hasRequiredOAuthScope } from "@/chat/credentials/oauth-scope";
-import { coerceThreadConversationState } from "@/chat/state/conversation";
 
-import {
-  formatProviderLabel,
-  parseOAuthStatePayload,
-  type OAuthStatePayload,
-} from "@/chat/oauth-flow";
+import { formatProviderLabel, parseOAuthStatePayload } from "@/chat/oauth-flow";
 
 // ast-grep-ignore: no-raw-slack-turn-post -- "Account connected" notice when no Turn resumes
 import { postSlackMessage } from "@/chat/slack/outbound";
 
-import { logWarn, runBestEffort } from "@/chat/logging";
+import { logAudit, logWarn, runBestEffort } from "@/chat/logging";
 import { htmlCallbackResponse } from "@/handlers/oauth-html";
-import { getPersistedThreadState } from "@/chat/runtime/thread-state";
 
 import type { AppContext } from "@/app/context-types";
 import {
@@ -33,19 +21,13 @@ import { pluginEnvValue } from "@/chat/plugins/plugin-env";
 import { publishAppHomeView } from "@/chat/slack/app-home";
 import { getSlackClient } from "@/chat/slack/client";
 
-import { getTurnRecord } from "@/chat/task-execution/checkpoint";
-import {
-  recordAuthenticationLinked,
-  recordAuthorizationCompleted,
-} from "@/conversations/projection";
-import { getConversationPendingAuth } from "@/chat/services/pending-auth";
+import { recordAuthenticationLinked } from "@/threads/projection";
 import { escapeHtml } from "@/api/html";
-import type { WaitUntilFn } from "@/handlers/types";
-import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 import {
-  wakeAuthorizedTurn,
-  wakePausedTurn,
-} from "@/chat/task-execution/turn-wake";
+  getDashboardSettingsLink,
+  getDashboardThreadLink,
+} from "@/chat/dashboard-link";
+import type { WaitUntilFn } from "@/handlers/types";
 
 import { relayLocalOAuthCallback } from "@/chat/local/oauth-relay";
 import {
@@ -59,19 +41,14 @@ import type { SlackActor, WebActor } from "@/chat/actor";
 import type { PluginProviderAccount } from "@sentry/junior-plugin-api";
 import { lookupSlackUserProfile } from "@/chat/slack/users";
 import { parseSlackUserId } from "@/chat/slack/ids";
-import { deleteWebAuthorization } from "@/conversations/web-authorization";
+import { deleteWebAuthorization } from "@/threads/web-authorization";
 import { resumeSignInTurn } from "@/turn-steps/auth-callback";
 import type { HostEngineContext } from "@/turn-steps/engine-context";
 
 interface OAuthCallbackOptions {
-  /** The bot name, which brands the callback page. */
   botName: string;
-  /** Plugin catalog that owns the provider's OAuth config. */
   catalog: AppContext["catalog"];
-  /** Queue used to wake parked turns after authorization completes. */
-  conversationWorkQueue?: ConversationWorkQueue;
-  /** Continues the core Turn that waits on the sign-in, if any. */
-  engineCtx?: HostEngineContext;
+  engineCtx: HostEngineContext;
 }
 
 function htmlErrorResponse(
@@ -100,12 +77,10 @@ function oauthTokenErrorAttributes(
   };
 }
 
-/** Return the Junior user of the person who started the OAuth connection. */
 async function resolveOAuthActorUserId(
   app: Pick<AppContext, "config" | "sql" | "state">,
   actor: SlackActor | WebActor,
 ): Promise<string | undefined> {
-  // Dashboard sign-in verified the web actor email.
   const identityActor =
     actor.platform === "web" ? actor : await slackProfileActor(app, actor);
   const identityId = await resolveActorIdentityId(app, app.sql, identityActor);
@@ -114,7 +89,6 @@ async function resolveOAuthActorUserId(
     : undefined;
 }
 
-/** Refresh a Slack actor with the profile Slack returns for that user. */
 async function slackProfileActor(
   app: Pick<AppContext, "config">,
   actor: SlackActor,
@@ -136,13 +110,6 @@ async function slackProfileActor(
   };
 }
 
-/**
- * Link a connected provider account to the person who connected it.
- *
- * The actor's user wins. A provider-verified email that matches exactly one
- * user links the account when the actor has no user, and is saved on the
- * identity when it matches the actor's user.
- */
 async function linkOAuthAccountIdentity(
   app: Pick<AppContext, "config" | "sql" | "state">,
   args: {
@@ -173,50 +140,6 @@ async function linkOAuthAccountIdentity(
   });
 }
 
-/** Queue the pending Turn, including a newer Turn that reused this auth link. */
-async function wakeAuthorizedPluginTurn(
-  app: Pick<AppContext, "config" | "queue" | "sql" | "state" | "stores">,
-  stored: OAuthStatePayload,
-  options: OAuthCallbackOptions,
-): Promise<void> {
-  if (
-    !stored.resumeConversationId ||
-    !stored.resumeSessionId ||
-    !stored.destination
-  )
-    return;
-  const conversation = coerceThreadConversationState(
-    await getPersistedThreadState(app, stored.resumeConversationId),
-  );
-  const pendingAuth = getConversationPendingAuth({
-    conversation,
-    kind: "plugin",
-    provider: stored.provider,
-    actorId: stored.userId,
-    ...(stored.scope ? { scope: stored.scope } : undefined),
-  });
-  const turnId = pendingAuth?.sessionId ?? stored.resumeSessionId;
-  await wakeAuthorizedTurn(
-    app,
-    {
-      conversationId: stored.resumeConversationId,
-      destination: stored.destination,
-      turnId,
-      kind: "plugin",
-      provider: stored.provider,
-      actorId: stored.userId,
-      scope: stored.scope,
-      authorizationId: authorizationId({
-        kind: "plugin",
-        provider: stored.provider,
-        sessionId: turnId,
-      }),
-    },
-    options.conversationWorkQueue,
-  );
-}
-
-/** Complete provider authorization and queue any paused Slack Turn. */
 export async function GET(
   app: Pick<
     AppContext,
@@ -424,7 +347,6 @@ export async function GET(
       tokens: parsedTokenResponse,
     });
     if (resolved) {
-      // Verified emails only link the account. They are not stored with tokens.
       const { verifiedEmails: emails, ...rest } = resolved;
       account = rest;
       verifiedEmails = emails ?? [];
@@ -440,6 +362,15 @@ export async function GET(
   await userTokenStore.set(stored.userId, provider, {
     ...parsedTokenResponse,
     ...(account ? { account } : undefined),
+  });
+  logAudit("oauth.callback.completed", {
+    "user.id": stored.userId,
+    "app.actor.type": "user",
+    "app.actor.id": stored.userId,
+    "app.credential.provider": provider,
+    "app.credential.provider_account_id": account?.id,
+    "app.credential.scope": parsedTokenResponse.scope,
+    "gen_ai.conversation.id": stored.resumeThreadId,
   });
   const linkActor = stored.actor;
   if (
@@ -461,12 +392,12 @@ export async function GET(
     );
   }
 
-  const resumeConversationId = stored.resumeConversationId;
-  if (resumeConversationId) {
+  const resumeThreadId = stored.resumeThreadId;
+  if (resumeThreadId) {
     await runBestEffort(
       async () => {
         await recordAuthenticationLinked(app, {
-          conversationId: resumeConversationId,
+          threadId: resumeThreadId,
           provider,
           actorId: stored.userId,
           providerLabel,
@@ -488,16 +419,9 @@ export async function GET(
     );
   }
 
-  // A core Turn that waits on this sign-in continues, and its reply is the
-  // answer, so no "connected" notice posts.
   const { coreTurn } = stored;
   let resumesCoreTurn = false;
   if (coreTurn) {
-    if (!options.engineCtx) {
-      throw new Error(
-        "The OAuth callback of a core Turn's sign-in needs an engine context.",
-      );
-    }
     resumesCoreTurn = await resumeSignInTurn(app, options.engineCtx, coreTurn, {
       kind: "plugin",
       provider,
@@ -505,15 +429,12 @@ export async function GET(
     });
   }
   if (coreTurn) {
-    // From any Source, and also when the Turn ended: a Turn of this person
-    // on the web can hold a prompt for this sign-in.
     await deleteWebAuthorization(app, {
       actorId: stored.userId,
-      conversationId: coreTurn.conversationId,
+      threadId: coreTurn.threadId,
     });
   }
 
-  // Dashboard-started connections belong to a web actor with no App Home.
   const webActor = stored.actor.platform === "web";
   if (
     stored.destination?.platform !== "local" &&
@@ -528,66 +449,11 @@ export async function GET(
           stored.userId,
           userTokenStore,
         );
-      } catch {
-        // best effort
-      }
+      } catch {}
     });
   }
 
-  const resumesWebTurn = Boolean(
-    stored.source?.kind === "web" &&
-    stored.destination &&
-    stored.resumeConversationId &&
-    stored.resumeSessionId,
-  );
-  const resumesAgentTurn = Boolean(
-    stored.destination?.platform !== "local" &&
-    stored.resumeConversationId &&
-    stored.resumeSessionId,
-  );
-  if (resumesWebTurn) {
-    waitUntil(async () => {
-      const turn = await getTurnRecord(
-        app,
-        stored.resumeConversationId!,
-        stored.resumeSessionId!,
-      );
-      // Always clear the dashboard prompt. A superseded/abandoned turn must
-      // not leave a stale connect banner after OAuth completes late.
-      await deleteWebAuthorization(app, {
-        actorId: stored.userId,
-        conversationId: stored.resumeConversationId!,
-      });
-      if (!turn || turn.state !== "paused" || turn.resumeReason !== "auth") {
-        return;
-      }
-      await recordAuthorizationCompleted(app, {
-        conversationId: stored.resumeConversationId!,
-        kind: "plugin",
-        provider: stored.provider,
-        actorId: stored.userId,
-        authorizationId: authorizationId({
-          kind: "plugin",
-          provider: stored.provider,
-          sessionId: stored.resumeSessionId!,
-        }),
-      });
-      await wakePausedTurn(
-        app,
-        {
-          conversationId: stored.resumeConversationId!,
-          destination: stored.destination!,
-          turnId: stored.resumeSessionId!,
-          expectedVersion: turn.version,
-        },
-        options.conversationWorkQueue
-          ? { queue: options.conversationWorkQueue }
-          : undefined,
-      );
-    });
-  } else if (resumesAgentTurn) {
-    await wakeAuthorizedPluginTurn(app, stored, options);
-  } else if (!resumesCoreTurn && stored.channelId && stored.threadTs) {
+  if (!resumesCoreTurn && stored.channelId && stored.threadTs) {
     const { channelId, threadTs } = stored;
     waitUntil(() =>
       // ast-grep-ignore: no-raw-slack-turn-post -- "Account connected" notice when no Turn resumes
@@ -600,24 +466,39 @@ export async function GET(
   }
 
   const { botName } = options;
-  const continuesOnWeb =
-    resumesWebTurn || (resumesCoreTurn && stored.source?.kind === "web");
-  const statusMessage =
-    stored.destination?.platform === "local" && !resumesWebTurn
+  const continuesOnWeb = resumesCoreTurn && stored.source?.kind === "web";
+  const nextStep = continuesOnWeb
+    ? `Your request is continuing in ${botName}.`
+    : stored.destination?.platform === "local" && stored.source?.kind !== "web"
       ? `Your request is continuing in the local ${botName} client.`
-      : continuesOnWeb
-        ? `Your request is continuing in ${botName}.`
-        : resumesAgentTurn || resumesCoreTurn
-          ? "Your request is being processed in Slack."
-          : `Your ${providerLabel} account is connected.`;
+      : resumesCoreTurn
+        ? "Your request is being processed in Slack."
+        : undefined;
+  const accountMessage = account?.label
+    ? `Connected as ${account.label}.`
+    : nextStep
+      ? undefined
+      : `Your ${providerLabel} account is connected.`;
+  const statusMessage = [accountMessage, nextStep]
+    .filter((part) => part !== undefined)
+    .join(" ");
   const footerMessage =
     stored.destination?.platform === "local" || continuesOnWeb || webActor
       ? `You can close this tab and return to ${botName}.`
       : "You can close this tab and return to Slack.";
+  const webThreadId =
+    stored.source?.kind === "web"
+      ? (coreTurn?.threadId ?? stored.resumeThreadId)
+      : undefined;
+  const returnUrl = webThreadId
+    ? getDashboardThreadLink(app, webThreadId)
+    : webActor
+      ? getDashboardSettingsLink(app)
+      : undefined;
   return htmlCallbackResponse(
     escapeHtml(`${providerLabel} account connected`),
     escapeHtml(statusMessage),
     200,
-    { botName, footerMessage: escapeHtml(footerMessage) },
+    { botName, footerMessage: escapeHtml(footerMessage), returnUrl },
   );
 }

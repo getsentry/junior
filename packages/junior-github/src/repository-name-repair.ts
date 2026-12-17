@@ -1,9 +1,3 @@
-/**
- * A one-off repair of repository names in the code index. Migration 0020
- * kept the stored name of a repository renamed before it, so reads by name
- * miss its pull requests. This task reads each stored repository's name from
- * GitHub by its id, once, and moves its rows and Annotations to the new name.
- */
 import pLimit from "p-limit";
 import type {
   PluginStartedTaskDefinition,
@@ -17,12 +11,10 @@ export const GITHUB_REPOSITORY_NAME_REPAIR_TASK = "repairRepositoryNames";
 
 const DONE_KEY = "repository-name-repair:done";
 
-/** GitHub reads at once. */
 const READ_CONCURRENCY = 4;
 
 const payloadSchema = z.object({}).strict();
 
-/** Start the repair until one run finishes. */
 export async function startGitHubRepositoryNameRepair(args: {
   state: PluginState;
   tasks: PluginTaskStarter;
@@ -35,11 +27,6 @@ export async function startGitHubRepositoryNameRepair(args: {
   });
 }
 
-/**
- * Record the current GitHub name of each stored repository whose name
- * changed. An error for one repository is logged and skips it. A repository
- * that GitHub does not find keeps its name.
- */
 export function githubRepositoryNameRepairTask(
   loadFullNames: () => Promise<
     (repositoryId: string) => Promise<string | undefined>
@@ -78,8 +65,6 @@ export function githubRepositoryNameRepairTask(
             }
           },
         );
-        // A move rewrites every key under its old name, so moves run one at
-        // a time, and a chain of renames runs from its newest name back.
         const { cyclic, ordered } = orderRepositoryRenames(renames);
         for (const [from, to] of ordered) {
           try {

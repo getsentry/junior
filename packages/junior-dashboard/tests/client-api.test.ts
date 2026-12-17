@@ -1,31 +1,33 @@
 import type { AppContext } from "@/app/context";
-import { CONVERSATION_DETAIL_VERSION_HEADER } from "@sentry/junior/api/schema";
+import { THREAD_DETAIL_VERSION_HEADER } from "@sentry/junior/api/schema";
 import { createHash } from "node:crypto";
 import { QueryClient } from "@tanstack/react-query";
 import { webMessageId } from "@sentry/junior/api/schema";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ConversationReportEvent } from "@sentry/junior/api/schema";
-import { JUNIOR_VERSION } from "@sentry/junior/version";
+import type { ThreadReportEvent } from "@sentry/junior/api/schema";
 import * as z from "zod";
 
 import { createDashboardApp } from "../src/app";
 import { auth, embeddedBootstrap } from "./dashboard-test-helpers";
 import {
-  ARCHIVED_CONVERSATION_ID,
-  resetMockConversationViewerState,
-  setMockConversationArchived,
+  ARCHIVED_THREAD_ID,
+  resetMockThreadViewerState,
+  setMockThreadArchived,
 } from "../src/mock-reporting/fixtures";
 import {
-  DASHBOARD_VERSION_DRIFT_MESSAGE,
-  dashboardVersionDrift,
+  DASHBOARD_BUILD_DRIFT_MESSAGE,
+  dashboardBuildDrift,
 } from "../src/client/dashboard-version";
-import { DASHBOARD_VERSION_HEADER } from "../src/dashboard-version";
+import { DASHBOARD_BUILD_HEADER } from "../src/dashboard-version";
 import {
-  conversationDetailQueryOptions,
-  readConversationData,
-  readConversationEvents,
-} from "../src/client/conversations/queries";
-import { conversationSideReadQueryKey } from "../src/client/conversations/conversationSideReads";
+  threadDetailQueryOptions,
+  readThreadData,
+  readThreadEvents,
+} from "../src/client/threads/queries";
+import {
+  refreshSideReadsOnChange,
+  threadSideReadQueryKey,
+} from "../src/client/threads/threadSideReads";
 import {
   INBOX_ITEMS_QUERY_KEY,
   inboxItemListQueryKey,
@@ -34,6 +36,9 @@ import { dashboardCoreQueryOptions } from "../src/client/api";
 import { fetchDashboardJson } from "../src/client/http";
 import { createTestAppContext } from "../../junior/tests/fixtures/app-context";
 
+const PAGE_BUILD = "dashboard-page0000.js";
+const NEW_BUILD = "dashboard-next0000.js";
+
 let appContext: AppContext;
 beforeEach(() => {
   appContext = createTestAppContext();
@@ -41,7 +46,7 @@ beforeEach(() => {
 
 const generatedAt = "2026-07-23T00:00:00.000Z";
 
-function event(seq: number): ConversationReportEvent {
+function event(seq: number): ThreadReportEvent {
   return {
     createdAt: generatedAt,
     data: {
@@ -58,15 +63,13 @@ describe("dashboard client API", () => {
   });
 
   it("preserves stored web Message ids when deriving them in the browser", async () => {
-    const conversationId = "slack:C1:123";
+    const threadId = "slack:C1:123";
     const idempotencyKey = "attempt-1";
     const storedId = `api-msg:${createHash("sha256")
-      .update(`${conversationId}\u0000${idempotencyKey}`)
+      .update(`${threadId}\u0000${idempotencyKey}`)
       .digest("hex")
       .slice(0, 24)}`;
-    expect(await webMessageId({ conversationId, idempotencyKey })).toBe(
-      storedId,
-    );
+    expect(await webMessageId({ threadId, idempotencyKey })).toBe(storedId);
   });
 
   it("seeds core data from the page shell once, then reads the API", async () => {
@@ -74,7 +77,7 @@ describe("dashboard client API", () => {
       app: appContext,
       agentName: "Junior",
       allowedDomains: ["example.com"],
-      mockConversations: true,
+      mockThreads: true,
       auth: auth({ user: { email: "dev@example.com", emailVerified: true } }),
     });
     const html = await (
@@ -121,8 +124,8 @@ describe("dashboard client API", () => {
       },
     });
 
-    await expect(readConversationData("slack:C1:123")).rejects.toThrow(
-      "/api/conversations/slack%3AC1%3A123 returned 401",
+    await expect(readThreadData("slack:C1:123")).rejects.toThrow(
+      "/api/threads/slack%3AC1%3A123 returned 401",
     );
     expect(assign).toHaveBeenCalledWith(
       "/auth/login?next=%2Fconversations%3Ffilter%3Drecent",
@@ -139,18 +142,18 @@ describe("dashboard client API", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     await expect(
-      readConversationEvents("slack:C1:123", "history cursor"),
+      readThreadEvents("slack:C1:123", "history cursor"),
     ).resolves.toEqual(response);
     expect(fetchMock).toHaveBeenCalledWith(
-      "/api/conversations/slack%3AC1%3A123/events?before=history+cursor",
+      "/api/threads/slack%3AC1%3A123/events?before=history+cursor",
       { credentials: "same-origin" },
     );
   });
 
   it("appends a poll's newer events to the cached detail", async () => {
-    const conversationId = "slack:C1:123";
+    const threadId = "slack:C1:123";
     const detail = {
-      conversationId,
+      threadId,
       kind: "thread" as const,
       cumulativeDurationMs: 1,
       displayTitle: "Active conversation",
@@ -160,7 +163,7 @@ describe("dashboard client API", () => {
       isParticipant: true,
       lastProgressAt: generatedAt,
       lastSeenAt: generatedAt,
-      mailbox: { conversationId, generatedAt, messages: [] },
+      mailbox: { threadId, generatedAt, messages: [] },
       startedAt: generatedAt,
       status: "working" as const,
       surface: "slack" as const,
@@ -176,14 +179,14 @@ describe("dashboard client API", () => {
     );
     vi.stubGlobal("fetch", fetchMock);
 
-    const next = await readConversationData(
-      conversationId,
+    const next = await readThreadData(
+      threadId,
       undefined,
       { ...detail, appendCursor: "after-5", previousCursor: "before-4" },
       { mailbox: true },
     );
     expect(fetchMock).toHaveBeenCalledWith(
-      "/api/conversations/slack%3AC1%3A123?mailbox=true&after=after-5",
+      "/api/threads/slack%3AC1%3A123?mailbox=true&after=after-5",
       expect.anything(),
     );
     expect(next.events.map((item) => item.seq)).toEqual([4, 5, 6]);
@@ -208,8 +211,8 @@ describe("dashboard client API", () => {
     );
 
     await expect(
-      readConversationEvents("slack:C1:123", "same-cursor"),
-    ).rejects.toThrow("Conversation history cursor did not advance");
+      readThreadEvents("slack:C1:123", "same-cursor"),
+    ).rejects.toThrow("Thread history cursor did not advance");
   });
 
   it("revalidates detail without caching the mailbox or bypassing sign-in", async () => {
@@ -221,7 +224,7 @@ describe("dashboard client API", () => {
       app: appContext,
       agentName: "Junior",
       allowedDomains: ["example.com"],
-      mockConversations: true,
+      mockThreads: true,
       auth: {
         ...sessionAuth,
         getSession: (request) =>
@@ -236,35 +239,30 @@ describe("dashboard client API", () => {
       return response;
     });
     const client = new QueryClient();
-    const options = conversationDetailQueryOptions(ARCHIVED_CONVERSATION_ID);
-    const detailPath = `/api/conversations/${encodeURIComponent(ARCHIVED_CONVERSATION_ID)}`;
-    // The details panel and the transcript's questions read these beside
-    // the detail report. An Inbox list that
-    // shows an item of this Conversation shows its subject from this
-    // detail, so it refreshes with it. The versions poll refreshes the other
-    // Inbox item reads.
+    const options = threadDetailQueryOptions(ARCHIVED_THREAD_ID);
+    const detailPath = `/api/threads/${encodeURIComponent(ARCHIVED_THREAD_ID)}`;
     const inbox = inboxItemListQueryKey({ forViewer: true, sort: "waiting" });
     const otherInbox = inboxItemListQueryKey({ forViewer: true });
     const sideReads = [
-      conversationSideReadQueryKey(ARCHIVED_CONVERSATION_ID, "agents"),
-      conversationSideReadQueryKey(ARCHIVED_CONVERSATION_ID, "questions"),
-      inboxItemListQueryKey({ conversationId: ARCHIVED_CONVERSATION_ID }),
+      threadSideReadQueryKey(ARCHIVED_THREAD_ID, "agents"),
+      threadSideReadQueryKey(ARCHIVED_THREAD_ID, "questions"),
+      threadSideReadQueryKey(ARCHIVED_THREAD_ID, "memories"),
+      inboxItemListQueryKey({ threadId: ARCHIVED_THREAD_ID }),
       inbox,
       [...INBOX_ITEMS_QUERY_KEY, "detail", "item-1"],
-      inboxItemListQueryKey({ conversationId: "slack:C1:other" }),
+      inboxItemListQueryKey({ threadId: "slack:C1:other" }),
       otherInbox,
       [...INBOX_ITEMS_QUERY_KEY, "count"],
-      [...INBOX_ITEMS_QUERY_KEY, "waiting-conversations"],
+      [...INBOX_ITEMS_QUERY_KEY, "waiting-threads"],
     ];
     const listOf = (ownerId: string) => ({
       pageParams: [undefined],
-      // The API names the root of an owner that the viewer can see.
       pages: [
         {
           items: [
             {
               owner: { id: ownerId, kind: "conversation" },
-              rootConversationId: ownerId,
+              rootThreadId: ownerId,
             },
           ],
         },
@@ -275,7 +273,7 @@ describe("dashboard client API", () => {
     try {
       const first = await client.fetchQuery(options);
       for (const key of sideReads) client.setQueryData(key, {});
-      client.setQueryData(inbox, listOf(ARCHIVED_CONVERSATION_ID));
+      client.setQueryData(inbox, listOf(ARCHIVED_THREAD_ID));
       client.setQueryData(otherInbox, listOf("slack:C1:other"));
       const second = await client.fetchQuery(options);
       expect(second.events).toBe(first.events);
@@ -289,17 +287,16 @@ describe("dashboard client API", () => {
         false,
         false,
         false,
+        false,
       ]);
-      // Each read brings the mailbox with the detail. An unchanged poll gets
-      // only the mailbox and keeps the cached detail.
       expect(reads).toEqual([
         [`${detailPath}?mailbox=true`, 200],
         [`${detailPath}?mailbox=true`, 200],
       ]);
-      expect(first.mailbox?.conversationId).toBe(ARCHIVED_CONVERSATION_ID);
+      expect(first.mailbox?.threadId).toBe(ARCHIVED_THREAD_ID);
       expect(second.mailbox).not.toBe(first.mailbox);
 
-      setMockConversationArchived(ARCHIVED_CONVERSATION_ID, false);
+      setMockThreadArchived(ARCHIVED_THREAD_ID, false);
       const changed = await client.fetchQuery(options);
       expect(first.archivedAt).toBeTruthy();
       expect(changed.archivedAt).toBeUndefined();
@@ -308,6 +305,7 @@ describe("dashboard client API", () => {
       expect(sideReadsInvalidated()).toEqual([
         true,
         true,
+        false,
         true,
         true,
         false,
@@ -317,34 +315,83 @@ describe("dashboard client API", () => {
         false,
       ]);
 
-      // The detail endpoint must also reject a valid old validator after logout.
       signedIn = false;
       const denied = await app.fetch(
         new Request(`http://localhost${detailPath}`, {
           headers: {
-            [CONVERSATION_DETAIL_VERSION_HEADER]: changed.detailEtag!,
+            [THREAD_DETAIL_VERSION_HEADER]: changed.detailEtag!,
           },
         }),
       );
       expect(denied.status).toBe(401);
     } finally {
       client.clear();
-      resetMockConversationViewerState();
+      resetMockThreadViewerState();
+    }
+  });
+
+  it("refreshes a Thread's memories only for Turn, recall, and capture events", () => {
+    const client = new QueryClient();
+    const memories = threadSideReadQueryKey("slack:C1:123", "memories");
+    const event = (
+      seq: number,
+      data: ThreadReportEvent["data"],
+    ): ThreadReportEvent => ({ seq, createdAt: "2026-01-01T00:00:00Z", data });
+    const reply = (seq: number) =>
+      event(seq, { type: "reply_posted", plugin: "slack", text: "hi" });
+    const started = (seq: number) =>
+      event(seq, { type: "turn_lifecycle", turnId: "t", state: "started" });
+    const recall = (seq: number) =>
+      event(seq, {
+        type: "turn_context",
+        turnId: "t",
+        pluginName: "memory",
+        kind: "recall",
+        version: 1,
+        content: {},
+      });
+    const capture = (seq: number) =>
+      event(seq, {
+        type: "structured_event",
+        namespace: "memory",
+        name: "memories_captured",
+        version: 3,
+        presentation: { icon: "brain", title: "1 memory captured" },
+      });
+    const refreshed = (
+      previous: ThreadReportEvent[],
+      next: ThreadReportEvent[],
+    ) => {
+      client.setQueryData(memories, {});
+      refreshSideReadsOnChange(
+        client,
+        "slack:C1:123",
+        { detailEtag: "before", events: previous },
+        { detailEtag: "after", events: next },
+      );
+      return client.getQueryState(memories)?.isInvalidated;
+    };
+    try {
+      expect(refreshed([reply(1)], [reply(1), started(2)])).toBe(true);
+      expect(refreshed([started(2)], [started(2), recall(3)])).toBe(true);
+      expect(refreshed([recall(3)], [recall(3), capture(4)])).toBe(true);
+      expect(refreshed([capture(4)], [capture(4), reply(5)])).toBe(false);
+    } finally {
+      client.clear();
     }
   });
 
   it("keeps polling a running Turn after a failed refresh, even when it needs input", () => {
-    const options = conversationDetailQueryOptions("slack:C1:123");
+    const options = threadDetailQueryOptions("slack:C1:123");
     const interval = options.refetchInterval;
     if (typeof interval !== "function") {
       throw new Error("Expected a dynamic polling interval");
     }
-    // A partial TanStack Query object holds only the fields the interval reads.
     // oxlint-disable-next-line anti-slop/no-chained-type-assertions
     const query = {
       state: {
         data: {
-          conversationId: "slack:C1:123",
+          threadId: "slack:C1:123",
           cumulativeDurationMs: 1,
           displayTitle: "Active conversation",
           eventHistory: { status: "available" },
@@ -354,7 +401,6 @@ describe("dashboard client API", () => {
           lastProgressAt: generatedAt,
           lastSeenAt: generatedAt,
           startedAt: generatedAt,
-          // An open action item outranks the running Turn in `status`.
           status: "needs_input",
           surface: "slack",
           turnActive: true,
@@ -366,11 +412,13 @@ describe("dashboard client API", () => {
     expect(interval(query)).toBe(2_000);
   });
 
-  it("detects a newer server version without false positives", () => {
-    expect(dashboardVersionDrift("999.0.0")).toBe(true);
-    expect(dashboardVersionDrift(JUNIOR_VERSION)).toBe(false);
-    expect(dashboardVersionDrift("unknown")).toBe(false);
-    expect(dashboardVersionDrift()).toBe(false);
+  it("detects a newer client build without false positives", () => {
+    vi.stubGlobal("window", { __JUNIOR_DASHBOARD_BUILD__: PAGE_BUILD });
+    expect(dashboardBuildDrift(NEW_BUILD)).toBe(true);
+    expect(dashboardBuildDrift(PAGE_BUILD)).toBe(false);
+    expect(dashboardBuildDrift()).toBe(false);
+    vi.stubGlobal("window", {});
+    expect(dashboardBuildDrift(NEW_BUILD)).toBe(false);
   });
 
   it("publishes the server version from dashboard responses", async () => {
@@ -381,40 +429,43 @@ describe("dashboard client API", () => {
       vi.fn(async () =>
         Response.json(
           { events: [], eventHistory: { status: "available" }, generatedAt },
-          { headers: { [DASHBOARD_VERSION_HEADER]: "999.0.0" } },
+          { headers: { [DASHBOARD_BUILD_HEADER]: NEW_BUILD } },
         ),
       ),
     );
 
-    await readConversationEvents("slack:C1:123", "history cursor");
+    await readThreadEvents("slack:C1:123", "history cursor");
 
     expect(dispatchEvent).toHaveBeenCalledOnce();
     expect(dispatchEvent.mock.calls[0]?.[0]).toMatchObject({
-      detail: "999.0.0",
-      type: "junior:dashboard-version",
+      detail: NEW_BUILD,
+      type: "junior:dashboard-build",
     });
   });
 
   it("names version drift when a newer server sends unknown fields", async () => {
     const schema = z.object({ label: z.string() }).strict();
-    const respond = (version: string) =>
+    const respond = (build: string) =>
       Response.json(
         { label: "PR", title: "New field" },
-        { headers: { [DASHBOARD_VERSION_HEADER]: version } },
+        { headers: { [DASHBOARD_BUILD_HEADER]: build } },
       );
-    vi.stubGlobal("window", { dispatchEvent: vi.fn() });
+    vi.stubGlobal("window", {
+      __JUNIOR_DASHBOARD_BUILD__: PAGE_BUILD,
+      dispatchEvent: vi.fn(),
+    });
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () => respond("999.0.0")),
+      vi.fn(async () => respond(NEW_BUILD)),
     );
 
     await expect(fetchDashboardJson(schema, "/api/x")).rejects.toThrow(
-      DASHBOARD_VERSION_DRIFT_MESSAGE,
+      DASHBOARD_BUILD_DRIFT_MESSAGE,
     );
 
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () => respond(JUNIOR_VERSION)),
+      vi.fn(async () => respond(PAGE_BUILD)),
     );
 
     await expect(fetchDashboardJson(schema, "/api/x")).rejects.toThrow(
@@ -436,8 +487,8 @@ describe("dashboard client API", () => {
       },
     });
 
-    await expect(readConversationData("slack:C1:123")).rejects.toThrow(
-      "/api/conversations/slack%3AC1%3A123 returned 403",
+    await expect(readThreadData("slack:C1:123")).rejects.toThrow(
+      "/api/threads/slack%3AC1%3A123 returned 403",
     );
     expect(assign).not.toHaveBeenCalled();
   });

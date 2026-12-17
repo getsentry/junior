@@ -3,8 +3,6 @@ import { slackMention } from "@junior-evals/fixture/inputs";
 import { completedToolCalls } from "@junior-evals/fixture/results";
 import { test } from "@junior-evals/fixture/test";
 
-// Scheduled work that needs GitHub runs in the coding suite, which has the
-// GitHub plugin, as production does.
 describe("Scheduled coding automations", () => {
   test("when asked for nightly fix PRs, omit success notifications by default", async ({
     run,

@@ -1,9 +1,3 @@
-/**
- * Detects idle periods whose tool definitions a newer deployment changed.
- * Each deployment publishes a fingerprint at idle start. It leaves out the
- * system prompt, which a Conversation keeps, and MCP providers that are
- * connected or active: they differ per person, and providers change them.
- */
 import type { AppContext } from "@/app/context-types";
 import { createHash } from "node:crypto";
 import {
@@ -13,28 +7,24 @@ import {
 import { MINUTE_MS } from "./model";
 import { KEY_PREFIX, type ConnectedState } from "./request";
 
-/** The definitions fingerprint of an idle period and its deployment. */
 export interface IdleDefinitions extends ToolDefinitionsKey {
   deploymentId: string;
   fingerprint: string;
 }
 
-/** The fingerprint that the newest deployment published for one key. */
 interface PublishedFingerprint {
   deploymentId: string;
   firstSeenMs: number;
   fingerprint: string;
 }
 
-// The records outlive idle horizons, so a quiet day does not reset them.
 const RECORD_TTL_MS = 7 * 24 * 60 * MINUTE_MS;
 
 const firstSeenKey = (deploymentId: string) =>
   `${KEY_PREFIX}:defs:first_seen:${deploymentId}`;
 const fingerprintKey = (key: ToolDefinitionsKey) =>
-  `${KEY_PREFIX}:defs:fingerprint:${key.platform}:${key.mode}`;
+  `${KEY_PREFIX}:defs:fingerprint:${key.platform}`;
 
-// The configured MCP providers, as their plugin manifests declare them.
 function configuredMcpProviders(app: Pick<AppContext, "catalog">) {
   return app.catalog
     .getMcpProviders()
@@ -47,11 +37,6 @@ function configuredMcpProviders(app: Pick<AppContext, "catalog">) {
     .sort((a, b) => a.provider.localeCompare(b.provider));
 }
 
-/**
- * Hash the tool definitions that this deployment sets for one platform and
- * Prompt mode. It builds them on each call, because a module cache would be
- * a mutable runtime global; it runs once per idle start.
- */
 function definitionsFingerprint(
   app: Pick<
     AppContext,
@@ -79,13 +64,6 @@ function definitionsFingerprint(
     .slice(0, 16);
 }
 
-/**
- * Publish this deployment's fingerprint for a new idle period's key and
- * return it, or `undefined` outside Vercel. Deployments are ordered by first
- * publish; one replaces only an older record, so an old deployment's late
- * Turn cannot switch it back. Two new ones can race. Each publish refreshes
- * both TTLs, so a long-running deployment keeps its first-seen time.
- */
 export async function publishDefinitions(
   app: Pick<
     AppContext,
@@ -125,10 +103,6 @@ export async function publishDefinitions(
   return { ...key, deploymentId, fingerprint };
 }
 
-/**
- * Return whether a newer deployment published another fingerprint for the
- * key of this idle period.
- */
 export async function definitionsChanged(
   state: ConnectedState,
   definitions: IdleDefinitions,

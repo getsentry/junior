@@ -2,8 +2,7 @@ import type { JsonObject } from "@earendil-works/pi-ai";
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
 import { MISSING_ANSWER_REMINDER, readTurnAnswer } from "@/chat/turn-answer";
-import { juniorConversations } from "@/db/schema";
-import { createVercelConversationWorkQueue } from "@/chat/task-execution/vercel-queue";
+import { juniorThreads } from "@/db/schema";
 import { createTurnTools } from "@/turn-steps/tools";
 import type { TestToolsBuilder } from "../fixtures/turn-engine";
 import {
@@ -38,14 +37,13 @@ const AUTOMATION_RUN = {
   actor: { platform: "system", name: "automation" },
 } as const;
 
-/** A harness whose Conversation is an Automation's, on `tools`. */
 async function automationHarness(tools = hostTurnTools(testApp())) {
   harness = await createTurnHarness(testApp(), { tools });
   await harness.engineCtx.executor
     .db()
-    .update(juniorConversations)
+    .update(juniorThreads)
     .set({ kind: "automation" })
-    .where(eq(juniorConversations.conversationId, harness.conversationId));
+    .where(eq(juniorThreads.threadId, harness.threadId));
   return harness;
 }
 
@@ -180,7 +178,6 @@ describe("main's answer tools on core Turns", () => {
         {
           executor: testApp().sql,
           app,
-          compat__mainWorkQueue: createVercelConversationWorkQueue(app),
         },
         { ...app.config.bot, maxToolCallsPerTurn: 0 },
       ),
@@ -218,7 +215,6 @@ describe("main's answer tools on core Turns", () => {
         {
           executor: testApp().sql,
           app,
-          compat__mainWorkQueue: createVercelConversationWorkQueue(app),
         },
         { ...app.config.bot, maxToolCallsPerTurn: 0 },
       ),
@@ -238,7 +234,6 @@ describe("main's answer tools on core Turns", () => {
       state: "completed",
     });
     expect(await modelCalls()).toHaveLength(2);
-    // Main reminds no run past the limit.
     expect(eventNames()).toEqual(["agent.turn.answer.missing"]);
     const history = await harness.history();
     expect(readTurnAnswer(history)).toBeUndefined();

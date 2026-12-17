@@ -80,7 +80,7 @@ Give each rule one home. Use the first one that works:
   (`param-missing-description`).
 - A tool description has at most 512 characters and names no input field.
   A param description has at most 256 (`tool-descriptions:check`).
-- Make a tool direct only when many Conversations use it or the system
+- Make a tool direct only when many Threads use it or the system
   prompt names it. Give other tools `exposure: "deferred"` and a `source`,
   so `searchTools` lists the source.
 
@@ -135,7 +135,7 @@ tag text. Its header holds the escaping rules.
   show that it helps.
 - Name a provider ID `<provider>.<field>` (`slack.user_id`, `github.login`).
   Name a Junior record ID with its `TERMINOLOGY.md` word and `_id`
-  (`conversation_id`). On a tag that names the record, use a bare `id`.
+  (`thread_id`). On a tag that names the record, use a bare `id`.
 - Show an ID only when the model can use it: as a tool argument, a mention,
   or a link. Show it once, next to a readable title.
 - Attributes hold short facts: IDs, names, and states. The body holds

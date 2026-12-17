@@ -1,7 +1,7 @@
 import { createContext, useContext, type ReactNode } from "react";
 import type { ActorIdentity } from "@sentry/junior/api/schema";
 
-import { HighlightText } from "../conversations/transcriptSearch";
+import { HighlightText } from "../threads/transcriptSearch";
 import { PersonReference } from "../components/PersonReference";
 import { personFromActor } from "../person";
 import { replaceSlackEmoji } from "./emoji";
@@ -21,7 +21,6 @@ type MentionContext = {
   people: ReadonlyMap<string, ActorIdentity>;
 };
 
-// Matches the user and channel tokens that core keeps in message text.
 const SLACK_MENTION_RE = /<([@#])([A-Z0-9]+)(?:\|([^<>]*))?>/g;
 
 const MentionPeople = createContext<MentionContext>({
@@ -29,7 +28,6 @@ const MentionPeople = createContext<MentionContext>({
   people: new Map(),
 });
 
-/** Share the people that the API resolved for one display text. */
 export function MentionPeopleProvider(props: {
   children: ReactNode;
   links: boolean;
@@ -44,12 +42,6 @@ export function MentionPeopleProvider(props: {
   );
 }
 
-/**
- * Render one text run with Slack `<@U123>` and `<#C123|name>` tokens as
- * readable mentions, Slack `:name:` codes as emoji, and search matches
- * highlighted. It reads people from the nearest `MentionPeopleProvider`, and
- * links skills under a `SkillReferencesProvider`.
- */
 export function renderTextTokens(text: string, keyBase: string): ReactNode[] {
   const nodes: ReactNode[] = [];
   let cursor = 0;
@@ -78,7 +70,6 @@ export function renderTextTokens(text: string, keyBase: string): ReactNode[] {
   return nodes;
 }
 
-/** Return one text run as a string, with the names and emoji it renders. */
 export function plainTextTokens(
   text: string,
   mentions: readonly ActorIdentity[],
@@ -153,10 +144,6 @@ function MentionView(props: { mention: Mention }) {
   );
 }
 
-/**
- * Show one line of plain text, such as a title, with its Slack mentions as
- * people. Set `links={false}` inside a link or button.
- */
 export function MentionText(props: {
   links?: boolean | undefined;
   mentions?: readonly ActorIdentity[] | undefined;

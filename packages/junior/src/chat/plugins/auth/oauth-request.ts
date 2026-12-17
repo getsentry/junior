@@ -39,7 +39,6 @@ const parsedOAuthAccessTokenResponseSchema = z
   })
   .strict();
 
-/** Provider tokens, where the provider may issue no refresh token. */
 export type OAuthAccessTokenResponse = z.output<
   typeof parsedOAuthAccessTokenResponseSchema
 >;
@@ -96,7 +95,6 @@ export function buildOAuthTokenRequest(input: OAuthTokenRequestInput): {
   };
 }
 
-/** Parse provider tokens, retaining the request token when a refresh response omits rotation. */
 export function parseOAuthTokenResponse(
   data: unknown,
   requestedScope?: string,
@@ -113,10 +111,6 @@ export function parseOAuthTokenResponse(
   return { ...parsed, refreshToken };
 }
 
-/**
- * Parse provider tokens that may come without a refresh token, such as a
- * token that does not expire.
- */
 export function parseOAuthAccessTokenResponse(
   data: unknown,
   requestedScope?: string,

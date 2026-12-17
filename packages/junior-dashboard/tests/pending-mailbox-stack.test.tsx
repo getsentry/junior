@@ -1,12 +1,12 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import { PendingMailboxStack } from "../src/client/conversations/PendingMailboxStack";
-import type { ConversationMailboxMessage } from "../src/client/conversations/conversationOutbox";
+import { PendingMailboxStack } from "../src/client/threads/PendingMailboxStack";
+import type { ThreadMailboxMessage } from "../src/client/threads/threadOutbox";
 
 function message(
-  overrides: Partial<ConversationMailboxMessage> = {},
-): ConversationMailboxMessage {
+  overrides: Partial<ThreadMailboxMessage> = {},
+): ThreadMailboxMessage {
   return {
     createdAt: new Date(1_000).toISOString(),
     delivery: "defer",
@@ -135,9 +135,7 @@ describe("PendingMailboxStack remove control", () => {
     );
 
     expect(html.match(/aria-label="Edit queued message"/g)).toHaveLength(2);
-    // A steered row is already an interrupt, so it cannot be steered again.
     expect(html.match(/aria-label="Steer queued message"/g)).toHaveLength(1);
-    // Web and Slack interrupts read the same.
     expect(html.match(/aria-label="Next step"/g)).toHaveLength(2);
   });
 

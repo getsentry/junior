@@ -107,7 +107,7 @@ test("rejects direct agent dispatch worker composition", () => {
     checkIntegrationTestArchitecture([
       integrationTest(
         [
-          "const worker = createAgentDispatchConversationWorker(options);",
+          "const worker = createAgentDispatchThreadWorker(options);",
           "const route = createAgentDispatchWorkRouter({ dispatchWorker: worker });",
         ].join("\n"),
       ),
@@ -210,7 +210,7 @@ test("allows the empty SQL fixture only in migration contract tests", () => {
     checkDatabaseTestFixtures([
       integrationTest(
         'import { createEmptyJuniorSqlFixture } from "../fixtures/sql";\nawait createEmptyJuniorSqlFixture();',
-        "packages/junior/tests/integration/conversation-sql.test.ts",
+        "packages/junior/tests/integration/thread-sql.test.ts",
       ),
     ]),
     [],
@@ -298,7 +298,6 @@ test("allows user-level dashboard E2E specs and page script in shared helpers", 
 
 const DASHBOARD_HELPER_PATH = "packages/junior-dashboard/e2e/harness.ts";
 
-/** Check one dashboard E2E rule on a spec and a helper with the same text. */
 function dashboardE2eErrors(ruleId, contents) {
   return checkAgentTestArchitecture(
     [
@@ -542,7 +541,7 @@ test("rejects a new kind branch outside kind-behavior.ts", () => {
     checkAgentTestArchitecture(
       [
         source("packages/junior/src/chat/new.ts", branch),
-        source("packages/junior/src/conversations/kind-behavior.ts", branch),
+        source("packages/junior/src/threads/kind-behavior.ts", branch),
         source(
           "packages/junior/src/chat/old.ts",
           "run.dispatch?.declaresResult",
@@ -557,10 +556,10 @@ test("rejects a new kind branch outside kind-behavior.ts", () => {
 
 test("counts each form of a kind branch", () => {
   const branches = [
-    "if (x.parentConversationId) {}",
-    "if (!parentConversationId) {}",
-    "const child = Boolean(row && row.parentConversationId);",
-    "const root = conversation?.parentConversationId ? a : b;",
+    "if (x.parentThreadId) {}",
+    "if (!parentThreadId) {}",
+    "const child = Boolean(row && row.parentThreadId);",
+    "const root = conversation?.parentThreadId ? a : b;",
     "if (invocation.parentToolCallId !== undefined) {}",
     "const messages = spawnAgent || run.agentInvocationId;",
     'if (message.source === "web") {}',
@@ -572,12 +571,12 @@ test("counts each form of a kind branch", () => {
     "if (!isTopLevelKind(conversation.kind)) {}",
   ];
   const notBranches = [
-    "parentConversationId?: string;",
+    "parentThreadId?: string;",
     "declaresResult?: boolean;",
-    "const row = { parentConversationId: id, declaresResult: true };",
+    "const row = { parentThreadId: id, declaresResult: true };",
     'const ts = source.kind === "slack" ? source.threadTs : undefined;',
-    "const parent = run.parentConversationId ?? root;",
-    "// if (x.parentConversationId) is a comment.",
+    "const parent = run.parentThreadId ?? root;",
+    "// if (x.parentThreadId) is a comment.",
   ];
   const count = (contents) =>
     checkAgentTestArchitecture(

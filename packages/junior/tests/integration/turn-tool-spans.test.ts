@@ -8,7 +8,7 @@ import {
   it,
 } from "vitest";
 import { eq } from "drizzle-orm";
-import { juniorConversations } from "@/db/schema";
+import { juniorThreads } from "@/db/schema";
 import * as Sentry from "@/chat/sentry";
 import { findTurnRequester } from "@/turn-steps/requester";
 import { turnToolHooks } from "@/turn-steps/tool-hooks";
@@ -22,10 +22,6 @@ import { createTurnHarness, type TurnHarness } from "../fixtures/turn-harness";
 import { useAppContext } from "../fixtures/app-context";
 
 const testApp = useAppContext();
-
-// Instrumentation: the `gen_ai.execute_tool` spans of a core Turn, with the
-// attributes that core and the host set. step-telemetry.test.ts has the
-// host's names for a throw's report.
 
 const spans: ReturnType<typeof Sentry.spanToJSON>[] = [];
 const events: Sentry.ErrorEvent[] = [];
@@ -55,8 +51,6 @@ afterAll(async () => {
   await client?.close();
 });
 
-// An earlier file in the worker can end with a span still active. Its scope
-// does not have this client, so bind the client to each test.
 beforeEach(() => {
   if (client) Sentry.setCurrentClient(client);
   spans.length = 0;
@@ -67,7 +61,6 @@ afterEach(async () => {
   await harness.close();
 });
 
-/** A tool that gives `details` for its `query`, or throws `failure`. */
 function lookupTool(failure?: Error): ToolDefinition {
   return {
     name: "lookup",
@@ -110,9 +103,9 @@ async function runLookup(
   if (visibility) {
     await harness.engineCtx.executor
       .db()
-      .update(juniorConversations)
+      .update(juniorThreads)
       .set({ visibility })
-      .where(eq(juniorConversations.conversationId, harness.conversationId));
+      .where(eq(juniorThreads.threadId, harness.threadId));
   }
   await harness.runUntilIdle();
   await expect(harness.turn(turnId)).resolves.toMatchObject({
@@ -120,11 +113,6 @@ async function runLookup(
   });
 }
 
-/**
- * Gives `lookup` through the host's tool hooks, where main's Guardian
- * reviews each call right before it runs. A call to `dispatcher` runs
- * `lookup`, as `executeTool` runs a catalog tool.
- */
 const reviewedLookup =
   (dispatcher = "lookup"): TestToolsBuilder =>
   async (turn) => {
@@ -212,6 +200,7 @@ describe("the tool-call spans of a core Turn", () => {
       }),
       "gen_ai.tool.call.result.type": "object",
       "gen_ai.tool.call.result.size": result.length,
+      "app.tool_call.result.model_chars": "found".length,
     });
   });
 
@@ -270,7 +259,6 @@ describe("the tool-call spans of a core Turn", () => {
         span.attributes,
       ]),
     );
-    // An allowed call breaks no rule.
     expect(byCall["call-1"]).toMatchObject({
       "app.guardian.decision": "allow",
     });

@@ -1,17 +1,14 @@
-// The operation results of a core Turn's side-effect tool calls, so a call
-// that a later step repeats returns the first result, as main's tool state
-// does for its whole run (`createToolState` in
-// chat/tool-support/create-tools.ts). Core builds tools for each step.
+import { createHash } from "node:crypto";
 import { eq } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
 import { createToolState } from "@/chat/tool-support/create-tools";
 import type { ToolState } from "@/chat/tool-support/types";
 import { juniorTurnOperationResults } from "@/db/schema";
 
-/**
- * Loads the operation results that earlier steps of the Turn stored, as the
- * step's tool state. A new result is readable at once, then stored.
- */
+function storedOperationKey(operationKey: string): string {
+  return createHash("sha256").update(operationKey).digest("hex");
+}
+
 export async function loadTurnToolState(
   app: Pick<AppContext, "sql">,
   turnId: string,
@@ -30,15 +27,15 @@ export async function loadTurnToolState(
     await state.setOperationResult(row.operationKey, row.result);
   }
   return {
-    getOperationResult: state.getOperationResult,
-    // The in-memory set runs before its first await, so the result is
-    // readable before the insert.
+    getOperationResult: <T>(operationKey: string): T | undefined =>
+      state.getOperationResult<T>(storedOperationKey(operationKey)),
     setOperationResult: async (operationKey: string, result: unknown) => {
-      await state.setOperationResult(operationKey, result);
+      const key = storedOperationKey(operationKey);
+      await state.setOperationResult(key, result);
       await app.sql
         .db()
         .insert(juniorTurnOperationResults)
-        .values({ turnId, operationKey, result })
+        .values({ turnId, operationKey: key, result })
         .onConflictDoNothing();
     },
   };

@@ -6,10 +6,6 @@ import {
   getCapturedSlackApiCalls,
   resetSlackApiMockState,
 } from "../../msw/handlers/slack-api";
-import {
-  createConversationWorkQueueTestAdapter,
-  createNoopSlackWebhookRuntime,
-} from "../../fixtures/conversation-work";
 import { createSlackWebhookTestClient } from "../../fixtures/slack/webhook-client";
 import { resetTestEnv } from "../../fixtures/stub-env";
 import { useAppContext } from "../../fixtures/app-context";
@@ -48,8 +44,6 @@ async function deliverChannelCreated(autoJoinNewChannels: boolean) {
           botUserId: "U0BOT",
           signingSecret: SIGNING_SECRET,
         }),
-      queue: createConversationWorkQueueTestAdapter(),
-      runtime: createNoopSlackWebhookRuntime(),
       state: createMemoryState(),
     },
   });

@@ -10,7 +10,7 @@ files:
   - packages/junior/src/db/schema/turns.ts
   - packages/junior/src/db/schema/turn-inbox.ts
   - packages/junior/src/db/schema/turn-outbox.ts
-  - packages/junior/src/db/schema/conversation-events.ts
+  - packages/junior/src/db/schema/thread-events.ts
 rule:
   kind: import_specifier
   has:

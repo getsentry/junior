@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { shouldCopyRawTranscript } from "../src/client/conversations/transcriptCopy";
+import { shouldCopyRawTranscript } from "../src/client/threads/transcriptCopy";
 
 function selection(
   options: {

@@ -17,7 +17,6 @@ import type { WorkspaceUsageDay } from "./workspaceUsage";
 const USAGE_COLOR = "var(--color-violet-400)";
 const chartConfig = { count: { color: USAGE_COLOR, label: "Usage" } };
 
-/** Plot successful Workspace switches for one recipe over a trailing window. */
 export function WorkspaceUsageChart(props: {
   days: WorkspaceUsageDay[];
   range: TimeRangeDays;

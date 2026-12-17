@@ -1,32 +1,27 @@
 import type { AppContext } from "@/app/context-types";
 import type { Message } from "chat";
-import { appendConversationMessages } from "@/conversations/messages";
-import { recordSkippedConversationMessage } from "@/chat/runtime/conversation-message";
+import { appendThreadMessages } from "@/threads/messages";
+import { recordSkippedThreadMessage } from "@/chat/runtime/thread-message";
 import { parseContent } from "@/chat/slack/message/content";
-import { coerceThreadConversationState } from "@/chat/state/conversation";
+import { coerceThreadState } from "@/chat/state/thread";
 
-/**
- * Save a Slack message that starts no Turn as a skipped Message, so later
- * Turns see it. A redelivery saves nothing new: the Message id is the
- * idempotency key.
- */
 export async function saveSkippedSlackMessage(
   app: Pick<AppContext, "stores">,
   args: {
-    conversationId: string;
+    threadId: string;
     message: Message;
     skippedReason: string;
   },
 ): Promise<void> {
-  const conversation = coerceThreadConversationState(undefined);
-  recordSkippedConversationMessage({
-    conversation,
+  const thread = coerceThreadState(undefined);
+  recordSkippedThreadMessage({
+    conversation: thread,
     message: args.message,
     skippedReason: args.skippedReason,
     text: parseContent(args.message).text,
   });
-  await appendConversationMessages(app.stores.events, {
-    conversation,
-    conversationId: args.conversationId,
+  await appendThreadMessages(app.stores.events, {
+    conversation: thread,
+    threadId: args.threadId,
   });
 }

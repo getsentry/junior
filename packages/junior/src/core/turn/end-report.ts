@@ -1,38 +1,24 @@
-// The end of each Turn, reported to the host once. `publishEndedTurns` calls
-// `reportTurnsEnded` for the Turns whose Turn-ended send it recorded. The
-// message can come more than once, so the report cannot come from its
-// consumer.
 import { count, inArray } from "drizzle-orm";
 import type { EngineContext } from "@/core/engine-context";
 import { juniorTurns } from "@/db/schema/turns";
 import { juniorTurnInbox } from "@/db/schema/turn-inbox";
 import type { TurnFailureCode } from "@/db/schema/turns";
 
-/** How a Turn ended, as its stored state says. */
 type TurnEndOutcome = "completed" | "failed" | "cancelled";
 
-/** The facts of one Turn's end. */
 export type TurnEndReport = {
-  conversationId: string;
+  threadId: string;
   turnId: string;
-  /** The first claim. Undefined for a Turn that ended before it ran. */
   startedAtMs: number | undefined;
   endedAtMs: number;
   outcome: TurnEndOutcome;
   failureCode: TurnFailureCode | undefined;
   failureReason: string | undefined;
-  /** The inputs that the Turn took. */
   inputCount: number;
 };
 
-/** Receives the end of each Turn once, after the commit that ended it. */
 export type ReportTurnEnded = (report: TurnEndReport) => Promise<void>;
 
-/**
- * Reports the end of each of `turnIds` to the host. Call it once, right
- * after the commit that records their Turn-ended send. A crash between that
- * commit and the report loses the report.
- */
 export async function reportTurnsEnded(
   {
     executor,
@@ -47,7 +33,7 @@ export async function reportTurnsEnded(
     executor
       .db()
       .select({
-        conversationId: juniorTurns.conversationId,
+        threadId: juniorTurns.threadId,
         turnId: juniorTurns.id,
         state: juniorTurns.state,
         startedAt: juniorTurns.startedAt,
@@ -71,7 +57,7 @@ export async function reportTurnsEnded(
     }
     // oxlint-disable-next-line no-await-in-loop -- One commit ends few Turns.
     await reportTurnEnded({
-      conversationId: turn.conversationId,
+      threadId: turn.threadId,
       turnId: turn.turnId,
       startedAtMs: turn.startedAt?.getTime(),
       endedAtMs: turn.endedAt.getTime(),

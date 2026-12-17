@@ -13,7 +13,11 @@ struct SwipeBackEnabler: UIViewControllerRepresentable {
     }
 
     func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-      (navigationController?.viewControllers.count ?? 0) > 1
+      guard let navigationController, navigationController.viewControllers.count > 1 else { return false }
+      // Drop the composer's focus as the swipe starts, so the keyboard does
+      // not stay up over the screen underneath and type into the one leaving.
+      navigationController.view.endEditing(true)
+      return true
     }
   }
 }

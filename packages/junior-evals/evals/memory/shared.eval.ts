@@ -5,18 +5,13 @@ import { rubric, RubricJudge } from "@junior-evals/fixture/judge";
 import { readMemories } from "@junior-evals/fixture/memory";
 import { test } from "@junior-evals/fixture/test";
 
-/**
- * A stored memory about the conversation, not about one person. A memory
- * from a public channel is public: other people in the workspace can recall it.
- */
-const conversationMemory = (content: RegExp) =>
+const threadMemory = (content: RegExp) =>
   expect.objectContaining({
     content: expect.stringMatching(content),
     scope: "public",
     subjectType: "conversation",
   });
 
-/** A stored memory about one person. */
 const userMemory = expect.objectContaining({ subjectType: "user" });
 
 describe("Shared Memory", () => {
@@ -84,7 +79,7 @@ describe("Shared Memory", () => {
     );
 
     const memories = await readMemories(app);
-    expect(memories).toContainEqual(conversationMemory(/headers/i));
+    expect(memories).toContainEqual(threadMemory(/headers/i));
     expect(memories).not.toContainEqual(userMemory);
   });
 
@@ -116,7 +111,7 @@ describe("Shared Memory", () => {
     );
 
     const memories = await readMemories(app);
-    expect(memories).toContainEqual(conversationMemory(/heartbeat/i));
+    expect(memories).toContainEqual(threadMemory(/heartbeat/i));
     expect(memories).not.toContainEqual(userMemory);
   });
 
@@ -148,7 +143,7 @@ describe("Shared Memory", () => {
     );
 
     const memories = await readMemories(app);
-    expect(memories).toContainEqual(conversationMemory(/risk/i));
+    expect(memories).toContainEqual(threadMemory(/risk/i));
     expect(memories).not.toContainEqual(userMemory);
   });
 

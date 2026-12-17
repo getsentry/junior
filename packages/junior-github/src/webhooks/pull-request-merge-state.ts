@@ -1,7 +1,3 @@
-/**
- * The next-action read of one pull request: what decides the requester's
- * next action, read with a webhook installation token.
- */
 import * as z from "zod";
 import { issueInstallationToken } from "../credential-support.js";
 import {
@@ -11,13 +7,12 @@ import {
 import { githubGraphqlRequest } from "./graphql-request.js";
 import {
   type GitHubInstallationEnv,
+  PULL_REQUEST_READ_PERMISSIONS,
   splitRepository,
 } from "./installation-requests.js";
 
 const timestampSchema = z.iso.datetime({ offset: true });
 
-// GitHub can return a null node for a deleted or hidden item, so the
-// connection lists drop them.
 function nodesSchema<T extends z.ZodType>(node: T) {
   return z
     .array(node.nullable())
@@ -52,7 +47,6 @@ const nextActionSchema = z.object({
       defaultBranchRef: z.object({ name: z.string() }).nullable(),
       pullRequest: z.object({
         autoMergeRequest: z.object({}).nullable(),
-        // A deleted base branch has no ref.
         baseRef: z
           .object({
             associatedPullRequests: z.object({ totalCount: z.number() }),
@@ -67,7 +61,6 @@ const nextActionSchema = z.object({
         headRefOid: z.string(),
         isDraft: z.boolean(),
         isInMergeQueue: z.boolean(),
-        // A force push can move the head to a commit older than the removal.
         queueRemovalOrForcePush: z.object({
           nodes: nodesSchema(
             z.discriminatedUnion("__typename", [
@@ -95,6 +88,11 @@ const nextActionSchema = z.object({
               z.object({
                 __typename: z.literal("IssueComment"),
                 author: actorSchema,
+                createdAt: timestampSchema,
+              }),
+              z.object({
+                __typename: z.literal("ReadyForReviewEvent"),
+                actor: actorSchema,
                 createdAt: timestampSchema,
               }),
               z.object({
@@ -127,87 +125,30 @@ const reviewsPageSchema = z.object({
   }),
 });
 
-/**
- * One thing that a person or an App did on a pull request: `author` wrote a
- * comment or review, and `reviewRequest` asked `login` for a review. `login`
- * is the REST login, so a bot ends in `[bot]`.
- */
 export interface GitHubPullRequestActivity {
   at: Date;
-  /**
-   * `author`: a comment or a review by `login`. `reviewRequest`: GitHub
-   * asked `login` for a review. `reviewRequestRemoved`: `login` removed
-   * their own review request.
-   */
-  kind: "author" | "reviewRequest" | "reviewRequestRemoved";
+  kind: "author" | "readyForReview" | "reviewRequest" | "reviewRequestRemoved";
   login: string;
-  /** The state of an `author` review, such as `COMMENTED`. */
   review?: string;
 }
 
-/** The pull request facts that decide its next action. */
 export interface GitHubPullRequestMergeState {
-  /**
-   * The latest comments, reviews, and review requests, in no order. GitHub
-   * returns the latest 100 comments and review requests.
-   */
   activity: GitHubPullRequestActivity[];
-  /** A person turned on auto-merge, so GitHub merges it without them. */
   autoMerge: boolean;
-  /**
-   * The base branch is the head branch of another open pull request, so
-   * this one can merge only after that one. GitHub's merge state checks it
-   * only against the base branch. A pull request from the default branch,
-   * such as a sync into a long-lived branch, does not count.
-   */
   baseOpen: boolean;
+  baseRefName: string;
   draft: boolean;
-  /** When the head commit was made, as the time of the last push. */
   headCommittedAt?: Date;
   headSha: string;
-  /** A person added it to the merge queue, so GitHub merges it. */
   inMergeQueue: boolean;
-  /**
-   * The merge queue last removed it because the merge group's checks
-   * failed, and nothing was pushed since. GitHub's merge state checks only
-   * the head commit, so it can still say `clean`.
-   */
   mergeQueueFailed: boolean;
-  /**
-   * The requester's latest review that approves or requests changes
-   * approves it. Read for drafts too, from the last 100 reviews, because the
-   * requester marks an approved draft ready.
-   */
   requesterApproved: boolean;
-  /**
-   * GitHub's merge state, such as `clean` or `blocked`. `clean` means that
-   * the required reviews and every check and status passed, and there are
-   * no conflicts. Undefined when GitHub has not computed it yet.
-   */
   mergeableState?: string;
-  /** Logins of the people whose review GitHub still requests. */
   requestedReviewers: string[];
-  /** Logins of the people and Apps whose review GitHub requests. */
   reviewRequestLogins: string[];
-  /**
-   * GitHub still requests a review from a person or a team. A team that
-   * the App cannot read has no login, so `requestedReviewers` misses it.
-   */
   reviewPending: boolean;
-  /**
-   * Logins of the people whose latest submitted review was not dismissed,
-   * including a comment-only review. Read only when the pull request is open
-   * and not a draft.
-   */
   reviewedBy: string[];
-  /**
-   * `approved` with at least one approval and no reviewer who still
-   * requests changes. `changesRequested` while a reviewer still requests
-   * changes. Undefined with neither. Read only when the pull request is
-   * open and not a draft.
-   */
   reviewOutcome?: "approved" | "changesRequested";
-  /** GitHub's review decision, which a repository with no rule lacks. */
   reviewDecision?: "APPROVED" | "CHANGES_REQUESTED" | "REVIEW_REQUIRED";
   state: "closed" | "merged" | "open";
   title: string;
@@ -215,22 +156,12 @@ export interface GitHubPullRequestMergeState {
   url: string;
 }
 
-// GraphQL gives a bot's login without the `[bot]` that REST and webhooks add.
 function restLogin(actor: { __typename: string; login: string }): string {
   return actor.__typename === "Bot" ? `${actor.login}[bot]` : actor.login;
 }
 
 type Review = z.output<typeof reviewsSchema>["nodes"][number];
 
-/**
- * Read whether a pull request is ready to merge, whether the requester
- * changed their review, and who acted on it last, with a read-only token
- * and one GraphQL query. GitHub computes the merge state after a change,
- * so an unknown state is read once more. A pull request with more than 100
- * reviews reads the older pages too. Each reviewer counts by their latest
- * approval, change request, or dismissal. Comments do not change the
- * result.
- */
 export async function loadPullRequestMergeState(
   env: GitHubInstallationEnv,
   pullRequest: { number: number; repositoryFullName: string },
@@ -242,7 +173,7 @@ export async function loadPullRequestMergeState(
   );
   const token = await issueInstallationToken({
     ...env,
-    permissions: { pull_requests: "read" },
+    permissions: PULL_REQUEST_READ_PERMISSIONS,
     repositories: [name],
   });
   const variables = { name, number: pullRequest.number, owner };
@@ -266,7 +197,6 @@ export async function loadPullRequestMergeState(
   }
   const reviews: Review[] = [...pull.reviews.nodes];
   let page = pull.reviews.pageInfo;
-  // Older pages can hold a reviewer's latest change request.
   while (open && page.hasPreviousPage && page.startCursor) {
     const older = reviewsPageSchema.parse(
       // oxlint-disable-next-line no-await-in-loop -- Each page starts at the cursor of the page after it.
@@ -283,6 +213,12 @@ export async function loadPullRequestMergeState(
         at: new Date(item.createdAt),
         kind: "author",
         login: restLogin(item.author),
+      });
+    } else if (item.__typename === "ReadyForReviewEvent" && item.actor) {
+      activity.push({
+        at: new Date(item.createdAt),
+        kind: "readyForReview",
+        login: restLogin(item.actor),
       });
     } else if (
       item.__typename === "ReviewRequestedEvent" &&
@@ -329,6 +265,7 @@ export async function loadPullRequestMergeState(
     baseOpen:
       pull.baseRefName !== repository.defaultBranchRef?.name &&
       (pull.baseRef?.associatedPullRequests.totalCount ?? 0) > 0,
+    baseRefName: pull.baseRefName,
     draft: pull.isDraft,
     ...(headCommittedAt
       ? { headCommittedAt: new Date(headCommittedAt) }
@@ -366,7 +303,6 @@ export async function loadPullRequestMergeState(
     updatedAt: pull.updatedAt,
     url: pull.url,
   };
-  // GitHub lists reviews oldest first, so a later one replaces an earlier.
   const latest = new Map<string, Review>();
   for (const review of reviews) {
     if (
@@ -382,8 +318,6 @@ export async function loadPullRequestMergeState(
   state.requesterApproved = requesterReview?.state === "APPROVED";
   if (!open) return state;
 
-  // A dismissed review counts only when it is the person's latest review.
-  // GitHub keeps their earlier reviews, such as a comment before it.
   const latestSubmitted = new Map<string, string>();
   for (const review of reviews) {
     if (review.author && review.submittedAt && review.state !== "PENDING") {
@@ -400,4 +334,32 @@ export async function loadPullRequestMergeState(
     state.reviewOutcome = "approved";
   }
   return state;
+}
+
+export function withRequestedReview(
+  state: GitHubPullRequestMergeState,
+  request: {
+    at: Date;
+    login: string;
+    requestedReviewers: string[];
+    updatedAt: string;
+  },
+): GitHubPullRequestMergeState | undefined {
+  const lower = request.login.toLowerCase();
+  const has = (logins: string[]) =>
+    logins.some((login) => login.toLowerCase() === lower);
+  if (!has(request.requestedReviewers)) return undefined;
+  const add = (logins: string[]) =>
+    has(logins) ? logins : [...logins, request.login];
+  return {
+    ...state,
+    activity: [
+      ...state.activity,
+      { at: request.at, kind: "reviewRequest", login: request.login },
+    ],
+    requestedReviewers: add(state.requestedReviewers),
+    reviewPending: true,
+    reviewRequestLogins: add(state.reviewRequestLogins),
+    updatedAt: request.updatedAt,
+  };
 }

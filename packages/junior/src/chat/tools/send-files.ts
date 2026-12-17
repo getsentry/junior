@@ -9,12 +9,7 @@ import {
 } from "@/chat/tool-support/send-files";
 import { zodTool } from "@/chat/tool-support/zod-tool";
 
-/**
- * Store files in the active Conversation, on a platform with no Location to
- * deliver them to.
- *
- * @runBuilt sendFiles
- */
+/** @runBuilt sendFiles */
 export function createSendFilesTool(
   app: Pick<AppContext, "stores">,
   state: ToolState,
@@ -30,6 +25,7 @@ export function createSendFilesTool(
     },
     description:
       "Attach one or more sandbox files to the active conversation. Files use the conversation's access rules; this does not publish public URLs.",
+    executionMode: "sequential",
     inputSchema: sendFilesInputSchema,
     outputSchema: sendFilesResultSchema,
     execute: (input, options) =>

@@ -8,6 +8,7 @@ import {
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 
 import { Button } from "../components/ui/button";
+import { StableLabel } from "../components/ui/stable-label";
 import { Checkbox } from "../components/ui/checkbox";
 import {
   Field,
@@ -69,7 +70,6 @@ function timezoneOptions(): string[] {
   }
 }
 
-/** Show the device control and notification hours on the Settings page. */
 export function NotificationSettingsCard() {
   const settingsQuery = useQuery(notificationSettingsQuery);
 
@@ -81,9 +81,8 @@ export function NotificationSettingsCard() {
         title="Push notifications"
       />
       <p className="mt-2 mb-0 text-sm text-dashboard-text-muted">
-        Get a notification when {getDashboardAgentName()} replies to a
-        conversation you started here. Slack threads keep using Slack
-        notifications.
+        Get a notification when {getDashboardAgentName()} replies to a thread
+        you started here. Slack threads keep using Slack notifications.
       </p>
       {settingsQuery.isPending ? (
         <NotificationSettingsSkeleton />
@@ -122,8 +121,6 @@ function DeviceSection({ settings }: { settings: NotificationSettings }) {
     queryKey: pushDeviceQueryKey,
     queryFn: async () => (await currentPushSubscription())?.endpoint ?? null,
   });
-  // Install the worker before the user taps "Turn on", so the subscribe call
-  // does not wait for it.
   const canEnable = support === "supported" && Boolean(settings.publicKey);
   useEffect(() => {
     if (canEnable)
@@ -196,7 +193,9 @@ function DeviceSection({ settings }: { settings: NotificationSettings }) {
               onClick={() => disable.mutate()}
               type="button"
             >
-              {disable.isPending ? "Turning off…" : "Turn off on this device"}
+              <StableLabel labels={["Turning off…", "Turn off on this device"]}>
+                {disable.isPending ? "Turning off…" : "Turn off on this device"}
+              </StableLabel>
             </Button>
             <Button
               variant="outline"
@@ -204,7 +203,9 @@ function DeviceSection({ settings }: { settings: NotificationSettings }) {
               onClick={() => test.mutate()}
               type="button"
             >
-              {test.isPending ? "Sending…" : "Send a test"}
+              <StableLabel labels={["Sending…", "Send a test"]}>
+                {test.isPending ? "Sending…" : "Send a test"}
+              </StableLabel>
             </Button>
           </>
         ) : (
@@ -216,7 +217,9 @@ function DeviceSection({ settings }: { settings: NotificationSettings }) {
             type="button"
             variant="default"
           >
-            {enable.isPending ? "Turning on…" : "Turn on for this device"}
+            <StableLabel labels={["Turning on…", "Turn on for this device"]}>
+              {enable.isPending ? "Turning on…" : "Turn on for this device"}
+            </StableLabel>
           </Button>
         )}
       </div>
@@ -401,7 +404,9 @@ function ScheduleForm({ settings }: { settings: NotificationSettings }) {
           disabled={!changed || !valid || save.isPending}
           type="submit"
         >
-          {save.isPending ? "Saving…" : "Save hours"}
+          <StableLabel labels={["Saving…", "Save hours"]}>
+            {save.isPending ? "Saving…" : "Save hours"}
+          </StableLabel>
         </Button>
         {save.isSuccess ? (
           <p className="m-0 text-sm text-emerald-300">Hours saved.</p>

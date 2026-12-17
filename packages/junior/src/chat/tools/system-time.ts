@@ -48,12 +48,6 @@ export const systemTimeToolDefinition = zodToolDefinition({
   }),
 });
 
-/**
- * Current-time lookup for turn answers.
- *
- * Accept an optional IANA timezone so remembered local-time preferences can be
- * answered without shelling out to bash for conversion.
- */
 export function createSystemTimeTool() {
   return zodTool({
     ...systemTimeToolDefinition,
@@ -115,6 +109,5 @@ function getTimeZoneOffsetMinutes(
     parts.minute,
     parts.second,
   );
-  // Match Date#getTimezoneOffset: minutes to add to local time to get UTC.
   return Math.round((timestampMs - asUtcMs) / 60000);
 }

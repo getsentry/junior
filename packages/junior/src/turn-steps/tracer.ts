@@ -1,7 +1,4 @@
-// The host's tracer for core: it records core's spans and metrics with the
-// Sentry SDK. A trace context's `trace` is a `sentry-trace` header.
 import * as Sentry from "@sentry/node";
-import { getLogContextAttributesForSpan } from "@/chat/logging";
 import type {
   EngineTracer,
   FailableSpan,
@@ -20,43 +17,33 @@ function spanLink({ trace }: TraceContext) {
     : [];
 }
 
-/** The trace context of the active span, so other work can link to it. */
 export function activeTraceContext(): TraceContext | undefined {
   const trace = Sentry.getTraceData()["sentry-trace"];
   return trace ? { trace } : undefined;
 }
 
-/** Sets attributes on the active span, such as ids that a step learns late. */
 export function setActiveSpanAttributes(attributes: SpanAttributes): void {
   Sentry.getActiveSpan()?.setAttributes(attributes);
 }
 
-/** Adds one to a counter metric. Metrics are not sampled, unlike spans. */
 export function countMetric(name: string, attributes: SpanAttributes): void {
   Sentry.metrics.count(name, 1, { attributes });
 }
 
-// OpenTelemetry status code for an error.
 const SPAN_STATUS_ERROR = 2;
 
-/**
- * Runs `run` in a span whose op is `name`, and whose name is too by default.
- * The span also has the attributes of the bound log context.
- */
 export function withSpan<T>(
   name: string,
   attributes: SpanAttributes,
   run: (span: FailableSpan) => Promise<T>,
   options: WithSpanOptions = {},
 ): Promise<T> {
-  // startSpanManual, not startSpan: startSpan sets the error status on every
-  // throw, including expected ones.
   const start = () =>
     Sentry.startSpanManual(
       {
         name: options.spanName ?? name,
         op: name,
-        attributes: { ...getLogContextAttributesForSpan(name), ...attributes },
+        attributes,
         links: options.links?.flatMap(spanLink),
       },
       async (span) => {
@@ -87,7 +74,6 @@ export function withSpan<T>(
   return options.newTrace ? Sentry.startNewTrace(start) : start();
 }
 
-/** Records core's spans and metrics with the Sentry SDK. */
 export const engineTracer: EngineTracer = {
   withSpan: (name, attributes, run, options) =>
     withSpan(

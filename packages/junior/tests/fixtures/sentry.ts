@@ -10,28 +10,25 @@ type SentryLog = Parameters<
   NonNullable<Sentry.NodeOptions["beforeSendLog"]>
 >[0];
 
-/** What the Sentry client sent during the current test, oldest first. */
+const AI_INTEGRATIONS = new Set(["PiAi", "VercelAI"]);
+
+export function aiIntegrations() {
+  const integrations = createSentryOptions({}).integrations;
+  return typeof integrations === "function"
+    ? integrations([]).filter(({ name }) => AI_INTEGRATIONS.has(name))
+    : [];
+}
+
 export interface SentryCapture {
   client: () => Sentry.NodeClient;
-  /** Error events after Junior's scrubbing. */
   events: Sentry.ErrorEvent[];
-  /** Logs after Junior's scrubbing. */
   logs: SentryLog[];
-  /** Spans as they start, so a test can read one that has not ended. */
   startedSpans: Parameters<typeof Sentry.spanToJSON>[0][];
-  /** Spans as they end, before they have an end time. */
   endedSpans: Parameters<typeof Sentry.spanToJSON>[0][];
-  /** Ended spans as JSON. */
   spans: ReturnType<typeof Sentry.spanToJSON>[];
-  /** Give the current test its own client with these options, such as a DSN. */
   initClient: (options: Sentry.NodeOptions) => Sentry.NodeClient;
 }
 
-/**
- * Run each test of the file with a real Sentry client that has Junior's
- * options and sends nothing. Each test starts with empty captures and its own
- * isolation scope, so tags and users do not leak into the next test.
- */
 export function useSentryCapture(): SentryCapture {
   let client: Sentry.NodeClient | undefined;
 
@@ -40,9 +37,8 @@ export function useSentryCapture(): SentryCapture {
       ...createSentryOptions({}),
       dsn: "https://public@example.com/1",
       tracesSampleRate: 1,
-      // Default integrations patch Node and fetch for the whole worker.
       defaultIntegrations: false,
-      integrations: [],
+      integrations: aiIntegrations(),
       beforeSend: (event) => {
         capture.events.push(scrubPrivateSentryEvent(event));
         return null;
@@ -65,7 +61,9 @@ export function useSentryCapture(): SentryCapture {
     });
     created.on("spanEnd", (span) => {
       capture.endedSpans.push(span);
-      capture.spans.push(Sentry.spanToJSON(span));
+    });
+    created.on("processSpan", (span) => {
+      capture.spans.push(structuredClone(span));
     });
     return created;
   }
@@ -80,7 +78,6 @@ export function useSentryCapture(): SentryCapture {
     startedSpans: [],
     endedSpans: [],
     spans: [],
-    // Each test has its own isolation scope, so the client stays in it.
     initClient: init,
   };
 
@@ -93,7 +90,6 @@ export function useSentryCapture(): SentryCapture {
   });
 
   beforeEach(() => {
-    // An earlier file in the worker can leave a scope bound to its client.
     if (client) Sentry.setCurrentClient(client);
     capture.events.length = 0;
     capture.logs.length = 0;

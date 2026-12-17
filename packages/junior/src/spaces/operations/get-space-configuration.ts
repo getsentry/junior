@@ -4,10 +4,6 @@ import { listSpaceConfiguration } from "../configuration";
 import { spaceParamsSchema } from "../schema/space";
 import { spaceConfigurationSchema } from "../schema/space-configuration";
 
-/**
- * Read a Space's configuration. Anyone who reads the Space reads it.
- * Junior changes it with its `setConfiguration` tool, when a member asks.
- */
 export const getSpaceConfigurationOperation = defineOperation({
   name: "getSpaceConfiguration",
   description: "Read the configuration of one space that you can see.",

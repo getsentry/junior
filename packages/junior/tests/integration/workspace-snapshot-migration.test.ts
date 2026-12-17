@@ -1,7 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { readMigrationFiles } from "drizzle-orm/migrator";
 import { describe, expect, it } from "vitest";
-import { applyCoreMigrations } from "../fixtures/conversation-sql-migrations";
+import { applyCoreMigrations } from "../fixtures/thread-sql-migrations";
 import { createEmptyJuniorSqlFixture } from "../fixtures/sql";
 
 const coreMigrations = readMigrationFiles({

@@ -45,13 +45,11 @@ function actorName(person: ActorSummaryReport): string {
   );
 }
 
-/** Render the actor directory returned by the REST API. */
 export function PeoplePage() {
   const query = useActorDirectoryData();
   return <PeoplePageContent data={query.data} error={query.error} />;
 }
 
-/** Render People analytics, failure states, and the actor directory. */
 export function PeoplePageContent(props: {
   data: ActorDirectoryReport | undefined;
   error: unknown;
@@ -77,16 +75,14 @@ export function PeoplePageContent(props: {
         hours: data.activityHours,
         sixHours: data.activitySixHours,
         range,
-        emptySixHour: (date) => ({ activePeople: 0, conversations: 0, date }),
+        emptySixHour: (date) => ({ activePeople: 0, threads: 0, date }),
       })
     : [];
   const bucketUnit = timeRangeBucketUnit(range);
   const people = data ? sortPeople(data.people, deferredSort, range) : [];
-  // Count activity from the same per-range windows as spend/directory stats.
-  // Chart buckets (especially 6h on 7d) can start mid-day and would drift.
   const activePeople =
-    data?.people.filter((person) => person.windows[range].conversations > 0)
-      .length ?? 0;
+    data?.people.filter((person) => person.windows[range].threads > 0).length ??
+    0;
   const totalSpend =
     data?.people.reduce(
       (total, person) => total + person.windows[range].costUsd,

@@ -1,21 +1,22 @@
-// Main's work after a Turn, for a core Turn: its Conversation title, its
-// session tasks, such as memory capture, and its Conversation metadata. Its
-// own consumer group of the Turn-ended messages runs it, so its wait for the
-// Turn's end event does not hold up the other steps after a Turn.
 import type { AppContext } from "@/app/context-types";
-import type { SendPluginTask } from "@/chat/plugins/task-runner";
-import type { QueueConsumer } from "@/queue/contract";
-import { hydrateConversationMessages } from "@/conversations/messages";
+import type { PluginTaskQueueMessage } from "@/chat/plugins/task-queue";
 import {
-  scheduleConversationTitle,
-  settleConversationTitleWork,
-} from "@/chat/services/conversation-title";
-import { coerceThreadConversationState } from "@/chat/state/conversation";
-import { runTurnEndTasks } from "@/chat/task-execution/turn-end-tasks";
+  processPluginTask,
+  scheduleSessionCompletedPluginTasks,
+  type SendPluginTask,
+} from "@/chat/plugins/task-runner";
+import { THREAD_METADATA_TASK } from "@/threads/metadata/task";
+import type { TurnBehavior } from "@/threads/kind-behavior";
+import type { QueueConsumer } from "@/queue/contract";
+import { hydrateThreadMessages } from "@/threads/messages";
+import {
+  scheduleThreadTitle,
+  settleThreadTitleWork,
+} from "@/chat/services/thread-title";
+import { coerceThreadState } from "@/chat/state/thread";
 import type { EngineContext } from "@/core/engine-context";
-import { readTurnEndedMessages } from "@/core/turn/ended";
 import { findTurn, type TurnRecord } from "@/core/turn/state";
-import { withLogContext } from "@/chat/logging";
+import { logException, withLogContext } from "@/chat/logging";
 import { compat__hasWrittenTurnEnd } from "@/delivery/compat__turn-ended";
 import { findReplyFailure } from "@/delivery/reply-failed";
 import {
@@ -24,22 +25,17 @@ import {
 } from "@/delivery/turn-replies";
 import type { HostEngineContext } from "./engine-context";
 import { findTurnRequester, findTurnRequesterSource } from "./requester";
-import { findRootConversationId, requesterLogContext } from "./step-telemetry";
-import { readTurnConversation } from "./turn-behavior";
+import { findRootThreadId, requesterLogContext } from "./step-telemetry";
+import { readTurnThread } from "./turn-behavior";
+import { readTurnSettledMessages } from "./turn-settled";
 
-/**
- * The queue consumer that runs the work after each core Turn, once main's end
- * event of the Turn exists, as main runs it after the end. `sendPluginTask`
- * queues the session tasks, as main's Slack Turn does. Without it, they run
- * here, as the local CLI's do.
- */
 export function turnEndTasksConsumer(
   app: AppContext,
   engineCtx: HostEngineContext,
   sendPluginTask?: SendPluginTask,
 ): QueueConsumer {
   return retryWhileRepliesPending(
-    readTurnEndedMessages(engineCtx, async ({ turnId }) => {
+    readTurnSettledMessages(engineCtx, async ({ turnId }) => {
       await runCoreTurnEndTasks(app, engineCtx, turnId, sendPluginTask);
     }),
   );
@@ -52,29 +48,22 @@ async function runCoreTurnEndTasks(
   send: SendPluginTask | undefined,
 ): Promise<void> {
   const turn = await findTurn(ctx, turnId);
-  // A Turn that never ran gets no end event, and main runs nothing for it.
   if (!turn?.startedAt) {
     return;
   }
-  // The end event follows the Turn's replies, and a run's answer, so this
-  // tries again until another consumer writes it.
   if (!(await compat__hasWrittenTurnEnd(ctx, turn))) {
     throw new TurnRepliesPendingError(turn.turnId);
   }
-  // Main runs this work in its run's log context. Telemetry must not stop
-  // the work.
-  const [found, rootConversationId] = await Promise.all([
+  const [found, rootThreadId] = await Promise.all([
     findTurnRequester({ app, executor: ctx.executor }, turn).catch(
       () => undefined,
     ),
-    findRootConversationId(ctx.executor, turn.conversationId).catch(
-      () => undefined,
-    ),
+    findRootThreadId(ctx.executor, turn.threadId).catch(() => undefined),
   ]);
   await withLogContext(
     {
-      conversationId: turn.conversationId,
-      rootConversationId,
+      threadId: turn.threadId,
+      rootThreadId,
       turnEngine: "core",
       ...requesterLogContext(found),
     },
@@ -88,33 +77,82 @@ async function runEndedTurnTasks(
   turn: TurnRecord,
   send: SendPluginTask | undefined,
 ): Promise<void> {
-  // Main starts the title once a Turn's messages are stored, before its
-  // session tasks run, so a reply notice can show it.
-  await writeConversationTitle(app, turn.conversationId);
+  await writeThreadTitle(app, turn.threadId);
   const source = await findTurnRequesterSource(ctx, turn);
-  const { behavior } = await readTurnConversation(ctx, turn, { source });
+  const { behavior } = await readTurnThread(ctx, turn, { source });
   await runTurnEndTasks({
     app,
     behavior,
-    // As main, a Turn whose reply Slack refused did not complete.
     completed:
       turn.state === "completed" && !(await findReplyFailure(ctx, turn)),
-    conversationId: turn.conversationId,
+    threadId: turn.threadId,
     ...(send ? { send } : undefined),
     turnId: turn.turnId,
   });
 }
 
-/**
- * Starts the Conversation's title from its stored Messages, as main does
- * once it stores them, and waits for it. Main writes a title only once.
- */
-export async function writeConversationTitle(
-  app: Parameters<typeof scheduleConversationTitle>[0],
-  conversationId: string,
+export async function writeThreadTitle(
+  app: Parameters<typeof scheduleThreadTitle>[0],
+  threadId: string,
 ): Promise<void> {
-  const conversation = coerceThreadConversationState(undefined);
-  await hydrateConversationMessages(app, { conversation, conversationId });
-  scheduleConversationTitle(app, { conversation, conversationId });
-  await settleConversationTitleWork(app, conversationId);
+  const thread = coerceThreadState(undefined);
+  await hydrateThreadMessages(app, {
+    conversation: thread,
+    threadId,
+  });
+  scheduleThreadTitle(app, { conversation: thread, threadId });
+  await settleThreadTitleWork(app, threadId);
+}
+
+async function runTask(
+  app: AppContext,
+  message: PluginTaskQueueMessage,
+  threadId: string,
+  turnId: string,
+): Promise<void> {
+  try {
+    await processPluginTask(message, { app });
+  } catch (error) {
+    logException(error, "conversation.plugin.session_completion_task.failed", {
+      threadId,
+      pluginName: message.plugin,
+      taskName: message.name,
+      turnId,
+    });
+  }
+}
+
+async function runTurnEndTasks(args: {
+  app: AppContext;
+  behavior: Pick<TurnBehavior, "threadMetadata" | "sessionTasks">;
+  completed: boolean;
+  threadId: string;
+  send?: SendPluginTask;
+  turnId: string;
+}): Promise<void> {
+  const { behavior, threadId, turnId } = args;
+  const params = { threadId, sessionId: turnId };
+  const send =
+    args.send ??
+    (async (message: PluginTaskQueueMessage) => {
+      await runTask(args.app, message, threadId, turnId);
+    });
+  if (args.completed && behavior.sessionTasks) {
+    try {
+      await scheduleSessionCompletedPluginTasks(args.app, params, send);
+    } catch (error) {
+      logException(
+        error,
+        "conversation.plugin.session_completion_task.failed",
+        {
+          threadId,
+          turnId,
+        },
+      );
+    }
+    return;
+  }
+  if (args.completed && behavior.threadMetadata) {
+    await send({ ...THREAD_METADATA_TASK, params });
+  }
 }

@@ -1,14 +1,3 @@
-/**
- * Models call `modelOnly` tools from scripts, but those tools run only as
- * direct calls. The VM declares them anyway, so such a call reaches the
- * bridge with its arguments, and the bridge fails it with the call to make
- * instead. Without a declaration, pi fails the property read with a hint
- * that does not apply to Junior, and a script that catches it hides the
- * mistake from the model.
- *
- * Tool exposure decides which names these are. This module owns only the
- * text that each one gets.
- */
 import { SEARCH_TOOLS_NAME } from "@/chat/tool-support/catalog-search";
 import { EXECUTE_TOOL_NAME } from "@/chat/tool-support/catalog-tool-call";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
@@ -30,10 +19,6 @@ function executeToolRedirect(
   return `${EXECUTE_TOOL_NAME} does not run in a script, and ${toolName} is not a script tool. Call ${toolName} outside the script.`;
 }
 
-/**
- * The error for a script call to a `modelOnly` tool. Without `input`, the
- * text describes the tool.
- */
 export function scriptRedirect(
   toolName: string,
   input: unknown,
@@ -49,7 +34,6 @@ export function scriptRedirect(
   }
 }
 
-/** VM declarations for the `modelOnly` tools. */
 export function redirectDeclarations(
   modelOnlyTools: readonly string[],
   scriptTools: Record<string, AnyToolDefinition>,

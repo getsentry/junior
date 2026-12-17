@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
-  uploadFilesToConversation,
+  uploadFilesToThread,
   uploadFilesToSlackThread,
 } from "@/chat/slack/outbound";
 import {
@@ -166,7 +166,7 @@ describe("uploadFilesToSlackThread", () => {
     });
 
     await expect(
-      uploadFilesToConversation(testApp(), {
+      uploadFilesToThread(testApp(), {
         channelId: "C0NOMETADATA",
         files: [
           {

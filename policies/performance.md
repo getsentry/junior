@@ -28,7 +28,7 @@ each rule, so new code cannot drift from it.
   keys with a key factory, such as `inboxItemListQueryKey`. Write a mutation
   response into the cache with `setQueryData`, and do not refetch it. When a
   change touches a family of queries, call the helper that owns that family,
-  such as `invalidateConversationFeeds` or `invalidateInboxItemCollections`.
+  such as `invalidateThreadFeeds` or `invalidateInboxItemCollections`.
   Do not invalidate, refetch, reset, or remove a key with two or fewer parts,
   unless you pass `exact: true`. Check: dashboard oxlint `query-invalidation/no-broad-query-invalidation`.
 - In the dashboard, do not poll a query with `refetchInterval`. `/api/versions`

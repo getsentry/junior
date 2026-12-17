@@ -1,14 +1,9 @@
-// The spans and logs of a core Turn's end, under main's names: one
-// `chat.turn` for each Turn that ran, one `chat.reply` for each whose first
-// input came from Slack, and turn-logs.ts. Main opens one `chat.turn` for
-// each run or resume. A core Turn gets one, from its first claim to its end,
-// so its waits count.
 import { asc, eq } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
 import type { BotConfig } from "@/chat/config";
 import { logContextToAttributes, type LogAttributes } from "@/chat/log-context";
 import { logException } from "@/chat/logging";
-import { turnTriggerLogContext } from "@/chat/task-execution/turn-telemetry";
+import { turnTriggerLogContext } from "@/turn-steps/turn-telemetry";
 import type { PiMessage } from "@/core/model/pi-messages";
 import * as Sentry from "@/chat/sentry";
 import type { EngineContext } from "@/core/engine-context";
@@ -22,7 +17,7 @@ import { inputSource } from "./input-source";
 import { findTurnRequester } from "./requester";
 import { runMessageAttributes } from "./run-diagnostics";
 import {
-  findRootConversationId,
+  findRootThreadId,
   findTurnEventTypes,
   requesterLogContext,
 } from "./step-telemetry";
@@ -32,7 +27,6 @@ import {
   logTurnEnded,
 } from "./turn-logs";
 
-/** The report hook that gives a core Turn's end main's spans. */
 export function turnEndTelemetry(
   deps: Pick<EngineContext, "executor"> & {
     app: Pick<AppContext, "config" | "sql">;
@@ -41,7 +35,6 @@ export function turnEndTelemetry(
 ): ReportTurnEnded {
   return async (report) => {
     const { startedAtMs, endedAtMs } = report;
-    // A Turn that never ran has no run to time.
     if (startedAtMs === undefined) {
       return;
     }
@@ -50,22 +43,21 @@ export function turnEndTelemetry(
       endedAtMs,
       failed: report.outcome === "failed",
     };
-    // Telemetry must not change what follows the end.
     try {
       const base = {
-        "gen_ai.conversation.id": report.conversationId,
+        "gen_ai.conversation.id": report.threadId,
         "app.turn.id": report.turnId,
         "app.turn.engine": "core",
       };
       await logDeadLetteredInputs(deps, report);
       const first = await firstInput(deps, report.turnId);
-      const [found, rootConversationId, eventTypes] = await Promise.all([
+      const [found, rootThreadId, eventTypes] = await Promise.all([
         findTurnRequester(deps, report),
-        findRootConversationId(deps.executor, report.conversationId),
+        findRootThreadId(deps.executor, report.threadId),
         findTurnEventTypes(deps.executor, report.turnId),
       ]);
       const requester = logContextToAttributes({
-        rootConversationId,
+        rootThreadId,
         ...requesterLogContext(found),
         ...turnTriggerLogContext(found?.requester.source?.kind, eventTypes),
       });
@@ -82,7 +74,6 @@ export function turnEndTelemetry(
       });
       const source = first && inputSource(first.source);
       const channelId = source?.kind === "slack" ? source.channelId : undefined;
-      // Only a log or a span that needs the history loads it.
       let loaded: PiMessage[] | undefined;
       const history = async () =>
         (loaded ??= await loadTurnAgentHistory(deps, report.turnId));
@@ -100,7 +91,6 @@ export function turnEndTelemetry(
         ...base,
         ...requester,
         "messaging.destination.name": channelId,
-        // The Turn is the Run.
         "app.run.id": report.turnId,
         "gen_ai.request.model": bot.modelId,
         "gen_ai.request.reasoning.level": bot.reasoningLevel,
@@ -110,14 +100,12 @@ export function turnEndTelemetry(
     } catch (error) {
       logException(error, "turn.end_telemetry.failed", {
         "app.turn.id": report.turnId,
-        "gen_ai.conversation.id": report.conversationId,
+        "gen_ai.conversation.id": report.threadId,
       });
     }
   };
 }
 
-// Each span has its own trace, as `chat.turn` does on main, and links to the
-// span that was active at the end, such as the step that ended the Turn.
 function emitTurnSpan(
   name: string,
   {
@@ -145,7 +133,6 @@ function emitTurnSpan(
   });
 }
 
-// The Turn's oldest input.
 async function firstInput(
   { executor }: Pick<EngineContext, "executor">,
   turnId: string,
@@ -164,7 +151,6 @@ async function firstInput(
   return first;
 }
 
-// As main: from ingress to the first claim. A negative wait is clock skew.
 function inputWaitMs(
   input: { payload: Record<string, unknown> },
   startedAtMs: number,
@@ -178,8 +164,6 @@ function inputWaitMs(
   return waitMs >= 0 ? Math.round(waitMs) : undefined;
 }
 
-// Main's `exception.message` of a failed run that is not a provider error:
-// the stored end reason, such as the message of the step's failure.
 async function failureMessage(
   deps: Pick<EngineContext, "executor">,
   report: TurnEndReport,
@@ -192,8 +176,6 @@ async function failureMessage(
   return endReason ? { "exception.message": endReason } : undefined;
 }
 
-// As main: from the send to ingress. A negative lag is clock skew, and a row
-// from before ingress stored the received time has none.
 function inputDeliveryLagMs(input: {
   sentAt: Date;
   payload: Record<string, unknown>;
@@ -207,8 +189,6 @@ function inputDeliveryLagMs(input: {
   return lagMs >= 0 ? lagMs : undefined;
 }
 
-// Main's `app.ai.outcome` covers a run that saved a result, so a cancelled
-// Turn has none. Core fails a model request as `model_execution_failed`.
 function replyAttributes(
   report: TurnEndReport,
   history: PiMessage[],
@@ -230,8 +210,6 @@ function replyAttributes(
     ...(outcome ? { "app.ai.outcome": outcome } : undefined),
     ...(failureCode ? { "app.ai.failure_code": failureCode } : undefined),
     ...counts,
-    // Core keeps a failed reply out of the history, so the last stored stop
-    // reason is not the failed request's.
     ...(finishReasons && outcome !== "provider_error"
       ? { "gen_ai.response.finish_reasons": finishReasons }
       : undefined),

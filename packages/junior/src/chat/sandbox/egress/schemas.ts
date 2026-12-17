@@ -18,15 +18,10 @@ export const sandboxEgressGrantSchema = pluginGrantSchema;
 export const sandboxEgressCredentialContextSchema = z
   .object({
     credentials: credentialContextSchema,
-    /**
-     * Conversation that the credentials act for. Telemetry and per-Conversation
-     * limits only; it grants nothing.
-     */
-    conversationId: z.string().min(1).optional(),
+    threadId: z.string().min(1).optional(),
     egressId: z.string().min(1),
     expiresAtMs: finiteNumberSchema,
     contextId: z.string().min(1),
-    /** Run Source that write audit events name. Telemetry only; it grants nothing. */
     source: credentialAuditSourceSchema.optional(),
   })
   .strict();
@@ -79,7 +74,6 @@ const sandboxEgressUpstreamPermissionDeniedSignalSchema = z
   })
   .strict();
 
-/** A request that Junior's egress policy refused before it chose a credential. */
 const sandboxEgressPolicyDeniedSignalSchema = z
   .object({
     message: z.string().min(1),
@@ -119,7 +113,6 @@ export type SandboxEgressAuthRequiredSignal = z.output<
 export type SandboxEgressPermissionDeniedSignal = z.output<
   typeof sandboxEgressPermissionDeniedSignalSchema
 >;
-/** Parse a host-owned sandbox egress auth signal from state or tool results. */
 export function parseSandboxEgressAuthRequiredSignal(
   value: unknown,
 ): SandboxEgressAuthRequiredSignal | undefined {
@@ -127,7 +120,6 @@ export function parseSandboxEgressAuthRequiredSignal(
   return result.success ? result.data : undefined;
 }
 
-/** Parse a host-owned sandbox egress permission-denied signal from state or tool results. */
 export function parseSandboxEgressPermissionDeniedSignal(
   value: unknown,
 ): SandboxEgressPermissionDeniedSignal | undefined {

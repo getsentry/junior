@@ -11,8 +11,6 @@ import {
 import { useDatabase } from "../../junior/tests/fixtures/sql";
 
 const packageRoot = path.resolve(import.meta.dirname, "..");
-// The Junior package that the dashboard resolves. The app links the same
-// copy, so the build bundles one Junior and the dashboard reads its context.
 const juniorRoot = fs.realpathSync(
   path.join(packageRoot, "node_modules", "@sentry", "junior"),
 );
@@ -25,9 +23,6 @@ function linkPackage(root: string, name: string, target: string): void {
   fs.symlinkSync(target, linkPath, "dir");
 }
 
-// Copy the dashboard the way it is published. The workspace folder has a
-// tsconfig that maps Junior to source, so building from it bundles a second
-// copy of Junior.
 function copyDashboardPackage(root: string): string {
   const target = path.join(root, "dashboard");
   fs.mkdirSync(target);
@@ -113,15 +108,12 @@ export default {
 }
 
 describe.sequential("dashboard Nitro production output", () => {
-  // The served routes use the test database.
   useDatabase();
   it("serves dashboard routes from core app config", async () => {
     const root = fs.mkdtempSync(
       path.join(os.tmpdir(), "junior-dashboard-output-"),
     );
     const originalCwd = process.cwd();
-    // The built app resolves its viewer through the state cache. This job
-    // runs no Redis server, so an ambient REDIS_URL must not reach one.
     vi.stubEnv("JUNIOR_STATE_ADAPTER", "memory");
 
     try {
@@ -165,7 +157,6 @@ describe.sequential("dashboard Nitro production output", () => {
             .split(path.sep)
             .join("/"),
         );
-      // Vercel serves these files without the function, cached for a year.
       for (const file of staticFiles) {
         expect(file).toMatch(DASHBOARD_PUBLIC_ASSET_NAME);
       }
@@ -209,7 +200,6 @@ describe.sequential("dashboard Nitro production output", () => {
           new Request(`http://localhost/_junior/dashboard/assets/${file}`),
           {},
         );
-      // Production serves embedded files even when package files are absent.
       const client = await assetResponse(clientFile!);
       expect(client.status).toBe(200);
       expect(client.headers.get("content-type")).toContain(
@@ -232,7 +222,6 @@ describe.sequential("dashboard Nitro production output", () => {
           "public, max-age=31536000, immutable",
         );
       }
-      // Binary files are embedded as base64 and must serve their bytes.
       const fontFile = staticFiles.find((file) => file.endsWith(".woff2"));
       expect(fontFile).toBeDefined();
       const font = await assetResponse(fontFile!);
@@ -250,7 +239,6 @@ describe.sequential("dashboard Nitro production output", () => {
       expect(html).toContain("dashboard-root");
       expect(html).toContain(`src="/_junior/dashboard/assets/${clientFile}"`);
 
-      // Nitro must run server.ts once. A second run would read the used body.
       const notFound = await app.fetch(
         new Request("http://localhost/read-body-not-found", {
           body: "{}",

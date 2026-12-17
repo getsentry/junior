@@ -2,7 +2,7 @@ import {
   timeRangeBucketAverageUnit,
   type TimeRangeBucketUnit,
 } from "../controls/TimeRangeSelector";
-import type { ConversationMetricDay } from "@sentry/junior/api/schema";
+import type { ThreadMetricDay } from "@sentry/junior/api/schema";
 
 import { Card } from "../layout/Card";
 import {
@@ -79,15 +79,14 @@ function supportingCharts(): ChartConfig[] {
   ];
 }
 
-function metricValue(day: ConversationMetricDay, metric: Metric): number {
+function metricValue(day: ThreadMetricDay, metric: Metric): number {
   return day[metric] ?? 0;
 }
 
-/** Plot model usage, spend, and runtime in complementary chart forms. */
 export function SystemMetricCharts(props: {
   bucketUnit?: TimeRangeBucketUnit;
   cacheBreakdown?: boolean;
-  days: ConversationMetricDay[];
+  days: ThreadMetricDay[];
 }) {
   const bucketUnit = props.bucketUnit ?? "day";
   const charts = props.cacheBreakdown
@@ -121,7 +120,7 @@ export function SystemMetricCharts(props: {
 function MetricChart(props: {
   bucketUnit: TimeRangeBucketUnit;
   chart: ChartConfig;
-  days: ConversationMetricDay[];
+  days: ThreadMetricDay[];
 }) {
   const { chart, days } = props;
   const values = days.map((day) => metricValue(day, chart.metric));

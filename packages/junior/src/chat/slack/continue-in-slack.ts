@@ -1,14 +1,14 @@
 import type { AppContext } from "@/app/context-types";
 import { and, eq } from "drizzle-orm";
-import type { ConversationAccess } from "@/conversations/access";
-import type { Conversation } from "@/conversations/store";
+import type { ThreadAccess } from "@/threads/access";
+import type { Thread } from "@/threads/store";
 import {
-  claimProviderConversation,
-  getConversationIdByProviderConversation,
-} from "@/conversations/sql/bindings";
-import { setFirstConversationLocation } from "@/conversations/sql/location";
-import { withConversationMutationLock } from "@/conversations/sql/store";
-import { getDashboardConversationLink } from "@/chat/dashboard-link";
+  claimProviderThread,
+  getThreadIdByProviderThread,
+} from "@/threads/sql/bindings";
+import { setFirstThreadLocation } from "@/threads/sql/location";
+import { withThreadMutationLock } from "@/threads/sql/store";
+import { getDashboardThreadLink } from "@/chat/dashboard-link";
 import {
   parseSlackChannelId,
   type SlackChannelId,
@@ -18,7 +18,7 @@ import { escapeSlackMrkdwnText, formatSlackLink } from "@/chat/slack/mrkdwn";
 import {
   deleteSlackMessage,
   getSlackMessagePermalink,
-  // ast-grep-ignore: no-raw-slack-turn-post -- first message of a dashboard Conversation that moves to Slack
+  // ast-grep-ignore: no-raw-slack-turn-post -- first message of a dashboard Thread that moves to Slack
   postSlackMessage,
 } from "@/chat/slack/outbound";
 import {
@@ -29,17 +29,13 @@ import {
   checkSlackChannelReadAccess,
   joinPublicChannelForRead,
 } from "@/chat/slack/tool-support/channel-access";
-import { compat__coreTurnOpen } from "@/chat/task-execution/compat__core-exclusion";
-import { moveIdleConversationDestination } from "@/chat/task-execution/store";
+import { coreTurnOpen as isCoreTurnOpen } from "@/chat/slack/deferred-thread-move";
 import { juniorDestinations } from "@/db/schema";
 
-/** Refusal for a move that cannot wait for the active Run. */
 export const BUSY = "Wait for the current reply to finish, then try again.";
 const SLACK_THREAD_TAKEN = "This Slack thread already has a conversation.";
-// Thrown in the move transaction to roll back the thread claim.
-const MOVED_ELSEWHERE = new Error("Conversation already has a Location");
+const MOVED_ELSEWHERE = new Error("Thread already has a Location");
 
-/** The Slack channel that a dashboard Conversation moves to. */
 export interface ContinueInSlackChannel {
   channelId: SlackChannelId;
   channelName?: string;
@@ -53,61 +49,43 @@ export type ContinueInSlackResult =
       status: "moved";
     }
   | { message: string; status: "refused" }
-  // A Run holds the Conversation. Nothing was posted.
   | { status: "busy" };
 
-/**
- * Return whether a Conversation can still move to a Slack thread.
- *
- * Only a dashboard root with no Location qualifies. The move is one-way, so
- * a Conversation that has a Location never qualifies again.
- */
 export function isMovableToSlack(
-  conversation: Pick<
-    Conversation,
-    "conversationId" | "location" | "parentConversationId"
-  >,
+  thread: Pick<Thread, "threadId" | "location" | "parentThreadId">,
 ): boolean {
   return (
-    conversation.conversationId.startsWith("local:web:") &&
-    !conversation.location &&
-    !conversation.parentConversationId
+    thread.threadId.startsWith("local:web:") &&
+    !thread.location &&
+    !thread.parentThreadId
   );
 }
 
-/** Return whether a viewer can move this public Conversation to Slack. */
 export function canContinueInSlack(
-  conversation: Pick<
-    Conversation,
-    "conversationId" | "location" | "parentConversationId"
-  >,
-  access: Pick<ConversationAccess, "isParticipant" | "visibility"> | undefined,
+  thread: Pick<Thread, "threadId" | "location" | "parentThreadId">,
+  access: Pick<ThreadAccess, "isParticipant" | "visibility"> | undefined,
 ): boolean {
   return (
     access?.isParticipant === true &&
     access.visibility === "public" &&
-    isMovableToSlack(conversation)
+    isMovableToSlack(thread)
   );
 }
 
-/** Text for the first message of the Conversation in Slack. */
 async function movedMessageText(
   app: Pick<AppContext, "config">,
-  conversation: Conversation,
+  thread: Thread,
   actorName: string,
 ): Promise<string> {
-  const title = conversation.title ?? "Untitled conversation";
-  const url = getDashboardConversationLink(app, conversation.conversationId);
+  const title = thread.title ?? "Untitled conversation";
+  const url = getDashboardThreadLink(app, thread.threadId);
   return [
     `*${url ? formatSlackLink(url, title) : escapeSlackMrkdwnText(title)}*`,
-    ...(conversation.summary
-      ? [`> ${escapeSlackMrkdwnText(conversation.summary)}`]
-      : []),
+    ...(thread.summary ? [`> ${escapeSlackMrkdwnText(thread.summary)}`] : []),
     `${escapeSlackMrkdwnText(actorName)} moved this conversation here from the dashboard. Mention me in this thread to continue.`,
   ].join("\n");
 }
 
-/** Make sure Junior can post in a public channel, then post there. */
 async function postMovedMessage(
   app: Pick<AppContext, "config" | "stores">,
   channel: ContinueInSlackChannel,
@@ -138,7 +116,7 @@ async function postMovedMessage(
     });
     if (!joined.ok) return { refused: joined.error };
   }
-  // ast-grep-ignore: no-raw-slack-turn-post -- first message of a dashboard Conversation that moves to Slack
+  // ast-grep-ignore: no-raw-slack-turn-post -- first message of a dashboard Thread that moves to Slack
   const posted = await postSlackMessage(app, {
     channelId: channel.channelId,
     includePermalink: true,
@@ -171,12 +149,11 @@ async function readChannelLocationId(
   return row.id;
 }
 
-/** Say which Slack thread a Conversation that already moved continues in. */
 export async function alreadyContinuesInSlackMessage(
   app: Pick<AppContext, "config">,
-  conversation: Pick<Conversation, "channelName" | "location">,
+  thread: Pick<Thread, "channelName" | "location">,
 ): Promise<string> {
-  const { location } = conversation;
+  const { location } = thread;
   const channelId =
     location?.provider === "slack"
       ? parseSlackChannelId(location.channelId)
@@ -188,40 +165,27 @@ export async function alreadyContinuesInSlackMessage(
     channelId && threadTs
       ? await getSlackMessagePermalink(app, { channelId, messageTs: threadTs })
       : undefined;
-  const place = conversation.channelName
-    ? `#${conversation.channelName}`
-    : "Slack";
+  const place = thread.channelName ? `#${thread.channelName}` : "Slack";
   return url
     ? `This conversation already continues in ${place}: ${url}`
     : `This conversation already continues in ${place}.`;
 }
 
-/**
- * Move a qualifying dashboard Conversation to a public Slack channel thread.
- *
- * With `threadTs`, Junior replies in that existing thread. Without it, Junior
- * starts a new thread. The thread then becomes the Conversation Location and
- * its replies reach this Conversation. Dashboard Messages still get no Slack
- * Delivery. The caller checks who may move it, and runs this inside the
- * Slack installation of `channel.teamId`.
- */
-export async function continueConversationInSlack(
+export async function continueThreadInSlack(
   app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
   args: {
     actorName: string;
     channel: ContinueInSlackChannel;
-    conversation: Conversation;
+    conversation: Thread;
     threadTs?: SlackMessageTs;
   },
 ): Promise<ContinueInSlackResult> {
   const { channel, conversation } = args;
-  const conversationId = conversation.conversationId;
-  // A Run keeps its own copy of the dashboard Destination and writes it back
-  // when it finishes. Check before posting; the move checks again.
+  const threadId = conversation.threadId;
   if (
     conversation.execution.status === "running" ||
     conversation.execution.status === "paused" ||
-    (await compat__coreTurnOpen(app, conversationId))
+    (await isCoreTurnOpen(app, threadId))
   ) {
     return { status: "busy" };
   }
@@ -230,14 +194,11 @@ export async function continueConversationInSlack(
     provider: "slack",
     providerDestinationId: channel.channelId,
     providerTenantId: channel.teamId,
-    providerConversationId: threadTs,
+    providerThreadId: threadTs,
   });
   if (
     args.threadTs &&
-    (await getConversationIdByProviderConversation(
-      executor,
-      binding(args.threadTs),
-    ))
+    (await getThreadIdByProviderThread(executor, binding(args.threadTs)))
   ) {
     return { message: SLACK_THREAD_TAKEN, status: "refused" };
   }
@@ -257,8 +218,7 @@ export async function continueConversationInSlack(
     teamId: channel.teamId,
     channelId: channel.channelId,
   };
-  // The live channel check above proved that the channel is public.
-  await app.stores.conversations.recordDestinationVisibility({
+  await app.stores.threads.recordDestinationVisibility({
     destination,
     ...(posted.channelName ? { channelName: posted.channelName } : undefined),
     visibility: "public",
@@ -267,66 +227,52 @@ export async function continueConversationInSlack(
 
   let slackThreadTaken = false;
   let coreTurnOpen = false;
-  const moved = await moveIdleConversationDestination({
-    state: app.state,
-    conversationId,
-    destination,
-    move: async () => {
-      try {
-        return await withConversationMutationLock(
-          executor,
-          conversationId,
-          async () => {
-            // Compat: core places Turns under this lock, and a core Turn
-            // keeps the Destination it started with, as a Run does.
-            if (await compat__coreTurnOpen(app, conversationId)) {
-              coreTurnOpen = true;
-              return false;
-            }
-            // Claim the thread first. Moves of other Conversations to the
-            // same thread hold other locks, so only the unique binding
-            // decides which one wins.
-            if (
-              !(await claimProviderConversation(executor, {
-                conversationId,
-                ...binding(threadTs),
-              }))
-            ) {
-              slackThreadTaken = true;
-              return false;
-            }
-            const stored = await setFirstConversationLocation(executor, {
-              ...(posted.channelName
-                ? { channelName: posted.channelName }
-                : undefined),
-              conversationId,
-              location: {
-                id: locationId,
-                provider: "slack",
-                teamId: channel.teamId,
-                channelId: channel.channelId,
-                threadTs,
-              },
-            });
-            // Roll back the claim: this Conversation moved somewhere else.
-            if (!stored) throw MOVED_ELSEWHERE;
-            return true;
+  const move = async (): Promise<boolean> => {
+    try {
+      return await withThreadMutationLock(executor, threadId, async () => {
+        if (await isCoreTurnOpen(app, threadId)) {
+          coreTurnOpen = true;
+          return false;
+        }
+        if (
+          !(await claimProviderThread(executor, {
+            threadId,
+            ...binding(threadTs),
+          }))
+        ) {
+          slackThreadTaken = true;
+          return false;
+        }
+        const stored = await setFirstThreadLocation(executor, {
+          ...(posted.channelName
+            ? { channelName: posted.channelName }
+            : undefined),
+          threadId,
+          location: {
+            id: locationId,
+            provider: "slack",
+            teamId: channel.teamId,
+            channelId: channel.channelId,
+            threadTs,
           },
-        );
-      } catch (error) {
-        if (error === MOVED_ELSEWHERE) return false;
-        throw error;
-      }
-    },
-  });
-  if (moved !== "moved") {
-    // A Run started, or another move won the race. Remove the extra post.
+        });
+        if (!stored) throw MOVED_ELSEWHERE;
+        return true;
+      });
+    } catch (error) {
+      if (error === MOVED_ELSEWHERE) return false;
+      throw error;
+    }
+  };
+  if (!(await move())) {
     await deleteSlackMessage(app, {
       channelId: channel.channelId,
       timestamp: posted.ts,
     });
-    if (moved === "busy" || coreTurnOpen) return { status: "busy" };
-    const current = await app.stores.conversations.get({ conversationId });
+    if (coreTurnOpen) return { status: "busy" };
+    const current = await app.stores.threads.get({
+      threadId,
+    });
     return {
       message: slackThreadTaken
         ? SLACK_THREAD_TAKEN
@@ -334,7 +280,6 @@ export async function continueConversationInSlack(
       status: "refused",
     };
   }
-  // Thread replies without a mention join the Conversation history.
   await app.state.subscribe(`slack:${channel.channelId}:${threadTs}`);
   return {
     ...(posted.channelName ? { channelName: posted.channelName } : undefined),

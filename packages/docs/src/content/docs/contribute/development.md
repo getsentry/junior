@@ -54,13 +54,13 @@ To also open the Sentry Local UI in your browser, set `OPEN_SPOTLIGHT_WEB=1`:
 OPEN_SPOTLIGHT_WEB=1 pnpm dev
 ```
 
-For dashboard visual QA without generating real Slack traffic, replace conversation API responses with sample fixtures:
+For dashboard visual QA without generating real Slack traffic, replace Thread API responses with sample fixtures:
 
 ```bash
 JUNIOR_DASHBOARD_MOCK_CONVERSATIONS=true pnpm dev
 ```
 
-Mock mode does not query or merge real conversation records. Messages that you send get a fixed reply after 2 seconds, and no agent runs. They stay until the dev server restarts.
+Mock mode does not query or merge real Thread records. Messages that you send get a fixed reply after 2 seconds, and no agent runs. They stay until the dev server restarts.
 
 To check a frontend change against live data, also set the origin of a live deployment:
 

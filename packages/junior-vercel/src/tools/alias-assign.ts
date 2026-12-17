@@ -9,7 +9,6 @@ import {
   vercelRequest,
 } from "../tool-support/vercel-api.js";
 
-/** Assign a Vercel alias to a deployment and read it back. */
 export const vercelAliasAssignTool = definePluginTool({
   annotations: {
     destructiveHint: true,
@@ -26,7 +25,6 @@ export const vercelAliasAssignTool = definePluginTool({
       team: teamSchema,
     })
     .strict(),
-  // Anyone can open an alias hostname.
   guardian: async (input) => ({
     target: `Vercel alias ${input.alias}`,
     audience: "world",

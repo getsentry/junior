@@ -6,7 +6,7 @@ import * as z from "zod";
 import type { AutomationSummary } from "@/automations/schema";
 import { readViewerAutomationSummary } from "@/automations/read";
 import {
-  getDashboardConversationLink,
+  getDashboardThreadLink,
   getDashboardTaskLink,
 } from "@/chat/dashboard-link";
 import { readActorIdentity } from "@/chat/plugins/viewer";
@@ -59,12 +59,10 @@ function renderAutomationDetails(
     triggerProblems:
       automation.kind === "event" ? automation.trigger.problems : undefined,
   });
-  // Item entities use custom_fields only. Do not add task-specific fields.
   const fields: DetailField[] = [textField("status", "Status", status)];
   const { task } = automation;
   if (task.kind === "skill")
     fields.push(textField("skill", "Skill", task.skill));
-  // A skill can run without context, and Slack rejects an empty field.
   const text = automationTaskText(task);
   if (text) {
     fields.push({
@@ -127,11 +125,8 @@ function renderAutomationDetails(
     automation.lastRunAt,
     "Never run",
   );
-  if (automation.lastRunAt && automation.lastConversationId) {
-    lastRun.link = getDashboardConversationLink(
-      app,
-      automation.lastConversationId,
-    );
+  if (automation.lastRunAt && automation.lastThreadId) {
+    lastRun.link = getDashboardThreadLink(app, automation.lastThreadId);
   }
   fields.push(
     textField(
@@ -184,7 +179,6 @@ const detailsEventSchema = z.object({
   >
 >;
 
-/** Answer a Work Object open or refresh with current, viewer-visible facts. */
 export async function presentSlackAutomationDetails(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   event: Record<string, unknown>,
@@ -219,7 +213,6 @@ export async function presentSlackAutomationDetails(
     ? renderAutomationDetails(app, automation)
     : undefined;
   if (!entity) {
-    // Use one response for inaccessible and deleted objects. Do not leak titles.
     await client.entity.presentDetails({
       trigger_id: triggerId,
       error: { status: "not_found" },

@@ -1,10 +1,9 @@
 import * as z from "zod";
 import { defineOperation, writeAnnotations } from "@/api/operation";
-import { getDashboardSpaceLink } from "@/chat/dashboard-link";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { throwApiError } from "@/api/http";
 import { requireMemberSpace, requireSpace, spaceReport } from "../access";
-import { readConversationSpace } from "../configuration";
+import { readThreadSpace } from "../configuration";
 import {
   SPACE_INSTRUCTIONS_MAX_CHARS,
   SPACE_NAME_MAX_CHARS,
@@ -15,8 +14,8 @@ import {
 } from "../schema/space";
 import { updateSpace } from "../store";
 import { SPACES_TOOL_SOURCE } from "../tool-source";
+import { agentSpaceOutput } from "../tool-support";
 
-/** Change the name or instructions of a Space that the viewer joined. */
 export const updateSpaceOperation = defineOperation({
   name: "updateSpace",
   description:
@@ -25,8 +24,6 @@ export const updateSpaceOperation = defineOperation({
   output: spaceSchema,
   annotations: writeAnnotations,
   run: async (viewer, { spaceId, visibility, ...changes }, { app }) => {
-    // A Space keeps the visibility it was created with. A different
-    // audience needs a new Space.
     if (visibility !== undefined) {
       throwApiError(
         400,
@@ -43,7 +40,6 @@ export const updateSpaceOperation = defineOperation({
     exposure: "deferred",
     source: SPACES_TOOL_SOURCE,
     approvalMode: "review",
-    executionMode: "sequential",
     description:
       "Rename the Space that this conversation is in, or change the instructions that every conversation in it follows, when the person asks for it. The person must be a member. The Space keeps its ID, so its links keep working. Returns the Space after the change.",
     viewer: async (context) => {
@@ -55,8 +51,6 @@ export const updateSpaceOperation = defineOperation({
       }
       return user;
     },
-    // The tool changes only this Conversation's Space, so no Space's data
-    // reaches a Conversation outside it (`policies/conversation-access.md`).
     input: {
       schema: z
         .object({
@@ -82,11 +76,7 @@ export const updateSpaceOperation = defineOperation({
           "Change the name or the instructions.",
         ),
       toInput: async (changes, context) => {
-        // A move earlier in the Turn can change the Space, so read it now.
-        const space = await readConversationSpace(
-          context.app,
-          context.conversationId,
-        );
+        const space = await readThreadSpace(context.app, context.threadId);
         if (!space) {
           throw new ToolInputError(
             "This conversation is in no Space. No change to the call can fix this.",
@@ -95,23 +85,9 @@ export const updateSpaceOperation = defineOperation({
         return { ...changes, spaceId: space.id };
       },
     },
-    output: {
-      schema: z
-        .object({
-          id: z.string(),
-          name: z.string(),
-          instructions: z.string().nullable(),
-          url: z.string().url().optional().describe("Link to the Space."),
-        })
-        .strict(),
-      toOutput: ({ id, name, instructions }, context) => {
-        const url = getDashboardSpaceLink(context.app, id);
-        return { id, name, instructions, ...(url ? { url } : undefined) };
-      },
-    },
-    // A Space is in this organization, so the change shows only to its people.
+    output: agentSpaceOutput,
     guardian: () => ({
-      target: { ref: "Space of this Conversation", audience: "internal" },
+      target: { ref: "Space of this Thread", audience: "internal" },
     }),
   },
 });

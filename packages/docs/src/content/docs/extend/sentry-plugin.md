@@ -21,7 +21,7 @@ pnpm add @sentry/junior @sentry/junior-sentry
 ```
 
 ```ts title="plugins.ts"
-import { defineJuniorPlugins } from "@sentry/junior";
+import { defineJuniorPlugins } from "@sentry/junior/plugins";
 import { sentryPlugin } from "@sentry/junior-sentry";
 
 export const plugins = defineJuniorPlugins([sentryPlugin()]);
@@ -31,9 +31,9 @@ Register `sentryPlugin()` so Junior loads the webhook route.
 
 ## Config
 
-Ask Junior to set conversation config in a Slack channel or Space, or define the same keys for every conversation with `createApp({ configDefaults })`. Set deployment variables in the Junior environment, then redeploy. Explicit values in a request always win over conversation defaults.
+Ask Junior to set Thread config in a Slack channel or Space, or define the same keys for every Thread with `createApp({ configDefaults })`. Set deployment variables in the Junior environment, then redeploy. Explicit values in a request always win over Thread defaults.
 
-### Conversation defaults
+### Thread defaults
 
 <details class="plugin-config">
 <summary><code>sentry.org</code></summary>

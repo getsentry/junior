@@ -3,7 +3,6 @@ import type { ReactNode } from "react";
 
 import { Card } from "../layout/Card";
 
-/** Present one primary reporting value with quiet supporting context. */
 export function StatCard(props: {
   detail?: string;
   icon: LucideIcon;

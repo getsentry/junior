@@ -18,11 +18,9 @@ import {
 import type { SandboxCommandRunner } from "@/chat/sandbox/file-utils";
 
 const AGENTS_FILENAME = "AGENTS.md";
-// Codex's model-visible wrapper of repository instructions.
 const AGENTS_HEADER = "# AGENTS.md instructions";
 const AGENTS_TAG = "INSTRUCTIONS";
 const MAX_REPOSITORY_INSTRUCTIONS_BYTES = 32 * 1024;
-/** Repository skill directories, in priority order, relative to the Git root. */
 const REPOSITORY_SKILL_ROOTS = [".agents/skills", ".claude/skills"];
 const REPOSITORY_SKILLS_HEADER = [
   "## Repository skills",
@@ -37,54 +35,26 @@ export const AGENTS_REPLACEMENT_NOTICE =
 export const AGENTS_REMOVAL_NOTICE =
   "The previously provided AGENTS.md instructions no longer apply.";
 
-/** Effective AGENTS.md instructions and repository skills, plus host-only discovery provenance. */
 export interface RepositoryInstructions {
-  /** Selected directory when instructions come from one repository tree. */
   directory?: string;
   fingerprint: string;
-  /** Model-invocable skills found in repository skill directories. */
   skills?: RepositorySkill[];
   sources: Array<{ content: string; path: string }>;
   text: string;
 }
 
-/** One repository-owned skill that the model can read from the sandbox. */
 export interface RepositorySkill {
   description: string;
   name: string;
-  /** Absolute sandbox path of the skill's SKILL.md file. */
   path: string;
 }
 
-/** Latest model-visible AGENTS.md state parsed from trusted runtime context. */
 export type VisibleAgentsInstructions =
   | { active: false }
   | { active: true; directory?: string; text: string };
 
-/**
- * Read limit for each AGENTS.md, SKILL.md, and openai.yaml file. It is 3
- * bytes past the budget: a UTF-8 character has at most 4 bytes, so a
- * character cut at this limit starts after the budget, and the budgeted text
- * is the same as with a full read.
- */
 const FILE_READ_LIMIT_BYTES = MAX_REPOSITORY_INSTRUCTIONS_BYTES + 3;
 
-/**
- * Print every path and file that the instructions read needs, one record per
- * line. The cwd is the workspace root, and all paths are relative to it.
- *
- * Arguments: the file read limit, then `repos` to read every Git worktree in
- * it or "", then one group for each selected directory. A group holds the
- * directories from the selected directory up to the workspace root, then "".
- * A group stops at its first directory with `.git`.
- *
- * Records: `R <dir>` for a Git worktree in repos/, `G <dir>/.git`, `D <path>`
- * for a directory in a skill root, `E <path>` for another entry in a skill
- * root, and `F <base64> <path>` for an AGENTS.md, SKILL.md, or skill
- * `agents/openai.yaml` file. File
- * tests follow symlinks like `stat -L`. Globs skip dot entries like `ls -1`,
- * which the Vercel Sandbox `readdir` runs.
- */
 const READ_SCRIPT = `
 limit=$1
 repos=$2
@@ -154,18 +124,10 @@ done
 
 const BASE64_PATTERN = /^[A-Za-z0-9+/]*={0,2}$/;
 
-/** Sandbox paths and files that one instructions read found. */
 interface RepositoryTree {
-  /** Entries of each skill root, by name, with whether each is a directory. */
   entries: Map<string, Map<string, boolean>>;
-  /**
-   * AGENTS.md, SKILL.md, and openai.yaml contents, cut at
-   * `FILE_READ_LIMIT_BYTES`.
-   */
   files: Map<string, string>;
-  /** `.git` paths that exist, as a file or a directory. */
   gitMarkers: Set<string>;
-  /** Git worktrees under repos/. */
   repositories: string[];
 }
 
@@ -173,7 +135,6 @@ function compareStrings(left: string, right: string): number {
   return left < right ? -1 : left > right ? 1 : 0;
 }
 
-/** Directories that the Git root search checks, from cwd up to the workspace root. */
 function gitRootCandidates(cwd: string): string[] {
   const candidates: string[] = [];
   let current = cwd;
@@ -263,7 +224,6 @@ function parseRepositoryTree(stdout: string): RepositoryTree {
   return tree;
 }
 
-/** Read what the selected directories need with one sandbox command. */
 async function readRepositoryTree(args: {
   directories: string[];
   discover: boolean;
@@ -302,13 +262,10 @@ function readInstructionFile(
   return content?.trim() ? content : undefined;
 }
 
-/** Read model-invocable skills from the repository skill directories. */
 function readRepositorySkills(
   tree: RepositoryTree,
   gitRoot: string,
 ): RepositorySkill[] {
-  // The first root wins for each directory name. Repositories often link
-  // `.claude/skills` to `.agents/skills`.
   const candidates = new Map<string, { directory: boolean; path: string }>();
   for (const root of REPOSITORY_SKILL_ROOTS) {
     const rootPath = path.posix.join(gitRoot, root);
@@ -327,7 +284,6 @@ function readRepositorySkills(
 
   const skills: RepositorySkill[] = [];
   for (const [name, candidate] of candidates) {
-    // Skill roots can also hold plain files, such as a README.
     if (!candidate.directory) {
       continue;
     }
@@ -370,7 +326,6 @@ function skillListBytes(skills: RepositorySkill[]): number {
   );
 }
 
-/** Read root-to-cwd AGENTS.md files within the byte budget. */
 function readAgentsSources(args: {
   cwd: string;
   gitRoot: string;
@@ -410,7 +365,6 @@ function readAgentsSources(args: {
   return sources;
 }
 
-/** Read repository skills that fit the byte budget, keeping each entry whole. */
 function readRepositorySkillsWithinBudget(args: {
   gitRoot: string;
   maxBytes: number;
@@ -476,7 +430,6 @@ function formatRepositorySkill(skill: RepositorySkill): string {
 }
 
 function repositorySkillBytes(skill: RepositorySkill): number {
-  // One extra byte for the line break between entries.
   return Buffer.byteLength(formatRepositorySkill(skill), "utf8") + 1;
 }
 
@@ -498,7 +451,6 @@ function formatRepositoryInstructions(
   return sections.join("\n\n");
 }
 
-/** Combine AGENTS.md bundles from one or more repository directories. */
 export function mergeRepositoryInstructions(
   bundles: RepositoryInstructions[],
 ): RepositoryInstructions | undefined {
@@ -529,16 +481,10 @@ export function mergeRepositoryInstructions(
   };
 }
 
-/**
- * Read AGENTS.md instructions and repository skills for the selected
- * directories with one sandbox command. Without directories, use every Git
- * worktree under repos/.
- */
 export async function readRepositoryInstructions(args: {
   directories?: string[];
   runCommand: SandboxCommandRunner;
 }): Promise<{
-  /** The selected directories, or the Git worktrees found under repos/. */
   directories: string[];
   instructions: RepositoryInstructions | undefined;
 }> {
@@ -559,14 +505,8 @@ export async function readRepositoryInstructions(args: {
     discover: !args.directories,
     runCommand: args.runCommand,
   });
-  // Git worktrees under repos/ are already sorted, unique, and in the
-  // workspace root.
   const cwds = args.directories ? selected : tree.repositories;
 
-  // One shared budget across every selected repository. Without this, N repos
-  // could each contribute the full single-repo limit. Every AGENTS.md comes
-  // before any repository skill list. Directory labels and the skills header
-  // are tiny and not charged.
   let remaining = MAX_REPOSITORY_INSTRUCTIONS_BYTES;
   const repositories: Array<{
     directory: string;
@@ -611,7 +551,6 @@ export async function readRepositoryInstructions(args: {
   };
 }
 
-/** Render repository instructions with Codex's exact model-visible wrapper. */
 export function renderAgentsInstructions(args: {
   directory?: string | undefined;
   text: string;
@@ -622,20 +561,6 @@ export function renderAgentsInstructions(args: {
   ])}`;
 }
 
-/** Build one user-role repository-instructions context message. */
-export function buildAgentsInstructionsMessage(args: {
-  directory?: string | undefined;
-  text: string;
-  timestamp?: number;
-}): PiMessage {
-  return {
-    role: "user",
-    content: [{ type: "text", text: renderAgentsInstructions(args) }],
-    timestamp: args.timestamp ?? Date.now(),
-  };
-}
-
-/** Read the latest effective AGENTS.md state from model-visible history. */
 export function findVisibleAgentsInstructions(
   messages: PiMessage[],
 ): VisibleAgentsInstructions | undefined {
@@ -694,7 +619,6 @@ export function findVisibleAgentsInstructions(
   return undefined;
 }
 
-/** Whether the visible AGENTS.md state already shows these instructions. */
 export function showsAgentsInstructions(
   visible: VisibleAgentsInstructions | undefined,
   instructions: RepositoryInstructions,
@@ -706,11 +630,6 @@ export function showsAgentsInstructions(
   );
 }
 
-/**
- * Render the AGENTS.md block that a new prompt adds. Return nothing when the
- * latest copy in history already shows these instructions, so a Turn does
- * not repeat an unchanged block.
- */
 export function renderAgentsInstructionsForPrompt(
   history: PiMessage[],
   instructions: RepositoryInstructions,

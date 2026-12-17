@@ -51,7 +51,6 @@ describe("execution budget decision matrix", () => {
         ...(turnTimeout === undefined
           ? undefined
           : { AGENT_TURN_TIMEOUT_MS: turnTimeout }),
-        // These legacy values must not affect the generated host budget.
         FUNCTION_MAX_DURATION_SECONDS: "900",
         QUEUE_CALLBACK_MAX_DURATION_SECONDS: "900",
       };
@@ -59,7 +58,7 @@ describe("execution budget decision matrix", () => {
 
       expect(config.functionMaxDurationSeconds).toBe(maxDuration ?? 300);
       expect(config.bot.turnTimeoutMs).toBe(expectedTurnTimeoutMs);
-      expect(config.conversationWorkSoftYieldAfterMs).toBe(expectedSoftYieldMs);
+      expect(config.threadWorkSoftYieldAfterMs).toBe(expectedSoftYieldMs);
     },
   );
 });

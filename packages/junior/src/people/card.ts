@@ -1,22 +1,22 @@
 import type { AppContext } from "@/app/context-types";
-import { conversationExecutionStatusSql } from "@/conversations/sql/status";
+import { threadExecutionStatusSql } from "@/threads/sql/status";
 import type { JuniorDatabase } from "@/db/db";
 import type { StateAdapter } from "chat";
 import { createHash } from "node:crypto";
 import type { User } from "@sentry/junior-plugin-api";
 import { and, asc, desc, eq, gte, sql } from "drizzle-orm";
 import { getDashboardPersonLink } from "@/chat/dashboard-link";
-import { conversationStatusColumn } from "@/conversations/sql/stored-status";
+import { threadStatusColumn } from "@/threads/sql/stored-status";
 import { createCache } from "@/chat/state/cache";
 import {
-  juniorConversationMetrics,
-  juniorConversations,
+  juniorThreadMetrics,
+  juniorThreads,
   juniorIdentities,
   juniorUsers,
 } from "@/db/schema";
 import { readPersonMergedChanges } from "@/api/code/overview";
-import { readConversationAccessFromSql } from "@/conversations/access";
-import { summaryFromRow } from "@/conversations/reporting";
+import { readThreadAccessFromSql } from "@/threads/access";
+import { summaryFromRow } from "@/threads/reporting";
 import { resolvePersonLink } from "@/api/objects/person";
 import {
   PERSON_CARD_RECENT_LIMIT,
@@ -24,45 +24,35 @@ import {
 } from "./schema/person";
 import { normalizeEmail, verifiedActorWhere } from "./person-report";
 
-// The card finds the last Turn and the recent Conversations in the last
-// month. It reads a bounded range of the (actor Identity, time) index of the
-// metric rows.
 const RECENT_DAYS = 30;
-// Some recent Conversations can be private to the viewer, so read a few
-// more than the card lists.
 const RECENT_CANDIDATES = 10;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const CARD_TTL_MS = 60_000;
 
-// One row per Turn of a verified person since `since`, with its root
-// Conversation. Every Run has one `duration_ms` row.
 function personCardTurns(db: JuniorDatabase, email: string, since: Date) {
   return db
     .select({
-      occurredAt: juniorConversationMetrics.occurredAt,
-      rootConversationId: sql<string>`coalesce(
-        ${juniorConversations.rootConversationId},
-        ${juniorConversations.conversationId}
+      occurredAt: juniorThreadMetrics.occurredAt,
+      rootThreadId: sql<string>`coalesce(
+        ${juniorThreads.rootThreadId},
+        ${juniorThreads.threadId}
       )`.as("card_root_conversation_id"),
     })
-    .from(juniorConversationMetrics)
+    .from(juniorThreadMetrics)
     .innerJoin(
-      juniorConversations,
-      eq(
-        juniorConversations.conversationId,
-        juniorConversationMetrics.conversationId,
-      ),
+      juniorThreads,
+      eq(juniorThreads.threadId, juniorThreadMetrics.threadId),
     )
     .innerJoin(
       juniorIdentities,
-      eq(juniorIdentities.id, juniorConversationMetrics.actorIdentityId),
+      eq(juniorIdentities.id, juniorThreadMetrics.actorIdentityId),
     )
     .innerJoin(juniorUsers, eq(juniorUsers.id, juniorIdentities.userId))
     .where(
       and(
         verifiedActorWhere(email),
-        eq(juniorConversationMetrics.metric, "duration_ms"),
-        gte(juniorConversationMetrics.occurredAt, since),
+        eq(juniorThreadMetrics.metric, "duration_ms"),
+        gte(juniorThreadMetrics.occurredAt, since),
       ),
     )
     .as("person_card_turns");
@@ -82,53 +72,48 @@ async function readPersonActivity(
   const lastTurns = db
     .select({
       lastTurnAt: sql<Date>`max(${turns.occurredAt})`.as("card_last_turn_at"),
-      rootConversationId: turns.rootConversationId,
+      rootThreadId: turns.rootThreadId,
     })
     .from(turns)
-    .groupBy(turns.rootConversationId)
+    .groupBy(turns.rootThreadId)
     .as("person_card_roots");
   const recentRows = await db
     .select({
-      archivedAt: juniorConversations.archivedAt,
-      channelName: juniorConversations.channelName,
-      conversationId: juniorConversations.conversationId,
-      createdAt: juniorConversations.createdAt,
-      durationMs: juniorConversations.durationMs,
-      executionStatus: conversationExecutionStatusSql(juniorConversations),
-      executionUpdatedAt: juniorConversations.executionUpdatedAt,
-      kind: juniorConversations.kind,
-      lastActivityAt: juniorConversations.lastActivityAt,
+      archivedAt: juniorThreads.archivedAt,
+      channelName: juniorThreads.channelName,
+      threadId: juniorThreads.threadId,
+      createdAt: juniorThreads.createdAt,
+      durationMs: juniorThreads.durationMs,
+      executionStatus: threadExecutionStatusSql(juniorThreads),
+      executionUpdatedAt: juniorThreads.executionUpdatedAt,
+      kind: juniorThreads.kind,
+      lastActivityAt: juniorThreads.lastActivityAt,
       lastTurnAt: sql`${lastTurns.lastTurnAt}`.mapWith(
-        juniorConversationMetrics.occurredAt,
+        juniorThreadMetrics.occurredAt,
       ),
-      parentConversationId: juniorConversations.parentConversationId,
-      source: juniorConversations.source,
-      status: conversationStatusColumn(juniorConversations),
-      stoppedAt: juniorConversations.stoppedAt,
-      title: juniorConversations.title,
-      updatedAt: juniorConversations.updatedAt,
-      usage: juniorConversations.usage,
+      parentThreadId: juniorThreads.parentThreadId,
+      source: juniorThreads.source,
+      status: threadStatusColumn(juniorThreads),
+      stoppedAt: juniorThreads.stoppedAt,
+      title: juniorThreads.title,
+      updatedAt: juniorThreads.updatedAt,
+      usage: juniorThreads.usage,
     })
     .from(lastTurns)
     .innerJoin(
-      juniorConversations,
-      eq(juniorConversations.conversationId, lastTurns.rootConversationId),
+      juniorThreads,
+      eq(juniorThreads.threadId, lastTurns.rootThreadId),
     )
-    .orderBy(
-      desc(lastTurns.lastTurnAt),
-      asc(juniorConversations.conversationId),
-    )
+    .orderBy(desc(lastTurns.lastTurnAt), asc(juniorThreads.threadId))
     .limit(RECENT_CANDIDATES);
-  // The card names only Conversations that the viewer may read: public
-  // ones, and private ones that they take part in.
-  const access = await readConversationAccessFromSql(
+  const access = await readThreadAccessFromSql(
     db,
-    recentRows.map((row) => row.conversationId),
+    recentRows.map((row) => row.threadId),
     viewer,
   );
-  const recentConversations = recentRows
+  const recentThreads = recentRows
     .flatMap(({ lastTurnAt, ...row }) => {
-      const rowAccess = access.get(row.conversationId);
+      const rowAccess = access.get(row.threadId);
       if (!rowAccess?.canViewPrivateContent) return [];
       const summary = summaryFromRow(
         {
@@ -143,29 +128,22 @@ async function readPersonActivity(
       );
       return [
         {
-          conversationId: row.conversationId,
+          threadId: row.threadId,
           lastTurnAt: lastTurnAt.toISOString(),
           title: summary.displayTitle,
         },
       ];
     })
     .slice(0, PERSON_CARD_RECENT_LIMIT);
-  // The newest root holds the last Turn, readable or not.
   const lastActiveAt = recentRows[0]?.lastTurnAt;
   return {
     ...(lastActiveAt
       ? { lastActiveAt: lastActiveAt.toISOString() }
       : undefined),
-    recentConversations,
+    recentThreads: recentThreads,
   };
 }
 
-/**
- * Read the card of one person for a viewer: their object card, the code
- * changes they merged most recently, and their recent Junior activity. Each
- * viewer and person pair is cached briefly, so a reader who hovers the same
- * person again reads nothing.
- */
 export async function readPersonCard(
   app: Pick<AppContext, "config" | "plugins" | "state">,
   db: JuniorDatabase,
@@ -176,7 +154,7 @@ export async function readPersonCard(
   const normalizedEmail = normalizeEmail(email);
   if (!normalizedEmail) {
     return {
-      activity: { recentConversations: [] },
+      activity: { recentThreads: [] },
       mergedChanges: [],
     };
   }
@@ -186,7 +164,6 @@ export async function readPersonCard(
     const [card, activity, mergedChanges] = await Promise.all([
       link ? resolvePersonLink(app, db, new URL(link)) : undefined,
       readPersonActivity(db, normalizedEmail, viewer, Date.now()),
-      // The People profile lists the same code changes to every viewer.
       readPersonMergedChanges(app, db, {
         email: normalizedEmail,
         limit: PERSON_CARD_RECENT_LIMIT,

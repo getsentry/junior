@@ -1,0 +1,43 @@
+import * as z from "zod";
+import { defineOperation, writeAnnotations } from "@/api/operation";
+import { threadReadPositionSchema } from "../schema/read-position";
+import { reportThreadRead } from "../read-position";
+import { threadIdInput } from "./inputs";
+
+export const markThreadReadOperation = defineOperation({
+  name: "markThreadRead",
+  description:
+    "Mark a conversation that you can read as read for you. The read position only moves forward.",
+  input: threadReadPositionSchema.extend(threadIdInput),
+  output: threadReadPositionSchema,
+  annotations: writeAnnotations,
+  run: (viewer, { threadId, ...body }, services) =>
+    reportThreadRead(services.app, viewer, threadId, body),
+  api: {
+    method: "PUT",
+    path: "/api/threads/:threadId/read-position",
+  },
+  mcp: {
+    title: "Mark conversation read",
+    scope: "conversations:manage",
+    input: {
+      schema: z
+        .object({
+          ...threadIdInput,
+          lastReadSeq: z
+            .number()
+            .int()
+            .nonnegative()
+            .optional()
+            .describe(
+              "`seq` of the last message read, from listThreadMessages or getThread. Omit it to mark every message read.",
+            ),
+        })
+        .strict(),
+      toInput: ({ threadId, lastReadSeq }) => ({
+        threadId,
+        lastReadSeq: lastReadSeq ?? Number.MAX_SAFE_INTEGER,
+      }),
+    },
+  },
+});

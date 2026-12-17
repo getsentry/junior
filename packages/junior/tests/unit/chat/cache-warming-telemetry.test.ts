@@ -3,9 +3,16 @@ import type { AssistantMessage } from "@earendil-works/pi-ai/compat";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import { createToolWaitWarmer } from "@/chat/cache-warming/tool-wait";
 import { useAppContext } from "../../fixtures/app-context";
+import { type QueuedApp } from "../../fixtures/cache-warming-idle";
+import { useInProcessQueue } from "../../fixtures/in-process-queue";
 import { useSentryCapture } from "../../fixtures/sentry";
+import { useDatabase } from "../../fixtures/sql";
 
-const testApp = useAppContext();
+useDatabase();
+
+const baseApp = useAppContext();
+const queue = useInProcessQueue();
+const testApp = (): QueuedApp => ({ ...baseApp(), queue: queue() });
 const sentry = useSentryCapture();
 
 const model = resolveGatewayModel("anthropic/claude-opus-5.5");
@@ -50,7 +57,6 @@ describe("cache warming telemetry", () => {
       message,
     );
 
-    // No tool waits are recorded, so the first warmup skips.
     await vi.advanceTimersByTimeAsync(5 * 60_000);
     warmer.stop();
 

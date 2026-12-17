@@ -1,7 +1,7 @@
 import * as z from "zod";
 import { deleteViewerTask } from "@/automations/edit";
 import type { Viewer } from "@/api/viewer";
-import { removedCardSchema } from "@/conversations/cards";
+import { removedCardSchema } from "@/threads/cards";
 import { defineOperation, writeAnnotations } from "@/api/operation";
 import {
   agentAutomationInput,
@@ -10,7 +10,6 @@ import {
 } from "./agent-tool";
 import { mapAutomationErrors } from "./errors";
 
-/** Delete one Automation. */
 export const deleteAutomationOperation = defineOperation({
   name: "deleteAutomation",
   description:
@@ -39,15 +38,12 @@ export const deleteAutomationOperation = defineOperation({
           removedCards: z.array(removedCardSchema),
         })
         .strict(),
-      // Linked work keeps the Automation. The reply shows no card for it,
-      // because no card shows that the Automation is deleted.
       toOutput: ({ id }) => ({
         automation_id: id,
         deleted: true as const,
         removedCards: [{ plugin: "junior", key: id }],
       }),
     },
-    // Only people in this organization see an Automation.
     guardian: ({ automation_id }) => ({
       target: { ref: `Automation ${automation_id}`, audience: "internal" },
     }),

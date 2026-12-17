@@ -10,7 +10,7 @@ describe("model client", () => {
     const client = modelClient({
       apiKey: async () => "test-key",
       resolveModel: resolveGatewayModel,
-      spans: gatewayModelSpans,
+      spans: gatewayModelSpans("Junior"),
       tracer: engineTracer,
       send: streamSimple,
     });
@@ -40,7 +40,7 @@ describe("model client", () => {
     const client = modelClient({
       apiKey: async () => "test-key",
       resolveModel: resolveGatewayModel,
-      spans: gatewayModelSpans,
+      spans: gatewayModelSpans("Junior"),
       tracer: engineTracer,
       send: (model, context, options) => {
         caps.push(options?.maxTokens);

@@ -22,7 +22,6 @@ new RuleTester({
   ],
   invalid: [
     {
-      // The answer toast before it was dropped.
       code: `add({ description: row.title, id: answerToastId, title: answerTitle, type: "success" });`,
       errors: actionless,
     },

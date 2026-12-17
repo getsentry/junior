@@ -2,19 +2,18 @@ import type { PluginEgress } from "@sentry/junior-plugin-api";
 import { describe, expect, it, vi } from "vitest";
 import {
   type GitHubReference,
-  loadGitHubConversationTitleContext,
+  loadGitHubThreadTitleContext,
 } from "../src/conversation-title-context";
 import { githubPlugin } from "../src/index";
 
 const log = { error: vi.fn(), info: vi.fn(), warn: vi.fn() };
 
-/** Return the references that title context reads for one message. */
 async function readReferences(
   text: string,
   config: Record<string, string> = {},
 ): Promise<GitHubReference[]> {
   const loadObject = vi.fn(async () => ({ title: "Title" }));
-  await loadGitHubConversationTitleContext({ config, loadObject, log, text });
+  await loadGitHubThreadTitleContext({ config, loadObject, log, text });
   return loadObject.mock.calls.map(([reference]) => reference);
 }
 
@@ -46,7 +45,6 @@ describe("GitHub conversation title context", () => {
   });
 
   it("gives bare references the named or configured repository", async () => {
-    // One repository named in the message wins over the config.
     await expect(
       readReferences("Fix #12 and GH-13 from getsentry/sentry", {
         repo: "getsentry/junior",
@@ -63,7 +61,6 @@ describe("GitHub conversation title context", () => {
     ).resolves.toEqual([
       { owner: "getsentry", name: "junior", kind: "pull_request", id: "1234" },
     ]);
-    // Without a repository, a bare number is not a reference.
     await expect(readReferences("Fix #12 and PR 13")).resolves.toEqual([]);
   });
 
@@ -94,7 +91,7 @@ describe("GitHub conversation title context", () => {
     });
 
     await expect(
-      loadGitHubConversationTitleContext({
+      loadGitHubThreadTitleContext({
         config: {},
         loadObject,
         log,
@@ -111,7 +108,6 @@ describe("GitHub conversation title context", () => {
   });
 
   it("reads objects only through host egress", async () => {
-    // A direct GitHub request here would skip egress policy and audit.
     const fetchSpy = vi.spyOn(globalThis, "fetch");
     const egress: PluginEgress = {
       fetch: vi.fn(async ({ request }) =>
@@ -124,7 +120,7 @@ describe("GitHub conversation title context", () => {
     };
 
     await expect(
-      githubPlugin().hooks?.conversationTitleContext?.({
+      githubPlugin().hooks?.threadTitleContext?.({
         config: { repo: "getsentry/junior" },
         db: {},
         egress,

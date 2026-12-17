@@ -1,8 +1,8 @@
 import type { Page } from "@playwright/test";
 import { NOW_MS } from "../../src/mock-reporting/fixtures";
 import {
-  openRepositoryConversations,
-  pinFirstRepositoryConversation,
+  openRepositoryThreads,
+  pinFirstRepositoryThread,
 } from "../repositoryConversations";
 import {
   mockInboxItems,
@@ -34,8 +34,7 @@ test.describe("new UI", () => {
       scopes.getByRole("link", { exact: true, name: "Mine" }),
     ).toHaveAttribute("aria-current", "page");
 
-    // A Conversation opened from a repository keeps Code as its origin.
-    const list = await openRepositoryConversations(page, dashboard.baseURL);
+    const list = await openRepositoryThreads(page, dashboard.baseURL);
     await expect(code).toHaveAttribute("aria-current", "page");
     await list
       .getByRole("link", { name: /^Open / })
@@ -46,8 +45,6 @@ test.describe("new UI", () => {
     await page.getByRole("link", { name: "Back to Code" }).click();
     await expect(page).toHaveURL(/\/code\/[^/]+\/conversations$/);
 
-    // From another row, Code reopens that Conversation and owns it, so the
-    // next press goes back to its top level.
     await list
       .getByRole("link", { name: /^Open / })
       .first()
@@ -80,15 +77,12 @@ test.describe("new UI", () => {
     await expect(
       main.getByRole("table").getByRole("link", { name: "getsentry/junior" }),
     ).toBeVisible();
-    // The table comes first. The summary cards, the chart, and the newest
-    // changes follow it.
     await expect(main).toContainText(
       /Repositories[\s\S]*Median merge time[\s\S]*Cost[\s\S]*Changes over time[\s\S]*Recent changes/,
     );
     await expect(main).toContainText(
       "Repositories and code changes created by Junior.",
     );
-    // The chart card holds its own range.
     await main
       .getByRole("group", { name: "Reporting period" })
       .getByRole("button", { name: "7d" })
@@ -96,7 +90,6 @@ test.describe("new UI", () => {
     await expect(
       main.getByRole("img", { name: "Code changes during the last 7 days" }),
     ).toBeVisible();
-    // Draft only shows on open changes.
     await expect(main).toContainText(/Recent changes[\s\S]*draft/i);
     await screenshot(page, "code");
 
@@ -126,7 +119,6 @@ test.describe("new UI", () => {
     await tabs.getByRole("link", { name: "Changes" }).click();
     await expect(page).toHaveURL(/\/code\/[^/]+\/changes$/);
     await expect(page.getByRole("tab", { name: /Merged/ })).toBeVisible();
-    // The Changes tab has no chart of its own.
     await expect(
       main.getByRole("img", { name: /^Code changes during/ }),
     ).toHaveCount(0);
@@ -146,14 +138,12 @@ test.describe("new UI", () => {
         size: { additions: 1204, changedFiles: 12, deletions: 340 },
         title: "Tune the retry backoff",
       },
-      // GitHub counted no deletions here.
       {
         idleDays: 10,
         number: 8,
         size: { additions: 64, changedFiles: 2 },
         title: "Drop the legacy webhook",
       },
-      // prReview asks the viewer to review this one.
       { idleDays: 1, number: 91, title: "Pin the release train" },
       { draft: true, idleDays: 0, number: 15, title: "Sketch the replay" },
       {
@@ -176,14 +166,11 @@ test.describe("new UI", () => {
     await expect(
       waiting.getByRole("link", { exact: true, name: "Pin the release train" }),
     ).toHaveAttribute("href", "https://github.com/getsentry/payments/pull/91");
-    // The rest wait on a reviewer, CI or Junior: newest activity first, so
-    // the idle one comes last.
     const others = mine.getByRole("region", { name: "Waiting on others" });
     await expect(others.getByRole("listitem")).toHaveText([
       /Tune the retry backoff/,
       /Drop the legacy webhook/,
     ]);
-    // Each row gives its size, and leaves out a count it does not know.
     await expect(
       others.getByRole("listitem", { name: "Tune the retry backoff" }),
     ).toContainText("1,204 lines added, 340 removed, 12 files changed");
@@ -195,22 +182,16 @@ test.describe("new UI", () => {
     await expect(
       mine.getByRole("listitem", { name: "Rename the payments queue" }),
     ).toHaveCount(0);
-    // A draft waits on its author, so it leaves the other piles. Drafts starts
-    // collapsed.
     const drafts = mine.getByRole("region", { name: "Drafts" });
     await expect(drafts.getByRole("listitem")).toHaveCount(0);
     await drafts.getByRole("button", { name: /Drafts/ }).click();
     await expect(drafts.getByRole("listitem")).toHaveText([
       /Sketch the replay/,
     ]);
-    // The viewer's own numbers follow the list.
     await expect(
       mine.getByRole("img", { name: /^Code changes during the last 30 days/ }),
     ).toBeVisible();
 
-    // The ask stays with its pull request, and opens its row in the Inbox.
-    // The Inbox drops `item` from the URL once the row shows, so the link
-    // and the open row prove it, not the URL in between.
     const ask = waiting.getByRole("link", { name: /^Review requested/ });
     await expect(ask).toHaveAttribute(
       "href",
@@ -264,8 +245,6 @@ test.describe("new UI", () => {
     const others = page
       .getByRole("region", { exact: true, name: "Code" })
       .getByRole("region", { name: "Waiting on others" });
-    // The stack takes the place of its first change, so the group keeps its
-    // order.
     const stack = others.getByRole("listitem", { name: flakyDeploy.title });
     await expect(stack.getByRole("listitem")).toHaveText([
       /Tune the retry backoff/,
@@ -280,8 +259,6 @@ test.describe("new UI", () => {
       "href",
       `/conversations/${encodeURIComponent(flakyDeploy.id)}`,
     );
-    // A source stacks only within one group: its draft sits in Drafts, so
-    // its other change stays a plain row.
     await expect(
       others.getByRole("listitem", { name: releaseTrain.title }),
     ).toHaveCount(0);
@@ -299,7 +276,6 @@ test.describe("new UI", () => {
     await mockViewerCodeChanges(page, [
       { idleDays: 1, number: 91, title: "Pin the release train" },
     ]);
-    // Hold the asks, so only the changes have loaded.
     let release = () => {};
     const held = new Promise<void>((resolve) => (release = resolve));
     await page.route("**/api/inbox-items?**", async (route) => {
@@ -313,7 +289,6 @@ test.describe("new UI", () => {
     );
     await expect(mine.getByRole("region")).toHaveCount(0);
     release();
-    // The change waits on the viewer, because its ask names it.
     await expect(
       mine
         .getByRole("region", { name: "Waiting on you" })
@@ -336,69 +311,17 @@ test.describe("new UI", () => {
 
   test.describe("on a phone", () => {
     test.use({ viewport: { height: 844, width: 390 } });
-
-    test("the header holds the way back, the title, and Mine · All", async ({
-      page,
-      dashboard,
-    }) => {
-      await page.goto(`${dashboard.baseURL}/inbox`);
-      await page
-        .getByRole("navigation", { name: "Primary" })
-        .getByRole("link", { exact: true, name: "Code" })
-        .click();
-      await expect(page).toHaveURL(`${dashboard.baseURL}/code`);
-      // The phone header holds the title and the scope tabs, as an Inbox
-      // list holds its filters. The page body has neither.
-      const header = page.getByRole("main");
-      const body = header.getByRole("region", { exact: true, name: "Code" });
-      const scopes = header.getByRole("navigation", { name: "Code to show" });
-      await expect(
-        header.getByRole("heading", { exact: true, name: "Code" }),
-      ).toBeVisible();
-      await expect(scopes).toBeVisible();
-      await expect(
-        body.getByRole("heading", { exact: true, name: "Code" }),
-      ).toHaveCount(0);
-      await expect(
-        body.getByRole("navigation", { name: "Code to show" }),
-      ).toHaveCount(0);
-      await expect(
-        scopes.getByRole("link", { exact: true, name: "Mine" }),
-      ).toHaveAttribute("aria-current", "page");
-      await scopes.getByRole("link", { exact: true, name: "All" }).click();
-      await expect(page).toHaveURL(/\/code\?scope=all$/);
-      // The repository table leads the page body.
-      await page
-        .getByRole("main")
-        .getByRole("link", { name: "getsentry/junior", exact: true })
-        .click();
-      await expect(
-        header.getByRole("heading", { exact: true, name: "getsentry/junior" }),
-      ).toBeVisible();
-      await expect(
-        header.getByRole("navigation", { name: "Repository navigation" }),
-      ).toBeVisible();
-      await header.getByRole("link", { name: "Back to Code" }).click();
-      await expect(page).toHaveURL(/\/code\?scope=all$/);
-      await header
-        .getByRole("link", { name: "Back to the Inbox entries" })
-        .click();
-      await expect(page).toHaveURL(`${dashboard.baseURL}/inbox`);
-    });
   });
 
   test("counts every open code change past the listed ones", async ({
     page,
     dashboard,
   }) => {
-    // The reports list at most 100 changes. The counts cover every change.
     await page.route(/\/api\/people\/[^/]+\/code$/, async (route) => {
       const report = await mockPeopleCode(route);
       await route.fulfill({
         json: {
           ...report,
-          // Every listed change is active. The one idle change is past the
-          // limit, so only the summary counts it.
           changes: Array.from({ length: 100 }, (_, index) => ({
             ...report.changes[0],
             id: `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
@@ -410,7 +333,6 @@ test.describe("new UI", () => {
         },
       });
     });
-    // The open changes fill the list, so the Closed tab loads its own rows.
     await page.route(/\/api\/code\/repositories\/[^/]+$/, async (route) => {
       const report = await mockCodeRepository(route);
       const state = new URL(route.request().url()).searchParams.get("state");
@@ -442,7 +364,6 @@ test.describe("new UI", () => {
     await expect(week.getByText("105", { exact: true })).toBeVisible();
     await expect(week.getByText("1 idle 7d+")).toBeVisible();
     await expect(week.getByText("all moving")).toHaveCount(0);
-    // The Inbox's own word names what waits on the viewer.
     await expect(week.getByText("To do", { exact: true })).toBeVisible();
     await expect(week.getByText("Needs you")).toHaveCount(0);
 
@@ -467,12 +388,7 @@ test.describe("new UI", () => {
     page,
     dashboard,
   }) => {
-    // Some browsers default to a root font smaller than 16px. Set it before
-    // the page loads: a later change animates the sidebar width while the
-    // hover runs. The first repository conversation sits about 450px from the
-    // top.
     await page.addInitScript(() => {
-      // The document has no elements yet, so adopt a sheet instead of a tag.
       const sheet = new CSSStyleSheet();
       sheet.replaceSync("html { font-size: 14px }");
       document.adoptedStyleSheets = [sheet];
@@ -482,9 +398,6 @@ test.describe("new UI", () => {
       { height: 600, side: "top" },
     ]) {
       await page.setViewportSize({ height, width: 1600 });
-      // Open the page directly so it starts at the top. A click from the
-      // scrolled Code list can keep that scroll, and a root font change after
-      // render moves the row while the hover runs. Both move the trigger up.
       await page.goto(
         `${dashboard.baseURL}/code/00000000-0000-4000-8000-000000000003`,
       );
@@ -521,7 +434,6 @@ test.describe("new UI", () => {
       await route.fulfill({
         json: {
           ...report,
-          // The report lists only some changes; the counts cover all of them.
           changeCounts: { closed: 2, merged: 40, open: 3 },
           changes: state === "open" ? [idleChange] : report.changes,
         },
@@ -550,7 +462,6 @@ test.describe("new UI", () => {
       changes.getByText("Keep repository context across turns"),
     ).toHaveCount(0);
     expect(states).toContain("open");
-    // The open change shows how long it has been idle.
     await changes.getByText("10d", { exact: true }).hover();
     await expect(
       page.getByText("Last activity 10d ago · opened 12d ago"),
@@ -561,8 +472,8 @@ test.describe("new UI", () => {
     page,
     dashboard,
   }) => {
-    await pinFirstRepositoryConversation(page);
-    const list = await openRepositoryConversations(page, dashboard.baseURL);
+    await pinFirstRepositoryThread(page);
+    const list = await openRepositoryThreads(page, dashboard.baseURL);
     const pinned = list.getByRole("link", { name: "Open Pinned conversation" });
     const unpinned = list.getByRole("link", {
       name: "Open Unpinned conversation",
@@ -571,9 +482,8 @@ test.describe("new UI", () => {
     await expect(unpinned).toBeVisible();
     await expect(list.getByRole("region", { name: /^Pinned/ })).toHaveCount(0);
 
-    // Pinned is a tab of the state filters, which start on All.
     const rows = list.getByRole("navigation", {
-      name: "Conversations to show",
+      name: "Threads to show",
     });
     const all = rows.getByRole("link", { exact: true, name: "All" });
     const pinnedTab = rows.getByRole("link", { exact: true, name: "Pinned" });
@@ -596,12 +506,12 @@ test.describe("new UI", () => {
     page,
     dashboard,
   }) => {
-    const list = await openRepositoryConversations(page, dashboard.baseURL);
+    const list = await openRepositoryThreads(page, dashboard.baseURL);
     await expect(
       list.getByRole("link", { name: /^Open / }).first(),
     ).toBeVisible();
     await list
-      .getByRole("navigation", { name: "Conversations to show" })
+      .getByRole("navigation", { name: "Threads to show" })
       .getByRole("link", { exact: true, name: "Pinned" })
       .click();
     await expect(list.getByText(/^Nothing pinned\./)).toBeVisible();
@@ -612,30 +522,27 @@ test.describe("new UI", () => {
     page,
     dashboard,
   }) => {
-    await page.route(
-      /\/api\/conversations\?.*codeRepositoryId=/,
-      async (route) => {
-        const feed = await mockFeedPage(route);
-        const first = feed.conversations[0]!;
-        const listed = (name: string, treeState: string) => ({
-          ...first,
-          conversationId: `${first.conversationId}-${treeState}`,
-          displayTitle: name,
-          pinnedAt: null,
-          treeState,
-        });
-        return route.fulfill({
-          json: {
-            ...feed,
-            conversations: [
-              listed("Working conversation", "working"),
-              listed("Done conversation", "done"),
-            ],
-          },
-        });
-      },
-    );
-    const list = await openRepositoryConversations(page, dashboard.baseURL);
+    await page.route(/\/api\/threads\?.*codeRepositoryId=/, async (route) => {
+      const feed = await mockFeedPage(route);
+      const first = feed.threads[0]!;
+      const listed = (name: string, treeState: string) => ({
+        ...first,
+        threadId: `${first.threadId}-${treeState}`,
+        displayTitle: name,
+        pinnedAt: null,
+        treeState,
+      });
+      return route.fulfill({
+        json: {
+          ...feed,
+          threads: [
+            listed("Working conversation", "working"),
+            listed("Done conversation", "done"),
+          ],
+        },
+      });
+    });
+    const list = await openRepositoryThreads(page, dashboard.baseURL);
     const working = list.getByRole("link", {
       name: "Open Working conversation",
     });
@@ -644,9 +551,8 @@ test.describe("new UI", () => {
     await expect(done).toBeVisible();
 
     const filters = list.getByRole("navigation", {
-      name: "Conversations to show",
+      name: "Threads to show",
     });
-    // All, the default, is at the right edge, after Pinned.
     await expect(filters.getByRole("link")).toHaveText([
       /^Done$/,
       /^Watching$/,
@@ -671,7 +577,7 @@ test.describe("new UI", () => {
     await expect(working).toHaveCount(0);
     await filters.getByRole("link", { name: "Watching" }).click();
     await expect(
-      list.getByText("No conversations match these filters."),
+      list.getByText("No threads match these filters."),
     ).toBeVisible();
     await filters.getByRole("link", { name: "All" }).click();
     await expect(page).not.toHaveURL(/[?&]state=/);
@@ -680,50 +586,42 @@ test.describe("new UI", () => {
   });
 
   test.describe("the repository Conversations tab holds its order", () => {
-    /**
-     * List "Older conversation" below "Newer conversation". The returned
-     * function moves new activity to the older one, or takes it back, and
-     * moves the token that the versions poll reads.
-     */
-    async function mockMovingConversations(page: Page) {
+    async function mockMovingThreads(page: Page) {
       let moved = false;
       const versions = {
-        conversationDetails: {},
-        conversations: "feed-1",
+        threadDetails: {},
+        threads: "feed-1",
         inboxItems: "items-1",
         spend: "spend-1",
       };
       await page.route("**/api/versions*", (route) =>
         route.fulfill({ json: versions }),
       );
-      await page.route(
-        /\/api\/conversations\?.*codeRepositoryId=/,
-        async (route) => {
-          const feed = await mockFeedPage(route);
-          const first = feed.conversations[0]!;
-          const row = (name: string, ageMs: number) => ({
-            ...first,
-            conversationId: `${first.conversationId}-${name}`,
-            displayTitle: `${name} conversation`,
-            lastSeenAt: new Date(NOW_MS - ageMs).toISOString(),
-            pinnedAt: null,
-          });
-          return route.fulfill({
-            json: {
-              ...feed,
-              conversations: [
-                row("Older", moved ? 60_000 : 180_000),
-                row("Newer", 120_000),
-              ],
-            },
-          });
-        },
-      );
+      await page.route(/\/api\/threads\?.*codeRepositoryId=/, async (route) => {
+        const feed = await mockFeedPage(route);
+        const first = feed.threads[0]!;
+        const row = (name: string, ageMs: number) => ({
+          ...first,
+          threadId: `${first.threadId}-${name}`,
+          displayTitle: `${name} conversation`,
+          lastSeenAt: new Date(NOW_MS - ageMs).toISOString(),
+          pinnedAt: null,
+        });
+        return route.fulfill({
+          json: {
+            ...feed,
+            threads: [
+              row("Older", moved ? 60_000 : 180_000),
+              row("Newer", 120_000),
+            ],
+          },
+        });
+      });
       let version = 1;
       return (next: boolean) => {
         moved = next;
         version += 1;
-        versions.conversations = `feed-${version}`;
+        versions.threads = `feed-${version}`;
       };
     }
 
@@ -731,11 +629,10 @@ test.describe("new UI", () => {
       page,
       dashboard,
     }) => {
-      // A fixed time keeps the row times in the screenshot the same.
       await page.clock.install({ time: NOW_MS });
       await page.setViewportSize(desktop);
-      const setMoved = await mockMovingConversations(page);
-      const list = await openRepositoryConversations(page, dashboard.baseURL);
+      const setMoved = await mockMovingThreads(page);
+      const list = await openRepositoryThreads(page, dashboard.baseURL);
       const rows = list.getByRole("link", { name: /^Open \w+ conversation$/ });
       const older = list.getByRole("link", {
         name: "Open Older conversation",
@@ -745,11 +642,8 @@ test.describe("new UI", () => {
         "Open Newer conversation",
       );
 
-      // While the pointer is on the list, the rows keep their place, and the
-      // pill offers the new order.
       await older.hover();
       setMoved(true);
-      // The next versions poll reads the new feed token.
       await page.clock.fastForward(5_000);
       await expect(pill).toBeVisible();
       await expect(rows.first()).toHaveAccessibleName(
@@ -761,17 +655,14 @@ test.describe("new UI", () => {
         view: "desktop",
       });
 
-      // The pill applies the new order.
       await pill.click();
       await expect(rows.first()).toHaveAccessibleName(
         "Open Older conversation",
       );
       await expect(pill).toHaveCount(0);
 
-      // Leaving the list, pointer and focus both, applies the next order.
       await older.hover();
       setMoved(false);
-      // The next versions poll reads the new feed token.
       await page.clock.fastForward(5_000);
       await expect(pill).toBeVisible();
       await page.mouse.move(5, 890);

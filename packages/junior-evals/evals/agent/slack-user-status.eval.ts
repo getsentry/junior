@@ -24,7 +24,6 @@ describe("Slack User Status", () => {
       }),
     );
 
-    // `U0TEST` is the default Slack person of the fixture.
     expect(
       completedToolCalls("userLookup", conversation).map((call) => call.input),
     ).toContainEqual(expect.objectContaining({ query: "U0TEST" }));

@@ -16,11 +16,7 @@ import type * as DashboardApp from "../src/app";
 import type * as Junior from "@sentry/junior";
 import type * as JuniorInstrumentation from "@sentry/junior/instrumentation";
 
-// The built dashboard. A plain string keeps the type check from needing a
-// build; `DashboardApp` gives it the source's types.
 const BUILT_APP = "../dist/app.js";
-// The built Junior package that the built dashboard imports. tsconfig paths
-// map `@sentry/junior` to source, which is a different module instance.
 const builtAppRequire = createRequire(new URL(BUILT_APP, import.meta.url));
 const BUILT_JUNIOR = pathToFileURL(
   builtAppRequire.resolve("@sentry/junior"),
@@ -29,15 +25,10 @@ const BUILT_INSTRUMENTATION = pathToFileURL(
   builtAppRequire.resolve("@sentry/junior/instrumentation"),
 ).href;
 
-/**
- * Open a Conversation from another page, as a link in the app does. A direct
- * load reads its first detail on the server, where `page.route` cannot answer
- * it. Here the client reads it.
- */
-export async function openConversationInApp(
+export async function openThreadInApp(
   page: Page,
   baseURL: string,
-  conversationId: string,
+  threadId: string,
   search = "",
 ): Promise<void> {
   await page.goto(`${baseURL}/conversations/new`);
@@ -47,19 +38,15 @@ export async function openConversationInApp(
       history.pushState(null, "", url);
       dispatchEvent(new PopStateEvent("popstate"));
     },
-    `/conversations/${encodeURIComponent(conversationId)}${search}`,
+    `/conversations/${encodeURIComponent(threadId)}${search}`,
   );
 }
 
-/**
- * Add the mailbox that a first detail read asks for, so a mocked detail report
- * answers that read the way the server does. The mailbox is empty by default.
- */
-export function withRequestedMailbox<T extends { conversationId: string }>(
+export function withRequestedMailbox<T extends { threadId: string }>(
   route: Route,
   report: T,
   mailbox: unknown = {
-    conversationId: report.conversationId,
+    threadId: report.threadId,
     generatedAt: NOW,
     messages: [],
   },
@@ -70,34 +57,22 @@ export function withRequestedMailbox<T extends { conversationId: string }>(
     : report;
 }
 
-/** The Conversation ids that a versions poll asks tokens for. */
-export function requestedConversationIds(route: Route): string[] {
-  const ids = new URL(route.request().url()).searchParams.get(
-    "conversationIds",
-  );
+export function requestedThreadIds(route: Route): string[] {
+  const ids = new URL(route.request().url()).searchParams.get("threadIds");
   return ids ? ids.split(",") : [];
 }
 
-/**
- * Answer the versions poll with one tree token for each requested
- * Conversation, so a mocked detail that sends the same token refreshes when
- * it moves, as on the server. Mock details send no token, so the others do
- * not refresh. The other tokens stay fixed.
- */
-export async function routeConversationVersion(
+export async function routeThreadVersion(
   page: Page,
-  conversationVersion: () => string,
+  threadVersion: () => string,
 ): Promise<void> {
   await page.route("**/api/versions*", (route) =>
     route.fulfill({
       json: {
-        conversationDetails: Object.fromEntries(
-          requestedConversationIds(route).map((id) => [
-            id,
-            conversationVersion(),
-          ]),
+        threadDetails: Object.fromEntries(
+          requestedThreadIds(route).map((id) => [id, threadVersion()]),
         ),
-        conversations: "mock",
+        threads: "mock",
         inboxItems: "mock",
         spend: "mock",
       },
@@ -105,22 +80,13 @@ export async function routeConversationVersion(
   );
 }
 
-/**
- * Wait for the next outline read of a Conversation. Each visit to its page
- * reads the outline once, so a test that ends on the page waits for it.
- */
-export function waitForOutlineRead(page: Page, conversationId: string) {
-  const path = `/api/conversations/${encodeURIComponent(conversationId)}/outline`;
+export function waitForOutlineRead(page: Page, threadId: string) {
+  const path = `/api/threads/${encodeURIComponent(threadId)}/outline`;
   return page.waitForResponse(
     (response) => new URL(response.url()).pathname === path,
   );
 }
 
-/**
- * Wait for the page to save a read position past `afterSeq`. The page saves
- * one shortly after the reader sees new rows, such as a message they sent, so
- * a test that ends right after that waits for it.
- */
 export function waitForReadPosition(page: Page, afterSeq: number) {
   return page.waitForResponse((response) => {
     const request = response.request();
@@ -132,11 +98,6 @@ export function waitForReadPosition(page: Page, afterSeq: number) {
   });
 }
 
-/**
- * Wait for the reads that the Settings page makes when it opens. Call it
- * before the navigation to Settings, and await it before the test ends or
- * skips there.
- */
 export function waitForSettingsReads(page: Page) {
   return Promise.all(
     [
@@ -152,10 +113,6 @@ export function waitForSettingsReads(page: Page) {
   );
 }
 
-/**
- * Scroll the window to the top over a few frames with no input event, as a
- * scrollbar drag does.
- */
 export async function dragScrollbarToTop(page: Page): Promise<void> {
   await page.evaluate(async () => {
     for (let frame = 0; frame < 10; frame++) {
@@ -165,14 +122,8 @@ export async function dragScrollbarToTop(page: Page): Promise<void> {
   });
 }
 
-/** The requests that each page holds unanswered on purpose. */
 const heldRoutes = new WeakMap<Page, { released: boolean; routes: Route[] }>();
 
-/**
- * Leave each request to `url` unanswered, such as a page that never loads.
- * Teardown fails the held requests before the open-request check, so the
- * check still sees every other request that the test caused.
- */
 export async function holdRequests(
   page: Page,
   url: string | RegExp,
@@ -185,7 +136,6 @@ export async function holdRequests(
   });
 }
 
-/** Fail each request that a page holds, and each one that it starts after. */
 export async function releaseHeldRequests(page: Page): Promise<void> {
   const held = heldRoutes.get(page);
   if (!held) return;
@@ -193,31 +143,14 @@ export async function releaseHeldRequests(page: Page): Promise<void> {
   await Promise.all(held.routes.splice(0).map((route) => route.abort()));
 }
 
-// How long teardown waits for open requests to end. The requests that raced
-// teardown on CI ended 25 to 200 ms after it, so this leaves a wide margin
-// for a slow runner. A request still open after this is hung, or held by a
-// route that the test never released.
 const DRAIN_MS = 3_000;
 
-/**
- * The open requests of each tracked page, of every kind, and a way to wait
- * for one to end.
- */
 const trackedPages = new WeakMap<
   Page,
   { loading: ReadonlySet<PageRequest>; nextEnd: () => Promise<void> }
 >();
 
-/**
- * Track the API requests of a page so a test cannot end while one that it
- * caused is open. Closing the page drops a write that the server has not
- * seen, and fails a route handler that is still running.
- */
 export function trackOpenRequests(page: Page): {
-  /**
-   * Wait for each open request to end, and fail with each one still open
-   * after `DRAIN_MS`.
-   */
   expectNoneOpen: () => Promise<void>;
 } {
   const open = new Set<PageRequest>();
@@ -232,8 +165,6 @@ export function trackOpenRequests(page: Page): {
   };
   page.on("request", (request) => {
     loading.add(request);
-    // The app reads and writes with fetches. A page asset, such as an
-    // image, can still load when the test ends with no harm.
     if (["fetch", "xhr"].includes(request.resourceType())) open.add(request);
   });
   page.on("requestfinished", end);
@@ -241,8 +172,6 @@ export function trackOpenRequests(page: Page): {
   trackedPages.set(page, { loading, nextEnd });
   return {
     expectNoneOpen: async () => {
-      // Wait until none is open, not only for those open now: a request can
-      // start another as it ends, such as a read that a write refreshes.
       const drained = async () => {
         while (open.size > 0) await nextEnd();
       };
@@ -269,17 +198,10 @@ function requestLines(requests: Iterable<PageRequest>): string[] {
   });
 }
 
-/**
- * Let the page run the work that a change queued, such as a render and its
- * effects. It posts messages, not timers: a test that controls timers stops
- * those, and React schedules its work with messages.
- */
 export async function waitForRender(page: Page): Promise<void> {
   await page.evaluate(async () => {
     for (let task = 0; task < 3; task++) {
       await new Promise<void>((resolve) => {
-        // A window message, not a MessageChannel: the page can collect a
-        // channel that nothing holds before its message arrives.
         const id = `junior-e2e-render-${task}-${Math.random()}`;
         const onMessage = (event: MessageEvent) => {
           if (event.data !== id) return;
@@ -293,12 +215,6 @@ export async function waitForRender(page: Page): Promise<void> {
   });
 }
 
-/**
- * Wait until the page has no request open, such as a fetch or a lazy code
- * chunk, and starts none as it renders the responses. Use it to assert that
- * the page sent no more requests, or to count all of them. Fail with each
- * one still open after `timeoutMs`.
- */
 export async function waitForRequestsToEnd(
   page: Page,
   timeoutMs = DRAIN_MS,
@@ -332,15 +248,6 @@ export type DashboardE2eServer = {
   close(): Promise<void>;
 };
 
-/**
- * Reset mock reporting state mutated by prior tests.
- * The `dashboard` fixture shares one server process per worker, so mutations
- * from archive/restore or profile-update tests would otherwise leak into
- * unrelated specs and produce order-dependent screenshots. Import the built
- * dashboard (`dist/app.js`), not `../src/app`: that is the module instance
- * the running server actually reads, and importing it also defers to after
- * `startDashboardE2eServer` sets `DATABASE_URL`.
- */
 export async function resetDashboardMockState(): Promise<void> {
   process.env["DATABASE_URL"] ??= "postgres://localhost/junior-dashboard-e2e";
   process.env["JUNIOR_ENCRYPTION_KEYS"] ??=
@@ -365,7 +272,6 @@ function requestFromNode(req: IncomingMessage, baseURL: string): Request {
   }
 
   const method = req.method ?? "GET";
-  // Node needs `duplex` to stream a request body; the DOM types lack it.
   const init: RequestInit & { duplex?: "half" } = {
     body:
       method === "GET" || method === "HEAD"
@@ -386,15 +292,12 @@ async function writeResponse(res: ServerResponse, response: Response) {
   res.end(Buffer.from(await response.arrayBuffer()));
 }
 
-/** Starts the built dashboard with mock conversations for a browser spec. */
 export async function startDashboardE2eServer(
   options: { authRequired?: boolean; basePath?: string } = {},
 ): Promise<DashboardE2eServer> {
   process.env["DATABASE_URL"] ??= "postgres://localhost/junior-dashboard-e2e";
   process.env["JUNIOR_ENCRYPTION_KEYS"] ??=
     "e2e:Wywm9DZHe0QkHOXon30I5fklwG0gdqLAzMViptFlvtI";
-  // The real Junior API routes that the mocks do not replace read the app
-  // context, so build one the way an app does.
   const { initSentry }: typeof JuniorInstrumentation = await import(
     BUILT_INSTRUMENTATION
   );
@@ -425,7 +328,7 @@ export async function startDashboardE2eServer(
     },
     authRequired: options.authRequired,
     basePath: options.basePath,
-    mockConversations: true,
+    mockThreads: true,
   });
 
   let baseURL = "http://127.0.0.1";
@@ -437,10 +340,6 @@ export async function startDashboardE2eServer(
         res.end(error instanceof Error ? error.stack : String(error));
       });
   });
-  // Keep idle connections open. page.request shares this worker's event loop
-  // and reuses a keep-alive connection. When it sends on one just as the
-  // idle timeout fires, the server closes it before it reads the request, and
-  // the request fails with ECONNRESET (getsentry/junior#4265).
   server.keepAliveTimeout = 0;
 
   await new Promise<void>((resolve) => {
@@ -456,8 +355,6 @@ export async function startDashboardE2eServer(
     close: async () => {
       await new Promise<void>((resolve, reject) => {
         server.close((error) => (error ? reject(error) : resolve()));
-        // The page is still open and keeps reusing keep-alive connections.
-        // Without this, close waits on them until the test times out.
         server.closeAllConnections();
       });
       await context.close();
@@ -465,7 +362,6 @@ export async function startDashboardE2eServer(
   };
 }
 
-/** The memories of the mocked Memories page. */
 const MEMORY_RECORDS = [
   {
     actions: [
@@ -510,23 +406,36 @@ const MEMORY_RECORDS = [
   },
 ];
 
-/** Stub shared APIs and pin browser current time for dashboard page specs. */
 export async function mockDashboardApis(
   page: Page,
   options: { controlTimers?: boolean } = {},
 ) {
-  // Pin Date for relative labels. Keep real timers unless a test needs fast-forward.
   if (options.controlTimers) {
     await page.clock.install({ time: NOW_MS });
   } else {
     await page.clock.setFixedTime(NOW_MS);
   }
+  await page.route("**/api/artifacts/*/preview", async (route) => {
+    await route.fulfill({ json: { status: "running" } });
+  });
+  await page.route("**/api/artifacts/*/versions", async (route) => {
+    await route.fulfill({
+      json: {
+        canPublish: false,
+        canUnpublish: false,
+        draftBuildUrl: null,
+        draftSavedAt: null,
+        publish: null,
+        versions: [],
+      },
+    });
+  });
   await page.route("**/api/user-pages", async (route) => {
     await route.fulfill({
       json: {
         pages: [
           {
-            description: "Public memories Junior can use across conversations.",
+            description: "Public memories Junior can use across threads.",
             id: "memories",
             label: "Memories",
             navigation: "profile",
@@ -644,7 +553,6 @@ export async function mockDashboardApis(
       },
     });
   });
-  // Typed text finds the same memories through `/api/search`.
   await mockSearchRows(page, {
     memories: () => MEMORY_RECORDS.map(({ id, title }) => ({ id, title })),
   });
@@ -681,7 +589,7 @@ export async function mockDashboardApis(
         executionDays,
         executions: [
           {
-            conversationId: "scheduler:daily-ops-digest",
+            threadId: "scheduler:daily-ops-digest",
             costUsd: 0.42,
             durationMs: 42_000,
             executedAt: "2026-08-06T16:00:00.000Z",
@@ -692,7 +600,7 @@ export async function mockDashboardApis(
           },
           {
             automationVersion: 3,
-            conversationId: "slack:CQA123:1770003600.000200",
+            threadId: "slack:CQA123:1770003600.000200",
             costUsd: 0.18,
             credentialMode: "creator",
             durationMs: 18_000,
@@ -761,7 +669,6 @@ export async function mockDashboardApis(
       const day = new Date(start);
       day.setUTCDate(start.getUTCDate() + index);
       const date = day.toISOString().slice(0, 10);
-      // Sparse, readable bars for the Workspace detail chart fixture.
       const count =
         index % 11 === 0 ? 5 : index % 7 === 0 ? 3 : index % 4 === 0 ? 1 : 0;
       return {
@@ -868,7 +775,7 @@ export async function mockDashboardApis(
       date.setUTCDate(date.getUTCDate() + index);
       return {
         activePeople: (index % 4) + 1,
-        conversations: (index % 6) + 2,
+        threads: (index % 6) + 2,
         date: date.toISOString().slice(0, 10),
       };
     });
@@ -877,7 +784,7 @@ export async function mockDashboardApis(
       date.setUTCHours(date.getUTCHours() + index);
       return {
         activePeople: (index % 3) + 1,
-        conversations: (index % 5) + 1,
+        threads: (index % 5) + 1,
         date: date.toISOString().slice(0, 13),
       };
     });
@@ -896,25 +803,25 @@ export async function mockDashboardApis(
             },
             windows: {
               1: {
-                conversations: 4,
+                threads: 4,
                 costUsd: 1.25,
                 durationMs: 8_000,
                 priorCostUsd: 0.4,
               },
               7: {
-                conversations: 28,
+                threads: 28,
                 costUsd: 8.5,
                 durationMs: 24_000,
                 priorCostUsd: 3.1,
               },
               30: {
-                conversations: 90,
+                threads: 90,
                 costUsd: 22.4,
                 durationMs: 40_000,
                 priorCostUsd: 18.2,
               },
               90: {
-                conversations: 180,
+                threads: 180,
                 costUsd: 48.75,
                 durationMs: 60_000,
                 priorCostUsd: 12.1,

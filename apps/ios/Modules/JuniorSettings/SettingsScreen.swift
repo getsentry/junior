@@ -4,32 +4,93 @@ import JuniorState
 import SwiftUI
 import UIKit
 
-/// Settings (`SettingsPage.tsx` General): the theme, done Conversations, and
-/// the Junior this app is signed in to.
+/// Settings (`SettingsPage.tsx` General), over the window: the theme,
+/// dictation, done Threads, and the Junior this app is signed in to.
 public struct SettingsScreen: View {
   @Environment(AppModel.self) private var app
-  @Environment(\.splitColumn) private var column
+  private let close: () -> Void
   @State private var archiving = false
   @State private var archiveResult: String?
   @State private var logsResult: String?
   @State private var debugMenu = false
 
-  public init() {}
+  /// The seconds without new words before dictation sends by itself.
+  private static let countdownRange = 1...15
+
+  public init(close: @escaping () -> Void) {
+    self.close = close
+  }
 
   public var body: some View {
     @Bindable var app = app
     VStack(spacing: 0) {
-      // Beside the list, the list's header has the menu.
-      if column != .detailRoot { AppHeader(title: app.agentName) }
+      HStack {
+        Text("Settings")
+          .type(.lg, .semibold)
+          .foregroundStyle(Tokens.text)
+          .accessibilityAddTraits(.isHeader)
+        Spacer()
+        // The drawer's close button.
+        Button(action: close) {
+          Icon("x", size: 20)
+            .foregroundStyle(Tokens.text)
+            .frame(width: 40, height: 40)
+        }
+        .buttonStyle(PressableStyle())
+        .accessibilityLabel("Close Settings")
+      }
+      .padding(.leading, 16)
+      .padding(.trailing, 4)
+      .padding(.vertical, 8)
+      .hairline(.bottom, Tokens.borderSubtle)
       ScrollView {
         VStack(alignment: .leading, spacing: 24) {
-          PageTitle(title: "Settings")
           ThemeRow(theme: $app.theme)
             .padding(.horizontal, 8)
             .panelCard(radius: 10)
           card(
-            "Done conversations",
-            description: "Archive your completed conversations now. Archive applies to everyone in them."
+            "Dictation",
+            description: app.sendsAfterCountdown
+              ? "After you stop speaking, Junior automatically sends the prompt."
+              : "While you dictate, say “send” to send."
+          ) {
+            Toggle(isOn: $app.sendsAfterCountdown) {
+              Text("Send after a pause").type(.sm).foregroundStyle(Tokens.text)
+            }
+            if app.sendsAfterCountdown {
+              VStack(alignment: .leading, spacing: 8) {
+                Text(app.sendCountdown == 1 ? "Countdown: 1 second" : "Countdown: \(app.sendCountdown) seconds")
+                  .type(.sm).foregroundStyle(Tokens.text)
+                HStack(spacing: 12) {
+                  Slider(
+                    value: Binding(
+                      get: { Double(app.sendCountdown) },
+                      set: { app.sendCountdown = Int($0.rounded()) }),
+                    in: Double(Self.countdownRange.lowerBound)...Double(Self.countdownRange.upperBound),
+                    step: 1
+                  )
+                  .tint(Color.palette(.rose, 500))
+                  .accessibilityLabel("Countdown")
+                  .accessibilityValue(app.sendCountdown == 1 ? "1 second" : "\(app.sendCountdown) seconds")
+                  .sensoryFeedback(.selection, trigger: app.sendCountdown)
+                  CountdownJunior(seconds: app.sendCountdown, range: Self.countdownRange)
+                }
+              }
+            }
+            VStack(alignment: .leading, spacing: 4) {
+              Toggle(isOn: $app.locksAskJuniorDictation) {
+                Text("Lock dictation in Ask Junior").type(.sm).foregroundStyle(Tokens.text)
+              }
+              Text(
+                "Ask Junior keeps listening after each send, until you tap the mic. Double-tap the mic to lock dictation anywhere."
+              )
+              .type(.xs).foregroundStyle(Tokens.textMuted)
+              .fixedSize(horizontal: false, vertical: true)
+            }
+          }
+          card(
+            "Done threads",
+            description: "Archive your completed threads now. Archive applies to everyone in them."
           ) {
             Button(archiving ? "Archiving…" : "Archive done now", action: archiveDone)
               .buttonStyle(.dashboard(.outline))
@@ -42,13 +103,13 @@ public struct SettingsScreen: View {
             "Connection",
             description: app.server.isDemo
               ? "The demo shows sample data on this device. Sign out to connect to your \(app.agentName)."
-              : "Signed in through \(app.agentName)'s MCP server."
+              : "Signed in to \(app.agentName)."
           ) {
             VStack(alignment: .leading, spacing: 4) {
               Text(app.server.isDemo ? "Demo" : app.server.baseURL.absoluteString)
                 .type(.sm, .medium).foregroundStyle(Tokens.text)
               if let version = app.serverVersion {
-                Text("junior version \(version)").type(.xs).foregroundStyle(Tokens.textMuted)
+                Text("junior version \(version.rawValue)").type(.xs).foregroundStyle(Tokens.textMuted)
               }
             }
             if let error = app.shellError { InlineError(text: error.localizedDescription) }
@@ -81,15 +142,15 @@ public struct SettingsScreen: View {
   }
 
   private func archiveDone() {
-    struct Archived: Decodable, Sendable { var conversations: [JSONValue] }
+    struct Archived: Decodable, Sendable { var threads: [JSONValue] }
     archiving = true
     archiveResult = nil
     Task {
       defer { archiving = false }
       do {
-        let result = try await app.call("archiveConversations", ["filter": "done"], as: Archived.self)
-        let count = result.conversations.count
-        archiveResult = count == 1 ? "Archived 1 conversation." : "Archived \(count) conversations."
+        let result = try await app.call(.archiveThreads, ["filter": "done"], as: Archived.self)
+        let count = result.threads.count
+        archiveResult = count == 1 ? "Archived 1 thread." : "Archived \(count) threads."
         app.didWrite()
       } catch {
         archiveResult = (error as? JuniorAPIError)?.localizedDescription ?? "Could not archive."
@@ -102,7 +163,7 @@ public struct SettingsScreen: View {
       let lines = try recentLogLines()
       let header = [
         "Junior iOS \(AppBuild.current.label)",
-        "Server \(app.server.baseURL.absoluteString), junior \(app.serverVersion ?? "unknown")",
+        "Server \(app.server.baseURL.absoluteString), junior \(app.serverVersion?.rawValue ?? "unknown")",
       ]
       UIPasteboard.general.string = (header + lines).joined(separator: "\n")
       logsResult = lines.count == 1 ? "Copied 1 line." : "Copied \(lines.count) lines."

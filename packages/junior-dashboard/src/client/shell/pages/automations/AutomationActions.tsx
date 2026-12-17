@@ -13,14 +13,11 @@ import { Link } from "react-router";
 import { CircleHelp, Pencil, Trash2 } from "lucide-react";
 import type { AutomationListItem } from "@sentry/junior/api/schema";
 import { Button, buttonVariants } from "../../../components/ui/button";
+import { StableLabel } from "../../../components/ui/stable-label";
 import { FormNotice } from "../../../components/FormNotice";
 import { DashboardApiError } from "../../../http";
 import { useAutomationLifecycle } from "../../../pages/automations/useAutomationLifecycle";
 
-/**
- * Header actions for one Automation: Edit, Pause or Resume, and Delete.
- * Lifecycle actions re-read the revision before they apply.
- */
 export function AutomationActions({
   automation,
   editPath,
@@ -29,7 +26,6 @@ export function AutomationActions({
 }: {
   automation: AutomationListItem;
   editPath: string;
-  /** Use "outline" when a notice on the page owns the main action. */
   editVariant: "default" | "outline";
   onDelete(source: HTMLButtonElement): void;
 }) {
@@ -62,11 +58,13 @@ export function AutomationActions({
               disabled={mutation.isPending}
               onClick={() => mutation.mutate()}
             >
-              {mutation.isPending
-                ? "Updating…"
-                : action === "pause"
-                  ? "Pause"
-                  : "Resume"}
+              <StableLabel labels={["Updating…", "Pause", "Resume"]}>
+                {mutation.isPending
+                  ? "Updating…"
+                  : action === "pause"
+                    ? "Pause"
+                    : "Resume"}
+              </StableLabel>
             </Button>
             <Popover>
               <PopoverTrigger

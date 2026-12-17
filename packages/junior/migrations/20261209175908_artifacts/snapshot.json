@@ -1,0 +1,338 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "5a4145c0-ad23-4ebe-90a9-355706e5b3cb",
+  "prevIds": ["868a944e-61f9-4a1d-a81e-fb1af9d4fe84"],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": ["table", "public", "junior_artifact_versions"],
+      "writes": [
+        "s|tbl|public.junior_artifact_versions",
+        "n|tbl|public.junior_artifact_versions",
+        "e|tbl|public.junior_artifact_versions",
+        "n|rel|public.junior_artifact_versions",
+        "n|type|public.junior_artifact_versions",
+        "n|rel|public.junior_artifact_versions_pk"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": ["table", "public", "junior_artifacts"],
+      "writes": [
+        "s|tbl|public.junior_artifacts",
+        "n|tbl|public.junior_artifacts",
+        "e|tbl|public.junior_artifacts",
+        "n|rel|public.junior_artifacts",
+        "n|type|public.junior_artifacts",
+        "n|rel|public.junior_artifacts_pkey"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "junior_artifact_versions",
+        "junior_artifact_versions_published_uidx"
+      ],
+      "writes": [
+        "s|idx|public.junior_artifact_versions_published_uidx",
+        "n|idx|public.junior_artifact_versions_published_uidx",
+        "e|idx|public.junior_artifact_versions_published_uidx",
+        "n|rel|public.junior_artifact_versions_published_uidx"
+      ],
+      "reads": [
+        "n|tbl|public.junior_artifact_versions",
+        "n|sch|public",
+        "n|col|public.junior_artifact_versions.slug"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "junior_artifact_versions"],
+      "writes": [
+        "s|fk|public.junior_artifact_versions.junior_artifact_versions_slug_fk",
+        "n|fk|public.junior_artifact_versions.junior_artifact_versions_slug_fk",
+        "e|fk|public.junior_artifact_versions.junior_artifact_versions_slug_fk",
+        "n|con|public.junior_artifact_versions.junior_artifact_versions_slug_fk"
+      ],
+      "reads": [
+        "n|tbl|public.junior_artifact_versions",
+        "n|sch|public",
+        "n|tbl|public.junior_artifacts",
+        "n|sch|public",
+        "n|col|public.junior_artifact_versions.slug",
+        "n|col|public.junior_artifacts.slug",
+        "e|uniqueness|public.junior_artifacts.slug"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "junior_artifacts"],
+      "writes": [
+        "s|fk|public.junior_artifacts.junior_artifacts_owner_user_fk",
+        "n|fk|public.junior_artifacts.junior_artifacts_owner_user_fk",
+        "e|fk|public.junior_artifacts.junior_artifacts_owner_user_fk",
+        "n|con|public.junior_artifacts.junior_artifacts_owner_user_fk"
+      ],
+      "reads": [
+        "n|tbl|public.junior_artifacts",
+        "n|sch|public",
+        "n|tbl|public.junior_users",
+        "n|sch|public",
+        "n|col|public.junior_artifacts.owner_user_id",
+        "n|col|public.junior_users.id",
+        "e|uniqueness|public.junior_users.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "junior_artifact_versions",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "junior_artifacts",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_artifact_versions",
+        "name": "slug",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_artifact_versions",
+        "name": "commit_sha",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_artifact_versions",
+        "name": "manifest",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_artifact_versions",
+        "name": "published",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_artifact_versions",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_artifacts",
+        "name": "slug",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_artifacts",
+        "name": "owner_user_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_artifacts",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_artifact_versions",
+        "name": "junior_artifact_versions_published_uidx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "slug",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": "\"published\"",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_artifact_versions",
+        "name": "junior_artifact_versions_slug_fk",
+        "nameExplicit": true,
+        "columns": ["slug"],
+        "schemaTo": "public",
+        "tableTo": "junior_artifacts",
+        "columnsTo": ["slug"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_artifacts",
+        "name": "junior_artifacts_owner_user_fk",
+        "nameExplicit": true,
+        "columns": ["owner_user_id"],
+        "schemaTo": "public",
+        "tableTo": "junior_users",
+        "columnsTo": ["id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_artifact_versions",
+        "name": "junior_artifact_versions_pk",
+        "columns": ["slug", "commit_sha"],
+        "nameExplicit": true,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_artifacts",
+        "name": "junior_artifacts_pkey",
+        "columns": ["slug"],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_artifact_versions",
+        "name": "junior_artifact_versions_commit_sha_check",
+        "value": "\"commit_sha\" ~ '^[0-9a-f]{40}$'",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_artifacts",
+        "name": "junior_artifacts_slug_check",
+        "value": "\"slug\" ~ '^[a-z0-9]+(-[a-z0-9]+)*$' and char_length(\"slug\") <= 58",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

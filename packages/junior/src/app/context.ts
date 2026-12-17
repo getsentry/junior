@@ -19,31 +19,23 @@ import { createAppState } from "@/chat/state/adapter";
 
 export type { AppContext, AppPaths } from "@/app/context-types";
 
-/** What the composition root resolves before it builds the app context. */
 export interface AppContextInput {
   builtSystemPrompts?: BuiltSystemPrompts | undefined;
   config: ChatConfig;
   paths: AppPaths;
   plugins?: PluginRegistration[] | undefined;
   pluginConfig?: PluginCatalogConfig | undefined;
-  /** Build the app's sandbox provider from the services it uses. */
   sandboxProvider: (services: SandboxProviderServices) => SandboxProvider;
 }
 
-/**
- * Build the app services from resolved config and plugin wiring. The SQL
- * pool and the state connection open on first use. `close()` waits for
- * background title work, then releases the pool and the state.
- */
 export function createAppContext(input: AppContextInput): AppContext {
   const plugins = input.plugins ?? [];
   validatePlugins(plugins);
   const catalog = createPluginCatalogRuntime(input.paths);
-  // setConfig normalizes the config, as it did on the shared catalog.
   catalog.setConfig(input.pluginConfig);
   const sql = createAppSql(input.config.sql);
   const state = createAppState(input.config);
-  const conversationTitles = new Map<string, Promise<string | undefined>>();
+  const threadTitles = new Map<string, Promise<string | undefined>>();
   let slackAdapter: SlackAdapter | undefined;
   const sortedPlugins = [...plugins].sort((left, right) =>
     left.manifest.name.localeCompare(right.manifest.name),
@@ -75,11 +67,10 @@ export function createAppContext(input: AppContextInput): AppContext {
     slackUsers: new Map(),
     skillDiscovery: {},
     gatewayProviderCopies: createGatewayProviderCopies(),
-    conversationTitles,
+    threadTitles,
     stepToolPlans: new WeakMap(),
     close: async () => {
-      // Title work runs in the background and writes with this pool.
-      await Promise.allSettled(conversationTitles.values());
+      await Promise.allSettled(threadTitles.values());
       await Promise.all([state.close(), sql.close()]);
     },
   };

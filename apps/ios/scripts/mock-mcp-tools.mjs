@@ -1,12 +1,18 @@
-// The tools of the mock MCP server at `/api/mcp`. Each tool reads or writes
-// the mock dashboard API in-process and maps its JSON to the result of the
-// real tool in `packages/junior/src/api/mcp/tools` or the operation in
-// `packages/junior/src/<feature>/operations`.
 import { randomUUID } from "node:crypto";
-import { isEventMessage } from "../../../packages/junior-dashboard/node_modules/@sentry/junior/dist/api/schema.js";
 import {
-  conversationId,
-  conversationTitle,
+  createAttachmentUploadTool,
+  requireSendInput,
+} from "./mock-mcp-uploads.mjs";
+import {
+  latestTurnReasoning,
+  mcpAttachments,
+  mcpAuthor,
+  mcpLinkedWork,
+  mcpMessages,
+} from "./mock-mcp-thread.mjs";
+import {
+  threadId,
+  threadTitle,
   cursorParam,
   DESTRUCTIVE,
   idempotencyKey,
@@ -14,16 +20,8 @@ import {
   messageText,
   READ_ONLY,
   SEND,
+  uploadIds,
 } from "./mock-mcp-inputs.mjs";
-
-/** Every MCP scope, in canonical order. */
-export const MCP_SCOPES = [
-  "conversations:read",
-  "conversations:manage",
-  "conversations:write",
-  "inbox_items:read",
-  "automations:read",
-];
 
 const RECENT_EVENT_LIMIT = 100;
 const AFTER_EVENT_SCAN_LIMIT = 200;
@@ -31,9 +29,6 @@ const AFTER_MESSAGE_LIMIT = 20;
 const EVENT_SCAN_LIMIT = 200;
 const RECENT_RUN_LIMIT = 10;
 
-// The dashboard mock has no reply notice: the Inbox item that a reply in a
-// Conversation without a Location adds for its starter (`reply-notice.ts`).
-// Its body is the preview of the latest reply.
 const REPLY_NOTICE = {
   id: "qa-reply-dashboard-qa",
   kind: "notice",
@@ -43,23 +38,15 @@ const REPLY_NOTICE = {
   assignedToEveryone: false,
   assignees: [{ displayName: "Dashboard User" }],
   canAct: true,
-  conversationIds: ["internal:dashboard-qa"],
+  threadIds: ["internal:dashboard-qa"],
   createdAt: "2026-08-07T07:00:58.000Z",
   updatedAt: "2026-08-07T07:01:09.000Z",
 };
 
-/** A tool error that the client model can read, like `mcpToolError`. */
 class ToolError extends Error {}
 
-/**
- * Build the mock MCP tools over the mock dashboard `app`. Tool state that
- * the dashboard mock does not keep (stopped Conversations and dropped
- * pending messages) lives here and `reset` clears it.
- */
 export function createMockMcpTools({ app, origin }) {
-  // Conversations that `stopConversation` stopped, until a person sends one.
   const stopped = new Set();
-  // Conversations whose fixture pending messages were dropped.
   const droppedPending = new Set();
 
   const link = (path, id) => `${origin}/${path}/${encodeURIComponent(id)}`;
@@ -81,7 +68,6 @@ export function createMockMcpTools({ app, origin }) {
     return { json, ok: response.ok, status: response.status };
   }
 
-  // Shared API functions turn a client error into a tool error.
   function apiFailure(result) {
     if (result.status < 500 && typeof result.json?.error === "string") {
       return new ToolError(result.json.error);
@@ -96,7 +82,7 @@ export function createMockMcpTools({ app, origin }) {
   }
 
   async function readDetail(id, limit) {
-    const result = await api("GET", `/conversations/${enc(id)}?limit=${limit}`);
+    const result = await api("GET", `/threads/${enc(id)}?limit=${limit}`);
     if (result.status === 404) return undefined;
     if (!result.ok) throw apiFailure(result);
     return result.json;
@@ -104,11 +90,10 @@ export function createMockMcpTools({ app, origin }) {
 
   async function requireDetail(id, limit = RECENT_EVENT_LIMIT) {
     const detail = await readDetail(id, limit);
-    if (!detail) throw new ToolError("Conversation not found.");
+    if (!detail) throw new ToolError("Thread not found.");
     return detail;
   }
 
-  // Every event of a Conversation, oldest first. Mock details can page.
   async function readTranscript(id) {
     const detail = await requireDetail(id, 1_000);
     let events = detail.events;
@@ -117,7 +102,7 @@ export function createMockMcpTools({ app, origin }) {
       seen.add(cursor);
       const page = await api(
         "GET",
-        `/conversations/${enc(id)}/events?before=${enc(cursor)}&limit=1000`,
+        `/threads/${enc(id)}/events?before=${enc(cursor)}&limit=1000`,
       );
       if (!page.ok) break;
       events = [...page.json.events, ...events];
@@ -127,7 +112,7 @@ export function createMockMcpTools({ app, origin }) {
   }
 
   function encodeCursor(id, seq) {
-    const payload = { conversationId: id, seq, version: 1 };
+    const payload = { threadId: id, seq, version: 1 };
     return `${Buffer.from(JSON.stringify(payload)).toString("base64url")}.mock`;
   }
 
@@ -136,7 +121,7 @@ export function createMockMcpTools({ app, origin }) {
     if (!encoded || signature !== "mock" || extra !== undefined) return;
     try {
       const payload = JSON.parse(Buffer.from(encoded, "base64url").toString());
-      return payload.conversationId === id &&
+      return payload.threadId === id &&
         Number.isInteger(payload.seq) &&
         payload.seq >= -1
         ? payload.seq
@@ -146,16 +131,15 @@ export function createMockMcpTools({ app, origin }) {
     }
   }
 
-  function mcpConversation(summary) {
-    const id = summary.conversationId;
+  function mcpThread(summary) {
+    const id = summary.threadId;
     const running = summary.turnActive && !stopped.has(id);
     return {
-      conversationId: id,
+      threadId: id,
       title: summary.displayTitle,
       summary: summary.summary,
       status: stopped.has(id) ? "done" : summary.status,
       turnActive: running,
-      // A mock row with no roll-up reads its own status.
       treeState: stopped.has(id)
         ? "done"
         : (summary.treeState ?? summary.status),
@@ -173,50 +157,14 @@ export function createMockMcpTools({ app, origin }) {
     };
   }
 
-  function mcpAttachments(attachments) {
-    return attachments?.length
-      ? attachments.map(({ bytes, contentType, filename }) => ({
-          bytes,
-          contentType,
-          filename,
-        }))
-      : undefined;
-  }
-
-  function mcpAuthor(identity) {
-    return identity?.fullName ?? identity?.slackUserName ?? identity?.email;
-  }
-
-  function mcpMessages(events) {
-    return events.flatMap((event) => {
-      const data = event.data;
-      if (data.type !== "message" || data.role === "system") return [];
-      const text = data.text ?? "";
-      const attachments = mcpAttachments(data.attachments);
-      if (!text && !attachments) return [];
-      return [
-        {
-          seq: event.seq,
-          messageId: data.messageId,
-          createdAt: event.createdAt,
-          role: data.role,
-          author: mcpAuthor(data.actorIdentity),
-          text,
-          attachments,
-          events: isEventMessage(data) ? data.events?.length || 1 : undefined,
-        },
-      ];
-    });
-  }
-
   async function readPendingWork(id) {
-    const result = await api(
-      "GET",
-      `/conversations/${enc(id)}/queued-messages`,
-    );
+    const result = await api("GET", `/threads/${enc(id)}/queued-messages`);
     if (!result.ok) throw apiFailure(result);
     const report = result.json;
     const messages = droppedPending.has(id) ? [] : report.messages;
+    const authors = messages.some((message) => message.actorIdentityId)
+      ? (await requireDetail(id)).authors
+      : undefined;
     const pendingMessages = messages.flatMap((message) =>
       message.text === undefined
         ? []
@@ -224,7 +172,7 @@ export function createMockMcpTools({ app, origin }) {
             {
               messageId: message.messageId,
               createdAt: message.createdAt,
-              author: mcpAuthor(message.actorIdentity),
+              ...mcpAuthor(message, authors),
               text: message.text,
               attachments: mcpAttachments(message.attachments),
               delivery: message.delivery,
@@ -245,10 +193,10 @@ export function createMockMcpTools({ app, origin }) {
     };
   }
 
-  function messagesAfter(events, afterSeq) {
+  function messagesAfter(events, afterSeq, authors) {
     const newer = events.filter((event) => event.seq > afterSeq);
     const page = newer.slice(0, AFTER_EVENT_SCAN_LIMIT);
-    const scanned = mcpMessages(page);
+    const scanned = mcpMessages(page, authors);
     const messages = scanned.slice(0, AFTER_MESSAGE_LIMIT);
     const cut = scanned.length > messages.length;
     return {
@@ -270,9 +218,12 @@ export function createMockMcpTools({ app, origin }) {
         ? []
         : item.assignees.map((person) => person.displayName ?? person.email),
       canAct: item.canAct,
-      conversationIds: item.conversationIds,
-      // Like `mcpInboxItem`: a subject shows only when it has a web link,
-      // and its title comes from the viewer's card of the link.
+      needsViewer:
+        item.status === "open" &&
+        item.kind === "action" &&
+        !item.assignedToEveryone &&
+        !item.snoozedByViewer,
+      threadIds: item.threadIds,
       subject: item.subject?.url
         ? {
             id: item.subject.id,
@@ -314,18 +265,18 @@ export function createMockMcpTools({ app, origin }) {
       ownedByYou: automation.ownedByViewer,
       lastRunAt: automation.lastRunAt || undefined,
       lastRunStatus: automation.lastRunStatus || undefined,
-      lastConversationId: automation.lastConversationId || undefined,
+      lastThreadId: automation.lastThreadId || undefined,
       url: link("automations", automation.id),
     };
   }
 
   const tools = [
     {
-      name: "searchConversations",
+      name: "searchThreads",
       scope: "conversations:read",
-      title: "Search conversations",
+      title: "Search threads",
       description:
-        "Search your conversations and return up to 50, newest activity first. Only conversations that you started or take part in match.",
+        "Search your threads and return up to 50, newest activity first. Only threads that you started or take part in match.",
       annotations: READ_ONLY,
       input: {
         q: {
@@ -340,30 +291,35 @@ export function createMockMcpTools({ app, origin }) {
           enum: ["active", "archived"],
           default: "active",
           description:
-            "Return conversations that are not archived (default) or that are archived. A search ignores this filter.",
+            "Return threads that are not archived (default) or that are archived. A search ignores this filter.",
         },
       },
       async run({ q, status }) {
         const query = new URLSearchParams({ status });
         if (q) query.set("q", q);
-        const feed = await apiJson("GET", `/conversations?${query}`);
-        return { conversations: feed.conversations.map(mcpConversation) };
+        const feed = await apiJson("GET", `/threads?${query}`);
+        return { threads: feed.threads.map(mcpThread) };
       },
     },
     {
-      name: "getConversation",
+      name: "getThread",
       scope: "conversations:read",
-      title: "Get conversation",
+      title: "Get thread",
       description:
-        "Get one conversation: its metadata, including its summary, the messages that no turn has read yet, and a `cursor`. Without `after`, it returns the last assistant reply. With `after`, it returns the messages after that point instead. To follow a conversation, call it again with the newest `cursor` until `turnActive` is false and `hasMore` is not set. Use listConversationMessages for older messages.",
+        "Get one thread: its metadata, including its summary, its linked work, the messages that no turn has read yet, and a `cursor`. Without `after`, it returns the last assistant reply. With `after`, it returns the messages after that point instead. To follow a thread, call it again with the newest `cursor` until `turnActive` is false and `hasMore` is not set. Use listThreadMessages for older messages.",
       annotations: READ_ONLY,
       input: {
-        conversationId,
+        threadId,
         after: cursorParam(
-          "`cursor` from sendMessage, createConversation, or an earlier getConversation call.",
+          "`cursor` from sendMessage, createThread, or an earlier getThread call.",
         ),
+        includeReasoning: {
+          type: "boolean",
+          default: false,
+          description: "Also return `reasoning` while a Turn runs.",
+        },
       },
-      async run({ after, conversationId: id }) {
+      async run({ after, threadId: id, includeReasoning }) {
         const afterSeq = after ? decodeCursor(id, after) : undefined;
         if (after && afterSeq === undefined) {
           throw new ToolError(
@@ -376,17 +332,28 @@ export function createMockMcpTools({ app, origin }) {
             ? undefined
             : detail.eventHistory.status === "expired"
               ? { messages: [], hasMore: false, seq: afterSeq }
-              : messagesAfter((await readTranscript(id)).events, afterSeq);
+              : messagesAfter(
+                  (await readTranscript(id)).events,
+                  afterSeq,
+                  detail.authors,
+                );
         const lastReply = newer
           ? undefined
-          : mcpMessages(detail.events)
+          : mcpMessages(detail.events, detail.authors)
               .filter((message) => message.role === "assistant")
               .at(-1);
+        const linkedWork = mcpLinkedWork(detail);
+        const thread = mcpThread(detail);
         return {
-          conversation: mcpConversation(detail),
+          thread: thread,
           lastReply,
           messages: newer?.messages,
           hasMore: newer?.hasMore ? true : undefined,
+          reasoning:
+            includeReasoning && thread.turnActive
+              ? latestTurnReasoning(detail.events)
+              : undefined,
+          linkedWork: linkedWork.length > 0 ? linkedWork : undefined,
           ...(await readPendingWork(id)),
           cursor: encodeCursor(
             id,
@@ -396,14 +363,14 @@ export function createMockMcpTools({ app, origin }) {
       },
     },
     {
-      name: "listConversationMessages",
+      name: "listThreadMessages",
       scope: "conversations:read",
-      title: "List conversation messages",
+      title: "List thread messages",
       description:
-        "List the user and assistant messages of one conversation, oldest first, ending with the newest. Tool calls are not included.",
+        "List the user and assistant messages of one thread, oldest first, ending with the newest. Tool calls are not included.",
       annotations: READ_ONLY,
       input: {
-        conversationId,
+        threadId,
         before: cursorParam(
           "`nextCursor` from an earlier call. Lists the messages before it.",
         ),
@@ -415,7 +382,7 @@ export function createMockMcpTools({ app, origin }) {
           description: "Maximum number of messages.",
         },
       },
-      async run({ before, conversationId: id, limit }) {
+      async run({ before, threadId: id, limit }) {
         const { detail, events } = await readTranscript(id);
         const beforeSeq = before ? decodeCursor(id, before) : undefined;
         if (before && beforeSeq === undefined) {
@@ -423,7 +390,6 @@ export function createMockMcpTools({ app, origin }) {
             "The cursor is not valid. Omit `before` to read the newest messages.",
           );
         }
-        // An expired transcript stands in for a purged one.
         if (detail.eventHistory.status === "expired") return { messages: [] };
         const older =
           beforeSeq === undefined
@@ -432,7 +398,7 @@ export function createMockMcpTools({ app, origin }) {
         const page = older.slice(-EVENT_SCAN_LIMIT);
         const previousSeq =
           older.length > page.length ? page[0]?.seq : undefined;
-        const scanned = mcpMessages(page);
+        const scanned = mcpMessages(page, detail.authors);
         const messages = scanned.slice(-limit);
         const olderSeq =
           scanned.length > messages.length ? messages[0]?.seq : previousSeq;
@@ -444,26 +410,26 @@ export function createMockMcpTools({ app, origin }) {
       },
     },
     {
-      name: "archiveConversations",
+      name: "archiveThreads",
       scope: "conversations:manage",
-      title: "Archive conversations",
+      title: "Archive threads",
       description:
-        'Archive or restore conversations for everyone in them. Pass `conversations` to change the ones you list, or `filter: "done"` to archive all of your done conversations once. Archiving a conversation hides it and its child conversations. A restore fails while a conversation above it is archived. A new message from a person restores the conversation and the archived conversations above it.',
+        'Archive or restore threads for everyone in them. Pass `threads` to change the ones you list, or `filter: "done"` to archive all of your done threads once. Archiving a thread hides it and its child threads. A restore fails while a thread above it is archived. A new message from a person restores the thread and the archived threads above it.',
       annotations: MANAGE,
       input: {
         archived: {
           type: "boolean",
           default: true,
           description:
-            "False restores the listed conversations. A restore takes `conversations`, not `filter`.",
+            "False restores the listed threads. A restore takes `threads`, not `filter`.",
         },
         applyToChildren: {
           type: "boolean",
           optional: true,
           description:
-            "On archive, true also archives every child of each listed conversation at any depth; without it, the archive fails while any of its children is not archived. On restore, true also restores the children that were archived with it.",
+            "On archive, true also archives every child of each listed thread at any depth; without it, the archive fails while any of its children is not archived. On restore, true also restores the children that were archived with it.",
         },
-        conversations: {
+        threads: {
           type: "array",
           min: 1,
           max: 50,
@@ -471,200 +437,195 @@ export function createMockMcpTools({ app, origin }) {
           items: {
             type: "object",
             properties: {
-              conversationId: { type: "string", minLength: 1 },
+              threadId: { type: "string", minLength: 1 },
               lastSeenAt: { type: "string", format: "date-time" },
             },
-            required: ["conversationId", "lastSeenAt"],
+            required: ["threadId", "lastSeenAt"],
           },
           description:
-            "The conversations to change, in order. The first one that fails stops the request, and the ones before it stay changed.",
+            "The threads to change, in order. The first one that fails stops the request, and the ones before it stay changed.",
         },
         filter: {
           enum: ["done"],
           optional: true,
           description:
-            "`done` archives all of your conversations whose work is done and that stayed quiet for your auto-archive wait time.",
+            "`done` archives all of your threads whose work is done and that stayed quiet for your auto-archive wait time.",
         },
       },
-      async run({ applyToChildren, archived, conversations, filter }) {
-        if ((conversations === undefined) === (filter === undefined)) {
-          throw new ToolError("Pass `conversations` or `filter`, not both.");
+      async run({ applyToChildren, archived, threads, filter }) {
+        if ((threads === undefined) === (filter === undefined)) {
+          throw new ToolError("Pass `threads` or `filter`, not both.");
         }
         if (filter !== undefined) {
           if (!archived) {
-            throw new ToolError(
-              "A restore takes `conversations`, not `filter`.",
-            );
+            throw new ToolError("A restore takes `threads`, not `filter`.");
           }
-          return await apiJson("POST", "/conversations/archive", { filter });
+          return await apiJson("POST", "/threads/archive", { filter });
         }
         const changed = [];
-        for (const { conversationId: id, lastSeenAt } of conversations) {
+        for (const { threadId: id, lastSeenAt } of threads) {
           const detail = await requireDetail(id);
-          // Like the API, an archive needs the newest activity time.
           if (
             archived &&
             Date.parse(detail.lastSeenAt) !== Date.parse(lastSeenAt)
           ) {
-            throw new ToolError("Conversation received new activity.");
+            throw new ToolError("Thread received new activity.");
           }
-          const result = await apiJson("POST", "/conversations/archive", {
+          const result = await apiJson("POST", "/threads/archive", {
             applyToChildren,
             archived,
-            conversations: [{ conversationId: id, lastSeenAt }],
+            threads: [{ threadId: id, lastSeenAt }],
           });
-          // The API also reads an archived conversation to the end.
           if (archived) {
-            await apiJson("PUT", `/conversations/${enc(id)}/read-position`, {
+            await apiJson("PUT", `/threads/${enc(id)}/read-position`, {
               lastReadSeq: Number.MAX_SAFE_INTEGER,
             });
           }
-          changed.push(...result.conversations);
+          changed.push(...result.threads);
         }
-        return { conversations: changed };
+        return { threads: changed };
       },
     },
     {
-      name: "pinConversation",
+      name: "pinThread",
       scope: "conversations:manage",
-      title: "Pin conversation",
+      title: "Pin thread",
       description:
-        "Pin one of your top-level conversations, or unpin it. A child conversation cannot be pinned or unpinned; it uses the pin of its root. A pin applies only to you, restores an archived conversation, and keeps auto-archive from archiving it.",
+        "Pin one of your top-level threads, or unpin it. A child thread cannot be pinned or unpinned; it uses the pin of its root. A pin applies only to you, restores an archived thread, and keeps auto-archive from archiving it.",
       annotations: MANAGE,
       input: {
-        conversationId,
+        threadId,
         pinned: {
           type: "boolean",
           default: true,
-          description: "False unpins the conversation.",
+          description: "False unpins the thread.",
         },
       },
-      async run({ conversationId: id, pinned }) {
-        const result = await apiJson("PATCH", `/conversations/${enc(id)}/pin`, {
+      async run({ threadId: id, pinned }) {
+        const result = await apiJson("PATCH", `/threads/${enc(id)}/pin`, {
           pinned,
         });
         return { pinnedAt: result.pinnedAt };
       },
     },
     {
-      name: "updateConversation",
+      name: "updateThread",
       scope: "conversations:manage",
-      title: "Update conversation",
+      title: "Update thread",
       description:
-        "Change one of your conversations for everyone in it. Set only the fields to change. Returns the fields that changed. The mock changes the title and Slack replies.",
+        "Change one of your threads for everyone in it. Set only the fields to change. Returns the fields that changed. The mock changes the title and Slack replies.",
       annotations: DESTRUCTIVE,
       input: {
-        conversationId,
-        title: { ...conversationTitle, optional: true },
+        threadId,
+        title: { ...threadTitle, optional: true },
         deliveryPaused: {
           type: "boolean",
           optional: true,
           description: "true pauses the Slack replies. false resumes them.",
         },
       },
-      async run({ conversationId: id, ...changes }) {
-        return await apiJson("PATCH", `/conversations/${enc(id)}`, changes);
+      async run({ threadId: id, ...changes }) {
+        return await apiJson("PATCH", `/threads/${enc(id)}`, changes);
       },
     },
     {
-      name: "setConversationAutoArchive",
+      name: "setThreadAutoArchive",
       scope: "conversations:manage",
-      title: "Set conversation auto-archive",
+      title: "Set thread auto-archive",
       description:
-        "Turn auto-archive on or off for one of your conversations. This overrides your default for that conversation only.",
+        "Turn auto-archive on or off for one of your threads. This overrides your default for that thread only.",
       annotations: MANAGE,
       input: {
-        conversationId,
+        threadId,
         autoArchive: {
           type: "boolean",
           description:
-            "True lets auto-archive archive the conversation for everyone after its work is done. False keeps it from auto-archive for everyone.",
+            "True lets auto-archive archive the thread for everyone after its work is done. False keeps it from auto-archive for everyone.",
         },
       },
-      async run({ autoArchive, conversationId: id }) {
+      async run({ autoArchive, threadId: id }) {
         const result = await apiJson(
           "PATCH",
-          `/conversations/${enc(id)}/auto-archive`,
+          `/threads/${enc(id)}/auto-archive`,
           { autoArchive },
         );
         return { autoArchive: result.autoArchive };
       },
     },
     {
-      name: "joinConversation",
+      name: "joinThread",
       scope: "conversations:manage",
-      title: "Join conversation",
+      title: "Join thread",
       description:
-        "Join a public conversation, or join again one that you left. It puts the conversation in your feed, and you can send messages to it. Only an invite adds you back to a private conversation that you left. Your next mention of the bot in a conversation also joins you.",
+        "Join a public thread, or join again one that you left. It puts the thread in your feed, and you can send messages to it. Only an invite adds you back to a private thread that you left. Your next mention of the bot in a thread also joins you.",
       annotations: MANAGE,
-      input: { conversationId },
-      async run({ conversationId: id }) {
+      input: { threadId },
+      async run({ threadId: id }) {
         const result = await apiJson(
           "PUT",
-          `/conversations/${enc(id)}/participants/me`,
+          `/threads/${enc(id)}/participants/me`,
         );
         return { archivedAt: result.archivedAt };
       },
     },
     {
-      name: "leaveConversation",
+      name: "leaveThread",
       scope: "conversations:manage",
-      title: "Leave conversation",
+      title: "Leave thread",
       description:
-        "Leave one of your conversations. It leaves your feed and clears your pin. In a private conversation you also lose access, and only another participant can invite you back. A public one stays readable, and you can join it again. When nobody else is still in it, it archives the conversation for everyone.",
+        "Leave one of your threads. It leaves your feed and clears your pin. In a private thread you also lose access, and only another participant can invite you back. A public one stays readable, and you can join it again. When nobody else is still in it, it archives the thread for everyone.",
       annotations: DESTRUCTIVE,
-      input: { conversationId },
-      async run({ conversationId: id }) {
+      input: { threadId },
+      async run({ threadId: id }) {
         const result = await apiJson(
           "DELETE",
-          `/conversations/${enc(id)}/participants/me`,
+          `/threads/${enc(id)}/participants/me`,
         );
         return { archivedAt: result.archivedAt };
       },
     },
     {
-      name: "markConversationRead",
+      name: "markThreadRead",
       scope: "conversations:manage",
-      title: "Mark conversation read",
+      title: "Mark thread read",
       description:
-        "Mark one of your conversations as read for you. The read position only moves forward.",
+        "Mark one of your threads as read for you. The read position only moves forward.",
       annotations: MANAGE,
       input: {
-        conversationId,
+        threadId,
         lastReadSeq: {
           type: "integer",
           min: 0,
           optional: true,
           description:
-            "`seq` of the last message read, from listConversationMessages or getConversation. Omit it to mark every message read.",
+            "`seq` of the last message read, from listThreadMessages or getThread. Omit it to mark every message read.",
         },
       },
-      async run({ conversationId: id, lastReadSeq }) {
+      async run({ threadId: id, lastReadSeq }) {
         const result = await apiJson(
           "PUT",
-          `/conversations/${enc(id)}/read-position`,
+          `/threads/${enc(id)}/read-position`,
           { lastReadSeq: lastReadSeq ?? Number.MAX_SAFE_INTEGER },
         );
         return { lastReadSeq: result.lastReadSeq };
       },
     },
     {
-      name: "stopConversation",
+      name: "stopThread",
       scope: "conversations:manage",
-      title: "Stop conversation",
+      title: "Stop thread",
       description:
-        "Stop one of your conversations: its running turn and every child agent below it. Until you send the conversation a message, watch events of it and its child agents are saved to the conversation but start no turn. Messages that wait for the turn are dropped. It starts no new work.",
+        "Stop one of your threads: its running turn and every child agent below it. Until you send the thread a message, watch events of it and its child agents are saved to the thread but start no turn. Messages that wait for the turn are dropped. It starts no new work.",
       annotations: DESTRUCTIVE,
-      input: { conversationId },
-      async run({ conversationId: id }) {
+      input: { threadId },
+      async run({ threadId: id }) {
         const detail = await requireDetail(id);
-        // The mock has no turns to stop. `turnActive` stands for a running turn.
         const running = detail.turnActive && !stopped.has(id);
         const { pendingMessages } = await readPendingWork(id);
         stopped.add(id);
         if (running) droppedPending.add(id);
         return {
-          conversationId: id,
+          threadId: id,
           status: running ? "requested" : "no_work",
           stoppedInboundMessageIds: running
             ? pendingMessages.map((message) => message.messageId)
@@ -678,10 +639,10 @@ export function createMockMcpTools({ app, origin }) {
       scope: "conversations:manage",
       title: "Cancel queued messages",
       description:
-        "Drop every message that waits for the running turn of one of your conversations. The running turn continues.",
+        "Drop every message that waits for the running turn of one of your threads. The running turn continues.",
       annotations: DESTRUCTIVE,
-      input: { conversationId },
-      async run({ conversationId: id }) {
+      input: { threadId },
+      async run({ threadId: id }) {
         await requireDetail(id);
         const { pendingMessages } = await readPendingWork(id);
         droppedPending.add(id);
@@ -690,24 +651,24 @@ export function createMockMcpTools({ app, origin }) {
           cancelledInboundMessageIds: pendingMessages.map(
             (message) => message.messageId,
           ),
-          conversationId: id,
+          threadId: id,
         };
       },
     },
     {
-      name: "createConversation",
+      name: "createThread",
       scope: "conversations:write",
-      title: "Create conversation",
+      title: "Create thread",
       description:
-        "Start a new conversation as you, with a first message. The agent works on it in the background. Returns the messages that no turn has read yet and a `cursor`. Pass the `cursor` as `after` to getConversation to read the reply.",
+        "Start a new thread as you, with a first message. The agent works on it in the background. Returns the messages that no turn has read yet and a `cursor`. Pass the `cursor` as `after` to getThread to read the reply.",
       annotations: SEND,
       input: {
         message: messageText,
         title: {
-          ...conversationTitle,
+          ...threadTitle,
           optional: true,
           description:
-            "Short title for the conversation. Omit it to generate one from the message.",
+            "Short title for the thread. Omit it to generate one from the message.",
         },
         visibility: {
           enum: ["private", "public"],
@@ -716,23 +677,30 @@ export function createMockMcpTools({ app, origin }) {
             "`private` keeps it to its participants. `public` lets people in your workspace find and read it.",
         },
         idempotencyKey,
+        uploadIds,
       },
-      async run({ idempotencyKey: key, message, title, visibility }) {
-        const accepted = await apiJson("POST", "/conversations", {
+      async run({
+        idempotencyKey: key,
+        message,
+        title,
+        uploadIds,
+        visibility,
+      }) {
+        requireSendInput({ key, message, uploadIds });
+        const accepted = await apiJson("POST", "/threads", {
           idempotencyKey: key ?? randomUUID(),
           message,
           ...(title ? { title } : undefined),
+          ...(uploadIds ? { uploadIds } : undefined),
           visibility,
         });
-        const id = accepted.conversationId;
-        // The dashboard mock titles every new conversation from its message.
+        const id = accepted.threadId;
         if (title && accepted.status === "accepted") {
-          await apiJson("PATCH", `/conversations/${enc(id)}`, { title });
+          await apiJson("PATCH", `/threads/${enc(id)}`, { title });
         }
         return {
           ...accepted,
           ...(await readPendingWork(id)),
-          // A new Conversation has no events yet.
           cursor: encodeCursor(id, -1),
           url: link("conversations", id),
         };
@@ -743,12 +711,13 @@ export function createMockMcpTools({ app, origin }) {
       scope: "conversations:write",
       title: "Send message",
       description:
-        "Send a message as you to one of your conversations. The agent answers in the background. When a turn is running, the message waits for it unless `delivery` is `interrupt`. Returns the messages that no turn has read yet and a `cursor`. Pass the `cursor` as `after` to getConversation to read the reply.",
+        "Send a message as you to one of your threads. The agent answers in the background. When a turn is running, the message waits for it unless `delivery` is `interrupt`. Returns the messages that no turn has read yet and a `cursor`. Pass the `cursor` as `after` to getThread to read the reply.",
       annotations: SEND,
       input: {
-        conversationId,
+        threadId,
         message: messageText,
         idempotencyKey,
+        uploadIds,
         delivery: {
           enum: ["defer", "interrupt"],
           default: "defer",
@@ -756,18 +725,16 @@ export function createMockMcpTools({ app, origin }) {
             "`defer` waits for the running turn to end. `interrupt` joins the running turn at its next safe step. Use it to correct or add to the work in progress.",
         },
       },
-      // Mock sends land in the transcript at once, so `delivery` changes
-      // nothing that a client can see.
-      async run({ conversationId: id, idempotencyKey: key, message }) {
+      async run({ threadId: id, idempotencyKey: key, message, uploadIds }) {
+        requireSendInput({ key, message, uploadIds });
         const before = await readTranscript(id);
         const lastSeq = before.events.at(-1)?.seq ?? -1;
-        const accepted = await apiJson(
-          "POST",
-          `/conversations/${enc(id)}/messages`,
-          { idempotencyKey: key ?? randomUUID(), message },
-        );
+        const accepted = await apiJson("POST", `/threads/${enc(id)}/messages`, {
+          idempotencyKey: key ?? randomUUID(),
+          message,
+          ...(uploadIds ? { uploadIds } : undefined),
+        });
         if (accepted.status === "accepted") stopped.delete(id);
-        // A retry starts before the message, so the cursor keeps its reply.
         const messageSeq =
           accepted.status === "duplicate"
             ? (await readTranscript(id)).events.find(
@@ -787,12 +754,13 @@ export function createMockMcpTools({ app, origin }) {
         };
       },
     },
+    createAttachmentUploadTool({ apiJson, origin }),
     {
       name: "searchInboxItems",
       scope: "inbox_items:read",
       title: "Search inbox items",
       description:
-        "Search the open inbox items that you can see, newest change first. An inbox item is a question or notice that waits for a person.",
+        "Search the inbox items that you can see. An inbox item is a question or notice that waits for a person. Open items come by default.",
       annotations: READ_ONLY,
       input: {
         q: {
@@ -803,29 +771,28 @@ export function createMockMcpTools({ app, origin }) {
           optional: true,
           description: "Words to find in the title or body.",
         },
-        conversationId: {
+        threadId: {
           type: "string",
           min: 1,
           optional: true,
-          description: "Return only the items linked to this conversation.",
+          description: "Return only the items linked to this thread.",
         },
         limit: {
           type: "integer",
           min: 1,
-          max: 50,
-          default: 20,
-          description: "Maximum number of items.",
+          max: 100,
+          default: 50,
+          description: "Open items per page, up to 100.",
         },
+        cursor: cursorParam("`nextCursor` from the page before."),
       },
-      async run({ conversationId: id, limit, q }) {
+      async run({ threadId: id, cursor, limit, q }) {
         const query = new URLSearchParams();
-        if (id) query.set("conversationId", id);
+        if (id) query.set("threadId", id);
         const list = await apiJson("GET", `/inbox-items?${query}`);
         const words = q?.toLowerCase();
         const notice =
-          !id || REPLY_NOTICE.conversationIds.includes(id)
-            ? [REPLY_NOTICE]
-            : [];
+          !id || REPLY_NOTICE.threadIds.includes(id) ? [REPLY_NOTICE] : [];
         const items = [...list.items, ...notice]
           .filter(
             (item) =>
@@ -834,10 +801,11 @@ export function createMockMcpTools({ app, origin }) {
                 `${item.title}\n${item.body}`.toLowerCase().includes(words)),
           )
           .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-        return {
-          items: items.slice(0, limit).map(mcpInboxItem),
-          truncated: items.length > limit,
-        };
+        const offset = Math.max(Number(cursor ?? 0) || 0, 0);
+        const end = offset + limit;
+        const page = { items: items.slice(offset, end).map(mcpInboxItem) };
+        if (end < items.length) page.nextCursor = String(end);
+        return page;
       },
     },
     {
@@ -951,21 +919,16 @@ export function createMockMcpTools({ app, origin }) {
           automation: mcpAutomation(automation.json),
           runs: list.json.executions
             .slice(0, RECENT_RUN_LIMIT)
-            .map(({ conversationId: runId, error, executedAt, status }) => ({
+            .map(({ threadId: runId, error, executedAt, status }) => ({
               executedAt,
               status,
               error: error || undefined,
-              conversationId: runId || undefined,
+              threadId: runId || undefined,
             })),
         };
       },
     },
   ];
 
-  function reset() {
-    stopped.clear();
-    droppedPending.clear();
-  }
-
-  return { reset, tools };
+  return { tools };
 }

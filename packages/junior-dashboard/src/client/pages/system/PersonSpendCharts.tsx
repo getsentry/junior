@@ -16,8 +16,6 @@ import { ChartContainer, ChartTooltip } from "../../components/ui/chart";
 import { ToggleGroup, ToggleGroupItem } from "../../components/ui/toggle-group";
 import { formatCompactNumber, formatCostSummary } from "../../format";
 
-// One person runs few Turns in an hour, so a per-person ratio below a day is
-// mostly noise. The 24h range shows the last week of days instead.
 const MIN_DAYS = 7;
 
 const PER_PERSON = {
@@ -25,8 +23,6 @@ const PER_PERSON = {
   people: { color: "var(--color-cyan-400)", label: "Active people" },
 } as const;
 
-// Stacked bottom to top. Each key names its `*CostUsd` field and its
-// `*Share` point, and every key after `person` is overhead.
 const ACTOR_KEYS = ["person", "automation", "event", "other"] as const;
 
 type ActorKey = (typeof ACTOR_KEYS)[number];
@@ -50,8 +46,6 @@ function dayTotal(day: PersonSpendDay): number {
   return ACTOR_KEYS.reduce((total, key) => total + actorCost(day, key), 0);
 }
 
-// Share of a day's spend, or null on a day with no spend so the percent
-// chart shows a gap instead of a drop to zero.
 function share(value: number, total: number): number | null {
   return total ? (value / total) * 100 : null;
 }
@@ -72,13 +66,6 @@ function formatAxisCost(value: number): string {
     : `$${formatCompactNumber(value)}`;
 }
 
-/**
- * Plot daily spend per active person next to the daily split of spend
- * between people and overhead, which is Turns with no verified person,
- * split by Automation runs, Events in a person's Conversation, and other.
- * People spend is active people times the mean, so the two charts show
- * whether spend grows with people, with use per person, or with overhead.
- */
 export function PersonSpendCharts(props: {
   days: readonly PersonSpendDay[];
   range: TimeRangeDays;
@@ -119,8 +106,6 @@ export function PersonSpendCharts(props: {
   const peopleMaximum = Math.max(1, ...data.map((day) => day.people));
   const spendMaximum = Math.max(Number.EPSILON, ...data.map(dayTotal));
   return (
-    // Each header grows to the taller one, so both plots start at the same
-    // height.
     <div className="grid gap-4 lg:grid-cols-2">
       <Card className="flex flex-col">
         <ChartHeader
@@ -158,7 +143,6 @@ export function PersonSpendCharts(props: {
                 format={formatAxisCost}
                 maximum={meanMaximum}
               />
-              {/* Bars show the head count on their own hidden scale. */}
               <YAxis domain={[0, peopleMaximum]} hide yAxisId="people" />
               <ActivityChartXAxis keys={keys} />
               <ChartTooltip
@@ -202,7 +186,7 @@ export function PersonSpendCharts(props: {
       <Card className="flex flex-col">
         <ChartHeader
           className="grow content-start"
-          description="Overhead is spend with no verified person. Events are Turns that an Event, such as a Watch, started in a person's Conversation."
+          description="Overhead is spend with no verified person. Events are Turns that an Event, such as a Watch, started in a person's Thread."
           title="Spend by Actor"
           trailing={
             <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2">

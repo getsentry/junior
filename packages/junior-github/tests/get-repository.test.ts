@@ -66,6 +66,7 @@ describe("getRepository", () => {
           "issue.closed",
           "issue.reopened",
           "issue.updated",
+          "pull_request.checks.completed",
           "pull_request.checks.failed",
           "pull_request.checks.passed",
           "pull_request.checks.recovered",

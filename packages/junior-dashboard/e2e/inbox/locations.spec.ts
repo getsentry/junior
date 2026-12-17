@@ -15,7 +15,7 @@ test.describe("new UI", () => {
     ).toBeVisible();
     await expect(
       page.getByRole("img", {
-        name: "Public and private conversations per day",
+        name: "Public and private threads per day",
       }),
     ).toBeVisible();
     await expect(page.getByRole("button", { name: "90d" })).toHaveAttribute(
@@ -47,7 +47,7 @@ test.describe("new UI", () => {
       page.getByRole("heading", { name: "#proj-checkout", exact: true }),
     ).toBeVisible();
     await expect(
-      page.getByText("Persisted conversations", { exact: true }),
+      page.getByText("Persisted threads", { exact: true }),
     ).toBeVisible();
     await expect(
       page

@@ -31,7 +31,6 @@ const listMemoriesInputSchema = z
   })
   .strict();
 
-/** List visible active or archived memories in the active context. */
 export const memoryListTool = definePluginTool({
   description:
     "List memories visible in the current context, newest first. Use when the user asks what you remember, or when memory ids are needed before removing or restoring a memory.",

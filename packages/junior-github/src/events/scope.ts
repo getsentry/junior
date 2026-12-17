@@ -4,22 +4,13 @@ import {
 } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 
-// The plugin lowercases every identifier, so scope values in event data are
-// lowercase too. A saved identifier can then become exact filters.
-
-/**
- * `repo` in event data: lowercase `owner/repo`. GitHub ignores case in
- * repository names, so tools accept this form.
- */
 export const gitHubRepoDataSchema = z.string().min(1).toLowerCase();
 
-/** `commitSha` in event data: the full lowercase commit SHA. */
 export const gitHubCommitShaDataSchema = z
   .string()
   .regex(/^[0-9a-f]{40}$/i)
   .toLowerCase();
 
-/** Filter on the repository of an event. */
 export function gitHubRepoMatchFields(
   events: readonly string[],
 ): EventMatchFields {
@@ -34,7 +25,6 @@ export function gitHubRepoMatchFields(
   });
 }
 
-/** Filter on the commit of an event. */
 export function gitHubCommitMatchFields(
   events: readonly string[],
 ): EventMatchFields {

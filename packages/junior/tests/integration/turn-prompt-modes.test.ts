@@ -1,11 +1,11 @@
 import type { Source } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
-import type { ConversationKind } from "@/conversations/store";
+import type { ThreadKind } from "@/threads/store";
 import type { PromptLayout } from "@/core/prompt/layout";
-import { juniorConversations } from "@/db/schema";
+import { juniorThreads } from "@/db/schema";
 import { buildTurnPromptLayouts } from "@/turn-steps/prompt";
-import { readTurnConversation } from "@/turn-steps/turn-behavior";
+import { readTurnThread } from "@/turn-steps/turn-behavior";
 import {
   modelCalls,
   setModelReplies,
@@ -29,36 +29,33 @@ const AUTOMATION_RUN = {
   actor: { platform: "system", name: "automation" },
 } as const;
 
-/** A parent message from `parentConversationId`. */
-const parentMessage = (parentConversationId: string) =>
+const parentMessage = (parentThreadId: string) =>
   ({
     source: {
       kind: "parent_message",
-      parentConversationId,
+      parentThreadId,
     } satisfies Source,
     actor: { platform: "system", name: "parent" },
   }) as const;
 
-/** A harness whose Conversation has `kind`, or none, as old rows have. */
-async function harnessOf(kind: ConversationKind | null) {
+async function harnessOf(kind: ThreadKind | null) {
   harness = await createTurnHarness(testApp());
   await setKind(kind);
 }
 
-/** Like `harnessOf`, under a new parent. Returns the parent's id. */
-async function childHarnessOf(kind: ConversationKind | null) {
+async function childHarnessOf(kind: ThreadKind | null) {
   harness = await createTurnHarness(testApp());
   const parent = await harness.addParent();
   await setKind(kind);
   return parent;
 }
 
-async function setKind(kind: ConversationKind | null) {
+async function setKind(kind: ThreadKind | null) {
   await harness.engineCtx.executor
     .db()
-    .update(juniorConversations)
+    .update(juniorThreads)
     .set({ kind })
-    .where(eq(juniorConversations.conversationId, harness.conversationId));
+    .where(eq(juniorThreads.threadId, harness.threadId));
 }
 
 async function layouts() {
@@ -68,7 +65,6 @@ async function layouts() {
   );
 }
 
-/** Runs one Turn on `input` that the model answers with text. */
 async function runTurn(input: Parameters<TurnHarness["send"]>[0]) {
   await setModelReplies([
     createAssistantMessage({ type: "text", text: "Done." }),
@@ -161,21 +157,21 @@ describe("the Prompt mode of core Turns", () => {
   it("gives a local CLI Turn on a root Conversation main's runtime Turn behavior", async () => {
     await harnessOf("thread");
 
-    const { behavior } = await readTurnConversation(
+    const { behavior } = await readTurnThread(
       harness.engineCtx,
-      { conversationId: harness.conversationId },
+      { threadId: harness.threadId },
       {
         source: {
           kind: "local",
           visibility: "private",
-          conversationId: harness.conversationId,
+          threadId: harness.threadId,
         },
       },
     );
 
     expect(behavior.promptMode).toBe("conversation");
     expect(behavior).toMatchObject({
-      relatedConversations: false,
+      relatedThreads: false,
       tools: { settings: false },
     });
   });
@@ -196,7 +192,6 @@ describe("the Prompt mode of core Turns", () => {
 
     await layouts();
 
-    // The test app has no SOUL.md, so each read logs the default.
     expect(
       records
         .slice(before)

@@ -5,9 +5,7 @@ import { pathToFileURL } from "node:url";
 import type { JuniorPluginSet } from "./plugins";
 
 interface JuniorPluginModuleReference {
-  /** Runtime-safe module that exports a `defineJuniorPlugins(...)` set. */
   module: string;
-  /** Named export to import from `module`. Defaults to `plugins`. */
   exportName?: string;
 }
 
@@ -29,7 +27,6 @@ const PLUGIN_MODULE_EXTENSIONS = [
   ".cjs",
 ];
 
-/** Resolve a relative plugin module path using Junior's supported extension order. */
 function resolveRelativePluginModule(cwd: string, specifier: string): string {
   const basePath = path.resolve(cwd, specifier);
   for (const extension of PLUGIN_MODULE_EXTENSIONS) {
@@ -38,9 +35,7 @@ function resolveRelativePluginModule(cwd: string, specifier: string): string {
       if (statSync(candidate).isFile()) {
         return candidate;
       }
-    } catch {
-      // Try the next extension.
-    }
+    } catch {}
   }
   for (const extension of PLUGIN_MODULE_EXTENSIONS) {
     const candidate = path.join(basePath, `index${extension}`);
@@ -48,15 +43,12 @@ function resolveRelativePluginModule(cwd: string, specifier: string): string {
       if (statSync(candidate).isFile()) {
         return candidate;
       }
-    } catch {
-      // Try the next extension.
-    }
+    } catch {}
   }
 
   throw new Error(`Plugin module "${specifier}" could not be resolved`);
 }
 
-/** Resolve the runtime-safe plugin module used by Junior app wiring. */
 export function resolvePluginModule(
   cwd: string,
   input: JuniorPluginModuleReference | string,
@@ -90,7 +82,6 @@ export function resolvePluginModule(
   };
 }
 
-/** Assert that a module export is a Junior plugin set. */
 function assertPluginSet(value: unknown, source: string): JuniorPluginSet {
   if (
     !value ||
@@ -130,7 +121,6 @@ function assertPluginSet(value: unknown, source: string): JuniorPluginSet {
   return value as JuniorPluginSet;
 }
 
-/** Load a resolved plugin module and return its configured plugin set. */
 export async function loadPluginSetFromModule(
   moduleRef: ResolvedPluginModuleReference,
   importModule: (
@@ -149,7 +139,6 @@ export async function loadPluginSetFromModule(
   );
 }
 
-/** Load an app-local `./plugins` module when one exists. */
 export async function loadAppPluginSet(
   cwd: string,
   importModule?: (

@@ -1,22 +1,8 @@
-/**
- * Deployment configuration for the Google plugin.
- *
- * Values come from host environment variables. They never reach the sandbox.
- */
-
-/** Dashboard sign-in uses the same OAuth client. */
 export const GOOGLE_CLIENT_ID_ENV = "GOOGLE_CLIENT_ID";
 export const GOOGLE_CLIENT_SECRET_ENV = "GOOGLE_CLIENT_SECRET";
 export const GOOGLE_ACCOUNT_EMAIL_ENV = "GOOGLE_WORKSPACE_ACCOUNT_EMAIL";
 export const GOOGLE_ALLOWED_DOMAINS_ENV = "GOOGLE_WORKSPACE_ALLOWED_DOMAINS";
 
-/**
- * API scopes the tools need; a grant must have all and nothing broader.
- * `drive.file` covers only files this client created, so Junior hands over
- * its Docs without sharing rights on other files. `drive.readonly` is the
- * narrowest scope the comments API accepts. `documents` and `presentations`
- * cannot change sharing. Calendar stays at free/busy, read, and own events.
- */
 export const GOOGLE_API_SCOPES = [
   "https://www.googleapis.com/auth/calendar.events.freebusy",
   "https://www.googleapis.com/auth/calendar.events.owned",
@@ -27,13 +13,10 @@ export const GOOGLE_API_SCOPES = [
   "https://www.googleapis.com/auth/presentations",
 ] as const;
 
-/** Identity scopes used only to verify which account signed in. */
 export const GOOGLE_IDENTITY_SCOPES = ["openid", "email"] as const;
 
 export interface GoogleConfig {
-  /** The Workspace account Junior acts as, for example `junior@sentry.io`. */
   accountEmail: string;
-  /** Domains Junior may check availability for and invite. */
   allowedDomains: string[];
   clientId: string;
   clientSecret: string;
@@ -51,7 +34,6 @@ function readList(name: string): string[] {
     .filter(Boolean);
 }
 
-/** Return the email domain in lowercase, or undefined for a malformed email. */
 export function emailDomain(email: string): string | undefined {
   const at = email.lastIndexOf("@");
   if (at <= 0 || at === email.length - 1) {
@@ -60,10 +42,6 @@ export function emailDomain(email: string): string | undefined {
   return email.slice(at + 1).toLowerCase();
 }
 
-/**
- * Read the Google plugin configuration, or undefined when the deployment does
- * not configure the plugin.
- */
 export function readGoogleConfig(): GoogleConfig | undefined {
   const clientId = readEnv(GOOGLE_CLIENT_ID_ENV);
   const clientSecret = readEnv(GOOGLE_CLIENT_SECRET_ENV);

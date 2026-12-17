@@ -14,7 +14,6 @@ export function getMcpOAuthCallbackPath(provider: string): string {
   return `/api/oauth/callback/mcp/${provider}`;
 }
 
-/** Path of Junior's Client ID Metadata Document for `provider`. */
 export function getMcpOAuthClientMetadataPath(provider: string): string {
   return `/api/oauth/client-metadata/mcp/${provider}`;
 }
@@ -30,12 +29,11 @@ function requirePluginWithMcp(
   return plugin;
 }
 
-/** Create one immutable provider authorization attempt for the active turn. */
 export async function createMcpOAuthClientProvider(
   app: Pick<AppContext, "catalog" | "config" | "sql" | "state">,
   input: {
     provider: string;
-    conversationId: string;
+    threadId: string;
     destination?: Destination | undefined;
     source?: Source | undefined;
     sessionId: string;
@@ -69,7 +67,7 @@ export async function createMcpOAuthClientProvider(
     {
       provider: input.provider,
       userId: input.userId,
-      conversationId: input.conversationId,
+      threadId: input.threadId,
       ...(input.destination ? { destination: input.destination } : undefined),
       ...(input.source ? { source: input.source } : undefined),
       sessionId: input.sessionId,
@@ -90,7 +88,6 @@ export async function createMcpOAuthClientProvider(
   );
 }
 
-/** Exchange a callback code while guarding every shared credential mutation. */
 export async function finalizeMcpAuthorization(
   app: Pick<AppContext, "catalog" | "config" | "sql" | "state">,
   provider: string,
@@ -121,8 +118,6 @@ export async function finalizeMcpAuthorization(
   }
 
   const callbackUrl = `${baseUrl}${getMcpOAuthCallbackPath(provider)}`;
-  // A guard failure, such as a newer attempt, is Junior's own error, so the
-  // caller gets it as is instead of as a provider error.
   let guardFailure: unknown;
   const guardedMutation = runCredentialMutation
     ? async <T>(mutation: () => Promise<T>): Promise<T> => {

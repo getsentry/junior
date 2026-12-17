@@ -4,7 +4,6 @@ import type { VariantProps } from "class-variance-authority";
 import { cn } from "@dashboard/lib/utils";
 import { toggleVariants } from "./toggle";
 
-/** Own the pressed values and arrow-key focus across a row of items. */
 function ToggleGroup<Value extends string>({
   className,
   ...props
@@ -18,7 +17,6 @@ function ToggleGroup<Value extends string>({
   );
 }
 
-/** Render one item with a `ui/toggle` look. */
 function ToggleGroupItem<Value extends string>({
   className,
   variant,

@@ -16,7 +16,7 @@ rule:
     - all:
         - kind: string
         - regex: ^["'](turn_started|turn_completed|turn_failed|message_handled)["']$
-    - pattern: appendConversationMessages($$$)
+    - pattern: appendThreadMessages($$$)
     - pattern: commitAcceptedReply($$$)
-    - pattern: claimProviderConversation($$$)
+    - pattern: claimProviderThread($$$)
     - pattern: startLocationSlackThread($$$)

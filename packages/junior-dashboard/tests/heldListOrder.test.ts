@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import type { ConversationSection } from "../src/client/conversations/conversationSections";
+import type { ThreadSection } from "../src/client/threads/threadSections";
 import {
   holdSectionOrder,
   sectionOrder,
-} from "../src/client/conversations/heldListOrder";
-import type { Conversation } from "../src/client/types";
+} from "../src/client/threads/heldListOrder";
+import type { Thread } from "../src/client/types";
 
-function conversation(id: string, title = id): Conversation {
+function thread(id: string, title = id): Thread {
   return {
     kind: "thread",
     cumulativeDurationMs: 0,
@@ -23,21 +23,21 @@ function conversation(id: string, title = id): Conversation {
   };
 }
 
-function section(key: string, ...rows: Conversation[]): ConversationSection {
+function section(key: string, ...rows: Thread[]): ThreadSection {
   return { conversations: rows, key, label: key };
 }
 
-function shown(sections: ConversationSection[]) {
+function shown(sections: ThreadSection[]) {
   return sections.map((item) => [
     item.key,
     item.conversations.map((row) => row.displayTitle),
   ]);
 }
 
-const a = conversation("a");
-const b = conversation("b");
-const c = conversation("c");
-const d = conversation("d");
+const a = thread("a");
+const b = thread("b");
+const c = thread("c");
+const d = thread("d");
 
 describe("held list order", () => {
   it("keeps the held order and shows the latest row data", () => {
@@ -52,7 +52,6 @@ describe("held list order", () => {
     expect(shown(view.sections)).toEqual([
       ["today", ["a", "b", "c, now unread"]],
     ]);
-    // c changed section, and one of a and b must move.
     expect(view.pending).toBe(2);
   });
 
@@ -66,7 +65,6 @@ describe("held list order", () => {
 
   it("adds rows after every held row without holding them", () => {
     const held = sectionOrder([section("today", a, b)]);
-    // The next page loads c, and a new row d arrives above b.
     const view = holdSectionOrder(held, [
       section("today", a, d, b, c),
       section("older", { ...c, id: "e", displayTitle: "e" }),

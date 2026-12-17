@@ -8,7 +8,6 @@ import { formatTime } from "../../time";
 
 type ScheduledAutomation = Extract<AutomationListItem, { kind: "scheduled" }>;
 
-/** Show the schedule with its timezone unless the schedule text already names it. */
 export function automationScheduleLabel(
   automation: ScheduledAutomation,
 ): string {
@@ -17,7 +16,6 @@ export function automationScheduleLabel(
     : `${automation.schedule} (${automation.timezone})`;
 }
 
-/** Format a run in an explicit timezone, or the dashboard timezone by default. */
 export function formatAutomationRunTime(
   value: string,
   timeZone?: string,
@@ -33,7 +31,6 @@ export function formatAutomationRunTime(
   return formatTime(value, timeZone ? { ...options, timeZone } : options);
 }
 
-/** Map a run outcome to its status color. */
 export function automationRunStatusTone(
   status: AutomationExecution["status"],
 ): StatusChipTone {
@@ -42,18 +39,13 @@ export function automationRunStatusTone(
   return "success";
 }
 
-/** Name a run by its Conversation title, else by its Automation. */
 export function automationRunTitle(
   run: AutomationExecution,
   automationTitle: string,
 ): string {
-  return (
-    run.title?.trim() ||
-    (run.conversationId ? automationTitle : "No conversation")
-  );
+  return run.title?.trim() || (run.threadId ? automationTitle : "No thread");
 }
 
-/** Name the Automation on one of its runs, so run details can show it. */
 export function automationRunOf(
   execution: AutomationExecution,
   automation: AutomationListItem,

@@ -3,17 +3,14 @@ import type { AppContext } from "@/app/context-types";
 import { listTodos } from "./store";
 import { isOpenTodoStatus, type Todo } from "./types";
 import { throwApiError } from "@/api/http";
-import {
-  type ConversationTodo,
-  type ConversationTodosReport,
-} from "@/api/schema/todos";
-import { readConversationAccessFromSql } from "@/conversations/access";
+import { type ThreadTodo, type ThreadTodosReport } from "@/api/schema/todos";
+import { readThreadAccessFromSql } from "@/threads/access";
 
 function reportTodo(
   todo: Todo,
   canViewPrivateContent: boolean,
   viewer: User | undefined,
-): ConversationTodo {
+): ThreadTodo {
   const { assignee } = todo;
   const forViewer =
     assignee.kind === "user" &&
@@ -36,7 +33,13 @@ function reportTodo(
                   name: assignee.name ?? assignee.email,
                   ...forViewer,
                 }
-              : assignee,
+              : assignee.kind === "agent"
+                ? {
+                    kind: "agent",
+                    threadId: assignee.threadId,
+                    ...(assignee.name ? { name: assignee.name } : undefined),
+                  }
+                : assignee,
           ...(todo.changedBy
             ? { changedBy: todo.changedBy.name ?? todo.changedBy.email }
             : todo.changedByAgent?.name
@@ -46,7 +49,7 @@ function reportTodo(
       : {
           assignee:
             assignee.kind === "agent"
-              ? { kind: "agent", conversationId: assignee.conversationId }
+              ? { kind: "agent", threadId: assignee.threadId }
               : assignee.kind === "user"
                 ? { kind: "user", ...forViewer }
                 : { kind: assignee.kind },
@@ -55,37 +58,30 @@ function reportTodo(
   };
 }
 
-/**
- * Load the To-dos of one Conversation: every open To-do, then every closed
- * one, newest first. Throws a standard API not-found error. Viewers who
- * cannot see private content get no titles, notes, or names.
- */
-export async function requireConversationTodos(
+export async function requireThreadTodos(
   app: Pick<
     AppContext,
     "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
   >,
-  conversationId: string,
+  threadId: string,
   options: { viewer?: User | undefined } = {},
-): Promise<ConversationTodosReport> {
-  const conversation = await app.stores.conversations.get({ conversationId });
-  if (!conversation) throwApiError(404, "Conversation not found.");
+): Promise<ThreadTodosReport> {
+  const thread = await app.stores.threads.get({
+    threadId,
+  });
+  if (!thread) throwApiError(404, "Thread not found.");
 
-  const [accessByConversation, todos] = await Promise.all([
-    readConversationAccessFromSql(
-      app.sql.db(),
-      [conversationId],
-      options.viewer,
-    ),
-    listTodos(app, app.sql, conversationId),
+  const [accessByThread, todos] = await Promise.all([
+    readThreadAccessFromSql(app.sql.db(), [threadId], options.viewer),
+    listTodos(app, app.sql, threadId),
   ]);
   const canViewPrivateContent =
-    accessByConversation.get(conversationId)?.canViewPrivateContent ?? false;
+    accessByThread.get(threadId)?.canViewPrivateContent ?? false;
   const closed = todos
     .filter((todo) => !isOpenTodoStatus(todo.status))
     .sort((left, right) => right.updatedAtMs - left.updatedAtMs);
   return {
-    conversationId,
+    threadId,
     todos: [
       ...todos.filter((todo) => isOpenTodoStatus(todo.status)),
       ...closed,

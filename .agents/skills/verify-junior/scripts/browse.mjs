@@ -23,7 +23,7 @@
 //   --absent SELECTOR      Wait until no such element is visible. Fails the run if one stays.
 //   --title TEXT           Wait until the tab title starts with TEXT.
 //   --order A|B|C          Wait until the page text has A, then B, then C.
-//   --idle                 Wait until the open Conversation has no running Turn: no
+//   --idle                 Wait until the open Thread has no running Turn: no
 //                          "Stop" button and no "is thinking…" status for 3 seconds.
 //                          Takes no value.
 //   --snap NAME            Write NAME.aria.yml (ARIA snapshot), NAME.png, NAME.title.txt, and NAME.url.txt to DIR.

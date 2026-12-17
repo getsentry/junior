@@ -2,7 +2,7 @@ import type { AppContext } from "@/app/context-types";
 import * as z from "zod";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
-import { searchWeb, type ConversationModelCost } from "@/chat/core-model";
+import { searchWeb, type ThreadModelCost } from "@/chat/core-model";
 import { withTimeout } from "@/chat/tool-support/web/network";
 import type { WebSearchToolDeps } from "@/chat/tool-support/types";
 
@@ -70,7 +70,7 @@ export const webSearchToolDefinition = zodToolDefinition({
 export function createWebSearchTool(
   app: Pick<AppContext, "config" | "stores">,
   modelId: string,
-  cost: ConversationModelCost,
+  cost: ThreadModelCost,
   override?: WebSearchToolDeps,
 ) {
   return zodTool({
@@ -81,8 +81,6 @@ export function createWebSearchTool(
       }
 
       const maxResults = max_results ?? 3;
-      // Keep web search pinned to a provider-tool capable model instead of
-      // inheriting the main turn model.
       const controller = new AbortController();
       const { outputs } = await withTimeout(
         searchWeb(app, {

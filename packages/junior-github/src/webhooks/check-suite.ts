@@ -1,10 +1,7 @@
-/**
- * GitHub check suite events.
- */
-import pLimit from "p-limit";
 import type {
   EventInput,
   EventPublisher,
+  PluginCache,
   PluginLogger,
 } from "@sentry/junior-plugin-api";
 import * as z from "zod";
@@ -26,34 +23,22 @@ import {
   gitHubEventKey,
   pullRequestTargets,
 } from "./event-targets.js";
+import {
+  type FinishedCheckSuites,
+  PASSING_SUITE_CONCLUSIONS,
+} from "./commit-check-suites.js";
 import { logFailOpenFailure } from "./fail-open-log.js";
+import {
+  CHECK_SUITE_PULL_REQUEST_MATCH_KEYS,
+  type GitHubCheckSuitePullRequestFacts,
+  loadCheckSuitePullRequestFacts,
+} from "./check-suite-pull-requests.js";
 
-// Pull requests that one check suite delivery loads at once.
-const PULL_REQUEST_LOAD_CONCURRENCY = 5;
-
-/** Match keys that need a pull request API load on check suite events. */
-const CHECK_SUITE_PULL_REQUEST_MATCH_KEYS = new Set([
-  "isDraft",
-  "openerEmail",
-  "openerRole",
-  "openerUsername",
-]);
-
-/**
- * Match keys whose values load after the webhook decides whether to read the
- * check suites, so a match check then cannot rule out a filter on them.
- */
 const LATE_MATCH_KEYS = new Set([
   ...CHECK_SUITE_PULL_REQUEST_MATCH_KEYS,
   "authors",
 ]);
 
-/**
- * Check suite pull_requests use GitHub's CheckRunPullRequest shape:
- * url, id, number, head/base with repo { id, url, name }.
- * No draft, author, or full_name on those objects.
- * @see https://docs.github.com/en/webhooks/webhook-events-and-payloads#check_suite
- */
 const checkRunRepoRefSchema = z
   .object({
     id: z.number(),
@@ -89,7 +74,7 @@ const repositorySchema = z
   })
   .passthrough();
 
-const checkSuiteWebhookSchema = z.object({
+export const checkSuiteWebhookSchema = z.object({
   action: z.string(),
   check_suite: z.object({
     app: z
@@ -100,7 +85,6 @@ const checkSuiteWebhookSchema = z.object({
       .optional()
       .nullable(),
     conclusion: z.string().optional().nullable(),
-    /** Branch name for the suite head commit when GitHub sends it. */
     head_branch: z.string().optional().nullable(),
     head_sha: z.string().optional(),
     id: z.number().optional(),
@@ -110,35 +94,12 @@ const checkSuiteWebhookSchema = z.object({
   repository: repositorySchema,
 });
 
-/** List check suites for a commit: { total_count, check_suites: CheckSuite[] }. */
-const checkSuitesListResponseSchema = z.object({
-  check_suites: z.array(
-    z.object({
-      app: z
-        .object({ slug: z.string().nullable().optional() })
-        .nullable()
-        .optional(),
-      conclusion: z.string().nullable().optional(),
-      id: z.number(),
-      latest_check_runs_count: z.number().nullable().optional(),
-      status: z.string().nullable().optional(),
-    }),
-  ),
-  total_count: z.number(),
-});
-
-/** List check runs in a suite: { check_runs: CheckRun[] }. */
 const checkRunsListResponseSchema = z
   .object({
     check_runs: z.array(z.unknown()).optional(),
   })
   .passthrough();
 
-/**
- * Keep only pull requests whose base repo is the check suite repository.
- * GitHub attaches every open PR with the same head sha, including PRs based on forks.
- * Compare repository ids from the webhook payload — no URL parsing.
- */
 function isCheckSuiteRepositoryPullRequest(
   pullRequest: z.infer<typeof checkRunPullRequestSchema>,
   repositoryId: number,
@@ -146,19 +107,22 @@ function isCheckSuiteRepositoryPullRequest(
   return pullRequest.base.repo.id === repositoryId;
 }
 
-/**
- * GitHub's merge queue runs a PR's checks on
- * `gh-readonly-queue/<base>/pr-<N>-<sha>` and attaches no PR to that suite.
- * A failed queue run blocks PR N, so it goes to PR N like a failed PR suite.
- * A passing one needs nothing, so it stays a repository event.
- */
 const MERGE_QUEUE_BRANCH = /^gh-readonly-queue\/.+\/pr-(\d+)-[0-9a-f]{40}$/;
 
-/** Same-repository PRs of a check suite, or the PR of a failed queue run. */
+function isStalePullRequestSuite(
+  pullRequest: z.infer<typeof checkRunPullRequestSchema>,
+  suiteHeadSha: string | undefined,
+): boolean {
+  const headSha = pullRequest.head?.sha;
+  return Boolean(headSha && suiteHeadSha && headSha !== suiteHeadSha);
+}
+
 function checkSuiteTargetPullRequests(
   data: z.infer<typeof checkSuiteWebhookSchema>,
-): Array<{ headRef?: string | undefined; number: number }> {
+): Array<{ headRef?: string | undefined; number: number; stale: boolean }> {
   const suite = data.check_suite;
+  const failed =
+    checkSuiteEventType(suite.conclusion) === "pull_request.checks.failed";
   const attached = suite.pull_requests
     .filter((pullRequest) =>
       isCheckSuiteRepositoryPullRequest(pullRequest, data.repository.id),
@@ -166,31 +130,31 @@ function checkSuiteTargetPullRequests(
     .map((pullRequest) => ({
       headRef: pullRequest.head?.ref,
       number: pullRequest.number,
-    }));
-  if (
-    attached.length > 0 ||
-    checkSuiteEventType(suite.conclusion) !== "pull_request.checks.failed"
-  ) {
+      stale: isStalePullRequestSuite(pullRequest, suite.head_sha),
+    }))
+    .filter((pullRequest) => failed || !pullRequest.stale);
+  if (attached.length > 0 || !failed) {
     return attached;
   }
   const queued = MERGE_QUEUE_BRANCH.exec(suite.head_branch ?? "")?.[1];
-  return queued ? [{ number: Number(queued) }] : [];
+  return queued ? [{ number: Number(queued), stale: true }] : [];
 }
 
 type CheckSuiteEventType =
+  | "pull_request.checks.completed"
   | "pull_request.checks.failed"
   | "pull_request.checks.passed"
   | "pull_request.checks.recovered";
 
+const CHECKS_COMPLETED = "pull_request.checks.completed";
 const CHECKS_PASSED = "pull_request.checks.passed";
 
-/** Suite conclusions that count as passing for `pull_request.checks.passed`. */
-const PASSING_SUITE_CONCLUSIONS = new Set(["neutral", "skipped", "success"]);
+const COMMIT_CHECK_EVENTS = new Set<string>([CHECKS_COMPLETED, CHECKS_PASSED]);
 
-/** Pages of 100 check suites to read for one commit before giving up. */
-const MAX_CHECK_SUITE_PAGES = 10;
+export function isCommitCheckEvent(eventType: string): boolean {
+  return COMMIT_CHECK_EVENTS.has(eventType);
+}
 
-/** Map a completed check suite conclusion to the event type we publish. */
 function checkSuiteEventType(
   conclusion: string | null | undefined,
 ): "pull_request.checks.failed" | "pull_request.checks.recovered" | undefined {
@@ -203,30 +167,17 @@ function checkSuiteEventType(
   return undefined;
 }
 
-/**
- * Event types that a completed suite may publish. Any passing suite can be
- * the last one on its commit, so each one is a `pull_request.checks.passed`
- * candidate. The webhook keeps that event only when every suite passed.
- */
 function checkSuiteEventTypes(
   conclusion: string | null | undefined,
 ): CheckSuiteEventType[] {
+  if (!conclusion) return [];
   const eventType = checkSuiteEventType(conclusion);
   const eventTypes: CheckSuiteEventType[] = eventType ? [eventType] : [];
-  if (PASSING_SUITE_CONCLUSIONS.has(conclusion ?? "")) {
+  if (PASSING_SUITE_CONCLUSIONS.has(conclusion)) {
     eventTypes.push(CHECKS_PASSED);
   }
+  eventTypes.push(CHECKS_COMPLETED);
   return eventTypes;
-}
-
-/** True when a GitHub API call failed with HTTP 404. */
-function isGitHubNotFoundError(error: unknown): boolean {
-  return (
-    error instanceof Error &&
-    error.name === "GitHubRequestError" &&
-    "status" in error &&
-    (error as { status: unknown }).status === 404
-  );
 }
 
 const FAILING_CHECK_CONCLUSIONS = new Set([
@@ -244,29 +195,13 @@ export type GitHubFailingCheck = {
   name: string;
 };
 
-/** Pull request values filled in when a match filter needs them. */
-export type GitHubCheckSuitePullRequestFacts = {
-  openerEmail?: string;
-  openerUsername?: string;
-  isDraft?: boolean;
-};
-
-/** Optional values for one check suite event. */
 export type GitHubCheckSuiteFacts = {
   failingChecks?: GitHubFailingCheck[];
-  /** Open or recent githubstatus.com incidents when the suite failed. */
   githubIncidents?: GitHubStatusIncident[];
-  /**
-   * True when this suite passed and every other check suite on its head
-   * commit passed too. Set only when something listens for
-   * `pull_request.checks.passed`.
-   */
-  allCheckSuitesPassed?: boolean;
-  /** Pull request values by number when a match filter needs them. */
+  finishedCheckSuites?: FinishedCheckSuites;
   pullRequestFactsByNumber?: Record<number, GitHubCheckSuitePullRequestFacts>;
 };
 
-/** Build a browser URL for one check suite. GitHub does not send html_url. */
 export function buildCheckSuiteUrl(args: {
   checkSuiteId: number;
   headSha: string;
@@ -275,7 +210,6 @@ export function buildCheckSuiteUrl(args: {
   return `https://github.com/${args.repo}/commit/${args.headSha}/checks?check_suite_id=${args.checkSuiteId}`;
 }
 
-/** Collapse provider free text into one short summary fragment. */
 function oneLineLabel(value: string, maxLength = 80): string {
   return value
     .replace(/[\r\n]+/g, " ")
@@ -284,7 +218,6 @@ function oneLineLabel(value: string, maxLength = 80): string {
     .slice(0, maxLength);
 }
 
-/** Non-empty branch name from a webhook string. */
 function checkSuiteHeadBranch(
   value: string | null | undefined,
 ): string | undefined {
@@ -292,13 +225,6 @@ function checkSuiteHeadBranch(
   return branch ? branch : undefined;
 }
 
-/**
- * Trusted data on every check suite event. `pullRequest` is missing when
- * GitHub links the suite to no pull request, such as on the main branch.
- * `commitSha` is missing when GitHub sends no full SHA. `suiteConclusion`
- * stays as a detail, not a filter: the event type already tells failed from
- * recovered.
- */
 const checkSuiteEventDataSchema = z
   .object({
     repo: gitHubRepoDataSchema,
@@ -314,8 +240,6 @@ const checkSuiteEventDataSchema = z
     checkSuiteUrl: z.string().min(1).optional(),
     appName: z.string().min(1).optional(),
     latestCheckRunsCount: z.number().optional(),
-    // Only system-set handles. Check names come from workflow YAML, so they
-    // go in the untrusted text.
     failingChecks: z
       .array(
         z
@@ -330,7 +254,6 @@ const checkSuiteEventDataSchema = z
   })
   .strict();
 
-/** Build the trusted data and summary for one check-suite event. */
 export function buildCheckSuiteEvent(args: {
   appName?: string | undefined;
   openerEmail?: string;
@@ -338,13 +261,13 @@ export function buildCheckSuiteEvent(args: {
   checkSuiteId?: number | undefined;
   deliveryId: string;
   eventType: CheckSuiteEventType;
+  finishedCheckSuites?: FinishedCheckSuites | undefined;
   failingChecks?: GitHubFailingCheck[] | undefined;
   githubIncidents?: GitHubStatusIncident[] | undefined;
   headBranch?: string;
   headSha?: string | undefined;
   isDraft?: boolean;
   latestCheckRunsCount?: number | undefined;
-  /** Pull request number when GitHub attached one. */
   pullRequestNumber?: number;
   repo: string;
   suiteConclusion: string;
@@ -375,7 +298,9 @@ export function buildCheckSuiteEvent(args: {
       ? `${resource.label} checks failed${failingCount > 0 ? ` (${failingCount})` : ""}${shaSuffix}${branchSuffix}.${incidentSuffix}`
       : args.eventType === CHECKS_PASSED
         ? `${resource.label} all check suites passed${shaSuffix}${branchSuffix}.`
-        : `${resource.label} check suite recovered${shaSuffix}${branchSuffix}.`;
+        : args.eventType === CHECKS_COMPLETED
+          ? `${resource.label} all check suites finished${shaSuffix}${branchSuffix}: ${args.finishedCheckSuites?.passing ?? 0} of ${args.finishedCheckSuites?.count ?? 0} passed.`
+          : `${resource.label} check suite recovered${shaSuffix}${branchSuffix}.`;
 
   const data = checkSuiteEventDataSchema.parse(
     definedValues({
@@ -384,7 +309,6 @@ export function buildCheckSuiteEvent(args: {
       url:
         pullRequestNumber &&
         `https://github.com/${args.repo}/pull/${pullRequestNumber}`,
-      // A short SHA counts as missing, so a commitSha filter does not match.
       commitSha: gitHubCommitShaDataSchema.safeParse(args.headSha).data,
       suiteConclusion: args.suiteConclusion,
       isDraft: args.isDraft,
@@ -446,13 +370,15 @@ export function buildCheckSuiteEvent(args: {
   const untrustedText =
     untrustedSections.length > 0 ? untrustedSections.join("\n\n") : undefined;
 
+  const finished = args.finishedCheckSuites;
+  const suitesKey =
+    args.eventType === CHECKS_COMPLETED
+      ? `${finished?.count ?? 0}:${finished?.passing ?? 0}`
+      : `${finished?.count ?? 0}`;
   return {
-    // Each suite that finishes last can see every suite green, so name the
-    // head commit, not the delivery. Core then delivers checks.passed once
-    // per head commit to each Watch and event automation.
     eventKey:
-      args.eventType === CHECKS_PASSED && args.headSha
-        ? `github:${CHECKS_PASSED}:${resource.identifier}:${args.headSha.toLowerCase()}`
+      COMMIT_CHECK_EVENTS.has(args.eventType) && args.headSha
+        ? `github:${args.eventType}:${resource.identifier}:${args.headSha.toLowerCase()}:${suitesKey}`
         : gitHubEventKey(
             args.deliveryId,
             pullRequestNumber === undefined
@@ -468,7 +394,6 @@ export function buildCheckSuiteEvent(args: {
   };
 }
 
-/** Keep only failed check runs from one suite. */
 export function selectFailingChecks(
   checkRuns: unknown,
   options?: { checkSuiteId?: number },
@@ -478,8 +403,6 @@ export function selectFailingChecks(
   for (const run of checkRuns) {
     if (!run || typeof run !== "object" || Array.isArray(run)) continue;
     const record = run as Record<string, unknown>;
-    // Drop runs that name a different suite. Keep runs with no suite id when
-    // the caller already loaded by suite endpoint.
     if (options?.checkSuiteId !== undefined) {
       const suite = record["check_suite"];
       const suiteId =
@@ -517,7 +440,6 @@ export function selectFailingChecks(
   return failing.slice(0, 12);
 }
 
-/** Normalize a completed check suite for attached PRs, or the repository alone. */
 export function normalizeCheckSuiteEvents(
   deliveryId: string,
   body: unknown,
@@ -527,8 +449,11 @@ export function normalizeCheckSuiteEvents(
   if (!parsed.success || parsed.data.action !== "completed") return [];
   const conclusion = parsed.data.check_suite.conclusion;
   const eventType = checkSuiteEventType(conclusion);
-  const eventTypes = checkSuiteEventTypes(conclusion).filter(
-    (type) => type !== CHECKS_PASSED || options?.allCheckSuitesPassed,
+  const finished = options?.finishedCheckSuites;
+  const eventTypes = checkSuiteEventTypes(conclusion).filter((type) =>
+    type === CHECKS_PASSED
+      ? finished !== undefined && finished.passing === finished.count
+      : type !== CHECKS_COMPLETED || finished !== undefined,
   );
   if (eventTypes.length === 0 || typeof conclusion !== "string") return [];
   const suite = parsed.data.check_suite;
@@ -555,6 +480,7 @@ export function normalizeCheckSuiteEvents(
         ? options?.githubIncidents
         : undefined,
     headSha,
+    finishedCheckSuites: finished,
     latestCheckRunsCount:
       typeof suite.latest_check_runs_count === "number"
         ? suite.latest_check_runs_count
@@ -563,7 +489,6 @@ export function normalizeCheckSuiteEvents(
     suiteConclusion: conclusion,
   } as const;
   const targetPullRequests = checkSuiteTargetPullRequests(parsed.data);
-  // No same-repo PR (common on main): one repository event with headBranch.
   if (targetPullRequests.length === 0) {
     return eventTypes.map((type) =>
       buildCheckSuiteEvent({
@@ -575,6 +500,9 @@ export function normalizeCheckSuiteEvents(
   }
   return eventTypes.flatMap((type) =>
     targetPullRequests.flatMap((pullRequest) => {
+      if (pullRequest.stale && type !== "pull_request.checks.failed") {
+        return [];
+      }
       const facts = options?.pullRequestFactsByNumber?.[pullRequest.number];
       const pullRequestHeadBranch =
         checkSuiteHeadBranch(pullRequest.headRef) ?? headBranch;
@@ -602,7 +530,6 @@ export function normalizeCheckSuiteEvents(
   );
 }
 
-/** The same-repository pull requests of one completed check suite. */
 export function checkSuitePullRequests(
   body: unknown,
 ): Array<{ number: number; repositoryFullName: string }> {
@@ -619,7 +546,6 @@ export function checkSuitePullRequests(
     }));
 }
 
-/** Identifiers and event types one completed check suite may publish. */
 export function parseCheckSuitePublishTargets(body: unknown):
   | {
       data: { repo: string };
@@ -637,62 +563,64 @@ export function parseCheckSuitePublishTargets(body: unknown):
     gitHubRepositoryResource({ repo }).identifier,
   ]);
   for (const pullRequest of checkSuiteTargetPullRequests(parsed.data)) {
+    if (
+      pullRequest.stale &&
+      !eventTypes.includes("pull_request.checks.failed")
+    ) {
+      continue;
+    }
     identifiers.add(
       gitHubPullRequestResource({ number: pullRequest.number, repo })
         .identifier,
     );
   }
   return {
-    // Every copy sets this repo, so a broad trigger for another repo adds
-    // no lazy keys.
     data: { repo: gitHubRepoDataSchema.parse(repo) },
     eventTypes,
     identifiers: [...identifiers],
   };
 }
 
-/**
- * True when a Watch or event automation may want `pull_request.checks.passed`
- * for this check suite, so the webhook reads the other suites on the commit
- * only then. A filter on a value that loads later counts as a match, so the
- * check never drops an Event that someone wants. `matchKeys` are the keys for
- * every event type that the suite may publish.
- */
-export async function wantsCheckSuitePassed(args: {
+export async function wantsCommitCheckSuites(args: {
   body: unknown;
   deliveryId: string;
   hasMatch: EventPublisher["hasMatch"];
   matchKeys: readonly string[];
 }): Promise<boolean> {
   const targets = parseCheckSuitePublishTargets(args.body);
-  if (!args.hasMatch || !targets?.eventTypes.includes(CHECKS_PASSED)) {
+  if (!args.hasMatch || !targets?.eventTypes.includes(CHECKS_COMPLETED)) {
     return false;
   }
   if (args.matchKeys.some((key) => LATE_MATCH_KEYS.has(key))) return true;
   return await args.hasMatch(
-    normalizeCheckSuiteEvents(args.deliveryId, args.body, {
-      allCheckSuitesPassed: true,
-    }).filter((event) => event.eventType === CHECKS_PASSED),
+    normalizeCommitCheckEvents(args.deliveryId, args.body, {
+      finishedCheckSuites: { count: 1, passing: 1 },
+    }),
   );
 }
 
-/** Read which check suite values still need a GitHub API load. */
+export function normalizeCommitCheckEvents(
+  deliveryId: string,
+  body: unknown,
+  facts: GitHubCheckSuiteFacts & { finishedCheckSuites: FinishedCheckSuites },
+): EventInput[] {
+  return normalizeCheckSuiteEvents(deliveryId, body, facts).filter((event) =>
+    COMMIT_CHECK_EVENTS.has(event.eventType),
+  );
+}
+
 export function parseCheckSuiteFactsTarget(
   body: unknown,
-  options?: {
-    loadCheckSuites?: boolean | undefined;
-    loadPullRequestFacts?: boolean | undefined;
-  },
+  options?: { loadPullRequestFacts?: boolean | undefined },
 ):
   | {
       checkSuiteId: number;
-      headSha: string;
-      loadCheckSuites: boolean;
       loadFailingChecks: boolean;
       loadPullRequestFacts: boolean;
       owner: string;
       pullRequestNumbers: number[];
       repoName: string;
+      repositoryFullName: string;
     }
   | undefined {
   const parsed = checkSuiteWebhookSchema.safeParse(body);
@@ -721,21 +649,15 @@ export function parseCheckSuiteFactsTarget(
   const loadPullRequestFacts = Boolean(
     options?.loadPullRequestFacts && pullRequestNumbers.length > 0,
   );
-  const loadCheckSuites = Boolean(
-    options?.loadCheckSuites && PASSING_SUITE_CONCLUSIONS.has(conclusion ?? ""),
-  );
-  if (!loadFailingChecks && !loadPullRequestFacts && !loadCheckSuites) {
-    return undefined;
-  }
+  if (!loadFailingChecks && !loadPullRequestFacts) return undefined;
   return {
     checkSuiteId,
-    headSha,
-    loadCheckSuites,
     loadFailingChecks,
     loadPullRequestFacts,
     owner: repository.owner.login,
     pullRequestNumbers,
     repoName: repository.name,
+    repositoryFullName: repository.full_name,
   };
 }
 
@@ -745,112 +667,20 @@ function checkRunsFromResponse(value: unknown): unknown[] {
   return parsed.data.check_runs ?? [];
 }
 
-// Each field is optional on its own: a wrong field drops only that fact.
-const pullRequestFactsResponseSchema = z.object({
-  draft: z.boolean().optional().catch(undefined),
-  user: z
-    .object({
-      email: z.string().optional().catch(undefined),
-      login: z.string().optional().catch(undefined),
-    })
-    .optional()
-    .catch(undefined),
-});
-
-function pullRequestFactsFromResponse(
-  value: unknown,
-): GitHubCheckSuitePullRequestFacts | undefined {
-  const parsed = pullRequestFactsResponseSchema.safeParse(value);
-  if (!parsed.success) return undefined;
-  const { draft, user } = parsed.data;
-  const facts: GitHubCheckSuitePullRequestFacts = {};
-  if (draft !== undefined) facts.isDraft = draft;
-  const username = user?.login?.trim();
-  if (username) facts.openerUsername = username;
-  const email = user?.email?.trim();
-  if (email) facts.openerEmail = email;
-  return Object.keys(facts).length > 0 ? facts : undefined;
-}
-
-/** True when active match filters need pull request fields from the API. */
-export function needsCheckSuitePullRequestFacts(
-  matchKeys: Iterable<string>,
-): boolean {
-  for (const key of matchKeys) {
-    if (CHECK_SUITE_PULL_REQUEST_MATCH_KEYS.has(key)) return true;
-  }
-  return false;
-}
-
-/**
- * Read every check suite on one commit and return whether all of them passed.
- * The suite that sent the webhook already passed. GitHub makes a queued suite
- * for each app that can write checks, even when the app never adds a check
- * run, so a queued suite with no check runs does not count. GitHub Actions
- * makes a suite only for a workflow that runs, and its suite can be queued
- * before it adds runs, so its suites always count. With more suites than the
- * pages read, the answer is false.
- */
-async function loadAllCheckSuitesPassed(args: {
-  checkSuiteId: number;
-  headSha: string;
-  owner: string;
-  repoName: string;
-  token: string;
-}): Promise<boolean> {
-  const suites: z.infer<typeof checkSuitesListResponseSchema>["check_suites"] =
-    [];
-  let totalCount = 0;
-  for (let page = 1; page <= MAX_CHECK_SUITE_PAGES; page += 1) {
-    const response = checkSuitesListResponseSchema.parse(
-      // oxlint-disable-next-line no-await-in-loop -- Stop paging once every check suite is read.
-      await githubRequest(
-        "https://api.github.com",
-        `/repos/${encodeURIComponent(args.owner)}/${encodeURIComponent(args.repoName)}/commits/${args.headSha}/check-suites?per_page=100&page=${page}`,
-        { token: args.token },
-      ),
-    );
-    suites.push(...response.check_suites);
-    totalCount = response.total_count;
-    if (suites.length >= totalCount || response.check_suites.length === 0) {
-      break;
-    }
-  }
-  if (suites.length < totalCount) return false;
-  return suites.every(
-    (suite) =>
-      suite.id === args.checkSuiteId ||
-      (suite.status === "queued" &&
-        suite.latest_check_runs_count === 0 &&
-        suite.app?.slug !== "github-actions") ||
-      (suite.status === "completed" &&
-        PASSING_SUITE_CONCLUSIONS.has(suite.conclusion ?? "")),
-  );
-}
-
-/**
- * Load failed check runs, whether every check suite on the commit passed,
- * and optional pull request match fields.
- */
 export async function loadCheckSuiteFacts(args: {
   appIdEnv: string;
   body: unknown;
   installationIdEnv: string;
-  /** Read the other suites on the commit for `pull_request.checks.passed`. */
-  loadCheckSuites?: boolean;
-  /** Open or recent githubstatus.com incidents, shared through a cache. */
   loadGitHubIncidents?(): Promise<GitHubStatusIncident[]>;
-  loadPullRequestFacts?: boolean;
+  pullRequestFacts?: "all" | "draft" | undefined;
+  cache: PluginCache;
   log?: Pick<PluginLogger, "error" | "warn"> | undefined;
   privateKeyEnv: string;
-  /** Saved GET responses, as in `installationResponses`. */
   responses?: GitHubResponses | undefined;
-  /** Tokens to reuse, as in `reuseInstallationToken`. */
   tokens?: InstallationTokens | undefined;
 }): Promise<GitHubCheckSuiteFacts | undefined> {
   const target = parseCheckSuiteFactsTarget(args.body, {
-    loadCheckSuites: args.loadCheckSuites,
-    loadPullRequestFacts: args.loadPullRequestFacts,
+    loadPullRequestFacts: args.pullRequestFacts !== undefined,
   });
   if (!target) return undefined;
 
@@ -866,7 +696,6 @@ export async function loadCheckSuiteFacts(args: {
         repositories: [target.repoName],
         tokens: args.tokens,
       });
-      // Load runs for this suite only. Commit-wide latest runs mix other apps.
       const response = await githubRequest(
         "https://api.github.com",
         `/repos/${encodeURIComponent(target.owner)}/${encodeURIComponent(target.repoName)}/check-suites/${target.checkSuiteId}/check-runs?filter=latest&per_page=100`,
@@ -884,44 +713,7 @@ export async function loadCheckSuiteFacts(args: {
     }
   }
 
-  if (target.loadCheckSuites) {
-    try {
-      const token = await issueInstallationToken({
-        appIdEnv: args.appIdEnv,
-        installationIdEnv: args.installationIdEnv,
-        permissions: { checks: "read" },
-        privateKeyEnv: args.privateKeyEnv,
-        repositories: [target.repoName],
-        tokens: args.tokens,
-      });
-      if (
-        await loadAllCheckSuitesPassed({
-          checkSuiteId: target.checkSuiteId,
-          headSha: target.headSha,
-          owner: target.owner,
-          repoName: target.repoName,
-          token: token.token,
-        })
-      ) {
-        facts.allCheckSuitesPassed = true;
-      }
-    } catch (error) {
-      // The other events still publish. Without the suites, checks.passed
-      // does not.
-      logFailOpenFailure(
-        args.log,
-        "GitHub commit check suites load failed",
-        error,
-        {
-          checkSuiteId: target.checkSuiteId,
-          repository: `${target.owner}/${target.repoName}`,
-        },
-      );
-    }
-  }
-
   if (target.loadFailingChecks && args.loadGitHubIncidents) {
-    // Fail open: a status page outage must not block the check event.
     try {
       const incidents = await args.loadGitHubIncidents();
       if (incidents.length > 0) facts.githubIncidents = incidents;
@@ -930,71 +722,28 @@ export async function loadCheckSuiteFacts(args: {
     }
   }
 
-  if (target.loadPullRequestFacts) {
-    try {
-      const token = await issueInstallationToken({
-        appIdEnv: args.appIdEnv,
-        installationIdEnv: args.installationIdEnv,
-        permissions: { pull_requests: "read" },
-        privateKeyEnv: args.privateKeyEnv,
-        repositories: [target.repoName],
-        tokens: args.tokens,
-      });
-      const loaded = await pLimit(PULL_REQUEST_LOAD_CONCURRENCY).map(
-        target.pullRequestNumbers,
-        async (number) => {
-          try {
-            const response = await githubRequest(
-              "https://api.github.com",
-              `/repos/${encodeURIComponent(target.owner)}/${encodeURIComponent(target.repoName)}/pulls/${number}`,
-              { responses: args.responses, token: token.token },
-            );
-            const loadedFacts = pullRequestFactsFromResponse(response);
-            return loadedFacts ? ([number, loadedFacts] as const) : undefined;
-          } catch (error) {
-            // 404 is expected when the suite lists a stale PR number.
-            if (!isGitHubNotFoundError(error)) {
-              logFailOpenFailure(
-                args.log,
-                "GitHub pull request data load failed",
-                error,
-                {
-                  pullRequest: number,
-                  repository: `${target.owner}/${target.repoName}`,
-                },
-              );
-            }
-            return undefined;
-          }
-        },
-      );
-      const pullRequestFactsByNumber: Record<
-        number,
-        GitHubCheckSuitePullRequestFacts
-      > = {};
-      for (const entry of loaded) {
-        if (!entry) continue;
-        pullRequestFactsByNumber[entry[0]] = entry[1];
-      }
-      if (Object.keys(pullRequestFactsByNumber).length > 0) {
-        facts.pullRequestFactsByNumber = pullRequestFactsByNumber;
-      }
-    } catch (error) {
-      logFailOpenFailure(
-        args.log,
-        "GitHub check suite pull request data load failed",
-        error,
-        {
-          checkSuiteId: target.checkSuiteId,
-          repository: `${target.owner}/${target.repoName}`,
-        },
-      );
+  if (target.loadPullRequestFacts && args.pullRequestFacts) {
+    const pullRequestFactsByNumber = await loadCheckSuitePullRequestFacts({
+      appIdEnv: args.appIdEnv,
+      cache: args.cache,
+      checkSuiteId: target.checkSuiteId,
+      installationIdEnv: args.installationIdEnv,
+      log: args.log,
+      need: args.pullRequestFacts,
+      owner: target.owner,
+      privateKeyEnv: args.privateKeyEnv,
+      pullRequestNumbers: target.pullRequestNumbers,
+      repoName: target.repoName,
+      repositoryFullName: target.repositoryFullName,
+      responses: args.responses,
+      tokens: args.tokens,
+    });
+    if (Object.keys(pullRequestFactsByNumber).length > 0) {
+      facts.pullRequestFactsByNumber = pullRequestFactsByNumber;
     }
   }
 
-  return facts.failingChecks ||
-    facts.allCheckSuitesPassed ||
-    facts.pullRequestFactsByNumber
+  return facts.failingChecks || facts.pullRequestFactsByNumber
     ? facts
     : undefined;
 }

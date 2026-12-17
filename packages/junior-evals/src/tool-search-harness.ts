@@ -1,11 +1,3 @@
-/**
- * Isolated harness for `searchTools` ranking with model rerank.
- *
- * Runs the real `searchTools` tool over the GitHub and memory plugins plus a
- * small issue tracker plugin whose tools overlap GitHub's. Unclear word
- * matches call the configured fast model. It does not run the agent, Slack,
- * Postgres, or Redis.
- */
 import {
   createWebSource,
   defineJuniorPlugin,
@@ -16,21 +8,20 @@ import { githubPlugin } from "@sentry/junior-github";
 import { createHarness, type DescribeEvalOptions } from "vitest-evals";
 import * as z from "zod";
 import { createApp, defineJuniorPlugins } from "@/app";
-import { turnBehavior } from "@/conversations/kind-behavior";
-import { SkillSandbox } from "@/chat/sandbox/skill-sandbox";
+import { turnBehavior } from "@/threads/kind-behavior";
 import { createTools, createToolState } from "@/chat/tool-support/create-tools";
-import { createPiAgentTools } from "@/chat/tool-support/pi-tool-adapter";
+import { planToolExposure } from "@/chat/tool-exposure";
+import { createSearchToolsTool } from "@/chat/tools/search-tools";
 import {
   type CheckedOutput,
   expectedResultJudge,
 } from "./expected-result-judge";
 
-const CONVERSATION_ID = "local:eval:tool-search";
+const THREAD_ID = "local:eval:tool-search";
 
 interface ToolSearchEvalInput {
   query: string;
   source: string | null;
-  /** The tool that must rank first, or null when no tool fits. */
   expected: string | null;
 }
 
@@ -59,7 +50,6 @@ function trackerTool(description: string, inputSchema: z.ZodTypeAny) {
 
 const issueKey = z.string().describe("Issue key, such as ENG-123.");
 
-// MCP-style snake_case names, like an issue tracker server exposes.
 const trackerPlugin = defineJuniorPlugin({
   manifest: {
     name: "tracker",
@@ -90,21 +80,20 @@ const trackerPlugin = defineJuniorPlugin({
   },
 });
 
-type AgentTools = ReturnType<typeof createPiAgentTools>;
+type SearchTools = ReturnType<typeof createSearchToolsTool>;
 
-let agentTools: Promise<{ modelId: string; tools: AgentTools }> | undefined;
+let searchToolsTool:
+  | Promise<{ modelId: string; tool: SearchTools }>
+  | undefined;
 
-async function buildAgentTools(): Promise<{
+async function buildSearchTools(): Promise<{
   modelId: string;
-  tools: AgentTools;
+  tool: SearchTools;
 }> {
-  // createApp registers the plugins as a host does. The database client it
-  // makes does not connect.
   const { context: app } = await createApp({
     plugins: defineJuniorPlugins([githubPlugin(), trackerPlugin]),
   });
-  const tools = createPiAgentTools(
-    app,
+  const plan = planToolExposure(
     createTools(
       [],
       {},
@@ -115,47 +104,36 @@ async function buildAgentTools(): Promise<{
           hasParent: false,
           personInput: true,
         }).tools,
-        conversationId: CONVERSATION_ID,
-        destination: { platform: "local", conversationId: CONVERSATION_ID },
+        threadId: THREAD_ID,
+        destination: { platform: "local", threadId: THREAD_ID },
         egress: {
           async fetch() {
             return new Response("ok");
           },
         },
-        source: createWebSource(CONVERSATION_ID, "public"),
-        // Search never runs a tool, so no tool touches the sandbox.
+        source: createWebSource(THREAD_ID, "public"),
         workspace: {} as Parameters<typeof createTools>[2]["workspace"],
       },
       { toolState: createToolState() },
     ),
-    new SkillSandbox([], []),
-    {
-      spanContext: {},
-      searchToolsRerank: {
-        cost: { owner: "none" },
-        modelId: app.config.bot.fastModelId,
-      },
-    },
   );
-  return { modelId: app.config.bot.fastModelId, tools };
+  const tool = createSearchToolsTool(app, plan.catalogTools, {
+    cost: { owner: "none" },
+    modelId: app.config.bot.fastModelId,
+  });
+  return { modelId: app.config.bot.fastModelId, tool };
 }
 
 async function search(query: string, source: string | null) {
-  agentTools ??= buildAgentTools();
-  const { modelId, tools: agentToolList } = await agentTools;
-  const searchTools = agentToolList.find(({ name }) => name === "searchTools");
-  if (!searchTools) {
-    throw new Error("searchTools was not registered");
-  }
-  const result = await searchTools.execute("tool-search-eval", {
-    query,
-    source,
-  });
-  const { tools } = result.details as { tools: Array<{ tool_name: string }> };
+  searchToolsTool ??= buildSearchTools();
+  const { modelId, tool } = await searchToolsTool;
+  const { tools } = (await tool.execute!(
+    { query, source },
+    { toolCallId: "tool-search-eval" },
+  )) as { tools: Array<{ tool_name: string }> };
   return { found: tools.map(({ tool_name }) => tool_name), modelId };
 }
 
-/** Lightweight vitest-evals harness for exact tool search cases. */
 export const toolSearchHarness = createHarness<
   ToolSearchEvalInput,
   ToolSearchEvalOutput
@@ -197,7 +175,6 @@ export const toolSearchHarness = createHarness<
   },
 });
 
-/** Shared vitest-evals suite options for exact tool search evals. */
 export const toolSearchEvals = {
   harness: toolSearchHarness,
   judges: [expectedResultJudge<ToolSearchEvalInput, ToolSearchEvalOutput>()],

@@ -47,7 +47,6 @@ describe("Automation version tools", () => {
       revision: read.revision,
       title: "Daily digest",
     });
-    // Anyone in the channel manages a public Automation.
     const list = () =>
       execute<ListedVersions>(
         createAgentOperationTool(
@@ -64,8 +63,7 @@ describe("Automation version tools", () => {
     const restored = await execute<{ automation: { title: string | null } }>(
       createAgentOperationTool(activateAutomationVersionOperation, {
         ...context(testApp(), "U456", "C123", "public", undefined, "T123"),
-        // The seeded run Conversation holds the Automation's card.
-        conversationId: `slack:C123:${AUTOMATION_ID}`,
+        threadId: `slack:C123:${AUTOMATION_ID}`,
       }),
       { automation_id: AUTOMATION_ID, version: original?.version },
     );

@@ -1,7 +1,3 @@
-/**
- * How an MCP tool result becomes the content that the agent sees: the
- * summary of structured content, and the bound on its size.
- */
 import type { ImageContent, TextContent } from "@earendil-works/pi-ai";
 import type { PluginMcpToolCallResult } from "./client";
 import {
@@ -12,7 +8,6 @@ import {
 const MAX_TOOL_RESULT_TOKENS = 10_000;
 const MAX_TOOL_RESULT_BYTES = 32 * 1024;
 
-/** The structured content of a result as indented JSON, when it has any. */
 export function summarizeStructuredContent(value: unknown): string | undefined {
   if (!value || typeof value !== "object") {
     return undefined;
@@ -37,7 +32,31 @@ function summarizeResourcePart(part: {
   ].join("\n");
 }
 
-/** The text and image parts of an MCP result, as agent tool content. */
+export interface McpResultFile {
+  uri: string;
+  mimeType?: string;
+  blob: string;
+}
+
+export function mcpResultFiles(
+  result: PluginMcpToolCallResult,
+): McpResultFile[] {
+  if ("toolResult" in result) return [];
+  return result.content.flatMap((part) =>
+    part.type === "resource" && "blob" in part.resource
+      ? [
+          {
+            uri: part.resource.uri,
+            blob: part.resource.blob,
+            ...(part.resource.mimeType
+              ? { mimeType: part.resource.mimeType }
+              : undefined),
+          },
+        ]
+      : [],
+  );
+}
+
 export function toAgentToolContent(
   result: PluginMcpToolCallResult,
 ): Array<TextContent | ImageContent> {
@@ -143,7 +162,6 @@ function suffixWithin(
   return value.slice(low);
 }
 
-/** Cut the text of a result to the token and byte limits. Keep its images. */
 export function boundMcpContent(
   content: Array<TextContent | ImageContent>,
 ): Array<TextContent | ImageContent> {
@@ -181,12 +199,6 @@ export function boundMcpContent(
   ];
 }
 
-// Keep the full text. The tool pipeline cuts long model-facing results and
-// saves the full text to a file, so the text is not lost here.
-/**
- * What the model sees of a result: its images, else its structured content,
- * else its text.
- */
 export function toModelVisibleMcpContent(
   result: PluginMcpToolCallResult,
 ): Array<TextContent | ImageContent> {

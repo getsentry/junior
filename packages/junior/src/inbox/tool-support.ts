@@ -1,4 +1,3 @@
-/** Shared input and result shapes of the Inbox item tools. */
 import type { AppContext } from "@/app/context-types";
 import * as z from "zod";
 import type { InboxItemDelivery, ShowInboxItem } from "@/inbox/changes";
@@ -15,60 +14,46 @@ import {
 } from "@/inbox/user-input-request";
 import { getDashboardInboxItemLink } from "@/chat/dashboard-link";
 import { parseToolInput } from "@/chat/tool-support/zod-tool";
-import {
-  getInboxItem,
-  ownerConversationId,
-  type InboxItem,
-} from "@/inbox/store";
+import { getInboxItem, ownerThreadId, type InboxItem } from "@/inbox/store";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
-import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 import { inboxItemHeadline } from "./subject-heads";
 
-/** Deferred tool catalog source for the Inbox item tools. */
 export const INBOX_TOOL_SOURCE = {
   id: "inbox",
   description: "Update and search Inbox items: work that needs a person.",
 } as const;
 
-/** Conversations that an Inbox item links to. */
-export const conversationIdsSchema = z
+export const threadIdsSchema = z
   .array(z.string().trim().min(1).max(500))
   .max(10);
 
-/** Runtime context that the Inbox item tools read. */
 export type InboxItemToolContext = Pick<
   ToolRuntimeContext,
   | "actorIsApp"
   | "app"
-  | "conversationId"
+  | "threadId"
   | "resolveActorIdentity"
   | "source"
   | "turnId"
 >;
 
-/** What app setup gives the Inbox item tools. */
 export interface InboxItemToolServices {
   findMentionedUserId: FindMentionedUserId;
-  /** Read only after a change, so tool setup does not create a queue. */
-  queue: () => ConversationWorkQueue;
   show: ShowInboxItem;
 }
 
-/** Deliver an Inbox item change through the services of the tools. */
 export function inboxItemDelivery(
   services: InboxItemToolServices,
 ): InboxItemDelivery {
-  return { queue: services.queue(), show: services.show };
+  return { show: services.show };
 }
 
-/** The owner Conversation of an item, as a list of Conversations to check. */
 export function ownerLinks(item: InboxItem | undefined): string[] {
-  const conversationId = item ? ownerConversationId(item) : undefined;
-  return conversationId ? [conversationId] : [];
+  const threadId = item ? ownerThreadId(item) : undefined;
+  return threadId ? [threadId] : [];
 }
 
-/** Read an Inbox item that the agent may read, or fail with a tool input error. */
 export async function readableItem(
   app: Pick<AppContext, "plugins" | "sql">,
   id: string,
@@ -83,7 +68,6 @@ export async function readableItem(
   return item;
 }
 
-/** Render one Inbox item for a tool result. */
 export function itemResult(app: Pick<AppContext, "config">, item: InboxItem) {
   const url = getDashboardInboxItemLink(app, item.id);
   return {
@@ -97,7 +81,7 @@ export function itemResult(app: Pick<AppContext, "config">, item: InboxItem) {
       ...(item.assignedToEveryone ? [EVERYONE_ASSIGNEE] : []),
       ...item.assignees.map((assignee) => assignee.email),
     ],
-    conversation_ids: item.conversationIds,
+    thread_ids: item.threadIds,
     visibility: item.visibility,
     updated_at: item.updatedAt.toISOString(),
     subject: item.subject,
@@ -117,7 +101,6 @@ export function itemResult(app: Pick<AppContext, "config">, item: InboxItem) {
   };
 }
 
-/** Show the stored question with the tool's snake_case related link keys. */
 function requestResult({
   related,
   ...question
@@ -126,11 +109,9 @@ function requestResult({
     ...question,
     ...(related
       ? {
-          related: related.map(({ conversationId, ...entry }) => ({
+          related: related.map(({ threadId, ...entry }) => ({
             ...entry,
-            ...(conversationId
-              ? { conversation_id: conversationId }
-              : undefined),
+            ...(threadId ? { thread_id: threadId } : undefined),
           })),
         }
       : undefined),
@@ -138,7 +119,6 @@ function requestResult({
 }
 
 const RECOMMENDED_SUFFIX = /\s*\(recommended\)$/i;
-// The Inbox row shows the title, so it stays short.
 const MAX_TITLE_CHARS = 200;
 
 const questionOptionSchema = z
@@ -160,11 +140,6 @@ const questionOptionSchema = z
   })
   .strict();
 
-/**
- * The questions of `askUserQuestion` and `updateInboxItem`. The keys are
- * the ones of Claude Code's `AskUserQuestion`, which models know, so they
- * are camelCase where it is (`multiSelect`).
- */
 export const questionsSchema = z
   .array(
     z
@@ -208,26 +183,18 @@ export const questionsSchema = z
     "The questions to ask, 1-4. Ask each decision as its own question, with its own choices, not several decisions in one question.",
   );
 
-/** The stored content of the questions that an agent asks. */
 export interface QuestionContent {
   body: string;
   request: InboxItemRequest;
   title: string;
 }
 
-/** Cut text to the length of an item title, as a question's title is cut. */
 export function cutInboxItemTitle(text: string): string {
   return text.length <= MAX_TITLE_CHARS
     ? text
     : `${text.slice(0, MAX_TITLE_CHARS - 1)}…`;
 }
 
-/**
- * Store each question as one field with its own question, header, and
- * choices, and no question that the fields share, so every surface shows
- * each question with its own answer. A label that ends with
- * "(Recommended)" becomes a recommended choice.
- */
 export function questionContent(
   questions: z.output<typeof questionsSchema>,
 ): QuestionContent {

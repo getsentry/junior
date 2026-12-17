@@ -11,7 +11,6 @@ import {
   vercelRequest,
 } from "../tool-support/vercel-api.js";
 
-/** Delete a Vercel deployment. */
 export const vercelDeploymentDeleteTool = definePluginTool({
   annotations: {
     destructiveHint: true,
@@ -24,7 +23,6 @@ export const vercelDeploymentDeleteTool = definePluginTool({
   inputSchema: z
     .object({ deployment_id: deploymentIdSchema, team: teamSchema })
     .strict(),
-  // A deployment URL is public unless the project protects it.
   guardian: async (input) => ({
     target: `Vercel deployment ${input.deployment_id}`,
     audience: "world",
@@ -35,8 +33,6 @@ export const vercelDeploymentDeleteTool = definePluginTool({
     deleted: z.literal(true),
   }),
   async execute(input, _options, ctx) {
-    // Read the deployment first: a deleted deployment has no title or link
-    // for its Annotation.
     const { objectAnnotations } = deploymentResult(
       await vercelRequest(
         ctx.egress,

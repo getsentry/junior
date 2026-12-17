@@ -1,14 +1,12 @@
 import { describe, expect, it } from "vitest";
-import type { ConversationDetailReport } from "@sentry/junior/api/schema";
+import type { ThreadDetailReport } from "@sentry/junior/api/schema";
 
-import { liveModelId } from "../src/client/conversations/ConversationMeta";
+import { liveModelId } from "../src/client/threads/ThreadMeta";
 
-function detail(
-  events: ConversationDetailReport["events"],
-): ConversationDetailReport {
+function detail(events: ThreadDetailReport["events"]): ThreadDetailReport {
   return {
     kind: "thread",
-    conversationId: "slack:CQA123:1770003600.000200",
+    threadId: "slack:CQA123:1770003600.000200",
     displayTitle: "Live model resolution",
     startedAt: "2026-01-01T00:00:00.000Z",
     lastSeenAt: "2026-01-01T00:01:00.000Z",
@@ -26,8 +24,8 @@ function detail(
 
 function event(
   seq: number,
-  data: ConversationDetailReport["events"][number]["data"],
-): ConversationDetailReport["events"][number] {
+  data: ThreadDetailReport["events"][number]["data"],
+): ThreadDetailReport["events"][number] {
   return {
     seq,
     createdAt: `2026-01-01T00:00:${String(seq).padStart(2, "0")}.000Z`,

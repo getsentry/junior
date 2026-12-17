@@ -2,7 +2,7 @@ import { type AppContext } from "@/app/context";
 import { githubPlugin } from "@sentry/junior-github";
 import { vi } from "vitest";
 import { defineJuniorPlugins } from "@/app";
-import { turnBehavior } from "@/conversations/kind-behavior";
+import { turnBehavior } from "@/threads/kind-behavior";
 import { createAutomationTool } from "@/automations/tools/create";
 import { automationToolContext } from "@/automations/tool-access";
 import { createSlackSource, type SlackActor } from "@sentry/junior-plugin-api";
@@ -13,11 +13,6 @@ import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import { createTestApp } from "./test-app";
 
 export const teamId = `TEVENT${Date.now()}`;
-/**
- * Enable the GitHub plugin, so the tools and ingest use the same event
- * catalog, and return the app's context. Call `vi.unstubAllEnvs()` after
- * the test.
- */
 export async function useGitHubEvents(): Promise<AppContext> {
   vi.stubEnv("GITHUB_WEBHOOK_SECRET", "test-secret");
   const { context } = await createTestApp({
@@ -26,7 +21,6 @@ export async function useGitHubEvents(): Promise<AppContext> {
   return context;
 }
 
-/** Build the source and actor for an Automation tool call. */
 export function context(
   app: AppContext,
   userId = "U123",
@@ -49,9 +43,8 @@ export function context(
   };
   return {
     app: app,
-    conversationId: "test:event-annotations",
+    threadId: "test:event-annotations",
     actor,
-    // Slack turns store the actor identity before tools run.
     resolveActorIdentity: async () => {
       await upsertIdentity(app, app.sql, {
         kind: "user",
@@ -77,7 +70,6 @@ export function context(
   } as ToolRuntimeContext;
 }
 
-/** Execute a tool with parsed input and a retry-stable call identity. */
 export async function execute<TInput>(
   tool: {
     execute?: (input: TInput, options: { toolCallId?: string }) => unknown;
@@ -93,7 +85,6 @@ export async function execute<TInput>(
   });
 }
 
-/** Build the review event that `createTask` Automations match. */
 export function changesRequestedEvent(eventKey: string) {
   return {
     eventKey,
@@ -106,7 +97,6 @@ export function changesRequestedEvent(eventKey: string) {
   };
 }
 
-/** Create an event Automation through its production tool. */
 export async function createTask(
   app: AppContext,
   instruction: string,

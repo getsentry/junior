@@ -4,7 +4,6 @@ import type { DashboardSession } from "./api/schema";
 
 export type { DashboardSession };
 
-/** Google sign-in session that core owns. */
 export interface DashboardAuth {
   handler(request: Request): Promise<Response>;
   getSession(request: Request): Promise<DashboardSession | null>;
@@ -15,25 +14,16 @@ export interface DashboardAuth {
   ): Promise<Response>;
 }
 
-/** Read a personal bearer token from one dashboard API request. */
-export function dashboardPersonalBearerToken(
-  request: Request,
-): string | undefined {
+export function dashboardBearerToken(request: Request): string | undefined {
   const authorization = request.headers.get("authorization");
   if (!authorization) return undefined;
   return /^Bearer ([^\s]+)$/.exec(authorization)?.[1];
 }
 
-/** Adapt a verified personal-token email to dashboard session policy. */
 export function dashboardBearerSession(email: string): DashboardSession {
   return { user: { email, emailVerified: true } };
 }
 
-/**
- * Check the allowed domains against one verified session. Core accepts a
- * Google sign-in only for a Workspace account on an allowed domain. This
- * check also applies a changed list to existing sessions and personal tokens.
- */
 export function dashboardSessionIsAuthorized(
   session: DashboardSession,
   allowedDomains: string[],
@@ -46,7 +36,6 @@ export function dashboardSessionIsAuthorized(
   );
 }
 
-/** Read a normalized email only from a verified dashboard session. */
 export function verifiedDashboardSessionEmail(
   session: DashboardSession,
 ): string | undefined {
@@ -55,7 +44,6 @@ export function verifiedDashboardSessionEmail(
   return email || undefined;
 }
 
-/** Keep dashboard identity responses limited to user display fields. */
 export function sanitizeDashboardSession(
   session: DashboardSession,
 ): DashboardSession {

@@ -4,7 +4,6 @@ import { cn } from "@dashboard/lib/utils";
 
 import { Button } from "@dashboard/components/ui/button";
 
-/** Mark a page control group as navigation. */
 function Pagination({ className, ...props }: ComponentProps<"nav">) {
   return (
     <nav
@@ -17,7 +16,6 @@ function Pagination({ className, ...props }: ComponentProps<"nav">) {
   );
 }
 
-/** Hold the page controls as a list. */
 function PaginationContent({ className, ...props }: ComponentProps<"ul">) {
   return (
     <ul
@@ -28,12 +26,10 @@ function PaginationContent({ className, ...props }: ComponentProps<"ul">) {
   );
 }
 
-/** Hold one page control. */
 function PaginationItem({ ...props }: ComponentProps<"li">) {
   return <li data-slot="pagination-item" {...props} />;
 }
 
-/** Go to the previous page. */
 function PaginationPrevious(props: ComponentProps<typeof Button>) {
   return (
     <Button aria-label="Previous page" size="icon" variant="ghost" {...props}>
@@ -42,7 +38,6 @@ function PaginationPrevious(props: ComponentProps<typeof Button>) {
   );
 }
 
-/** Go to the next page. */
 function PaginationNext(props: ComponentProps<typeof Button>) {
   return (
     <Button aria-label="Next page" size="icon" variant="ghost" {...props}>

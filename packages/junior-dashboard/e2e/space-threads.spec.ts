@@ -1,35 +1,30 @@
 import type { Page } from "@playwright/test";
-import type { ConversationChildAgent } from "@sentry/junior/api/schema";
+import type { ThreadChildAgent } from "@sentry/junior/api/schema";
 
 import { NOW_MS } from "../src/mock-reporting/fixtures";
-import { conversationMenuRow } from "./conversationMenu";
+import { threadMenuRow } from "./conversationMenu";
 import { desktop, mobile, screenshot } from "./screenshot";
 import { expect, test } from "./test";
 
 const BILLING_ID = "6f1c2a7e-3b4d-4e5f-8a6b-7c8d9e0f1a21";
 const BILLING = `/spaces/${BILLING_ID}`;
 
-/**
- * Answer the Billing migration Lead's Threads with one or more in each
- * group. Row `index` moved last `index` hours before now. The mock Lead is
- * the only `local:web:` Conversation that the page reads Threads for.
- */
 async function seedThreads(page: Page) {
   await page.route(
     (url) =>
-      url.pathname.startsWith("/api/conversations/local%3Aweb%3A") &&
+      url.pathname.startsWith("/api/threads/local%3Aweb%3A") &&
       url.pathname.endsWith("/agents"),
     (route) => {
-      const conversationId = decodeURIComponent(
+      const threadId = decodeURIComponent(
         new URL(route.request().url()).pathname.split("/")[3]!,
       );
       const row = (
         index: number,
         title: string,
-        fields: Partial<ConversationChildAgent>,
-      ): ConversationChildAgent => ({
+        fields: Partial<ThreadChildAgent>,
+      ): ThreadChildAgent => ({
         archivedAt: null,
-        conversationId: `internal:space-thread-${index}`,
+        threadId: `internal:space-thread-${index}`,
         cumulativeDurationMs: (index + 1) * 60_000,
         kind: "thread",
         lastResult: "done",
@@ -44,10 +39,8 @@ async function seedThreads(page: Page) {
         json: {
           agents: [
             row(0, "Close out the dry run", {}),
-            // A Thread that the mock API can open. A mock Inbox question
-            // asks the viewer in it.
             row(1, "Check refund webhooks", {
-              conversationId: "internal:questions-qa",
+              threadId: "internal:questions-qa",
               status: "working",
               treeState: "working",
             }),
@@ -63,7 +56,7 @@ async function seedThreads(page: Page) {
             }),
             row(6, "Map plan IDs", {}),
           ],
-          conversationId,
+          threadId,
         },
       });
     },
@@ -79,13 +72,10 @@ test("a Space's Threads list in Agents by state, finished ones last", async ({
   await page.setViewportSize(desktop);
   await page.goto(`${dashboard.baseURL}${BILLING}`);
   const details = page.getByRole("complementary", {
-    name: "Conversation details",
+    name: "Thread details",
   });
   const work = details.getByRole("region", { exact: true, name: "Agents" });
 
-  // An open ask and a failure first, then running, then waiting. Each
-  // state keeps the loaded order, newest first. Details show the first
-  // three, and the full list shows the rest and finished Threads.
   await expect(work.getByRole("link")).toHaveText([
     /Check refund webhooks/,
     /Reconcile Stripe balances/,
@@ -111,7 +101,6 @@ test("a Space's Threads list in Agents by state, finished ones last", async ({
     /Map plan IDs/,
   ]);
 
-  // One click opens a Thread.
   await details.getByRole("link", { name: /Check refund webhooks/ }).click();
   await expect(page).toHaveURL(/\/conversations\/internal%3Aquestions-qa$/);
   await expect(
@@ -127,10 +116,10 @@ test("a phone shows a Space's Threads in its details sheet", async ({
   await seedThreads(page);
   await page.setViewportSize(mobile);
   await page.goto(`${dashboard.baseURL}${BILLING}`);
-  await page.getByRole("button", { name: "Conversation menu" }).click();
-  await conversationMenuRow(page, "Conversation details").click();
+  await page.getByRole("button", { name: "Thread menu" }).click();
+  await threadMenuRow(page, "Thread details").click();
   const work = page
-    .getByRole("dialog", { name: "Conversation details" })
+    .getByRole("dialog", { name: "Thread details" })
     .getByRole("region", { exact: true, name: "Agents" });
   await expect(work.getByRole("link").first()).toHaveText(
     /Check refund webhooks/,

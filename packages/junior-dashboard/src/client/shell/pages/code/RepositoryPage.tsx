@@ -4,7 +4,7 @@ import { GitPullRequest, LayoutDashboard, MessagesSquare } from "lucide-react";
 import { Link, useLocation, useParams } from "react-router";
 
 import {
-  useCodeRepositoryConversationsData,
+  useCodeRepositoryThreadsData,
   useCodeRepositoryData,
 } from "../../../api";
 import { EmptyTelemetry } from "../../../components/EmptyTelemetry";
@@ -15,7 +15,7 @@ import {
   TimeRangeSelector,
   type TimeRangeDays,
 } from "../../../components/controls/TimeRangeSelector";
-import { buildConversations, workspacePath } from "../../../format";
+import { buildThreads, workspacePath } from "../../../format";
 import { CodeActivityChart } from "../../../pages/code/CodeActivityChart";
 import { MessageObjectsProvider } from "../../../display-text/DisplayText";
 import { CodeChangeRows } from "../../../pages/code/CodeChangeRow";
@@ -27,12 +27,12 @@ import {
 } from "../../../pages/code/codeRepositoryRoutes";
 import {
   codeActivity,
-  RecentConversationRow,
+  RecentThreadRow,
   RepositorySection,
 } from "../../../pages/code/RepositorySections";
 import {
   RepositoryChangesTab,
-  RepositoryConversationsTab,
+  RepositoryThreadsTab,
   RepositoryRowsLoading,
 } from "./RepositoryTabs";
 import { cn, dashboardInlineLinkClass } from "../../../styles";
@@ -42,7 +42,6 @@ import { PageFrame } from "../../../components/layout/PageFrame";
 
 const RECENT_ROWS = 5;
 
-/** Code · All, which lists every repository, so Back from one returns there. */
 const BACK_TO_CODE = {
   label: "Code",
   to: CODE_ALL_PATH,
@@ -50,14 +49,12 @@ const BACK_TO_CODE = {
 
 const TABS = [
   { icon: LayoutDashboard, key: "overview", label: "Overview" },
-  { icon: MessagesSquare, key: "conversations", label: "Conversations" },
+  { icon: MessagesSquare, key: "conversations", label: "Threads" },
   { icon: GitPullRequest, key: "changes", label: "Changes" },
 ] as const;
 
-/** Inline link style for location links. */
 const inlineLinkClass = cn("font-semibold", dashboardInlineLinkClass);
 
-/** Render one repository tab under the shared header and its tabs. */
 export function RepositoryPage(props: { tab: CodeRepositoryTab }) {
   const location = useLocation();
   const params = useParams();
@@ -86,7 +83,7 @@ export function RepositoryPage(props: { tab: CodeRepositoryTab }) {
         <>
           {props.tab === "overview" ? <RepositoryOverview data={data} /> : null}
           {props.tab === "conversations" ? (
-            <RepositoryConversationsTab repositoryId={data.repository.id} />
+            <RepositoryThreadsTab repositoryId={data.repository.id} />
           ) : null}
           {props.tab === "changes" ? (
             <RepositoryChangesTab data={data} />
@@ -104,7 +101,6 @@ export function RepositoryPage(props: { tab: CodeRepositoryTab }) {
   );
 }
 
-/** Overview, Conversations, and Changes of one repository. */
 function RepositoryTabsNav(props: {
   repositoryId: string;
   tab: CodeRepositoryTab;
@@ -124,7 +120,6 @@ function RepositoryTabsNav(props: {
   );
 }
 
-/** The repository on its code host, then each Workspace that includes it. */
 function RepositoryLinks(props: { data: CodeRepositoryReport }) {
   const { repository, workspaces } = props.data;
   if (!repository.url && workspaces.length === 0) return null;
@@ -158,12 +153,11 @@ function RepositoryLinks(props: { data: CodeRepositoryReport }) {
 function RepositoryOverview(props: { data: CodeRepositoryReport }) {
   const data = props.data;
   const [range, setRange] = useState<TimeRangeDays>(30);
-  const conversationsQuery = useCodeRepositoryConversationsData(
-    data.repository.id,
+  const threadsQuery = useCodeRepositoryThreadsData(data.repository.id);
+  const conversations = buildThreads(threadsQuery.data?.threads ?? []).slice(
+    0,
+    RECENT_ROWS,
   );
-  const conversations = buildConversations(
-    conversationsQuery.data?.conversations ?? [],
-  ).slice(0, RECENT_ROWS);
   const changes = data.changes.slice(0, RECENT_ROWS);
   return (
     <>
@@ -171,30 +165,28 @@ function RepositoryOverview(props: { data: CodeRepositoryReport }) {
       <CodeSummaryCards summary={data.summary} />
       <div className="grid gap-3 lg:grid-cols-2">
         <RepositorySection
-          title="Recent conversations"
+          title="Recent threads"
           viewAllTo={codeRepositoryPath(data.repository.id, "conversations")}
         >
           {conversations.length > 0 ? (
-            // The rows read the live status of their linked work in one
-            // request.
             <MessageObjectsProvider>
               {conversations.map((conversation) => (
-                <RecentConversationRow
+                <RecentThreadRow
                   conversation={conversation}
                   key={conversation.id}
                 />
               ))}
             </MessageObjectsProvider>
-          ) : conversationsQuery.data || conversationsQuery.error ? (
+          ) : threadsQuery.data || threadsQuery.error ? (
             <div className="p-4">
               <EmptyTelemetry>
-                {conversationsQuery.error
-                  ? "Conversations are unavailable. Try refreshing the dashboard."
-                  : "No conversations are linked to this repository yet."}
+                {threadsQuery.error
+                  ? "Threads are unavailable. Try refreshing the dashboard."
+                  : "No threads are linked to this repository yet."}
               </EmptyTelemetry>
             </div>
           ) : (
-            <RepositoryRowsLoading label="Loading conversations" />
+            <RepositoryRowsLoading label="Loading threads" />
           )}
         </RepositorySection>
         <RepositorySection

@@ -21,8 +21,8 @@ import {
   workspaceQueryKey,
   workspacesQueryKey,
 } from "./workspaceQueries";
+import { StableLabel } from "../../components/ui/stable-label";
 
-/** Confirm Workspace deletion by name and keep a failed request open for retry. */
 export function WorkspaceDeleteDialog(props: {
   onClose(): void;
   onDeleted(): void;
@@ -49,7 +49,6 @@ export function WorkspaceDeleteDialog(props: {
           },
       );
       props.onDeleted();
-      // Drop the detail read too, so a later visit shows the not-found state.
       queryClient.removeQueries({
         queryKey: workspaceQueryKey(props.workspace.id),
       });
@@ -74,8 +73,7 @@ export function WorkspaceDeleteDialog(props: {
           <strong className="font-medium text-dashboard-text">
             {props.workspace.name}
           </strong>
-          ? Active conversations keep their current Sandbox until the next
-          switch.
+          ? Active threads keep their current Sandbox until the next switch.
         </AlertDialogDescription>
         {deletion.error ? (
           <FormNotice
@@ -95,7 +93,9 @@ export function WorkspaceDeleteDialog(props: {
             onClick={() => deletion.mutate()}
             variant="destructive"
           >
-            {deletion.isPending ? "Deleting…" : "Delete Workspace"}
+            <StableLabel labels={["Deleting…", "Delete Workspace"]}>
+              {deletion.isPending ? "Deleting…" : "Delete Workspace"}
+            </StableLabel>
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

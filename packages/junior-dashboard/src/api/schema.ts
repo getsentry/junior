@@ -8,26 +8,19 @@ const dashboardSessionUserSchema = z
   })
   .strict();
 
-/** Sanitized sign-in session. It never carries Junior roles. */
 export const dashboardSessionSchema = z
   .object({ user: dashboardSessionUserSchema })
   .strict();
 
-/** Longest auto-archive grace period a user can pick: one week. */
 export const AUTO_ARCHIVE_MAX_GRACE_HOURS = 7 * 24;
 
-/** Signed-in viewer returned by `/api/me`. */
 export const dashboardIdentitySchema = z
   .object({
-    /** Auto-archive the viewer's conversations when their work is done. */
     autoArchiveDefault: z.boolean().optional(),
-    /** Hours done work and the conversation stay quiet before auto-archive. */
     autoArchiveGraceHours: z.number().int().positive().optional(),
     user: dashboardSessionUserSchema
       .extend({
-        /** Junior API path of the viewer's Slack photo, then Google photo. */
         avatarUrl: z.string().optional(),
-        /** Junior-wide admin role. The server still checks it on every admin route. */
         isAdmin: z.boolean(),
       })
       .strict(),
@@ -57,12 +50,11 @@ export const dashboardConfigSchema = z
     authRequired: z.boolean(),
     authPath: z.string(),
     basePath: z.string(),
-    sentryConversationLinks: z.boolean(),
+    sentryThreadLinks: z.boolean(),
     version: z.string().min(1),
   })
   .strict();
 
-/** Core data the page shell embeds, so the client skips its first API reads. */
 export const dashboardBootstrapSchema = z
   .object({ config: dashboardConfigSchema, me: dashboardIdentitySchema })
   .strict();

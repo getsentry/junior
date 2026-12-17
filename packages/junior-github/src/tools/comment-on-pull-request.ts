@@ -42,7 +42,7 @@ const inputSchema = z
       .boolean()
       .optional()
       .describe(
-        "True when the comment asks the person who asked for this pull request to answer or decide. Also asks them for a review on GitHub, so the pull request waits on them in their Inbox. Omit it otherwise.",
+        "True when the comment asks the person who asked for this pull request to answer or decide. Also asks them for a review on GitHub, so the pull request waits on them. Omit it otherwise.",
       ),
   })
   .strict();
@@ -61,18 +61,9 @@ interface Result extends PluginToolOutput {
   number: number;
   comment_id: number;
   url: string;
-  /**
-   * Set when the comment asks the requester. False when Junior did not open
-   * the pull request for the person this Turn works for, that person has no
-   * linked GitHub account, or GitHub did not take the review request.
-   */
   requester_asked?: boolean;
 }
 
-/**
- * Return the id of the first comment in the review thread of `commentId`.
- * GitHub accepts replies only to that comment, but Events can name a reply.
- */
 async function threadRootId(
   egress: PluginEgress,
   prefix: string,
@@ -102,13 +93,6 @@ type CommentContext = Pick<
   "actor" | "db" | "egress" | "log" | "resolveWorkOwner" | "state"
 >;
 
-/**
- * Ask the person who asked Junior for the pull request to review it on
- * GitHub, and return whether GitHub took the request. The review request
- * makes the pull request's next action "review" (`pull-request-action.ts`),
- * so its one Inbox item waits on them, and GitHub notifies them. The comment
- * is already posted, so a failure is logged and returned, not thrown.
- */
 async function askRequester(
   ctx: CommentContext,
   requester: PluginWorkOwner | undefined,
@@ -123,25 +107,17 @@ async function askRequester(
         repositoryFullName: target.repo,
       })
     ).get(target.number);
-    // Only the opener row of a pull request that Junior opened has a
-    // Conversation, which is where its Inbox item goes. Only that person, in
-    // their own work, is asked.
     const login =
-      opener?.conversationId && owner?.identity?.id === opener.identityId
+      opener?.threadId && owner?.identity?.id === opener.identityId
         ? linkedGitHubLogin(owner.user)
         : undefined;
     if (!login) return false;
-    // GitHub's review request webhook shows the item. This mark gives it the
-    // text that says Junior asked a question.
     await markGitHubReviewAsked(
       ctx.state,
       { number: target.number, repositoryFullName: target.repo },
       { at: new Date().toISOString(), reason: "question", reviewer: login },
     );
     const path = `${target.prefix}/pulls/${target.number}/requested_reviewers`;
-    // GitHub records no new review request for a reviewer that it already
-    // asks, so their last reply would still count after the question.
-    // Removing the request first makes GitHub ask again.
     const removed =
       (await isRequested(ctx, path, login)) &&
       (
@@ -153,8 +129,6 @@ async function askRequester(
         })
       ).ok;
     let response = await requestReviewer(ctx, path, login);
-    // A failed request after the removal would leave the requester unasked,
-    // though GitHub asked them before. A transient failure gets one more try.
     if (removed && isTransient(response.status)) {
       response = await requestReviewer(ctx, path, login);
     }
@@ -184,12 +158,10 @@ function requestReviewer(ctx: CommentContext, path: string, login: string) {
   });
 }
 
-// GitHub's rate limit and server errors can pass on a second try.
 function isTransient(status: number): boolean {
   return status === 429 || status >= 500;
 }
 
-/** Whether GitHub asks `login` for a review of the pull request now. */
 async function isRequested(
   ctx: CommentContext,
   path: string,
@@ -211,11 +183,6 @@ async function isRequested(
   );
 }
 
-/**
- * Post a pull request comment as the App bot, or reply in an inline review
- * thread. GitHub keeps conversation comments under the issues endpoint and
- * thread replies under the pulls endpoint.
- */
 export const gitHubCommentOnPullRequestTool = definePluginTool({
   annotations: {
     destructiveHint: false,
@@ -225,8 +192,6 @@ export const gitHubCommentOnPullRequestTool = definePluginTool({
   },
   description:
     "Post a conversation comment on a GitHub pull request, or reply in an inline review thread. For issues, use github_commentOnIssue. Use it to answer a question asked in a pull request review or comment. Returns the comment id and URL, and whether the requester was asked.",
-  // A comment or a reply is text. `asks_requester` changes what the pull
-  // request waits on.
   guardian: (input, ctx) =>
     pullRequestCall(input, ctx, ["body", "in_reply_to"]),
   inputSchema,
@@ -235,8 +200,6 @@ export const gitHubCommentOnPullRequestTool = definePluginTool({
     const { egress } = ctx;
     const repo = parseRepo(input.repo);
     const prefix = repoPath(repo);
-    // A failed lookup fails the call before the comment is posted, so a
-    // retry cannot post it twice.
     const requester = await resolveGitHubRequester(ctx);
     const path =
       input.in_reply_to === undefined

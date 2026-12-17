@@ -13,12 +13,10 @@ function subscribeToPanelLayout(onChange: () => void) {
   return () => media.removeEventListener("change", onChange);
 }
 
-/** Report whether details fit beside their source right now. */
 export function hasPanelSpace() {
   return window.matchMedia(panelMediaQuery).matches;
 }
 
-/** Report whether details fit beside their source instead of in a sheet. */
 export function useDetailsPanel(): boolean {
   return useSyncExternalStore(
     subscribeToPanelLayout,
@@ -27,17 +25,14 @@ export function useDetailsPanel(): boolean {
   );
 }
 
-/** Show details beside their source, or in a bottom sheet when space is limited. */
 export function DetailsPanel(props: {
   actions?: ReactNode | undefined;
-  /** Show ← before the title, for a view one step deeper than details. */
   back?: BottomSheetProps["back"];
   children: ReactNode;
   onClose(): void;
   label: string;
   title: ReactNode;
   sheetTitle?: string | undefined;
-  /** Nested details stay modal inside an existing drawer. */
   overlay?: boolean | undefined;
 }) {
   const { onClose, overlay } = props;
@@ -61,7 +56,6 @@ export function DetailsPanel(props: {
       if (
         event.key === "Escape" &&
         !event.defaultPrevented &&
-        // A held Esc that closed a drawer does not close Details too.
         !event.repeat &&
         !document.querySelector("[data-dashboard-modal]")
       ) {
@@ -74,7 +68,6 @@ export function DetailsPanel(props: {
   }, [panel, overlay, onClose]);
   if (!panel) {
     return (
-      // A resize mounts it, so it stays behind an open drawer.
       <BottomSheet
         back={props.back}
         label={props.label}
@@ -115,14 +108,9 @@ export function DetailsPanel(props: {
   return (
     <aside
       aria-label={props.label}
-      // Esc closes it before Esc leaves the page.
       data-escape-owner=""
-      className="grid min-h-0 min-w-0 grid-rows-[auto_minmax(0,1fr)] border-l border-dashboard-border bg-dashboard-bg-elevated"
+      className="grid min-h-0 min-w-0 grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] border-l border-dashboard-border bg-dashboard-bg-elevated"
     >
-      {/* The same height and centre line as the conversation header beside
-          it, the header row above a 1px border. The title
-          starts on the body's text edge, and the close icon ends 24px in,
-          like the header's last icon. */}
       <header className="box-content flex h-header items-center justify-between gap-3 border-b border-dashboard-border pl-5 pr-4">
         <div className="flex min-w-0 flex-1 items-center gap-1">
           {props.back ? (
@@ -138,7 +126,6 @@ export function DetailsPanel(props: {
           ) : null}
           <div className="min-w-0 flex-1">{props.title}</div>
         </div>
-        {/* Keep actions beside close, so they do not move with the title width. */}
         <div className="flex shrink-0 items-center gap-1">
           {props.actions}
           <Button

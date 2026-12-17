@@ -1,6 +1,7 @@
-import { getCurrentConversationPrivacy } from "@/chat/conversation-privacy";
+import { getCurrentThreadPrivacy } from "@/chat/thread-privacy";
 import { isPushServiceHost } from "@/chat/notifications/push-endpoint";
 import { redactSandboxEgressProxyPath } from "@/chat/sandbox/egress/proxy-path";
+import { redactPayloadSecrets } from "@/chat/secret-redaction";
 import { promoteHttpRouteName } from "@/chat/sentry-route-name";
 import { consumePrivateTraceResultMarker } from "@/chat/tool-support/private-trace-result";
 import type * as Sentry from "@/chat/sentry";
@@ -26,24 +27,22 @@ type SentryLog = Parameters<
 const PAYLOAD_ATTRIBUTE_KEYS = new Set([
   "app.message.input",
   "app.message.output",
+  "gen_ai.embeddings.input",
   "gen_ai.input.messages",
   "gen_ai.output.messages",
   "gen_ai.system_instructions",
   "gen_ai.tool.call.arguments",
   "gen_ai.tool.call.result",
+  "gen_ai.tool.definitions",
 ]);
 const URL_ATTRIBUTE_KEYS = new Set([
   "http.target",
   "http.url",
-  // Fetch and HTTP breadcrumbs keep the request URL under `url`.
   "url",
   "url.full",
   "url.path",
 ]);
 const SLACK_FILE_HOST = "files.slack.com";
-// `initSentry` collects only allowlisted request headers. This also covers a
-// changed SDK default. `forwarded` carries a Vercel bearer in `sig=`, and
-// `vercel-forwarded-path` and `referer` repeat paths with their query strings.
 const SECRET_HEADER_NAMES = new Set([
   "authorization",
   "forwarded",
@@ -57,15 +56,8 @@ const SECRET_HEADER_NAMES = new Set([
 ]);
 const SDK_REQUEST_HEADER_PREFIX = "http.request.header.";
 
-// Span names such as `GET https://slack.com/api/users.info?user=U1` repeat the
-// request URL. Query spans use `?` placeholders, so only method-and-URL names
-// are rewritten.
 const SPAN_METHOD = /^[A-Z]+$/;
 
-/**
- * Drop the query and fragment, hide the sandbox egress credential token, and
- * keep only the host of a push endpoint.
- */
 function scrubUrl(value: string): string {
   const url = value.split(/[?#]/, 1)[0] ?? value;
   const host = url.includes("://") ? urlHost(url) : undefined;
@@ -88,7 +80,6 @@ function scrubSpanName(name: string): string {
 }
 
 function isSecretHeaderAttribute(key: string): boolean {
-  // Logs write header names with underscores, such as `x_slack_signature`.
   const lowerKey = key.toLowerCase();
   if (
     lowerKey.startsWith(SDK_REQUEST_HEADER_PREFIX) &&
@@ -113,10 +104,6 @@ function urlHost(value: string): string | undefined {
   }
 }
 
-/**
- * The URL path of a private Slack file names the workspace and file. The URL
- * path of a push endpoint identifies one browser. Keep only their host.
- */
 function isHostOnly(host: string): boolean {
   return host === SLACK_FILE_HOST || isPushServiceHost(host);
 }
@@ -156,11 +143,8 @@ function scrubSensitiveUrlAttributes(
   if (!attributes) {
     return;
   }
-  // Query strings and fragments are not useful enough in telemetry to justify
-  // retaining OAuth codes, signed state, or other caller-supplied secrets.
   delete attributes["url.query"];
   delete attributes["url.fragment"];
-  // `initSentry` collects no bodies. This also covers a changed SDK default.
   delete attributes["http.request.body.data"];
 
   for (const key of Object.keys(attributes)) {
@@ -205,19 +189,22 @@ function hasPayloadAttributes(attributes: AttributeMap): boolean {
   return Object.keys(attributes).some((key) => PAYLOAD_ATTRIBUTE_KEYS.has(key));
 }
 
-function shouldScrubPayloads(attributes: AttributeMap): boolean {
-  if (!hasPayloadAttributes(attributes)) {
-    return false;
+function redactPublicPayloadAttributes(attributes: AttributeMap): void {
+  for (const key of PAYLOAD_ATTRIBUTE_KEYS) {
+    const value = attributes[key];
+    if (typeof value === "string") {
+      attributes[key] = redactPayloadSecrets(value);
+    }
   }
-  return getCurrentConversationPrivacy() !== "public";
 }
 
 function scrubPayloadAttributes(attributes: AttributeMap | undefined): void {
-  if (!attributes) {
+  if (!attributes || !hasPayloadAttributes(attributes)) {
     return;
   }
 
-  if (!shouldScrubPayloads(attributes)) {
+  if (getCurrentThreadPrivacy() === "public") {
+    redactPublicPayloadAttributes(attributes);
     return;
   }
 
@@ -248,10 +235,6 @@ function scrubContainer(container: AttributeContainer | undefined): void {
   scrubSensitiveUrlAttributes(container.attributes);
 }
 
-/**
- * Remove private conversation payloads and boundary secrets from error and
- * user feedback events.
- */
 export function scrubPrivateSentryEvent<T extends Sentry.Event>(event: T): T {
   const eventRecord = event as AttributeContainer;
   scrubContainer(eventRecord);
@@ -268,11 +251,9 @@ export function scrubPrivateSentryEvent<T extends Sentry.Event>(event: T): T {
   return event;
 }
 
-/** Remove private conversation payloads and boundary secrets from streamed spans. */
 export function scrubPrivateSentrySpan(span: SentrySpan): SentrySpan {
   scrubContainer(span);
   span.name = scrubSpanName(span.name);
-  // The SDK copies the raw segment name onto every span before this callback.
   const segmentName = span.attributes?.["sentry.segment.name"];
   if (span.attributes && typeof segmentName === "string") {
     span.attributes["sentry.segment.name"] = scrubSpanName(segmentName);
@@ -281,7 +262,6 @@ export function scrubPrivateSentrySpan(span: SentrySpan): SentrySpan {
   return span;
 }
 
-/** Remove private conversation payloads and boundary secrets from structured logs. */
 export function scrubPrivateSentryLog(log: SentryLog): SentryLog | null {
   scrubContainer(log);
   return log;

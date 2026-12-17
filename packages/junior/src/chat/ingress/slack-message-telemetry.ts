@@ -1,6 +1,5 @@
 import type { SlackEventEnvelope } from "./slack-payload";
 
-// Keep absent and malformed fields distinct without recording arbitrary input.
 function field(value: unknown, pattern: RegExp): string {
   if (value === undefined) return "missing";
   return typeof value === "string" && value.length <= 64 && pattern.test(value)
@@ -8,7 +7,6 @@ function field(value: unknown, pattern: RegExp): string {
     : "invalid";
 }
 
-/** Record Slack's identity fields separately from the membership decision. */
 export function slackMessageAttributes(body: SlackEventEnvelope) {
   const event = body.event;
   const teamId = /^[TE][A-Z0-9]+$/;

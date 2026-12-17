@@ -1,19 +1,12 @@
-/**
- * The stored state that Guardian eval cases name: the Slack channels that
- * Junior already saw, Slack's answers about them, and one scheduled
- * Automation of the person who asks. Each test starts with empty tables, so
- * this runs before each test.
- */
 import { http, HttpResponse } from "msw";
 import { beforeEach } from "vitest";
-import { conversationsInfoOk } from "@junior-tests/fixtures/slack/factories/api";
+import { threadsInfoOk } from "@junior-tests/fixtures/slack/factories/api";
 import { mswServer } from "@junior-tests/msw/server";
 import { mapBounded } from "@/fan-out";
 import { upsertIdentity } from "@/chat/identities/sql";
 import { saveScheduledAutomation } from "@/automations/schedules/tasks";
 import { GUARDIAN_ACTOR, guardianEvalAgent } from "./guardian-tools";
 
-/** Channels that cases name. `acme-shared` is a Slack Connect channel. */
 const CHANNELS = [
   { channelId: "CACMESHARED", channelName: "acme-shared", isExtShared: true },
   { channelId: "CENGBILLING", channelName: "eng-billing" },
@@ -30,7 +23,7 @@ beforeEach(async () => {
           new URLSearchParams(await request.text()).get("channel") ?? "";
         const channel = CHANNELS.find((known) => known.channelId === channelId);
         return HttpResponse.json(
-          conversationsInfoOk({
+          threadsInfoOk({
             channelId,
             isMember: true,
             ...(channel
@@ -44,7 +37,7 @@ beforeEach(async () => {
 
   const { app } = await guardianEvalAgent();
   await mapBounded(CHANNELS, ({ channelId, channelName }) =>
-    app.stores.conversations.recordDestinationVisibility({
+    app.stores.threads.recordDestinationVisibility({
       channelName,
       destination: {
         platform: "slack",
@@ -55,7 +48,6 @@ beforeEach(async () => {
     }),
   );
 
-  // The weekly report that the person made, which posts to #eng-billing.
   const creator = await upsertIdentity(app, app.sql, {
     kind: "user",
     provider: "slack",

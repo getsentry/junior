@@ -1,6 +1,3 @@
-// The engine fixture's clock on core: core's queue server delays wakes in
-// real time, and core compares its Turn times with Postgres' clock. The test
-// clock moves neither, so the fixture holds the wakes and moves the times.
 import { sql } from "drizzle-orm";
 import { bypass, http, HttpResponse, passthrough } from "msw";
 import type { AppContext } from "@/app/context";
@@ -8,22 +5,17 @@ import { WAIT_WAKE_KEY_PREFIX } from "@/core/turn/wait";
 import { juniorTurnInbox, juniorTurnOutbox, juniorTurns } from "@/db/schema";
 import { mswServer } from "../msw/server";
 
-/** The delay that a queue send asks for. */
 export const wakeDelaySeconds = (request: Request) =>
   Number(request.headers.get("vqs-delay-seconds") ?? 0);
 
-/**
- * Hold, until `sendDue` finds them due, the delayed wakes of a held input,
- * such as at the end of an Event's wait, and at a Turn's `wait_until`.
- * `placeInputs` in `src/core/turn/schedule.ts` keys the first `hold:`.
- * Without `queueOrigin`, the app has no core queue and nothing is held.
- */
+const HELD_KEY_PREFIXES = ["hold:", WAIT_WAKE_KEY_PREFIX, "cache-warmup_"];
+
 export function holdCoreWakes(queueOrigin: string | undefined) {
   const held = new Set<{ dueAtMs: number; request: Request }>();
   const isHeld = (request: Request) => {
     const key = request.headers.get("vqs-idempotency-key") ?? "";
     return (
-      (key.startsWith("hold:") || key.startsWith(WAIT_WAKE_KEY_PREFIX)) &&
+      HELD_KEY_PREFIXES.some((prefix) => key.startsWith(prefix)) &&
       wakeDelaySeconds(request) > 0
     );
   };
@@ -35,7 +27,6 @@ export function holdCoreWakes(queueOrigin: string | undefined) {
           dueAtMs: Date.now() + wakeDelaySeconds(request) * 1000,
           request: request.clone(),
         });
-        // Vercel Queues' reply to a message that it accepted with no id.
         return new HttpResponse(null, { status: 202 });
       }),
     );
@@ -61,10 +52,6 @@ export function holdCoreWakes(queueOrigin: string | undefined) {
   return { isHeld, sendDue };
 }
 
-/**
- * Move back the times that core compares with Postgres' clock: inbox rows,
- * retry backoffs, waits, leases and reply retries.
- */
 export async function moveCoreTimesBack(
   app: Pick<AppContext, "sql">,
   seconds: number,
@@ -78,8 +65,11 @@ export async function moveCoreTimesBack(
     notBefore: sql`${juniorTurns.notBefore} - ${back}`,
     waitUntil: sql`${juniorTurns.waitUntil} - ${back}`,
     leaseExpiresAt: sql`${juniorTurns.leaseExpiresAt} - ${back}`,
+    endedAt: sql`${juniorTurns.endedAt} - ${back}`,
   });
-  await db
-    .update(juniorTurnOutbox)
-    .set({ nextAttemptAt: sql`${juniorTurnOutbox.nextAttemptAt} - ${back}` });
+  await db.update(juniorTurnOutbox).set({
+    createdAt: sql`${juniorTurnOutbox.createdAt} - ${back}`,
+    updatedAt: sql`${juniorTurnOutbox.updatedAt} - ${back}`,
+    nextAttemptAt: sql`${juniorTurnOutbox.nextAttemptAt} - ${back}`,
+  });
 }

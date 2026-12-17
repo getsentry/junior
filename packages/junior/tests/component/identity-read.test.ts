@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { migrateSchema } from "@/conversations/sql/migrations";
+import { migrateSchema } from "@/threads/sql/migrations";
 import {
   findActorIdentityId,
   resolveActorIdentityId,
@@ -33,8 +33,6 @@ describe("identity read", () => {
         providerTenantId: "T123",
       });
 
-      // A later verified email keeps the Identity on the User of its first
-      // one, and adds no User for the new email.
       const again = await upsertIdentity(testApp(), fixture.sql, {
         email: "renamed@example.com",
         emailVerified: true,
@@ -119,8 +117,6 @@ describe("identity read", () => {
         }),
       ).toBeUndefined();
 
-      // Every system and local actor shares one system identity, which has no
-      // viewer.
       const systemId = await resolveActorIdentityId(testApp(), fixture.sql, {
         name: "scheduled-automation",
         platform: "system",

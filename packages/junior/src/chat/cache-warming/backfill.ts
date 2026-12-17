@@ -1,22 +1,15 @@
-/**
- * Fill of the empty cache warming gap lists from stored history, so warming
- * starts soon after the first deploy. It fills only lists that are empty at
- * its start. History lacks the work and archive state of an idle period, so
- * it fills only unarchived `none` segments. The others fill live, and until
- * then `decideWarmup` uses their `parentGapSegment`.
- */
 import type { AppContext } from "@/app/context-types";
 import { performance } from "node:perf_hooks";
 import { and, desc, eq, gte, inArray, isNull, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import { storedMessageJson } from "@/conversations/sql/message-json";
-import { isTopLevel, turnBehavior } from "@/conversations/kind-behavior";
-import { conversationKindFromRow } from "@/conversations/sql/conversation-row";
-import type { ConversationKind } from "@/conversations/store";
-import { JUNIOR_NATIVE_EVENT_NAMESPACE } from "@/conversations/structured-events";
+import { storedMessageJson } from "@/threads/sql/message-json";
+import { isTopLevel, turnBehavior } from "@/threads/kind-behavior";
+import { threadKindOf } from "@/threads/sql/thread-row";
+import type { ThreadKind } from "@/threads/store";
+import { JUNIOR_NATIVE_EVENT_NAMESPACE } from "@/threads/structured-events";
 import { logInfo, withSpan } from "@/chat/logging";
 import { isPostgresErrorCode } from "@/db/postgres-error";
-import { juniorConversationEvents, juniorConversations } from "@/db/schema";
+import { juniorThreadEvents, juniorThreads } from "@/db/schema";
 import { mapBounded } from "@/fan-out";
 import {
   gapSegment,
@@ -27,40 +20,20 @@ import {
 } from "./model";
 import {
   ANSWER_TOOL_ENDINGS,
-  CONVERSATION_STATE_TTL_MS,
+  THREAD_STATE_TTL_MS,
   GLOBAL_GAPS_MAX,
   GLOBAL_GAPS_TTL_MS,
   segmentGapsKey,
   type TurnEnding,
 } from "./warmup";
 
-// The key names the segment format. A change of the `gapSegment` keys must
-// change it, so that the fill runs again for the new segment lists.
 const BACKFILL_KEY = "junior:cache_warming:backfill:work_state:v2";
-// A run that fails or is stopped before it marks the install as done holds
-// the claim for this long. Then a later heartbeat tries again.
 const BACKFILL_CLAIM_TTL_MS = 60 * MINUTE_MS;
-// A completed run expires after the gap list TTL. Then a heartbeat checks
-// for empty segment lists again, about once a month, for a fresh install and
-// for one that has run for a long time. A list that expired while warming was
-// off gets history again. Until then a heartbeat makes one state call.
 const BACKFILL_DONE_TTL_MS = GLOBAL_GAPS_TTL_MS;
-// Each batch is one query, and the SQL statement timeout applies to it. Small
-// batches keep each query short and let the budget check run often.
-const CONVERSATION_BATCH_SIZE = 10;
-// Postgres `query_canceled`: the statement timeout stopped the query.
+const THREAD_BATCH_SIZE = 10;
 const QUERY_CANCELED = "57014";
-// Scan time of one backfill run. The heartbeat gives no deadline. This leaves
-// most of its function time for the writes and the other heartbeat work.
 const BACKFILL_BUDGET_MS = 60_000;
-// State lists have no atomic replace, so live recording can append while the
-// backfill writes, and each append over `GLOBAL_GAPS_MAX` drops the oldest.
-// Writing at most half the list drops live gaps only if more than half a
-// list arrives during the write. The model reads a histogram, so order does
-// not matter.
 const BACKFILL_GAPS_MAX = GLOBAL_GAPS_MAX / 2;
-// Each segment that the backfill fills. `gapSegment` puts 3 or more ended
-// Turns in one group.
 const BACKFILL_SEGMENTS = new Set(
   [true, false].flatMap((userActor) =>
     [0, 1, 2, 3].map((endedTurns) => historySegment(userActor, endedTurns)),
@@ -76,59 +49,41 @@ function historySegment(userActor: boolean, endedTurns: number): string {
   });
 }
 
-interface ConversationRow {
-  conversationId: string;
-  kind: ConversationKind | null;
-  parentConversationId: string | null;
+interface ThreadRow {
+  threadId: string;
+  kind: ThreadKind | null;
+  parentThreadId: string | null;
 }
 
 interface EventRow {
-  conversationId: string;
-  /**
-   * `tool_result`: only a successful answer tool result. `warmup`: the cost
-   * event of one warmup call.
-   */
+  threadId: string;
   type:
     | "assistant_message"
     | "tool_result"
     | "turn_started"
     | "user_message"
     | "warmup";
-  /** User message instruction: its Actor is a person. */
   personInstruction: boolean | null;
-  /** Turn start: a person sent one of its input Messages. */
   personInput: boolean | null;
   stopReason: string | null;
-  /** Tool result: the answer tool that returned it. */
   toolName: string | null;
-  /** Assistant message: Pi sets it when the model request starts. */
   startedAtMs: string | null;
   modelId: string | null;
   cacheRead: string | null;
   cacheWrite: string | null;
-  /** Warmup: when its cost was recorded, just after the call. */
   warmupAtMs: string | null;
 }
 
-/** One idle period of the stored history, as live recording would see it. */
 export interface ReplayedIdlePeriod {
   segment: string;
   turnEnding: TurnEnding;
   sinceMs: number;
-  /** Real time until the call that ended it, or until now. */
   gapMs: number;
-  /** Read and write tokens of the call that started it. */
   prefixTokens: number;
-  /** The call that ended it. Unset when no call came before now. */
   next?: { modelId: string | null; cacheRead: number; cacheWrite: number };
-  /** The last warmup call before the call that ended it, if any. */
   lastWarmupMs?: number;
 }
 
-/**
- * One tool wait of the stored history: from a `toolUse` call to the next call
- * of its run, as `tool-wait.ts` records it live.
- */
 export type ReplayedToolWait = Omit<
   ReplayedIdlePeriod,
   "segment" | "turnEnding" | "next"
@@ -136,65 +91,48 @@ export type ReplayedToolWait = Omit<
   next: NonNullable<ReplayedIdlePeriod["next"]>;
 };
 
-// A Conversation that had activity in the window. One that started earlier
-// still needs its earlier Turns to get its Turn count.
 const inWindow = (windowStartMs: number) =>
   and(
-    gte(juniorConversations.lastActivityAt, new Date(windowStartMs)),
-    isNull(juniorConversations.transcriptPurgedAt),
+    gte(juniorThreads.lastActivityAt, new Date(windowStartMs)),
+    isNull(juniorThreads.transcriptPurgedAt),
   );
 
-const conversationColumns = {
-  conversationId: juniorConversations.conversationId,
-  kind: juniorConversations.kind,
-  parentConversationId: juniorConversations.parentConversationId,
+const threadColumns = {
+  threadId: juniorThreads.threadId,
+  kind: juniorThreads.kind,
+  parentThreadId: juniorThreads.parentThreadId,
 };
 
-// Each Conversation in the window, newest first, so a run that stops on its
-// budget has the most recent gaps.
-async function loadConversations(
+async function loadThreads(
   app: Pick<AppContext, "sql">,
   windowStartMs: number,
-): Promise<ConversationRow[]> {
+): Promise<ThreadRow[]> {
   return await app.sql
     .db()
-    .select(conversationColumns)
-    .from(juniorConversations)
+    .select(threadColumns)
+    .from(juniorThreads)
     .where(inWindow(windowStartMs))
-    .orderBy(
-      desc(juniorConversations.lastActivityAt),
-      juniorConversations.conversationId,
-    );
+    .orderBy(desc(juniorThreads.lastActivityAt), juniorThreads.threadId);
 }
 
-// Each warmup call appends a `cache_warmup` cost event to its Conversation,
-// also a warmup that missed.
 const isWarmupEvent = and(
-  eq(juniorConversationEvents.type, "structured_event"),
-  sql`${juniorConversationEvents.payload}->>'namespace' = ${JUNIOR_NATIVE_EVENT_NAMESPACE}`,
-  sql`${juniorConversationEvents.payload}->>'name' = 'cache_warmup'`,
+  eq(juniorThreadEvents.type, "structured_event"),
+  sql`${juniorThreadEvents.payload}->>'namespace' = ${JUNIOR_NATIVE_EVENT_NAMESPACE}`,
+  sql`${juniorThreadEvents.payload}->>'name' = 'cache_warmup'`,
 );
 
-// Agent history stores each model response as an `assistant_message` and
-// each instruction of a Turn as a `user_message`. Schema version 2 keeps the
-// message fields in a JSON string, version 1 keeps them in the payload.
-// A fork copies the rows of its source with their old times, so rows from
-// before the Conversation was created are skipped.
 async function loadEvents(
   app: Pick<AppContext, "sql">,
-  conversationIds: string[],
+  threadIds: string[],
 ): Promise<EventRow[]> {
-  const events = juniorConversationEvents;
+  const events = juniorThreadEvents;
   const isUserMessage = sql`${events.type} = 'user_message'`;
   const isTurnStarted = sql`${events.type} = 'turn_started'`;
-  // A person's input Message stores its Slack or web Source. Parent agent
-  // and Event input does not. A Slack Automation dispatch does, but its
-  // Actor is not a person.
   const inputName = "input_message";
   const input = alias(events, inputName);
   const hasPersonInput = sql`EXISTS (
     SELECT 1 FROM ${events} AS ${sql.identifier(inputName)}
-    WHERE ${input.conversationId} = ${events.conversationId}
+    WHERE ${input.threadId} = ${events.threadId}
       AND ${input.type} = 'message'
       AND (${events.payload}->'inputMessageIds') @> jsonb_build_array(${input.payload}->>'messageId')
       AND (${input.payload}->'meta'->>'source') IN ('slack', 'web')
@@ -202,9 +140,6 @@ async function loadEvents(
   const isToolResult = sql`${events.type} = 'tool_result'`;
   const isStructuredEvent = sql`${events.type} = 'structured_event'`;
   const messageText = sql`${events.payload}->>'message'`;
-  // Newer rows keep the fields that replay reads as payload keys. Older rows
-  // keep them only in the message string. The fields that replay reads have
-  // no Unicode escapes, so the cast keeps their values.
   const message = sql`CASE
     WHEN ${events.type} NOT IN ('assistant_message', 'tool_result') THEN NULL
     WHEN ${events.schemaVersion} < 2 THEN ${events.payload}
@@ -214,7 +149,7 @@ async function loadEvents(
   return await app.sql
     .db()
     .select({
-      conversationId: events.conversationId,
+      threadId: events.threadId,
       type: sql<
         EventRow["type"]
       >`CASE WHEN ${isStructuredEvent} THEN 'warmup' ELSE ${events.type} END`,
@@ -235,16 +170,12 @@ async function loadEvents(
       >`CASE WHEN ${isStructuredEvent} THEN (EXTRACT(EPOCH FROM ${events.createdAt}) * 1000)::bigint END`,
     })
     .from(events)
-    .innerJoin(
-      juniorConversations,
-      eq(juniorConversations.conversationId, events.conversationId),
-    )
+    .innerJoin(juniorThreads, eq(juniorThreads.threadId, events.threadId))
     .where(
       and(
-        inArray(events.conversationId, conversationIds),
+        inArray(events.threadId, threadIds),
         or(
           eq(events.type, "assistant_message"),
-          // Live recording ends the Turn only after an answer tool succeeds.
           and(
             isToolResult,
             inArray(
@@ -260,31 +191,27 @@ async function loadEvents(
           isTurnStarted,
           isWarmupEvent,
         ),
-        gte(events.createdAt, juniorConversations.createdAt),
+        gte(events.createdAt, juniorThreads.createdAt),
       ),
     )
-    .orderBy(events.conversationId, events.seq);
+    .orderBy(events.threadId, events.seq);
 }
 
 interface ChildAgentRow {
-  /** The parent Conversation. */
-  conversationId: string;
+  threadId: string;
   createdAt: Date;
   terminalAt: Date | null;
 }
 
-// The child agent work of a batch, from each parent's `subagent_started`
-// and `subagent_ended` markers. Live recording starts an Automation idle
-// period only while a child agent still runs.
 async function loadChildAgents(
   app: Pick<AppContext, "sql">,
-  conversationIds: string[],
+  threadIds: string[],
 ): Promise<ChildAgentRow[]> {
-  const events = juniorConversationEvents;
+  const events = juniorThreadEvents;
   const rows = await app.sql
     .db()
     .select({
-      conversationId: events.conversationId,
+      threadId: events.threadId,
       createdAt: events.createdAt,
       markerId: sql<string | null>`${events.payload}->>'subagentInvocationId'`,
       type: events.type,
@@ -292,14 +219,14 @@ async function loadChildAgents(
     .from(events)
     .where(
       and(
-        inArray(events.conversationId, conversationIds),
+        inArray(events.threadId, threadIds),
         inArray(events.type, ["subagent_started", "subagent_ended"]),
       ),
     );
   const endedAt = new Map(
     rows.flatMap((row) =>
       row.type === "subagent_ended" && row.markerId
-        ? [[`${row.conversationId}\0${row.markerId}`, row.createdAt] as const]
+        ? [[`${row.threadId}\0${row.markerId}`, row.createdAt] as const]
         : [],
     ),
   );
@@ -307,41 +234,27 @@ async function loadChildAgents(
     row.type === "subagent_started"
       ? [
           {
-            conversationId: row.conversationId,
+            threadId: row.threadId,
             createdAt: row.createdAt,
-            terminalAt:
-              endedAt.get(`${row.conversationId}\0${row.markerId}`) ?? null,
+            terminalAt: endedAt.get(`${row.threadId}\0${row.markerId}`) ?? null,
           },
         ]
       : [],
   );
 }
 
-/**
- * Replay the model calls of one Conversation as the live recorders see them,
- * and return each idle period and tool wait. An idle period starts at a call
- * that ends the Turn, and a tool wait at any other `toolUse` call. Both times
- * are the stored assistant message `timestamp`, which Pi sets when the
- * request starts: the closest stored time to the recorder's clock.
- */
-function replayConversation(
-  conversation: { kind: ConversationKind; hasParent: boolean },
+function replayThread(
+  thread: { kind: ThreadKind; hasParent: boolean },
   events: EventRow[],
   children: readonly ChildAgentRow[],
   nowMs: number,
 ): { periods: ReplayedIdlePeriod[]; toolWaits: ReplayedToolWait[] } {
   const periods: ReplayedIdlePeriod[] = [];
   const toolWaits: ReplayedToolWait[] = [];
-  // `waitsOnPendingWork`: an Automation Turn, whose idle period live
-  // recording starts only while a child agent or a Watch can start a later
-  // Turn.
   type Idle = Omit<ReplayedIdlePeriod, "gapMs" | "next"> & {
     waitsOnPendingWork: boolean;
     childRunning: boolean;
   };
-  // A warmup runs only while the Conversation waits, so one between the
-  // start and the end of a period ran in that period. A warmup whose cost
-  // was recorded after the end does not count.
   const warmupTimes = events.flatMap((event) =>
     event.type === "warmup" ? [Number(event.warmupAtMs)] : [],
   );
@@ -360,9 +273,6 @@ function replayConversation(
   ) => {
     const gapMs = untilMs - idle.sinceMs;
     if (gapMs <= 0) return;
-    // An Automation run has its own Conversation, so only a child agent or a
-    // Watch starts a later Turn. History has no Watches: a later Turn without
-    // a running child stands for one.
     if (waitsOnPendingWork && !childRunning && !next) return;
     const period: ReplayedIdlePeriod = { ...idle, gapMs };
     if (next) {
@@ -371,21 +281,12 @@ function replayConversation(
     periods.push(period);
   };
   let userActor = false;
-  // Live recording takes the Actor when the Turn starts. A later instruction
-  // in the same Turn is steering and does not change it.
   let inTurn = false;
-  // Whether a person sent the next Turn, from its stored Turn start.
   let personInput = false;
   let endedTurns = 0;
   let lastCallMs: number | undefined;
   let idle: Idle | undefined;
-  // History does not show where a run ended, so a run that stopped during
-  // its tools continues with the first call of a later run. That gap is
-  // hours long, and `idlePeriodSavings` skips a gap that warming never pays
-  // for.
   let waiting: { sinceMs: number; prefixTokens: number } | undefined;
-  // The ending of each answer tool call that succeeded. Its result follows
-  // the call.
   const answerEndings = new Map<EventRow, TurnEnding>();
   let toolUse: EventRow | undefined;
   for (const event of events) {
@@ -406,20 +307,15 @@ function replayConversation(
     }
     if (event.type === "user_message") {
       if (!inTurn) {
-        // `agent/index.ts` counts a Turn as a person's only when a person
-        // sent it. A parent agent's task has the person's Actor.
         userActor = event.personInstruction === true && personInput;
         personInput = false;
         inTurn = true;
       }
       continue;
     }
-    // An answer tool call ends the Turn like a final response.
     const answerEnding = answerEndings.get(event);
     const turnEnding = event.stopReason === "stop" ? "reply" : answerEnding;
-    // Pi continues the Turn only after a tool call.
     if (event.stopReason !== "toolUse" || answerEnding) inTurn = false;
-    // `Number(null)` is 0, so check for a missing time first.
     const startedAtMs =
       event.startedAtMs === null ? Number.NaN : Number(event.startedAtMs);
     if (!Number.isFinite(startedAtMs)) continue;
@@ -428,7 +324,6 @@ function replayConversation(
       cacheRead: Number(event.cacheRead ?? 0),
       cacheWrite: Number(event.cacheWrite ?? 0),
     };
-    // The tool wait recorder also counts a failed or stopped request.
     if (waiting && startedAtMs > waiting.sinceMs) {
       toolWaits.push({
         ...waiting,
@@ -444,25 +339,22 @@ function replayConversation(
             prefixTokens: next.cacheRead + next.cacheWrite,
           }
         : undefined;
-    // The idle period recorder skips failed and stopped requests.
     if (event.stopReason === "error" || event.stopReason === "aborted") {
       continue;
     }
     const { cacheRead, cacheWrite } = next;
     if (idle) close(idle, startedAtMs, next);
     idle = undefined;
-    // The Conversation state expired, so the recorder starts the Turn count
-    // again.
     if (
       lastCallMs !== undefined &&
-      startedAtMs - lastCallMs > CONVERSATION_STATE_TTL_MS
+      startedAtMs - lastCallMs > THREAD_STATE_TTL_MS
     ) {
       endedTurns = 0;
     }
     lastCallMs = startedAtMs;
     if (turnEnding) {
       const waitsOnPendingWork = turnBehavior({
-        ...conversation,
+        ...thread,
         personInput: userActor,
       }).idleNeedsPendingWork;
       idle = {
@@ -483,24 +375,22 @@ function replayConversation(
       endedTurns += 1;
     }
   }
-  // An idle period that is still in its horizon has no gap yet.
   if (idle && nowMs - idle.sinceMs >= IDLE_HORIZON_MS) close(idle, nowMs);
   return { periods, toolWaits };
 }
 
-function byConversation<Row extends { conversationId: string }>(
+function byThread<Row extends { threadId: string }>(
   rows: readonly Row[],
 ): Map<string, Row[]> {
   const grouped = new Map<string, Row[]>();
   for (const row of rows) {
-    const list = grouped.get(row.conversationId) ?? [];
+    const list = grouped.get(row.threadId) ?? [];
     list.push(row);
-    grouped.set(row.conversationId, list);
+    grouped.set(row.threadId, list);
   }
   return grouped;
 }
 
-/** Idle periods of a history scan, and how much of the history it read. */
 export interface HistoryScan {
   periods: ReplayedIdlePeriod[];
   toolWaits: ReplayedToolWait[];
@@ -509,11 +399,9 @@ export interface HistoryScan {
   budgetExceeded: boolean;
 }
 
-// Replay the Conversations batch by batch until the budget is used, and
-// return the idle periods that started in the window, oldest first.
-async function replayConversations(
+async function replayThreads(
   app: Pick<AppContext, "sql">,
-  conversations: readonly ConversationRow[],
+  threads: readonly ThreadRow[],
   args: { windowStartMs: number; nowMs: number; budgetMs: number },
 ): Promise<HistoryScan> {
   const { windowStartMs, nowMs, budgetMs } = args;
@@ -523,41 +411,38 @@ async function replayConversations(
   let scanned = 0;
   let canceledBatches = 0;
   let budgetExceeded = false;
-  for (let i = 0; i < conversations.length; i += CONVERSATION_BATCH_SIZE) {
+  for (let i = 0; i < threads.length; i += THREAD_BATCH_SIZE) {
     if (i > 0 && performance.now() - startedAt >= budgetMs) {
       budgetExceeded = true;
       break;
     }
-    const batch = conversations.slice(i, i + CONVERSATION_BATCH_SIZE);
+    const batch = threads.slice(i, i + THREAD_BATCH_SIZE);
     let rows: EventRow[];
     let children: ChildAgentRow[];
     try {
-      const ids = batch.map((row) => row.conversationId);
+      const ids = batch.map((row) => row.threadId);
       // oxlint-disable-next-line no-await-in-loop -- Load one batch at a time to bound memory.
       [rows, children] = await Promise.all([
         loadEvents(app, ids),
         loadChildAgents(app, ids),
       ]);
     } catch (error) {
-      // A batch with too much history for one query is skipped. The budget
-      // check still stops the scan in time.
       if (!isPostgresErrorCode(error, QUERY_CANCELED)) throw error;
       canceledBatches += 1;
       continue;
     }
-    const events = byConversation(rows);
-    const childrenByParent = byConversation(children);
-    for (const conversation of batch) {
-      const replayed = replayConversation(
+    const events = byThread(rows);
+    const childrenByParent = byThread(children);
+    for (const thread of batch) {
+      const replayed = replayThread(
         {
-          kind: conversationKindFromRow(conversation),
+          kind: threadKindOf(thread.kind, thread.parentThreadId),
           hasParent: !isTopLevel({
-            parentConversationId:
-              conversation.parentConversationId ?? undefined,
+            parentThreadId: thread.parentThreadId ?? undefined,
           }),
         },
-        events.get(conversation.conversationId) ?? [],
-        childrenByParent.get(conversation.conversationId) ?? [],
+        events.get(thread.threadId) ?? [],
+        childrenByParent.get(thread.threadId) ?? [],
         nowMs,
       );
       const inScanWindow = (period: { sinceMs: number }) =>
@@ -577,12 +462,6 @@ async function replayConversations(
   };
 }
 
-/**
- * Replay the stored history of each Conversation with activity since
- * `windowStartMs`, newest first, and return its idle periods that started in
- * the window, oldest first. The scan stops before the next batch when the
- * budget is used. The budget uses the monotonic clock, not `nowMs`.
- */
 export async function scanIdlePeriods(
   app: Pick<AppContext, "sql">,
   args: {
@@ -591,18 +470,13 @@ export async function scanIdlePeriods(
     budgetMs: number;
   },
 ): Promise<HistoryScan> {
-  return await replayConversations(
+  return await replayThreads(
     app,
-    await loadConversations(app, args.windowStartMs),
+    await loadThreads(app, args.windowStartMs),
     args,
   );
 }
 
-// Live recording records gaps only for idle periods that it could warm. The
-// stored usage gives the prefix size, so periods with a prefix below
-// `MIN_WARMUP_PREFIX_TOKENS` are skipped. The model, cache retention, and
-// snapshot size of the request are not checked: this assumes that reply
-// timing does not depend on them.
 function gapsBySegment(
   periods: readonly ReplayedIdlePeriod[],
 ): Map<string, number[]> {
@@ -610,20 +484,12 @@ function gapsBySegment(
   for (const period of periods) {
     if (period.prefixTokens < MIN_WARMUP_PREFIX_TOKENS) continue;
     const list = bySegment.get(period.segment) ?? [];
-    // The horizon message records no reply before a later reply can.
     list.push(period.gapMs >= IDLE_HORIZON_MS ? NO_REPLY_GAP_MS : period.gapMs);
     bySegment.set(period.segment, list);
   }
   return bySegment;
 }
 
-/**
- * Fill each empty cache warming gap list from stored history. The heartbeat
- * calls it each minute; after a run completes, a call makes one state
- * request until the completed run expires. A run that uses its budget writes
- * what it has and completes, because a run that cannot finish would
- * otherwise retry each hour.
- */
 export async function backfillCacheWarmingGaps(
   app: Pick<AppContext, "config" | "sql" | "state">,
   args: {
@@ -648,9 +514,6 @@ export async function backfillCacheWarmingGaps(
     "cache_warming.backfill",
     {},
     async (setSpanAttributes) => {
-      // Check before the scan, so live gaps that arrive during the scan do
-      // not stop the fill. A list that has gaps now has live gaps, or gaps
-      // from a run that failed while it wrote. Both are kept as they are.
       const segments = [...BACKFILL_SEGMENTS];
       const gapCounts = await mapBounded(
         segments,
@@ -672,8 +535,6 @@ export async function backfillCacheWarmingGaps(
         "app.cache_warming.backfill.canceled_batch_count": canceledBatches,
         "app.cache_warming.backfill.budget_exceeded": budgetExceeded,
       };
-      // Only canceled queries: no history was read. The claim expires, and a
-      // later heartbeat tries again.
       if (scanned === 0 && canceledBatches > 0) {
         logInfo("cache_warming.backfill.not_completed", logAttributes);
         setSpanAttributes({

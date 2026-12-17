@@ -1,0 +1,2490 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "30a33255-ad45-4b97-87aa-92d682b0c69f",
+  "prevIds": ["023600ae-e36c-4f76-9988-71ba51d31367"],
+  "footprints": [
+    {
+      "statementType": "rename_table",
+      "statementTarget": ["table", "public", "junior_inbox_item_conversations"],
+      "writes": [
+        "s|tbl|public.junior_inbox_item_conversations",
+        "n|tbl|public.junior_inbox_item_conversations",
+        "n|rel|public.junior_inbox_item_conversations",
+        "n|type|public.junior_inbox_item_conversations",
+        "s|tbl|public.junior_inbox_item_threads",
+        "n|tbl|public.junior_inbox_item_threads",
+        "n|rel|public.junior_inbox_item_threads",
+        "n|type|public.junior_inbox_item_threads"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "rename_table",
+      "statementTarget": ["table", "public", "junior_conversation_annotations"],
+      "writes": [
+        "s|tbl|public.junior_conversation_annotations",
+        "n|tbl|public.junior_conversation_annotations",
+        "n|rel|public.junior_conversation_annotations",
+        "n|type|public.junior_conversation_annotations",
+        "s|tbl|public.junior_thread_annotations",
+        "n|tbl|public.junior_thread_annotations",
+        "n|rel|public.junior_thread_annotations",
+        "n|type|public.junior_thread_annotations"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "rename_table",
+      "statementTarget": ["table", "public", "junior_conversation_bindings"],
+      "writes": [
+        "s|tbl|public.junior_conversation_bindings",
+        "n|tbl|public.junior_conversation_bindings",
+        "n|rel|public.junior_conversation_bindings",
+        "n|type|public.junior_conversation_bindings",
+        "s|tbl|public.junior_thread_bindings",
+        "n|tbl|public.junior_thread_bindings",
+        "n|rel|public.junior_thread_bindings",
+        "n|type|public.junior_thread_bindings"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "rename_table",
+      "statementTarget": ["table", "public", "junior_conversation_embeddings"],
+      "writes": [
+        "s|tbl|public.junior_conversation_embeddings",
+        "n|tbl|public.junior_conversation_embeddings",
+        "n|rel|public.junior_conversation_embeddings",
+        "n|type|public.junior_conversation_embeddings",
+        "s|tbl|public.junior_thread_embeddings",
+        "n|tbl|public.junior_thread_embeddings",
+        "n|rel|public.junior_thread_embeddings",
+        "n|type|public.junior_thread_embeddings"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "rename_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "junior_conversation_event_embeddings"
+      ],
+      "writes": [
+        "s|tbl|public.junior_conversation_event_embeddings",
+        "n|tbl|public.junior_conversation_event_embeddings",
+        "n|rel|public.junior_conversation_event_embeddings",
+        "n|type|public.junior_conversation_event_embeddings",
+        "s|tbl|public.junior_thread_event_embeddings",
+        "n|tbl|public.junior_thread_event_embeddings",
+        "n|rel|public.junior_thread_event_embeddings",
+        "n|type|public.junior_thread_event_embeddings"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "rename_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "junior_conversation_event_lexemes"
+      ],
+      "writes": [
+        "s|tbl|public.junior_conversation_event_lexemes",
+        "n|tbl|public.junior_conversation_event_lexemes",
+        "n|rel|public.junior_conversation_event_lexemes",
+        "n|type|public.junior_conversation_event_lexemes",
+        "s|tbl|public.junior_thread_event_lexemes",
+        "n|tbl|public.junior_thread_event_lexemes",
+        "n|rel|public.junior_thread_event_lexemes",
+        "n|type|public.junior_thread_event_lexemes"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "rename_table",
+      "statementTarget": ["table", "public", "junior_conversation_events"],
+      "writes": [
+        "s|tbl|public.junior_conversation_events",
+        "n|tbl|public.junior_conversation_events",
+        "n|rel|public.junior_conversation_events",
+        "n|type|public.junior_conversation_events",
+        "s|tbl|public.junior_thread_events",
+        "n|tbl|public.junior_thread_events",
+        "n|rel|public.junior_thread_events",
+        "n|type|public.junior_thread_events"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "rename_table",
+      "statementTarget": ["table", "public", "junior_conversation_metrics"],
+      "writes": [
+        "s|tbl|public.junior_conversation_metrics",
+        "n|tbl|public.junior_conversation_metrics",
+        "n|rel|public.junior_conversation_metrics",
+        "n|type|public.junior_conversation_metrics",
+        "s|tbl|public.junior_thread_metrics",
+        "n|tbl|public.junior_thread_metrics",
+        "n|rel|public.junior_thread_metrics",
+        "n|type|public.junior_thread_metrics"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "rename_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "junior_conversation_participants"
+      ],
+      "writes": [
+        "s|tbl|public.junior_conversation_participants",
+        "n|tbl|public.junior_conversation_participants",
+        "n|rel|public.junior_conversation_participants",
+        "n|type|public.junior_conversation_participants",
+        "s|tbl|public.junior_thread_participants",
+        "n|tbl|public.junior_thread_participants",
+        "n|rel|public.junior_thread_participants",
+        "n|type|public.junior_thread_participants"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "rename_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "junior_conversation_read_positions"
+      ],
+      "writes": [
+        "s|tbl|public.junior_conversation_read_positions",
+        "n|tbl|public.junior_conversation_read_positions",
+        "n|rel|public.junior_conversation_read_positions",
+        "n|type|public.junior_conversation_read_positions",
+        "s|tbl|public.junior_thread_read_positions",
+        "n|tbl|public.junior_thread_read_positions",
+        "n|rel|public.junior_thread_read_positions",
+        "n|type|public.junior_thread_read_positions"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "rename_table",
+      "statementTarget": ["table", "public", "junior_conversations"],
+      "writes": [
+        "s|tbl|public.junior_conversations",
+        "n|tbl|public.junior_conversations",
+        "n|rel|public.junior_conversations",
+        "n|type|public.junior_conversations",
+        "s|tbl|public.junior_threads",
+        "n|tbl|public.junior_threads",
+        "n|rel|public.junior_threads",
+        "n|type|public.junior_threads"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "rename_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "junior_inbox_item_threads",
+        "conversation_id"
+      ],
+      "writes": [
+        "s|col|public.junior_inbox_item_threads.conversation_id",
+        "n|col|public.junior_inbox_item_threads.conversation_id",
+        "s|col|public.junior_inbox_item_threads.thread_id",
+        "n|col|public.junior_inbox_item_threads.thread_id"
+      ],
+      "reads": ["n|tbl|public.junior_inbox_item_threads", "n|sch|public"]
+    },
+    {
+      "statementType": "rename_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "junior_thread_annotations",
+        "conversation_id"
+      ],
+      "writes": [
+        "s|col|public.junior_thread_annotations.conversation_id",
+        "n|col|public.junior_thread_annotations.conversation_id",
+        "s|col|public.junior_thread_annotations.thread_id",
+        "n|col|public.junior_thread_annotations.thread_id"
+      ],
+      "reads": ["n|tbl|public.junior_thread_annotations", "n|sch|public"]
+    },
+    {
+      "statementType": "rename_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "junior_thread_bindings",
+        "conversation_id"
+      ],
+      "writes": [
+        "s|col|public.junior_thread_bindings.conversation_id",
+        "n|col|public.junior_thread_bindings.conversation_id",
+        "s|col|public.junior_thread_bindings.thread_id",
+        "n|col|public.junior_thread_bindings.thread_id"
+      ],
+      "reads": ["n|tbl|public.junior_thread_bindings", "n|sch|public"]
+    },
+    {
+      "statementType": "rename_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "junior_thread_bindings",
+        "provider_conversation_id"
+      ],
+      "writes": [
+        "s|col|public.junior_thread_bindings.provider_conversation_id",
+        "n|col|public.junior_thread_bindings.provider_conversation_id",
+        "s|col|public.junior_thread_bindings.provider_thread_id",
+        "n|col|public.junior_thread_bindings.provider_thread_id"
+      ],
+      "reads": ["n|tbl|public.junior_thread_bindings", "n|sch|public"]
+    },
+    {
+      "statementType": "rename_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "junior_thread_embeddings",
+        "conversation_id"
+      ],
+      "writes": [
+        "s|col|public.junior_thread_embeddings.conversation_id",
+        "n|col|public.junior_thread_embeddings.conversation_id",
+        "s|col|public.junior_thread_embeddings.thread_id",
+        "n|col|public.junior_thread_embeddings.thread_id"
+      ],
+      "reads": ["n|tbl|public.junior_thread_embeddings", "n|sch|public"]
+    },
+    {
+      "statementType": "rename_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "junior_thread_event_embeddings",
+        "conversation_id"
+      ],
+      "writes": [
+        "s|col|public.junior_thread_event_embeddings.conversation_id",
+        "n|col|public.junior_thread_event_embeddings.conversation_id",
+        "s|col|public.junior_thread_event_embeddings.thread_id",
+        "n|col|public.junior_thread_event_embeddings.thread_id"
+      ],
+      "reads": ["n|tbl|public.junior_thread_event_embeddings", "n|sch|public"]
+    },
+    {
+      "statementType": "rename_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "junior_thread_event_lexemes",
+        "conversation_id"
+      ],
+      "writes": [
+        "s|col|public.junior_thread_event_lexemes.conversation_id",
+        "n|col|public.junior_thread_event_lexemes.conversation_id",
+        "s|col|public.junior_thread_event_lexemes.thread_id",
+        "n|col|public.junior_thread_event_lexemes.thread_id"
+      ],
+      "reads": ["n|tbl|public.junior_thread_event_lexemes", "n|sch|public"]
+    },
+    {
+      "statementType": "rename_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "junior_thread_events",
+        "conversation_id"
+      ],
+      "writes": [
+        "s|col|public.junior_thread_events.conversation_id",
+        "n|col|public.junior_thread_events.conversation_id",
+        "s|col|public.junior_thread_events.thread_id",
+        "n|col|public.junior_thread_events.thread_id"
+      ],
+      "reads": ["n|tbl|public.junior_thread_events", "n|sch|public"]
+    },
+    {
+      "statementType": "rename_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "junior_thread_metrics",
+        "conversation_id"
+      ],
+      "writes": [
+        "s|col|public.junior_thread_metrics.conversation_id",
+        "n|col|public.junior_thread_metrics.conversation_id",
+        "s|col|public.junior_thread_metrics.thread_id",
+        "n|col|public.junior_thread_metrics.thread_id"
+      ],
+      "reads": ["n|tbl|public.junior_thread_metrics", "n|sch|public"]
+    },
+    {
+      "statementType": "rename_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "junior_thread_participants",
+        "root_conversation_id"
+      ],
+      "writes": [
+        "s|col|public.junior_thread_participants.root_conversation_id",
+        "n|col|public.junior_thread_participants.root_conversation_id",
+        "s|col|public.junior_thread_participants.root_thread_id",
+        "n|col|public.junior_thread_participants.root_thread_id"
+      ],
+      "reads": ["n|tbl|public.junior_thread_participants", "n|sch|public"]
+    },
+    {
+      "statementType": "rename_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "junior_thread_read_positions",
+        "conversation_id"
+      ],
+      "writes": [
+        "s|col|public.junior_thread_read_positions.conversation_id",
+        "n|col|public.junior_thread_read_positions.conversation_id",
+        "s|col|public.junior_thread_read_positions.thread_id",
+        "n|col|public.junior_thread_read_positions.thread_id"
+      ],
+      "reads": ["n|tbl|public.junior_thread_read_positions", "n|sch|public"]
+    },
+    {
+      "statementType": "rename_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "junior_threads",
+        "conversation_id"
+      ],
+      "writes": [
+        "s|col|public.junior_threads.conversation_id",
+        "n|col|public.junior_threads.conversation_id",
+        "s|col|public.junior_threads.thread_id",
+        "n|col|public.junior_threads.thread_id"
+      ],
+      "reads": ["n|tbl|public.junior_threads", "n|sch|public"]
+    },
+    {
+      "statementType": "rename_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "junior_threads",
+        "parent_conversation_id"
+      ],
+      "writes": [
+        "s|col|public.junior_threads.parent_conversation_id",
+        "n|col|public.junior_threads.parent_conversation_id",
+        "s|col|public.junior_threads.parent_thread_id",
+        "n|col|public.junior_threads.parent_thread_id"
+      ],
+      "reads": ["n|tbl|public.junior_threads", "n|sch|public"]
+    },
+    {
+      "statementType": "rename_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "junior_threads",
+        "forked_from_conversation_id"
+      ],
+      "writes": [
+        "s|col|public.junior_threads.forked_from_conversation_id",
+        "n|col|public.junior_threads.forked_from_conversation_id",
+        "s|col|public.junior_threads.forked_from_thread_id",
+        "n|col|public.junior_threads.forked_from_thread_id"
+      ],
+      "reads": ["n|tbl|public.junior_threads", "n|sch|public"]
+    },
+    {
+      "statementType": "rename_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "junior_threads",
+        "root_conversation_id"
+      ],
+      "writes": [
+        "s|col|public.junior_threads.root_conversation_id",
+        "n|col|public.junior_threads.root_conversation_id",
+        "s|col|public.junior_threads.root_thread_id",
+        "n|col|public.junior_threads.root_thread_id"
+      ],
+      "reads": ["n|tbl|public.junior_threads", "n|sch|public"]
+    },
+    {
+      "statementType": "rename_constraint",
+      "statementTarget": ["table", "public", "junior_thread_embeddings"],
+      "writes": [
+        "s|ck|public.junior_thread_embeddings.junior_conversation_embeddings_dimensions_check",
+        "n|ck|public.junior_thread_embeddings.junior_conversation_embeddings_dimensions_check",
+        "n|con|public.junior_thread_embeddings.junior_conversation_embeddings_dimensions_check",
+        "s|ck|public.junior_thread_embeddings.junior_thread_embeddings_dimensions_check",
+        "n|ck|public.junior_thread_embeddings.junior_thread_embeddings_dimensions_check",
+        "n|con|public.junior_thread_embeddings.junior_thread_embeddings_dimensions_check"
+      ],
+      "reads": [
+        "n|tbl|public.junior_thread_embeddings",
+        "n|sch|public",
+        "e|col|public.junior_thread_embeddings.embedding",
+        "e|col|public.junior_thread_embeddings.dimensions"
+      ]
+    },
+    {
+      "statementType": "rename_constraint",
+      "statementTarget": ["table", "public", "junior_thread_event_embeddings"],
+      "writes": [
+        "s|ck|public.junior_thread_event_embeddings.junior_conversation_event_embeddings_dimensions_check",
+        "n|ck|public.junior_thread_event_embeddings.junior_conversation_event_embeddings_dimensions_check",
+        "n|con|public.junior_thread_event_embeddings.junior_conversation_event_embeddings_dimensions_check",
+        "s|ck|public.junior_thread_event_embeddings.junior_thread_event_embeddings_dimensions_check",
+        "n|ck|public.junior_thread_event_embeddings.junior_thread_event_embeddings_dimensions_check",
+        "n|con|public.junior_thread_event_embeddings.junior_thread_event_embeddings_dimensions_check"
+      ],
+      "reads": [
+        "n|tbl|public.junior_thread_event_embeddings",
+        "n|sch|public",
+        "e|col|public.junior_thread_event_embeddings.embedding",
+        "e|col|public.junior_thread_event_embeddings.dimensions"
+      ]
+    },
+    {
+      "statementType": "rename_constraint",
+      "statementTarget": ["table", "public", "junior_threads"],
+      "writes": [
+        "s|ck|public.junior_threads.junior_conversations_kind_check",
+        "n|ck|public.junior_threads.junior_conversations_kind_check",
+        "n|con|public.junior_threads.junior_conversations_kind_check",
+        "s|ck|public.junior_threads.junior_threads_kind_check",
+        "n|ck|public.junior_threads.junior_threads_kind_check",
+        "n|con|public.junior_threads.junior_threads_kind_check"
+      ],
+      "reads": [
+        "n|tbl|public.junior_threads",
+        "n|sch|public",
+        "e|col|public.junior_threads.kind"
+      ]
+    },
+    {
+      "statementType": "rename_constraint",
+      "statementTarget": ["table", "public", "junior_threads"],
+      "writes": [
+        "s|ck|public.junior_threads.junior_conversations_kind_parent_check",
+        "n|ck|public.junior_threads.junior_conversations_kind_parent_check",
+        "n|con|public.junior_threads.junior_conversations_kind_parent_check",
+        "s|ck|public.junior_threads.junior_threads_kind_parent_check",
+        "n|ck|public.junior_threads.junior_threads_kind_parent_check",
+        "n|con|public.junior_threads.junior_threads_kind_parent_check"
+      ],
+      "reads": [
+        "n|tbl|public.junior_threads",
+        "n|sch|public",
+        "e|col|public.junior_threads.kind",
+        "e|col|public.junior_threads.parent_thread_id"
+      ]
+    },
+    {
+      "statementType": "rename_constraint",
+      "statementTarget": ["table", "public", "junior_threads"],
+      "writes": [
+        "s|ck|public.junior_threads.junior_conversations_space_root_check",
+        "n|ck|public.junior_threads.junior_conversations_space_root_check",
+        "n|con|public.junior_threads.junior_conversations_space_root_check",
+        "s|ck|public.junior_threads.junior_threads_space_root_check",
+        "n|ck|public.junior_threads.junior_threads_space_root_check",
+        "n|con|public.junior_threads.junior_threads_space_root_check"
+      ],
+      "reads": [
+        "n|tbl|public.junior_threads",
+        "n|sch|public",
+        "e|col|public.junior_threads.space_id",
+        "e|col|public.junior_threads.parent_thread_id"
+      ]
+    },
+    {
+      "statementType": "rename_constraint",
+      "statementTarget": ["table", "public", "junior_threads"],
+      "writes": [
+        "s|ck|public.junior_threads.junior_conversations_visibility_check",
+        "n|ck|public.junior_threads.junior_conversations_visibility_check",
+        "n|con|public.junior_threads.junior_conversations_visibility_check",
+        "s|ck|public.junior_threads.junior_threads_visibility_check",
+        "n|ck|public.junior_threads.junior_threads_visibility_check",
+        "n|con|public.junior_threads.junior_threads_visibility_check"
+      ],
+      "reads": [
+        "n|tbl|public.junior_threads",
+        "n|sch|public",
+        "e|col|public.junior_threads.visibility"
+      ]
+    },
+    {
+      "statementType": "rename_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "junior_inbox_item_threads",
+        "junior_inbox_item_conversations_conversation_idx"
+      ],
+      "writes": [
+        "s|idx|public.junior_inbox_item_conversations_conversation_idx",
+        "n|idx|public.junior_inbox_item_conversations_conversation_idx",
+        "n|rel|public.junior_inbox_item_conversations_conversation_idx",
+        "s|idx|public.junior_inbox_item_threads_thread_idx",
+        "n|idx|public.junior_inbox_item_threads_thread_idx",
+        "n|rel|public.junior_inbox_item_threads_thread_idx"
+      ],
+      "reads": [
+        "e|tbl|public.junior_inbox_item_threads",
+        "n|sch|public",
+        "e|col|public.junior_inbox_item_threads.thread_id"
+      ]
+    },
+    {
+      "statementType": "rename_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "junior_thread_annotations",
+        "junior_conversation_annotations_subject_idx"
+      ],
+      "writes": [
+        "s|idx|public.junior_conversation_annotations_subject_idx",
+        "n|idx|public.junior_conversation_annotations_subject_idx",
+        "n|rel|public.junior_conversation_annotations_subject_idx",
+        "s|idx|public.junior_thread_annotations_subject_idx",
+        "n|idx|public.junior_thread_annotations_subject_idx",
+        "n|rel|public.junior_thread_annotations_subject_idx"
+      ],
+      "reads": [
+        "e|tbl|public.junior_thread_annotations",
+        "n|sch|public",
+        "e|col|public.junior_thread_annotations.subject_kind",
+        "e|col|public.junior_thread_annotations.subject_id",
+        "e|col|public.junior_thread_annotations.created_at"
+      ]
+    },
+    {
+      "statementType": "rename_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "junior_thread_annotations",
+        "junior_conversation_annotations_object_id_idx"
+      ],
+      "writes": [
+        "s|idx|public.junior_conversation_annotations_object_id_idx",
+        "n|idx|public.junior_conversation_annotations_object_id_idx",
+        "n|rel|public.junior_conversation_annotations_object_id_idx",
+        "s|idx|public.junior_thread_annotations_object_id_idx",
+        "n|idx|public.junior_thread_annotations_object_id_idx",
+        "n|rel|public.junior_thread_annotations_object_id_idx"
+      ],
+      "reads": [
+        "e|tbl|public.junior_thread_annotations",
+        "n|sch|public",
+        "e|col|public.junior_thread_annotations.plugin",
+        "e|col|public.junior_thread_annotations.created_at"
+      ]
+    },
+    {
+      "statementType": "rename_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "junior_thread_bindings",
+        "junior_conversation_bindings_conversation_idx"
+      ],
+      "writes": [
+        "s|idx|public.junior_conversation_bindings_conversation_idx",
+        "n|idx|public.junior_conversation_bindings_conversation_idx",
+        "n|rel|public.junior_conversation_bindings_conversation_idx",
+        "s|idx|public.junior_thread_bindings_thread_idx",
+        "n|idx|public.junior_thread_bindings_thread_idx",
+        "n|rel|public.junior_thread_bindings_thread_idx"
+      ],
+      "reads": [
+        "e|tbl|public.junior_thread_bindings",
+        "n|sch|public",
+        "e|col|public.junior_thread_bindings.thread_id"
+      ]
+    },
+    {
+      "statementType": "rename_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "junior_thread_event_embeddings",
+        "junior_conversation_event_embeddings_model_idx"
+      ],
+      "writes": [
+        "s|idx|public.junior_conversation_event_embeddings_model_idx",
+        "n|idx|public.junior_conversation_event_embeddings_model_idx",
+        "n|rel|public.junior_conversation_event_embeddings_model_idx",
+        "s|idx|public.junior_thread_event_embeddings_model_idx",
+        "n|idx|public.junior_thread_event_embeddings_model_idx",
+        "n|rel|public.junior_thread_event_embeddings_model_idx"
+      ],
+      "reads": [
+        "e|tbl|public.junior_thread_event_embeddings",
+        "n|sch|public",
+        "e|col|public.junior_thread_event_embeddings.thread_id",
+        "e|col|public.junior_thread_event_embeddings.provider",
+        "e|col|public.junior_thread_event_embeddings.model",
+        "e|col|public.junior_thread_event_embeddings.seq"
+      ]
+    },
+    {
+      "statementType": "rename_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "junior_thread_event_lexemes",
+        "junior_conversation_event_lexemes_lexemes_idx"
+      ],
+      "writes": [
+        "s|idx|public.junior_conversation_event_lexemes_lexemes_idx",
+        "n|idx|public.junior_conversation_event_lexemes_lexemes_idx",
+        "n|rel|public.junior_conversation_event_lexemes_lexemes_idx",
+        "s|idx|public.junior_thread_event_lexemes_lexemes_idx",
+        "n|idx|public.junior_thread_event_lexemes_lexemes_idx",
+        "n|rel|public.junior_thread_event_lexemes_lexemes_idx"
+      ],
+      "reads": [
+        "e|tbl|public.junior_thread_event_lexemes",
+        "n|sch|public",
+        "e|col|public.junior_thread_event_lexemes.lexemes"
+      ]
+    },
+    {
+      "statementType": "rename_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "junior_thread_event_lexemes",
+        "junior_conversation_event_lexemes_text_idx"
+      ],
+      "writes": [
+        "s|idx|public.junior_conversation_event_lexemes_text_idx",
+        "n|idx|public.junior_conversation_event_lexemes_text_idx",
+        "n|rel|public.junior_conversation_event_lexemes_text_idx",
+        "s|idx|public.junior_thread_event_lexemes_text_idx",
+        "n|idx|public.junior_thread_event_lexemes_text_idx",
+        "n|rel|public.junior_thread_event_lexemes_text_idx"
+      ],
+      "reads": [
+        "e|tbl|public.junior_thread_event_lexemes",
+        "n|sch|public",
+        "e|col|public.junior_thread_event_lexemes.thread_id",
+        "e|col|public.junior_thread_event_lexemes.seq"
+      ]
+    },
+    {
+      "statementType": "rename_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "junior_thread_events",
+        "junior_conversation_events_history_version_idx"
+      ],
+      "writes": [
+        "s|idx|public.junior_conversation_events_history_version_idx",
+        "n|idx|public.junior_conversation_events_history_version_idx",
+        "n|rel|public.junior_conversation_events_history_version_idx",
+        "s|idx|public.junior_thread_events_history_version_idx",
+        "n|idx|public.junior_thread_events_history_version_idx",
+        "n|rel|public.junior_thread_events_history_version_idx"
+      ],
+      "reads": [
+        "e|tbl|public.junior_thread_events",
+        "n|sch|public",
+        "e|col|public.junior_thread_events.thread_id",
+        "e|col|public.junior_thread_events.history_version",
+        "e|col|public.junior_thread_events.seq"
+      ]
+    },
+    {
+      "statementType": "rename_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "junior_thread_events",
+        "junior_conversation_events_type_idx"
+      ],
+      "writes": [
+        "s|idx|public.junior_conversation_events_type_idx",
+        "n|idx|public.junior_conversation_events_type_idx",
+        "n|rel|public.junior_conversation_events_type_idx",
+        "s|idx|public.junior_thread_events_type_idx",
+        "n|idx|public.junior_thread_events_type_idx",
+        "n|rel|public.junior_thread_events_type_idx"
+      ],
+      "reads": [
+        "e|tbl|public.junior_thread_events",
+        "n|sch|public",
+        "e|col|public.junior_thread_events.thread_id",
+        "e|col|public.junior_thread_events.type",
+        "e|col|public.junior_thread_events.seq"
+      ]
+    },
+    {
+      "statementType": "rename_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "junior_thread_events",
+        "junior_conversation_events_plugin_report_idx"
+      ],
+      "writes": [
+        "s|idx|public.junior_conversation_events_plugin_report_idx",
+        "n|idx|public.junior_conversation_events_plugin_report_idx",
+        "n|rel|public.junior_conversation_events_plugin_report_idx",
+        "s|idx|public.junior_thread_events_plugin_report_idx",
+        "n|idx|public.junior_thread_events_plugin_report_idx",
+        "n|rel|public.junior_thread_events_plugin_report_idx"
+      ],
+      "reads": [
+        "e|tbl|public.junior_thread_events",
+        "n|sch|public",
+        "e|col|public.junior_thread_events.created_at"
+      ]
+    },
+    {
+      "statementType": "rename_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "junior_thread_events",
+        "junior_conversation_events_guardian_review_time_idx"
+      ],
+      "writes": [
+        "s|idx|public.junior_conversation_events_guardian_review_time_idx",
+        "n|idx|public.junior_conversation_events_guardian_review_time_idx",
+        "n|rel|public.junior_conversation_events_guardian_review_time_idx",
+        "s|idx|public.junior_thread_events_guardian_review_time_idx",
+        "n|idx|public.junior_thread_events_guardian_review_time_idx",
+        "n|rel|public.junior_thread_events_guardian_review_time_idx"
+      ],
+      "reads": [
+        "e|tbl|public.junior_thread_events",
+        "n|sch|public",
+        "e|col|public.junior_thread_events.created_at"
+      ]
+    },
+    {
+      "statementType": "rename_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "junior_thread_events",
+        "junior_conversation_events_authorization_request_idx"
+      ],
+      "writes": [
+        "s|idx|public.junior_conversation_events_authorization_request_idx",
+        "n|idx|public.junior_conversation_events_authorization_request_idx",
+        "n|rel|public.junior_conversation_events_authorization_request_idx",
+        "s|idx|public.junior_thread_events_authorization_request_idx",
+        "n|idx|public.junior_thread_events_authorization_request_idx",
+        "n|rel|public.junior_thread_events_authorization_request_idx"
+      ],
+      "reads": [
+        "e|tbl|public.junior_thread_events",
+        "n|sch|public",
+        "e|col|public.junior_thread_events.thread_id",
+        "e|col|public.junior_thread_events.created_at"
+      ]
+    },
+    {
+      "statementType": "rename_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "junior_thread_events",
+        "junior_conversation_events_plugin_conversation_idx"
+      ],
+      "writes": [
+        "s|idx|public.junior_conversation_events_plugin_conversation_idx",
+        "n|idx|public.junior_conversation_events_plugin_conversation_idx",
+        "n|rel|public.junior_conversation_events_plugin_conversation_idx",
+        "s|idx|public.junior_thread_events_plugin_thread_idx",
+        "n|idx|public.junior_thread_events_plugin_thread_idx",
+        "n|rel|public.junior_thread_events_plugin_thread_idx"
+      ],
+      "reads": [
+        "e|tbl|public.junior_thread_events",
+        "n|sch|public",
+        "e|col|public.junior_thread_events.thread_id",
+        "e|col|public.junior_thread_events.seq"
+      ]
+    },
+    {
+      "statementType": "rename_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "junior_thread_events",
+        "junior_conversation_events_tool_start_idx"
+      ],
+      "writes": [
+        "s|idx|public.junior_conversation_events_tool_start_idx",
+        "n|idx|public.junior_conversation_events_tool_start_idx",
+        "n|rel|public.junior_conversation_events_tool_start_idx",
+        "s|idx|public.junior_thread_events_tool_start_idx",
+        "n|idx|public.junior_thread_events_tool_start_idx",
+        "n|rel|public.junior_thread_events_tool_start_idx"
+      ],
+      "reads": [
+        "e|tbl|public.junior_thread_events",
+        "n|sch|public",
+        "e|col|public.junior_thread_events.thread_id"
+      ]
+    },
+    {
+      "statementType": "rename_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "junior_thread_events",
+        "junior_conversation_events_actor_identity_idx"
+      ],
+      "writes": [
+        "s|idx|public.junior_conversation_events_actor_identity_idx",
+        "n|idx|public.junior_conversation_events_actor_identity_idx",
+        "n|rel|public.junior_conversation_events_actor_identity_idx",
+        "s|idx|public.junior_thread_events_actor_identity_idx",
+        "n|idx|public.junior_thread_events_actor_identity_idx",
+        "n|rel|public.junior_thread_events_actor_identity_idx"
+      ],
+      "reads": [
+        "e|tbl|public.junior_thread_events",
+        "n|sch|public",
+        "e|col|public.junior_thread_events.actor_identity_id",
+        "e|col|public.junior_thread_events.thread_id",
+        "e|col|public.junior_thread_events.seq"
+      ]
+    },
+    {
+      "statementType": "rename_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "junior_thread_events",
+        "junior_conversation_events_turn_idx"
+      ],
+      "writes": [
+        "s|idx|public.junior_conversation_events_turn_idx",
+        "n|idx|public.junior_conversation_events_turn_idx",
+        "n|rel|public.junior_conversation_events_turn_idx",
+        "s|idx|public.junior_thread_events_turn_idx",
+        "n|idx|public.junior_thread_events_turn_idx",
+        "n|rel|public.junior_thread_events_turn_idx"
+      ],
+      "reads": [
+        "e|tbl|public.junior_thread_events",
+        "n|sch|public",
+        "e|col|public.junior_thread_events.turn_id",
+        "e|col|public.junior_thread_events.seq"
+      ]
+    },
+    {
+      "statementType": "rename_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "junior_thread_events",
+        "junior_conversation_events_author_idx"
+      ],
+      "writes": [
+        "s|idx|public.junior_conversation_events_author_idx",
+        "n|idx|public.junior_conversation_events_author_idx",
+        "n|rel|public.junior_conversation_events_author_idx",
+        "s|idx|public.junior_thread_events_author_idx",
+        "n|idx|public.junior_thread_events_author_idx",
+        "n|rel|public.junior_thread_events_author_idx"
+      ],
+      "reads": [
+        "e|tbl|public.junior_thread_events",
+        "n|sch|public",
+        "e|col|public.junior_thread_events.thread_id",
+        "e|col|public.junior_thread_events.actor_identity_id",
+        "e|col|public.junior_thread_events.seq"
+      ]
+    },
+    {
+      "statementType": "rename_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "junior_thread_events",
+        "junior_conversation_events_message_role_idx"
+      ],
+      "writes": [
+        "s|idx|public.junior_conversation_events_message_role_idx",
+        "n|idx|public.junior_conversation_events_message_role_idx",
+        "n|rel|public.junior_conversation_events_message_role_idx",
+        "s|idx|public.junior_thread_events_message_role_idx",
+        "n|idx|public.junior_thread_events_message_role_idx",
+        "n|rel|public.junior_thread_events_message_role_idx"
+      ],
+      "reads": [
+        "e|tbl|public.junior_thread_events",
+        "n|sch|public",
+        "e|col|public.junior_thread_events.thread_id",
+        "e|col|public.junior_thread_events.created_at",
+        "e|col|public.junior_thread_events.seq"
+      ]
+    },
+    {
+      "statementType": "rename_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "junior_thread_events",
+        "junior_conversation_events_message_role_seq_idx"
+      ],
+      "writes": [
+        "s|idx|public.junior_conversation_events_message_role_seq_idx",
+        "n|idx|public.junior_conversation_events_message_role_seq_idx",
+        "n|rel|public.junior_conversation_events_message_role_seq_idx",
+        "s|idx|public.junior_thread_events_message_role_seq_idx",
+        "n|idx|public.junior_thread_events_message_role_seq_idx",
+        "n|rel|public.junior_thread_events_message_role_seq_idx"
+      ],
+      "reads": [
+        "e|tbl|public.junior_thread_events",
+        "n|sch|public",
+        "e|col|public.junior_thread_events.thread_id",
+        "e|col|public.junior_thread_events.seq"
+      ]
+    },
+    {
+      "statementType": "rename_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "junior_thread_events",
+        "junior_conversation_events_message_search_idx"
+      ],
+      "writes": [
+        "s|idx|public.junior_conversation_events_message_search_idx",
+        "n|idx|public.junior_conversation_events_message_search_idx",
+        "n|rel|public.junior_conversation_events_message_search_idx",
+        "s|idx|public.junior_thread_events_message_search_idx",
+        "n|idx|public.junior_thread_events_message_search_idx",
+        "n|rel|public.junior_thread_events_message_search_idx"
+      ],
+      "reads": ["e|tbl|public.junior_thread_events", "n|sch|public"]
+    },
+    {
+      "statementType": "rename_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "junior_thread_events",
+        "junior_conversation_events_idempotency_idx"
+      ],
+      "writes": [
+        "s|idx|public.junior_conversation_events_idempotency_idx",
+        "n|idx|public.junior_conversation_events_idempotency_idx",
+        "n|rel|public.junior_conversation_events_idempotency_idx",
+        "s|idx|public.junior_thread_events_idempotency_idx",
+        "n|idx|public.junior_thread_events_idempotency_idx",
+        "n|rel|public.junior_thread_events_idempotency_idx"
+      ],
+      "reads": [
+        "e|tbl|public.junior_thread_events",
+        "n|sch|public",
+        "e|col|public.junior_thread_events.thread_id",
+        "e|col|public.junior_thread_events.idempotency_key"
+      ]
+    },
+    {
+      "statementType": "rename_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "junior_thread_metrics",
+        "junior_conversation_metrics_actor_identity_occurred_at_idx"
+      ],
+      "writes": [
+        "s|idx|public.junior_conversation_metrics_actor_identity_occurred_at_idx",
+        "n|idx|public.junior_conversation_metrics_actor_identity_occurred_at_idx",
+        "n|rel|public.junior_conversation_metrics_actor_identity_occurred_at_idx",
+        "s|idx|public.junior_thread_metrics_actor_identity_occurred_at_idx",
+        "n|idx|public.junior_thread_metrics_actor_identity_occurred_at_idx",
+        "n|rel|public.junior_thread_metrics_actor_identity_occurred_at_idx"
+      ],
+      "reads": [
+        "e|tbl|public.junior_thread_metrics",
+        "n|sch|public",
+        "e|col|public.junior_thread_metrics.actor_identity_id",
+        "e|col|public.junior_thread_metrics.occurred_at"
+      ]
+    },
+    {
+      "statementType": "rename_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "junior_thread_metrics",
+        "junior_conversation_metrics_actor_metric_occurred_at_idx"
+      ],
+      "writes": [
+        "s|idx|public.junior_conversation_metrics_actor_metric_occurred_at_idx",
+        "n|idx|public.junior_conversation_metrics_actor_metric_occurred_at_idx",
+        "n|rel|public.junior_conversation_metrics_actor_metric_occurred_at_idx",
+        "s|idx|public.junior_thread_metrics_actor_metric_occurred_at_idx",
+        "n|idx|public.junior_thread_metrics_actor_metric_occurred_at_idx",
+        "n|rel|public.junior_thread_metrics_actor_metric_occurred_at_idx"
+      ],
+      "reads": [
+        "e|tbl|public.junior_thread_metrics",
+        "n|sch|public",
+        "e|col|public.junior_thread_metrics.actor_identity_id",
+        "e|col|public.junior_thread_metrics.metric",
+        "e|col|public.junior_thread_metrics.occurred_at",
+        "e|col|public.junior_thread_metrics.value"
+      ]
+    },
+    {
+      "statementType": "rename_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "junior_thread_metrics",
+        "junior_conversation_metrics_occurred_at_metric_idx"
+      ],
+      "writes": [
+        "s|idx|public.junior_conversation_metrics_occurred_at_metric_idx",
+        "n|idx|public.junior_conversation_metrics_occurred_at_metric_idx",
+        "n|rel|public.junior_conversation_metrics_occurred_at_metric_idx",
+        "s|idx|public.junior_thread_metrics_occurred_at_metric_idx",
+        "n|idx|public.junior_thread_metrics_occurred_at_metric_idx",
+        "n|rel|public.junior_thread_metrics_occurred_at_metric_idx"
+      ],
+      "reads": [
+        "e|tbl|public.junior_thread_metrics",
+        "n|sch|public",
+        "e|col|public.junior_thread_metrics.occurred_at",
+        "e|col|public.junior_thread_metrics.metric"
+      ]
+    },
+    {
+      "statementType": "rename_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "junior_thread_metrics",
+        "junior_conversation_metrics_turn_metric_occurred_at_idx"
+      ],
+      "writes": [
+        "s|idx|public.junior_conversation_metrics_turn_metric_occurred_at_idx",
+        "n|idx|public.junior_conversation_metrics_turn_metric_occurred_at_idx",
+        "n|rel|public.junior_conversation_metrics_turn_metric_occurred_at_idx",
+        "s|idx|public.junior_thread_metrics_turn_metric_occurred_at_idx",
+        "n|idx|public.junior_thread_metrics_turn_metric_occurred_at_idx",
+        "n|rel|public.junior_thread_metrics_turn_metric_occurred_at_idx"
+      ],
+      "reads": [
+        "e|tbl|public.junior_thread_metrics",
+        "n|sch|public",
+        "e|col|public.junior_thread_metrics.metric",
+        "e|col|public.junior_thread_metrics.occurred_at",
+        "e|col|public.junior_thread_metrics.actor_identity_id",
+        "e|col|public.junior_thread_metrics.thread_id",
+        "e|col|public.junior_thread_metrics.value"
+      ]
+    },
+    {
+      "statementType": "rename_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "junior_thread_participants",
+        "junior_conversation_participants_user_activity_idx"
+      ],
+      "writes": [
+        "s|idx|public.junior_conversation_participants_user_activity_idx",
+        "n|idx|public.junior_conversation_participants_user_activity_idx",
+        "n|rel|public.junior_conversation_participants_user_activity_idx",
+        "s|idx|public.junior_thread_participants_user_activity_idx",
+        "n|idx|public.junior_thread_participants_user_activity_idx",
+        "n|rel|public.junior_thread_participants_user_activity_idx"
+      ],
+      "reads": [
+        "e|tbl|public.junior_thread_participants",
+        "n|sch|public",
+        "e|col|public.junior_thread_participants.user_id",
+        "e|col|public.junior_thread_participants.last_message_at"
+      ]
+    },
+    {
+      "statementType": "rename_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "junior_thread_participants",
+        "junior_conversation_participants_root_idx"
+      ],
+      "writes": [
+        "s|idx|public.junior_conversation_participants_root_idx",
+        "n|idx|public.junior_conversation_participants_root_idx",
+        "n|rel|public.junior_conversation_participants_root_idx",
+        "s|idx|public.junior_thread_participants_root_idx",
+        "n|idx|public.junior_thread_participants_root_idx",
+        "n|rel|public.junior_thread_participants_root_idx"
+      ],
+      "reads": [
+        "e|tbl|public.junior_thread_participants",
+        "n|sch|public",
+        "e|col|public.junior_thread_participants.root_thread_id"
+      ]
+    },
+    {
+      "statementType": "rename_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "junior_thread_participants",
+        "junior_conversation_participants_auto_archive_idx"
+      ],
+      "writes": [
+        "s|idx|public.junior_conversation_participants_auto_archive_idx",
+        "n|idx|public.junior_conversation_participants_auto_archive_idx",
+        "n|rel|public.junior_conversation_participants_auto_archive_idx",
+        "s|idx|public.junior_thread_participants_auto_archive_idx",
+        "n|idx|public.junior_thread_participants_auto_archive_idx",
+        "n|rel|public.junior_thread_participants_auto_archive_idx"
+      ],
+      "reads": [
+        "e|tbl|public.junior_thread_participants",
+        "n|sch|public",
+        "e|col|public.junior_thread_participants.user_id"
+      ]
+    },
+    {
+      "statementType": "rename_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "junior_thread_participants",
+        "junior_conversation_participants_unsubscribed_idx"
+      ],
+      "writes": [
+        "s|idx|public.junior_conversation_participants_unsubscribed_idx",
+        "n|idx|public.junior_conversation_participants_unsubscribed_idx",
+        "n|rel|public.junior_conversation_participants_unsubscribed_idx",
+        "s|idx|public.junior_thread_participants_unsubscribed_idx",
+        "n|idx|public.junior_thread_participants_unsubscribed_idx",
+        "n|rel|public.junior_thread_participants_unsubscribed_idx"
+      ],
+      "reads": [
+        "e|tbl|public.junior_thread_participants",
+        "n|sch|public",
+        "e|col|public.junior_thread_participants.user_id",
+        "e|col|public.junior_thread_participants.root_thread_id"
+      ]
+    },
+    {
+      "statementType": "rename_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "junior_threads",
+        "junior_conversations_last_activity_idx"
+      ],
+      "writes": [
+        "s|idx|public.junior_conversations_last_activity_idx",
+        "n|idx|public.junior_conversations_last_activity_idx",
+        "n|rel|public.junior_conversations_last_activity_idx",
+        "s|idx|public.junior_threads_last_activity_idx",
+        "n|idx|public.junior_threads_last_activity_idx",
+        "n|rel|public.junior_threads_last_activity_idx"
+      ],
+      "reads": [
+        "e|tbl|public.junior_threads",
+        "n|sch|public",
+        "e|col|public.junior_threads.last_activity_at",
+        "e|col|public.junior_threads.thread_id"
+      ]
+    },
+    {
+      "statementType": "rename_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "junior_threads",
+        "junior_conversations_root_activity_idx"
+      ],
+      "writes": [
+        "s|idx|public.junior_conversations_root_activity_idx",
+        "n|idx|public.junior_conversations_root_activity_idx",
+        "n|rel|public.junior_conversations_root_activity_idx",
+        "s|idx|public.junior_threads_root_activity_idx",
+        "n|idx|public.junior_threads_root_activity_idx",
+        "n|rel|public.junior_threads_root_activity_idx"
+      ],
+      "reads": [
+        "e|tbl|public.junior_threads",
+        "n|sch|public",
+        "e|col|public.junior_threads.last_activity_at",
+        "e|col|public.junior_threads.thread_id"
+      ]
+    },
+    {
+      "statementType": "rename_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "junior_threads",
+        "junior_conversations_active_idx"
+      ],
+      "writes": [
+        "s|idx|public.junior_conversations_active_idx",
+        "n|idx|public.junior_conversations_active_idx",
+        "n|rel|public.junior_conversations_active_idx",
+        "s|idx|public.junior_threads_active_idx",
+        "n|idx|public.junior_threads_active_idx",
+        "n|rel|public.junior_threads_active_idx"
+      ],
+      "reads": [
+        "e|tbl|public.junior_threads",
+        "n|sch|public",
+        "e|col|public.junior_threads.thread_id"
+      ]
+    },
+    {
+      "statementType": "rename_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "junior_threads",
+        "junior_conversations_working_idx"
+      ],
+      "writes": [
+        "s|idx|public.junior_conversations_working_idx",
+        "n|idx|public.junior_conversations_working_idx",
+        "n|rel|public.junior_conversations_working_idx",
+        "s|idx|public.junior_threads_working_idx",
+        "n|idx|public.junior_threads_working_idx",
+        "n|rel|public.junior_threads_working_idx"
+      ],
+      "reads": [
+        "e|tbl|public.junior_threads",
+        "n|sch|public",
+        "e|col|public.junior_threads.thread_id"
+      ]
+    },
+    {
+      "statementType": "rename_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "junior_threads",
+        "junior_conversations_needs_person_idx"
+      ],
+      "writes": [
+        "s|idx|public.junior_conversations_needs_person_idx",
+        "n|idx|public.junior_conversations_needs_person_idx",
+        "n|rel|public.junior_conversations_needs_person_idx",
+        "s|idx|public.junior_threads_needs_person_idx",
+        "n|idx|public.junior_threads_needs_person_idx",
+        "n|rel|public.junior_threads_needs_person_idx"
+      ],
+      "reads": [
+        "e|tbl|public.junior_threads",
+        "n|sch|public",
+        "e|col|public.junior_threads.root_thread_id"
+      ]
+    },
+    {
+      "statementType": "rename_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "junior_threads",
+        "junior_conversations_destination_activity_idx"
+      ],
+      "writes": [
+        "s|idx|public.junior_conversations_destination_activity_idx",
+        "n|idx|public.junior_conversations_destination_activity_idx",
+        "n|rel|public.junior_conversations_destination_activity_idx",
+        "s|idx|public.junior_threads_destination_activity_idx",
+        "n|idx|public.junior_threads_destination_activity_idx",
+        "n|rel|public.junior_threads_destination_activity_idx"
+      ],
+      "reads": [
+        "e|tbl|public.junior_threads",
+        "n|sch|public",
+        "e|col|public.junior_threads.destination_id",
+        "e|col|public.junior_threads.last_activity_at"
+      ]
+    },
+    {
+      "statementType": "rename_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "junior_threads",
+        "junior_conversations_actor_activity_idx"
+      ],
+      "writes": [
+        "s|idx|public.junior_conversations_actor_activity_idx",
+        "n|idx|public.junior_conversations_actor_activity_idx",
+        "n|rel|public.junior_conversations_actor_activity_idx",
+        "s|idx|public.junior_threads_actor_activity_idx",
+        "n|idx|public.junior_threads_actor_activity_idx",
+        "n|rel|public.junior_threads_actor_activity_idx"
+      ],
+      "reads": [
+        "e|tbl|public.junior_threads",
+        "n|sch|public",
+        "e|col|public.junior_threads.actor_identity_id",
+        "e|col|public.junior_threads.last_activity_at"
+      ]
+    },
+    {
+      "statementType": "rename_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "junior_threads",
+        "junior_conversations_parent_idx"
+      ],
+      "writes": [
+        "s|idx|public.junior_conversations_parent_idx",
+        "n|idx|public.junior_conversations_parent_idx",
+        "n|rel|public.junior_conversations_parent_idx",
+        "s|idx|public.junior_threads_parent_idx",
+        "n|idx|public.junior_threads_parent_idx",
+        "n|rel|public.junior_threads_parent_idx"
+      ],
+      "reads": [
+        "e|tbl|public.junior_threads",
+        "n|sch|public",
+        "e|col|public.junior_threads.parent_thread_id"
+      ]
+    },
+    {
+      "statementType": "rename_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "junior_threads",
+        "junior_conversations_space_activity_idx"
+      ],
+      "writes": [
+        "s|idx|public.junior_conversations_space_activity_idx",
+        "n|idx|public.junior_conversations_space_activity_idx",
+        "n|rel|public.junior_conversations_space_activity_idx",
+        "s|idx|public.junior_threads_space_activity_idx",
+        "n|idx|public.junior_threads_space_activity_idx",
+        "n|rel|public.junior_threads_space_activity_idx"
+      ],
+      "reads": [
+        "e|tbl|public.junior_threads",
+        "n|sch|public",
+        "e|col|public.junior_threads.space_id",
+        "e|col|public.junior_threads.last_activity_at"
+      ]
+    },
+    {
+      "statementType": "rename_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "junior_threads",
+        "junior_conversations_forked_from_idx"
+      ],
+      "writes": [
+        "s|idx|public.junior_conversations_forked_from_idx",
+        "n|idx|public.junior_conversations_forked_from_idx",
+        "n|rel|public.junior_conversations_forked_from_idx",
+        "s|idx|public.junior_threads_forked_from_idx",
+        "n|idx|public.junior_threads_forked_from_idx",
+        "n|rel|public.junior_threads_forked_from_idx"
+      ],
+      "reads": [
+        "e|tbl|public.junior_threads",
+        "n|sch|public",
+        "e|col|public.junior_threads.forked_from_thread_id"
+      ]
+    },
+    {
+      "statementType": "rename_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "junior_threads",
+        "junior_conversations_root_idx"
+      ],
+      "writes": [
+        "s|idx|public.junior_conversations_root_idx",
+        "n|idx|public.junior_conversations_root_idx",
+        "n|rel|public.junior_conversations_root_idx",
+        "s|idx|public.junior_threads_root_idx",
+        "n|idx|public.junior_threads_root_idx",
+        "n|rel|public.junior_threads_root_idx"
+      ],
+      "reads": [
+        "e|tbl|public.junior_threads",
+        "n|sch|public",
+        "e|col|public.junior_threads.root_thread_id"
+      ]
+    },
+    {
+      "statementType": "rename_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "junior_threads",
+        "junior_conversations_root_lookup_idx"
+      ],
+      "writes": [
+        "s|idx|public.junior_conversations_root_lookup_idx",
+        "n|idx|public.junior_conversations_root_lookup_idx",
+        "n|rel|public.junior_conversations_root_lookup_idx",
+        "s|idx|public.junior_threads_root_lookup_idx",
+        "n|idx|public.junior_threads_root_lookup_idx",
+        "n|rel|public.junior_threads_root_lookup_idx"
+      ],
+      "reads": [
+        "e|tbl|public.junior_threads",
+        "n|sch|public",
+        "e|col|public.junior_threads.thread_id",
+        "e|col|public.junior_threads.root_thread_id"
+      ]
+    },
+    {
+      "statementType": "rename_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "junior_threads",
+        "junior_conversations_space_root_idx"
+      ],
+      "writes": [
+        "s|idx|public.junior_conversations_space_root_idx",
+        "n|idx|public.junior_conversations_space_root_idx",
+        "n|rel|public.junior_conversations_space_root_idx",
+        "s|idx|public.junior_threads_space_root_idx",
+        "n|idx|public.junior_threads_space_root_idx",
+        "n|rel|public.junior_threads_space_root_idx"
+      ],
+      "reads": [
+        "e|tbl|public.junior_threads",
+        "n|sch|public",
+        "e|col|public.junior_threads.space_id"
+      ]
+    },
+    {
+      "statementType": "rename_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "junior_threads",
+        "junior_conversations_search_unindexed_idx"
+      ],
+      "writes": [
+        "s|idx|public.junior_conversations_search_unindexed_idx",
+        "n|idx|public.junior_conversations_search_unindexed_idx",
+        "n|rel|public.junior_conversations_search_unindexed_idx",
+        "s|idx|public.junior_threads_search_unindexed_idx",
+        "n|idx|public.junior_threads_search_unindexed_idx",
+        "n|rel|public.junior_threads_search_unindexed_idx"
+      ],
+      "reads": [
+        "e|tbl|public.junior_threads",
+        "n|sch|public",
+        "e|col|public.junior_threads.thread_id"
+      ]
+    },
+    {
+      "statementType": "rename_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "junior_threads",
+        "junior_conversations_search_idx"
+      ],
+      "writes": [
+        "s|idx|public.junior_conversations_search_idx",
+        "n|idx|public.junior_conversations_search_idx",
+        "n|rel|public.junior_conversations_search_idx",
+        "s|idx|public.junior_threads_search_idx",
+        "n|idx|public.junior_threads_search_idx",
+        "n|rel|public.junior_threads_search_idx"
+      ],
+      "reads": ["e|tbl|public.junior_threads", "n|sch|public"]
+    },
+    {
+      "statementType": "rename_constraint",
+      "statementTarget": ["table", "public", "junior_thread_annotations"],
+      "writes": [
+        "s|fk|public.junior_thread_annotations.junior_conversation_annotations_conversation_id_fk",
+        "n|fk|public.junior_thread_annotations.junior_conversation_annotations_conversation_id_fk",
+        "n|con|public.junior_thread_annotations.junior_conversation_annotations_conversation_id_fk",
+        "s|fk|public.junior_thread_annotations.junior_thread_annotations_thread_id_fk",
+        "n|fk|public.junior_thread_annotations.junior_thread_annotations_thread_id_fk",
+        "n|con|public.junior_thread_annotations.junior_thread_annotations_thread_id_fk"
+      ],
+      "reads": [
+        "n|tbl|public.junior_thread_annotations",
+        "n|sch|public",
+        "e|col|public.junior_thread_annotations.thread_id"
+      ]
+    },
+    {
+      "statementType": "rename_constraint",
+      "statementTarget": ["table", "public", "junior_thread_embeddings"],
+      "writes": [
+        "s|fk|public.junior_thread_embeddings.junior_conversation_embeddings_conversation_fk",
+        "n|fk|public.junior_thread_embeddings.junior_conversation_embeddings_conversation_fk",
+        "n|con|public.junior_thread_embeddings.junior_conversation_embeddings_conversation_fk",
+        "s|fk|public.junior_thread_embeddings.junior_thread_embeddings_thread_fk",
+        "n|fk|public.junior_thread_embeddings.junior_thread_embeddings_thread_fk",
+        "n|con|public.junior_thread_embeddings.junior_thread_embeddings_thread_fk"
+      ],
+      "reads": [
+        "n|tbl|public.junior_thread_embeddings",
+        "n|sch|public",
+        "e|col|public.junior_thread_embeddings.thread_id"
+      ]
+    },
+    {
+      "statementType": "rename_constraint",
+      "statementTarget": ["table", "public", "junior_thread_event_embeddings"],
+      "writes": [
+        "s|fk|public.junior_thread_event_embeddings.junior_conversation_event_embeddings_event_fk",
+        "n|fk|public.junior_thread_event_embeddings.junior_conversation_event_embeddings_event_fk",
+        "n|con|public.junior_thread_event_embeddings.junior_conversation_event_embeddings_event_fk",
+        "s|fk|public.junior_thread_event_embeddings.junior_thread_event_embeddings_event_fk",
+        "n|fk|public.junior_thread_event_embeddings.junior_thread_event_embeddings_event_fk",
+        "n|con|public.junior_thread_event_embeddings.junior_thread_event_embeddings_event_fk"
+      ],
+      "reads": [
+        "n|tbl|public.junior_thread_event_embeddings",
+        "n|sch|public",
+        "e|col|public.junior_thread_event_embeddings.thread_id",
+        "e|col|public.junior_thread_event_embeddings.seq"
+      ]
+    },
+    {
+      "statementType": "rename_constraint",
+      "statementTarget": ["table", "public", "junior_thread_event_lexemes"],
+      "writes": [
+        "s|fk|public.junior_thread_event_lexemes.junior_conversation_event_lexemes_event_fk",
+        "n|fk|public.junior_thread_event_lexemes.junior_conversation_event_lexemes_event_fk",
+        "n|con|public.junior_thread_event_lexemes.junior_conversation_event_lexemes_event_fk",
+        "s|fk|public.junior_thread_event_lexemes.junior_thread_event_lexemes_event_fk",
+        "n|fk|public.junior_thread_event_lexemes.junior_thread_event_lexemes_event_fk",
+        "n|con|public.junior_thread_event_lexemes.junior_thread_event_lexemes_event_fk"
+      ],
+      "reads": [
+        "n|tbl|public.junior_thread_event_lexemes",
+        "n|sch|public",
+        "e|col|public.junior_thread_event_lexemes.thread_id",
+        "e|col|public.junior_thread_event_lexemes.seq"
+      ]
+    },
+    {
+      "statementType": "rename_constraint",
+      "statementTarget": ["table", "public", "junior_thread_events"],
+      "writes": [
+        "s|fk|public.junior_thread_events.junior_conversation_events_conversation_id_junior_conversations",
+        "n|fk|public.junior_thread_events.junior_conversation_events_conversation_id_junior_conversations",
+        "n|con|public.junior_thread_events.junior_conversation_events_conversation_id_junior_conversations",
+        "s|fk|public.junior_thread_events.junior_thread_events_thread_id_fk",
+        "n|fk|public.junior_thread_events.junior_thread_events_thread_id_fk",
+        "n|con|public.junior_thread_events.junior_thread_events_thread_id_fk"
+      ],
+      "reads": [
+        "n|tbl|public.junior_thread_events",
+        "n|sch|public",
+        "e|col|public.junior_thread_events.thread_id"
+      ]
+    },
+    {
+      "statementType": "rename_constraint",
+      "statementTarget": ["table", "public", "junior_thread_metrics"],
+      "writes": [
+        "s|fk|public.junior_thread_metrics.junior_conversation_metrics_conversation_id_junior_conversation",
+        "n|fk|public.junior_thread_metrics.junior_conversation_metrics_conversation_id_junior_conversation",
+        "n|con|public.junior_thread_metrics.junior_conversation_metrics_conversation_id_junior_conversation",
+        "s|fk|public.junior_thread_metrics.junior_thread_metrics_thread_id_fk",
+        "n|fk|public.junior_thread_metrics.junior_thread_metrics_thread_id_fk",
+        "n|con|public.junior_thread_metrics.junior_thread_metrics_thread_id_fk"
+      ],
+      "reads": [
+        "n|tbl|public.junior_thread_metrics",
+        "n|sch|public",
+        "e|col|public.junior_thread_metrics.thread_id"
+      ]
+    },
+    {
+      "statementType": "rename_constraint",
+      "statementTarget": ["table", "public", "junior_thread_annotations"],
+      "writes": [
+        "s|pk|public.junior_thread_annotations",
+        "n|pk|public.junior_thread_annotations",
+        "n|con|public.junior_thread_annotations.junior_conversation_annotations_pk",
+        "n|rel|public.junior_conversation_annotations_pk",
+        "n|con|public.junior_thread_annotations.junior_thread_annotations_pk",
+        "n|rel|public.junior_thread_annotations_pk"
+      ],
+      "reads": [
+        "n|tbl|public.junior_thread_annotations",
+        "n|sch|public",
+        "e|col|public.junior_thread_annotations.thread_id",
+        "e|col|public.junior_thread_annotations.plugin",
+        "e|col|public.junior_thread_annotations.kind",
+        "e|col|public.junior_thread_annotations.key"
+      ]
+    },
+    {
+      "statementType": "rename_constraint",
+      "statementTarget": ["table", "public", "junior_thread_bindings"],
+      "writes": [
+        "s|pk|public.junior_thread_bindings",
+        "n|pk|public.junior_thread_bindings",
+        "n|con|public.junior_thread_bindings.junior_conversation_bindings_provider_conversation_pk",
+        "n|rel|public.junior_conversation_bindings_provider_conversation_pk",
+        "n|con|public.junior_thread_bindings.junior_thread_bindings_provider_thread_pk",
+        "n|rel|public.junior_thread_bindings_provider_thread_pk"
+      ],
+      "reads": [
+        "n|tbl|public.junior_thread_bindings",
+        "n|sch|public",
+        "e|col|public.junior_thread_bindings.provider",
+        "e|col|public.junior_thread_bindings.provider_tenant_id",
+        "e|col|public.junior_thread_bindings.provider_destination_id",
+        "e|col|public.junior_thread_bindings.provider_thread_id"
+      ]
+    },
+    {
+      "statementType": "rename_constraint",
+      "statementTarget": ["table", "public", "junior_thread_event_embeddings"],
+      "writes": [
+        "s|pk|public.junior_thread_event_embeddings",
+        "n|pk|public.junior_thread_event_embeddings",
+        "n|con|public.junior_thread_event_embeddings.junior_conversation_event_embeddings_pk",
+        "n|rel|public.junior_conversation_event_embeddings_pk",
+        "n|con|public.junior_thread_event_embeddings.junior_thread_event_embeddings_pk",
+        "n|rel|public.junior_thread_event_embeddings_pk"
+      ],
+      "reads": [
+        "n|tbl|public.junior_thread_event_embeddings",
+        "n|sch|public",
+        "e|col|public.junior_thread_event_embeddings.thread_id",
+        "e|col|public.junior_thread_event_embeddings.seq"
+      ]
+    },
+    {
+      "statementType": "rename_constraint",
+      "statementTarget": ["table", "public", "junior_thread_event_lexemes"],
+      "writes": [
+        "s|pk|public.junior_thread_event_lexemes",
+        "n|pk|public.junior_thread_event_lexemes",
+        "n|con|public.junior_thread_event_lexemes.junior_conversation_event_lexemes_pk",
+        "n|rel|public.junior_conversation_event_lexemes_pk",
+        "n|con|public.junior_thread_event_lexemes.junior_thread_event_lexemes_pk",
+        "n|rel|public.junior_thread_event_lexemes_pk"
+      ],
+      "reads": [
+        "n|tbl|public.junior_thread_event_lexemes",
+        "n|sch|public",
+        "e|col|public.junior_thread_event_lexemes.thread_id",
+        "e|col|public.junior_thread_event_lexemes.seq"
+      ]
+    },
+    {
+      "statementType": "rename_constraint",
+      "statementTarget": ["table", "public", "junior_thread_events"],
+      "writes": [
+        "s|pk|public.junior_thread_events",
+        "n|pk|public.junior_thread_events",
+        "n|con|public.junior_thread_events.junior_conversation_events_conversation_id_seq_pk",
+        "n|rel|public.junior_conversation_events_conversation_id_seq_pk",
+        "n|con|public.junior_thread_events.junior_thread_events_thread_id_seq_pk",
+        "n|rel|public.junior_thread_events_thread_id_seq_pk"
+      ],
+      "reads": [
+        "n|tbl|public.junior_thread_events",
+        "n|sch|public",
+        "e|col|public.junior_thread_events.thread_id",
+        "e|col|public.junior_thread_events.seq"
+      ]
+    },
+    {
+      "statementType": "rename_constraint",
+      "statementTarget": ["table", "public", "junior_thread_metrics"],
+      "writes": [
+        "s|pk|public.junior_thread_metrics",
+        "n|pk|public.junior_thread_metrics",
+        "n|con|public.junior_thread_metrics.junior_conversation_metrics_conversation_id_run_id_metric_pk",
+        "n|rel|public.junior_conversation_metrics_conversation_id_run_id_metric_pk",
+        "n|con|public.junior_thread_metrics.junior_thread_metrics_thread_id_run_id_metric_pk",
+        "n|rel|public.junior_thread_metrics_thread_id_run_id_metric_pk"
+      ],
+      "reads": [
+        "n|tbl|public.junior_thread_metrics",
+        "n|sch|public",
+        "e|col|public.junior_thread_metrics.thread_id",
+        "e|col|public.junior_thread_metrics.run_id",
+        "e|col|public.junior_thread_metrics.metric"
+      ]
+    },
+    {
+      "statementType": "rename_constraint",
+      "statementTarget": ["table", "public", "junior_thread_participants"],
+      "writes": [
+        "s|pk|public.junior_thread_participants",
+        "n|pk|public.junior_thread_participants",
+        "n|con|public.junior_thread_participants.junior_conversation_participants_user_root_pk",
+        "n|rel|public.junior_conversation_participants_user_root_pk",
+        "n|con|public.junior_thread_participants.junior_thread_participants_user_root_pk",
+        "n|rel|public.junior_thread_participants_user_root_pk"
+      ],
+      "reads": [
+        "n|tbl|public.junior_thread_participants",
+        "n|sch|public",
+        "e|col|public.junior_thread_participants.user_id",
+        "e|col|public.junior_thread_participants.root_thread_id"
+      ]
+    },
+    {
+      "statementType": "rename_constraint",
+      "statementTarget": ["table", "public", "junior_thread_read_positions"],
+      "writes": [
+        "s|pk|public.junior_thread_read_positions",
+        "n|pk|public.junior_thread_read_positions",
+        "n|con|public.junior_thread_read_positions.junior_conversation_read_positions_user_conversation_pk",
+        "n|rel|public.junior_conversation_read_positions_user_conversation_pk",
+        "n|con|public.junior_thread_read_positions.junior_thread_read_positions_user_thread_pk",
+        "n|rel|public.junior_thread_read_positions_user_thread_pk"
+      ],
+      "reads": [
+        "n|tbl|public.junior_thread_read_positions",
+        "n|sch|public",
+        "e|col|public.junior_thread_read_positions.user_id",
+        "e|col|public.junior_thread_read_positions.thread_id"
+      ]
+    },
+    {
+      "statementType": "recreate_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "junior_threads",
+        "junior_threads_root_activity_idx"
+      ],
+      "writes": [
+        "s|idx|public.junior_threads_root_activity_idx",
+        "n|idx|public.junior_threads_root_activity_idx",
+        "e|idx|public.junior_threads_root_activity_idx",
+        "n|rel|public.junior_threads_root_activity_idx"
+      ],
+      "reads": [
+        "n|tbl|public.junior_threads",
+        "n|sch|public",
+        "n|col|public.junior_threads.last_activity_at",
+        "n|col|public.junior_threads.thread_id"
+      ],
+      "sharedWrites": [],
+      "sqlHash": "1f646a8a08b9aa01"
+    },
+    {
+      "statementType": "alter_check",
+      "statementTarget": ["table", "public", "junior_threads"],
+      "writes": ["s|ck|public.junior_threads.junior_threads_kind_parent_check"],
+      "reads": [
+        "n|tbl|public.junior_threads",
+        "n|sch|public",
+        "n|col|public.junior_threads.kind",
+        "n|col|public.junior_threads.parent_thread_id",
+        "e|col|public.junior_threads.kind"
+      ],
+      "sqlHash": "87c6f97f69ed1841"
+    },
+    {
+      "statementType": "alter_check",
+      "statementTarget": ["table", "public", "junior_threads"],
+      "writes": ["s|ck|public.junior_threads.junior_threads_space_root_check"],
+      "reads": [
+        "n|tbl|public.junior_threads",
+        "n|sch|public",
+        "n|col|public.junior_threads.space_id",
+        "n|col|public.junior_threads.parent_thread_id",
+        "e|col|public.junior_threads.space_id"
+      ],
+      "sqlHash": "3367e12628d4a80a"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "rename",
+      "key": "tables\u0000[\"public\",\"junior_inbox_item_conversations\"]",
+      "set": {
+        "name": "junior_inbox_item_threads"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "tables\u0000[\"public\",\"junior_conversation_annotations\"]",
+      "set": {
+        "name": "junior_thread_annotations"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "tables\u0000[\"public\",\"junior_conversation_bindings\"]",
+      "set": {
+        "name": "junior_thread_bindings"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "tables\u0000[\"public\",\"junior_conversation_embeddings\"]",
+      "set": {
+        "name": "junior_thread_embeddings"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "tables\u0000[\"public\",\"junior_conversation_event_embeddings\"]",
+      "set": {
+        "name": "junior_thread_event_embeddings"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "tables\u0000[\"public\",\"junior_conversation_event_lexemes\"]",
+      "set": {
+        "name": "junior_thread_event_lexemes"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "tables\u0000[\"public\",\"junior_conversation_events\"]",
+      "set": {
+        "name": "junior_thread_events"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "tables\u0000[\"public\",\"junior_conversation_metrics\"]",
+      "set": {
+        "name": "junior_thread_metrics"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "tables\u0000[\"public\",\"junior_conversation_participants\"]",
+      "set": {
+        "name": "junior_thread_participants"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "tables\u0000[\"public\",\"junior_conversation_read_positions\"]",
+      "set": {
+        "name": "junior_thread_read_positions"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "tables\u0000[\"public\",\"junior_conversations\"]",
+      "set": {
+        "name": "junior_threads"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "columns\u0000[\"public\",\"junior_inbox_item_threads\",\"conversation_id\"]",
+      "set": {
+        "name": "thread_id"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "columns\u0000[\"public\",\"junior_thread_annotations\",\"conversation_id\"]",
+      "set": {
+        "name": "thread_id"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "columns\u0000[\"public\",\"junior_thread_bindings\",\"conversation_id\"]",
+      "set": {
+        "name": "thread_id"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "columns\u0000[\"public\",\"junior_thread_bindings\",\"provider_conversation_id\"]",
+      "set": {
+        "name": "provider_thread_id"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "columns\u0000[\"public\",\"junior_thread_embeddings\",\"conversation_id\"]",
+      "set": {
+        "name": "thread_id"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "columns\u0000[\"public\",\"junior_thread_event_embeddings\",\"conversation_id\"]",
+      "set": {
+        "name": "thread_id"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "columns\u0000[\"public\",\"junior_thread_event_lexemes\",\"conversation_id\"]",
+      "set": {
+        "name": "thread_id"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "columns\u0000[\"public\",\"junior_thread_events\",\"conversation_id\"]",
+      "set": {
+        "name": "thread_id"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "columns\u0000[\"public\",\"junior_thread_metrics\",\"conversation_id\"]",
+      "set": {
+        "name": "thread_id"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "columns\u0000[\"public\",\"junior_thread_participants\",\"root_conversation_id\"]",
+      "set": {
+        "name": "root_thread_id"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "columns\u0000[\"public\",\"junior_thread_read_positions\",\"conversation_id\"]",
+      "set": {
+        "name": "thread_id"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "columns\u0000[\"public\",\"junior_threads\",\"conversation_id\"]",
+      "set": {
+        "name": "thread_id"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "columns\u0000[\"public\",\"junior_threads\",\"parent_conversation_id\"]",
+      "set": {
+        "name": "parent_thread_id"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "columns\u0000[\"public\",\"junior_threads\",\"forked_from_conversation_id\"]",
+      "set": {
+        "name": "forked_from_thread_id"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "columns\u0000[\"public\",\"junior_threads\",\"root_conversation_id\"]",
+      "set": {
+        "name": "root_thread_id"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "checks\u0000[\"public\",\"junior_thread_embeddings\",\"junior_conversation_embeddings_dimensions_check\"]",
+      "set": {
+        "name": "junior_thread_embeddings_dimensions_check"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "checks\u0000[\"public\",\"junior_thread_event_embeddings\",\"junior_conversation_event_embeddings_dimensions_check\"]",
+      "set": {
+        "name": "junior_thread_event_embeddings_dimensions_check"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "checks\u0000[\"public\",\"junior_threads\",\"junior_conversations_kind_check\"]",
+      "set": {
+        "name": "junior_threads_kind_check"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "checks\u0000[\"public\",\"junior_threads\",\"junior_conversations_kind_parent_check\"]",
+      "set": {
+        "name": "junior_threads_kind_parent_check"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "checks\u0000[\"public\",\"junior_threads\",\"junior_conversations_space_root_check\"]",
+      "set": {
+        "name": "junior_threads_space_root_check"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "checks\u0000[\"public\",\"junior_threads\",\"junior_conversations_visibility_check\"]",
+      "set": {
+        "name": "junior_threads_visibility_check"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "indexes\u0000[\"public\",\"junior_inbox_item_conversations_conversation_idx\"]",
+      "set": {
+        "name": "junior_inbox_item_threads_thread_idx"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "indexes\u0000[\"public\",\"junior_conversation_annotations_subject_idx\"]",
+      "set": {
+        "name": "junior_thread_annotations_subject_idx"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "indexes\u0000[\"public\",\"junior_conversation_annotations_object_id_idx\"]",
+      "set": {
+        "name": "junior_thread_annotations_object_id_idx"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "indexes\u0000[\"public\",\"junior_conversation_bindings_conversation_idx\"]",
+      "set": {
+        "name": "junior_thread_bindings_thread_idx"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "indexes\u0000[\"public\",\"junior_conversation_event_embeddings_model_idx\"]",
+      "set": {
+        "name": "junior_thread_event_embeddings_model_idx"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "indexes\u0000[\"public\",\"junior_conversation_event_lexemes_lexemes_idx\"]",
+      "set": {
+        "name": "junior_thread_event_lexemes_lexemes_idx"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "indexes\u0000[\"public\",\"junior_conversation_event_lexemes_text_idx\"]",
+      "set": {
+        "name": "junior_thread_event_lexemes_text_idx"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "indexes\u0000[\"public\",\"junior_conversation_events_history_version_idx\"]",
+      "set": {
+        "name": "junior_thread_events_history_version_idx"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "indexes\u0000[\"public\",\"junior_conversation_events_type_idx\"]",
+      "set": {
+        "name": "junior_thread_events_type_idx"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "indexes\u0000[\"public\",\"junior_conversation_events_plugin_report_idx\"]",
+      "set": {
+        "name": "junior_thread_events_plugin_report_idx"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "indexes\u0000[\"public\",\"junior_conversation_events_guardian_review_time_idx\"]",
+      "set": {
+        "name": "junior_thread_events_guardian_review_time_idx"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "indexes\u0000[\"public\",\"junior_conversation_events_authorization_request_idx\"]",
+      "set": {
+        "name": "junior_thread_events_authorization_request_idx"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "indexes\u0000[\"public\",\"junior_conversation_events_plugin_conversation_idx\"]",
+      "set": {
+        "name": "junior_thread_events_plugin_thread_idx"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "indexes\u0000[\"public\",\"junior_conversation_events_tool_start_idx\"]",
+      "set": {
+        "name": "junior_thread_events_tool_start_idx"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "indexes\u0000[\"public\",\"junior_conversation_events_actor_identity_idx\"]",
+      "set": {
+        "name": "junior_thread_events_actor_identity_idx"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "indexes\u0000[\"public\",\"junior_conversation_events_turn_idx\"]",
+      "set": {
+        "name": "junior_thread_events_turn_idx"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "indexes\u0000[\"public\",\"junior_conversation_events_author_idx\"]",
+      "set": {
+        "name": "junior_thread_events_author_idx"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "indexes\u0000[\"public\",\"junior_conversation_events_message_role_idx\"]",
+      "set": {
+        "name": "junior_thread_events_message_role_idx"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "indexes\u0000[\"public\",\"junior_conversation_events_message_role_seq_idx\"]",
+      "set": {
+        "name": "junior_thread_events_message_role_seq_idx"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "indexes\u0000[\"public\",\"junior_conversation_events_message_search_idx\"]",
+      "set": {
+        "name": "junior_thread_events_message_search_idx"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "indexes\u0000[\"public\",\"junior_conversation_events_idempotency_idx\"]",
+      "set": {
+        "name": "junior_thread_events_idempotency_idx"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "indexes\u0000[\"public\",\"junior_conversation_metrics_actor_identity_occurred_at_idx\"]",
+      "set": {
+        "name": "junior_thread_metrics_actor_identity_occurred_at_idx"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "indexes\u0000[\"public\",\"junior_conversation_metrics_actor_metric_occurred_at_idx\"]",
+      "set": {
+        "name": "junior_thread_metrics_actor_metric_occurred_at_idx"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "indexes\u0000[\"public\",\"junior_conversation_metrics_occurred_at_metric_idx\"]",
+      "set": {
+        "name": "junior_thread_metrics_occurred_at_metric_idx"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "indexes\u0000[\"public\",\"junior_conversation_metrics_turn_metric_occurred_at_idx\"]",
+      "set": {
+        "name": "junior_thread_metrics_turn_metric_occurred_at_idx"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "indexes\u0000[\"public\",\"junior_conversation_participants_user_activity_idx\"]",
+      "set": {
+        "name": "junior_thread_participants_user_activity_idx"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "indexes\u0000[\"public\",\"junior_conversation_participants_root_idx\"]",
+      "set": {
+        "name": "junior_thread_participants_root_idx"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "indexes\u0000[\"public\",\"junior_conversation_participants_auto_archive_idx\"]",
+      "set": {
+        "name": "junior_thread_participants_auto_archive_idx"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "indexes\u0000[\"public\",\"junior_conversation_participants_unsubscribed_idx\"]",
+      "set": {
+        "name": "junior_thread_participants_unsubscribed_idx"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "indexes\u0000[\"public\",\"junior_conversations_last_activity_idx\"]",
+      "set": {
+        "name": "junior_threads_last_activity_idx"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "indexes\u0000[\"public\",\"junior_conversations_root_activity_idx\"]",
+      "set": {
+        "name": "junior_threads_root_activity_idx"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "indexes\u0000[\"public\",\"junior_conversations_active_idx\"]",
+      "set": {
+        "name": "junior_threads_active_idx"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "indexes\u0000[\"public\",\"junior_conversations_working_idx\"]",
+      "set": {
+        "name": "junior_threads_working_idx"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "indexes\u0000[\"public\",\"junior_conversations_needs_person_idx\"]",
+      "set": {
+        "name": "junior_threads_needs_person_idx"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "indexes\u0000[\"public\",\"junior_conversations_destination_activity_idx\"]",
+      "set": {
+        "name": "junior_threads_destination_activity_idx"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "indexes\u0000[\"public\",\"junior_conversations_actor_activity_idx\"]",
+      "set": {
+        "name": "junior_threads_actor_activity_idx"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "indexes\u0000[\"public\",\"junior_conversations_parent_idx\"]",
+      "set": {
+        "name": "junior_threads_parent_idx"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "indexes\u0000[\"public\",\"junior_conversations_space_activity_idx\"]",
+      "set": {
+        "name": "junior_threads_space_activity_idx"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "indexes\u0000[\"public\",\"junior_conversations_forked_from_idx\"]",
+      "set": {
+        "name": "junior_threads_forked_from_idx"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "indexes\u0000[\"public\",\"junior_conversations_root_idx\"]",
+      "set": {
+        "name": "junior_threads_root_idx"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "indexes\u0000[\"public\",\"junior_conversations_root_lookup_idx\"]",
+      "set": {
+        "name": "junior_threads_root_lookup_idx"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "indexes\u0000[\"public\",\"junior_conversations_space_root_idx\"]",
+      "set": {
+        "name": "junior_threads_space_root_idx"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "indexes\u0000[\"public\",\"junior_conversations_search_unindexed_idx\"]",
+      "set": {
+        "name": "junior_threads_search_unindexed_idx"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "indexes\u0000[\"public\",\"junior_conversations_search_idx\"]",
+      "set": {
+        "name": "junior_threads_search_idx"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "pks\u0000[\"public\",\"junior_thread_annotations\",\"junior_conversation_annotations_pk\"]",
+      "set": {
+        "name": "junior_thread_annotations_pk"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "pks\u0000[\"public\",\"junior_thread_bindings\",\"junior_conversation_bindings_provider_conversation_pk\"]",
+      "set": {
+        "name": "junior_thread_bindings_provider_thread_pk"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "pks\u0000[\"public\",\"junior_thread_event_embeddings\",\"junior_conversation_event_embeddings_pk\"]",
+      "set": {
+        "name": "junior_thread_event_embeddings_pk"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "pks\u0000[\"public\",\"junior_thread_event_lexemes\",\"junior_conversation_event_lexemes_pk\"]",
+      "set": {
+        "name": "junior_thread_event_lexemes_pk"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "pks\u0000[\"public\",\"junior_thread_events\",\"junior_conversation_events_conversation_id_seq_pk\"]",
+      "set": {
+        "name": "junior_thread_events_thread_id_seq_pk"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "pks\u0000[\"public\",\"junior_thread_metrics\",\"junior_conversation_metrics_conversation_id_run_id_metric_pk\"]",
+      "set": {
+        "name": "junior_thread_metrics_thread_id_run_id_metric_pk"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "pks\u0000[\"public\",\"junior_thread_participants\",\"junior_conversation_participants_user_root_pk\"]",
+      "set": {
+        "name": "junior_thread_participants_user_root_pk"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "pks\u0000[\"public\",\"junior_thread_read_positions\",\"junior_conversation_read_positions_user_conversation_pk\"]",
+      "set": {
+        "name": "junior_thread_read_positions_user_thread_pk"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "fks\u0000[\"public\",\"junior_thread_annotations\",\"junior_conversation_annotations_conversation_id_fk\"]",
+      "set": {
+        "name": "junior_thread_annotations_thread_id_fk"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "fks\u0000[\"public\",\"junior_thread_embeddings\",\"junior_conversation_embeddings_conversation_fk\"]",
+      "set": {
+        "name": "junior_thread_embeddings_thread_fk"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "fks\u0000[\"public\",\"junior_thread_event_embeddings\",\"junior_conversation_event_embeddings_event_fk\"]",
+      "set": {
+        "name": "junior_thread_event_embeddings_event_fk"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "fks\u0000[\"public\",\"junior_thread_event_lexemes\",\"junior_conversation_event_lexemes_event_fk\"]",
+      "set": {
+        "name": "junior_thread_event_lexemes_event_fk"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "fks\u0000[\"public\",\"junior_thread_events\",\"junior_conversation_events_conversation_id_junior_conversations\"]",
+      "set": {
+        "name": "junior_thread_events_thread_id_fk"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "fks\u0000[\"public\",\"junior_thread_metrics\",\"junior_conversation_metrics_conversation_id_junior_conversation\"]",
+      "set": {
+        "name": "junior_thread_metrics_thread_id_fk"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "indexes\u0000[\"public\",\"junior_threads_root_activity_idx\"]",
+      "set": {
+        "where": "\"parent_thread_id\" is null"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "checks\u0000[\"public\",\"junior_threads\",\"junior_threads_kind_parent_check\"]",
+      "set": {
+        "value": "\"kind\" is null or \"kind\" in ('root', 'thread') or ((\"kind\" in ('automation', 'lead', 'quick_question')) = (\"parent_thread_id\" is null))"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "checks\u0000[\"public\",\"junior_threads\",\"junior_threads_space_root_check\"]",
+      "set": {
+        "value": "\"space_id\" is null or \"parent_thread_id\" is null"
+      }
+    }
+  ]
+}

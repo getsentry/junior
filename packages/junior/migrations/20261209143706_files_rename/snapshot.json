@@ -1,0 +1,201 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "868a944e-61f9-4a1d-a81e-fb1af9d4fe84",
+  "prevIds": ["c536c9a5-0d90-4195-bbb7-a7f6adcf1007"],
+  "footprints": [
+    {
+      "statementType": "rename_table",
+      "statementTarget": ["table", "public", "junior_artifacts"],
+      "writes": [
+        "s|tbl|public.junior_artifacts",
+        "n|tbl|public.junior_artifacts",
+        "n|rel|public.junior_artifacts",
+        "n|type|public.junior_artifacts",
+        "s|tbl|public.junior_files",
+        "n|tbl|public.junior_files",
+        "n|rel|public.junior_files",
+        "n|type|public.junior_files"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "rename_constraint",
+      "statementTarget": ["table", "public", "junior_files"],
+      "writes": [
+        "s|ck|public.junior_files.junior_artifacts_visibility_check",
+        "n|ck|public.junior_files.junior_artifacts_visibility_check",
+        "n|con|public.junior_files.junior_artifacts_visibility_check",
+        "s|ck|public.junior_files.junior_files_visibility_check",
+        "n|ck|public.junior_files.junior_files_visibility_check",
+        "n|con|public.junior_files.junior_files_visibility_check"
+      ],
+      "reads": [
+        "n|tbl|public.junior_files",
+        "n|sch|public",
+        "e|col|public.junior_files.visibility"
+      ]
+    },
+    {
+      "statementType": "rename_constraint",
+      "statementTarget": ["table", "public", "junior_files"],
+      "writes": [
+        "s|ck|public.junior_files.junior_artifacts_path_visibility_check",
+        "n|ck|public.junior_files.junior_artifacts_path_visibility_check",
+        "n|con|public.junior_files.junior_artifacts_path_visibility_check",
+        "s|ck|public.junior_files.junior_files_path_visibility_check",
+        "n|ck|public.junior_files.junior_files_path_visibility_check",
+        "n|con|public.junior_files.junior_files_path_visibility_check"
+      ],
+      "reads": [
+        "n|tbl|public.junior_files",
+        "n|sch|public",
+        "e|col|public.junior_files.path",
+        "e|col|public.junior_files.visibility"
+      ]
+    },
+    {
+      "statementType": "rename_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "junior_files",
+        "junior_artifacts_conversation_path_uidx"
+      ],
+      "writes": [
+        "s|idx|public.junior_artifacts_conversation_path_uidx",
+        "n|idx|public.junior_artifacts_conversation_path_uidx",
+        "n|rel|public.junior_artifacts_conversation_path_uidx",
+        "s|idx|public.junior_files_conversation_path_uidx",
+        "n|idx|public.junior_files_conversation_path_uidx",
+        "n|rel|public.junior_files_conversation_path_uidx"
+      ],
+      "reads": [
+        "e|tbl|public.junior_files",
+        "n|sch|public",
+        "e|col|public.junior_files.conversation_id",
+        "e|col|public.junior_files.path"
+      ]
+    },
+    {
+      "statementType": "rename_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "junior_files",
+        "junior_artifacts_permanent_sha_uidx"
+      ],
+      "writes": [
+        "s|idx|public.junior_artifacts_permanent_sha_uidx",
+        "n|idx|public.junior_artifacts_permanent_sha_uidx",
+        "n|rel|public.junior_artifacts_permanent_sha_uidx",
+        "s|idx|public.junior_files_permanent_sha_uidx",
+        "n|idx|public.junior_files_permanent_sha_uidx",
+        "n|rel|public.junior_files_permanent_sha_uidx"
+      ],
+      "reads": [
+        "e|tbl|public.junior_files",
+        "n|sch|public",
+        "e|col|public.junior_files.conversation_id",
+        "e|col|public.junior_files.sha256"
+      ]
+    },
+    {
+      "statementType": "rename_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "junior_files",
+        "junior_artifacts_gc_idx"
+      ],
+      "writes": [
+        "s|idx|public.junior_artifacts_gc_idx",
+        "n|idx|public.junior_artifacts_gc_idx",
+        "n|rel|public.junior_artifacts_gc_idx",
+        "s|idx|public.junior_files_gc_idx",
+        "n|idx|public.junior_files_gc_idx",
+        "n|rel|public.junior_files_gc_idx"
+      ],
+      "reads": [
+        "e|tbl|public.junior_files",
+        "n|sch|public",
+        "e|col|public.junior_files.delete_requested_at",
+        "e|col|public.junior_files.created_at"
+      ]
+    },
+    {
+      "statementType": "rename_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "junior_files",
+        "junior_artifacts_conversation_idx"
+      ],
+      "writes": [
+        "s|idx|public.junior_artifacts_conversation_idx",
+        "n|idx|public.junior_artifacts_conversation_idx",
+        "n|rel|public.junior_artifacts_conversation_idx",
+        "s|idx|public.junior_files_conversation_idx",
+        "n|idx|public.junior_files_conversation_idx",
+        "n|rel|public.junior_files_conversation_idx"
+      ],
+      "reads": [
+        "e|tbl|public.junior_files",
+        "n|sch|public",
+        "e|col|public.junior_files.conversation_id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "rename",
+      "key": "tables\u0000[\"public\",\"junior_artifacts\"]",
+      "set": {
+        "name": "junior_files"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "checks\u0000[\"public\",\"junior_files\",\"junior_artifacts_visibility_check\"]",
+      "set": {
+        "name": "junior_files_visibility_check"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "checks\u0000[\"public\",\"junior_files\",\"junior_artifacts_path_visibility_check\"]",
+      "set": {
+        "name": "junior_files_path_visibility_check"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "indexes\u0000[\"public\",\"junior_artifacts_conversation_path_uidx\"]",
+      "set": {
+        "name": "junior_files_conversation_path_uidx"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "indexes\u0000[\"public\",\"junior_artifacts_permanent_sha_uidx\"]",
+      "set": {
+        "name": "junior_files_permanent_sha_uidx"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "indexes\u0000[\"public\",\"junior_artifacts_gc_idx\"]",
+      "set": {
+        "name": "junior_files_gc_idx"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "indexes\u0000[\"public\",\"junior_artifacts_conversation_idx\"]",
+      "set": {
+        "name": "junior_files_conversation_idx"
+      }
+    }
+  ]
+}

@@ -1,58 +1,31 @@
-/**
- * Own the remote MCP HTTP edge: discovery metadata, OAuth endpoints, and the
- * Streamable HTTP route at `/api/mcp`.
- */
 import type { AppContext } from "@/app/context-types";
 import { Hono } from "hono";
+import type { User } from "@sentry/junior-plugin-api";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
-import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 import { isAllowedDomain, parseEmail } from "@/chat/identities/trust";
-import { handleMcpAuthorize } from "./oauth/authorization";
-import { authenticateMcpAccessToken } from "./oauth/grants";
+import { authenticateMcpAccessToken } from "@/api/oauth/grants";
 import {
-  MCP_AUTHORIZATION_SERVER_METADATA_PATH,
-  MCP_AUTHORIZE_PATH,
-  MCP_PATH,
-  MCP_TOKEN_PATH,
-  MCP_RESOURCE_METADATA_PATH,
-  authorizationServerMetadata,
   protectedResourceMetadata,
-  resolveMcpUrls,
-  type McpUrls,
-} from "./oauth/metadata";
-import { MCP_ALL_SCOPES } from "./oauth/scopes";
+  resolveOAuthUrls,
+  type OAuthUrls,
+} from "@/api/oauth/metadata";
+import { MCP_PATH, MCP_RESOURCE_METADATA_PATH } from "./paths";
+import { MCP_ALL_SCOPES, type McpScope } from "@/api/oauth/scopes";
 import { handleMcpServerRequest } from "./server";
-import type { McpState } from "./oauth/state";
-import { handleMcpToken, mcpTokenBodyLimit } from "./oauth/token";
+import type { OAuthState } from "@/api/oauth/state";
 
-/** Host paths that the app forwards to the MCP handler. */
-export const MCP_ROUTE_PATHS = [
-  MCP_PATH,
-  MCP_RESOURCE_METADATA_PATH,
-  MCP_AUTHORIZATION_SERVER_METADATA_PATH,
-  MCP_AUTHORIZE_PATH,
-  MCP_TOKEN_PATH,
-];
+export const MCP_ROUTE_PATHS = [MCP_PATH, MCP_RESOURCE_METADATA_PATH];
 
 type McpHttpHandlerOptions = {
-  /** The app's `allowedDomains`. */
   allowedDomains: readonly string[];
   app: AppContext;
-  /** Attachment storage for messages that MCP clients send. */
   attachmentStorage: AttachmentStorage;
-  /** Configured public origin. Unset allows only loopback request origins. */
   baseURL?: string | undefined;
-  /** Conversation work queue. Stopping a Turn clears its queued work. */
-  queue: ConversationWorkQueue;
-  state: McpState;
+  state: OAuthState;
 };
 
-/**
- * Return the RFC 6750 challenge that points clients to resource metadata.
- * A request that sent a token also gets `invalid_token`.
- */
-function unauthorized(urls: McpUrls, sentToken: boolean): Response {
+function unauthorized(urls: OAuthUrls, sentToken: boolean): Response {
   const error = sentToken ? 'error="invalid_token", ' : "";
   return new Response(null, {
     status: 401,
@@ -70,34 +43,21 @@ function bearerToken(request: Request): string | undefined {
   return match?.[1];
 }
 
-/** Create the fetch handler for every path in `MCP_ROUTE_PATHS`. */
 export function createMcpHttpHandler(
   options: McpHttpHandlerOptions,
 ): (request: Request) => Response | Promise<Response> {
   const app = new Hono();
-  const urls = (request: Request) => resolveMcpUrls(request, options.baseURL);
+  const urls = (request: Request) =>
+    resolveOAuthUrls(request, "mcp", options.baseURL);
 
   app.get(MCP_RESOURCE_METADATA_PATH, (c) =>
     Response.json(protectedResourceMetadata(urls(c.req.raw))),
   );
-  app.get(MCP_AUTHORIZATION_SERVER_METADATA_PATH, (c) =>
-    Response.json(authorizationServerMetadata(urls(c.req.raw))),
-  );
-  app.get(MCP_AUTHORIZE_PATH, (c) =>
-    handleMcpAuthorize({
-      request: c.req.raw,
-      state: options.state,
-      urls: urls(c.req.raw),
-    }),
-  );
-  app.post(MCP_TOKEN_PATH, mcpTokenBodyLimit, (c) =>
-    handleMcpToken({ request: c.req.raw, state: options.state }),
-  );
-  // Personal tokens and dashboard sessions do not pass, because an MCP grant
-  // is a separate consent.
-  app.on(["GET", "POST", "DELETE"], MCP_PATH, async (c) => {
-    const requestUrls = urls(c.req.raw);
-    const token = bearerToken(c.req.raw);
+  async function authenticate(
+    request: Request,
+  ): Promise<{ scopes: McpScope[]; user: User } | Response> {
+    const requestUrls = urls(request);
+    const token = bearerToken(request);
     const grant = token
       ? await authenticateMcpAccessToken({
           resource: requestUrls.resource,
@@ -116,16 +76,20 @@ export function createMcpHttpHandler(
         ? await resolveViewerUser(options.app, grant.email)
         : undefined;
     if (!grant || !user) return unauthorized(requestUrls, token !== undefined);
-    // The stateless transport has no session to stream or delete.
+    return { scopes: grant.scopes, user };
+  }
+
+  app.on(["GET", "POST", "DELETE"], MCP_PATH, async (c) => {
+    const viewer = await authenticate(c.req.raw);
+    if (viewer instanceof Response) return viewer;
     if (c.req.method !== "POST") {
       return new Response(null, { status: 405, headers: { allow: "POST" } });
     }
     return await handleMcpServerRequest(c.req.raw, {
       app: options.app,
       attachmentStorage: options.attachmentStorage,
-      queue: options.queue,
-      scopes: grant.scopes,
-      user,
+      scopes: viewer.scopes,
+      user: viewer.user,
     });
   });
 

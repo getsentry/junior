@@ -1,0 +1,89 @@
+import * as z from "zod";
+
+export const threadStatsItemSchema = z
+  .object({
+    active: z.number(),
+    threads: z.number(),
+    durationMs: z.number(),
+    failed: z.number(),
+    label: z.string(),
+    costUsd: z.number().optional(),
+    tokens: z.number().optional(),
+  })
+  .strict();
+
+export const threadMetricBucketSchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}(T\d{2})?$/);
+
+export const threadMetricDaySchema = z
+  .object({
+    cachedInputTokens: z.number().optional(),
+    cacheCreationTokens: z.number().optional(),
+    threads: z.number(),
+    costUsd: z.number().optional(),
+    date: threadMetricBucketSchema,
+    durationMs: z.number(),
+    inputTokens: z.number().optional(),
+    mergedCodeChangeCostUsd: z.number().optional(),
+    mergedCodeChanges: z.number().optional(),
+    tokens: z.number().optional(),
+  })
+  .strict();
+
+export const personSpendDaySchema = z
+  .object({
+    automationCostUsd: z.number(),
+    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    eventCostUsd: z.number(),
+    medianPersonCostUsd: z.number().optional(),
+    otherCostUsd: z.number(),
+    people: z.number(),
+    personCostUsd: z.number(),
+  })
+  .strict();
+
+export const guardianMetricDaySchema = z
+  .object({
+    allow: z.number(),
+    ask: z.number(),
+    costUsd: z.number().optional(),
+    date: threadMetricBucketSchema,
+    deny: z.number(),
+    requests: z.number(),
+  })
+  .strict();
+
+export const guardianStatsSchema = z
+  .object({
+    allow: z.number(),
+    ask: z.number(),
+    costUsd: z.number().optional(),
+    deny: z.number(),
+    metricDays: z.array(guardianMetricDaySchema),
+    metricHours: z.array(guardianMetricDaySchema).optional(),
+    metricSixHours: z.array(guardianMetricDaySchema).optional(),
+    requests: z.number(),
+  })
+  .strict();
+
+export const threadStatsReportSchema = z
+  .object({
+    generatedAt: z.string(),
+    guardian: guardianStatsSchema,
+    metricDays: z.array(threadMetricDaySchema),
+    metricHours: z.array(threadMetricDaySchema).optional(),
+    metricSixHours: z.array(threadMetricDaySchema).optional(),
+    personSpendDays: z.array(personSpendDaySchema),
+    source: z.literal("conversation_index"),
+    windowEnd: z.string(),
+    windowStart: z.string(),
+  })
+  .strict();
+
+export type ThreadStatsItem = z.infer<typeof threadStatsItemSchema>;
+export type ThreadMetricDay = z.infer<typeof threadMetricDaySchema>;
+export type PersonSpendDay = z.infer<typeof personSpendDaySchema>;
+export type GuardianMetricDay = z.infer<typeof guardianMetricDaySchema>;
+export type GuardianStats = z.infer<typeof guardianStatsSchema>;
+export type ThreadStatsReport = z.infer<typeof threadStatsReportSchema>;

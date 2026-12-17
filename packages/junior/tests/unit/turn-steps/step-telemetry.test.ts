@@ -7,9 +7,6 @@ import { useLogRecords } from "../../fixtures/logging";
 import { createAssistantMessage } from "../../fixtures/model-stream";
 import { useSentryCapture } from "../../fixtures/sentry";
 
-// Instrumentation: the host names each failure that core reports with main's
-// event names and attributes, and returns the event id that the Turn stores.
-
 const { events } = useSentryCapture();
 const BOT = { reasoningLevel: "medium" } as const;
 const records = useLogRecords();
@@ -43,7 +40,7 @@ describe("the host's names for core's failure reports", () => {
     const reference = reportStepFailure(
       {
         kind: "attempts_exhausted",
-        conversationId: "conversation-1",
+        threadId: "conversation-1",
         turnId: "turn-1",
         attempts: 4,
       },
@@ -60,7 +57,6 @@ describe("the host's names for core's failure reports", () => {
       "app.run_id": "turn-1",
       "app.turn_id": "turn-1",
     });
-    // Sentry drops a second capture of one error, so both reach it.
     expect(events).toHaveLength(2);
     expect(events[1]?.event_id).toBe(reference);
   });
@@ -131,7 +127,6 @@ describe("the host's names for core's failure reports", () => {
       "app.ai.provider_error.retryable": false,
       "app.ai.provider_error.status": 400,
       "app.ai.failure_reason": "invalid_request",
-      // Main's diagnostics of the run, with the failed reply.
       "app.ai.outcome": "provider_error",
       "app.ai.assistant_messages": 2,
       "app.ai.tool_call_count": 1,

@@ -135,11 +135,11 @@
           {
             "group": ["**/conversationSections"],
             "importNames": ["buildTimeSections"],
-            "message": "Render a conversation list through ConversationSectionList, so every list groups, sorts, and holds its rows the same way."
+            "message": "Render a conversation list through ThreadSectionList, so every list groups, sorts, and holds its rows the same way."
           },
           {
             "group": ["**/heldListOrder"],
-            "message": "Render a conversation list through ConversationSectionList, so every list groups, sorts, and holds its rows the same way."
+            "message": "Render a conversation list through ThreadSectionList, so every list groups, sorts, and holds its rows the same way."
           }
         ]
       }
@@ -207,7 +207,7 @@
       }
     },
     {
-      "files": ["src/client/shell/conversations/ConversationSectionList.tsx"],
+      "files": ["src/client/shell/threads/ThreadSectionList.tsx"],
       "rules": {
         "no-restricted-imports": "off"
       }

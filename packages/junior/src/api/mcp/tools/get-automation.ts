@@ -19,10 +19,6 @@ import {
 
 const RECENT_RUN_LIMIT = 10;
 
-/**
- * Register `getAutomation`, which reads one Automation, its settings with
- * their revision, and its recent runs.
- */
 export function registerGetAutomationTool(
   server: McpServer,
   { app, user }: McpToolContext,
@@ -46,7 +42,7 @@ export function registerGetAutomationTool(
               executedAt: z.string(),
               status: automationExecutionStatusSchema,
               error: z.string().optional(),
-              conversationId: z.string().optional(),
+              threadId: z.string().optional(),
             })
             .strict(),
         ),
@@ -71,11 +67,11 @@ export function registerGetAutomationTool(
           settings,
           runs: list.executions
             .slice(0, RECENT_RUN_LIMIT)
-            .map(({ conversationId, error, executedAt, status }) => ({
+            .map(({ threadId, error, executedAt, status }) => ({
               executedAt,
               status,
               ...(error ? { error } : undefined),
-              ...(conversationId ? { conversationId } : undefined),
+              ...(threadId ? { threadId } : undefined),
             })),
         });
       } catch (error) {

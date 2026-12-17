@@ -12,7 +12,6 @@ import {
   type GoogleToolContext,
 } from "../google-api";
 
-/** Format one interval for people, in the requested time zone. */
 export function formatInterval(
   startMs: number,
   endMs: number,
@@ -35,10 +34,8 @@ export function formatInterval(
   return `${day}, ${time().format(startMs)} – ${time("short").format(endMs)}`;
 }
 
-/** Longest event Junior may create or move an event to. */
 export const MAX_EVENT_MS = 8 * 60 * 60 * 1000;
 
-/** Google attendee fields that tools read and return. */
 export const googleAttendeeSchema = z
   .object({
     displayName: z.string().optional(),
@@ -49,7 +46,6 @@ export const googleAttendeeSchema = z
   })
   .loose();
 
-/** One attendee in a tool result. */
 export const attendeeOutputSchema = z.object({
   email: z.string(),
   optional: z.boolean().optional(),
@@ -60,7 +56,6 @@ export const attendeeOutputSchema = z.object({
 
 const RESPONSES = new Set(["accepted", "declined", "tentative", "needsAction"]);
 
-/** Shape Google attendees for a tool result. Room resources are left out. */
 export function attendeeResults(
   attendees: Array<z.infer<typeof googleAttendeeSchema>> | undefined,
 ): Array<z.infer<typeof attendeeOutputSchema>> {
@@ -81,23 +76,9 @@ export function attendeeResults(
     }));
 }
 
-// Personal Google accounts have no Workspace domain to choose.
 const CONSUMER_DOMAINS = new Set(["gmail.com", "googlemail.com"]);
 const ACCOUNT_CHOOSER_URL = "https://accounts.google.com/AccountChooser";
 
-/**
- * Make a Google Calendar event link open in the viewer's Workspace account.
- *
- * Google opens a plain event link in the browser's default account, which is
- * often a personal one. AccountChooser picks the signed-in account of the
- * Workspace domain, then continues to the event. Everyone in a Slack thread
- * sees the same link, so the domain comes from Junior's own account, not the
- * requester. `authuser`, `authdomain`, `login_hint`, `hd` on the event link,
- * and `/u/<email>/` do not work for every viewer.
- *
- * Returns the link unchanged for a consumer domain, a link that is not an
- * event link, or a link that already goes through AccountChooser.
- */
 export function accountChooserLink(url: string, accountEmail: string): string {
   const domain = emailDomain(accountEmail);
   if (
@@ -113,7 +94,6 @@ export function accountChooserLink(url: string, accountEmail: string): string {
   return chooser.toString();
 }
 
-/** Event fields that Junior reads back from its own calendar. */
 export const ownEventSchema = z.object({
   attendees: z.array(googleAttendeeSchema).optional(),
   description: z.string().optional(),
@@ -132,12 +112,6 @@ export const ownEventSchema = z.object({
 
 export type OwnEvent = z.infer<typeof ownEventSchema>;
 
-/**
- * Shape one event on Junior's calendar for a tool result.
- *
- * Core saves the Calendar event annotation and shows its card with the next
- * reply. The event id is the key, so a change replaces the saved card.
- */
 export function ownEventResult(
   event: OwnEvent,
   timeZone: string,
@@ -157,8 +131,6 @@ export function ownEventResult(
     key: event.id,
     subject: { id: event.id, kind: GOOGLE_SUBJECT_KINDS.calendarEvent },
     objectType: "calendar_event",
-    // People can edit the event in Calendar. Shorten long values so a
-    // completed change never fails on the annotation schema.
     title: (event.summary?.trim() || "Untitled event").slice(0, 512),
     url: url || null,
   };
@@ -180,7 +152,6 @@ export function ownEventResult(
   };
 }
 
-/** Output fields shared by the tools that create or change Junior's events. */
 export const ownEventOutputFields = {
   attendees: z.array(attendeeOutputSchema),
   end: z.string(),
@@ -203,7 +174,6 @@ export const ownEventOutputFields = {
   video_call_url: z.string().optional(),
 };
 
-/** Event id or link input for tools that act on an event Junior organizes. */
 export const ownEventIdSchema = z
   .string()
   .trim()
@@ -215,12 +185,6 @@ export const ownEventIdSchema = z
 
 const EVENT_ID_PATTERN = /^[A-Za-z0-9_]{5,1024}$/;
 
-/**
- * Return the event id from an id or a Google Calendar event link.
- *
- * A link's `eid` value is base64 for `<eventId> <calendar email>`. An
- * AccountChooser link holds the event link in `continue`.
- */
 export function parseEventId(value: string): string {
   let eventId = value;
   if (value.startsWith("https://") || value.startsWith("http://")) {
@@ -241,21 +205,10 @@ export function parseEventId(value: string): string {
 
 const cancelledEventSchema = z.object({ status: z.literal("cancelled") });
 
-/** Result of reading an event that Junior organizes. */
 export type OwnEventRead =
   | { event: OwnEvent; eventId: string; path: string; status: "active" }
   | { eventId: string; path: string; status: "cancelled" };
 
-/**
- * Read an event that Junior organizes, for a requester who is invited to it.
- *
- * Only invited people may change or cancel an event. This keeps one requester
- * from moving or cancelling a meeting that Junior set up for others.
- *
- * A deleted event on Junior's calendar comes back as `cancelled`. Google
- * returns it as HTTP 410, or as a stub with only `id` and `status`, so it has
- * no organizer or attendees to check. Callers must not change it.
- */
 export async function readOwnEventForRequester(
   ctx: GoogleToolContext,
   eventIdOrLink: string,

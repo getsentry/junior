@@ -1,53 +1,45 @@
 import { randomUUID } from "node:crypto";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { encodeConversationCursor } from "@/conversations/cursor";
-import { appendConversationMessageForViewer } from "@/conversations/create";
+import { appendThreadMessageForViewer } from "@/threads/create";
+import { readThreadLastEventSeq } from "@/threads/event-page";
+import { threadPendingMessageDeliverySchema } from "@/threads/schema/pending-messages";
 import {
-  readConversationLastEventSeq,
-  readConversationMessageEventSeq,
-} from "@/conversations/event-page";
-import { conversationPendingMessageDeliverySchema } from "@/conversations/schema/pending-messages";
-import { getDashboardConversationLink } from "@/chat/dashboard-link";
-import {
-  mcpAcceptedMessageSchema,
-  mcpConversationIdSchema,
+  mcpToolAcceptedMessage,
+  mcpToolAcceptedMessageSchema,
+  mcpThreadIdSchema,
   mcpIdempotencyKeySchema,
   mcpMessageTextSchema,
-  readMcpPendingWorkAfterSend,
-} from "../conversation";
+  readSentMessageFollowUp,
+} from "../thread";
 import {
   apiToolError,
-  isConversationParticipant,
+  isThreadParticipant,
   mcpToolError,
   mcpToolResult,
   type McpToolContext,
 } from "../tool-context";
 
-/**
- * Register `sendMessage`, which adds the user's message to a Conversation.
- * Junior reads it in a new Turn, or after the running Turn.
- */
 export function registerSendMessageTool(
   server: McpServer,
-  { app, attachmentStorage, queue, user }: McpToolContext,
+  { app, attachmentStorage, user }: McpToolContext,
 ): void {
   server.registerTool(
     "sendMessage",
     {
       title: "Send message",
       description:
-        "Send a message as you to one of your conversations. The agent answers in the background. When a turn is running, the message waits for it unless `delivery` is `interrupt`. Returns the messages that no turn has read yet and a `cursor`. Pass the `cursor` as `after` to getConversation to read the reply.",
+        "Send a message as you to one of your threads. The agent answers in the background. When a turn is running, the message waits for it unless `delivery` is `interrupt`. Returns the messages that no turn has read yet and a `cursor`. Pass the `cursor` as `after` to getThread to read the reply.",
       inputSchema: {
-        conversationId: mcpConversationIdSchema,
+        threadId: mcpThreadIdSchema,
         message: mcpMessageTextSchema,
         idempotencyKey: mcpIdempotencyKeySchema,
-        delivery: conversationPendingMessageDeliverySchema
+        delivery: threadPendingMessageDeliverySchema
           .default("defer")
           .describe(
             "`defer` waits for the running turn to end. `interrupt` joins the running turn at its next safe step. Use it to correct or add to the work in progress.",
           ),
       },
-      outputSchema: mcpAcceptedMessageSchema,
+      outputSchema: mcpToolAcceptedMessageSchema,
       annotations: {
         destructiveHint: false,
         idempotentHint: false,
@@ -55,53 +47,33 @@ export function registerSendMessageTool(
         readOnlyHint: false,
       },
     },
-    async ({ conversationId, delivery, idempotencyKey, message }) => {
-      if (
-        !(await isConversationParticipant(app.sql.db(), user, conversationId))
-      ) {
-        return mcpToolError("Conversation not found.");
+    async ({ threadId, delivery, idempotencyKey, message }) => {
+      if (!(await isThreadParticipant(app.sql.db(), user, threadId))) {
+        return mcpToolError("Thread not found.");
       }
-      // Read the position before the send, so the reply always comes after it.
-      const lastSeq = await readConversationLastEventSeq(
-        app.sql,
-        conversationId,
-      );
+      const lastSeq = await readThreadLastEventSeq(app.sql, threadId);
       let accepted;
       try {
-        accepted = await appendConversationMessageForViewer(
+        accepted = await appendThreadMessageForViewer(
           app,
           user,
-          conversationId,
-          { idempotencyKey: idempotencyKey ?? randomUUID(), message },
-          { attachmentStorage, queue },
+          threadId,
+          {
+            idempotencyKey: idempotencyKey ?? randomUUID(),
+            message,
+          },
+          { attachmentStorage },
           delivery,
         );
       } catch (error) {
         return apiToolError(error);
       }
-      // A retry can come after a Turn read the message and replied. Start
-      // before the message then, so the cursor does not skip the reply.
-      const messageSeq =
-        accepted.status === "duplicate"
-          ? await readConversationMessageEventSeq(
-              app.sql,
-              accepted.conversationId,
-              accepted.messageId,
-            )
-          : undefined;
-      return mcpToolResult({
-        ...accepted,
-        ...(await readMcpPendingWorkAfterSend(
-          app,
-          user,
-          accepted.conversationId,
-        )),
-        cursor: encodeConversationCursor(app, {
-          conversationId: accepted.conversationId,
-          seq: messageSeq === undefined ? lastSeq : messageSeq - 1,
+      return mcpToolResult(
+        mcpToolAcceptedMessage({
+          ...accepted,
+          ...(await readSentMessageFollowUp(app, user, accepted, lastSeq)),
         }),
-        url: getDashboardConversationLink(app, accepted.conversationId),
-      });
+      );
     },
   );
 }

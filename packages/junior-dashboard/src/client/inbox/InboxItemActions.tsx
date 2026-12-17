@@ -1,4 +1,4 @@
-import { Wrench, type LucideIcon } from "lucide-react";
+import { Clock3, Wrench, type LucideIcon } from "lucide-react";
 import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import {
   buttonUserInputField,
@@ -24,13 +24,9 @@ import { answerRows } from "./inboxItemFormat";
 import { useReportUnsentAnswer } from "./UnsentAnswers";
 import { formatRelativeTime } from "../time";
 import { InboxItemCloser } from "./InboxItemPeople";
-import { RowDismissButton } from "./RowDismissButton";
+import { ButtonLabel, RowDismissButton } from "./RowDismissButton";
+import { ATTENTION_TONE_CLASS } from "../threads/ThreadMeta";
 
-/**
- * The actions of an item's subject kind that the viewer can take, such as
- * Keep fixing. An item added with a question before kinds had actions
- * shows that question's choice instead.
- */
 export function itemKindActions(
   item: InboxItemPayload,
 ): NonNullable<InboxItemPayload["subject"]["actions"]> {
@@ -46,13 +42,20 @@ const KIND_ACTION_ICONS: Record<KindActionIcon, LucideIcon> = {
   wrench: Wrench,
 };
 
-// Only an open card snoozes from here, so its snooze code stays out of the
-// first load.
 const CardSnoozeButton = lazy(() =>
   import("./CardSnoozeButton").then((module) => ({
     default: module.CardSnoozeButton,
   })),
 );
+
+function SnoozeButtonPlaceholder() {
+  return (
+    <Button disabled variant="ghost">
+      <Clock3 aria-hidden="true" className={ATTENTION_TONE_CLASS} size={15} />
+      <ButtonLabel>Snooze</ButtonLabel>
+    </Button>
+  );
+}
 
 function actionError(error: unknown): string {
   if (error instanceof DashboardApiError && error.apiError) {
@@ -61,7 +64,6 @@ function actionError(error: unknown): string {
   return "Could not save this action. Try again.";
 }
 
-/** Show the submitted answer as one line for each answered field. */
 export function AnswerSummary(props: {
   answer: NonNullable<InboxItemPayload["answer"]>;
   request: UserInputRequest;
@@ -81,7 +83,6 @@ export function AnswerSummary(props: {
   );
 }
 
-/** Show who closed an item, when, and the submitted answer. */
 function ClosedSummary(props: { item: InboxItemPayload }) {
   const { item } = props;
   const what = item.status === "dismissed" ? "dismissed" : "closed";
@@ -105,45 +106,22 @@ function ClosedSummary(props: { item: InboxItemPayload }) {
   );
 }
 
-/**
- * Show the actions that the viewer can take on one Inbox item, or how it
- * closed. The Inbox, the transcript, and the side panel use it, so a
- * question reads the same on each. A caller that shows
- * its own Dismiss turns this one off. A To-do for the viewer adds Mark
- * done, its main action, last. `onAction` takes the actions in its
- * place and reports their failures itself. An answer that failed shows
- * again in the form.
- */
 export function InboxItemActions(props: {
-  /** What Junior said around the question, before the question. */
   context?: ReactNode;
   dismiss?: boolean;
-  /** More actions after Take and Dismiss, such as an Inbox card's Snooze. */
   extra?: ReactNode;
   item: InboxItemPayload;
   onAction?(body: InboxItemActionBody): Promise<void>;
-  /**
-   * False leaves out Snooze, such as on a transcript card, which reads the
-   * question and not the viewer's snooze of its item.
-   */
   snooze?: false;
-  /** The take button's label, or false to leave it out. */
   take?: string | false;
 }) {
   const action = useInboxItemAction();
-  // The card shows closed as the viewer's action starts. A caller with
-  // `onAction` shows its own pending state.
   const closing = useClosingInboxItem(props.item);
   const item = props.onAction ? props.item : closing;
-  // A closing action takes the card away at once, and a failed one brings
-  // it back, so the failure comes from the action, not from state here.
   const failed = useFailedInboxItemAction(item.id);
   const [unsent, setUnsent] = useState(false);
-  // `onAction` sends without `action`, so it keeps its own pending state.
   const [sending, setSending] = useState(false);
   useReportUnsentAnswer(item, unsent);
-  // An item can close elsewhere, such as in Slack, with answers unsent here.
-  // A failed action here brings its draft back, so only the server counts.
   useEffect(() => {
     if (props.item.status !== "open") clearAnswerDraft(props.item.id);
   }, [props.item.id, props.item.status]);
@@ -152,7 +130,6 @@ export function InboxItemActions(props: {
   if (!item.canAct && !item.canAnswer) {
     return (
       <div className="grid gap-3">
-        {/* Anyone who sees an item sees what it is about. */}
         <InboxItemRelated item={item} />
         <div className="flex flex-wrap items-center gap-2">
           <p className="m-0 text-sm text-dashboard-text-muted">
@@ -180,24 +157,17 @@ export function InboxItemActions(props: {
     await action.mutateAsync(inboxItemActionArgs(item, body));
   }
 
-  // A To-do for the viewer closes with Mark done, its main action. A plugin
-  // kind can bring its own, such as Keep fixing.
   const todo = item.todoId !== undefined;
   const question = inboxItemQuestion(item.request);
   const kindActions = itemKindActions(item);
-  // A reader of a public question can dismiss it, like an assignee.
   const dismiss = item.canAnswer && (props.dismiss ?? true);
   const take = item.canTake ? (props.take ?? "Take") : false;
-  // A card on its own, as in a transcript, snoozes its item itself. The
-  // Inbox brings its own Snooze, so its row leaves with motion.
   const snooze =
     dismiss &&
     props.snooze !== false &&
     !props.extra &&
     !props.onAction &&
     !item.snoozedByViewer;
-  // Take, Dismiss, and Snooze are quiet, so the answer stays the main
-  // action, last.
   const secondaryActions = (
     <>
       {take ? (
@@ -216,7 +186,7 @@ export function InboxItemActions(props: {
         />
       ) : null}
       {snooze ? (
-        <Suspense fallback={null}>
+        <Suspense fallback={<SnoozeButtonPlaceholder />}>
           <CardSnoozeButton item={item} />
         </Suspense>
       ) : null}
@@ -247,8 +217,6 @@ export function InboxItemActions(props: {
     </>
   );
 
-  // One question answered with one click has its buttons, not a form
-  // field, so the card shows its question here.
   const questionText = question
     ? (question.question ??
       (buttonUserInputField(question)
@@ -257,16 +225,11 @@ export function InboxItemActions(props: {
     : undefined;
   return (
     <div className="grid gap-3">
-      {/* The related links say what the item is about. A question shows
-          them under the question instead. */}
       {item.kind === "action" && question ? null : (
         <InboxItemRelated item={item} />
       )}
       {item.kind === "action" && question ? (
         <div className="grid gap-3 text-sm">
-          {/* What Junior said around the question comes first, then the
-              question in full. Questions that each have their own choices
-              show in the form instead. */}
           {props.context}
           {questionText ? (
             <section aria-label="Question" className="grid gap-1">
@@ -295,7 +258,6 @@ export function InboxItemActions(props: {
             request={question}
             requestId={item.id}
             secondaryActions={secondaryActions}
-            // Core takes an Automation alert's step and reads no words.
             words={item.owner.kind !== "automation"}
           />
         </div>
@@ -306,7 +268,6 @@ export function InboxItemActions(props: {
         kindActions.length > 0 ||
         props.extra ? (
         <div className="flex flex-wrap items-center gap-2">
-          {/* The actions sit at the right edge, as on a desktop. */}
           <div className="ml-auto flex flex-wrap items-center justify-end gap-1">
             {secondaryActions}
           </div>

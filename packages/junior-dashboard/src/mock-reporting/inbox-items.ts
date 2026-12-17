@@ -1,11 +1,6 @@
-/**
- * Process-local Inbox items for mock reporting: the seeds from
- * `inbox-item-seeds.ts`, with the viewer's answers and snoozes applied
- * like the API.
- */
 import {
   inboxItemQuestion,
-  type ConversationQuestionsReport,
+  type ThreadQuestionsReport,
   type InboxItemActionBody,
   type InboxItemPayload,
   type InboxSnoozeCreateBody,
@@ -18,7 +13,7 @@ import type {
 } from "@sentry/junior-plugin-api";
 import {
   type MockItemSeed,
-  SENTAUR_CONVERSATION_ID,
+  SENTAUR_THREAD_ID,
   seeds,
   teammate,
   viewer,
@@ -38,33 +33,23 @@ type MockItemChange = Pick<
 >;
 
 const changes = new Map<string, MockItemChange>();
-/**
- * Each snoozed item's snooze, and when it wakes, by item id, like the
- * server's snoozes.
- */
 const snoozes = new Map<
   string,
   { snooze: InboxViewerSnooze; wakeAtMs: number }
 >();
 
-/** The woken items that the viewer opened or acted on, by id. */
 const openedWakes = new Set<string>();
 
-/** Clear viewer actions so tests sharing a worker do not leak them. */
 export function resetMockInboxItems(): void {
   changes.clear();
   snoozes.clear();
   openedWakes.clear();
 }
 
-/**
- * Forget why these items woke, like `DELETE /api/inbox/snoozes/wakes`.
- */
 export function openMockWakes(inboxItemIds: readonly string[]): void {
   for (const id of inboxItemIds) openedWakes.add(id);
 }
 
-/** The items that a snooze hides now. */
 function snoozedItemIds(nowMs: number): Set<string> {
   return new Set(
     [...snoozes].flatMap(([itemId, { wakeAtMs }]) =>
@@ -73,20 +58,14 @@ function snoozedItemIds(nowMs: number): Set<string> {
   );
 }
 
-/**
- * Snooze a mock row, like `POST /api/inbox/snoozes`. It replaces the last,
- * and returns the open items that it hides.
- */
 export function snoozeMockRow(nowMs: number, body: InboxSnoozeCreateBody) {
   const snoozed = seeds(nowMs).filter(
     (seed) =>
-      (!("conversationId" in body) || rootOf(seed) === body.conversationId) &&
+      (!("threadId" in body) || rootOf(seed) === body.threadId) &&
       isOpen(seed) &&
       (!body.inboxItemId || seed.id === body.inboxItemId),
   );
   const inboxItemIds = snoozed.map((seed) => seed.id);
-  // A snooze with no time waits for its Event, which mock data never sends,
-  // or with `untilClosed`, for its item to close.
   const wakeAtMs = body.wakeAt ? Date.parse(body.wakeAt) : Infinity;
   for (const seed of snoozed) {
     snoozes.set(seed.id, {
@@ -98,7 +77,6 @@ export function snoozeMockRow(nowMs: number, body: InboxSnoozeCreateBody) {
   return { inboxItemIds };
 }
 
-/** Wake a mock row, or one item of it, like `DELETE /api/inbox/snoozes`. */
 export function wakeMockRow(
   nowMs: number,
   subject: InboxSnoozeSubjectBody,
@@ -108,47 +86,37 @@ export function wakeMockRow(
     return;
   }
   for (const seed of seeds(nowMs)) {
-    if ("conversationId" in subject && rootOf(seed) === subject.conversationId)
+    if ("threadId" in subject && rootOf(seed) === subject.threadId)
       snoozes.delete(seed.id);
   }
 }
 
-/**
- * The root Conversation whose stack shows the seed: a child's parent. An
- * alert has none.
- */
 function rootOf(seed: MockItemSeed): string | undefined {
-  return seed.childLabel ? SENTAUR_CONVERSATION_ID : seed.conversationId;
+  return seed.childLabel ? SENTAUR_THREAD_ID : seed.threadId;
 }
 
 function isOpen(seed: MockItemSeed): boolean {
   return (changes.get(seed.id)?.status ?? seed.status) === "open";
 }
 
-/**
- * The related work of an open item, like the API: other open items with
- * the same subject, or added in one of its linked Conversations.
- */
 function related(seed: MockItemSeed, all: readonly MockItemSeed[]) {
   if (!isOpen(seed)) return undefined;
-  const links = seed.linkedConversationIds ?? [];
+  const links = seed.linkedThreadIds ?? [];
   const items = all
     .filter(
       (other) =>
         other.id !== seed.id &&
         isOpen(other) &&
         ((seed.subject && other.subject?.id === seed.subject.id) ||
-          (other.conversationId !== undefined &&
-            links.includes(other.conversationId))),
+          (other.threadId !== undefined && links.includes(other.threadId))),
     )
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
     .map(({ id, title }) => ({ id, title }));
   return items.length > 0 || links.length > 0
-    ? { conversationIds: links, items }
+    ? { threadIds: links, items }
     : undefined;
 }
 
-// The card of a pull request that has no other mock card.
 function pullRequestCard(
   url: string,
   title: string | undefined,
@@ -175,7 +143,6 @@ function pullRequestCard(
 
 type CodeChangeFacts = Extract<ObjectFacts, { type: "code_change" }>;
 
-// A mock card with the title and title parts that GitHub has now.
 function liveCard(
   card: OwnedObjectAnnotation,
   title: string | undefined,
@@ -194,10 +161,6 @@ function liveCard(
   return live;
 }
 
-/**
- * The subject of a seed, like the API: its kind and id, the label of the
- * kind, and the card of its link with the title that GitHub has now.
- */
 function subjectOf(seed: MockItemSeed): InboxItemPayload["subject"] {
   const defaultKind =
     seed.todoId !== undefined
@@ -229,8 +192,8 @@ function payload(
   const {
     automationId,
     childLabel,
-    conversationId,
-    linkedConversationIds = [],
+    threadId,
+    linkedThreadIds = [],
     plugin: _plugin,
     shared,
     subject: _subject,
@@ -254,22 +217,23 @@ function payload(
     assignedToEveryone: everyone,
     assignees: everyone ? [] : shared ? [viewer, teammate] : [viewer],
     canAct: item.status === "open",
+    needsViewer:
+      item.status === "open" &&
+      item.kind === "action" &&
+      !everyone &&
+      !snoozedByViewer,
     canAnswer: item.status === "open",
     canTake: false,
-    // A To-do's item links no Conversation, like the API.
-    conversationIds:
+    threadIds:
       seed.todoId === undefined
-        ? [
-            ...(conversationId ? [conversationId] : []),
-            ...linkedConversationIds,
-          ]
+        ? [...(threadId ? [threadId] : []), ...linkedThreadIds]
         : [],
     kind: seed.kind ?? "action",
     owner: automationId
       ? { id: automationId, kind: "automation" }
-      : { id: conversationId!, kind: "conversation" },
+      : { id: threadId!, kind: "conversation" },
     subject: subjectOf(seed),
-    ...(root ? { rootConversationId: root } : undefined),
+    ...(root ? { rootThreadId: root } : undefined),
     updatedAt: item.closedAt ?? seed.createdAt,
     visibility: "public",
     ...(relatedWork ? { related: relatedWork } : undefined),
@@ -286,19 +250,13 @@ function payload(
   };
 }
 
-/**
- * List the mock items, open first and oldest first, like the API. `closed`
- * lists the done and dismissed items instead, newest closed first.
- */
 export function readMockInboxItems(
   nowMs: number,
   filters: {
     closed?: boolean | undefined;
-    conversationId?: string | undefined;
-    /** Leaves out snoozed rows, like the viewer's Inbox. */
+    threadId?: string | undefined;
     forViewer?: boolean | undefined;
     q?: string | undefined;
-    /** Lists only snoozed rows. */
     snoozed?: boolean | undefined;
   },
 ): InboxItemPayload[] {
@@ -308,8 +266,7 @@ export function readMockInboxItems(
   const items = all
     .filter(
       (seed) =>
-        (!filters.conversationId ||
-          seed.conversationId === filters.conversationId) &&
+        (!filters.threadId || seed.threadId === filters.threadId) &&
         (!q || seed.title.toLowerCase().includes(q)) &&
         (filters.snoozed
           ? snoozed.has(seed.id)
@@ -323,7 +280,6 @@ export function readMockInboxItems(
   return items.filter((item) => item.status === "open" || q !== undefined);
 }
 
-/** Read one mock item. */
 export function readMockInboxItem(
   nowMs: number,
   id: string,
@@ -333,7 +289,6 @@ export function readMockInboxItem(
   return seed ? payload(seed, all, nowMs) : undefined;
 }
 
-/** Apply a viewer action to an open mock item, like the API. */
 export function actOnMockInboxItem(
   nowMs: number,
   id: string,
@@ -359,23 +314,18 @@ export function actOnMockInboxItem(
   return readMockInboxItem(nowMs, id);
 }
 
-/**
- * Read the asked questions of one mock Conversation by id, newest first,
- * like `GET /api/conversations/:id/questions`. A mock question has its
- * item's id, so the mock tool results name no subject.
- */
-export function readMockConversationQuestions(
+export function readMockThreadQuestions(
   nowMs: number,
-  conversationId: string,
+  threadId: string,
   ids: readonly string[],
-): ConversationQuestionsReport {
+): ThreadQuestionsReport {
   const all = seeds(nowMs);
   return {
-    conversationId,
+    threadId,
     questions: all
       .filter(
         (seed) =>
-          seed.conversationId === conversationId &&
+          seed.threadId === threadId &&
           subjectOf(seed).kind === "question" &&
           ids.includes(seed.id),
       )
@@ -419,17 +369,12 @@ export function readMockConversationQuestions(
   };
 }
 
-/**
- * Close the oldest open question in a Conversation with a typed message as
- * its answer. It stands in for the model that decides which questions a
- * reply answers.
- */
 export function answerMockInboxItemByReply(
   nowMs: number,
-  conversationId: string,
+  threadId: string,
   text: string,
 ): void {
-  const item = readMockInboxItems(nowMs, { conversationId }).find((candidate) =>
+  const item = readMockInboxItems(nowMs, { threadId }).find((candidate) =>
     inboxItemQuestion(candidate.request),
   );
   if (!item) return;
@@ -443,27 +388,21 @@ export function answerMockInboxItemByReply(
   });
 }
 
-/**
- * Count the open items that need the viewer and list the Conversations that
- * wait on them. Like the API, notices and items for Everyone do not count.
- */
-export function readMockWaitingConversations(nowMs: number) {
+export function readMockWaitingThreads(nowMs: number) {
   const plugins = new Map(
     seeds(nowMs).flatMap((seed) =>
       seed.plugin ? [[seed.id, seed.plugin] as const] : [],
     ),
   );
   const open = mockItemsNeedingViewer(nowMs);
-  const byConversation = new Map<string, InboxItemPayload[]>();
-  // Like the API, a child's items wait in its root. An alert waits in no
-  // Conversation.
+  const byThread = new Map<string, InboxItemPayload[]>();
   for (const item of open) {
-    const id = item.rootConversationId;
-    if (id) byConversation.set(id, [...(byConversation.get(id) ?? []), item]);
+    const id = item.rootThreadId;
+    if (id) byThread.set(id, [...(byThread.get(id) ?? []), item]);
   }
   return {
-    conversations: [...byConversation].map(([conversationId, items]) => ({
-      conversationId,
+    conversations: [...byThread].map(([threadId, items]) => ({
+      threadId,
       items: [...items]
         .sort((left, right) => right.createdAt.localeCompare(left.createdAt))
         .map(({ id, title }) => {
@@ -479,31 +418,25 @@ export function readMockWaitingConversations(nowMs: number) {
   };
 }
 
-/** The open mock action items that the viewer must answer. */
 function mockItemsNeedingViewer(nowMs: number): InboxItemPayload[] {
   return readMockInboxItems(nowMs, { forViewer: true }).filter(
     (item) => item.kind === "action" && !item.assignedToEveryone,
   );
 }
 
-/** Count the mock items like `GET /api/inbox-items/count`, but Automations. */
 export function readMockInboxItemCounts(nowMs: number) {
   const needsViewer = mockItemsNeedingViewer(nowMs);
   return {
-    // Like the server: the alerts that the Automations To do lists.
     automations: needsViewer.filter((item) => item.owner.kind === "automation")
       .length,
     decisions: needsViewer.filter((item) => inboxItemQuestion(item.request))
       .length,
     needsViewer: needsViewer.length,
-    // Like the server: a code change's own asks. A question that cites one
-    // is a decision.
     codeChanges: needsViewer.filter(
       (item) =>
         item.subject?.objectType === "code_change" &&
         item.subject.kind.includes(":"),
     ).length,
-    // Like the server: each snoozed item that is still open.
     snoozed: seeds(nowMs).filter(
       (seed) => isOpen(seed) && snoozedItemIds(nowMs).has(seed.id),
     ).length,

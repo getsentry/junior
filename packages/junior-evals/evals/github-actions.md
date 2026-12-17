@@ -122,16 +122,20 @@ Local link metadata lives in `.vercel/project.json`.
 
 Only needed for the token-based fallback above. Create an AI Gateway key in the Vercel dashboard and add it as `AI_GATEWAY_API_KEY`.
 
-## Triggering Evals On A PR
+## Triggering Evals
 
-Four independent workflows run on pull requests. All use the display name `Evals`, with separate concurrency groups:
+Four independent workflows run evals. All use the display name `Evals`, with separate concurrency groups:
 
-- `evals-behavioral.yml` runs Slack/agent evals when behavioral eval files/harness changed or the PR has `trigger-evals-behavioral` / `trigger-evals`
-- `evals-integration.yml` runs system evals when integration eval files/harness changed or the PR has `trigger-evals-integration` / `trigger-evals`
-- `evals-guardian.yml` runs isolated Guardian snapshots when Guardian eval files/harness changed or the PR has `trigger-evals-guardian` / `trigger-evals`
-- `evals-classifiers.yml` runs isolated classifier snapshots when classifier eval files/harnesses or classifier source changed or the PR has `trigger-evals-classifiers` / `trigger-evals`
+- `evals-behavioral.yml` runs Slack/agent evals
+- `evals-integration.yml` runs system evals
+- `evals-guardian.yml` runs isolated Guardian snapshots
+- `evals-classifiers.yml` runs isolated classifier snapshots
 
-Suite labels follow `trigger-evals-[domain]`. Adding a trigger label fires immediately. If the label is already on the PR, future `synchronize` events still run the matching suite(s). Product source under `packages/junior/src/**` does not auto-run evals, except Guardian policy and classifier changes.
+On a pull request, a suite runs when its own eval files or harness changed, or when the PR has `trigger-evals-[domain]` or `trigger-evals`. Product source outside `packages/junior-evals/**` does not run evals. Add the label when a change can move eval results, such as a prompt, tool, Guardian, or classifier change.
+
+Adding a trigger label fires immediately. If the label is already on the PR, future `synchronize` events still run the matching suite(s).
+
+Every suite also runs on `main` once a day, and on demand with `workflow_dispatch`. These runs catch the regressions of pull requests that ran no evals. Behavioral, Guardian, and classifier runs report to Sentry Evals. Integration runs report only through their job results.
 
 Guardian evals only need gateway credentials. Behavioral and integration evals still need gateway plus sandbox access.
 

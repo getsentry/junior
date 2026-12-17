@@ -1,14 +1,12 @@
 import CryptoKit
 import Foundation
 
-/// The scopes of Junior's MCP server that the app uses. It asks for all of them.
-public let mcpScopes = [
-  "conversations:read", "conversations:manage", "conversations:write", "inbox_items:read", "automations:read",
-]
+/// The scope of the REST API, which covers all of it.
+public let apiScope = "api"
 
 /// The PKCE S256 challenge for a verifier.
-func codeChallenge(_ verifier: String) -> String {
-  base64URL(Data(SHA256.hash(data: Data(verifier.utf8))))
+func codeChallenge(_ verifier: CodeVerifier) -> String {
+  base64URL(Data(SHA256.hash(data: Data(verifier.rawValue.utf8))))
 }
 
 func randomToken(bytes count: Int) -> String {

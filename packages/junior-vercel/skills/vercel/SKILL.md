@@ -8,8 +8,8 @@ description: Deploy and inspect Vercel apps, assign aliases, delete deployments,
 ## Resolve the target
 
 - Use the user's explicit project, team, deployment, alias, and environment.
-- Read `vercel.project` and `vercel.team` with standalone `jr-rpc config get`
-  commands only when those defaults are needed. They are fallbacks, not limits.
+- Use `vercel.project` and `vercel.team` from `<configuration>` only when those
+  defaults are needed. They are fallbacks, not limits.
 - Do not change defaults unless requested.
 - Resolve an ambiguous target before a write. Use Production only when requested.
 

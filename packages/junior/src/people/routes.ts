@@ -1,7 +1,6 @@
 import { Hono } from "hono";
 import { AVATAR_WIDTH } from "@/chat/identities/avatar";
 import { readImage } from "@/chat/images/read";
-import type { WaitUntilFn } from "@/handlers/types";
 import { jsonResponse, throwApiError } from "@/api/http";
 import { imageResponse } from "@/api/images/response";
 import type { OperationServices } from "@/api/operation";
@@ -14,17 +13,13 @@ import { validateRequest } from "@/api/validation";
 import { requireViewer } from "@/api/viewer";
 import { readPeopleList } from "./list";
 
-/** Where the API mounts these routes. */
 export const PEOPLE_API_PATH = "/api/people";
 
-/** Create the HTTP routes owned by the People API. */
 export function createPeopleRoutes(
-  services: OperationServices & { waitUntil: WaitUntilFn },
+  services: OperationServices,
 ): Hono<JuniorApiEnv> {
   const app = new Hono<JuniorApiEnv>();
 
-  // Profile photos keep this stable path. The shared image code fetches and
-  // scales them, so browsers never load them from Slack or Google.
   app.get(
     "/avatars/:identityId",
     requireViewer,
@@ -42,7 +37,6 @@ export function createPeopleRoutes(
     },
   );
 
-  // The list is a cached report that refreshes after the response.
   app.get("/", requireViewer, async () =>
     jsonResponse(
       actorDirectoryReportSchema,

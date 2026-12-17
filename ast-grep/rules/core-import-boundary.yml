@@ -37,4 +37,4 @@ utils:
           - regex: ^["']@/
           - not:
               any:
-                - regex: ^["']@/(core(/[^"']+)?|db/(db|micro-usd|schema/(turns|turn-inbox|turn-outbox|conversation-events))|conversation-events/(store|lock|search-watermark)|usage(-schema)?|queue/(contract|sign)|fan-out)["']$
+                - regex: ^["']@/(core(/[^"']+)?|db/(db|micro-usd|schema/(turns|turn-inbox|turn-outbox|thread-events))|thread-events/(store|lock|search-watermark)|usage(-schema)?|queue/(contract|sign)|fan-out)["']$

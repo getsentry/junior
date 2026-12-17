@@ -46,7 +46,6 @@ const plugin: PluginDefinition = {
   },
 };
 
-/** The same plugin, but Actors cannot use their own connection. */
 const onlyPlugin: PluginDefinition = {
   ...plugin,
   manifest: {
@@ -70,7 +69,6 @@ async function connectServiceAccount(): Promise<void> {
   expect(result.ok).toBe(true);
 }
 
-/** Actor OAuth with no stored tokens, so every call needs authorization. */
 function unconnectedActorAuth(): OAuthClientProvider {
   let clientInformation: OAuthClientInformationMixed | undefined;
   return {
@@ -100,7 +98,7 @@ function createManager(
   const mcpAuth = createMcpAuthOrchestration(testApp(), {
     abortAgent: vi.fn(),
     actorId: ACTOR_ID,
-    conversationId: "conversation-service-account",
+    threadId: "conversation-service-account",
     getConfiguration: () => ({}),
     sessionId: "turn-service-account",
     userMessage: "find the onboarding doc",
@@ -135,7 +133,6 @@ describe("MCP service account auth", () => {
     useServiceAccountMcpServer();
     const onAuthorizationRequired = vi.fn(async () => false);
 
-    // A declared service account that no admin connected yet changes nothing.
     const unconnected = createManager(onAuthorizationRequired);
     try {
       await expect(
@@ -220,7 +217,6 @@ describe("MCP service account auth", () => {
     ).manager;
     try {
       await connected.activateProvider(PROVIDER);
-      // No actor connection exists to call the unlisted tool, so it is hidden.
       expect(
         connected.getResolvedActiveTools().map((managed) => managed.rawName),
       ).toEqual(["search"]);
@@ -240,7 +236,6 @@ describe("MCP service account auth", () => {
     const server = useServiceAccountMcpServer();
     await connectServiceAccount();
 
-    // A token endpoint outage fails the request but keeps the account.
     server.expireAccessTokens();
     server.setTokenEndpointDown(true);
     const outage = createManager().manager;
@@ -259,8 +254,6 @@ describe("MCP service account auth", () => {
     ).toBe("refresh-1");
     server.setTokenEndpointDown(false);
 
-    // A turn that read a refresh token that another turn already replaced
-    // retries with the stored token instead of dropping the account.
     const stale = createMcpServiceAccountClientProvider(
       testApp(),
       PROVIDER,
@@ -294,7 +287,6 @@ describe("MCP service account auth", () => {
       refresh_token: "refresh-2",
     });
 
-    // Per-user OAuth is on, so a revoked account sends the actor to connect.
     server.revokeGrant();
     const onAuthorizationRequired = vi.fn(async () => false);
     const revoked = createManager(onAuthorizationRequired).manager;

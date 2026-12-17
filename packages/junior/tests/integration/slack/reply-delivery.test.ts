@@ -37,7 +37,7 @@ describe("sendSlackReply", () => {
   it("posts text with compact attribution in the conversation footer", async () => {
     const messageTs = await sendSlackReply(testApp(), {
       channelId: "C123",
-      conversationId: "slack:C123:1700000000.000100",
+      threadId: "slack:C123:1700000000.000100",
       replyAttribution: {
         label: "Automation",
         detail: "Water reminder",
@@ -80,7 +80,7 @@ describe("sendSlackReply", () => {
   it("posts a markdown table with contiguous rows", async () => {
     await sendSlackReply(testApp(), {
       channelId: "C123",
-      conversationId: "slack:C123:1700000000.000100",
+      threadId: "slack:C123:1700000000.000100",
       text: [
         "7 rows were billed twice:",
         "| Org | Billed |",
@@ -115,7 +115,7 @@ describe("sendSlackReply", () => {
     );
     await sendSlackReply(testApp(), {
       channelId: "C123",
-      conversationId: "slack:C123:1700000000.000100",
+      threadId: "slack:C123:1700000000.000100",
       text: ["x".repeat(3_000), header, ...rows].join("\n"),
       threadTs: "1700000000.000100",
     });
@@ -135,12 +135,10 @@ describe("sendSlackReply", () => {
   it("keeps two tables apart when a post ends between them", async () => {
     const first = "| A | B |\n|---|---|\n| a1 | b1 |";
     const second = `| ${"C".repeat(200)} | D |\n|---|---|\n| c1 | d1 |`;
-    // The 4,000-character budget ends inside the second table's header row,
-    // so the post splits at the blank line between the tables.
     const prose = "x".repeat(3_900 - 2 - first.length);
     await sendSlackReply(testApp(), {
       channelId: "C123",
-      conversationId: "slack:C123:1700000000.000100",
+      threadId: "slack:C123:1700000000.000100",
       text: `${prose}\n\n${first}\n\n${second}`,
       threadTs: "1700000000.000100",
     });
@@ -153,7 +151,7 @@ describe("sendSlackReply", () => {
   it("returns every posted message timestamp for chunked replies", async () => {
     const messageTs = await sendSlackReply(testApp(), {
       channelId: "C123",
-      conversationId: "agent-dispatch:dispatch-1",
+      threadId: "agent-dispatch:dispatch-1",
       text: "a".repeat(9_000),
     });
 
@@ -168,7 +166,6 @@ describe("sendSlackReply", () => {
       }),
     );
     expect(posts[0]?.params).not.toHaveProperty("thread_ts");
-    // Later chunks reply under the first posted message.
     expect(posts[1]?.params).toEqual(
       expect.objectContaining({
         channel: "C123",
@@ -186,7 +183,7 @@ describe("sendSlackReply", () => {
   it("keeps the original thread for every chunk", async () => {
     const messageTs = await sendSlackReply(testApp(), {
       channelId: "C123",
-      conversationId: "slack:C123:1700000000.000100",
+      threadId: "slack:C123:1700000000.000100",
       text: "a".repeat(9_000),
       threadTs: "1700000000.000100",
     });
@@ -205,7 +202,7 @@ describe("sendSlackReply", () => {
   it("escapes attribution in mrkdwn fallback text", async () => {
     await sendSlackReply(testApp(), {
       channelId: "C123",
-      conversationId: "slack:C123:1700000000.000100",
+      threadId: "slack:C123:1700000000.000100",
       replyAttribution: {
         label: "Scheduled <@U123>",
         detail: "Weekly & <https://example.com>",
@@ -248,7 +245,7 @@ describe("sendSlackReply", () => {
     };
     const timestamps = await sendSlackReply(testApp(), {
       channelId: "C123",
-      conversationId: "local:cards",
+      threadId: "local:cards",
       text: "",
       cards: [
         ...Array.from({ length: 5 }, (_, index) => ({
@@ -290,7 +287,7 @@ describe("sendSlackReply", () => {
     };
     await sendSlackReply(testApp(), {
       channelId: "C123",
-      conversationId: "slack:C123:1700000000.000100",
+      threadId: "slack:C123:1700000000.000100",
       text: "Here are the issues.",
       threadTs: "1700000000.000100",
       cards: [
@@ -299,7 +296,6 @@ describe("sendSlackReply", () => {
           key: `repo#${index}`,
           url: `https://example.com/issues/${index}`,
         })),
-        // Slack counts each non-ASCII character as a 6-byte escape.
         {
           ...card,
           key: "repo#big",
@@ -337,7 +333,7 @@ describe("sendSlackReply", () => {
     const description = "Rollout notes for the web tier. ".repeat(15).trim();
     await sendSlackReply(testApp(), {
       channelId: "C123",
-      conversationId: "slack:C123:1700000000.000100",
+      threadId: "slack:C123:1700000000.000100",
       text: "The deploy needs attention.",
       threadTs: "1700000000.000100",
       cards: [
@@ -348,7 +344,6 @@ describe("sendSlackReply", () => {
           label: "web@abc123",
           objectType: "deployment",
           title: "Deploy web",
-          // Too large for Slack metadata, so the card posts as text.
           url: `https://example.com/deploys/${"step/".repeat(400)}1`,
           description,
           warning,
@@ -378,7 +373,7 @@ describe("sendSlackReply", () => {
     await expect(
       sendSlackReply(testApp(), {
         channelId: "C123",
-        conversationId: "slack:C123:1700000000.000100",
+        threadId: "slack:C123:1700000000.000100",
         text: "   ",
         threadTs: "1700000000.000100",
       }),
@@ -412,7 +407,7 @@ describe("sendSlackReply", () => {
 
     await sendSlackReply(created.context, {
       channelId: "C123",
-      conversationId: "slack:C123:1700000000.000100",
+      threadId: "slack:C123:1700000000.000100",
       formatting: {
         configuration: { "github.repo": "getsentry/junior" },
         teamId: "T123",
@@ -429,11 +424,10 @@ describe("sendSlackReply", () => {
       }),
     ]);
 
-    // A bare Slack user ID stays a Slack mention, not a GitHub login.
     resetSlackApiMockState();
     await sendSlackReply(created.context, {
       channelId: "C123",
-      conversationId: "slack:C123:1700000000.000100",
+      threadId: "slack:C123:1700000000.000100",
       formatting: { teamId: "T123" },
       text: "@U012ABCDEF reviewed getsentry/junior#13 with @octocat.",
       threadTs: "1700000000.000100",

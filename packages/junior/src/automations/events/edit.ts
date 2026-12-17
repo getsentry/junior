@@ -1,4 +1,3 @@
-/** Shared event Automation edits. Plugins own event and match validation. */
 import { eventAutomationEditSchema } from "@/automations/edit-schema";
 import { stableEventMatchKey } from "@sentry/junior-plugin-api";
 import {
@@ -33,7 +32,6 @@ function changesEventAutomationTrigger(
   );
 }
 
-/** Build a validated edit while retaining an unchanged, possibly unavailable trigger. */
 export async function editEventAutomation(
   app: Pick<AppContext, "catalog" | "config" | "paths" | "skillDiscovery">,
   current: EventAutomation,
@@ -48,7 +46,6 @@ export async function editEventAutomation(
       input.trigger,
       current.destination.channelId,
     );
-    // An unchanged selector may contain a now-unsupported match field. Keep it.
     if (
       changesEventAutomationTrigger(current.trigger, inputTrigger) ||
       current.trigger.resourceType !== inputTrigger.resourceType

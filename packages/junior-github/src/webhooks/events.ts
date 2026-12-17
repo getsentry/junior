@@ -31,14 +31,16 @@ import { normalizeIssueUpdateEvents } from "./issue-update.js";
 
 export type {
   GitHubCheckSuiteFacts,
-  GitHubCheckSuitePullRequestFacts,
   GitHubFailingCheck,
 } from "./check-suite.js";
+export {
+  checkSuitePullRequestFactsNeed,
+  type GitHubCheckSuitePullRequestFacts,
+} from "./check-suite-pull-requests.js";
 export {
   buildCheckSuiteEvent,
   buildCheckSuiteUrl,
   loadCheckSuiteFacts,
-  needsCheckSuitePullRequestFacts,
   parseCheckSuiteFactsTarget,
   parseCheckSuitePublishTargets,
   selectFailingChecks,
@@ -47,9 +49,6 @@ export {
 const repositorySchema = z
   .object({ full_name: z.string().min(1) })
   .passthrough();
-
-// GitHub envelopes contain many additional fields; these schemas intentionally
-// select only the fields used to produce Junior's canonical events.
 
 const deploymentSchema = z
   .object({
@@ -60,8 +59,6 @@ const deploymentSchema = z
   })
   .passthrough();
 
-// GitHub sends the workflow and its run only for deployments that GitHub
-// Actions creates for a job with `environment:`.
 const deploymentWorkflowSchema = {
   workflow: z
     .object({ id: z.number(), path: z.string().min(1) })
@@ -96,7 +93,6 @@ const canonicalDeploymentEventSchema = z
   })
   .strict();
 
-/** Select the canonical deployment fields shared by both webhook envelopes. */
 function canonicalDeploymentFields(
   data: z.output<typeof deploymentWebhookSchema>,
 ) {
@@ -114,7 +110,6 @@ function canonicalDeploymentFields(
   };
 }
 
-/** Convert GitHub's permissive webhook envelope into routing-safe fields. */
 function parseDeploymentEvent(body: unknown) {
   const parsed = deploymentWebhookSchema.safeParse(body);
   if (!parsed.success) return undefined;
@@ -123,7 +118,6 @@ function parseDeploymentEvent(body: unknown) {
   );
 }
 
-/** Normalize a newly created GitHub deployment. */
 function normalizeDeploymentEvent(
   deliveryId: string,
   body: unknown,
@@ -161,7 +155,6 @@ const canonicalDeploymentStatusEventSchema = canonicalDeploymentEventSchema
   })
   .strict();
 
-/** Convert a GitHub status envelope into canonical deployment event fields. */
 function parseDeploymentStatusEvent(body: unknown) {
   const parsed = deploymentStatusWebhookSchema.safeParse(body);
   if (!parsed.success) return undefined;
@@ -176,7 +169,6 @@ function parseDeploymentStatusEvent(body: unknown) {
   });
 }
 
-/** Map GitHub status vocabulary to Junior's deployment event contract. */
 function deploymentStatusEventType(state: string): string | undefined {
   switch (state) {
     case "queued":
@@ -194,7 +186,6 @@ function deploymentStatusEventType(state: string): string | undefined {
   }
 }
 
-/** Normalize a GitHub deployment status into a source event. */
 function normalizeDeploymentStatusEvent(
   deliveryId: string,
   body: unknown,
@@ -232,13 +223,11 @@ function normalizeDeploymentStatusEvent(
   );
 }
 
-/** Trusted data on every deployment event. */
 const deploymentEventDataSchema = z
   .object({
     repo: gitHubRepoDataSchema,
     commitSha: gitHubCommitShaDataSchema,
     deploymentId: z.number(),
-    // Trimmed and lowercase, the same as in the identifier.
     environment: z.string().trim().min(1).toLowerCase(),
     url: z.string().min(1).optional(),
     workflowId: z.number().optional(),
@@ -247,7 +236,6 @@ const deploymentEventDataSchema = z
   })
   .strict();
 
-/** Build the trusted data of one deployment event. */
 function deploymentEventData(
   input: z.output<typeof canonicalDeploymentEventSchema>,
 ): Record<string, unknown> {
@@ -265,11 +253,6 @@ function deploymentEventData(
   );
 }
 
-/**
- * Address one deployment through its exact environment, its commit, and its
- * repository. Only the exact target completes on a terminal status; the
- * repository target lets event automations follow every deployment.
- */
 function deploymentTargets(input: {
   commitSha: string;
   environment: string;
@@ -306,14 +289,12 @@ const commentSchema = z.object({
   user: z.object({ login: z.string().optional() }).optional(),
 });
 
-/** Trusted data that every comment and review event sets. */
 const commentAuthorDataSchema = z.object({
   mentionsBot: z.boolean().optional(),
   senderId: z.number().optional(),
   senderLogin: z.string().min(1).optional(),
 });
 
-/** The pull request values that every pull request webhook sends. */
 const pullRequestSchema = z.object({
   draft: z.boolean().optional(),
   head: z.object({ ref: z.string().nullish() }).nullish(),
@@ -322,11 +303,6 @@ const pullRequestSchema = z.object({
   user: gitHubUserSchema.nullish(),
 });
 
-/**
- * Trusted data on every pull request event. The opener is the GitHub user
- * who opened the pull request, not the commenter. The pull request comment
- * webhook has no head branch.
- */
 const pullRequestEventDataSchema = commentAuthorDataSchema
   .extend({
     repo: gitHubRepoDataSchema,
@@ -342,7 +318,6 @@ const pullRequestEventDataSchema = commentAuthorDataSchema
   })
   .strict();
 
-/** Build the trusted data of one pull request event. */
 function pullRequestEventData(input: {
   comment?: Omit<
     z.input<typeof pullRequestEventDataSchema>,
@@ -366,7 +341,6 @@ function pullRequestEventData(input: {
   );
 }
 
-/** Trusted data on every issue event. */
 const issueEventDataSchema = commentAuthorDataSchema
   .extend({
     repo: gitHubRepoDataSchema,
@@ -377,7 +351,6 @@ const issueEventDataSchema = commentAuthorDataSchema
   })
   .strict();
 
-/** Build the trusted data of one issue event. */
 function issueEventData(
   input: z.input<typeof issueEventDataSchema>,
 ): Record<string, unknown> {
@@ -398,7 +371,6 @@ const issueCommentWebhookSchema = z.object({
   sender: gitHubSenderSchema.optional(),
 });
 
-/** Normalize a newly created issue or pull request comment. */
 function normalizeIssueCommentEvents(
   deliveryId: string,
   body: unknown,
@@ -484,7 +456,6 @@ const issueWebhookSchema = z.object({
   repository: repositorySchema,
 });
 
-/** Normalize issue lifecycle changes and updates for the issue and its repository. */
 function normalizeIssueEvents(
   deliveryId: string,
   body: unknown,
@@ -543,7 +514,6 @@ const pullRequestReviewCommentWebhookSchema = z.object({
   sender: gitHubSenderSchema.optional(),
 });
 
-/** Normalize a newly created inline pull request review comment. */
 function normalizePullRequestReviewCommentEvent(
   deliveryId: string,
   body: unknown,
@@ -597,8 +567,6 @@ const pullRequestReviewWebhookSchema = z.object({
   review: z.object({
     body: z.string().optional().nullable(),
     html_url: z.string().optional(),
-    // Only the feedback reaction needs the id, so a review without one is
-    // still delivered.
     id: z.number().optional(),
     state: z.string(),
     user: z.object({ login: z.string().optional() }).optional(),
@@ -606,7 +574,6 @@ const pullRequestReviewWebhookSchema = z.object({
   sender: gitHubSenderSchema.optional(),
 });
 
-/** Normalize a submitted pull request review into its review-state event. */
 function normalizePullRequestReviewEvent(
   deliveryId: string,
   body: unknown,
@@ -667,7 +634,6 @@ function normalizePullRequestReviewEvent(
   if (eventType !== "pull_request.review.approved" || !nonBlank(review.body)) {
     return events;
   }
-  // Also deliver an approval's comment to subscriptions that skip approvals.
   return [
     ...events,
     ...pullRequestTargets(
@@ -693,12 +659,10 @@ const pullRequestWebhookSchema = z.object({
     updated_at: z.string().optional(),
   }),
   repository: repositorySchema,
-  // A `review_requested` webhook names one person or one team.
   requested_reviewer: z.object({ login: z.string().min(1) }).nullish(),
   requested_team: z.object({ slug: z.string().min(1) }).nullish(),
 });
 
-/** Normalize pull request lifecycle, push, and review request events. */
 function normalizePullRequestEvent(
   deliveryId: string,
   body: unknown,
@@ -713,7 +677,6 @@ function normalizePullRequestEvent(
     repo,
   });
   const data = pullRequestEventData({ pullRequest, repo });
-  // A ready pull request is no longer a draft, even when the webhook says so.
   const readyData = pullRequestEventData({
     pullRequest: { ...pullRequest, draft: false },
     repo,
@@ -749,8 +712,6 @@ function normalizePullRequestEvent(
       trustedSummary: `${resource.label} was opened.`,
       untrustedText,
     });
-    // Non-draft opens are immediately reviewable; emit the same signal used
-    // when a draft later leaves draft state.
     if (pullRequest.draft !== true) {
       events.push(
         ...lifecycleEvents({
@@ -813,11 +774,6 @@ function normalizePullRequestEvent(
   }
 }
 
-/**
- * Build the merged or closed_unmerged events of one closed pull request.
- * The webhook and the daily reconcile both publish them. The key names the
- * close, not the webhook delivery, so a Watch gets the close once.
- */
 export function gitHubPullRequestTerminalEvents(body: unknown): EventInput[] {
   const parsed = pullRequestWebhookSchema.safeParse(body);
   if (!parsed.success || parsed.data.action !== "closed") return [];
@@ -837,8 +793,6 @@ export function gitHubPullRequestTerminalEvents(body: unknown): EventInput[] {
     Date.now();
   return pullRequestTargets(
     {
-      // A pull request merges once. It can close, reopen, and close again,
-      // so the key of a close also has its time.
       eventKey: merged
         ? `github:${resource.identifier}:${eventType}`
         : `github:${resource.identifier}:${eventType}:${occurredAtMs}`,
@@ -874,7 +828,6 @@ const releaseWebhookSchema = z
   })
   .passthrough();
 
-/** Trusted data on every release event. */
 const releaseEventDataSchema = z
   .object({
     repo: gitHubRepoDataSchema,
@@ -883,7 +836,6 @@ const releaseEventDataSchema = z
   })
   .strict();
 
-/** Address one release through both its exact tag and its repository. */
 function releaseSourceTargets(input: { repo: string; tag: string }) {
   return [
     {
@@ -897,7 +849,6 @@ function releaseSourceTargets(input: { repo: string; tag: string }) {
   ];
 }
 
-/** Normalize a published GitHub release for tag and repository watches. */
 function normalizeReleaseEvent(
   deliveryId: string,
   body: unknown,
@@ -907,8 +858,6 @@ function normalizeReleaseEvent(
   if (parsed.data.release.draft) return [];
   const eventType = "release.published";
   const repo = parsed.data.repository.full_name;
-  // GitHub does not allow a blank tag. Skip one anyway: event data and the
-  // identifier need a tag, and a throw would fail the whole delivery.
   const tag = parsed.data.release.tag_name.trim();
   if (!tag) return [];
   const untrustedParts = [
@@ -938,20 +887,12 @@ function normalizeReleaseEvent(
   );
 }
 
-/**
- * Normalize one verified GitHub delivery into conversation events.
- *
- * Comments and reviews written by the configured bot are dropped, so Junior
- * does not react to or act on its own feedback. Comment, review, and issue
- * update Events name their `author`, and core decides whether to trust it.
- */
 export function normalizeGitHubEvents(args: {
   body: unknown;
   botEmail?: string | undefined;
   checkSuiteFacts?: GitHubCheckSuiteFacts;
   deliveryId: string;
   eventName: string;
-  /** Logins that the app config lists as trusted authors. */
   trustedAuthors?: readonly string[];
 }): EventInput[] {
   const authors: GitHubAuthorOptions = {

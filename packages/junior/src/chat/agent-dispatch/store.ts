@@ -27,8 +27,6 @@ import type {
 
 const DISPATCH_PREFIX = "junior:agent_dispatch";
 const DISPATCH_LOCK_TTL_MS = 10 * 60 * 1000;
-// Duplicate Conversation work deliveries contend for one dispatch. Each holder
-// only reads and writes the record and the mailbox append index.
 const DISPATCH_LOCK_WAIT_MS = 5_000;
 const DISPATCH_MAILBOX_APPEND_INDEX_LOCK_TTL_MS = 10_000;
 const DISPATCH_MAILBOX_APPEND_INDEX_MAX_LENGTH = 10_000;
@@ -75,7 +73,6 @@ const dispatchRecordSchema = z
     outcomes: z.array(taskOutcomeSchema).max(5).optional(),
     skill: automationSkillNameSchema.optional(),
     status: dispatchStatusSchema,
-    // Plugin titles may be any non-blank text, including "unknown".
     title: z.string().min(1).optional(),
     updatedAtMs: z.number().finite(),
   })
@@ -117,7 +114,6 @@ const dispatchRecordSchema = z
       return;
     }
     if (subject.allowedWhen === "timer-watch") {
-      // Timer subjects belong to one Watch, never to a dispatch.
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         message: "Dispatch credentialSubject cannot use a timer Watch binding",
@@ -138,7 +134,6 @@ const dispatchRecordSchema = z
     }
   });
 
-/** Return the durable key for one plugin-facing dispatch projection. */
 export function getDispatchStorageKey(id: string): string {
   return `${DISPATCH_PREFIX}:record:${id}`;
 }
@@ -170,7 +165,6 @@ function normalizeMetadata(
 
 const DISPATCH_ID_PREFIX = "agent-dispatch:";
 
-/** Return the stable dispatch id for one plugin idempotency key. */
 export function buildDispatchId(
   plugin: string,
   idempotencyKey: string,
@@ -184,7 +178,6 @@ export function buildDispatchId(
   return `dispatch_${digest}`;
 }
 
-/** Parse one durable dispatch projection record. */
 export function parseDispatchRecord(
   value: unknown,
 ): DispatchRecord | undefined {
@@ -192,32 +185,19 @@ export function parseDispatchRecord(
   return parsed.success ? (parsed.data as DispatchRecord) : undefined;
 }
 
-/** Return the isolated durable conversation id for one dispatch. */
-export function getDispatchConversationId(
+export function getDispatchThreadId(
   dispatch: Pick<DispatchRecord, "id">,
 ): string {
   return `${DISPATCH_ID_PREFIX}${dispatch.id}`;
 }
 
-/** Return the stable synthetic input message id for one dispatch turn. */
 export function getDispatchInputMessageId(dispatchId: string): string {
   return `${DISPATCH_ID_PREFIX}${dispatchId}`;
 }
 
-/**
- * Return the dispatch id of a dispatch Conversation, such as an Automation
- * run. Other Conversations have no dispatch.
- */
-export function getDispatchIdForConversation(
-  conversationId: string,
-): string | undefined {
-  if (!conversationId.startsWith(DISPATCH_ID_PREFIX)) return undefined;
-  return conversationId.slice(DISPATCH_ID_PREFIX.length) || undefined;
-}
-
-/** Return the stable turn id used by every run of one dispatch. */
-export function getDispatchTurnId(dispatchId: string): string {
-  return `dispatch:${dispatchId}`;
+export function getDispatchIdForThread(threadId: string): string | undefined {
+  if (!threadId.startsWith(DISPATCH_ID_PREFIX)) return undefined;
+  return threadId.slice(DISPATCH_ID_PREFIX.length) || undefined;
 }
 
 function toDispatchProjection(record: DispatchRecord): DispatchProjection {
@@ -233,12 +213,10 @@ function toDispatchProjection(record: DispatchRecord): DispatchProjection {
   };
 }
 
-/** Gate recovery to dispatches that can still make progress. */
 export function isTerminalDispatchStatus(status: DispatchStatus): boolean {
   return status === "completed" || status === "failed" || status === "blocked";
 }
 
-/** Serialize dispatch projection mutations. */
 async function withDispatchLock<T>(
   app: Pick<AppContext, "state">,
   dispatchId: string,
@@ -314,7 +292,6 @@ async function updatePendingDispatchMailboxAppendIndex(
   }
 }
 
-/** Load dispatch state for conversation work and plugin projections. */
 export async function getDispatchRecord(
   app: Pick<AppContext, "state">,
   id: string,
@@ -324,7 +301,6 @@ export async function getDispatchRecord(
   return parseDispatchRecord(await state.get(getDispatchStorageKey(id)));
 }
 
-/** Create a dispatch idempotently within its owner namespace. */
 export async function createOrGetDispatch(
   app: Pick<AppContext, "state">,
   args: {
@@ -370,8 +346,6 @@ export async function createOrGetDispatch(
         : undefined),
       updatedAtMs: args.nowMs,
     };
-    // Index first: a crash can leave a harmless dangling id, while writing the
-    // record first could lose the only durable reminder to enqueue it.
     await updatePendingDispatchMailboxAppendIndex(state, (ids) =>
       ids.includes(id) ? ids : [...ids, id],
     );
@@ -405,33 +379,6 @@ async function transitionDispatch(
   });
 }
 
-/** Mark a dispatch projection as actively running. */
-export async function markDispatchRunning(
-  app: Pick<AppContext, "state">,
-  id: string,
-): Promise<DispatchRecord | undefined> {
-  return await transitionDispatch(app, id, (record) =>
-    isTerminalDispatchStatus(record.status)
-      ? record
-      : { ...record, status: "running", errorMessage: undefined },
-  );
-}
-
-/** Project a durable awaiting-resume turn state to the plugin API. */
-export async function markDispatchAwaitingResume(
-  app: Pick<AppContext, "state">,
-  id: string,
-): Promise<DispatchRecord | undefined> {
-  return await transitionDispatch(app, id, (record) =>
-    isTerminalDispatchStatus(record.status)
-      ? record
-      : {
-          ...record,
-          status: "awaiting_resume",
-        },
-  );
-}
-
 async function recordEventAutomationExecution(
   app: Pick<AppContext, "config" | "plugins" | "sql">,
   previous: DispatchRecord | undefined,
@@ -443,7 +390,7 @@ async function recordEventAutomationExecution(
   const eventAutomationId = next.metadata?.["eventAutomationId"];
   if (!eventAutomationId) return;
   await recordAutomationExecution(app, eventAutomationId, {
-    conversationId: getDispatchConversationId(next),
+    threadId: getDispatchThreadId(next),
     errorMessage: next.errorMessage,
     executionId: next.id,
     nowMs: next.updatedAtMs,
@@ -451,12 +398,6 @@ async function recordEventAutomationExecution(
   });
 }
 
-/**
- * Project a blocked turn to the plugin API. An Event automation is blocked
- * first, so a retry after a failed write still blocks it. Its creator is told
- * when the block is first stored. The heartbeat blocks a Scheduled automation
- * and tells its creator.
- */
 export async function markDispatchBlocked(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   id: string,
@@ -497,7 +438,6 @@ export async function markDispatchBlocked(
   return next;
 }
 
-/** Project a completed turn and its accepted Slack message to the plugin API. */
 export async function markDispatchCompleted(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   id: string,
@@ -518,7 +458,6 @@ export async function markDispatchCompleted(
   return next;
 }
 
-/** Project a terminal conversation turn failure to the plugin API. */
 export async function markDispatchFailed(
   app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   id: string,
@@ -540,7 +479,6 @@ export async function markDispatchFailed(
   return next;
 }
 
-/** Remove a dispatch after its durable mailbox append has succeeded. */
 export async function confirmDispatchMailboxAppend(
   app: Pick<AppContext, "state">,
   id: string,
@@ -552,7 +490,6 @@ export async function confirmDispatchMailboxAppend(
   );
 }
 
-/** List dispatches whose durable mailbox append may not have completed. */
 export async function listPendingDispatchMailboxAppends(
   app: Pick<AppContext, "state">,
 ): Promise<string[]> {
@@ -564,7 +501,6 @@ export async function listPendingDispatchMailboxAppends(
     : [...new Set(pendingDispatchMailboxAppendIndexSchema.parse(stored))];
 }
 
-/** Load the dispatch under lock before its mailbox append becomes visible. */
 export async function claimDispatchMailboxAppend(
   app: Pick<AppContext, "state">,
   id: string,
@@ -574,7 +510,6 @@ export async function claimDispatchMailboxAppend(
   });
 }
 
-/** Return a plugin-scoped dispatch projection without exposing raw runtime state. */
 export async function getPluginDispatchProjection(
   app: Pick<AppContext, "state">,
   args: {

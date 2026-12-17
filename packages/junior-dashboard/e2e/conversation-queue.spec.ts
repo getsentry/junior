@@ -1,20 +1,20 @@
 import { MAX_INPUT_ATTACHMENTS, webMessageId } from "@sentry/junior/api/schema";
-import type { ConversationPendingMessage } from "@sentry/junior/api/schema";
+import type { ThreadPendingMessage } from "@sentry/junior/api/schema";
 import { chooseTranscriptView } from "./conversationMenu";
 import { expect, test } from "./test";
-import { openConversationInApp, withRequestedMailbox } from "./harness";
+import { openThreadInApp, withRequestedMailbox } from "./harness";
 import { screenshot } from "./screenshot";
 import { mockChartPng } from "../src/mock-reporting/chart-png";
-import { mockConversationDetail } from "./mock-reports";
+import { mockThreadDetail } from "./mock-reports";
 
 test("stops the active Turn and returns queued text to the composer", async ({
   page,
   dashboard,
 }) => {
-  const conversationId = "slack:CQA123:1770000000.000100";
-  const path = `**/api/conversations/${encodeURIComponent(conversationId)}`;
+  const threadId = "slack:CQA123:1770000000.000100";
+  const path = `**/api/threads/${encodeURIComponent(threadId)}`;
   const createdAt = "2026-06-12T00:00:00.000Z";
-  const queuedMessage: ConversationPendingMessage & { text: string } = {
+  const queuedMessage: ThreadPendingMessage & { text: string } = {
     createdAt,
     receivedAt: createdAt,
     delivery: "defer",
@@ -24,21 +24,20 @@ test("stops the active Turn and returns queued text to the composer", async ({
     source: "web",
     text: "Queued follow-up",
   };
-  // Sent from this tab. The server accepts it, but no poll lists it yet.
   const sentMessage = { ...queuedMessage, text: "Sent before stop" };
   let active = true;
-  let queued: ConversationPendingMessage[] = [queuedMessage];
+  let queued: ThreadPendingMessage[] = [queuedMessage];
   let stopRequests = 0;
   await page.route(`${path}/messages`, async (route) => {
     const body = route.request().postDataJSON();
     sentMessage.messageId = await webMessageId({
-      conversationId,
+      threadId,
       idempotencyKey: body.idempotencyKey,
     });
     sentMessage.inboundMessageId = sentMessage.messageId;
     await route.fulfill({
       json: {
-        conversationId,
+        threadId,
         messageId: sentMessage.messageId,
         status: "accepted",
       },
@@ -49,7 +48,7 @@ test("stops the active Turn and returns queued text to the composer", async ({
     const stopped = [queuedMessage, sentMessage];
     await route.fulfill({
       json: {
-        conversationId,
+        threadId,
         status: "requested",
         stoppedInboundMessageIds: stopped.map(
           (message) => message.inboundMessageId,
@@ -62,7 +61,7 @@ test("stops the active Turn and returns queued text to the composer", async ({
     });
   });
   await page.route(`${path}*`, async (route) => {
-    const detail = await mockConversationDetail(route);
+    const detail = await mockThreadDetail(route);
     await route.fulfill({
       json: withRequestedMailbox(
         route,
@@ -72,13 +71,13 @@ test("stops the active Turn and returns queued text to the composer", async ({
           status: active ? "working" : "done",
           turnActive: active,
         },
-        { conversationId, generatedAt: createdAt, messages: queued },
+        { threadId, generatedAt: createdAt, messages: queued },
       ),
     });
   });
 
-  await openConversationInApp(page, dashboard.baseURL, conversationId);
-  const composer = page.getByLabel("Continue this conversation");
+  await openThreadInApp(page, dashboard.baseURL, threadId);
+  const composer = page.getByLabel("Continue this thread");
   const pending = page.getByLabel("Pending messages");
   const stop = page.getByRole("button", { name: "Stop", exact: true });
   await expect(pending.getByText(queuedMessage.text)).toBeVisible();
@@ -94,7 +93,6 @@ test("stops the active Turn and returns queued text to the composer", async ({
   await expect(pending.getByText(sentMessage.text)).toBeVisible();
   await screenshot(page, "conversation-stop-active");
 
-  // Queued text goes back ahead of the draft.
   await composer.fill("Draft in progress");
   await stop.click();
   await expect(composer).toHaveText(
@@ -104,11 +102,9 @@ test("stops the active Turn and returns queued text to the composer", async ({
   await expect(pending).toBeHidden();
   expect(stopRequests).toBe(1);
 
-  // The worker removes stopped rows later, so polls can still list them. Keep
-  // them hidden, also after leaving the view remounts the footer.
   queued = [queuedMessage, sentMessage];
   await chooseTranscriptView(page, "Event log");
-  await chooseTranscriptView(page, "Conversation");
+  await chooseTranscriptView(page, "Thread");
   await expect(composer).toBeVisible();
   await expect(pending).toBeHidden();
 
@@ -121,10 +117,10 @@ test("edits a queued message back into the composer", async ({
   page,
   dashboard,
 }) => {
-  const conversationId = "slack:CQA123:1770000000.000100";
-  const path = `**/api/conversations/${encodeURIComponent(conversationId)}`;
+  const threadId = "slack:CQA123:1770000000.000100";
+  const path = `**/api/threads/${encodeURIComponent(threadId)}`;
   const createdAt = "2026-06-12T00:00:00.000Z";
-  const queuedMessage: ConversationPendingMessage & { text: string } = {
+  const queuedMessage: ThreadPendingMessage & { text: string } = {
     actorIdentity: { email: "dev@example.com" },
     attachments: [
       {
@@ -143,16 +139,14 @@ test("edits a queued message back into the composer", async ({
     source: "web",
     text: "Queued follow-up",
   };
-  // The reader steers this one. Junior reads it before the edit lands, so the
-  // cancel finds nothing.
-  const readMessage: ConversationPendingMessage & { text: string } = {
+  const readMessage: ThreadPendingMessage & { text: string } = {
     ...queuedMessage,
     attachments: undefined,
     inboundMessageId: "queued-read",
     messageId: "queued-read",
     text: "Already read",
   };
-  let queued: ConversationPendingMessage[] = [queuedMessage, readMessage];
+  let queued: ThreadPendingMessage[] = [queuedMessage, readMessage];
   const steerRequests: string[][] = [];
   await page.route(`${path}/queued-messages/steer`, async (route) => {
     const ids = route.request().postDataJSON().inboundMessageIds as string[];
@@ -163,7 +157,7 @@ test("edits a queued message back into the composer", async ({
         : message,
     );
     await route.fulfill({
-      json: { conversationId, steeredInboundMessageIds: ids },
+      json: { threadId, steeredInboundMessageIds: ids },
     });
   });
   await page.route(`${path}/queued-messages`, async (route) => {
@@ -174,23 +168,23 @@ test("edits a queued message back into the composer", async ({
       json: {
         cancelledCount: cancelled.length,
         cancelledInboundMessageIds: cancelled,
-        conversationId,
+        threadId,
       },
     });
   });
   await page.route(`${path}*`, async (route) => {
-    const detail = await mockConversationDetail(route);
+    const detail = await mockThreadDetail(route);
     await route.fulfill({
       json: withRequestedMailbox(
         route,
         { ...detail, isParticipant: true, status: "working", turnActive: true },
-        { conversationId, generatedAt: createdAt, messages: queued },
+        { threadId, generatedAt: createdAt, messages: queued },
       ),
     });
   });
 
-  await openConversationInApp(page, dashboard.baseURL, conversationId);
-  const composer = page.getByLabel("Continue this conversation");
+  await openThreadInApp(page, dashboard.baseURL, threadId);
+  const composer = page.getByLabel("Continue this thread");
   const pending = page.getByLabel("Pending messages");
   await pending.getByRole("button", { name: "2 queued messages" }).click();
   await expect(pending.getByText(queuedMessage.text)).toBeVisible();
@@ -208,10 +202,8 @@ test("edits a queued message back into the composer", async ({
     readRow.getByRole("button", { name: "Steer queued message" }),
   ).toBeHidden();
   expect(steerRequests).toEqual([[readMessage.inboundMessageId]]);
-  // Close the delivery tooltip that opened under the pointer.
   await page.mouse.move(0, 0);
 
-  // A draft with no room for the queued image keeps the message queued.
   const draftFiles = Array.from(
     { length: MAX_INPUT_ATTACHMENTS },
     (_, index) => `draft-${index + 1}.png`,
@@ -254,7 +246,6 @@ test("edits a queued message back into the composer", async ({
     await page.getByRole("button", { name: `Remove ${name}` }).click();
   }
 
-  // Text with files moves with its files, after the cancel lands.
   await composer.fill("Draft in progress");
   await pending
     .getByRole("button", { name: "Edit queued message" })
@@ -269,8 +260,6 @@ test("edits a queued message back into the composer", async ({
   );
   await expect(pending.getByText(queuedMessage.text)).toBeHidden();
 
-  // Text alone moved before the cancel found nothing. It stays, and the
-  // error tells the reader that Junior has it already.
   await pending.getByRole("button", { name: "Edit queued message" }).click();
   await expect(
     page.getByText("That message was already read or removed."),
@@ -285,10 +274,10 @@ test("moves queued text to the composer before the cancel lands", async ({
   page,
   dashboard,
 }) => {
-  const conversationId = "slack:CQA123:1770000000.000100";
-  const path = `**/api/conversations/${encodeURIComponent(conversationId)}`;
+  const threadId = "slack:CQA123:1770000000.000100";
+  const path = `**/api/threads/${encodeURIComponent(threadId)}`;
   const createdAt = "2026-06-12T00:00:00.000Z";
-  const queuedMessage: ConversationPendingMessage & { text: string } = {
+  const queuedMessage: ThreadPendingMessage & { text: string } = {
     actorIdentity: { email: "dev@example.com" },
     createdAt,
     receivedAt: createdAt,
@@ -299,15 +288,14 @@ test("moves queued text to the composer before the cancel lands", async ({
     source: "web",
     text: "Queued follow-up",
   };
-  let queued: ConversationPendingMessage[] = [queuedMessage];
+  let queued: ThreadPendingMessage[] = [queuedMessage];
   let sends = 0;
   await page.route(`${path}/messages`, async (route) => {
     sends += 1;
     await route.fulfill({
-      json: { conversationId, messageId: "sent-edit", status: "accepted" },
+      json: { threadId, messageId: "sent-edit", status: "accepted" },
     });
   });
-  // Each cancel waits until the test answers it.
   const cancels: ((ok: boolean) => void)[] = [];
   await page.route(`${path}/queued-messages`, async (route) => {
     const ok = await new Promise<boolean>((resolve) => cancels.push(resolve));
@@ -320,23 +308,23 @@ test("moves queued text to the composer before the cancel lands", async ({
       json: {
         cancelledCount: 1,
         cancelledInboundMessageIds: [queuedMessage.inboundMessageId],
-        conversationId,
+        threadId,
       },
     });
   });
   await page.route(`${path}*`, async (route) => {
-    const detail = await mockConversationDetail(route);
+    const detail = await mockThreadDetail(route);
     await route.fulfill({
       json: withRequestedMailbox(
         route,
         { ...detail, isParticipant: true, status: "working", turnActive: true },
-        { conversationId, generatedAt: createdAt, messages: queued },
+        { threadId, generatedAt: createdAt, messages: queued },
       ),
     });
   });
 
-  await openConversationInApp(page, dashboard.baseURL, conversationId);
-  const composer = page.getByLabel("Continue this conversation");
+  await openThreadInApp(page, dashboard.baseURL, threadId);
+  const composer = page.getByLabel("Continue this thread");
   const pending = page.getByLabel("Pending messages");
   const edit = pending.getByRole("button", { name: "Edit queued message" });
 
@@ -345,8 +333,6 @@ test("moves queued text to the composer before the cancel lands", async ({
   await expect(pending).toBeHidden();
   await expect.poll(() => cancels.length).toBe(1);
 
-  // A send waits for the cancel. A failed cancel keeps the message queued,
-  // stops the send, and keeps the reader's edits.
   await composer.press("End");
   await composer.pressSequentially(" now");
   await page.getByRole("button", { name: "Send", exact: true }).click();
@@ -360,10 +346,8 @@ test("moves queued text to the composer before the cancel lands", async ({
   });
   expect(sends).toBe(0);
 
-  // The retry does not add the text a second time, also after leaving the
-  // view remounts the reply box.
   await chooseTranscriptView(page, "Event log");
-  await chooseTranscriptView(page, "Conversation");
+  await chooseTranscriptView(page, "Thread");
   await expect(composer).toHaveText(`${queuedMessage.text} now`, {
     useInnerText: true,
   });

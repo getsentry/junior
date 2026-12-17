@@ -1,0 +1,112 @@
+import type { AppContext } from "@/app/context-types";
+import { and, desc, eq, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
+import { alias, type AnyPgColumn } from "drizzle-orm/pg-core";
+import type { ThreadReportStatus } from "@/threads/schema/status";
+import {
+  threadSubtree,
+  threadSubtreeColumns,
+  isEmptySubtreeScope,
+  type ThreadSubtreeScope,
+} from "@/threads/sql/subtree";
+import { listThreadsWithWatches } from "@/chat/events/store";
+import type { JuniorDatabase } from "@/db/db";
+import { juniorThreads } from "@/db/schema";
+
+const WATCH_LOOKUP_LIMIT = 50;
+
+export type ThreadTreeRead = {
+  treeState: ThreadReportStatus;
+  watching: boolean;
+};
+
+const ROLL_UP_ORDER = ["needs_input", "failed", "working", "idle"] as const;
+
+const scopeId = threadSubtreeColumns.scopeThreadId;
+const status = juniorThreads.status;
+const rollUp = sql<ThreadReportStatus>`case
+  ${sql.join(
+    ROLL_UP_ORDER.map(
+      (value) => sql`when bool_or(${status} = ${value}) then ${value}`,
+    ),
+    sql` `,
+  )}
+  when bool_or(${juniorThreads.threadId} = ${scopeId} and ${status} = 'stopped') then 'stopped'
+  else 'done'
+end`;
+const watchable = sql<string[] | null>`(array_agg(${
+  juniorThreads.threadId
+} order by ${desc(juniorThreads.lastActivityAt)}) filter (where ${isNull(
+  juniorThreads.stoppedAt,
+)}))[1:${WATCH_LOOKUP_LIMIT}]`;
+
+function treeRows<T extends Record<string, SQL>>(
+  db: JuniorDatabase,
+  scope: ThreadSubtreeScope,
+  columns: T,
+) {
+  return db
+    .select({ threadId: scopeId, ...columns })
+    .from(juniorThreads)
+    .innerJoin(
+      threadSubtree(scope),
+      eq(threadSubtreeColumns.threadId, juniorThreads.threadId),
+    )
+    .where(
+      or(eq(juniorThreads.threadId, scopeId), isNull(juniorThreads.archivedAt)),
+    )
+    .groupBy(scopeId);
+}
+
+export async function readThreadRollUps(
+  db: JuniorDatabase,
+  threadIds: readonly string[],
+): Promise<Map<string, ThreadReportStatus>> {
+  if (threadIds.length === 0) return new Map();
+  const rows = await treeRows(db, threadIds, { treeState: rollUp });
+  return new Map(rows.map((row) => [row.threadId, row.treeState]));
+}
+
+export function rollUpNeedsPerson(
+  db: JuniorDatabase,
+  rootThreadId: AnyPgColumn,
+): SQL {
+  const member = alias(juniorThreads, "needs_person_member");
+  return inArray(
+    rootThreadId,
+    db
+      .select({
+        rootThreadId: sql<string>`coalesce(${member.rootThreadId}, ${member.threadId})`,
+      })
+      .from(member)
+      .where(
+        and(
+          sql`${member.status} in ('needs_input', 'failed')`,
+          isNull(member.archivedAt),
+        ),
+      ),
+  );
+}
+
+export async function readThreadTreeStates(
+  app: Pick<AppContext, "config" | "state">,
+  db: JuniorDatabase,
+  scope: ThreadSubtreeScope,
+): Promise<Map<string, ThreadTreeRead>> {
+  if (isEmptySubtreeScope(scope)) return new Map();
+  const rows = await treeRows(db, scope, {
+    treeState: rollUp,
+    watchable,
+  });
+  const watched = await listThreadsWithWatches(app, {
+    threadIds: [...new Set(rows.flatMap((row) => row.watchable ?? []))],
+  });
+  return new Map(
+    rows.map((row) => [
+      row.threadId,
+      {
+        treeState: row.treeState,
+        watching: (row.watchable ?? []).some((id) => watched.has(id)),
+      },
+    ]),
+  );
+}

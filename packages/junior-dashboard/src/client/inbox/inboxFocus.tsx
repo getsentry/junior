@@ -14,71 +14,35 @@ import { useLocalStorage } from "@uidotdev/usehooks";
 
 import { dockFalloff } from "@dashboard/lib/dock";
 import { HoverPreviewGate } from "../components/ui/hover-preview";
-import { useConversationDensity } from "../conversations/conversationDensity";
+import { useThreadDensity } from "../threads/threadDensity";
 
-/**
- * The card under the pointer grows this much; its neighbors less, by how
- * far they are from the pointer. The list's side inset (`DOCK_GUTTER`)
- * follows it.
- */
 const DOCK_GROW = 0.07;
-/**
- * Compact rows are short and close together, so they grow less: the card
- * in focus reaches about 1.03, and no card covers the gap to the next.
- */
 const COMPACT_STRENGTH = 0.4;
-/**
- * A card leans toward the pointer by up to this many degrees, so its side
- * under the pointer looks closer, as under a lens.
- */
 const TILT_DEG = 3;
 const TILT_PERSPECTIVE = "1000px";
 const MAGNIFY_STORAGE_KEY = "junior:inbox:magnify";
 
-/**
- * Edit the browser-only choice to magnify the Inbox card under the pointer.
- * Off by default, so people opt in.
- */
 export function useInboxMagnify() {
   return useLocalStorage<boolean>(MAGNIFY_STORAGE_KEY, false);
 }
 
-/**
- * The list's side inset: at least half of a grown card's extra width, so a
- * grown card never reaches the scroll area's edge. A percent padding reads
- * the scroll area's width, which is wider than any card.
- */
 export const DOCK_GUTTER = `max(1.5rem, calc(${(DOCK_GROW / 2) * 100}% + 0.25rem))`;
 const RADIUS_CARDS = 2;
-/** Where a row may react to the pointer: a mouse, with motion allowed. */
 export const DOCK_MEDIA =
   "(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)";
-/**
- * How long the pointer holds still before a link preview may open. Cards
- * move for as long as the card transitions in `inboxCardClass` after the
- * pointer stops, so this is longer.
- */
 const STILL_MS = 300;
 
 const DOCK_CARD = "[data-dock-list] > li";
 
-/** A card of a dock list, and the key it takes focus under. */
 function cardKey(card: HTMLElement): string | undefined {
   return card.dataset["inboxRow"] ?? card.dataset["dockKey"];
 }
 
-/**
- * The list whose cards the lens moves for a pointer on `target`. A card can
- * hold its own list, as a pull request holds its asks: the outermost card
- * with a key grows, so the lens moves its list. A stack has no key, so its
- * rows grow by themselves.
- */
 function lensListOf(target: EventTarget | null): HTMLElement | undefined {
   if (!(target instanceof Element)) return undefined;
   let list = target.closest<HTMLElement>("[data-dock-list]") ?? undefined;
   let card = list?.closest<HTMLElement>(DOCK_CARD);
   while (card?.parentElement && cardKey(card) !== undefined) {
-    // A card's parent is its dock list.
     list = card.parentElement;
     card = list.closest<HTMLElement>(DOCK_CARD);
   }
@@ -87,10 +51,6 @@ function lensListOf(target: EventTarget | null): HTMLElement | undefined {
 
 type Box = { height: number; left: number; top: number; width: number };
 
-/**
- * A card's box on screen without its own transform, so the lens reads where
- * the card sits, not where it grew to. Its list does not move.
- */
 function layoutBox(card: HTMLElement, list: HTMLElement, at: DOMRect): Box {
   const inList = card.offsetParent === list;
   return {
@@ -102,11 +62,6 @@ function layoutBox(card: HTMLElement, list: HTMLElement, at: DOMRect): Box {
   };
 }
 
-/**
- * Where `y` is in the list, in cards: 2 at the center of the third card,
- * 2.5 halfway to the center of the fourth. It moves on without steps, also
- * over the gaps between cards.
- */
 function lensIndex(y: number, boxes: readonly Box[]): number {
   const center = (box: Box) => box.top + box.height / 2;
   const first = boxes[0]!;
@@ -126,7 +81,6 @@ function clamp(value: number, min: number, max: number): number {
 }
 
 type FocusState = {
-  /** The pointer has not moved for `STILL_MS`, and no card is moving. */
   still: boolean;
 };
 
@@ -151,7 +105,6 @@ type FocusStore = ReturnType<typeof createFocusStore>;
 
 const FocusContext = createContext<FocusStore | undefined>(undefined);
 
-/** Lets the rows of a list read the pointer state from `useInboxFocus`. */
 export function InboxFocusProvider(props: {
   children: ReactNode;
   focus: FocusStore;
@@ -172,28 +125,16 @@ function useFocusStore<T>(read: (state: FocusState) => T, fallback: T): T {
   );
 }
 
-/**
- * Hold link previews in the list while the pointer moves, so a pointer
- * that crosses cards, or rests while they still move, opens none. A
- * keyboard never moves the pointer, so focus opens them as before.
- */
 export function InboxPreviewGate(props: { children: ReactNode }) {
   const still = useFocusStore((state) => state.still, true);
   return <HoverPreviewGate open={still}>{props.children}</HoverPreviewGate>;
 }
 
-/**
- * One driver for an Inbox list's pointer motion. A lens follows the
- * pointer: the card under it and the cards near it grow by how far they
- * are from the pointer, like a dock. Each card grows out from the pointer
- * and leans toward it, so the lens seems to glide over the cards. Spread
- * `handlers` on the scroll area, and wrap the list in `InboxFocusProvider`.
- */
 export function useInboxFocus(
   scroller: RefObject<HTMLElement | null>,
   expandedKey: string,
 ) {
-  const [density] = useConversationDensity();
+  const [density] = useThreadDensity();
   const [grows] = useInboxMagnify();
   const strength = density === "compact" ? COMPACT_STRENGTH : 1;
   const [store] = useState(createFocusStore);
@@ -204,25 +145,19 @@ export function useInboxFocus(
   const scaled = useRef(new Set<HTMLElement>());
 
   const unscale = useCallback((card: HTMLElement) => {
-    // The origin stays, so the card shrinks back from where it grew.
     card.style.transform = "";
     card.style.willChange = "";
     scaled.current.delete(card);
   }, []);
 
-  // Grow the cards near the lens in its list. An open card stays still.
   const applyLens = useCallback(() => {
     frame.current = undefined;
     const area = scroller.current;
     const point = lens.current;
-    // The cards move under a still pointer as the list scrolls, so the
-    // lens asks what is under the pointer now.
     const list =
       grows && point
         ? lensListOf(document.elementFromPoint(point.x, point.y))
         : undefined;
-    // A folded stack hides its rows past the fold. They take no room, so
-    // they have no place in the lens.
     const cards = list
       ? [...list.children].filter(
           (child): child is HTMLElement =>
@@ -231,7 +166,6 @@ export function useInboxFocus(
       : [];
     for (const card of scaled.current) if (!cards.includes(card)) unscale(card);
     if (!area || !list || !point || cards.length === 0) return;
-    // Read every box before the first write, so the frame lays out once.
     const at = list.getBoundingClientRect();
     const boxes = cards.map((card) => layoutBox(card, list, at));
     const view = area.getBoundingClientRect();
@@ -240,8 +174,6 @@ export function useInboxFocus(
     const position = lensIndex(point.y, boxes);
     for (const [index, card] of cards.entries()) {
       const box = boxes[index]!;
-      // A stack is no card: it stays still, so it never covers its
-      // neighbors.
       const grow =
         cardKey(card) !== undefined && card.dataset["expanded"] === undefined
           ? dockFalloff(Math.abs(index - position), RADIUS_CARDS)
@@ -250,14 +182,9 @@ export function useInboxFocus(
         if (scaled.current.has(card)) unscale(card);
         continue;
       }
-      // Cards far from the pointer stretch a little more in height than in
-      // width, so the list reads as one surface under a lens.
       const extra = DOCK_GROW * strength * grow;
       const x = 1 + extra * (0.7 + 0.3 * grow);
       const y = 1 + extra;
-      // The point under the pointer stays put, as under a lens. Each side
-      // grows only as far as the inset beside it, so no card reaches the
-      // scroll area's edge.
       const room = (side: number) => Math.max(0, side) / (x - 1);
       const minX = box.width - room(viewRight - box.left - box.width);
       const maxX = room(box.left - viewLeft);
@@ -270,7 +197,6 @@ export function useInboxFocus(
             )
           : box.width / 2;
       const originY = clamp(point.y - box.top, 0, box.height);
-      // How far the pointer is from the card's center, from -1 to 1.
       const leanX =
         clamp((point.x - box.left) / box.width - 0.5, -0.5, 0.5) * 2;
       const leanY =
@@ -286,7 +212,6 @@ export function useInboxFocus(
   const schedule = useCallback(() => {
     frame.current ??= requestAnimationFrame(applyLens);
   }, [applyLens]);
-  // A card that opens or closes, or a density change, moves the lens again.
   useEffect(schedule, [schedule, expandedKey]);
 
   const setStill = useCallback(
@@ -315,8 +240,6 @@ export function useInboxFocus(
       if (!window.matchMedia(DOCK_MEDIA).matches) return clear();
       lens.current = { x: event.clientX, y: event.clientY };
       schedule();
-      // The browser also sends a move when the page scrolls or moves under
-      // a still pointer. Only the reader's own moves count as motion.
       const point = `${event.clientX},${event.clientY}`;
       if (point === lastPoint.current) return;
       lastPoint.current = point;
@@ -328,21 +251,14 @@ export function useInboxFocus(
   );
 
   return {
-    /** Pass to `InboxFocusProvider` around the list. */
     focus: store,
     handlers: { onPointerLeave: clear, onPointerMove, onScroll: schedule },
   };
 }
 
-/** What takes Esc before the open row: menus, dialogs and popovers. */
 const ESCAPE_OWNERS =
   "[data-dashboard-modal], [data-escape-owner], [role='dialog'], [role='menu'], [role='listbox']";
 
-/**
- * Collapse the open row on a click outside it, in empty list or page
- * space, or on Esc. A click on a control, another row, a menu, a popover
- * or a toast is that control's, and Esc in a text box stays there.
- */
 export function useCollapseOutside(expandedKey: string, collapse: () => void) {
   const collapseRef = useRef(collapse);
   collapseRef.current = collapse;
@@ -358,7 +274,6 @@ export function useCollapseOutside(expandedKey: string, collapse: () => void) {
         )
       )
         return;
-      // A drag that selects text is not a click.
       if (window.getSelection()?.toString()) return;
       collapseRef.current();
     };

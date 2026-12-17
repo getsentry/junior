@@ -1,16 +1,9 @@
 import { defineRule, eslintCompatPlugin } from "@oxlint/plugins";
 import type { ESTree } from "@oxlint/plugins";
 
-// `rounded-xl` and up, on any side or corner and behind any variant, or an
-// arbitrary radius. `rounded-[inherit]` follows a parent, so it stays.
 const LARGE_RADIUS =
   /(?<![\w-])(?:[^\s:]+:)*-?rounded(?:-(?:t|b|l|r|s|e|tl|tr|bl|br|ss|se|es|ee))?-(?:[2-4]?xl|\[(?!inherit\])[^\]]*\])(?![\w-])/;
 
-/**
- * Keep the dashboard radii: `rounded-lg` for cards, rows, and panels, and
- * `rounded-md` for buttons, tabs, inputs, and icon tiles, so the dashboard
- * cannot drift into rounder shapes.
- */
 export const largeRadiusRule = defineRule({
   meta: {
     type: "problem",
@@ -41,7 +34,6 @@ export const largeRadiusRule = defineRule({
   },
 });
 
-/** Dashboard Oxlint rules that keep the dashboard radii. */
 export default eslintCompatPlugin({
   meta: { name: "radius" },
   rules: { "no-large-radius": largeRadiusRule },

@@ -1,8 +1,5 @@
-// Main's compaction, as core's `compactHistory` hook: the same policy,
-// summary request and replacement as a main Turn. Core commits the
-// replacement under the step's lease, so the hook only keeps the plan.
 import type { BotConfig } from "@/chat/config";
-import { conversationMessageProvenanceSchema } from "@/conversations/provenance";
+import { threadMessageProvenanceSchema } from "@/threads/provenance";
 import {
   CONTEXT_COMPACTION_PROMPT_NAME,
   summarizeContext,
@@ -13,16 +10,14 @@ import {
   ContextInputLimitExceededError,
   type ActiveContextCompactionArgs,
 } from "@/chat/services/context-compaction";
+import { compactionReplacementSchema } from "@/chat/services/compaction-event";
 import type { CompactionPlan } from "@/chat/services/context-compaction-plan";
 import { compactWithPreparedSummary } from "@/chat/services/context-compaction-swap";
 import type { BackgroundCompactionQueue } from "@/chat/services/background-compaction-queue";
 import { estimateRequestOverheadTokens } from "@/chat/services/token-estimate";
 import type { ModelClient } from "@/core/model/client";
 import { foldLeadingSystemMessages } from "@/core/prompt/system-messages";
-import type {
-  AdvanceTurnOptions,
-  CompactionRequest,
-} from "@/core/turn/advance";
+import type { AdvanceTurnOptions, ModelCallRequest } from "@/core/turn/advance";
 import { TurnFailedError } from "@/core/turn/failure";
 import type { ClaimedTurn, TurnFailure } from "@/core/turn/state";
 import {
@@ -35,38 +30,35 @@ type CompactionDeps = {
   app: ActiveContextCompactionArgs["app"] & TurnBackgroundCompactionDeps["app"];
   client: ModelClient;
   bot: Pick<BotConfig, "contextWindowTokens">;
-  /** Unset: the Turn requests no background summary. */
   backgroundCompactionQueue?: BackgroundCompactionQueue;
-  /** Runs before the summary request, as main shows its status then. */
   onCompactionStart?: (turn: ClaimedTurn) => void | Promise<void>;
 };
 
-/** Main's blocking, active and prepared-summary compaction, as core's hook. */
 export function turnCompaction(
   deps: CompactionDeps,
-): NonNullable<AdvanceTurnOptions["compactHistory"]> {
+): NonNullable<AdvanceTurnOptions["beforeModelCall"]> {
   return async (turn, request, signal) => {
     let plan: CompactionPlan | undefined;
     try {
-      await compactWithPreparedSummary(
-        compactionArgs(deps, turn, request, signal),
-        (messages, summarySignal) =>
-          summarizeContext((appended, maxTokens) =>
-            sendSummaryRequest(
-              deps.client,
-              request,
-              [...messages, ...appended],
-              maxTokens,
-              summarySignal ?? signal,
+      if (!isOnlyReplacement(request)) {
+        await compactWithPreparedSummary(
+          compactionArgs(deps, turn, request, signal),
+          (messages, summarySignal) =>
+            summarizeContext((appended, maxTokens) =>
+              sendSummaryRequest(
+                deps.client,
+                request,
+                [...messages, ...appended],
+                maxTokens,
+                summarySignal ?? signal,
+              ),
             ),
-          ),
-        // Core commits the replacement itself, fenced on its lease, step and
-        // History version.
-        async (_app, _conversationId, chosen) => {
-          plan = chosen;
-          return { compacted: true };
-        },
-      );
+          async (_app, _threadId, chosen) => {
+            plan = chosen;
+            return { compacted: true };
+          },
+        );
+      }
     } catch (error) {
       if (error instanceof ContextInputLimitExceededError) {
         throw inputLimitFailure(turn, error);
@@ -79,14 +71,28 @@ export function turnCompaction(
       request,
       { compacted: plan !== undefined },
     );
-    return plan?.replacement;
+    return (
+      plan && {
+        replacement: compactionReplacementSchema.parse(plan.replacement),
+      }
+    );
   };
+}
+
+function isOnlyReplacement({
+  history,
+  replacementSeq,
+}: ModelCallRequest): boolean {
+  return (
+    replacementSeq !== undefined &&
+    history.every((entry) => entry.seq <= replacementSeq)
+  );
 }
 
 function compactionArgs(
   { app, bot, onCompactionStart }: Omit<CompactionDeps, "client">,
   turn: ClaimedTurn,
-  request: CompactionRequest,
+  request: ModelCallRequest,
   signal: AbortSignal,
 ): ActiveContextCompactionArgs {
   const inputs = request.newMessages.flatMap((message) =>
@@ -94,9 +100,7 @@ function compactionArgs(
       ? [
           {
             message: message.message,
-            provenance: conversationMessageProvenanceSchema.parse(
-              message.provenance,
-            ),
+            provenance: threadMessageProvenanceSchema.parse(message.provenance),
           },
         ]
       : [],
@@ -104,10 +108,6 @@ function compactionArgs(
   const startsTurn =
     inputs.length > 0 &&
     !request.history.some((entry) => entry.turnId === turn.turnId);
-  // As main's history at a Turn's start, the history holds the new Turn
-  // context: the summary request sends it, and the replacement keeps it in
-  // its context message. Other fragments, such as capability sections, the
-  // next step adds again.
   const isTurnContext = (message: (typeof request.newMessages)[number]) =>
     startsTurn &&
     message.source === "fragment" &&
@@ -122,7 +122,7 @@ function compactionArgs(
   );
   return {
     app,
-    conversationId: turn.conversationId,
+    threadId: turn.threadId,
     modelId: request.model.id,
     contextWindowTokens: bot.contextWindowTokens,
     mode: startsTurn ? "blocking" : "active",
@@ -145,11 +145,9 @@ function compactionArgs(
   };
 }
 
-// The summary request is the step's request for the history alone, plus the
-// summary ask, so the provider can read its cached prefix.
 async function sendSummaryRequest(
   client: ModelClient,
-  request: CompactionRequest,
+  request: ModelCallRequest,
   messages: PiMessage[],
   maxTokens: number,
   signal: AbortSignal,
@@ -172,8 +170,6 @@ async function sendSummaryRequest(
   return reply.message;
 }
 
-// Main fails a Turn whose history does not fit as a failed model run, and
-// `model_failed` maps to that label.
 function inputLimitFailure(
   turn: ClaimedTurn,
   error: ContextInputLimitExceededError,

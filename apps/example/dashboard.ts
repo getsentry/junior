@@ -10,7 +10,6 @@ function isVercelEnvironment(): boolean {
   );
 }
 
-/** Return whether the example dashboard should require browser auth. */
 export function exampleDashboardAuthRequired(): boolean {
   const authRequired = process.env["JUNIOR_DASHBOARD_AUTH_REQUIRED"]?.trim();
   if (authRequired === "true") {
@@ -23,7 +22,6 @@ export function exampleDashboardAuthRequired(): boolean {
   return process.env["NODE_ENV"] !== "development" || isVercelEnvironment();
 }
 
-/** Return whether the example dashboard should overlay visual-QA fixtures. */
-export function exampleDashboardMockConversations(): boolean {
+export function exampleDashboardMockThreads(): boolean {
   return process.env["JUNIOR_DASHBOARD_MOCK_CONVERSATIONS"] === "true";
 }

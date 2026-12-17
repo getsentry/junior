@@ -1,4 +1,3 @@
-/** Own the MCP view of an Inbox item. */
 import * as z from "zod";
 import { getDashboardInboxItemLink } from "@/chat/dashboard-link";
 import { type InboxItemPayload } from "@/inbox/schema";
@@ -6,7 +5,6 @@ import { inboxItemQuestion } from "@/inbox/request";
 import { userInputQuestionText } from "@/inbox/user-input-request";
 import type { AppContext } from "@/app/context-types";
 
-/** MCP view of one Inbox item. Answers happen in Slack or the dashboard. */
 export const mcpInboxItemSchema = z
   .object({
     id: z.string(),
@@ -19,7 +17,7 @@ export const mcpInboxItemSchema = z
       .array(z.string())
       .describe("Names or emails. Empty when anyone can act."),
     canAct: z.boolean().describe("True when you can answer or dismiss it."),
-    conversationIds: z.array(z.string()),
+    threadIds: z.array(z.string()),
     subject: z
       .object({
         id: z.string(),
@@ -34,10 +32,6 @@ export const mcpInboxItemSchema = z
   })
   .strict();
 
-/**
- * Map an Inbox item payload to its MCP view. A subject shows only when it
- * is a web link.
- */
 export function mcpInboxItem(
   app: Pick<AppContext, "config">,
   item: InboxItemPayload,
@@ -56,7 +50,7 @@ export function mcpInboxItem(
       ? []
       : item.assignees.map((person) => person.displayName ?? person.email),
     canAct: item.canAct,
-    conversationIds: item.conversationIds,
+    threadIds: item.threadIds,
     ...(item.subject.url
       ? {
           subject: {

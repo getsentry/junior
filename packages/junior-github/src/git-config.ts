@@ -1,12 +1,12 @@
-/**
- * Git identity and commit-hook setup for GitHub sandboxes.
- */
 import type {
   Actor,
   PluginEnv,
+  PluginWorkOwner,
   SandboxPrepareHookContext,
   User,
 } from "@sentry/junior-plugin-api";
+
+type PersonWorkOwner = Extract<PluginWorkOwner, { kind: "person" }>;
 
 function cleanIdentityPart(value: unknown): string {
   return String(value ?? "")
@@ -49,18 +49,15 @@ function actorName(actor?: Actor): string | undefined {
   );
 }
 
-function actorEmail(actor?: Actor): string | undefined {
-  if (!isUserActor(actor)) {
-    return undefined;
-  }
-  const email = cleanIdentityPart(actor?.email);
+function cleanEmail(value: unknown): string | undefined {
+  const email = cleanIdentityPart(value);
   return /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(email) ? email : undefined;
 }
 
-/**
- * Prefer a GitHub noreply address when the linked user has a GitHub identity.
- * That form encodes a resolvable login for downstream assignee automation.
- */
+function actorEmail(actor?: Actor): string | undefined {
+  return isUserActor(actor) ? cleanEmail(actor.email) : undefined;
+}
+
 function githubNoreplyEmail(user?: User): string | undefined {
   for (const identity of user?.identities ?? []) {
     if (identity.provider !== "github") {
@@ -79,11 +76,6 @@ function githubNoreplyEmail(user?: User): string | undefined {
   return undefined;
 }
 
-/**
- * Identity key for an actor: identity ids only, never display fields, as
- * `instructionActors` builds `run.actors`, so one person under two display
- * profiles matches.
- */
 function actorIdentityKey(actor: Actor): string {
   if (actor.platform === "system") {
     return `system ${actor.name}`;
@@ -93,37 +85,41 @@ function actorIdentityKey(actor: Actor): string {
     : `${actor.platform} ${actor.userId}`;
 }
 
-/**
- * Build `Co-Authored-By` trailers that credit the human run actors. Run actors
- * are attribution only, so an actor without a resolvable name and email is
- * left out rather than denying the commit. Lines dedupe by identity and email,
- * and an actor that matches the bot identity gets no line.
- */
+function ownerCoauthor(owner: PersonWorkOwner) {
+  return {
+    actorKey: owner.actor ? actorIdentityKey(owner.actor) : undefined,
+    name:
+      actorName(owner.actor) ||
+      actorDisplayName(owner.user?.displayName) ||
+      actorDisplayName(owner.identity?.displayName) ||
+      actorDisplayName(owner.identity?.handle),
+    email:
+      githubNoreplyEmail(owner.user) ||
+      actorEmail(owner.actor) ||
+      cleanEmail(owner.user?.email),
+  };
+}
+
 export function additionalActorCoauthorTrailers(args: {
   actors?: Actor[];
   botEmail: string;
-  /** Linked user for the current run actor, when already resolved. */
-  currentUser?: User | undefined;
+  owner?: PersonWorkOwner | undefined;
 }): string[] {
-  if (!args.actors || args.actors.length === 0) {
-    return [];
-  }
-  const currentActorKey = args.actors[0]
-    ? actorIdentityKey(args.actors[0])
-    : undefined;
-  const currentNoreply = githubNoreplyEmail(args.currentUser);
+  const candidates = [
+    ...(args.owner ? [ownerCoauthor(args.owner)] : []),
+    ...(args.actors ?? []).map((actor) => ({
+      actorKey: actorIdentityKey(actor),
+      email: actorEmail(actor),
+      name: actorName(actor),
+    })),
+  ];
   const seenEmails = new Set<string>([args.botEmail.toLowerCase()]);
   const seenActors = new Set<string>();
   const trailers: string[] = [];
-  for (const candidate of args.actors) {
-    const actorKey = actorIdentityKey(candidate);
-    if (seenActors.has(actorKey)) {
+  for (const { actorKey, email, name } of candidates) {
+    if (actorKey && seenActors.has(actorKey)) {
       continue;
     }
-    const name = actorName(candidate);
-    const email =
-      (currentActorKey === actorKey ? currentNoreply : undefined) ||
-      actorEmail(candidate);
     if (!name || !email) {
       continue;
     }
@@ -131,19 +127,13 @@ export function additionalActorCoauthorTrailers(args: {
     if (seenEmails.has(emailKey)) {
       continue;
     }
-    seenActors.add(actorKey);
+    if (actorKey) seenActors.add(actorKey);
     seenEmails.add(emailKey);
     trailers.push(`Co-Authored-By: ${name} <${email}>`);
   }
   return trailers;
 }
 
-/**
- * Client hooks that Junior's hooks directory passes to the repository.
- * Junior's `core.hooksPath` replaces the repository's own (husky) or
- * `.git/hooks`, so Git would skip them without these. `prepare-commit-msg`
- * is absent because Junior's own hook runs the repository hook first.
- */
 export const REPOSITORY_HOOK_NAMES = [
   "applypatch-msg",
   "pre-applypatch",
@@ -160,17 +150,10 @@ export const REPOSITORY_HOOK_NAMES = [
   "pre-auto-gc",
 ] as const;
 
-/** Directory for Junior's Git hooks under the sandbox Junior root. */
 export function gitHooksPath(juniorRoot: string): string {
   return `${juniorRoot}/git-hooks`;
 }
 
-/**
- * Point Git at Junior's hooks for one command.
- *
- * Command env config has a higher priority than every config file, so it
- * also wins over a repository `core.hooksPath` such as husky's.
- */
 export function setGitHooksPathEnv(env: PluginEnv, hooksPath: string): void {
   const index = Number.parseInt(env.get("GIT_CONFIG_COUNT") ?? "0", 10) || 0;
   env.set(`GIT_CONFIG_KEY_${index}`, "core.hooksPath");
@@ -178,12 +161,6 @@ export function setGitHooksPathEnv(env: PluginEnv, hooksPath: string): void {
   env.set("GIT_CONFIG_COUNT", String(index + 1));
 }
 
-/**
- * Bash that sets `repository_hook` to the repository's own hook, if any.
- * `git config --local` reads only the repository config file, so Junior's
- * env config does not hide the repository value. Hooks run from the top of
- * the worktree, so a relative path works as Git resolves it.
- */
 function findRepositoryHook(name: string): string {
   return `repository_hook=""
 repository_hooks_dir=$(git config --local --type=path core.hooksPath 2>/dev/null) || repository_hooks_dir=""
@@ -202,7 +179,6 @@ if [ -n "$repository_hooks_dir" ] && [ -x "$repository_hooks_dir/${name}" ]; the
 fi`;
 }
 
-/** Build a hook that runs the repository's own hook with the same name. */
 export function repositoryHook(name: string): string {
   return `#!/usr/bin/env bash
 set -eu
@@ -214,13 +190,6 @@ fi
 `;
 }
 
-/**
- * Awk that sets a commit message's co-author trailers: drops every
- * `Co-authored-by` in trailer-only paragraphs, so model co-authors never land,
- * and appends `JUNIOR_COAUTHOR_TRAILERS` to the last one. Like Git, it skips
- * the subject and needs a capital key, keeps Git's comment block, and leaves
- * an empty message empty. The hook single-quotes it, so it has no `'`.
- */
 const SET_COAUTHOR_TRAILERS_AWK = String.raw`
 function blank(line) { return line ~ /^[[:space:]]*$/ }
 function comment(line) { return substr(line, 1, 1) == "#" }
@@ -300,7 +269,6 @@ END {
 }
 `;
 
-/** Build the hook that replaces model-supplied commit attribution. */
 export function prepareCommitMsgHook(): string {
   return `#!/bin/sh
 set -eu
@@ -435,8 +403,6 @@ printf '%s\\n' "$message" > "$message_file"
 `;
 }
 
-// Arguments: the hooks directory, then hook name and content pairs.
-// `printf '%s'` writes each hook byte for byte.
 const PREPARE_GIT_SCRIPT = `set -eu
 hooks_dir=$1
 shift
@@ -452,12 +418,6 @@ git config --global credential.helper ""
 git config --global http.emptyAuth true
 `;
 
-/**
- * Write Junior's Git hooks and global Git config inside the sandbox.
- *
- * This runs on every sandbox acquire, and each sandbox call is one provider
- * round trip, so all of the setup is one command.
- */
 export async function prepareSandboxGit(
   ctx: SandboxPrepareHookContext,
 ): Promise<void> {

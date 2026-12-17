@@ -1,8 +1,8 @@
-import { conversationMenuRow } from "./conversationMenu";
+import { threadMenuRow } from "./conversationMenu";
 import { expect, test } from "./test";
 import { startDashboardE2eServer, waitForOutlineRead } from "./harness";
 
-const CONVERSATION_ID = "slack:CQA123:1770003600.000200";
+const THREAD_ID = "slack:CQA123:1770003600.000200";
 
 for (const touch of [false, true]) {
   test.describe(touch ? "touch sharing" : "desktop sharing", () => {
@@ -17,9 +17,8 @@ for (const touch of [false, true]) {
         await context.grantPermissions(["clipboard-read", "clipboard-write"], {
           origin: dashboard.baseURL,
         });
-        // A tablet uses native sharing; a narrow desktop window still copies.
         await page.setViewportSize({ width: touch ? 1024 : 390, height: 900 });
-        const url = `${dashboard.baseURL}/ops/conversations/${encodeURIComponent(CONVERSATION_ID)}`;
+        const url = `${dashboard.baseURL}/ops/conversations/${encodeURIComponent(THREAD_ID)}`;
         await page.goto(`${url}?view=raw#event-0`);
         const shared: ShareData[] = [];
         await page.exposeFunction("recordShare", (data: ShareData) => {
@@ -36,9 +35,9 @@ for (const touch of [false, true]) {
               ).recordShare(data),
           });
         });
-        await page.getByRole("button", { name: "Conversation menu" }).click();
+        await page.getByRole("button", { name: "Thread menu" }).click();
         await page.evaluate(() => navigator.clipboard.writeText("unchanged"));
-        const shareButton = conversationMenuRow(page, "Share");
+        const shareButton = threadMenuRow(page, "Share");
         await shareButton.click();
         if (touch) {
           await expect.poll(() => shared).toEqual([{ url }]);
@@ -47,7 +46,6 @@ for (const touch of [false, true]) {
             await page.evaluate(() => navigator.clipboard.readText()),
           ).toBe("unchanged");
 
-          // Dismissing the native sheet is silent and does not copy the URL.
           await page.evaluate(() => {
             Object.defineProperty(navigator, "share", {
               configurable: true,
@@ -64,7 +62,6 @@ for (const touch of [false, true]) {
             await page.evaluate(() => navigator.clipboard.readText()),
           ).toBe("unchanged");
 
-          // A real share failure offers a retry rather than silently copying.
           await page.evaluate(() => {
             Object.defineProperty(navigator, "share", {
               configurable: true,
@@ -74,29 +71,28 @@ for (const touch of [false, true]) {
           });
           await shareButton.click();
           await expect(
-            conversationMenuRow(page, "Share failed — retry"),
+            threadMenuRow(page, "Share failed — retry"),
           ).toBeEnabled();
           expect(
             await page.evaluate(() => navigator.clipboard.readText()),
           ).toBe("unchanged");
 
-          // Mobile browsers without Web Share can still copy the link.
           await page.evaluate(() => {
             Object.defineProperty(navigator, "share", {
               configurable: true,
               value: undefined,
             });
           });
-          await conversationMenuRow(page, "Share failed — retry").click();
+          await threadMenuRow(page, "Share failed — retry").click();
         } else {
           expect(shared).toEqual([]);
         }
-        await expect(conversationMenuRow(page, "Link copied")).toBeVisible();
+        await expect(threadMenuRow(page, "Link copied")).toBeVisible();
         const copied = await page.evaluate(() =>
           navigator.clipboard.readText(),
         );
         expect(copied).toBe(url);
-        const outlineRead = waitForOutlineRead(page, CONVERSATION_ID);
+        const outlineRead = waitForOutlineRead(page, THREAD_ID);
         await page.goto(copied);
         await expect(
           page.getByRole("heading", { name: "Investigate checkout latency" }),

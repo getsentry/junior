@@ -63,9 +63,8 @@ describe("McpToolManager telemetry", () => {
         level: "warn",
         attributes: expect.objectContaining({
           "app.plugin.name": "demo",
-          "gen_ai.tool.name": "inspect",
-          "app.tool.missing_annotations":
-            "destructiveHint,idempotentHint,openWorldHint,readOnlyHint",
+          "app.tool.count": 1,
+          "app.tool.names": ["inspect"],
         }),
       }),
     );
@@ -76,7 +75,7 @@ describe("McpToolManager telemetry", () => {
     await manager.activateProvider("demo");
     const [tool] = manager.getResolvedActiveTools();
 
-    await tool!.execute({}, { conversationPrivacy: "private" });
+    await tool!.execute({}, { threadPrivacy: "private" });
 
     const result = spanWith("gen_ai.tool.call.result")?.[
       "gen_ai.tool.call.result"
@@ -87,7 +86,7 @@ describe("McpToolManager telemetry", () => {
 
   it.each(["private", "public"] as const)(
     "keeps provider tool error text out of %s telemetry",
-    async (conversationPrivacy) => {
+    async (threadPrivacy) => {
       const providerText = "SENSITIVE_CANARY";
       inspect.mockReturnValue({
         content: [{ type: "text", text: providerText }],
@@ -97,7 +96,7 @@ describe("McpToolManager telemetry", () => {
       await manager.activateProvider("demo");
       const [tool] = manager.getResolvedActiveTools();
 
-      await expect(tool!.execute({}, { conversationPrivacy })).rejects.toThrow(
+      await expect(tool!.execute({}, { threadPrivacy })).rejects.toThrow(
         providerText,
       );
 

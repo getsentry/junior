@@ -1,10 +1,3 @@
-/**
- * Local chat CLI command.
- *
- * This module owns terminal argument parsing and output delivery for `junior
- * chat`; the agent runtime stays behind the local runner, and invalid CLI input
- * must fail before conversation state is created.
- */
 import {
   stdin as defaultStdin,
   stderr as defaultStderr,
@@ -15,29 +8,23 @@ import * as readline from "node:readline/promises";
 import { createJiti } from "jiti";
 import { loadAppPluginSet } from "@/plugin-module";
 import type { ConfigInput } from "@/config";
-import { normalizeLocalConversationId } from "@/chat/local/conversation";
-import type {
-  LocalAgentReply,
-  LocalAgentTurnDeps,
-  LocalToolResult,
-} from "@/chat/local/runner";
-import { executeAgentRun } from "@/chat/agent";
-import { createAgentRunner } from "@/chat/runtime/agent-runner";
+import { normalizeLocalThreadId } from "@/chat/local/thread";
 import { pluginCatalogConfigFromEnv, type JuniorPluginSet } from "@/plugins";
 import {
   validatePluginEgressCredentialHooks,
   validatePluginRegistrations,
 } from "@/chat/plugins/validation";
 import type { AppContext } from "@/app/context-types";
+import type { OAuthAuthorizationRequest } from "@/chat/oauth-authorization";
+import type { CoreChatSession, CoreToolResult } from "./chat-core-engine";
 import { withCliAppContext } from "./context";
+import { freeLocalPort } from "./local-port";
 
-export const CHAT_USAGE =
-  "usage: junior chat\n       junior chat -p <message>\n       junior chat --engine core -p <message>";
+export const CHAT_USAGE = "usage: junior chat\n       junior chat -p <message>";
 
 export type ChatCommandOptions =
   | { mode: "interactive" }
-  | { message: string; mode: "prompt" }
-  | { message: string; mode: "core_prompt" };
+  | { message: string; mode: "prompt" };
 
 export interface ChatIo {
   error: (line: string) => Promise<void> | void;
@@ -65,10 +52,9 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-/** Deliver text-only local replies. */
-async function deliverReply(io: ChatIo, reply: LocalAgentReply): Promise<void> {
+async function deliverReply(io: ChatIo, text: string): Promise<void> {
   try {
-    await io.write(formatReply(reply));
+    await io.write(formatReply(text));
   } catch (error) {
     throw new ChatOutputError(error);
   }
@@ -80,6 +66,16 @@ async function reportStatus(io: ChatIo, status: string): Promise<void> {
   } catch (error) {
     throw new ChatOutputError(error);
   }
+}
+
+async function reportSignInLink(
+  io: ChatIo,
+  request: OAuthAuthorizationRequest,
+): Promise<void> {
+  await reportStatus(
+    io,
+    `${request.label}:\n${request.authorizationUrl}\n${request.completionText}`,
+  );
 }
 
 function formatToolPayload(payload: unknown): string {
@@ -100,18 +96,18 @@ function formatToolPayload(payload: unknown): string {
 
 async function reportToolResult(
   io: ChatIo,
-  result: LocalToolResult,
+  result: CoreToolResult,
 ): Promise<void> {
-  if (!result.ok) {
+  if (result.isError) {
     await reportStatus(
       io,
-      `tool: ${result.toolName} error ${result.error ?? "Tool execution failed"}`,
+      `tool: ${result.toolName} error ${result.text || "Tool execution failed"}`,
     );
     return;
   }
   await reportStatus(
     io,
-    `tool: ${result.toolName} ok${formatToolPayload(result.result ?? {})}`,
+    `tool: ${result.toolName} ok${formatToolPayload(result.details ?? {})}`,
   );
 }
 
@@ -130,18 +126,12 @@ function writeStream(
   });
 }
 
-/** Load the app plugin module so source-mode local chat matches server wiring. */
 async function loadLocalPluginSet(): Promise<JuniorPluginSet | undefined> {
   return await loadAppPluginSet(process.cwd(), async (moduleRef) =>
     localPluginLoader.import<Record<string, unknown>>(moduleRef.importPath),
   );
 }
 
-/**
- * Run a local chat command with its app context. Local chat is ephemeral by
- * default: it uses the memory state adapter unless `JUNIOR_STATE_ADAPTER` is
- * set, so Redis is opt-in.
- */
 async function withLocalChatContext<T>(
   pluginSet: JuniorPluginSet | null | undefined,
   options: ConfigInput,
@@ -177,208 +167,106 @@ function parseChatArgs(argv: string[]): ChatCommandOptions | undefined {
     return { mode: "interactive" };
   }
 
-  const coreEngine = argv[0] === "--engine" && argv[1] === "core";
-  const promptArgs = coreEngine ? argv.slice(2) : argv;
-  if (promptArgs[0] !== "-p") {
+  if (argv[0] !== "-p") {
     return undefined;
   }
 
-  const message = promptArgs.slice(1).join(" ").trim();
+  const message = argv.slice(1).join(" ").trim();
   if (!message) {
     return undefined;
   }
 
-  return { message, mode: coreEngine ? "core_prompt" : "prompt" };
+  return { message, mode: "prompt" };
 }
 
-function formatReply(reply: LocalAgentReply): string {
-  const lines: string[] = [];
-  const text = reply.text.trim();
-  if (text) {
-    lines.push(text);
-  }
-
-  return `${lines.join("\n") || "[empty response]"}\n`;
+function formatReply(text: string): string {
+  return `${text.trim() || "[empty response]"}\n`;
 }
 
-/** Create a fresh local conversation id for one CLI process invocation. */
-function newRunConversationId(): string {
-  const conversationId = normalizeLocalConversationId({
+function newRunThreadId(): string {
+  const threadId = normalizeLocalThreadId({
     alias: `run-${randomUUID()}`,
   });
-  if (!conversationId) {
+  if (!threadId) {
     throw new Error("Invalid local conversation name");
   }
-  return conversationId;
+  return threadId;
 }
 
 function localDevServerUrl(): string {
   return `http://127.0.0.1:${process.env["PORT"]?.trim() || "3000"}`;
 }
 
-/** Wire the shared local-turn setup so prompt and interactive runs stay identical. */
-async function prepareLocalChatRun(io: ChatIo, app: AppContext) {
-  const { runLocalAgentTurn } = await import("@/chat/local/runner");
-  const { startLocalOAuthCallbackServer } =
-    await import("@/chat/local/oauth-callback-server");
-  const { createLocalOAuthState } = await import("@/chat/local/oauth-relay");
-  const { createLocalSandboxEgressSignalTransport } =
-    await import("@/chat/local/sandbox-egress-signals");
-  const { bindSpawnAgent } = await import("@/chat/child-agents/spawn");
-  const { bindMessageAgent } = await import("@/chat/child-agents/message");
-  const { runConversation } =
-    await import("@/chat/task-execution/run-conversation");
-  const { createConversationTurnWorker } =
-    await import("@/chat/task-execution/conversation-turn");
-  const { resumeForPersonInput } = await import("@/conversations/session-stop");
-  const { createLocalConversationWork } =
-    await import("@/chat/local/conversation-work");
-  const { processConversationWork } =
-    await import("@/chat/task-execution/worker");
-  let agentRunner: ReturnType<typeof createAgentRunner> | undefined;
-  const localConversationWork = createLocalConversationWork(async (message) => {
-    if (!agentRunner) {
-      throw new Error("Local agent runner is not ready");
-    }
-    const runTurn = createConversationTurnWorker(app, agentRunner, undefined, {
-      queue: localConversationWork.queue,
-    });
-    await processConversationWork(app, message, {
-      state: app.state,
-      queue: localConversationWork.queue,
-      // The local queue carries only child Conversation work.
-      run: async (context) => {
-        await resumeForPersonInput(
-          app,
-          context.conversationId,
-          context.attempt.messages,
-        );
-        return await runConversation(app, context, { runTurn });
-      },
-    });
-  });
-  agentRunner = createAgentRunner(executeAgentRun, {
-    app,
-    // The local CLI does not send child results or messages back to the
-    // root Conversation, so a Turn that can message its parent gets no
-    // messageAgent here.
-    bindMessageAgent: (request, agents) =>
-      agents === "children_and_parent"
-        ? undefined
-        : bindMessageAgent(app, request, {
-            queue: localConversationWork.queue,
-          }),
-    bindSpawnAgent: (request) =>
-      bindSpawnAgent(app, request, {
-        maxAgentDepth: app.config.bot.maxAgentDepth,
-        queue: localConversationWork.queue,
-      }),
-  });
-  const oauthCallback = await startLocalOAuthCallbackServer(app);
-  const deps: LocalAgentTurnDeps = {
-    agentRunner,
-    app,
-    authorization: {
-      cancel: oauthCallback.cancelAuthorization,
-      createState: async () =>
-        await createLocalOAuthState(app, oauthCallback.port),
-      deliver: async (request) => {
-        oauthCallback.beginAuthorization(request.authorizationUrl);
-        await reportStatus(
-          io,
-          `${request.label}:\n${request.authorizationUrl}\n${request.completionText}`,
-        );
-      },
-      wait: oauthCallback.waitForAuthorization,
-    },
-    sandboxEgressSignals:
-      createLocalSandboxEgressSignalTransport(localDevServerUrl()),
-    deliverReply: async (reply) => {
-      await deliverReply(io, reply);
-    },
-    onStatus: async (status) => {
-      await reportStatus(io, status);
-    },
-    onToolResult: async (result) => {
-      await reportToolResult(io, result);
-    },
-  };
-  return {
-    close: async () => {
+const LOCAL_RUN_CONFIG: ConfigInput = {
+  eventEmbeddings: { enabled: true },
+};
+
+async function withChatSession<T>(
+  io: ChatIo,
+  pluginSet: JuniorPluginSet | null | undefined,
+  run: (session: CoreChatSession) => Promise<T>,
+): Promise<T> {
+  const queueUrl = `http://127.0.0.1:${await freeLocalPort()}`;
+  return await withLocalChatContext(
+    pluginSet,
+    { ...LOCAL_RUN_CONFIG, queue: { apiUrl: queueUrl } },
+    async (context) => {
+      const { startCoreChatSession } = await import("./chat-core-engine");
+      const { createLocalSandboxEgressSignalTransport } =
+        await import("@/chat/local/sandbox-egress-signals");
+      const session = await startCoreChatSession(context, {
+        sandboxEgressSignals:
+          createLocalSandboxEgressSignalTransport(localDevServerUrl()),
+        deliverSignInLink: (request) => reportSignInLink(io, request),
+      });
       try {
-        await localConversationWork.drain();
+        return await run(session);
       } finally {
-        await oauthCallback.close();
+        await session.close();
       }
     },
-    conversationId: newRunConversationId(),
-    runLocalAgentTurn,
-    deps,
-  };
+  );
 }
 
-// Prompt and interactive runs embed events, like a deployed app can.
-const LOCAL_RUN_CONFIG: ConfigInput = { eventEmbeddings: { enabled: true } };
+async function sendMessage(
+  io: ChatIo,
+  session: CoreChatSession,
+  threadId: string,
+  message: string,
+): Promise<boolean> {
+  const result = await session.send({ threadId, message });
+  for (const toolResult of result.toolResults) {
+    // oxlint-disable-next-line no-await-in-loop -- Tool results print in order.
+    await reportToolResult(io, toolResult);
+  }
+  if (result.outcome === "completed") {
+    await deliverReply(io, result.reply);
+    return true;
+  }
+  if (result.reply) {
+    await deliverReply(io, result.reply);
+  } else {
+    await reportStatus(io, `Turn ${result.outcome}: ${result.reason}`);
+  }
+  return false;
+}
 
 async function runPrompt(
   options: Extract<ChatCommandOptions, { mode: "prompt" }>,
   io: ChatIo,
   pluginSet: JuniorPluginSet | null | undefined,
 ): Promise<number> {
-  return await withLocalChatContext(
-    pluginSet,
-    LOCAL_RUN_CONFIG,
-    async (context) => {
-      const { close, conversationId, runLocalAgentTurn, deps } =
-        await prepareLocalChatRun(io, context);
-      try {
-        const result = await runLocalAgentTurn(
-          {
-            conversationId,
-            message: options.message,
-          },
-          deps,
-        );
-        return result.outcome === "success" ? 0 : 1;
-      } finally {
-        await close();
-      }
-    },
+  return await withChatSession(io, pluginSet, async (session) =>
+    (await sendMessage(io, session, newRunThreadId(), options.message)) ? 0 : 1,
   );
-}
-
-async function runCorePrompt(
-  options: Extract<ChatCommandOptions, { mode: "core_prompt" }>,
-  io: ChatIo,
-  pluginSet: JuniorPluginSet | null | undefined,
-): Promise<number> {
-  const config: ConfigInput = { turnEngine: "core" };
-  return await withLocalChatContext(pluginSet, config, async (context) => {
-    const { runCoreEnginePrompt } = await import("./chat-core-engine");
-    const { createLocalSandboxEgressSignalTransport } =
-      await import("@/chat/local/sandbox-egress-signals");
-    const result = await runCoreEnginePrompt(context, {
-      conversationId: newRunConversationId(),
-      message: options.message,
-      sandboxEgressSignals:
-        createLocalSandboxEgressSignalTransport(localDevServerUrl()),
-    });
-    if (result.outcome !== "completed") {
-      await reportStatus(io, `Turn ${result.outcome}: ${result.reason}`);
-      return 1;
-    }
-    await deliverReply(io, { text: result.reply });
-    return 0;
-  });
 }
 
 async function runInteractive(
   io: ChatIo,
   pluginSet: JuniorPluginSet | null | undefined,
 ): Promise<void> {
-  await withLocalChatContext(pluginSet, LOCAL_RUN_CONFIG, async (context) => {
-    const { close, conversationId, runLocalAgentTurn, deps } =
-      await prepareLocalChatRun(io, context);
+  await withChatSession(io, pluginSet, async (session) => {
+    const threadId = newRunThreadId();
     const rl = readline.createInterface({
       input: io.input,
       output: io.output,
@@ -395,13 +283,7 @@ async function runInteractive(
           break;
         }
         try {
-          await runLocalAgentTurn(
-            {
-              conversationId,
-              message,
-            },
-            deps,
-          );
+          await sendMessage(io, session, threadId, message);
         } catch (error) {
           if (error instanceof ChatOutputError) {
             throw error;
@@ -412,12 +294,10 @@ async function runInteractive(
       /* oxlint-enable no-await-in-loop */
     } finally {
       rl.close();
-      await close();
     }
   });
 }
 
-/** Run the local Junior chat command. */
 export async function runChat(
   argv: string[],
   io: ChatIo = DEFAULT_IO,
@@ -432,9 +312,6 @@ export async function runChat(
   try {
     if (options.mode === "prompt") {
       return await runPrompt(options, io, deps.pluginSet);
-    }
-    if (options.mode === "core_prompt") {
-      return await runCorePrompt(options, io, deps.pluginSet);
     }
     await runInteractive(io, deps.pluginSet);
     return 0;

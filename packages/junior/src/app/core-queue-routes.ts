@@ -1,6 +1,3 @@
-// The routes that the queue pushes core Turn engine messages to: wakes,
-// Turn ends, Automation run ends, Slack receipts and reply decisions, the
-// work after a Turn, delivery retries, and assistant thread titles.
 import type { Hono } from "hono";
 import type { AppContext } from "@/app/context-types";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
@@ -28,13 +25,8 @@ import { assistantThreadTitleConsumer } from "@/turn-steps/assistant-thread-titl
 import { createTurnTools } from "@/turn-steps/tools";
 import { turnEndTasksConsumer } from "@/turn-steps/turn-end-tasks";
 import { turnEndedConsumer } from "@/turn-steps/turn-ended";
-import type { ConversationWorkQueue } from "@/chat/task-execution/queue";
 import type { SandboxEgressTracePropagationConfig } from "@/chat/sandbox/egress/tracing";
 
-/**
- * Mounts the core Turn engine's queue callback routes on `app`. `delivery`
- * sends the replies, and `sendPluginTask` queues the work after a Turn.
- */
 export function mountCoreQueueRoutes(
   app: Hono,
   args: {
@@ -43,34 +35,18 @@ export function mountCoreQueueRoutes(
     delivery: Delivery;
     attachmentStorage: AttachmentStorage;
     sendPluginTask: SendPluginTask;
-    /**
-     * Main's queue, which a core Turn's end wakes when main work waited, and
-     * which wakes main for the agent inputs that its intake takes.
-     */
-    conversationWorkQueue: ConversationWorkQueue;
-    /** The domains whose sandbox egress carries trace headers. */
     sandboxTracePropagation: SandboxEgressTracePropagationConfig;
   },
 ): void {
   const { context, engineCtx, delivery, attachmentStorage } = args;
   const chatConfig = context.config;
-  const turnEnds = turnEndedConsumer(
-    engineCtx,
-    delivery,
-    context,
-    args.conversationWorkQueue,
-  );
+  const turnEnds = turnEndedConsumer(engineCtx, delivery, context);
   const turnEndTasks = turnEndTasksConsumer(
     context,
     engineCtx,
     args.sendPluginTask,
   );
-  const automationTurnEnds = automationTurnEndedConsumer(
-    context,
-    engineCtx,
-    delivery,
-    args.conversationWorkQueue,
-  );
+  const automationTurnEnds = automationTurnEndedConsumer(context, engineCtx);
   const slackTurnEnds = slackReceiptTurnEndedConsumer(context, engineCtx);
   const slackPassiveRoutes = slackPassiveRouteConsumer(context, engineCtx);
   const deliveryRetries = deliveryRetryConsumer(
@@ -78,7 +54,6 @@ export function mountCoreQueueRoutes(
     engineCtx,
     delivery,
     chatConfig.bot.name,
-    args.conversationWorkQueue,
   );
   const assistantThreadTitles = assistantThreadTitleConsumer(
     context,
@@ -87,9 +62,6 @@ export function mountCoreQueueRoutes(
   let turnWakePOST:
     | ReturnType<typeof engineCtx.queue.createCallback>
     | undefined;
-  // Built on the first wake, like the app's other callbacks. It builds the
-  // Turn prompt layouts, so building it at startup would slow every cold
-  // start, and a failure there would stop every route of the app.
   app.post(JUNIOR_TURN_WAKE_CALLBACK_ROUTE, async (c) => {
     turnWakePOST ??= engineCtx.queue.createCallback(
       await turnWakeConsumer(engineCtx, {
@@ -98,13 +70,11 @@ export function mountCoreQueueRoutes(
         bot: chatConfig.bot,
         attachmentStorage,
         delivery,
-        compat__mainWorkQueue: args.conversationWorkQueue,
         tools: createTurnTools(
           {
             executor: engineCtx.executor,
             app: context,
             attachmentStorage,
-            compat__mainWorkQueue: args.conversationWorkQueue,
             sandboxTracePropagation: args.sandboxTracePropagation,
           },
           chatConfig.bot,

@@ -30,7 +30,7 @@ import * as z from "zod";
 
 type PrivateDeliveryResult = "in_context" | "fallback_dm" | false;
 
-export type OAuthStatePayload = {
+type OAuthStatePayload = {
   userId: string;
   provider: string;
   actor: Actor;
@@ -38,36 +38,29 @@ export type OAuthStatePayload = {
   destination?: Destination;
   source?: Source;
   threadTs?: string | undefined;
-  resumeConversationId?: string | undefined;
+  resumeThreadId?: string | undefined;
   resumeSessionId?: string | undefined;
   scope?: string | undefined;
   coreTurn?: CoreTurnLink | undefined;
 };
 
-/**
- * The core Turn that waits on this sign-in. Only the core sign-in gate sets
- * it. Main's resume ids stay unset, so main's callback paths do not read a
- * core Turn as one of its paused Turns.
- */
-export type CoreTurnLink = { conversationId: string; turnId: string };
+export type CoreTurnLink = { threadId: string; turnId: string };
 
 type OAuthFlowInput = {
   actorId: string;
-  /** The person who connects. The callback links the account to them. */
   actor: Actor;
   channelId?: string | undefined;
   destination?: Destination | undefined;
   source?: Source | undefined;
   threadTs?: string | undefined;
   activeSkillName?: string;
-  resumeConversationId?: string | undefined;
+  resumeThreadId?: string | undefined;
   resumeSessionId?: string | undefined;
   scope?: string;
   authorization?: OAuthAuthorization | undefined;
   coreTurn?: CoreTurnLink | undefined;
 };
 
-/** How long a plugin authorization link works. */
 export const OAUTH_STATE_TTL_MS = 10 * 60 * 1000;
 
 const optionalStateStringSchema = z.string().min(1).optional().catch(undefined);
@@ -80,16 +73,15 @@ const oauthStatePayloadSchema = z.object({
   destination: destinationSchema.optional(),
   source: sourceSchema.optional(),
   threadTs: optionalStateStringSchema,
-  resumeConversationId: optionalStateStringSchema,
+  resumeThreadId: optionalStateStringSchema,
   resumeSessionId: optionalStateStringSchema,
   scope: optionalStateStringSchema,
   coreTurn: z
-    .object({ conversationId: z.string().min(1), turnId: z.string().min(1) })
+    .object({ threadId: z.string().min(1), turnId: z.string().min(1) })
     .optional()
     .catch(undefined),
 });
 
-/** Parse OAuth callback state that was persisted before a provider redirect. */
 export function parseOAuthStatePayload(
   value: unknown,
 ): OAuthStatePayload | undefined {
@@ -97,7 +89,6 @@ export function parseOAuthStatePayload(
   return parsed.success ? parsed.data : undefined;
 }
 
-/** Return the manifest-owned display label for a provider. */
 export function formatProviderLabel(
   app: Pick<AppContext, "catalog">,
   provider: string,
@@ -109,10 +100,6 @@ export function formatProviderLabel(
   return displayName;
 }
 
-/**
- * Authorization links must only be visible to the requesting user.
- * Try in-context private delivery first, then fall back to a DM.
- */
 export async function deliverPrivateMessage(
   app: Pick<AppContext, "config">,
   input: {
@@ -193,7 +180,6 @@ export async function deliverPrivateMessage(
   }
 }
 
-/** Present one OAuth request through the active surface's private delivery. */
 export async function deliverOAuthAuthorization(
   app: Pick<AppContext, "config">,
   request: OAuthAuthorizationRequest,
@@ -216,7 +202,6 @@ export async function deliverOAuthAuthorization(
   });
 }
 
-/** Initiate an OAuth authorization code flow for a provider and deliver the auth link to the user. */
 export async function startOAuthFlow(
   app: Pick<AppContext, "catalog" | "config" | "state">,
   provider: string,
@@ -264,8 +249,8 @@ export async function startOAuthFlow(
       ...(input.destination ? { destination: input.destination } : undefined),
       ...(input.source ? { source: input.source } : undefined),
       ...(input.threadTs ? { threadTs: input.threadTs } : undefined),
-      ...(input.resumeConversationId
-        ? { resumeConversationId: input.resumeConversationId }
+      ...(input.resumeThreadId
+        ? { resumeThreadId: input.resumeThreadId }
         : undefined),
       ...(input.resumeSessionId
         ? { resumeSessionId: input.resumeSessionId }

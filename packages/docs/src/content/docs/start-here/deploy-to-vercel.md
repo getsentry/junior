@@ -97,16 +97,16 @@ Set the core runtime variables in Vercel:
 | `JUNIOR_BASE_URL`                           | Conditional | Main URL for OAuth and callback URLs when Vercel URL values are not enough.                              |
 | `JUNIOR_STATE_KEY_PREFIX`                   | No          | Redis key namespace for this deployment when sharing one Redis database.                                 |
 | `AI_GATEWAY_API_KEY`                        | Optional    | Fallback AI Gateway auth when OIDC is unavailable. Prefer project OIDC on Vercel.                        |
-| `BLOB_STORE_ID`                             | Conditional | Blob store used for durable conversation attachments. Vercel sets this for an OIDC-connected store.      |
+| `BLOB_STORE_ID`                             | Conditional | Blob store used for durable Thread attachments. Vercel sets this for an OIDC-connected store.            |
 | `BLOB_READ_WRITE_TOKEN`                     | Conditional | Static fallback for Blob when OIDC is unavailable. Vercel sets this for a token-connected store.         |
 | `VERCEL_SANDBOX_KEEPALIVE_MS`               | Recommended | Extends an active sandbox on each tool acquire. Set to `900000` (15 minutes).                            |
 
 ### Configure attachment storage
 
-Junior stores files sent with `sendFiles` as private conversation attachments in
+Junior stores files sent with `sendFiles` as private Thread attachments in
 Vercel Blob. The same store also backs `publishImage`, which writes
-conversation-owned public artifacts and serves them from
-`/public/artifacts/<id>.<ext>`. File delivery and public image publishing fail
+Thread-owned public images and serves them from
+`/public/files/<id>.<ext>`. File delivery and public image publishing fail
 if the project has no Blob store credentials.
 
 1. Open the Vercel project and select **Storage**.
@@ -196,7 +196,7 @@ Run these checks after deployment:
 
 If a mention gets no reply, check the deployment for the
 `/api/internal/heartbeat` cron and the Queue triggers for
-`/api/internal/agent/continue` and `/api/internal/plugin/tasks`.
+`/api/internal/turn/wakes` and `/api/internal/plugin/tasks`.
 
 ## Next step
 

@@ -1,19 +1,19 @@
-// An Automation run's Turn on the core Turn engine, from its dispatch to the
-// end of its Turn. Only the model and the reply's Delivery are fakes.
 import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import type { JsonObject } from "@earendil-works/pi-ai";
 import type { TaskOutcome } from "@sentry/junior-plugin-api";
-import { describe, expect, it, onTestFinished } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import {
-  getDispatchConversationId,
-  getDispatchIdForConversation,
+  getDispatchThreadId,
+  getDispatchIdForThread,
   getDispatchRecord,
 } from "@/chat/agent-dispatch/store";
 import { createOrGetDispatch } from "@/chat/agent-dispatch/store";
 import { enqueueAgentDispatch } from "@/chat/agent-dispatch/work";
-import { createSqlConversationEventStore } from "@/conversations/sql/history";
+import { createSqlThreadEventStore } from "@/threads/sql/history";
 import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
+import { publishTurnSettled } from "@/turn-steps/turn-settled";
+import { TURN_SETTLED_TOPIC } from "@/turn-steps/turn-settled-topic";
 import { DeliveryRetryableError } from "@/delivery/deliver";
 import { juniorTurnOutbox, juniorTurns } from "@/db/schema";
 import { compat__hasWrittenTurnEnd } from "@/delivery/compat__turn-ended";
@@ -22,8 +22,6 @@ import {
   agentDispatchTestDestination,
   createAgentDispatchTestRecord,
 } from "../fixtures/agent-dispatch";
-import { patchConfig } from "../fixtures/config";
-import { createConversationWorkQueueTestAdapter } from "../fixtures/conversation-work";
 import { createAssistantMessage } from "../fixtures/model-stream";
 import { useAppContext } from "../fixtures/app-context";
 import { installTestSkills } from "../fixtures/skill-dirs";
@@ -32,6 +30,7 @@ import {
   hostTurnTools,
   type TurnHarness,
 } from "../fixtures/turn-harness";
+import { sweepTurnsOf } from "../fixtures/turn-sweep";
 
 const testApp = useAppContext();
 
@@ -58,8 +57,6 @@ function call(name: string, args: JsonObject = {}) {
   });
 }
 
-// Starts a dispatch whose Turn answers with `answers`, `reply` by default,
-// and returns its Conversation. The test delivers its queue messages.
 async function startDispatch(
   harness: TurnHarness,
   outcomes: TaskOutcome[] | undefined,
@@ -68,7 +65,7 @@ async function startDispatch(
   ],
   source?: Parameters<typeof createAgentDispatchTestRecord>[3],
 ): Promise<string> {
-  const app = patchConfig(testApp(), { turnEngine: "core" });
+  const app = testApp();
   await setModelReplies(answers);
   const dispatch = await createAgentDispatchTestRecord(
     app,
@@ -79,41 +76,37 @@ async function startDispatch(
     undefined,
     outcomes,
   );
-  await enqueueAgentDispatch(harness.withAppQueue(app), dispatch, {
-    queue: createConversationWorkQueueTestAdapter(),
-  });
-  return getDispatchConversationId(dispatch);
+  await enqueueAgentDispatch(harness.withAppQueue(app), dispatch, {});
+  return getDispatchThreadId(dispatch);
 }
 
-// Runs a dispatch to its end, as `startDispatch` starts it.
 async function runDispatch(
   harness: TurnHarness,
   ...args: Parameters<typeof startDispatch> extends [unknown, ...infer Rest]
     ? Rest
     : never
 ): Promise<string> {
-  const conversationId = await startDispatch(harness, ...args);
+  const threadId = await startDispatch(harness, ...args);
   await harness.runUntilIdle();
-  return conversationId;
+  return threadId;
 }
 
-// The run's one Turn and whether main's end event of it is written.
-async function runTurnEnd(conversationId: string) {
+async function runTurnEnd(threadId: string) {
   const [turn] = await testApp()
     .sql.db()
     .select({ turnId: juniorTurns.id, endHandledAt: juniorTurns.endHandledAt })
     .from(juniorTurns)
-    .where(eq(juniorTurns.conversationId, conversationId));
+    .where(eq(juniorTurns.threadId, threadId));
   return {
     handled: turn!.endHandledAt !== null,
     written: await compat__hasWrittenTurnEnd(
       { executor: testApp().sql },
-      { conversationId, turnId: turn!.turnId },
+      { threadId, turnId: turn!.turnId },
     ),
   };
 }
 
-async function outboxStates(conversationId: string) {
+async function outboxStates(threadId: string) {
   const rows = await testApp()
     .sql.db()
     .select({
@@ -121,44 +114,41 @@ async function outboxStates(conversationId: string) {
       state: juniorTurnOutbox.state,
     })
     .from(juniorTurnOutbox)
-    .where(eq(juniorTurnOutbox.conversationId, conversationId));
+    .where(eq(juniorTurnOutbox.threadId, threadId));
   return rows.sort((a, b) =>
     (a.destinationKey ?? "").localeCompare(b.destinationKey ?? ""),
   );
 }
 
-function dispatchOf(conversationId: string) {
-  return getDispatchRecord(
-    testApp(),
-    getDispatchIdForConversation(conversationId)!,
-  );
+function dispatchOf(threadId: string) {
+  return getDispatchRecord(testApp(), getDispatchIdForThread(threadId)!);
 }
 
-async function turnEnds(conversationId: string) {
-  const history = await createSqlConversationEventStore(
+async function turnEnds(threadId: string) {
+  const history = await createSqlThreadEventStore(
     testApp().sql,
     testApp().state,
-  ).loadCurrentHistory(conversationId);
+  ).loadCurrentHistory(threadId);
   return history.flatMap(({ data }) =>
     data.type === "turn_completed" || data.type === "turn_failed" ? [data] : [],
   );
 }
 
-async function replyMessages(conversationId: string) {
-  const history = await createSqlConversationEventStore(
+async function replyMessages(threadId: string) {
+  const history = await createSqlThreadEventStore(
     testApp().sql,
     testApp().state,
-  ).loadCurrentHistory(conversationId);
+  ).loadCurrentHistory(threadId);
   return history.flatMap(({ data }) =>
     data.type === "message" && data.role === "assistant" ? [data] : [],
   );
 }
 
-async function toolResults(conversationId: string) {
-  const history = await createSqlConversationEventStore(
+async function toolResults(threadId: string) {
+  const history = await createSqlThreadEventStore(
     testApp().sql,
     testApp().state,
-  ).loadCurrentHistory(conversationId);
+  ).loadCurrentHistory(threadId);
   return history.flatMap(({ data }) =>
     data.type === "tool_result" ? [data] : [],
   );
@@ -175,15 +165,13 @@ describe("an Automation run's dispatch Turn on core", () => {
 
   it("does not post its final text", async () => {
     const run = await harness();
-    const app = patchConfig(testApp(), { turnEngine: "core" });
+    const app = testApp();
     await setModelReplies([
       createAssistantMessage({ type: "text", text: "Digest posted." }),
     ]);
     const dispatch = await createAgentDispatchTestRecord(app, randomUUID());
 
-    await enqueueAgentDispatch(run.withAppQueue(app), dispatch, {
-      queue: createConversationWorkQueueTestAdapter(),
-    });
+    await enqueueAgentDispatch(run.withAppQueue(app), dispatch, {});
     await run.runUntilIdle();
 
     expect(run.sends()).toEqual([]);
@@ -192,7 +180,7 @@ describe("an Automation run's dispatch Turn on core", () => {
   it("posts its `reply` to each outcome and writes one message", async () => {
     const run = await harness();
 
-    const conversationId = await runDispatch(run, [
+    const threadId = await runDispatch(run, [
       sendMessage(DIGEST_THREAD),
       sendMessage(DIGEST_CHANNEL),
     ]);
@@ -201,8 +189,7 @@ describe("an Automation run's dispatch Turn on core", () => {
       { text: "The digest.", destination: DIGEST_THREAD },
       { text: "The digest.", destination: DIGEST_CHANNEL },
     ]);
-    // Compat: as main, one message, with the last outcome's post.
-    await expect(replyMessages(conversationId)).resolves.toEqual([
+    await expect(replyMessages(threadId)).resolves.toEqual([
       expect.objectContaining({
         text: "The digest.",
         meta: expect.objectContaining({ slackTs: "message-2" }),
@@ -223,8 +210,6 @@ describe("an Automation run's dispatch Turn on core", () => {
     ]);
   });
 
-  // The host's Turn-end consumer and the Automations consumer both send the
-  // Conversation's pending rows. The posts keep the run's outcome order.
   async function expectEachRowSentOnce(run: TurnHarness, id: string) {
     await run.runUntilIdle();
     expect(run.sends().map((send) => send.destination)).toEqual([
@@ -237,7 +222,7 @@ describe("an Automation run's dispatch Turn on core", () => {
     ]);
   }
 
-  it("sends each answer row once when the host gets the Turn end first", async () => {
+  it("sends the run's answer and main's end before it settles the dispatch", async () => {
     const run = await harness();
     const id = await startDispatch(run, [
       sendMessage(DIGEST_THREAD),
@@ -245,29 +230,128 @@ describe("an Automation run's dispatch Turn on core", () => {
     ]);
     await run.queue.runUntilIdle(TURN_WAKE_TOPIC);
 
-    await run.queue.deliverNext(TURN_ENDED_TOPIC, "in_process");
-    await run.queue.deliverNext(TURN_ENDED_TOPIC, "automations");
+    await run.queue.deliverNext(TURN_ENDED_TOPIC);
+    await expect(runTurnEnd(id)).resolves.toEqual({
+      handled: true,
+      written: true,
+    });
+    await expect(dispatchOf(id)).resolves.toMatchObject({ status: "pending" });
 
+    await run.queue.deliverNext(TURN_SETTLED_TOPIC, "automations");
+    await expect(dispatchOf(id)).resolves.toMatchObject({
+      status: "completed",
+      resultMessageTs: "message-2",
+    });
     await expectEachRowSentOnce(run, id);
   });
 
-  it("sends each answer row once when the host gets the Turn end during the run's first post", async () => {
+  it("settles the dispatch after main's end when the Turn-settled message comes first", async () => {
     const run = await harness();
     const id = await startDispatch(run, [
       sendMessage(DIGEST_THREAD),
       sendMessage(DIGEST_CHANNEL),
     ]);
     await run.queue.runUntilIdle(TURN_WAKE_TOPIC);
+    const [turn] = await testApp()
+      .sql.db()
+      .select({ turnId: juniorTurns.id })
+      .from(juniorTurns)
+      .where(eq(juniorTurns.threadId, id));
 
-    // The host's copy runs while the run's first post is still open.
-    const held = run.holdNextSend();
-    const automations = run.queue.deliverNext(TURN_ENDED_TOPIC, "automations");
-    await held.started;
-    await run.queue.deliverNext(TURN_ENDED_TOPIC, "in_process");
-    held.release();
-    await automations;
+    await publishTurnSettled(run.engineCtx, {
+      threadId: id,
+      turnId: turn!.turnId,
+    });
+    await run.queue.deliverNext(TURN_SETTLED_TOPIC, "automations");
+    await expect(dispatchOf(id)).resolves.toMatchObject({ status: "pending" });
 
+    await run.queue.deliverNext(TURN_ENDED_TOPIC);
+    await run.advanceTime(10);
+    await run.runUntilIdle();
+    await expect(dispatchOf(id)).resolves.toMatchObject({
+      status: "completed",
+      resultMessageTs: "message-2",
+    });
     await expectEachRowSentOnce(run, id);
+  });
+
+  it("settles the dispatch once the sweep resends a Turn-ended message whose last try could not send the Turn-settled message", async () => {
+    const run = await harness();
+    const id = await startDispatch(run, [sendMessage(DIGEST_THREAD)]);
+    await run.queue.runUntilIdle(TURN_WAKE_TOPIC);
+    const [turn] = await testApp()
+      .sql.db()
+      .update(juniorTurns)
+      .set({ endHandleAttempts: 100 })
+      .where(eq(juniorTurns.threadId, id))
+      .returning({ turnId: juniorTurns.id });
+    const send = run.queue.send.bind(run.queue);
+    const refuseSettled = vi
+      .spyOn(run.queue, "send")
+      .mockImplementation((topic, ...rest) =>
+        topic === TURN_SETTLED_TOPIC
+          ? Promise.reject(new Error("The queue is unreachable"))
+          : send(topic, ...rest),
+      );
+    await run.queue.deliverNext(TURN_ENDED_TOPIC);
+    refuseSettled.mockRestore();
+    run.queue.drop(TURN_ENDED_TOPIC);
+    await expect(runTurnEnd(id)).resolves.toEqual({
+      handled: false,
+      written: true,
+    });
+    await expect(dispatchOf(id)).resolves.toMatchObject({ status: "pending" });
+
+    await testApp()
+      .sql.db()
+      .update(juniorTurns)
+      .set({ endPublishedAt: sql`now() - make_interval(mins => 10)` })
+      .where(eq(juniorTurns.id, turn!.turnId));
+    await expect(sweepTurnsOf(run, [turn!.turnId])).resolves.toMatchObject({
+      ends: [turn!.turnId],
+    });
+    await run.runUntilIdle();
+
+    await expect(runTurnEnd(id)).resolves.toEqual({
+      handled: true,
+      written: true,
+    });
+    await expect(dispatchOf(id)).resolves.toMatchObject({
+      status: "completed",
+      resultMessageTs: "message-1",
+    });
+    expect(run.sends().map((sent) => sent.destination)).toEqual([
+      DIGEST_THREAD,
+    ]);
+  });
+
+  it("adds the run's answer rows in the commit that ends its Turn", async () => {
+    const run = await harness();
+    const id = await startDispatch(run, [
+      sendMessage(DIGEST_THREAD),
+      sendMessage(DIGEST_CHANNEL),
+    ]);
+
+    await run.queue.runUntilIdle(TURN_WAKE_TOPIC);
+
+    const [turn] = await testApp()
+      .sql.db()
+      .select({ endedAt: juniorTurns.endedAt })
+      .from(juniorTurns)
+      .where(eq(juniorTurns.threadId, id));
+    const rows = await testApp()
+      .sql.db()
+      .select({
+        state: juniorTurnOutbox.state,
+        createdAt: juniorTurnOutbox.createdAt,
+      })
+      .from(juniorTurnOutbox)
+      .where(eq(juniorTurnOutbox.threadId, id));
+    expect(rows).toEqual([
+      { state: "pending", createdAt: turn!.endedAt },
+      { state: "pending", createdAt: turn!.endedAt },
+    ]);
+    expect(run.sends()).toEqual([]);
   });
 
   it("posts no later outcome while another delivery holds the first outcome's stream", async () => {
@@ -294,58 +378,20 @@ describe("an Automation run's dispatch Turn on core", () => {
     );
     await lockHeld;
 
-    await run.queue.deliverNext(TURN_ENDED_TOPIC, "automations");
-    await run.queue.deliverNext(TURN_ENDED_TOPIC, "in_process");
+    await run.queue.deliverNext(TURN_ENDED_TOPIC);
     expect(run.sends()).toEqual([]);
 
     release();
     await holder;
-    await run.advanceTime(1);
-    await expectEachRowSentOnce(run, id);
-  });
-
-  it("finishes a run's end work only after the run's answer consumer writes main's end", async () => {
-    const run = await harness();
-    const id = await startDispatch(run, [sendMessage(DIGEST_THREAD)]);
-    await run.queue.runUntilIdle(TURN_WAKE_TOPIC);
-
-    await run.queue.deliverNext(TURN_ENDED_TOPIC, "in_process");
-    await expect(runTurnEnd(id)).resolves.toEqual({
-      handled: false,
-      written: false,
-    });
-
-    await run.queue.deliverNext(TURN_ENDED_TOPIC, "automations");
     await run.advanceTime(10);
-    await run.runUntilIdle();
-    await expect(runTurnEnd(id)).resolves.toEqual({
-      handled: true,
-      written: true,
-    });
-  });
-
-  it("finishes a run's end work on its last try when main's end is never written", async () => {
-    const run = await harness();
-    const id = await startDispatch(run, [sendMessage(DIGEST_THREAD)]);
-    await run.queue.runUntilIdle(TURN_WAKE_TOPIC);
-
-    // The run's answer consumer never gets the message.
-    for (let tries = 1; tries < 60; tries += 1) {
-      if ((await runTurnEnd(id)).handled) break;
-      await run.queue.deliverNext(TURN_ENDED_TOPIC, "in_process");
-      await run.advanceTime(10);
-    }
-    await expect(runTurnEnd(id)).resolves.toEqual({
-      handled: true,
-      written: true,
-    });
+    await expectEachRowSentOnce(run, id);
   });
 
   it("still posts to the other outcomes when one post fails", async () => {
     const run = await harness();
     run.failNextSend(new Error("channel_not_found"));
 
-    const conversationId = await runDispatch(run, [
+    const threadId = await runDispatch(run, [
       sendMessage(DIGEST_THREAD),
       sendMessage(DIGEST_CHANNEL),
     ]);
@@ -354,11 +400,11 @@ describe("an Automation run's dispatch Turn on core", () => {
       DIGEST_THREAD,
       DIGEST_CHANNEL,
     ]);
-    await expect(outboxStates(conversationId)).resolves.toEqual([
+    await expect(outboxStates(threadId)).resolves.toEqual([
       { destinationKey: "slack:T123:C111:1700000000.000100", state: "failed" },
       { destinationKey: "slack:T123:C222:", state: "sent" },
     ]);
-    await expect(replyMessages(conversationId)).resolves.toEqual([
+    await expect(replyMessages(threadId)).resolves.toEqual([
       expect.objectContaining({
         meta: expect.objectContaining({ slackTs: "message-2" }),
       }),
@@ -369,41 +415,38 @@ describe("an Automation run's dispatch Turn on core", () => {
     const run = await harness();
     run.failNextSend(new DeliveryRetryableError("Slack is unavailable"));
 
-    const conversationId = await runDispatch(run, [
+    const threadId = await runDispatch(run, [
       sendMessage(DIGEST_THREAD),
       sendMessage(DIGEST_CHANNEL),
     ]);
 
-    await expect(outboxStates(conversationId)).resolves.toEqual([
+    await expect(outboxStates(threadId)).resolves.toEqual([
       { destinationKey: "slack:T123:C111:1700000000.000100", state: "pending" },
       { destinationKey: "slack:T123:C222:", state: "sent" },
     ]);
-    // Its dispatch settles after the post that waits.
-    await expect(dispatchOf(conversationId)).resolves.not.toMatchObject({
+    await expect(dispatchOf(threadId)).resolves.not.toMatchObject({
       status: "completed",
     });
     await run.advanceTime(60);
-    // The harness moves only its own Conversation's retry times.
     await testApp()
       .sql.db()
       .update(juniorTurnOutbox)
       .set({
         nextAttemptAt: sql`${juniorTurnOutbox.nextAttemptAt} - interval '60 seconds'`,
       })
-      .where(eq(juniorTurnOutbox.conversationId, conversationId));
+      .where(eq(juniorTurnOutbox.threadId, threadId));
     await run.runUntilIdle();
     expect(run.sends().map((send) => send.destination)).toEqual([
       DIGEST_THREAD,
       DIGEST_CHANNEL,
       DIGEST_THREAD,
     ]);
-    await expect(outboxStates(conversationId)).resolves.toEqual([
+    await expect(outboxStates(threadId)).resolves.toEqual([
       { destinationKey: "slack:T123:C111:1700000000.000100", state: "sent" },
       { destinationKey: "slack:T123:C222:", state: "sent" },
     ]);
-    // Compat: one message, once its last post settles.
-    await expect(replyMessages(conversationId)).resolves.toHaveLength(1);
-    await expect(dispatchOf(conversationId)).resolves.toMatchObject({
+    await expect(replyMessages(threadId)).resolves.toHaveLength(1);
+    await expect(dispatchOf(threadId)).resolves.toMatchObject({
       status: "completed",
       resultMessageTs: "message-2",
     });
@@ -422,10 +465,10 @@ describe("an Automation run's dispatch Turn on core", () => {
   it("posts nothing for a run with no outcomes to send", async () => {
     const run = await harness();
 
-    const conversationId = await runDispatch(run, []);
+    const threadId = await runDispatch(run, []);
 
     expect(run.sends()).toEqual([]);
-    await expect(outboxStates(conversationId)).resolves.toEqual([]);
+    await expect(outboxStates(threadId)).resolves.toEqual([]);
   });
 });
 
@@ -441,12 +484,12 @@ describe("an Automation run's dispatch outcome on core", () => {
   it("completes with its `reply`'s last post as the result message", async () => {
     const run = await harness();
 
-    const conversationId = await runDispatch(run, [
+    const threadId = await runDispatch(run, [
       sendMessage(DIGEST_THREAD),
       sendMessage(DIGEST_CHANNEL),
     ]);
 
-    await expect(dispatchOf(conversationId)).resolves.toMatchObject({
+    await expect(dispatchOf(threadId)).resolves.toMatchObject({
       status: "completed",
       resultMessageTs: "message-2",
     });
@@ -455,10 +498,10 @@ describe("an Automation run's dispatch outcome on core", () => {
   it("completes a run that answers `noReply`", async () => {
     const run = await harness();
 
-    const conversationId = await runDispatch(run, undefined, [call("noReply")]);
+    const threadId = await runDispatch(run, undefined, [call("noReply")]);
 
     expect(run.sends()).toEqual([]);
-    const dispatch = await dispatchOf(conversationId);
+    const dispatch = await dispatchOf(threadId);
     expect(dispatch).toMatchObject({ status: "completed" });
     expect(dispatch?.resultMessageTs).toBeUndefined();
   });
@@ -466,28 +509,23 @@ describe("an Automation run's dispatch outcome on core", () => {
   it("blocks a run with its `reportBlocked` reason, once", async () => {
     const run = await harness();
 
-    const conversationId = await runDispatch(run, undefined, [
+    const threadId = await runDispatch(run, undefined, [
       call("reportBlocked", { missing: "A GitHub account is not connected." }),
     ]);
-    const blocked = await dispatchOf(conversationId);
+    const blocked = await dispatchOf(threadId);
 
     expect(run.sends()).toEqual([]);
     expect(blocked).toMatchObject({
       status: "blocked",
       errorMessage: "A GitHub account is not connected.",
     });
-    // The host's end work checks back for the run's end, which the run's
-    // answer consumer wrote after the host's first try.
     await run.advanceTime(10);
     await run.runUntilIdle();
-    // A Turn-ended message that comes again leaves the outcome as it is.
     const [ended] = run.queue.delivered(TURN_ENDED_TOPIC);
     await run.queue.send(TURN_ENDED_TOPIC, ended!.payload);
     await run.runUntilIdle();
-    await expect(dispatchOf(conversationId)).resolves.toEqual(blocked);
-    // Compat: both consumer groups got it again, and main's end is written
-    // once.
-    await expect(turnEnds(conversationId)).resolves.toEqual([
+    await expect(dispatchOf(threadId)).resolves.toEqual(blocked);
+    await expect(turnEnds(threadId)).resolves.toEqual([
       expect.objectContaining({ type: "turn_completed" }),
     ]);
   });
@@ -495,12 +533,12 @@ describe("an Automation run's dispatch outcome on core", () => {
   it("fails a run that ends without an answer", async () => {
     const run = await harness();
 
-    const conversationId = await runDispatch(run, undefined, [
+    const threadId = await runDispatch(run, undefined, [
       createAssistantMessage({ type: "text", text: "Digest posted." }),
       createAssistantMessage({ type: "text", text: "Digest posted." }),
     ]);
 
-    await expect(dispatchOf(conversationId)).resolves.toMatchObject({
+    await expect(dispatchOf(threadId)).resolves.toMatchObject({
       status: "failed",
       errorMessage: "Automation run ended without an answer.",
     });
@@ -520,7 +558,7 @@ describe("an Automation run's dispatch outcome on core", () => {
       tools: hostTurnTools(skills.app),
     });
     onTestFinished(() => run.close());
-    const app = patchConfig(skills.app, { turnEngine: "core" });
+    const app = skills.app;
     await setModelReplies([
       call("loadSkill", { skill_name: "weather-lookup" }),
       call("reply", { text: "Sunny in Vienna." }),
@@ -538,16 +576,14 @@ describe("an Automation run's dispatch outcome on core", () => {
       plugin: "scheduler",
     });
 
-    await enqueueAgentDispatch(run.withAppQueue(app), record, {
-      queue: createConversationWorkQueueTestAdapter(),
-    });
+    await enqueueAgentDispatch(run.withAppQueue(app), record, {});
     await run.runUntilIdle();
 
-    const conversationId = getDispatchConversationId(record);
-    await expect(dispatchOf(conversationId)).resolves.toMatchObject({
+    const threadId = getDispatchThreadId(record);
+    await expect(dispatchOf(threadId)).resolves.toMatchObject({
       status: "completed",
     });
-    expect(await toolResults(conversationId)).toContainEqual(
+    expect(await toolResults(threadId)).toContainEqual(
       expect.objectContaining({ toolCallId: "call-loadSkill", isError: false }),
     );
   });
@@ -555,7 +591,7 @@ describe("an Automation run's dispatch outcome on core", () => {
   it("completes a plugin dispatch with its sent reply as the result message", async () => {
     const run = await harness();
 
-    const conversationId = await runDispatch(
+    const threadId = await runDispatch(
       run,
       undefined,
       [createAssistantMessage({ type: "text", text: "Triaged." })],
@@ -563,7 +599,7 @@ describe("an Automation run's dispatch outcome on core", () => {
     );
 
     expect(run.sends().map((send) => send.text)).toEqual(["Triaged."]);
-    await expect(dispatchOf(conversationId)).resolves.toMatchObject({
+    await expect(dispatchOf(threadId)).resolves.toMatchObject({
       status: "completed",
       resultMessageTs: "message-1",
     });

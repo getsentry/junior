@@ -3,7 +3,7 @@ import Foundation
 /// The demo's mock data (`demo-data.json`), with every time moved by one
 /// amount so that the data's `now` becomes the time the demo starts.
 struct DemoData {
-  var conversations: [DemoConversation]
+  var threads: [DemoThread]
   var inboxItems: [JSONObject]
   var automations: [JSONObject]
 
@@ -15,10 +15,11 @@ struct DemoData {
     else { preconditionFailure("JuniorKit is missing demo-data.json; run scripts/export-demo-data.mjs.") }
     let moved = move(root, by: now.timeIntervalSince(dataNow))
     return DemoData(
-      conversations: (moved["conversations"]?.array ?? []).compactMap(\.object).map { entry in
-        DemoConversation(
-          summary: entry["conversation"]?.object ?? [:],
+      threads: (moved["threads"]?.array ?? []).compactMap(\.object).map { entry in
+        DemoThread(
+          summary: entry["thread"]?.object ?? [:],
           messages: (entry["messages"]?.array ?? []).compactMap(\.object),
+          linkedWork: entry["linkedWork"],
           pending: entry["pendingMessages"]?.array ?? [], authorization: entry["authorization"],
           listed: entry["listed"]?.bool ?? true)
       },

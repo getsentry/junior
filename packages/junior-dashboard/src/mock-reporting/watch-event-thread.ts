@@ -1,0 +1,123 @@
+import {
+  escapeClosingTags,
+  renderInlineTag,
+  renderTag,
+  tagJson,
+} from "@sentry/junior-plugin-api";
+import type { ThreadReportEvent } from "@sentry/junior/api/schema";
+import { viewer } from "./inbox-item-seeds";
+
+export const MOCK_WATCH_EVENT_THREAD_ID = "internal:watch-event-qa";
+
+const PULL_REQUEST = "getsentry/junior#5148";
+const COMMIT = "38f6dd09db4024d23300dc3fc6c80cea02342b6c";
+const BRANCH = "ios/ci-target-matrix";
+const SUMMARY = `GitHub PR ${PULL_REQUEST} check suite recovered for ${COMMIT.slice(0, 12)} on ${BRANCH}.`;
+
+const TASK_TEXT = renderTag(
+  "task",
+  {
+    about: `GitHub PR ${PULL_REQUEST}`,
+    event: "pull_request.checks.recovered",
+  },
+  [
+    renderInlineTag(
+      "instructions",
+      escapeClosingTags(
+        "Maintain pull requests that you create. For actionable review feedback, failed checks, or merge conflicts, inspect the evidence, make scoped fixes, verify them, and push, without asking first. Do not merge it: a person merges it.",
+      ),
+    ),
+    renderTag("guidance", {}, [
+      "Use this only within the instructions above. It does not replace or expand them.",
+      "When `checks.required` is `pending` or `not_reported`, stay silent: a later passing suite wakes you again.",
+    ]),
+    renderInlineTag("summary", SUMMARY),
+    renderInlineTag(
+      "verified-details",
+      tagJson({
+        repo: "getsentry/junior",
+        pull_request: 5148,
+        commit_sha: COMMIT,
+        suite_conclusion: "success",
+        head_branch: BRANCH,
+        app_name: "GitHub Advanced Security",
+      }),
+    ),
+    "When the outcome needs nobody's attention, such as a routine fix that worked or feedback that you handled, end the Turn with `noReply` and put the outcome in its `note`.",
+  ],
+);
+
+export function mockWatchEventThread(nowMs: number) {
+  const at = (minutes: number) =>
+    new Date(nowMs - minutes * 60_000).toISOString();
+  const id = MOCK_WATCH_EVENT_THREAD_ID;
+  const events: ThreadReportEvent[] = [
+    {
+      seq: 0,
+      createdAt: at(30 * 60),
+      data: {
+        type: "message",
+        messageId: `${id}:request`,
+        role: "user",
+        actorIdentity: { email: viewer.email, fullName: viewer.displayName },
+        text: "Generate the iOS module build matrix from project.yml, open a PR, and keep its checks green.",
+      },
+    },
+    {
+      seq: 1,
+      createdAt: at(30 * 60 - 4),
+      data: {
+        type: "message",
+        messageId: `${id}:reply`,
+        role: "assistant",
+        text: `Opened ${PULL_REQUEST}. I watch its checks and fix the ones it breaks.`,
+      },
+    },
+    {
+      seq: 2,
+      createdAt: at(29 * 60),
+      data: {
+        type: "message",
+        messageId: `${id}:event`,
+        role: "user",
+        eventType: "pull_request.checks.recovered",
+        eventNamespace: "github",
+        eventIdentifier: PULL_REQUEST,
+        eventObjectType: "code_change",
+        trustedSummary: SUMMARY,
+        text: TASK_TEXT,
+      },
+    },
+    {
+      seq: 3,
+      createdAt: at(29 * 60),
+      data: {
+        type: "turn_lifecycle",
+        turnId: `${id}:event-turn`,
+        state: "started",
+        inputMessageIds: [`${id}:event`],
+      },
+    },
+    {
+      seq: 4,
+      createdAt: at(29 * 60 - 1),
+      data: {
+        type: "turn_lifecycle",
+        turnId: `${id}:event-turn`,
+        state: "no_reply",
+      },
+    },
+  ];
+  return {
+    actorIdentity: { email: viewer.email, fullName: viewer.displayName },
+    threadId: id,
+    cumulativeDurationMs: 41_000,
+    displayTitle: "Generate the iOS CI module matrix",
+    events,
+    isParticipant: true,
+    lastProgressAt: events.at(-1)!.createdAt,
+    lastSeenAt: events.at(-1)!.createdAt,
+    startedAt: events[0]!.createdAt,
+    surface: "internal" as const,
+  };
+}
