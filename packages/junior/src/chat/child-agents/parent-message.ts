@@ -1,7 +1,7 @@
 import type { Actor } from "@sentry/junior-plugin-api";
 import type { CredentialContext } from "@/chat/credentials/context";
 import { SYSTEM_IDENTITY_ID } from "@/chat/identities/actor";
-import { type InboundMessage } from "@/chat/task-execution/inbound-message";
+import { type InboundMessage } from "@/turn-steps/inbound-message";
 import { FORK_INSTRUCTIONS } from "./fork-history";
 import { getParentMessageId } from "./ids";
 import { renderParentAgentTask } from "@/chat/input-tags";

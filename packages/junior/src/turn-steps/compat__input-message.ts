@@ -16,10 +16,10 @@ import { parentMessageAuthor } from "@/chat/child-agents/parent-message";
 import { SYSTEM_IDENTITY_ID } from "@/chat/identities/actor";
 import type { DispatchRecord } from "@/chat/agent-dispatch/types";
 import { dispatchInputMessage } from "@/chat/slack/dispatch-turn";
-import { webThreadMessage } from "@/chat/task-execution/mailbox-input";
-import { webMessageAuthor } from "@/chat/task-execution/mailbox-turn";
-import type { SlackMessageRoute } from "@/chat/task-execution/slack-metadata";
-import type { InboundMessage } from "@/chat/task-execution/inbound-message";
+import { webThreadMessage } from "@/turn-steps/mailbox-input";
+import { webMessageAuthor } from "@/turn-steps/mailbox-turn";
+import type { SlackMessageRoute } from "@/chat/slack/message/metadata";
+import type { InboundMessage } from "@/turn-steps/inbound-message";
 import type { ThreadMessage } from "@/chat/state/thread";
 
 export type CompatVisibleMessage = Pick<

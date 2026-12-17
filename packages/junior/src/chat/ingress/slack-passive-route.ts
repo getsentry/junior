@@ -44,11 +44,11 @@ import { withLock } from "@/chat/state/locks";
 import {
   inboundMessageSchema,
   type InboundMessage,
-} from "@/chat/task-execution/inbound-message";
+} from "@/turn-steps/inbound-message";
 import {
   parseSlackMetadata,
   type SlackMessageMetadata,
-} from "@/chat/task-execution/slack-metadata";
+} from "@/chat/slack/message/metadata";
 import type { EngineContext } from "@/core/engine-context";
 import { signedTopic } from "@/core/queue";
 import { findWaitingInputs, hasInput } from "@/core/turn/inbox";

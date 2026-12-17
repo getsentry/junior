@@ -18,7 +18,7 @@ import { createSlackWebApiStatusSender } from "@/chat/slack/assistant-thread/sta
 import {
   clearSlackPendingReactions,
   slackInboundMessageId,
-} from "@/chat/task-execution/slack-work";
+} from "@/chat/ingress/slack-inbound-message";
 import { saveSkippedSlackMessage } from "./slack-skipped-message";
 
 export const SLACK_STOP_ACK = "Stopped.";

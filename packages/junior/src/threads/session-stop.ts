@@ -8,8 +8,8 @@ import { isPersonInput } from "@/threads/kind-behavior";
 import type {
   AppendInboundMessageResult,
   InboundMessage,
-} from "@/chat/task-execution/inbound-message";
-import { appendAndEnqueueInboundMessage } from "@/chat/task-execution/store";
+} from "@/turn-steps/inbound-message";
+import { appendAndEnqueueInboundMessage } from "@/turn-steps/inbound-append";
 import {
   settleStoppedTurns,
   stopTurnsInTransaction,

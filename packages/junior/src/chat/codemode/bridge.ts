@@ -17,8 +17,8 @@ import { TURN_LIMIT_WRAP_UP_MESSAGE } from "@/chat/services/turn-limit";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
 import type {
   ScriptToolCallOutcome,
-  ToolPipeline,
-} from "@/chat/tool-support/pi-tool-adapter";
+  ScriptToolPipeline,
+} from "@/chat/tool-support/script-tool-call";
 import {
   codeModeSpanAttributes,
   type CodeModeErrorKind,
@@ -49,7 +49,7 @@ export interface CodeModeScriptRun {
   source: string;
   tools: Record<string, AnyToolDefinition>;
   modelOnlyTools: readonly string[];
-  pipeline: Pick<ToolPipeline, "callFromScript" | "reviewScriptCalls">;
+  pipeline: ScriptToolPipeline;
   countToolCall(): number;
   maxToolCallsPerTurn: number;
   signal?: AbortSignal | undefined;

@@ -4,7 +4,7 @@ import { compat__coreWorkOpen } from "@/threads/sql/compat__core-work";
 import { mainExecutionIsActiveSql } from "@/threads/sql/status";
 import { setThreadStatus } from "@/threads/sql/stored-status";
 import { clearSlackReceipts } from "@/chat/providers/slack/turn-receipts";
-import { type InboundMessage } from "@/chat/task-execution/inbound-message";
+import { type InboundMessage } from "@/turn-steps/inbound-message";
 import { dropUnclaimedInputsWhere } from "@/core/turn/schedule";
 import { juniorThreads, juniorTurnInbox } from "@/db/schema";
 import { createEngineContext } from "@/turn-steps/engine-context";

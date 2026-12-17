@@ -16,7 +16,7 @@ import {
 import { webMessageId } from "@/threads/web-message-id";
 import type { AppContext } from "@/app/context-types";
 import type { JuniorSqlExecutor } from "@/db/db";
-import type { InboundMessageDelivery } from "@/chat/task-execution/inbound-message";
+import type { InboundMessageDelivery } from "@/turn-steps/inbound-message";
 import { closeInboxItemsAnsweredByReply } from "@/inbox/actions";
 import { hasInput } from "@/core/turn/inbox";
 import { markThreadRead } from "./read-position";

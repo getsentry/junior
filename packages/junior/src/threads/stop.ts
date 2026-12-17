@@ -12,7 +12,7 @@ import {
 } from "@/threads/session-stop";
 import { JUNIOR_THREAD_STATE_TTL_MS } from "@/chat/state/ttl";
 import type { ThreadStore } from "@/threads/store";
-import type { InboundMessageClaim } from "@/chat/task-execution/inbound-message";
+import type { InboundMessageClaim } from "@/turn-steps/inbound-message";
 
 export type StopRequest = InboundMessageClaim & { createdAtMs: number };
 

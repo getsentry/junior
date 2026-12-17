@@ -7,7 +7,7 @@ import type { JuniorSqlExecutor } from "@/db/db";
 import { loadThreadSlackTenantIds } from "@/threads/sql/event-actor";
 import { slackDisplayText } from "@/chat/slack/message/content";
 import { lookupSlackUser } from "@/chat/slack/user";
-import type { InboundMessage } from "@/chat/task-execution/inbound-message";
+import type { InboundMessage } from "@/turn-steps/inbound-message";
 import { throwApiError } from "@/api/http";
 import { findUnreadInputsWhere } from "@/core/turn/inbox";
 import { compat__personInputMessages } from "@/turn-steps/compat__person-input-messages";

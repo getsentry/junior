@@ -15,8 +15,8 @@ import type {
   ThreadMessageEvent,
   ThreadMessageMeta,
 } from "@/chat/state/thread";
-import type { InboundMessage } from "@/chat/task-execution/inbound-message";
-import type { AppendInboundMessageResult } from "@/chat/task-execution/inbound-message";
+import type { InboundMessage } from "@/turn-steps/inbound-message";
+import type { AppendInboundMessageResult } from "@/turn-steps/inbound-message";
 import type { StateAdapter } from "chat";
 import type { Watch } from "@/chat/events/store";
 import { eventGuidance } from "@/chat/events/catalog";

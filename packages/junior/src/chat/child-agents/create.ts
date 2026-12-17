@@ -9,7 +9,7 @@ import { loadTurnStart } from "@/threads/turn-lifecycle";
 import type { CredentialContext } from "@/chat/credentials/context";
 import { isStopCancelled } from "@/core/turn/cancel";
 import type { Actor } from "@/chat/actor";
-import type { InboundMessage } from "@/chat/task-execution/inbound-message";
+import type { InboundMessage } from "@/turn-steps/inbound-message";
 import { juniorAgentBindings, juniorThreads } from "@/db/schema";
 import { getAgentBinding } from "./bindings";
 import { commitForkHistory } from "./fork-history";

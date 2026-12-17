@@ -3,7 +3,7 @@ import type { AppContext } from "@/app/context-types";
 import { isFromStoredParent, isPersonInput } from "@/threads/kind-behavior";
 import { getThreadHolds, resumeThreadTree } from "@/threads/stop-state";
 import { clearSlackReceipts } from "@/chat/providers/slack/turn-receipts";
-import { eventBatchWaitMs } from "@/chat/task-execution/mailbox-turn";
+import { eventBatchWaitMs } from "@/turn-steps/mailbox-turn";
 import type { EngineContext } from "@/core/engine-context";
 import type {
   PlacementDecision,
