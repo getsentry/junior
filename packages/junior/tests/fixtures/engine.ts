@@ -69,11 +69,7 @@ const pushSchema = z.object({
   data: z.object({ consumerGroup: z.string(), messageId: z.string() }),
 });
 
-export type Engine = "core";
-
 const ADMIN_EMAIL = "admin@example.com";
-
-export const ENGINES: Engine[] = ["core"];
 
 const SLACK_TEAM_ID = "T123";
 const SCHEDULER_SECRET = "parity-scheduler-secret";
@@ -102,14 +98,13 @@ export async function createEngineFixture({
   allowedDomains?: string[];
   cachedPrefixTokens?: number;
   dashboardUrl?: string;
-  engine: Engine;
   experimental?: Partial<Record<ExperimentalFeature, boolean>>;
   limits?: RuntimeLimits;
   memory?: { disableRecall: boolean; disableExtraction: boolean };
   plugins?: PluginRegistration[];
   referenceFiles?: Record<string, string>;
   skills?: TestSkill[];
-}) {
+} = {}) {
   vi.stubEnv("JUNIOR_SCHEDULER_SECRET", SCHEDULER_SECRET);
   resetSlackApiMockState();
   resetAssistantTitleProjectionForTests();
