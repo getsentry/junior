@@ -1,6 +1,14 @@
 import fs from "node:fs";
 import path from "node:path";
 import type net from "node:net";
+import { Writable } from "node:stream";
+import * as acp from "@agentclientprotocol/sdk";
+import {
+  promptEndpoint,
+  savedEndpoint,
+  setupAgent,
+  signInAndSave,
+} from "./acp-bridge/setup";
 import { createAcpBridge } from "./acp-bridge/bridge";
 import {
   acpUrlPaths,
@@ -10,6 +18,7 @@ import {
 import {
   acpDaemonVersion,
   connectToAcpDaemon,
+  nodeReadableStream,
   runAcpDaemon,
   spawnAcpDaemon,
 } from "./acp-bridge/daemon";
@@ -18,7 +27,7 @@ import { createDesktopSignIn } from "./acp-bridge/sign-in";
 const DAEMON_IDLE_MS = 12 * 60 * 60 * 1000;
 
 export const ACP_USAGE =
-  "usage: junior acp --url <https://host/api/acp>\n       JUNIOR_ACP_URL=<url> junior acp";
+  "usage: junior acp setup\n       junior acp [--url <https://host/api/acp>]\n       JUNIOR_ACP_URL=<url> junior acp";
 
 export function parseAcpUrl(
   argv: string[],
@@ -70,16 +79,34 @@ export async function runAcp(
   argv: string[],
   env: NodeJS.ProcessEnv,
 ): Promise<number> {
-  const url = parseAcpUrl(argv, env);
+  const configDir = defaultAcpConfigDir(env);
+  const daemon = env["JUNIOR_ACP_DAEMON"] === "1";
+  const command = argv.join(" ").trim();
+  const setup = command === "setup" || command === "acp setup";
+  let url: string | undefined;
+  if (setup) {
+    url = daemon ? parseAcpUrl([], env) : await promptEndpoint();
+  } else if (command || env["JUNIOR_ACP_URL"]?.trim()) {
+    url = parseAcpUrl(argv, env);
+  } else {
+    url = await savedEndpoint(configDir);
+    if (!url) {
+      const stream = acp.ndJsonStream(
+        Writable.toWeb(process.stdout),
+        nodeReadableStream(process.stdin),
+      );
+      await setupAgent().connect(stream).closed;
+      return 0;
+    }
+  }
   if (!url) {
     process.stderr.write(`${ACP_USAGE}\n`);
     return 1;
   }
-  const configDir = defaultAcpConfigDir(env);
   const log = createLog(configDir);
   const paths = acpUrlPaths(configDir, url);
   const version = await acpDaemonVersion();
-  if (env["JUNIOR_ACP_DAEMON"] === "1") {
+  if (daemon) {
     await runAcpDaemon({
       bridge: createAcpBridge({
         log,
@@ -97,9 +124,29 @@ export async function runAcp(
   const socket = await connectToAcpDaemon({
     log,
     socketPath: paths.socket,
-    startDaemon: () => spawnAcpDaemon(env),
+    startDaemon: () => spawnAcpDaemon({ ...env, JUNIOR_ACP_URL: url }),
     version,
   });
-  await pipeStdio(socket);
+  if (setup) {
+    try {
+      const stream = acp.ndJsonStream(
+        Writable.toWeb(socket),
+        nodeReadableStream(socket),
+      );
+      await signInAndSave({
+        stream,
+        configDir,
+        url,
+        signIn: createDesktopSignIn((line) =>
+          process.stderr.write(`${line}\n`),
+        ),
+      });
+      process.stderr.write(`Signed in to ${url}\n`);
+    } finally {
+      socket.destroy();
+    }
+  } else {
+    await pipeStdio(socket);
+  }
   return 0;
 }

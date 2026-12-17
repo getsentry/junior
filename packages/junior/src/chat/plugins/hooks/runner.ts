@@ -133,6 +133,10 @@ export function createPluginHookRunner(
   } = {},
 ): PluginHookRunner {
   const loaded = getRegistrations(app);
+  const resolveActor =
+    input.resolveActorIdentity ??
+    (async () =>
+      input.actor ? await readActorIdentity(app, input.actor) : undefined);
 
   return {
     async afterToolExecute(tool) {
@@ -165,12 +169,7 @@ export function createPluginHookRunner(
               await resolveWorkOwner(app, {
                 actor: input.actor,
                 threadId: tool.threadId,
-                resolveActor:
-                  input.resolveActorIdentity ??
-                  (async () =>
-                    input.actor
-                      ? await readActorIdentity(app, input.actor)
-                      : undefined),
+                resolveActor,
               }),
             tool: { arguments: tool.arguments, name: tool.toolName },
           }),
@@ -332,6 +331,12 @@ export function createPluginHookRunner(
               actor: input.actor,
               actors,
               juniorRoot: SANDBOX_JUNIOR_ROOT,
+              resolveWorkOwner: async () =>
+                await resolveWorkOwner(app, {
+                  actor: input.actor,
+                  threadId: input.toolRun?.threadId,
+                  resolveActor,
+                }),
               users: {
                 resolveActor: async () =>
                   input.actor

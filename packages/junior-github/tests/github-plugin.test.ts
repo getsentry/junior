@@ -151,6 +151,10 @@ function beforeToolContext(
       db,
       actor,
       ...(actors ? { actors } : undefined),
+      resolveWorkOwner: async () =>
+        actor.platform === "system"
+          ? undefined
+          : { kind: "person", actor, ...(await resolveActor?.()) },
       users: {
         resolveActor: resolveActor ?? (async () => undefined),
       },
@@ -4964,6 +4968,40 @@ via **Pat Requester**.
     );
 
     await plugin.hooks?.commandEnv?.(before.ctx as never);
+
+    expect(before.env["JUNIOR_GIT_ACTOR_COAUTHOR_TRAILERS"]).toBe(
+      "Co-Authored-By: David Cramer <1473041+dcramer@users.noreply.github.com>",
+    );
+  });
+
+  it("credits the Work owner when an Event starts the Turn", async () => {
+    process.env["GITHUB_APP_BOT_NAME"] = "sentry-junior[bot]";
+    process.env["GITHUB_APP_BOT_EMAIL"] = "bot@example.com";
+
+    const before = beforeToolContext({ platform: "system", name: "event" });
+    before.ctx.resolveWorkOwner = async () => ({
+      kind: "person",
+      identity: {
+        id: "slack-id",
+        provider: "slack",
+        providerSubjectId: "U039RR91S",
+      },
+      user: {
+        id: "user-1",
+        email: "david@example.com",
+        displayName: "David Cramer",
+        identities: [
+          {
+            id: "gh-id",
+            provider: "github",
+            providerSubjectId: "1473041",
+            handle: "dcramer",
+          },
+        ],
+      },
+    });
+
+    await githubPlugin().hooks?.commandEnv?.(before.ctx as never);
 
     expect(before.env["JUNIOR_GIT_ACTOR_COAUTHOR_TRAILERS"]).toBe(
       "Co-Authored-By: David Cramer <1473041+dcramer@users.noreply.github.com>",

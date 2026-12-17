@@ -246,6 +246,55 @@ describe("child agent results", { timeout: 120_000 }, () => {
       },
     );
 
+    it("sends a child's final text as a message while its Watch is live, then its result", async () => {
+      const { fixture, run } = await delegate(
+        calls(startAgent({ task: "TASK-WATCH.", name: "watcher" })),
+      );
+      fixture.model.replyIn(
+        "TASK-WATCH",
+        calls({
+          name: "watchTimer",
+          arguments: { after_ms: 1_000, intent: "CHECK-CI" },
+        }),
+        "WAITING-TEXT",
+        "WOKE-FINAL",
+        ...SPARE_STEPS,
+      );
+
+      await run();
+      await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
+      await fixture.drain();
+      await fixture.advanceTime(1);
+      await fixture.heartbeat();
+      await fixture.drain();
+      await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
+      await fixture.drain();
+      await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
+      await fixture.drain();
+
+      const rootTexts = fixture.model
+        .agentPrompts()
+        .filter((prompt) => promptWith([prompt], PERSON_TEXT))
+        .flatMap(messageTexts);
+      const updates = [
+        ...new Set(
+          rootTexts.flatMap((text) =>
+            [
+              ...text.matchAll(/<(agent-\w+) [^>]*name="watcher"[^]*?<\/\1>/g),
+            ].map(([tag]) => tag),
+          ),
+        ),
+      ];
+      expect(updates).toEqual([
+        expect.stringMatching(
+          /^<agent-message [^]*\nWAITING-TEXT\n<\/agent-message>$/,
+        ),
+        expect.stringMatching(
+          /^<agent-result [^>]*status="done"[^]*\nWOKE-FINAL\n<\/agent-result>$/,
+        ),
+      ]);
+    });
+
     it("gives a child's message and its result that wait together as one message", async () => {
       const root = heldReply("Started.");
       const fixture = await createEngineFixture();
