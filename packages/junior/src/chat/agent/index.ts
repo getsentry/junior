@@ -729,7 +729,7 @@ async function executeAgentRunInPrivacyContext(
       authorization,
       generatedFiles,
       invokedSkillNames,
-      conversationSkillNames: threadSkillNames,
+      threadSkillNames,
       onEvent: run.onEvent,
       onFatalToolError(error) {
         pendingPiHookError = error;

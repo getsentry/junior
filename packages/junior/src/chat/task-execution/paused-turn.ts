@@ -192,7 +192,7 @@ async function persistFailedReplyState(
     nowMs: Date.now(),
     sessionId: turn.turnId,
     userMessageId: getTurnUserMessage(thread, turn.turnId)?.id,
-    markConversationMessage: markThreadMessage,
+    markThreadMessage,
   });
 
   await failTurnBestEffort(app, {
@@ -697,7 +697,7 @@ async function failStrandedTurnWithFallback(
     nowMs: Date.now(),
     sessionId: failed.turnId,
     userMessageId: getTurnUserMessage(thread, failed.turnId)?.id,
-    markConversationMessage: markThreadMessage,
+    markThreadMessage,
   });
   await persistThreadStateById(app, args.threadId, {
     conversation: thread,

@@ -283,7 +283,7 @@ function useBuildInboxData(input: {
         })),
     );
   };
-  const conversationRows = rowsByTime(inboxBundles(awake));
+  const threadRows = rowsByTime(inboxBundles(awake));
 
   const pinned = pinnedFirst(
     conversations.filter((conversation) => conversation.pinnedAt),
@@ -339,7 +339,7 @@ function useBuildInboxData(input: {
     awake,
     closedElsewhere,
     threadById,
-    conversationRows,
+    threadRows,
     conversationsLoaded: !threadsPending,
     counts,
     feed,

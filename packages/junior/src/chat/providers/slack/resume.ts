@@ -564,7 +564,7 @@ async function resumeSlackTurnInContext(
           commitAcceptedReply(args.app, {
             ...(message ? { agentMessage: message } : undefined),
             conversation: deliveryState.conversation,
-            conversationMessageId: recordedMessageId,
+            threadMessageId: recordedMessageId,
             threadId,
             ...(runArgs.run?.dispatch &&
             destination?.platform === "slack" &&

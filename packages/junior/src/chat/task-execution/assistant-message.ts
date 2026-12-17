@@ -69,7 +69,7 @@ export async function commitAssistantMessage(
           ? { agentMessage: args.agentMessage }
           : undefined),
         conversation: args.conversation,
-        conversationMessageId: threadMessageId,
+        threadMessageId,
         threadId: args.threadId,
         providerConversationBindings:
           args.deliveryResult?.providerConversationBindings,

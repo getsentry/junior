@@ -75,7 +75,7 @@ function harness() {
   return {
     queue,
     state,
-    async startConversation(
+    async startThread(
       visibility: "private" | "public",
       idempotencyKey = `root-${visibility}`,
     ) {
@@ -179,7 +179,7 @@ describe("Slack webhook: dashboard conversation links", () => {
 
   it("moves a public dashboard conversation into the thread of the shared link", async () => {
     const slack = harness();
-    const { threadId, url } = await slack.startConversation("public");
+    const { threadId, url } = await slack.startThread("public");
     await linkSlackUser(testApp(), webTestActor.email, "U123");
 
     await slack.shareLink(url);
@@ -234,8 +234,7 @@ describe("Slack webhook: dashboard conversation links", () => {
 
   it("moves a conversation here when the Run that holds it ends", async () => {
     const slack = harness();
-    const { threadId, messageId, url } =
-      await slack.startConversation("public");
+    const { threadId, messageId, url } = await slack.startThread("public");
     await linkSlackUser(testApp(), webTestActor.email, "U123");
     await slack.shareLink(url);
     const value = continueHereValue(url)!;
@@ -313,8 +312,8 @@ describe("Slack webhook: dashboard conversation links", () => {
 
   it("tells the clicker when the thread was taken while the move waited", async () => {
     const slack = harness();
-    const first = await slack.startConversation("public", "first");
-    const second = await slack.startConversation("public", "second");
+    const first = await slack.startThread("public", "first");
+    const second = await slack.startThread("public", "second");
     await linkSlackUser(testApp(), webTestActor.email, "U123");
     await slack.shareLink(first.url, second.url);
     const values = [
@@ -349,8 +348,8 @@ describe("Slack webhook: dashboard conversation links", () => {
 
   it("moves only one of two conversations that race for the same thread", async () => {
     const slack = harness();
-    const first = await slack.startConversation("public", "first");
-    const second = await slack.startConversation("public", "second");
+    const first = await slack.startThread("public", "first");
+    const second = await slack.startThread("public", "second");
     await linkSlackUser(testApp(), webTestActor.email, "U123");
     await slack.shareLink(first.url, second.url);
     const values = [
@@ -390,7 +389,7 @@ describe("Slack webhook: dashboard conversation links", () => {
 
   it("lets someone outside a public conversation move it", async () => {
     const slack = harness();
-    const { threadId, url } = await slack.startConversation("public");
+    const { threadId, url } = await slack.startThread("public");
     await linkSlackUser(testApp(), "ben@example.com", "U456");
     await slack.shareLink(url);
 
@@ -404,7 +403,7 @@ describe("Slack webhook: dashboard conversation links", () => {
 
   it("shows nothing for a private conversation and refuses a forged click", async () => {
     const slack = harness();
-    const { threadId, url } = await slack.startConversation("private");
+    const { threadId, url } = await slack.startThread("private");
     await linkSlackUser(testApp(), webTestActor.email, "U123");
 
     await slack.shareLink(url);
