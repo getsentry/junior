@@ -1,7 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { Hono } from "hono";
-import { eq, sql } from "drizzle-orm";
-import { juniorThreadEvents } from "@/db/schema";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import {
@@ -529,44 +527,6 @@ describe("conversation event list API", () => {
           parentToolCallId: "advisor-before-page",
           status: "error",
         },
-      }),
-    ]);
-  });
-
-  it("reads stored subagent starts with Conversation keys", async () => {
-    const threadId = "local:test:legacy-subagent-keys";
-    await recordThread(threadId);
-    await testApp().stores.events.append(threadId, [
-      {
-        data: {
-          type: "subagent_started",
-          subagentInvocationId: "invocation-legacy",
-          subagentKind: "task",
-          childThreadId: "child-legacy",
-        },
-        createdAtMs: 2,
-      },
-    ]);
-    await testApp()
-      .sql.db()
-      .update(juniorThreadEvents)
-      .set({
-        payload: sql`(${juniorThreadEvents.payload} - 'childThreadId') || jsonb_build_object('childConversationId', 'child-legacy')`,
-      })
-      .where(eq(juniorThreadEvents.threadId, threadId));
-
-    const app = createJuniorApi({ app: testApp() });
-    const response = await app.request(
-      `http://localhost/api/threads/${threadId}`,
-    );
-    expect(response.status).toBe(200);
-    const detail = threadDetailReportSchema.parse(await response.json());
-    expect(detail.events).toEqual([
-      expect.objectContaining({
-        data: expect.objectContaining({
-          type: "subagent",
-          childThreadId: "child-legacy",
-        }),
       }),
     ]);
   });
