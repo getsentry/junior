@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.354.3
+
+### Bug Fixes 🐛
+
+- (acp) Accept T3 session setup and keep client MCP credentials local by @markatsentry with @sentry-junior and @claude in [#5888](https://github.com/getsentry/junior/pull/5888)
+
 ## 0.354.2
 
 ### Bug Fixes 🐛
