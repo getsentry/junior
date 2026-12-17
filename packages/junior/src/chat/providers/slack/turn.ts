@@ -887,7 +887,7 @@ export function createSlackTurn(deps: SlackTurnDeps) {
                 ...(options.execution?.dispatch &&
                 messageDestinations.length > 0
                   ? {
-                      providerConversationBindings: messageDestinations.map(
+                      providerThreadBindings: messageDestinations.map(
                         ({ destination: messageDestination, messageId }) => ({
                           provider: "slack",
                           providerDestinationId: messageDestination.channelId,

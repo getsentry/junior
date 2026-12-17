@@ -373,7 +373,7 @@ describe("agent dispatch conversation work", () => {
     expect(runThreadState).not.toEqual({});
     expect(runThreadState).not.toHaveProperty("app_sandbox_id");
     await expect(
-      testApp().stores.threads.getConversationIdByProviderConversation({
+      testApp().stores.threads.getThreadIdByProviderThread({
         provider: "slack",
         providerThreadId: "1700000000.000200",
         providerDestinationId: destination.channelId,
@@ -452,7 +452,7 @@ describe("agent dispatch conversation work", () => {
       providerTenantId: destination.teamId,
     };
     const personThreadId = "slack:C456:1700000000.000400";
-    await testApp().stores.threads.claimProviderConversation({
+    await testApp().stores.threads.claimProviderThreadOwner({
       ...personThread,
       atMs: Date.now(),
       threadId: personThreadId,
@@ -538,9 +538,7 @@ describe("agent dispatch conversation work", () => {
       expect.objectContaining({ role: "assistant", text: "Work complete" }),
     );
     await expect(
-      testApp().stores.threads.getConversationIdByProviderConversation(
-        personThread,
-      ),
+      testApp().stores.threads.getThreadIdByProviderThread(personThread),
     ).resolves.toBe(personThreadId);
   });
 

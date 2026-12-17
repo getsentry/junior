@@ -4190,7 +4190,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/agent-dispatch-work.test.ts",
-        "line": 705,
+        "line": 703,
         "name": "projects a previously delivered reply without running the agent again",
         "path": "main-only"
       },
@@ -5209,9 +5209,9 @@
     "area": "slack-reply",
     "behavior": "A reply that starts a new Slack thread (no thread on the Destination, such as an Automation post) binds that thread to the Conversation, so replies there reach it; a reply into a thread another Conversation owns leaves it there.",
     "sources": [
-      "packages/junior/src/chat/providers/slack/turn.ts deliverAssistantMessage (providerConversationBindings for dispatch)",
+      "packages/junior/src/chat/providers/slack/turn.ts deliverAssistantMessage (providerThreadBindings for dispatch)",
       "packages/junior/src/chat/providers/slack/system-turn.ts",
-      "packages/junior/src/delivery/compat__turn-ended.ts:compat__bindReplySlackThread (claimProviderConversation)",
+      "packages/junior/src/delivery/compat__turn-ended.ts:compat__bindReplySlackThread (claimProviderThreadOwner)",
       "design/automations.md: \"puts later replies in that message's thread, where people continue it\""
     ],
     "entryPoints": [
@@ -5455,7 +5455,7 @@
     "area": "automations",
     "behavior": "An Automation run that starts in a Slack thread claims the thread, so a person's reply there joins the run's Conversation as a normal chat reply.",
     "sources": [
-      "packages/junior/src/chat/agent-dispatch/work.ts:enqueueAgentDispatch (claimProviderConversation)"
+      "packages/junior/src/chat/agent-dispatch/work.ts:enqueueAgentDispatch (claimProviderThreadOwner)"
     ],
     "entryPoints": [
       "Automation dispatch",
@@ -7371,7 +7371,7 @@
     "area": "slack-routing",
     "behavior": "A message in a Slack thread goes to the Conversation that owns the thread, such as a dispatch or a moved dashboard Conversation. A first mention in an unowned thread claims the thread for its new Conversation, so later replies do not split.",
     "sources": [
-      "packages/junior/src/chat/ingress/slack-webhook.ts:resolveThreadIdForSlackThread (findSlackThreadOwnerId, claimProviderConversation)"
+      "packages/junior/src/chat/ingress/slack-webhook.ts:resolveThreadIdForSlackThread (findSlackThreadOwnerId, claimProviderThreadOwner)"
     ],
     "entryPoints": ["POST /api/webhooks/slack"],
     "mainCases": [
@@ -9208,7 +9208,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/agent-dispatch-work.test.ts",
-        "line": 547,
+        "line": 545,
         "name": "posts nothing for a run without a reply or outcomes, also when it fails",
         "path": "main-only"
       }
@@ -9343,7 +9343,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/agent-dispatch-work.test.ts",
-        "line": 547,
+        "line": 545,
         "name": "posts nothing for a run without a reply or outcomes, also when it fails",
         "path": "main-only"
       }
@@ -11829,7 +11829,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/agent-dispatch-work.test.ts",
-        "line": 547,
+        "line": 545,
         "name": "posts nothing for a run without a reply or outcomes, also when it fails",
         "path": "main-only"
       },
@@ -11878,7 +11878,7 @@
     "area": "automations-runs",
     "behavior": "A due run or matching Event starts its own run Conversation through a dispatch, linked to the Automation run before the agent acts, owning its Slack thread so later replies, Watch, and child-result Turns reply in that thread.",
     "sources": [
-      "packages/junior/src/chat/agent-dispatch/work.ts (linkAutomationRunThread, claimProviderConversation, appendAndEnqueueInboundMessage source 'plugin')",
+      "packages/junior/src/chat/agent-dispatch/work.ts (linkAutomationRunThread, claimProviderThreadOwner, appendAndEnqueueInboundMessage source 'plugin')",
       "design/automations.md: \"Each run starts its own Conversation, posts at most one message to each Destination, and puts later replies in that message's thread\""
     ],
     "entryPoints": ["heartbeat", "Event ingest", "dispatch queue"],
@@ -11975,7 +11975,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/agent-dispatch-work.test.ts",
-        "line": 547,
+        "line": 545,
         "name": "posts nothing for a run without a reply or outcomes, also when it fails",
         "path": "main-only"
       },
@@ -12122,7 +12122,7 @@
       {
         "kind": "integration-test",
         "file": "packages/junior/tests/integration/agent-dispatch-work.test.ts",
-        "line": 547,
+        "line": 545,
         "name": "posts nothing for a run without a reply or outcomes, also when it fails",
         "path": "main-only"
       },

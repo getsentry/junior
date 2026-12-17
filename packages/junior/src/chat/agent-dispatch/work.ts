@@ -183,7 +183,7 @@ export async function enqueueAgentDispatch(
     });
   }
   if (destination.platform === "slack" && destination.threadTs) {
-    await threadStore.claimProviderConversation({
+    await threadStore.claimProviderThreadOwner({
       atMs: nowMs,
       threadId,
       provider: "slack",

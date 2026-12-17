@@ -100,7 +100,7 @@ export async function resolveThreadIdForSlackThread(
   if (args.claimAtMs === undefined || !args.installation.teamId) {
     return args.canonicalSlackThreadId;
   }
-  return await threadStore.claimProviderConversation({
+  return await threadStore.claimProviderThreadOwner({
     atMs: args.claimAtMs,
     threadId: args.canonicalSlackThreadId,
     provider: "slack",

@@ -50,7 +50,7 @@ async function findThreadIdsForSlackThread(
   },
 ): Promise<string[]> {
   const store = app.stores.threads;
-  const boundId = await store.getConversationIdByProviderConversation({
+  const boundId = await store.getThreadIdByProviderThread({
     provider: "slack",
     providerDestinationId: args.channelId,
     providerTenantId: args.teamId,

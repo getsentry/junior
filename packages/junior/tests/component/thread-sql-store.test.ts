@@ -45,7 +45,7 @@ describe("conversation SQL store", () => {
         nowMs: 1_000,
       });
 
-      await store.bindProviderConversation({
+      await store.bindProviderThread({
         threadId: "agent-dispatch:dispatch-1",
         provider: "slack",
         providerDestinationId: "C123",
@@ -54,7 +54,7 @@ describe("conversation SQL store", () => {
       });
 
       await expect(
-        store.getConversationIdByProviderConversation({
+        store.getThreadIdByProviderThread({
           provider: "slack",
           providerDestinationId: "C123",
           providerTenantId: "T123",
@@ -62,7 +62,7 @@ describe("conversation SQL store", () => {
         }),
       ).resolves.toBe("agent-dispatch:dispatch-1");
       await expect(
-        store.bindProviderConversation({
+        store.bindProviderThread({
           threadId: "agent-dispatch:dispatch-1",
           provider: "slack",
           providerDestinationId: "C123",
@@ -70,7 +70,7 @@ describe("conversation SQL store", () => {
           providerThreadId: "1700000000.100000",
         }),
       ).resolves.toBeUndefined();
-      await store.bindProviderConversation({
+      await store.bindProviderThread({
         threadId: "agent-dispatch:dispatch-1",
         provider: "slack",
         providerDestinationId: "C123",
@@ -78,7 +78,7 @@ describe("conversation SQL store", () => {
         providerThreadId: "1700000000.200000",
       });
       await expect(
-        store.getConversationIdByProviderConversation({
+        store.getThreadIdByProviderThread({
           provider: "slack",
           providerDestinationId: "C123",
           providerTenantId: "T123",
@@ -106,7 +106,7 @@ describe("conversation SQL store", () => {
           nowMs: 1_000,
         });
       }
-      await store.bindProviderConversation({
+      await store.bindProviderThread({
         threadId: "agent-dispatch:dispatch-1",
         provider: "slack",
         providerDestinationId: "C123",
@@ -115,7 +115,7 @@ describe("conversation SQL store", () => {
       });
 
       await expect(
-        store.bindProviderConversation({
+        store.bindProviderThread({
           threadId: "agent-dispatch:dispatch-2",
           provider: "slack",
           providerDestinationId: "C123",
