@@ -312,6 +312,14 @@ Google. The client must support ACP URL elicitation. Junior asks the user to
 enter the verification code shown by the client, then uses the dashboard Google
 sign-in flow. Personal tokens do not grant access to this route.
 
+Junior shows the bot name as the only model in each session. The client can
+select that model again. Junior chooses the underlying model.
+
+Junior cannot run MCP servers on your computer. The stdio command removes
+client MCP server settings, including credentials, before it sends a request
+to Junior. Direct HTTP clients should send an empty `mcpServers` list.
+Junior ignores entries in that list.
+
 ACP stores short-lived connection, authorization, and stream records in the
 configured `StateAdapter`. Production Redis state lets requests reach different
 app instances. It does not need process affinity. Memory state remains local to

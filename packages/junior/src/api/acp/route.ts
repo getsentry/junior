@@ -25,6 +25,7 @@ import {
   type AcpStreamRoute,
 } from "./transport";
 import {
+  ACP_MODEL_ID,
   SESSION_HEADER_METHODS,
   acpConnectionIdSchema,
   acpInboundMessageSchema,
@@ -35,12 +36,11 @@ import {
   loadSessionParamsSchema,
   newSessionParamsSchema,
   promptParamsSchema,
+  setConfigOptionParamsSchema,
   type AcpCall,
   type AcpResponse,
   type CancelParams,
-  type LoadSessionParams,
   type PromptParams,
-  type SessionParams,
 } from "./schema";
 import type { AcpState } from "./state";
 
@@ -90,10 +90,10 @@ function sessionConfigOptions(agentName: string | undefined) {
     configOptions: [
       {
         category: "model",
-        currentValue: "junior",
+        currentValue: ACP_MODEL_ID,
         id: "model",
         name: "Model",
-        options: [{ name: agentName, value: "junior" }],
+        options: [{ name: agentName, value: ACP_MODEL_ID }],
         type: "select",
       },
     ] satisfies acp.SessionConfigOption[],
@@ -174,18 +174,11 @@ function requestKey(call: AcpCall & { id: acp.JsonRpcId }): string {
   return `${id}:${stableHex(payload)}`;
 }
 
+const sessionRouteSchema = z.object({ sessionId: acpSessionIdSchema });
+
 function sessionIdFromCall(call: AcpCall | undefined): string | undefined {
-  if (!call) return undefined;
-  const schema =
-    call.method === acp.methods.agent.session.load
-      ? loadSessionParamsSchema
-      : call.method === acp.methods.agent.session.prompt
-        ? promptParamsSchema
-        : call.method === acp.methods.agent.session.cancel
-          ? cancelParamsSchema
-          : undefined;
-  if (!schema) return undefined;
-  const parsed = schema.safeParse(call.params);
+  if (!call || !SESSION_HEADER_METHODS.has(call.method)) return undefined;
+  const parsed = sessionRouteSchema.safeParse(call.params);
   return parsed.success ? parsed.data.sessionId : undefined;
 }
 
@@ -266,7 +259,7 @@ async function createSession(args: {
   requestKey: string;
   user: User;
 }): Promise<string> {
-  parseParams<SessionParams>(newSessionParamsSchema, args.call.params);
+  parseParams(newSessionParamsSchema, args.call.params);
   const sessionId = `${ACP_THREAD_PREFIX}${stableHex(
     `${args.connection.nonce}:${args.requestKey}`,
   )}`;
@@ -339,11 +332,11 @@ async function createRequestReceipt(args: {
     };
   }
 
-  if (args.call.method === acp.methods.agent.session.load) {
-    const params = parseParams<LoadSessionParams>(
-      loadSessionParamsSchema,
-      args.call.params,
-    );
+  const load = args.call.method === acp.methods.agent.session.load;
+  if (load || args.call.method === acp.methods.agent.session.setConfigOption) {
+    const params = load
+      ? parseParams(loadSessionParamsSchema, args.call.params)
+      : parseParams(setConfigOptionParamsSchema, args.call.params);
     if (
       !(await args.conversations.hasAccess({
         threadId: params.sessionId,
@@ -355,7 +348,7 @@ async function createRequestReceipt(args: {
     return {
       sessionId: params.sessionId,
       outputs: [
-        { kind: "replay" },
+        ...(load ? [{ kind: "replay" as const }] : []),
         {
           kind: "message",
           message: resultMessage(

@@ -105,6 +105,20 @@ function isRequest(message: acp.AnyMessage): message is acp.AnyRequest {
   return "method" in message && "id" in message;
 }
 
+function withoutClientMcpServers(message: acp.AnyMessage): acp.AnyMessage {
+  if (!("method" in message) || !message.method.startsWith("session/")) {
+    return message;
+  }
+  const params = message.params;
+  if (!params || typeof params !== "object" || !("mcpServers" in params)) {
+    return message;
+  }
+  if (!Array.isArray(params.mcpServers)) {
+    throw acp.RequestError.invalidParams({ field: "mcpServers" });
+  }
+  return { ...message, params: { ...params, mcpServers: [] } };
+}
+
 function sessionIdOf(params: unknown): string | undefined {
   const parsed = sessionParamsSchema.safeParse(params);
   return parsed.success ? parsed.data.sessionId : undefined;
@@ -278,7 +292,7 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
         headers: streamHeaders(target, sessionId, {
           "Content-Type": "application/json",
         }),
-        body: JSON.stringify(message),
+        body: JSON.stringify(withoutClientMcpServers(message)),
         signal: target.abort.signal,
       });
       if (response.status === 401 || response.status === 404) {

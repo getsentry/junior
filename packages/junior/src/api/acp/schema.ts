@@ -95,6 +95,16 @@ export const loadSessionParamsSchema = newSessionParamsSchema.extend({
   sessionId: acpSessionIdSchema,
 });
 
+export const ACP_MODEL_ID = "junior";
+
+export const setConfigOptionParamsSchema = z.strictObject({
+  _meta: metaSchema.optional(),
+  sessionId: acpSessionIdSchema,
+  configId: z.literal("model"),
+  type: z.literal("select").optional(),
+  value: z.literal(ACP_MODEL_ID),
+});
+
 const annotationsSchema = z
   .object({
     _meta: metaSchema.optional(),
@@ -152,7 +162,5 @@ export const cancelParamsSchema = z
 
 export type AcpCall = z.output<typeof acpCallSchema>;
 export type AcpResponse = z.output<typeof acpResponseSchema>;
-export type SessionParams = z.output<typeof newSessionParamsSchema>;
-export type LoadSessionParams = z.output<typeof loadSessionParamsSchema>;
 export type PromptParams = z.output<typeof promptParamsSchema>;
 export type CancelParams = z.output<typeof cancelParamsSchema>;

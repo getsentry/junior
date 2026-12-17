@@ -247,13 +247,13 @@ describe("remote ACP HTTP", () => {
     expect(error).toMatchObject({ code: -32000 });
   });
 
-  it("accepts client MCP servers, names the model, and rejects unsupported prompt content", async () => {
+  it("ignores client MCP servers, accepts only the advertised model, and validates prompts", async () => {
     const { app, context: appContext } = await createAcpTestApp({
       botName: "Marky",
       queue: { apiUrl: queueUrl() },
     });
     const harness = await createThreadFixture(appContext);
-    const errors = await withAcpClient(appContext, {
+    const result = await withAcpClient(appContext, {
       app,
       email: harness.actor.email,
       run: async (context) => {
@@ -269,6 +269,23 @@ describe("remote ACP HTTP", () => {
           sessionId: session.sessionId,
           cwd: "/client/workspace",
           mcpServers,
+        });
+        const selectModel = (sessionId: string, value: string) =>
+          context.request(acp.methods.agent.session.setConfigOption, {
+            sessionId,
+            configId: "model",
+            value,
+          });
+        const selected = await selectModel(session.sessionId, "junior");
+        await expect(
+          selectModel(session.sessionId, "other"),
+        ).rejects.toMatchObject({
+          code: -32602,
+        });
+        await expect(
+          selectModel(`local:acp:${"0".repeat(32)}`, "junior"),
+        ).rejects.toMatchObject({
+          code: -32002,
         });
         const promptErrors: unknown[] = [];
         for (const prompt of [
@@ -298,7 +315,7 @@ describe("remote ACP HTTP", () => {
             promptErrors.push(error);
           }
         }
-        return { loaded, promptErrors, session };
+        return { loaded, promptErrors, selected, session };
       },
       state: harness.state,
     });
@@ -313,10 +330,11 @@ describe("remote ACP HTTP", () => {
         type: "select",
       },
     ];
-    expect(errors.session.configOptions).toEqual(configOptions);
-    expect(errors.loaded).toEqual({ configOptions });
-    expect(errors.promptErrors).toHaveLength(4);
-    expect(errors.promptErrors).toEqual([
+    expect(result.session.configOptions).toEqual(configOptions);
+    expect(result.loaded).toEqual({ configOptions });
+    expect(result.selected).toEqual({ configOptions });
+    expect(result.promptErrors).toHaveLength(4);
+    expect(result.promptErrors).toEqual([
       expect.objectContaining({ code: -32602 }),
       expect.objectContaining({ code: -32602 }),
       expect.objectContaining({ code: -32602 }),
