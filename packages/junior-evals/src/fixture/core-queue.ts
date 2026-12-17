@@ -1,4 +1,3 @@
-import type { JuniorAppOptions } from "@/app";
 import type { AppContext } from "@/app/context";
 import { TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { watchCoreQueueDelays } from "@junior-tests/fixtures/core-queue-delays";
@@ -6,12 +5,8 @@ import { startCoreTurnQueue } from "@junior-tests/fixtures/core-turn-queue";
 import { freeLocalPort } from "@junior-tests/fixtures/local-port";
 import { mswServer } from "@junior-tests/msw/server";
 
-export async function coreQueueApiUrl(
-  engine: NonNullable<JuniorAppOptions["turnEngine"]>,
-): Promise<string | undefined> {
-  return engine === "core"
-    ? `http://127.0.0.1:${await freeLocalPort()}`
-    : undefined;
+export async function coreQueueApiUrl(): Promise<string> {
+  return `http://127.0.0.1:${await freeLocalPort()}`;
 }
 
 export async function startEvalCoreQueue(

@@ -29,7 +29,6 @@ import { buildWebInboundMessage } from "@/threads/web-input";
 import { webTurnInputMessages } from "@/chat/task-execution/mailbox-input";
 import { webMessageAuthor } from "@/chat/task-execution/mailbox-turn";
 import { NO_REPLY_TOOL_NAME } from "@/chat/no-reply";
-import { evalTurnEngine } from "./engine";
 import { toPiReasoningLevel } from "@/chat/reasoning-level";
 import { createSlackDestination } from "@/chat/destination";
 import { threadVisibilityFromSlackChannelType } from "@/chat/slack/channel-context";
@@ -601,8 +600,7 @@ export async function loadHistory(
             provenance: agentProvenance,
           });
         };
-        const core = evalTurnEngine() === "core";
-        if (core) await save(request);
+        await save(request);
         await recordToolExecutionStarted(appContext, {
           threadId,
           createdAtMs: request.timestamp,
@@ -610,7 +608,7 @@ export async function loadHistory(
           toolCallId: output.toolCallId,
           toolName: NO_REPLY_TOOL_NAME,
         });
-        await save(...(core ? [output] : [request, output]));
+        await save(output);
       }
       await appendThreadMessages(appContext.stores.events, {
         conversation: state,

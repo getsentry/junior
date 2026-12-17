@@ -3282,7 +3282,7 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/integration/auth/oauth.eval.ts",
-        "line": 40,
+        "line": 39,
         "name": "when MCP auth pauses a turn, resume and reuse the stored credential on the next turn",
         "path": "switchable"
       }
@@ -3738,7 +3738,7 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/integration/auth/oauth.eval.ts",
-        "line": 175,
+        "line": 170,
         "name": "when OAuth pauses a turn in a direct message, send the link there and resume",
         "path": "switchable"
       }
@@ -4635,7 +4635,7 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/integration/auth/oauth.eval.ts",
-        "line": 40,
+        "line": 39,
         "name": "when MCP auth pauses a turn, resume and reuse the stored credential on the next turn",
         "path": "switchable"
       },
@@ -6290,7 +6290,7 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/integration/auth/mcp.eval.ts",
-        "line": 203,
+        "line": 202,
         "name": "when another Slack app asks for a provider that needs authorization, answer without waiting for an authorization",
         "path": "switchable"
       }
@@ -7786,7 +7786,7 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/integration/auth/dashboard.eval.ts",
-        "line": 33,
+        "line": 32,
         "name": "when a dashboard message in a Slack Conversation needs authorization, resume as the dashboard person",
         "path": "switchable"
       }
@@ -7857,7 +7857,7 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/integration/auth/dashboard.eval.ts",
-        "line": 18,
+        "line": 17,
         "name": "when a dashboard turn needs authorization, show a connect prompt and resume after it",
         "path": "switchable"
       }
@@ -8104,7 +8104,7 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/integration/auth/dashboard.eval.ts",
-        "line": 33,
+        "line": 32,
         "name": "when a dashboard message in a Slack Conversation needs authorization, resume as the dashboard person",
         "path": "switchable"
       }
@@ -14274,7 +14274,7 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/integration/auth/mcp.eval.ts",
-        "line": 203,
+        "line": 202,
         "name": "when another Slack app asks for a provider that needs authorization, answer without waiting for an authorization",
         "path": "switchable"
       },
@@ -16099,21 +16099,21 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/integration/auth/mcp.eval.ts",
-        "line": 101,
+        "line": 100,
         "name": "when the person sends another message before authorizing, the authorization still answers the request",
         "path": "switchable"
       },
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/integration/auth/mcp.eval.ts",
-        "line": 148,
+        "line": 147,
         "name": "when the person drops the request and authorizes later, answer the new request and do not run the dropped one",
         "path": "switchable"
       },
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/integration/auth/oauth.eval.ts",
-        "line": 148,
+        "line": 147,
         "name": "when the person asks again before authorizing, the first link resumes the newest request",
         "path": "switchable"
       }
@@ -16135,7 +16135,7 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/integration/auth/mcp.eval.ts",
-        "line": 166,
+        "line": 165,
         "name": "when the person says stop while Junior waits for authorization, ignore a late authorization",
         "path": "switchable"
       }
@@ -16168,14 +16168,14 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/integration/auth/oauth.eval.ts",
-        "line": 40,
+        "line": 39,
         "name": "when MCP auth pauses a turn, resume and reuse the stored credential on the next turn",
         "path": "switchable"
       },
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/integration/auth/mcp.eval.ts",
-        "line": 114,
+        "line": 113,
         "name": "when Junior used the sandbox earlier in the thread, the authorization resumes the turn and the answer uses that work",
         "path": "switchable"
       },
@@ -16218,7 +16218,7 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/integration/auth/mcp.eval.ts",
-        "line": 72,
+        "line": 71,
         "name": "when one person connected a provider, another person authorizes only when they use that provider",
         "path": "switchable"
       }
@@ -16238,7 +16238,7 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/integration/auth/dashboard.eval.ts",
-        "line": 49,
+        "line": 48,
         "name": "when the person sends a new message without authorizing, answer it and remove the connect prompt",
         "path": "switchable"
       }
@@ -16391,7 +16391,7 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/integration/auth/oauth.eval.ts",
-        "line": 191,
+        "line": 186,
         "name": "refreshes an expired generic OAuth credential during a normal turn",
         "path": "switchable"
       },
@@ -16698,7 +16698,7 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/integration/auth/oauth.eval.ts",
-        "line": 94,
+        "line": 93,
         "name": "when generic OAuth pauses a turn, resume and reuse the stored credential on the next turn",
         "path": "switchable"
       },
@@ -18070,7 +18070,7 @@
       {
         "kind": "eval",
         "file": "packages/junior-evals/evals/integration/auth/mcp.eval.ts",
-        "line": 218,
+        "line": 217,
         "name": "when the person unlinks the provider, the next use asks them to authorize again",
         "path": "switchable"
       },
